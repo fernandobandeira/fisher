@@ -8,10 +8,15 @@
 //! and `table_positions/with_scores.rs`, which this file does not declare.
 //! fisher-cba.4 activates the first by adding `mod with_table;` here, and
 //! fisher-cba.7 the second by adding `mod with_scores;`.
+//!
+//! One check here needs no seam of the table:
+//! `the_first_variation_with_the_table_is_the_result_at_setting_one` searches
+//! with the move order memory each `go` builds, which holds the table from
+//! fisher-cba.4 on, so it runs with the table and without it.
 
 mod with_table;
 
-use std::{cmp::Reverse, convert::Infallible, error::Error};
+use std::{cmp::Reverse, convert::Infallible, error::Error, num::NonZeroU8};
 
 use rules::{Move, PieceKind, Position};
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Position as _, fen::Fen, zobrist::Zobrist64};
@@ -20,7 +25,10 @@ use super::{
     comparison::{move_text, score_value},
     plain_minimax::{plain_minimax, scored_variations},
 };
-use crate::{Score, SearchProgress, move_order::KillerMoves};
+use crate::{
+    FinishedResult, MoveOrderMemory, Score, SearchProgress, minimax_variations_until_interrupted,
+    move_order::KillerMoves,
+};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -219,6 +227,37 @@ pub(super) const SHARED_SLOT: [&str; 2] = [
 ];
 pub(super) const SHARED_MOVE: &str = "a1a7";
 
+/// A root whose search meets, before its depth, one position by two orders
+/// of the same moves that differ in their counters.
+pub(super) struct Transposed {
+    pub(super) fen: &'static str,
+    pub(super) depth: u8,
+    /// The order the search tries first.
+    pub(super) earlier: [&'static str; 3],
+    /// The order on the search's variation at `depth`, which reaches the
+    /// same position by the hash of D86 with another halfmove clock.
+    pub(super) later: [&'static str; 3],
+}
+
+/// Line 110 of `strength/ordering-sample.tsv`. Searched to depth 4 from an
+/// empty table at 9ad1cba (fisher-cba.4), it reaches the position after
+/// ...c5 Kc2 Kd8, with a halfmove clock of 2, and leaves its best move
+/// there; its variation at depth 4 then runs ...Kd8 Kc2 c5, the same
+/// position with a clock of 0, and goes on with that position's best move.
+/// A table that plays the remembered `Move` as stored (D68) puts the first
+/// position's move, with its counters, on the variation. Found by running
+/// the sample on that copy: the only position of the 300 that showed it at
+/// depth 4 with 4,096 entries. The search chose the position; plain minimax
+/// supplies the expected values. If a change to the move order sends the
+/// variation another way, the position may stop showing the copy: run the
+/// sample on it again and say so in the report.
+pub(super) const TRANSPOSED: Transposed = Transposed {
+    fen: "rnb3nr/3k1ppp/2p5/p2p4/P7/2P5/3B1PPP/3KRBNR b - - 0 18",
+    depth: 4,
+    earlier: ["c6c5", "d1c2", "d7d8"],
+    later: ["d7d8", "d1c2", "c6c5"],
+};
+
 pub(super) fn play(position: &Position, text: &str) -> Result<Move, String> {
     position
         .legal_moves()
@@ -411,6 +450,21 @@ fn the_mated_side_s_best_defence_takes_the_slow_path() -> TestResult {
         "{} is mated at ply 4",
         IS_MATED.fast[0]
     );
+    Ok(())
+}
+
+#[test]
+fn the_two_orders_reach_one_hash_with_other_counters() -> TestResult {
+    let root = Position::from_fen(TRANSPOSED.fen)?;
+    let earlier = play_all(&root, &TRANSPOSED.earlier)?;
+    let later = play_all(&root, &TRANSPOSED.later)?;
+    assert_ne!(earlier, later);
+    assert_eq!(reference_hash(&earlier)?, reference_hash(&later)?);
+    assert_eq!(
+        [earlier, later].map(|position| position.to_fen().split(' ').nth(4).map(str::to_owned)),
+        [Some("2".to_owned()), Some("0".to_owned())]
+    );
+    assert!(usize::from(TRANSPOSED.depth) > TRANSPOSED.later.len());
     Ok(())
 }
 
@@ -679,36 +733,85 @@ fn fullmove(position: Position) -> String {
         .to_owned()
 }
 
+/// The positions of `strength/ordering-sample.tsv` (drawn 2026-11-27) on
+/// which, deepening to depth 4 with the move order memory of one `go`, the
+/// first variation at a setting of 2, 3 or 255 differed from the result at a
+/// setting of 1 at some depth: every such position among the 300, at 9ad1cba
+/// (fisher-cba.4, the table's move tried first), with the table of 4,096
+/// entries that `MoveOrderMemory::default()` builds for these tests. The
+/// search chose only which positions; the expected value is the rule of D48
+/// and D73, the result at a setting of 1. At 0ea2f52 (fisher-cba.3, no table)
+/// every setting gives the same first variation on each. The first is the one
+/// both reviews of fisher-cba.4 reported. If the table's size in the tests or
+/// the move order changes, these may stop showing a difference: run the
+/// check over the whole sample again and say so in the report.
+pub(super) const FIRST_VARIATION_SAMPLE: [&str; 12] = [
+    // Sample line 139: e7e6 a1b1 f8a3 b2a3 at setting 1, e7e6 a3b1 a6a5 b1a3
+    // at setting 3.
+    "r1bqkbnr/1ppppp1p/p1n3p1/8/5P2/N5PN/PPPPP2P/R1BQKB1R b KQkq - 1 4",
+    // Sample lines 52, 189, 199, 240, 245, 253, 276, 280, 286, 291 and 310.
+    "r1b1kbnr/1p2ppp1/p1n3qp/3B4/5P2/PQN1P3/RBPP2PP/4K1NR w Kkq - 7 14",
+    "2r5/4kNpp/8/4N3/2P5/4P3/PK1P1PPP/4R3 b - - 8 28",
+    "rnb1kbnr/ppq1pppp/8/8/P1p2P2/4P3/NPQP2PP/R1B1KBNR w KQkq - 0 9",
+    "r1bqkbnr/pppp1pp1/4p2p/n7/8/3P2PB/PPPNPP1P/R1BQK1NR w Kkq - 10 9",
+    "rnQ2bnr/1R1ppk1p/8/8/q7/N1P1PNP1/1B1P1KPP/3R4 w - - 18 26",
+    "rnbqkb1r/pp2pppp/2pp4/8/4P1n1/1P6/PBPPQPPP/RN2KBNR w KQkq - 2 5",
+    "r1bqkbnr/pp2pppp/2np4/8/P1p5/R1N2NP1/1PPPPPBP/2B1QK1R w kq - 12 11",
+    "rnbqkb1r/2pppp1p/p5p1/8/1P4n1/P1N2N2/1BPPPPPP/R2QKB1R w KQkq - 2 8",
+    "rnb1k1nr/pp2bppp/1qp5/8/3p4/6P1/PP1PPPBP/RNBQK1NR b KQkq - 3 8",
+    "rnb1k1nr/6pp/1p6/2p2p2/p1Pp4/P2P2P1/P1KBBP1P/1R4NR b kq - 1 21",
+    "rnb1k2r/3p1p2/1p3n2/2p5/2R4p/p1P1P3/P1KBBPPP/6NR b kq - 1 18",
+];
+
+/// Every depth from 1 to `depth` at `setting`, with one move order memory,
+/// as one `go` deepens.
+fn one_go(root: &Position, depth: u8, setting: u8) -> Result<Vec<FinishedResult>, String> {
+    let setting = NonZeroU8::new(setting).ok_or("setting 0")?;
+    let mut memory = MoveOrderMemory::default();
+    (1..=depth)
+        .map(|each| {
+            minimax_variations_until_interrupted(root, each, setting, &mut memory, || false)
+                .ok_or_else(|| format!("{} at depth {each} did not finish", root.to_fen()))
+        })
+        .collect()
+}
+
+/// The root move, the score and every move of the first variation.
+fn first_variation(result: &FinishedResult) -> Option<(Score, Vec<String>)> {
+    result.variations.first().map(|(score, moves)| {
+        (
+            *score,
+            moves.iter().map(|&movement| move_text(movement)).collect(),
+        )
+    })
+}
+
+/// At each setting above 1, every finished depth's first variation equals
+/// the principal variation at a setting of 1 from the same position and
+/// depth: its root move, its score and every move (D48, D73). Each search
+/// starts from a memory of its own, as each `go` does, so the table is in
+/// play. fisher-cba.4 at 9ad1cba fails it: the table's move can be searched
+/// before a move that comes earlier in the order without a table, and that
+/// earlier move then cannot prove a tie.
 #[test]
-fn the_table_move_is_tried_before_a_capture() -> TestResult {
-    use with_table::{at_ply, memory, search_node, search_to_the_end};
-
-    let position = Position::from_fen(DEEPER_ENTRY.fen)?;
-    let mut memory = memory(4);
-    let ply = 1;
-    let score = at_ply(plain_minimax(&position, DEEPER_ENTRY.deeper).score, ply);
-    search_to_the_end(
-        &mut memory,
-        &position,
-        (ply, DEEPER_ENTRY.deeper),
-        (-i32::MAX, i32::MAX),
-    )?;
-
-    // The deeper search remembers a quiet move. Here it should cut off at
-    // +300 before the capture that would return +400 at this remaining depth.
-    let mut nodes = 0;
-    let result = search_node(
-        &mut memory,
-        &position,
-        (ply, DEEPER_ENTRY.shallower),
-        (score - 1, score),
-        || {
-            nodes += 1;
-            nodes > 1
-        },
-    )
-    .ok_or("the first move did not cut off")?;
-    assert_eq!(result.score, score);
-    assert_eq!(nodes, 1);
+fn the_first_variation_with_the_table_is_the_result_at_setting_one() -> TestResult {
+    const DEPTH: u8 = 4;
+    let mut differences = Vec::new();
+    for fen in FIRST_VARIATION_SAMPLE {
+        let root = Position::from_fen(fen)?;
+        let single = one_go(&root, DEPTH, 1)?;
+        for setting in [2, 3, 255] {
+            let several = one_go(&root, DEPTH, setting)?;
+            for (depth, (single, several)) in (1_u8..).zip(single.iter().zip(&several)) {
+                let (expected, actual) = (first_variation(single), first_variation(several));
+                if actual != expected {
+                    differences.push(format!(
+                        "{fen} at depth {depth}, setting {setting}: {actual:?}, at setting 1 {expected:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
     Ok(())
 }

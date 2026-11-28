@@ -9,7 +9,7 @@ Beads stores Fisher issues in a local Dolt database. IDs start with `fisher-`. S
 - Record dependencies with `bd dep add <ticket-id> --blocked-by <blocker-id>`.
 - Fetch a ticket by ID with `bd show <id>`.
 - Find implementation work with `bd ready --type task --label ready-for-agent --unassigned`. Claim it with `bd update <id> --claim` before starting work.
-- Record updates and evidence with `bd comments add <id> -f <path>`. Close the ticket with `bd close <id>` once its acceptance criteria and the checks pass.
+- Record updates and evidence with `bd comments add <id> -f <path>`. Run [`scripts/close-ticket <id> [bd close options]`](../../scripts/close-ticket) once the ticket's acceptance criteria and the checks pass. Close one ticket per invocation. The wrapper searches freshly fetched `origin/main` and the current commit (`HEAD`) for TODOs naming that ticket or any of its descendants. It reports the revision, path, and line of each match and refuses to close.
 
 Use `bd prime` for the general Beads command reference.
 

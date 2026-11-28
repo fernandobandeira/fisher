@@ -35,8 +35,9 @@ def language(path):
 
 
 def python_comments(path):
-    with path.open("rb") as stream:
-        for token in tokenize.tokenize(stream.readline):
+    # Decode strictly with Python's declared encoding before tokenizing.
+    with tokenize.open(path) as stream:
+        for token in tokenize.generate_tokens(stream.readline):
             if token.type == tokenize.COMMENT:
                 yield token.start[0], token.string
 
@@ -85,15 +86,22 @@ def shell_comments(source):
         elif character == "`":
             frames.append("`")
             at_word_start = at_command_start = True
-        elif frame == "arithmetic":
+        elif frame in {"arithmetic", "arithmetic command"}:
             if character == "(":
                 frames.append("arithmetic")
             elif character == ")":
                 frames.pop()
+                if frame == "arithmetic command":
+                    at_word_start = True
+                    at_command_start = False
         elif frame != '"' and character in "\"'":
             frames.append(character)
             at_word_start = at_command_start = False
         elif frame not in {'"', "}"}:
+            if at_command_start and source.startswith("((", offset):
+                frames.extend(("arithmetic command", "arithmetic"))
+                offset += 2
+                continue
             word = COMMAND_WORD.match(source, offset) if at_command_start else None
             if word:
                 depth = len(frames)
@@ -153,15 +161,18 @@ def main():
                 if path.is_symlink() or not path.is_file():
                     continue
                 kind = language(path)
-                if kind == "python":
-                    comments = python_comments(path)
-                elif kind == "shell":
-                    comments = shell_comments(path.read_text(encoding="utf-8"))
-                else:
-                    continue
-                for line, comment in comments:
-                    record = f"{path.as_posix()}\0{line}\0{comment}\0"
-                    sys.stdout.buffer.write(record.encode("utf-8"))
+                try:
+                    if kind == "python":
+                        comments = python_comments(path)
+                    elif kind == "shell":
+                        comments = shell_comments(path.read_text(encoding="utf-8"))
+                    else:
+                        continue
+                    for line, comment in comments:
+                        record = f"{path.as_posix()}\0{line}\0{comment}\0"
+                        sys.stdout.buffer.write(record.encode("utf-8"))
+                except (UnicodeDecodeError, SyntaxError) as error:
+                    sys.exit(f"{path}: cannot decode script: {error}")
 
 
 def raise_error(error):

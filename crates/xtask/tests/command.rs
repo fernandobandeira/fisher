@@ -198,7 +198,7 @@ fn todos_checks_script_comments_by_extension_and_shebang() -> io::Result<()> {
         shell,
     )?;
     let python_lines: &[usize] = &[2, 3, 4];
-    let shell_lines: &[usize] = &[2, 3, 4, 7];
+    let shell_lines: &[usize] = &[2, 3, 4, 7, 11, 12, 16, 17, 18];
     let expected: Vec<_> = [
         ("scripts/example.py", python_lines),
         ("scripts/example.sh", shell_lines),
@@ -259,6 +259,36 @@ fn todos_reports_an_unreadable_rust_source() -> io::Result<()> {
     let workspace = todo_workspace()?;
     fs::write(workspace.0.join("crates/example/src/lib.rs"), [0xFF])?;
     rejects(&workspace.run("todos")?, "crates/example/src/lib.rs:");
+    Ok(())
+}
+
+#[test]
+fn todos_reports_an_undecodable_script() -> io::Result<()> {
+    let workspace = todo_workspace()?;
+    for (path, source) in [
+        ("scripts/example.sh", b"# \xff\n".as_slice()),
+        ("scripts/example.py", b"pass\npass\n# \xff\n".as_slice()),
+        ("scripts/example.py", b"# \xff\n".as_slice()),
+    ] {
+        let script = workspace.0.join(path);
+        fs::write(&script, source)?;
+        let output = workspace.run("todos")?;
+        rejects(&output, &format!("{path}: cannot decode script:"));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(stderr.lines().count(), 1, "{stderr}");
+        fs::remove_file(script)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn todos_accepts_a_python_encoding_declaration() -> io::Result<()> {
+    let workspace = todo_workspace()?;
+    fs::write(
+        workspace.0.join("scripts/example.py"),
+        b"# coding: latin-1\n# TODO(fisher-a2q): \xff\n",
+    )?;
+    accepts(&workspace.run("todos")?);
     Ok(())
 }
 

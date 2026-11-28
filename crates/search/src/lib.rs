@@ -140,7 +140,6 @@ pub fn minimax_variations_until_interrupted(
     memory
         .killers
         .resize(usize::from(depth), KillerMoves::default());
-    memory.table.next_depth();
     let result = search_root_moves(
         position,
         depth,
@@ -259,7 +258,9 @@ fn search_root_moves<E>(
     }
 
     if let Some(movement) = ranked.first().and_then(|best| best.moves.first()) {
-        progress.table.remember(hash, movement, depth);
+        progress
+            .table
+            .remember(hash, MoveKey::from(movement), depth);
     }
     let score = ranked
         .first()
@@ -355,6 +356,7 @@ fn search<E>(
     let mut best = BestReply {
         score: -i32::MAX,
         killer_index: None,
+        table_order: None,
     };
     let ply_index = usize::from(ply);
     let killers = progress.killers.get(ply_index).copied().unwrap_or_default();
@@ -365,6 +367,7 @@ fn search<E>(
         .entry(hash)
         .map(transposition_table::Entry::movement);
     let ordered = ordered_moves(position, &moves, previous, killers, table_move);
+    let mut improved_move = None;
     for (index, movement, priority, previous_reply) in ordered {
         let wins_tie = best.wins_tie(alpha, index, priority);
         let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
@@ -388,18 +391,32 @@ fn search<E>(
                 &movement,
                 cutoff_priority,
             );
-            progress.table.remember(hash, &movement, remaining_depth);
+            progress
+                .table
+                .remember(hash, MoveKey::from(&movement), remaining_depth);
             return Ok(score);
         }
         if score > best.score || (score == best.score && wins_tie) {
             best.score = score;
+            improved_move = (score > alpha).then(|| MoveKey::from(&movement));
             best.killer_index = priority.is_killer().then_some(index);
+            best.table_order = if priority == MovePriority::Table {
+                let without_table = if previous_reply.is_some() {
+                    MovePriority::Remembered
+                } else {
+                    capture_priority(position, &movement)
+                };
+                Some(tie_order(index, without_table))
+            } else {
+                None
+            };
             best_variation.clear();
             best_variation.push(movement);
             best_variation.extend_from_slice(replies.first().map_or(&[], Vec::as_slice));
         }
     }
-    if let Some(movement) = best_variation.first() {
+    // A fail-low leaves the matching entry's move and depth intact.
+    if let Some(movement) = improved_move {
         progress.table.remember(hash, movement, remaining_depth);
     }
     Ok(best.score)
@@ -408,6 +425,7 @@ fn search<E>(
 struct BestReply {
     score: i32,
     killer_index: Option<usize>,
+    table_order: Option<(Reverse<MovePriority>, usize)>,
 }
 
 impl BestReply {
@@ -415,9 +433,23 @@ impl BestReply {
         // A killer can move ahead of an earlier quiet move during search.
         // Give the earlier move a chance to prove equality in the variation.
         self.score > alpha
-            && priority.is_quiet()
-            && self.killer_index.is_some_and(|killer| index < killer)
+            && (self
+                .table_order
+                .is_some_and(|order| tie_order(index, priority) < order)
+                || (priority.is_quiet() && self.killer_index.is_some_and(|killer| index < killer)))
     }
+}
+
+// Killer moves move ahead during search but tie with quiet moves in legal order.
+fn tie_order(index: usize, priority: MovePriority) -> (Reverse<MovePriority>, usize) {
+    (
+        Reverse(if priority.is_quiet() {
+            MovePriority::Quiet
+        } else {
+            priority
+        }),
+        index,
+    )
 }
 
 fn remember_cutoff(killers: Option<&mut KillerMoves>, movement: &Move, priority: MovePriority) {

@@ -124,6 +124,7 @@ fn an_earlier_quiet_move_can_tie_a_killer_only_above_alpha() {
     let best = BestReply {
         score: 100,
         killer_index: Some(2),
+        table_order: None,
     };
 
     assert!(best.wins_tie(99, 1, MovePriority::Quiet));

@@ -41,10 +41,10 @@ fn reports_the_depth_five_signature_within_the_published_bounds() -> Result<(), 
             "Position 1: 20070\n",
             "Position 2: 74762\n",
             "Position 3: 4918\n",
-            "Position 4: 19743\n",
+            "Position 4: 19746\n",
             "Position 5: 71149\n",
             "Position 6: 126004\n",
-            "Nodes searched  : 316646\n",
+            "Nodes searched  : 316649\n",
         )
     );
     Ok(())

@@ -167,11 +167,11 @@ The one value `search` exports to hold what the search remembers for move order.
 _Avoid_: search state, history (which names only the record of quiet moves that caused cutoffs)
 
 **Position hash**:
-A 64-bit number computed from the pieces on their squares, the side to move, the castling rights, and the file of an en passant capture when a legal one exists. Chess programmers call the calculation Zobrist hashing. It leaves out the halfmove clock and the fullmove number, and two different positions can have the same position hash, so an equal position hash never proves an equal position.
+A 64-bit number computed by Zobrist hashing from the pieces on their squares, the side to move, the castling rights, and the en passant file when a legal en passant capture exists. It leaves out the halfmove clock and the fullmove number, so different positions can share it, and the search uses the full hash alone to decide whether a remembered score or bound belongs to the position in hand.
 _Avoid_: Zobrist key, hash key, key, signature
 
 **Transposition table**:
-The table of fixed size in which the search finds, by position hash, a move, a score or a bound remembered from an earlier search of a position. It is kept from one `go` to the next and cleared at `ucinewgame`, so it lasts a game, not a session.
+A table of fixed size in which the search looks up, by position hash, a move, a score or a bound it remembered earlier in this `go` or a previous one. It is kept from one `go` to the next and cleared at `ucinewgame`, so it lasts a game, not a session.
 _Avoid_: hash table, cache, TT, hash (on its own, which names only the UCI option `Hash`)
 
 **Perft**:

@@ -16,10 +16,10 @@ use deepening::{FinishedDepth, Limits, SearchReport, SearchRequest};
 use rules::Position;
 
 use crate::{
-    Response, UciMove,
+    DEFAULT_MULTIPV, Response, UciMove,
     command::{
         Command, GoParameters, Input, PositionCommand, PositionSource, PositionSyntaxError,
-        command_tokens, parse_command,
+        command_tokens, parse_command, parse_go,
     },
 };
 
@@ -55,7 +55,7 @@ pub fn run_session(
     })?;
     let mut session = Session {
         position: Position::starting(),
-        requested_variations: NonZeroU8::MIN,
+        requested_variations: DEFAULT_MULTIPV,
         active: Active::Idle,
         deferred: VecDeque::new(),
         events,
@@ -68,6 +68,27 @@ pub fn run_session(
         .join()
         .map_err(|_| io::Error::other("search thread died"));
     result.and(joined.flatten())
+}
+
+/// Runs `go depth N` on a position with the options of a fresh session.
+///
+/// Returns the cumulative nodes of the last finished depth, or zero if the
+/// search reports no finished depth.
+#[must_use]
+pub fn search_nodes_at_depth(
+    position: Position,
+    depth: u64,
+    search: impl FnOnce(SearchRequest, &mut dyn FnMut(SearchReport)),
+) -> u64 {
+    let parameters = parse_go(command_tokens(&format!("depth {depth}")));
+    let request = search_request(position, &parameters, DEFAULT_MULTIPV);
+    let mut nodes = 0;
+    search(request, &mut |report| {
+        if let SearchReport::FinishedDepth(finished) = report {
+            nodes = finished.nodes;
+        }
+    });
+    nodes
 }
 
 enum Event {

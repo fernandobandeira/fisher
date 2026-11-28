@@ -140,22 +140,24 @@ as it merged in `3a4ce0d`.
   runner sets up the reference position from the same field, which the
   first command's `{pv}` and `{legal}` need
   (`the_runner_tracks_kingside_castling_spellings`).
-- Changed, not kept: the staging asked to keep the history checker's
-  behaviour. At staging, `position` in
-  `crates/uci/tests/support/search_history.rs` read the field with shakmaty
+- Changed, not kept: the staging asked to keep the session checker's
+  behaviour (then called the history checker). At staging, `position` in
+  `crates/uci/tests/support/search_history.rs`, now
+  `crates/uci/tests/support/session_rules.rs`, read the field with shakmaty
   in standard castling mode and already accepted `K`, `KK` and `H` with 15
   legal moves before `e1g1` (a review of this staging compiled it
   unchanged). fisher-4h7 changed it in pull request #114. `position` in
-  `crates/uci/tests/support/search_history.rs` now checks the castling
+  `crates/uci/tests/support/session_rules.rs` now checks the castling
   field itself before shakmaty reads it in standard castling mode. It
   reads only the complete fields `KK` and `H` as `K`, and otherwise allows
   only distinct letters from `KQkq` or `-`. Before, shakmaty also accepted
   other spellings, such as `KKK`.
   The merged commit gives the reason: shakmaty's leniency made the checker
-  reject real engine diagnostics and accept histories that omitted them.
+  reject real engine diagnostics and accept session records that omitted
+  them.
   `K`, `KK` and `H` still give the same positions before and after `e1g1`
-  (`kingside_castling_spellings_agree_with_the_history_checker` in
-  `crates/uci/tests/search_history.rs`).
+  (`kingside_castling_spellings_agree_with_the_session_checker` in
+  `crates/uci/tests/session_rules.rs`).
 - Done: `rejected_fens_identify_the_problem` in
   `crates/rules/tests/positions.rs` checks that `rules::Position::from_fen`
   rejects both `KK` and `H`. The owner decision keeps that parser strict,

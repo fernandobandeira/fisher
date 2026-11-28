@@ -71,7 +71,7 @@ squares, as shakmaty does.
 Measured on 2026-11-28 at `f79e596` with a throwaway program, since
 deleted, that called `rules::Position::from_fen` for the engine, copied
 the session checker's `fen_position` from
-`crates/uci/tests/support/search_history.rs`, and repeated the shakmaty
+`crates/uci/tests/support/session_rules.rs`, and repeated the shakmaty
 calls of the runner's `Tracked::from_fen`. `seven-queens-8-pawns-over`
 was measured the same way at `8ba76f9`; the runner's verdict for it is the
 `true` its own test asserts today. The runner's own text check
@@ -87,11 +87,7 @@ table confirms.
 So a test of the session checker that reads `verdicts.tsv` is red today on
 those 12 rows, and a test of the engine or the runner is red on the 20.
 
-The session checker is the UCI history checker under the name fisher-7wn
-(pull request #143) gives it, with its files renamed to
-`crates/uci/tests/session_rules.rs` and
-`crates/uci/tests/support/session_rules.rs`. When this was staged #143 was
-not yet on `main`, so the paths above are the old ones.
+The session checker's test is `crates/uci/tests/session_rules.rs`.
 
 ## The boundary rows catch a shared slip
 

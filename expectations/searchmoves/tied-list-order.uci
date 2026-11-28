@@ -1,0 +1,38 @@
+# Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
+# Claim: the order of the listed moves does not break a tie; tied eligible
+# root moves keep the order of the legal moves (decision, D73).
+# Sources: the owner's decision on fisher-7vo (2026-11-28): "Allowed moves
+# keep legal order (D73), not the listed order"; fisher-r6y D73 and D48;
+# Stockfish 19 (sf_19, edb0d9d), probe "list-order" in probes.txt, which
+# answered d2d4 to both lists (by its own evaluation, not a tie). Scores:
+# reference.txt, e2e4 and d2d4 both cp 0 at depth 1. Node rule as in
+# eligible-root-moves.uci: 2 at depth 1.
+# Searched info spelling: fisher-r6y D41. searchmoves comes last, as
+# Stockfish reads it.
+#
+# NOT ABLE TO FAIL ON ITS OWN. Which of e2e4 and d2d4 comes first in the
+# order of the legal moves (rules::Position::legal_moves) has no source
+# outside fisher: no document, ADR or published table states it, and the
+# expected sessions leave it open on purpose ("which nobody chose",
+# fisher-4yn). So the expected move cannot be written here, and {pv} and
+# {legal} accept any legal move. The activating slice must add the two
+# runner assertions in README.md (Activation, step 3): each variation and
+# bestmove is an eligible root move, and the two bestmoves of this session
+# are the same move. A search that breaks the tie by the listed order then
+# answers e2e4 to one list and d2d4 to the other, and fails.
+# Depth 1 avoids D73's other rule (the root move of the last finished depth
+# stays first), and ucinewgame clears the transposition table, so only the
+# order of the legal moves can decide.
+
+> position startpos
+> go depth 1 searchmoves e2e4 d2d4
+< info depth 1 multipv 1 score cp 0 nodes 2 nps {nps} time {time} pv {pv}
+< bestmove {legal}
+
+> ucinewgame
+> position startpos
+> go depth 1 searchmoves d2d4 e2e4
+< info depth 1 multipv 1 score cp 0 nodes 2 nps {nps} time {time} pv {pv}
+< bestmove {legal}
+> quit
+! exit

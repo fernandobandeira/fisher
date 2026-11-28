@@ -454,3 +454,14 @@ replace the ignored `go mate 1` case in
 from the starting position. The stopping rule is Stockfish 19's. The
 depths, scores and moves come from a plain minimax run outside fisher,
 because fisher finds a mate one depth later than the ply it falls on.
+
+## Searchmoves
+
+fisher-cyj.1 staged the [sessions and values for `go searchmoves`](searchmoves/README.md)
+on 2026-11-28 for fisher-7vo. No test reads them until that ticket moves the
+sessions into `uci/searchmoves/` and replaces the `searchmoves` case in
+[`uci/go-parameters.uci`](uci/go-parameters.uci). The eligible root moves
+come from Stockfish 19 and the owner's decision on fisher-7vo, the scores
+from a plain minimax restricted at the root, and the node totals from
+fisher's node rule. One session follows the UCI specification where
+Stockfish differs: `go searchmoves e2e4 depth 5` stops at depth 5.

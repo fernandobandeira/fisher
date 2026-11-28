@@ -1,0 +1,45 @@
+# Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
+# Claim: only eligible root moves are searched, including the move fisher
+# answers with before depth 1 finishes.
+# Sources: the owner's decision on fisher-7vo (2026-11-28): "The
+# restriction applies to the held move before depth 1 finishes", and its
+# claims table ("go nodes 0 returns an excluded move" proves the claim
+# wrong); fisher-r6y D20 (a limit before depth 1 finishes answers with the
+# first legal move and no info line), read with the decision as the first
+# eligible root move; April 2006 UCI specification, go searchmoves, whose
+# example is "go infinite searchmoves e2e4 d2d4"
+# (https://backscattering.de/chess/uci/#gui-go-searchmoves). Not
+# Stockfish, which reads nodes 0 as no node limit.
+# With one eligible root move the answer is that move whatever the order of
+# the legal moves, which nobody chose (D73). Two such cases from the same
+# root mean that at most one of them can pass by being the first legal
+# move anyway.
+# Searched info spelling: fisher-r6y D41. The go infinite case follows
+# expectations/uci/go-infinite.uci: depths 1 and 2 are exact below one
+# eligible root move (one-eligible-move.uci), and readyok comes before stop.
+
+> position startpos
+> go nodes 0 searchmoves g1f3
+< bestmove g1f3
+> go nodes 0 searchmoves b1c3
+< bestmove b1c3
+
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> go nodes 0 searchmoves c5d5
+< bestmove c5d5
+> go nodes 0 searchmoves b7b8b
+< bestmove b7b8b
+
+# Under go infinite the held move is the eligible root move too.
+> position startpos
+> go infinite searchmoves e2e4
+< info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} time {time} pv e2e4
+< info depth 2 multipv 1 score cp 0 nodes 22 nps {nps} time {time} pv {pv}
+> isready
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< readyok
+> stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove e2e4
+> quit
+! exit

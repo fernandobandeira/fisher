@@ -110,6 +110,10 @@ _Avoid_: starting position (which names the position a game of chess starts from
 A legal move of the root. The search chooses one, and every variation it reports starts with one.
 _Avoid_: first move, candidate move, top-level move
 
+**Eligible root move**:
+A root move the GUI allows the search to choose, by listing it after `searchmoves` in `go`. When `go` lists no move, or none of the listed moves is a legal move of the root, every root move is eligible.
+_Avoid_: search move, allowed move, restricted move
+
 **Best move**:
 The root move a search chooses, which fisher sends as `bestmove`. A held move is a best move not yet sent.
 _Avoid_: chosen move, selected move, top move

@@ -1,0 +1,40 @@
+# Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
+# Claim: the score and best move are the reference's best among the
+# eligible root moves.
+# Sources: the owner's decision on fisher-7vo (2026-11-28); reference.py,
+# plain minimax restricted at the root from fisher-2aj rules 1 to 7 on
+# python-chess 1.11.2, output in reference.txt; Stockfish 19 (sf_19,
+# edb0d9d), probe "restricted" in probes.txt, for the eligible root moves
+# only (its evaluation is not material, so its choice among them differs).
+# Node rule: fisher-2aj rule 7 and fisher-r6y D38; only the depth-1 total
+# (three eligible root moves) is exact.
+# Searched info spelling: fisher-r6y D41. searchmoves comes last, as
+# Stockfish reads it.
+#
+# Black's king on b6 attacks the rook on c5. The overall best root move is
+# b7b8q at every depth (cp 800, 300, 600 at depths 1 to 3), and it is
+# excluded. Among the eligible root moves b7b8r, b7b8b and c5d5 the scores
+# are, at depths 1 to 3:
+#   b7b8r  cp 400, cp -100, cp 200
+#   b7b8b  cp 200, cp -300, cp 0
+#   c5d5   cp 0,   cp -500, cp -200
+# Each reaches its score by one principal variation. A search that only
+# drops b7b8q from all 21 root moves fails at depth 2 (c5g5 and c5c3 score
+# cp 200) and at depth 3 (c5b5 scores cp 300). One that matches the listed
+# moves by their squares alone lets b7b8q in.
+
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> go depth 3 searchmoves b7b8r b7b8b c5d5
+< info depth 1 multipv 1 score cp 400 nodes 3 nps {nps} time {time} pv b7b8r
+< info depth 2 multipv 1 score cp -100 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5
+< info depth 3 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5 f4g5
+< bestmove b7b8r
+
+# The order of the listed moves does not rank them (decision).
+> go depth 3 searchmoves c5d5 b7b8b b7b8r
+< info depth 1 multipv 1 score cp 400 nodes 3 nps {nps} time {time} pv b7b8r
+< info depth 2 multipv 1 score cp -100 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5
+< info depth 3 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5 f4g5
+< bestmove b7b8r
+> quit
+! exit

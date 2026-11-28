@@ -1,0 +1,33 @@
+# Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
+# Claim: go depth 2 searchmoves e2e4 searches an exact total.
+# Sources: the owner's decision on fisher-7vo (2026-11-28); Stockfish 19
+# (sf_19, edb0d9d), probes "startpos" and "promotion" in probes.txt, for
+# the eligible root move and bestmove; the node rule for a root with one
+# legal move (owner decision on PR #74, 2026-11-25, in
+# expectations/uci-cutoff/README.md): nothing bounds the root, so depth 2
+# plays every reply to its one move.
+# Totals: depth 1 plays the one eligible move (1 node). Depth 2 plays it
+# and its replies: 20 after e2e4 (published perft of the starting
+# position, 400 = 20 x 20, and python-chess), 19 after c5d5 (reference.txt,
+# exhaustive nodes 20 at depth 2). The depth-2 totals add depth 1:
+# 1 + 1 + 20 = 22 and 1 + 1 + 19 = 21.
+# Scores and principal variations: reference.py (fisher-2aj rules 1 to 7,
+# python-chess 1.11.2), output in reference.txt.
+# Searched info spelling: fisher-r6y D41. searchmoves comes last, as
+# Stockfish reads it.
+
+> position startpos
+# Every reply to e2e4 scores cp 0, so the depth-2 variation is left open.
+> go depth 2 searchmoves e2e4
+< info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} time {time} pv e2e4
+< info depth 2 multipv 1 score cp 0 nodes 22 nps {nps} time {time} pv {pv}
+< bestmove e2e4
+
+# After c5d5 the knight on c3 takes the rook: cp -500 (reference.txt).
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> go depth 2 searchmoves c5d5
+< info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} time {time} pv c5d5
+< info depth 2 multipv 1 score cp -500 nodes 21 nps {nps} time {time} pv c5d5 c3d5
+< bestmove c5d5
+> quit
+! exit

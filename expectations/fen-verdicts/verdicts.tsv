@@ -1,0 +1,71 @@
+# The verdict Stockfish 19 gives each FEN of fisher-qy2, staged by fisher-qy2.1
+# on 2026-11-28. See README.md in this directory.
+# Source: Stockfish 19 (sf_19, revision edb0d9db6731067ec50ce619ff372b463bc4dd5d),
+# Homebrew arm64 bottle at /opt/homebrew/bin/stockfish, one fresh process per
+# row, probed 2026-11-28: https://github.com/official-stockfish/Stockfish/releases/tag/sf_19
+# The raw input and output of every probe is in probes.txt, under the row's id.
+# The rules behind the verdicts: src/position.cpp lines 219-290, 383-418 and 437-439,
+# https://github.com/official-stockfish/Stockfish/blob/edb0d9db6731067ec50ce619ff372b463bc4dd5d/src/position.cpp#L219-L290
+#
+# Skip blank lines and lines starting with #. Split each other line at tabs
+# into four fields:
+#   1. id: a name for the row, unique in this file.
+#   2. verdict: accept or reject, what `position fen` must do with the FEN.
+#   3. rule: the rule the row tests.
+#        control          a board every reader accepts
+#        excess-material  the limit on pieces beyond the starting set
+#        checks           a board whose side to move is in check in a way no
+#                         game reaches, which Stockfish accepts
+#        placement        piece placement that is not eight ranks of eight squares
+#   4. fen: the full six-field FEN. The spaces inside it are part of the field.
+control-kings	accept	control	4k3/8/8/8/8/8/8/4K3 w - - 0 1
+control-startpos	accept	control	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+white-queen-8-pawns-inside	accept	excess-material	4k3/8/8/8/8/8/PPPPPPPP/Q3K3 w - - 0 1
+white-queen-8-pawns-over	reject	excess-material	4k3/8/8/8/8/8/PPPPPPPP/QQ2K3 w - - 0 1
+white-queen-7-pawns-inside	accept	excess-material	4k3/8/8/8/8/8/PPPPPPP1/QQ2K3 w - - 0 1
+white-queen-7-pawns-over	reject	excess-material	4k3/8/8/8/8/8/PPPPPPP1/QQQ1K3 w - - 0 1
+white-rook-8-pawns-inside	accept	excess-material	4k3/8/8/8/8/8/PPPPPPPP/RR2K3 w - - 0 1
+white-rook-8-pawns-over	reject	excess-material	4k3/8/8/8/8/8/PPPPPPPP/RRR1K3 w - - 0 1
+white-rook-7-pawns-inside	accept	excess-material	4k3/8/8/8/8/8/PPPPPPP1/RRR1K3 w - - 0 1
+white-rook-7-pawns-over	reject	excess-material	4k3/8/8/8/8/8/PPPPPPP1/RRRRK3 w - - 0 1
+white-knight-8-pawns-inside	accept	excess-material	4k3/8/8/8/8/8/PPPPPPPP/NN2K3 w - - 0 1
+white-knight-8-pawns-over	reject	excess-material	4k3/8/8/8/8/8/PPPPPPPP/NNN1K3 w - - 0 1
+white-knight-7-pawns-inside	accept	excess-material	4k3/8/8/8/8/8/PPPPPPP1/NNN1K3 w - - 0 1
+white-knight-7-pawns-over	reject	excess-material	4k3/8/8/8/8/8/PPPPPPP1/NNNNK3 w - - 0 1
+white-bishop-8-pawns-inside	accept	excess-material	4k3/8/8/8/8/8/PPPPPPPP/BB2K3 w - - 0 1
+white-bishop-8-pawns-over	reject	excess-material	4k3/8/8/8/8/8/PPPPPPPP/BBB1K3 w - - 0 1
+white-bishop-7-pawns-inside	accept	excess-material	4k3/8/8/8/8/8/PPPPPPP1/BBB1K3 w - - 0 1
+white-bishop-7-pawns-over	reject	excess-material	4k3/8/8/8/8/8/PPPPPPP1/BBBBK3 w - - 0 1
+white-mixed-6-pawns-inside	accept	excess-material	4k3/8/8/8/8/8/PPPPPP2/QQNNN1K1 w - - 0 1
+white-mixed-7-pawns-over	reject	excess-material	4k3/8/8/8/8/8/PPPPPPP1/QQNNN1K1 w - - 0 1
+black-queen-8-pawns-inside	accept	excess-material	q3k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+black-queen-8-pawns-over	reject	excess-material	qq2k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+black-queen-7-pawns-inside	accept	excess-material	qq2k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+black-queen-7-pawns-over	reject	excess-material	qqq1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+black-rook-8-pawns-inside	accept	excess-material	rr2k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+black-rook-8-pawns-over	reject	excess-material	rrr1k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+black-rook-7-pawns-inside	accept	excess-material	rrr1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+black-rook-7-pawns-over	reject	excess-material	rrrrk3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+black-knight-8-pawns-inside	accept	excess-material	nn2k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+black-knight-8-pawns-over	reject	excess-material	nnn1k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+black-knight-7-pawns-inside	accept	excess-material	nnn1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+black-knight-7-pawns-over	reject	excess-material	nnnnk3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+black-bishop-8-pawns-inside	accept	excess-material	bb2k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+black-bishop-8-pawns-over	reject	excess-material	bbb1k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+black-bishop-7-pawns-inside	accept	excess-material	bbb1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+black-bishop-7-pawns-over	reject	excess-material	bbbbk3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+black-mixed-6-pawns-inside	accept	excess-material	qqnnn1k1/pppppp2/8/8/8/8/8/4K3 b - - 0 1
+black-mixed-7-pawns-over	reject	excess-material	qqnnn1k1/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+thirty-three-pieces	reject	excess-material	rnbqkbnr/pppppppp/8/8/8/N7/PPPPPPPP/RNBQKBNR w - - 0 1
+two-bishops-one-square-color	accept	excess-material	4k3/8/8/8/8/8/PPPPPPPP/B1B1K3 w - - 0 1
+two-knights-check	accept	checks	8/8/N7/2k5/N7/8/8/3K4 b - - 0 1
+aligned-rook-checkers	accept	checks	7k/8/8/8/r3K2r/8/8/8 w - - 0 1
+three-checkers	accept	checks	7k/8/8/8/r3K2r/8/3n4/8 w - - 0 1
+en-passant-target-while-in-check	accept	checks	4r2k/8/8/3p4/8/8/8/4K3 w - d6 0 1
+pocket-pawn	reject	placement	4k3/8/8/8/8/8/8/4K3[P] w - - 0 1
+ninth-rank-pawn	reject	placement	4k3/8/8/8/8/8/8/4K3/P w - - 0 1
+underscore	reject	placement	4k3/8/8/8/8/8/8/4K3_ w - - 0 1
+trailing-separator	reject	placement	4k3/8/8/8/8/8/8/4K3/ w - - 0 1
+empty-pocket	reject	placement	4k3/8/8/8/8/8/8/4K3[] w - - 0 1
+ninth-rank-pawns	reject	placement	4k3/8/8/8/8/8/8/4K3/PPPPPPPP w - - 0 1
+pocket-queens	reject	placement	4k3/8/8/8/8/8/8/4K3[Qq] w - - 0 1

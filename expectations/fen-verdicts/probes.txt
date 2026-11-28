@@ -1,0 +1,1703 @@
+Stockfish 19 probes for verdicts.tsv, staged by fisher-qy2.1 on 2026-11-28.
+
+Source: Stockfish 19 (sf_19, revision edb0d9db6731067ec50ce619ff372b463bc4dd5d),
+the Homebrew arm64 bottle at /opt/homebrew/bin/stockfish, probed 2026-11-28.
+https://github.com/official-stockfish/Stockfish/releases/tag/sf_19
+
+Each section is one fresh process, headed by the row's id in verdicts.tsv.
+A line starting with > is a line sent to standard input; a line starting
+with < is a line of output (standard output and standard error together),
+and a bare < is an empty line. A trailing \x20 stands for one output space.
+The exit status follows each process. Stockfish exits with status 1 after
+the CRITICAL ERROR line of a FEN it rejects, before it reads `d`. For a FEN
+it accepts, `d` prints the board as Stockfish keeps it (Fen:) and the
+squares of the pieces giving check (Checkers:), and `go perft 1` lists the
+legal moves.
+
+The script that produced this file, run as `probe.sh rows.tsv` on the data
+lines of verdicts.tsv:
+
+    while IFS="$(printf '\t')" read -r id verdict rule fen; do
+      case "$id" in ''|'#'*) continue ;; esac
+      printf '## %s\n\n' "$id"
+      printf '> position fen %s\n> d\n> go perft 1\n> quit\n' "$fen"
+      printf 'position fen %s\nd\ngo perft 1\nquit\n' "$fen" | /opt/homebrew/bin/stockfish > "$TMPDIR/sf.out" 2>&1
+      status=$?
+      awk '{ if ($0 == "") print "<"; else { sub(/ $/, "\\x20"); print "< " $0 } }' "$TMPDIR/sf.out"
+      printf '(exit status %s)\n\n' "$status"
+    done < "$1"
+
+## control-kings
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## control-startpos
+
+> position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | r | n | b | q | k | b | n | r | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p | p | p | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P | P | P | P | P | 2
+<  +---+---+---+---+---+---+---+---+
+<  | R | N | B | Q | K | B | N | R | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+< Key: 8F8F01D4562F59FB
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< e2e3: 1
+< f2f3: 1
+< g2g3: 1
+< h2h3: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< e2e4: 1
+< f2f4: 1
+< g2g4: 1
+< h2h4: 1
+< b1a3: 1
+< b1c3: 1
+< g1f3: 1
+< g1h3: 1
+<
+< Nodes searched: 20
+<
+(exit status 0)
+
+## white-queen-8-pawns-inside
+
+> position fen 4k3/8/8/8/8/8/PPPPPPPP/Q3K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P | P | P | P | P | 2
+<  +---+---+---+---+---+---+---+---+
+<  | Q |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/PPPPPPPP/Q3K3 w - - 0 1
+< Key: 728EA9C43AEB1DF3
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< e2e3: 1
+< f2f3: 1
+< g2g3: 1
+< h2h3: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< e2e4: 1
+< f2f4: 1
+< g2g4: 1
+< h2h4: 1
+< a1b1: 1
+< a1c1: 1
+< a1d1: 1
+< e1d1: 1
+< e1f1: 1
+<
+< Nodes searched: 21
+<
+(exit status 0)
+
+## white-queen-8-pawns-over
+
+> position fen 4k3/8/8/8/8/8/PPPPPPPP/QQ2K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/PPPPPPPP/QQ2K3 w - - 0 1` failed. Reason: Unsupported position. Too many pieces for WHITE.
+<
+(exit status 1)
+
+## white-queen-7-pawns-inside
+
+> position fen 4k3/8/8/8/8/8/PPPPPPP1/QQ2K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P | P | P | P |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  | Q | Q |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/PPPPPPP1/QQ2K3 w - - 0 1
+< Key: 84E3EC81A025D34E
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< e2e3: 1
+< f2f3: 1
+< g2g3: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< e2e4: 1
+< f2f4: 1
+< g2g4: 1
+< b1c1: 1
+< b1d1: 1
+< e1d1: 1
+< e1f1: 1
+<
+< Nodes searched: 18
+<
+(exit status 0)
+
+## white-queen-7-pawns-over
+
+> position fen 4k3/8/8/8/8/8/PPPPPPP1/QQQ1K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/PPPPPPP1/QQQ1K3 w - - 0 1` failed. Reason: Unsupported position. Too many pieces for WHITE.
+<
+(exit status 1)
+
+## white-rook-8-pawns-inside
+
+> position fen 4k3/8/8/8/8/8/PPPPPPPP/RR2K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P | P | P | P | P | 2
+<  +---+---+---+---+---+---+---+---+
+<  | R | R |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/PPPPPPPP/RR2K3 w - - 0 1
+< Key: 77890EE780122D19
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< e2e3: 1
+< f2f3: 1
+< g2g3: 1
+< h2h3: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< e2e4: 1
+< f2f4: 1
+< g2g4: 1
+< h2h4: 1
+< b1c1: 1
+< b1d1: 1
+< e1d1: 1
+< e1f1: 1
+<
+< Nodes searched: 20
+<
+(exit status 0)
+
+## white-rook-8-pawns-over
+
+> position fen 4k3/8/8/8/8/8/PPPPPPPP/RRR1K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/PPPPPPPP/RRR1K3 w - - 0 1` failed. Reason: Unsupported position. Too many pieces for WHITE.
+<
+(exit status 1)
+
+## white-rook-7-pawns-inside
+
+> position fen 4k3/8/8/8/8/8/PPPPPPP1/RRR1K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P | P | P | P |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  | R | R | R |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/PPPPPPP1/RRR1K3 w - - 0 1
+< Key: B1D6714745DD0A03
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< e2e3: 1
+< f2f3: 1
+< g2g3: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< e2e4: 1
+< f2f4: 1
+< g2g4: 1
+< c1d1: 1
+< e1d1: 1
+< e1f1: 1
+<
+< Nodes searched: 17
+<
+(exit status 0)
+
+## white-rook-7-pawns-over
+
+> position fen 4k3/8/8/8/8/8/PPPPPPP1/RRRRK3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/PPPPPPP1/RRRRK3 w - - 0 1` failed. Reason: Unsupported position. Too many pieces for WHITE.
+<
+(exit status 1)
+
+## white-knight-8-pawns-inside
+
+> position fen 4k3/8/8/8/8/8/PPPPPPPP/NN2K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P | P | P | P | P | 2
+<  +---+---+---+---+---+---+---+---+
+<  | N | N |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/PPPPPPPP/NN2K3 w - - 0 1
+< Key: 36C0FAC68BCCDA60
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< e2e3: 1
+< f2f3: 1
+< g2g3: 1
+< h2h3: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< e2e4: 1
+< f2f4: 1
+< g2g4: 1
+< h2h4: 1
+< a1b3: 1
+< b1a3: 1
+< b1c3: 1
+< e1d1: 1
+< e1f1: 1
+<
+< Nodes searched: 21
+<
+(exit status 0)
+
+## white-knight-8-pawns-over
+
+> position fen 4k3/8/8/8/8/8/PPPPPPPP/NNN1K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/PPPPPPPP/NNN1K3 w - - 0 1` failed. Reason: Unsupported position. Too many pieces for WHITE.
+<
+(exit status 1)
+
+## white-knight-7-pawns-inside
+
+> position fen 4k3/8/8/8/8/8/PPPPPPP1/NNN1K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P | P | P | P |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  | N | N | N |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/PPPPPPP1/NNN1K3 w - - 0 1
+< Key: 37DB3BAE5E5C625D
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< e2e3: 1
+< f2f3: 1
+< g2g3: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< e2e4: 1
+< f2f4: 1
+< g2g4: 1
+< a1b3: 1
+< b1a3: 1
+< b1c3: 1
+< c1b3: 1
+< c1d3: 1
+< e1d1: 1
+< e1f1: 1
+<
+< Nodes searched: 21
+<
+(exit status 0)
+
+## white-knight-7-pawns-over
+
+> position fen 4k3/8/8/8/8/8/PPPPPPP1/NNNNK3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/PPPPPPP1/NNNNK3 w - - 0 1` failed. Reason: Unsupported position. Too many pieces for WHITE.
+<
+(exit status 1)
+
+## white-bishop-8-pawns-inside
+
+> position fen 4k3/8/8/8/8/8/PPPPPPPP/BB2K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P | P | P | P | P | 2
+<  +---+---+---+---+---+---+---+---+
+<  | B | B |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/PPPPPPPP/BB2K3 w - - 0 1
+< Key: ADD2A76CCA046E98
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< e2e3: 1
+< f2f3: 1
+< g2g3: 1
+< h2h3: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< e2e4: 1
+< f2f4: 1
+< g2g4: 1
+< h2h4: 1
+< e1d1: 1
+< e1f1: 1
+<
+< Nodes searched: 18
+<
+(exit status 0)
+
+## white-bishop-8-pawns-over
+
+> position fen 4k3/8/8/8/8/8/PPPPPPPP/BBB1K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/PPPPPPPP/BBB1K3 w - - 0 1` failed. Reason: Unsupported position. Too many pieces for WHITE.
+<
+(exit status 1)
+
+## white-bishop-7-pawns-inside
+
+> position fen 4k3/8/8/8/8/8/PPPPPPP1/BBB1K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P | P | P | P |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  | B | B | B |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/PPPPPPP1/BBB1K3 w - - 0 1
+< Key: 6CB271BEE869E266
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< e2e3: 1
+< f2f3: 1
+< g2g3: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< e2e4: 1
+< f2f4: 1
+< g2g4: 1
+< e1d1: 1
+< e1f1: 1
+<
+< Nodes searched: 16
+<
+(exit status 0)
+
+## white-bishop-7-pawns-over
+
+> position fen 4k3/8/8/8/8/8/PPPPPPP1/BBBBK3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/PPPPPPP1/BBBBK3 w - - 0 1` failed. Reason: Unsupported position. Too many pieces for WHITE.
+<
+(exit status 1)
+
+## white-mixed-6-pawns-inside
+
+> position fen 4k3/8/8/8/8/8/PPPPPP2/QQNNN1K1 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P | P | P |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  | Q | Q | N | N | N |   | K |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/PPPPPP2/QQNNN1K1 w - - 0 1
+< Key: 124B866FF524C34B
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< e2e3: 1
+< f2f3: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< e2e4: 1
+< f2f4: 1
+< c1b3: 1
+< c1d3: 1
+< d1c3: 1
+< d1e3: 1
+< e1g2: 1
+< e1d3: 1
+< e1f3: 1
+< g1f1: 1
+< g1h1: 1
+< g1g2: 1
+< g1h2: 1
+<
+< Nodes searched: 23
+<
+(exit status 0)
+
+## white-mixed-7-pawns-over
+
+> position fen 4k3/8/8/8/8/8/PPPPPPP1/QQNNN1K1 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/PPPPPPP1/QQNNN1K1 w - - 0 1` failed. Reason: Unsupported position. Too many pieces for WHITE.
+<
+(exit status 1)
+
+## black-queen-8-pawns-inside
+
+> position fen q3k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | q |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p | p | p | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: q3k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+< Key: 4C996A84EE91E81B
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a7a6: 1
+< b7b6: 1
+< c7c6: 1
+< d7d6: 1
+< e7e6: 1
+< f7f6: 1
+< g7g6: 1
+< h7h6: 1
+< a7a5: 1
+< b7b5: 1
+< c7c5: 1
+< d7d5: 1
+< e7e5: 1
+< f7f5: 1
+< g7g5: 1
+< h7h5: 1
+< a8b8: 1
+< a8c8: 1
+< a8d8: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 21
+<
+(exit status 0)
+
+## black-queen-8-pawns-over
+
+> position fen qq2k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen qq2k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1` failed. Reason: Unsupported position. Too many pieces for BLACK.
+<
+(exit status 1)
+
+## black-queen-7-pawns-inside
+
+> position fen qq2k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | q | q |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p | p |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: qq2k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+< Key: A7A82482A2A0A4A0
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a7a6: 1
+< b7b6: 1
+< c7c6: 1
+< d7d6: 1
+< e7e6: 1
+< f7f6: 1
+< g7g6: 1
+< a7a5: 1
+< b7b5: 1
+< c7c5: 1
+< d7d5: 1
+< e7e5: 1
+< f7f5: 1
+< g7g5: 1
+< b8c8: 1
+< b8d8: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 18
+<
+(exit status 0)
+
+## black-queen-7-pawns-over
+
+> position fen qqq1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen qqq1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1` failed. Reason: Unsupported position. Too many pieces for BLACK.
+<
+(exit status 1)
+
+## black-rook-8-pawns-inside
+
+> position fen rr2k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | r | r |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p | p | p | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: rr2k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+< Key: 0391F695FD616C00
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a7a6: 1
+< b7b6: 1
+< c7c6: 1
+< d7d6: 1
+< e7e6: 1
+< f7f6: 1
+< g7g6: 1
+< h7h6: 1
+< a7a5: 1
+< b7b5: 1
+< c7c5: 1
+< d7d5: 1
+< e7e5: 1
+< f7f5: 1
+< g7g5: 1
+< h7h5: 1
+< b8c8: 1
+< b8d8: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 20
+<
+(exit status 0)
+
+## black-rook-8-pawns-over
+
+> position fen rrr1k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen rrr1k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1` failed. Reason: Unsupported position. Too many pieces for BLACK.
+<
+(exit status 1)
+
+## black-rook-7-pawns-inside
+
+> position fen rrr1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | r | r | r |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p | p |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: rrr1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+< Key: E18F1B90CA39B230
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a7a6: 1
+< b7b6: 1
+< c7c6: 1
+< d7d6: 1
+< e7e6: 1
+< f7f6: 1
+< g7g6: 1
+< a7a5: 1
+< b7b5: 1
+< c7c5: 1
+< d7d5: 1
+< e7e5: 1
+< f7f5: 1
+< g7g5: 1
+< c8d8: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 17
+<
+(exit status 0)
+
+## black-rook-7-pawns-over
+
+> position fen rrrrk3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen rrrrk3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1` failed. Reason: Unsupported position. Too many pieces for BLACK.
+<
+(exit status 1)
+
+## black-knight-8-pawns-inside
+
+> position fen nn2k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | n | n |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p | p | p | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: nn2k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+< Key: 551A06C56F5830E9
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a7a6: 1
+< b7b6: 1
+< c7c6: 1
+< d7d6: 1
+< e7e6: 1
+< f7f6: 1
+< g7g6: 1
+< h7h6: 1
+< a7a5: 1
+< b7b5: 1
+< c7c5: 1
+< d7d5: 1
+< e7e5: 1
+< f7f5: 1
+< g7g5: 1
+< h7h5: 1
+< a8b6: 1
+< b8a6: 1
+< b8c6: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 21
+<
+(exit status 0)
+
+## black-knight-8-pawns-over
+
+> position fen nnn1k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen nnn1k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1` failed. Reason: Unsupported position. Too many pieces for BLACK.
+<
+(exit status 1)
+
+## black-knight-7-pawns-inside
+
+> position fen nnn1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | n | n | n |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p | p |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: nnn1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+< Key: EE2328D349D99054
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a7a6: 1
+< b7b6: 1
+< c7c6: 1
+< d7d6: 1
+< e7e6: 1
+< f7f6: 1
+< g7g6: 1
+< a7a5: 1
+< b7b5: 1
+< c7c5: 1
+< d7d5: 1
+< e7e5: 1
+< f7f5: 1
+< g7g5: 1
+< a8b6: 1
+< b8a6: 1
+< b8c6: 1
+< c8b6: 1
+< c8d6: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 21
+<
+(exit status 0)
+
+## black-knight-7-pawns-over
+
+> position fen nnnnk3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen nnnnk3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1` failed. Reason: Unsupported position. Too many pieces for BLACK.
+<
+(exit status 1)
+
+## black-bishop-8-pawns-inside
+
+> position fen bb2k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | b | b |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p | p | p | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: bb2k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+< Key: 238F8BA368130234
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a7a6: 1
+< b7b6: 1
+< c7c6: 1
+< d7d6: 1
+< e7e6: 1
+< f7f6: 1
+< g7g6: 1
+< h7h6: 1
+< a7a5: 1
+< b7b5: 1
+< c7c5: 1
+< d7d5: 1
+< e7e5: 1
+< f7f5: 1
+< g7g5: 1
+< h7h5: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 18
+<
+(exit status 0)
+
+## black-bishop-8-pawns-over
+
+> position fen bbb1k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen bbb1k3/pppppppp/8/8/8/8/8/4K3 b - - 0 1` failed. Reason: Unsupported position. Too many pieces for BLACK.
+<
+(exit status 1)
+
+## black-bishop-7-pawns-inside
+
+> position fen bbb1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | b | b | b |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p | p |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: bbb1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+< Key: D6ECEB1F81FC7188
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a7a6: 1
+< b7b6: 1
+< c7c6: 1
+< d7d6: 1
+< e7e6: 1
+< f7f6: 1
+< g7g6: 1
+< a7a5: 1
+< b7b5: 1
+< c7c5: 1
+< d7d5: 1
+< e7e5: 1
+< f7f5: 1
+< g7g5: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 16
+<
+(exit status 0)
+
+## black-bishop-7-pawns-over
+
+> position fen bbbbk3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen bbbbk3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1` failed. Reason: Unsupported position. Too many pieces for BLACK.
+<
+(exit status 1)
+
+## black-mixed-6-pawns-inside
+
+> position fen qqnnn1k1/pppppp2/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | q | q | n | n | n |   | k |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: qqnnn1k1/pppppp2/8/8/8/8/8/4K3 b - - 0 1
+< Key: AB2A65CC6AAA37E1
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a7a6: 1
+< b7b6: 1
+< c7c6: 1
+< d7d6: 1
+< e7e6: 1
+< f7f6: 1
+< a7a5: 1
+< b7b5: 1
+< c7c5: 1
+< d7d5: 1
+< e7e5: 1
+< f7f5: 1
+< c8b6: 1
+< c8d6: 1
+< d8c6: 1
+< d8e6: 1
+< e8d6: 1
+< e8f6: 1
+< e8g7: 1
+< g8g7: 1
+< g8h7: 1
+< g8f8: 1
+< g8h8: 1
+<
+< Nodes searched: 23
+<
+(exit status 0)
+
+## black-mixed-7-pawns-over
+
+> position fen qqnnn1k1/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen qqnnn1k1/ppppppp1/8/8/8/8/8/4K3 b - - 0 1` failed. Reason: Unsupported position. Too many pieces for BLACK.
+<
+(exit status 1)
+
+## thirty-three-pieces
+
+> position fen rnbqkbnr/pppppppp/8/8/8/N7/PPPPPPPP/RNBQKBNR w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen rnbqkbnr/pppppppp/8/8/8/N7/PPPPPPPP/RNBQKBNR w - - 0 1` failed. Reason: Invalid FEN. More than 32 pieces on the board.
+<
+(exit status 1)
+
+## two-bishops-one-square-color
+
+> position fen 4k3/8/8/8/8/8/PPPPPPPP/B1B1K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P | P | P | P | P | 2
+<  +---+---+---+---+---+---+---+---+
+<  | B |   | B |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/PPPPPPPP/B1B1K3 w - - 0 1
+< Key: A22739ED39F80FCD
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< e2e3: 1
+< f2f3: 1
+< g2g3: 1
+< h2h3: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< e2e4: 1
+< f2f4: 1
+< g2g4: 1
+< h2h4: 1
+< e1d1: 1
+< e1f1: 1
+<
+< Nodes searched: 18
+<
+(exit status 0)
+
+## two-knights-check
+
+> position fen 8/8/N7/2k5/N7/8/8/3K4 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  | N |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   | k |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  | N |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | K |   |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 8/8/N7/2k5/N7/8/8/3K4 b - - 0 1
+< Key: AC0EC509A0EFF5AA
+< Checkers: a4 a6\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< c5d6: 1
+< c5c4: 1
+< c5d4: 1
+< c5b5: 1
+< c5d5: 1
+< c5c6: 1
+<
+< Nodes searched: 6
+<
+(exit status 0)
+
+## aligned-rook-checkers
+
+> position fen 7k/8/8/8/r3K2r/8/8/8 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   | k | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  | r |   |   |   | K |   |   | r | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 7k/8/8/8/r3K2r/8/8/8 w - - 0 1
+< Key: E80FE11256C582AC
+< Checkers: a4 h4\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e4d3: 1
+< e4e3: 1
+< e4f3: 1
+< e4f5: 1
+< e4e5: 1
+< e4d5: 1
+<
+< Nodes searched: 6
+<
+(exit status 0)
+
+## three-checkers
+
+> position fen 7k/8/8/8/r3K2r/8/3n4/8 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   | k | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  | r |   |   |   | K |   |   | r | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | n |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 7k/8/8/8/r3K2r/8/3n4/8 w - - 0 1
+< Key: 17C6FE47022D015B
+< Checkers: d2 a4 h4\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e4d3: 1
+< e4e3: 1
+< e4f5: 1
+< e4e5: 1
+< e4d5: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## en-passant-target-while-in-check
+
+> position fen 4r2k/8/8/3p4/8/8/8/4K3 w - d6 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | r |   |   | k | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | p |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4r2k/8/8/3p4/8/8/8/4K3 w - - 0 1
+< Key: 848CDDC1CA51ECA2
+< Checkers: e8\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1f2: 1
+<
+< Nodes searched: 4
+<
+(exit status 0)
+
+## pocket-pawn
+
+> position fen 4k3/8/8/8/8/8/8/4K3[P] w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3[P] w - - 0 1` failed. Reason: Invalid FEN. Invalid file reached.
+<
+(exit status 1)
+
+## ninth-rank-pawn
+
+> position fen 4k3/8/8/8/8/8/8/4K3/P w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3/P w - - 0 1` failed. Reason: Invalid FEN. Invalid rank reached.
+<
+(exit status 1)
+
+## underscore
+
+> position fen 4k3/8/8/8/8/8/8/4K3_ w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3_ w - - 0 1` failed. Reason: Invalid FEN. Invalid file reached.
+<
+(exit status 1)
+
+## trailing-separator
+
+> position fen 4k3/8/8/8/8/8/8/4K3/ w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3/ w - - 0 1` failed. Reason: Invalid FEN. Invalid rank reached.
+<
+(exit status 1)
+
+## empty-pocket
+
+> position fen 4k3/8/8/8/8/8/8/4K3[] w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3[] w - - 0 1` failed. Reason: Invalid FEN. Invalid file reached.
+<
+(exit status 1)
+
+## ninth-rank-pawns
+
+> position fen 4k3/8/8/8/8/8/8/4K3/PPPPPPPP w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3/PPPPPPPP w - - 0 1` failed. Reason: Invalid FEN. Invalid rank reached.
+<
+(exit status 1)
+
+## pocket-queens
+
+> position fen 4k3/8/8/8/8/8/8/4K3[Qq] w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3[Qq] w - - 0 1` failed. Reason: Invalid FEN. Invalid file reached.
+<
+(exit status 1)

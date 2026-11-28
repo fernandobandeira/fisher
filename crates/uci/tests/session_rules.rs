@@ -813,19 +813,16 @@ fn the_session_checker_rejects_more_than_eight_pawns_of_a_color() {
 }
 
 #[test]
-fn the_session_checker_matches_staged_material_and_check_verdicts() -> Result<(), String> {
+fn the_session_checker_matches_staged_fen_verdicts() -> Result<(), String> {
     let verdicts = include_str!("../../../expectations/fen-verdicts/verdicts.tsv");
     for line in verdicts.lines() {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
         let fields: Vec<_> = line.split('\t').collect();
-        let [id, verdict, rule, fen] = fields.as_slice() else {
+        let [id, verdict, _rule, fen] = fields.as_slice() else {
             return Err(format!("malformed FEN verdict: {line}"));
         };
-        if !matches!(*rule, "control" | "excess-material" | "checks") {
-            continue;
-        }
         match *verdict {
             "accept" => {
                 let command = format!("position fen {fen}");

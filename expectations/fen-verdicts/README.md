@@ -73,8 +73,8 @@ deleted, that called `rules::Position::from_fen` for the engine, copied
 the session checker's `fen_position` from
 `crates/uci/tests/support/session_rules.rs`, and repeated the shakmaty
 calls of the runner's `Tracked::from_fen`. `seven-queens-8-pawns-over`
-was measured the same way at `8ba76f9`; the runner's verdict for it is the
-`true` its own test asserts today. The runner's own text check
+was measured the same way at `8ba76f9`, when the runner's own test asserted
+`true`. The runner's own text check
 (`check_fen_text`) rejects the seven `placement` rows, which the decision's
 table confirms.
 
@@ -82,10 +82,13 @@ table confirms.
 |---|---|---|
 | Engine | The 16 `over` rows, the 2 mixed `over` rows, `thirty-three-pieces` and `seven-queens-8-pawns-over`: 20 rows accepted that Stockfish rejects. | fisher-qy2.2 |
 | Runner | The same 20 rows. | fisher-qy2.2 |
-| Session checker | 12 rows. `two-bishops-one-square-color` and the 4 `checks` rows are rejected (shakmaty counts bishops by square color and rejects impossible checks). The 7 `placement` rows are accepted. It agrees on every other `excess-material` row. | fisher-qy2.3, fisher-qy2.4 |
+| Session checker | It rejected `two-bishops-one-square-color` and the 4 `checks` rows because of shakmaty's square-color bishop count and impossible-check rule. It accepted the 7 `placement` rows and agreed on every other `excess-material` row. | fisher-qy2.3, fisher-qy2.4 |
 
 Before activation, a comparison with the full table would have failed on
 those 12 rows for the session checker and on 20 for the engine or runner.
+fisher-qy2.3 made the session checker accept
+`two-bishops-one-square-color` and the four `checks` rows. fisher-qy2.4
+made it reject the seven `placement` rows.
 
 The session checker's test is `crates/uci/tests/session_rules.rs`.
 
@@ -145,11 +148,9 @@ As for fisher-2ou, the runner needs its own change.
   than Stockfish there (fisher-og6, fisher-2ou). Only the `d6` row touches
   en passant, and its verdict is about the check. Fisher keeps or drops d6
   by its own rule, which no row here pins.
-- **The checks rows over UCI.** Fisher and the runner already accept them,
-  so a session would pass on `main` and prove nothing. They live only in
-  the table, for the session checker.
-- **The `placement` rows over UCI.** Fisher and the runner already reject
-  them. Only the session checker accepts them.
+- **Sessions for the `checks` and `placement` rows.** Before activation,
+  fisher and the runner already gave the staged verdicts. These cases
+  live in the table and are checked by all three readers.
 - **The diagnostic's wording**, which no outside source chose.
 - **Boards with more than one rule broken**, other than
   `thirty-three-pieces`. The table does not say which message a reader
@@ -184,6 +185,6 @@ and cites this row.
 - fisher-qy2.3 activates `two-bishops-one-square-color` in the session
   checker and the four `checks` cases in all three readers' tests. The
   checker now applies Stockfish's material count and accepts B1B1.
-- fisher-qy2.4 adds the seven `placement` rows to the session checker's
-  test. After it, the test reads every row of `verdicts.tsv`.
+- fisher-qy2.4 activates the seven `placement` rows in all three readers'
+  tests. Each test now reads every row of `verdicts.tsv`.
 - `verdicts.tsv` stays where it is. Tests read it in place.

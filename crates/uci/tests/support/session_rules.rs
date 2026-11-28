@@ -642,8 +642,8 @@ fn fen_position<'a>(
     let [pieces, color, castling, en_passant, clocks @ ..] = fields.as_slice() else {
         return None;
     };
-    // Shakmaty reads promoted-piece markers even in standard castling mode.
-    if pieces.contains('~') {
+    // Shakmaty's FEN reader also accepts placement extensions for variants.
+    if !is_standard_placement(pieces) {
         return None;
     }
     match clocks {
@@ -670,6 +670,22 @@ fn fen_position<'a>(
         .or_else(PositionError::ignore_too_much_material)
         .or_else(PositionError::ignore_impossible_check)
         .ok()
+}
+
+fn is_standard_placement(placement: &str) -> bool {
+    let mut ranks = placement.split('/');
+    (0..8).all(|_| ranks.next().is_some_and(is_full_rank)) && ranks.next().is_none()
+}
+
+fn is_full_rank(rank: &str) -> bool {
+    rank.bytes().try_fold(8_u8, |remaining, byte| {
+        let squares = match byte {
+            b'1'..=b'8' => byte - b'0',
+            b'p' | b'n' | b'b' | b'r' | b'q' | b'k' | b'P' | b'N' | b'B' | b'R' | b'Q' | b'K' => 1,
+            _ => return None,
+        };
+        remaining.checked_sub(squares)
+    }) == Some(0)
 }
 
 // Stockfish 19 (edb0d9d) counts bishops together, regardless of their squares.

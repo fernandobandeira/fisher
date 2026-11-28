@@ -11,10 +11,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Keep title and body edits out of the PR group so they cannot cancel CI.
+  # Every PR event supersedes the previous run because only the latest suite counts.
   group: >-
     check-${{ github.event_name == 'pull_request' &&
-      !(github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) &&
       format('pr-{0}', github.event.pull_request.number) ||
       format('run-{0}-{1}', github.run_id, github.run_attempt) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -67,7 +66,7 @@ jobs:
           FISHER_ADVISORY_DB_REFRESH_RESULT: ${{ steps.advisory-refresh.outcome }}
 
   classify:
-    if: github.event_name == 'pull_request' && github.event.action != 'edited'
+    if: github.event_name == 'pull_request' && !(github.event.action == 'edited' && github.event.changes.base)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

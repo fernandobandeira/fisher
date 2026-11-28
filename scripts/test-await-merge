@@ -205,9 +205,9 @@ class AwaitMergeTest(unittest.TestCase):
         checks = [
             check("mutation", "QUEUED"), check("coverage", "IN_PROGRESS"),
             check("mutation-part (0)", "COMPLETED", "FAILURE"),
-            check("Check (metadata edit)", "COMPLETED", "CANCELLED"),
-            check("Mutation (metadata edit)", "COMPLETED", "SKIPPED"),
-            check("Coverage (metadata edit)", "COMPLETED", "SKIPPED"),
+            check("classify", "COMPLETED", "CANCELLED"),
+            check("mutation-part (1)", "COMPLETED", "SKIPPED"),
+            check("mutation-part (2)", "COMPLETED", "SKIPPED"),
             {"__typename": "StatusContext", "context": "check", "state": "FAILURE"},
         ]
         self.assert_steps([

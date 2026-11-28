@@ -28,6 +28,20 @@ GIT_ENV = {
 }
 
 
+def evaluate(expression, **context):
+    """Evaluate the expression subset used by the workflow routing fixtures."""
+    def lookup(path):
+        value = context
+        for key in path.split("."):
+            value = value.get(key) if isinstance(value, dict) else None
+        return True if isinstance(value, dict) else value
+
+    expression = re.sub(r"\bgithub(?:\.\w+)+", lambda m: f"lookup({m[0]!r})", expression)
+    expression = expression.replace("&&", " and ").replace("||", " or ")
+    expression = re.sub(r"!(?!=)", " not ", expression).strip()
+    return eval(expression, {"__builtins__": {}}, {"lookup": lookup, "format": str.format})
+
+
 def run_step(name, directory, **env):
     step = re.search(
         rf"^      - name: {re.escape(name)}\n(.*?)(?=^      - |^  [\w-]+:|\Z)",
@@ -79,15 +93,21 @@ class Classification(unittest.TestCase):
         self.git("update-ref", "HEAD", merge)
         return merge
 
-    def mode(self, base, head, merge, *, ref="main", repository=REPOSITORY, **pull_fields):
-        self.event.write_text(json.dumps({
-            "action": "synchronize",
+    def mode(self, base, head, merge, *, ref="main", repository=REPOSITORY,
+             action="synchronize", changes=None, **pull_fields):
+        event = {
+            "action": action,
+            "changes": changes or {},
             "pull_request": {
                 "base": {"ref": ref, "sha": base, "repo": {"full_name": repository}},
                 "head": {"sha": head},
                 **pull_fields,
             },
-        }), encoding="utf-8")
+        }
+        condition = re.search(r"(?m)^  classify:\n    if: (.+)$", WORKFLOW)[1]
+        if not evaluate(condition, github={"event_name": "pull_request", "event": event}):
+            return "mode=full"
+        self.event.write_text(json.dumps(event), encoding="utf-8")
         result = run_step(
             "Classify the pull request", self.root, BASE=base, HEAD=head, MERGE=merge,
             GITHUB_OUTPUT=str(self.output), GITHUB_EVENT_PATH=str(self.event),
@@ -109,6 +129,20 @@ class Classification(unittest.TestCase):
         for path in GUARDRAIL_DOCS:
             self.write(path)
         self.classify(expect="prose-only")
+
+    def test_title_or_body_edit_keeps_prose_classification(self):
+        for field in ("title", "body"):
+            with self.subTest(field=field):
+                self.git("reset", "--hard", self.base)
+                self.write(PROSE)
+                self.classify(expect="prose-only", action="edited", changes={field: {"from": "old"}})
+
+    def test_base_and_title_edit_runs_full_checks(self):
+        self.write(PROSE)
+        self.classify(expect="full", action="edited", changes={
+            "base": {"ref": {"from": "release"}},
+            "title": {"from": "old title"},
+        })
 
     def test_stack_bottom_and_non_main_bases_never_load_the_base_classifier(self):
         for event in (
@@ -223,24 +257,27 @@ class Gate(unittest.TestCase):
                     rf"(?m)^  {name}:\n    needs: .*classify.*\n    if: always\(\)\n",
                 )
 
-    def test_edited_runs_report_required_contexts_without_cancelling_code_runs(self):
-        metadata = (
-            "github.event.action == 'edited' && !github.event.changes.base && "
-            "(github.event.changes.title || github.event.changes.body)"
-        )
-        self.assertIn(f"!({metadata}) &&\n      format('pr-", WORKFLOW)
-        self.assertIn("types: [opened, synchronize, reopened, edited]", WORKFLOW)
-        self.assertIn(
-            "if: github.event_name == 'pull_request' && github.event.action != 'edited'",
-            WORKFLOW,
-        )
-        self.assertEqual(WORKFLOW.count(metadata), 1)
-        self.assertIn("  check:\n    runs-on:", WORKFLOW)
-        self.assertIn(
-            "!cancelled() &&\n        !(needs.classify.result == 'success' && "
-            "needs.classify.outputs.mode == 'prose-only')",
-            WORKFLOW,
-        )
+    def test_pull_request_events_cancel_older_runs_of_the_same_pull_request(self):
+        group = re.search(r"(?ms)^  group: >-\n    (.*?)\n  cancel-in-progress:", WORKFLOW)[1]
+        group = " ".join(group.split())
+        cancel = re.search(r"(?m)^  cancel-in-progress: \$\{\{ (.+) \}\}$", WORKFLOW)[1]
+        types = re.search(r"(?m)^  pull_request:\n    types: \[(.+)\]$", WORKFLOW)[1]
+        for run, (action, changes) in enumerate((
+            ("opened", {}),
+            ("edited", {"title": {"from": "old title"}}),
+            ("edited", {"body": {"from": "old body"}}),
+            ("synchronize", {}),
+            ("reopened", {}),
+        ), start=1):
+            with self.subTest(action=action, changes=changes):
+                self.assertIn(action, types.split(", "))
+                github = {
+                    "event_name": "pull_request", "run_id": run, "run_attempt": 1,
+                    "event": {"action": action, "changes": changes, "pull_request": {"number": 42}},
+                }
+                match = re.fullmatch(r"(.*?)\$\{\{ (.+) \}\}", group)
+                self.assertEqual(match[1] + evaluate(match[2], github=github), "check-pr-42")
+                self.assertTrue(evaluate(cancel, github=github))
 
 
 if __name__ == "__main__":

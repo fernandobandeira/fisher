@@ -4,18 +4,28 @@
 //! `position_hash.rs`.
 //!
 //! Waits for: the read-only method on `Position` that returns the position
-//! hash as a `u64` (D86), proposed in fisher-cba.3. It is called in one
-//! place, `hash` below. If the export differs, change only that call.
+//! hash as a `u64` (D86), proposed in fisher-cba.3 as
+//! `Position::position_hash(&self) -> u64`. The name follows the glossary,
+//! and an inherent method named `hash` would shadow `Hash::hash` in a method
+//! call if `Position` ever derived `Hash`. It is called in one place,
+//! `position_hash` below. If the export differs, change only that call; the
+//! owner reads the export when fisher-cba.3 merges.
 //!
-//! fisher-cba.3 shows each test here failing on three broken copies of the
-//! hash, and names in its pull request which test caught which copy:
+//! fisher-cba.3 shows each test here failing on the broken copies of the
+//! hash it names, and says in its pull request which test caught which copy:
 //! - a hash that is always zero;
 //! - a hash that leaves out the castling rights;
 //! - a hash that counts an en passant square whenever a pawn of the side to
-//!   move stands beside the pawn that moved two squares.
+//!   move stands beside the pawn that moved two squares;
+//! - a hash whose update on a move leaves out the en passant file after a
+//!   pawn moves two squares and a legal en passant capture exists, while the
+//!   hash computed from a FEN is right. It is the copy of
+//!   `moves_and_fens_give_the_same_hash`.
 //!
-//! Each test says which copies it catches. `moves_and_fens_give_the_same_hash`
-//! catches none of them on its own, as docs/evidence.md warns.
+//! Each test says which copies it catches. The first three hash a position
+//! the same however it was reached, so `moves_and_fens_give_the_same_hash`
+//! cannot catch them, as docs/evidence.md warns; the fourth is the one it
+//! exists for.
 
 use rules::Position;
 use shakmaty::EnPassantMode;
@@ -25,8 +35,8 @@ use super::{
 };
 
 /// The one call to the export of fisher-cba.3.
-fn hash(position: &Position) -> u64 {
-    position.hash()
+fn position_hash(position: &Position) -> u64 {
+    position.position_hash()
 }
 
 /// The Polyglot keys of `expectations/polyglot-keys.tsv`, for the position
@@ -39,7 +49,7 @@ fn the_published_keys() -> TestResult {
     for published in published_keys()? {
         let fen = published.fen;
         assert_eq!(
-            hash(&Position::from_fen(fen)?),
+            position_hash(&Position::from_fen(fen)?),
             published.key,
             "{fen} read from its FEN"
         );
@@ -47,7 +57,7 @@ fn the_published_keys() -> TestResult {
         for text in &published.moves {
             position = play(&position, text)?;
         }
-        assert_eq!(hash(&position), published.key, "{fen} reached by its moves");
+        assert_eq!(position_hash(&position), published.key, "{fen} reached by its moves");
     }
     Ok(())
 }
@@ -64,7 +74,7 @@ fn equals_shakmaty_on_the_seeded_walks() -> TestResult {
     seeded_walks(|_, position| {
         let fen = position.to_fen();
         assert_eq!(
-            hash(position),
+            position_hash(position),
             reference_hash(&reference(&fen)?, EnPassantMode::Legal),
             "{fen}"
         );
@@ -74,13 +84,15 @@ fn equals_shakmaty_on_the_seeded_walks() -> TestResult {
 
 /// The invariant of docs/evidence.md: the hash a position carries after the
 /// moves of a walk equals the hash of the same position read from its FEN.
-/// A hash that is always zero passes this test alone, so it is never the
-/// only check of a broken copy.
+/// Catches the copy whose update on a move leaves out the en passant file:
+/// the walks reach a legal en passant capture
+/// (`the_seeded_walks_reach_every_part_of_the_hash`). A hash that is always
+/// zero passes this test, so it is never the only check of a broken copy.
 #[test]
 fn moves_and_fens_give_the_same_hash() -> TestResult {
     seeded_walks(|_, position| {
         let fen = position.to_fen();
-        assert_eq!(hash(position), hash(&Position::from_fen(&fen)?), "{fen}");
+        assert_eq!(position_hash(position), position_hash(&Position::from_fen(&fen)?), "{fen}");
         Ok(())
     })
 }
@@ -94,7 +106,7 @@ fn the_pairs_hash_alike_exactly_when_d86_says() -> TestResult {
     for pair in hash_pairs()? {
         let (first, second) = (pair.first, pair.second);
         assert_eq!(
-            hash(&Position::from_fen(first)?) == hash(&Position::from_fen(second)?),
+            position_hash(&Position::from_fen(first)?) == position_hash(&Position::from_fen(second)?),
             pair.same,
             "{}: {first} and {second}",
             pair.differs_in

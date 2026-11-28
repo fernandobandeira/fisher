@@ -4,9 +4,10 @@
 //! here run today and say that each position has the property its check
 //! needs. Plain minimax and shakmaty supply every expected value.
 //!
-//! The checks that need the table are staged in `table_positions/with_table.rs`,
-//! which this file does not declare. fisher-cba.4 activates them by adding
-//! `mod with_table;` here.
+//! The checks that need the table are staged in `table_positions/with_table.rs`
+//! and `table_positions/with_scores.rs`, which this file does not declare.
+//! fisher-cba.4 activates the first by adding `mod with_table;` here, and
+//! fisher-cba.7 the second by adding `mod with_scores;`.
 
 use std::{cmp::Reverse, error::Error};
 
@@ -34,8 +35,13 @@ const TWO_CAPTURES: &str = "4k3/8/8/3p2p1/8/7N/8/3RK3 w - - 0 1";
 pub(super) const WINDOW_AT_THE_ROOT: [(u8, u8, &str); 2] =
     [(1, 1, TWO_CAPTURES), (2, 3, TWO_CAPTURES)];
 
-/// Below the root, an earlier quiet move ties with a killer move on a
-/// reported variation. The second is the free-queen example of the corpus.
+/// Below the root, two quiet moves tie on a reported variation, where the
+/// search can move alpha down by one for an earlier quiet move against a
+/// killer move. The second is the free-queen example of the corpus. The
+/// test below checks only the tie on plain minimax's variations; it does
+/// not show the search's killer move or a stored bound there. The staged
+/// check of that bound, `a_bound_at_alpha_does_not_answer_alpha_minus_one`
+/// in `with_scores.rs`, probes `BOUND_AT_ALPHA` directly instead.
 pub(super) const WINDOW_BELOW_THE_ROOT: [(u8, u8, &str); 2] = [
     (2, 3, TWO_CAPTURES),
     (2, 3, "7k/q7/8/8/8/8/8/R6K w - - 0 1"),
@@ -60,8 +66,10 @@ pub(super) struct MateAtTwoPlies {
 /// the a-pawn. From a1 the rook mates on the eighth rank next move from the
 /// c-, d- or e-file; the b-file is closed by White's pawn and the a-file by
 /// Black's. So Rc1 mates at ply 3, and Rb1 only at ply 5, through Rc1. Rb1
-/// comes before Rc1 in legal order, so a slow root move given the fast
-/// path's mate distance would win the tie.
+/// comes before Rc1 in legal order. That alone does not make a slow root
+/// move given the fast path's mate distance win the tie: by the deeper
+/// depths Rc1 is the previous best move and keeps its place (D73). So the
+/// staged check of the mate distance probes the mating position directly.
 pub(super) const MATES: MateAtTwoPlies = MateAtTwoPlies {
     root: "7k/p4K2/6PP/8/8/8/1P6/R7 w - - 0 1",
     fast: ["a1c1", "a7a5"],
@@ -87,6 +95,75 @@ pub(super) const IS_MATED: MateAtTwoPlies = MateAtTwoPlies {
         winning: false,
     },
     first_depth: 5,
+};
+
+/// A position whose score at a greater remaining depth differs from its
+/// score at a lesser one (D93).
+pub(super) struct DeeperEntry {
+    pub(super) fen: &'static str,
+    pub(super) deeper: u8,
+    pub(super) shallower: u8,
+}
+
+/// Reasoned by hand. White's rook can take the pawn on d5, which the pawn on
+/// c6 takes back. To one ply the capture scores +400. To two the reply is
+/// seen, and a quiet move's +300 is best. So a window with alpha at +300
+/// holds the shallower score inside it and leaves the deeper one at its edge.
+pub(super) const DEEPER_ENTRY: DeeperEntry = DeeperEntry {
+    fen: "4k3/8/2p5/3p4/8/8/8/3RK3 w - - 0 1",
+    deeper: 2,
+    shallower: 1,
+};
+
+/// A position searched below the root to a remaining depth.
+pub(super) struct BelowTheRoot {
+    pub(super) fen: &'static str,
+    pub(super) remaining: u8,
+}
+
+/// For a bound stored at the edge of a window (D93): the two captures, whose
+/// best variation is three plies long, so a variation cut short by an entry
+/// shows.
+pub(super) const BOUND_AT_ALPHA: BelowTheRoot = BelowTheRoot {
+    fen: TWO_CAPTURES,
+    remaining: 3,
+};
+
+/// A search interrupted before it finishes its first position (D93).
+pub(super) struct Interrupted {
+    pub(super) fen: &'static str,
+    pub(super) remaining: u8,
+    /// The search is refused the move it asks to play at this count. The
+    /// position has more legal moves than this, and a position searched with
+    /// the full window plays every one of them, so the refusal comes before
+    /// its search finishes, whatever the table holds.
+    pub(super) interrupt_at: u32,
+}
+
+/// The second perft position of `expectations/perft.epd`, with 48 legal
+/// moves.
+pub(super) const INTERRUPTED: Interrupted = Interrupted {
+    fen: "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+    remaining: 2,
+    interrupt_at: 20,
+};
+
+/// Two positions with one position hash that differ in their move counters
+/// (D86), searched below the root to a remaining depth.
+pub(super) struct SameHash {
+    pub(super) fens: [&'static str; 2],
+    pub(super) remaining: u8,
+}
+
+/// The free-queen example, and the same board at another halfmove clock and
+/// fullmove number. Rxa7 is best in both. Played from the first, it reaches
+/// fullmove 1; from the second, fullmove 30.
+pub(super) const SAME_HASH: SameHash = SameHash {
+    fens: [
+        "7k/q7/8/8/8/8/8/R6K w - - 0 1",
+        "7k/q7/8/8/8/8/8/R6K w - - 7 30",
+    ],
+    remaining: 2,
 };
 
 /// Two positions that differ in one piece and so in hash (D88). In the
@@ -321,4 +398,96 @@ fn the_shared_slot_positions_differ_in_hash_move_and_score() -> TestResult {
         );
     }
     Ok(())
+}
+
+#[test]
+fn a_deeper_entry_scores_its_position_differently() -> TestResult {
+    let root = Position::from_fen(DEEPER_ENTRY.fen)?;
+    assert_eq!(
+        plain_minimax(&root, DEEPER_ENTRY.deeper).score,
+        Score::Centipawns(300)
+    );
+    assert_eq!(
+        plain_minimax(&root, DEEPER_ENTRY.shallower).score,
+        Score::Centipawns(400)
+    );
+    Ok(())
+}
+
+#[test]
+fn the_bound_position_has_a_full_length_variation() -> TestResult {
+    let root = Position::from_fen(BOUND_AT_ALPHA.fen)?;
+    let remaining = BOUND_AT_ALPHA.remaining;
+    let variations = scored_variations(&root, remaining, 1);
+    let (score, moves) = variations.first().ok_or("no variation")?;
+    assert!(matches!(score, Score::Centipawns(_)), "{score:?}");
+    assert_eq!(moves.len(), usize::from(remaining));
+    Ok(())
+}
+
+#[test]
+fn the_interrupted_position_has_more_moves_than_the_refusal() -> TestResult {
+    let root = Position::from_fen(INTERRUPTED.fen)?;
+    // Plain minimax plays every root move, as the search does with the full
+    // window from an empty table.
+    let moves = u32::try_from(plain_minimax(&root, INTERRUPTED.remaining).root_moves.len())?;
+    assert!(moves > INTERRUPTED.interrupt_at, "{moves} legal moves");
+    Ok(())
+}
+
+#[test]
+fn the_same_hash_positions_differ_only_in_their_counters() -> TestResult {
+    let [first, second] = SAME_HASH.fens.map(Position::from_fen);
+    let (first, second) = (first?, second?);
+    assert_ne!(first, second);
+    assert_eq!(reference_hash(&first)?, reference_hash(&second)?);
+    let [first_fen, second_fen] = SAME_HASH.fens;
+    assert_eq!(board_fields(first_fen), board_fields(second_fen));
+
+    let first_best = only_best_move(&first, SAME_HASH.remaining)?;
+    let second_best = only_best_move(&second, SAME_HASH.remaining)?;
+    assert_eq!(
+        [move_text(first_best), move_text(second_best)],
+        [SHARED_MOVE; 2]
+    );
+    // The same origin and destination, but not the same move: each carries
+    // the position it reaches, with its own counters.
+    assert!(!second.legal_moves().contains(&first_best));
+    assert_eq!(
+        [fullmove(first_best.play()), fullmove(second_best.play())],
+        ["1", "30"]
+    );
+    Ok(())
+}
+
+/// The fields of a FEN that the position hash of D86 reads.
+fn board_fields(fen: &str) -> Vec<&str> {
+    fen.split(' ').take(4).collect()
+}
+
+fn only_best_move(position: &Position, depth: u8) -> Result<Move, String> {
+    let plain = plain_minimax(position, depth);
+    let best: Vec<_> = plain
+        .root_moves
+        .iter()
+        .filter(|&&(_, score)| score == plain.score)
+        .map(|&(movement, _)| movement)
+        .collect();
+    match best.as_slice() {
+        [only] => Ok(*only),
+        _ => Err(format!(
+            "{} has {} best moves",
+            position.to_fen(),
+            best.len()
+        )),
+    }
+}
+
+fn fullmove(position: Position) -> String {
+    position
+        .to_fen()
+        .rsplit(' ')
+        .next()
+        .unwrap_or_default()
+        .to_owned()
 }

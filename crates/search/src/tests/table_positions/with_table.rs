@@ -2,25 +2,42 @@
 //! Staged by fisher-cba.2: the checks the transposition table has to pass.
 //! Nothing declares this module yet. fisher-cba.4 activates it with
 //! `mod with_table;` in `table_positions.rs`, and fisher-cba.7 must pass it
-//! unchanged.
+//! unchanged. The checks of remembered scores, which a table of best moves
+//! alone cannot pass, are staged beside it in `with_scores.rs`, which
+//! fisher-cba.7 activates.
 //!
 //! Waits for: a move order memory that holds a transposition table of a
-//! chosen number of entries, so that a test need not create a table of
-//! 16 MiB (fisher-cba.4). It is called in one place, `memory` below, against
-//! the seam this ticket proposes: `MoveOrderMemory::with_table_entries`. If
-//! fisher-cba.4 builds another seam, or fisher-cba.8 moves the table out of
-//! the move order memory, change only that function. Every expected value
-//! comes from plain minimax, never from a search with a table.
+//! chosen number of entries (fisher-cba.4). Two functions below are the seam
+//! for both modules, and each is the one place its call is made:
+//! - `memory` calls `MoveOrderMemory::with_table_entries(entries)`. That
+//!   constructor is private to `search` and compiled only for its tests
+//!   (`#[cfg(test)]`): these tests live inside `search`, and no other crate
+//!   needs a small table, so it is not an export. It spares each test a
+//!   table of 16 MiB.
+//! - `search_node` searches one position below the root as the search does
+//!   at that ply, with the memory's table. It is written against the private
+//!   `search` as it stands, and fisher-cba.4 changes it to hand that search
+//!   the table. `at_ply` and `seen_from_the_node` beside it follow how that
+//!   search holds a score today; if fisher-cba.7 changes that, it changes
+//!   them with it.
+//!
+//! If fisher-cba.4 builds another seam, change only those functions. If
+//! fisher-cba.8 moves the table out of the move order memory, it may have to
+//! adapt `search_node` as well as `memory`.
+//!
+//! Every expected value comes from plain minimax, never from a search with a
+//! table.
 //!
 //! Each test names the broken copies on which its activating ticket shows it
 //! failing. fisher-cba.4: a copy that plays the remembered `Move` itself, the
 //! position it carries included, instead of matching it against the legal
-//! moves of the position in hand (D68). fisher-cba.7: a copy that uses a
-//! score from an entry of a greater remaining depth; one that uses a bound
-//! stored at alpha when the alpha in hand is one lower; one that stores a
-//! mate distance from the root; one that uses an entry without comparing
-//! its full hash (D88); one that stores an entry for an interrupted search;
-//! and one that ends a reported variation with a remembered score.
+//! moves of the position in hand (D68). fisher-cba.7 shows these tests and
+//! those of `with_scores.rs` failing on: a copy that uses a score from an
+//! entry of a greater remaining depth; one that uses a bound stored at alpha
+//! when the alpha in hand is one lower; one that stores a mate distance from
+//! the root; one that uses an entry without comparing its full position hash
+//! (D88); one that stores an entry for an interrupted search; and one that
+//! ends a reported variation with a remembered score.
 
 use std::{cmp::Reverse, num::NonZeroU8};
 
@@ -32,26 +49,151 @@ use super::{
         plain_minimax::plain_minimax,
         several_variations::{check_first_variation, check_variations},
     },
-    IS_MATED, MATES, MateAtTwoPlies, SHARED_SLOT, WINDOW_AT_THE_ROOT, WINDOW_BELOW_THE_ROOT,
+    IS_MATED, MATES, MateAtTwoPlies, SAME_HASH, SHARED_SLOT, WINDOW_AT_THE_ROOT,
+    WINDOW_BELOW_THE_ROOT,
 };
-use crate::{FinishedResult, MoveOrderMemory, Score, minimax_variations_until_interrupted};
+use crate::{
+    CHECKMATE, FinishedResult, MoveOrderMemory, Score, SearchProgress, move_order::KillerMoves,
+    minimax_variations_until_interrupted,
+};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// The one call to the seam of fisher-cba.4: a move order memory whose
 /// transposition table holds `entries` entries, all empty.
-fn memory(entries: usize) -> MoveOrderMemory {
+pub(super) fn memory(entries: usize) -> MoveOrderMemory {
     MoveOrderMemory::with_table_entries(entries)
 }
 
-/// Enough entries that the corpus seldom throws one out.
-const ROOMY: usize = 1 << 12;
-/// So few that entries are thrown out all the time.
-const SMALL: usize = 4;
-/// Every position uses the one slot.
-const ONE_SLOT: usize = 1;
+/// What the search of one position below the root returned.
+pub(super) struct NodeResult {
+    /// As the search holds it: see `at_ply`.
+    pub(super) score: i32,
+    /// The moves played below the position. The position itself is not
+    /// counted: its move was not played here.
+    pub(super) nodes: u64,
+    /// The position's best variation, empty when no move was best.
+    pub(super) variation: Vec<Move>,
+}
 
-fn search(
+/// The one call to the search of a position below the root: `position`,
+/// `ply` plies below a root, searched to `remaining` plies with the window
+/// `(alpha, beta)` and `memory`'s table, as the search does at that ply.
+/// `interrupted` is asked before each move is played; `None` means it
+/// refused one and the search of `position` did not finish.
+pub(super) fn search_node(
+    memory: &mut MoveOrderMemory,
+    position: &Position,
+    (ply, remaining): (u8, u8),
+    window: (i32, i32),
+    mut interrupted: impl FnMut() -> bool,
+) -> Option<NodeResult> {
+    memory
+        .killers
+        .resize(usize::from(ply + remaining), KillerMoves::default());
+    let mut progress = SearchProgress {
+        nodes: 0,
+        killers: &mut memory.killers,
+    };
+    let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
+    let score = crate::search(
+        position,
+        ply,
+        window,
+        &mut progress,
+        &mut variations,
+        &[],
+        &mut || (!interrupted()).then_some(()).ok_or(()),
+    )
+    .ok()?;
+    Some(NodeResult {
+        score,
+        nodes: progress.nodes,
+        variation: variations.into_iter().next().unwrap_or_default(),
+    })
+}
+
+/// A score from a position's side to move, as the search holds it for a
+/// position `ply` plies below the root: centipawns as they are, and a mate
+/// counted in plies from the root.
+pub(super) fn at_ply(score: Score, ply: u8) -> i32 {
+    match score {
+        Score::Centipawns(value) => value,
+        Score::Mate { plies, winning } => {
+            let from_the_root = i32::from(ply) + i32::from(plies);
+            if winning {
+                CHECKMATE - from_the_root
+            } else {
+                from_the_root - CHECKMATE
+            }
+        }
+    }
+}
+
+/// The opposite of `at_ply`: a mate counted in plies from the position.
+fn seen_from_the_node(value: i32, ply: u8) -> Score {
+    let from_the_root = CHECKMATE - value.abs();
+    match u8::try_from(from_the_root - i32::from(ply)) {
+        Ok(plies) if from_the_root < 1_000 => Score::Mate {
+            plies,
+            winning: value > 0,
+        },
+        _ => Score::Centipawns(value),
+    }
+}
+
+pub(super) const FULL_WINDOW: (i32, i32) = (-i32::MAX, i32::MAX);
+
+/// The ply below the root at which a check that probes one position searches
+/// it, unless it compares two plies.
+pub(super) const PLY: u8 = 1;
+
+fn never() -> bool {
+    false
+}
+
+pub(super) fn search_to_the_end(
+    memory: &mut MoveOrderMemory,
+    position: &Position,
+    at: (u8, u8),
+    window: (i32, i32),
+) -> Result<NodeResult, String> {
+    search_node(memory, position, at, window, never)
+        .ok_or_else(|| format!("{} did not finish", position.to_fen()))
+}
+
+/// A score strictly inside the window is exact, so the position's variation
+/// can be reported. It must come from the search (D93): it replays through
+/// the legal moves of each position it reaches, is as long as the remaining
+/// depth or ends where no legal move is left, and leads to the score.
+pub(super) fn check_exact(
+    position: &Position,
+    (ply, remaining): (u8, u8),
+    result: &NodeResult,
+    case: &str,
+) -> Result<(), String> {
+    let expected = plain_minimax(position, remaining).score;
+    let actual = seen_from_the_node(result.score, ply);
+    if actual != expected {
+        return Err(format!("{case}: score {actual:?}, plain minimax {expected:?}"));
+    }
+    check_each_prefix(position, remaining, expected, &result.variation)
+        .map_err(|error| format!("{case}: {error}"))?;
+    let end = result
+        .variation
+        .iter()
+        .last()
+        .map_or(*position, |movement| movement.play());
+    if result.variation.len() < usize::from(remaining) && !end.legal_moves().is_empty() {
+        return Err(format!(
+            "{case}: a variation of {} plies, not {remaining}",
+            result.variation.len()
+        ));
+    }
+    Ok(())
+}
+
+fn search_root(
     root: &Position,
     depth: u8,
     setting: u8,
@@ -62,17 +204,19 @@ fn search(
         .ok_or_else(|| format!("{} at depth {depth} did not finish", root.to_fen()))
 }
 
-/// Searches every depth from 1 to `depth` with one memory, as a `go` does.
-fn deepen(
+/// Searches every depth from 1 to `depth` with one memory, as a `go` does,
+/// and checks every depth against plain minimax, not only the last.
+fn deepen_and_check(
     root: &Position,
     depth: u8,
-    setting: u8,
     memory: &mut MoveOrderMemory,
-) -> Result<FinishedResult, String> {
-    for earlier in 1..depth {
-        search(root, earlier, setting, memory)?;
+    table: &str,
+) -> TestResult {
+    for each in 1..=depth {
+        let result = search_root(root, each, 1, memory)?;
+        check_against_plain_minimax(root, each, &result, &case(root, each, table))?;
     }
-    search(root, depth, setting, memory)
+    Ok(())
 }
 
 /// The score, an equal-best root move, and a first variation that leads to
@@ -109,21 +253,48 @@ fn check_against_plain_minimax(
     }
 }
 
+/// Two positions with the same position hash that differ only in their move
+/// counters (D86). The first's entry holds its best move, which is legal in
+/// the second; the second's search must play its own legal move, so every
+/// move of its variation is one of the legal moves of the position it is
+/// played from, and reaches that position's counters (D68). fisher-cba.4:
+/// the copy that plays the remembered `Move` itself.
+#[test]
+fn a_remembered_move_is_played_from_the_position_in_hand() -> TestResult {
+    let [first, second] = SAME_HASH.fens.map(Position::from_fen);
+    let (first, second) = (first?, second?);
+    let at = (PLY, SAME_HASH.remaining);
+    let mut memory = memory(ROOMY);
+    let filled = search_to_the_end(&mut memory, &first, at, FULL_WINDOW)?;
+    check_exact(&first, at, &filled, "the first position")?;
+    let result = search_to_the_end(&mut memory, &second, at, FULL_WINDOW)?;
+    check_exact(&second, at, &result, "the second position after the first")?;
+    Ok(())
+}
+
+/// Enough entries that the corpus seldom throws one out.
+pub(super) const ROOMY: usize = 1 << 12;
+/// So few that entries are thrown out all the time.
+const SMALL: usize = 4;
+/// Every position uses the one slot.
+const ONE_SLOT: usize = 1;
+
 /// From an empty table, deepening to each depth of the corpus of fisher-4yn.
 /// fisher-cba.4: the D68 copy. fisher-cba.7: the copy that uses a greater
 /// remaining depth.
 #[test]
 fn the_corpus_from_an_empty_table() -> TestResult {
     visit_comparison_corpus(|root, depth| {
-        let result = deepen(root, depth, 1, &mut memory(ROOMY))?;
-        check_against_plain_minimax(root, depth, &result, &case(root, depth, "an empty table"))?;
-        Ok(())
+        deepen_and_check(root, depth, &mut memory(ROOMY), "an empty table")
     })
 }
 
 /// From the table an earlier search of the position two plies before left,
-/// with the rest of its move order memory. fisher-cba.4: the D68 copy.
-/// fisher-cba.7: the copy that uses a greater remaining depth.
+/// with the rest of its move order memory. Every depth of the later search
+/// is checked, because an entry of the earlier search has a greater
+/// remaining depth than the later search's shallower depths need.
+/// fisher-cba.4: the D68 copy. fisher-cba.7: the copy that uses a greater
+/// remaining depth.
 #[test]
 fn the_corpus_from_a_table_filled_two_plies_before() -> TestResult {
     visit_comparison_corpus(|earlier, depth| {
@@ -131,11 +302,26 @@ fn the_corpus_from_a_table_filled_two_plies_before() -> TestResult {
             return Ok(());
         };
         let mut memory = memory(ROOMY);
-        deepen(earlier, depth, 1, &mut memory)?;
-        let result = deepen(&root, depth, 1, &mut memory)?;
+        for each in 1..=depth {
+            search_root(earlier, each, 1, &mut memory)?;
+        }
         let filled = format!("a table filled at {}", earlier.to_fen());
-        check_against_plain_minimax(&root, depth, &result, &case(&root, depth, &filled))?;
-        Ok(())
+        deepen_and_check(&root, depth, &mut memory, &filled)
+    })
+}
+
+/// From the table a search of the same root to the corpus depth left, every
+/// lesser depth searched again and checked. fisher-cba.7: the copy that
+/// uses a greater remaining depth.
+#[test]
+fn the_corpus_from_a_table_a_deeper_search_filled() -> TestResult {
+    visit_comparison_corpus(|root, depth| {
+        let mut memory = memory(ROOMY);
+        for each in 1..=depth {
+            search_root(root, each, 1, &mut memory)?;
+        }
+        let filled = format!("a table filled to depth {depth}");
+        deepen_and_check(root, depth.saturating_sub(1), &mut memory, &filled)
     })
 }
 
@@ -146,25 +332,25 @@ fn two_plies_after(position: &Position) -> Option<Position> {
 }
 
 /// From a table of four entries. fisher-cba.4: the D68 copy. fisher-cba.7:
-/// the copies that use a greater remaining depth or skip the full hash.
+/// the copies that use a greater remaining depth or skip the full position
+/// hash.
 #[test]
 fn the_corpus_from_a_small_table() -> TestResult {
     visit_comparison_corpus(|root, depth| {
-        let result = deepen(root, depth, 1, &mut memory(SMALL))?;
-        check_against_plain_minimax(root, depth, &result, &case(root, depth, "a small table"))?;
-        Ok(())
+        deepen_and_check(root, depth, &mut memory(SMALL), "a small table")
     })
 }
 
 /// From the table a search left when it was interrupted halfway through the
-/// same depth. fisher-cba.7: the copy that stores an entry for an
-/// interrupted search.
+/// same depth. `with_scores::an_interrupted_position_gets_no_entry` is the
+/// check of the copy that stores an entry for an interrupted search; this one runs the
+/// whole corpus after one.
 #[test]
 fn the_corpus_after_an_interrupted_search() -> TestResult {
     visit_comparison_corpus(|root, depth| {
         let mut memory = memory(ROOMY);
         interrupt_halfway(root, depth, &mut memory)?;
-        let result = search(root, depth, 1, &mut memory)?;
+        let result = search_root(root, depth, 1, &mut memory)?;
         let interrupted = "a table left by an interrupted search";
         check_against_plain_minimax(root, depth, &result, &case(root, depth, interrupted))?;
         Ok(())
@@ -177,7 +363,7 @@ fn interrupt_halfway(root: &Position, depth: u8, memory: &mut MoveOrderMemory) -
     // No expected value comes from it.
     let nodes = nodes_reached(root, depth)?;
     for earlier in 1..depth {
-        search(root, earlier, 1, memory)?;
+        search_root(root, earlier, 1, memory)?;
     }
     let mut seen = 0;
     let finished =
@@ -195,7 +381,7 @@ fn interrupt_halfway(root: &Position, depth: u8, memory: &mut MoveOrderMemory) -
 fn nodes_reached(root: &Position, depth: u8) -> Result<u32, String> {
     let mut memory = memory(ROOMY);
     for earlier in 1..depth {
-        search(root, earlier, 1, &mut memory)?;
+        search_root(root, earlier, 1, &mut memory)?;
     }
     let mut nodes = 0;
     minimax_variations_until_interrupted(root, depth, NonZeroU8::MIN, &mut memory, || {
@@ -239,12 +425,28 @@ fn every_reported_variation_with_a_table() -> TestResult {
     })
 }
 
-/// The window-edge positions of D93, from a roomy and from a small table: at
-/// every depth up to the chosen one, the root moves and scores at every
-/// place are plain minimax's ranking, with ties kept in legal order behind
-/// the previous best move (D48, D73), and the first variation equals the
-/// result at a setting of 1. fisher-cba.7: the copy that uses a bound stored
-/// at alpha when the alpha in hand is one lower.
+/// Searches every depth from 1 to `depth` with one memory, as a `go` does.
+fn deepen(
+    root: &Position,
+    depth: u8,
+    setting: u8,
+    memory: &mut MoveOrderMemory,
+) -> Result<FinishedResult, String> {
+    for earlier in 1..depth {
+        search_root(root, earlier, setting, memory)?;
+    }
+    search_root(root, depth, setting, memory)
+}
+
+/// The window-edge positions, from a roomy and from a small table: at every
+/// depth up to the chosen one, the root moves and scores at every place are
+/// plain minimax's ranking, with ties kept in legal order behind the
+/// previous best move (D48, D73), and the first variation equals the result
+/// at a setting of 1. This runs the whole search where it moves alpha down
+/// by one; whether a table reaches a bound stored at the old alpha there
+/// depends on the table, so
+/// `with_scores::a_bound_at_alpha_does_not_answer_alpha_minus_one` is the
+/// check of that copy.
 #[test]
 fn the_window_edges() -> TestResult {
     for (setting, last_depth, fen) in WINDOW_AT_THE_ROOT.into_iter().chain(WINDOW_BELOW_THE_ROOT) {
@@ -257,7 +459,7 @@ fn the_window_edges() -> TestResult {
                 let case = format!("{fen} at depth {depth}, setting {setting}, {entries} entries");
                 let expected = ranking(&root, depth, previous_best);
                 previous_best = expected.first().map(|&(movement, _)| movement);
-                let result = search(&root, depth, setting, &mut ranked_memory)?;
+                let result = search_root(&root, depth, setting, &mut ranked_memory)?;
                 let actual: Vec<_> = result
                     .variations
                     .iter()
@@ -268,7 +470,7 @@ fn the_window_edges() -> TestResult {
                 let expected: Vec<_> = expected.into_iter().take(usize::from(setting)).collect();
                 assert_eq!(text(&actual), text(&expected), "{case}");
 
-                let single = search(&root, depth, 1, &mut single_memory)?;
+                let single = search_root(&root, depth, 1, &mut single_memory)?;
                 let variations: Vec<_> = result
                     .variations
                     .iter()
@@ -311,11 +513,11 @@ fn text(moves: &[(Move, Score)]) -> Vec<(String, Score)> {
 
 /// The positions with a forced mate reached at two plies, deepened from one
 /// table through the depth that reaches the mate at the later ply, at
-/// settings 1 and 255. fisher-cba.7: the copy that stores a mate distance
-/// from the root. With the mating side to move, it gives Rb1 the mate
-/// distance of Rc1, and Rb1 wins the tie in legal order. With the mated side
-/// to move, it gives ...a6 the distance of ...a5, and the root score becomes
-/// mate in 4 where plain minimax finds 6.
+/// settings 1 and 255: every depth's score, root move and variations agree
+/// with plain minimax. Whether the search meets the first entry again at
+/// the later ply with a window it can end depends on the table, so
+/// `with_scores::a_mate_is_restored_for_the_ply_in_hand` is the check of
+/// the copy that stores a mate distance from the root.
 #[test]
 fn mates_reached_at_two_plies() -> TestResult {
     for MateAtTwoPlies {
@@ -326,7 +528,7 @@ fn mates_reached_at_two_plies() -> TestResult {
         for setting in [1, 255] {
             let mut memory = memory(ROOMY);
             for depth in 1..=first_depth + 2 {
-                let result = search(&position, depth, setting, &mut memory)?;
+                let result = search_root(&position, depth, setting, &mut memory)?;
                 let case = format!("{root} at depth {depth}, setting {setting}");
                 check_against_plain_minimax(&position, depth, &result, &case)?;
                 let variations: Vec<_> = result
@@ -342,11 +544,12 @@ fn mates_reached_at_two_plies() -> TestResult {
     Ok(())
 }
 
-/// Two positions with different hashes in a table of one slot, searched one
-/// after the other with one memory, in both orders (D88). Neither gets the
-/// other's score or bound, and the first position's best move, which is
-/// not legal in the second, is not played there (D68). fisher-cba.4: the
-/// D68 copy. fisher-cba.7: the copy that skips the full hash.
+/// Two positions with different position hashes in a table of one slot,
+/// searched one after the other with one memory, in both orders (D88).
+/// Neither gets the other's score or bound. fisher-cba.7: the copy that
+/// skips the full position hash. A correct comparison of the full hash turns
+/// the other position's entry away before its move could be played, so the
+/// D68 copy is `a_remembered_move_is_played_from_the_position_in_hand`'s.
 #[test]
 fn two_positions_in_one_slot() -> TestResult {
     let [first, second] = SHARED_SLOT.map(Position::from_fen);
@@ -354,8 +557,8 @@ fn two_positions_in_one_slot() -> TestResult {
     for (earlier, later) in [(first, second), (second, first)] {
         let mut memory = memory(ONE_SLOT);
         for depth in 1..=3 {
-            search(&earlier, depth, 1, &mut memory)?;
-            let result = search(&later, depth, 1, &mut memory)?;
+            search_root(&earlier, depth, 1, &mut memory)?;
+            let result = search_root(&later, depth, 1, &mut memory)?;
             let after = format!("one slot after {}", earlier.to_fen());
             check_against_plain_minimax(&later, depth, &result, &case(&later, depth, &after))?;
         }

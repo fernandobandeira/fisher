@@ -2,7 +2,10 @@
 //! (D83, D91, D95). Nothing declares this module yet. fisher-cba.8 activates
 //! it with `#[path = "staged/new_game.rs"] mod new_game;` in `transcripts.rs`
 //! and shows it failing on two broken copies: one where `ucinewgame` does
-//! nothing, and one that clears the table at every `go`.
+//! nothing, and one that clears the table, and nothing else, at every `go`.
+//! The second keeps the killer moves and the principal variation where they
+//! are (D91), so a check that fails on it fails for want of the table, not
+//! of the rest of the move order memory.
 //!
 //! Waits for: the transposition table that lasts a game, kept by the search
 //! worker in `uci` and cleared at `ucinewgame` (fisher-cba.8). The checks
@@ -124,8 +127,12 @@ fn after_ucinewgame_a_search_matches_a_fresh_process() -> io::Result<()> {
 
 /// Without `ucinewgame`, the same `go` again reports the same score at every
 /// depth and place, and fewer nodes at its last depth: the table was kept
-/// (D83). Fails on the copy that clears the table at every `go`, and on
-/// fisher before fisher-cba.8, which keeps nothing between searches.
+/// (D83). Fails on the copy that clears the table, and nothing else, at
+/// every `go`, and on fisher before fisher-cba.8, which keeps nothing between
+/// searches. A copy that wrongly kept the killer moves or the principal
+/// variation from one `go` to the next could lower the nodes without the
+/// table; `after_ucinewgame_a_search_matches_a_fresh_process` fails on such
+/// a copy unless `ucinewgame` also clears them.
 #[test]
 fn without_ucinewgame_the_table_is_kept() -> io::Result<()> {
     let mut engine = start()?;
@@ -149,17 +156,80 @@ fn without_ucinewgame_the_table_is_kept() -> io::Result<()> {
     Ok(())
 }
 
-/// `ucinewgame` sent while a search runs changes nothing that search sends,
-/// and the next `go` starts from an empty table (D91). `ucinewgame` is sent
-/// once the search has reported its first line, so the search is running,
-/// and `stop` once `readyok` shows that fisher has read it. Fails on the
+/// `ucinewgame` sent while a `go` holds its move changes nothing that `go`
+/// sends, and the next `go` starts from an empty table (D91). The held `go`
+/// stops itself at a known depth, so what it searched and what it left in
+/// the table do not depend on timing. A second process sends the same
+/// commands without `ucinewgame`: what that `go` sends is what the held
+/// `go` must send, and its next `go` must differ from a fresh process's, or
+/// the check could not tell a cleared table from a kept one. Fails on the
 /// copy where `ucinewgame` does nothing, at the next `go`.
+#[test]
+fn ucinewgame_while_a_move_is_held_waits_for_the_next_go() -> io::Result<()> {
+    let expected = fresh(GO)?;
+    let (held, after) = hold_then_search(true)?;
+    let (warm_held, warm_after) = hold_then_search(false)?;
+    assert_eq!(held, warm_held, "the go that held its move");
+    assert_eq!(after, expected, "the next go after ucinewgame");
+    assert_ne!(
+        warm_after, expected,
+        "without ucinewgame, the next go reports what a fresh process does"
+    );
+    Ok(())
+}
+
+/// Searches once, then runs `go depth 4 infinite`. After its last line it
+/// sends `ucinewgame` if asked, then `isready`, and `stop` after `readyok`.
+/// Returns that search and the next `go`.
+fn hold_then_search(new_game: bool) -> io::Result<(Search, Search)> {
+    let mut engine = start()?;
+    search(&mut engine, GO)?;
+    engine.send(b"go depth 4 infinite\n")?;
+    let deadline = Instant::now() + HANG_TIMEOUT;
+    let mut lines = Vec::new();
+    let mut ready = false;
+    while let Some(reply) = engine.read_reply(deadline)? {
+        if let Some(bestmove) = reply.strip_prefix("bestmove ") {
+            assert!(ready, "bestmove before stop");
+            let held = Search {
+                lines,
+                bestmove: bestmove.to_owned(),
+            };
+            let after = search(&mut engine, GO)?;
+            quit(engine)?;
+            return Ok((held, after));
+        }
+        if reply == "readyok" {
+            ready = true;
+            engine.send(b"stop\n")?;
+        } else if let Some(line) = line(&reply) {
+            let last = line.depth == "4" && line.multipv == 2;
+            lines.push(line);
+            if last {
+                if new_game {
+                    engine.send(b"ucinewgame\n")?;
+                }
+                engine.send(b"isready\n")?;
+            }
+        }
+    }
+    Err(io::Error::other("fisher closed its output before bestmove"))
+}
+
+/// `ucinewgame` sent while a search runs changes nothing that search sends,
+/// its `bestmove` included, and the next `go` starts from an empty table
+/// (D91). `ucinewgame` is sent once the search has reported its first line,
+/// so the search is running, and `stop` once `readyok` shows that fisher has
+/// read it. How many depths finish before `stop` depends on timing, so the
+/// expected lines come from a process that searches to the depth this one
+/// reached, and no warm control is run here: the held `go` above carries it.
 #[test]
 fn ucinewgame_during_a_search_waits_for_the_next_go() -> io::Result<()> {
     let mut engine = start()?;
     search(&mut engine, GO)?;
     let during = search_meeting_ucinewgame(&mut engine)?;
     let last_depth = during
+        .lines
         .last()
         .map(|line| line.depth.clone())
         .ok_or_else(|| io::Error::other("the infinite search reported no depth"))?;
@@ -172,22 +242,25 @@ fn ucinewgame_during_a_search_waits_for_the_next_go() -> io::Result<()> {
     search(&mut reference, GO)?;
     let expected = search(&mut reference, &format!("go depth {last_depth}\n"))?;
     quit(reference)?;
-    assert_eq!(during, expected.lines, "the search ucinewgame met");
+    assert_eq!(during, expected, "the search ucinewgame met");
     assert_eq!(after, fresh(GO)?, "the next go");
     Ok(())
 }
 
 /// Runs `go infinite`, sends `ucinewgame` and `isready` after its first
-/// line and `stop` after `readyok`, and returns every line to `bestmove`.
-fn search_meeting_ucinewgame(engine: &mut Engine) -> io::Result<Vec<Line>> {
+/// line and `stop` after `readyok`, and returns every line and `bestmove`.
+fn search_meeting_ucinewgame(engine: &mut Engine) -> io::Result<Search> {
     engine.send(b"go infinite\n")?;
     let deadline = Instant::now() + HANG_TIMEOUT;
     let mut lines = Vec::new();
     let mut ready = false;
     while let Some(reply) = engine.read_reply(deadline)? {
-        if reply.starts_with("bestmove ") {
+        if let Some(bestmove) = reply.strip_prefix("bestmove ") {
             assert!(ready, "bestmove before readyok");
-            return Ok(lines);
+            return Ok(Search {
+                lines,
+                bestmove: bestmove.to_owned(),
+            });
         }
         if reply == "readyok" {
             ready = true;

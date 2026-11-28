@@ -381,9 +381,11 @@ fn squares_that_differ(first: &str, second: &str) -> Result<usize, Box<dyn Error
         .count())
 }
 
-/// The walks reach what the staged comparison has to see: a legal en passant
+/// The walks reach what the staged checks have to see: a legal en passant
 /// capture, an en passant square no pawn can use, and a castling right lost
-/// during a walk.
+/// during a walk. A legal en passant capture exists only just after a pawn
+/// moved two squares, so the walks also reach the update on a move that has
+/// to add the en passant file.
 #[test]
 fn the_seeded_walks_reach_every_part_of_the_hash() -> TestResult {
     let mut legal_capture = false;

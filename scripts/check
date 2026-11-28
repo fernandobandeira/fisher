@@ -31,6 +31,15 @@ crates_inherit_lints() {
     return "$missing"
 }
 
+no_doc_examples() {
+    listing=$(cargo test --locked --workspace --doc -- --list) || return "$?"
+    tests=$(printf '%s\n' "$listing" | sed -n '/: test$/p')
+    if [ -n "$tests" ]; then
+        printf 'Move executable doc examples to unit or integration tests:\n%s\n' "$tests" >&2
+        return 1
+    fi
+}
+
 cargo_deny_version=0.22.0
 if [ "$(cargo deny --version 2>/dev/null)" != "cargo-deny $cargo_deny_version" ]; then
     echo "Install the CI version with: cargo install cargo-deny --version $cargo_deny_version --locked" >&2
@@ -49,7 +58,8 @@ fi
 check Format 'cargo fmt --all' cargo fmt --all -- --check
 check Lints 'scripts/check' crates_inherit_lints
 check 'Doctest fixtures' 'scripts/check-doctests --self-test' scripts/check-doctests --self-test
-check Doctests 'scripts/check-doctests' scripts/check-doctests
+check 'Doctest settings' 'scripts/check-doctests' scripts/check-doctests
+check 'Doc examples' 'cargo test --locked --workspace --doc -- --list' no_doc_examples
 check 'Crate boundary fixtures' 'scripts/check-crate-boundaries --self-test' \
     scripts/check-crate-boundaries --self-test
 check 'Crate source path fixtures' 'scripts/check-source-paths --self-test' \

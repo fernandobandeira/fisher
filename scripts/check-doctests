@@ -26,7 +26,7 @@ def crates_with_doctests(metadata):
 
 def self_test():
     metadata = {
-        "workspace_members": ["library", "binary"],
+        "workspace_members": ["library", "disabled-library", "macro", "binary"],
         "packages": [
             {
                 "id": "library",
@@ -34,18 +34,29 @@ def self_test():
                 "targets": [{"kind": ["lib"], "doctest": True}],
             },
             {
+                "id": "disabled-library",
+                "name": "disabled-library",
+                "targets": [{"kind": ["lib"], "doctest": False}],
+            },
+            {
+                "id": "macro",
+                "name": "macro",
+                "targets": [{"kind": ["proc-macro"], "doctest": True}],
+            },
+            {
                 "id": "binary",
                 "name": "binary",
                 "targets": [{"kind": ["bin"], "doctest": False}],
             },
+            {
+                "id": "external-library",
+                "name": "external-library",
+                "targets": [{"kind": ["lib"], "doctest": True}],
+            },
         ],
     }
-    if (actual := crates_with_doctests(metadata)) != ["library"]:
-        raise AssertionError(f"expected only the library with doctests enabled, got {actual}")
-
-    metadata["packages"][0]["targets"][0]["doctest"] = False
-    if actual := crates_with_doctests(metadata):
-        raise AssertionError(f"expected the disabled library and binary to pass, got {actual}")
+    if (actual := crates_with_doctests(metadata)) != ["library", "macro"]:
+        raise AssertionError(f"expected only workspace libraries with doctests enabled, got {actual}")
 
 
 def main():

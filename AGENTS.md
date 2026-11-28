@@ -42,7 +42,7 @@ If it is red and you cannot fix it, say so plainly with the output. Do not weake
 
 ## Pull requests
 
-Use the [shared landing list](docs/process.md#coordinating-final-landing). The owner-designated coordinator handles merges and any branch updates needed for landing across Fisher threads. Squash-merge. A pull request that builds on another one not merged yet goes in a GitHub stack, through `gh stack`. Title each layer `[n/m] (<ticket ID>) <title>`. [docs/process.md](docs/process.md#pull-requests) has the commands.
+Use the [shared landing list](docs/process.md#coordinating-final-landing). The owner-designated coordinator handles merges and any branch updates needed for landing across Fisher threads. If you find [`main` red](docs/process.md#when-main-is-red), fix it first in an isolated PR. Squash-merge. A pull request that builds on another one not merged yet goes in a GitHub stack, through `gh stack`. Title each layer `[n/m] (<ticket ID>) <title>`. [docs/process.md](docs/process.md#pull-requests) has the commands.
 
 ## The owner's attention
 

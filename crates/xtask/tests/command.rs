@@ -200,16 +200,40 @@ fn thin_binary_rejects_each_banned_source_form() -> io::Result<()> {
         ),
         ("fn main() { fn main() {} }", 1, "Only main may be declared"),
         ("fn main() {}\nmod parser;", 2, "Module declarations"),
-        ("fn main() { include!(\"parser.rs\"); }", 1, "include!"),
+        (
+            "use std::include as x;\nfn main() {}",
+            1,
+            "The include identifier",
+        ),
+        (
+            "fn main() { include!(\"parser.rs\"); }",
+            1,
+            "The include identifier",
+        ),
+        (
+            "use core::{include as x};\nfn main() {}",
+            1,
+            "The include identifier",
+        ),
         (
             "fn main() { let _ = include_str!(\"data\"); }",
             1,
-            "include_str!",
+            "The include_str identifier",
+        ),
+        (
+            "use std::r#include_str as x;\nfn main() {}",
+            1,
+            "The include_str identifier",
         ),
         (
             "fn main() { let _ = r#include_bytes /* data */ !(\"data\"); }",
             1,
-            "include_bytes!",
+            "The include_bytes identifier",
+        ),
+        (
+            "use core::{r#include_bytes as x};\nfn main() {}",
+            1,
+            "The include_bytes identifier",
         ),
         (
             "#[ /* module path */ path = \"parser.rs\"]\nfn main() {}",
@@ -241,6 +265,27 @@ fn thin_binary_rejects_each_banned_source_form() -> io::Result<()> {
             &format!("{FISHER_MAIN}:{line}: {diagnostic}"),
         );
     }
+    Ok(())
+}
+
+#[test]
+fn thin_binary_reports_source_diagnostics_in_line_order() -> io::Result<()> {
+    let workspace = fisher_workspace()?;
+    fs::write(
+        workspace.0.join(FISHER_MAIN),
+        "fn main() {}\nmod parser;\n\n\n\n\n\n\n\nimpl Parser {}",
+    )?;
+    let output = workspace.run("thin-binary")?;
+    rejects(&output, &format!("{FISHER_MAIN}:2: Module declarations"));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let locations: Vec<_> = stderr.lines().map(|line| line.split(": ").next()).collect();
+    assert_eq!(
+        locations,
+        [
+            Some("crates/fisher/src/main.rs:2"),
+            Some("crates/fisher/src/main.rs:10")
+        ],
+    );
     Ok(())
 }
 

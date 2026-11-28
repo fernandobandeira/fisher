@@ -36,11 +36,11 @@ pub(crate) fn check(root: &Path) -> Result<Vec<String>, String> {
         .map_err(|error| format!("{}: {error}", root.display()))?;
     let mut diagnostics = target_diagnostics(&root)?;
     scan_directory(&root, Path::new(SOURCE_DIRECTORY), &mut diagnostics)?;
+    diagnostics.sort_unstable();
 
     let source = fs::read_to_string(root.join(MAIN)).map_err(|error| format!("{MAIN}: {error}"))?;
     let tokens = lex(&source).map_err(|error| format!("{MAIN}: {error}"))?;
     diagnostics.extend(source_diagnostics(&tokens));
-    diagnostics.sort_unstable();
     Ok(diagnostics)
 }
 
@@ -165,9 +165,10 @@ fn source_diagnostics(mut tokens: &[Token<'_>]) -> Vec<String> {
         }
     }
     if !main_seen {
-        diagnostics.push(format!(
-            "{MAIN}:1: Declare fn main to wire the library crates together. {MOVE_LOGIC}"
-        ));
+        diagnostics.insert(
+            0,
+            format!("{MAIN}:1: Declare fn main to wire the library crates together. {MOVE_LOGIC}"),
+        );
     }
     diagnostics
 }
@@ -200,13 +201,14 @@ fn banned_form(text: &str, rest: &[Token<'_>]) -> Option<&'static str> {
         ) if name.text.trim_start_matches("r#") == "path" => {
             Some("The #[path] attribute is forbidden.")
         }
-        (name, [Token { text: "!", .. }, ..]) => match name.trim_start_matches("r#") {
-            "include" => Some("include! is forbidden."),
-            "include_str" => Some("include_str! is forbidden."),
-            "include_bytes" => Some("include_bytes! is forbidden."),
-            "macro_rules" => Some("macro_rules! is forbidden."),
+        (name, _) => match name.trim_start_matches("r#") {
+            "include" => Some("The include identifier is forbidden."),
+            "include_str" => Some("The include_str identifier is forbidden."),
+            "include_bytes" => Some("The include_bytes identifier is forbidden."),
+            "macro_rules" if matches!(rest, [Token { text: "!", .. }, ..]) => {
+                Some("macro_rules! is forbidden.")
+            }
             _ => None,
         },
-        _ => None,
     }
 }

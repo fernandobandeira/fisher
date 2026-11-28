@@ -10,6 +10,7 @@ mod move_order_memory;
 mod plain_minimax;
 mod remembered_move;
 mod several_variations;
+mod table_positions;
 mod tied_root_moves;
 
 #[path = "tests/support/mate_in_two.rs"]

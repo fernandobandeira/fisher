@@ -1,0 +1,66 @@
+# Pairs of positions and whether the position hash of D86 gives them the
+# same number, committed for fisher-cba.2 on 2026-11-28 before fisher has a
+# position hash. Chosen by an agent that does not implement the hash.
+#
+# Source: D86 in fisher-r6y. The hash covers the pieces on their squares,
+# the side to move, the castling rights, and the file of an en passant
+# capture when a legal one exists. It leaves out the halfmove clock and the
+# fullmove number. Which en passant captures are legal follows the rules of
+# chess (FIDE Laws of Chess, Article 3: the en passant capture, and that no
+# move may expose or leave its own king in check). The positions were
+# reasoned by hand, and the tests in crates/rules/tests/position_hash.rs
+# check each with shakmaty 0.30.3 as the witness.
+#
+# The Polyglot book format counts an en passant square whenever a pawn of
+# the side to move stands beside the pawn that moved two squares, legal or
+# not (expectations/polyglot-keys.tsv quotes the page). The pinned pawn,
+# the capture along the rank and the capture out of check below are the
+# positions where that rule and D86 disagree, and D86 decides.
+#
+# Format: one pair per data line, five fields split at tabs:
+# 1. what differs: en-passant, halfmove, fullmove, side, piece or castling;
+# 2. same or different, for the two hashes;
+# 3. the first FEN;
+# 4. the second FEN;
+# 5. the legal en passant captures in the first position, in UCI notation
+#    separated by commas, or "-" for none.
+# In an en-passant pair the second FEN is the first without its en passant
+# square. In the other pairs the two FENs differ only in the field named.
+#
+# En passant: White has just played e2e4 (or Black d7d5) in each.
+# No pawn of the side to move beside the pawn that moved.
+en-passant	same	4k3/8/8/8/4P3/8/8/4K3 b - e3 0 1	4k3/8/8/8/4P3/8/8/4K3 b - - 0 1	-
+# The pawn on d4 is pinned to the king on h8 along a1-h8 by the bishop.
+en-passant	same	7k/8/8/8/3pP3/8/8/B3K3 b - e3 0 1	7k/8/8/8/3pP3/8/8/B3K3 b - - 0 1	-
+# dxe3 would take both pawns off the fourth rank and leave the king on a4
+# attacked by the rook on h4.
+en-passant	same	8/8/8/8/k2pP2R/8/8/4K3 b - e3 0 1	8/8/8/8/k2pP2R/8/8/4K3 b - - 0 1	-
+# Two pawns beside e4: d4 is pinned as above, f4 may capture.
+en-passant	different	7k/8/8/8/3pPp2/8/8/B3K3 b - e3 0 1	7k/8/8/8/3pPp2/8/8/B3K3 b - - 0 1	f4e3
+# A legal capture.
+en-passant	different	4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1	4k3/8/8/8/3pP3/8/8/4K3 b - - 0 1	d4e3
+# The same for White.
+en-passant	different	4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1	4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1	e5d6
+# The pawn on e5 is pinned to the king on a1 along h8-a1 by the bishop.
+en-passant	same	4k2b/8/8/3pP3/8/8/8/K7 w - d6 0 1	4k2b/8/8/3pP3/8/8/8/K7 w - - 0 1	-
+# d7d5 uncovered a check from the bishop on c8 to the king on h3, and exd6
+# does not answer it. The Polyglot page names this case.
+en-passant	same	2b1k3/8/8/3pP3/8/7K/8/8 w - d6 0 1	2b1k3/8/8/3pP3/8/7K/8/8 w - - 0 1	-
+#
+# What the hash leaves out.
+halfmove	same	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 12 1	-
+fullmove	same	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 30	-
+#
+# What the hash covers.
+side	different	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1	r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1	-
+# A piece on one square, then none.
+piece	different	r3k2r/8/8/8/8/8/3P4/R3K2R w KQkq - 0 1	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1	-
+# The same square, another kind.
+piece	different	r3k2r/8/8/8/8/8/3N4/R3K2R w KQkq - 0 1	r3k2r/8/8/8/8/8/3B4/R3K2R w KQkq - 0 1	-
+# The same square, the other color.
+piece	different	r3k2r/8/8/8/8/8/3N4/R3K2R w KQkq - 0 1	r3k2r/8/8/8/8/8/3n4/R3K2R w KQkq - 0 1	-
+# Each castling right on its own.
+castling	different	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1	r3k2r/8/8/8/8/8/8/R3K2R w Qkq - 0 1	-
+castling	different	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1	r3k2r/8/8/8/8/8/8/R3K2R w Kkq - 0 1	-
+castling	different	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1	r3k2r/8/8/8/8/8/8/R3K2R w KQq - 0 1	-
+castling	different	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1	r3k2r/8/8/8/8/8/8/R3K2R w KQk - 0 1	-

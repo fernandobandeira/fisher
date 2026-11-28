@@ -1,10 +1,27 @@
 #!/bin/sh
 set -eu
 
-case ${1-} in
-    fisher-?*) id=$1; shift ;;
-    *) printf 'Usage: scripts/close-ticket <fisher-id> [bd close options]\n' >&2; exit 2 ;;
-esac
+is_ticket_id() {
+    # Reject newlines so grep validates one argument as a single line.
+    case $1 in
+        *[!a-z0-9.-]*) return 1 ;;
+    esac
+    printf '%s\n' "$1" | LC_ALL=C grep -Eqx 'fisher-[a-z0-9]+(\.[0-9]+)*'
+}
+
+if ! is_ticket_id "${1-}"; then
+    printf 'Usage: scripts/close-ticket <fisher-id> [bd close options]\n' >&2
+    exit 2
+fi
+id=$1
+shift
+
+for arg in "$@"; do
+    if is_ticket_id "$arg"; then
+        printf 'Close one ticket ID per invocation. Found an extra ID: %s\n' "$arg" >&2
+        exit 2
+    fi
+done
 
 main=refs/remotes/origin/main
 if ! git fetch --quiet origin "+refs/heads/main:$main"; then
@@ -12,11 +29,11 @@ if ! git fetch --quiet origin "+refs/heads/main:$main"; then
     exit 1
 fi
 
-if matches=$(git grep -nF --full-name -e "TODO($id)" "$main" -- :/); then
-    printf 'Cannot close %s while these TODOs are on origin/main:\n%s\n' "$id" "$matches" >&2
+if matches=$(git grep -nF --full-name -e "TODO($id)" -e "TODO($id." "$main" HEAD -- :/); then
+    printf 'Cannot close %s while these TODOs are on origin/main or HEAD:\n%s\n' "$id" "$matches" >&2
     exit 1
 elif [ "$?" -ne 1 ]; then
-    printf 'Cannot close %s: could not search origin/main for TODOs.\n' "$id" >&2
+    printf 'Cannot close %s: could not search origin/main and HEAD for TODOs.\n' "$id" >&2
     exit 1
 fi
 

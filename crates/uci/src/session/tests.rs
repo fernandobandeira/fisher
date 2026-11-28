@@ -13,18 +13,26 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
 -> Result<(), Box<dyn std::error::Error>> {
     const FEN: &str = "7k/8/5K2/6Q1/8/8/8/8 w - - 0 1";
     let position = Position::from_fen(FEN)?;
-    let commands = io::Cursor::new(format!("position fen {FEN}\ngo depth 5\n"));
+    let input = io::Cursor::new(format!("position fen {FEN}\ngo depth 5\nisready\n"));
     let (captured, wait_for_capture) = mpsc::channel();
-    let input = commands.chain(EndAfterCapture(wait_for_capture));
 
     let before_go = Instant::now();
-    run_session(input, io::sink(), "test", move |request, report| {
-        assert_depth_request(&request, position, 5, before_go);
-        assert!(captured.send(()).is_ok());
-        report(SearchReport::BestMove(
-            position.legal_moves().into_iter().next(),
-        ));
-    })?;
+    let result = run_session(
+        input,
+        CloseOutputAfterCapture(wait_for_capture),
+        "test",
+        move |request, report| {
+            assert_depth_request(&request, position, 5, before_go);
+            assert!(captured.send(()).is_ok());
+            report(SearchReport::BestMove(
+                position.legal_moves().into_iter().next(),
+            ));
+        },
+    );
+    assert_eq!(
+        result.err().map(|error| error.kind()),
+        Some(io::ErrorKind::BrokenPipe),
+    );
 
     let before_go = Instant::now();
     let nodes = search_nodes_at_depth(position, 5, |request, report| {
@@ -93,15 +101,20 @@ fn assert_depth_request(
     assert!((expected.started..=Instant::now()).contains(started));
 }
 
-// EOF would interrupt a live search. Hold it until the worker has checked the request.
-struct EndAfterCapture(mpsc::Receiver<()>);
+// The isready response reaches this writer before EOF can interrupt the search.
+// Close it after capture even if bestmove never reaches the writer.
+struct CloseOutputAfterCapture(mpsc::Receiver<()>);
 
-impl Read for EndAfterCapture {
-    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+impl Write for CloseOutputAfterCapture {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
         self.0
             .recv_timeout(HANG_TIMEOUT)
             .map_err(io::Error::other)?;
-        Ok(0)
+        Err(io::ErrorKind::BrokenPipe.into())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 

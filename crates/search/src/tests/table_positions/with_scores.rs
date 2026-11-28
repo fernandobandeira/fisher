@@ -17,6 +17,13 @@
 //! - End to end, through `search_node`: a position searched twice with one
 //!   table, the second time where the first one's entry must not answer,
 //!   gives plain minimax's score and a variation from the search.
+//! - What the search stores, end to end: a table filled by searches with
+//!   narrow windows, which store lower bounds, upper bounds and scores, some
+//!   of them not the position's score, and then asked with the windows that
+//!   would show a wrong entry being used. Every search says only what plain
+//!   minimax's score allows (`check_on_its_side`). The probe is correct in
+//!   every copy these catch; the fault is in what the search hands the
+//!   store.
 //!
 //! fisher-cba.7 shows each test failing on the broken copy it names.
 
@@ -24,12 +31,13 @@ use rules::{Move, Position};
 
 use super::{
     super::plain_minimax::plain_minimax,
-    BOUND_AT_ALPHA, DEEPER_ENTRY, INTERRUPTED, IS_MATED, MATES, MateAtTwoPlies,
+    BOUND_AT_ALPHA, DEEPER_ENTRY, INTERRUPTED, IS_MATED, LOSING_CAPTURE, MATES, MateAtTwoPlies,
     with_table::{
-        FULL_WINDOW, PLY, ROOMY, at_ply, check_exact, has_entry, interrupt, memory,
-        search_to_the_end,
+        FULL_WINDOW, NodeResult, PLY, ROOMY, at_ply, check_exact, has_entry, interrupt, memory,
+        search_node, search_to_the_end,
     },
 };
+use crate::MoveOrderMemory;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -372,6 +380,276 @@ fn an_interrupted_position_gets_no_entry() -> TestResult {
             };
             if !on_its_side {
                 return Err(format!("{case}: the search gave {}", after.score).into());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Where a check searches a position below the root: the ply, and the
+/// remaining depth.
+type At = (u8, u8);
+
+/// The two windows one centipawn wide that hold `score` at an edge: beta in
+/// the first, alpha in the second. Every entry that is not true of its
+/// position, and that the probe may use, is used wrongly in one of them,
+/// where `score` is plain minimax's. An entry that may show a score at or
+/// above beta and holds more than `score` ends the second, where plain
+/// minimax's score is at alpha. One that may show a score at or below alpha
+/// and holds less ends the first, where plain minimax's score is at beta. A
+/// lower bound below `score` and an upper bound above it are true, and the
+/// probe may not use them in either.
+fn beside(score: i32) -> [(i32, i32); 2] {
+    [(score - 1, score), (score, score + 1)]
+}
+
+/// The search of `position` at `at` with `window` says what the window lets
+/// it say about `plain`, plain minimax's score there, and nothing false:
+/// strictly inside the window, `plain` itself with a variation from the
+/// search (`check_exact`); at or above beta, a score from beta up to
+/// `plain`; at or below alpha, a score from `plain` up to alpha. A score
+/// outside the window is a bound, so it may stop short of `plain`, but it
+/// never passes it.
+fn check_on_its_side(
+    position: &Position,
+    (at, plain): (At, i32),
+    window: (i32, i32),
+    result: &NodeResult,
+    case: &str,
+) -> Result<(), String> {
+    let (alpha, beta) = window;
+    let allowed = if plain >= beta {
+        beta..=plain
+    } else if plain <= alpha {
+        plain..=alpha
+    } else {
+        return check_exact(position, at, result, case);
+    };
+    if allowed.contains(&result.score) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{case}: {} at {at:?} with {window:?} gave {}, and plain minimax {plain}, so not within {allowed:?}",
+            position.to_fen(),
+            result.score
+        ))
+    }
+}
+
+/// A position the search fills a table for, where, and the plies at which a
+/// later search asks it again.
+struct Fill {
+    position: Position,
+    at: At,
+    asked_at_plies: [u8; 2],
+}
+
+/// Three positions with a score in centipawns, and each mating position at
+/// the two plies it is reached at, for both signs.
+fn fills() -> Result<Vec<Fill>, Box<dyn std::error::Error>> {
+    let mut fills = Vec::new();
+    for (fen, remaining) in [
+        (DEEPER_ENTRY.fen, DEEPER_ENTRY.deeper),
+        (BOUND_AT_ALPHA.fen, BOUND_AT_ALPHA.remaining),
+        (LOSING_CAPTURE.fen, LOSING_CAPTURE.remaining),
+    ] {
+        fills.push(Fill {
+            position: Position::from_fen(fen)?,
+            at: (PLY, remaining),
+            asked_at_plies: [PLY, PLY + 2],
+        });
+    }
+    for MateAtTwoPlies {
+        root,
+        fast,
+        first_depth,
+        ..
+    } in [MATES, IS_MATED]
+    {
+        let root = Position::from_fen(root)?;
+        let position = fast.iter().try_fold(root, |position, text| {
+            super::play(&position, text).map(Move::play)
+        })?;
+        for ply in [2, 4] {
+            fills.push(Fill {
+                position,
+                at: (ply, first_depth - 2),
+                asked_at_plies: [2, 4],
+            });
+        }
+    }
+    Ok(fills)
+}
+
+/// The windows a fill searches `position` with, around `plain`, plain
+/// minimax's score there, each with the score the fill gives: one centipawn
+/// wide with beta at `plain` and 1, 100 and 500 below it, so that the
+/// position's score is at or above beta and its entry a lower bound; the
+/// same with alpha at and above it, for an upper bound; one around it, for a
+/// score; and the full window. A search that ends at beta or alpha returns
+/// the score that proved it, which can stop short of `plain`
+/// (`LOSING_CAPTURE`), so a bound that holds less than the score, or more,
+/// is stored. Then, for each such bound, a window with its edge at that
+/// bound, so that a search that ends exactly at the edge of its window is
+/// filled too. Each fill is checked (`check_on_its_side`).
+fn fill_windows(position: &Position, at: At, plain: i32) -> Result<Vec<(i32, i32)>, String> {
+    let mut windows = vec![(plain - 1, plain + 1), FULL_WINDOW];
+    for gap in [0, 1, 100, 500] {
+        windows.push((plain - gap - 1, plain - gap));
+        windows.push((plain + gap, plain + gap + 1));
+    }
+    let mut at_the_bound = Vec::new();
+    for &window in &windows {
+        let filled = search_to_the_end(&mut memory(ROOMY), position, at, window)?;
+        check_on_its_side(
+            position,
+            (at, plain),
+            window,
+            &filled,
+            &format!("filled with {window:?}"),
+        )?;
+        let (alpha, beta) = window;
+        if filled.score >= beta && filled.score != plain {
+            at_the_bound.push((filled.score - 1, filled.score));
+        } else if filled.score <= alpha && filled.score != plain {
+            at_the_bound.push((filled.score, filled.score + 1));
+        }
+    }
+    for &window in &at_the_bound {
+        let filled = search_to_the_end(&mut memory(ROOMY), position, at, window)?;
+        check_on_its_side(
+            position,
+            (at, plain),
+            window,
+            &filled,
+            &format!("filled with {window:?}"),
+        )?;
+    }
+    windows.extend(at_the_bound);
+    windows.sort_unstable();
+    windows.dedup();
+    Ok(windows)
+}
+
+/// What a later search asks after a fill at `at`: the position itself at
+/// each of `plies`, to its remaining depth, one more and one less; and
+/// each position one legal move after it, at the next ply, to the remaining
+/// depth the fill searched it to and one more. Each comes with plain
+/// minimax's score there.
+fn asked(position: &Position, (ply, remaining): At, plies: [u8; 2]) -> Vec<(Position, At, i32)> {
+    let mut asked = Vec::new();
+    for asked_ply in plies {
+        for asked_remaining in remaining.saturating_sub(1).max(1)..=remaining + 1 {
+            asked.push((*position, (asked_ply, asked_remaining)));
+        }
+    }
+    for movement in position.legal_moves() {
+        for asked_remaining in remaining.saturating_sub(1).max(1)..=remaining {
+            asked.push((movement.play(), (ply + 1, asked_remaining)));
+        }
+    }
+    asked
+        .into_iter()
+        .map(|(position, at)| {
+            let plain = plain_at_ply(&position, at);
+            (position, at, plain)
+        })
+        .collect()
+}
+
+/// Whatever the search stores, it stores only what is true of the position
+/// it stores it for (D93). Each position of `fills` is searched with each of
+/// `fill_windows` from an empty table, so that it stores a lower bound, an
+/// upper bound or a score, with the positions below it: among them a bound
+/// that is not the position's score, and one at the very edge of its window.
+/// Then, with what that left, each position of `asked` is searched with each
+/// window `beside` plain minimax's score there, the windows that show
+/// whether a wrong entry is used. Every search, the fill included, says only
+/// what plain minimax's score allows (`check_on_its_side`).
+///
+/// The probe is asked nothing here: a search that calls the probe correctly
+/// fails this when it stores the wrong thing. fisher-cba.7: the copies that
+/// store every bound as a score, or a lower bound as an upper bound or the
+/// other way round; the remaining depth of another ply; a mate distance of
+/// another ply, for a score or only for a bound, or converted twice; and a
+/// score for the position one move before or after the one it belongs to;
+/// and one that classifies a score at alpha or at beta as a score.
+#[test]
+fn a_filled_table_says_only_what_is_true() -> TestResult {
+    for Fill {
+        position,
+        at,
+        asked_at_plies,
+    } in fills()?
+    {
+        let plain = plain_at_ply(&position, at);
+        let asked = asked(&position, at, asked_at_plies);
+        for fill in fill_windows(&position, at, plain)? {
+            for (target, target_at, target_plain) in &asked {
+                for window in beside(*target_plain) {
+                    // The fill again, from an empty table, so that no other
+                    // search changed what it left.
+                    let mut memory = memory(ROOMY);
+                    search_to_the_end(&mut memory, &position, at, fill)?;
+                    let result = search_to_the_end(&mut memory, target, *target_at, window)?;
+                    let case = format!("{} filled at {at:?} with {fill:?}", position.to_fen());
+                    check_on_its_side(target, (*target_at, *target_plain), window, &result, &case)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `an_interrupted_position_gets_no_entry` below the position whose search
+/// was interrupted (D93). A position below it whose search was still running
+/// did not finish either, and gets no entry; nor is a score or a bound stored
+/// for it from what its search had found by then. In `LOSING_CAPTURE` that
+/// is less than its score once Black has tried only the losing capture.
+///
+/// The search of `LOSING_CAPTURE` is refused the move it asks to play at
+/// each count from the first until it finishes, each time from an empty
+/// table and with the full window and windows with alpha and with beta at
+/// plain minimax's score. Then the position and each position one legal
+/// move after it are searched with each window `beside` plain minimax's
+/// score there, and say only what plain minimax's score allows. An entry a
+/// finished search below left is true, so it passes. fisher-cba.7: the copy
+/// that stores, for a position whose search was interrupted below the first
+/// one, what that search had found.
+#[test]
+fn an_interrupted_search_leaves_nothing_false_below_it() -> TestResult {
+    let position = Position::from_fen(LOSING_CAPTURE.fen)?;
+    let at = (PLY, LOSING_CAPTURE.remaining);
+    let plain = plain_at_ply(&position, at);
+    let mut asked = vec![(position, at, plain)];
+    for movement in position.legal_moves() {
+        let below = movement.play();
+        let below_at = (PLY + 1, LOSING_CAPTURE.remaining - 1);
+        asked.push((below, below_at, plain_at_ply(&below, below_at)));
+    }
+    // Whether the search is interrupted when it is refused its move number
+    // `refused`, with what it leaves in `memory`.
+    let interrupted = |memory: &mut MoveOrderMemory, window, refused| {
+        let mut asks = 0;
+        search_node(memory, &position, at, window, || {
+            asks += 1;
+            asks >= refused
+        })
+        .is_none()
+    };
+    for interrupted_window in [FULL_WINDOW, (plain, i32::MAX), (-i32::MAX, plain)] {
+        for refused in 1.. {
+            if !interrupted(&mut memory(ROOMY), interrupted_window, refused) {
+                break;
+            }
+            let case = format!("interrupted with {interrupted_window:?} at its move {refused}");
+            for (target, target_at, target_plain) in &asked {
+                for window in beside(*target_plain) {
+                    let mut memory = memory(ROOMY);
+                    interrupted(&mut memory, interrupted_window, refused);
+                    let result = search_to_the_end(&mut memory, target, *target_at, window)?;
+                    check_on_its_side(target, (*target_at, *target_plain), window, &result, &case)?;
+                }
             }
         }
     }

@@ -129,6 +129,26 @@ pub(super) const BOUND_AT_ALPHA: BelowTheRoot = BelowTheRoot {
     remaining: 3,
 };
 
+/// Reasoned by hand. White's king guards the pawn on b2 from c1, and
+/// Black's rook on b8 can take it. To three plies White keeps the pawn with
+/// Kb1 or Kc2, for −400; the other king moves and the pawn moves lose it,
+/// for −500. After Kb1 or Kc2, Rxb2+ is Black's only capture and loses the
+/// rook to Kxb2: 0 for White, 400 above Black's best reply. A search that
+/// tries captures first and stops at the first reply that reaches its beta
+/// returns, with alpha far above −400, a bound above it, and with beta at
+/// −500, a bound below it; and stopped partway through Black's replies, it
+/// had found less than Black's score. So the entries a search leaves for it
+/// can hold a bound that is not its score, which a table that stored a bound
+/// as a score would use wrongly (D93).
+pub(super) const LOSING_CAPTURE: BelowTheRoot = BelowTheRoot {
+    fen: "1r5k/8/8/8/8/8/1P6/2K5 w - - 0 1",
+    remaining: 3,
+};
+
+/// Moves after which Black's only capture in `LOSING_CAPTURE` loses the
+/// rook.
+pub(super) const LOSING_CAPTURE_AFTER: [&str; 2] = ["c1b1", "c1c2"];
+
 /// A search interrupted before it finishes its first position (D93).
 pub(super) struct Interrupted {
     pub(super) fen: &'static str,
@@ -425,6 +445,38 @@ fn the_bound_position_has_a_full_length_variation() -> TestResult {
     let (score, moves) = variations.first().ok_or("no variation")?;
     assert!(matches!(score, Score::Centipawns(_)), "{score:?}");
     assert_eq!(moves.len(), usize::from(remaining));
+    Ok(())
+}
+
+#[test]
+fn black_s_only_capture_loses_the_rook_after_the_moves_that_keep_the_pawn() -> TestResult {
+    let root = Position::from_fen(LOSING_CAPTURE.fen)?;
+    let remaining = LOSING_CAPTURE.remaining;
+    let plain = plain_minimax(&root, remaining);
+    assert_eq!(plain.score, Score::Centipawns(-400));
+    let keeping: Vec<_> = plain
+        .root_moves
+        .iter()
+        .filter(|&&(_, score)| score == plain.score)
+        .map(|&(movement, _)| move_text(movement))
+        .collect();
+    assert_eq!(keeping, LOSING_CAPTURE_AFTER);
+    for text in LOSING_CAPTURE_AFTER {
+        let after = play(&root, text)?.play();
+        let replies = plain_minimax(&after, remaining - 1);
+        let captures: Vec<_> = replies
+            .root_moves
+            .iter()
+            .filter(|&&(movement, _)| after.piece_at(movement.to()).is_some())
+            .map(|&(movement, score)| (move_text(movement), score))
+            .collect();
+        assert_eq!(
+            captures,
+            [("b8b2".to_owned(), Score::Centipawns(0))],
+            "after {text}"
+        );
+        assert_eq!(replies.score, Score::Centipawns(400), "after {text}");
+    }
     Ok(())
 }
 

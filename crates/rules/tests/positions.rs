@@ -129,7 +129,7 @@ fn leading_zeroes_in_the_halfmove_clock_are_accepted() {
 }
 
 #[test]
-fn the_fen_reader_matches_staged_excess_material_verdicts() -> Result<(), String> {
+fn the_fen_reader_matches_staged_material_and_check_verdicts() -> Result<(), String> {
     let verdicts = include_str!("../../../expectations/fen-verdicts/verdicts.tsv");
     for line in verdicts.lines() {
         if line.is_empty() || line.starts_with('#') {
@@ -139,7 +139,7 @@ fn the_fen_reader_matches_staged_excess_material_verdicts() -> Result<(), String
         let [id, verdict, rule, fen] = fields.as_slice() else {
             return Err(format!("malformed FEN verdict: {line}"));
         };
-        if !matches!(*rule, "control" | "excess-material") {
+        if !matches!(*rule, "control" | "excess-material" | "checks") {
             continue;
         }
         let expected = match *verdict {

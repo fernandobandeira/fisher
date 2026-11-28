@@ -176,19 +176,14 @@ and cites this row.
 
 - fisher-qy2.2 moved the two sessions unchanged into `uci/fen-boards/`
   and registered them as `fen-boards/excess-material-white` and
-  `fen-boards/excess-material-black`. The engine and runner tests now read
-  the `control` and `excess-material` rows of `verdicts.tsv`. The runner
-  test now expects rejection for `seven-queens-8-pawns-over`
+  `fen-boards/excess-material-black`. The engine and runner tests activated
+  the `control` and `excess-material` rows of `verdicts.tsv`. The session
+  checker activated those rows except for `two-bishops-one-square-color`.
+  The runner switched `seven-queens-8-pawns-over` to rejection
   (see [The runner's queens board](#the-runners-queens-board)).
-- The session checker's test now reads the `control`
-  and `excess-material` rows, `two-bishops-one-square-color` aside: every
-  `inside` and `over` boundary row of each piece and color, the mixed rows,
-  `thirty-three-pieces` and `seven-queens-8-pawns-over`. The test pins
-  shakmaty's rejections so a change to its material rule or the checker's
-  error handling cannot silently admit a board over the limit.
-- fisher-qy2.3 adds `two-bishops-one-square-color` and the four `checks`
-  rows to the session checker's test, as its ticket says. It is the slice
-  that makes the checker accept B1B1, which shakmaty rejects.
+- fisher-qy2.3 activates `two-bishops-one-square-color` in the session
+  checker and the four `checks` cases in all three readers' tests. The
+  checker now applies Stockfish's material count and accepts B1B1.
 - fisher-qy2.4 adds the seven `placement` rows to the session checker's
   test. After it, the test reads every row of `verdicts.tsv`.
 - `verdicts.tsv` stays where it is. Tests read it in place.

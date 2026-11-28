@@ -6,6 +6,92 @@ use deepening::Score;
 
 use super::*;
 
+const HANG_TIMEOUT: Duration = Duration::from_secs(30);
+
+#[test]
+fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
+-> Result<(), Box<dyn std::error::Error>> {
+    const FEN: &str = "7k/8/5K2/6Q1/8/8/8/8 w - - 0 1";
+    let position = Position::from_fen(FEN)?;
+    let commands = io::Cursor::new(format!("position fen {FEN}\ngo depth 5\n"));
+    let (captured, wait_for_capture) = mpsc::channel();
+    let input = commands.chain(EndAfterCapture(wait_for_capture));
+
+    let before_go = Instant::now();
+    run_session(input, io::sink(), "test", move |request, report| {
+        assert_depth_five_request(&request, position, before_go);
+        assert!(captured.send(()).is_ok());
+        report(SearchReport::BestMove(
+            position.legal_moves().into_iter().next(),
+        ));
+    })?;
+
+    let before_go = Instant::now();
+    let nodes = search_nodes_at_depth(position, 5, |request, report| {
+        assert_depth_five_request(&request, position, before_go);
+        let best_move = position.legal_moves().into_iter().next();
+        for (depth, nodes) in [(1, 20), (5, 100)] {
+            report(SearchReport::FinishedDepth(FinishedDepth {
+                depth,
+                nodes,
+                elapsed: Duration::ZERO,
+                terminal_score: None,
+                variations: vec![(Score::Centipawns(0), best_move.into_iter().collect())],
+            }));
+        }
+        report(SearchReport::BestMove(best_move));
+    });
+    assert_eq!(nodes, 100);
+    Ok(())
+}
+
+fn assert_depth_five_request(request: &SearchRequest, position: Position, before_go: Instant) {
+    let expected = SearchRequest {
+        position,
+        limits: Limits {
+            depth: Some(5),
+            nodes: None,
+            movetime: None,
+            infinite: false,
+            wtime: None,
+            btime: None,
+            winc: None,
+            binc: None,
+            movestogo: None,
+        },
+        requested_variations: NonZeroU8::MIN,
+        interrupt: Arc::new(AtomicBool::new(false)),
+        started: before_go,
+    };
+    let SearchRequest {
+        position,
+        limits,
+        requested_variations,
+        interrupt,
+        started,
+    } = request;
+    assert_eq!(*position, expected.position);
+    assert_eq!(*limits, expected.limits);
+    assert_eq!(*requested_variations, expected.requested_variations);
+    assert_eq!(
+        interrupt.load(Ordering::Relaxed),
+        expected.interrupt.load(Ordering::Relaxed),
+    );
+    assert!((expected.started..=Instant::now()).contains(started));
+}
+
+// EOF would interrupt a live search. Hold it until the worker has checked the request.
+struct EndAfterCapture(mpsc::Receiver<()>);
+
+impl Read for EndAfterCapture {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        self.0
+            .recv_timeout(HANG_TIMEOUT)
+            .map_err(io::Error::other)?;
+        Ok(0)
+    }
+}
+
 #[test]
 fn position_fen_uses_stockfish_clock_defaults() -> Result<(), String> {
     // Stockfish 19's FENs after g5g7, recorded in

@@ -60,7 +60,7 @@ Lines 279–290 are what the glossary calls excess material.
 | `checks` | Two knights giving check, two rooks giving check along one rank, three pieces giving check, and `4r2k/8/8/3p4/8/8/8/4K3 w - d6 0 1`, in check from before Black's last push. | Accept. Stockfish's `Checkers:` lists `a4 a6`, `a4 h4`, `d2 a4 h4` and `e8`. It drops d6: `Fen: 4r2k/8/8/3p4/8/8/8/4K3 w - - 0 1`. |
 | `placement` | With `KINGS` = `4k3/8/8/8/8/8/8/4K3`: `KINGS[P]`, `KINGS/P`, `KINGS_`, `KINGS/`, `KINGS[]`, `KINGS/PPPPPPPP`, `KINGS[Qq]`. | Reject, `Invalid file reached.` (`[`, `_`) or `Invalid rank reached.` (`/`) |
 | `placement` | `adjacent-digits-44` (`4k3/44/8/8/8/8/8/4K3`) and `adjacent-digits-1111` (`4k3/8/8/8/8/8/8/1111K3`): ranks written with adjacent digits that add up to eight. | Accept. Stockfish's `Fen:` for both is `4k3/8/8/8/8/8/8/4K3 w - - 0 1`. |
-| `placement` | One edit each to `KINGS`: `seven-ranks` drops a rank (`4k3/8/8/8/8/8/4K3`); `seven-square-rank` and `nine-square-rank` write the first rank as `4K2` and `4K4`; `digit-zero` writes the fifth rank as `08`; `digit-nine` writes the fourth rank as `9`; `doubled-separator` writes `//` after the third rank (`4k3/8/8//8/8/8/8/4K3`). | Reject: `Board state encoding ended but cursor not at end.` (seven ranks, `4K2`), `Invalid file reached.` (`4K4`), `Invalid number of squares to skip.` (`0`, `9`), `Trying to end rank when not at the end of it.` (`//`) |
+| `placement` | One edit each to `KINGS`: `seven-ranks` drops a rank (`4k3/8/8/8/8/8/4K3`); `seven-square-rank` and `nine-square-rank` write rank 1 as `4K2` and `4K4`; `digit-zero` writes rank 5 as `08`; `digit-nine` writes rank 4 as `9`; `doubled-separator` writes `//` after rank 6, as if an empty rank stood between ranks 6 and 5 (`4k3/8/8//8/8/8/8/4K3`). | Reject: `Board state encoding ended but cursor not at end.` (seven ranks, `4K2`), `Invalid file reached.` (`4K4`), `Invalid number of squares to skip.` (`0`, `9`), `Trying to end rank when not at the end of it.` (`//`) |
 
 The boards of a row type differ only in the pieces on the back rank, behind
 a full or nearly full rank of pawns, so nothing else about them can be the
@@ -205,5 +205,8 @@ and cites this row.
   tests. Each test now reads every row of `verdicts.tsv`.
 - fisher-qy2.5 adds eight `placement` rows. Each reader's test reads every
   row, so they are active as staged. All three readers gave the staged
-  verdict on each of them at `f1e1ab7`, with no change to a reader.
+  verdict on each of them with no change to a reader. `f1e1ab7`
+  identifies the reader code that was run; its `verdicts.tsv` holds the
+  52 earlier rows, so reproducing the result for all 60 needs the
+  `verdicts.tsv` that fisher-qy2.5 staged.
 - `verdicts.tsv` stays where it is. Tests read it in place.

@@ -1,0 +1,250 @@
+# Stockfish 19 probes for the go mate sessions (fisher-cyj.2)
+#
+# Probed on 2026-11-28 at 22:39 UTC, and every probe run again at 22:57
+# UTC after the interrupted-depth fixture was added. The output below is
+# the second run; apart from the new probe it differs from the first only
+# in nps and time. Stockfish 19 (sf_19), revision
+# edb0d9db6731067ec50ce619ff372b463bc4dd5d, the Homebrew arm64 bottle at
+# /opt/homebrew/bin/stockfish, as fisher-2ou and fisher-qy2.1 probed it.
+# Its first line of output is the first line below. Default options:
+# one thread, default hash. Each probe is a fresh process.
+#
+# Command: python3 -I probe.py > probes.txt (the script follows, then its
+# output). "> " lines were sent, "< " lines were read. The probes that
+# sent `go` without `depth` show where Stockfish's own stopping rule
+# (src/search.cpp lines 549-552 at that revision) ends the search.
+# Stockfish reaches a mate at shallower depths than fisher, because its
+# search extends checks and examines the positions it reaches; fisher's
+# depths come from reference.txt, not from these probes.
+
+## probe.py
+
+    """Play UCI commands to a fresh Stockfish per probe and print everything it says.
+
+    A line `wait bestmove` reads until a bestmove line. `wait readyok` reads until
+    readyok. `sleep S` waits S seconds while collecting output. Other lines are sent.
+    """
+    import subprocess, sys, time, threading, queue
+
+    STOCKFISH = "/opt/homebrew/bin/stockfish"
+
+    def run(name, script):
+        p = subprocess.Popen([STOCKFISH], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        q = queue.Queue()
+        threading.Thread(target=lambda: [q.put(l.rstrip("\n")) for l in p.stdout] and q.put(None), daemon=True).start()
+        print(f"## {name}")
+        def read_until(prefix, timeout):
+            end = time.time() + timeout
+            while True:
+                try:
+                    line = q.get(timeout=max(0.01, end - time.time()))
+                except queue.Empty:
+                    print(f"(no `{prefix}` within {timeout} s)")
+                    return
+                if line is None:
+                    return
+                print(f"< {line}")
+                if line.startswith(prefix):
+                    return
+        def drain(seconds):
+            end = time.time() + seconds
+            while time.time() < end:
+                try:
+                    line = q.get(timeout=0.05)
+                except queue.Empty:
+                    continue
+                if line is None:
+                    return
+                print(f"< {line}")
+        read_until("Stockfish", 5)
+        for cmd in script:
+            if cmd.startswith("wait "):
+                read_until(cmd[5:], 120)
+            elif cmd.startswith("sleep "):
+                print(f"(collecting output for {cmd[6:]} s)")
+                drain(float(cmd[6:]))
+            else:
+                print(f"> {cmd}")
+                p.stdin.write(cmd + "\n"); p.stdin.flush()
+        p.stdin.write("quit\n"); p.stdin.flush()
+        p.wait(10)
+        drain(0.2)
+        print(f"(exit status {p.returncode})\n")
+
+    MATE_IN_ONE = "7k/8/5KQ1/8/8/8/8/8 w - - 0 1"
+    FORCED_MATED_IN_ONE = "7k/8/5K1Q/8/8/8/8/8 b - - 0 1"
+    MATE_IN_TWO = "8/8/5R2/k7/8/3K4/8/8 w - - 0 1"
+    FORCED_MATED_IN_TWO = "7k/8/R6K/8/8/8/8/8 b - - 0 1"
+    INTERRUPTED = "3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1"
+
+    PROBES = [
+        ("mating-mate-1", [f"position fen {MATE_IN_ONE}", "go mate 1", "wait bestmove"]),
+        ("mating-mate-0-depth-6", [f"position fen {MATE_IN_ONE}", "go mate 0 depth 6", "wait bestmove"]),
+        ("mated-mate-1", [f"position fen {FORCED_MATED_IN_ONE}", "go mate 1", "wait bestmove"]),
+        ("mating-in-two-mate-1-depth-5", [f"position fen {MATE_IN_TWO}", "go mate 1 depth 5", "wait bestmove"]),
+        ("mating-in-two-mate-2", [f"position fen {MATE_IN_TWO}", "go mate 2", "wait bestmove"]),
+        ("mated-in-two-mate-1-depth-6", [f"position fen {FORCED_MATED_IN_TWO}", "go mate 1 depth 6", "wait bestmove"]),
+        ("mated-in-two-mate-2", [f"position fen {FORCED_MATED_IN_TWO}", "go mate 2", "wait bestmove"]),
+        ("startpos-mate-1-depth-5", ["position startpos", "go mate 1 depth 5", "wait bestmove"]),
+        ("interrupted-fixture-mate-1-nodes-38", [f"position fen {INTERRUPTED}", "go mate 1 nodes 38", "wait bestmove"]),
+        ("mating-infinite-mate-1", [f"position fen {MATE_IN_ONE}", "go infinite mate 1", "sleep 1", "isready", "wait readyok", "stop", "wait bestmove"]),
+    ]
+
+    if __name__ == "__main__":
+        print(subprocess.run([STOCKFISH], input="uci\nquit\n", capture_output=True, text=True).stdout.splitlines()[0])
+        for name, script in PROBES:
+            run(name, script)
+
+## Output
+
+    Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    ## mating-mate-1
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > position fen 7k/8/5KQ1/8/8/8/8/8 w - - 0 1
+    > go mate 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score mate 1 nodes 28 nps 28000 hashfull 0 tbhits 0 time 1 pv g6g7
+    < bestmove g6g7
+    (exit status 0)
+
+    ## mating-mate-0-depth-6
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > position fen 7k/8/5KQ1/8/8/8/8/8 w - - 0 1
+    > go mate 0 depth 6
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score mate 1 nodes 28 nps 28000 hashfull 0 tbhits 0 time 1 pv g6g7
+    < info depth 2 seldepth 2 multipv 1 score mate 1 nodes 51 nps 51000 hashfull 0 tbhits 0 time 1 pv g6g7
+    < info depth 3 seldepth 2 multipv 1 score mate 1 nodes 74 nps 74000 hashfull 0 tbhits 0 time 1 pv g6g7
+    < info depth 4 seldepth 2 multipv 1 score mate 1 nodes 97 nps 97000 hashfull 0 tbhits 0 time 1 pv g6g7
+    < info depth 5 seldepth 2 multipv 1 score mate 1 nodes 120 nps 120000 hashfull 0 tbhits 0 time 1 pv g6g7
+    < info depth 6 seldepth 2 multipv 1 score mate 1 nodes 143 nps 143000 hashfull 0 tbhits 0 time 1 pv g6g7
+    < bestmove g6g7
+    (exit status 0)
+
+    ## mated-mate-1
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+    > go mate 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp -620 nodes 1 nps 1000 hashfull 0 tbhits 0 time 1 pv h8g8
+    < info depth 2 seldepth 4 multipv 1 score cp -732 nodes 7 nps 7000 hashfull 0 tbhits 0 time 1 pv h8g8 h6g6 g8f8
+    < info depth 3 seldepth 6 multipv 1 score mate -1 nodes 30 nps 30000 hashfull 0 tbhits 0 time 1 pv h8g8 h6g7
+    < bestmove h8g8 ponder h6g7
+    (exit status 0)
+
+    ## mating-in-two-mate-1-depth-5
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > position fen 8/8/5R2/k7/8/3K4/8/8 w - - 0 1
+    > go mate 1 depth 5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 541 nodes 24 nps 24000 hashfull 0 tbhits 0 time 1 pv d3c4
+    < info depth 2 seldepth 3 multipv 1 score cp 674 nodes 49 nps 49000 hashfull 0 tbhits 0 time 1 pv d3c4 a5a4
+    < info depth 3 seldepth 4 multipv 1 score mate 2 nodes 97 nps 97000 hashfull 0 tbhits 0 time 1 pv d3c4 a5a4 f6a6
+    < info depth 4 seldepth 4 multipv 1 score mate 2 nodes 139 nps 139000 hashfull 0 tbhits 0 time 1 pv d3c4 a5a4 f6a6
+    < info depth 5 seldepth 4 multipv 1 score mate 2 nodes 170 nps 170000 hashfull 0 tbhits 0 time 1 pv d3c4 a5a4 f6a6
+    < bestmove d3c4 ponder a5a4
+    (exit status 0)
+
+    ## mating-in-two-mate-2
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > position fen 8/8/5R2/k7/8/3K4/8/8 w - - 0 1
+    > go mate 2
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 541 nodes 24 nps 24000 hashfull 0 tbhits 0 time 1 pv d3c4
+    < info depth 2 seldepth 3 multipv 1 score cp 674 nodes 49 nps 49000 hashfull 0 tbhits 0 time 1 pv d3c4 a5a4
+    < info depth 3 seldepth 4 multipv 1 score mate 2 nodes 97 nps 97000 hashfull 0 tbhits 0 time 1 pv d3c4 a5a4 f6a6
+    < bestmove d3c4 ponder a5a4
+    (exit status 0)
+
+    ## mated-in-two-mate-1-depth-6
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > position fen 7k/8/R6K/8/8/8/8/8 b - - 0 1
+    > go mate 1 depth 6
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp -640 nodes 1 nps 1000 hashfull 0 tbhits 0 time 1 pv h8g8
+    < info depth 2 seldepth 4 multipv 1 score cp -471 nodes 12 nps 12000 hashfull 0 tbhits 0 time 1 pv h8g8 a6a8 g8f7
+    < info depth 3 seldepth 4 multipv 1 score cp -486 nodes 65 nps 65000 hashfull 0 tbhits 0 time 1 pv h8g8 a6a3 g8f7
+    < info depth 4 seldepth 6 multipv 1 score mate -2 nodes 191 nps 191000 hashfull 0 tbhits 0 time 1 pv h8g8 a6f6 g8h8 f6f8
+    < info depth 5 seldepth 5 multipv 1 score mate -2 nodes 209 nps 209000 hashfull 0 tbhits 0 time 1 pv h8g8 a6f6 g8h8 f6f8
+    < info depth 6 seldepth 5 multipv 1 score mate -2 nodes 234 nps 234000 hashfull 0 tbhits 0 time 1 pv h8g8 a6f6 g8h8 f6f8
+    < bestmove h8g8 ponder a6f6
+    (exit status 0)
+
+    ## mated-in-two-mate-2
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > position fen 7k/8/R6K/8/8/8/8/8 b - - 0 1
+    > go mate 2
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp -640 nodes 1 nps 1000 hashfull 0 tbhits 0 time 1 pv h8g8
+    < info depth 2 seldepth 4 multipv 1 score cp -471 nodes 12 nps 12000 hashfull 0 tbhits 0 time 1 pv h8g8 a6a8 g8f7
+    < info depth 3 seldepth 4 multipv 1 score cp -486 nodes 65 nps 65000 hashfull 0 tbhits 0 time 1 pv h8g8 a6a3 g8f7
+    < info depth 4 seldepth 6 multipv 1 score mate -2 nodes 191 nps 191000 hashfull 0 tbhits 0 time 1 pv h8g8 a6f6 g8h8 f6f8
+    < bestmove h8g8 ponder a6f6
+    (exit status 0)
+
+    ## startpos-mate-1-depth-5
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > position startpos
+    > go mate 1 depth 5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 30 nodes 20 nps 6666 hashfull 0 tbhits 0 time 3 pv d2d4
+    < info depth 2 seldepth 3 multipv 1 score cp 29 nodes 148 nps 49333 hashfull 0 tbhits 0 time 3 pv e2e4
+    < info depth 3 seldepth 5 multipv 1 score cp 22 nodes 1128 nps 225600 hashfull 0 tbhits 0 time 5 pv e2e4 g8f6 b1c3
+    < info depth 4 seldepth 5 multipv 1 score cp 23 nodes 1262 nps 252400 hashfull 0 tbhits 0 time 5 pv e2e4 c7c6
+    < info depth 5 seldepth 7 multipv 1 score cp 19 nodes 1692 nps 282000 hashfull 0 tbhits 0 time 6 pv e2e4 c7c6 g1f3 d7d5 e4d5 c6d5
+    < bestmove e2e4 ponder c7c6
+    (exit status 0)
+
+    ## interrupted-fixture-mate-1-nodes-38
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > position fen 3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1
+    > go mate 1 nodes 38
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score mate 1 nodes 24 nps 24000 hashfull 0 tbhits 0 time 1 pv e1e8
+    < bestmove e1e8
+    (exit status 0)
+
+    ## mating-infinite-mate-1
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > position fen 7k/8/5KQ1/8/8/8/8/8 w - - 0 1
+    > go infinite mate 1
+    (collecting output for 1 s)
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score mate 1 nodes 28 nps 28000 hashfull 0 tbhits 0 time 1 pv g6g7
+    < bestmove g6g7
+    > isready
+    < readyok
+    > stop
+    (no `bestmove` within 120 s)
+    (exit status 0)
+

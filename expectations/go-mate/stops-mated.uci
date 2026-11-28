@@ -1,0 +1,47 @@
+# Staged by fisher-cyj.2 on 2026-11-28 for fisher-6fu (go mate N). Nothing
+# plays this session until fisher-6fu moves it into uci/go-mate/.
+# Sources: the stopping rule of Stockfish 19 (sf_19, edb0d9d) in
+# src/search.cpp lines 549-552: after a finished depth, stop when the best
+# score is a mate, for either color, at most 2N plies from the root.
+# probes.txt beside this session shows Stockfish obeying it. Depths, scores,
+# principal variations and best moves come from plain minimax under
+# fisher-2aj rules 1-7, run with python-chess 1.11.2 (reference.txt).
+# fisher-6fu: mate lifts the default depth of 4. D41 spells the info line.
+# fisher-4yn.1: a node total at depth 2 or more reads {nodes}, except the
+# depth-2 total below a root with one legal move (owner decision on PR #74).
+# See README.md beside this session for the derivation.
+
+# The forced position of uci/go-depth.uci: h8g8 is Black's only move, and
+# h6g7 mates on ply 2.
+> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+> go mate 1
+# Reference depths 1 and 2: material only. Depth 2 enters h8g8 and its 21
+# replies.
+< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 2 multipv 1 score cp -900 nodes 23 nps {nps} time {time} pv {pv}
+# Reference depth 3: mated in two plies, UCI mate -1.
+# 2 plies <= 2N = 2, so the rule stops here: the boundary for a mate against fisher.
+< info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
+# A depth 4 line here means the search did not stop.
+< bestmove h8g8
+
+# Rook, mated in two: h8g8 is Black's only move, then a6f6, g8h8 forced,
+# f6f8 mates on ply 4.
+> position fen 7k/8/R6K/8/8/8/8/8 b - - 0 1
+> go mate 2
+# Reference depths 1-4: material only. Depth 2 enters h8g8 and its 16
+# replies.
+< info depth 1 multipv 1 score cp -500 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 2 multipv 1 score cp -500 nodes 18 nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp -500 nodes {nodes} nps {nps} time {time} pv {pv}
+# Without the mate limit lifting the default depth of 4, bestmove comes here.
+< info depth 4 multipv 1 score cp -500 nodes {nodes} nps {nps} time {time} pv {pv}
+# Reference depth 5: mated in four plies, UCI mate -2, one principal variation.
+# 4 plies <= 2N = 4, so the rule stops here: the boundary for a mate against fisher.
+< info depth 5 multipv 1 score mate -2 nodes {nodes} nps {nps} time {time} pv h8g8 a6f6 g8h8 f6f8
+# A depth 6 line here means the search did not stop.
+< bestmove h8g8
+
+# UCI quit.
+> quit
+! exit

@@ -292,8 +292,9 @@ move-count adjudication, tablebase adjudication, or resignation.
 
 Put fastchess v1.8.3-alpha (`d7b47e8`) on `PATH`, then install the pinned
 Python dependencies and run the series from a checkout with two distinct
-revisions and their history. Both revisions must include `4fd3002`, where fisher
-began to obey `go nodes`.
+revisions and enough of their ancestry to verify that both include
+`4fd3002`, where fisher began to obey `go nodes`.
+Both revisions must include `4fd3002`.
 
 ```sh
 python3 -m venv /tmp/fisher-series-venv
@@ -475,7 +476,7 @@ Fastchess logs these entries when a principal variation continues past a
 threefold repetition. They sample those searches, and a search can
 contribute more than one entry. There were 35 to 218 entries per job for
 the two new measured copies, and 35 to 279 per engine per job across all
-four runs. Grouping by engine, starting position and move history gives
+four runs. Grouping by engine, starting position and the moves played gives
 22 to 129 distinct searches per engine per job. Using the median of the
 last logged rate per search gave slowdown ratios within about 10% of
 the ratios from summed nodes and time.

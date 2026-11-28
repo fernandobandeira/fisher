@@ -5,11 +5,11 @@ Both sessions moved unchanged into `uci/fen-boards/`.
 
 ## The two boards
 
-fisher-2ou found two boards on which the engine and the UCI history
-checker (`crates/uci/tests/support/search_history.rs`) disagree. The
+fisher-2ou found two boards on which the engine and the UCI session
+checker (`crates/uci/tests/support/session_rules.rs`) disagree. The
 transcript runner agreed with the engine on both.
 
-| Board | Engine at `9772649` | History checker | Stockfish 19 | fisher must |
+| Board | Engine at `9772649` | Session checker | Stockfish 19 | fisher must |
 |---|---|---|---|---|
 | `4k3/8/8/8/8/8/8/4K2R~ w K - 0 1`, a `~` after a piece | Rejects: `each rank must have eight files` | Accepts | Rejects: `Invalid FEN. Invalid file reached.` | Reject |
 | `4k3/8/8/8/8/P7/PPPPPPPP/4K2R w K - 0 1`, nine white pawns | Accepts | Rejects | Rejects: `Unsupported position. WHITE has more than 8 pawns.` | Reject |
@@ -92,7 +92,7 @@ and `fen-boards/nine-pawns`.
   The existing piece parser rejects a promoted-piece marker.
 - The transcript runner checks the pawn count and keeps
   `ignore_too_much_material` for shakmaty's broader material rule.
-- The UCI history checker rejects a promoted-piece marker before shakmaty
+- The UCI session checker rejects a promoted-piece marker before shakmaty
   parses the FEN. Shakmaty already rejects nine pawns.
 
 Other FEN validation differences are tracked in fisher-qy2.

@@ -4,6 +4,11 @@ use crate::move_order::MoveKey;
 
 const TABLE_BYTES: usize = 16 * 1024 * 1024;
 const ENTRIES_PER_CLUSTER: usize = 4;
+const ENTRIES_PER_GO: usize = if cfg!(test) {
+    1 << 12
+} else {
+    TABLE_BYTES / size_of::<Option<Entry>>()
+};
 
 #[derive(Clone, Copy)]
 pub(super) struct Entry {
@@ -25,12 +30,7 @@ pub(super) struct TranspositionTable {
 
 impl TranspositionTable {
     pub(super) fn for_go() -> Self {
-        let entries = if cfg!(test) {
-            1 << 12
-        } else {
-            TABLE_BYTES / size_of::<Option<Entry>>()
-        };
-        Self::with_entries(entries)
+        Self::with_entries(ENTRIES_PER_GO)
     }
 
     pub(super) fn with_entries(entries: usize) -> Self {

@@ -207,9 +207,17 @@ fn search_root_moves<E>(
         table,
     };
     let hash = position.position_hash();
-    let table_move = progress
-        .table
-        .entry(hash)
+    let mut previous_best = previous.first().map(MoveKey::from).and_then(|key| {
+        moves
+            .iter()
+            .position(|movement| MoveKey::from(movement) == key)
+    });
+    // In this go the root entry and the previous variation come from the
+    // same finished depth. Use the root variation directly when it is legal.
+    let table_move = previous_best
+        .is_none()
+        .then(|| progress.table.entry(hash))
+        .flatten()
         .map(transposition_table::Entry::movement);
     let ordered = ordered_moves(
         position,
@@ -218,11 +226,6 @@ fn search_root_moves<E>(
         KillerMoves::default(),
         table_move,
     );
-    let mut previous_best = previous.first().map(MoveKey::from).and_then(|key| {
-        moves
-            .iter()
-            .position(|movement| MoveKey::from(movement) == key)
-    });
     for (legal_index, movement, _, previous_reply) in ordered {
         let alpha = root_alpha(&ranked, count, legal_index, previous_best);
         let score = -search_move(
@@ -236,9 +239,6 @@ fn search_root_moves<E>(
         )?;
         if score <= alpha {
             // A cutoff in the reply search leaves only an upper bound here.
-            if previous_best == Some(legal_index) {
-                previous_best = None;
-            }
             continue;
         }
         let mut moves = vec![movement];
@@ -289,10 +289,8 @@ fn root_alpha(
         .map_or(-i32::MAX, |last| {
             // A tie can win the last place if this move comes earlier in legal
             // order. Keep a score equal to last.score inside the search window.
-            let previous_best = previous_best
-                .filter(|_| ranked.first().is_some_and(|best| best.score == last.score));
-            let tie_key = |index| (previous_best != Some(index), index);
-            let wins_tie = tie_key(legal_index) < tie_key(last.legal_index);
+            let wins_tie = previous_best != Some(last.legal_index)
+                && legal_index.cmp(&last.legal_index).is_lt();
             last.score - i32::from(wins_tie)
         })
 }
@@ -303,21 +301,17 @@ fn rank_root_variation(
     previous_best: &mut Option<usize>,
     variation: RootVariation,
 ) {
-    if ranked.first().is_some_and(|best| {
-        *previous_best == Some(best.legal_index) && variation.score > best.score
-    }) {
-        *previous_best = None;
+    if ranked
+        .first()
+        .is_some_and(|best| variation.score > best.score)
+        && previous_best.take().is_some()
+    {
         // The new best takes a place, so even if the remembered move displaced
         // a tie at the last place, that tie still cannot make the ranking.
         ranked.sort_unstable_by_key(|entry| entry.rank_key(None));
     }
-    let best_score = ranked
-        .first()
-        .map_or(variation.score, |best| best.score.max(variation.score));
-    let rank_key =
-        |entry: &RootVariation| entry.rank_key(previous_best.filter(|_| entry.score == best_score));
-    let key = rank_key(&variation);
-    let rank = ranked.partition_point(|entry| rank_key(entry).cmp(&key).is_lt());
+    let key = variation.rank_key(*previous_best);
+    let rank = ranked.partition_point(|entry| entry.rank_key(*previous_best).cmp(&key).is_lt());
     ranked.insert(rank, variation);
     ranked.truncate(count);
 }

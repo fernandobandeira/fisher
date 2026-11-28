@@ -1,0 +1,28 @@
+# Staged by fisher-cyj.2 on 2026-11-28 for fisher-6fu (go mate N). Nothing
+# plays this session until fisher-6fu moves it into uci/go-mate/.
+# Sources: fisher-6fu ("N = 0 is treated as absent") and Stockfish 19
+# (sf_19, edb0d9d), where `if (limits.mate && ...)` in src/search.cpp line
+# 550 is false for 0; probes.txt beside this session shows Stockfish
+# searching on past a mate under `go mate 0 depth 6`. With mate absent the
+# default depth of 4 stands (D28). Depths, scores and best moves come from
+# plain minimax under fisher-2aj rules 1-7, run with python-chess 1.11.2
+# (reference.txt). D41 spells the info line. fisher-4yn.1: a node total at
+# depth 2 or more reads {nodes}.
+# See README.md beside this session for the derivation.
+
+# The mate-in-one position of uci/mate-in-one.uci.
+> position fen 7k/8/5KQ1/8/8/8/8/8 w - - 0 1
+> go mate 0
+< info depth 1 multipv 1 score cp 900 nodes 23 nps {nps} time {time} pv {pv}
+# A bestmove after this line means 0 was read as a mate limit that this
+# mate in one ply meets.
+< info depth 2 multipv 1 score mate 1 nodes {nodes} nps {nps} time {time} pv g6g7
+< info depth 3 multipv 1 score mate 1 nodes {nodes} nps {nps} time {time} pv g6g7
+< info depth 4 multipv 1 score mate 1 nodes {nodes} nps {nps} time {time} pv g6g7
+# The default depth of 4 ends the search. A depth 5 line here means 0 was
+# read as a mate limit that lifts the default depth.
+< bestmove g6g7
+
+# UCI quit.
+> quit
+! exit

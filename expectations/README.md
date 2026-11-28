@@ -436,3 +436,15 @@ or `placement`), and the full six-field FEN. [Pull request #160](https://github.
 (fisher-qy2.2) activated the control and excess-material verdicts for
 this slice and moved both sessions unchanged into
 [`uci/fen-boards/`](uci/fen-boards/README.md).
+
+## go mate
+
+fisher-cyj.2 staged the [sessions for `go mate`](go-mate/README.md) on
+2026-11-28 for fisher-6fu. No test reads them until that slice. They stop
+at the first finished depth with a mate within 2N plies, for a mate by
+fisher and a mate against it, go on past a mate beyond 2N plies, treat
+`mate 0` as absent, and replace the ignored `go mate 1` case in
+[`uci/go-parameters.uci`](uci/go-parameters.uci) with `go mate 1 depth 5`
+from the starting position. The stopping rule is Stockfish 19's. The
+depths, scores and moves come from a plain minimax run outside fisher,
+because fisher finds a mate one depth later than the ply it falls on.

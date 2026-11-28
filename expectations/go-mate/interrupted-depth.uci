@@ -1,0 +1,26 @@
+# Staged by fisher-cyj.2 on 2026-11-28 for fisher-6fu (go mate N). Nothing
+# plays this session until fisher-6fu moves it into uci/go-mate/.
+# Sources: Stockfish 19 (sf_19, edb0d9d) src/search.cpp line 550, which
+# checks the mate only `!threads.stop`, after a depth that finished; the
+# glossary's interrupt, whose unfinished depth is thrown away; fisher-5sg.5
+# for go nodes, where a limit equal to a finished depth's total lets that
+# depth finish. Depths, scores and node totals come from plain minimax under
+# fisher-2aj rules 1-7, run with python-chess 1.11.2 (reference.txt).
+# D41 spells the info line. The depth-2 total below a root with one legal
+# move is exact (owner decision on PR #74).
+# See README.md beside this session for the derivation and for what this
+# session cannot show.
+
+# The forced position of uci/go-depth.uci: depth 3 would report mate -1.
+> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+> go mate 1 nodes 24
+< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 2 multipv 1 score cp -900 nodes 23 nps {nps} time {time} pv {pv}
+# Depth 3 needs at least two more nodes (h8g8 and a reply), more than the
+# 24th node allows, so the node limit interrupts it. Its mate is neither
+# reported nor used. A depth 3 line here means it was.
+< bestmove h8g8
+
+# UCI quit.
+> quit
+! exit

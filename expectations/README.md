@@ -421,3 +421,16 @@ naming it as `setoption-name/<name>`.
 fisher-2ou staged the [sessions for a promoted-piece marker and nine pawns](uci/fen-boards/README.md)
 on 2026-11-27 and activated them in pull request #128. Transcript tests
 name them as `fen-boards/promoted-marker` and `fen-boards/nine-pawns`.
+
+## FEN verdicts
+
+fisher-qy2.1 staged the [FEN verdicts](fen-verdicts/README.md) on
+2026-11-28 for fisher-qy2: excess material, checks no game reaches, and
+placement that is not eight ranks of eight squares. Every verdict is
+Stockfish 19's.
+[`fen-verdicts/verdicts.tsv`](fen-verdicts/verdicts.tsv) holds one FEN per
+data line. Skip blank lines and lines starting with `#`. Split each other
+line at tabs into four fields: a unique id, the verdict (`accept` or
+`reject`), the rule the row tests (`control`, `excess-material`, `checks`
+or `placement`), and the full six-field FEN. No test reads the directory
+yet; its two sessions sit outside `uci/` until fisher-qy2.2 moves them.

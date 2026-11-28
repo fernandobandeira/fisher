@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   schedule:
     - cron: '17 7 * * 1'
 
@@ -10,14 +11,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+  # Keep title and body edits out of the PR group so they cannot cancel CI.
+  group: >-
+    check-${{ github.event_name == 'pull_request' &&
+      !(github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) &&
+      format('pr-{0}', github.event.pull_request.number) ||
+      format('run-{0}-{1}', github.run_id, github.run_attempt) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   MUTATION_PARTS: '4'
 
 jobs:
-  check:
+  # Use separate IDs and names for skipped jobs on metadata-only edits.
+  # A skipped job with a required check name satisfies branch protection.
+  local-check:
+    name: ${{ github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body) && 'Check (metadata edit)' || 'check' }}
+    if: ${{ !(github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -58,7 +68,59 @@ jobs:
         env:
           FISHER_ADVISORY_DB_REFRESH_RESULT: ${{ steps.advisory-refresh.outcome }}
 
+  classify:
+    if: github.event_name == 'pull_request' && github.event.action != 'edited'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.diff.outputs.mode }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Classify the pull request
+        id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          MERGE: ${{ github.sha }}
+        shell: bash
+        run: |
+          # Run the classifier from the event's main base as an isolated
+          # script. A missing base classifier (including bootstrap) runs full.
+          # Read the event before loading any code from the base. Actions
+          # expression equality is case-insensitive, but Git branch names aren't.
+          eligible() {
+            python3 -I - "$GITHUB_EVENT_PATH" "$GITHUB_REPOSITORY" <<'PYTHON'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as event_file:
+              pull_request = json.load(event_file)["pull_request"]
+          base = pull_request["base"]
+          sys.exit(not (
+              base["ref"] == "main"
+              and base["repo"]["full_name"] == sys.argv[2]
+              and "stack" not in pull_request
+          ))
+          PYTHON
+          }
+          if eligible &&
+             [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] &&
+             mode=$(git cat-file blob "$BASE:scripts/classify-prose-pr" |
+                    python3 -I - "$BASE" "$HEAD" "$MERGE") &&
+             [ "$mode" = prose-only ]; then
+            echo 'mode=prose-only' >> "$GITHUB_OUTPUT"
+          else
+            echo 'mode=full' >> "$GITHUB_OUTPUT"
+          fi
+
   mutation-part:
+    needs: classify
+    if: >-
+      ${{ !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) &&
+        !(needs.classify.result == 'success' && needs.classify.outputs.mode == 'prose-only') }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 15 }}
     strategy:
@@ -87,51 +149,81 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  mutation:
-    needs: mutation-part
-    if: always()
+  mutation-result:
+    name: ${{ github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body) && 'Mutation (metadata edit)' || 'mutation' }}
+    needs: [classify, mutation-part]
+    if: ${{ always() && !(github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      PARTS_RESULT: ${{ needs.mutation-part.result }}
+      PROSE_ONLY: ${{ needs.classify.result == 'success' && needs.classify.outputs.mode == 'prose-only' }}
     steps:
-      - name: Require successful mutation parts
-        env:
-          PARTS_RESULT: ${{ needs.mutation-part.result }}
+      - name: Require a running workflow
+        if: cancelled()
+        run: exit 1
+      - name: Check mutation shard result
         run: |
-          if [ "$PARTS_RESULT" != success ]; then
+          if [ "$PROSE_ONLY" = true ] && [ "$PARTS_RESULT" = skipped ]; then
+            echo 'Mutation omitted for an enumerated prose-only pull request.'
+          elif [ "$PARTS_RESULT" != success ]; then
             echo "::error::Mutation parts concluded with $PARTS_RESULT"
             exit 1
           fi
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: env.PARTS_RESULT == 'success'
         with:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
+        if: env.PARTS_RESULT == 'success'
         timeout-minutes: 3
         run: scripts/install-rust-toolchain
       - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        if: env.PARTS_RESULT == 'success'
         with:
           tool: cargo-mutants@27.1.0
           fallback: none
       - run: scripts/check-mutants --self-test
+        if: env.PARTS_RESULT == 'success'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: env.PARTS_RESULT == 'success'
         with:
           pattern: mutation-part-*
           path: target/mutation-parts
       - run: scripts/check-mutants --merge target/mutation-parts --parts "$MUTATION_PARTS"
+        if: env.PARTS_RESULT == 'success'
 
-  coverage:
+  coverage-result:
+    name: ${{ github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body) && 'Coverage (metadata edit)' || 'coverage' }}
+    needs: classify
+    if: ${{ always() && !(github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      PROSE_ONLY: ${{ needs.classify.result == 'success' && needs.classify.outputs.mode == 'prose-only' }}
     steps:
+      - name: Require a running workflow
+        if: cancelled()
+        run: exit 1
+      - name: Report prose-only coverage exemption
+        if: env.PROSE_ONLY == 'true'
+        run: echo 'Coverage omitted for an enumerated prose-only pull request.'
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: env.PROSE_ONLY != 'true'
         with:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
+        if: env.PROSE_ONLY != 'true'
         timeout-minutes: 3
         run: scripts/install-rust-toolchain
       - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        if: env.PROSE_ONLY != 'true'
         with:
           tool: cargo-llvm-cov@0.9.2
           fallback: none
       - run: rustup component add llvm-tools
+        if: env.PROSE_ONLY != 'true'
       - run: scripts/check-coverage --self-test
+        if: env.PROSE_ONLY != 'true'
       - run: scripts/check-coverage
+        if: env.PROSE_ONLY != 'true'

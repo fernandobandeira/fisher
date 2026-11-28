@@ -165,8 +165,10 @@ third, the next from the last third, and the rotation repeats.
 Dispatch the **Strength series** workflow by hand when cutting a release
 or when a revision's strength claim warrants a record. Skip it as proof on
 everyday pull requests. Give the measured revision, conditions 3 or 4, and
-an opponent revision. Leaving the opponent blank uses the measured revision
-from the last record under those conditions.
+an opponent revision.
+Do not dispatch conditions 4 until `fisher-y97` closes.
+Leaving the opponent blank uses the measured revision from the last record
+under those conditions.
 
 Each of `range-01` through `range-20` plays a contiguous range in opening
 order, with four games at a time. The ranges have 100 openings under
@@ -188,10 +190,14 @@ the Actions run list.
 [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
 Allow about **1 hour 42 minutes for conditions 3** and **1 hour 26 to 30 minutes
-for conditions 4** after the series starts, plus any wait for runners. These
-estimates assign the 21 playing jobs in matrix order, from `range-01` through
-`range-20` and then `repeat-01`, to the first available of 11 runners. All 21
-jobs fit in two waves. The estimates add the observed plan and record times.
+for conditions 4** after the series starts, plus any wait for runners.
+The conditions-4 estimate comes from series between two plain-minimax
+revisions, and today's search with move order takes longer per move, so a
+conditions-4 range can exceed the playing step's 88-minute timeout.
+These estimates assign the 21 playing jobs in matrix order, from
+`range-01` through `range-20` and then `repeat-01`, to the first available
+of 11 runners. All 21 jobs fit in two waves. The estimates add the observed
+plan and record times.
 The earlier 45-minute estimate used two plain-minimax
 revisions, `a5dac71` and `4fd3002`, in runs
 [45698177264](https://github.com/fernandobandeira/fisher/actions/runs/45698177264)

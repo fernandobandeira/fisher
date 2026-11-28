@@ -1703,19 +1703,16 @@ fn the_runner_sets_up_the_fens_fisher_accepts() {
 }
 
 #[test]
-fn the_runner_matches_staged_material_and_check_verdicts() -> Result<(), String> {
+fn the_runner_matches_staged_fen_verdicts() -> Result<(), String> {
     let verdicts = include_str!("../../../expectations/fen-verdicts/verdicts.tsv");
     for line in verdicts.lines() {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
         let fields: Vec<_> = line.split('\t').collect();
-        let [id, verdict, rule, fen] = fields.as_slice() else {
+        let [id, verdict, _rule, fen] = fields.as_slice() else {
             return Err(format!("malformed FEN verdict: {line}"));
         };
-        if !matches!(*rule, "control" | "excess-material" | "checks") {
-            continue;
-        }
         let expected = match *verdict {
             "accept" => true,
             "reject" => false,

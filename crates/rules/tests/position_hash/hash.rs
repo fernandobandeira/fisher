@@ -57,7 +57,11 @@ fn the_published_keys() -> TestResult {
         for text in &published.moves {
             position = play(&position, text)?;
         }
-        assert_eq!(position_hash(&position), published.key, "{fen} reached by its moves");
+        assert_eq!(
+            position_hash(&position),
+            published.key,
+            "{fen} reached by its moves"
+        );
     }
     Ok(())
 }
@@ -92,7 +96,11 @@ fn equals_shakmaty_on_the_seeded_walks() -> TestResult {
 fn moves_and_fens_give_the_same_hash() -> TestResult {
     seeded_walks(|_, position| {
         let fen = position.to_fen();
-        assert_eq!(position_hash(position), position_hash(&Position::from_fen(&fen)?), "{fen}");
+        assert_eq!(
+            position_hash(position),
+            position_hash(&Position::from_fen(&fen)?),
+            "{fen}"
+        );
         Ok(())
     })
 }
@@ -106,7 +114,8 @@ fn the_pairs_hash_alike_exactly_when_d86_says() -> TestResult {
     for pair in hash_pairs()? {
         let (first, second) = (pair.first, pair.second);
         assert_eq!(
-            position_hash(&Position::from_fen(first)?) == position_hash(&Position::from_fen(second)?),
+            position_hash(&Position::from_fen(first)?)
+                == position_hash(&Position::from_fen(second)?),
             pair.same,
             "{}: {first} and {second}",
             pair.differs_in

@@ -117,9 +117,9 @@ The match PGN SHA-256 was
 `6f8eb358f5005f7da6149a899852d1625d53a3b03dfb74dbd302ae816201ae46`.
 
 The gate `scripts/check` passed. All 16 committed transcript paths matched
-the inventory in [the transcript tests](../crates/fisher/tests/transcripts.rs). Every code TODO names a Beads ticket. The five
-deferrals in the spec are `fisher-2aj`, `fisher-7vo`, `fisher-a2q`,
-`fisher-2ha`, and `fisher-p25`.
+the inventory in [the transcript tests](../crates/fisher/tests/transcripts.rs). Every code TODO names a Beads ticket. The remaining
+deferrals in the spec are `fisher-2aj`, `fisher-7vo`, `fisher-a2q`, and
+`fisher-2ha`. Fisher ignores `debug` silently by decision.
 
 ## Review verification
 

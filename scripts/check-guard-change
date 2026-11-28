@@ -564,7 +564,7 @@ def check_merge_tree_error_fixtures(repo, base, checker, reason):
     unrelated = git(repo, "commit-tree", base_tree, "-m",
                     f"Unrelated root\n\n{reason}").decode().strip()
     expect_cli(checker, repo, base, unrelated, "pull_request", 1,
-               b"Guard-Change check could not read commit history or protected paths")
+               b"Guard-Change check could not read Git revisions or protected paths")
 
     parents = []
     for path in ("left", "middle", "expectations/right"):
@@ -666,7 +666,7 @@ def main():
         repo = Path(os.fsdecode(root.rstrip(b"\n")))
         problems = violations(repo, args.base, args.head, args.event)
     except subprocess.CalledProcessError:
-        sys.exit("Guard-Change check could not read commit history or protected paths.")
+        sys.exit("Guard-Change check could not read Git revisions or protected paths.")
     if problems:
         print("\n\n".join(problems), file=sys.stderr)
         return 1

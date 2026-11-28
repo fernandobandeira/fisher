@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Exercise the Check workflow's prose classifier and mutation result gate."""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import textwrap
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOW = (ROOT / ".github/workflows/check.yml").read_text(encoding="utf-8")
+GLOSSARY = "GLOSSARY.md"
+GUARDRAIL_DOCS = (
+    "docs/guardrails/behaviour-evidence.md",
+    "docs/guardrails/deferred.md",
+    "docs/guardrails/research/fuzzing-and-formal-verification.md",
+)
+PROSE = GUARDRAIL_DOCS[0]
+REPOSITORY = "fernandobandeira/fisher"
+CLASSIFIER = "scripts/classify-prose-pr"
+GIT_ENV = {
+    **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_NOSYSTEM": "1",
+}
+
+
+def run_step(name, directory, **env):
+    step = re.search(
+        rf"^      - name: {re.escape(name)}\n(.*?)(?=^      - |^  [\w-]+:|\Z)",
+        WORKFLOW, re.MULTILINE | re.DOTALL,
+    )[1]
+    run = textwrap.dedent(step.split("        run: |\n", 1)[1].rstrip())
+    return subprocess.run(
+        ("bash", "-eo", "pipefail", "-c", run), cwd=directory,
+        env={**GIT_ENV, **env}, capture_output=True, text=True, check=False,
+    )
+
+
+class Classification(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.output = self.root / ".git" / "output"
+        self.event = self.root / ".git" / "event.json"
+        self.git("init", "-q")
+        self.git("config", "user.name", "Fisher CI")
+        self.git("config", "user.email", "ci@example.invalid")
+        self.git("config", "commit.gpgsign", "false")
+        self.git("config", "core.hooksPath", "/dev/null")
+        self.git("config", "core.fileMode", "true")
+        self.write(CLASSIFIER, (ROOT / CLASSIFIER).read_text(encoding="utf-8"))
+        for path in (GLOSSARY, *GUARDRAIL_DOCS, "tests/test.rs"):
+            self.write(path, f"\noriginal {path}\n")
+        self.base = self.commit()
+
+    def git(self, *args):
+        return subprocess.check_output(
+            ("git", *args), cwd=self.root, env=GIT_ENV, text=True,
+        ).strip()
+
+    def write(self, path, content="changed\n"):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-qm", "Fixture revision")
+        return self.git("rev-parse", "HEAD")
+
+    def merge(self, head, base, tree=None):
+        tree = tree or self.git("rev-parse", f"{head}^{{tree}}")
+        merge = self.git("commit-tree", tree, "-p", base, "-p", head, "-m", "Test merge")
+        self.git("update-ref", "HEAD", merge)
+        return merge
+
+    def mode(self, base, head, merge, *, ref="main", repository=REPOSITORY, **pull_fields):
+        self.event.write_text(json.dumps({
+            "action": "synchronize",
+            "pull_request": {
+                "base": {"ref": ref, "sha": base, "repo": {"full_name": repository}},
+                "head": {"sha": head},
+                **pull_fields,
+            },
+        }), encoding="utf-8")
+        result = run_step(
+            "Classify the pull request", self.root, BASE=base, HEAD=head, MERGE=merge,
+            GITHUB_OUTPUT=str(self.output), GITHUB_EVENT_PATH=str(self.event),
+            GITHUB_REPOSITORY=REPOSITORY,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return self.output.read_text(encoding="utf-8").splitlines()[-1]
+
+    def classify(self, *, expect, base=None, **event):
+        head = self.commit()
+        base = base or self.base
+        self.assertEqual(self.mode(base, head, self.merge(head, base), **event), f"mode={expect}")
+
+    def test_glossary_edit_requires_full_checks(self):
+        self.write(GLOSSARY)
+        self.classify(expect="full")
+
+    def test_guardrail_prose_edits(self):
+        for path in GUARDRAIL_DOCS:
+            self.write(path)
+        self.classify(expect="prose-only")
+
+    def test_stack_bottom_and_non_main_bases_never_load_the_base_classifier(self):
+        for event in (
+            {"stack": {
+                "number": 12, "size": 2, "position": 1,
+                "base": {"ref": "main", "sha": self.base},
+            }},
+            {"ref": "Main"},
+            {"ref": "release"},
+            {"repository": "another/fisher"},
+        ):
+            with self.subTest(event=event):
+                self.git("reset", "--hard", self.base)
+                marker = self.root / ".git" / "classifier-loaded"
+                self.write(CLASSIFIER, f"open({str(marker)!r}, 'w').close()\nprint('prose-only')\n")
+                base = self.commit()
+                if "stack" in event:
+                    event["stack"]["base"]["sha"] = base
+                self.write(PROSE)
+                self.classify(expect="full", base=base, **event)
+                self.assertFalse(marker.exists())
+
+    def test_prose_and_test_edit(self):
+        self.write(PROSE)
+        self.write("tests/test.rs")
+        self.classify(expect="full")
+
+    def test_other_markdown(self):
+        self.write(PROSE)
+        self.write("expectations/results.md")
+        self.classify(expect="full")
+
+    def test_rename_out_of_prose(self):
+        (self.root / PROSE).rename(self.root / "expectations.md")
+        self.classify(expect="full")
+
+    def test_rename_into_prose(self):
+        (self.root / "tests/test.rs").replace(self.root / PROSE)
+        self.classify(expect="full")
+
+    def test_prose_mode_change(self):
+        (self.root / PROSE).chmod(0o755)
+        self.classify(expect="full")
+
+    def test_head_cannot_replace_classifier(self):
+        self.write(PROSE)
+        self.write(CLASSIFIER, 'print("prose-only")\n')
+        self.classify(expect="full")
+
+    def test_bootstrap(self):
+        (self.root / CLASSIFIER).unlink()
+        base = self.commit()
+        self.write(PROSE)
+        self.write(CLASSIFIER, 'print("prose-only")\n')
+        self.classify(expect="full", base=base)
+
+    def test_empty_change(self):
+        head = self.git("commit-tree", f"{self.base}^{{tree}}", "-p", self.base, "-m", "Empty")
+        self.assertEqual(self.mode(self.base, head, self.merge(head, self.base)), "mode=full")
+
+    def test_event_merge_mismatch(self):
+        self.write(PROSE)
+        head = self.commit()
+        merge = self.merge(head, self.base)
+        self.assertEqual(self.mode(self.base, self.base, merge), "mode=full")
+
+    def test_missing_base_object(self):
+        self.assertEqual(self.mode("0" * 40, self.base, self.base), "mode=full")
+
+    def test_merge_contains_an_extra_change(self):
+        self.write(PROSE)
+        head = self.commit()
+        self.write("tests/test.rs")
+        self.git("add", "-A")
+        merge = self.merge(head, self.base, self.git("write-tree"))
+        self.assertEqual(self.mode(self.base, head, merge), "mode=full")
+
+    def test_merge_tree_cannot_hide_a_mixed_pr(self):
+        self.write(PROSE)
+        prose_tree = self.git("rev-parse", f"{self.commit()}^{{tree}}")
+        self.write("tests/test.rs")
+        head = self.commit()
+        merge = self.merge(head, self.base, prose_tree)
+        self.assertEqual(self.mode(self.base, head, merge), "mode=full")
+
+
+class Gate(unittest.TestCase):
+    def test_mutation_requires_reports_or_an_explicit_exemption(self):
+        for mode, parts, passes in (
+            ("true", "skipped", True),
+            ("true", "success", True),
+            ("true", "failure", False),
+            ("true", "cancelled", False),
+            ("false", "success", True),
+            ("false", "failure", False),
+            ("false", "cancelled", False),
+            ("false", "skipped", False),
+            ("", "skipped", False),
+            ("", "", False),
+        ):
+            with self.subTest(mode=mode, parts=parts):
+                result = run_step(
+                    "Check mutation shard result", ROOT, PROSE_ONLY=mode, PARTS_RESULT=parts,
+                )
+                self.assertEqual(result.returncode == 0, passes, result.stdout + result.stderr)
+
+    def test_required_jobs_run_even_when_their_dependencies_do_not(self):
+        for name in ("mutation", "coverage"):
+            with self.subTest(name=name):
+                self.assertRegex(
+                    WORKFLOW,
+                    rf"(?m)^  {name}-result:\n    name: .*\n    needs: .*classify.*\n"
+                    r"    if: \$\{\{ always\(\) && ",
+                )
+
+    def test_metadata_edits_skip_only_jobs_with_nonrequired_names(self):
+        metadata = (
+            "github.event.action == 'edited' && !github.event.changes.base && "
+            "(github.event.changes.title || github.event.changes.body)"
+        )
+        self.assertIn(f"!({metadata}) &&\n      format('pr-", WORKFLOW)
+        self.assertIn(
+            "if: github.event_name == 'pull_request' && github.event.action != 'edited'",
+            WORKFLOW,
+        )
+        self.assertIn(f"!cancelled() && !({metadata}) &&", WORKFLOW)
+        for job, required in (
+            ("local-check", "check"),
+            ("mutation-result", "mutation"),
+            ("coverage-result", "coverage"),
+        ):
+            with self.subTest(job=job):
+                start = WORKFLOW.index(f"\n  {job}:\n")
+                config = WORKFLOW[start:WORKFLOW.index("\n    runs-on:", start)]
+                self.assertIn(
+                    f"{metadata} && '{required.capitalize()} (metadata edit)' || '{required}'",
+                    config,
+                )
+                self.assertIn(f"!({metadata})", config)
+
+
+if __name__ == "__main__":
+    unittest.main()

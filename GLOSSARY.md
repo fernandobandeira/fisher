@@ -118,6 +118,10 @@ _Avoid_: chosen move, selected move, top move
 The ply at which a search stops playing moves. A position there is scored as it stands, without asking whether it has a legal move.
 _Avoid_: frontier, search edge, leaf depth
 
+**Remaining depth**:
+The number of plies left between a position and the horizon. At the root it is the depth in hand, and it falls by one with each ply the search plays.
+_Avoid_: depth left, draft, depth (on its own, for a position below the root)
+
 **Score**:
 What a search says a position is worth to that position's side to move: a number of centipawns, or a mate distance. The score fisher reports is the root's.
 _Avoid_: rating, assessment
@@ -135,7 +139,7 @@ A value that a position's score is known to be at least, or at most, when the sc
 _Avoid_: estimate, approximate score
 
 **Cutoff**:
-Leaving the remaining moves of a position unplayed, because a reply already found proves the position cannot change the result at the root. It does not interrupt the search: the depth in hand still finishes, with the same score.
+Leaving the remaining moves of a position unplayed, because a reply already found proves the position cannot change the result at the root. It does not interrupt the search: the depth in hand still finishes, with the same score. A score or bound from the transposition table that ends the search of a position is not a cutoff: no reply was tried there.
 _Avoid_: cut, refutation, witness
 
 **Move order**:
@@ -163,8 +167,16 @@ A record of quiet moves that caused cutoffs within one `go`, across positions an
 _Avoid_: history heuristic (for the record), history on its own for command histories, played moves or Git revisions
 
 **Move order memory**:
-The one value `search` exports to hold what the search remembers for move order. Its contents are private to `search`, and `deepening` creates it at each `go` and passes it to every depth.
+The one value `search` exports to hold what the search remembers for move order. Its contents are private to `search`, and `deepening` creates it at each `go` and passes it to every depth. The transposition table is separate and survives from one `go` to the next.
 _Avoid_: search state, history (which names only the record of quiet moves that caused cutoffs)
+
+**Position hash**:
+A 64-bit number computed by Zobrist hashing from the pieces on their squares, the side to move, the castling rights, and the en passant file when a legal en passant capture exists. It leaves out the halfmove clock and the fullmove number, so different positions can share it, and the search uses the full hash alone to decide whether a remembered score or bound belongs to the position in hand.
+_Avoid_: Zobrist key, hash key, key, signature
+
+**Transposition table**:
+A table of fixed size in which the search looks up, by position hash, a move, a score or a bound it remembered earlier in this `go` or a previous one. It is kept from one `go` to the next and cleared at `ucinewgame`, so it lasts a game, not a session.
+_Avoid_: hash table, cache, TT, hash (on its own, which names only the UCI option `Hash`)
 
 **Perft**:
 The number of leaf nodes in the tree of legal moves to a fixed depth from a position, used to check move generation against published counts.
@@ -260,6 +272,10 @@ _Avoid_: time format, time control (for the moment a clock is refilled)
 **Time for the move**:
 How long a search may take from its `go` to its `bestmove`. The GUI gives it with `go movetime`, or fisher works it out from the clock, the increment and the moves to go.
 _Avoid_: budget, allocation, think time
+
+**Depth growth factor**:
+How many times longer the next depth is expected to take than the last finished depth. The search uses it to decide whether there is enough time on the clock to start another depth.
+_Avoid_: forecast factor, clock forecast factor, budget (for the time on the clock)
 
 **Margin**:
 The part of a time for the move that fisher does not use, kept back so that `bestmove` reaches the GUI in time.

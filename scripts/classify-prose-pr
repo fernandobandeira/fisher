@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Identify edits to the three prose files in the selective CI pilot."""
+
+import re
+import subprocess
+import sys
+
+
+PROSE_PATHS = {
+    b"docs/guardrails/behaviour-evidence.md",
+    b"docs/guardrails/deferred.md",
+    b"docs/guardrails/research/fuzzing-and-formal-verification.md",
+}
+REGULAR_EDIT = re.compile(rb":100644 100644 [0-9a-f]{40} [0-9a-f]{40} M")
+
+
+def git(*args):
+    return subprocess.check_output(("git", *args))
+
+
+def only_prose_edits(before, after):
+    # Disabling rename detection exposes both paths as a deletion and an
+    # addition. Reject those, mode changes, and everything outside the list.
+    diff = git(
+        "diff", "--raw", "-z", "--no-abbrev", "--no-renames",
+        "--no-ext-diff", "--ignore-submodules=none", before, after, "--",
+    )
+    records = diff.split(b"\0")
+    return (
+        len(records) >= 3
+        and len(records) % 2 == 1
+        and records[-1] == b""
+        and all(
+            REGULAR_EDIT.fullmatch(status) and path in PROSE_PATHS
+            for status, path in zip(records[::2], records[1::2])
+        )
+    )
+
+
+def prose_pull_request(base, head, merge):
+    if not all(re.fullmatch("[0-9a-f]{40}", revision) for revision in (base, head, merge)):
+        return False
+    if git("rev-parse", "HEAD").decode().strip() != merge:
+        return False
+    parents = git("rev-list", "--parents", "-n", "1", merge).decode().split()
+    if parents != [merge, base, head]:
+        return False
+    ancestors = git("merge-base", "--all", base, head).decode().split()
+    if len(ancestors) != 1:
+        return False
+
+    # The first diff describes the PR's contribution, the second the tree
+    # the full jobs would test. Both must independently qualify.
+    return only_prose_edits(ancestors[0], head) and only_prose_edits(base, merge)
+
+
+if __name__ == "__main__":
+    try:
+        if prose_pull_request(*sys.argv[1:]):
+            print("prose-only")
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Could not classify pull request: {error}")

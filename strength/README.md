@@ -178,7 +178,7 @@ printed line to `records.tsv` in a pull request.
 
 Artifacts expire after 90 days. A new dispatch reproduces the games. “Re-run failed jobs” joins ranges from different attempts and keeps the first attempt's date.
 
-A series uses up to eight hosted runners at once. The `plan` and `record`
+A series uses up to 11 hosted runners at once. The `plan` and `record`
 jobs run on either side of the playing jobs. All branches using this
 workflow share one queue. A second and third dispatch remain pending in
 Actions while the first runs. GitHub starts them one at a time, usually in
@@ -187,10 +187,12 @@ wait. When the queue is full, additional dispatches show as canceled in
 the Actions run list.
 [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
-Allow about **2 hours 25 minutes for conditions 3** and **2 hours for conditions
-4** after the series starts, plus any wait for runners. These estimates
-schedule playing jobs in matrix order onto eight runners and add the plan
-and record times. The earlier 45-minute estimate used two plain-minimax
+Allow about **1 hour 42 minutes for conditions 3** and **1 hour 26 to 30 minutes
+for conditions 4** after the series starts, plus any wait for runners. These
+estimates assign the 21 playing jobs in matrix order, from `range-01` through
+`range-20` and then `repeat-01`, to the first available of 11 runners. All 21
+jobs fit in two waves. The estimates add the observed plan and record times.
+The earlier 45-minute estimate used two plain-minimax
 revisions, `a5dac71` and `4fd3002`, in runs
 [45698177264](https://github.com/fernandobandeira/fisher/actions/runs/45698177264)
 and [45713248835](https://github.com/fernandobandeira/fisher/actions/runs/45713248835).
@@ -204,14 +206,18 @@ fisher-707.6), it took 1.22 seconds per move, about 1.9 times as long per
 node as `8863d08`. Since only one engine in the pairing uses those ordering
 rules, they add a factor of about 1.45 to the time for the pairing.
 
-The 2-hour-25-minute projection is for `55915a4` against `8863d08` in
-[run 46155447186](https://github.com/fernandobandeira/fisher/actions/runs/46155447186),
-extrapolating each cut-off range to 200 games at its observed rate. A run
-assigned slower CPUs could approach 2 hours 40 minutes.
+The 101.9-minute conditions-3 projection uses the completed series of
+`55915a4` against `8863d08`. Slower CPUs can extend the run.
+[Run 46170668847](https://github.com/fernandobandeira/fisher/actions/runs/46170668847)
 
-Conditions 4 took an estimated 109.9 and 116.7 minutes using runs
-[45713145494](https://github.com/fernandobandeira/fisher/actions/runs/45713145494)
-and [45698173508](https://github.com/fernandobandeira/fisher/actions/runs/45698173508).
+Conditions 4 project to 85.6 and 89.8 minutes using runs
+[45698173508](https://github.com/fernandobandeira/fisher/actions/runs/45698173508)
+and [45713145494](https://github.com/fernandobandeira/fisher/actions/runs/45713145494).
+
+While a series plays, 9 of the account's 20 hosted slots remain available.
+One PR can start seven required jobs together. A merge followed by update
+pushes on waiting PRs, or a stack pushed together, can still make PR checks
+wait for a runner.
 
 Before building, each playing job installs the two revisions' pinned Rust
 channels with the minimal profile in a fresh Rustup directory on the hosted runner.
@@ -407,10 +413,10 @@ on `main`). Set the first opening to 1 for a new test. The default request
 is 1,000 pairs.
 
 Each playing job runs two games at a time over at most 50 pairs. Up to
-eight playing jobs run at once here and eight run at once in a strength
-series. The workflows have separate queues. They share the account's
-concurrent hosted-job limit with other workflows. For standard runners
-GitHub lists 20 concurrent jobs on Free and 40 on Pro.
+eight playing jobs run at once here and 11 run at once in a strength series.
+The workflows have separate queues and share the account's hosted-job limit
+with other workflows. At both caps they use 19 of the account's 20 slots.
+For standard runners GitHub lists 20 concurrent jobs on Free and 40 on Pro.
 [GitHub Actions job concurrency limits](https://docs.github.com/en/actions/reference/limits#job-concurrency-limits-for-github-hosted-runners)
 
 The qualification played 256 pairs of `5c5d6cf` against `8b9c254` in

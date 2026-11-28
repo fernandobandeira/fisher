@@ -381,6 +381,11 @@ on 2026-11-26, before `deepening` changes the factor of D49 from 30 to 15.
 No test reads them until that change. They rework every controlled case
 that sits on a boundary of D49 and keep the others.
 
+fisher-jx1.1 staged the [clock schedules for a depth growth factor of 9](uci-forecast-9/README.md)
+on 2026-11-28, before fisher-jx1.2 changes the factor from 15 to 9 under
+the owner's amendment to D49. No test reads them until that change. Five
+of the reworked cases fail with the factor of 15.
+
 ## Short FEN transcripts
 
 The [four-field session](uci/position-fen-four-fields.uci) and

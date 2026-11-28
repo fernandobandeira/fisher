@@ -2,6 +2,12 @@
 
 Most of the standards are not written here. They are the formatter, the lints in `Cargo.toml` and `clippy.toml`, the glossary lint, the tests and the crate boundaries, and `scripts/check` runs all of them. A reviewer does not comment on anything those already enforce.
 
+## Deferred-work comments
+
+`scripts/check` runs `cargo xtask todos`. It requires `// TODO(fisher-<id>): <what is missing>` in Rust comments under `crates/` and the equivalent `# TODO(fisher-<id>): <what is missing>` in shell and Python comments under `scripts/` and `strength/`. Descriptions must be nonblank. Dotted child IDs are accepted. Bare or malformed `TODO` markers and `FIXME` markers fail.
+
+[`scripts/close-ticket`](scripts/close-ticket) checks freshly fetched `origin/main` and the current commit (`HEAD`) before closing a ticket. It refuses to close a ticket while a `TODO` still names it or one of its descendants.
+
 ## Standards that are still prose
 
 A rule lands here only while it waits for a check, or because it cannot be one.
@@ -19,6 +25,8 @@ A deep module gives callers a small interface for a complete job. In Fisher, `Po
 - Keep each capability with its owner. Before adding a crate dependency, identify the operation the caller needs. Keep shared work behind that operation so callers can use it without assembling the same internal steps themselves.
 - Exercise public behavior through the same interface the application uses. An integration test alone is insufficient reason to export an implementation detail. Private tests can live beside the code. Keep tests of a public library interface in the crate that owns it. Tests that exercise the wired binary through UCI stay in `fisher`.
 
+Write executable examples as unit or integration tests. Every `[lib]` target sets `doctest = false`. `scripts/check` verifies that setting using Cargo metadata and rejects any doctest listed by Cargo, including ignored examples. Use `text` fences for illustrative snippets.
+
 `scripts/check-crate-boundaries` checks declared workspace dependencies, including build, test, optional and target-specific ones. Its dependency table is the one list of permitted directions. The independent reference, `shakmaty`, is a development dependency only. The same dependency table applies to integration tests. When proposing a new direction, change the dependency table and its `--self-test` fixtures in the same script.
 
 `cargo xtask interfaces` checks library roots for public module declarations. Rust also checks unnecessarily public items inside private modules with `unreachable_pub`. Review macro-generated exports and re-exports for exposed implementation modules. A reviewer checks that each public item has a caller.
@@ -27,7 +35,7 @@ A deep module gives callers a small interface for a complete job. In Fisher, `Po
 
 `fisher` is the binary, and it holds no logic. Its `main.rs` wires the library crates together: it hands standard input, standard output and the search to the crate that runs the session, and returns what that crate returns. Whatever parses, decides, searches or formats lives in a library crate, where the build enforces its boundary and its tests reach it through the interface the binary uses.
 
-Since fisher-5sg.11, `uci` runs the session and `deepening` runs the search for a `go`. This rule waits for a check (fisher-u8o).
+`cargo xtask thin-binary` checks the binary target, source files and declarations as part of `scripts/check`. Review the wiring inside `main`.
 
 ### Dependency sources and advisories
 
@@ -35,15 +43,9 @@ Since fisher-5sg.11, `uci` runs the session and `deepening` runs the search for 
 
 `scripts/check` refreshes the RustSec advisory database separately. It verifies the checkout against its Git tree and checks its origin against `deny.toml`. If the refresh fails, it reports the snapshot date and requires a commit at most seven days old. Set `CARGO_NET_OFFLINE=true` to use cached dependencies and a usable snapshot without attempting a refresh. Run `cargo deny --locked fetch db` while online to populate the database. CI restores the database from a daily cache and only `main` saves it after a successful refresh. The weekly Check run requires a successful refresh.
 
-### Deferred work
+### Deferred-work tickets
 
-A `TODO` and a ticket always come as a pair, so the code shows what is missing and the tracker shows where it is followed.
-
-- When you defer something, create a ticket for it and leave `// TODO(fisher-<id>): <what is missing>` at the place in the code where the work would go. See [tracker commands](docs/agents/issue-tracker.md). Deferred work that has no place in the code yet has the ticket alone.
-- Every `TODO` in the code names its ticket in that form. A bare `// TODO` is not allowed.
-- A ticket is closed only when no `TODO` still names it or one of its descendants. [`scripts/close-ticket`](scripts/close-ticket) checks freshly fetched `origin/main` and the current commit (`HEAD`).
-
-The first rule cannot be a check. The TODO format rule still waits for one.
+When deferring work, create a ticket and leave a comment in the required form where the work belongs. See [tracker commands](docs/agents/issue-tracker.md). If the work has no place in the code yet, create the ticket alone.
 
 ### Flaky tests
 

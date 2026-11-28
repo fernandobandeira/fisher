@@ -87,8 +87,7 @@ struct SearchLimits<'a> {
 impl<'a> SearchLimits<'a> {
     const MARGIN: Duration = Duration::from_millis(10);
     const NODES_BETWEEN_READINGS: u64 = 1024;
-    // TODO(fisher-jx1): Measure the depth forecast with the new move order.
-    const DEPTH_GROWTH_FACTOR: u32 = 15;
+    const DEPTH_GROWTH_FACTOR: u32 = 9;
 
     fn new(request: &'a SearchRequest, depth_cap: u8) -> Self {
         let limits = &request.limits;

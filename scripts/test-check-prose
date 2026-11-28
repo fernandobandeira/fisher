@@ -220,34 +220,27 @@ class Gate(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertRegex(
                     WORKFLOW,
-                    rf"(?m)^  {name}-result:\n    name: .*\n    needs: .*classify.*\n"
-                    r"    if: \$\{\{ always\(\) && ",
+                    rf"(?m)^  {name}:\n    needs: .*classify.*\n    if: always\(\)\n",
                 )
 
-    def test_metadata_edits_skip_only_jobs_with_nonrequired_names(self):
+    def test_edited_runs_report_required_contexts_without_cancelling_code_runs(self):
         metadata = (
             "github.event.action == 'edited' && !github.event.changes.base && "
             "(github.event.changes.title || github.event.changes.body)"
         )
         self.assertIn(f"!({metadata}) &&\n      format('pr-", WORKFLOW)
+        self.assertIn("types: [opened, synchronize, reopened, edited]", WORKFLOW)
         self.assertIn(
             "if: github.event_name == 'pull_request' && github.event.action != 'edited'",
             WORKFLOW,
         )
-        self.assertIn(f"!cancelled() && !({metadata}) &&", WORKFLOW)
-        for job, required in (
-            ("local-check", "check"),
-            ("mutation-result", "mutation"),
-            ("coverage-result", "coverage"),
-        ):
-            with self.subTest(job=job):
-                start = WORKFLOW.index(f"\n  {job}:\n")
-                config = WORKFLOW[start:WORKFLOW.index("\n    runs-on:", start)]
-                self.assertIn(
-                    f"{metadata} && '{required.capitalize()} (metadata edit)' || '{required}'",
-                    config,
-                )
-                self.assertIn(f"!({metadata})", config)
+        self.assertEqual(WORKFLOW.count(metadata), 1)
+        self.assertIn("  check:\n    runs-on:", WORKFLOW)
+        self.assertIn(
+            "!cancelled() &&\n        !(needs.classify.result == 'success' && "
+            "needs.classify.outputs.mode == 'prose-only')",
+            WORKFLOW,
+        )
 
 
 if __name__ == "__main__":

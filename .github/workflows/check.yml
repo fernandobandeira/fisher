@@ -23,11 +23,9 @@ env:
   MUTATION_PARTS: '4'
 
 jobs:
-  # Use separate IDs and names for skipped jobs on metadata-only edits.
-  # A skipped job with a required check name satisfies branch protection.
-  local-check:
-    name: ${{ github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body) && 'Check (metadata edit)' || 'check' }}
-    if: ${{ !(github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) }}
+  # GitHub evaluates the latest Check suite for this workflow. An edit
+  # starts a new suite, so run the checks under their required names.
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -119,7 +117,7 @@ jobs:
   mutation-part:
     needs: classify
     if: >-
-      ${{ !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) &&
+      ${{ !cancelled() &&
         !(needs.classify.result == 'success' && needs.classify.outputs.mode == 'prose-only') }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 15 }}
@@ -149,10 +147,9 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  mutation-result:
-    name: ${{ github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body) && 'Mutation (metadata edit)' || 'mutation' }}
+  mutation:
     needs: [classify, mutation-part]
-    if: ${{ always() && !(github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) }}
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -193,10 +190,9 @@ jobs:
       - run: scripts/check-mutants --merge target/mutation-parts --parts "$MUTATION_PARTS"
         if: env.PARTS_RESULT == 'success'
 
-  coverage-result:
-    name: ${{ github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body) && 'Coverage (metadata edit)' || 'coverage' }}
+  coverage:
     needs: classify
-    if: ${{ always() && !(github.event.action == 'edited' && !github.event.changes.base && (github.event.changes.title || github.event.changes.body)) }}
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

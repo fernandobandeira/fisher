@@ -19,7 +19,7 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
 
     let before_go = Instant::now();
     run_session(input, io::sink(), "test", move |request, report| {
-        assert_depth_five_request(&request, position, before_go);
+        assert_depth_request(&request, position, 5, before_go);
         assert!(captured.send(()).is_ok());
         report(SearchReport::BestMove(
             position.legal_moves().into_iter().next(),
@@ -28,7 +28,7 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
 
     let before_go = Instant::now();
     let nodes = search_nodes_at_depth(position, 5, |request, report| {
-        assert_depth_five_request(&request, position, before_go);
+        assert_depth_request(&request, position, 5, before_go);
         let best_move = position.legal_moves().into_iter().next();
         for (depth, nodes) in [(1, 20), (5, 100)] {
             report(SearchReport::FinishedDepth(FinishedDepth {
@@ -42,14 +42,27 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
         report(SearchReport::BestMove(best_move));
     });
     assert_eq!(nodes, 100);
+
+    let before_go = Instant::now();
+    let _nodes = search_nodes_at_depth(position, 3, |request, report| {
+        assert_depth_request(&request, position, 3, before_go);
+        report(SearchReport::BestMove(
+            position.legal_moves().into_iter().next(),
+        ));
+    });
     Ok(())
 }
 
-fn assert_depth_five_request(request: &SearchRequest, position: Position, before_go: Instant) {
+fn assert_depth_request(
+    request: &SearchRequest,
+    position: Position,
+    depth: u64,
+    before_go: Instant,
+) {
     let expected = SearchRequest {
         position,
         limits: Limits {
-            depth: Some(5),
+            depth: Some(depth),
             nodes: None,
             movetime: None,
             infinite: false,

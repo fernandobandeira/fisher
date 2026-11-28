@@ -24,8 +24,8 @@ MATCH = importlib.util.module_from_spec(importlib.util.spec_from_loader(LOADER.n
 with patch.object(sys, "dont_write_bytecode", True):
     LOADER.exec_module(MATCH)
 
-# Run 45683425250, first warning. The fifty-move warning and empty history
-# use the alternate forms from d7b47e8 match.cpp:56–63 and 798–808.
+# Run 45683425250, first warning. The fifty-move warning and empty Moves
+# line use the alternate forms from d7b47e8 match.cpp:56–63 and 798–808.
 REPETITION = "Warning; PV continues after threefold repetition - move d7c6 from fisher-a"
 FIFTY_MOVE = "Warning; PV continues after fifty-move rule - move d7c6 from fisher-a"
 DIAGNOSTICS = (
@@ -197,11 +197,11 @@ class ClockMatchTests(unittest.TestCase):
                 self.assertEqual(verdict, 1, f"unwritten PGN form passed: {movetext!r}")
                 self.assertIn("PGN replay or record errors: 1\n", summary)
 
-    def test_empty_history_requires_its_space(self):
-        for history, unexpected in (("Moves; ", 0), ("Moves;", 1), ("Moves;  ", 1)):
-            with self.subTest(history=history):
-                _, report = self.read_log(REPETITION, *DIAGNOSTICS[:2], history)
-                self.assertEqual(bool(report["unexpected"]), bool(unexpected), repr(history))
+    def test_empty_moves_line_requires_its_space(self):
+        for moves_line, unexpected in (("Moves; ", 0), ("Moves;", 1), ("Moves;  ", 1)):
+            with self.subTest(moves_line=moves_line):
+                _, report = self.read_log(REPETITION, *DIAGNOSTICS[:2], moves_line)
+                self.assertEqual(bool(report["unexpected"]), bool(unexpected), repr(moves_line))
 
     def run_process_fixture(self, parent_exit):
         # Grandchild readiness proves the process tree exists before simulated

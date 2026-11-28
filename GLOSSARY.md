@@ -72,6 +72,10 @@ _Banned in code_: valid move
 Said of a position in which the king of the color that is not the side to move is attacked. No legal move leads to one, so a FEN that describes one is rejected.
 _Avoid_: other king in check, illegal check
 
+**Excess material**:
+Said of a position in which one color has more pieces beyond the starting set than it has missing pawns. Every queen above one and every rook, knight or bishop above two counts, whatever the color of a bishop's square, against the pawns the color lacks out of eight. Only a promotion adds such a piece, and it spends a pawn, so no legal move leads to one and a FEN that describes one is rejected, as Stockfish rejects it.
+_Avoid_: too many pieces, too much material
+
 **Terminal position**:
 A position with no legal move: its side to move is checkmated or stalemated. A position drawn by the fifty-move rule or by repetition still has legal moves and is not one.
 _Avoid_: final position, game over, end of the game

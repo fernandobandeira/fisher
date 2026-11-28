@@ -1,0 +1,203 @@
+//! Staged by fisher-cba.2: the checks of `ucinewgame` for fisher-cba.8
+//! (D83, D91, D95). Nothing declares this module yet. fisher-cba.8 activates
+//! it with `#[path = "staged/new_game.rs"] mod new_game;` in `transcripts.rs`
+//! and shows it failing on two broken copies: one where `ucinewgame` does
+//! nothing, and one that clears the table at every `go`.
+//!
+//! Waits for: the transposition table that lasts a game, kept by the search
+//! worker in `uci` and cleared at `ucinewgame` (fisher-cba.8). The checks
+//! speak UCI to the wired binary only, so no export is named here.
+//!
+//! `expectations/uci/new-game.uci` sends `ucinewgame` before its first
+//! search and cannot tell a cleared table from a kept one. These checks
+//! compare two searches instead, so they carry no node count: every
+//! expected line comes from a fresh fisher process.
+
+use std::{io, time::Instant};
+
+use super::{Engine, HANG_TIMEOUT, TranscriptIo, search_info};
+
+/// A position with enough moves that a kept table changes the node total.
+const POSITION: &str = "position startpos moves e2e4 e7e5 g1f3 b8c6\n";
+/// The committed sessions say `ucinewgame` keeps the `MultiPV` setting.
+const MULTIPV: &str = "setoption name MultiPV value 2\n";
+const GO: &str = "go depth 4\n";
+
+/// What a searched `info` line reports, apart from nps and time.
+#[derive(Debug, Eq, PartialEq)]
+struct Line {
+    depth: String,
+    multipv: u8,
+    score: String,
+    nodes: String,
+    pv: String,
+}
+
+/// The lines of one search, and its `bestmove`.
+#[derive(Debug, Eq, PartialEq)]
+struct Search {
+    lines: Vec<Line>,
+    bestmove: String,
+}
+
+impl Search {
+    fn nodes_at_last_depth(&self) -> io::Result<u64> {
+        self.lines
+            .last()
+            .ok_or_else(|| io::Error::other("no searched line"))?
+            .nodes
+            .parse()
+            .map_err(io::Error::other)
+    }
+}
+
+fn start() -> io::Result<Engine> {
+    let mut engine = Engine::start()?;
+    engine.send(POSITION.as_bytes())?;
+    engine.send(MULTIPV.as_bytes())?;
+    Ok(engine)
+}
+
+/// Sends `go` and reads to its `bestmove`.
+fn search(engine: &mut Engine, go: &str) -> io::Result<Search> {
+    engine.send(go.as_bytes())?;
+    read_search(engine)
+}
+
+fn read_search(engine: &mut Engine) -> io::Result<Search> {
+    let deadline = Instant::now() + HANG_TIMEOUT;
+    let mut lines = Vec::new();
+    while let Some(reply) = engine.read_reply(deadline)? {
+        if let Some(bestmove) = reply.strip_prefix("bestmove ") {
+            return Ok(Search {
+                lines,
+                bestmove: bestmove.to_owned(),
+            });
+        }
+        if let Some(line) = line(&reply) {
+            lines.push(line);
+        }
+    }
+    Err(io::Error::other("fisher closed its output before bestmove"))
+}
+
+fn line(reply: &str) -> Option<Line> {
+    let info = search_info(reply)?;
+    let full = info.full?;
+    Some(Line {
+        depth: info.depth.to_owned(),
+        multipv: full.multipv,
+        score: info.score.to_owned(),
+        nodes: info.nodes.to_owned(),
+        pv: full.pv.to_owned(),
+    })
+}
+
+fn quit(mut engine: Engine) -> io::Result<()> {
+    engine.send(b"quit\n")?;
+    engine.wait_for_success(HANG_TIMEOUT)
+}
+
+/// What a fresh process reports for the same position, setting and `go`.
+fn fresh(go: &str) -> io::Result<Search> {
+    let mut engine = start()?;
+    let result = search(&mut engine, go)?;
+    quit(engine)?;
+    Ok(result)
+}
+
+/// After `ucinewgame`, a search reports what a fresh process reports, apart
+/// from nps and time. The position and the `MultiPV` setting survive it
+/// (D91). Fails on the copy where `ucinewgame` does nothing: the second
+/// search starts from the first one's table and reports fewer nodes.
+#[test]
+fn after_ucinewgame_a_search_matches_a_fresh_process() -> io::Result<()> {
+    let expected = fresh(GO)?;
+    let mut engine = start()?;
+    search(&mut engine, GO)?;
+    engine.send(b"ucinewgame\n")?;
+    let actual = search(&mut engine, GO)?;
+    quit(engine)?;
+    assert_eq!(actual, expected);
+    Ok(())
+}
+
+/// Without `ucinewgame`, the same `go` again reports the same score at every
+/// depth and place, and fewer nodes at its last depth: the table was kept
+/// (D83). Fails on the copy that clears the table at every `go`, and on
+/// fisher before fisher-cba.8, which keeps nothing between searches.
+#[test]
+fn without_ucinewgame_the_table_is_kept() -> io::Result<()> {
+    let mut engine = start()?;
+    let first = search(&mut engine, GO)?;
+    let second = search(&mut engine, GO)?;
+    quit(engine)?;
+    let scores = |search: &Search| {
+        search
+            .lines
+            .iter()
+            .map(|line| (line.depth.clone(), line.multipv, line.score.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(scores(&second), scores(&first));
+    assert!(
+        second.nodes_at_last_depth()? < first.nodes_at_last_depth()?,
+        "the second search reported {} nodes, the first {}",
+        second.nodes_at_last_depth()?,
+        first.nodes_at_last_depth()?
+    );
+    Ok(())
+}
+
+/// `ucinewgame` sent while a search runs changes nothing that search sends,
+/// and the next `go` starts from an empty table (D91). `ucinewgame` is sent
+/// once the search has reported its first line, so the search is running,
+/// and `stop` once `readyok` shows that fisher has read it. Fails on the
+/// copy where `ucinewgame` does nothing, at the next `go`.
+#[test]
+fn ucinewgame_during_a_search_waits_for_the_next_go() -> io::Result<()> {
+    let mut engine = start()?;
+    search(&mut engine, GO)?;
+    let during = search_meeting_ucinewgame(&mut engine)?;
+    let last_depth = during
+        .last()
+        .map(|line| line.depth.clone())
+        .ok_or_else(|| io::Error::other("the infinite search reported no depth"))?;
+    let after = search(&mut engine, GO)?;
+    quit(engine)?;
+
+    // The infinite search began from the table the first search left, so
+    // its lines are those of a process that searched the position once.
+    let mut reference = start()?;
+    search(&mut reference, GO)?;
+    let expected = search(&mut reference, &format!("go depth {last_depth}\n"))?;
+    quit(reference)?;
+    assert_eq!(during, expected.lines, "the search ucinewgame met");
+    assert_eq!(after, fresh(GO)?, "the next go");
+    Ok(())
+}
+
+/// Runs `go infinite`, sends `ucinewgame` and `isready` after its first
+/// line and `stop` after `readyok`, and returns every line to `bestmove`.
+fn search_meeting_ucinewgame(engine: &mut Engine) -> io::Result<Vec<Line>> {
+    engine.send(b"go infinite\n")?;
+    let deadline = Instant::now() + HANG_TIMEOUT;
+    let mut lines = Vec::new();
+    let mut ready = false;
+    while let Some(reply) = engine.read_reply(deadline)? {
+        if reply.starts_with("bestmove ") {
+            assert!(ready, "bestmove before readyok");
+            return Ok(lines);
+        }
+        if reply == "readyok" {
+            ready = true;
+            engine.send(b"stop\n")?;
+        } else if let Some(line) = line(&reply) {
+            if lines.is_empty() {
+                engine.send(b"ucinewgame\nisready\n")?;
+            }
+            lines.push(line);
+        }
+    }
+    Err(io::Error::other("fisher closed its output before bestmove"))
+}

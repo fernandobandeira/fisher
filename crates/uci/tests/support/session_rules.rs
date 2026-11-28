@@ -458,7 +458,7 @@ impl<'a> Session<'a> {
             .as_ref()
             .ok_or((1, "bestmove without an outstanding go"))?;
         // Once the next search reports `BestMove` with the same move, the
-        // The record cannot tell which search produced a matching bestmove.
+        // record cannot tell which search produced a matching bestmove.
         if search.best_move.is_none() && self.last_bestmove.as_deref() == Some(text) {
             return Err((
                 1,

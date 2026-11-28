@@ -21,6 +21,7 @@
 #   venv/bin/python -I minimax.py "<FEN>" <depth>
 #   venv/bin/python -I startpos.py <directory of minimax.py>
 #   venv/bin/python -I startpos5.py <directory of minimax.py>
+#   venv/bin/python -I interrupt.py
 
 ## minimax.py
 
@@ -216,6 +217,33 @@ Columns: root move, its depth-5 minimax score in centipawns from White's view, n
     c2c4 100 250287
     b2b4 0 225918
     a2a4 0 227601
+
+## Interrupted-depth fixture (interrupted-depth.uci)
+
+Plain minimax to depth 2 (minimax.py), then the counts behind the node
+limit (interrupt.py).
+
+    # 3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1
+    # legal moves at root: 24
+    depth 1	score cp 300	plies-to-mate None	nodes-in-search 24	total-without-cutoffs 24	best-root-moves d8a5	optimal-pvs 1: d8a5
+    depth 2	score mate 1	plies-to-mate 1	nodes-in-search 753	total-without-cutoffs 777	best-root-moves e1e8	optimal-pvs 1: e1e8
+
+    """Counts behind the node limit of interrupted-depth.uci."""
+    import chess
+    board = chess.Board("3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1")
+    moves = list(board.legal_moves)
+    print("legal moves at root:", len(moves))
+    print("captures:", " ".join(m.uci() for m in moves if board.is_capture(m)))
+    for move in moves:
+        if board.is_capture(move):
+            board.push(move)
+            print(move.uci(), "replies:", board.legal_moves.count(), "checkmate:", board.is_checkmate())
+            board.pop()
+
+    legal moves at root: 24
+    captures: d8a5 e1e8
+    d8a5 replies: 12 checkmate: False
+    e1e8 replies: 0 checkmate: True
 
 ## How the positions were found (find.py)
 

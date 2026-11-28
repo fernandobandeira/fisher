@@ -1,6 +1,9 @@
 # Stockfish 19 probes for the go mate sessions (fisher-cyj.2)
 #
-# Probed on 2026-11-28 (22:39 UTC) with Stockfish 19 (sf_19), revision
+# Probed on 2026-11-28 at 22:39 UTC, and every probe run again at 22:57
+# UTC after the interrupted-depth fixture was added. The output below is
+# the second run; apart from the new probe it differs from the first only
+# in nps and time. Stockfish 19 (sf_19), revision
 # edb0d9db6731067ec50ce619ff372b463bc4dd5d, the Homebrew arm64 bottle at
 # /opt/homebrew/bin/stockfish, as fisher-2ou and fisher-qy2.1 probed it.
 # Its first line of output is the first line below. Default options:
@@ -72,6 +75,7 @@
     FORCED_MATED_IN_ONE = "7k/8/5K1Q/8/8/8/8/8 b - - 0 1"
     MATE_IN_TWO = "8/8/5R2/k7/8/3K4/8/8 w - - 0 1"
     FORCED_MATED_IN_TWO = "7k/8/R6K/8/8/8/8/8 b - - 0 1"
+    INTERRUPTED = "3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1"
 
     PROBES = [
         ("mating-mate-1", [f"position fen {MATE_IN_ONE}", "go mate 1", "wait bestmove"]),
@@ -82,6 +86,7 @@
         ("mated-in-two-mate-1-depth-6", [f"position fen {FORCED_MATED_IN_TWO}", "go mate 1 depth 6", "wait bestmove"]),
         ("mated-in-two-mate-2", [f"position fen {FORCED_MATED_IN_TWO}", "go mate 2", "wait bestmove"]),
         ("startpos-mate-1-depth-5", ["position startpos", "go mate 1 depth 5", "wait bestmove"]),
+        ("interrupted-fixture-mate-1-nodes-38", [f"position fen {INTERRUPTED}", "go mate 1 nodes 38", "wait bestmove"]),
         ("mating-infinite-mate-1", [f"position fen {MATE_IN_ONE}", "go infinite mate 1", "sleep 1", "isready", "wait readyok", "stop", "wait bestmove"]),
     ]
 
@@ -206,12 +211,24 @@
     < info string Using 1 thread
     < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
     < info string Network replica 1: Shared memory.
-    < info depth 1 seldepth 2 multipv 1 score cp 30 nodes 20 nps 20000 hashfull 0 tbhits 0 time 1 pv d2d4
-    < info depth 2 seldepth 3 multipv 1 score cp 29 nodes 148 nps 148000 hashfull 0 tbhits 0 time 1 pv e2e4
-    < info depth 3 seldepth 5 multipv 1 score cp 22 nodes 1128 nps 564000 hashfull 0 tbhits 0 time 2 pv e2e4 g8f6 b1c3
-    < info depth 4 seldepth 5 multipv 1 score cp 23 nodes 1262 nps 420666 hashfull 0 tbhits 0 time 3 pv e2e4 c7c6
-    < info depth 5 seldepth 7 multipv 1 score cp 19 nodes 1692 nps 423000 hashfull 0 tbhits 0 time 4 pv e2e4 c7c6 g1f3 d7d5 e4d5 c6d5
+    < info depth 1 seldepth 2 multipv 1 score cp 30 nodes 20 nps 6666 hashfull 0 tbhits 0 time 3 pv d2d4
+    < info depth 2 seldepth 3 multipv 1 score cp 29 nodes 148 nps 49333 hashfull 0 tbhits 0 time 3 pv e2e4
+    < info depth 3 seldepth 5 multipv 1 score cp 22 nodes 1128 nps 225600 hashfull 0 tbhits 0 time 5 pv e2e4 g8f6 b1c3
+    < info depth 4 seldepth 5 multipv 1 score cp 23 nodes 1262 nps 252400 hashfull 0 tbhits 0 time 5 pv e2e4 c7c6
+    < info depth 5 seldepth 7 multipv 1 score cp 19 nodes 1692 nps 282000 hashfull 0 tbhits 0 time 6 pv e2e4 c7c6 g1f3 d7d5 e4d5 c6d5
     < bestmove e2e4 ponder c7c6
+    (exit status 0)
+
+    ## interrupted-fixture-mate-1-nodes-38
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > position fen 3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1
+    > go mate 1 nodes 38
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score mate 1 nodes 24 nps 24000 hashfull 0 tbhits 0 time 1 pv e1e8
+    < bestmove e1e8
     (exit status 0)
 
     ## mating-infinite-mate-1

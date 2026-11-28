@@ -427,7 +427,10 @@ name them as `fen-boards/promoted-marker` and `fen-boards/nine-pawns`.
 fisher-qy2.1 staged the [FEN verdicts](fen-verdicts/README.md) on
 2026-11-28 for fisher-qy2: excess material, checks no game reaches, and
 placement that is not eight ranks of eight squares. Every verdict is
-Stockfish 19's.
+Stockfish 19's. fisher-qy2.5 added eight placement rows on 2026-11-28:
+adjacent digits that add up to eight (accepted), and a missing rank, a
+rank of seven or nine squares, the digits 0 and 9 and a doubled `/`
+(rejected).
 [`fen-verdicts/verdicts.tsv`](fen-verdicts/verdicts.tsv) holds one FEN per
 data line. Skip blank lines and lines starting with `#`. Split each other
 line at tabs into four fields: a unique id, the verdict (`accept` or

@@ -1,5 +1,7 @@
 # The verdict Stockfish 19 gives each FEN of fisher-qy2, staged by fisher-qy2.1
 # on 2026-11-28. See README.md in this directory.
+# fisher-qy2.5 added the eight placement rows from adjacent-digits-44 on,
+# probed the same way on 2026-11-28.
 # Source: Stockfish 19 (sf_19, revision edb0d9db6731067ec50ce619ff372b463bc4dd5d),
 # Homebrew arm64 bottle at /opt/homebrew/bin/stockfish, one fresh process per
 # row, probed 2026-11-28: https://github.com/official-stockfish/Stockfish/releases/tag/sf_19
@@ -16,7 +18,7 @@
 #        excess-material  the limit on pieces beyond the starting set
 #        checks           a board whose side to move is in check in a way no
 #                         game reaches, which Stockfish accepts
-#        placement        piece placement that is not eight ranks of eight squares
+#        placement        whether piece placement is eight ranks of eight squares
 #   4. fen: the full six-field FEN. The spaces inside it are part of the field.
 control-kings	accept	control	4k3/8/8/8/8/8/8/4K3 w - - 0 1
 control-startpos	accept	control	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
@@ -70,3 +72,11 @@ trailing-separator	reject	placement	4k3/8/8/8/8/8/8/4K3/ w - - 0 1
 empty-pocket	reject	placement	4k3/8/8/8/8/8/8/4K3[] w - - 0 1
 ninth-rank-pawns	reject	placement	4k3/8/8/8/8/8/8/4K3/PPPPPPPP w - - 0 1
 pocket-queens	reject	placement	4k3/8/8/8/8/8/8/4K3[Qq] w - - 0 1
+adjacent-digits-44	accept	placement	4k3/44/8/8/8/8/8/4K3 w - - 0 1
+adjacent-digits-1111	accept	placement	4k3/8/8/8/8/8/8/1111K3 w - - 0 1
+seven-ranks	reject	placement	4k3/8/8/8/8/8/4K3 w - - 0 1
+seven-square-rank	reject	placement	4k3/8/8/8/8/8/8/4K2 w - - 0 1
+nine-square-rank	reject	placement	4k3/8/8/8/8/8/8/4K4 w - - 0 1
+digit-zero	reject	placement	4k3/8/8/08/8/8/8/4K3 w - - 0 1
+digit-nine	reject	placement	4k3/8/8/8/9/8/8/4K3 w - - 0 1
+doubled-separator	reject	placement	4k3/8/8//8/8/8/8/4K3 w - - 0 1

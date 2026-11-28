@@ -5,21 +5,27 @@
 # Only this case is staged, not a copy of the whole session, because
 # pondering (fisher-2ha), ordered before fisher-7vo, may change the same
 # session first.
+# The position there is the starting position, where every root move
+# scores cp 0 at depths 1 to 3, so any two eligible root moves tie and the
+# order of the legal moves would pick between them (D73), which has no
+# source outside fisher. The successor therefore lists one move, d2d4 (one
+# of the specification's two example moves), and pins it.
 # Sources: the owner's decision on fisher-7vo (2026-11-28); April 2006 UCI
-# specification, go searchmoves, whose example names e2e4 and d2d4; D28
-# for the default depth of 4; fisher-2aj rule 7 and fisher-r6y D38 for the
-# depth-1 total of two eligible root moves; reference.txt for the scores:
-# e2e4 and d2d4 both score cp 0 at depths 1 to 4, so neither the move nor
-# the variations are pinned here (D73 keeps tied moves in the legal order,
-# which nobody chose). eligible-root-moves.uci and the other staged
-# sessions pin the moves themselves.
+# specification, go searchmoves; D28 for the default depth of 4; Stockfish
+# 19 (sf_19, edb0d9d), probe "list-order" in probes.txt, for d2d4 as the
+# only reported root move; fisher-2aj rule 7, fisher-r6y D38 and the owner
+# decision on PR #74 for the totals: 1 at depth 1, and 1 + 1 + 20 = 22 at
+# depth 2, since Black has 20 replies to d2d4 (published perft, 400 =
+# 20 x 20); reference.txt for the scores: cp 0 at depths 1 to 4, with
+# several variations below d2d4 from depth 2.
 # --- replacement lines below ---
-> go searchmoves e2e4 d2d4
-# fisher-7vo: only e2e4 and d2d4 are eligible root moves, so depth 1 has
-# 2 nodes. D28 keeps the default depth of 4. Both score cp 0 at every depth.
-< info depth 1 multipv 1 score cp 0 nodes 2 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+> go searchmoves d2d4
+# fisher-7vo: d2d4 is the only eligible root move. D28 keeps the default
+# depth of 4. The runner matches bestmove to the first move of the
+# depth-4 variation.
+< info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} time {time} pv d2d4
+< info depth 2 multipv 1 score cp 0 nodes 22 nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-# UCI bestmove and D5; the move is e2e4 or d2d4, left open by the tie.
-< bestmove {legal}
+# UCI bestmove and D5.
+< bestmove d2d4

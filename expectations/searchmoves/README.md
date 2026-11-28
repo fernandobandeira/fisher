@@ -23,7 +23,8 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`remembered-move.uci`](remembered-move.uci) | An excluded move the transposition table remembers from the `go` before, and the reverse. |
 | [`searchmoves-first.uci`](searchmoves-first.uci) | `searchmoves` before other words (`depth 5`, `nodes 0`), and `searchmoves` alone at the default depth of 4. Not from Stockfish. |
 | [`held-move.uci`](held-move.uci) | The answer before depth 1 finishes (`go nodes 0`) and the held move under `go infinite`. |
-| [`go-parameters-case.txt`](go-parameters-case.txt) | The successor of the ignored `searchmoves` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci). |
+| [`tied-list-order.uci`](tied-list-order.uci) | Two tied eligible root moves listed in both orders. It can fail only with the runner assertions in [Activation](#activation). |
+| [`go-parameters-case.txt`](go-parameters-case.txt) | The successor of the ignored `searchmoves` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): one eligible root move, d2d4. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every Stockfish-order session, one fresh process per probe. |
 | [`reference.py`](reference.py) | The plain minimax restricted at the root that gives the scores and principal variations. |
 | [`reference.txt`](reference.txt) | Its output for every position, depth and list of moves used here. |
@@ -99,10 +100,25 @@ reach it. Before use it reproduced values already in `expectations/`:
 Its output for every position here is in [`reference.txt`](reference.txt).
 A literal score or principal variation in a session is the reference's. A
 principal variation is literal only where exactly one reaches the score;
-elsewhere it reads `{pv}`. A tie between root moves leaves `bestmove` open,
-since D73 keeps tied root moves in the order of the legal moves, which nobody
-chose. Every scored claim on the promotion position uses depths 1 to 3,
-where all its variations are unique, plus one depth-4 score.
+elsewhere it reads `{pv}`. The runner already requires `bestmove` to be the
+first move of the last finished depth's first variation, so a literal
+`bestmove` also pins that variation's root move. Every scored claim on the
+promotion position uses depths 1 to 3, where all its variations are unique,
+plus one depth-4 score.
+
+No session pins a choice between tied eligible root moves. D73 keeps them
+in the order of the legal moves (`rules::Position::legal_moves`), and that
+order has no source outside fisher: no document, ADR or published table
+states it, and the expected sessions leave it open on purpose ("which nobody
+chose", fisher-4yn). Pinning it from fisher's code would let the order fisher
+happens to generate today choose an expected value. Where the decision
+quotes a tie (`e2e4 e2e4 d2d4` and `e2e4 d2d4` on the starting position),
+the sessions use an untied position or one eligible root move instead, and
+[`tied-list-order.uci`](tied-list-order.uci) relies on the runner assertions
+in [Activation](#activation). What would pin the order: the owner fixing an
+order of moves among equal scores (the question parked from fisher-3k5 on
+fisher-b2e), or `rules` stating the order of `legal_moves` as part of its
+interface.
 
 ### fisher's node rule
 
@@ -164,6 +180,7 @@ The claims and their falsifiers are the owner's table on fisher-7vo.
 | The score and best move are the reference's best among eligible moves | On a position whose overall best move is excluded, the score or `bestmove` differs from plain minimax restricted at the root | `reference.py` | `restricted-best`, `searchmoves-first`, `multipv`, `remembered-move` |
 | `go depth 2 searchmoves e2e4` searches an exact total | The total differs from the count under the existing rule for a root with one move: 22 | Stockfish 19 probe for the move; fisher's node rule and published perft for the total | `one-eligible-move` (also `searchmoves-first`, `held-move`) |
 | MultiPV ranks eligible moves | The count of variations differs from min(MultiPV, eligible count), a root move repeats, a score differs, or `bestmove` differs from variation 1 | D12, D13, `reference.py` | `multipv`, `remembered-move` |
+| Tied eligible root moves keep the order of the legal moves, not the listed order (decision, D73; not a row of the owner's table) | Two searches that differ only in the order of the listed moves answer different tied moves | The owner's decision | `tied-list-order`, with the runner assertions in [Activation](#activation) |
 | After fisher-cba, an excluded remembered move is never played or reported | A transposition table best move outside the eligible moves appears in a variation or `bestmove` | The owner's decision | `remembered-move` |
 
 ## Known differences from Stockfish
@@ -190,13 +207,19 @@ The claims and their falsifiers are the owner's table on fisher-7vo.
 
 Both runs were made on 2026-11-28 and then removed. Neither supplied a value.
 
-- **The sessions fail today.** Copies of the seven sessions in
+- **The sessions fail today.** Copies of the sessions in
   `uci/searchmoves/`, and `go-parameters.uci` with the staged case in place,
   were registered for a run of the current runner. Each loaded and failed at
   its first restricted search: fisher ignores `searchmoves` and reported
   `nodes 20 ... pv b1a3` or `cp 800 nodes 21 ... pv b7b8q`. `held-move.uci`
   failed at `bestmove g1f3` with `bestmove b1a3`, so g1f3 is not fisher's
-  first legal move today.
+  first legal move today. After the review of pull request #169 the run was
+  repeated with all eight sessions: `eligible-root-moves.uci` now fails at
+  its first case on `nodes 31` (its `pv e4d5` and `bestmove e4d5` are
+  literal), and the `go-parameters` case fails on `nodes 20 ... pv b1a3`
+  against `nodes 1 ... pv d2d4`. A reply of `nodes 2`, `pv b1a3` and
+  `bestmove b1a3`, which passed the earlier versions of both cases, fails
+  them now.
 - **fisher's own search agrees with the reference.** Searching the position
   after each eligible root move gives the negated reference score of that
   move one depth deeper, and the same principal variation after it. For
@@ -209,9 +232,10 @@ Both runs were made on 2026-11-28 and then removed. Neither supplied a value.
 
 ## What the staging does not pin
 
-- **The order of tied eligible root moves** (D73). Only cases without ties,
-  or with one eligible root move, pin the move. `go depth 1 searchmoves e2e4
-  e2e4 d2d4` and the `go-parameters` case leave the move to `{legal}`.
+- **Which tied eligible root move fisher answers** (D73). See
+  [The reference minimax](#the-reference-minimax). `tied-list-order.uci`
+  checks only that both lists give the same answer, and only with the runner
+  assertions below.
 - **Listed moves in capitals**, such as `E2E4`. Stockfish lowercases them;
   neither the specification nor the decision says what fisher does.
 - **A word that looks like a move but cannot be one**, such as `0000` or
@@ -228,19 +252,40 @@ Both runs were made on 2026-11-28 and then removed. Neither supplied a value.
 
 fisher-7vo, in the slice that makes `uci` obey `searchmoves`:
 
-1. Move the seven `.uci` files unchanged into a new directory
+1. Move the eight `.uci` files unchanged into a new directory
    `expectations/uci/searchmoves/`, as `uci/multipv/` holds the MultiPV
    sessions.
 2. Register each in `register_transcripts!` in
    `crates/fisher/tests/transcripts.rs` by its name relative to
    `expectations/uci/`, for example
    `searchmoves_eligible_root_moves => "searchmoves/eligible-root-moves"`.
-   The test `every_transcript_is_played_or_staged` then requires all seven.
-3. Replace the `searchmoves` case in `expectations/uci/go-parameters.uci`
+   The test `every_transcript_is_played_or_staged` then requires all eight.
+3. Add two assertions to the runner in `crates/fisher/tests/transcripts.rs`,
+   each shown failing once against a deliberately broken copy before it is
+   relied on:
+   - **Every reported root move is eligible.** For each `go` that carries
+     `searchmoves`, resolve the eligible root moves as the decision says,
+     against the runner's own reference position: the words after
+     `searchmoves` up to the first word that is not a UCI move, each kept
+     if it is a legal move there, duplicates once, and every legal move if
+     none is kept. Fail if the first move of any variation of that search,
+     or its `bestmove`, is not one of them. This applies wherever the
+     transcript writes `{pv}` or `bestmove {legal}`: the `{pv}` lines below
+     one eligible root move at depths 2 and 3, the repeated records in
+     `held-move.uci`, and `tied-list-order.uci`. A copy of fisher that
+     ignores `searchmoves` must fail `tied-list-order.uci` on this
+     assertion if its answer is neither e2e4 nor d2d4.
+   - **The two tied searches agree.** In `tied-list-order.uci`, fail if the
+     two `bestmove` replies differ, as the runner already compares the two
+     runs of `uci/equal-scores.uci`. A copy that breaks ties by the listed
+     order answers e2e4, then d2d4, and must fail.
+4. Replace the `searchmoves` case in `expectations/uci/go-parameters.uci`
    with the lines of [`go-parameters-case.txt`](go-parameters-case.txt)
    below its marker, and add a line to that session's header naming
-   fisher-7vo. The case it replaces expects 20 nodes at depth 1.
-4. Leave `README.md`, `probes.txt`, `reference.py` and `reference.txt` here,
+   fisher-7vo. The case it replaces sends `go searchmoves e2e4 d2d4` and
+   expects 20 nodes at depth 1; the successor sends `go searchmoves d2d4`,
+   because any two eligible root moves tie there.
+5. Leave `README.md`, `probes.txt`, `reference.py` and `reference.txt` here,
    update the links in this README, and add a section to
    [`expectations/README.md`](../README.md) that points here, as for the
    other staged directories.

@@ -252,3 +252,27 @@ depth 4: best cp 0 by ['e2e4', 'd2d4']; exhaustive nodes 26797
     e2e4 cp 0
     d2d4 cp 0
     principal variations reaching the best: ['e2e4 g8h6 g1h3 h8g8', 'e2e4 g8h6 g1h3 b8c6', 'e2e4 g8h6 g1h3 b8a6', 'e2e4 g8h6 g1h3 h6g8'] (and more)
+
+$ python3 -I reference.py 'rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2' 1 e4d5 e4d5 d2d4
+fen rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2
+legal root moves 31; eligible 2
+depth 1: best cp 100 by ['e4d5']; exhaustive nodes 2
+    e4d5 cp 100
+    d2d4 cp 0
+    principal variations reaching the best: ['e4d5']
+
+$ python3 -I reference.py 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' 4 d2d4
+fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+legal root moves 20; eligible 1
+depth 1: best cp 0 by ['d2d4']; exhaustive nodes 1
+    d2d4 cp 0
+    principal variations reaching the best: ['d2d4']
+depth 2: best cp 0 by ['d2d4']; exhaustive nodes 21
+    d2d4 cp 0
+    principal variations reaching the best: ['d2d4 g8h6', 'd2d4 g8f6', 'd2d4 b8c6', 'd2d4 b8a6'] (and more)
+depth 3: best cp 0 by ['d2d4']; exhaustive nodes 581
+    d2d4 cp 0
+    principal variations reaching the best: ['d2d4 g8f6 g1h3', 'd2d4 g8f6 g1f3', 'd2d4 g8f6 e1d2', 'd2d4 g8f6 d1d3'] (and more)
+depth 4: best cp 0 by ['d2d4']; exhaustive nodes 13016
+    d2d4 cp 0
+    principal variations reaching the best: ['d2d4 g8h6 g1h3 h8g8', 'd2d4 g8h6 g1h3 b8c6', 'd2d4 g8h6 g1h3 b8a6', 'd2d4 g8h6 g1h3 h6g8'] (and more)

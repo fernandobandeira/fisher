@@ -3,7 +3,8 @@
 # Sources: the owner's decision on fisher-7vo (2026-11-28) and fisher-r6y
 # D13; April 2006 UCI specification, go searchmoves
 # (https://backscattering.de/chess/uci/#gui-go-searchmoves); Stockfish 19
-# (sf_19, edb0d9d), probes "startpos" and "promotion" in probes.txt.
+# (sf_19, edb0d9d), probes "startpos", "capture" and "promotion" in
+# probes.txt.
 # Node rule: fisher-2aj rule 7 and fisher-r6y D38 count one node per move
 # played, and depth 1 plays every eligible root move, so a depth-1 total
 # is the number of distinct eligible root moves.
@@ -12,15 +13,22 @@
 # Searched info spelling: fisher-r6y D41. Stockfish reads everything after
 # searchmoves as moves, so searchmoves comes last on each go here.
 
-> position startpos
-# Duplicates count once (decision, D13). Stockfish: nodes 2.
-# e2e4 and d2d4 both score cp 0, so the move is left open (D73).
-> go depth 1 searchmoves e2e4 e2e4 d2d4
-< info depth 1 multipv 1 score cp 0 nodes 2 nps {nps} time {time} pv {pv}
-< bestmove {legal}
+# Duplicates count once (decision, D13). Stockfish on the starting
+# position, go depth 1 searchmoves e2e4 e2e4 d2d4: nodes 2 (probe
+# "startpos"). There e2e4 and d2d4 tie at cp 0, and the order of the legal
+# moves that breaks the tie (D73) has no source outside fisher, so this
+# case uses a position where the two eligible moves differ: after 1.e4 d5
+# e4d5 takes a pawn (cp 100) and d2d4 does not (cp 0). Stockfish: bestmove
+# e4d5 (probe "capture"; nodes 4 is its own count).
+> position startpos moves e2e4 d7d5
+> go depth 1 searchmoves e4d5 e4d5 d2d4
+< info depth 1 multipv 1 score cp 100 nodes 2 nps {nps} time {time} pv e4d5
+< bestmove e4d5
 
 # No listed move is legal, so every root move is eligible (decision).
-# Stockfish: nodes 20.
+# Every root move scores cp 0, and none is excluded, so {pv} and {legal}
+# accept only eligible moves here. Stockfish: nodes 20.
+> position startpos
 > go depth 1 searchmoves e2e5 a1a8
 < info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
 < bestmove {legal}
@@ -32,6 +40,7 @@
 < bestmove g1f3
 
 # The restriction ends at the next go (decision). Stockfish: nodes 20.
+# Unrestricted, every root move is eligible again.
 > go depth 1
 < info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
 < bestmove {legal}

@@ -14,7 +14,7 @@ use shakmaty::{CastlingMode, Chess, fen::Fen};
 use super::{
     mate_in_two,
     perft::records,
-    plain_minimax::plain_minimax,
+    plain_minimax::{PlainMinimax, plain_minimax},
     principal_variation::{self, MATE_SCORE},
 };
 use crate::{
@@ -37,15 +37,7 @@ fn assert_same_as_plain_minimax(
     let expected = plain_minimax(position, depth);
     let result = minimax(position, depth);
 
-    assert_eq!(result.score, expected.score, "score of {case}");
-    assert!(
-        result.best_move.map_or_else(
-            || expected.root_moves.is_empty(),
-            |best_move| expected.root_moves.contains(&(best_move, expected.score))
-        ),
-        "chosen root move {:?} of {case} is not an equal best move",
-        result.best_move.map(move_text)
-    );
+    assert_score_and_best_move(&result, &expected, &case);
     if expected.root_moves.is_empty() {
         assert_eq!(
             result.principal_variation,
@@ -79,6 +71,18 @@ fn assert_same_as_plain_minimax(
     )?;
     check_each_prefix(position, depth, result.score, &result.principal_variation)?;
     Ok(result)
+}
+
+fn assert_score_and_best_move(result: &SearchResult, expected: &PlainMinimax, case: &str) {
+    assert_eq!(result.score, expected.score, "score of {case}");
+    assert!(
+        result.best_move.map_or_else(
+            || expected.root_moves.is_empty(),
+            |best_move| expected.root_moves.contains(&(best_move, expected.score))
+        ),
+        "chosen root move {:?} of {case} is not an equal best move",
+        result.best_move.map(move_text)
+    );
 }
 
 /// Plays the principal variation one move at a time. After each move, plain
@@ -404,9 +408,11 @@ fn all_published_mate_records() -> Result<Vec<mate_in_two::Record>, String> {
 #[ignore = "run in release mode for the deeper comparison with carried move order memory"]
 fn carried_move_order_memory_keeps_plain_minimax_scores() -> TestResult {
     let mut cases = 0;
+    let mut finished_depths = 0;
     let mut compare = |position: &Position, depth| {
-        check_carried_score(position, depth)?;
+        check_carried_score_and_best_move(position, depth)?;
         cases += 1;
+        finished_depths += usize::from(depth);
         Ok(())
     };
     visit_deep_perft_positions(&mut compare)?;
@@ -416,27 +422,28 @@ fn carried_move_order_memory_keeps_plain_minimax_scores() -> TestResult {
     }
     writeln!(
         io::stdout().lock(),
-        "{cases} release-only scores matched plain minimax with carried move order memory"
+        "{finished_depths} finished depths across {cases} release-only cases matched plain minimax \
+         for score and best move with carried move order memory"
     )?;
     Ok(())
 }
 
-fn check_carried_score(position: &Position, depth: u8) -> TestResult {
+fn check_carried_score_and_best_move(position: &Position, target_depth: u8) -> TestResult {
     let mut memory = MoveOrderMemory::default();
-    let mut search = |depth| {
-        minimax_variations_until_interrupted(position, depth, NonZeroU8::MIN, &mut memory, || false)
-            .ok_or("search did not finish")
-    };
-    for earlier in 1..depth {
-        search(earlier)?;
+    let fen = position.to_fen();
+    for depth in 1..=target_depth {
+        let case = format!("{fen} at depth {depth} with carried move order memory");
+        let actual = minimax_variations_until_interrupted(
+            position,
+            depth,
+            NonZeroU8::MIN,
+            &mut memory,
+            || false,
+        )
+        .map(SearchResult::from)
+        .ok_or_else(|| format!("search did not finish for {case}"))?;
+        let expected = plain_minimax(position, depth);
+        assert_score_and_best_move(&actual, &expected, &case);
     }
-    let actual = search(depth)?;
-    let expected = plain_minimax(position, depth);
-    assert_eq!(
-        actual.score,
-        expected.score,
-        "{} at depth {depth} with carried move order memory",
-        position.to_fen()
-    );
     Ok(())
 }

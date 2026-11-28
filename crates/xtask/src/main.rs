@@ -1,5 +1,6 @@
 mod glossary;
 mod interfaces;
+mod thin_binary;
 mod todos;
 
 use std::env;
@@ -20,6 +21,7 @@ fn main() -> ExitCode {
     let check = match command.to_str() {
         Some("glossary") => glossary::check,
         Some("interfaces") => interfaces::check,
+        Some("thin-binary") => thin_binary::check,
         Some("todos") => todos::check,
         _ => return usage(),
     };
@@ -37,6 +39,6 @@ fn main() -> ExitCode {
 
 #[expect(clippy::print_stderr, reason = "The xtask CLI prints usage to stderr")]
 fn usage() -> ExitCode {
-    eprintln!("Usage: cargo xtask <glossary|interfaces|todos> [--root <path>]");
+    eprintln!("Usage: cargo xtask <glossary|interfaces|thin-binary|todos> [--root <path>]");
     ExitCode::FAILURE
 }

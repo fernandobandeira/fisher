@@ -259,6 +259,7 @@ _Avoid_: budget, allocation, think time
 
 **Depth growth factor**:
 How many times longer the next depth is expected to take than the last finished depth. The search uses it to decide whether there is enough time on the clock to start another depth.
+_Avoid_: forecast factor, clock forecast factor, budget (for the time on the clock)
 
 **Margin**:
 The part of a time for the move that fisher does not use, kept back so that `bestmove` reaches the GUI in time.

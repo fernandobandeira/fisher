@@ -199,11 +199,11 @@ the state `accepted` or `rejected`. It is the witness for every value.
 Two differences in Fishtest's stopping rule do not change any value here:
 
 - In operation, Fishtest calls `update_SPRT` on one SPRT object after every
-  batch, and that object corrects the thresholds for overshoot from the history
-  of earlier batches. D78 has no such correction, and fastchess has none. The
-  driver below gives `update_SPRT` a fresh SPRT object for each set of counts,
-  which discards that history. A fresh object still computes a correction on
-  its first one-pair update: half the absolute LLR of that pair, about
+  batch, and that object uses data from earlier batches to correct the
+  thresholds for overshoot. D78 has no such correction, and fastchess has none.
+  The driver below gives `update_SPRT` a fresh SPRT object for each set of counts,
+  which discards the accumulated data. A fresh object still computes a correction
+  on its first one-pair update: half the absolute LLR of that pair, about
   0.012666 for the first all-shared pair. That happens only at observation 1
   of each sequence, for each test (12 updates), where the absolute LLR is at
   most 0.0293, far from either threshold. From observation 2 on, a fresh

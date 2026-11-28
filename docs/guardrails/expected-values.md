@@ -57,8 +57,8 @@ the time. Only the deep perft tests caught it. These now run in release mode
 in the weekly published suite. At depth 7, Position 3 in
 `expectations/perft.epd` gave 178633737 against a published count of
 178633661. The widened reference comparison now catches that deliberate
-break in `scripts/check`. The history on `main` has no record of a published
-value catching an implementer's real mistake. Git history alone cannot
+break in `scripts/check`. The Git log for `main` has no record of a published
+value catching an implementer's real mistake. The log alone cannot
 show how often a published value caught a mistake before a commit.
 
 See [where the ideas came from](origin.md).

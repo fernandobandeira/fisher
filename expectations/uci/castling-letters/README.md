@@ -141,7 +141,7 @@ as it merged in `3a4ce0d`.
   first command's `{pv}` and `{legal}` need
   (`the_runner_tracks_kingside_castling_spellings`).
 - Changed, not kept: the staging asked to keep the session checker's
-  behaviour (then called the history checker). At staging, `position` in
+  behaviour. At staging, `position` in
   `crates/uci/tests/support/search_history.rs`, now
   `crates/uci/tests/support/session_rules.rs`, read the field with shakmaty
   in standard castling mode and already accepted `K`, `KK` and `H` with 15

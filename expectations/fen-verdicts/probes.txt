@@ -4,6 +4,11 @@ Source: Stockfish 19 (sf_19, revision edb0d9db6731067ec50ce619ff372b463bc4dd5d),
 the Homebrew arm64 bottle at /opt/homebrew/bin/stockfish, probed 2026-11-28.
 https://github.com/official-stockfish/Stockfish/releases/tag/sf_19
 
+fisher-qy2.5 appended the eight sections from adjacent-digits-44 on, on
+2026-11-28, with the same binary (first output line `Stockfish 19 by the
+Stockfish developers (see AUTHORS file)`; `brew info stockfish`: stable 19)
+and the same script, run as `sh probe.sh rows.tsv` on those eight data lines.
+
 Each section is one fresh process, headed by the row's id in verdicts.tsv.
 A line starting with > is a line sent to standard input; a line starting
 with < is a line of output (standard output and standard error together),
@@ -1710,5 +1715,159 @@ lines of verdicts.tsv:
 > quit
 < Stockfish 19 by the Stockfish developers (see AUTHORS file)
 < info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3[Qq] w - - 0 1` failed. Reason: Invalid FEN. Invalid file reached.
+<
+(exit status 1)
+
+## adjacent-digits-44
+
+> position fen 4k3/44/8/8/8/8/8/4K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## adjacent-digits-1111
+
+> position fen 4k3/8/8/8/8/8/8/1111K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## seven-ranks
+
+> position fen 4k3/8/8/8/8/8/4K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/4K3 w - - 0 1` failed. Reason: Invalid FEN. Board state encoding ended but cursor not at end.
+<
+(exit status 1)
+
+## seven-square-rank
+
+> position fen 4k3/8/8/8/8/8/8/4K2 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K2 w - - 0 1` failed. Reason: Invalid FEN. Board state encoding ended but cursor not at end.
+<
+(exit status 1)
+
+## nine-square-rank
+
+> position fen 4k3/8/8/8/8/8/8/4K4 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K4 w - - 0 1` failed. Reason: Invalid FEN. Invalid file reached.
+<
+(exit status 1)
+
+## digit-zero
+
+> position fen 4k3/8/8/08/8/8/8/4K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/08/8/8/8/4K3 w - - 0 1` failed. Reason: Invalid FEN. Invalid number of squares to skip.
+<
+(exit status 1)
+
+## digit-nine
+
+> position fen 4k3/8/8/8/9/8/8/4K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/9/8/8/4K3 w - - 0 1` failed. Reason: Invalid FEN. Invalid number of squares to skip.
+<
+(exit status 1)
+
+## doubled-separator
+
+> position fen 4k3/8/8//8/8/8/8/4K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8//8/8/8/8/4K3 w - - 0 1` failed. Reason: Invalid FEN. Trying to end rank when not at the end of it.
 <
 (exit status 1)

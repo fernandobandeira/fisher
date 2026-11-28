@@ -133,10 +133,13 @@ pub(super) const BOUND_AT_ALPHA: BelowTheRoot = BelowTheRoot {
 pub(super) struct Interrupted {
     pub(super) fen: &'static str,
     pub(super) remaining: u8,
-    /// The search is refused the move it asks to play at this count. The
-    /// position has more legal moves than this, and a position searched with
-    /// the full window plays every one of them, so the refusal comes before
-    /// its search finishes, whatever the table holds.
+    /// The search is refused the move it asks to play at this count, which
+    /// comes before the position's search finishes, from an empty table and
+    /// with any window. The position has more legal moves than this, and
+    /// every one of them leaves the other side at least this many legal
+    /// replies less one. With beta out of reach the position plays every
+    /// move, and with alpha out of reach the reply to its first move plays
+    /// every reply; either way the count is reached first.
     pub(super) interrupt_at: u32,
 }
 
@@ -432,6 +435,14 @@ fn the_interrupted_position_has_more_moves_than_the_refusal() -> TestResult {
     // window from an empty table.
     let moves = u32::try_from(plain_minimax(&root, INTERRUPTED.remaining).root_moves.len())?;
     assert!(moves > INTERRUPTED.interrupt_at, "{moves} legal moves");
+    for movement in root.legal_moves() {
+        let replies = u32::try_from(movement.play().legal_moves().len())?;
+        assert!(
+            replies + 1 >= INTERRUPTED.interrupt_at,
+            "{} leaves {replies} replies",
+            move_text(movement)
+        );
+    }
     Ok(())
 }
 

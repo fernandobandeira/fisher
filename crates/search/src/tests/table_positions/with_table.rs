@@ -7,13 +7,17 @@
 //! fisher-cba.7 activates.
 //!
 //! Waits for: a move order memory that holds a transposition table of a
-//! chosen number of entries (fisher-cba.4). Two functions below are the seam
-//! for both modules, and each is the one place its call is made:
+//! chosen number of entries (fisher-cba.4). Three functions below are the
+//! seam for both modules, and each is the one place its call is made:
 //! - `memory` calls `MoveOrderMemory::with_table_entries(entries)`. That
 //!   constructor is private to `search` and compiled only for its tests
 //!   (`#[cfg(test)]`): these tests live inside `search`, and no other crate
 //!   needs a small table, so it is not an export. It spares each test a
 //!   table of 16 MiB.
+//! - `has_entry` calls `MoveOrderMemory::table_entry(hash)`, proposed in the
+//!   same way: private, compiled only for the tests, it reads the table by
+//!   position hash and returns the entry whose full hash is `hash`, of
+//!   whatever kind, if the table holds one.
 //! - `search_node` searches one position below the root as the search does
 //!   at that ply, with the memory's table. It is written against the private
 //!   `search` as it stands, and fisher-cba.4 changes it to hand that search
@@ -31,13 +35,15 @@
 //! Each test names the broken copies on which its activating ticket shows it
 //! failing. fisher-cba.4: a copy that plays the remembered `Move` itself, the
 //! position it carries included, instead of matching it against the legal
-//! moves of the position in hand (D68). fisher-cba.7 shows these tests and
-//! those of `with_scores.rs` failing on: a copy that uses a score from an
-//! entry of a greater remaining depth; one that uses a bound stored at alpha
-//! when the alpha in hand is one lower; one that stores a mate distance from
-//! the root; one that uses an entry without comparing its full position hash
-//! (D88); one that stores an entry for an interrupted search; and one that
-//! ends a reported variation with a remembered score.
+//! moves of the position in hand (D68); and one that stores an entry, a best
+//! move alone included, for a position whose search was interrupted (D93).
+//! fisher-cba.7 shows these tests and those of `with_scores.rs` failing on: a
+//! copy that uses a score from an entry of a greater remaining depth; one
+//! that uses a bound stored at alpha when the alpha in hand is one lower; one
+//! that stores a mate distance from the root, for a score or for a bound; one
+//! that uses an entry without comparing its full position hash (D88); one
+//! that stores an entry for an interrupted search; and one that ends a
+//! reported variation with a remembered score.
 
 use std::{cmp::Reverse, num::NonZeroU8};
 
@@ -49,12 +55,12 @@ use super::{
         plain_minimax::plain_minimax,
         several_variations::{check_first_variation, check_variations},
     },
-    IS_MATED, MATES, MateAtTwoPlies, SAME_HASH, SHARED_SLOT, WINDOW_AT_THE_ROOT,
+    INTERRUPTED, IS_MATED, MATES, MateAtTwoPlies, SAME_HASH, SHARED_SLOT, WINDOW_AT_THE_ROOT,
     WINDOW_BELOW_THE_ROOT,
 };
 use crate::{
-    CHECKMATE, FinishedResult, MoveOrderMemory, Score, SearchProgress, move_order::KillerMoves,
-    minimax_variations_until_interrupted,
+    CHECKMATE, FinishedResult, MoveOrderMemory, Score, SearchProgress,
+    minimax_variations_until_interrupted, move_order::KillerMoves,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -65,13 +71,16 @@ pub(super) fn memory(entries: usize) -> MoveOrderMemory {
     MoveOrderMemory::with_table_entries(entries)
 }
 
+/// The one call to the second seam of fisher-cba.4: whether `memory`'s
+/// table holds an entry, of any kind, for `position`'s full position hash.
+pub(super) fn has_entry(memory: &MoveOrderMemory, position: &Position) -> bool {
+    memory.table_entry(position.position_hash()).is_some()
+}
+
 /// What the search of one position below the root returned.
 pub(super) struct NodeResult {
     /// As the search holds it: see `at_ply`.
     pub(super) score: i32,
-    /// The moves played below the position. The position itself is not
-    /// counted: its move was not played here.
-    pub(super) nodes: u64,
     /// The position's best variation, empty when no move was best.
     pub(super) variation: Vec<Move>,
 }
@@ -108,7 +117,6 @@ pub(super) fn search_node(
     .ok()?;
     Some(NodeResult {
         score,
-        nodes: progress.nodes,
         variation: variations.into_iter().next().unwrap_or_default(),
     })
 }
@@ -152,6 +160,29 @@ fn never() -> bool {
     false
 }
 
+/// Searches `position` with `window` and refuses the move it asks to play at
+/// `INTERRUPTED.interrupt_at`, which comes before its search finishes
+/// (`the_interrupted_position_has_more_moves_than_the_refusal`).
+pub(super) fn interrupt(
+    memory: &mut MoveOrderMemory,
+    position: &Position,
+    at: (u8, u8),
+    window: (i32, i32),
+) -> Result<(), String> {
+    let mut asked = 0;
+    let result = search_node(memory, position, at, window, || {
+        asked += 1;
+        asked >= INTERRUPTED.interrupt_at
+    });
+    match result {
+        None => Ok(()),
+        Some(_) => Err(format!(
+            "{}: the search was not interrupted",
+            position.to_fen()
+        )),
+    }
+}
+
 pub(super) fn search_to_the_end(
     memory: &mut MoveOrderMemory,
     position: &Position,
@@ -175,7 +206,9 @@ pub(super) fn check_exact(
     let expected = plain_minimax(position, remaining).score;
     let actual = seen_from_the_node(result.score, ply);
     if actual != expected {
-        return Err(format!("{case}: score {actual:?}, plain minimax {expected:?}"));
+        return Err(format!(
+            "{case}: score {actual:?}, plain minimax {expected:?}"
+        ));
     }
     check_each_prefix(position, remaining, expected, &result.variation)
         .map_err(|error| format!("{case}: {error}"))?;
@@ -341,10 +374,40 @@ fn the_corpus_from_a_small_table() -> TestResult {
     })
 }
 
+/// A position whose own search is interrupted gets no entry of any kind,
+/// not even a best move (D93). Entries of positions below it whose searches
+/// finished may stay, so the table is read for this position's hash alone.
+/// First, the same position searched to the end from an empty table gets an
+/// entry: the table is read where one would be. Then, from another empty
+/// table, its search is interrupted, it has no entry, and searched to the
+/// end with what the interrupted search left, it agrees with plain minimax.
+/// fisher-cba.4 and fisher-cba.7: the copy that stores an entry for an
+/// interrupted search.
+#[test]
+fn an_interrupted_search_leaves_no_entry_for_its_position() -> TestResult {
+    let position = Position::from_fen(INTERRUPTED.fen)?;
+    let at = (PLY, INTERRUPTED.remaining);
+
+    let mut finished = memory(ROOMY);
+    search_to_the_end(&mut finished, &position, at, FULL_WINDOW)?;
+    if !has_entry(&finished, &position) {
+        return Err("a finished search left no entry for its position".into());
+    }
+
+    let mut memory = memory(ROOMY);
+    interrupt(&mut memory, &position, at, FULL_WINDOW)?;
+    if has_entry(&memory, &position) {
+        return Err("the interrupted search left an entry for its position".into());
+    }
+    let after = search_to_the_end(&mut memory, &position, at, FULL_WINDOW)?;
+    check_exact(&position, at, &after, "after the interrupted search")?;
+    Ok(())
+}
+
 /// From the table a search left when it was interrupted halfway through the
-/// same depth. `with_scores::an_interrupted_position_gets_no_entry` is the
-/// check of the copy that stores an entry for an interrupted search; this one runs the
-/// whole corpus after one.
+/// same depth. `an_interrupted_search_leaves_no_entry_for_its_position` is
+/// the check of the copy that stores an entry for an interrupted search;
+/// this one runs the whole corpus after one.
 #[test]
 fn the_corpus_after_an_interrupted_search() -> TestResult {
     visit_comparison_corpus(|root, depth| {

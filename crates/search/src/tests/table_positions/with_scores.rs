@@ -2,16 +2,21 @@
 //! Staged by fisher-cba.2: the checks of remembered scores and bounds
 //! (D88, D93). Nothing declares this module yet. fisher-cba.7 activates it
 //! with `mod with_scores;` in `table_positions.rs`, beside `with_table`,
-//! which fisher-cba.4 activated. Its seam is the one of `with_table.rs`:
-//! `memory`, `search_node` and the score conversions there.
+//! which fisher-cba.4 activated. It uses the seams of `with_table.rs`
+//! (`memory`, `search_node`, `has_entry` and the score conversions there)
+//! and one of its own, `ends_the_search`, at the table's probe.
 //!
-//! These checks do not depend on which positions a particular table happens
-//! to reach. Each searches one position through `search_node`, so that the
-//! entry it leaves is known, and then searches the same position again.
-//! Where a check needs that entry to be there, it says so first: a position
-//! with legal moves, searched to a remaining depth of one or more, plays no
-//! move only when the table ends its search. Every expected value comes from
-//! plain minimax.
+//! D93 says when a remembered score may end the search of a position, not
+//! that the search must use it at a particular one. So these checks ask the
+//! probe itself whether an entry may end the search, and the search is
+//! never required to end in the table. Two kinds of check:
+//! - At the probe, through `ends_the_search`: an entry the rule allows must
+//!   be allowed, with a score it can prove, and an entry it forbids must be
+//!   refused. The expected answers come from D93, reasoned by hand, and the
+//!   scores from plain minimax.
+//! - End to end, through `search_node`: a position searched twice with one
+//!   table, the second time where the first one's entry must not answer,
+//!   gives plain minimax's score and a variation from the search.
 //!
 //! fisher-cba.7 shows each test failing on the broken copy it names.
 
@@ -21,12 +26,119 @@ use super::{
     super::plain_minimax::plain_minimax,
     BOUND_AT_ALPHA, DEEPER_ENTRY, INTERRUPTED, IS_MATED, MATES, MateAtTwoPlies,
     with_table::{
-        FULL_WINDOW, NodeResult, PLY, ROOMY, at_ply, check_exact, memory, search_node,
+        FULL_WINDOW, PLY, ROOMY, at_ply, check_exact, has_entry, interrupt, memory,
         search_to_the_end,
     },
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+/// What an entry holds about its position's score (D93), in this module's
+/// words. `ends_the_search` maps it to the table's own.
+#[derive(Clone, Copy, Debug)]
+enum Kind {
+    /// The search ended strictly inside its window.
+    Exact,
+    /// The search ended at or above beta.
+    LowerBound,
+    /// The search ended at or below alpha.
+    UpperBound,
+}
+
+impl Kind {
+    /// Whether an entry of this kind can show a score at or above beta.
+    fn reaches_beta(self) -> bool {
+        matches!(self, Self::Exact | Self::LowerBound)
+    }
+
+    /// Whether an entry of this kind can show a score at or below alpha.
+    fn reaches_alpha(self) -> bool {
+        matches!(self, Self::Exact | Self::UpperBound)
+    }
+}
+
+/// An entry as the table stores it when the search of a position `ply`
+/// plies below the root finished to `remaining` plies: `score` as the search
+/// held it there (see `at_ply`), and its kind.
+#[derive(Clone, Copy, Debug)]
+struct Stored {
+    score: i32,
+    kind: Kind,
+    ply: u8,
+    remaining: u8,
+}
+
+/// The one call to the seam of fisher-cba.7 at the table's probe, proposed
+/// as `crate::remembered_score`: private to `search`, compiled only for its
+/// tests, and made of the two functions the search itself uses, so a copy
+/// that changes either changes what this answers. It stores `stored` as the
+/// table stores an entry, a mate distance counted from the position, and
+/// then asks, as the search asks its probe in the position `ply` plies below
+/// the root with `remaining` plies left and `window` in hand, whether that
+/// entry may end the position's search, and with what score. `None` means it
+/// may not. Whether the search then uses an entry it may use is the
+/// search's to decide; nothing here requires it.
+///
+/// If fisher-cba.7 builds another seam, change only this function.
+fn ends_the_search(stored: Stored, (ply, remaining): (u8, u8), window: (i32, i32)) -> Option<i32> {
+    let kind = match stored.kind {
+        Kind::Exact => crate::ScoreKind::Exact,
+        Kind::LowerBound => crate::ScoreKind::LowerBound,
+        Kind::UpperBound => crate::ScoreKind::UpperBound,
+    };
+    crate::remembered_score(
+        (stored.score, kind),
+        (stored.ply, stored.remaining),
+        (ply, remaining),
+        window,
+    )
+}
+
+/// The entry may end the search (D93): its score, restored for the ply in
+/// hand as `restored`, reaches the window's edge in the direction its kind
+/// allows. The answer must be a score the entry proves: between that edge
+/// and `restored`, both included, so a search that returns the edge and one
+/// that returns the entry's own score both pass.
+fn check_may_end(
+    stored: Stored,
+    asked: (u8, u8),
+    window: (i32, i32),
+    restored: i32,
+    case: &str,
+) -> Result<(), String> {
+    let (alpha, beta) = window;
+    let proven = if restored >= beta {
+        beta..=restored
+    } else if restored <= alpha {
+        restored..=alpha
+    } else {
+        return Err(format!("{case}: {restored} lies inside {window:?}"));
+    };
+    match ends_the_search(stored, asked, window) {
+        Some(score) if proven.contains(&score) => Ok(()),
+        Some(score) => Err(format!(
+            "{case}: {stored:?} asked at {asked:?} with {window:?} gave {score}, not within {proven:?}"
+        )),
+        None => Err(format!(
+            "{case}: {stored:?} may end the search at {asked:?} with {window:?}, but was refused"
+        )),
+    }
+}
+
+/// The entry may not end the search (D93).
+fn check_may_not_end(
+    stored: Stored,
+    asked: (u8, u8),
+    window: (i32, i32),
+    case: &str,
+) -> Result<(), String> {
+    match ends_the_search(stored, asked, window) {
+        None => Ok(()),
+        Some(score) => Err(format!(
+            "{case}: {stored:?} asked at {asked:?} with {window:?} ended the search with {score}"
+        )),
+    }
+}
 
 /// Plain minimax's score of `position` to `remaining` plies, as the search
 /// holds it `ply` plies below the root.
@@ -34,54 +146,82 @@ fn plain_at_ply(position: &Position, (ply, remaining): (u8, u8)) -> i32 {
     at_ply(plain_minimax(position, remaining).score, ply)
 }
 
-fn check_ended_in_the_table(result: &NodeResult, case: &str) -> Result<(), String> {
-    if result.nodes == 0 {
-        Ok(())
-    } else {
-        Err(format!(
-            "{case}: the entry did not end the search; {} moves played",
-            result.nodes
-        ))
-    }
-}
-
-/// A position searched to a greater remaining depth, then searched again to
-/// a lesser one with a window that the deeper score lies outside (D93).
-/// Plain minimax scores the two depths differently, and the shallower score
-/// lies inside the window (`a_deeper_entry_scores_its_position_differently`).
-/// First, at the deeper remaining depth, the entry ends the search: it is
-/// there. Then the shallower search must not use it. fisher-cba.7: the copy
-/// that uses a score from an entry of a greater remaining depth.
+/// An entry of one remaining depth does not answer another (D93). Plain
+/// minimax scores the position differently at the two depths
+/// (`a_deeper_entry_scores_its_position_differently`).
+///
+/// At the probe: an entry of the deeper remaining depth, of each kind that
+/// reaches the edge of the window, may end the search at that remaining
+/// depth and may not at the lesser one; and an entry of the lesser one may
+/// not at the deeper one.
+///
+/// End to end: the position searched to the deeper remaining depth, then to
+/// the lesser one with alpha at the deeper score, which the lesser score
+/// lies above, gives plain minimax's lesser score and variation.
+///
+/// fisher-cba.7: the copy that uses a score from an entry of a greater
+/// remaining depth.
 #[test]
 fn a_deeper_entry_does_not_answer_a_lesser_remaining_depth() -> TestResult {
     let position = Position::from_fen(DEEPER_ENTRY.fen)?;
     let deep = (PLY, DEEPER_ENTRY.deeper);
     let shallow = (PLY, DEEPER_ENTRY.shallower);
-    let mut memory = memory(ROOMY);
-
-    let filled = search_to_the_end(&mut memory, &position, deep, FULL_WINDOW)?;
-    check_exact(&position, deep, &filled, "the deeper search")?;
     let deep_score = plain_at_ply(&position, deep);
-    let window = (deep_score, i32::MAX);
+    let shallow_score = plain_at_ply(&position, shallow);
 
-    let again = search_to_the_end(&mut memory, &position, deep, window)?;
-    check_ended_in_the_table(&again, "the deeper remaining depth again")?;
-    if again.score > deep_score {
-        return Err(format!("the deeper entry gave {} above alpha", again.score).into());
+    let at_alpha = (deep_score, i32::MAX);
+    let at_beta = (-i32::MAX, deep_score);
+    for (kind, window) in [
+        (Kind::Exact, at_alpha),
+        (Kind::UpperBound, at_alpha),
+        (Kind::Exact, at_beta),
+        (Kind::LowerBound, at_beta),
+    ] {
+        let case = format!("{kind:?} at the deeper remaining depth");
+        let stored = Stored {
+            score: deep_score,
+            kind,
+            ply: PLY,
+            remaining: DEEPER_ENTRY.deeper,
+        };
+        check_may_end(stored, deep, window, deep_score, &case)?;
+        check_may_not_end(stored, shallow, window, &case)?;
+    }
+    for window in [(shallow_score, i32::MAX), (-i32::MAX, shallow_score)] {
+        let stored = Stored {
+            score: shallow_score,
+            kind: Kind::Exact,
+            ply: PLY,
+            remaining: DEEPER_ENTRY.shallower,
+        };
+        check_may_not_end(stored, deep, window, "Exact at the lesser remaining depth")?;
     }
 
-    let lesser = search_to_the_end(&mut memory, &position, shallow, window)?;
+    let mut memory = memory(ROOMY);
+    let filled = search_to_the_end(&mut memory, &position, deep, FULL_WINDOW)?;
+    check_exact(&position, deep, &filled, "the deeper search")?;
+    let lesser = search_to_the_end(&mut memory, &position, shallow, at_alpha)?;
     check_exact(&position, shallow, &lesser, "the lesser remaining depth")?;
     Ok(())
 }
 
-/// A mate found for one position at one ply, then asked for at another,
-/// for each sign (D93): the side to move mates, and is mated. The second
-/// search's window holds only the mate distance for its own ply, so an
-/// entry restored for the ply it was stored at falls outside it. First, with
-/// the window's other edge at that mate distance, the entry ends the search:
-/// it is there. fisher-cba.7: the copy that stores a mate distance from the
-/// root.
+/// A mate found for one position at one ply is restored for the ply in
+/// hand, for each sign (the side to move mates, and is mated), and for each
+/// kind of entry: a score, a lower bound and an upper bound (D93).
+///
+/// At the probe: the entry, stored at ply 2 and asked at ply 4 and the
+/// other way round, may end the search with the window's edge at the mate
+/// distance plain minimax gives for the ply in hand, in each direction its
+/// kind allows, and gives that score; with the edge one further, it may
+/// not. An entry that kept the mate distance of the ply it was stored at
+/// fails one of the two.
+///
+/// End to end: the position searched at one ply with the full window, then
+/// at the other with a window that holds only the mate distance for that
+/// ply, gives plain minimax's score and variation.
+///
+/// fisher-cba.7: the copy that stores a mate distance from the root, also
+/// the one that does so only for a bound.
 #[test]
 fn a_mate_is_restored_for_the_ply_in_hand() -> TestResult {
     for MateAtTwoPlies {
@@ -96,31 +236,38 @@ fn a_mate_is_restored_for_the_ply_in_hand() -> TestResult {
             super::play(&position, text).map(Move::play)
         })?;
         let remaining = first_depth - 2;
-        for (stored, asked) in [(2, 4), (4, 2)] {
+        for (stored_ply, asked_ply) in [(2, 4), (4, 2)] {
             let case = format!(
-                "{} stored at ply {stored}, asked at ply {asked}",
+                "{} stored at ply {stored_ply}, asked at ply {asked_ply}",
                 position.to_fen()
             );
+            let stored_at = (stored_ply, remaining);
+            let asked = (asked_ply, remaining);
+            let mate = plain_at_ply(&position, asked);
+
+            for kind in [Kind::Exact, Kind::LowerBound, Kind::UpperBound] {
+                let case = format!("{case}, {kind:?}");
+                let stored = Stored {
+                    score: plain_at_ply(&position, stored_at),
+                    kind,
+                    ply: stored_ply,
+                    remaining,
+                };
+                if kind.reaches_beta() {
+                    check_may_end(stored, asked, (-i32::MAX, mate), mate, &case)?;
+                    check_may_not_end(stored, asked, (-i32::MAX, mate + 1), &case)?;
+                }
+                if kind.reaches_alpha() {
+                    check_may_end(stored, asked, (mate, i32::MAX), mate, &case)?;
+                    check_may_not_end(stored, asked, (mate - 1, i32::MAX), &case)?;
+                }
+            }
+
             let mut memory = memory(ROOMY);
-            let filled = search_to_the_end(&mut memory, &position, (stored, remaining), FULL_WINDOW)?;
-            check_exact(&position, (stored, remaining), &filled, &case)?;
-
-            let mate = plain_at_ply(&position, (asked, remaining));
-            let at_the_edge = search_to_the_end(
-                &mut memory,
-                &position,
-                (asked, remaining),
-                (-i32::MAX, mate),
-            )?;
-            check_ended_in_the_table(&at_the_edge, &format!("{case}, beta at the mate"))?;
-
-            let inside = search_to_the_end(
-                &mut memory,
-                &position,
-                (asked, remaining),
-                (mate - 1, mate + 1),
-            )?;
-            check_exact(&position, (asked, remaining), &inside, &case)?;
+            let filled = search_to_the_end(&mut memory, &position, stored_at, FULL_WINDOW)?;
+            check_exact(&position, stored_at, &filled, &case)?;
+            let inside = search_to_the_end(&mut memory, &position, asked, (mate - 1, mate + 1))?;
+            check_exact(&position, asked, &inside, &case)?;
         }
     }
     Ok(())
@@ -128,12 +275,20 @@ fn a_mate_is_restored_for_the_ply_in_hand() -> TestResult {
 
 /// A bound stored at the edge of a window, asked for with that edge moved
 /// one further, as the search moves alpha down by one so that an earlier
-/// move can prove a tie (D93). The position's score equals the stored
-/// edge, so it lies inside the second window and its variation can be
-/// reported. Two cases: an upper bound stored at alpha, asked with alpha one
-/// lower; and, as the reply searched with the negated window sees it, a
-/// lower bound stored at beta, asked with beta one higher. First, with the
-/// same window again, the entry ends the search: it is there.
+/// move can prove a tie (D93). Two cases: an upper bound stored at alpha,
+/// asked with alpha one lower; and, as the reply searched with the negated
+/// window sees it, a lower bound stored at beta, asked with beta one higher.
+///
+/// At the probe: the bound may end the search with the same window, and may
+/// not with the edge one further. Nor may it at the other edge: an upper
+/// bound never shows a score at or above beta, nor a lower bound one at or
+/// below alpha.
+///
+/// End to end: the position searched with the first window gives a score
+/// on the side of plain minimax's that its bound allows. Searched again
+/// with the edge one further, which holds plain minimax's score inside, it
+/// gives that score and a full-length variation from the search.
+///
 /// fisher-cba.7: the copy that uses a bound stored at alpha when the alpha
 /// in hand is one lower.
 #[test]
@@ -141,66 +296,83 @@ fn a_bound_at_alpha_does_not_answer_alpha_minus_one() -> TestResult {
     let position = Position::from_fen(BOUND_AT_ALPHA.fen)?;
     let at = (PLY, BOUND_AT_ALPHA.remaining);
     let score = plain_at_ply(&position, at);
-    for (stored, asked, bound) in [
-        ((score, i32::MAX), (score - 1, i32::MAX), "an upper bound"),
-        ((-i32::MAX, score), (-i32::MAX, score + 1), "a lower bound"),
+    for (kind, stored_window, asked_window, other_edge) in [
+        (
+            Kind::UpperBound,
+            (score, i32::MAX),
+            (score - 1, i32::MAX),
+            (-i32::MAX, score),
+        ),
+        (
+            Kind::LowerBound,
+            (-i32::MAX, score),
+            (-i32::MAX, score + 1),
+            (score, i32::MAX),
+        ),
     ] {
+        let case = format!("{kind:?} stored with {stored_window:?}");
+        let stored = Stored {
+            score,
+            kind,
+            ply: PLY,
+            remaining: BOUND_AT_ALPHA.remaining,
+        };
+        check_may_end(stored, at, stored_window, score, &case)?;
+        check_may_not_end(stored, at, asked_window, &format!("{case}, one further"))?;
+        check_may_not_end(stored, at, other_edge, &format!("{case}, the other edge"))?;
+
         let mut memory = memory(ROOMY);
-        let filled = search_to_the_end(&mut memory, &position, at, stored)?;
-        let outside = if bound == "an upper bound" {
+        let filled = search_to_the_end(&mut memory, &position, at, stored_window)?;
+        let on_its_side = if kind.reaches_alpha() {
             filled.score <= score
         } else {
             filled.score >= score
         };
-        if !outside {
-            return Err(format!("{bound}: the first search gave {}", filled.score).into());
+        if !on_its_side {
+            return Err(format!("{case}: the first search gave {}", filled.score).into());
         }
-        let again = search_to_the_end(&mut memory, &position, at, stored)?;
-        check_ended_in_the_table(&again, &format!("{bound} with the same window"))?;
-
-        let moved = search_to_the_end(&mut memory, &position, at, asked)?;
-        check_exact(&position, at, &moved, &format!("{bound} asked one further"))?;
+        let moved = search_to_the_end(&mut memory, &position, at, asked_window)?;
+        check_exact(&position, at, &moved, &format!("{case}, asked one further"))?;
     }
     Ok(())
 }
 
-/// A position whose search is interrupted gets no entry for its remaining
-/// depth (D93); entries of positions below it that finished may stay. The
-/// same position is then searched to the same remaining depth, once with a
-/// window that any score at or below plain minimax's lies outside, once
-/// with one that any score at or above it lies outside, each after its own
-/// interrupted search. Whatever score an entry held, one of the two would
-/// end the search in the table. fisher-cba.7: the copy that stores an entry
-/// for an interrupted search.
+/// `with_table::an_interrupted_search_leaves_no_entry_for_its_position` for
+/// every kind of score an entry could hold (D93). The interrupted search is
+/// given, in turn, the full window and windows with alpha and with beta at
+/// plain minimax's score, so a table that classified whatever the search
+/// had found when it was interrupted would store a score, an upper bound or
+/// a lower bound. Its position must get no entry of any kind. Then it is
+/// searched to the end with the same window, and its score lies where plain
+/// minimax's allows. fisher-cba.7: the copy that stores an entry for an
+/// interrupted search, of whatever kind.
 #[test]
 fn an_interrupted_position_gets_no_entry() -> TestResult {
     let position = Position::from_fen(INTERRUPTED.fen)?;
     let at = (PLY, INTERRUPTED.remaining);
     let score = plain_at_ply(&position, at);
-    for (window, side) in [
+    for (window, case) in [
+        (FULL_WINDOW, "the full window"),
         ((score, i32::MAX), "alpha at plain minimax's score"),
         ((-i32::MAX, score), "beta at plain minimax's score"),
     ] {
         let mut memory = memory(ROOMY);
-        let mut asked = 0;
-        let interrupted = search_node(&mut memory, &position, at, FULL_WINDOW, || {
-            asked += 1;
-            asked >= INTERRUPTED.interrupt_at
-        });
-        if interrupted.is_some() {
-            return Err(format!("{side}: the search was not interrupted").into());
+        interrupt(&mut memory, &position, at, window)?;
+        if has_entry(&memory, &position) {
+            return Err(format!("{case}: the interrupted search left an entry").into());
         }
         let after = search_to_the_end(&mut memory, &position, at, window)?;
-        if after.nodes == 0 {
-            return Err(format!("{side}: an entry ended the search").into());
-        }
-        let right_side = if window.0 == score {
-            after.score <= score
+        if window == FULL_WINDOW {
+            check_exact(&position, at, &after, case)?;
         } else {
-            after.score >= score
-        };
-        if !right_side {
-            return Err(format!("{side}: the search gave {}", after.score).into());
+            let on_its_side = if window.0 == score {
+                after.score <= score
+            } else {
+                after.score >= score
+            };
+            if !on_its_side {
+                return Err(format!("{case}: the search gave {}", after.score).into());
+            }
         }
     }
     Ok(())

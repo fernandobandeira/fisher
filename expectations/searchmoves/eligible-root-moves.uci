@@ -1,0 +1,54 @@
+# Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
+# Claim: only eligible root moves are searched.
+# Sources: the owner's decision on fisher-7vo (2026-11-28) and fisher-r6y
+# D13; April 2006 UCI specification, go searchmoves
+# (https://backscattering.de/chess/uci/#gui-go-searchmoves); Stockfish 19
+# (sf_19, edb0d9d), probes "startpos" and "promotion" in probes.txt.
+# Node rule: fisher-2aj rule 7 and fisher-r6y D38 count one node per move
+# played, and depth 1 plays every eligible root move, so a depth-1 total
+# is the number of distinct eligible root moves.
+# Scores and principal variations: reference.py (fisher-2aj rules 1 to 7,
+# python-chess 1.11.2), output in reference.txt.
+# Searched info spelling: fisher-r6y D41. Stockfish reads everything after
+# searchmoves as moves, so searchmoves comes last on each go here.
+
+> position startpos
+# Duplicates count once (decision, D13). Stockfish: nodes 2.
+# e2e4 and d2d4 both score cp 0, so the move is left open (D73).
+> go depth 1 searchmoves e2e4 e2e4 d2d4
+< info depth 1 multipv 1 score cp 0 nodes 2 nps {nps} time {time} pv {pv}
+< bestmove {legal}
+
+# No listed move is legal, so every root move is eligible (decision).
+# Stockfish: nodes 20.
+> go depth 1 searchmoves e2e5 a1a8
+< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< bestmove {legal}
+
+# A listed move that is not legal is skipped and the rest stay eligible.
+# Stockfish: nodes 1, bestmove g1f3.
+> go depth 1 searchmoves e2e5 g1f3
+< info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} time {time} pv g1f3
+< bestmove g1f3
+
+# The restriction ends at the next go (decision). Stockfish: nodes 20.
+> go depth 1
+< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< bestmove {legal}
+
+# Black's king on b6 attacks the rook on c5. Promoting to a queen is the
+# best root move (cp 800 at depth 1, reference.txt). b7b8 names no piece
+# kind, so it is not a legal move here and is skipped; b7b8r counts once.
+# The eligible root moves are b7b8r and b7b8b. Stockfish: nodes 4 (its own
+# count), bestmove b7b8r.
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> go depth 1 searchmoves b7b8 b7b8r b7b8r b7b8b
+< info depth 1 multipv 1 score cp 400 nodes 2 nps {nps} time {time} pv b7b8r
+< bestmove b7b8r
+
+# Unrestricted again: all 21 root moves, and the queen promotion.
+> go depth 1
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< bestmove b7b8q
+> quit
+! exit

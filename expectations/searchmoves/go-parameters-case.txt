@@ -1,0 +1,25 @@
+# Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
+# The successor of the searchmoves case in expectations/uci/go-parameters.uci.
+# At activation, the lines below the marker replace that session's lines
+# from "> go searchmoves e2e4 d2d4" up to, not including, "> go ponder".
+# Only this case is staged, not a copy of the whole session, because
+# pondering (fisher-2ha), ordered before fisher-7vo, may change the same
+# session first.
+# Sources: the owner's decision on fisher-7vo (2026-11-28); April 2006 UCI
+# specification, go searchmoves, whose example names e2e4 and d2d4; D28
+# for the default depth of 4; fisher-2aj rule 7 and fisher-r6y D38 for the
+# depth-1 total of two eligible root moves; reference.txt for the scores:
+# e2e4 and d2d4 both score cp 0 at depths 1 to 4, so neither the move nor
+# the variations are pinned here (D73 keeps tied moves in the legal order,
+# which nobody chose). eligible-root-moves.uci and the other staged
+# sessions pin the moves themselves.
+# --- replacement lines below ---
+> go searchmoves e2e4 d2d4
+# fisher-7vo: only e2e4 and d2d4 are eligible root moves, so depth 1 has
+# 2 nodes. D28 keeps the default depth of 4. Both score cp 0 at every depth.
+< info depth 1 multipv 1 score cp 0 nodes 2 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+# UCI bestmove and D5; the move is e2e4 or d2d4, left open by the tie.
+< bestmove {legal}

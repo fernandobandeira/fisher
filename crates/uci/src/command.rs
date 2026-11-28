@@ -127,7 +127,7 @@ pub(super) fn parse_command(line: &str) -> Input {
             QUIT => return Input::Handled(Command::Quit),
             SETOPTION => return parse_setoption(tokens),
             // TODO(fisher-a2q): Declare and accept the other UCI options.
-            // Fisher deliberately ignores `debug on` and `debug off` silently.
+            // Fisher ignores `debug on` and `debug off` without a response by decision.
             // UCI defines `debug` as valid and debug mode as off by default.
             // Stockfish 19 responds with `Unknown command`.
             // TODO(fisher-2ha): Handle pondering and ponderhit.

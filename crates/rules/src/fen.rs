@@ -148,7 +148,7 @@ impl Position {
                 "a position cannot have a pawn on rank 1 or rank 8",
             ));
         }
-        self.check_pawn_count()?;
+        self.check_material()?;
         for (_, color, castle) in CASTLING_RIGHTS {
             if self.castling_rights.has(color, castle)
                 && !self.has_castling_pieces_at_home(color, castle)
@@ -161,21 +161,26 @@ impl Position {
         self.check_en_passant()
     }
 
-    fn check_pawn_count(&self) -> Result<(), FenError> {
-        let mut pawns = [0; 2];
+    fn check_material(&self) -> Result<(), FenError> {
+        let mut white = Material::default();
+        let mut black = Material::default();
         for piece in self.pieces.iter().flatten() {
-            if piece.kind == PieceKind::Pawn {
-                let count = match piece.color {
-                    Color::White => &mut pawns[0],
-                    Color::Black => &mut pawns[1],
-                };
-                *count += 1;
-            }
+            let material = match piece.color {
+                Color::White => &mut white,
+                Color::Black => &mut black,
+            };
+            let count = match piece.kind {
+                PieceKind::Pawn => &mut material.pawns,
+                PieceKind::Queen => &mut material.queens,
+                PieceKind::Rook => &mut material.rooks,
+                PieceKind::Knight => &mut material.knights,
+                PieceKind::Bishop => &mut material.bishops,
+                PieceKind::King => continue,
+            };
+            *count += 1;
         }
-        if pawns.into_iter().any(|count| count > 8) {
-            return Err(FenError("a color cannot have more than eight pawns"));
-        }
-        Ok(())
+        white.check()?;
+        black.check()
     }
 
     fn check_en_passant(&self) -> Result<(), FenError> {
@@ -224,6 +229,32 @@ impl Position {
                 Color::Black => "FEN must have exactly one king for Black",
             }))
         }
+    }
+}
+
+#[derive(Default)]
+struct Material {
+    pawns: u8,
+    queens: u8,
+    rooks: u8,
+    knights: u8,
+    bishops: u8,
+}
+
+impl Material {
+    fn check(self) -> Result<(), FenError> {
+        if self.pawns > 8 {
+            return Err(FenError("a color cannot have more than eight pawns"));
+        }
+        // Stockfish 19 charges each piece beyond the starting set to a missing pawn.
+        let extra = self.queens.saturating_sub(1)
+            + self.rooks.saturating_sub(2)
+            + self.knights.saturating_sub(2)
+            + self.bishops.saturating_sub(2);
+        if extra > 8 - self.pawns {
+            return Err(FenError("a position cannot have excess material"));
+        }
+        Ok(())
     }
 }
 

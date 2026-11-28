@@ -1,16 +1,16 @@
 # FEN verdicts for excess material, checks and placement
 
 Staged on 2026-11-28 by fisher-qy2.1, by an author who implements none of
-fisher-qy2.2 to fisher-qy2.4. No test reads this directory yet. The
-sessions sit outside `uci/`, so the check that every transcript is played
-or staged does not see them (see [Activation](#activation)).
+fisher-qy2.2 to fisher-qy2.4. [Pull request #160](https://github.com/fernandobandeira/fisher/pull/160)
+(fisher-qy2.2) activated the excess-material rows and both sessions,
+which moved unchanged into `uci/fen-boards/`. See [Activation](#activation).
 
 | File | What it holds |
 |---|---|
 | [`verdicts.tsv`](verdicts.tsv) | 52 FENs, each with the verdict `position fen` must give (accept or reject) and the rule it tests. The format is in the file's header. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every row, one fresh process each, under the row's id. |
-| [`excess-material-white.uci`](excess-material-white.uci) | A session that sends three white boards with excess material, then searches the earlier position, then an accepted control. |
-| [`excess-material-black.uci`](excess-material-black.uci) | The same for three black boards. |
+| [`excess-material-white.uci`](../uci/fen-boards/excess-material-white.uci) | A session that sends three white boards with excess material, then searches the earlier position, then an accepted control. |
+| [`excess-material-black.uci`](../uci/fen-boards/excess-material-black.uci) | The same for three black boards. |
 
 ## Where the verdicts come from
 
@@ -50,7 +50,7 @@ Lines 279–290 are what the glossary calls excess material.
 | `excess-material` | A mixed sum for each color: six pawns with a second queen and a third knight (inside), and seven pawns with the same pieces (over). Each extra piece alone is within one missing pawn; the two together are not. | Inside: accept. Over: reject |
 | `excess-material` | `thirty-three-pieces`, the starting position with a third white knight on a3. | Reject, `More than 32 pieces on the board.` It also has excess material, as the decision says. |
 | `excess-material` | `two-bishops-one-square-color`, `B1B1`: two bishops on dark squares and eight pawns. | Accept |
-| `excess-material` | `seven-queens-8-pawns-over`, `k7/8/8/8/8/8/PPPPPPPP/QQQQQQQK w - - 0 1`: the board the runner test `the_runner_sets_up_the_fens_fisher_accepts` (`crates/fisher/tests/transcripts.rs`) expects fisher to accept. | Reject, `Too many pieces for WHITE.` See [The runner's queens board](#the-runners-queens-board). |
+| `excess-material` | `seven-queens-8-pawns-over`, `k7/8/8/8/8/8/PPPPPPPP/QQQQQQQK w - - 0 1`: the board the runner test `the_runner_sets_up_the_fens_fisher_accepts` (`crates/fisher/tests/transcripts.rs`) formerly expected fisher to accept. | Reject, `Too many pieces for WHITE.` See [The runner's queens board](#the-runners-queens-board). |
 | `checks` | Two knights giving check, two rooks giving check along one rank, three pieces giving check, and `4r2k/8/8/3p4/8/8/8/4K3 w - d6 0 1`, in check from before Black's last push. | Accept. Stockfish's `Checkers:` lists `a4 a6`, `a4 h4`, `d2 a4 h4` and `e8`. It drops d6: `Fen: 4r2k/8/8/3p4/8/8/8/4K3 w - - 0 1`. |
 | `placement` | With `KINGS` = `4k3/8/8/8/8/8/8/4K3`: `KINGS[P]`, `KINGS/P`, `KINGS_`, `KINGS/`, `KINGS[]`, `KINGS/PPPPPPPP`, `KINGS[Qq]`. | Reject, `Invalid file reached.` (`[`, `_`) or `Invalid rank reached.` (`/`) |
 
@@ -66,7 +66,7 @@ two on one color. So the bishop rows test Stockfish's count, and that one
 row tests that a reader does not count bishops by the color of their
 squares, as shakmaty does.
 
-## Which rows each reader gets wrong today
+## Which rows each reader got wrong before activation
 
 Measured on 2026-11-28 at `f79e596` with a throwaway program, since
 deleted, that called `rules::Position::from_fen` for the engine, copied
@@ -84,8 +84,8 @@ table confirms.
 | Runner | The same 20 rows. | fisher-qy2.2 |
 | Session checker | 12 rows. `two-bishops-one-square-color` and the 4 `checks` rows are rejected (shakmaty counts bishops by square color and rejects impossible checks). The 7 `placement` rows are accepted. It agrees on every other `excess-material` row. | fisher-qy2.3, fisher-qy2.4 |
 
-So a test of the session checker that reads `verdicts.tsv` is red today on
-those 12 rows, and a test of the engine or the runner is red on the 20.
+Before activation, a comparison with the full table would have failed on
+those 12 rows for the session checker and on 20 for the engine or runner.
 
 The session checker's test is `crates/uci/tests/session_rules.rs`.
 
@@ -174,19 +174,18 @@ and cites this row.
 
 ## Activation
 
-- fisher-qy2.2 moves the two sessions, unchanged, into `uci/fen-boards/`
-  and registers them as `fen-boards/excess-material-white` and
-  `fen-boards/excess-material-black`. It makes the tests of the engine and
-  the runner read the `control` and `excess-material` rows of
-  `verdicts.tsv`, and flips `seven-queens-8-pawns-over` in the runner test
+- fisher-qy2.2 moved the two sessions unchanged into `uci/fen-boards/`
+  and registered them as `fen-boards/excess-material-white` and
+  `fen-boards/excess-material-black`. The engine and runner tests now read
+  the `control` and `excess-material` rows of `verdicts.tsv`. The runner
+  test now expects rejection for `seven-queens-8-pawns-over`
   (see [The runner's queens board](#the-runners-queens-board)).
-- fisher-qy2.2 also makes the session checker's test read the `control`
+- The session checker's test now reads the `control`
   and `excess-material` rows, `two-bishops-one-square-color` aside: every
   `inside` and `over` boundary row of each piece and color, the mixed rows,
-  `thirty-three-pieces` and `seven-queens-8-pawns-over`. The checker passes
-  them today only because shakmaty rejects too much material. The test
-  pins that, so a later change to shakmaty or to the checker's handling of
-  its errors cannot silently admit a board over the limit.
+  `thirty-three-pieces` and `seven-queens-8-pawns-over`. The test pins
+  shakmaty's rejections so a change to its material rule or the checker's
+  error handling cannot silently admit a board over the limit.
 - fisher-qy2.3 adds `two-bishops-one-square-color` and the four `checks`
   rows to the session checker's test, as its ticket says. It is the slice
   that makes the checker accept B1B1, which shakmaty rejects.

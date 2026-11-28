@@ -97,6 +97,16 @@ and `fen-boards/nine-pawns`.
 
 Other FEN validation differences are tracked in fisher-qy2.
 
+## Excess-material activation in fisher-qy2.2
+
+[Pull request #160](https://github.com/fernandobandeira/fisher/pull/160)
+activated [the excess-material verdicts](../../fen-verdicts/README.md) and
+moved both sessions into this directory unchanged. The transcript runner
+plays [`excess-material-white.uci`](excess-material-white.uci) and
+[`excess-material-black.uci`](excess-material-black.uci). Both sessions
+check that fisher reports a diagnostic, searches the earlier position after
+the rejection, and accepts a position within the material limit.
+
 <details>
 <summary>Stockfish 19 input and output</summary>
 

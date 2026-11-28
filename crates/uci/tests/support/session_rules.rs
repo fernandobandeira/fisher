@@ -658,11 +658,11 @@ fn fen_position<'a>(
     // The counters can exceed Chess's range. Pass only the first four fields.
     // Standard castling mode checks the king and rook home squares.
     let castling = castling_field(castling)?;
-    format!("{pieces} {color} {castling} {en_passant}")
+    let fen = format!("{pieces} {color} {castling} {en_passant}")
         .parse::<Fen>()
-        .ok()?
-        .into_position(CastlingMode::Standard)
-        .ok()
+        .ok()?;
+    // TODO(fisher-qy2.3): Apply Stockfish's excess-material limit and bypass shakmaty's material rule.
+    fen.into_position(CastlingMode::Standard).ok()
 }
 
 fn castling_field(field: &str) -> Option<&str> {

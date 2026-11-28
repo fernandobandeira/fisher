@@ -432,5 +432,7 @@ Stockfish 19's.
 data line. Skip blank lines and lines starting with `#`. Split each other
 line at tabs into four fields: a unique id, the verdict (`accept` or
 `reject`), the rule the row tests (`control`, `excess-material`, `checks`
-or `placement`), and the full six-field FEN. No test reads the directory
-yet; its two sessions sit outside `uci/` until fisher-qy2.2 moves them.
+or `placement`), and the full six-field FEN. [Pull request #160](https://github.com/fernandobandeira/fisher/pull/160)
+(fisher-qy2.2) activated the control and excess-material verdicts for
+this slice and moved both sessions unchanged into
+[`uci/fen-boards/`](uci/fen-boards/README.md).

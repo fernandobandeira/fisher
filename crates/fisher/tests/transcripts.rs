@@ -138,6 +138,8 @@ mod transcript_documents {
             kingside_h => "castling-letters/kingside-h",
             promoted_marker => "fen-boards/promoted-marker",
             nine_pawns => "fen-boards/nine-pawns",
+            excess_material_white => "fen-boards/excess-material-white",
+            excess_material_black => "fen-boards/excess-material-black",
             go_parameters => "go-parameters",
             go_depth => "go-depth",
             startpos_depth_two => "startpos-depth-2",
@@ -458,15 +460,24 @@ impl Tracked {
         let parsed = fen
             .parse::<Fen>()
             .map_err(|error| format!("invalid FEN {fen:?}: {error}"))?;
-        let board = &parsed.as_setup().board;
         for color in Color::ALL {
-            if (board.pawns() & board.by_color(color)).count() > 8 {
+            let material = parsed.as_setup().board.material_side(color);
+            if material.pawn > 8 {
                 return Err(format!(
                     "invalid FEN {fen:?}: a color cannot have more than eight pawns"
                 ));
             }
+            let extra = material.queen.saturating_sub(1)
+                + material.rook.saturating_sub(2)
+                + material.knight.saturating_sub(2)
+                + material.bishop.saturating_sub(2);
+            if extra > 8 - material.pawn {
+                return Err(format!(
+                    "invalid FEN {fen:?}: a position cannot have excess material"
+                ));
+            }
         }
-        // The pawn limit is narrower than shakmaty's material rule.
+        // Stockfish's limit counts bishops together, regardless of their squares.
         let chess = parsed
             .into_position(CastlingMode::Standard)
             .or_else(PositionError::ignore_too_much_material)
@@ -1659,8 +1670,8 @@ fn the_runner_sets_up_the_fens_fisher_accepts() {
         (format!("{board} w KQkq - 0"), true),
         (format!("{board} w qkQK - 01 1"), true),
         (format!("{board} w KQkq - 99999999999 1"), true),
-        // Extra queens and an impossible check are accepted by fisher.
-        ("k7/8/8/8/8/8/PPPPPPPP/QQQQQQQK w - - 0 1".to_owned(), true),
+        // seven-queens-8-pawns-over in expectations/fen-verdicts/verdicts.tsv.
+        ("k7/8/8/8/8/8/PPPPPPPP/QQQQQQQK w - - 0 1".to_owned(), false),
         ("4k3/8/3N1N2/8/8/8/8/4K3 b - - 0 1".to_owned(), true),
         (format!("{board} w KQkq - 0 0"), false),
         (format!("{board} w KQkq - +1 1"), false),
@@ -1689,6 +1700,30 @@ fn the_runner_sets_up_the_fens_fisher_accepts() {
             "{fen}"
         );
     }
+}
+
+#[test]
+fn the_runner_matches_staged_excess_material_verdicts() -> Result<(), String> {
+    let verdicts = include_str!("../../../expectations/fen-verdicts/verdicts.tsv");
+    for line in verdicts.lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = line.split('\t').collect();
+        let [id, verdict, rule, fen] = fields.as_slice() else {
+            return Err(format!("malformed FEN verdict: {line}"));
+        };
+        if !matches!(*rule, "control" | "excess-material") {
+            continue;
+        }
+        let expected = match *verdict {
+            "accept" => true,
+            "reject" => false,
+            _ => return Err(format!("unknown FEN verdict: {line}")),
+        };
+        assert_eq!(Tracked::from_fen(fen).is_ok(), expected, "{id}: {fen}");
+    }
+    Ok(())
 }
 
 #[test]

@@ -129,6 +129,30 @@ fn leading_zeroes_in_the_halfmove_clock_are_accepted() {
 }
 
 #[test]
+fn the_fen_reader_matches_staged_excess_material_verdicts() -> Result<(), String> {
+    let verdicts = include_str!("../../../expectations/fen-verdicts/verdicts.tsv");
+    for line in verdicts.lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = line.split('\t').collect();
+        let [id, verdict, rule, fen] = fields.as_slice() else {
+            return Err(format!("malformed FEN verdict: {line}"));
+        };
+        if !matches!(*rule, "control" | "excess-material") {
+            continue;
+        }
+        let expected = match *verdict {
+            "accept" => true,
+            "reject" => false,
+            _ => return Err(format!("unknown FEN verdict: {line}")),
+        };
+        assert_eq!(Position::from_fen(fen).is_ok(), expected, "{id}: {fen}");
+    }
+    Ok(())
+}
+
+#[test]
 fn rejected_fens_identify_the_problem() {
     for (fen, problem) in [
         ("8/8/8/8/8/8/8/8 w - - 0", "six fields"),

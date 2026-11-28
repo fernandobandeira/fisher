@@ -114,7 +114,7 @@ fn black(
 #[test]
 fn time_for_the_move_uses_the_side_to_move_and_keeps_the_margin() -> Result<(), rules::FenError> {
     // D49–D51 and the time-for-the-move derivation in expectations/uci-go-clocks/README.md.
-    // The three forecast clocks are derived in expectations/uci-forecast-15/README.md.
+    // The three forecast clocks are derived in expectations/uci-forecast-9/README.md.
     // UCI represents a negative clock as zero before making the request.
     let cases = [
         white(60_000, None, None, 2000, 1990),
@@ -162,7 +162,7 @@ fn time_for_the_move_uses_the_side_to_move_and_keeps_the_margin() -> Result<(), 
             ..white(1500, None, None, 50, 40)
         },
         black([Some(0), Some(1830)], [None, None], None, 61, 51),
-        white(780, None, None, 26, 16),
+        white(600, None, None, 20, 10),
         white(1500, None, None, 50, 40),
         black([None, Some(1500)], [None, None], None, 50, 40),
         white(3300, None, None, 110, 100),
@@ -185,7 +185,7 @@ fn time_for_the_move_uses_the_side_to_move_and_keeps_the_margin() -> Result<(), 
             122,
         ),
         white(1050, None, None, 35, 25),
-        white(1260, None, None, 42, 32),
+        white(900, None, None, 30, 20),
     ];
     let black_to_move =
         Position::from_fen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")?;
@@ -402,9 +402,9 @@ fn starts_next_depth_at_equality_but_stops_one_microsecond_later() {
     for (start, entries) in [(Duration::ZERO, 21), (delay, 20)] {
         let first_finished = ms(1) + start;
         check_starting_position(
-            white_clock(780),
+            white_clock(600),
             start,
-            &[(20, first_finished), (22, ms(16))],
+            &[(20, first_finished), (22, ms(10))],
             entries,
             &[(20, first_finished)],
         );
@@ -467,18 +467,18 @@ fn longer_second_depth_refuses_depth_three() {
     check_starting_position(
         white_clock(1050),
         Duration::ZERO,
-        &[(20, ms(1)), (79, ms(5)), (81, ms(25))],
+        &[(20, ms(2)), (79, ms(5)), (81, ms(25))],
         79,
-        &[(20, ms(1)), (79, ms(5))],
+        &[(20, ms(2)), (79, ms(5))],
     );
 }
 
 #[test]
 fn shorter_second_depth_admits_depth_three() {
     check_starting_position(
-        white_clock(1260),
+        white_clock(900),
         Duration::ZERO,
-        &[(20, ms(2)), (79, ms(3)), (81, ms(32))],
+        &[(20, ms(2)), (79, ms(3)), (81, ms(20))],
         80,
         &[(20, ms(2)), (79, ms(3))],
     );
@@ -506,9 +506,9 @@ fn clock_forecast_applies_beside_each_finite_limit() {
                 ..other
             },
             Duration::ZERO,
-            &[(20, ms(3)), (22, ms(80))],
+            &[(20, ms(5)), (22, ms(80))],
             20,
-            &[(20, ms(3))],
+            &[(20, ms(5))],
         );
     }
 }
@@ -541,7 +541,7 @@ fn clock_and_nodes_can_each_end_the_search() {
 
 #[test]
 fn clock_and_movetime_can_each_end_the_search() {
-    for (clock, end_first, deadline) in [(3300, 4, 40), (780, 1, 16)] {
+    for (clock, end_first, deadline) in [(3300, 8, 40), (600, 1, 10)] {
         check_starting_position(
             Limits {
                 movetime: Some(ms(50)),
@@ -567,8 +567,8 @@ fn movetime_alone_does_not_forecast_the_next_depth() {
             ..Limits::default()
         },
         Duration::ZERO,
-        &[(20, ms(3)), (22, ms(39)), (23, ms(40))],
+        &[(20, ms(5)), (22, ms(39)), (23, ms(40))],
         22,
-        &[(20, ms(3))],
+        &[(20, ms(5))],
     );
 }

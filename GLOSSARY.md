@@ -269,6 +269,10 @@ _Avoid_: time format, time control (for the moment a clock is refilled)
 How long a search may take from its `go` to its `bestmove`. The GUI gives it with `go movetime`, or fisher works it out from the clock, the increment and the moves to go.
 _Avoid_: budget, allocation, think time
 
+**Depth growth factor**:
+How many times longer the next depth is expected to take than the last finished depth. The search uses it to decide whether there is enough time on the clock to start another depth.
+_Avoid_: forecast factor, clock forecast factor, budget (for the time on the clock)
+
 **Margin**:
 The part of a time for the move that fisher does not use, kept back so that `bestmove` reaches the GUI in time.
 _Avoid_: overhead (except in the option name Move Overhead), buffer

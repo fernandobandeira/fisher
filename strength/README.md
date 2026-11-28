@@ -187,13 +187,28 @@ wait. When the queue is full, additional dispatches show as canceled in
 the Actions run list.
 [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
-Allow about **45 minutes for conditions 3** and **2 hours for conditions
+Allow about **2 hours 25 minutes for conditions 3** and **2 hours for conditions
 4** after the series starts, plus any wait for runners. These estimates
-schedule the measured playing-job durations in matrix order onto eight
-runners and add the plan and record times. Conditions 3 took an estimated
-44.0 and 41.5 minutes using runs
-[45713248835](https://github.com/fernandobandeira/fisher/actions/runs/45713248835)
-and [45698177264](https://github.com/fernandobandeira/fisher/actions/runs/45698177264).
+schedule playing jobs in matrix order onto eight runners and add the plan
+and record times. The earlier 45-minute estimate used two plain-minimax
+revisions, `a5dac71` and `4fd3002`, in runs
+[45698177264](https://github.com/fernandobandeira/fisher/actions/runs/45698177264)
+and [45713248835](https://github.com/fernandobandeira/fisher/actions/runs/45713248835).
+The PGNs show about 55 plies per game in both the earlier and later series.
+Each engine searches one million nodes per move, so the time per move is
+one million divided by its nodes per second. Plain minimax took about
+0.26 seconds per move. Alpha-beta before ordering (`8863d08`, fisher-4yn.2)
+took 0.64 seconds per move, about 2.4 times as long. With the last principal
+variation, captures and killer moves first (`55915a4`, fisher-707.4 through
+fisher-707.6), it took 1.22 seconds per move, about 1.9 times as long per
+node as `8863d08`. Since only one engine in the pairing uses those ordering
+rules, they add a factor of about 1.45 to the time for the pairing.
+
+The 2-hour-25-minute projection is for `55915a4` against `8863d08` in
+[run 46155447186](https://github.com/fernandobandeira/fisher/actions/runs/46155447186),
+extrapolating each cut-off range to 200 games at its observed rate. A run
+assigned slower CPUs could approach 2 hours 40 minutes.
+
 Conditions 4 took an estimated 109.9 and 116.7 minutes using runs
 [45713145494](https://github.com/fernandobandeira/fisher/actions/runs/45713145494)
 and [45698173508](https://github.com/fernandobandeira/fisher/actions/runs/45698173508).

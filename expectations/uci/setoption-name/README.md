@@ -129,8 +129,8 @@ sessions included.
 ## What the sessions do not show
 
 - **The checkers.** fisher-38w asks the engine, the transcript runner and
-  the UCI history checker to agree. These sessions drive the engine through
-  the transcript runner. The history test
+  the UCI session checker to agree. These sessions drive the engine through
+  the transcript runner. The session rules test
   `setoption_consumes_any_token_in_the_name_position` checks the same
   commands during a search, when a recognized option requires a busy
   diagnostic.

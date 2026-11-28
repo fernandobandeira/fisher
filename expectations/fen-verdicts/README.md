@@ -7,7 +7,7 @@ or staged does not see them (see [Activation](#activation)).
 
 | File | What it holds |
 |---|---|
-| [`verdicts.tsv`](verdicts.tsv) | 51 FENs, each with the verdict `position fen` must give (accept or reject) and the rule it tests. The format is in the file's header. |
+| [`verdicts.tsv`](verdicts.tsv) | 52 FENs, each with the verdict `position fen` must give (accept or reject) and the rule it tests. The format is in the file's header. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every row, one fresh process each, under the row's id. |
 | [`excess-material-white.uci`](excess-material-white.uci) | A session that sends three white boards with excess material, then searches the earlier position, then an accepted control. |
 | [`excess-material-black.uci`](excess-material-black.uci) | The same for three black boards. |
@@ -50,6 +50,7 @@ Lines 279–290 are what the glossary calls excess material.
 | `excess-material` | A mixed sum for each color: six pawns with a second queen and a third knight (inside), and seven pawns with the same pieces (over). Each extra piece alone is within one missing pawn; the two together are not. | Inside: accept. Over: reject |
 | `excess-material` | `thirty-three-pieces`, the starting position with a third white knight on a3. | Reject, `More than 32 pieces on the board.` It also has excess material, as the decision says. |
 | `excess-material` | `two-bishops-one-square-color`, `B1B1`: two bishops on dark squares and eight pawns. | Accept |
+| `excess-material` | `seven-queens-8-pawns-over`, `k7/8/8/8/8/8/PPPPPPPP/QQQQQQQK w - - 0 1`: the board the runner test `the_runner_sets_up_the_fens_fisher_accepts` (`crates/fisher/tests/transcripts.rs`) expects fisher to accept. | Reject, `Too many pieces for WHITE.` See [The runner's queens board](#the-runners-queens-board). |
 | `checks` | Two knights giving check, two rooks giving check along one rank, three pieces giving check, and `4r2k/8/8/3p4/8/8/8/4K3 w - d6 0 1`, in check from before Black's last push. | Accept. Stockfish's `Checkers:` lists `a4 a6`, `a4 h4`, `d2 a4 h4` and `e8`. It drops d6: `Fen: 4r2k/8/8/3p4/8/8/8/4K3 w - - 0 1`. |
 | `placement` | With `KINGS` = `4k3/8/8/8/8/8/8/4K3`: `KINGS[P]`, `KINGS/P`, `KINGS_`, `KINGS/`, `KINGS[]`, `KINGS/PPPPPPPP`, `KINGS[Qq]`. | Reject, `Invalid file reached.` (`[`, `_`) or `Invalid rank reached.` (`/`) |
 
@@ -69,31 +70,39 @@ squares, as shakmaty does.
 
 Measured on 2026-11-28 at `f79e596` with a throwaway program, since
 deleted, that called `rules::Position::from_fen` for the engine, copied
-the history checker's `fen_position` from
+the session checker's `fen_position` from
 `crates/uci/tests/support/search_history.rs`, and repeated the shakmaty
-calls of the runner's `Tracked::from_fen`. The runner's own text check
+calls of the runner's `Tracked::from_fen`. `seven-queens-8-pawns-over`
+was measured the same way at `8ba76f9`; the runner's verdict for it is the
+`true` its own test asserts today. The runner's own text check
 (`check_fen_text`) rejects the seven `placement` rows, which the decision's
 table confirms.
 
 | Reader | Rows that disagree with `verdicts.tsv` | Ticket |
 |---|---|---|
-| Engine | The 16 `over` rows, the 2 mixed `over` rows and `thirty-three-pieces`: 19 rows accepted that Stockfish rejects. | fisher-qy2.2 |
-| Runner | The same 19 rows. | fisher-qy2.2 |
-| History checker | 12 rows. `two-bishops-one-square-color` and the 4 `checks` rows are rejected (shakmaty counts bishops by square color and rejects impossible checks). The 7 `placement` rows are accepted. It agrees on every other `excess-material` row. | fisher-qy2.3, fisher-qy2.4 |
+| Engine | The 16 `over` rows, the 2 mixed `over` rows, `thirty-three-pieces` and `seven-queens-8-pawns-over`: 20 rows accepted that Stockfish rejects. | fisher-qy2.2 |
+| Runner | The same 20 rows. | fisher-qy2.2 |
+| Session checker | 12 rows. `two-bishops-one-square-color` and the 4 `checks` rows are rejected (shakmaty counts bishops by square color and rejects impossible checks). The 7 `placement` rows are accepted. It agrees on every other `excess-material` row. | fisher-qy2.3, fisher-qy2.4 |
 
-So a test of the history checker that reads `verdicts.tsv` is red today on
-those 12 rows, and a test of the engine or the runner is red on the 19.
+So a test of the session checker that reads `verdicts.tsv` is red today on
+those 12 rows, and a test of the engine or the runner is red on the 20.
+
+The session checker is the UCI history checker under the name fisher-7wn
+(pull request #143) gives it, with its files renamed to
+`crates/uci/tests/session_rules.rs` and
+`crates/uci/tests/support/session_rules.rs`. When this was staged #143 was
+not yet on `main`, so the paths above are the old ones.
 
 ## The boundary rows catch a shared slip
 
 A slip that the engine, the runner and the checker all make passes any
 comparison among them. Only rows whose verdicts came from outside can catch
-it. A throwaway script applied each slip below to the 38 `excess-material`
+it. A throwaway script applied each slip below to the 39 `excess-material`
 rows; each one disagrees with at least one row.
 
 | Slip in the limit | Rows that disagree |
 |---|---|
-| No queen term | 6: the four queen `over` rows and the two mixed `over` rows |
+| No queen term | 7: the four queen `over` rows, the two mixed `over` rows and `seven-queens-8-pawns-over` |
 | No rook term | 4: the four rook `over` rows |
 | No knight term | 7: the four knight `over` rows, the two mixed `over` rows and `thirty-three-pieces` |
 | No bishop term | 4: the four bishop `over` rows |
@@ -142,9 +151,9 @@ As for fisher-2ou, the runner needs its own change.
   by its own rule, which no row here pins.
 - **The checks rows over UCI.** Fisher and the runner already accept them,
   so a session would pass on `main` and prove nothing. They live only in
-  the table, for the history checker.
+  the table, for the session checker.
 - **The `placement` rows over UCI.** Fisher and the runner already reject
-  them. Only the history checker accepts them.
+  them. Only the session checker accepts them.
 - **The diagnostic's wording**, which no outside source chose.
 - **Boards with more than one rule broken**, other than
   `thirty-three-pieces`. The table does not say which message a reader
@@ -152,13 +161,39 @@ As for fisher-2ou, the runner needs its own change.
 - **Stockfish exiting.** Stockfish exits after a rejected FEN; fisher keeps
   running and keeps the earlier position, as the owner decided.
 
+## The runner's queens board
+
+fisher-4yn.4 (pull request #76) added
+`k7/8/8/8/8/8/PPPPPPPP/QQQQQQQK w - - 0 1` to
+`the_runner_sets_up_the_fens_fisher_accepts` as a board the runner must
+accept, with the comment "Extra queens and an impossible check are
+accepted by fisher". That verdict was chosen by the implementer, from what
+fisher did. Stockfish 19 rejects the board: seven queens and eight pawns
+give `max(7 − 1, 0) = 6 > 8 − 8 = 0`, and the probe printed
+`Too many pieces for WHITE.` and exited with status 1.
+
+`seven-queens-8-pawns-over` is that board, with that verdict. It replaces
+the implementer-chosen acceptance: fisher-qy2.2 flips the case to `false`
+and cites this row.
+
 ## Activation
 
 - fisher-qy2.2 moves the two sessions, unchanged, into `uci/fen-boards/`
   and registers them as `fen-boards/excess-material-white` and
-  `fen-boards/excess-material-black`. It also makes the tests of the
-  engine and the runner read the `control` and `excess-material` rows of
-  `verdicts.tsv`.
-- fisher-qy2.3 and fisher-qy2.4 make the history checker's test read every
-  row of `verdicts.tsv`.
+  `fen-boards/excess-material-black`. It makes the tests of the engine and
+  the runner read the `control` and `excess-material` rows of
+  `verdicts.tsv`, and flips `seven-queens-8-pawns-over` in the runner test
+  (see [The runner's queens board](#the-runners-queens-board)).
+- fisher-qy2.2 also makes the session checker's test read the `control`
+  and `excess-material` rows, `two-bishops-one-square-color` aside: every
+  `inside` and `over` boundary row of each piece and color, the mixed rows,
+  `thirty-three-pieces` and `seven-queens-8-pawns-over`. The checker passes
+  them today only because shakmaty rejects too much material. The test
+  pins that, so a later change to shakmaty or to the checker's handling of
+  its errors cannot silently admit a board over the limit.
+- fisher-qy2.3 adds `two-bishops-one-square-color` and the four `checks`
+  rows to the session checker's test, as its ticket says. It is the slice
+  that makes the checker accept B1B1, which shakmaty rejects.
+- fisher-qy2.4 adds the seven `placement` rows to the session checker's
+  test. After it, the test reads every row of `verdicts.tsv`.
 - `verdicts.tsv` stays where it is. Tests read it in place.

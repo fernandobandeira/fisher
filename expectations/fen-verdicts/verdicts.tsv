@@ -58,6 +58,7 @@ black-mixed-6-pawns-inside	accept	excess-material	qqnnn1k1/pppppp2/8/8/8/8/8/4K3
 black-mixed-7-pawns-over	reject	excess-material	qqnnn1k1/ppppppp1/8/8/8/8/8/4K3 b - - 0 1
 thirty-three-pieces	reject	excess-material	rnbqkbnr/pppppppp/8/8/8/N7/PPPPPPPP/RNBQKBNR w - - 0 1
 two-bishops-one-square-color	accept	excess-material	4k3/8/8/8/8/8/PPPPPPPP/B1B1K3 w - - 0 1
+seven-queens-8-pawns-over	reject	excess-material	k7/8/8/8/8/8/PPPPPPPP/QQQQQQQK w - - 0 1
 two-knights-check	accept	checks	8/8/N7/2k5/N7/8/8/3K4 b - - 0 1
 aligned-rook-checkers	accept	checks	7k/8/8/8/r3K2r/8/8/8 w - - 0 1
 three-checkers	accept	checks	7k/8/8/8/r3K2r/8/3n4/8 w - - 0 1

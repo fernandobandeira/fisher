@@ -135,7 +135,7 @@ A value that a position's score is known to be at least, or at most, when the sc
 _Avoid_: estimate, approximate score
 
 **Cutoff**:
-Leaving the remaining moves of a position unplayed, because a reply already found proves the position cannot change the result at the root. It does not interrupt the search: the depth in hand still finishes, with the same score.
+Leaving the remaining moves of a position unplayed, because a reply already found proves the position cannot change the result at the root. It does not interrupt the search: the depth in hand still finishes, with the same score. A score or bound from the transposition table that ends the search of a position is not a cutoff: no reply was tried there.
 _Avoid_: cut, refutation, witness
 
 **Move order**:
@@ -163,7 +163,7 @@ A record of quiet moves that caused cutoffs within one `go`, across positions an
 _Avoid_: history heuristic (for the record), history on its own for command histories, played moves or Git revisions
 
 **Move order memory**:
-The one value `search` exports to hold what the search remembers for move order. Its contents are private to `search`, and `deepening` creates it at each `go` and passes it to every depth.
+The one value `search` exports to hold what the search remembers for move order. Its contents are private to `search`, and `deepening` creates it at each `go` and passes it to every depth. The transposition table is separate and survives from one `go` to the next.
 _Avoid_: search state, history (which names only the record of quiet moves that caused cutoffs)
 
 **Position hash**:

@@ -813,7 +813,7 @@ fn the_session_checker_rejects_more_than_eight_pawns_of_a_color() {
 }
 
 #[test]
-fn the_session_checker_matches_staged_excess_material_verdicts() -> Result<(), String> {
+fn the_session_checker_matches_staged_material_and_check_verdicts() -> Result<(), String> {
     let verdicts = include_str!("../../../expectations/fen-verdicts/verdicts.tsv");
     for line in verdicts.lines() {
         if line.is_empty() || line.starts_with('#') {
@@ -823,11 +823,7 @@ fn the_session_checker_matches_staged_excess_material_verdicts() -> Result<(), S
         let [id, verdict, rule, fen] = fields.as_slice() else {
             return Err(format!("malformed FEN verdict: {line}"));
         };
-        if !matches!(*rule, "control" | "excess-material") {
-            continue;
-        }
-        // TODO(fisher-qy2.3): Activate the two-bishops-one-square-color acceptance for the session checker.
-        if *id == "two-bishops-one-square-color" {
+        if !matches!(*rule, "control" | "excess-material" | "checks") {
             continue;
         }
         match *verdict {

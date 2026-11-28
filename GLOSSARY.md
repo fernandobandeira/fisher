@@ -114,6 +114,10 @@ _Avoid_: chosen move, selected move, top move
 The ply at which a search stops playing moves. A position there is scored as it stands, without asking whether it has a legal move.
 _Avoid_: frontier, search edge, leaf depth
 
+**Remaining depth**:
+The number of plies left between a position and the horizon. At the root it is the depth in hand, and it falls by one with each ply the search plays.
+_Avoid_: depth left, draft, depth (on its own, for a position below the root)
+
 **Score**:
 What a search says a position is worth to that position's side to move: a number of centipawns, or a mate distance. The score fisher reports is the root's.
 _Avoid_: rating, assessment
@@ -161,6 +165,14 @@ _Avoid_: history heuristic (for the record), history on its own for command hist
 **Move order memory**:
 The one value `search` exports to hold what the search remembers for move order. Its contents are private to `search`, and `deepening` creates it at each `go` and passes it to every depth.
 _Avoid_: search state, history (which names only the record of quiet moves that caused cutoffs)
+
+**Position hash**:
+A 64-bit number computed from the pieces on their squares, the side to move, the castling rights, and the file of an en passant capture when a legal one exists. Chess programmers call the calculation Zobrist hashing. It leaves out the halfmove clock and the fullmove number, and two different positions can have the same position hash, so an equal position hash never proves an equal position.
+_Avoid_: Zobrist key, hash key, key, signature
+
+**Transposition table**:
+The table of fixed size in which the search finds, by position hash, a move, a score or a bound remembered from an earlier search of a position. It is kept from one `go` to the next and cleared at `ucinewgame`, so it lasts a game, not a session.
+_Avoid_: hash table, cache, TT, hash (on its own, which names only the UCI option `Hash`)
 
 **Perft**:
 The number of leaf nodes in the tree of legal moves to a fixed depth from a position, used to check move generation against published counts.

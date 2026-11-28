@@ -303,19 +303,21 @@ fn rank_root_variation(
     previous_best: &mut Option<usize>,
     variation: RootVariation,
 ) {
-    if let Some(previous) = *previous_best
-        && ranked.first().is_some_and(|best| {
-            (best.legal_index == previous && variation.score > best.score)
-                || (variation.legal_index == previous && variation.score < best.score)
-        })
-    {
+    if ranked.first().is_some_and(|best| {
+        *previous_best == Some(best.legal_index) && variation.score > best.score
+    }) {
         *previous_best = None;
         // The new best takes a place, so even if the remembered move displaced
         // a tie at the last place, that tie still cannot make the ranking.
         ranked.sort_unstable_by_key(|entry| entry.rank_key(None));
     }
-    let key = variation.rank_key(*previous_best);
-    let rank = ranked.partition_point(|entry| entry.rank_key(*previous_best).cmp(&key).is_lt());
+    let best_score = ranked
+        .first()
+        .map_or(variation.score, |best| best.score.max(variation.score));
+    let rank_key =
+        |entry: &RootVariation| entry.rank_key(previous_best.filter(|_| entry.score == best_score));
+    let key = rank_key(&variation);
+    let rank = ranked.partition_point(|entry| rank_key(entry).cmp(&key).is_lt());
     ranked.insert(rank, variation);
     ranked.truncate(count);
 }

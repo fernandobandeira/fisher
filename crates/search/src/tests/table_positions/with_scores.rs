@@ -2,30 +2,75 @@
 //! Staged by fisher-cba.2: the checks of remembered scores and bounds
 //! (D88, D93). Nothing declares this module yet. fisher-cba.7 activates it
 //! with `mod with_scores;` in `table_positions.rs`, beside `with_table`,
-//! which fisher-cba.4 activated. It uses the seams of `with_table.rs`
-//! (`memory`, `search_node`, `has_entry` and the score conversions there)
-//! and one of its own, `ends_the_search`, at the table's probe.
+//! which fisher-cba.4 activated; that also activates `with_scores/one_entry.rs`
+//! and `with_scores/sequence.rs`. It uses the seams of `with_table.rs`
+//! (`memory`, `search_node`, `has_entry` and the score conversions there),
+//! one of its own at the table's probe, `stored_then_asked`, and `next_go` in
+//! `sequence.rs`.
 //!
 //! D93 says when a remembered score may end the search of a position, not
 //! that the search must use it at a particular one. So these checks ask the
 //! probe itself whether an entry may end the search, and the search is
-//! never required to end in the table. Two kinds of check:
-//! - At the probe, through `ends_the_search`: an entry the rule allows must
+//! never required to end in the table. Four kinds of check:
+//! - At the probe, through `stored_then_asked`: an entry the rule allows must
 //!   be allowed, with a score it can prove, and an entry it forbids must be
 //!   refused. The expected answers come from D93, reasoned by hand, and the
-//!   scores from plain minimax.
+//!   scores from plain minimax. `one_entry.rs` asks the same seam over a
+//!   grid of every way of storing one entry and reading it back (D97).
 //! - End to end, through `search_node`: a position searched twice with one
 //!   table, the second time where the first one's entry must not answer,
 //!   gives plain minimax's score and a variation from the search.
-//! - What the search stores, end to end: a table filled by searches with
-//!   narrow windows, which store lower bounds, upper bounds and scores, some
-//!   of them not the position's score, and then asked with the windows that
-//!   would show a wrong entry being used. Every search says only what plain
-//!   minimax's score allows (`check_on_its_side`). The probe is correct in
-//!   every copy these catch; the fault is in what the search hands the
-//!   store.
+//! - What the search stores, end to end: named fills, each from an empty
+//!   table, by searches with narrow windows, which store lower bounds, upper
+//!   bounds and scores, some of them not the position's score, and then
+//!   asked with the windows that would show a wrong entry being used. Every
+//!   search says only what plain minimax's score allows
+//!   (`check_on_its_side`).
+//! - Sequences of searches drawn from a fixed seed on tables that are never
+//!   emptied, below the root and at the root (`sequence.rs`, D97).
 //!
-//! fisher-cba.7 shows each test failing on the broken copy it names.
+//! The broken copies, one for each clause of D93, on which fisher-cba.7
+//! shows these checks failing, with the checks that catch each:
+//! 1. Stored only for a finished position: a copy that stores what an
+//!    interrupted search had found. `an_interrupted_position_gets_no_entry`,
+//!    `an_interrupted_search_leaves_nothing_false_below_it`, the sequence
+//!    below the root.
+//! 2. Classified against the window the search was given: a copy that
+//!    classifies a score at beta as a score. `one_entry`,
+//!    `a_bound_at_alpha_does_not_answer_alpha_minus_one`,
+//!    `a_filled_table_says_only_what_is_true`, the sequence below the root.
+//! 3. A bound used only when it reaches the edge in hand: a copy that uses a
+//!    bound stored at alpha when the alpha in hand is one lower. `one_entry`,
+//!    `a_bound_at_alpha_does_not_answer_alpha_minus_one`,
+//!    `a_mate_is_restored_for_the_ply_in_hand`, the sequence below the root,
+//!    `with_table::every_reported_variation_with_a_table`.
+//! 4. A mate distance stored from the position and restored for the ply in
+//!    hand: a copy that stores it from the root. `one_entry`,
+//!    `a_mate_is_restored_for_the_ply_in_hand`,
+//!    `a_filled_table_says_only_what_is_true`, the sequence below the root.
+//! 5. Every reported variation comes from the search: a copy that ends the
+//!    search with a score that lies strictly inside the window. `one_entry`,
+//!    both sequences, `a_mate_is_restored_for_the_ply_in_hand`, and the
+//!    variation checks of `with_table.rs`.
+//! 6. The root move of the last finished depth keeps its place among
+//!    equal-best root moves, and a move from the table only changes which
+//!    move is tried first: a copy that gives the table's move for the root
+//!    that place. The sequence at the root.
+//! 7. A node is counted also when its search ends in the table: a copy that
+//!    does not count it. The sequence at the root.
+//!
+//! Beside them: a score from an entry of another remaining depth (the rule
+//! of fisher-cba.7): `one_entry`, `a_deeper_entry_does_not_answer_a_lesser_remaining_depth`,
+//! both sequences. An entry used without comparing its full position hash
+//! (D88): `two_positions_in_one_slot`, both sequences. And the two copies
+//! that passed every check after the fourth review of fisher-cba.2: a
+//! replacement that keeps the old entry's kind of bound (the sequence below
+//! the root), and every result from a window wider than one centipawn
+//! stored as a score (`one_entry`, the sequence below the root). Broken
+//! copies found from here on are listed in fisher-cba.7 (D97).
+
+mod one_entry;
+mod sequence;
 
 use rules::{Move, Position};
 
@@ -41,8 +86,9 @@ use crate::MoveOrderMemory;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-/// What an entry holds about its position's score (D93), in this module's
-/// words. `ends_the_search` maps it to the table's own.
+/// What a search found about its position's score (D93), in this module's
+/// words. `ends_the_search` hands the seam a window that makes a search
+/// that returned the score find it.
 #[derive(Clone, Copy, Debug)]
 enum Kind {
     /// The search ended strictly inside its window.
@@ -63,11 +109,23 @@ impl Kind {
     fn reaches_alpha(self) -> bool {
         matches!(self, Self::Exact | Self::UpperBound)
     }
+
+    /// A window one centipawn from `score` in which a search that returned
+    /// `score` found this kind: around it, with beta at it, or with alpha at
+    /// it.
+    fn window(self, score: i32) -> (i32, i32) {
+        match self {
+            Self::Exact => (score - 1, score + 1),
+            Self::LowerBound => (score - 1, score),
+            Self::UpperBound => (score, score + 1),
+        }
+    }
 }
 
 /// An entry as the table stores it when the search of a position `ply`
 /// plies below the root finished to `remaining` plies: `score` as the search
-/// held it there (see `at_ply`), and its kind.
+/// returned it there (see `at_ply`), and what kind of score that search
+/// found.
 #[derive(Clone, Copy, Debug)]
 struct Stored {
     score: i32,
@@ -76,27 +134,44 @@ struct Stored {
     remaining: u8,
 }
 
+/// For the probe checks of this module: `stored` handed to the seam as the
+/// score a search returned and a window in which that search found its kind.
+fn ends_the_search(stored: Stored, asked: (u8, u8), window: (i32, i32)) -> Option<i32> {
+    let returned = (stored.score, stored.kind.window(stored.score));
+    stored_then_asked(returned, (stored.ply, stored.remaining), asked, window)
+}
+
 /// The one call to the seam of fisher-cba.7 at the table's probe, proposed
 /// as `crate::remembered_score`: private to `search`, compiled only for its
-/// tests, and made of the two functions the search itself uses, so a copy
-/// that changes either changes what this answers. It stores `stored` as the
-/// table stores an entry, a mate distance counted from the position, and
-/// then asks, as the search asks its probe in the position `ply` plies below
-/// the root with `remaining` plies left and `window` in hand, whether that
-/// entry may end the position's search, and with what score. `None` means it
-/// may not. Whether the search then uses an entry it may use is the
-/// search's to decide; nothing here requires it.
+/// tests, and made of the functions the search itself uses, so a copy that
+/// changes any of them changes what this answers (D97).
 ///
-/// If fisher-cba.7 builds another seam, change only this function.
-fn ends_the_search(stored: Stored, (ply, remaining): (u8, u8), window: (i32, i32)) -> Option<i32> {
-    let kind = match stored.kind {
-        Kind::Exact => crate::ScoreKind::Exact,
-        Kind::LowerBound => crate::ScoreKind::LowerBound,
-        Kind::UpperBound => crate::ScoreKind::UpperBound,
-    };
+/// The stored side is what a search hands the table when the search of a
+/// position `stored_ply` plies below the root finished to
+/// `stored_remaining` plies: `returned`, the score it returned there as the
+/// search holds it (see `at_ply`), and `given`, the window that search was
+/// given. The seam classifies that score against that window as the search
+/// does when it stores an entry, and stores it as the table stores one, a
+/// mate distance counted from the position. Then it asks, as the search asks
+/// its probe in the position `ply` plies below the root with `remaining`
+/// plies left and `window` in hand, whether that entry may end the
+/// position's search, and with what score. `None` means it may not. Whether
+/// the search then uses an entry it may use is the search's to decide;
+/// nothing here requires it.
+///
+/// The kind of bound is not an input: the step that classifies a score
+/// against its window is the one the search uses, so `one_entry.rs` checks
+/// it. fisher-cba.7 may adapt this signature if its seam differs, but the
+/// classification stays inside the seam. Change only this function.
+fn stored_then_asked(
+    (returned, given): (i32, (i32, i32)),
+    (stored_ply, stored_remaining): (u8, u8),
+    (ply, remaining): (u8, u8),
+    window: (i32, i32),
+) -> Option<i32> {
     crate::remembered_score(
-        (stored.score, kind),
-        (stored.ply, stored.remaining),
+        (returned, given),
+        (stored_ply, stored_remaining),
         (ply, remaining),
         window,
     )
@@ -568,12 +643,10 @@ fn asked(position: &Position, (ply, remaining): At, plies: [u8; 2]) -> Vec<(Posi
 /// what plain minimax's score allows (`check_on_its_side`).
 ///
 /// The probe is asked nothing here: a search that calls the probe correctly
-/// fails this when it stores the wrong thing. fisher-cba.7: the copies that
-/// store every bound as a score, or a lower bound as an upper bound or the
-/// other way round; the remaining depth of another ply; a mate distance of
-/// another ply, for a score or only for a bound, or converted twice; and a
-/// score for the position one move before or after the one it belongs to;
-/// and one that classifies a score at alpha or at beta as a score.
+/// fails this when it stores the wrong thing. Each fill is a named case from
+/// an empty table; `sequence.rs` adds fills on tables never emptied.
+/// fisher-cba.7: the copies of clauses 2 and 4 in the list at the top of
+/// this module.
 #[test]
 fn a_filled_table_says_only_what_is_true() -> TestResult {
     for Fill {

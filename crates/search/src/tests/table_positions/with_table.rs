@@ -37,13 +37,9 @@
 //! position it carries included, instead of matching it against the legal
 //! moves of the position in hand (D68); and one that stores an entry, a best
 //! move alone included, for a position whose search was interrupted (D93).
-//! fisher-cba.7 shows these tests and those of `with_scores.rs` failing on: a
-//! copy that uses a score from an entry of a greater remaining depth; one
-//! that uses a bound stored at alpha when the alpha in hand is one lower; one
-//! that stores a mate distance from the root, for a score or for a bound; one
-//! that uses an entry without comparing its full position hash (D88); one
-//! that stores an entry for an interrupted search; and one that ends a
-//! reported variation with a remembered score.
+//! fisher-cba.7 shows these tests and those of `with_scores.rs` failing on
+//! the broken copies listed at the top of `with_scores.rs`, one for each
+//! clause of D93.
 
 use std::{cmp::Reverse, num::NonZeroU8};
 

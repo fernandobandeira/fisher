@@ -9,7 +9,7 @@
 //! fisher-cba.4 activates the first by adding `mod with_table;` here, and
 //! fisher-cba.7 the second by adding `mod with_scores;`.
 
-use std::{cmp::Reverse, error::Error};
+use std::{cmp::Reverse, convert::Infallible, error::Error};
 
 use rules::{Move, PieceKind, Position};
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Position as _, fen::Fen, zobrist::Zobrist64};
@@ -18,7 +18,7 @@ use super::{
     comparison::{move_text, score_value},
     plain_minimax::{plain_minimax, scored_variations},
 };
-use crate::Score;
+use crate::{Score, SearchProgress, move_order::KillerMoves};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -148,6 +148,25 @@ pub(super) const LOSING_CAPTURE: BelowTheRoot = BelowTheRoot {
 /// Moves after which Black's only capture in `LOSING_CAPTURE` loses the
 /// rook.
 pub(super) const LOSING_CAPTURE_AFTER: [&str; 2] = ["c1b1", "c1c2"];
+
+/// `LOSING_CAPTURE` with the colors swapped and the board upside down, so
+/// Black keeps the pawn and White's rook can take it. Plain minimax scores
+/// it as `LOSING_CAPTURE` to each depth up to four, with the same moves upside
+/// down (`the_losing_capture_with_colors_swapped_scores_the_same`).
+/// The sequences of searches in `with_scores` use both, so that a search
+/// returns bounds away from the score for each color.
+pub(super) const LOSING_CAPTURE_COLORS_SWAPPED: &str = "2k5/1p6/8/8/8/8/8/1R5K b - - 0 1";
+
+/// `LOSING_CAPTURE_AFTER` upside down.
+pub(super) const LOSING_CAPTURE_COLORS_SWAPPED_AFTER: [&str; 2] = ["c8b8", "c8c7"];
+
+/// A bishop and a pawn against a knight and a pawn, chosen from a handful
+/// of small positions written by hand for the sequences of searches in
+/// `with_scores`: to four plies, the search as it stands, which tries
+/// captures first, returns upper and lower bounds away from plain minimax's
+/// score there (`the_sequence_positions_return_bounds_away_from_their_scores`),
+/// so a table that stores a bound wrongly can be seen to.
+pub(super) const MINOR_PIECES: &str = "4k3/3p4/8/1n6/8/2B5/3P4/4K3 w - - 0 1";
 
 /// A search interrupted before it finishes its first position (D93).
 pub(super) struct Interrupted {
@@ -476,6 +495,108 @@ fn black_s_only_capture_loses_the_rook_after_the_moves_that_keep_the_pawn() -> T
             "after {text}"
         );
         assert_eq!(replies.score, Score::Centipawns(400), "after {text}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_losing_capture_with_colors_swapped_scores_the_same() -> TestResult {
+    let losing = Position::from_fen(LOSING_CAPTURE.fen)?;
+    let swapped = Position::from_fen(LOSING_CAPTURE_COLORS_SWAPPED)?;
+    let upside_down = |text: String| -> String {
+        text.chars()
+            .map(|character| match character.to_digit(10) {
+                Some(rank @ 1..=8) => char::from_digit(9 - rank, 10).unwrap_or(character),
+                _ => character,
+            })
+            .collect()
+    };
+    for depth in 1..=LOSING_CAPTURE.remaining + 1 {
+        let expected = plain_minimax(&losing, depth);
+        let actual = plain_minimax(&swapped, depth);
+        assert_eq!(actual.score, expected.score, "depth {depth}");
+        let mut expected: Vec<_> = expected
+            .root_moves
+            .into_iter()
+            .map(|(movement, score)| (upside_down(move_text(movement)), score))
+            .collect();
+        let mut actual: Vec<_> = actual
+            .root_moves
+            .into_iter()
+            .map(|(movement, score)| (move_text(movement), score))
+            .collect();
+        expected.sort_by(|first, second| first.0.cmp(&second.0));
+        actual.sort_by(|first, second| first.0.cmp(&second.0));
+        assert_eq!(actual, expected, "depth {depth}");
+    }
+    for (text, swapped_text) in LOSING_CAPTURE_AFTER
+        .into_iter()
+        .zip(LOSING_CAPTURE_COLORS_SWAPPED_AFTER)
+    {
+        assert_eq!(upside_down(text.to_owned()), swapped_text);
+    }
+    Ok(())
+}
+
+/// The search as it stands, without a table, of `position` one ply below a
+/// root to `remaining` plies with `window`. Once the search takes a table,
+/// the ticket that adds it hands this search an empty one, as it does in
+/// `killer_moves.rs`.
+fn search_without_a_table(position: &Position, remaining: u8, window: (i32, i32)) -> i32 {
+    let mut killers = vec![KillerMoves::default(); usize::from(remaining) + 1];
+    let mut progress = SearchProgress {
+        nodes: 0,
+        killers: &mut killers,
+    };
+    let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
+    let Ok(score) = crate::search(
+        position,
+        1,
+        window,
+        &mut progress,
+        &mut variations,
+        &[],
+        &mut || Ok::<(), Infallible>(()),
+    );
+    score
+}
+
+/// The positions the sequences of searches in `with_scores` lean on to
+/// store bounds that are not scores. For each, a window one centipawn wide
+/// above plain minimax's score makes the search as it stands return an upper
+/// bound above that score, and one below it a lower bound below it. If a
+/// change to the move order ends this, the sequences catch less: say so in
+/// the report of the ticket that made it.
+#[test]
+fn the_sequence_positions_return_bounds_away_from_their_scores() -> TestResult {
+    for (fen, remaining) in [
+        (MINOR_PIECES, 4),
+        (LOSING_CAPTURE.fen, LOSING_CAPTURE.remaining),
+        (LOSING_CAPTURE_COLORS_SWAPPED, LOSING_CAPTURE.remaining),
+    ] {
+        let position = Position::from_fen(fen)?;
+        let score = score_value(plain_minimax(&position, remaining).score);
+        let gaps = [1, 3, 100, 300, 600];
+        let upper_above = gaps.iter().any(|gap| {
+            let alpha = score + gap;
+            (score + 1..=alpha).contains(&search_without_a_table(
+                &position,
+                remaining,
+                (alpha, alpha + 1),
+            ))
+        });
+        let lower_below = gaps.iter().any(|gap| {
+            let beta = score - gap;
+            (beta..score).contains(&search_without_a_table(
+                &position,
+                remaining,
+                (beta - 1, beta),
+            ))
+        });
+        assert!(
+            upper_above && lower_below,
+            "{fen} to {remaining} plies: an upper bound above the score {upper_above}, a lower bound below it {lower_below}"
+        );
     }
     Ok(())
 }

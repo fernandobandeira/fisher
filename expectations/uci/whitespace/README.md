@@ -228,17 +228,17 @@ not kept. A session either passes, or fails at the reply or exit named.
   transcript runner still splits at U+00A0 and tracks the joined command as
   the valid FEN `4k3/8/8/8/8/8/8/4K2R w K - 7 42`: the expected replies are
   literal terminal replies, so the runner never consults its tracked
-  position. The history checker in `crates/uci/tests/` is outside these
+  position. The session checker in `crates/uci/tests/` is outside these
   sessions altogether. fisher-b0b is about the engine and both checkers
   agreeing, so it added tests of each checker's splitting with the same
   bytes as these sessions: the no-break space in a command and in the FEN,
   and the tab and vertical-tab controls. For the transcript runner they are
   `the_runner_uses_stockfish_whitespace` and
   `the_runner_keeps_the_position_after_a_joined_en_passant_field` in
-  `crates/fisher/tests/transcripts.rs`. For the history checker they are
+  `crates/fisher/tests/transcripts.rs`. For the session checker they are
   `readiness_uses_stockfish_whitespace` and
-  `a_joined_en_passant_field_is_rejected_by_the_history_checker` in
-  `crates/uci/tests/search_history.rs`. These sessions do not supply those
+  `a_joined_en_passant_field_is_rejected_by_the_session_checker` in
+  `crates/uci/tests/session_rules.rs`. These sessions do not supply those
   tests.
 - **The exact position kept.** Checkmate shows that the previous position is
   still searched, not that it is unchanged. An engine that rejects the

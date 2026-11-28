@@ -55,6 +55,7 @@ check 'Crate source path fixtures' 'scripts/check-source-paths --self-test' \
 check 'Guard-Change fixtures' 'scripts/check-guard-change --self-test' \
     scripts/check-guard-change --self-test
 check 'Await merge fixtures' 'scripts/test-await-merge' scripts/test-await-merge
+check 'Close ticket fixtures' 'scripts/test-close-ticket' scripts/test-close-ticket
 check 'Clock match fixtures' 'python3 -I scripts/run-clock-match-fixtures' \
     python3 -I scripts/run-clock-match-fixtures
 check 'Ordering fixtures' 'python3 -I strength/test-ordering.py' \
@@ -69,6 +70,7 @@ check Clippy 'cargo clippy --locked --workspace --all-targets --all-features -- 
 check Tests 'cargo test --locked --workspace' cargo test --locked --workspace
 check Glossary 'cargo xtask glossary' cargo xtask glossary
 check 'Crate interfaces' 'cargo xtask interfaces' cargo xtask interfaces
+check 'Deferred work format' 'cargo xtask todos' cargo xtask todos
 
 # Populate Cargo's registry and package cache for the offline dependency check.
 check 'Locked dependencies' 'cargo fetch --locked' cargo fetch --locked

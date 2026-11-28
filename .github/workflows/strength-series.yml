@@ -58,7 +58,7 @@ jobs:
     name: Play ${{ matrix.name }}
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.conditions == '3' && 40 || 90 }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -86,7 +86,7 @@ jobs:
           strength/series prepare-rust -- "$MEASURED" "$OPPONENT"
           printf 'SERIES_RUSTUP_HOME=%s\n' "$SERIES_RUSTUP_HOME" >> "$GITHUB_ENV"
       - name: Play range
-        timeout-minutes: ${{ inputs.conditions == '3' && 38 || 88 }}
+        timeout-minutes: 88
         env:
           MEASURED: ${{ needs.plan.outputs.measured }}
           OPPONENT: ${{ needs.plan.outputs.opponent }}

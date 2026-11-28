@@ -99,6 +99,7 @@ pub(super) fn search_node(
     let mut progress = SearchProgress {
         nodes: 0,
         killers: &mut memory.killers,
+        table: &mut memory.table,
     };
     let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
     let score = crate::search(

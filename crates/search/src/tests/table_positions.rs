@@ -9,6 +9,8 @@
 //! fisher-cba.4 activates the first by adding `mod with_table;` here, and
 //! fisher-cba.7 the second by adding `mod with_scores;`.
 
+mod with_table;
+
 use std::{cmp::Reverse, convert::Infallible, error::Error};
 
 use rules::{Move, PieceKind, Position};
@@ -547,6 +549,7 @@ fn search_without_a_table(position: &Position, remaining: u8, window: (i32, i32)
     let mut progress = SearchProgress {
         nodes: 0,
         killers: &mut killers,
+        table: &mut crate::TranspositionTable::default(),
     };
     let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
     let Ok(score) = crate::search(
@@ -674,4 +677,38 @@ fn fullmove(position: Position) -> String {
         .next()
         .unwrap_or_default()
         .to_owned()
+}
+
+#[test]
+fn the_table_move_is_tried_before_a_capture() -> TestResult {
+    use with_table::{at_ply, memory, search_node, search_to_the_end};
+
+    let position = Position::from_fen(DEEPER_ENTRY.fen)?;
+    let mut memory = memory(4);
+    let ply = 1;
+    let score = at_ply(plain_minimax(&position, DEEPER_ENTRY.deeper).score, ply);
+    search_to_the_end(
+        &mut memory,
+        &position,
+        (ply, DEEPER_ENTRY.deeper),
+        (-i32::MAX, i32::MAX),
+    )?;
+
+    // The deeper search remembers a quiet move. Here it should cut off at
+    // +300 before the capture that would return +400 at this remaining depth.
+    let mut nodes = 0;
+    let result = search_node(
+        &mut memory,
+        &position,
+        (ply, DEEPER_ENTRY.shallower),
+        (score - 1, score),
+        || {
+            nodes += 1;
+            nodes > 1
+        },
+    )
+    .ok_or("the first move did not cut off")?;
+    assert_eq!(result.score, score);
+    assert_eq!(nodes, 1);
+    Ok(())
 }

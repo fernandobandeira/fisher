@@ -10,10 +10,11 @@ pub(super) enum MovePriority {
     QueenPromotion,
     Capture { taken: u8, taking: Reverse<u8> },
     Remembered,
+    Table,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
-struct MoveKey(Square, Square, Option<Promotion>);
+pub(super) struct MoveKey(Square, Square, Option<Promotion>);
 
 impl From<&Move> for MoveKey {
     fn from(movement: &Move) -> Self {
@@ -63,35 +64,37 @@ pub(super) fn ordered_moves<'a>(
     moves: &'a [Move],
     previous: &'a [Move],
     killers: KillerMoves,
+    table_move: Option<MoveKey>,
 ) -> impl Iterator<Item = (usize, Move, MovePriority, Option<&'a [Move]>)> + 'a {
+    let previous_move = previous.first().map(MoveKey::from);
     let mut order: Vec<_> = moves
         .iter()
         .enumerate()
         .map(|(index, movement)| {
-            let priority = match previous.first() {
-                Some(prior) if MoveKey::from(movement) == MoveKey::from(prior) => {
-                    MovePriority::Remembered
-                }
-                _ => {
-                    let priority = capture_priority(position, movement);
-                    if priority == MovePriority::Quiet {
-                        killers.priority(movement)
-                    } else {
-                        priority
-                    }
+            let key = Some(MoveKey::from(movement));
+            let follows_previous = key == previous_move;
+            let priority = if key == table_move {
+                MovePriority::Table
+            } else if follows_previous {
+                MovePriority::Remembered
+            } else {
+                let priority = capture_priority(position, movement);
+                if priority == MovePriority::Quiet {
+                    killers.priority(movement)
+                } else {
+                    priority
                 }
             };
-            (Reverse(priority), index, movement)
+            (Reverse(priority), index, movement, follows_previous)
         })
         .collect();
-    order.sort_unstable_by_key(|&(priority, index, _)| (priority, index));
-    order
-        .into_iter()
-        .map(move |(Reverse(priority), index, movement)| {
-            let replies = (priority == MovePriority::Remembered)
-                .then(|| previous.get(1..).unwrap_or_default());
+    order.sort_unstable_by_key(|&(priority, index, _, _)| (priority, index));
+    order.into_iter().map(
+        move |(Reverse(priority), index, movement, follows_previous)| {
+            let replies = follows_previous.then(|| previous.get(1..).unwrap_or_default());
             (index, *movement, priority, replies)
-        })
+        },
+    )
 }
 
 pub(super) fn capture_priority(position: &Position, movement: &Move) -> MovePriority {

@@ -29,6 +29,10 @@ while pondering when python-chess handles it before it writes ponderhit or stop,
 script had read it before it began to write that command. A bestmove the engine sends just
 before it receives ponderhit, and that the script reads after writing ponderhit, looks like the
 answer to it. The staged sessions of fisher-2ha.1 test early release by rule 2 of fisher-8ie.
+Nor that no engine exited on its own. An engine fails as exited before quit when, before the
+script writes quit, the script has handled its exit or the end of its output, or its process is
+gone. An engine that exits with status 0 just before it receives quit, but whose process is still
+there when the script writes quit, looks the same as a clean shutdown.
 """
 import argparse
 import asyncio
@@ -221,6 +225,9 @@ class PonderRecord:
         # drains the pipe.
         self.arrived_after = float("-inf")
         self.chunk_read = None
+        # Set by Engine.watch as python-chess is about to write quit: how the script knows the
+        # engine had already exited, or None when it cannot prove that.
+        self.exited_before_quit = None
         # Set by Engine.watch: a read of the output that filled the buffer was the last one, and
         # the stamps of the reads python-chess has not handled yet.
         self.backlog = False
@@ -419,6 +426,8 @@ class Engine:
         arrivals = collections.defaultdict(collections.deque)
 
         def sending(line):
+            if line == "quit":
+                record.exited_before_quit = exit_seen(transport)
             before = time.monotonic()
             send_line(line)
             after = time.monotonic()
@@ -481,17 +490,24 @@ class Engine:
             self.protocol = None
 
     async def quit(self):
-        code = self.transport.get_returncode()
-        output = self.transport.get_pipe_transport(1)
-        if code is not None or output is None or output.is_closing():
-            # The script saw the exit, or the end of the output, before it sent quit.
-            how = f"exited with status {code}" if code is not None else "closed its output"
+        # An engine the script can prove had exited is not sent quit. Otherwise the proof is looked
+        # for again just before python-chess writes quit, by Engine.watch.
+        seen = exit_seen(self.transport)
+        if seen is None:
+            try:
+                await within(self.protocol.quit(), QUIT_SECONDS, lambda: GameFault(
+                    "hung on quit", f"{self.name} had not exited {QUIT_SECONDS:g} s after quit"))
+            except GameFault as fault:
+                if self.record.exited_before_quit is None:
+                    return fault
+            seen = self.record.exited_before_quit
+        if seen is not None:
+            # A process that is gone has an exit status the script may not have handled yet.
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(asyncio.shield(self.protocol.returncode), QUIT_SECONDS)
+            code = self.transport.get_returncode()
+            how = f"exited with status {code}" if code is not None else seen
             return GameFault("exited before quit", f"{self.name} {how} before the script sent quit")
-        try:
-            await within(self.protocol.quit(), QUIT_SECONDS, lambda: GameFault(
-                "hung on quit", f"{self.name} had not exited {QUIT_SECONDS:g} s after quit"))
-        except GameFault as fault:
-            return fault
         code = self.protocol.returncode.result()
         if code != 0:
             return GameFault("non-zero exit status", f"{self.name} exited with status {code} after quit")
@@ -647,6 +663,30 @@ async def answer(coroutine, timeout, judge_delay):
         return task.result()
     finally:
         await cancel(task)
+
+
+def exit_seen(transport):
+    """How the script knows that an engine has exited, or None when it cannot prove it.
+
+    The script may not yet have handled the notice of the exit, or the end of the output, when it
+    has been paused. The operating system knows sooner: the child watcher reaps the process as soon
+    as it exits, and from then on its process ID names no process. A process ID that names a
+    process proves nothing: the engine may still be running, or have exited and not been reaped
+    yet, or its ID may be taken by another process.
+    """
+    code = transport.get_returncode()
+    if code is not None:
+        return f"exited with status {code}"
+    output = transport.get_pipe_transport(1)
+    if output is None or output.is_closing():
+        return "closed its output"
+    try:
+        os.kill(transport.get_pid(), 0)
+    except ProcessLookupError:
+        return "exited"
+    except OSError:
+        pass
+    return None
 
 
 async def within(coroutine, seconds, fault):

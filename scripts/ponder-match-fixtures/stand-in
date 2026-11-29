@@ -47,6 +47,7 @@ FAULTS = {
                           "release, and then ignores ponderhit",
     "exit-after-last-readyok": "as White, exits with status 0 right after its readyok at the end of a game; "
                                "as Black, sends that readyok after 200 ms",
+    "exit-soon-after-last-readyok": "as White, exits with status 0 100 ms after its readyok at the end of a game",
     "exit-17-at-quit": "exits with status 17 on quit",
     "hang-at-quit": "as White, exits 650 ms after quit",
     "info-at-quit": "sends info string goodbye on quit, then exits",
@@ -76,6 +77,8 @@ REPEAT_AFTER_READYOK_SECONDS = 0.015
 LONG_INFO = "info string " + "x" * 600
 # Long enough for the script to see White's exit before it sends quit.
 SLOW_LAST_READYOK_SECONDS = 0.2
+# Long enough for the script to reach White's shutdown before White exits.
+EXIT_AFTER_LAST_READYOK_SECONDS = 0.1
 # Longer than the quit wait the fixture sets, and shorter than the pause of the script it plants.
 HANG_AT_QUIT_SECONDS = 0.65
 # Within the start wait of the fixtures, but not once the fixture has delayed the uci command.
@@ -201,6 +204,11 @@ def main():
                 time.sleep(SLOW_LAST_READYOK_SECONDS)
             send("readyok")
             if color == chess.WHITE:
+                sys.exit(0)
+        elif command == "isready" and fault == "exit-soon-after-last-readyok" and last_bestmove is not None:
+            send("readyok")
+            if color == chess.WHITE:
+                time.sleep(EXIT_AFTER_LAST_READYOK_SECONDS)
                 sys.exit(0)
         elif command == "isready" and fault == "hang-at-last-isready" and last_bestmove is not None:
             continue

@@ -5,6 +5,7 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import io
+import os
 from pathlib import Path
 import select
 import sys
@@ -50,6 +51,9 @@ PLANTED_START_DELAY_SECONDS = 0.6
 PLANTED_EXIT_NOTICE_SECONDS = 0.8
 # A pause of the script after it writes quit, longer than the 650 ms of hang-at-quit.
 PLANTED_QUIT_PAUSE_SECONDS = 0.9
+# The longest the fixture pauses the script before White's shutdown, waiting for the operating
+# system to have reaped White, which exits 100 ms after its last readyok.
+PLANTED_SHUTDOWN_PAUSE_SECONDS = 2.0
 # The reads in the fixture whose uciok waits behind 2,000 bytes of id author.
 TINY_READ_BYTES = 64
 # The most the script may read from a pipe at once in the fixtures with long info lines: less
@@ -319,6 +323,31 @@ class StandInMatches(unittest.TestCase):
 
     def test_an_engine_that_exits_before_quit_fails(self):
         summary = self.assert_shutdown_fails_with("exit-after-last-readyok", "exited before quit")
+        self.assertIn(": 1a exited with status 0 before the script sent quit", summary)
+
+    def test_an_exit_before_quit_the_script_has_not_handled_fails(self):
+        # White exits 100 ms after its last readyok. The script pauses before White's shutdown
+        # until the operating system has reaped White, so when it writes quit it has handled
+        # neither the exit nor the end of White's output: only the process being gone shows it.
+        close = MATCH.Engine.close
+        unhandled = []
+
+        async def close_after_the_exit(engine):
+            # The script closes each engine once more as it ends, when there is nothing left to do.
+            if engine.name == "1a" and engine.protocol is not None:
+                pid = engine.transport.get_pid()
+                deadline = time.monotonic() + PLANTED_SHUTDOWN_PAUSE_SECONDS
+                with contextlib.suppress(ProcessLookupError):
+                    while time.monotonic() < deadline:
+                        os.kill(pid, 0)
+                        time.sleep(0.001)
+                unhandled.append((engine.transport.get_returncode(),
+                                  engine.transport.get_pipe_transport(1).is_closing()))
+            return await close(engine)
+
+        with patch.object(MATCH.Engine, "close", close_after_the_exit):
+            summary = self.assert_shutdown_fails_with("exit-soon-after-last-readyok", "exited before quit")
+        self.assertEqual(unhandled, [(None, False)])
         self.assertIn(": 1a exited with status 0 before the script sent quit", summary)
 
     def test_a_non_zero_exit_status_fails(self):

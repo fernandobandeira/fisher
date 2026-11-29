@@ -2,7 +2,9 @@
 
 A surviving mutant identifies an assertion or proof the owner needs. Each mutant runs the unit and integration tests of its own crate.
 
-On an eligible pull request, the Check workflow tests mutants in the changed crates and every crate that depends on them, including transitive normal, development and build dependencies. For example, changing `rules` can change whether tests in `uci` kill an unchanged `uci` mutant. The classifier reads the dependency graph from `cargo metadata` in a clean archive of the trusted base commit.
+On an eligible pull request, the Check workflow tests mutants in the changed crates and every crate that depends on them, including transitive normal, development and build dependencies, plus `xtask`. For example, changing `rules` can change whether tests in `uci` kill an unchanged `uci` mutant. The classifier reads the dependency graph from `cargo metadata` in a clean archive of the trusted base commit.
+
+Dependencies through file reads are absent from Cargo's graph. The `xtask` tests run the glossary, interface and thin-binary checks against the real workspace, so every nonempty scope includes `xtask`. The required [crate source path check](crate-boundaries.md) rejects symlinks under `crates/` and uses rustc's recorded inputs to enforce crate boundaries for compiled sources, including inputs brought in through macros. Shared data in `expectations/` and `test-data/` triggers full mutation.
 
 The workflow uses the same trusted-base and exact test-merge checks as the [prose pilot](prose-ci.md). It classifies both the pull request's contribution and the difference between the tested merge and its base. A rename contributes both paths. Recognized Markdown prose under `docs/` and the root `AGENTS.md`, `CODING_STANDARDS.md` and `README.md` do not add crates to the scope. When both diffs contain only such prose, the required `mutation` job reports success without running mutants.
 

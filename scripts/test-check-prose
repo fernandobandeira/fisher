@@ -29,7 +29,7 @@ GIT_ENV = {
 }
 
 
-def evaluate(expression, **context):
+def evaluate(expression, *, cancelled=False, **context):
     """Evaluate the expression subset used by the workflow routing fixtures."""
     def lookup(path):
         value = context
@@ -37,10 +37,30 @@ def evaluate(expression, **context):
             value = value.get(key) if isinstance(value, dict) else None
         return True if isinstance(value, dict) else value
 
-    expression = re.sub(r"\bgithub(?:\.\w+)+", lambda m: f"lookup({m[0]!r})", expression)
+    expression = re.sub(
+        r"\b(?:github|needs)(?:\.[\w-]+)+", lambda m: f"lookup({m[0]!r})", expression,
+    )
     expression = expression.replace("&&", " and ").replace("||", " or ")
     expression = re.sub(r"!(?!=)", " not ", expression).strip()
-    return eval(expression, {"__builtins__": {}}, {"lookup": lookup, "format": str.format})
+    return eval(expression, {"__builtins__": {}}, {
+        "lookup": lookup, "format": str.format, "always": lambda: True, "cancelled": lambda: cancelled,
+    })
+
+
+def job_block(name):
+    return re.search(
+        rf"^  {re.escape(name)}:\n(.*?)(?=^  [\w-]+:|\Z)", WORKFLOW, re.MULTILINE | re.DOTALL,
+    )[1]
+
+
+def job_condition(name):
+    condition = re.search(r"(?m)^    if: (.+)$", job_block(name))[1]
+    if condition == ">-":
+        lines = re.search(r"(?m)^    if: >-\n((?:^      .*\n)+)", job_block(name))[1]
+        condition = " ".join(lines.split())
+    if condition.startswith("${{"):
+        condition = condition[3:-2].strip()
+    return condition
 
 
 def run_step(name, directory, **env):
@@ -106,8 +126,7 @@ class PullRequestFixture(unittest.TestCase):
                 **pull_fields,
             },
         }
-        condition = re.search(r"(?m)^  classify:\n    if: (.+)$", WORKFLOW)[1]
-        if not evaluate(condition, github={"event_name": "pull_request", "event": event}):
+        if not evaluate(job_condition("classify"), github={"event_name": "pull_request", "event": event}):
             return {"mode": "full", "mutation-scope": "full"}
         self.event.write_text(json.dumps(event), encoding="utf-8")
         result = run_step(
@@ -127,6 +146,9 @@ class PullRequestFixture(unittest.TestCase):
 
 class Classification(PullRequestFixture):
     output_name = "mode"
+
+    def assert_full(self, outputs):
+        self.assertEqual(outputs, {"mode": "full", "mutation-scope": "full"})
 
     def test_glossary_edit_requires_full_checks(self):
         self.write(GLOSSARY)
@@ -192,7 +214,14 @@ class Classification(PullRequestFixture):
 
     def test_prose_mode_change(self):
         (self.root / PROSE).chmod(0o755)
-        self.classify(expect="full")
+        head = self.commit()
+        self.assert_full(self.mode(self.base, head, self.merge(head, self.base)))
+
+    @unittest.skipUnless(os.name == "posix", "requires symlinks")
+    def test_prose_symlink(self):
+        (self.root / "docs/linked.md").symlink_to("../GLOSSARY.md")
+        head = self.commit()
+        self.assert_full(self.mode(self.base, head, self.merge(head, self.base)))
 
     def test_head_cannot_replace_classifier(self):
         self.write(PROSE)
@@ -214,10 +243,26 @@ class Classification(PullRequestFixture):
         self.write(PROSE)
         head = self.commit()
         merge = self.merge(head, self.base)
-        self.assertEqual(self.mode(self.base, self.base, merge)["mode"], "full")
+        self.assert_full(self.mode(self.base, self.base, merge))
+        self.git("update-ref", "HEAD", head)
+        self.assert_full(self.mode(self.base, head, merge))
 
     def test_missing_base_object(self):
-        self.assertEqual(self.mode("0" * 40, self.base, self.base)["mode"], "full")
+        self.assert_full(self.mode("0" * 40, self.base, self.base))
+
+    def test_ambiguous_merge_base(self):
+        self.write(PROSE, "left")
+        left = self.commit()
+        self.git("reset", "--hard", self.base)
+        self.write(PROSE, "right")
+        right = self.commit()
+        self.write(PROSE, "merge")
+        head_tree = self.git("rev-parse", f"{self.commit()}^{{tree}}")
+        left_tree = self.git("rev-parse", f"{left}^{{tree}}")
+        base = self.git("commit-tree", left_tree, "-p", left, "-p", right, "-m", "Base")
+        head = self.git("commit-tree", head_tree, "-p", right, "-p", left, "-m", "Head")
+        self.assertEqual(set(self.git("merge-base", "--all", base, head).splitlines()), {left, right})
+        self.assert_full(self.mode(base, head, self.merge(head, base)))
 
     def test_merge_contains_an_extra_change(self):
         self.write(PROSE)
@@ -247,6 +292,7 @@ class MutationScope(PullRequestFixture):
             ("search", "search", '[dependencies]\nrenamed = { package = "rules", path = "../rules-dir" }'),
             ("uci", "uci", '[dev-dependencies]\nsearch = { path = "../search" }'),
             ("bench", "bench", '[build-dependencies]\nuci = { path = "../uci" }'),
+            ("fisher", "fisher", ""),
             ("xtask", "xtask", ""),
         ):
             self.write(
@@ -259,14 +305,18 @@ class MutationScope(PullRequestFixture):
 
     def test_only_changed_crate_and_reverse_dependencies(self):
         self.write("crates/rules-dir/src/lib.rs")
-        self.classify(expect="bench,rules,search,uci")
+        self.classify(expect="bench,rules,search,uci,xtask")
+
+    def test_fisher_only_includes_xtask(self):
+        self.write("crates/fisher/src/lib.rs")
+        self.classify(expect="fisher,xtask")
 
     def test_uses_metadata_from_the_base_tree(self):
         self.write("crates/uci/src/lib.rs")
         head = self.commit()
         merge = self.merge(head, self.base)
         self.write("Cargo.toml", "invalid merge checkout manifest")
-        self.assertEqual(self.mode(self.base, head, merge)[self.output_name], "bench,uci")
+        self.assertEqual(self.mode(self.base, head, merge)[self.output_name], "bench,uci,xtask")
 
     def test_shared_input_and_prose_near_miss(self):
         for shared, near_miss in (
@@ -289,7 +339,7 @@ class MutationScope(PullRequestFixture):
                 self.classify(expect="full")
                 self.git("reset", "--hard", self.base)
                 self.write(near_miss)
-                self.classify(expect="bench,uci" if near_miss.startswith("crates/") else "none")
+                self.classify(expect="bench,uci,xtask" if near_miss.startswith("crates/") else "none")
 
     def test_unknown_paths_fail_closed(self):
         for path in ("other.md", "docs/unplaced.rs", "crates/README.md", "crates/new/src/lib.rs"):
@@ -299,27 +349,65 @@ class MutationScope(PullRequestFixture):
                 self.classify(expect="full")
 
     def test_rename_counts_both_crates(self):
-        (self.root / "crates/xtask/src/lib.rs").rename(self.root / "crates/uci/src/moved.rs")
-        self.classify(expect="bench,uci,xtask")
+        (self.root / "crates/fisher/src/lib.rs").rename(self.root / "crates/uci/src/moved.rs")
+        self.classify(expect="bench,fisher,uci,xtask")
 
     def test_rename_out_of_shared_path_still_runs_full(self):
         (self.root / "Cargo.lock").rename(self.root / "docs/old-lock.md")
         self.classify(expect="full")
 
+    def test_deleted_crate_file_keeps_its_scope(self):
+        self.write("crates/fisher/src/old.rs")
+        base = self.commit()
+        (self.root / "crates/fisher/src/old.rs").unlink()
+        self.classify(expect="fisher,xtask", base=base)
+
+    def test_submodule_inside_mapped_crate_runs_full(self):
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{self.base},crates/fisher/vendor")
+        self.git("commit", "-qm", "Add gitlink")
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.mode(self.base, head, self.merge(head, self.base))[self.output_name], "full")
+
     def test_union_includes_differences_only_in_pr_or_merge(self):
-        self.write("crates/xtask/src/lib.rs")
+        self.write("crates/fisher/src/lib.rs")
         head = self.commit()
         self.git("reset", "--hard", self.base)
         self.write("crates/uci/src/lib.rs")
         self.git("add", "-A")
         merge = self.merge(head, self.base, self.git("write-tree"))
-        self.assertEqual(self.mode(self.base, head, merge)[self.output_name], "bench,uci,xtask")
+        self.assertEqual(self.mode(self.base, head, merge)[self.output_name], "bench,fisher,uci,xtask")
 
     def test_prose_only_uses_different_coverage_and_mutation_rules(self):
         self.write("docs/test-data.md")
         head = self.commit()
         outputs = self.mode(self.base, head, self.merge(head, self.base))
         self.assertEqual(outputs, {"mode": "full", "mutation-scope": "none"})
+
+    def test_mutation_workflow_routes_prose_scoped_and_full_diffs(self):
+        for path, expected_scope, expected_parts in (
+            ("AGENTS.md", "none", "skipped"),
+            ("README.md", "none", "skipped"),
+            ("crates/fisher/src/lib.rs", "fisher,xtask", "success"),
+            (GLOSSARY, "full", "success"),
+        ):
+            with self.subTest(path=path):
+                self.git("reset", "--hard", self.base)
+                self.write(path)
+                head = self.commit()
+                outputs = self.mode(self.base, head, self.merge(head, self.base))
+                self.assertEqual(outputs[self.output_name], expected_scope)
+                needs = {"classify": {"result": "success", "outputs": outputs}}
+                parts = "success" if evaluate(job_condition("mutation-part"), needs=needs) else "skipped"
+                self.assertEqual(parts, expected_parts)
+                needs["mutation-part"] = {"result": parts}
+                self.assertTrue(evaluate(job_condition("mutation"), needs=needs))
+                scope = re.search(r"(?m)^      MUTATION_SCOPE: \$\{\{ (.+) \}\}$", job_block("mutation"))[1]
+                gate = run_step(
+                    "Check mutation shard result", self.root,
+                    MUTATION_SCOPE=evaluate(scope, needs=needs), PARTS_RESULT=parts,
+                )
+                self.assertEqual(gate.returncode, 0, gate.stderr)
+                self.assertEqual("Mutation omitted" in gate.stdout, expected_parts == "skipped")
 
     def test_bootstrap_cannot_use_head_classifier(self):
         (self.root / MUTATION_CLASSIFIER).unlink()

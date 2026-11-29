@@ -85,7 +85,8 @@ def dependent_packages(base, changed):
         new = dependents[pending.pop()] - affected
         affected.update(new)
         pending.extend(new)
-    return sorted(name for package_id, name in packages.values() if package_id in affected)
+    # xtask's tests scan the workspace's sources through file reads.
+    return sorted(name for package_id, name in packages.values() if package_id in affected or name == "xtask")
 
 
 def classify(base, head, merge):

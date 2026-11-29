@@ -53,7 +53,7 @@ Give each capability a clear owner behind a small, deliberate interface.
 |---|---|---|---|
 | Crate dependencies | Edges outside the allowed directions | [Boundary table](../../scripts/check-crate-boundaries) | Each commit and CI run |
 | Deep modules | Direct public module declarations at the library root and alternate library entry paths | [`cargo xtask interfaces`](../../crates/xtask/src/interfaces.rs), [`lib.rs` path check](../../scripts/check-crate-boundaries), [interface rules](../../CODING_STANDARDS.md#crate-interfaces) | Each commit and CI run. Macro-generated exports and re-exports in review |
-| Crate source paths | Workspace inputs outside the target’s crate, its own build output, and the shared data exceptions | [`scripts/check-source-paths`](../../scripts/check-source-paths) and its `--self-test` fixtures | Each commit and CI run |
+| Crate source paths | Symlinks under `crates/` and inputs outside the target’s crate, its own build output, and the shared data exceptions | [`scripts/check-source-paths`](../../scripts/check-source-paths) and its `--self-test` fixtures | Each commit and CI run |
 | Development-only reference | Shipping the independent chess reference as an engine dependency | [`shakmaty` dependency check](../../scripts/check-crate-boundaries) | Each commit and CI run |
 
 See [crate boundaries](crate-boundaries.md) for the permitted dependencies and interface review.
@@ -94,7 +94,7 @@ Make each crate’s unit and integration tests defend its own code.
 | Guardrail | What it stops | Where enforced | When |
 |---|---|---|---|
 | Test ownership | A caller’s tests supplying the evidence for a crate | [Mutation](../../scripts/check-mutants) and [coverage](../../scripts/check-coverage). The [dependency check](../../scripts/check-crate-boundaries) enforces allowed edges | Mutation and coverage runs. Dependencies in `scripts/check` |
-| Mutation testing | A crate’s own tests passing despite a behaviour change | [`scripts/check-mutants`](../../scripts/check-mutants), [reviewed equivalents](../../.cargo/mutation-gate.json) | Changed crates and their dependents on eligible PRs. Whole workspace for shared inputs, uncertain scope, `main` pushes and weekly |
+| Mutation testing | A crate’s own tests passing despite a behaviour change | [`scripts/check-mutants`](../../scripts/check-mutants), [reviewed equivalents](../../.cargo/mutation-gate.json) | Changed crates, their dependents, and `xtask` on eligible PRs with mutation inputs. Whole workspace for shared inputs, uncertain scope, `main` pushes and weekly |
 | Per-crate region coverage | Losing coverage supplied by a crate’s own tests | [`scripts/check-coverage`](../../scripts/check-coverage), [reviewed floors](../../.cargo/coverage-floors.json) | Full runs |
 
 The [prose pilot](prose-ci.md) governs coverage exemptions. Mutation skips eligible PRs with no mutation inputs. Pushes to `main` and the weekly schedule run both suites in full.

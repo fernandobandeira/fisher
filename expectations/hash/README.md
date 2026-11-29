@@ -79,16 +79,44 @@ assert.
 | Decision | Check |
 |---|---|
 | D100: the option line, before MultiPV | `handshake.uci` |
-| D100: the default is 16 MiB, and a value sizes the table the search uses | `the_size_reaches_the_search` in `hash.rs` of `fisher` (1 MiB against the default); `a_hash_of_sixty_four_mib_holds_its_memory` in `hash.rs` of `fisher` (a fresh fisher set to 64 MiB holds at least 39,936 KiB more resident than one set to 1 MiB, half way between the 64,512 KiB a table of 64 MiB adds and the 15,360 KiB one of 16 MiB adds); `every_accepted_value_reaches_the_table` in `hash.rs` of `uci` (64 reaches the worker's table unchanged); `a_size_set_on_a_game_reaches_its_constructor` and `a_size_whose_memory_is_not_had_is_said` in `table_size.rs` of `deepening` |
+| D100: the default is 16 MiB, and a value sizes the table the search uses | `the_size_reaches_the_search` in `hash.rs` of `fisher` (1 MiB against the default); `a_hash_of_sixty_four_mib_holds_its_memory` in `hash.rs` of `fisher` (a fresh fisher set to 64 MiB holds at least 39,936 KiB more resident than one set to 1 MiB, half way between the 64,512 KiB a table of 64 MiB adds and the 15,360 KiB one of 16 MiB adds; it reads the resident size with `ps`, see [The memory check](#the-memory-check)); `every_accepted_value_reaches_the_table` in `hash.rs` of `uci` (64 reaches the worker's table unchanged); `a_size_set_on_a_game_reaches_its_constructor` and `a_size_whose_memory_is_not_had_is_said` in `table_size.rs` of `deepening` |
 | The size of a table of N MiB | `table_size.rs` of `search`: the entries of 1, 2, 3 and 16 MiB worked out by hand, whole clusters for any entry size, no more bytes reserved than asked, the bytes reserved for 1, 2, 3, 16 and 64 MiB worked out by hand (699,050 clusters, 67,108,800 bytes for 64 MiB), all 2,796,200 entries of 64 MiB holding a position, and the default table equal to 16 MiB |
 | D101: memory that cannot be had | `a_size_whose_bytes_do_not_fit_fails` in `table_size.rs` of `search`; `a_size_whose_memory_is_not_had_is_said` in `table_size.rs` of `deepening`; `memory_that_cannot_be_had_ends_the_session` and `commands_after_memory_that_cannot_be_had_are_ignored` in `hash.rs` of `uci`, each requiring that the change to 32 MiB began, and `the_size_refused_is_accepted_when_its_memory_is_had` with the same request and the memory had |
 | D102: a bad value ends fisher | The ten sessions above; `a_bad_value_ends_the_session_without_touching_the_table` in `hash.rs` of `uci` |
 | D105: any accepted value empties the table | `hash_of_the_size_already_set_empties_the_table` and `hash_of_another_size_empties_the_table` in `hash.rs` of `fisher`; `every_accepted_value_reaches_the_table` in `hash.rs` of `uci` |
+| D105: a change takes effect before `readyok`, growing the table or shrinking it, with no `ucinewgame` | `a_hash_change_sizes_the_next_search` in `hash.rs` of `fisher`: after a search, Hash 64 from the default and from 1 MiB, and Hash 1 from 64 MiB; the next search reports what a fresh process at the new size reports |
 | D105: a Hash change keeps the position and MultiPV, and `ucinewgame` keeps the size | `a_hash_change_keeps_the_position_and_the_multipv_setting` and `ucinewgame_keeps_the_size` in `hash.rs` of `fisher` |
 | D105: `readyok` waits for the change, and for the emptying at `ucinewgame` | `readyok_waits_for_an_accepted_hash_change` and `readyok_waits_for_the_emptying_at_ucinewgame` in `hash.rs` of `uci`, each with the change held until the check releases it |
 | `isready` during a search is answered at once, as today | `isready_during_a_search_is_answered_at_once` in `hash.rs` of `uci`; `new_game.rs` of `fisher` |
 | D46: rejected during a search, and changes nothing | `during-search.uci`; `a_hash_change_while_a_move_is_held_changes_nothing` in `hash.rs` of `fisher`; `a_hash_change_during_a_search_does_not_reach_the_table` in `hash.rs` of `uci` |
 | D16, D93: the size never changes a score | `hash_size.rs`: every commit, a game of 209 `go`s scores the same on 1 MiB as on 16 MiB; in release, the deeper games on 1 MiB against plain minimax |
+
+### The memory check
+
+`a_hash_of_sixty_four_mib_holds_its_memory` runs `ps -o rss= -p <pid>`
+for each fisher it starts, as the standard library cannot read a process's
+resident memory. It needs a `ps` on the path that takes those options, as
+macOS's and procps's on Linux do. Without one it fails, with the error of
+the spawn or of reading the report; it does not pass.
+
+It relies on two things fisher does: the emptying at `ucinewgame` writes
+every entry, so the table's pages are resident, and the size is read
+after `readyok`. Each process makes the default table and frees it before
+it sets its size, so whatever the allocator keeps of that table it keeps
+in both, and a correct build stays above the threshold.
+
+The allocator matters only to failing a faulty build that makes the table
+asked for and then frees it. The check spawns fisher with
+`MallocLargeCache=0`, which stops macOS's allocator from keeping such a
+block resident. Linux ignores the variable. Whether glibc returns the
+block to the system depends on its mmap threshold, which its tunables can
+change; with the defaults it did, and that build failed there.
+
+The check sends `ucinewgame`, so a build that keeps a size pending until
+`ucinewgame` passes it. `a_hash_change_sizes_the_next_search` sends no
+`ucinewgame` and fails that build.
+
+### The order of the checks
 
 The order of the checks for a setoption is the check author's choice, and
 the owner reads it: a Hash change during a search is rejected whatever its

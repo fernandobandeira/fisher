@@ -139,16 +139,22 @@ fn fresh(commands: &[&str], go: &str) -> io::Result<Search> {
     Ok(result)
 }
 
-/// The second of two identical searches in one process, with `between`
-/// sent between them.
+/// The second of two identical searches of `GO` from `POSITION` with
+/// `MULTIPV`, in one process, with `between` sent between them.
 fn searched_twice(between: &[&str]) -> io::Result<Search> {
-    let mut engine = start(&[POSITION, MULTIPV])?;
-    search(&mut engine, GO)?;
+    second_of_two(&[POSITION, MULTIPV], GO, between)
+}
+
+/// The second of two `go` searches in one process started with `commands`,
+/// with `between` sent between them and `readyok` read before the second.
+fn second_of_two(commands: &[&str], go: &str, between: &[&str]) -> io::Result<Search> {
+    let mut engine = start(commands)?;
+    search(&mut engine, go)?;
     for command in between {
         engine.send(command.as_bytes())?;
     }
     ready(&mut engine)?;
-    let second = search(&mut engine, GO)?;
+    let second = search(&mut engine, go)?;
     quit(engine)?;
     Ok(second)
 }
@@ -223,6 +229,55 @@ fn the_size_reaches_the_search() -> io::Result<()> {
         default,
         "a table of 1 MiB reports what one of 16 MiB does here; make SIZE_GO deeper"
     );
+    Ok(())
+}
+
+/// D105: an accepted value takes effect before `readyok`, whether it grows
+/// the table or shrinks it, with no `ucinewgame`. A process searches
+/// `SIZE_GO`, sets another size, reads `readyok` and searches again; the
+/// second search must report what a fresh process at the new size reports.
+/// The changes are from the default to 64 MiB, the sequence the fourth
+/// review ran, from 1 to 64 and from 64 to 1. Two controls show the
+/// comparisons can fail: a fresh process at 1 MiB reports something else
+/// than one at 64, as a table of 1 MiB fills in `SIZE_GO`; and for each
+/// change, the second search with no Hash change, on the table the first
+/// one left, reports something else than the fresh process at the new
+/// size. Fails on the copy that applies a smaller size at once but keeps a
+/// larger one pending until `ucinewgame`, and on the copy that does the
+/// reverse, whether or not either empties the table it keeps. From the
+/// default to 64 MiB it can catch only a copy that keeps the table it has:
+/// emptied, a table of 16 MiB reports here what one of 64 does.
+#[test]
+fn a_hash_change_sizes_the_next_search() -> io::Result<()> {
+    let one = fresh(&[hash(1).as_str(), SIZE_POSITION], SIZE_GO)?;
+    let sixty_four = fresh(&[hash(64).as_str(), SIZE_POSITION], SIZE_GO)?;
+    assert_ne!(
+        one, sixty_four,
+        "control: a table of 1 MiB reports what one of 64 MiB does here; make SIZE_GO deeper"
+    );
+    for (from, to, expected) in [
+        (None, 64, &sixty_four),
+        (Some(1), 64, &sixty_four),
+        (Some(64), 1, &one),
+    ] {
+        let set = from.map(hash);
+        let commands: Vec<&str> = set
+            .iter()
+            .map(String::as_str)
+            .chain([SIZE_POSITION])
+            .collect();
+        assert_ne!(
+            &second_of_two(&commands, SIZE_GO, &[])?,
+            expected,
+            "control: from {from:?} MiB with no Hash change, the second search reports \
+             what a fresh process at {to} MiB does"
+        );
+        assert_eq!(
+            &second_of_two(&commands, SIZE_GO, &[hash(to).as_str()])?,
+            expected,
+            "Hash {to} after a search from {from:?} MiB"
+        );
+    }
     Ok(())
 }
 
@@ -345,11 +400,20 @@ const SIXTY_FOUR_OVER_ONE_KIB: u64 = 39_936;
 /// every entry, and answers `readyok`; then the operating system reports
 /// the memory it holds resident, by `ps -o rss=`, which reads KiB on macOS
 /// and on Linux. Comparing two sizes cancels the memory fisher holds for
-/// everything else. Fails on the copy whose setter builds the table of the
-/// size asked and then keeps a default one above 16 MiB, on the copy whose
-/// constructor outside a test build stops at 16 MiB, and on the copy whose
-/// worker passes at most 16 to the setter of its `Game`: each holds about
-/// 15,360 KiB more at 64 than at 1.
+/// everything else.
+///
+/// The check needs a `ps` on the path that takes `-o rss=` and `-p`, as
+/// those of macOS and of procps on Linux do: the standard library cannot
+/// read a process's resident memory. Without one it fails with the error
+/// of the spawn, or of reading the report, and does not pass.
+///
+/// Fails on the copy whose setter builds the table of the size asked and
+/// then keeps a default one above 16 MiB, on the copy whose constructor
+/// outside a test build stops at 16 MiB, and on the copy whose worker
+/// passes at most 16 to the setter of its `Game`: each holds about
+/// 15,360 KiB more at 64 than at 1. As the check sends `ucinewgame`, a
+/// build that keeps a size pending until `ucinewgame` passes it;
+/// `a_hash_change_sizes_the_next_search` fails that build.
 #[test]
 fn a_hash_of_sixty_four_mib_holds_its_memory() -> io::Result<()> {
     let one = resident_kib(1)?;
@@ -363,11 +427,22 @@ fn a_hash_of_sixty_four_mib_holds_its_memory() -> io::Result<()> {
 }
 
 /// The resident memory, in KiB, of a fresh fisher set to `mib` MiB, its
-/// table emptied. `MallocLargeCache=0` stops the system allocator of macOS
-/// from keeping freed blocks resident for reuse: without it, a stand-in
-/// set to 64 MiB and then to 1 MiB still held 85,200 KiB, the freed table
-/// of 64 MiB included. Linux ignores the variable; its allocator returns a
-/// block that large to the system when it is freed.
+/// table emptied, as `ps -o rss=` reports it after `readyok`. The table's
+/// pages are resident because the emptying at `ucinewgame` writes every
+/// entry. Before it sets its size, each process makes the default table
+/// and then frees it; whatever the allocator keeps of that table, it keeps
+/// in both processes, so a correct build stays above the threshold.
+///
+/// `MallocLargeCache=0` stops the system allocator of macOS from keeping a
+/// freed block of 64 MiB resident for reuse. It matters to a faulty build
+/// that makes the table asked for and then frees it: without it, a
+/// stand-in set to 64 MiB and then to 1 MiB still held 85,200 KiB, the
+/// freed table of 64 MiB included, and the copy that frees the table of
+/// 64 MiB and keeps a default one passed. Linux ignores the variable.
+/// Whether glibc returns such a freed block to the system depends on its
+/// mmap threshold, which its tunables can change; with the defaults it
+/// did, and that copy failed in the Linux run of
+/// `SIXTY_FOUR_OVER_ONE_KIB`.
 fn resident_kib(mib: u32) -> io::Result<u64> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_fisher"));
     command.env("MallocLargeCache", "0");

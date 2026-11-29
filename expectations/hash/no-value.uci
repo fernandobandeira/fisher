@@ -1,0 +1,16 @@
+# Staged by fisher-a2q.1.1 on 2026-11-29 for fisher-a2q.1.2. See README.md.
+# D102 (fisher-r6y, 2026-11-29): a malformed or out-of-range value for Hash
+# ends fisher with one info string on standard output that says what it
+# could not do, then a non-zero exit status, and nothing after it. D21 is not
+# followed for Hash. The text is the one fisher-a2q.1.1 proposes; the owner
+# reads it before merge. Stockfish 19 ignores this value in silence
+# (probes.txt), so no expected value here comes from Stockfish.
+# Input stays open: fisher must end by itself, not at the end of input.
+# A setoption for Hash without the value marker gives no value, as it does
+# for MultiPV (uci/multipv/option-values.uci).
+
+> isready
+< readyok
+> setoption name Hash
+< info string setoption failed: Hash requires an integer from 1 to 33554432; exiting
+! fail

@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{TranscriptIo, exit_timeout, read_timeout, run_transcript};
+use super::{Ending, TranscriptIo, exit_timeout, read_timeout, run_transcript};
 
 // The reviewed fixtures use five seconds on the controlled clock.
 const SCRIPTED_TIMEOUT: Duration = Duration::from_secs(5);
@@ -40,8 +40,19 @@ with open(sys.argv[1], encoding="utf-8") as source:
 
 #[test]
 fn repeated_searched_info_fixtures() -> io::Result<()> {
+    run_fixtures("repeated-searched-info.json")
+}
+
+/// The `! fail` record of fisher-a2q.1.1 (D102).
+#[test]
+fn failed_exit_fixtures() -> io::Result<()> {
+    run_fixtures("failed-exit.json")
+}
+
+fn run_fixtures(file: &str) -> io::Result<()> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../expectations/uci-runner/repeated-searched-info.json");
+        .join("../../expectations/uci-runner")
+        .join(file);
     let decoded = Command::new("python3")
         .args(["-c", DECODE_FIXTURES])
         .arg(path)
@@ -52,7 +63,7 @@ fn repeated_searched_info_fixtures() -> io::Result<()> {
     let decoded = String::from_utf8(decoded.stdout).map_err(io::Error::other)?;
     let mut fields = decoded.split_terminator('\0');
     let mut failures = Vec::new();
-    assert!(!decoded.is_empty(), "no repeated searched info fixtures");
+    assert!(!decoded.is_empty(), "no fixtures in {file}");
     while let Some(name) = fields.next() {
         let verdict = field(&mut fields)?;
         let reason = field(&mut fields)?;
@@ -217,19 +228,13 @@ impl TranscriptIo for &mut Script<'_> {
         Ok(None)
     }
 
-    fn wait_for_success(&mut self, timeout: Duration) -> io::Result<()> {
+    fn wait_for_exit(&mut self, timeout: Duration) -> io::Result<Ending> {
         let deadline = self.now + timeout;
         while self.exit.is_none() {
             if let Event::Exit(status) = self.next_event(deadline).ok_or_else(exit_timeout)? {
                 self.exit = Some(status);
             }
         }
-        match self.exit {
-            Some(0) => Ok(()),
-            Some(status) => Err(io::Error::other(format!(
-                "fisher exited with status {status}"
-            ))),
-            None => Err(exit_timeout()),
-        }
+        self.exit.map(Ending::Code).ok_or_else(exit_timeout)
     }
 }

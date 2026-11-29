@@ -1,0 +1,22 @@
+# Staged by fisher-a2q.1.1 on 2026-11-29 for fisher-a2q.1.2. See README.md.
+# Successor of uci/multipv/handshake.uci (fisher-8hc.4, 2026-11-26), whose
+# sources stand: the April 2006 UCI uci/id/option/uciok passages give the
+# response order; the fisher-l7f owner decisions (2026-11-22) supply the id
+# name, the {version} placeholder and the id author; D12 (fisher-r6y,
+# 2026-11-24) gives the MultiPV line.
+# D100 (fisher-r6y, 2026-11-29) adds the Hash line, as Stockfish 19 sends it,
+# before the MultiPV line, as Stockfish orders them. Stockfish sf_19
+# (edb0d9d), src/engine.cpp lines 90-93 and src/engine.h line 48, read
+# 2026-11-29; /opt/homebrew/bin/stockfish (Stockfish 19) run on 2026-11-29,
+# see probes.txt.
+
+> uci
+< id name fisher {version}
+< id author Fernando Bandeira
+< option name Hash type spin default 16 min 1 max 33554432
+< option name MultiPV type spin default 1 min 1 max 255
+< uciok
+> isready
+< readyok
+> quit
+! exit

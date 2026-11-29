@@ -1,0 +1,132 @@
+# Stockfish 19 probes for the Hash option, run by the check author of
+# fisher-a2q.1.1 on 2026-11-29 with /opt/homebrew/bin/stockfish, which
+# answers `uci` with `id name Stockfish 19` (sha256 of the binary:
+# 186aaee236524939aeae9d0f0019fbecbfc954c6ed3bdedfb641075b1045d5c0).
+# Each probe is one process: the commands after "> " are written to its
+# standard input at once, and every line it wrote to standard output and
+# standard error follows, without its banner line.
+
+## The handshake
+
+> uci
+> quit
+id name Stockfish 19
+id author the Stockfish developers (see AUTHORS file)
+option name Debug Log File type string default <empty>
+option name NumaPolicy type string default auto
+option name Threads type spin default 1 min 1 max 1024
+option name Hash type spin default 16 min 1 max 33554432
+option name Clear Hash type button
+option name Ponder type check default false
+option name MultiPV type spin default 1 min 1 max 256
+option name Skill Level type spin default 20 min 0 max 20
+option name Move Overhead type spin default 10 min 0 max 5000
+option name nodestime type spin default 0 min 0 max 10000
+option name UCI_Chess960 type check default false
+option name UCI_LimitStrength type check default false
+option name UCI_Elo type spin default 1320 min 1320 max 3190
+option name UCI_ShowWDL type check default false
+option name SyzygyPath type string default <empty>
+option name SyzygyProbeDepth type spin default 1 min 1 max 100
+option name Syzygy50MoveRule type check default true
+option name SyzygyProbeLimit type spin default 7 min 0 max 7
+option name EvalFile type string default nn-1a298aa575a0.nnue
+uciok
+
+## setoption name Hash value 0
+
+> setoption name Hash value 0
+> isready
+> quit
+readyok
+
+## setoption name Hash value 33554433
+
+> setoption name Hash value 33554433
+> isready
+> quit
+readyok
+
+## setoption name Hash value 99999999999999999999
+
+> setoption name Hash value 99999999999999999999
+> isready
+> quit
+readyok
+
+## setoption name Hash value -1
+
+> setoption name Hash value -1
+> isready
+> quit
+readyok
+
+## setoption name Hash value sixteen
+
+> setoption name Hash value sixteen
+> isready
+> quit
+readyok
+
+## setoption name Hash value 1.5
+
+> setoption name Hash value 1.5
+> isready
+> quit
+readyok
+
+## setoption name Hash value 1 2
+
+> setoption name Hash value 1 2
+> isready
+> quit
+readyok
+
+## setoption name Hash value
+
+> setoption name Hash value
+> isready
+> quit
+readyok
+
+## setoption name Hash
+
+> setoption name Hash
+> isready
+> quit
+readyok
+
+## setoption name hash value 0
+
+> setoption name hash value 0
+> isready
+> quit
+readyok
+
+## setoption name Hash value 1
+
+> setoption name Hash value 1
+> isready
+> quit
+readyok
+
+## setoption name hAsH value 64
+
+> setoption name hAsH value 64
+> isready
+> quit
+readyok
+
+## setoption name NoSuchName value 1
+
+> setoption name NoSuchName value 1
+> isready
+> quit
+No such option: NoSuchName
+readyok
+
+## Not run
+
+# A Hash value whose memory the operating system refuses was not probed:
+# it would ask for that memory (D100: no check asks for more than 64 MiB).
+# The source says what Stockfish does: see README.md.

@@ -22,6 +22,63 @@ impl From<&Move> for MoveKey {
     }
 }
 
+// Codes 1 through 5 hold a move; code 0 is the absent move.
+const TABLE_PROMOTIONS: [Option<Promotion>; 5] = [
+    None,
+    Some(Promotion::Knight),
+    Some(Promotion::Bishop),
+    Some(Promotion::Rook),
+    Some(Promotion::Queen),
+];
+
+impl MoveKey {
+    pub(super) fn table_code(self) -> u16 {
+        let promotion = TABLE_PROMOTIONS
+            .iter()
+            .zip(1u16..)
+            .find(|(promotion, _)| **promotion == self.2)
+            .map_or(0, |(_, code)| code);
+        (promotion << 12) + (u16::from(square_code(self.1)) << 6) + u16::from(square_code(self.0))
+    }
+
+    pub(super) fn from_table_code(code: u16) -> Option<Self> {
+        let &promotion = (code >> 12)
+            .checked_sub(1)
+            .and_then(|index| TABLE_PROMOTIONS.get(usize::from(index)))?;
+        square_from_code(code)
+            .zip(square_from_code(code >> 6))
+            .map(|(from, to)| Self(from, to, promotion))
+    }
+}
+
+#[derive(Default)]
+struct SquareCode(u8);
+
+impl std::fmt::Write for SquareCode {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        // 'a' and '1' both have low bits 001. The two characters of a
+        // square name provide its file and rank, three bits each.
+        for byte in text.bytes() {
+            self.0 = (self.0 << 3) + (byte.wrapping_sub(1) & 7);
+        }
+        Ok(())
+    }
+}
+
+fn square_code(square: Square) -> u8 {
+    use std::fmt::Write;
+
+    let mut code = SquareCode::default();
+    let _written = write!(code, "{square}");
+    code.0
+}
+
+fn square_from_code(code: u16) -> Option<Square> {
+    let [code, _] = code.to_le_bytes();
+    let bytes = [b'a' + ((code >> 3) & 7), b'1' + (code & 7)];
+    std::str::from_utf8(&bytes).ok().and_then(Square::parse)
+}
+
 #[derive(Clone, Copy, Default)]
 pub(super) struct KillerMoves {
     latest: Option<MoveKey>,

@@ -188,6 +188,46 @@ fn a_full_cluster_throws_out_its_least_remaining_depth() -> TestResult {
     Ok(())
 }
 
+/// D92, after Stockfish: a fail low keeps the move of its own position's
+/// entry, never another position's. In a full cluster a fifth position
+/// that fails low, storing an upper bound with no move, takes the slot of
+/// least remaining depth, so the entry thrown out held a move. The new
+/// entry holds no move, and the three positions left keep their own moves
+/// and remaining depths. fisher-cba.7: the copy that keeps the move of
+/// whichever entry the slot held, without comparing its position hash.
+#[test]
+fn a_fail_low_never_takes_another_position_s_move() -> TestResult {
+    let [first, second, third, fourth] = moves()?;
+    let hashes = spread_hashes(5, 3);
+    let mut table = TranspositionTable::with_entries(4);
+    let held = [(first, 3), (second, 1), (third, 2), (fourth, 4)];
+    for (&hash, &(movement, depth)) in hashes.iter().zip(&held) {
+        table.remember(hash, Some(movement), (0, depth), (0, (-1, 1)));
+    }
+    let newcomer = hashes.get(4).copied().ok_or("five hashes")?;
+    table.remember(newcomer, None, (0, 2), (0, (0, 1)));
+
+    let new_entry = table.entry(newcomer).ok_or("the fail low left no entry")?;
+    assert!(
+        new_entry.movement().is_none(),
+        "the fail low took another position's move"
+    );
+    let thrown_out = hashes.get(1).copied().ok_or("five hashes")?;
+    assert!(
+        table.entry(thrown_out).is_none(),
+        "the wrong entry was thrown out"
+    );
+    for (&hash, &(movement, depth)) in hashes.iter().zip(&held) {
+        if hash != thrown_out {
+            assert!(
+                stored(&table, hash) == Some((movement, depth)),
+                "depth {depth}: the fail low changed another position's entry"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Many more distinct hashes than slots, spread over the whole 64-bit range:
 /// every slot ends up holding one, so the table finds exactly as many as it
 /// has entries. The sizes include one cluster, a cluster count that is not a

@@ -70,3 +70,14 @@ opt-level = 3
 
 [profile.dev.package.search]
 opt-level = 3
+
+# Keep mutation tuning separate from normal tests and coverage.
+[profile.mutation]
+inherits = "dev"
+debug = 0
+
+[profile.mutation.package.rules]
+opt-level = 3
+
+[profile.mutation.package.search]
+opt-level = 3

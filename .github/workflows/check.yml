@@ -1,7 +1,7 @@
 name: Check
 on:
   push:
-    branches: [main]
+    branches: [experiment/fisher-11o-cache-base]
   pull_request:
     types: [opened, synchronize, reopened, edited]
   schedule:
@@ -39,6 +39,41 @@ jobs:
         with:
           tool: cargo-deny@0.22.0
           fallback: none
+      # Each job gets its own archive. Only the main push steps can publish one.
+      - &restore-build-cache
+        name: Restore the build cache from main
+        id: build-cache
+        if: github.event_name == 'pull_request' && env.PROSE_ONLY != 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/fisher-sccache
+          key: fisher-sccache-0.20.1-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ github.event.pull_request.base.sha }}
+          restore-keys: fisher-sccache-0.20.1-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+      - &install-build-cache
+        name: Install sccache when a job can use it
+        id: sccache
+        if: >-
+          steps.build-cache.outputs.cache-matched-key != '' ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/experiment/fisher-11o-cache-base' &&
+           (github.job != 'mutation-part' || matrix.part == 0))
+        continue-on-error: true
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: sccache@0.20.1
+          fallback: none
+      - &enable-build-cache
+        name: Enable the compiler cache
+        if: steps.sccache.outcome == 'success'
+        env:
+          CACHE_MODE: ${{ github.event_name == 'pull_request' && 'READ_ONLY' || 'READ_WRITE' }}
+        run: |
+          {
+            echo "SCCACHE_DIR=$RUNNER_TEMP/fisher-sccache"
+            echo "SCCACHE_LOCAL_RW_MODE=$CACHE_MODE"
+            echo "SCCACHE_ALLOW_INCREMENTAL=cache"
+            echo "SCCACHE_IGNORE_SERVER_IO_ERROR=1"
+            echo "RUSTC_WRAPPER=sccache"
+          } >> "$GITHUB_ENV"
       - name: Set advisory database cache inputs
         id: advisory-cache-inputs
         run: |
@@ -64,6 +99,18 @@ jobs:
       - run: scripts/check
         env:
           FISHER_ADVISORY_DB_REFRESH_RESULT: ${{ steps.advisory-refresh.outcome }}
+      - &report-build-cache
+        name: Report compiler cache use
+        if: steps.sccache.outcome == 'success'
+        continue-on-error: true
+        run: sccache --show-stats
+      - &save-build-cache
+        name: Save the build cache on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/experiment/fisher-11o-cache-base' && steps.sccache.outcome == 'success'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/fisher-sccache
+          key: fisher-sccache-0.20.1-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ github.sha }}
 
   classify:
     if: github.event_name == 'pull_request' && !(github.event.action == 'edited' && github.event.changes.base)
@@ -135,9 +182,20 @@ jobs:
         with:
           tool: cargo-mutants@27.1.0
           fallback: none
+      - *restore-build-cache
+      - *install-build-cache
+      - *enable-build-cache
+      # Save before cargo-mutants edits any source.
+      - name: Seed the mutation build cache with the unmutated test targets
+        if: github.event_name == 'push' && steps.sccache.outcome == 'success'
+        env:
+          RUSTFLAGS: --cap-lints=allow
+        run: cargo test --locked --workspace --profile mutation --tests --no-run
+      - *save-build-cache
       - env:
           PART: ${{ matrix.part }}
-        run: scripts/check-mutants --shard "$PART/$MUTATION_PARTS" --output target/mutation-part
+        run: scripts/check-mutants --in-place --shard "$PART/$MUTATION_PARTS" --output target/mutation-part
+      - *report-build-cache
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mutation-part-${{ matrix.part }}
@@ -218,7 +276,12 @@ jobs:
           fallback: none
       - run: rustup component add llvm-tools
         if: env.PROSE_ONLY != 'true'
+      - *restore-build-cache
+      - *install-build-cache
+      - *enable-build-cache
       - run: scripts/check-coverage --self-test
         if: env.PROSE_ONLY != 'true'
       - run: scripts/check-coverage
         if: env.PROSE_ONLY != 'true'
+      - *report-build-cache
+      - *save-build-cache

@@ -275,12 +275,12 @@ def check_version():
         raise ValueError(f"Install cargo-mutants with `cargo install cargo-mutants --version {VERSION} --locked`.")
 
 
-def mutation_command(jobs):
+def mutation_command(jobs, in_place=False):
     return [
         "cargo", "mutants", "--workspace", "--no-config", "--test-workspace=false",
         "--cap-lints=true", "--minimum-test-timeout", "300", "--annotations=none",
-        "--copy-target=false", "--cargo-arg=--locked", "--cargo-test-arg=--tests",
-        "--jobs", str(jobs),
+        "--profile", "mutation", "--cargo-arg=--locked", "--cargo-arg=--tests",
+        *(["--in-place"] if in_place else ["--copy-target=false", "--jobs", str(jobs)]),
     ]
 
 
@@ -290,7 +290,7 @@ def run_mutants(args):
     if args.shard is None:
         output = Path(mkdtemp(prefix="run-", dir=output))
     print(f"Mutation reports: {output}", flush=True)
-    command = [*mutation_command(args.jobs), "--output", str(output)]
+    command = [*mutation_command(args.jobs, args.in_place), "--output", str(output)]
     if args.shard is not None:
         command.extend(["--shard", args.shard, "--sharding", "round-robin"])
     status = subprocess.run(command, cwd=ROOT).returncode
@@ -323,7 +323,9 @@ def check_results(results, log_directory):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--jobs", type=int, default=4)
+    execution = parser.add_mutually_exclusive_group()
+    execution.add_argument("--jobs", type=int, default=4)
+    execution.add_argument("--in-place", action="store_true", help="Mutate a disposable CI checkout in place")
     parser.add_argument("--output", type=Path, default=ROOT / "target/mutation")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--self-test", action="store_true")

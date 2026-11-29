@@ -46,7 +46,7 @@ The owner designates one coordinator thread for all Fisher work until an explici
 
 `scripts/await-merge <number>` waits for squash auto-merge and stops on a conflict, a failed required check, a closed PR, or a draft. If a ruleset requires an up-to-date branch and GitHub reports `BEHIND`, the script updates the branch. It waits up to one hour by default. `--timeout` and `--interval` take seconds.
 
-Record approval-to-merge time, branch updates after approval, and time from the last push or branch update to all required checks green during the pilot. Use [the mutation timing script](guardrails/mutation.md#mutation-budget) to record push-to-green and the slowest mutation part. Track implementation time separately.
+Record approval-to-merge time, branch updates after approval, and time from the last push or branch update to all required checks green during the pilot. Use [the mutation timing script](guardrails/mutation.md#push-to-green-measure) to record push-to-green and the slowest mutation part. Track implementation time separately.
 
 #### When `main` is red
 

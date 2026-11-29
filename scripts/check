@@ -67,6 +67,7 @@ check 'Crate source path fixtures' 'scripts/check-source-paths --self-test' \
 check 'Guard-Change fixtures' 'scripts/check-guard-change --self-test' \
     scripts/check-guard-change --self-test
 check 'Await merge fixtures' 'scripts/test-await-merge' scripts/test-await-merge
+check 'Mutation timing fixtures' 'scripts/test-mutation-timing' scripts/test-mutation-timing
 check 'Prose CI fixtures' 'scripts/test-check-prose' scripts/test-check-prose
 check 'Close ticket fixtures' 'scripts/test-close-ticket' scripts/test-close-ticket
 check 'Clock match fixtures' 'python3 -I scripts/run-clock-match-fixtures' \

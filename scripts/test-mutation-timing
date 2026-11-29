@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""Exercise mutation-timing against recorded GitHub histories with no network."""
+
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+import runpy
+import sys
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs
+
+
+SCRIPT = Path(__file__).resolve().with_name("mutation-timing")
+REPO = "fernandobandeira/fisher"
+DAY = "2026-11-29"
+OPENED = {179: "14:25:24", 180: "14:26:31", 183: "16:01:39", 185: "17:27:19"}
+
+
+def stamp(time):
+    return f"{DAY}T{time}Z" if time else None
+
+
+def run(run_id, created, status="completed"):
+    return {"id": run_id, "created_at": stamp(created), "status": status, "pull_requests": []}
+
+
+def jobs(*entries):
+    return [{"name": name, "started_at": stamp(start), "completed_at": stamp(end),
+             "conclusion": conclusion} for name, start, end, conclusion in entries]
+
+
+def green_jobs(check, coverage, mutation):
+    return jobs(("check", None, check, "success"), ("coverage", None, coverage, "success"),
+                ("mutation", None, mutation, "success"))
+
+
+def green_guard(finished):
+    return jobs(("guard-change", None, finished, "success"))
+
+
+class RecordedHistories(unittest.TestCase):
+    def measure(self, number, branch, base, pushed, checks, guards, job_reports, *, historical=None, retargets=()):
+        # Keep the original run IDs and timestamps, with only the API fields the script reads.
+        head = "a" * 40
+        pull = {"number": number, "node_id": f"PR_{number}", "head": {"ref": branch, "sha": head, "repo": {"full_name": REPO}},
+                "base": {"ref": base}, "created_at": stamp(OPENED.get(number)), "closed_at": None}
+        associated = {"head_sha": head, "head_branch": branch, "head_repository": {"full_name": REPO}}
+        check_event = "push" if number is None else "pull_request"
+        checks = [{**item, **associated, "event": check_event, "html_url": str(item["id"]),
+                   "path": ".github/workflows/check.yml"} for item in checks]
+        guards = [{**item, **associated} for item in guards]
+        activity = {"ref": f"refs/heads/{branch}", "after": head, "timestamp": stamp(pushed),
+                    "activity_type": "pr_merge" if number is None else "push"}
+
+        def api(endpoint, paginate=False, **fields):
+            if endpoint == "graphql":
+                self.assertTrue(paginate)
+                self.assertEqual(fields["id"], pull["node_id"])
+                changes = [{"createdAt": stamp(time), "previousRefName": previous}
+                           for time, previous in retargets]
+                return [{"data": {"node": {"timelineItems": {"nodes": changes}}}}]
+            path, _, query = endpoint.partition("?")
+            if path.endswith("/activity"):
+                self.assertTrue(paginate)
+                self.assertEqual(parse_qs(query)["ref"], [activity["ref"]])
+                # A different head on the same branch must never supply the start.
+                unrelated = {**activity, "after": "b" * 40, "timestamp": checks[0]["created_at"]}
+                return [[unrelated, activity]] if pushed else [[unrelated]]
+            if path.endswith(f"/pulls/{number}"):
+                return pull
+            if path.endswith("/check.yml/runs"):
+                return [{"workflow_runs": list(reversed(checks))}]
+            if path.endswith("/guard-change.yml/runs") and guards:
+                self.assertEqual(parse_qs(query)["head_sha"], [head])
+                self.assertEqual(parse_qs(query)["event"], ["push" if number is None else "pull_request_target"])
+                return [{"workflow_runs": list(reversed(guards))}]
+            if path.endswith("/jobs"):
+                run_id = int(path.split("/")[-2])
+                found = job_reports[run_id]
+                if parse_qs(query)["filter"] == ["all"]:
+                    return [{"jobs": found}]
+                return {"total_count": len(found), "jobs": found}
+            if historical is not None and path.endswith(f"/runs/{historical}"):
+                return next(item for item in checks if item["id"] == historical)
+            raise AssertionError(f"Unexpected GitHub read: {endpoint}")
+
+        main = runpy.run_path(str(SCRIPT))["main"]
+        arguments = ["--pr", str(number)] if historical is None else ["--run", str(historical)]
+        output = StringIO()
+        with patch.dict(main.__globals__, {"api": api}), patch.object(sys, "argv", [str(SCRIPT), *arguments]):
+            with redirect_stdout(output):
+                status = main()
+        return status, output.getvalue()
+
+    def edited_180(self, retarget=False):
+        first = run(46281041354, "15:54:47")
+        later_base = "stack-base" if retarget else "main"
+        later = run(46282217626, "16:07:26")
+        guards = [run(46281040616, "15:54:46")]
+        if not retarget:
+            guards.append(run(46282217761, "16:07:26"))
+        return self.measure(180, "t3/reuse-mutation-build-cache", later_base, "15:54:43",
+                            [first, later], guards, {
+                                46281041354: green_jobs("15:56:22", "15:59:06", "16:01:14"),
+                                46282217626: green_jobs("16:09:54", "16:12:13", "16:17:19"),
+                                46281040616: green_guard("15:54:56"),
+                                46282217761: green_guard("16:09:22"),
+                            }, retargets=[("16:07:23", "main")] if retarget else [])
+
+    def test_description_edit_after_green(self):
+        status, output = self.edited_180()
+        self.assertEqual(status, 0)
+        self.assertIn("Push-to-green: 391 s", output)
+
+    def test_retarget_after_green(self):
+        status, output = self.edited_180(retarget=True)
+        self.assertEqual(status, 0)
+        self.assertIn("Push-to-green: 391 s", output)
+        self.assertIn("Guard-Change does not apply", output)
+
+    def test_workflow_rerun_preserves_first_success(self):
+        # Use #180's two observed suites as two attempts of the first suite.
+        check = {**run(46281041354, "15:54:47"), "run_attempt": 2}
+        earlier = green_jobs("15:56:22", "15:59:06", "16:01:14")
+        later = green_jobs("16:09:54", "16:12:13", "16:17:19")
+        reports = [{**job, "run_attempt": 1, "created_at": stamp("15:54:47")} for job in earlier]
+        reports.extend({**job, "run_attempt": 2, "created_at": stamp("16:07:26")} for job in later)
+        status, output = self.measure(180, "t3/reuse-mutation-build-cache", "main", "15:54:43",
+                                      [check], [run(46281040616, "15:54:46")],
+                                      {46281041354: reports, 46281040616: green_guard("15:54:56")})
+        self.assertEqual(status, 0)
+        self.assertIn("Push-to-green: 391 s", output)
+
+    def test_cancelled_run_replaced_by_edit(self):
+        status, output = self.measure(180, "t3/reuse-mutation-build-cache", "main", "14:46:57",
+                                      [run(46274721359, "14:47:01"), run(46275201669, "14:52:14")],
+                                      [run(46274721310, "14:47:01"), run(46275202150, "14:52:15")], {
+                                          46274721359: jobs(("mutation", "14:52:33", "14:52:37", "failure")),
+                                          46275201669: green_jobs("14:53:47", "14:56:04", "15:01:14"),
+                                          46274721310: green_guard("14:47:08"),
+                                          46275202150: green_guard("14:52:23"),
+                                      })
+        self.assertEqual(status, 0)
+        self.assertIn("Push-to-green: 857 s", output)
+
+    def close_guard_runs_183(self, newest_in_progress=False):
+        return self.measure(183, "fisher-dxs", "main", "16:09:07",
+                            [run(46282377562, "16:09:12"), run(46282387768, "16:09:18")],
+                            [run(46282375424, "16:09:10"),
+                             run(46282388123, "16:09:18", "in_progress" if newest_in_progress else "completed")],
+                            {
+                                46282377562: jobs(("check", "16:09:16", "16:09:19", "cancelled")),
+                                46282387768: green_jobs("16:18:20", "16:19:45", "16:30:05"),
+                                46282375424: green_guard("16:09:29"),
+                                46282388123: [] if newest_in_progress else green_guard("16:09:53"),
+                            })
+
+    def test_two_guard_runs_seconds_apart(self):
+        status, output = self.close_guard_runs_183()
+        self.assertEqual(status, 0)
+        self.assertIn("Push-to-green: 1258 s", output)
+
+    def test_latest_guard_supersedes_older_success(self):
+        status, output = self.close_guard_runs_183(newest_in_progress=True)
+        self.assertEqual(status, 3)
+        self.assertIn("Push-to-green: pending", output)
+
+    def test_stacked_layer(self):
+        status, output = self.measure(179, "fisher-m2q-xtask-timing", "fisher-m2q-proof-base", "14:25:22",
+                                      [run(46272750102, "14:25:27")], [], {
+                                          46272750102: green_jobs("14:30:00", "14:33:13", "14:34:58"),
+                                      })
+        self.assertEqual(status, 0)
+        self.assertIn("Guard-Change does not apply", output)
+        self.assertIn("Push-to-green: 576 s", output)
+
+    def test_pending_run(self):
+        status, output = self.measure(185, "fisher-8n2", "main", "17:27:16",
+                                      [run(46289682232, "17:27:22", "in_progress")],
+                                      [run(46289682254, "17:27:22")], {
+                                          46289682232: jobs(("check", "17:27:38", "17:29:10", "success")),
+                                          46289682254: green_guard("17:27:29"),
+                                      })
+        self.assertEqual(status, 3)
+        self.assertIn("Push-to-green: pending", output)
+
+    def test_push_starts_clock(self):
+        status, output = self.main_run("16:34:40")
+        self.assertEqual(status, 0)
+        self.assertIn("16:34:40Z (GitHub branch activity)", output)
+        self.assertIn("Push-to-green: 821 s", output)
+
+    def test_workflow_creation_fallback_is_labeled(self):
+        status, output = self.main_run(None)
+        self.assertEqual(status, 0)
+        self.assertIn("16:34:43Z (workflow creation fallback)", output)
+        self.assertIn("Push-to-green: 818 s", output)
+
+    def main_run(self, pushed):
+        return self.measure(None, "main", None, pushed, [run(46284797850, "16:34:43")],
+                            [run(46284797806, "16:34:43")], {
+                                46284797850: green_jobs("16:37:23", "16:46:06", "16:48:21"),
+                                46284797806: green_guard("16:36:15"),
+                            }, historical=46284797850)
+
+
+if __name__ == "__main__":
+    unittest.main()

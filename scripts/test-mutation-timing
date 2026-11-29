@@ -14,7 +14,7 @@ from urllib.parse import parse_qs
 SCRIPT = Path(__file__).resolve().with_name("mutation-timing")
 REPO = "fernandobandeira/fisher"
 DAY = "2026-11-29"
-OPENED = {179: "14:25:24", 180: "14:26:31", 183: "16:01:39", 185: "17:27:19"}
+OPENED = {179: "14:25:24", 180: "14:26:31", 182: "15:55:47", 183: "16:01:39", 185: "17:27:19"}
 
 
 def stamp(time):
@@ -93,20 +93,22 @@ class RecordedHistories(unittest.TestCase):
                 status = main()
         return status, output.getvalue()
 
-    def edited_180(self, retarget=False):
+    def edited_180(self, earlier_base="main", later_base="main"):
         first = run(46281041354, "15:54:47")
-        later_base = "stack-base" if retarget else "main"
         later = run(46282217626, "16:07:26")
-        guards = [run(46281040616, "15:54:46")]
-        if not retarget:
+        guards = []
+        if earlier_base == "main":
+            guards.append(run(46281040616, "15:54:46"))
+        if later_base == "main":
             guards.append(run(46282217761, "16:07:26"))
+        retargets = [("16:07:23", earlier_base)] if earlier_base != later_base else []
         return self.measure(180, "t3/reuse-mutation-build-cache", later_base, "15:54:43",
                             [first, later], guards, {
                                 46281041354: green_jobs("15:56:22", "15:59:06", "16:01:14"),
                                 46282217626: green_jobs("16:09:54", "16:12:13", "16:17:19"),
                                 46281040616: green_guard("15:54:56"),
                                 46282217761: green_guard("16:09:22"),
-                            }, retargets=[("16:07:23", "main")] if retarget else [])
+                            }, retargets=retargets)
 
     def test_description_edit_after_green(self):
         status, output = self.edited_180()
@@ -114,10 +116,16 @@ class RecordedHistories(unittest.TestCase):
         self.assertIn("Push-to-green: 391 s", output)
 
     def test_retarget_after_green(self):
-        status, output = self.edited_180(retarget=True)
+        status, output = self.edited_180(later_base="stack-base")
         self.assertEqual(status, 0)
         self.assertIn("Push-to-green: 391 s", output)
         self.assertIn("Guard-Change does not apply", output)
+
+    def test_retarget_onto_main_after_green(self):
+        # Replay #180's suites as a stacked PR moving onto main after green.
+        status, output = self.edited_180(earlier_base="stack-base")
+        self.assertEqual(status, 0)
+        self.assertIn("Push-to-green: 391 s", output)
 
     def test_workflow_rerun_preserves_first_success(self):
         # Use #180's two observed suites as two attempts of the first suite.
@@ -143,6 +151,41 @@ class RecordedHistories(unittest.TestCase):
                                       })
         self.assertEqual(status, 0)
         self.assertIn("Push-to-green: 857 s", output)
+
+    def test_cancelled_mutation_parts(self):
+        status, output = self.measure(182, "fisher-cba.8", "main", None,
+                                      [run(46282602813, "16:11:34")],
+                                      [run(46282603115, "16:11:34")], {
+                                          46282602813: jobs(
+                                              ("check", "16:13:44", "16:15:28", "success"),
+                                              ("coverage", "16:13:57", "16:16:53", "failure"),
+                                              ("mutation", "16:25:35", "16:25:38", "failure"),
+                                              ("mutation-part (0)", "16:16:10", "16:22:16", "cancelled"),
+                                              ("mutation-part (1)", "16:16:23", "16:22:16", "cancelled"),
+                                              ("mutation-part (2)", "16:14:14", "16:22:17", "cancelled"),
+                                              ("mutation-part (3)", "16:15:30", "16:22:16", "cancelled"),
+                                              ("mutation-part (4)", "16:15:06", "16:22:17", "cancelled"),
+                                              ("mutation-part (5)", "16:15:47", "16:22:16", "cancelled"),
+                                              ("mutation-part (6)", "16:14:43", "16:22:16", "cancelled"),
+                                              ("mutation-part (7)", "16:15:42", "16:22:17", "cancelled"),
+                                          ),
+                                          46282603115: green_guard("16:12:04"),
+                                      })
+        self.assertEqual(status, 1)
+        self.assertIn("Slowest completed mutation part: none\n", output)
+        self.assertIn("Mutation parts cancelled: 8\n", output)
+
+    def test_timed_out_part_does_not_hide_failed_part(self):
+        check = run(46272750102, "14:25:27")
+        parts = jobs(
+            ("mutation-part (0)", "14:33:00", "14:33:10", "success"),
+            ("mutation-part (1)", "14:33:00", "14:33:20", "failure"),
+            ("mutation-part (2)", "14:33:00", "14:34:00", "timed_out"),
+        )
+        _, output = self.measure(179, "fisher-m2q-xtask-timing", "fisher-m2q-proof-base", "14:25:22",
+                                 [check], [], {check["id"]: parts})
+        self.assertIn("Slowest completed mutation part: 20 s\n", output)
+        self.assertIn("Mutation parts timed out: 1\n", output)
 
     def close_guard_runs_183(self, newest_in_progress=False):
         return self.measure(183, "fisher-dxs", "main", "16:09:07",

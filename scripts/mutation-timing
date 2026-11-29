@@ -209,12 +209,16 @@ def report(run, pull_runs=(), pull=None):
     parts = [job for name, job in check_jobs.items() if re.fullmatch(r"mutation-part \(\d+\)", name)]
     durations = [
         elapsed(job["started_at"], job["completed_at"])
-        for job in parts if job["started_at"] and job["completed_at"] and job["conclusion"] != "skipped"
+        for job in parts if job["started_at"] and job["completed_at"] and job["conclusion"] in {"success", "failure"}
     ]
     if durations:
         print(f"Slowest completed mutation part: {max(durations)} s")
     else:
         print("Slowest completed mutation part: none")
+    for conclusion, label in (("cancelled", "cancelled"), ("timed_out", "timed out")):
+        count = sum(job["conclusion"] == conclusion for job in parts)
+        if count:
+            print(f"Mutation parts {label}: {count}")
     mutation = check_jobs.get("mutation")
     if mutation and mutation["completed_at"]:
         print(f"Mutation run wall time: {elapsed(started, mutation['completed_at'])} s")

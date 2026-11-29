@@ -8,11 +8,13 @@ mod session;
 pub use session::{run_session, search_nodes_at_depth};
 
 const DEFAULT_MULTIPV: NonZeroU8 = NonZeroU8::MIN;
+const DEFAULT_PONDER: bool = false;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Response<'a> {
     IdName(&'a str),
     IdAuthor(&'a str),
+    PonderOption,
     MultiPvOption,
     UciOk,
     ReadyOk,
@@ -58,6 +60,11 @@ impl fmt::Display for Response<'_> {
         match self {
             Self::IdName(name) => write!(output, "id name {name}"),
             Self::IdAuthor(author) => write!(output, "id author {author}"),
+            Self::PonderOption => write!(
+                output,
+                "option name {} type check default {DEFAULT_PONDER}",
+                command::PONDER_OPTION,
+            ),
             Self::MultiPvOption => write!(
                 output,
                 "option name {} type spin default {DEFAULT_MULTIPV} min 1 max 255",

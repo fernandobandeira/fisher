@@ -16,10 +16,10 @@ use deepening::{FinishedDepth, Game, Limits, SearchReport, SearchRequest};
 use rules::Position;
 
 use crate::{
-    DEFAULT_MULTIPV, Response, UciMove,
+    DEFAULT_MULTIPV, DEFAULT_PONDER, Response, UciMove,
     command::{
-        Command, GoParameters, Input, PositionCommand, PositionSource, PositionSyntaxError,
-        command_tokens, parse_command, parse_go,
+        Command, GoParameters, Input, OptionValue, PositionCommand, PositionSource,
+        PositionSyntaxError, command_tokens, parse_command, parse_go,
     },
 };
 
@@ -53,14 +53,7 @@ pub fn run_session(
             drop(sender.send(Event::Error(io::Error::other(error.to_string()))));
         })
     })?;
-    let mut session = Session {
-        position: Position::starting(),
-        requested_variations: DEFAULT_MULTIPV,
-        active: Active::Idle,
-        deferred: VecDeque::new(),
-        events,
-        requests,
-    };
+    let mut session = Session::new(events, requests);
     let result = session.run(&mut output, version);
     session.active.interrupt();
     drop(session);
@@ -178,6 +171,7 @@ impl Active {
 struct Session {
     position: Position,
     requested_variations: NonZeroU8,
+    ponder: bool,
     active: Active,
     deferred: VecDeque<Event>,
     events: mpsc::Receiver<Event>,
@@ -185,6 +179,18 @@ struct Session {
 }
 
 impl Session {
+    fn new(events: mpsc::Receiver<Event>, requests: mpsc::Sender<Work>) -> Self {
+        Self {
+            position: Position::starting(),
+            requested_variations: DEFAULT_MULTIPV,
+            ponder: DEFAULT_PONDER,
+            active: Active::Idle,
+            deferred: VecDeque::new(),
+            events,
+            requests,
+        }
+    }
+
     fn run(&mut self, output: &mut dyn Write, version: &str) -> io::Result<()> {
         loop {
             match self.next_event()? {
@@ -218,11 +224,12 @@ impl Session {
             Command::Uci => {
                 send(output, &Response::IdName(&format!("fisher {version}")))?;
                 send(output, &Response::IdAuthor("Fernando Bandeira"))?;
+                send(output, &Response::PonderOption)?;
                 send(output, &Response::MultiPvOption)?;
                 send(output, &Response::UciOk)
             }
             Command::IsReady => send(output, &Response::ReadyOk),
-            Command::SetMultiPv(value) => self.set_multipv(output, value),
+            Command::SetOption(option) => self.set_option(output, option),
             Command::Position(command) => self.position(output, command),
             Command::Go(parameters) => self.go(output, &parameters),
             Command::Stop | Command::Quit => self.release(output),
@@ -230,22 +237,32 @@ impl Session {
         }
     }
 
-    fn set_multipv(&mut self, output: &mut dyn Write, value: Option<NonZeroU8>) -> io::Result<()> {
+    fn set_option(&mut self, output: &mut dyn Write, option: OptionValue) -> io::Result<()> {
         if !matches!(self.active, Active::Idle) {
             return send(
                 output,
                 &Response::InfoString("setoption rejected: waiting for stop"),
             );
         }
-        let Some(value) = value else {
-            return send(
-                output,
-                &Response::InfoString(
-                    "setoption rejected: MultiPV requires an integer from 1 to 255",
-                ),
-            );
-        };
-        self.requested_variations = value;
+        match option {
+            OptionValue::MultiPv(Some(value)) => self.requested_variations = value,
+            // D110 keeps the GUI's setting without changing the search.
+            OptionValue::Ponder(Some(value)) => self.ponder = value,
+            OptionValue::MultiPv(None) => {
+                return send(
+                    output,
+                    &Response::InfoString(
+                        "setoption rejected: MultiPV requires an integer from 1 to 255",
+                    ),
+                );
+            }
+            OptionValue::Ponder(None) => {
+                return send(
+                    output,
+                    &Response::InfoString("setoption rejected: Ponder requires true or false"),
+                );
+            }
+        }
         Ok(())
     }
 

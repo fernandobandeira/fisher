@@ -72,7 +72,7 @@ pub(super) const PONDER_MOVE_REQUIRED: bool = true;
 /// declares `Ponder` before `MultiPV`, and `setoption name Ponder` is
 /// answered as D110 says. Until then fisher ignores the name, and the
 /// checker expects today's response.
-pub(super) const PONDER_OPTION_DECLARED: bool = false;
+pub(super) const PONDER_OPTION_DECLARED: bool = true;
 
 pub(super) struct ScriptedInput {
     lines: mpsc::Sender<String>,

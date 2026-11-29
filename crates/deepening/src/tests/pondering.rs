@@ -26,6 +26,26 @@ fn run_schedule(
     total_nodes: Option<u64>,
     attempted_next_node: bool,
 ) {
+    run_schedule_reading_every::<1>(
+        limits,
+        readings,
+        depths,
+        final_millis,
+        total_nodes,
+        attempted_next_node,
+    );
+}
+
+/// As `run_schedule`, with the clock read every `NODES_BETWEEN_READINGS`
+/// nodes outside the first node after `ponderhit`.
+fn run_schedule_reading_every<const NODES_BETWEEN_READINGS: u64>(
+    limits: Limits,
+    readings: &[Reading],
+    depths: &[(u8, u64, Option<u64>)],
+    final_millis: u64,
+    total_nodes: Option<u64>,
+    attempted_next_node: bool,
+) {
     let request = SearchRequest {
         position: Position::starting(),
         requested_variations: NonZeroU8::MIN,
@@ -48,7 +68,7 @@ fn run_schedule(
             }
         }
     };
-    let nodes = run_search::<1>(
+    let nodes = run_search::<NODES_BETWEEN_READINGS>(
         &mut Game::default(),
         &request,
         &mut |report| {
@@ -240,6 +260,57 @@ fn ponderhit_keeps_movetime_from_go_after_expiry() {
         &[(1, 5, Some(20)), (2, 10, Some(79)), (3, 300, None)],
         1000,
         None,
+        true,
+    );
+}
+
+// Added on 2026-11-29 by the stager of PR #198, after review (decision 4 on
+// fisher-2ha.5). The schedules above read the clock at every node, so they
+// cannot tell the reading due at the first node after `ponderhit` from the
+// next reading of the interval. Here the clock is read every 4 nodes, at
+// nodes 4, 8, ..., 20, 24. `go ponder movetime 50` gives T = 40 ms (D22).
+// Depth 1 finishes at node 20 and 5 ms; depth 2 starts while pondering
+// (D112). `ponderhit` is handled before node 22, at 1,000 ms, past T counted
+// from the go. "Handle ponderhit at t" reads the pondering field at the
+// first node boundary at or after t, and the first reading after it past T
+// enters no further node (schedules.md, the second schedule; rule 11, at
+// once when a limit was already reached): node 22 is refused, depth 2 is
+// discarded (D11) and the depth-1 move returned at 1,000 ms, 21 nodes
+// overall. A copy that waits for the interval's next reading enters nodes
+// 22 and 23 and stops before node 24.
+#[test]
+fn ponderhit_reads_the_clock_at_the_next_node_between_readings() {
+    run_schedule_reading_every::<4>(
+        Limits {
+            movetime: Some(Duration::from_millis(50)),
+            ..Limits::default()
+        },
+        &[node(20, 5), hit_at_node(22, 1000)],
+        &[(1, 5, Some(20))],
+        1000,
+        Some(21),
+        true,
+    );
+}
+
+// Added on 2026-11-29 by the stager of PR #198, after review (decision 2 on
+// fisher-2ha.5). `go ponder nodes 30` with no `ponderhit`: a limit of nodes
+// reached while pondering ends the work (D112), at node 30 inside depth 2,
+// which is discarded (D11), so the depth-1 move is returned with 30 nodes
+// (the sixth schedule of schedules.md, without its `ponderhit`). A copy that
+// checks the node limit only between depths while pondering finishes depth 2
+// at 79 nodes.
+#[test]
+fn node_limit_inside_a_depth_ends_the_work_while_pondering() {
+    run_schedule(
+        Limits {
+            nodes: Some(30),
+            ..Limits::default()
+        },
+        &[],
+        &[(1, 0, Some(20))],
+        0,
+        Some(30),
         true,
     );
 }

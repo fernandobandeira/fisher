@@ -35,7 +35,7 @@ use std::{
 
 use deepening::SearchReport;
 
-use super::{A, B, Report, Script, Session, Step, expect_depths, receive};
+use super::{A, B, Report, Script, Session, Step, expect_depths, receive, wait_for_interrupt};
 
 const TERMINAL: &str = "position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1";
 
@@ -265,6 +265,193 @@ fn stop_and_read_bestmove(session: &Session) -> io::Result<String> {
     }
 }
 
+// Added on 2026-11-29 by the stager of PR #198, after review (fisher-2ha.5,
+// decision 1 of that day; D108's trigger, fisher-8sw). Rule 2 holds the move
+// "whatever other limit the go carries". A zero depth or node limit ends the
+// work at once, so the real worker delivers its fallback move, with no
+// finished depth, before any `ponderhit` (D20, D112, deepening's "a zero
+// depth, node or time limit permits no searched depth"). A zero time limit
+// ends nothing while pondering (D112), so there the real worker finishes
+// depth 1 first. The test waits for the worker's first report, which then
+// reaches the session before `isready` does, and requires `readyok` before
+// any `bestmove`. A copy that sends the search pondering only for some
+// limits (Astra's copy: only for a nonzero depth) releases the fallback move
+// at once. Position A has one legal move, h8g8 (Black to move), which is
+// both the fallback and depth 1's move, and depth 1's variation has no
+// second move, so every release reads `bestmove h8g8` (D106).
+#[test]
+fn a_zero_depth_or_node_limit_holds_the_fallback_move_while_pondering() -> io::Result<()> {
+    for go in ["go ponder depth 0", "go ponder nodes 0"] {
+        for release in ["ponderhit", "stop"] {
+            zero_limit_holds_the_move(go, release, FirstReport::FallbackMove)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_zero_time_limit_holds_the_move_while_pondering() -> io::Result<()> {
+    // Black's clock is the side to move's on position A (D51).
+    for go in ["go ponder movetime 0", "go ponder wtime 60000 btime 0"] {
+        for release in ["ponderhit", "stop"] {
+            zero_limit_holds_the_move(go, release, FirstReport::DepthOne)?;
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FirstReport {
+    FallbackMove,
+    DepthOne,
+}
+
+fn zero_limit_holds_the_move(
+    go: &'static str,
+    release: &'static str,
+    expected: FirstReport,
+) -> io::Result<()> {
+    let (first_report, reported) = mpsc::channel();
+    let (resume, released) = mpsc::channel::<()>();
+    let session = Session::start(move |game, request, report| {
+        let mut first = Some(first_report.clone());
+        deepening::search(game, request, &mut |event| {
+            let kind = match &event {
+                SearchReport::BestMove(..) => FirstReport::FallbackMove,
+                SearchReport::FinishedDepth(_) => FirstReport::DepthOne,
+            };
+            report(event);
+            if let Some(first) = first.take() {
+                assert!(first.send(kind).is_ok());
+                if kind == FirstReport::DepthOne {
+                    assert!(receive(&released).is_ok());
+                }
+            }
+        });
+    });
+    session.command(A)?;
+    session.command(go)?;
+    let first = receive(&reported)?;
+    if first == FirstReport::DepthOne {
+        assert!(session.reply()?.starts_with("info depth 1 "), "{go}");
+    }
+    session.command("isready")?;
+    assert_eq!(
+        session.reply()?,
+        "readyok\n",
+        "{go}: a bestmove before {release}"
+    );
+    assert_eq!(first, expected, "{go}: the worker's first report");
+    session.command(release)?;
+    if first == FirstReport::DepthOne {
+        resume.send(()).map_err(io::Error::other)?;
+    }
+    assert_eq!(session.reply()?, "bestmove h8g8\n", "{go}, {release}");
+    session.command("quit")?;
+    assert_eq!(session.finish()?, Vec::<String>::new());
+    Ok(())
+}
+
+// Added on 2026-11-29 by the stager of PR #198, after review (decision 2).
+// From the starting position depth 1 enters 20 nodes and depth 2 59 more
+// (fisher-4yn), so `nodes 30` falls inside depth 2. A node limit reached
+// while pondering ends the work (D112), counted from the go (rule 11;
+// schedules.md, the sixth schedule): depth 2 is discarded (D11) and the
+// depth-1 move is held until `ponderhit` (rule 2), then sent at once with
+// no ponder move, since depth 1's variation has one move (D106). A copy that
+// checks the node limit only between depths while pondering finishes depth
+// 2 at 79 nodes.
+#[test]
+fn a_node_limit_inside_a_depth_ends_the_search_while_pondering() -> io::Result<()> {
+    let (reports, worker_reports) = mpsc::channel();
+    let session = Session::start(move |game, request, report| {
+        deepening::search(game, request, &mut |event| {
+            let copy = event.clone();
+            report(event);
+            assert!(reports.send(copy).is_ok());
+        });
+    });
+    session.command("position startpos")?;
+    session.command("go ponder nodes 30")?;
+    expect_depth_one_then_best_move(&worker_reports)?;
+    let depth_one_move = depth_one_move(&session.reply()?);
+    session.command("isready")?;
+    assert_eq!(session.reply()?, "readyok\n");
+    session.command("ponderhit")?;
+    assert_eq!(session.reply()?, format!("bestmove {depth_one_move}\n"));
+    session.command("quit")?;
+    assert_eq!(session.finish()?, Vec::<String>::new());
+    Ok(())
+}
+
+/// Requires depth 1 at 20 nodes, then `BestMove`, from the worker.
+fn expect_depth_one_then_best_move(reports: &mpsc::Receiver<SearchReport>) -> io::Result<()> {
+    let first = receive(reports)?;
+    assert!(
+        matches!(&first, SearchReport::FinishedDepth(depth) if depth.depth == 1 && depth.nodes == 20),
+        "{first:?}"
+    );
+    let second = receive(reports)?;
+    assert!(
+        matches!(second, SearchReport::BestMove(..)),
+        "a report after node 30: {second:?}"
+    );
+    Ok(())
+}
+
+/// The move of a depth-1 `info` line at 20 nodes, whose variation is one move.
+fn depth_one_move(info: &str) -> String {
+    assert!(
+        info.starts_with("info depth 1 ") && info.contains(" nodes 20 "),
+        "{info}"
+    );
+    info.split(" pv ")
+        .nth(1)
+        .map(str::trim_end)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+// Added on 2026-11-29 by the stager of PR #198, after review (decision 3).
+// `ponderhit` ends pondering under `infinite` too: the search becomes the one
+// its go would have been (rule 11), and the session clears the request's
+// pondering field when it handles `ponderhit`, before it reads the next
+// command (D112; schedules.md, What the test seam must offer). `infinite`
+// alone keeps the move held. A copy that clears the field only for a finite
+// search leaves it set, and its real search goes on past an expired
+// `movetime`. The scripted worker reads the field after `readyok`, before
+// `stop`.
+#[test]
+fn ponderhit_ends_pondering_under_infinite() -> io::Result<()> {
+    let (started, searching) = mpsc::channel();
+    let session = Session::start(move |_, request, report| {
+        assert!(started.send(Arc::clone(&request.pondering)).is_ok());
+        wait_for_interrupt(&request.interrupt);
+        report(SearchReport::BestMove(
+            request.position.legal_moves().into_iter().next(),
+            None,
+        ));
+    });
+    session.command(A)?;
+    session.command("go ponder infinite movetime 1")?;
+    let pondering = receive(&searching)?;
+    let pondering_at_go = pondering.load(Ordering::Relaxed);
+    session.command("ponderhit")?;
+    session.command("isready")?;
+    assert_eq!(session.reply()?, "readyok\n");
+    let pondering_after_ponderhit = pondering.load(Ordering::Relaxed);
+    session.command("stop")?;
+    assert_eq!(session.reply()?, "bestmove h8g8\n");
+    session.command("quit")?;
+    assert_eq!(session.finish()?, Vec::<String>::new());
+    assert!(pondering_at_go, "go ponder sent the search not pondering");
+    assert!(
+        !pondering_after_ponderhit,
+        "ponderhit left the search pondering under infinite"
+    );
+    Ok(())
+}
+
 #[test]
 fn quit_and_end_of_input_during_pondering_release_the_move_then_exit() -> io::Result<()> {
     for quit in [true, false] {
@@ -310,11 +497,18 @@ fn position_go_and_setoption_are_rejected_during_pondering() -> io::Result<()> {
     Ok(())
 }
 
-const PONDER_ALPHABET: [Step; 11] = [
+// `go ponder depth 0` and `go ponder nodes 0` were added on 2026-11-29 by the
+// stager of PR #198 (decision 1 on fisher-2ha.5): their scripted search
+// reports no finished depth, only the fallback move, which the session must
+// hold until `ponderhit` or `stop` (rule 2; a finished depth would break
+// rule 3).
+const PONDER_ALPHABET: [Step; 13] = [
     Step::Command(B),
     Step::Command("go nodes 1"),
     Step::Command("go nodes 1 ponder"),
     Step::Command("go nodes 1 ponder infinite"),
+    Step::Command("go ponder depth 0"),
+    Step::Command("go ponder nodes 0"),
     Step::Command("ponderhit"),
     Step::Command("stop"),
     Step::Command("isready"),
@@ -346,20 +540,33 @@ impl Hold {
 
 // Tracks which scripted reports can run, as `ScriptSearch` does for the
 // alphabet without pondering. A go queued behind a stop cannot receive a
-// scripted report until the first search reports its best move.
+// scripted report until the first search reports its best move. A search
+// under a zero depth or node limit reports no finished depth.
 enum PonderScript {
     Idle,
-    Running(Hold),
+    Running(Hold, Depths),
     Held(Hold),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Depths {
+    Allowed,
+    None,
 }
 
 impl PonderScript {
     fn command(&mut self, command: &str) {
         *self = match (&*self, command) {
-            (Self::Idle, "go nodes 1") | (Self::Running(_), "stop") => Self::Running(Hold::Nothing),
-            (Self::Idle, "go nodes 1 ponder") => Self::Running(Hold::Ponder),
-            (Self::Idle, "go nodes 1 ponder infinite") => Self::Running(Hold::PonderInfinite),
-            (Self::Running(hold), "ponderhit") => Self::Running(hold.ponderhit()),
+            (Self::Idle, "go nodes 1") => Self::Running(Hold::Nothing, Depths::Allowed),
+            (Self::Running(_, depths), "stop") => Self::Running(Hold::Nothing, *depths),
+            (Self::Idle, "go nodes 1 ponder") => Self::Running(Hold::Ponder, Depths::Allowed),
+            (Self::Idle, "go ponder depth 0" | "go ponder nodes 0") => {
+                Self::Running(Hold::Ponder, Depths::None)
+            }
+            (Self::Idle, "go nodes 1 ponder infinite") => {
+                Self::Running(Hold::PonderInfinite, Depths::Allowed)
+            }
+            (Self::Running(hold, depths), "ponderhit") => Self::Running(hold.ponderhit(), *depths),
             (Self::Held(_), "stop") => Self::Idle,
             (Self::Held(hold), "ponderhit") => Self::reported(hold.ponderhit()),
             _ => return,
@@ -367,9 +574,12 @@ impl PonderScript {
     }
 
     fn report(&mut self, script: &Script, report: Report) -> io::Result<()> {
-        let Self::Running(hold) = *self else {
+        let Self::Running(hold, depths) = *self else {
             return Ok(());
         };
+        if matches!(report, Report::Depth) && depths == Depths::None {
+            return Ok(());
+        }
         script.report(report)?;
         if matches!(report, Report::BestMove) {
             *self = Self::reported(hold);
@@ -434,7 +644,7 @@ fn checks_every_sequence_with_pondering_up_to_four_steps() -> io::Result<()> {
             session_count += 1;
         }
     }
-    assert_eq!(session_count, 16_105);
+    assert_eq!(session_count, 30_941);
     std::io::Write::write_fmt(
         &mut io::stderr().lock(),
         format_args!(

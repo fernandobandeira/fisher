@@ -33,16 +33,16 @@ counted from that `go`, and under `infinite` the move stays held until
 | [`uci/pondering/option-line-after-value.uci`](../uci/pondering/option-line-after-value.uci) and [`option-line-after-value-with-hash.uci`](ponder-option/option-line-after-value-with-hash.uci) | The option line after a value is set: it names the default. Without and with `Hash`; activation picks one. | fisher-2ha.4 |
 | [`uci/pondering/during-search.uci`](../uci/pondering/during-search.uci) | `setoption name Ponder` during a search, rejected as MultiPV is. | fisher-2ha.4 |
 | [`uci/pondering/unchanged-true.uci`](../uci/pondering/unchanged-true.uci) and [`uci/pondering/unchanged-false.uci`](../uci/pondering/unchanged-false.uci) | One session in two copies that differ only in the value set: the option changes no response. | fisher-2ha.4 |
-| [`go-ponder/limit-held.uci`](../uci/pondering/limit-held.uci) | Rule 2: a depth limit, a node limit, an expired `movetime` and an exhausted clock while pondering, each holding the move; `isready` answered meanwhile; `ponderhit` releasing it, once; `ponderhit` with the time passed while still deepening. | fisher-2ha.5 |
-| [`go-ponder/wrong-guess.uci`](../uci/pondering/wrong-guess.uci) | Rules 1, 3 and 8: `stop` during pondering, then `position` and `go` at once, as a GUI sends after a wrong guess. | fisher-2ha.5 |
-| [`go-ponder/terminal.uci`](../uci/pondering/terminal.uci) | Rule 2: `0000` held after `go ponder` on checkmate and stalemate, and through `ponderhit` under `go ponder infinite`. | fisher-2ha.5 |
-| [`go-ponder/infinite.uci`](../uci/pondering/infinite.uci) | Rule 11: `go ponder infinite`, then `ponderhit`, then `stop`. | fisher-2ha.5 |
-| [`go-ponder/ponderhit-ignored.uci`](../uci/pondering/ponderhit-ignored.uci) | Rule 12: `ponderhit` with no search, after a search, during `go infinite`, during `go depth 4`, and twice. | fisher-2ha.5 |
-| [`go-ponder/rejected.uci`](../uci/pondering/rejected.uci) | Rule 8: `position`, `go`, `go ponder` and `setoption` rejected during pondering. | fisher-2ha.5 |
-| [`go-ponder/quit-while-held.uci`](../uci/pondering/quit-while-held.uci), [`end-of-input-while-held.uci`](../uci/pondering/end-of-input-while-held.uci), [`quit-while-deepening.uci`](../uci/pondering/quit-while-deepening.uci), [`end-of-input-while-deepening.uci`](../uci/pondering/end-of-input-while-deepening.uci) | Rule 9 during pondering, with the move held and while still deepening. | fisher-2ha.5 |
-| [`go-ponder/scores-go.uci`](../uci/pondering/scores-go.uci) and [`scores-ponder.uci`](../uci/pondering/scores-ponder.uci) | Pondering changes no score: `go depth N` beside `go ponder depth N` then `ponderhit`. | fisher-2ha.5 |
+| [`uci/pondering/limit-held.uci`](../uci/pondering/limit-held.uci) | Rule 2: a depth limit, a node limit, an expired `movetime` and an exhausted clock while pondering, each holding the move; `isready` answered meanwhile; `ponderhit` releasing it, once; `ponderhit` with the time passed while still deepening. | fisher-2ha.5 |
+| [`uci/pondering/wrong-guess.uci`](../uci/pondering/wrong-guess.uci) | Rules 1, 3 and 8: `stop` during pondering, then `position` and `go` at once, as a GUI sends after a wrong guess. | fisher-2ha.5 |
+| [`uci/pondering/terminal.uci`](../uci/pondering/terminal.uci) | Rule 2: `0000` held after `go ponder` on checkmate and stalemate, and through `ponderhit` under `go ponder infinite`. | fisher-2ha.5 |
+| [`uci/pondering/infinite.uci`](../uci/pondering/infinite.uci) | Rule 11: `go ponder infinite`, then `ponderhit`, then `stop`. | fisher-2ha.5 |
+| [`uci/pondering/ponderhit-ignored.uci`](../uci/pondering/ponderhit-ignored.uci) | Rule 12: `ponderhit` with no search, after a search, during `go infinite`, during `go depth 4`, and twice. | fisher-2ha.5 |
+| [`uci/pondering/rejected.uci`](../uci/pondering/rejected.uci) | Rule 8: `position`, `go`, `go ponder` and `setoption` rejected during pondering. | fisher-2ha.5 |
+| [`uci/pondering/quit-while-held.uci`](../uci/pondering/quit-while-held.uci), [`end-of-input-while-held.uci`](../uci/pondering/end-of-input-while-held.uci), [`quit-while-deepening.uci`](../uci/pondering/quit-while-deepening.uci), [`end-of-input-while-deepening.uci`](../uci/pondering/end-of-input-while-deepening.uci) | Rule 9 during pondering, with the move held and while still deepening. | fisher-2ha.5 |
+| [`uci/pondering/scores-go.uci`](../uci/pondering/scores-go.uci) and [`scores-ponder.uci`](../uci/pondering/scores-ponder.uci) | Pondering changes no score: `go depth N` beside `go ponder depth N` then `ponderhit`. | fisher-2ha.5 |
 | [`go-ponder/go-parameters-case.txt`](go-ponder/go-parameters-case.txt) | The successor of the `go ponder` case in `uci/go-parameters.uci`. | fisher-2ha.5 |
-| [`go-ponder/ignored-commands.uci`](../uci/ignored-commands.uci) | The successor of `uci/ignored-commands.uci`: the same session, with `ponderhit` ignored by rule 12. | fisher-2ha.5 |
+| [`uci/ignored-commands.uci`](../uci/ignored-commands.uci) | The successor of `uci/ignored-commands.uci`: the same session, with `ponderhit` ignored by rule 12. | fisher-2ha.5 |
 | [`schedules.md`](schedules.md) | Rule 11's time counted from the `go`: controlled schedules, and what the test seam must offer. Its last section is the clock case for `Ponder` true. | fisher-2ha.5, fisher-2ha.4 |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for 36 sessions, one fresh process each. | all |
 | [`second-moves.py`](second-moves.py) and [`second-moves.txt`](second-moves.txt) | Every second move of every principal variation, from the plain minimax of `../searchmoves/reference.py`. | all |
@@ -318,6 +318,11 @@ threads run, now on `go nodes 1 ponder`) and the other seven passed, as
 they did at `72fb50a`. The clock case for `Ponder` true is staged the same way, in
 [`crates/uci/tests/staged/ponder_option.rs`](../../crates/uci/tests/staged/ponder_option.rs),
 for fisher-2ha.4; see [`schedules.md`](schedules.md#the-ponder-option-and-the-clock-fisher-2ha4).
+After the review of pull request #198 the alphabet gained `go ponder depth 0`
+and `go ponder nodes 0`, whose scripted search reports no finished depth:
+13 steps and 30,941 sessions (7.4 s in debug), and the module gained the
+real-session cases of [Planted faults](#planted-faults) marked "after #198
+review".
 
 The histories build every `BestMove` report through one function,
 `reported_best_move`, and the checker matches `SearchReport::BestMove(best_move, ..)`,
@@ -328,6 +333,13 @@ so the export change of D112 touches one line of the protected histories.
 fisher-2ha.5 shows each of these failing a staged session and the checker
 (D108). If one passes both, it stops and reports: that is the new trigger of
 the TLA+ row in [`docs/guardrails/deferred.md`](../../docs/guardrails/deferred.md).
+That trigger was met on 2026-11-29 in the review of pull request #198: a
+copy that sends the search pondering only for a nonzero depth released
+`bestmove b1a3` at once after `go ponder depth 0` and passed both, because
+every real-session history used `go nodes 1 ponder` and none delivered the
+worker's fallback move before `ponderhit`. The cases added in response are
+the rows marked "after #198 review" below; the decision on the guardrail is
+fisher-8sw.
 
 | Copy | Fails |
 |---|---|
@@ -352,6 +364,14 @@ the TLA+ row in [`docs/guardrails/deferred.md`](../../docs/guardrails/deferred.m
 | With `Ponder` true: the search's start moved 250 ms later (fisher-2ha.4) | The same check (`started` no longer between sending the `go` and the search receiving it), and `ponder_true_adds_no_time_at_the_deadline` |
 | With `Ponder` true: the interrupt set before the request is sent when a finite `go` has `winc` (fisher-2ha.4) | The same check (`go wtime 60000 btime 50000 winc 1000 binc 2000`: the search receives the request interrupted, and the session sends `bestmove b1a3` where `info depth 1` and `bestmove b1a3 ponder a7a6` are due). The real binary answers `go depth 3 wtime 60000 btime 50000 winc 1000 binc 2000` at once with `bestmove b1a3` and no finished depth. Passes `staged/ponder_option.rs` |
 | With `Ponder` true: the interrupt set before the request is sent under `go ponder` with `nodes` (fisher-2ha.4) | The same check (`go ponder nodes 1000`, a held search: received interrupted, and the session sends `bestmove b1a3` before `stop`, with no finished depth). Passes `staged/ponder_option.rs` |
+| Sends the search pondering only for a nonzero depth (after #198 review; met D108's trigger) | Staged `a_zero_depth_or_node_limit_holds_the_fallback_move_while_pondering` (`go ponder depth 0` on position A: `bestmove h8g8` where `readyok` is due) and `checks_every_sequence_with_pondering_up_to_four_steps` with `go ponder depth 0` in its alphabet ("rule 2 at event 4: go ponder released its move before ponderhit, stop or exit", `bestmove b1a3` from the starting position) |
+| Sends the search pondering only for a nonzero node limit (after #198 review) | The same two tests (`go ponder nodes 0`; the sequences at event 3) |
+| Sends the search pondering only for a nonzero `movetime` (after #198 review) | Staged `a_zero_time_limit_holds_the_move_while_pondering` (`go ponder movetime 0`: the worker's fallback move first and `bestmove h8g8` where `readyok` is due). Not the sequences: their scripted search reads no limit |
+| Sends the search pondering only when the side to move's clock is nonzero (after #198 review) | The same test (`go ponder wtime 60000 btime 0`, Black to move) |
+| Checks the node limit only between depths while pondering (after #198 review) | Staged `a_node_limit_inside_a_depth_ends_the_search_while_pondering` (`go ponder nodes 30` from the starting position: the worker reports depth 2 at 79 nodes where `BestMove` is due after node 30) and deepening's `node_limit_inside_a_depth_ends_the_work_while_pondering` (5 reports where 2 are due). Every other test passed it |
+| `ponderhit` clears pondering only for a finite search (after #198 review) | Staged `ponderhit_ends_pondering_under_infinite` (`go ponder infinite movetime 1`: the field still set after `ponderhit` and `readyok`). Every other test passed it; on the real search the copy reports more depths past the expired `movetime` until `stop` |
+| After `ponderhit`, reads the clock only at the interval's next reading, not at the first node (after #198 review; the `was_pondering` clause removed) | Deepening's `ponderhit_reads_the_clock_at_the_next_node_between_readings`, which reads the clock every 4 nodes (23 nodes where 21 are due). Every other schedule reads the clock at every node and passed it |
+| With `Ponder` true: `go infinite` sent pondering (after #198 review) | `ponder_changes_no_request_and_no_reply` (`go infinite`, `stop`: `pondering_at_receipt` true where false is due). With that field left out of the comparison the check passes this copy: the replies do not change. A copy that sends every `go` pondering when `Ponder` is true fails the same check without the field, because the session then holds a finite move and the check times out |
 
 The copies fisher-2ha.3 and fisher-2ha.4 must show failing are in their
 tickets, and [Activation](#activation) names the session that catches each.

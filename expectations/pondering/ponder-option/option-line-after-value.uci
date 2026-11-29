@@ -1,0 +1,25 @@
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.4, split out of
+# option-values.uci after review: the response to uci after a value is set,
+# when fisher does not yet declare Hash. Its twin for a fisher that
+# declares Hash is option-line-after-value-with-hash.uci. See ../README.md,
+# Activation.
+# Claim: the option line names the default, not the value set (D110).
+# Sources: D110 (fisher-r6y, 2026-11-29); Stockfish 19 still sends
+# "default false" after "setoption name Ponder value true" (probes.txt,
+# ponder-option-values). The order of the lines is that of handshake.uci
+# and handshake-with-hash.uci: Stockfish 19 lists Hash, then Ponder, then
+# MultiPV (probes.txt, uci). D100 of the Hash decisions (fisher-r6y,
+# 2026-11-29) gives the Hash line; D12 the MultiPV line; the fisher-l7f
+# owner decisions (2026-11-22) the id lines and {version}.
+
+> setoption name Ponder value true
+> uci
+< id name fisher {version}
+< id author Fernando Bandeira
+< option name Ponder type check default false
+< option name MultiPV type spin default 1 min 1 max 255
+< uciok
+> isready
+< readyok
+> quit
+! exit

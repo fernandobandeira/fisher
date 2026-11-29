@@ -477,7 +477,8 @@ record takes once a `bestmove` may name a ponder move
 ([`pondering/bestmove-record.md`](pondering/bestmove-record.md)), which
 changes no active session; sessions for the ponder move, the `Ponder`
 option, `go ponder` and `ponderhit`; the successors of
-`uci/multipv/handshake.uci`, `uci/ignored-commands.uci`, the `go ponder`
+`uci/multipv/handshake.uci` (with and without the `Hash` line of
+fisher-a2q.1), `uci/ignored-commands.uci`, the `go ponder`
 case of `uci/go-parameters.uci` and two runner fixtures; and controlled
 schedules for the time counted from the `go`. The values come from the
 UCI specification, Stockfish 19 and the plain minimax of

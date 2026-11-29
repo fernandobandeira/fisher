@@ -23,10 +23,16 @@
 //! needs `ponderhit`, stop or exit; after `ponderhit`, infinite work still
 //! needs stop or exit (rules 2 and 11). A `ponderhit` with no pondering
 //! changes nothing (rule 12).
+//! After `ponderhit` a `go` with a depth and no other limit keeps that depth:
+//! its `bestmove` follows the last depth it asked for, unless stop or exit
+//! came first (rules 11 and 12).
 //! A ponder move, when a `bestmove` names one, must be legal after the move
 //! and be the second move of variation 1 of the last finished depth (D106).
-//! Whether one must be named is checked by the transcript runner, not here:
-//! records of real searches made before fisher-2ha.3 name none.
+//! Whether one must be named is staged: see `PONDER_MOVE_REQUIRED`.
+//! The response to `uci` may carry the `Hash` line of fisher-a2q.1 (D100 of
+//! the Hash decisions) in Stockfish 19's place, before `Ponder` and
+//! `MultiPV`; the `Ponder` line and its `setoption` are staged: see
+//! `PONDER_OPTION_DECLARED`.
 //! Commands use ordinary UCI spelling. A report belongs to the one
 //! accepted search in progress.
 
@@ -43,6 +49,20 @@ use shakmaty::{
 };
 
 pub(super) const HANG_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Staged by fisher-2ha.1. fisher-2ha.3 sets it to `true` in the commit
+/// that makes every `bestmove` name the ponder move (D106; decision 4 on
+/// fisher-2ha): from then on a `bestmove` must name one whenever variation 1
+/// of the last finished depth has a second move. Until then fisher names
+/// none, and the checker accepts its absence.
+pub(super) const PONDER_MOVE_REQUIRED: bool = false;
+
+/// Staged by fisher-2ha.1. fisher-2ha.4 sets it to `true` in the commit
+/// that declares the option (D110): from then on the response to `uci`
+/// declares `Ponder` before `MultiPV`, and `setoption name Ponder` is
+/// answered as D110 says. Until then fisher ignores the name, and the
+/// checker expects today's response.
+pub(super) const PONDER_OPTION_DECLARED: bool = false;
 
 pub(super) struct ScriptedInput {
     lines: mpsc::Sender<String>,
@@ -149,6 +169,10 @@ enum Pondering {
 struct Search {
     infinite: bool,
     pondering: Pondering,
+    /// The depth of a `go` whose only limit is `depth N` (rules 11 and 12).
+    depth_limit: Option<u64>,
+    /// The last depth reported finished.
+    finished_depth: u8,
     stopped: bool,
     readiness_requested: bool,
     best_move: Option<String>,
@@ -168,6 +192,7 @@ impl Search {
                 .push_back(format!("info depth 0 score {}", score_text(score)));
             self.last_move = None;
             self.ponder_move = None;
+            self.finished_depth = 0;
             return Ok(());
         }
 
@@ -184,6 +209,53 @@ impl Search {
         let first = depth.variations.first().map(|(_, moves)| moves);
         self.last_move = first.and_then(|moves| moves.first()).map(movement);
         self.ponder_move = first.and_then(|moves| moves.get(1)).map(movement);
+        self.finished_depth = depth.depth;
+        Ok(())
+    }
+
+    /// Rules 11 and 12: a `ponderhit` does not end a finite search. The
+    /// checker sees it only when the `go` has a depth and no other limit,
+    /// the position has a legal move, and neither stop nor exit came: then
+    /// the released move must follow that depth.
+    fn ponderhit_ended_early(&self, text: &str, exiting: bool) -> Result<(), Fault> {
+        let short = self
+            .depth_limit
+            .is_some_and(|limit| u64::from(self.finished_depth) < limit);
+        if !short || text == "0000" || self.stopped || exiting {
+            return Ok(());
+        }
+        match self.pondering {
+            Pondering::Hit => Err((11, "ponderhit cut the search short of its go's depth")),
+            Pondering::IgnoredHit => Err((12, "ponderhit cut a finite search short of its depth")),
+            Pondering::No | Pondering::Yes => Ok(()),
+        }
+    }
+
+    /// The ponder move a `bestmove` names, or its absence (D106).
+    fn check_ponder_move(
+        &self,
+        position: &Chess,
+        text: &str,
+        ponder: Option<&str>,
+    ) -> Result<(), Fault> {
+        let Some(ponder) = ponder else {
+            if PONDER_MOVE_REQUIRED && self.ponder_move.is_some() {
+                return Err((
+                    3,
+                    "bestmove omitted the second move of the last finished depth's variation 1",
+                ));
+            }
+            return Ok(());
+        };
+        if !legal_after(position, text, ponder) {
+            return Err((5, "ponder move is illegal after the bestmove"));
+        }
+        if self.ponder_move.as_deref() != Some(ponder) {
+            return Err((
+                3,
+                "ponder move is not the second move of the last finished depth's variation 1",
+            ));
+        }
         Ok(())
     }
 }
@@ -199,6 +271,8 @@ enum CommandResponse {
     InvalidPonder,
     IdName,
     IdAuthor,
+    /// Optional: fisher-a2q.1 declares `Hash` before `Ponder` and `MultiPV`.
+    HashOption,
     PonderOption,
     MultiPvOption,
     UciOk,
@@ -325,6 +399,8 @@ impl<'a> Session<'a> {
                     } else {
                         Pondering::No
                     },
+                    depth_limit: only_depth(&words),
+                    finished_depth: 0,
                     stopped: false,
                     readiness_requested: false,
                     best_move: None,
@@ -369,13 +445,7 @@ impl<'a> Session<'a> {
                 }
                 self.command_responses.push_back(CommandResponse::Ready);
             }
-            Some("uci") => self.command_responses.extend([
-                CommandResponse::IdName,
-                CommandResponse::IdAuthor,
-                CommandResponse::PonderOption,
-                CommandResponse::MultiPvOption,
-                CommandResponse::UciOk,
-            ]),
+            Some("uci") => self.command_responses.extend(uci_responses()),
             _ => {}
         }
     }
@@ -462,6 +532,10 @@ impl<'a> Session<'a> {
     fn reply(&mut self, body: &str) -> Result<(), Fault> {
         let response = match (body, body.strip_prefix("id ")) {
             ("readyok", _) => CommandResponse::Ready,
+            // D100 of fisher-a2q.1, as Stockfish 19 sends it.
+            ("option name Hash type spin default 16 min 1 max 33554432", _) => {
+                CommandResponse::HashOption
+            }
             ("option name Ponder type check default false", _) => CommandResponse::PonderOption,
             ("option name MultiPV type spin default 1 min 1 max 255", _) => {
                 CommandResponse::MultiPvOption
@@ -475,6 +549,11 @@ impl<'a> Session<'a> {
     }
 
     fn command_response(&mut self, response: CommandResponse) -> Result<(), Fault> {
+        if response != CommandResponse::HashOption
+            && self.command_responses.front() == Some(&CommandResponse::HashOption)
+        {
+            self.command_responses.pop_front();
+        }
         if self.command_responses.front() == Some(&response) {
             self.command_responses.pop_front();
             return Ok(());
@@ -564,6 +643,7 @@ impl<'a> Session<'a> {
                 | CommandResponse::InvalidPonder
                 | CommandResponse::IdName
                 | CommandResponse::IdAuthor
+                | CommandResponse::HashOption
                 | CommandResponse::PonderOption
                 | CommandResponse::MultiPvOption
                 | CommandResponse::UciOk => 10,
@@ -586,17 +666,8 @@ impl<'a> Session<'a> {
         if search.best_move.as_deref() != Some(text) {
             return Err((3, "bestmove did not match the search's BestMove report"));
         }
-        if let Some(ponder) = ponder {
-            if !legal_after(&self.position, text, ponder) {
-                return Err((5, "ponder move is illegal after the bestmove"));
-            }
-            if search.ponder_move.as_deref() != Some(ponder) {
-                return Err((
-                    3,
-                    "ponder move is not the second move of the last finished depth's variation 1",
-                ));
-            }
-        }
+        search.check_ponder_move(&self.position, text, ponder)?;
+        search.ponderhit_ended_early(text, self.exiting)?;
         if (search.stopped || self.exiting)
             && search
                 .last_move
@@ -649,6 +720,19 @@ impl<'a> Session<'a> {
     }
 }
 
+/// The response to `uci`, in Stockfish 19's order of the options (D110).
+/// `HashOption` may be left out: fisher-a2q.1 declares it.
+fn uci_responses() -> impl Iterator<Item = CommandResponse> {
+    [
+        CommandResponse::IdName,
+        CommandResponse::IdAuthor,
+        CommandResponse::HashOption,
+    ]
+    .into_iter()
+    .chain(PONDER_OPTION_DECLARED.then_some(CommandResponse::PonderOption))
+    .chain([CommandResponse::MultiPvOption, CommandResponse::UciOk])
+}
+
 fn payload(text: &str, prefix: &str) -> bool {
     text.strip_prefix(prefix)
         .is_some_and(|value| !value.trim().is_empty())
@@ -688,7 +772,7 @@ fn option_response<'a>(
     // As in Stockfish, the token before the name can be any word.
     let mut words = words.skip(1);
     let name = words.next()?;
-    let ponder = name.eq_ignore_ascii_case("Ponder");
+    let ponder = PONDER_OPTION_DECLARED && name.eq_ignore_ascii_case("Ponder");
     if !ponder && !name.eq_ignore_ascii_case("MultiPV") {
         return None;
     }
@@ -715,6 +799,19 @@ fn option_response<'a>(
         Some(CommandResponse::InvalidPonder)
     } else {
         Some(CommandResponse::InvalidMultiPv)
+    }
+}
+
+/// The depth of a `go` (after any `ponder`) that has `depth N` and nothing else.
+fn only_depth(words: &[&str]) -> Option<u64> {
+    let limits: Vec<&str> = words
+        .iter()
+        .copied()
+        .filter(|&word| word != "ponder")
+        .collect();
+    match limits.as_slice() {
+        ["depth", depth] => depth.parse().ok(),
+        _ => None,
     }
 }
 

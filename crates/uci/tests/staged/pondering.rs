@@ -21,6 +21,8 @@
 
 use std::{io, sync::atomic::Ordering, sync::mpsc, time::Instant};
 
+use deepening::SearchReport;
+
 use super::{A, B, Report, Script, Session, Step, expect_depths, receive};
 
 const TERMINAL: &str = "position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1";
@@ -31,8 +33,9 @@ fn holds_the_move_when_a_limit_is_reached_while_pondering() -> io::Result<()> {
     session.command(A)?;
     session.command("go ponder depth 2")?;
     script.report(Report::Depth)?;
+    script.report(Report::Depth)?;
     script.report(Report::BestMove)?;
-    assert!(session.reply()?.starts_with("info depth 1 "));
+    expect_depths(&session, 2)?;
     session.command("isready")?;
     assert_eq!(session.reply()?, "readyok\n");
     session.command("ponderhit")?;
@@ -125,6 +128,49 @@ fn ponderhit_during_a_finite_real_search_does_not_interrupt_it() -> io::Result<(
     assert_eq!(session.reply()?, "readyok\n");
     resume.send(()).map_err(io::Error::other)?;
     expect_depths(&session, 2)?;
+    // The checker reads the ponder move of D106, if any, in finish().
+    assert!(session.reply()?.starts_with("bestmove h8g8"));
+    session.command("quit")?;
+    assert_eq!(session.finish()?, Vec::<String>::new());
+    Ok(())
+}
+
+// Rule 11: after ponderhit the search is the one its go would have been, so
+// a finite ponder search held before its limit goes on to that limit. A
+// session that sets the interrupt at ponderhit (`ponderhit` acting as
+// `stop`) releases the depth-1 move instead. Every other staged ponderhit
+// under go ponder arrives after a limit was reached, after the time passed,
+// or under infinite, so only this test sees that copy in a real search.
+#[test]
+fn ponderhit_during_a_finite_ponder_search_does_not_cut_it_short() -> io::Result<()> {
+    let (first_depth, hold) = mpsc::channel();
+    let (resume, released) = mpsc::channel();
+    let session = Session::start(move |game, request, report| {
+        deepening::search(game, request, &mut |event| {
+            let depth_one =
+                matches!(&event, SearchReport::FinishedDepth(depth) if depth.depth == 1);
+            report(event);
+            if depth_one {
+                assert!(first_depth.send(()).is_ok());
+                assert!(receive(&released).is_ok());
+            }
+        });
+    });
+    session.command(A)?;
+    session.command("go ponder depth 3")?;
+    receive(&hold)?;
+    assert!(session.reply()?.starts_with("info depth 1 "));
+    session.command("ponderhit")?;
+    session.command("isready")?;
+    assert_eq!(session.reply()?, "readyok\n");
+    resume.send(()).map_err(io::Error::other)?;
+    for depth in 2..=3 {
+        let reply = session.reply()?;
+        assert!(
+            reply.starts_with(&format!("info depth {depth} ")),
+            "{reply}"
+        );
+    }
     // The checker reads the ponder move of D106, if any, in finish().
     assert!(session.reply()?.starts_with("bestmove h8g8"));
     session.command("quit")?;

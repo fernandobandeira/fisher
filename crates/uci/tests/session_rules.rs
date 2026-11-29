@@ -8,7 +8,9 @@ mod session_rules;
 use std::{io, time::Duration};
 
 use deepening::{FinishedDepth, Score, SearchReport};
-use session_rules::{Event, Event::*, check, scripted_input};
+use session_rules::{
+    Event, Event::*, PONDER_MOVE_REQUIRED, PONDER_OPTION_DECLARED, check, scripted_input,
+};
 
 const A: &str = "7k/8/5K1Q/8/8/8/8/8 b - - 0 1";
 const B: &str = "7k/8/5K2/6Q1/8/8/8/8 b - - 0 1";
@@ -34,6 +36,23 @@ const PONDERHIT: Event<'_> = Command("ponderhit");
 const PONDER_OPTION: Event<'_> = Response("option name Ponder type check default false\n");
 const MULTIPV_OPTION: Event<'_> =
     Response("option name MultiPV type spin default 1 min 1 max 255\n");
+// D100 of the Hash decisions (fisher-a2q.1), as Stockfish 19 sends it.
+const HASH_OPTION: Event<'_> =
+    Response("option name Hash type spin default 16 min 1 max 33554432\n");
+
+/// The response to `uci`, after the command: today's, or from fisher-2ha.4
+/// on (`PONDER_OPTION_DECLARED`) the one with `Ponder` before `MultiPV`
+/// (D110).
+fn uci_response(hash: bool) -> Vec<Event<'static>> {
+    let mut response = vec![
+        Response("id name fisher test\n"),
+        Response("id author Fernando Bandeira\n"),
+    ];
+    response.extend(hash.then_some(HASH_OPTION));
+    response.extend(PONDER_OPTION_DECLARED.then_some(PONDER_OPTION));
+    response.extend([MULTIPV_OPTION, Response("uciok\n")]);
+    response
+}
 
 #[expect(
     clippy::unwrap_used,
@@ -600,17 +619,10 @@ fn rule_9_quit_and_end_of_input_release_the_move_then_exit() {
 
 #[test]
 fn rule_10_responses_are_whole_lines() {
-    accepts(&[
-        Command("uci"),
-        Response("id name fisher test\n"),
-        Response("id author Fernando Bandeira\n"),
-        PONDER_OPTION,
-        MULTIPV_OPTION,
-        Response("uciok\n"),
-        READY,
-        READY_OK,
-        QUIT,
-    ]);
+    let mut record = vec![Command("uci")];
+    record.extend(uci_response(false));
+    record.extend([READY, READY_OK, QUIT]);
+    accepts(&record);
     rejects(10, "missing newline", &[READY, Response("readyok"), QUIT]);
     rejects(
         10,
@@ -1757,6 +1769,60 @@ fn rule_12_ponderhit_without_pondering_changes_nothing() {
     );
 }
 
+/// A finished depth at A whose variation 1 is the forced move alone, and
+/// the `info` line the session writes for it.
+fn depth_at_a(depth: u8) -> (Event<'static>, String) {
+    let report = Report(SearchReport::FinishedDepth(FinishedDepth {
+        depth,
+        nodes: 1,
+        elapsed: Duration::from_millis(1),
+        terminal_score: None,
+        variations: vec![(Score::Centipawns(-900), vec![forced_move(A)])],
+    }));
+    let info =
+        format!("info depth {depth} multipv 1 score cp -900 nodes 1 nps 1000 time 1 pv h8g8\n");
+    (report, info)
+}
+
+// Rule 11 (D107): after ponderhit the search is the one its go would have
+// been, so `go ponder depth 4` still searches to depth 4. A session that
+// treats ponderhit as stop releases the move of the depth it had finished.
+// Rule 12: a ponderhit with no pondering does not end a finite search.
+// The checker sees this only when the go has a depth and no other limit.
+#[test]
+fn ponderhit_does_not_cut_a_finite_search_short() {
+    let depths: Vec<_> = (1..=4).map(depth_at_a).collect();
+    // Depth 1 finishes, then the middle commands, then the other depths.
+    let record = |go, finished: usize, middle: &[Event<'static>]| {
+        let mut record = vec![POSITION_A, Command(go)];
+        let mut reports = depths
+            .iter()
+            .take(finished)
+            .map(|(report, _)| report.clone());
+        record.extend(reports.next());
+        record.extend_from_slice(middle);
+        record.extend(reports);
+        record.push(best_move_report(A));
+        let infos = depths.iter().take(finished);
+        record.extend(infos.map(|(_, info)| Response(info)));
+        record.extend([MOVE_A, QUIT]);
+        record
+    };
+    accepts(&record("go ponder depth 4", 4, &[PONDERHIT]));
+    accepts(&record("go ponder depth 4", 1, &[PONDERHIT, STOP]));
+    accepts(&record("go depth 4", 4, &[PONDERHIT]));
+    rejects(
+        11,
+        "ponderhit acted as stop on go ponder depth 4",
+        &record("go ponder depth 4", 1, &[PONDERHIT]),
+    );
+    rejects(
+        12,
+        "ponderhit acted as stop on go depth 4",
+        &record("go depth 4", 1, &[PONDERHIT]),
+    );
+}
+
 #[test]
 fn rules_1_3_8_and_9_apply_to_pondering() {
     // Rule 8: position and go are rejected and change nothing.
@@ -1881,7 +1947,18 @@ fn a_ponder_move_is_the_second_move_of_variation_one() {
         ]
     };
     accepts(&record("bestmove h8g8 ponder h6g7\n"));
-    accepts(&record("bestmove h8g8\n"));
+    // The staged successor verdict: fisher-2ha.3 turns on
+    // PONDER_MOVE_REQUIRED (decision 4 on fisher-2ha), and from then on a
+    // bestmove that leaves out the ponder move is rejected.
+    if PONDER_MOVE_REQUIRED {
+        rejects(
+            3,
+            "a bestmove without the second move of variation 1",
+            &record("bestmove h8g8\n"),
+        );
+    } else {
+        accepts(&record("bestmove h8g8\n"));
+    }
     rejects(
         3,
         "a ponder move that is not the variation's second move",
@@ -1959,10 +2036,58 @@ fn a_ponder_move_is_the_second_move_of_variation_one() {
     );
 }
 
-// D110: the response to uci declares Ponder before MultiPV, as Stockfish 19
-// orders them; a value that is neither true nor false gets a diagnostic.
+// D110: from fisher-2ha.4 on, the response to uci declares Ponder before
+// MultiPV, as Stockfish 19 orders them, and a value that is neither true
+// nor false gets a diagnostic. Until then fisher ignores the name (D12: an
+// option is declared with the feature that makes it real), and the staged
+// verdicts wait behind PONDER_OPTION_DECLARED.
 #[test]
 fn the_ponder_option_is_declared_and_its_values_read() {
+    if PONDER_OPTION_DECLARED {
+        staged_ponder_option_verdicts();
+    } else {
+        todays_ponder_option_verdicts();
+    }
+}
+
+const PONDER_VALUES: [&str; 8] = [
+    "setoption name Ponder value true",
+    "setoption name Ponder value false",
+    "setoption name ponder value TRUE",
+    "setoption name PONDER value False",
+    "setoption name Ponder value maybe",
+    "setoption name Ponder value",
+    "setoption name Ponder",
+    "setoption name Ponder value true extra",
+];
+
+fn todays_ponder_option_verdicts() {
+    let mut record = vec![Command("uci")];
+    record.extend(uci_response(false));
+    record.insert(3, PONDER_OPTION);
+    record.push(QUIT);
+    rejects(10, "Ponder declared before fisher-2ha.4", &record);
+    let diagnostic = Response("info string setoption rejected: Ponder requires true or false\n");
+    for value in PONDER_VALUES {
+        accepts(&[Command(value), READY, READY_OK, QUIT]);
+        rejects(
+            10,
+            "a diagnostic for an option fisher does not declare",
+            &[Command(value), diagnostic.clone(), READY, READY_OK, QUIT],
+        );
+    }
+    accepts(&[
+        POSITION_A,
+        INFINITE,
+        Command("setoption name Ponder value true"),
+        STOP,
+        best_move_report(A),
+        MOVE_A,
+        QUIT,
+    ]);
+}
+
+fn staged_ponder_option_verdicts() {
     rejects(
         10,
         "MultiPV declared before Ponder",
@@ -2030,6 +2155,58 @@ fn the_ponder_option_is_declared_and_its_values_read() {
         MOVE_A,
         QUIT,
     ]);
+}
+
+// fisher-a2q.1 declares Hash (D100 of its decisions), which Stockfish 19
+// sends before Ponder and MultiPV. The checker takes the response to uci
+// with or without it, so it is ready whichever of fisher-a2q.1.2 and
+// fisher-2ha.4 lands first.
+#[test]
+fn the_hash_option_may_come_first() {
+    for hash in [false, true] {
+        let mut record = vec![Command("uci")];
+        record.extend(uci_response(hash));
+        record.push(QUIT);
+        accepts(&record);
+    }
+    let mut record = vec![Command("uci")];
+    record.extend(uci_response(false));
+    record.insert(record.len() - 1, HASH_OPTION);
+    record.push(QUIT);
+    rejects(10, "Hash after MultiPV", &record);
+    let mut record = vec![Command("uci")];
+    record.extend(uci_response(true));
+    record.insert(3, HASH_OPTION);
+    record.push(QUIT);
+    rejects(10, "Hash twice", &record);
+}
+
+// The checker judges the reply fisher sends today, not only hand-written
+// ones: the session's own response to uci and to setoption name Ponder,
+// idle. fisher-2ha.4 changes that reply and turns on the staged verdicts
+// (PONDER_OPTION_DECLARED) in the same commit; fisher-a2q.1.2 adds the
+// Hash line, which the checker already allows.
+#[test]
+fn the_real_reply_to_uci_agrees_with_the_session_checker() -> io::Result<()> {
+    let commands = [
+        "uci",
+        "setoption name Ponder value true",
+        "setoption name Ponder value maybe",
+        "isready",
+        "quit",
+    ];
+    let mut output = Vec::new();
+    uci::run_session(
+        io::Cursor::new(commands.map(|command| format!("{command}\n")).concat()),
+        &mut output,
+        "test",
+        |_, _, _| {},
+    )?;
+    let text = std::str::from_utf8(&output).map_err(io::Error::other)?;
+    let mut record: Vec<_> = commands.into_iter().map(Command).collect();
+    record.extend(text.split_inclusive('\n').map(Response));
+    accepts(&record);
+    Ok(())
 }
 
 // Shows the scripted input driving the public session entry. While the search

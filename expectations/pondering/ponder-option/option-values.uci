@@ -20,9 +20,10 @@
 # follows the specification there, as expectations/searchmoves/ follows it
 # where Stockfish differs. Small points the specification leaves open
 # follow Stockfish 19 (fisher-8ie): a missing value, an empty value and
-# "true extra" are values that are neither, as Stockfish refuses each. The
-# response to uci declares the default, not the value set (probes.txt:
-# "default false" after the lines above).
+# "true extra" are values that are neither, as Stockfish refuses each.
+# What the response to uci declares after a value is set is in
+# option-line-after-value.uci, and in its twin for a fisher that already
+# declares Hash.
 
 > setoption name Ponder value true
 > isready
@@ -59,16 +60,6 @@
 > isready
 < info string {message:Ponder}
 < readyok
-
-# The option line names the default whatever the value set (D110 and the
-# Stockfish 19 probe).
-> setoption name Ponder value true
-> uci
-< id name fisher {version}
-< id author Fernando Bandeira
-< option name Ponder type check default false
-< option name MultiPV type spin default 1 min 1 max 255
-< uciok
 
 # With Ponder set to true a search answers as it does by default (D110).
 # Values from ../ponder-move/depths.uci. The bestmove record names no

@@ -1,8 +1,9 @@
 # Controlled schedules for ponderhit
 
-Staged on 2026-11-29 by fisher-2ha.1 for fisher-2ha.5, by an author who
-implements none of fisher-2ha. No test reads this file yet. fisher-2ha.5
-writes the tests it describes; see [README.md, Activation](README.md#activation).
+Staged on 2026-11-29 by fisher-2ha.1 for fisher-2ha.5, and in its last
+section for fisher-2ha.4, by an author who implements none of fisher-2ha.
+No test reads this file yet. fisher-2ha.5 writes the tests it describes;
+see [README.md, Activation](README.md#activation).
 
 Sources: fisher-8ie rule 11 (D107): "`ponderhit` during pondering makes the
 search the one its `go` would have been without `ponder`, with depth,
@@ -81,3 +82,48 @@ nodes and depth 2 enters 59 more, 79 in all (fisher-4yn).
 The node totals at depth 3 have no outside value with cutoffs
 ([`../uci-go-clocks/README.md`](../uci-go-clocks/README.md#independent-search-values));
 the schedules that reach depth 3 name no total for it.
+
+## The Ponder option and the clock (fisher-2ha.4)
+
+Added on 2026-11-29 by fisher-2ha.1 after review, for fisher-2ha.4. The
+sessions `ponder-option/unchanged-true.uci` and `unchanged-false.uci`
+compare two runs, but their only clock is `wtime 0`, which gives no time
+at all, so they cannot see a change to the time for the move. Stockfish
+adds a quarter to its time for the move when `Ponder` is true; D110 says
+fisher does not. This case tells the two apart.
+
+The arithmetic follows D49 to D52 (fisher-r6y), as
+[`../uci-go-clocks/README.md`](../uci-go-clocks/README.md#time-for-the-move)
+works them out:
+
+- D50: White's `wtime 1500`, with no increment and no moves to go, gives a
+  time for the move of 1500 ÷ 30 = 50 ms, no more than the clock. The
+  margin of 10 ms (D22) leaves T = 40 ms, the deadline at which the search
+  enters no further node and starts no depth.
+- D49: before depth 1 no depth has finished, so the forecast is zero and
+  only T can refuse depth 1.
+- D51: the clock is neither exhausted nor missing, so it sets the limit.
+- D52: no other limit comes with it.
+- With no depth finished, the move is the first legal move with no `info`
+  line (D20).
+- A quarter added before the margin, as Stockfish adds it: 50 + ⌊50 ÷ 4⌋
+  = 62 ms and T = 52 ms. Read at 40 ms, that copy still has 12 ms and
+  starts depth 1, which from the starting position enters 20 nodes and
+  finishes before its next reading of the clock (every 1,024 nodes).
+
+| Command and schedule | Observation | A copy with the quarter |
+|---|---|---|
+| Starting position; nothing set, then in fresh sessions `setoption name Ponder value true`, `value false` and `value TRUE`; then `go wtime 1500`. The search receives the request as the session builds it. | The request carries `wtime 1500` and no other limit, the same in all four sessions. | Added in `uci`, the request carries 1875 ms (or another limit) after `value true`. |
+| The same four sessions, with the search's start moved 40 ms back, so that its first reading of elapsed time is at T or later. The real search runs. | No depth starts: the first response is `bestmove` with the first legal move, and no `info` line comes before it, in all four. | Added in `uci` or in `deepening`, depth 1 finishes first and `info depth 1 ...` precedes the `bestmove`. |
+
+The two rows are the tests of
+[`crates/uci/tests/staged/ponder_option.rs`](../../crates/uci/tests/staged/ponder_option.rs),
+which fisher-2ha.4 declares. Moving the start back is the one controlled
+reading here: a correct fisher reads at least 40 ms on its first reading,
+so it cannot start depth 1 however slow the machine. A copy with the
+quarter passes only if more than 12 ms pass between the session building
+the request and the search's first reading. On 2026-11-29 at the head of
+this pull request, a copy that adds the quarter in `uci` after `value true`
+failed both tests, and a copy that adds it in `deepening`'s time for the
+move failed the second (`info depth 1 ... time 43 pv b1a3` before the
+`bestmove`); today's session passed both, five runs in a row.

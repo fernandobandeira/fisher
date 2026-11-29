@@ -48,7 +48,11 @@
 < bestmove b7b8q ponder b6c5
 
 # During a finite search: ponderhit sent at once after go does not end
-# it, so every depth to 4 is reported before the bestmove.
+# it, so every depth to 4 is reported before the bestmove. This search of
+# a position with one legal move most likely finishes before ponderhit is
+# read, so the session does not catch a ponderhit that interrupts a plain
+# search; the staged real-search test
+# ponderhit_during_a_finite_real_search_does_not_interrupt_it does.
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 > go depth 4
 > ponderhit

@@ -1,5 +1,7 @@
 # Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.4: the successor of
-# expectations/uci/multipv/handshake.uci. See ../README.md.
+# expectations/uci/multipv/handshake.uci when fisher does not yet declare
+# Hash. Its twin for a fisher that does is handshake-with-hash.uci. See
+# ../README.md, Activation.
 # UCI setoption (April 2006): https://backscattering.de/chess/uci/#gui-setoption.
 # The April 2006 UCI uci/id/option/uciok passages give the response order.
 # The fisher-l7f owner decisions (2026-11-22) supply the id name,

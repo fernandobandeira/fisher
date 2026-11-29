@@ -200,9 +200,12 @@ now knows, from the rules and not from any implementation:
 - After a `ponderhit`, a `go` whose only limit is `depth N` (with or
   without `ponder`) still ends at depth N: a `bestmove` released after a
   shallower last depth, with no `stop` or exit before it, breaks rule 11
-  under `go ponder` and rule 12 under `go`. A `go` with any other limit
-  can end earlier for that limit, so the checker cannot see the fault
-  there, and a plain `go` with no `ponderhit` is judged as before.
+  under `go ponder` and rule 12 under `go`. A depth above 255 asks for the
+  depth cap of 255 plies (D23 on fisher-r6y), so `go ponder depth 256`
+  ends at depth 255. A `go` with any other limit can end earlier for that
+  limit, so the checker cannot see the fault there (the staged real-session
+  tests with `movetime` and a clock do), and a plain `go` with no
+  `ponderhit` is judged as before.
 - A `bestmove` may name a ponder move, which must be legal after the move
   (rule 5) and be the second move of variation 1 of the last finished
   depth (rule 3).
@@ -255,16 +258,18 @@ from it, captured from `target/debug/fisher` for the same five commands.
 What runs the checker over the real session with pondering is staged in
 [`crates/uci/tests/staged/pondering.rs`](../../crates/uci/tests/staged/pondering.rs),
 as fisher-cba.2 staged its checks: nothing declares the module, so
-`scripts/check` stays green. It holds nine tests and every sequence of up
+`scripts/check` stays green. It now holds eleven tests and every sequence of up
 to four steps over an alphabet of 11 (16,105 sessions; the existing
 11,111-session test took 3.1 s in debug). Declared for a trial run at
 `cce5740`, it compiled and five of its nine tests failed, each on the first
 `bestmove` that today's session sends at once after `go ponder`; the
 sequence test failed with "rule 2 at event 3: go ponder released its move
 before ponderhit, stop or exit". Today's session is therefore the planted
-copy of D108. Declared again at this revision, the same five failed, and
-the new `ponderhit_during_a_finite_ponder_search_does_not_cut_it_short`
-passed. The clock case for `Ponder` true is staged the same way, in
+copy of D108. Declared again after the first review, the same five
+failed, and the new `ponderhit_during_a_finite_ponder_search_does_not_cut_it_short`
+passed. Declared after the second review, the same five failed and the
+other seven passed, the two new tests with `movetime` and a clock among
+them. The clock case for `Ponder` true is staged the same way, in
 [`crates/uci/tests/staged/ponder_option.rs`](../../crates/uci/tests/staged/ponder_option.rs),
 for fisher-2ha.4; see [`schedules.md`](schedules.md#the-ponder-option-and-the-clock-fisher-2ha4).
 
@@ -283,7 +288,8 @@ the TLA+ row in [`docs/guardrails/deferred.md`](../../docs/guardrails/deferred.m
 | Releases the move when a limit is reached while pondering (D108) | `go-ponder/limit-held.uci` at the first `readyok`; staged `holds_the_move_...` and the sequences (rule 2) |
 | `ponderhit` releases a move held under `go infinite` | `go-ponder/ponderhit-ignored.uci`; `rule_12_...` and the model (rule 12) |
 | `ponderhit` releases a move held under `go ponder infinite` | `go-ponder/infinite.uci`, `terminal.uci`; staged `ponderhit_leaves_go_ponder_infinite_held_until_stop` (rule 11) |
-| `ponderhit` acts as `stop`: it sets the interrupt of a finite ponder search before its limit | Staged `ponderhit_during_a_finite_ponder_search_does_not_cut_it_short` (`go ponder depth 3`, held after depth 1; the copy sends `bestmove h8g8` where `info depth 2` is due); the checker's rule 11 (`ponderhit_does_not_cut_a_finite_search_short`). No session: a transcript cannot hold a search before its limit, and every staged `ponderhit` under `go ponder` arrives after a limit was reached, after the time passed, or under `infinite` |
+| `ponderhit` acts as `stop`: it sets the interrupt of a finite ponder search before its limit | Staged `ponderhit_during_a_finite_ponder_search_does_not_cut_it_short` (`go ponder depth 3`, held after depth 1; the copy sends `bestmove h8g8` where `info depth 2` is due); the checker's rule 11 (`ponderhit_does_not_cut_a_finite_search_short`, at depth 4 and at the cap: `go ponder depth 256` ends at depth 255). No session: a transcript cannot hold a search before its limit, and every staged `ponderhit` under `go ponder` arrives after a limit was reached, after the time passed, or under `infinite` |
+| `ponderhit` acts as `stop` only when the `go` has a time limit (`movetime` or a clock) | Staged `ponderhit_during_a_ponder_search_with_movetime_does_not_cut_it_short` (`go ponder movetime 60000`) and `..._on_the_clock_...` (`go ponder wtime 600000 btime 600000`): held after depth 1, then `ponderhit`, `isready` and `readyok`; the copy has set the interrupt (and, read on, sends `bestmove h8g8` where `info depth 2` is due). Not the checker: under a time limit it cannot tell that release from expiry. This copy passes the depth case above |
 | `ponderhit` with no pondering interrupts a finite search | Staged `ponderhit_during_a_finite_real_search_does_not_interrupt_it`, which holds `go depth 2` before it starts and requires both depths after `ponderhit`; the checker's rule 12 (`ponderhit_does_not_cut_a_finite_search_short`). `go-ponder/ponderhit-ignored.uci` sends `ponderhit` during `go depth 4` on a position with one legal move, but that search most likely finishes before the `ponderhit` arrives, so the session does not catch this copy |
 | `ponderhit` restarts the time for the move | The first, second, fifth and seventh schedules |
 | `ponderhit` restarts the count of nodes | The sixth schedule (`go ponder nodes 30`: the copy enters node 31) |
@@ -414,8 +420,9 @@ renames. The session checker needs no change for `Hash` in either order.
    `#[path = "staged/pondering.rs"] mod pondering;` in
    `crates/uci/tests/threaded_session.rs`. Change nothing else in it or in
    the checker, apart from what the exports of D112 force. Its
-   `ponderhit_during_a_finite_ponder_search_does_not_cut_it_short` is the
-   only staged check that holds a finite ponder search before its limit.
+   `ponderhit_during_a_finite_ponder_search_does_not_cut_it_short` and its
+   two siblings with `movetime` and a clock are the only staged checks that
+   hold a ponder search before its limit.
 4. Runner checks to add in `crates/fisher/tests/transcripts.rs`, each shown
    failing once: in `track_line`, a search under `go ponder` keeps fisher
    busy until `ponderhit` or `stop`, as `infinite` does until `stop`, so a
@@ -481,6 +488,26 @@ Made on 2026-11-29 and then removed. None supplied a value.
   hang timeout, because that session will not answer `isready` while the
   held search waits. Today's session passes both.
 - **The quarter.** See [`schedules.md`](schedules.md#the-ponder-option-and-the-clock-fisher-2ha4).
+
+### After the second review
+
+Made on 2026-11-29 and then removed. None supplied a value.
+
+- **The depth cap.** The checker before this fix rejected
+  `go ponder depth 256`, `ponderhit`, depths 1 to 255 with their `info`
+  lines and `bestmove h8g8` under rule 11 at event 515 ("ponderhit cut the
+  search short of its go's depth"), and the same with `go depth 256` under
+  rule 12. It now takes the depth as at most 255 (D23) and accepts both;
+  the same history stopped at depth 254 is still rejected under rule 11.
+- **`ponderhit` acting as `stop` under a time limit.** On a copy of `uci`
+  that parses `ponderhit` and sets the interrupt only when the `go` has
+  `movetime`, `wtime` or `btime`, the two new staged tests failed, each
+  with "ponderhit set the interrupt"; with that assertion taken out they
+  failed at "bestmove h8g8" where `info depth 2` was due. The depth case,
+  `ponderhit_during_a_finite_real_search_does_not_interrupt_it` and the
+  checker's histories passed that copy. Today's session passes both new
+  tests, 20 runs of 20.
+- **The quarter at the deadline.** See [`schedules.md`](schedules.md#the-ponder-option-and-the-clock-fisher-2ha4).
 
 ## What the staging does not pin
 

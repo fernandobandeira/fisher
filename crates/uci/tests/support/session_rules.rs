@@ -24,8 +24,8 @@
 //! needs stop or exit (rules 2 and 11). A `ponderhit` with no pondering
 //! changes nothing (rule 12).
 //! After `ponderhit` a `go` with a depth and no other limit keeps that depth:
-//! its `bestmove` follows the last depth it asked for, unless stop or exit
-//! came first (rules 11 and 12).
+//! its `bestmove` follows the last depth it asked for, capped at 255 plies
+//! (D23), unless stop or exit came first (rules 11 and 12).
 //! A ponder move, when a `bestmove` names one, must be legal after the move
 //! and be the second move of variation 1 of the last finished depth (D106).
 //! Whether one must be named is staged: see `PONDER_MOVE_REQUIRED`.
@@ -169,8 +169,9 @@ enum Pondering {
 struct Search {
     infinite: bool,
     pondering: Pondering,
-    /// The depth of a `go` whose only limit is `depth N` (rules 11 and 12).
-    depth_limit: Option<u64>,
+    /// The depth of a `go` whose only limit is `depth N` (rules 11 and 12),
+    /// at most the depth cap of 255 plies (fisher-r6y D23).
+    depth_limit: Option<u8>,
     /// The last depth reported finished.
     finished_depth: u8,
     stopped: bool,
@@ -220,7 +221,7 @@ impl Search {
     fn ponderhit_ended_early(&self, text: &str, exiting: bool) -> Result<(), Fault> {
         let short = self
             .depth_limit
-            .is_some_and(|limit| u64::from(self.finished_depth) < limit);
+            .is_some_and(|limit| self.finished_depth < limit);
         if !short || text == "0000" || self.stopped || exiting {
             return Ok(());
         }
@@ -803,14 +804,19 @@ fn option_response<'a>(
 }
 
 /// The depth of a `go` (after any `ponder`) that has `depth N` and nothing else.
-fn only_depth(words: &[&str]) -> Option<u64> {
+/// The depth a `go` with no other limit asks for. A larger depth asks for
+/// the depth cap of 255 plies (fisher-r6y D23), the last a search can reach.
+fn only_depth(words: &[&str]) -> Option<u8> {
     let limits: Vec<&str> = words
         .iter()
         .copied()
         .filter(|&word| word != "ponder")
         .collect();
     match limits.as_slice() {
-        ["depth", depth] => depth.parse().ok(),
+        ["depth", depth] => depth
+            .parse::<u64>()
+            .ok()
+            .map(|depth| u8::try_from(depth).unwrap_or(u8::MAX)),
         _ => None,
     }
 }

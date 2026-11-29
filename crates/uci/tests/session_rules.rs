@@ -1789,9 +1789,11 @@ fn depth_at_a(depth: u8) -> (Event<'static>, String) {
 // treats ponderhit as stop releases the move of the depth it had finished.
 // Rule 12: a ponderhit with no pondering does not end a finite search.
 // The checker sees this only when the go has a depth and no other limit.
+// A depth above 255 asks for the depth cap of 255 plies (fisher-r6y D23):
+// the reported depth is a u8, so no search can finish depth 256.
 #[test]
 fn ponderhit_does_not_cut_a_finite_search_short() {
-    let depths: Vec<_> = (1..=4).map(depth_at_a).collect();
+    let depths: Vec<_> = (1..=u8::MAX).map(depth_at_a).collect();
     // Depth 1 finishes, then the middle commands, then the other depths.
     let record = |go, finished: usize, middle: &[Event<'static>]| {
         let mut record = vec![POSITION_A, Command(go)];
@@ -1804,11 +1806,18 @@ fn ponderhit_does_not_cut_a_finite_search_short() {
         record.extend(reports);
         record.push(best_move_report(A));
         let infos = depths.iter().take(finished);
-        record.extend(infos.map(|(_, info)| Response(info)));
+        record.extend(infos.map(|(_, info)| Response(info.as_str())));
         record.extend([MOVE_A, QUIT]);
         record
     };
     accepts(&record("go ponder depth 4", 4, &[PONDERHIT]));
+    accepts(&record("go ponder depth 256", 255, &[PONDERHIT]));
+    accepts(&record("go depth 256", 255, &[PONDERHIT]));
+    rejects(
+        11,
+        "ponderhit acted as stop on go ponder depth 256",
+        &record("go ponder depth 256", 254, &[PONDERHIT]),
+    );
     accepts(&record("go ponder depth 4", 1, &[PONDERHIT, STOP]));
     accepts(&record("go depth 4", 4, &[PONDERHIT]));
     rejects(

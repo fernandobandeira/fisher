@@ -97,33 +97,50 @@ The arithmetic follows D49 to D52 (fisher-r6y), as
 works them out:
 
 - D50: White's `wtime 1500`, with no increment and no moves to go, gives a
-  time for the move of 1500 ÷ 30 = 50 ms, no more than the clock. The
-  margin of 10 ms (D22) leaves T = 40 ms, the deadline at which the search
-  enters no further node and starts no depth.
+  time for the move of 1500 ÷ 30 = 50 ms, no more than the clock. White's
+  `wtime 600000` gives 600000 ÷ 30 = 20000 ms. The margin of 10 ms (D22)
+  leaves T = 19990 ms, the deadline at which the search enters no further
+  node and starts no depth.
 - D49: before depth 1 no depth has finished, so the forecast is zero and
   only T can refuse depth 1.
 - D51: the clock is neither exhausted nor missing, so it sets the limit.
 - D52: no other limit comes with it.
 - With no depth finished, the move is the first legal move with no `info`
   line (D20).
-- A quarter added before the margin, as Stockfish adds it: 50 + ⌊50 ÷ 4⌋
-  = 62 ms and T = 52 ms. Read at 40 ms, that copy still has 12 ms and
-  starts depth 1, which from the starting position enters 20 nodes and
-  finishes before its next reading of the clock (every 1,024 nodes).
+- A quarter added before the margin, as Stockfish adds it: `wtime 1500`
+  gives 50 + ⌊50 ÷ 4⌋ = 62 ms, and `wtime 600000` gives 20000 + 5000 =
+  25000 ms and T = 24990 ms. Read at 19990 ms, that copy still has 5000 ms
+  and starts depth 1, which from the starting position enters 20 nodes
+  and finishes before its next reading of the clock (every 1,024 nodes).
+  A copy that adds the quarter by starting the clock 5000 ms later reads
+  14990 ms there and does the same.
 
 | Command and schedule | Observation | A copy with the quarter |
 |---|---|---|
-| Starting position; nothing set, then in fresh sessions `setoption name Ponder value true`, `value false` and `value TRUE`; then `go wtime 1500`. The search receives the request as the session builds it. | The request carries `wtime 1500` and no other limit, the same in all four sessions. | Added in `uci`, the request carries 1875 ms (or another limit) after `value true`. |
-| The same four sessions, with the search's start moved 40 ms back, so that its first reading of elapsed time is at T or later. The real search runs. | No depth starts: the first response is `bestmove` with the first legal move, and no `info` line comes before it, in all four. | Added in `uci` or in `deepening`, depth 1 finishes first and `info depth 1 ...` precedes the `bestmove`. |
+| Starting position; nothing set, then in fresh sessions `setoption name Ponder value true`, `value false` and `value TRUE`; then `go wtime 1500`. The search receives the request as the session builds it. | The request carries `wtime 1500` and no other limit, the same in all four sessions. | Added in `uci` to the clock, the request carries 1875 ms (or another limit) after `value true`. |
+| The same four sessions with `go wtime 600000`, and the search's start moved 19990 ms back, so that its first reading of elapsed time is at T or later. The real search runs. The test times the run from sending `go` to reading `bestmove`. | No depth starts: the first response is `bestmove` with the first legal move, and no `info` line comes before it, in all four. The run takes less than 5000 ms. | Added anywhere (in `uci` to the clock or to the start, or in `deepening`), depth 1 finishes first and `info depth 1 ...` precedes the `bestmove`; if 5000 ms or more passed first, the run fails its time instead. |
 
 The two rows are the tests of
 [`crates/uci/tests/staged/ponder_option.rs`](../../crates/uci/tests/staged/ponder_option.rs),
-which fisher-2ha.4 declares. Moving the start back is the one controlled
-reading here: a correct fisher reads at least 40 ms on its first reading,
-so it cannot start depth 1 however slow the machine. A copy with the
-quarter passes only if more than 12 ms pass between the session building
-the request and the search's first reading. On 2026-11-29 at the head of
-this pull request, a copy that adds the quarter in `uci` after `value true`
-failed both tests, and a copy that adds it in `deepening`'s time for the
-move failed the second (`info depth 1 ... time 43 pv b1a3` before the
-`bestmove`); today's session passed both, five runs in a row.
+which fisher-2ha.4 declares. Moving the start back by T is the one
+controlled reading a `uci` test has: `deepening` reads the real clock, its
+clock seam is private to its own tests, and fisher-2ha.4 may change only
+`uci`. A correct fisher reads at least T on its first reading, however
+slow the machine, so it cannot start depth 1. A copy with the quarter
+passes the first check only if 5000 ms or more pass between the session
+building the request and the search's first reading; both lie inside the
+timed run, so that run fails its time instead. No run passes such a copy.
+The first version of this case used `wtime 1500`, where the gap was 12 ms:
+a copy that added the quarter in `deepening` failed it at once, and passed
+it 3 runs of 3 with 12 ms slept before the search. On 2026-11-29, after
+the second review, the case with `wtime 600000` failed a copy that adds
+the quarter to `deepening`'s time for the move 20 runs of 20 (`info depth
+1 ... time 19990 pv b1a3` before the `bestmove`), and 20 of 20 with 12 ms
+slept before the search; with 6000 ms slept it failed its time ("6.0s from
+go to bestmove"). A copy of `uci` that starts the clock a quarter later
+passed the first test and failed the second 20 runs of 20 (`time 14991`).
+Today's session passed both, 20 runs of 20. `deepening`'s own clock cases
+(`time_for_the_move_uses_the_side_to_move_and_keeps_the_margin`, which
+expects 2000 ms and a deadline of 1990 ms for `wtime 60000`, and 50 ms and
+40 ms for `wtime 1500`) failed the `deepening` copy too, on every run; they
+cannot see the option, because `deepening` has no input for it (D110).

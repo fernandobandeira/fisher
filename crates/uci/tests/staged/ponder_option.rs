@@ -6,22 +6,33 @@
 //! `threaded_session.rs` and changes nothing else in it (see
 //! expectations/pondering/README.md, Activation).
 //!
-//! The case and its arithmetic are in expectations/pondering/schedules.md,
-//! "The Ponder option and the clock", worked out from D49 to D52: White's
-//! `wtime 1500` gives a time for the move of 1500 / 30 = 50 ms and, after
-//! the margin of 10 ms, a deadline T of 40 ms. A quarter added before the
-//! margin gives 50 + 12 = 62 ms and a deadline of 52 ms.
+//! The cases and their arithmetic are in expectations/pondering/schedules.md,
+//! "The Ponder option and the clock", worked out from D49 to D52. White's
+//! `wtime 1500` gives a time for the move of 1500 / 30 = 50 ms; the search
+//! must receive that clock as sent. White's `wtime 600000` gives
+//! 600000 / 30 = 20000 ms and, after the margin of 10 ms, a deadline T of
+//! 19990 ms. A quarter added before the margin gives 25000 ms and a
+//! deadline of 24990 ms: 5 s later.
 //!
 //! Today's session passes both tests: it ignores `setoption name Ponder`.
 
-use std::{io, sync::mpsc, time::Duration};
+use std::{
+    io,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
 
 use deepening::Limits;
 
 use super::{Session, receive};
 
-/// T for `wtime 1500`: 1500 / 30 = 50 ms less the margin of 10 ms (D50, D22).
-const DEADLINE: Duration = Duration::from_millis(40);
+/// T for `wtime 600000`: 600000 / 30 = 20000 ms less the margin of 10 ms
+/// (D50, D22).
+const DEADLINE: Duration = Duration::from_millis(19_990);
+
+/// A quarter of the time for the move of `wtime 600000`, as Stockfish adds
+/// it: the gap between T and the deadline of a copy with the quarter.
+const QUARTER: Duration = Duration::from_millis(5_000);
 
 /// No setting, true, false, and true spelt as the specification allows.
 const SETTINGS: [Option<&str>; 4] = [
@@ -70,17 +81,22 @@ fn ponder_true_hands_the_search_the_clock_as_sent() -> io::Result<()> {
     Ok(())
 }
 
-// The clock is read first at T or later: no depth starts, and the first
-// legal move comes at once with no info line (D49, D20). A copy that adds
-// the quarter anywhere, in uci or in deepening, has 12 ms left and finishes
-// depth 1 of the starting position (20 nodes) before it next reads the
-// clock, so it sends an info line first.
+// The search's start is moved back by T, so its first reading of the clock
+// is at T or later: no depth starts, and the first legal move comes at once
+// with no info line (D49, D20). A copy that adds the quarter anywhere, in
+// uci (to the clock, or by moving the start later) or in deepening, still
+// has time at that reading unless 5 s passed between the session building
+// the request and the search's first reading: it finishes depth 1 of the
+// starting position (20 nodes) before it next reads the clock and sends an
+// info line first. The run itself must take less than 5 s from sending go
+// to reading bestmove, so the copy fails on every run: if it ever passes
+// the first check, it fails this one.
 #[test]
 fn ponder_true_adds_no_time_at_the_deadline() -> io::Result<()> {
     for setting in SETTINGS {
         let session = Session::start(|game, mut request, report| {
             let earlier = request.started.checked_sub(DEADLINE);
-            assert!(earlier.is_some(), "the clock cannot start 40 ms back");
+            assert!(earlier.is_some(), "the clock cannot start 19990 ms back");
             request.started = earlier.unwrap_or(request.started);
             deepening::search(game, request, report);
         });
@@ -88,9 +104,15 @@ fn ponder_true_adds_no_time_at_the_deadline() -> io::Result<()> {
         if let Some(setting) = setting {
             session.command(setting)?;
         }
-        session.command("go wtime 1500")?;
+        let sent = Instant::now();
+        session.command("go wtime 600000")?;
         let reply = session.reply()?;
+        let taken = sent.elapsed();
         assert!(reply.starts_with("bestmove "), "{setting:?}: {reply}");
+        assert!(
+            taken < QUARTER,
+            "{setting:?}: {taken:?} from go to bestmove; a copy with the quarter could pass"
+        );
         session.command("quit")?;
         assert_eq!(session.finish()?, Vec::<String>::new());
     }

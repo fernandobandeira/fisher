@@ -1,21 +1,25 @@
 #![cfg(test)]
-//! What the search of fisher-cba.4 leaves in its transposition table: the
-//! remaining depth of an entry, and nothing new on a fail low (D92). Written
-//! by the check author; every expected value comes from the glossary, D92 or
-//! plain minimax, never from a search with a table. No node count is pinned.
+//! What the search leaves in its transposition table: the remaining depth of
+//! an entry (fisher-cba.4), and on a fail low an upper bound and no new move
+//! (D92, D93, fisher-cba.7), and the root's score, exact (D93). Written by the check author; every expected
+//! value comes from the glossary, D92, D93 or plain minimax, never from a
+//! search with a table. No node count is pinned.
 
 use std::num::NonZeroU8;
 
 use rules::Position;
 
 use super::{
-    DEEPER_ENTRY,
+    DEEPER_ENTRY, IS_MATED, MATES, MateAtTwoPlies, TWO_CAPTURES, play_all,
     with_table::{FULL_WINDOW, PLY, ROOMY, at_ply, memory, search_to_the_end},
 };
 use crate::{
     MoveOrderMemory, Score, minimax_variations_until_interrupted,
     move_order::MoveKey,
-    tests::{comparison::move_text, plain_minimax::plain_minimax},
+    tests::{
+        comparison::move_text,
+        plain_minimax::{plain_minimax, scored_variations},
+    },
     transposition_table::Entry,
 };
 
@@ -56,25 +60,160 @@ fn an_entry_records_the_remaining_depth_of_its_search() -> TestResult {
     Ok(())
 }
 
-/// D92: a search that fails low keeps what the table held for its position.
-/// With alpha at the plain minimax score and beta above it, no move scores
-/// above alpha. From an empty table the position gets no entry.
+/// What the entry for `position` answers when the search of that position,
+/// at `(ply, remaining)` with `window` in hand, asks the table's probe for
+/// a score: the probe the search itself calls. `None` means the entry may
+/// not end that search.
+fn entry_answers(
+    memory: &MoveOrderMemory,
+    position: &Position,
+    at: (u8, u8),
+    window: (i32, i32),
+) -> Option<i32> {
+    memory.table.probe(position.position_hash(), at, window).1
+}
+
+/// Searches `position` as a root to `depth` with `setting` variations and
+/// reads its entry back through the probe at the root's remaining depth,
+/// as the search at each ply in `plies` would ask it. D93: the root is
+/// searched with the whole window, so its score lies strictly inside it,
+/// and its entry holds that score, exact, with a mate distance counted from
+/// the position. So at each ply the entry answers plain minimax's score of
+/// the root to `depth`, as the search holds it at that ply, both with alpha
+/// at it, which an upper bound also answers, and with beta at it, which a
+/// lower bound also answers; only an exact score answers both. The score is
+/// the root's, the first ranked variation's, whatever the setting.
+fn check_root_entry(position: &Position, depth: u8, setting: u8, plies: &[u8]) -> TestResult {
+    let case = format!(
+        "{} to depth {depth} at setting {setting}",
+        position.to_fen()
+    );
+    let mut memory = memory(ROOMY);
+    minimax_variations_until_interrupted(
+        position,
+        depth,
+        NonZeroU8::new(setting).ok_or("setting 0")?,
+        &mut memory,
+        || false,
+    )
+    .ok_or(format!("{case}: the depth did not finish"))?;
+    let plain = plain_minimax(position, depth).score;
+    for &ply in plies {
+        let score = at_ply(plain, ply);
+        let at = (ply, depth);
+        assert_eq!(
+            entry_answers(&memory, position, at, (score, score + 1)),
+            Some(score),
+            "{case}, read at ply {ply}: the root's entry does not answer alpha at {plain:?}"
+        );
+        assert_eq!(
+            entry_answers(&memory, position, at, (score - 1, score)),
+            Some(score),
+            "{case}, read at ply {ply}: the root's entry does not answer beta at {plain:?}"
+        );
+    }
+    Ok(())
+}
+
+/// D93: a finished root stores its score, exact (`check_root_entry`). The
+/// search of this ticket never asks for the root's score at the root's
+/// remaining depth, so only the entry shows it. fisher-cba.7: the copy that
+/// stores the root's score against a window whose alpha is `i32::MAX`, as
+/// an upper bound.
 #[test]
-fn a_fail_low_from_an_empty_table_leaves_no_entry() -> TestResult {
+fn a_finished_root_stores_its_score_as_exact() -> TestResult {
+    let position = Position::from_fen(DEEPER_ENTRY.fen)?;
+    for depth in 1..=3 {
+        check_root_entry(&position, depth, 1, &[0])?;
+    }
+    Ok(())
+}
+
+/// D93: a root whose score is a mate stores the mate distance counted from
+/// the root, its own position, so read back at ply 0 and at plies below it
+/// the entry answers the mate distance plain minimax gives for that ply.
+/// Two roots, one of each sign: the positions `MATES` and `IS_MATED` reach
+/// along their fast paths, where the side to move mates in one ply and is
+/// mated in two. fisher-cba.7: the copy that stores the root as if it were
+/// one ply below itself, which puts every root mate one ply off.
+#[test]
+fn a_finished_root_stores_a_mate_from_itself() -> TestResult {
+    for MateAtTwoPlies {
+        root, fast, mate, ..
+    } in [MATES, IS_MATED]
+    {
+        let position = play_all(&Position::from_fen(root)?, &fast)?;
+        let Score::Mate { plies, .. } = mate else {
+            return Err(format!("{root}: not a mate").into());
+        };
+        // A position at the horizon is scored as it stands, so a mate in
+        // `plies` plies is seen from one ply deeper.
+        for depth in plies + 1..=plies + 2 {
+            assert_eq!(plain_minimax(&position, depth).score, mate);
+            check_root_entry(&position, depth, 1, &[0, 1, 2, 3])?;
+        }
+    }
+    Ok(())
+}
+
+/// D93 at a setting of two variations: the root's entry holds the root's
+/// score, which is the first ranked variation's, not the last's. Plain
+/// minimax ranks the two variations with different scores in each case:
+/// `DEEPER_ENTRY` to one ply, the capture's +400 before a quiet move's
+/// +300, and `TWO_CAPTURES` to three, Nxg5's +800 before +700.
+/// fisher-cba.7: the copy that stores the last ranked variation's score.
+#[test]
+fn a_finished_root_stores_its_best_score_at_two_variations() -> TestResult {
+    for (fen, depth) in [(DEEPER_ENTRY.fen, 1), (TWO_CAPTURES, 3)] {
+        let position = Position::from_fen(fen)?;
+        let ranked: Vec<Score> = scored_variations(&position, depth, 2)
+            .into_iter()
+            .map(|(score, _)| score)
+            .collect();
+        let [first, last] = ranked.as_slice() else {
+            return Err(format!("{fen}: {} variations", ranked.len()).into());
+        };
+        assert_ne!(first, last, "{fen} to depth {depth}");
+        check_root_entry(&position, depth, 2, &[0])?;
+    }
+    Ok(())
+}
+
+/// D93: a search that fails low stores an upper bound, classified against
+/// the window it was given. D92, after Stockfish: a fail low finds no best
+/// move, so from an empty table its entry holds none. With alpha at the
+/// plain minimax score and beta above it, no move scores above alpha. The
+/// score returned is at most alpha and, being an upper bound, at least the
+/// plain minimax score, so it is alpha, and so is the stored bound. Read
+/// through the probe at the same remaining depth: with alpha at that score
+/// the entry answers with it, and with beta at it, which an exact score
+/// would reach, it does not, so it is an upper bound. fisher-cba.7: the
+/// copies that store nothing on a fail low, classify a score at alpha as a
+/// score, or store a move that only reached alpha.
+#[test]
+fn a_fail_low_from_an_empty_table_stores_an_upper_bound_and_no_move() -> TestResult {
     let position = Position::from_fen(DEEPER_ENTRY.fen)?;
     for remaining in 1..=3 {
         let alpha = at_ply(plain_minimax(&position, remaining).score, PLY);
+        let at = (PLY, remaining);
         let mut memory = memory(ROOMY);
-        let result = search_to_the_end(
-            &mut memory,
-            &position,
-            (PLY, remaining),
-            (alpha, alpha + 100),
-        )?;
-        assert!(result.score <= alpha, "{remaining} plies: not a fail low");
+        let result = search_to_the_end(&mut memory, &position, at, (alpha, alpha + 100))?;
+        assert_eq!(result.score, alpha, "{remaining} plies: the returned score");
+        let stored = entry(&memory, &position).ok_or(format!("{remaining} plies: no entry"))?;
+        assert_eq!(stored.remaining_depth, remaining, "{remaining} plies");
         assert!(
-            entry(&memory, &position).is_none(),
-            "{remaining} plies: a fail low stored an entry"
+            stored.movement().is_none(),
+            "{remaining} plies: a fail low stored a move"
+        );
+        assert_eq!(
+            entry_answers(&memory, &position, at, (alpha, alpha + 1)),
+            Some(alpha),
+            "{remaining} plies: the entry does not answer alpha at its bound"
+        );
+        assert_eq!(
+            entry_answers(&memory, &position, at, (alpha - 1, alpha)),
+            None,
+            "{remaining} plies: the entry answers a beta at its bound"
         );
     }
     Ok(())
@@ -113,8 +252,8 @@ fn a_fail_low_keeps_the_move_of_an_existing_entry() -> TestResult {
         FULL_WINDOW,
     )?;
     let remembered = entry(&memory, &position)
-        .ok_or("no entry after the deeper search")?
-        .movement();
+        .and_then(Entry::movement)
+        .ok_or("no remembered move after the deeper search")?;
     let alpha = at_ply(shallower.score, PLY);
     let result = search_to_the_end(
         &mut memory,
@@ -123,7 +262,7 @@ fn a_fail_low_keeps_the_move_of_an_existing_entry() -> TestResult {
         (alpha, alpha + 100),
     )?;
     assert!(result.score <= alpha, "not a fail low");
-    let kept: Option<MoveKey> = entry(&memory, &position).map(Entry::movement);
+    let kept: Option<MoveKey> = entry(&memory, &position).and_then(Entry::movement);
     assert!(
         kept == Some(remembered),
         "the fail low changed the entry's move"

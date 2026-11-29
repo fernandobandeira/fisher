@@ -1,3 +1,7 @@
+#[path = "staged/ponder_invariance.rs"]
+mod ponder_invariance;
+#[path = "staged/ponder_option.rs"]
+mod ponder_option;
 #[path = "support/session_rules.rs"]
 mod session_rules;
 
@@ -165,7 +169,7 @@ impl Script {
                 }));
                 let _sent = sent.send(());
             }
-            report(SearchReport::BestMove(best_move));
+            report(SearchReport::BestMove(best_move, None));
             let _sent = sent.send(());
         });
         (session, Self { steps, reported })
@@ -274,7 +278,7 @@ fn report_scripted_variations(position: rules::Position, report: &mut dyn FnMut(
         terminal_score: None,
         variations,
     }));
-    report(SearchReport::BestMove(best_move));
+    report(SearchReport::BestMove(best_move, None));
 }
 
 fn assert_scripted_result(session: &Session) -> io::Result<()> {
@@ -516,7 +520,7 @@ fn isready_leaves_a_finite_real_search_running() -> io::Result<()> {
     assert_eq!(session.reply()?, "readyok\n");
     resume.send(()).map_err(io::Error::other)?;
     expect_depths(&session, 4)?;
-    assert_eq!(session.reply()?, "bestmove h8g8\n");
+    assert_eq!(session.reply()?, "bestmove h8g8 ponder h6g7\n");
     session.command("quit")?;
     assert_eq!(session.finish()?, Vec::<String>::new());
     Ok(())
@@ -619,7 +623,7 @@ fn stop_crossing_the_end_of_real_search_releases_once() -> io::Result<()> {
     let session = Session::start(|game, request, report| {
         let interrupt = Arc::clone(&request.interrupt);
         deepening::search(game, request, &mut |event| {
-            if matches!(event, SearchReport::BestMove(_)) {
+            if matches!(event, SearchReport::BestMove(..)) {
                 wait_for_interrupt(&interrupt);
             }
             report(event);
@@ -630,7 +634,7 @@ fn stop_crossing_the_end_of_real_search_releases_once() -> io::Result<()> {
     expect_depths(&session, 4)?;
     session.command("stop")?;
     session.command("quit")?;
-    assert_eq!(session.finish()?, ["bestmove h8g8\n"]);
+    assert_eq!(session.finish()?, ["bestmove h8g8 ponder h6g7\n"]);
     Ok(())
 }
 
@@ -676,6 +680,7 @@ fn a_search_thread_dying_during_shutdown_returns_an_error() -> io::Result<()> {
         let _alive = &search;
         report(SearchReport::BestMove(
             request.position.legal_moves().into_iter().next(),
+            None,
         ));
     });
     session.command("go")?;
@@ -691,7 +696,7 @@ fn a_search_thread_dying_during_shutdown_returns_an_error() -> io::Result<()> {
 #[test]
 fn reports_after_best_move_are_errors_with_input_still_open() -> io::Result<()> {
     for extra_report in [
-        SearchReport::BestMove(None),
+        SearchReport::BestMove(None, None),
         SearchReport::FinishedDepth(FinishedDepth {
             depth: 1,
             nodes: 1,
@@ -701,7 +706,7 @@ fn reports_after_best_move_are_errors_with_input_still_open() -> io::Result<()> 
         }),
     ] {
         let session = Session::start(move |_, _, report| {
-            report(SearchReport::BestMove(None));
+            report(SearchReport::BestMove(None, None));
             report(extra_report.clone());
         });
         session.command("go")?;
@@ -728,6 +733,7 @@ fn holds_the_move_at_the_depth_cap_until_a_release_command() -> io::Result<()> {
             ] {
                 let principal_variation = scripted_variation(request.position, moves);
                 let best_move = principal_variation.first().copied();
+                let ponder_move = principal_variation.get(1).copied();
                 report(SearchReport::FinishedDepth(FinishedDepth {
                     depth,
                     nodes,
@@ -736,7 +742,7 @@ fn holds_the_move_at_the_depth_cap_until_a_release_command() -> io::Result<()> {
                     variations: vec![(Score::Centipawns(cp), principal_variation)],
                 }));
                 if depth == 2 {
-                    report(SearchReport::BestMove(best_move));
+                    report(SearchReport::BestMove(best_move, ponder_move.map(Box::new)));
                     assert!(held.send(()).is_ok());
                 }
             }
@@ -751,7 +757,7 @@ fn holds_the_move_at_the_depth_cap_until_a_release_command() -> io::Result<()> {
             Some(command) => session.command(command)?,
             None => session.eof(),
         }
-        assert_eq!(session.reply()?, "bestmove c5f2\n");
+        assert_eq!(session.reply()?, "bestmove c5f2 ponder g2g3\n");
         if command == Some("stop") {
             session.command("stop")?;
             session.command("isready")?;
@@ -820,6 +826,7 @@ fn starting_position_reports_time_and_nps_at_the_depth_cap() -> io::Result<()> {
             )],
         }));
         let best_move = principal_variation.first().copied();
+        let ponder_move = principal_variation.get(1).copied();
         report(SearchReport::FinishedDepth(FinishedDepth {
             depth: 2,
             nodes: 440,
@@ -827,7 +834,7 @@ fn starting_position_reports_time_and_nps_at_the_depth_cap() -> io::Result<()> {
             terminal_score: None,
             variations: vec![(Score::Centipawns(0), principal_variation)],
         }));
-        report(SearchReport::BestMove(best_move));
+        report(SearchReport::BestMove(best_move, ponder_move.map(Box::new)));
         assert!(held.send(()).is_ok());
     });
     session.command("position startpos")?;
@@ -844,7 +851,7 @@ fn starting_position_reports_time_and_nps_at_the_depth_cap() -> io::Result<()> {
     session.command("isready")?;
     assert_eq!(session.reply()?, "readyok\n");
     session.command("stop")?;
-    assert_eq!(session.reply()?, "bestmove e2e4\n");
+    assert_eq!(session.reply()?, "bestmove e2e4 ponder e7e5\n");
     session.command("quit")?;
     assert_eq!(session.finish()?, Vec::<String>::new());
     Ok(())
@@ -855,7 +862,7 @@ fn holds_the_move_at_the_production_depth_cap() -> io::Result<()> {
     let (held, at_depth_cap) = mpsc::channel();
     let session = Session::start(move |game, request, report| {
         deepening::search(game, request, &mut |event| {
-            let best_move = matches!(event, SearchReport::BestMove(_));
+            let best_move = matches!(event, SearchReport::BestMove(..));
             report(event);
             if best_move {
                 assert!(held.send(()).is_ok());
@@ -905,7 +912,7 @@ fn depth_limit_with_command(command: Option<&'static str>, command_first: bool) 
     if !command_first {
         // The lower bound of 90 comes from fact 5 in expectations/uci-cutoff/README.md.
         expect_puzzle_depth(&session, 2, -700, 90..=1308, "c5f2 g2g3")?;
-        assert_eq!(session.reply()?, "bestmove c5f2\n");
+        assert_eq!(session.reply()?, "bestmove c5f2 ponder g2g3\n");
     }
 
     send_release_command(&mut session, command)?;

@@ -1,7 +1,5 @@
 #![cfg(test)]
 
-mod hash;
-
 use std::io::BufReader;
 
 use deepening::Score;
@@ -9,6 +7,35 @@ use deepening::Score;
 use super::*;
 
 const HANG_TIMEOUT: Duration = Duration::from_secs(30);
+
+#[test]
+fn keeps_the_ponder_setting_after_rejected_changes() -> io::Result<()> {
+    let (_, events) = mpsc::channel();
+    let (requests, _) = mpsc::channel();
+    let mut session = Session::new(events, requests);
+    let set_ponder = |session: &mut Session, command: &str| {
+        let Input::Handled(command) = parse_command(command) else {
+            return Err(io::Error::other("Ponder was not read"));
+        };
+        session.command(&mut io::sink(), "test", command)
+    };
+    assert!(!session.ponder);
+
+    // D110 and option-values.uci: accept TRUE, but keep it on a bad value.
+    set_ponder(&mut session, "setoption name Ponder value TRUE")?;
+    assert!(session.ponder);
+    set_ponder(&mut session, "setoption name Ponder value maybe")?;
+    assert!(session.ponder);
+
+    // D46 and during-search.uci: a held move still waits for stop.
+    session.active = Active::Held(UciMove::Null, None);
+    set_ponder(&mut session, "setoption name Ponder value false")?;
+    assert!(session.ponder);
+    session.release(&mut io::sink())?;
+    set_ponder(&mut session, "setoption name Ponder value False")?;
+    assert!(!session.ponder);
+    Ok(())
+}
 
 #[test]
 fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
@@ -28,6 +55,7 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
             assert!(captured.send(()).is_ok());
             report(SearchReport::BestMove(
                 position.legal_moves().into_iter().next(),
+                None,
             ));
         },
     );
@@ -49,7 +77,7 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
                 variations: vec![(Score::Centipawns(0), best_move.into_iter().collect())],
             }));
         }
-        report(SearchReport::BestMove(best_move));
+        report(SearchReport::BestMove(best_move, None));
     });
     assert_eq!(nodes, 100);
 
@@ -58,6 +86,7 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
         assert_depth_request(&request, position, 3, before_go);
         report(SearchReport::BestMove(
             position.legal_moves().into_iter().next(),
+            None,
         ));
     });
     Ok(())
@@ -287,20 +316,12 @@ fn reader_error_during_quit_releases_the_move() -> io::Result<()> {
 fn reader_error_during_release(command: &str) -> io::Result<()> {
     let (sender, events) = mpsc::channel();
     let (requests, work) = mpsc::channel();
-    let mut session = Session {
-        position: Position::starting(),
-        requested_variations: NonZeroU8::MIN,
-        active: Active::Idle,
-        deferred: VecDeque::new(),
-        emptying: None,
-        events,
-        requests,
-    };
+    let mut session = Session::new(events, requests);
     for event in [
         Event::Line("go".to_owned()),
         Event::Line(command.to_owned()),
         Event::EndOfInput(Err(io::ErrorKind::BrokenPipe.into())),
-        Event::Report(SearchReport::BestMove(None)),
+        Event::Report(SearchReport::BestMove(None, None)),
     ] {
         sender.send(event).map_err(io::Error::other)?;
     }
@@ -319,15 +340,8 @@ fn reader_error_during_release(command: &str) -> io::Result<()> {
 fn reader_error_releases_a_held_move() -> io::Result<()> {
     let (sender, events) = mpsc::channel();
     let (requests, _work) = mpsc::channel();
-    let mut session = Session {
-        position: Position::starting(),
-        requested_variations: NonZeroU8::MIN,
-        active: Active::Held(UciMove::Null),
-        deferred: VecDeque::new(),
-        emptying: None,
-        events,
-        requests,
-    };
+    let mut session = Session::new(events, requests);
+    session.active = Active::Held(UciMove::Null, None);
     let input = read_input(BufReader::new(BrokenRead), &sender);
     sender
         .send(Event::EndOfInput(input))
@@ -350,15 +364,7 @@ fn assert_read_error(result: io::Result<()>, output: &[u8]) {
 fn reports_failures_when_channels_disconnect() {
     let (sender, events) = mpsc::channel();
     let (requests, work) = mpsc::channel();
-    let mut session = Session {
-        position: Position::starting(),
-        requested_variations: NonZeroU8::MIN,
-        active: Active::Idle,
-        deferred: VecDeque::new(),
-        emptying: None,
-        events,
-        requests,
-    };
+    let mut session = Session::new(events, requests);
     drop(sender);
     drop(work);
     let mut output = io::sink();
@@ -371,20 +377,12 @@ fn reports_failures_when_channels_disconnect() {
 fn a_report_write_error_ends_the_command_loop() -> io::Result<()> {
     let (sender, events) = mpsc::channel();
     let (requests, _work) = mpsc::channel();
-    let mut session = Session {
-        position: Position::starting(),
-        requested_variations: NonZeroU8::MIN,
-        active: Active::Idle,
-        deferred: VecDeque::new(),
-        emptying: None,
-        events,
-        requests,
-    };
+    let mut session = Session::new(events, requests);
     sender
         .send(Event::Line("go".to_owned()))
         .map_err(io::Error::other)?;
     sender
-        .send(Event::Report(SearchReport::BestMove(None)))
+        .send(Event::Report(SearchReport::BestMove(None, None)))
         .map_err(io::Error::other)?;
     drop(sender);
     struct ClosedOutput;

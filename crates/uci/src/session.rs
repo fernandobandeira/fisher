@@ -16,9 +16,9 @@ use deepening::{FinishedDepth, Game, Limits, SearchReport, SearchRequest};
 use rules::Position;
 
 use crate::{
-    DEFAULT_MULTIPV, Response, UciMove,
+    DEFAULT_MULTIPV, DEFAULT_PONDER, Response, UciMove,
     command::{
-        Command, GoParameters, Input, MAX_HASH_MIB, PositionCommand, PositionSource,
+        Command, GoParameters, Input, MAX_HASH_MIB, OptionValue, PositionCommand, PositionSource,
         PositionSyntaxError, command_tokens, parse_command, parse_go,
     },
 };
@@ -65,15 +65,7 @@ fn run_session_with_table<T: WorkerTable>(
             drop(sender.send(Event::Error(io::Error::other(error.to_string()))));
         })
     })?;
-    let mut session = Session {
-        position: Position::starting(),
-        requested_variations: DEFAULT_MULTIPV,
-        active: Active::Idle,
-        deferred: VecDeque::new(),
-        emptying: None,
-        events,
-        requests,
-    };
+    let mut session = Session::new(events, requests);
     let result = session.run(&mut output, version);
     session.active.interrupt();
     drop(session);
@@ -175,7 +167,7 @@ impl SearchProgress {
             *self = Self::ReportedAfterBestMove;
             return;
         }
-        if matches!(report, SearchReport::BestMove(_)) {
+        if matches!(report, SearchReport::BestMove(..)) {
             *self = Self::BestMoveReported;
         }
         drop(events.send(Event::Report(report)));
@@ -198,7 +190,7 @@ enum Active {
         interrupt: Arc<AtomicBool>,
         infinite: bool,
     },
-    Held(UciMove),
+    Held(UciMove, Option<UciMove>),
 }
 
 impl Active {
@@ -212,6 +204,7 @@ impl Active {
 struct Session {
     position: Position,
     requested_variations: NonZeroU8,
+    ponder: bool,
     active: Active,
     deferred: VecDeque<Event>,
     emptying: Option<mpsc::Receiver<()>>,
@@ -220,6 +213,19 @@ struct Session {
 }
 
 impl Session {
+    fn new(events: mpsc::Receiver<Event>, requests: mpsc::Sender<Work>) -> Self {
+        Self {
+            position: Position::starting(),
+            requested_variations: DEFAULT_MULTIPV,
+            ponder: DEFAULT_PONDER,
+            active: Active::Idle,
+            deferred: VecDeque::new(),
+            emptying: None,
+            events,
+            requests,
+        }
+    }
+
     fn run(&mut self, output: &mut dyn Write, version: &str) -> io::Result<()> {
         loop {
             match self.next_event()? {
@@ -254,12 +260,12 @@ impl Session {
                 send(output, &Response::IdName(&format!("fisher {version}")))?;
                 send(output, &Response::IdAuthor("Fernando Bandeira"))?;
                 send(output, &Response::HashOption)?;
+                send(output, &Response::PonderOption)?;
                 send(output, &Response::MultiPvOption)?;
                 send(output, &Response::UciOk)
             }
             Command::IsReady => self.ready(output),
-            Command::SetHash(mib) => self.set_table_size(output, mib),
-            Command::SetMultiPv(value) => self.set_multipv(output, value),
+            Command::SetOption(option) => self.set_option(output, option),
             Command::Position(command) => self.position(output, command),
             Command::Go(parameters) => self.go(output, &parameters),
             Command::Stop | Command::Quit => self.release(output),
@@ -288,12 +294,6 @@ impl Session {
     }
 
     fn set_table_size(&self, output: &mut dyn Write, mib: Option<usize>) -> io::Result<()> {
-        if !matches!(self.active, Active::Idle) {
-            return send(
-                output,
-                &Response::InfoString("setoption rejected: waiting for stop"),
-            );
-        }
         let Some(mib) = mib else {
             send(
                 output,
@@ -321,22 +321,33 @@ impl Session {
         Err(io::ErrorKind::OutOfMemory.into())
     }
 
-    fn set_multipv(&mut self, output: &mut dyn Write, value: Option<NonZeroU8>) -> io::Result<()> {
+    fn set_option(&mut self, output: &mut dyn Write, option: OptionValue) -> io::Result<()> {
         if !matches!(self.active, Active::Idle) {
             return send(
                 output,
                 &Response::InfoString("setoption rejected: waiting for stop"),
             );
         }
-        let Some(value) = value else {
-            return send(
-                output,
-                &Response::InfoString(
-                    "setoption rejected: MultiPV requires an integer from 1 to 255",
-                ),
-            );
-        };
-        self.requested_variations = value;
+        match option {
+            OptionValue::Hash(mib) => return self.set_table_size(output, mib),
+            OptionValue::MultiPv(Some(value)) => self.requested_variations = value,
+            // D110 keeps the GUI's setting without changing the search.
+            OptionValue::Ponder(Some(value)) => self.ponder = value,
+            OptionValue::MultiPv(None) => {
+                return send(
+                    output,
+                    &Response::InfoString(
+                        "setoption rejected: MultiPV requires an integer from 1 to 255",
+                    ),
+                );
+            }
+            OptionValue::Ponder(None) => {
+                return send(
+                    output,
+                    &Response::InfoString("setoption rejected: Ponder requires true or false"),
+                );
+            }
+        }
         Ok(())
     }
 
@@ -386,14 +397,15 @@ impl Session {
     fn report(&mut self, output: &mut dyn Write, report: SearchReport) -> io::Result<()> {
         match report {
             SearchReport::FinishedDepth(depth) => send_search_info(output, &depth),
-            SearchReport::BestMove(best_move) => {
+            SearchReport::BestMove(best_move, ponder_move) => {
                 let best_move = best_move.map_or(UciMove::Null, UciMove::from);
+                let ponder_move = ponder_move.map(|movement| UciMove::from(*movement));
                 if matches!(self.active, Active::Searching { infinite: true, .. }) {
-                    self.active = Active::Held(best_move);
+                    self.active = Active::Held(best_move, ponder_move);
                     Ok(())
                 } else {
                     self.active = Active::Idle;
-                    send(output, &Response::BestMove(best_move))
+                    send(output, &Response::BestMove(best_move, ponder_move))
                 }
             }
         }
@@ -418,8 +430,10 @@ impl Session {
                 event @ (Event::Line(_) | Event::EndOfInput(_)) => self.deferred.push_back(event),
             }
         }
-        if let Active::Held(best_move) = std::mem::replace(&mut self.active, Active::Idle) {
-            send(output, &Response::BestMove(best_move))?;
+        if let Active::Held(best_move, ponder_move) =
+            std::mem::replace(&mut self.active, Active::Idle)
+        {
+            send(output, &Response::BestMove(best_move, ponder_move))?;
         }
         Ok(())
     }

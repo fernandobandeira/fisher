@@ -65,14 +65,14 @@ pub(super) const HANG_TIMEOUT: Duration = Duration::from_secs(30);
 /// fisher-2ha): from then on a `bestmove` must name one whenever variation 1
 /// of the last finished depth has a second move. Until then fisher names
 /// none, and the checker accepts its absence.
-pub(super) const PONDER_MOVE_REQUIRED: bool = false;
+pub(super) const PONDER_MOVE_REQUIRED: bool = true;
 
 /// Staged by fisher-2ha.1. fisher-2ha.4 sets it to `true` in the commit
 /// that declares the option (D110): from then on the response to `uci`
 /// declares `Ponder` before `MultiPV`, and `setoption name Ponder` is
 /// answered as D110 says. Until then fisher ignores the name, and the
 /// checker expects today's response.
-pub(super) const PONDER_OPTION_DECLARED: bool = false;
+pub(super) const PONDER_OPTION_DECLARED: bool = true;
 
 pub(super) struct ScriptedInput {
     lines: mpsc::Sender<String>,

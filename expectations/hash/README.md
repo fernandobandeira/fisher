@@ -44,11 +44,25 @@ because fisher does not go on. The second follows Stockfish's own message,
 `Failed to allocate 32MB for transposition table.`, which Stockfish writes
 to standard error. Both go to standard output, as D102 says.
 
+## Activation
+
+If the Ponder option (fisher-2ha.4, staged by fisher-2ha.1 in pull
+request #190) is active before fisher-a2q.1.2, `handshake.uci` here would
+fail a correct fisher: it has no Ponder line. In that order fisher-a2q.1.2
+leaves `handshake.uci` here unused and instead moves
+`expectations/pondering/ponder-option/handshake-with-hash.uci` over
+`uci/multipv/handshake.uci` (Hash, then Ponder, then MultiPV, as Stockfish
+19 orders them), and
+`expectations/pondering/ponder-option/option-line-after-value-with-hash.uci`
+over `uci/pondering/option-line-after-value.uci`. The two literal
+handshake tests in `crates/uci/tests/session.rs` then take the Hash line
+before the Ponder line. The other checks below apply in either order.
+
 ## Active checks
 
 | Files | Where they run |
 |---|---|
-| [`handshake.uci`](../uci/multipv/handshake.uci) | The `handshake` transcript test in `crates/fisher/tests/transcripts.rs`. |
+| [`handshake.uci`](../uci/multipv/handshake.uci), [`option-line-after-value.uci`](../uci/pondering/option-line-after-value.uci) | The staged `-with-hash` transcripts are active in `crates/fisher/tests/transcripts.rs`. The [Hash-only handshake](handshake.uci) stays here unused. |
 | [`accepted-values.uci`](../uci/hash/accepted-values.uci), [`during-search.uci`](../uci/hash/during-search.uci) | Registered as `hash/<name>` in `crates/fisher/tests/transcripts.rs`. |
 | [`zero.uci`](../uci/hash/zero.uci), [`above-maximum.uci`](../uci/hash/above-maximum.uci), [`beyond-u64.uci`](../uci/hash/beyond-u64.uci), [`negative.uci`](../uci/hash/negative.uci), [`not-a-number.uci`](../uci/hash/not-a-number.uci), [`fraction.uci`](../uci/hash/fraction.uci), [`two-values.uci`](../uci/hash/two-values.uci), [`empty-value.uci`](../uci/hash/empty-value.uci), [`no-value.uci`](../uci/hash/no-value.uci), [`lowercase-name.uci`](../uci/hash/lowercase-name.uci) | Registered as `hash/<name>` in `crates/fisher/tests/transcripts.rs`. |
 | [`crates/fisher/tests/staged/hash.rs`](../../crates/fisher/tests/staged/hash.rs) | Included in `crates/fisher/tests/transcripts.rs`. |

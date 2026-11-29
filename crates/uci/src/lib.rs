@@ -8,16 +8,18 @@ mod session;
 pub use session::{run_session, search_nodes_at_depth};
 
 const DEFAULT_MULTIPV: NonZeroU8 = NonZeroU8::MIN;
+const DEFAULT_PONDER: bool = false;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Response<'a> {
     IdName(&'a str),
     IdAuthor(&'a str),
     HashOption,
+    PonderOption,
     MultiPvOption,
     UciOk,
     ReadyOk,
-    BestMove(UciMove),
+    BestMove(UciMove, Option<UciMove>),
     InfoString(&'a str),
     /// A searched `info` line in Stockfish's spelling: depth, `multipv`,
     /// score, nodes, nps, time and pv, each optional field written only when
@@ -65,6 +67,11 @@ impl fmt::Display for Response<'_> {
                 command::HASH,
                 command::MAX_HASH_MIB,
             ),
+            Self::PonderOption => write!(
+                output,
+                "option name {} type check default {DEFAULT_PONDER}",
+                command::PONDER_OPTION,
+            ),
             Self::MultiPvOption => write!(
                 output,
                 "option name {} type spin default {DEFAULT_MULTIPV} min 1 max 255",
@@ -72,7 +79,10 @@ impl fmt::Display for Response<'_> {
             ),
             Self::UciOk => output.write_str("uciok"),
             Self::ReadyOk => output.write_str("readyok"),
-            Self::BestMove(uci_move) => write!(output, "bestmove {uci_move}"),
+            Self::BestMove(best_move, Some(ponder_move)) => {
+                write!(output, "bestmove {best_move} ponder {ponder_move}")
+            }
+            Self::BestMove(best_move, None) => write!(output, "bestmove {best_move}"),
             Self::InfoString(message) => write!(output, "info string {message}"),
             Self::SearchInfo {
                 depth,

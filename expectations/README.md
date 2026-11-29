@@ -334,7 +334,10 @@ is the last record of a transcript, and it ends a repeated record the same
 way. The [fixtures](uci-runner/failed-exit.json) use the format of the
 [repeated searched info fixtures](uci-runner/repeated-searched-info.md). One
 rejects a clean exit, one output after the last reply, and one an exit
-status that does not come within the hang timeout.
+status that does not come within the hang timeout. The scripted runner and
+the live one judge the exit with the same function, and
+`a_live_process_is_judged_by_how_it_ended` in the runner's tests runs the
+record against a live process.
 
 ## Hash
 

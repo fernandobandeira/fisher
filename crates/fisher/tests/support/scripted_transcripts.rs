@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{TranscriptIo, exit_timeout, read_timeout, run_transcript};
+use super::{Ending, TranscriptIo, exit_timeout, read_timeout, run_transcript};
 
 // The reviewed fixtures use five seconds on the controlled clock.
 const SCRIPTED_TIMEOUT: Duration = Duration::from_secs(5);
@@ -228,33 +228,13 @@ impl TranscriptIo for &mut Script<'_> {
         Ok(None)
     }
 
-    fn wait_for_success(&mut self, timeout: Duration) -> io::Result<()> {
-        match self.wait_for_exit(timeout)? {
-            0 => Ok(()),
-            status => Err(io::Error::other(format!(
-                "fisher exited with status {status}"
-            ))),
-        }
-    }
-
-    fn wait_for_failure(&mut self, timeout: Duration) -> io::Result<()> {
-        match self.wait_for_exit(timeout)? {
-            0 => Err(io::Error::other(
-                "fisher exited cleanly where the transcript expects a failed exit",
-            )),
-            _ => Ok(()),
-        }
-    }
-}
-
-impl Script<'_> {
-    fn wait_for_exit(&mut self, timeout: Duration) -> io::Result<i32> {
+    fn wait_for_exit(&mut self, timeout: Duration) -> io::Result<Ending> {
         let deadline = self.now + timeout;
         while self.exit.is_none() {
             if let Event::Exit(status) = self.next_event(deadline).ok_or_else(exit_timeout)? {
                 self.exit = Some(status);
             }
         }
-        self.exit.ok_or_else(exit_timeout)
+        self.exit.map(Ending::Code).ok_or_else(exit_timeout)
     }
 }

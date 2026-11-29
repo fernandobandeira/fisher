@@ -22,7 +22,10 @@ and fisher exits with a non-zero status while its input is still open.
 [`uci-runner/failed-exit.json`](../uci-runner/failed-exit.json) holds the
 fixtures for the record, in the format of
 [`repeated-searched-info.md`](../uci-runner/repeated-searched-info.md); one
-rejects a clean exit.
+rejects a clean exit. The scripted runner and the live one share one
+verdict on how fisher ended, and `a_live_process_is_judged_by_how_it_ended`
+in `crates/fisher/tests/transcripts.rs` runs the record against a live
+process that exits with status 0, with 3, and by a signal.
 
 No session asks for a table above 64 MiB, and none sets the maximum (D100).
 
@@ -33,12 +36,12 @@ D102 leaves the texts to the owner, who reads them before merge. Proposed:
 | When | Info string |
 |---|---|
 | A malformed or out-of-range value (D102) | `info string setoption failed: Hash requires an integer from 1 to 33554432; exiting` |
-| The memory for an accepted value cannot be had (D101), here 1024 MiB | `info string setoption failed: could not allocate 1024 MiB for the transposition table; exiting` |
+| The memory for an accepted value cannot be had (D101), here 32 MiB | `info string setoption failed: could not allocate 32 MiB for the transposition table; exiting` |
 
 The first keeps the words of MultiPV's diagnostic (`setoption rejected:
 MultiPV requires an integer from 1 to 255`), with `failed` and `exiting`
 because fisher does not go on. The second follows Stockfish's own message,
-`Failed to allocate 1024MB for transposition table.`, which Stockfish writes
+`Failed to allocate 32MB for transposition table.`, which Stockfish writes
 to standard error. Both go to standard output, as D102 says.
 
 ## What fisher-a2q.1.2 activates
@@ -49,7 +52,8 @@ to standard error. Both go to standard output, as D102 says.
 | [`accepted-values.uci`](accepted-values.uci), [`during-search.uci`](during-search.uci) | Move to `uci/hash/`. Register each in `register_transcripts!` as `hash/<name>`. |
 | [`zero.uci`](zero.uci), [`above-maximum.uci`](above-maximum.uci), [`beyond-u64.uci`](beyond-u64.uci), [`negative.uci`](negative.uci), [`not-a-number.uci`](not-a-number.uci), [`fraction.uci`](fraction.uci), [`two-values.uci`](two-values.uci), [`empty-value.uci`](empty-value.uci), [`no-value.uci`](no-value.uci), [`lowercase-name.uci`](lowercase-name.uci) | Move to `uci/hash/`. Register each as `hash/<name>`. |
 | `crates/fisher/tests/staged/hash.rs` | `#[path = "staged/hash.rs"] mod hash;` in `crates/fisher/tests/transcripts.rs`. |
-| `crates/search/src/tests/transposition_table/table_size.rs` | `pub(super) mod table_size;` in `crates/search/src/tests/transposition_table.rs`, the body of its seam `table_of`, and the removal of `the_production_table_fills_sixteen_mib` from that file. |
+| `crates/search/src/tests/transposition_table/table_size.rs` | `pub(super) mod table_size;` in `crates/search/src/tests/transposition_table.rs`, the bodies of its seams `table_of` and `reserved_bytes`, and the removal of `the_production_table_fills_sixteen_mib` from that file. |
+| `crates/deepening/src/tests/table_size.rs` | `mod table_size;` in `crates/deepening/src/tests.rs`, and the bodies of its seams `set_size`, `table_of` and `game_with`. |
 | `crates/search/src/tests/comparison/hash_size.rs` | `mod hash_size;` in `crates/search/src/tests/comparison.rs`. Run its ignored test in release and report its line. |
 | `crates/uci/src/session/tests/hash.rs` | `mod hash;` in `crates/uci/src/session/tests.rs`, and the body of its seam `run_with_table`. |
 
@@ -63,13 +67,14 @@ assert.
 | Decision | Check |
 |---|---|
 | D100: the option line, before MultiPV | `handshake.uci` |
-| D100: the default is 16 MiB, and a value sizes the table the search uses | `the_size_reaches_the_search` in `hash.rs` of `fisher` |
-| The size of a table of N MiB | `table_size.rs`: the entries of 1, 2, 3 and 16 MiB worked out by hand, whole clusters for any entry size, and the default table equal to 16 MiB |
+| D100: the default is 16 MiB, and a value sizes the table the search uses | `the_size_reaches_the_search` and `a_size_above_the_default_reaches_the_search` in `hash.rs` of `fisher`; `a_size_set_on_a_game_reaches_its_table` in `table_size.rs` of `deepening` |
+| The size of a table of N MiB | `table_size.rs` of `search`: the entries of 1, 2, 3 and 16 MiB worked out by hand, whole clusters for any entry size, no more bytes reserved than asked, and the default table equal to 16 MiB |
 | D101: memory that cannot be had | `a_size_whose_bytes_do_not_fit_fails` in `table_size.rs`; `memory_that_cannot_be_had_ends_the_session` in `hash.rs` of `uci` |
 | D102: a bad value ends fisher | The ten sessions above; `a_bad_value_ends_the_session_without_touching_the_table` in `hash.rs` of `uci` |
 | D105: any accepted value empties the table | `hash_of_the_size_already_set_empties_the_table` and `hash_of_another_size_empties_the_table` in `hash.rs` of `fisher`; `every_accepted_value_reaches_the_table` in `hash.rs` of `uci` |
 | D105: a Hash change keeps the position and MultiPV, and `ucinewgame` keeps the size | `a_hash_change_keeps_the_position_and_the_multipv_setting` and `ucinewgame_keeps_the_size` in `hash.rs` of `fisher` |
-| D105: `readyok` waits for the change, and for the emptying at `ucinewgame` | `readyok_waits_for_an_accepted_hash_change` and `readyok_waits_for_the_emptying_at_ucinewgame` in `hash.rs` of `uci` |
+| D105: `readyok` waits for the change, and for the emptying at `ucinewgame` | `readyok_waits_for_an_accepted_hash_change` and `readyok_waits_for_the_emptying_at_ucinewgame` in `hash.rs` of `uci`, each with the change held until the check releases it |
+| `isready` during a search is answered at once, as today | `isready_during_a_search_is_answered_at_once` in `hash.rs` of `uci`; `new_game.rs` of `fisher` |
 | D46: rejected during a search, and changes nothing | `during-search.uci`; `a_hash_change_while_a_move_is_held_changes_nothing` in `hash.rs` of `fisher`; `a_hash_change_during_a_search_does_not_reach_the_table` in `hash.rs` of `uci` |
 | D16, D93: the size never changes a score | `hash_size.rs`: every commit, a game of 209 `go`s scores the same on 1 MiB as on 16 MiB; in release, the deeper games on 1 MiB against plain minimax |
 

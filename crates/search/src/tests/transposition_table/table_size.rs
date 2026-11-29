@@ -2,15 +2,15 @@
 //! Staged by fisher-a2q.1.1: the size of a table built for a Hash value, for
 //! fisher-a2q.1.2 (D100, D101, D103). Nothing declares this module yet.
 //! fisher-a2q.1.2 activates it with `mod table_size;` in
-//! `transposition_table.rs`, writes the body of the seam `table_of`, and
-//! removes `the_production_table_fills_sixteen_mib` from that file: that
+//! `transposition_table.rs`, writes the bodies of the seams `table_of` and
+//! `reserved_bytes`, and removes `the_production_table_fills_sixteen_mib` from that file: that
 //! check pins 699,050 entries for 16 MiB, a last cluster of two slots, and
 //! `the_default_table_is_a_table_of_sixteen_mib` here replaces it.
 //!
 //! The rule of the parent ticket: a table of N MiB holds N × 2^20 bytes
 //! divided by the size of an entry, rounded down to whole clusters, and
 //! never more than was asked. Stockfish 19 rounds the same way, to whole
-//! clusters of its own size (sf_19, edb0d9d, src/tt.cpp lines 184 and 185:
+//! clusters of its own size (`sf_19`, edb0d9d, src/tt.cpp lines 184 and 185:
 //! `clusterCount = mbSize * 1024 * 1024 / sizeof(Cluster)`).
 //!
 //! The arithmetic below assumes an entry of 24 bytes, its size at cce5740
@@ -41,6 +41,16 @@ type TestResult = Result<(), String>;
 pub(in crate::tests) fn table_of(mib: usize) -> Option<TranspositionTable> {
     // fisher-a2q.1.2 replaces this body with a call to its constructor.
     TranspositionTable::of_mib(mib).ok()
+}
+
+/// The second seam: the bytes `table` has reserved for its entries, which
+/// fisher-a2q.1.2 measures from the allocation itself, whether the table
+/// reaches every slot in it or not. For entries held in a `Box<[T]>`, the
+/// size of the slice, as the body below says; for a `Vec<T>`, its capacity
+/// times the size of `T`; for several allocations, their sum.
+pub(in crate::tests) fn reserved_bytes(table: &TranspositionTable) -> usize {
+    // fisher-a2q.1.2 replaces this body if the entries are held another way.
+    std::mem::size_of_val(&*table.entries)
 }
 
 /// How many positions a table holds, seen from outside it: store far more
@@ -82,6 +92,28 @@ const MIB: usize = 1 << 20;
 /// - 16 MiB = 16,777,216 bytes. / 24 = 699,050 rest 16. / 4 = 174,762 rest
 ///   2, so 174,762 clusters: 699,048 entries, 16,777,152 bytes.
 const SIZES: [(usize, usize); 4] = [(1, 43_688), (2, 87_380), (3, 131_072), (16, 699_048)];
+
+/// The rule of fisher-a2q.1 and D100: a table of N MiB reserves no more
+/// than N × 2^20 bytes for its entries, counted from the allocation, not
+/// from the entries it reaches. Fails on the copy that reserves one cluster
+/// more than it reaches, which at 3 MiB still reaches exactly the 131,072
+/// entries of `SIZES`, and on the copy that reserves the next power of two
+/// of clusters.
+#[test]
+fn a_table_of_n_mib_reserves_no_more_than_n_mib() {
+    for mib in SIZES.map(|(mib, _)| mib).into_iter().chain([5]) {
+        let reserved = table_of(mib).map(|table| reserved_bytes(&table));
+        assert!(
+            reserved.is_some_and(|bytes| bytes <= mib * MIB),
+            "a table of {mib} MiB reserved {reserved:?} bytes"
+        );
+    }
+    let reserved = reserved_bytes(&TranspositionTable::default());
+    assert!(
+        reserved <= 16 * MIB,
+        "the default table reserved {reserved} bytes"
+    );
+}
 
 /// The premise of the arithmetic in `SIZES`.
 #[test]

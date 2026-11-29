@@ -34,6 +34,14 @@ const GO: &str = "go depth 4\n";
 const SIZE_POSITION: &str = "position startpos\n";
 const SIZE_GO: &str = "go depth 6\n";
 
+/// A search whose node total tells a table of 64 MiB from one of 16 MiB.
+/// Measured by the check author on 2026-11-29 at 8035bb8 with a stand-in
+/// constructor: from the starting position, depth 8 reports 777389 nodes
+/// with 16 MiB, 777372 with 32 MiB and 777371 with 64 MiB. The check does
+/// not use those numbers; `a_size_above_the_default_reaches_the_search`
+/// fails if a later change makes 64 MiB report what 16 MiB does here.
+const LARGE_GO: &str = "go depth 8\n";
+
 /// What a searched `info` line reports, apart from nps and time.
 #[derive(Debug, Eq, PartialEq)]
 struct Line {
@@ -174,12 +182,12 @@ fn hash_of_another_size_empties_the_table() -> io::Result<()> {
     Ok(())
 }
 
-/// D105: a Hash change keeps the position and the MultiPV setting. The
+/// D105: a Hash change keeps the position and the `MultiPV` setting. The
 /// change comes after both, before any search, and the search reports what
 /// a fresh process that set the size first reports: the position of
 /// `POSITION`, two variations at each depth. Fails on the copy that sets
 /// the starting position at a Hash change, and on the one that sets the
-/// default MultiPV.
+/// default `MultiPV`.
 #[test]
 fn a_hash_change_keeps_the_position_and_the_multipv_setting() -> io::Result<()> {
     let expected = fresh(&[hash(8).as_str(), POSITION, MULTIPV], GO)?;
@@ -208,6 +216,22 @@ fn the_size_reaches_the_search() -> io::Result<()> {
         fresh(&[hash(1).as_str(), SIZE_POSITION], SIZE_GO)?,
         default,
         "a table of 1 MiB reports what one of 16 MiB does here; make SIZE_GO deeper"
+    );
+    Ok(())
+}
+
+/// D100: a size above the default reaches the search too. `LARGE_GO`
+/// reports something else in a fresh process that set 64 than in one that
+/// set nothing. 64 MiB is the most any check asks for (D100). Fails on the
+/// copy that caps the size at the default anywhere between the session and
+/// the table. `table_size.rs` in `deepening` checks that the table of a
+/// `Game` set to 64 MiB is the one `search` builds for 64 MiB.
+#[test]
+fn a_size_above_the_default_reaches_the_search() -> io::Result<()> {
+    assert_ne!(
+        fresh(&[hash(64).as_str(), SIZE_POSITION], LARGE_GO)?,
+        fresh(&[SIZE_POSITION], LARGE_GO)?,
+        "a table of 64 MiB reports what one of 16 MiB does here; make LARGE_GO deeper"
     );
     Ok(())
 }

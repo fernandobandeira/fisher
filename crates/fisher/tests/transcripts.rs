@@ -948,9 +948,48 @@ trait TranscriptIo {
     fn close_input(&mut self);
     fn now(&self) -> Instant;
     fn read_reply(&mut self, deadline: Instant) -> io::Result<Option<String>>;
-    fn wait_for_success(&mut self, timeout: Duration) -> io::Result<()>;
-    /// Waits for an exit with a non-zero status, as `! fail` requires.
-    fn wait_for_failure(&mut self, timeout: Duration) -> io::Result<()>;
+    /// Waits for fisher to exit, with its input kept open unless the
+    /// transcript closed it, and says how it ended. The verdict on that is
+    /// `exit_verdict`'s, for every runner.
+    fn wait_for_exit(&mut self, timeout: Duration) -> io::Result<Ending>;
+
+    /// Waits for a clean exit.
+    fn wait_for_success(&mut self, timeout: Duration) -> io::Result<()> {
+        exit_verdict(ExpectedExit::Clean, self.wait_for_exit(timeout)?)
+    }
+}
+
+/// How fisher ended, as a runner observed it.
+#[derive(Clone, Copy, Debug)]
+enum Ending {
+    Code(i32),
+    Signal,
+}
+
+/// The exit a transcript expects: `! exit` or `! fail`.
+#[derive(Clone, Copy, Debug)]
+enum ExpectedExit {
+    Clean,
+    /// A non-zero code, not a signal: D102 has fisher end itself.
+    Failed,
+}
+
+/// The one verdict on how fisher ended, which the live runner and the
+/// scripted one share.
+fn exit_verdict(expected: ExpectedExit, ending: Ending) -> io::Result<()> {
+    match (expected, ending) {
+        (ExpectedExit::Clean, Ending::Code(0)) => Ok(()),
+        (ExpectedExit::Failed, Ending::Code(0)) => Err(io::Error::other(
+            "fisher exited cleanly where the transcript expects a failed exit",
+        )),
+        (ExpectedExit::Clean, Ending::Code(status)) => Err(io::Error::other(format!(
+            "fisher exited with status {status}"
+        ))),
+        (ExpectedExit::Failed, Ending::Code(_)) => Ok(()),
+        (ExpectedExit::Clean | ExpectedExit::Failed, Ending::Signal) => Err(io::Error::other(
+            format!("fisher was ended by a signal where the transcript expects {expected:?}"),
+        )),
+    }
 }
 
 struct Engine {
@@ -964,14 +1003,20 @@ impl Engine {
     }
 
     fn start_with_args(args: &[&str]) -> io::Result<Self> {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_fisher"));
+        command.args(args);
+        Self::spawn(&mut command)
+    }
+
+    /// Runs `command` where fisher would run, for checking the runner itself.
+    fn spawn(command: &mut Command) -> io::Result<Self> {
         let mut child = {
             // On macOS, concurrent spawns can inherit each other's pipes and delay EOF.
             static SPAWN: Mutex<()> = Mutex::new(());
             let _guard = SPAWN
                 .lock()
                 .map_err(|_| io::Error::other("fisher spawn lock is poisoned"))?;
-            Command::new(env!("CARGO_BIN_EXE_fisher"))
-                .args(args)
+            command
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .spawn()?
@@ -1034,31 +1079,7 @@ impl TranscriptIo for Engine {
         }
     }
 
-    fn wait_for_success(&mut self, timeout: Duration) -> io::Result<()> {
-        let status = self.wait_for_exit(timeout)?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(io::Error::other(format!("fisher exited with {status}")))
-        }
-    }
-
-    fn wait_for_failure(&mut self, timeout: Duration) -> io::Result<()> {
-        // A non-zero code, not a signal: D102 has fisher end itself.
-        match self.wait_for_exit(timeout)?.code() {
-            Some(0) => Err(io::Error::other(
-                "fisher exited cleanly where the transcript expects a failed exit",
-            )),
-            Some(_) => Ok(()),
-            None => Err(io::Error::other(
-                "fisher was ended by a signal where the transcript expects a failed exit",
-            )),
-        }
-    }
-}
-
-impl Engine {
-    fn wait_for_exit(&mut self, timeout: Duration) -> io::Result<std::process::ExitStatus> {
+    fn wait_for_exit(&mut self, timeout: Duration) -> io::Result<Ending> {
         let child = self
             .child
             .as_mut()
@@ -1071,7 +1092,8 @@ impl Engine {
             drop(child.wait());
         }
         self.child = None;
-        status.ok_or_else(exit_timeout)
+        let status = status.ok_or_else(exit_timeout)?;
+        Ok(status.code().map_or(Ending::Signal, Ending::Code))
     }
 }
 
@@ -1303,8 +1325,12 @@ impl<I: TranscriptIo> Session<I> {
             (Delimiter::Exit | Delimiter::Fail, Some(extra)) => {
                 Err(io::Error::other(format!("unexpected output {extra:?}")))
             }
-            (Delimiter::Exit, None) => self.io.wait_for_success(self.timeout),
-            (Delimiter::Fail, None) => self.io.wait_for_failure(self.timeout),
+            (Delimiter::Exit, None) => {
+                exit_verdict(ExpectedExit::Clean, self.io.wait_for_exit(self.timeout)?)
+            }
+            (Delimiter::Fail, None) => {
+                exit_verdict(ExpectedExit::Failed, self.io.wait_for_exit(self.timeout)?)
+            }
         }
     }
 
@@ -1440,12 +1466,9 @@ impl TranscriptIo for FakeEngine<'_> {
         Ok(self.stdout.pop_front().map(str::to_owned))
     }
 
-    fn wait_for_success(&mut self, _: Duration) -> io::Result<()> {
-        Ok(())
-    }
-
-    fn wait_for_failure(&mut self, _: Duration) -> io::Result<()> {
-        Err(io::Error::other("the stand-in always exits cleanly"))
+    fn wait_for_exit(&mut self, _: Duration) -> io::Result<Ending> {
+        // The stand-in always exits cleanly.
+        Ok(Ending::Code(0))
     }
 }
 
@@ -1457,6 +1480,56 @@ fn run_against_fake(transcript: &str, replies: Vec<Vec<&str>>) -> io::Result<Vec
             started: Instant::now(),
         })
     })
+}
+
+/// A process that reads one line, writes one info string, then ends with
+/// `ending`: a shell command such as `exit 0`.
+fn ending_process(ending: &str) -> Command {
+    let mut command = Command::new("sh");
+    command.args([
+        "-c",
+        &format!("read -r line; echo 'info string ending'; {ending}"),
+    ]);
+    command
+}
+
+fn run_against_process(transcript: &str, ending: &str) -> io::Result<Vec<String>> {
+    run_transcript("process", transcript, HANG_TIMEOUT, || {
+        Engine::spawn(&mut ending_process(ending))
+    })
+}
+
+/// fisher-a2q.1.1: `! fail` and `! exit` are judged on a live process too,
+/// through `Engine`'s wait, not only on the scripted runner. A process that
+/// writes the info string and exits with status 0 fails a `! fail`
+/// transcript; one that exits with 3 passes it and fails a `! exit` one;
+/// one ended by a signal fails both. Fails on the copy whose live wait
+/// reports every ending as a failed exit, and on the copy that judges
+/// `! fail` as `! exit`.
+#[test]
+fn a_live_process_is_judged_by_how_it_ended() -> io::Result<()> {
+    const FAIL: &str = "> setoption name Hash value 0\n< info string ending\n! fail\n";
+    const EXIT: &str = "> quit\n< info string ending\n! exit\n";
+    run_against_process(FAIL, "exit 3")?;
+    run_against_process(EXIT, "exit 0")?;
+    let clean = rejection(run_against_process(FAIL, "exit 0"));
+    assert!(
+        clean.contains("exited cleanly where the transcript expects a failed exit"),
+        "status 0 under ! fail: {clean:?}"
+    );
+    let failed = rejection(run_against_process(EXIT, "exit 3"));
+    assert!(
+        failed.contains("exited with status 3"),
+        "status 3 under ! exit: {failed:?}"
+    );
+    for transcript in [FAIL, EXIT] {
+        let signal = rejection(run_against_process(transcript, "kill -KILL $$"));
+        assert!(
+            signal.contains("ended by a signal"),
+            "a signal under {transcript:?}: {signal:?}"
+        );
+    }
+    Ok(())
 }
 
 fn rejection(result: io::Result<Vec<String>>) -> String {

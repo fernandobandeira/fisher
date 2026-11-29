@@ -58,7 +58,8 @@ jobs:
     name: Play ${{ matrix.name }}
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Allow five minutes outside the playing step for setup and artifact upload.
+    timeout-minutes: 157
     strategy:
       fail-fast: false
       max-parallel: 11
@@ -86,7 +87,8 @@ jobs:
           strength/series prepare-rust -- "$MEASURED" "$OPPONENT"
           printf 'SERIES_RUSTUP_HOME=%s\n' "$SERIES_RUSTUP_HOME" >> "$GITHUB_ENV"
       - name: Play range
-        timeout-minutes: 88
+        # fisher-dxs: 1.7× the projected slowest conditions-3 range (89.0 min), rounded up.
+        timeout-minutes: 152
         env:
           MEASURED: ${{ needs.plan.outputs.measured }}
           OPPONENT: ${{ needs.plan.outputs.opponent }}

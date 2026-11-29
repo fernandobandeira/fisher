@@ -1,3 +1,6 @@
+#[path = "staged/new_game.rs"]
+mod new_game;
+
 #[path = "support/principal_variation.rs"]
 mod principal_variation;
 #[path = "support/scripted_transcripts.rs"]

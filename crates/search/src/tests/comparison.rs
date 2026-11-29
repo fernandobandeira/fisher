@@ -17,10 +17,8 @@ use super::{
     plain_minimax::{PlainMinimax, plain_minimax},
     principal_variation::{self, MATE_SCORE},
 };
-use crate::{
-    MoveOrderMemory, Score, SearchResult, minimax, minimax_until_interrupted,
-    minimax_variations_until_interrupted,
-};
+use crate::tests::{MemoryWithTable, search_depth};
+use crate::{Score, SearchResult, minimax, minimax_until_interrupted};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -451,22 +449,16 @@ fn check_carried_search(
     position: &Position,
     target_depth: u8,
 ) -> Result<SearchResult, Box<dyn Error>> {
-    let mut memory = MoveOrderMemory::default();
+    let mut memory = MemoryWithTable::default();
     let fen = position.to_fen();
     let chess = fen
         .parse::<Fen>()?
         .into_position::<Chess>(CastlingMode::Standard)?;
     let mut check_depth = |depth| {
         let case = format!("{fen} at depth {depth} with carried move order memory");
-        let actual = minimax_variations_until_interrupted(
-            position,
-            depth,
-            NonZeroU8::MIN,
-            &mut memory,
-            || false,
-        )
-        .map(SearchResult::from)
-        .ok_or_else(|| format!("search did not finish for {case}"))?;
+        let actual = search_depth(position, depth, NonZeroU8::MIN, &mut memory, || false)
+            .map(SearchResult::from)
+            .ok_or_else(|| format!("search did not finish for {case}"))?;
         let expected = plain_minimax(position, depth);
         assert_score_and_best_move(&actual, &expected, &case);
         check_principal_variation(position, &chess, depth, &actual)?;
@@ -477,3 +469,5 @@ fn check_carried_search(
     }
     check_depth(target_depth)
 }
+
+mod kept_table;

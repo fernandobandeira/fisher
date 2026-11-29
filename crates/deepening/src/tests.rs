@@ -27,6 +27,7 @@ fn interrupt_inside_the_depth_discards_it() -> std::io::Result<()> {
         let mut reports = Vec::new();
         let mut interrupt_checks = 0;
         let entered = search_with_elapsed_time(
+            &mut crate::Game::default(),
             &request,
             &mut |report| reports.push(report),
             &Instant::now,
@@ -86,6 +87,7 @@ fn reports_totals_from_the_start_of_go() -> std::io::Result<()> {
     let mut reports = Vec::new();
     let mut node_checks = 0;
     search_with_elapsed_time(
+        &mut crate::Game::default(),
         &request,
         &mut |report| {
             reports.push(report);
@@ -137,6 +139,7 @@ fn puzzle_keeps_the_last_finished_depth() -> Result<(), Box<dyn std::error::Erro
         let mut reports = Vec::new();
         let mut checks = 0;
         let entered = search_with_elapsed_time(
+            &mut crate::Game::default(),
             &request,
             &mut |report| reports.push(report),
             &|| request.started,
@@ -214,7 +217,9 @@ fn infinite_search_reaches_the_production_depth_cap() -> Result<(), Box<dyn std:
         started: Instant::now(),
     };
     let mut reports = Vec::new();
-    search(request, &mut |report| reports.push(report));
+    search(&mut crate::Game::default(), request, &mut |report| {
+        reports.push(report)
+    });
     let Some((last, depths)) = reports.split_last() else {
         return Err("search reported nothing".into());
     };
@@ -372,6 +377,7 @@ fn run_with_limits(position: Position, limits: Limits, depth_cap: u8) -> (u64, V
     let zero_limit = request.limits.nodes == Some(0) || request.limits.depth == Some(0);
     let mut reports = Vec::new();
     let entered = search_with_elapsed_time(
+        &mut crate::Game::default(),
         &request,
         &mut |report| reports.push(report),
         &|| request.started,

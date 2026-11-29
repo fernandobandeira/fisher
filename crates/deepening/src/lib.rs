@@ -8,9 +8,22 @@ use std::{
 };
 
 use rules::{Color, Move, Position};
-use search::{MoveOrderMemory, minimax_variations_until_interrupted};
+use search::{MoveOrderMemory, TranspositionTable, minimax_variations_until_interrupted};
 
 pub use search::Score;
+
+/// The transposition table kept from one go to the next in a game.
+#[derive(Default)]
+pub struct Game {
+    table: TranspositionTable,
+}
+
+impl Game {
+    /// Starts a game with an empty transposition table.
+    pub fn new_game(&mut self) {
+        self.table.clear();
+    }
+}
 
 /// Limits supplied together with an accepted go.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -71,8 +84,8 @@ pub enum SearchReport {
     clippy::needless_pass_by_value,
     reason = "The worker owns the request throughout the search"
 )]
-pub fn search(request: SearchRequest, report: &mut dyn FnMut(SearchReport)) {
-    search_with_elapsed_time(&request, report, &Instant::now, &mut || {}, u8::MAX);
+pub fn search(game: &mut Game, request: SearchRequest, report: &mut dyn FnMut(SearchReport)) {
+    search_with_elapsed_time(game, &request, report, &Instant::now, &mut || {}, u8::MAX);
 }
 
 struct SearchLimits<'a> {
@@ -194,6 +207,7 @@ impl<'a> SearchLimits<'a> {
 }
 
 fn search_with_elapsed_time(
+    game: &mut Game,
     request: &SearchRequest,
     report: &mut dyn FnMut(SearchReport),
     now: &dyn Fn() -> Instant,
@@ -201,6 +215,7 @@ fn search_with_elapsed_time(
     depth_cap: u8,
 ) -> u64 {
     run_search::<{ SearchLimits::NODES_BETWEEN_READINGS }>(
+        game,
         request,
         report,
         now,
@@ -210,12 +225,14 @@ fn search_with_elapsed_time(
 }
 
 fn run_search<const NODES_BETWEEN_READINGS: u64>(
+    game: &mut Game,
     request: &SearchRequest,
     report: &mut dyn FnMut(SearchReport),
     now: &dyn Fn() -> Instant,
     before_node: &mut dyn FnMut(),
     mut limits: SearchLimits<'_>,
 ) -> u64 {
+    game.table.next_go();
     let Some(fallback) = request.position.legal_moves().into_iter().next() else {
         let result = search::minimax(&request.position, 1);
         report(SearchReport::FinishedDepth(FinishedDepth {
@@ -242,6 +259,7 @@ fn run_search<const NODES_BETWEEN_READINGS: u64>(
             depth,
             request.requested_variations,
             &mut memory,
+            &mut game.table,
             || {
                 before_node();
                 limits.stop_before_node::<NODES_BETWEEN_READINGS>(&elapsed)

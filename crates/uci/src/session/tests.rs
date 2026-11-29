@@ -21,7 +21,7 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
         input,
         CloseOutputAfterCapture(wait_for_capture),
         "test",
-        move |request, report| {
+        move |_, request, report| {
             assert_depth_request(&request, position, 5, before_go);
             assert!(captured.send(()).is_ok());
             report(SearchReport::BestMove(
@@ -35,7 +35,7 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
     );
 
     let before_go = Instant::now();
-    let nodes = search_nodes_at_depth(position, 5, |request, report| {
+    let nodes = search_nodes_at_depth(position, 5, |_, request, report| {
         assert_depth_request(&request, position, 5, before_go);
         let best_move = position.legal_moves().into_iter().next();
         for (depth, nodes) in [(1, 20), (5, 100)] {
@@ -52,7 +52,7 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
     assert_eq!(nodes, 100);
 
     let before_go = Instant::now();
-    let _nodes = search_nodes_at_depth(position, 3, |request, report| {
+    let _nodes = search_nodes_at_depth(position, 3, |_, request, report| {
         assert_depth_request(&request, position, 3, before_go);
         report(SearchReport::BestMove(
             position.legal_moves().into_iter().next(),
@@ -305,6 +305,9 @@ fn reader_error_during_release(command: &str) -> io::Result<()> {
     let mut output = Vec::new();
     assert_read_error(session.run(&mut output, "test"), &output);
     let request = work.try_recv().map_err(io::Error::other)?;
+    let Work::Search(request) = request else {
+        return Err(io::Error::other("expected search work"));
+    };
     assert!(request.interrupt.load(Ordering::Relaxed));
     Ok(())
 }

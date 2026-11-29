@@ -13,8 +13,9 @@ use super::{
     DEEPER_ENTRY, IS_MATED, MATES, MateAtTwoPlies, TWO_CAPTURES, play_all,
     with_table::{FULL_WINDOW, PLY, ROOMY, at_ply, memory, search_to_the_end},
 };
+use crate::tests::{MemoryWithTable, search_depth};
 use crate::{
-    MoveOrderMemory, Score, minimax_variations_until_interrupted,
+    Score,
     move_order::MoveKey,
     tests::{
         comparison::move_text,
@@ -25,7 +26,7 @@ use crate::{
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-fn entry(memory: &MoveOrderMemory, position: &Position) -> Option<Entry> {
+fn entry(memory: &MemoryWithTable, position: &Position) -> Option<Entry> {
     memory.table_entry(position.position_hash())
 }
 
@@ -47,10 +48,8 @@ fn an_entry_records_the_remaining_depth_of_its_search() -> TestResult {
     }
     for depth in 1..=3 {
         let mut memory = memory(ROOMY);
-        minimax_variations_until_interrupted(&position, depth, NonZeroU8::MIN, &mut memory, || {
-            false
-        })
-        .ok_or("the depth did not finish")?;
+        search_depth(&position, depth, NonZeroU8::MIN, &mut memory, || false)
+            .ok_or("the depth did not finish")?;
         assert_eq!(
             entry(&memory, &position).map(|entry| entry.remaining_depth),
             Some(depth),
@@ -65,7 +64,7 @@ fn an_entry_records_the_remaining_depth_of_its_search() -> TestResult {
 /// a score: the probe the search itself calls. `None` means the entry may
 /// not end that search.
 fn entry_answers(
-    memory: &MoveOrderMemory,
+    memory: &MemoryWithTable,
     position: &Position,
     at: (u8, u8),
     window: (i32, i32),
@@ -89,7 +88,7 @@ fn check_root_entry(position: &Position, depth: u8, setting: u8, plies: &[u8]) -
         position.to_fen()
     );
     let mut memory = memory(ROOMY);
-    minimax_variations_until_interrupted(
+    search_depth(
         position,
         depth,
         NonZeroU8::new(setting).ok_or("setting 0")?,

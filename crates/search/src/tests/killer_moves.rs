@@ -6,10 +6,8 @@ use rules::{Move, Position};
 
 use crate::move_order::{KillerMoves, MovePriority, capture_priority, ordered_moves};
 use crate::tests::comparison::move_text;
-use crate::{
-    BestReply, MoveOrderMemory, SearchProgress, minimax_variations_until_interrupted,
-    remember_cutoff, search,
-};
+use crate::tests::{MemoryWithTable, search_depth};
+use crate::{BestReply, SearchProgress, remember_cutoff, search};
 
 #[test]
 fn the_latest_distinct_cutoff_replaces_the_older_killer() {
@@ -81,7 +79,7 @@ fn a_quiet_cutoff_fills_only_the_killer_slot_at_its_ply() {
     let mut progress = SearchProgress {
         nodes: 0,
         killers: &mut killers,
-        table: &mut crate::TranspositionTable::default(),
+        table: &mut crate::TranspositionTable::with_entries(0),
     };
     let Ok(score) = search(
         &position,
@@ -136,22 +134,18 @@ fn an_earlier_quiet_move_can_tie_a_killer_only_above_alpha() {
 #[test]
 fn an_interrupted_reply_keeps_the_last_finished_principal_variation() {
     let position = Position::starting();
-    let mut memory = MoveOrderMemory::default();
-    assert!(
-        minimax_variations_until_interrupted(&position, 1, NonZeroU8::MIN, &mut memory, || false)
-            .is_some()
-    );
-    let previous = memory.principal_variation.clone();
+    let mut memory = MemoryWithTable::default();
+    assert!(search_depth(&position, 1, NonZeroU8::MIN, &mut memory, || false).is_some());
+    let previous = memory.order.principal_variation.clone();
     let mut checks = 0;
-    let result =
-        minimax_variations_until_interrupted(&position, 2, NonZeroU8::MIN, &mut memory, || {
-            checks += 1;
-            checks == 2
-        });
+    let result = search_depth(&position, 2, NonZeroU8::MIN, &mut memory, || {
+        checks += 1;
+        checks == 2
+    });
 
     assert!(result.is_none());
     assert_eq!(checks, 2);
-    assert_eq!(memory.principal_variation, previous);
+    assert_eq!(memory.order.principal_variation, previous);
 }
 
 fn find_move(moves: &[Move], text: &str) -> Move {

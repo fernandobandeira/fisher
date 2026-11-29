@@ -14,8 +14,9 @@ use super::{
     DEEPER_ENTRY, is_quiet,
     with_table::{FULL_WINDOW, PLY, ROOMY, at_ply, memory, search_to_the_end},
 };
+use crate::tests::MemoryWithTable;
 use crate::{
-    MoveOrderMemory, Score,
+    Score,
     move_order::{KillerMoves, MoveKey},
     tests::{comparison::move_text, plain_minimax::plain_minimax},
     transposition_table::Entry,
@@ -44,9 +45,9 @@ fn killers_after_a_table_cutoff(
     remaining: u8,
     beta: Score,
 ) -> Result<TableCutoff, String> {
-    let mut memory: MoveOrderMemory = memory(ROOMY);
+    let mut memory: MemoryWithTable = memory(ROOMY);
     search_to_the_end(&mut memory, position, (PLY, filled), FULL_WINDOW)?;
-    memory.killers.fill(KillerMoves::default());
+    memory.order.killers.fill(KillerMoves::default());
     let beta = at_ply(beta, PLY);
     let window = (beta - 1, beta);
     let hash = position.position_hash();
@@ -65,6 +66,7 @@ fn killers_after_a_table_cutoff(
         return Err(format!("{}: no cutoff", position.to_fen()));
     }
     let killers = memory
+        .order
         .killers
         .get(usize::from(PLY))
         .copied()

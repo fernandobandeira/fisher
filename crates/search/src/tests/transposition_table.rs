@@ -9,8 +9,8 @@ use std::{mem::size_of, num::NonZeroU8};
 
 use rules::Position;
 
+use crate::tests::{MemoryWithTable, search_depth};
 use crate::{
-    MoveOrderMemory, minimax_variations_until_interrupted,
     move_order::MoveKey,
     transposition_table::{Entry, PRODUCTION_ENTRIES, TranspositionTable},
 };
@@ -88,8 +88,8 @@ fn the_production_table_fills_sixteen_mib() {
 #[test]
 fn the_memory_of_a_go_remembers_the_root() -> TestResult {
     let root = Position::starting();
-    let mut memory = MoveOrderMemory::default();
-    minimax_variations_until_interrupted(&root, 1, NonZeroU8::MIN, &mut memory, || false)
+    let mut memory = MemoryWithTable::default();
+    search_depth(&root, 1, NonZeroU8::MIN, &mut memory, || false)
         .ok_or("depth 1 did not finish")?;
     assert_eq!(
         remaining_depth(memory.table_entry(root.position_hash())),
@@ -265,3 +265,5 @@ fn eight_positions_fill_both_clusters_of_eight_entries() -> TestResult {
     assert_eq!(found_after_storing(8, &hashes)?, 8);
     Ok(())
 }
+
+mod per_go;

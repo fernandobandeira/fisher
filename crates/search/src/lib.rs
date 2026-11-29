@@ -5,7 +5,7 @@ use rules::{Move, PieceKind, Position, Square};
 mod move_order;
 mod transposition_table;
 use move_order::{KillerMoves, MoveKey, MovePriority, capture_priority, ordered_moves};
-use transposition_table::TranspositionTable;
+pub use transposition_table::TranspositionTable;
 
 const CHECKMATE: i32 = 100_000;
 
@@ -56,35 +56,10 @@ impl From<FinishedResult> for SearchResult {
 }
 
 /// What search remembers for move order across finished depths of one go.
+#[derive(Default)]
 pub struct MoveOrderMemory {
     principal_variation: Vec<Move>,
     killers: Vec<KillerMoves>,
-    table: TranspositionTable,
-}
-
-impl Default for MoveOrderMemory {
-    fn default() -> Self {
-        Self {
-            principal_variation: Vec::new(),
-            killers: Vec::new(),
-            table: TranspositionTable::for_go(),
-        }
-    }
-}
-
-#[cfg(test)]
-impl MoveOrderMemory {
-    fn with_table_entries(entries: usize) -> Self {
-        Self {
-            principal_variation: Vec::new(),
-            killers: Vec::new(),
-            table: TranspositionTable::with_entries(entries),
-        }
-    }
-
-    fn table_entry(&self, hash: u64) -> Option<transposition_table::Entry> {
-        self.table.entry(hash)
-    }
 }
 
 /// Searches to the given depth in plies with alpha-beta pruning.
@@ -98,7 +73,7 @@ pub fn minimax(position: &Position, depth: u8) -> SearchResult {
         1,
         &[],
         &mut vec![KillerMoves::default(); usize::from(depth)],
-        &mut TranspositionTable::default(),
+        &mut TranspositionTable::with_entries(0),
         &mut || Ok::<(), Infallible>(()),
     );
     result.into()
@@ -118,7 +93,8 @@ fn minimax_until_interrupted(
         position,
         depth,
         NonZeroU8::MIN,
-        &mut MoveOrderMemory::with_table_entries(0),
+        &mut MoveOrderMemory::default(),
+        &mut TranspositionTable::with_entries(0),
         interrupted,
     )
     .map(SearchResult::from)
@@ -134,6 +110,7 @@ pub fn minimax_variations_until_interrupted(
     depth: u8,
     requested: NonZeroU8,
     memory: &mut MoveOrderMemory,
+    table: &mut TranspositionTable,
     mut interrupted: impl FnMut() -> bool,
 ) -> Option<FinishedResult> {
     let before_node = &mut || (!interrupted()).then_some(()).ok_or(());
@@ -147,7 +124,7 @@ pub fn minimax_variations_until_interrupted(
         usize::from(requested.get()),
         previous,
         &mut memory.killers,
-        &mut memory.table,
+        table,
         before_node,
     )
     .ok()?;
@@ -213,8 +190,8 @@ fn search_root_moves<E>(
             .iter()
             .position(|movement| MoveKey::from(movement) == key)
     });
-    // In this go the root entry and the previous variation come from the
-    // same finished depth. Use the root variation directly when it is legal.
+    // The previous depth's best move takes precedence over a table move.
+    // At the first depth the table can still supply a move from an earlier go.
     let table_move = previous_best
         .is_none()
         .then(|| progress.table.entry(hash))

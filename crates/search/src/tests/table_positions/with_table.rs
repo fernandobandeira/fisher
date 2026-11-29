@@ -9,12 +9,12 @@
 //! Waits for: a move order memory that holds a transposition table of a
 //! chosen number of entries (fisher-cba.4). Three functions below are the
 //! seam for both modules, and each is the one place its call is made:
-//! - `memory` calls `MoveOrderMemory::with_table_entries(entries)`. That
+//! - `memory` calls `MemoryWithTable::with_table_entries(entries)`. That
 //!   constructor is private to `search` and compiled only for its tests
 //!   (`#[cfg(test)]`): these tests live inside `search`, and no other crate
 //!   needs a small table, so it is not an export. It spares each test a
 //!   table of 16 MiB.
-//! - `has_entry` calls `MoveOrderMemory::table_entry(hash)`, proposed in the
+//! - `has_entry` calls `MemoryWithTable::table_entry(hash)`, proposed in the
 //!   same way: private, compiled only for the tests, it reads the table by
 //!   position hash and returns the entry whose full hash is `hash`, of
 //!   whatever kind, if the table holds one.
@@ -55,22 +55,20 @@ use super::{
     DEEPER_ENTRY, INTERRUPTED, IS_MATED, MATES, MateAtTwoPlies, SAME_HASH, SHARED_SLOT, TRANSPOSED,
     WINDOW_AT_THE_ROOT, WINDOW_BELOW_THE_ROOT, is_quiet,
 };
-use crate::{
-    CHECKMATE, FinishedResult, MoveOrderMemory, Score, SearchProgress,
-    minimax_variations_until_interrupted, move_order::KillerMoves,
-};
+use crate::tests::{MemoryWithTable, search_depth};
+use crate::{CHECKMATE, FinishedResult, Score, SearchProgress, move_order::KillerMoves};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// The one call to the seam of fisher-cba.4: a move order memory whose
 /// transposition table holds `entries` entries, all empty.
-pub(super) fn memory(entries: usize) -> MoveOrderMemory {
-    MoveOrderMemory::with_table_entries(entries)
+pub(super) fn memory(entries: usize) -> MemoryWithTable {
+    MemoryWithTable::with_table_entries(entries)
 }
 
 /// The one call to the second seam of fisher-cba.4: whether `memory`'s
 /// table holds an entry, of any kind, for `position`'s full position hash.
-pub(super) fn has_entry(memory: &MoveOrderMemory, position: &Position) -> bool {
+pub(super) fn has_entry(memory: &MemoryWithTable, position: &Position) -> bool {
     memory.table_entry(position.position_hash()).is_some()
 }
 
@@ -88,18 +86,19 @@ pub(super) struct NodeResult {
 /// `interrupted` is asked before each move is played; `None` means it
 /// refused one and the search of `position` did not finish.
 pub(super) fn search_node(
-    memory: &mut MoveOrderMemory,
+    memory: &mut MemoryWithTable,
     position: &Position,
     (ply, remaining): (u8, u8),
     window: (i32, i32),
     mut interrupted: impl FnMut() -> bool,
 ) -> Option<NodeResult> {
     memory
+        .order
         .killers
         .resize(usize::from(ply + remaining), KillerMoves::default());
     let mut progress = SearchProgress {
         nodes: 0,
-        killers: &mut memory.killers,
+        killers: &mut memory.order.killers,
         table: &mut memory.table,
     };
     let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
@@ -162,7 +161,7 @@ fn never() -> bool {
 /// `INTERRUPTED.interrupt_at`, which comes before its search finishes
 /// (`the_interrupted_position_has_more_moves_than_the_refusal`).
 pub(super) fn interrupt(
-    memory: &mut MoveOrderMemory,
+    memory: &mut MemoryWithTable,
     position: &Position,
     at: (u8, u8),
     window: (i32, i32),
@@ -182,7 +181,7 @@ pub(super) fn interrupt(
 }
 
 pub(super) fn search_to_the_end(
-    memory: &mut MoveOrderMemory,
+    memory: &mut MemoryWithTable,
     position: &Position,
     at: (u8, u8),
     window: (i32, i32),
@@ -228,10 +227,10 @@ fn search_root(
     root: &Position,
     depth: u8,
     setting: u8,
-    memory: &mut MoveOrderMemory,
+    memory: &mut MemoryWithTable,
 ) -> Result<FinishedResult, String> {
     let setting = NonZeroU8::new(setting).ok_or("setting 0")?;
-    minimax_variations_until_interrupted(root, depth, setting, memory, || false)
+    search_depth(root, depth, setting, memory, || false)
         .ok_or_else(|| format!("{} at depth {depth} did not finish", root.to_fen()))
 }
 
@@ -240,7 +239,7 @@ fn search_root(
 fn deepen_and_check(
     root: &Position,
     depth: u8,
-    memory: &mut MoveOrderMemory,
+    memory: &mut MemoryWithTable,
     table: &str,
 ) -> TestResult {
     for each in 1..=depth {
@@ -500,7 +499,7 @@ fn the_corpus_after_an_interrupted_search() -> TestResult {
 }
 
 /// Deepens to `depth - 1`, then interrupts `depth` halfway through its nodes.
-fn interrupt_halfway(root: &Position, depth: u8, memory: &mut MoveOrderMemory) -> TestResult {
+fn interrupt_halfway(root: &Position, depth: u8, memory: &mut MemoryWithTable) -> TestResult {
     // An uninterrupted search is counted only to choose where to interrupt.
     // No expected value comes from it.
     let nodes = nodes_reached(root, depth)?;
@@ -508,11 +507,10 @@ fn interrupt_halfway(root: &Position, depth: u8, memory: &mut MoveOrderMemory) -
         search_root(root, earlier, 1, memory)?;
     }
     let mut seen = 0;
-    let finished =
-        minimax_variations_until_interrupted(root, depth, NonZeroU8::MIN, memory, || {
-            seen += 1;
-            seen > nodes / 2
-        });
+    let finished = search_depth(root, depth, NonZeroU8::MIN, memory, || {
+        seen += 1;
+        seen > nodes / 2
+    });
     if finished.is_some() && nodes > 0 {
         return Err(format!("{} at depth {depth}: not interrupted", root.to_fen()).into());
     }
@@ -526,7 +524,7 @@ fn nodes_reached(root: &Position, depth: u8) -> Result<u32, String> {
         search_root(root, earlier, 1, &mut memory)?;
     }
     let mut nodes = 0;
-    minimax_variations_until_interrupted(root, depth, NonZeroU8::MIN, &mut memory, || {
+    search_depth(root, depth, NonZeroU8::MIN, &mut memory, || {
         nodes += 1;
         false
     })
@@ -572,7 +570,7 @@ fn deepen(
     root: &Position,
     depth: u8,
     setting: u8,
-    memory: &mut MoveOrderMemory,
+    memory: &mut MemoryWithTable,
 ) -> Result<FinishedResult, String> {
     for earlier in 1..depth {
         search_root(root, earlier, setting, memory)?;

@@ -31,10 +31,8 @@ use super::{
     comparison::{move_text, score_value},
     plain_minimax::{plain_minimax, scored_variations},
 };
-use crate::{
-    FinishedResult, MoveOrderMemory, Score, SearchProgress, minimax_variations_until_interrupted,
-    move_order::KillerMoves,
-};
+use crate::tests::{MemoryWithTable, search_depth};
+use crate::{FinishedResult, Score, SearchProgress, move_order::KillerMoves};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -609,7 +607,7 @@ fn search_without_a_table(position: &Position, remaining: u8, window: (i32, i32)
     let mut progress = SearchProgress {
         nodes: 0,
         killers: &mut killers,
-        table: &mut crate::TranspositionTable::default(),
+        table: &mut crate::TranspositionTable::with_entries(0),
     };
     let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
     let Ok(score) = crate::search(
@@ -744,7 +742,7 @@ fn fullmove(position: Position) -> String {
 /// first variation at a setting of 2, 3 or 255 differed from the result at a
 /// setting of 1 at some depth: every such position among the 300, at 9ad1cba
 /// (fisher-cba.4, the table's move tried first), with the table of 4,096
-/// entries that `MoveOrderMemory::default()` builds for these tests. The
+/// entries that `MemoryWithTable::default()` builds for these tests. The
 /// search chose only which positions; the expected value is the rule of D48
 /// and D73, the result at a setting of 1. At 0ea2f52 (fisher-cba.3, no table)
 /// every setting gives the same first variation on each. The first is the one
@@ -773,10 +771,10 @@ pub(super) const FIRST_VARIATION_SAMPLE: [&str; 12] = [
 /// as one `go` deepens.
 fn one_go(root: &Position, depth: u8, setting: u8) -> Result<Vec<FinishedResult>, String> {
     let setting = NonZeroU8::new(setting).ok_or("setting 0")?;
-    let mut memory = MoveOrderMemory::default();
+    let mut memory = MemoryWithTable::default();
     (1..=depth)
         .map(|each| {
-            minimax_variations_until_interrupted(root, each, setting, &mut memory, || false)
+            search_depth(root, each, setting, &mut memory, || false)
                 .ok_or_else(|| format!("{} at depth {each} did not finish", root.to_fen()))
         })
         .collect()
@@ -896,3 +894,5 @@ fn the_table_move_that_follows_the_previous_variation_keeps_its_place_in_a_tie()
     }
     Ok(())
 }
+
+mod for_a_game;

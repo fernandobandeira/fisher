@@ -82,7 +82,7 @@ use super::{
         search_node, search_to_the_end,
     },
 };
-use crate::MoveOrderMemory;
+use crate::tests::MemoryWithTable;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -699,7 +699,7 @@ fn an_interrupted_search_leaves_nothing_false_below_it() -> TestResult {
     }
     // Whether the search is interrupted when it is refused its move number
     // `refused`, with what it leaves in `memory`.
-    let interrupted = |memory: &mut MoveOrderMemory, window, refused| {
+    let interrupted = |memory: &mut MemoryWithTable, window, refused| {
         let mut asks = 0;
         search_node(memory, &position, at, window, || {
             asks += 1;

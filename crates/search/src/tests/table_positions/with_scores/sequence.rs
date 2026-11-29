@@ -18,7 +18,7 @@
 //! that replay it.
 //!
 //! Seams: `memory`, `search_node` and `at_ply` of `with_table.rs`,
-//! `minimax_variations_until_interrupted`, and `next_go` here.
+//! `search_depth`, and `next_go` here.
 
 use std::{cmp::Reverse, collections::HashMap, num::NonZeroU8};
 
@@ -34,7 +34,8 @@ use super::super::{
     MateAtTwoPlies, play,
     with_table::{FULL_WINDOW, ROOMY, at_ply, memory, search_node},
 };
-use crate::{FinishedResult, MoveOrderMemory, Score, minimax_variations_until_interrupted};
+use crate::tests::{MemoryWithTable, search_depth};
+use crate::{FinishedResult, Score};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -61,9 +62,8 @@ const GOS: usize = 200;
 /// table kept for a game is kept from one `go` to the next (D83). If
 /// fisher-cba.8 moves the table out of the move order memory, or the memory
 /// holds more for one `go`, change only this function and `memory`.
-fn next_go(memory: &mut MoveOrderMemory) {
-    memory.principal_variation.clear();
-    memory.killers.clear();
+fn next_go(memory: &mut MemoryWithTable) {
+    memory.next_go();
 }
 
 /// Numbers drawn from `SEED` with a linear congruential step.
@@ -364,7 +364,7 @@ fn draw_remaining(draws: &mut Draws, deepest: u8) -> u8 {
 /// refused the move it asks to play at `refused_at`, and checks the result
 /// if it finishes (`check_on_its_side`). The score it returned, if any.
 fn search_and_check(
-    (memory, plain): (&mut MoveOrderMemory, &mut Plain),
+    (memory, plain): (&mut MemoryWithTable, &mut Plain),
     (position, at): (&Position, (u8, u8)),
     window: (i32, i32),
     refused_at: Option<u32>,
@@ -447,7 +447,7 @@ fn next_in_visit(
 fn visit(
     draws: &mut Draws,
     groups: &[Vec<Place>],
-    (memory, plain): (&mut MoveOrderMemory, &mut Plain),
+    (memory, plain): (&mut MemoryWithTable, &mut Plain),
 ) -> Result<(), String> {
     let place = draw_place(draws, groups)?;
     let remaining = draw_remaining(draws, place.deepest);
@@ -601,7 +601,7 @@ fn draw_root(
 
 /// A sequence of `GOS` `go`s drawn from `SEED`, at each of `TABLE_SIZES` on
 /// one table that is never emptied, through
-/// `minimax_variations_until_interrupted` as `deepening` calls it. Each
+/// `search_depth` as `deepening` calls it. Each
 /// `go` starts with `next_go`, draws a root with `draw_root`, a `MultiPV` setting
 /// of 2, 3 or 255, and a last depth up to the root's deepest, and deepens to
 /// it; one time in four it is interrupted at a depth and move count drawn
@@ -635,16 +635,10 @@ fn a_seeded_sequence_of_gos_at_the_root() -> TestResult {
             let mut previous_best = None;
             for depth in 1..=last_depth {
                 let mut asked = 0;
-                let result = minimax_variations_until_interrupted(
-                    &position,
-                    depth,
-                    requested,
-                    &mut memory,
-                    || {
-                        asked += 1;
-                        refusal.is_some_and(|(at, count)| at == depth && asked >= count)
-                    },
-                );
+                let result = search_depth(&position, depth, requested, &mut memory, || {
+                    asked += 1;
+                    refusal.is_some_and(|(at, count)| at == depth && asked >= count)
+                });
                 let Some(result) = result else {
                     break;
                 };

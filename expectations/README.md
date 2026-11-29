@@ -472,7 +472,7 @@ fisher-cke.2 staged the [expected values for the five FEN pilot decisions](fen-p
 on 2026-11-28, from the owner's decisions of that day on fisher-aii,
 fisher-ec3, fisher-vue, fisher-bdh and fisher-3mg. No test reads them until
 the pull request that implements all five. `fen-pilot/commands.tsv` holds
-81 `position` commands with the verdict and position each must get, for
+83 `position` commands with the verdict and position each must get, for
 fisher, the runner and the session checker. Two sessions prove the
 positions end to end: FENs of two to seven fields with a misspelled
 `moves`, and moves written in uppercase. The values are Stockfish 19's,

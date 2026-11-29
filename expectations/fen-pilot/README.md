@@ -11,7 +11,7 @@ No test reads anything here yet. See [Activation](#activation).
 
 | File | What it holds |
 |---|---|
-| [`commands.tsv`](commands.tsv) | 81 `position` commands, each with the verdict it must get, the decision it follows, the source of the value and the position it must leave. The format is in the file's header. |
+| [`commands.tsv`](commands.tsv) | 83 `position` commands, each with the verdict it must get, the decision it follows, the source of the value and the position it must leave. The format is in the file's header. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every row, one fresh process each, under the row's id, and the script that produced them. |
 | [`field-counts.uci`](field-counts.uci) | A session for fisher-aii: FENs of two to seven fields, misspelled `moves`, a junk token before `moves`, and three rejections. |
 | [`move-letter-case.uci`](move-letter-case.uci) | A session for fisher-vue: uppercase and mixed-case moves, three illegal ones, and a lowercase `bestmove`. |
@@ -164,7 +164,7 @@ an illegal move; how it spells the move is open.
 Decision: the session checker rejects `_` at each join it hands to
 shakmaty; the expected value is fisher's owner-approved grammar, and
 Stockfish accepting `-_0` is the clock leniency fisher-qy2 declined.
-16 rows.
+18 rows.
 
 The checker passes `"{pieces} {color} {castling} {en_passant}"` to
 shakmaty, which also reads `_` as a field separator. One row per join:
@@ -176,11 +176,23 @@ shakmaty, which also reads `_` as a field separator. One row per join:
 | castling and en passant | `bdh-castling-en-passant` (`K_-`), `bdh-castling-en-passant-dash` (`-_-`) | rejects |
 | en passant and halfmove clock | `bdh-en-passant-halfmove` (`-_0`, the pilot's input), `bdh-en-passant-square-halfmove` (`d6_0`) | accepts both. Their verdict is `decision`. python-chess 1.11.2 also rejects both: `invalid en passant part in fen`. |
 
-Each rejected row has whitespace controls: the same command with a space
-(`-space`) and with a TAB (`-tab`) at the join, which every reader and
-Stockfish accept. A TAB separates tokens in Stockfish 19, fisher and the
-runner (`uci/whitespace/README.md`). The castling join with `-_-` has no
-control of its own: with a separator it is `bdh-side-castling-space`.
+Each rejected row has whitespace controls, which every reader and
+Stockfish 19 accept: the same command with a space and with a TAB at the
+exact join where the `_` stood. A TAB separates tokens in Stockfish 19,
+fisher and the runner (`uci/whitespace/README.md`).
+
+| Rejected row | Space control | TAB control |
+|---|---|---|
+| `bdh-placement-side` | `bdh-side-castling-space` (same command) | `bdh-placement-side-tab` |
+| `bdh-side-castling` | `bdh-side-castling-space` | `bdh-side-castling-tab` |
+| `bdh-side-castling-pilot` | `bdh-side-castling-pilot-space` | `bdh-side-castling-pilot-tab` |
+| `bdh-castling-en-passant` | `bdh-castling-en-passant-space` | `bdh-castling-en-passant-tab` |
+| `bdh-castling-en-passant-dash` | `bdh-side-castling-space` (same command) | `bdh-castling-en-passant-dash-tab` |
+| `bdh-en-passant-halfmove` | `bdh-side-castling-space` (same command) | `bdh-en-passant-halfmove-tab` |
+| `bdh-en-passant-square-halfmove` | `bdh-en-passant-square-halfmove-space` | `bdh-en-passant-square-halfmove-tab` |
+
+With a space at the join, four of the rejected rows become the same
+command, so they share one space control.
 
 ### fisher-3mg: castling written as the king onto its rook
 
@@ -388,7 +400,14 @@ The implementing pull request activates everything for all five tickets.
     `crates/uci/tests/session_rules.rs`, which runs each command through
     `check`: an accepted row with `READY`, `READY_OK`; a rejected row
     after an earlier position, with the rejection diagnostic, as
-    `check_fen_board_rejection` does.
+    `check_fen_board_rejection` does. A passing `check` on an accepted row
+    is not enough: a checker that accepted the command but dropped its
+    moves or castling rights would pass it. For each accepted row the test
+    also compares the first four fields of the position the checker sets
+    up (shakmaty's FEN with `EnPassantMode::Legal`) with the first four
+    fields of the row's `fen`, through a helper in
+    `crates/uci/tests/support/session_rules.rs` that returns the position
+    `position` builds.
 - **Per ticket**, the rows each reader must turn are in
   [Which rows each reader gets wrong today](#which-rows-each-reader-gets-wrong-today).
   fisher-ec3 replaces the value of `move_counters_keep_fisher_s_range`

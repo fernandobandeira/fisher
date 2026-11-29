@@ -2255,6 +2255,50 @@ ticket and command fields of each data line of commands.tsv:
 <
 (exit status 0)
 
+## bdh-placement-side-tab
+
+> position fen 4k3/8/8/8/8/8/8/4K3\tw - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
 ## bdh-side-castling-space
 
 > position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1
@@ -2539,9 +2583,53 @@ ticket and command fields of each data line of commands.tsv:
 <
 (exit status 0)
 
+## bdh-castling-en-passant-dash-tab
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w -\t- 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
 ## bdh-en-passant-halfmove-tab
 
-> position fen 4k3/8/8/8/8/8/8/4K3 w -\t-\t0 1
+> position fen 4k3/8/8/8/8/8/8/4K3 w - -\t0 1
 > d
 > go perft 1
 > quit

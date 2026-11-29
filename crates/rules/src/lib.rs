@@ -2,6 +2,9 @@ use std::{fmt, num::NonZeroU64};
 
 mod fen;
 mod legal_moves;
+mod position_hash;
+
+use position_hash::{WHITE_TO_MOVE, castling_key, en_passant_key, piece_key};
 
 pub use fen::FenError;
 
@@ -156,6 +159,8 @@ pub struct Position {
     side_to_move: Color,
     castling_rights: CastlingRights,
     en_passant: Option<Square>,
+    hashed_en_passant: bool,
+    position_hash: u64,
     halfmove_clock: u64,
     fullmove_number: NonZeroU64,
 }
@@ -170,6 +175,8 @@ impl Position {
             side_to_move: Color::White,
             castling_rights: CastlingRights::ALL,
             en_passant: None,
+            hashed_en_passant: false,
+            position_hash: WHITE_TO_MOVE ^ castling_key(CastlingRights::ALL),
             halfmove_clock: 0,
             fullmove_number: NonZeroU64::MIN,
         };
@@ -194,12 +201,27 @@ impl Position {
         self.side_to_move
     }
 
+    /// The position hash covers pieces on squares, the side to move, castling
+    /// rights and the en passant file when a legal capture exists.
+    /// It excludes the halfmove clock and fullmove number. Different positions
+    /// can share a hash, and the number may change between revisions.
+    #[must_use]
+    pub fn position_hash(&self) -> u64 {
+        self.position_hash
+    }
+
     fn put(&mut self, square: Square, piece: Piece) {
         self.set_piece(square, Some(piece));
     }
 
     fn set_piece(&mut self, square: Square, piece: Option<Piece>) {
         if let Some(occupant) = self.pieces.get_mut(square.index()) {
+            if let Some(previous) = *occupant {
+                self.position_hash ^= piece_key(previous, square);
+            }
+            if let Some(piece) = piece {
+                self.position_hash ^= piece_key(piece, square);
+            }
             *occupant = piece;
         }
     }

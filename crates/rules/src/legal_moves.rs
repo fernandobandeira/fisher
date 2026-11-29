@@ -215,7 +215,7 @@ impl Position {
         king: Square,
     ) -> Option<Move> {
         let to = movement.to;
-        let position = self.play_pseudo_legal(from, piece, movement);
+        let mut position = self.play_pseudo_legal(from, piece, movement);
         let king_after_move = if piece.kind == PieceKind::King {
             to
         } else {
@@ -224,6 +224,7 @@ impl Position {
         if position.is_attacked(king_after_move, piece.color.opposite()) {
             return None;
         }
+        position.hash_legal_en_passant();
         Some(Move {
             from,
             to,
@@ -234,12 +235,59 @@ impl Position {
 
     fn play_pseudo_legal(&self, from: Square, piece: Piece, movement: PseudoLegalMove) -> Self {
         let mut next = *self;
+        if next.hashed_en_passant
+            && let Some(target) = next.en_passant
+        {
+            next.position_hash ^= crate::en_passant_key(target);
+        }
+        next.hashed_en_passant = false;
         let captured = next.move_pieces(from, piece, movement);
         next.castling_rights
             .after_move(from, movement.to, piece, captured);
+        if next.castling_rights != self.castling_rights {
+            next.position_hash ^= crate::castling_key(CastlingRights(
+                next.castling_rights.0 ^ self.castling_rights.0,
+            ));
+        }
         next.advance_clocks(piece, captured);
         next.side_to_move = piece.color.opposite();
+        next.position_hash ^= crate::WHITE_TO_MOVE;
         next
+    }
+
+    pub(super) fn hash_legal_en_passant(&mut self) {
+        if let Some(target) = self.en_passant
+            && self.can_capture_en_passant(target)
+        {
+            self.position_hash ^= crate::en_passant_key(target);
+            self.hashed_en_passant = true;
+        }
+    }
+
+    fn can_capture_en_passant(&self, target: Square) -> bool {
+        let color = self.side_to_move;
+        let behind = -color.pawn_advance();
+        let Some(captured) = target.offset(0, behind) else {
+            return false;
+        };
+        let pawn = Piece {
+            color,
+            kind: PieceKind::Pawn,
+        };
+        [-1, 1].into_iter().any(|file| {
+            let Some(from) = target.offset(file, behind) else {
+                return false;
+            };
+            if self.piece_at(from) != Some(pawn) {
+                return false;
+            }
+            // Remove both pawns before checking for a discovered attack.
+            let mut after = *self;
+            after.set_piece(from, None);
+            after.set_piece(captured, None);
+            after.put(target, pawn);
+            !after.is_in_check()
+        })
     }
 
     fn move_pieces(

@@ -43,6 +43,12 @@ impl Position {
             side_to_move,
             castling_rights: parse_castling_rights(castling)?,
             en_passant: parse_en_passant(en_passant, side_to_move)?,
+            hashed_en_passant: false,
+            position_hash: if side_to_move == Color::White {
+                crate::WHITE_TO_MOVE
+            } else {
+                0
+            },
             halfmove_clock: decimal(halfmove).ok_or(FenError(
                 "halfmove clock must be an unsigned decimal integer",
             ))?,
@@ -52,6 +58,8 @@ impl Position {
         };
         position.read_pieces(pieces)?;
         position.check_pieces()?;
+        position.position_hash ^= crate::castling_key(position.castling_rights);
+        position.hash_legal_en_passant();
         Ok(position)
     }
 

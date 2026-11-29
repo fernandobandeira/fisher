@@ -7,6 +7,9 @@
 //! `#[path = "position_hash/hash.rs"] mod hash;` below and shows each failing
 //! on the broken copies named there.
 
+#[path = "position_hash/hash.rs"]
+mod hash;
+
 use std::error::Error;
 
 use rules::{PieceKind, Position, Promotion, Square};

@@ -350,13 +350,18 @@ the TLA+ row in [`docs/guardrails/deferred.md`](../../docs/guardrails/deferred.m
 | With `Ponder` true: MultiPV 2 after `ucinewgame` (fisher-2ha.4) | The same check (`requested_variations` 2 where 1 was set). Passes `staged/ponder_option.rs` |
 | With `Ponder` true: a quarter added to `wtime` always (fisher-2ha.4) | The same check, and both tests of `staged/ponder_option.rs` |
 | With `Ponder` true: the search's start moved 250 ms later (fisher-2ha.4) | The same check (`started` no longer between sending the `go` and the search receiving it), and `ponder_true_adds_no_time_at_the_deadline` |
+| With `Ponder` true: the interrupt set before the request is sent when a finite `go` has `winc` (fisher-2ha.4) | The same check (`go wtime 60000 btime 50000 winc 1000 binc 2000`: the search receives the request interrupted, and the session sends `bestmove b1a3` where `info depth 1` and `bestmove b1a3 ponder a7a6` are due). The real binary answers `go depth 3 wtime 60000 btime 50000 winc 1000 binc 2000` at once with `bestmove b1a3` and no finished depth. Passes `staged/ponder_option.rs` |
+| With `Ponder` true: the interrupt set before the request is sent under `go ponder` with `nodes` (fisher-2ha.4) | The same check (`go ponder nodes 1000`, a held search: received interrupted, and the session sends `bestmove b1a3` before `stop`, with no finished depth). Passes `staged/ponder_option.rs` |
 
 The copies fisher-2ha.3 and fisher-2ha.4 must show failing are in their
 tickets, and [Activation](#activation) names the session that catches each.
 The reviewers of pull request #195 planted the first seven rows marked
 fisher-2ha.4, and each passed every test then. The stager of that pull
 request added `staged/ponder_invariance.rs` and showed all nine rows
-failing it.
+failing it. A later review planted the tenth, which passed that check
+because it did not compare the interrupt; the check now records the
+interrupt's value when the search receives each request, and fails the
+tenth and eleventh rows.
 
 ## Activation
 

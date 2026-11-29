@@ -14,28 +14,39 @@
 //! What is compared of each request: `position`, `limits` and
 //! `requested_variations` directly; `started` by what it holds, whether it
 //! falls between sending the `go` and the search receiving the request (a
-//! deadline moved later or earlier fails it); `interrupt` not at all, since
-//! `go infinite` and `go ponder` race their `stop` to it. The request is
+//! deadline moved later or earlier fails it); `interrupt` by its value when
+//! the search receives the request. That value must be clear for every
+//! `go`, held or not: only `stop`, `ponderhit` or the end of the session may
+//! set it later, and `go infinite` and `go ponder` race their `stop` to it
+//! after receipt, so no later value is compared. The request is
 //! destructured whole, so a field added to `SearchRequest` stops this file
 //! compiling until the comparison takes it in. The transposition table in
 //! `Game` cannot be seen from here.
 //!
 //! The search replies at once to a finite `go`. It holds a `go infinite` or
 //! `go ponder` until the session interrupts it, so every case ends those
-//! with `stop`, and a reply never races a later command. Each run also
+//! with `stop`, and a reply never races a later command. A search whose
+//! interrupt is already set when it receives the request, or is set before
+//! a finite search reports, does as deepening does: it reports no finished
+//! depth and the first legal move with no ponder move. So an early
+//! interrupt changes the replies as well as the requests. Each run also
 //! passes the session checker.
 
 use std::{
     fmt, io,
     num::NonZeroU8,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
     time::Instant,
 };
 
 use deepening::{FinishedDepth, Limits, Score, SearchReport, SearchRequest};
 use rules::{Move, Position};
 
-use super::{Session, wait_for_interrupt};
+use super::{HANG_TIMEOUT, Session, wait_for_interrupt};
 
 /// Where a case puts `setoption name Ponder`.
 const PONDER: &str = "<ponder>";
@@ -106,13 +117,15 @@ const CASES: &[&[&str]] = &[
     &["uci", "isready", PONDER, "isready", "ucinewgame", "position startpos", "go wtime 60000 btime 60000 winc 1000 binc 1000", BLACK_TO_MOVE, "go ponder wtime 59000 btime 60000 winc 1000 binc 1000", "ponderhit", "stop", "position startpos moves e2e4 e7e5", "go wtime 58000 btime 59000 winc 1000 binc 1000 movestogo 38", "setoption name MultiPV value 2", "position startpos moves e2e4 e7e5 g1f3", "go movetime 500", "ucinewgame", "position startpos", "go nodes 2000", "go depth 4", "go infinite", "stop"],
 ];
 
-/// What a search was asked, less the interrupt handle (see the module).
+/// What a search was asked, with the interrupt by its value at receipt
+/// (see the module).
 #[derive(PartialEq, Eq)]
 struct Received {
     position: Position,
     limits: Limits,
     requested_variations: NonZeroU8,
     started_at_go: bool,
+    interrupted_at_receipt: bool,
 }
 
 /// The position shows as its side to move and hash, to keep a failure short.
@@ -125,6 +138,7 @@ impl fmt::Debug for Received {
             .field("limits", &self.limits)
             .field("requested_variations", &self.requested_variations)
             .field("started_at_go", &self.started_at_go)
+            .field("interrupted_at_receipt", &self.interrupted_at_receipt)
             .finish()
     }
 }
@@ -163,9 +177,13 @@ fn ponder_changes_no_request_and_no_reply() -> io::Result<()> {
         );
         let without = run(case, None)?;
         assert!(!without.requests.is_empty(), "{case:?} searched nothing");
-        // A search request starts at its go, whatever the setting.
+        // A search request starts at its go and arrives not interrupted,
+        // whatever the setting.
         assert!(
-            without.requests.iter().all(|request| request.started_at_go),
+            without
+                .requests
+                .iter()
+                .all(|request| request.started_at_go && !request.interrupted_at_receipt),
             "{case:?}: {:?}",
             without.requests
         );
@@ -199,13 +217,14 @@ fn run(case: &[&'static str], setting: Option<&'static str>) -> io::Result<Run> 
 }
 
 /// Records each request, holds it if the driver says so, then reports the
-/// scripted result.
+/// scripted result, or the interrupted result if the interrupt came first.
 fn scripted_search(
     recorder: SharedState,
 ) -> impl FnMut(&mut deepening::Game, SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static
 {
     move |_, request, report| {
         let received = Instant::now();
+        let interrupted_at_receipt = interrupted(&request.interrupt);
         let SearchRequest {
             position,
             limits,
@@ -223,14 +242,33 @@ fn scripted_search(
                 limits,
                 requested_variations,
                 started_at_go,
+                interrupted_at_receipt,
             });
             recorder.hold
         };
-        if hold {
+        if interrupted_at_receipt {
+            report_interrupted_result(position, report);
+        } else if hold {
+            // Depth 1 is taken to finish before the session interrupts.
             wait_for_interrupt(&interrupt);
+            report_scripted_result(position, requested_variations, report);
+        } else if interrupted(&interrupt) {
+            report_interrupted_result(position, report);
+        } else {
+            report_scripted_result(position, requested_variations, report);
         }
-        report_scripted_result(position, requested_variations, report);
     }
+}
+
+fn interrupted(interrupt: &AtomicBool) -> bool {
+    interrupt.load(Ordering::Relaxed)
+}
+
+/// What deepening reports when interrupted before depth 1 finishes: no
+/// finished depth, and the first legal move with no ponder move.
+fn report_interrupted_result(position: Position, report: &mut dyn FnMut(SearchReport)) {
+    let first_legal_move: Vec<Move> = position.legal_moves().into_iter().take(1).collect();
+    report(best_move(&first_legal_move));
 }
 
 /// Sends one command and reads its replies up to the last one it is owed,
@@ -244,12 +282,20 @@ fn send(
     let mut words = command.split_whitespace();
     let first = words.next();
     let holds = words.any(|word| word == "infinite" || word == "ponder");
-    if first == Some("go") {
+    let searches_before = (first == Some("go")).then(|| {
         let mut recorder = shared(state);
         recorder.go_sent = Some(Instant::now());
         recorder.hold = holds;
-    }
+        recorder.requests.len()
+    });
     session.command(command)?;
+    if let Some(searches_before) = searches_before
+        && holds
+    {
+        // The next command, often stop, must not reach the session before
+        // the held search has its request.
+        wait_for_request(state, searches_before);
+    }
     let last_reply = match first {
         Some("go") if !holds => "bestmove",
         Some("stop") => "bestmove",
@@ -264,6 +310,17 @@ fn send(
         if done {
             return Ok(());
         }
+    }
+}
+
+fn wait_for_request(state: &SharedState, searches_before: usize) {
+    let deadline = Instant::now() + HANG_TIMEOUT;
+    while shared(state).requests.len() == searches_before {
+        assert!(
+            Instant::now() < deadline,
+            "the search did not receive the request"
+        );
+        thread::yield_now();
     }
 }
 

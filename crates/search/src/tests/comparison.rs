@@ -57,20 +57,33 @@ fn assert_same_as_plain_minimax(
         Some(&result),
         "the search that can be interrupted differs on {case}"
     );
+    let chess = fen
+        .parse::<Fen>()?
+        .into_position::<Chess>(CastlingMode::Standard)?;
+    check_principal_variation(position, &chess, depth, &result)?;
+    Ok(result)
+}
+
+fn check_principal_variation(
+    position: &Position,
+    chess: &Chess,
+    depth: u8,
+    result: &SearchResult,
+) -> TestResult {
     assert_eq!(
         result.principal_variation.first().copied(),
         result.best_move,
-        "first move of the principal variation of {case}"
+        "first move of the principal variation of {} at depth {depth}",
+        position.to_fen()
     );
     principal_variation::verify(
-        &fen.parse::<Fen>()?
-            .into_position::<Chess>(CastlingMode::Standard)?,
+        chess,
         depth,
         score_value(result.score),
         result.principal_variation.iter().copied().map(move_text),
     )?;
     check_each_prefix(position, depth, result.score, &result.principal_variation)?;
-    Ok(result)
+    Ok(())
 }
 
 fn assert_score_and_best_move(result: &SearchResult, expected: &PlainMinimax, case: &str) {
@@ -387,14 +400,18 @@ fn visit_deep_seeded_walks(visit: &mut impl FnMut(&Position, u8) -> TestResult) 
 fn all_published_mates_in_two_at_depth_four() -> TestResult {
     for record in all_published_mate_records()? {
         let result = assert_same_as_plain_minimax(&Position::from_fen(record.fen)?, 4)?;
-        assert_eq!(
-            result.best_move.map(move_text).as_deref(),
-            Some(record.published_move),
-            "{}",
-            record.id
-        );
+        assert_published_mate_move(&result, &record);
     }
     Ok(())
+}
+
+fn assert_published_mate_move(result: &SearchResult, record: &mate_in_two::Record) {
+    assert_eq!(
+        result.best_move.map(move_text).as_deref(),
+        Some(record.published_move),
+        "{}",
+        record.id
+    );
 }
 
 fn all_published_mate_records() -> Result<Vec<mate_in_two::Record>, String> {
@@ -409,29 +426,37 @@ fn all_published_mate_records() -> Result<Vec<mate_in_two::Record>, String> {
 fn carried_move_order_memory_keeps_plain_minimax_scores() -> TestResult {
     let mut cases = 0;
     let mut finished_depths = 0;
-    let mut compare = |position: &Position, depth| {
-        check_carried_score_and_best_move(position, depth)?;
+    let mut compare = |position: &Position, depth| -> Result<SearchResult, Box<dyn Error>> {
+        let result = check_carried_search(position, depth)?;
         cases += 1;
         finished_depths += usize::from(depth);
-        Ok(())
+        Ok(result)
     };
-    visit_deep_perft_positions(&mut compare)?;
-    visit_deep_seeded_walks(&mut compare)?;
+    let mut compare_position = |position: &Position, depth| compare(position, depth).map(drop);
+    visit_deep_perft_positions(&mut compare_position)?;
+    visit_deep_seeded_walks(&mut compare_position)?;
     for record in all_published_mate_records()? {
-        visit_at_depths(record.fen, [4], &mut compare)?;
+        let result = compare(&Position::from_fen(record.fen)?, 4)?;
+        assert_published_mate_move(&result, &record);
     }
     writeln!(
         io::stdout().lock(),
         "{finished_depths} finished depths across {cases} release-only cases matched plain minimax \
-         for score and best move with carried move order memory"
+         for score, best move, and every principal variation prefix with carried move order memory"
     )?;
     Ok(())
 }
 
-fn check_carried_score_and_best_move(position: &Position, target_depth: u8) -> TestResult {
+fn check_carried_search(
+    position: &Position,
+    target_depth: u8,
+) -> Result<SearchResult, Box<dyn Error>> {
     let mut memory = MoveOrderMemory::default();
     let fen = position.to_fen();
-    for depth in 1..=target_depth {
+    let chess = fen
+        .parse::<Fen>()?
+        .into_position::<Chess>(CastlingMode::Standard)?;
+    let mut check_depth = |depth| {
         let case = format!("{fen} at depth {depth} with carried move order memory");
         let actual = minimax_variations_until_interrupted(
             position,
@@ -444,6 +469,11 @@ fn check_carried_score_and_best_move(position: &Position, target_depth: u8) -> T
         .ok_or_else(|| format!("search did not finish for {case}"))?;
         let expected = plain_minimax(position, depth);
         assert_score_and_best_move(&actual, &expected, &case);
+        check_principal_variation(position, &chess, depth, &actual)?;
+        Ok(actual)
+    };
+    for depth in 1..target_depth {
+        check_depth(depth)?;
     }
-    Ok(())
+    check_depth(target_depth)
 }

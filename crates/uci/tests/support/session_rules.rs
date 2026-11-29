@@ -23,10 +23,13 @@
 //! needs `ponderhit`, stop or exit; after `ponderhit`, infinite work still
 //! needs stop or exit (rules 2 and 11). A `ponderhit` with no pondering
 //! changes nothing (rule 12).
-//! After `ponderhit` a `go` with a depth and no other limit keeps that depth:
-//! its `bestmove` follows the last depth it asked for, capped at 255 plies
-//! (D23), unless stop or exit came first (rules 11 and 12). The tokens of a
-//! `go` are read in order: a parameter's value is the token after it.
+//! After `ponderhit` a `go` with a depth and no other limit that can end the
+//! search sooner (a valid `nodes` or `movetime`, or the clock of the side to
+//! move: D51) keeps that depth: its `bestmove` follows the last depth it
+//! asked for, capped at 255 plies (D23), unless stop or exit came first
+//! (rules 11 and 12). The tokens of a `go` are read in order: a parameter's
+//! value is the token after it, and an unknown word or invalid value is
+//! ignored. See `go_parameters`.
 //! A ponder move, when a `bestmove` names one, must be legal after the move
 //! and be the second move of variation 1 of the last finished depth (D106).
 //! Whether one must be named is staged: see `PONDER_MOVE_REQUIRED`.
@@ -170,8 +173,8 @@ enum Pondering {
 struct Search {
     infinite: bool,
     pondering: Pondering,
-    /// The depth of a `go` whose only limit is `depth N` (rules 11 and 12),
-    /// at most the depth cap of 255 plies (fisher-r6y D23).
+    /// The depth of a `go` that no other limit can end sooner (rules 11 and
+    /// 12), at most the depth cap of 255 plies (fisher-r6y D23).
     depth_limit: Option<u8>,
     /// The last depth reported finished.
     finished_depth: u8,
@@ -216,7 +219,8 @@ impl Search {
     }
 
     /// Rules 11 and 12: a `ponderhit` does not end a finite search. The
-    /// checker sees it only when the `go` has a depth and no other limit,
+    /// checker sees it only when the `go` has a depth that nothing else can
+    /// end sooner (`go_parameters`),
     /// the position has a legal move, and neither stop nor exit came: then
     /// the released move must follow that depth.
     fn ponderhit_ended_early(&self, text: &str, exiting: bool) -> Result<(), Fault> {
@@ -393,7 +397,7 @@ impl<'a> Session<'a> {
             Some("go") => {
                 self.idle_stop = false;
                 self.idle_ponderhit = false;
-                let go = go_parameters(words);
+                let go = go_parameters(words, side_to_move(&self.position));
                 self.search = Some(Search {
                     infinite: go.infinite,
                     pondering: if go.ponder {
@@ -809,42 +813,91 @@ fn option_response<'a>(
 struct GoParameters {
     infinite: bool,
     ponder: bool,
-    /// The depth of a `go` whose only limit is `depth N`. A larger depth
-    /// than 255 asks for the depth cap of 255 plies (fisher-r6y D23), the
-    /// last a search can reach.
+    /// The depth of a `go` that nothing else can end before that depth. A
+    /// larger depth than 255 asks for the depth cap of 255 plies
+    /// (fisher-r6y D23), the last a search can reach.
     depth_limit: Option<u8>,
 }
 
-/// Reads the tokens of a `go` in order. A parameter's value is the token
-/// after it ("depth <x>", UCI, go), never a later one. A token that is not
-/// a number is no value and is read in its own right, as
-/// expectations/uci/go-infinite.uci stages for `go depth infinite`
-/// (fisher-5sg): `go depth ponder 256` ponders with no depth, and its 256
-/// is a stray word.
-fn go_parameters<'a>(words: impl Iterator<Item = &'a str>) -> GoParameters {
+/// Reads the tokens of a `go` in order, at a position with `side_to_move`.
+/// A parameter's value is the token after it ("depth <x>", UCI, go), never
+/// a later one. A token that is not a valid value is no value and is read
+/// in its own right, as expectations/uci/go-infinite.uci stages for
+/// `go depth infinite` (fisher-5sg): `go depth ponder 256` ponders with no
+/// depth, and its 256 is a stray word. An unknown word is ignored (UCI: "If
+/// the engine or the GUI receives an unknown command or token it should just
+/// ignore it"). Of two valid values for one parameter the later counts, as
+/// Stockfish 19 reads them (probe 2026-11-29: `go depth 3 depth 1` finished
+/// depth 1 alone).
+///
+/// The depth holds the search only when no other limit can end it sooner:
+/// a valid `nodes` or `movetime`, or the clock of the side to move (D7, D23,
+/// D51). An increment or `movestogo` alone sets no time, and neither does
+/// the other side's clock (D50, D51). `searchmoves` takes the moves after it
+/// and ends at the first word that is not one; with no legal listed move
+/// every legal move is searched, so it never ends a search early
+/// (expectations/searchmoves/README.md). `mate` is ignored at this revision
+/// (D7): fisher-6fu, which makes fisher obey it, must count a valid `mate`
+/// here as a limit that can end the search early.
+fn go_parameters<'a>(words: impl Iterator<Item = &'a str>, side_to_move: Color) -> GoParameters {
     let mut words = words.peekable();
     let mut go = GoParameters::default();
     let mut depth = None;
-    // Any other parameter, its value or an unknown word: the checker then
-    // holds the search to no depth. No value is `ponder`, `infinite` or
-    // `depth`, so only the depth's value needs reading.
-    let mut other = false;
+    let mut early_limit = false;
+    let own_clock = match side_to_move {
+        Color::White => "wtime",
+        Color::Black => "btime",
+    };
     while let Some(word) = words.next() {
         match word {
             "ponder" => go.ponder = true,
             "infinite" => go.infinite = true,
+            "searchmoves" => {
+                while words
+                    .next_if(|token| token.parse::<UciMove>().is_ok())
+                    .is_some()
+                {}
+            }
             "depth" => {
-                if let Some(value) = words.next_if(|value| value.parse::<u64>().is_ok()) {
+                if let Some(value) = words.next_if(|token| token.parse::<u64>().is_ok()) {
                     depth = value.parse::<u64>().ok();
                 }
             }
-            _ => other = true,
+            "nodes" | "movetime" => {
+                early_limit |= words
+                    .next_if(|token| token.parse::<u64>().is_ok())
+                    .is_some();
+            }
+            "wtime" | "btime" => {
+                // D51: a clock below zero is read as zero, which still
+                // limits the search (no time for the move).
+                let clock = words.next_if(|token| clock_value(token)).is_some();
+                early_limit |= clock && word == own_clock;
+            }
+            "winc" | "binc" | "movestogo" | "mate" => {
+                let _value = words.next_if(|token| token.parse::<u64>().is_ok());
+            }
+            _ => {}
         }
     }
-    if !other && !go.infinite {
+    if !early_limit && !go.infinite {
         go.depth_limit = depth.map(|depth| u8::try_from(depth).unwrap_or(u8::MAX));
     }
     go
+}
+
+/// The color whose pieces shakmaty's `us` names, which is the side to move.
+fn side_to_move(position: &Chess) -> Color {
+    Color::from_white(position.us() == position.board().by_color(Color::White))
+}
+
+/// A clock value: a whole number of milliseconds, or one with a minus sign,
+/// which fisher reads as zero (D51).
+fn clock_value(token: &str) -> bool {
+    token.parse::<u64>().is_ok()
+        || token.strip_prefix('-').is_some_and(|digits| {
+            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+        })
 }
 
 /// Splits `<move>` or `<move> ponder <move>` (UCI, bestmove).

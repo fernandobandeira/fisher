@@ -197,18 +197,32 @@ now knows, from the rules and not from any implementation:
   `ponderhit` with no pondering changes nothing and causes no response
   (rule 12). Commands after a finite search's `BestMove` may be handled on
   either side of its `bestmove` once pondering has ended, as for `go`.
-- After a `ponderhit`, a `go` whose only limit is `depth N` (with or
-  without `ponder`) still ends at depth N: a `bestmove` released after a
-  shallower last depth, with no `stop` or exit before it, breaks rule 11
-  under `go ponder` and rule 12 under `go`. A depth above 255 asks for the
-  depth cap of 255 plies (D23 on fisher-r6y), so `go ponder depth 256`
-  ends at depth 255. The checker reads the tokens of a `go` in order: a
-  parameter's value is the token after it ("depth <x>", UCI, go), and a
-  token that is not a number is no value and is read in its own right, as
-  `uci/go-infinite.uci` stages for `go depth infinite` (fisher-5sg). So
-  `go depth ponder 256` ponders with no depth and its 256 is a stray word:
-  the checker holds that search to no depth. A `go` with any other limit can end earlier for that
-  limit, so the checker cannot see the fault there (the staged real-session
+- After a `ponderhit`, a `go` with `depth N` (with or without `ponder`)
+  and no other limit that can end the search sooner still ends at depth N:
+  a `bestmove` released after a shallower last depth, with no `stop` or
+  exit before it, breaks rule 11 under `go ponder` and rule 12 under `go`.
+  A depth above 255 asks for the depth cap of 255 plies (D23 on
+  fisher-r6y), so `go ponder depth 256` ends at depth 255. The checker
+  reads the tokens of a `go` in order: a parameter's value is the token
+  after it ("depth <x>", UCI, go), and a token that is not a valid value is
+  no value and is read in its own right, as `uci/go-infinite.uci` stages
+  for `go depth infinite` (fisher-5sg). So `go depth ponder 256` ponders
+  with no depth and its 256 is a stray word: the checker holds that search
+  to no depth. An unknown word or an invalid value is ignored (UCI: "If the
+  engine or the GUI receives an unknown command or token it should just
+  ignore it"), and of two valid values for one parameter the later counts,
+  as Stockfish 19 reads them (`go depth 3 depth 1` finished depth 1 alone,
+  probe of 2026-11-29). The limits that can end the search before its depth
+  are a valid `nodes` or `movetime` and the clock of the side to move,
+  which the checker knows from the accepted position (D7, D23, D51; a
+  clock below zero is read as zero and still limits). An increment or
+  `movestogo` alone sets no time, nor does the other side's clock (D50,
+  D51). `searchmoves` takes the moves after it and ends at the first word
+  that is not one; with no legal listed move every legal move is searched,
+  so it never ends a search early (`expectations/searchmoves/`). `mate` is
+  ignored at this revision (D7) and ends nothing; see
+  [fisher-6fu](#when-fisher-6fu-lands-go-mate). Where a real limit can end
+  the search, the checker cannot see the fault (the staged real-session
   tests with `movetime` and a clock do), and a plain `go` with no
   `ponderhit` is judged as before.
 - A `bestmove` may name a ponder move, which must be legal after the move
@@ -256,6 +270,7 @@ on 2026-11-29:
 | The checker of `5aaadc0`, before the depth check | `ponderhit_does_not_cut_a_finite_search_short`: the record `go ponder depth 4`, depth 1, `ponderhit`, `BestMove`, its `info`, `bestmove h8g8` was accepted |
 | The checker of `5aaadc0`, which required `Ponder` | `the_real_reply_to_uci_agrees_with_the_session_checker`: rule 10 at event 8, today's `MultiPV` line |
 | `PONDER_MOVE_REQUIRED` on | The 14 tests above, on today's fisher |
+| The checker of `1f07204`, which let any other word lift the depth | `ponderhit_is_judged_by_the_limits_that_can_end_a_search`: 12 records with depth 1, `ponderhit`, `bestmove h8g8` on a `go` with depth 5 and no real limit were accepted (see [After the fourth review](#after-the-fourth-review)) |
 
 The checker of this revision accepts the reply of the debug binary built
 from it, captured from `target/debug/fisher` for the same five commands.
@@ -293,7 +308,7 @@ the TLA+ row in [`docs/guardrails/deferred.md`](../../docs/guardrails/deferred.m
 | Releases the move when a limit is reached while pondering (D108) | `go-ponder/limit-held.uci` at the first `readyok`; staged `holds_the_move_...` and the sequences (rule 2) |
 | `ponderhit` releases a move held under `go infinite` | `go-ponder/ponderhit-ignored.uci`; `rule_12_...` and the model (rule 12) |
 | `ponderhit` releases a move held under `go ponder infinite` | `go-ponder/infinite.uci`, `terminal.uci`; staged `ponderhit_leaves_go_ponder_infinite_held_until_stop` (rule 11) |
-| `ponderhit` acts as `stop`: it sets the interrupt of a finite ponder search before its limit | Staged `ponderhit_during_a_finite_ponder_search_does_not_cut_it_short` (`go ponder depth 3`, held after depth 1; the copy sends `bestmove h8g8` where `info depth 2` is due); the checker's rule 11 (`ponderhit_does_not_cut_a_finite_search_short`, at depth 4 and at the cap: `go ponder depth 256` ends at depth 255). No session: a transcript cannot hold a search before its limit, and every staged `ponderhit` under `go ponder` arrives after a limit was reached, after the time passed, or under `infinite` |
+| `ponderhit` acts as `stop`: it sets the interrupt of a finite ponder search before its limit | Staged `ponderhit_during_a_finite_ponder_search_does_not_cut_it_short` (`go ponder depth 3`, held after depth 1; the copy sends `bestmove h8g8` where `info depth 2` is due); the checker's rule 11 (`ponderhit_does_not_cut_a_finite_search_short`, at depth 4 and at the cap: `go ponder depth 256` ends at depth 255; `ponderhit_is_judged_by_the_limits_that_can_end_a_search`, at depth 5 beside words that end nothing). No session: a transcript cannot hold a search before its limit, and every staged `ponderhit` under `go ponder` arrives after a limit was reached, after the time passed, or under `infinite` |
 | `ponderhit` acts as `stop` only when the `go` has a time limit (`movetime` or a clock) | Staged `ponderhit_during_a_ponder_search_with_movetime_does_not_cut_it_short` (`go ponder movetime 60000`) and `..._on_the_clock_...` (`go ponder wtime 600000 btime 600000`): held after depth 1, then `ponderhit`, `isready` and `readyok`; the copy has set the interrupt (and, read on, sends `bestmove h8g8` where `info depth 2` is due). Not the checker: under a time limit it cannot tell that release from expiry. This copy passes the depth case above |
 | `ponderhit` with no pondering interrupts a finite search | Staged `ponderhit_during_a_finite_real_search_does_not_interrupt_it`, which holds `go depth 2` before it starts and requires both depths after `ponderhit`; the checker's rule 12 (`ponderhit_does_not_cut_a_finite_search_short`). `go-ponder/ponderhit-ignored.uci` sends `ponderhit` during `go depth 4` on a position with one legal move, but that search most likely finishes before the `ponderhit` arrives, so the session does not catch this copy |
 | `ponderhit` restarts the time for the move | The first, second, fifth and seventh schedules |
@@ -448,6 +463,23 @@ renames. The session checker needs no change for `Hash` in either order.
    `crates/uci/tests/session_rules.rs` needs no successor: rule 12 keeps
    an idle `ponderhit isready` silent.
 
+### When fisher-6fu lands (go mate)
+
+The checker reads `mate` as a limit that ends nothing, because fisher
+ignores it at this revision (D7). fisher-6fu makes fisher stop at the first
+finished depth that finds a mate within N moves, which can end a search
+before its depth. In the same commit fisher-6fu must move `mate` in
+`go_parameters` (in `crates/uci/tests/support/session_rules.rs`, a
+protected path, so with `Guard-Change:`) from the words whose value is read
+and dropped to the limits that can end the search early, counting a valid
+value above 0 (its N = 0 is treated as absent), and turn the
+`go depth 5 mate 2 ponder` case of
+`ponderhit_is_judged_by_the_limits_that_can_end_a_search` from rejected to
+accepted. Until then the checker would reject a correct fisher that stops
+at a mate before its depth after a `ponderhit`. fisher-7vo, which makes
+fisher obey `searchmoves`, needs no change here: a list never ends a search
+early.
+
 Leave `README.md`, `bestmove-record.md`, `schedules.md`, `probes.txt` and
 `second-moves.*` here, update the links in this README, and add a section to
 [`expectations/README.md`](../README.md) for each activated part, as for the
@@ -544,6 +576,43 @@ Made on 2026-11-29 and then removed. None supplied a value.
 - **The quarter at the deadline.** The gap between T and a copy's deadline
   grew from 5 s to two minutes, so that a correct session paused on a
   loaded runner still passes. See [`schedules.md`](schedules.md#the-ponder-option-and-the-clock-fisher-2ha4).
+
+### After the fourth review
+
+Made on 2026-11-29 and then removed. None supplied a value.
+
+- **Which limits can end a search before its depth.** The checker of
+  `1f07204` lifted the depth of a `go` on any word besides `ponder`,
+  `infinite` and `depth`, valid or not, so it accepted a `bestmove` right
+  after `ponderhit` at depth 1 on lines where fisher searches to depth 5
+  and nothing can end the search early. Each of these, with depth 1,
+  `ponderhit`, `BestMove`, its `info` and `bestmove h8g8` on position A
+  (Black to move), was accepted by that checker and is now rejected at
+  event 7, rule 11 (rule 12 for the line without `ponder`):
+  `go depth 5 stray ponder`, `go depth 5 nodes bogus ponder`,
+  `go depth 5 stray`, `go depth 5 depth -1 ponder`,
+  `go depth 5 searchmoves e2e4 ponder`, `go searchmoves h8g8 ponder depth 5`,
+  `go depth 5 winc 10 ponder`, `go depth 5 binc 10 movestogo 5 ponder`,
+  `go depth 5 wtime 1 ponder`, `go depth 5 mate 2 ponder`; with White to
+  move (`7K/8/5k1q/8/8/8/8/8 w`), `go depth 5 btime 1 ponder`; and
+  `go depth 5 nodes bogus ponder` with the move reported before the
+  `ponderhit` and held. Each of the first ten is accepted when depths 1
+  to 5 finish. Still accepted, because a real limit can end the search at
+  depth 1: `go depth 5 nodes 30 ponder` (also with the move reported and
+  held before `ponderhit`), `nodes bogus nodes 30`, `movetime 100`,
+  `btime 1` and `btime 1 btime bogus` on A, `wtime 1` and `wtime -1 btime 1
+  binc 10` with White to move, `go depth 5 depth 1 ponder`,
+  `go searchmoves h8g8 depth 5 movetime 100 ponder`, and
+  `go depth 5 btime -1 ponder` with no finished depth (D51: no time for
+  the move). `go depth 1 depth 5 ponder` released after depth 1 was already
+  rejected and still is. The depth-256 cap cases and `go depth ponder 256`
+  are unchanged. fisher's reading agrees: `parse_go` in
+  `crates/uci/src/command.rs` reads a value only when it parses, takes a
+  later value over an earlier one, ends `searchmoves` at the first word
+  that is not a move and reads a minus clock as zero, and deepening's
+  `SearchLimits` ends a search before its depth only on the interrupt, the
+  node limit, `movetime` or the time from the clock of the side to move,
+  and gives no time for an increment without that clock.
 
 ## What the staging does not pin
 

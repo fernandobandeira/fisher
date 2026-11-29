@@ -1784,31 +1784,44 @@ fn depth_at_a(depth: u8) -> (Event<'static>, String) {
     (report, info)
 }
 
+/// A search under `go` at `position` in which depth 1 finishes, then the
+/// `middle` commands, then the rest of the `finished` depths, `BestMove`
+/// at the position's forced move, the `info` lines and `bestmove h8g8`.
+fn ponderhit_record<'a>(
+    depths: &'a [(Event<'static>, String)],
+    (position, fen): (Event<'static>, &str),
+    go: &'static str,
+    finished: usize,
+    middle: &[Event<'static>],
+) -> Vec<Event<'a>> {
+    let mut record = vec![position, Command(go)];
+    let mut reports = depths
+        .iter()
+        .take(finished)
+        .map(|(report, _)| report.clone());
+    record.extend(reports.next());
+    record.extend_from_slice(middle);
+    record.extend(reports);
+    record.push(best_move_report(fen));
+    let infos = depths.iter().take(finished);
+    record.extend(infos.map(|(_, info)| Response(info.as_str())));
+    record.extend([MOVE_A, QUIT]);
+    record
+}
+
 // Rule 11 (D107): after ponderhit the search is the one its go would have
 // been, so `go ponder depth 4` still searches to depth 4. A session that
 // treats ponderhit as stop releases the move of the depth it had finished.
 // Rule 12: a ponderhit with no pondering does not end a finite search.
-// The checker sees this only when the go has a depth and no other limit.
+// The checker sees this only when the go has a depth that no other limit
+// can end sooner (the next test).
 // A depth above 255 asks for the depth cap of 255 plies (fisher-r6y D23):
 // the reported depth is a u8, so no search can finish depth 256.
 #[test]
 fn ponderhit_does_not_cut_a_finite_search_short() {
     let depths: Vec<_> = (1..=u8::MAX).map(depth_at_a).collect();
-    // Depth 1 finishes, then the middle commands, then the other depths.
-    let record = |go, finished: usize, middle: &[Event<'static>]| {
-        let mut record = vec![POSITION_A, Command(go)];
-        let mut reports = depths
-            .iter()
-            .take(finished)
-            .map(|(report, _)| report.clone());
-        record.extend(reports.next());
-        record.extend_from_slice(middle);
-        record.extend(reports);
-        record.push(best_move_report(A));
-        let infos = depths.iter().take(finished);
-        record.extend(infos.map(|(_, info)| Response(info.as_str())));
-        record.extend([MOVE_A, QUIT]);
-        record
+    let record = |go, finished, middle: &[Event<'static>]| {
+        ponderhit_record(&depths, (POSITION_A, A), go, finished, middle)
     };
     accepts(&record("go ponder depth 4", 4, &[PONDERHIT]));
     accepts(&record("go ponder depth 256", 255, &[PONDERHIT]));
@@ -1839,6 +1852,98 @@ fn ponderhit_does_not_cut_a_finite_search_short() {
         "ponderhit acted as stop on go depth 4",
         &record("go depth 4", 1, &[PONDERHIT]),
     );
+}
+
+// White to move, with the same forced move as A: the White king on h8 is in
+// check from the queen on h6, and g8 is its one free square.
+const W: &str = "7K/8/5k1q/8/8/8/8/8 w - - 0 1";
+const POSITION_W: Event<'_> = Command("position fen 7K/8/5k1q/8/8/8/8/8 w - - 0 1");
+
+// Which limits beside a depth can end the search before that depth, so that
+// a ponderhit followed by the move of an earlier depth is not proof of a
+// fault. An unknown word or an invalid value is ignored (UCI: "If the
+// engine or the GUI receives an unknown command or token it should just
+// ignore it"); searchmoves takes the moves after it (fisher-7vo), and with no
+// legal listed move every legal move is searched; of the clocks only the
+// side to move's counts (D51), and an increment alone sets no time (D50);
+// mate is ignored at this revision (D7): fisher-6fu, which obeys it, turns
+// the mate case below to accepted at depth 1 (expectations/pondering/
+// README.md, Activation). Of two values for one parameter the later valid
+// one counts, as Stockfish 19 reads them.
+#[test]
+fn ponderhit_is_judged_by_the_limits_that_can_end_a_search() {
+    let depths: Vec<_> = (1..=5).map(depth_at_a).collect();
+    let record = |go, finished, middle: &[Event<'static>]| {
+        ponderhit_record(&depths, (POSITION_A, A), go, finished, middle)
+    };
+    // Nothing on these lines can end the search before depth 5.
+    for (rule, go) in [
+        (11, "go depth 5 stray ponder"),
+        (11, "go depth 5 nodes bogus ponder"),
+        (12, "go depth 5 stray"),
+        (11, "go depth 5 depth -1 ponder"),
+        (11, "go depth 5 searchmoves e2e4 ponder"),
+        (11, "go searchmoves h8g8 ponder depth 5"),
+        (11, "go depth 5 winc 10 ponder"),
+        (11, "go depth 5 binc 10 movestogo 5 ponder"),
+        (11, "go depth 5 wtime 1 ponder"),
+        (11, "go depth 5 mate 2 ponder"),
+        (11, "go depth 1 depth 5 ponder"),
+    ] {
+        rejects(rule, go, &record(go, 1, &[PONDERHIT]));
+        accepts(&record(go, 5, &[PONDERHIT]));
+    }
+    // White's clock limits a search with White to move, not Black's.
+    let white = |go| ponderhit_record(&depths, (POSITION_W, W), go, 1, &[PONDERHIT]);
+    accepts(&white("go depth 5 wtime 1 ponder"));
+    accepts(&white("go depth 5 wtime -1 btime 1 binc 10 ponder"));
+    rejects(
+        11,
+        "go depth 5 btime 1 ponder",
+        &white("go depth 5 btime 1 ponder"),
+    );
+    // Each of these can end the search at depth 1, before the ponderhit.
+    for go in [
+        "go depth 5 nodes 30 ponder",
+        "go depth 5 nodes bogus nodes 30 ponder",
+        "go depth 5 movetime 100 ponder",
+        "go depth 5 btime 1 ponder",
+        "go depth 5 btime 1 btime bogus ponder",
+        "go depth 5 depth 1 ponder",
+        "go searchmoves h8g8 depth 5 movetime 100 ponder",
+    ] {
+        accepts(&record(go, 1, &[PONDERHIT]));
+    }
+    // A limit reached while pondering: the search reports its move, the
+    // session holds it, and ponderhit releases it (rules 2 and 11, D112).
+    let (depth_1, info_1) = depth_at_a(1);
+    let held = |go| {
+        vec![
+            POSITION_A,
+            Command(go),
+            depth_1.clone(),
+            best_move_report(A),
+            PONDERHIT,
+            Response(info_1.as_str()),
+            MOVE_A,
+            QUIT,
+        ]
+    };
+    accepts(&held("go depth 5 nodes 30 ponder"));
+    rejects(
+        11,
+        "go depth 5 nodes bogus ponder",
+        &held("go depth 5 nodes bogus ponder"),
+    );
+    // A clock at zero or below gives no time: the first legal move, no info.
+    accepts(&[
+        POSITION_A,
+        Command("go depth 5 btime -1 ponder"),
+        best_move_report(A),
+        PONDERHIT,
+        MOVE_A,
+        QUIT,
+    ]);
 }
 
 #[test]

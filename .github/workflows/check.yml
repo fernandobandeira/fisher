@@ -282,7 +282,7 @@ jobs:
       - *enable-build-cache
       - run: scripts/check-coverage --self-test
         if: env.PROSE_ONLY != 'true'
-      - run: scripts/check-coverage
+      - run: scripts/check-coverage --artifacts "$RUNNER_TEMP/fisher-coverage"
         if: env.PROSE_ONLY != 'true'
       - *report-build-cache
       - *save-build-cache

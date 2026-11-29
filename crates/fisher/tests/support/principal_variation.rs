@@ -1,6 +1,10 @@
-//! Replays a principal variation with shakmaty under D5 in fisher-r6y.
+//! Replays a principal variation with shakmaty under D5 in fisher-r6y, with
+//! the draws by rule of D119 and D120. Whether a position is drawn is
+//! shakmaty's answer: no part of fisher decides it.
 
-use shakmaty::{Chess, EnPassantMode, Position as _, Role, fen::Fen};
+use std::num::NonZeroU32;
+
+use shakmaty::{Chess, EnPassantMode, Position as _, Role, Setup, fen::Fen};
 
 use super::reference_move;
 
@@ -9,23 +13,42 @@ use super::reference_move;
 /// It is greater than any material difference, even with promotions.
 pub(super) const MATE_SCORE: i32 = 100_000;
 
-/// Checks that every move of `variation` is legal in turn, and that the
-/// variation supports `score`, from the side to move at `start`:
-///
-/// - a variation of `depth` plies ends where the material count equals the score;
-/// - a shorter one ends in checkmate at the reported distance, or in stalemate
-///   with a score of 0.
+/// Checks `variation` from a position given alone, with no earlier positions.
 pub(super) fn verify(
     start: &Chess,
     depth: u8,
     score: i32,
     variation: impl IntoIterator<Item: AsRef<str>>,
 ) -> Result<(), String> {
+    verify_after(&[], start, depth, score, variation)
+}
+
+/// Checks that every move of `variation` is legal in turn, and that the
+/// variation supports `score`, from the side to move at `start`. `earlier`
+/// holds the positions of the game before `start`, oldest first: those the
+/// moves of the `position` command pass through.
+///
+/// - a variation that ends at a draw by rule, at the depth or before it, has
+///   a score of 0;
+/// - any other variation of `depth` plies ends where the material count
+///   equals the score;
+/// - a shorter one ends in checkmate at the reported distance, or in stalemate
+///   with a score of 0.
+pub(super) fn verify_after(
+    earlier: &[Chess],
+    start: &Chess,
+    depth: u8,
+    score: i32,
+    variation: impl IntoIterator<Item: AsRef<str>>,
+) -> Result<(), String> {
     let fen = Fen::from_position(start, EnPassantMode::Always);
+    let mut game: Vec<_> = earlier.iter().chain([start]).cloned().collect();
     let mut position = start.clone();
     let mut ply = 0;
+    let mut drawn = false;
     for movement in variation {
         let text = movement.as_ref();
+        // TODO(fisher-1ei): reject a variation that continues past a draw by rule.
         let legal = reference_move(&position, text).ok_or_else(|| {
             format!("{fen}: illegal principal variation move {text} after {ply} plies")
         })?;
@@ -34,8 +57,20 @@ pub(super) fn verify(
         if ply > depth {
             return Err(format!("{fen}: principal variation exceeds depth {depth}"));
         }
+        game.push(position.clone());
+        drawn = drawn_by_rule(&game);
     }
 
+    if drawn {
+        return if score == 0 {
+            Ok(())
+        } else {
+            Err(format!(
+                "{fen}: principal variation ends at a draw by rule after {ply} plies, \
+                 so the score is 0, not {score}"
+            ))
+        };
+    }
     if is_mate(score) {
         let expected = MATE_SCORE - score.abs();
         if i32::from(ply) != expected {
@@ -90,4 +125,33 @@ fn material(position: &Chess) -> i32 {
         ours - theirs
     })
     .sum()
+}
+
+/// What article 9.2.3 of the FIDE Laws of Chess compares: shakmaty's setup
+/// of a position (the pieces on their squares, the side to move, the
+/// castling rights) with an en passant square only where an en passant
+/// capture is legal, and without the halfmove clock and fullmove number.
+fn sameness(position: &Chess) -> Setup {
+    let mut setup = position.to_setup(EnPassantMode::Legal);
+    setup.halfmoves = 0;
+    setup.fullmoves = NonZeroU32::MIN;
+    setup
+}
+
+/// D119 for the newest position of `game`, which holds the positions of a
+/// game, oldest first: its third occurrence; a halfmove clock of 100 or more
+/// unless the side to move is checkmated; or insufficient material, in the
+/// cases of D120 that shakmaty answers.
+fn drawn_by_rule(game: &[Chess]) -> bool {
+    let Some((newest, before)) = game.split_last() else {
+        return false;
+    };
+    let newest_sameness = sameness(newest);
+    let occurrences = 1 + before
+        .iter()
+        .filter(|&earlier| sameness(earlier) == newest_sameness)
+        .count();
+    occurrences >= 3
+        || (newest.halfmoves() >= 100 && !newest.is_checkmate())
+        || newest.is_insufficient_material()
 }

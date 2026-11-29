@@ -20,7 +20,24 @@
         "+.is_some_and(|order| tie_order(index, priority) <= /* ~ changed by cargo-mutants ~ */ order)"
       ],
       "proof": "The stored order exists only while the table's move is the best reply and includes that move's legal index. The candidate index belongs to a move not yet searched. ordered_moves yields each legal index once, so the tuples have distinct indices and cannot compare equal. Therefore < and <= agree.",
-      "function_sha256": "476b969864a58846ad8e005126fd648cb85662add8a88a9275dacc43d909d0b3"
+      "function_sha256": "476b969864a58846ad8e005126fd648cb85662add8a88a9275dacc43d909d0b3",
+      "dependencies": [
+        {
+          "file": "crates/search/src/move_order.rs",
+          "function": "ordered_moves",
+          "function_sha256": "709d1c35473d51021f23eab42a80167b6c2b0ea9a31d73f9a4747c62b850e715"
+        },
+        {
+          "file": "crates/search/src/lib.rs",
+          "function": "search",
+          "function_sha256": "cd1791ddcca422c9141da18599c629be548ccb5a61e45b5e6cbee9cc18e5881d"
+        },
+        {
+          "file": "crates/search/src/lib.rs",
+          "function": "tie_order",
+          "function_sha256": "8d2a34806b4a98d37fc8554af7c935c3d24d3764baf0b0a054eb84cfaf73ef0e"
+        }
+      ]
     }
   ]
 }

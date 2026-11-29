@@ -174,9 +174,9 @@ pub(super) const LOSING_CAPTURE_COLORS_SWAPPED_AFTER: [&str; 2] = ["c8b8", "c8c7
 
 /// A bishop and a pawn against a knight and a pawn, chosen from a handful
 /// of small positions written by hand for the sequences of searches in
-/// `with_scores`: to four plies, the search as it stands, which tries
-/// captures first, returns upper and lower bounds away from plain minimax's
-/// score there (`the_sequence_positions_return_bounds_away_from_their_scores`),
+/// `with_scores`: the search returns an upper bound at three plies and a
+/// lower bound at four plies away from plain minimax's score there
+/// (`the_sequence_positions_return_bounds_away_from_their_scores`),
 /// so a table that stores a bound wrongly can be seen to.
 pub(super) const MINOR_PIECES: &str = "4k3/3p4/8/1n6/8/2B5/3P4/4K3 w - - 0 1";
 
@@ -605,6 +605,7 @@ fn search_without_a_table(position: &Position, remaining: u8, window: (i32, i32)
     let mut progress = SearchProgress {
         nodes: 0,
         killers: &mut killers,
+        history: &mut crate::History::default(),
         table: &mut crate::TranspositionTable::default(),
     };
     let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
@@ -628,33 +629,46 @@ fn search_without_a_table(position: &Position, remaining: u8, window: (i32, i32)
 /// the report of the ticket that made it.
 #[test]
 fn the_sequence_positions_return_bounds_away_from_their_scores() -> TestResult {
-    for (fen, remaining) in [
-        (MINOR_PIECES, 4),
-        (LOSING_CAPTURE.fen, LOSING_CAPTURE.remaining),
-        (LOSING_CAPTURE_COLORS_SWAPPED, LOSING_CAPTURE.remaining),
+    for (fen, upper_depth, lower_depth) in [
+        (MINOR_PIECES, 3, 4),
+        (
+            LOSING_CAPTURE.fen,
+            LOSING_CAPTURE.remaining,
+            LOSING_CAPTURE.remaining,
+        ),
+        (
+            LOSING_CAPTURE_COLORS_SWAPPED,
+            LOSING_CAPTURE.remaining,
+            LOSING_CAPTURE.remaining,
+        ),
     ] {
         let position = Position::from_fen(fen)?;
-        let score = score_value(plain_minimax(&position, remaining).score);
+        let upper_score = score_value(plain_minimax(&position, upper_depth).score);
+        let lower_score = score_value(plain_minimax(&position, lower_depth).score);
         let gaps = [1, 3, 100, 300, 600];
         let upper_above = gaps.iter().any(|gap| {
-            let alpha = score + gap;
-            (score + 1..=alpha).contains(&search_without_a_table(
+            let alpha = upper_score + gap;
+            (upper_score + 1..=alpha).contains(&search_without_a_table(
                 &position,
-                remaining,
+                upper_depth,
                 (alpha, alpha + 1),
             ))
         });
         let lower_below = gaps.iter().any(|gap| {
-            let beta = score - gap;
-            (beta..score).contains(&search_without_a_table(
+            let beta = lower_score - gap;
+            (beta..lower_score).contains(&search_without_a_table(
                 &position,
-                remaining,
+                lower_depth,
                 (beta - 1, beta),
             ))
         });
         assert!(
-            upper_above && lower_below,
-            "{fen} to {remaining} plies: an upper bound above the score {upper_above}, a lower bound below it {lower_below}"
+            upper_above,
+            "{fen} to {upper_depth} plies: no upper bound above the score"
+        );
+        assert!(
+            lower_below,
+            "{fen} to {lower_depth} plies: no lower bound below the score"
         );
     }
     Ok(())

@@ -80,9 +80,16 @@ pub struct TranspositionTable {
     generation: u8,
 }
 
+fn empty_entries(entries: usize) -> Vec<Option<Entry>> {
+    vec![None; entries]
+}
+
 impl Default for TranspositionTable {
     fn default() -> Self {
-        Self::empty(PRODUCTION_ENTRIES)
+        Self {
+            entries: empty_entries(PRODUCTION_ENTRIES).into_boxed_slice(),
+            generation: 0,
+        }
     }
 }
 
@@ -99,12 +106,8 @@ impl TranspositionTable {
     }
 
     pub(super) fn with_entries(entries: usize) -> Self {
-        Self::empty(entries)
-    }
-
-    fn empty(entries: usize) -> Self {
         Self {
-            entries: vec![None; entries].into_boxed_slice(),
+            entries: empty_entries(entries).into_boxed_slice(),
             generation: 0,
         }
     }

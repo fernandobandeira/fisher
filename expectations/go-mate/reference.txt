@@ -1,0 +1,362 @@
+# Plain-minimax reference for the go mate sessions (fisher-cyj.2)
+#
+# Run on 2026-11-28 with python-chess 1.11.2 on Python 3.9.6 (macOS arm64),
+# in a fresh virtual environment, by an author who implements none of
+# fisher-6fu. Nothing here came from running fisher or reading its search.
+# The script below is the whole reference. It follows fisher-2aj rules 1-7
+# with the depth as a parameter: every legal move at every ply, nothing
+# pruned, the horizon scored by material for the side to move, an earlier
+# position with no legal move scored as checkmate (in check, worse when
+# nearer) or stalemate (0), equal scores kept as a set.
+#
+# Columns: the depth; the minimax score in UCI form, from the root's side to
+# move; the plies from the root to the checkmate; the nodes that depth's
+# search enters without cutoffs; the running total since go without cutoffs
+# (fisher-5sg decision 10); every root move with the minimax score; and every
+# principal variation with the minimax score (at most 50 listed, "50+" when
+# more exist, the first six shown when more than one).
+#
+# Commands:
+#   python3 -m venv venv && venv/bin/pip install chess==1.11.2
+#   venv/bin/python -I minimax.py "<FEN>" <depth>
+#   venv/bin/python -I startpos.py <directory of minimax.py>
+#   venv/bin/python -I startpos5.py <directory of minimax.py>
+#   venv/bin/python -I interrupt.py
+
+## minimax.py
+
+    """Plain minimax under fisher-2aj rules 1-7, written on python-chess alone.
+
+    Every legal move at every ply, nothing pruned. The horizon is scored by
+    material (P 100, N 300, B 300, R 500, Q 900, K 0) for the side to move,
+    without asking whether it has a legal move. Before the horizon, a position
+    with no legal move is checkmate (in check) or stalemate (0). A checkmate
+    in fewer plies is worse for the side checkmated. Node = a position reached
+    by playing a move; the root is not a node.
+    """
+    import sys
+    import chess
+
+    VALUES = {chess.PAWN: 100, chess.KNIGHT: 300, chess.BISHOP: 300,
+              chess.ROOK: 500, chess.QUEEN: 900, chess.KING: 0}
+    MATE = 1_000_000
+
+
+    def material(board):
+        total = 0
+        for piece_type, value in VALUES.items():
+            total += value * (len(board.pieces(piece_type, board.turn))
+                              - len(board.pieces(piece_type, not board.turn)))
+        return total
+
+
+    def search(board, depth, ply=0):
+        """Return (score for side to move, node count, best moves at this node)."""
+        if ply == depth:
+            return material(board), 0, []
+        moves = list(board.legal_moves)
+        if not moves:
+            return (-(MATE - ply) if board.is_check() else 0), 0, []
+        nodes = 0
+        best = None
+        best_moves = []
+        for move in moves:
+            board.push(move)
+            score, sub, _ = search(board, depth, ply + 1)
+            board.pop()
+            nodes += 1 + sub
+            score = -score
+            if best is None or score > best:
+                best, best_moves = score, [move]
+            elif score == best:
+                best_moves.append(move)
+        return best, nodes, best_moves
+
+
+    def optimal_variations(board, depth, ply=0, limit=50):
+        """Every principal variation with the minimax score (ties enumerated)."""
+        if ply == depth:
+            return [[]]
+        score, _, best_moves = search(board, depth, ply)
+        if not best_moves:
+            return [[]]
+        out = []
+        for move in best_moves:
+            board.push(move)
+            for tail in optimal_variations(board, depth, ply + 1, limit):
+                out.append([move] + tail)
+                if len(out) >= limit:
+                    board.pop()
+                    return out
+            board.pop()
+        return out
+
+
+    def uci_score(score):
+        if score > MATE // 2:
+            plies = MATE - score
+            return f"mate {(plies + 1) // 2}", plies
+        if score < -MATE // 2:
+            plies = MATE + score
+            return f"mate -{plies // 2}", plies
+        return f"cp {score}", None
+
+
+    def report(fen, max_depth, pv_limit=50):
+        board = chess.Board(fen)
+        print(f"# {fen}")
+        print(f"# legal moves at root: {board.legal_moves.count()}")
+        total = 0
+        for depth in range(1, max_depth + 1):
+            score, nodes, best_moves = search(board, depth)
+            total += nodes
+            text, plies = uci_score(score)
+            variations = optimal_variations(board, depth, limit=pv_limit)
+            pvs = sorted({" ".join(m.uci() for m in v) for v in variations})
+            more = "+" if len(variations) >= pv_limit else ""
+            print(f"depth {depth}\tscore {text}\tplies-to-mate {plies}\t"
+                  f"nodes-in-search {nodes}\ttotal-without-cutoffs {total}\t"
+                  f"best-root-moves {' '.join(sorted(m.uci() for m in best_moves))}\t"
+                  f"optimal-pvs {len(pvs)}{more}: {pvs[0] if len(pvs) == 1 else ' | '.join(pvs[:6])}")
+            sys.stdout.flush()
+
+
+    if __name__ == "__main__":
+        report(sys.argv[1], int(sys.argv[2]))
+
+## Small positions
+
+    ## mate-in-one (expectations/uci/mate-in-one.uci), depths 1-4
+    # 7k/8/5KQ1/8/8/8/8/8 w - - 0 1
+    # legal moves at root: 23
+    depth 1	score cp 900	plies-to-mate None	nodes-in-search 23	total-without-cutoffs 23	best-root-moves f6e5 f6e6 f6e7 f6f5 f6f7 f6g5 g6b1 g6c2 g6d3 g6e4 g6e8 g6f5 g6f7 g6g1 g6g2 g6g3 g6g4 g6g5 g6g7 g6g8 g6h5 g6h6 g6h7	optimal-pvs 23: f6e5 | f6e6 | f6e7 | f6f5 | f6f7 | f6g5
+    depth 2	score mate 1	plies-to-mate 1	nodes-in-search 38	total-without-cutoffs 61	best-root-moves g6g7	optimal-pvs 1: g6g7
+    depth 3	score mate 1	plies-to-mate 1	nodes-in-search 411	total-without-cutoffs 472	best-root-moves g6g7	optimal-pvs 1: g6g7
+    depth 4	score mate 1	plies-to-mate 1	nodes-in-search 1251	total-without-cutoffs 1723	best-root-moves g6g7	optimal-pvs 1: g6g7
+
+    ## rook mate in two, depths 1-5
+    # 8/8/5R2/k7/8/3K4/8/8 w - - 0 1
+    # legal moves at root: 22
+    depth 1	score cp 500	plies-to-mate None	nodes-in-search 22	total-without-cutoffs 22	best-root-moves d3c2 d3c3 d3c4 d3d2 d3d4 d3e2 d3e3 d3e4 f6a6 f6b6 f6c6 f6d6 f6e6 f6f1 f6f2 f6f3 f6f4 f6f5 f6f7 f6f8 f6g6 f6h6	optimal-pvs 22: d3c2 | d3c3 | d3c4 | d3d2 | d3d4 | d3e2
+    depth 2	score cp 500	plies-to-mate None	nodes-in-search 95	total-without-cutoffs 117	best-root-moves d3c2 d3c3 d3c4 d3d2 d3d4 d3e2 d3e3 d3e4 f6c6 f6d6 f6e6 f6f1 f6f2 f6f3 f6f4 f6f5 f6f7 f6f8 f6g6 f6h6	optimal-pvs 50+: d3e4 a5a4 | d3e4 a5b4 | d3e4 a5b5 | f6c6 a5a4 | f6c6 a5b4 | f6c6 a5b5
+    depth 3	score cp 500	plies-to-mate None	nodes-in-search 1592	total-without-cutoffs 1709	best-root-moves d3c2 d3c3 d3c4 d3d2 d3d4 d3e2 d3e3 d3e4 f6c6 f6d6 f6e6 f6f1 f6f2 f6f3 f6f4 f6f5 f6f7 f6f8 f6g6 f6h6	optimal-pvs 50+: f6f8 a5a6 d3c2 | f6f8 a5a6 d3c3 | f6f8 a5a6 d3c4 | f6f8 a5a6 d3d2 | f6f8 a5a6 d3d4 | f6f8 a5a6 d3e2
+    depth 4	score mate 2	plies-to-mate 3	nodes-in-search 9252	total-without-cutoffs 10961	best-root-moves d3c4	optimal-pvs 1: d3c4 a5a4 f6a6
+    depth 5	score mate 2	plies-to-mate 3	nodes-in-search 164089	total-without-cutoffs 175050	best-root-moves d3c4	optimal-pvs 1: d3c4 a5a4 f6a6
+
+    ## forced, mated in one (expectations/uci/go-depth.uci), depths 1-5
+    # 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+    # legal moves at root: 1
+    depth 1	score cp -900	plies-to-mate None	nodes-in-search 1	total-without-cutoffs 1	best-root-moves h8g8	optimal-pvs 1: h8g8
+    depth 2	score cp -900	plies-to-mate None	nodes-in-search 22	total-without-cutoffs 23	best-root-moves h8g8	optimal-pvs 21: h8g8 f6e5 | h8g8 f6e6 | h8g8 f6e7 | h8g8 f6f5 | h8g8 f6g5 | h8g8 f6g6
+    depth 3	score mate -1	plies-to-mate 2	nodes-in-search 52	total-without-cutoffs 75	best-root-moves h8g8	optimal-pvs 1: h8g8 h6g7
+    depth 4	score mate -1	plies-to-mate 2	nodes-in-search 782	total-without-cutoffs 857	best-root-moves h8g8	optimal-pvs 1: h8g8 h6g7
+    depth 5	score mate -1	plies-to-mate 2	nodes-in-search 2281	total-without-cutoffs 3138	best-root-moves h8g8	optimal-pvs 1: h8g8 h6g7
+
+    ## forced, mated in two, depths 1-6
+    # 7k/8/R6K/8/8/8/8/8 b - - 0 1
+    # legal moves at root: 1
+    depth 1	score cp -500	plies-to-mate None	nodes-in-search 1	total-without-cutoffs 1	best-root-moves h8g8	optimal-pvs 1: h8g8
+    depth 2	score cp -500	plies-to-mate None	nodes-in-search 17	total-without-cutoffs 18	best-root-moves h8g8	optimal-pvs 16: h8g8 a6a1 | h8g8 a6a2 | h8g8 a6a3 | h8g8 a6a4 | h8g8 a6a5 | h8g8 a6a7
+    depth 3	score cp -500	plies-to-mate None	nodes-in-search 63	total-without-cutoffs 81	best-root-moves h8g8	optimal-pvs 46: h8g8 a6a1 g8f7 | h8g8 a6a1 g8f8 | h8g8 a6a1 g8h8 | h8g8 a6a2 g8f7 | h8g8 a6a2 g8f8 | h8g8 a6a2 g8h8
+    depth 4	score cp -500	plies-to-mate None	nodes-in-search 863	total-without-cutoffs 944	best-root-moves h8g8	optimal-pvs 50+: h8g8 h6g6 g8f8 a6a1 | h8g8 h6g6 g8f8 a6a2 | h8g8 h6g6 g8f8 a6a3 | h8g8 h6g6 g8f8 a6a4 | h8g8 h6g6 g8f8 a6a5 | h8g8 h6g6 g8f8 a6a7
+    depth 5	score mate -2	plies-to-mate 4	nodes-in-search 3386	total-without-cutoffs 4330	best-root-moves h8g8	optimal-pvs 1: h8g8 a6f6 g8h8 f6f8
+    depth 6	score mate -2	plies-to-mate 4	nodes-in-search 49132	total-without-cutoffs 53462	best-root-moves h8g8	optimal-pvs 1: h8g8 a6f6 g8h8 f6f8
+
+## Starting position, depths 1-5 (startpos.py)
+
+    """Plain minimax from the starting position to depths 1-5, scores and node counts only."""
+    import sys, time, chess
+    sys.path.insert(0, sys.argv[1])
+    from minimax import search, uci_score
+    board = chess.Board()
+    total = 0
+    for depth in range(1, 6):
+        t = time.time()
+        score, nodes, best = search(board, depth)
+        total += nodes
+        print(f"depth {depth}\tscore {uci_score(score)[0]}\tnodes-in-search {nodes}\ttotal-without-cutoffs {total}\tbest-root-moves {len(best)}\tseconds {time.time()-t:.0f}", flush=True)
+
+    depth 1	score cp 0	nodes-in-search 20	total-without-cutoffs 20	best-root-moves 20	seconds 0
+    depth 2	score cp 0	nodes-in-search 420	total-without-cutoffs 440	best-root-moves 20	seconds 0
+    depth 3	score cp 0	nodes-in-search 9322	total-without-cutoffs 9762	best-root-moves 20	seconds 0
+    depth 4	score cp 0	nodes-in-search 206603	total-without-cutoffs 216365	best-root-moves 20	seconds 2
+    depth 5	score cp 100	nodes-in-search 5072212	total-without-cutoffs 5288577	best-root-moves 6	seconds 56
+
+## Starting position, each root move at depth 5 (startpos5.py)
+
+Columns: root move, its depth-5 minimax score in centipawns from White's view, nodes below it.
+
+    """Score of each root move of the starting position at depth 5 (plain minimax)."""
+    import sys, chess
+    sys.path.insert(0, sys.argv[1])
+    from minimax import search
+    board = chess.Board()
+    for move in board.legal_moves:
+        board.push(move)
+        score, nodes, best = search(board, 4)
+        board.pop()
+        print(move.uci(), -score, nodes, flush=True)
+
+    g1h3 0 207803
+    g1f3 0 243699
+    b1c3 0 244871
+    b1a3 0 207877
+    h2h3 0 189901
+    g2g3 100 226995
+    f2f3 0 187746
+    e2e3 100 416741
+    d2d3 0 341029
+    c2c3 100 232573
+    b2b3 100 225040
+    a2a3 0 189903
+    h2h4 0 228598
+    g2g4 0 223817
+    f2f4 0 207823
+    e2e4 100 419165
+    d2d4 0 374805
+    c2c4 100 250287
+    b2b4 0 225918
+    a2a4 0 227601
+
+## Interrupted-depth fixture (interrupted-depth.uci)
+
+Plain minimax to depth 2 (minimax.py), then the counts behind the node
+limit (interrupt.py).
+
+    # 3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1
+    # legal moves at root: 24
+    depth 1	score cp 300	plies-to-mate None	nodes-in-search 24	total-without-cutoffs 24	best-root-moves d8a5	optimal-pvs 1: d8a5
+    depth 2	score mate 1	plies-to-mate 1	nodes-in-search 753	total-without-cutoffs 777	best-root-moves e1e8	optimal-pvs 1: e1e8
+
+    """Counts behind the node limit of interrupted-depth.uci."""
+    import chess
+    board = chess.Board("3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1")
+    moves = list(board.legal_moves)
+    print("legal moves at root:", len(moves))
+    print("captures:", " ".join(m.uci() for m in moves if board.is_capture(m)))
+    for move in moves:
+        if board.is_capture(move):
+            board.push(move)
+            print(move.uci(), "replies:", board.legal_moves.count(), "checkmate:", board.is_checkmate())
+            board.pop()
+
+    legal moves at root: 24
+    captures: d8a5 e1e8
+    d8a5 replies: 12 checkmate: False
+    e1e8 replies: 0 checkmate: True
+
+## How the positions were found (find.py)
+
+The two mate-in-two positions came from this seeded random search of
+three-piece boards, which keeps a mate in two with exactly one first
+move, and a root with one legal move after which White mates in two.
+From each list the author took a rook position, so that the material
+differs from the queen fixtures, whose principal variation at the mate
+depth is unique in the reference above. For the mate by White that is the
+first rook position, 8/8/5R2/k7/8/3K4/8/8. For the mate against Black it is
+7k/8/R6K/8/8/8/8/8, chosen over k7/8/K7/8/7R/8/8/8, which also qualifies,
+because its forced h8g8 mirrors the forced queen position of go-depth.uci.
+
+    """Search small boards for a forced mate in two (unique first move) and for a
+    forced mated-in-two with one legal move at the root."""
+    import random
+    import chess
+
+
+    def mates_within(board, plies):
+        """True if the side to move forces checkmate within `plies` plies (odd)."""
+        for move in board.legal_moves:
+            board.push(move)
+            ok = board.is_checkmate() or (plies >= 3 and all_replies_mated(board, plies - 1))
+            board.pop()
+            if ok:
+                return True
+        return False
+
+
+    def all_replies_mated(board, plies):
+        moves = list(board.legal_moves)
+        if not moves:
+            return False  # stalemate (checkmate handled by caller)
+        for move in moves:
+            board.push(move)
+            ok = mates_within(board, plies - 1)
+            board.pop()
+            if not ok:
+                return False
+        return True
+
+
+    def winning_first_moves(board, plies):
+        out = []
+        for move in board.legal_moves:
+            board.push(move)
+            ok = board.is_checkmate() or (plies >= 3 and all_replies_mated(board, plies - 1))
+            board.pop()
+            if ok:
+                out.append(move)
+        return out
+
+
+    def random_board(pieces, rng):
+        while True:
+            board = chess.Board(None)
+            squares = rng.sample(range(64), len(pieces))
+            for square, (kind, color) in zip(squares, pieces):
+                if kind == chess.PAWN and chess.square_rank(square) in (0, 7):
+                    break
+                board.set_piece_at(square, chess.Piece(kind, color))
+            else:
+                board.turn = chess.WHITE
+                if board.is_valid():
+                    return board
+
+
+    rng = random.Random(20261128)
+    W, B = chess.WHITE, chess.BLACK
+    mating, mated = [], []
+    for attempt in range(200000):
+        pieces = [(chess.KING, W), (chess.KING, B), (rng.choice([chess.QUEEN, chess.ROOK]), W)]
+        board = random_board(pieces, rng)
+        if len(mating) < 8:
+            if not mates_within(board, 1) and mates_within(board, 3):
+                first = winning_first_moves(board, 3)
+                if len(first) == 1 and not any(board.gives_check(m) for m in first):
+                    mating.append((board.fen(), first[0].uci()))
+        board.turn = chess.BLACK
+        if board.is_valid() and len(mated) < 8:
+            moves = list(board.legal_moves)
+            if len(moves) == 1:
+                board.push(moves[0])
+                if not board.is_game_over() and not mates_within(board, 1) and mates_within(board, 3):
+                    board.pop()
+                    mated.append((board.fen(), moves[0].uci()))
+                else:
+                    board.pop()
+        if len(mating) >= 8 and len(mated) >= 8:
+            break
+    print("mating (white mates in 2, one first move, quiet first move):")
+    for fen, move in mating:
+        print(" ", fen, move)
+    print("mated (black's only move, then white mates in 2):")
+    for fen, move in mated:
+        print(" ", fen, move)
+
+    mating (white mates in 2, one first move, quiet first move):
+      8/8/8/3Q4/2K5/8/8/k7 w - - 0 1 c4b3
+      8/8/5R2/k7/8/3K4/8/8 w - - 0 1 d3c4
+      6k1/8/8/2Q2K2/8/8/8/8 w - - 0 1 f5g6
+      8/8/1R6/8/8/5K2/8/4k3 w - - 0 1 b6d6
+      4k3/8/2K5/8/8/2Q5/8/8 w - - 0 1 c3g7
+      8/4K3/7k/4Q3/8/8/8/8 w - - 0 1 e7f7
+      3R4/8/8/8/7k/5K2/8/8 w - - 0 1 d8d5
+      5Q2/8/8/8/K7/8/8/k7 w - - 0 1 a4b3
+    mated (black's only move, then white mates in 2):
+      8/8/8/8/8/8/Q4K2/3k4 b - - 0 1 d1c1
+      8/8/8/8/8/K7/2R5/k7 b - - 0 1 a1b1
+      8/8/8/8/8/4K3/4Q3/7k b - - 0 1 h1g1
+      k7/8/K7/8/7R/8/8/8 b - - 0 1 a8b8
+      1R6/5K1k/8/8/8/8/8/8 b - - 0 1 h7h6
+      k7/8/1K6/8/8/8/2R5/8 b - - 0 1 a8b8
+      7k/8/R6K/8/8/8/8/8 b - - 0 1 h8g8
+      8/8/8/8/1R6/5K1k/8/8 b - - 0 1 h3h2

@@ -1,0 +1,31 @@
+# Staged by fisher-cyj.2 on 2026-11-28 for fisher-6fu (go mate N). Nothing
+# plays this session until fisher-6fu moves it into uci/go-mate/.
+# Sources: Stockfish 19 (sf_19, edb0d9d) src/search.cpp line 550, which
+# checks the mate only `!threads.stop`, after a depth that finished; the
+# glossary's interrupt and finished depth: the unfinished depth is thrown
+# away, and the search keeps the result of the last finished depth;
+# fisher-5sg.5 for go nodes, where a limit equal to a finished depth's
+# total lets that depth finish. Depths, scores, moves and node bounds come
+# from plain minimax under fisher-2aj rules 1-7, run with python-chess
+# 1.11.2 (reference.txt). D41 spells the info line.
+# See README.md beside this session for the derivation of the node limit.
+
+# 24 legal moves. Two are captures: d8a5 takes the queen (cp 300 at depth 1,
+# the only best move), and e1e8 takes the bishop with checkmate (cp -300 at
+# depth 1, where the mate lies at the horizon; mate 1 from depth 2).
+> position fen 3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1
+> go mate 1 nodes 38
+# Reference depth 1: every root move, 24 nodes, d8a5 alone best.
+< info depth 1 multipv 1 score cp 300 nodes 24 nps {nps} time {time} pv d8a5
+# Depth 2 gets nodes 25 to 38. With the captures tried before the quiet
+# moves, e1e8 is entered, and scored as checkmate, by node 38: after d8a5
+# and its 12 replies at most, or first. Depth 2 cannot finish: it enters
+# each of the 24 root moves, more than the 14 nodes left. So the node limit
+# interrupts depth 2 after its mate was found.
+# A depth 2 line, or bestmove e1e8, here means the unfinished depth's mate
+# was taken. The search keeps depth 1's move.
+< bestmove d8a5
+
+# UCI quit.
+> quit
+! exit

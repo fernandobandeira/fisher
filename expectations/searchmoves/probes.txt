@@ -1,0 +1,522 @@
+# Stockfish 19 probes for the staged searchmoves sessions
+
+Run by fisher-cyj.1 on 2026-11-28 against Stockfish 19 (sf_19), revision
+edb0d9db6731067ec50ce619ff372b463bc4dd5d: the Homebrew arm64 bottle at
+/opt/homebrew/bin/stockfish (Cellar/stockfish/19), whose first line of
+output is "Stockfish 19 by the Stockfish developers (see AUTHORS file)".
+`git ls-remote https://github.com/official-stockfish/Stockfish 'refs/tags/sf_19*'`
+gives edb0d9db6731067ec50ce619ff372b463bc4dd5d for refs/tags/sf_19.
+
+Each probe is one fresh process, driven by a throwaway Python script that
+sends each `> ` line of the script, waits for `bestmove` at `= bestmove`,
+waits the stated time at `= sleep`, and prints every line sent (`> `) and
+read (`< `) in order. The driver is not kept. Stockfish's node counts and
+scores are its own search's, not fisher's; README.md says which values come
+from these probes.
+
+## startpos
+
+Script:
+
+    > isready
+    > position startpos
+    > go depth 1 searchmoves e2e4 e2e4 d2d4
+    = bestmove
+    > go depth 1 searchmoves e2e5 a1a8
+    = bestmove
+    > go depth 1 searchmoves e2e5 g1f3
+    = bestmove
+    > go depth 1
+    = bestmove
+    > go depth 2 searchmoves e2e4
+    = bestmove
+    > go depth 4 searchmoves e2e4
+    = bestmove
+    > go depth 5 searchmoves e2e4
+    = bestmove
+    > go depth 1 searchmoves g1f3
+    = bestmove
+    > go depth 1 searchmoves b1c3
+    = bestmove
+    > quit
+
+Output, 2026-11-28T22:45Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > isready
+    < readyok
+    > position startpos
+    > go depth 1 searchmoves e2e4 e2e4 d2d4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 30 nodes 2 nps 2000 hashfull 0 tbhits 0 time 1 pv d2d4
+    < bestmove d2d4
+    > go depth 1 searchmoves e2e5 a1a8
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 30 nodes 20 nps 20000 hashfull 0 tbhits 0 time 1 pv d2d4
+    < bestmove d2d4
+    > go depth 1 searchmoves e2e5 g1f3
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20 nodes 1 nps 1000 hashfull 0 tbhits 0 time 1 pv g1f3
+    < bestmove g1f3
+    > go depth 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 30 nodes 20 nps 20000 hashfull 0 tbhits 0 time 1 pv d2d4
+    < bestmove d2d4
+    > go depth 2 searchmoves e2e4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 23 nodes 1 nps 1000 hashfull 0 tbhits 0 time 1 pv e2e4
+    < info depth 2 seldepth 3 multipv 1 score cp 34 nodes 9 nps 9000 hashfull 0 tbhits 0 time 1 pv e2e4
+    < bestmove e2e4
+    > go depth 4 searchmoves e2e4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 34 nodes 1 nps 1000 hashfull 0 tbhits 0 time 1 pv e2e4
+    < info depth 2 seldepth 3 multipv 1 score cp 28 nodes 15 nps 15000 hashfull 0 tbhits 0 time 1 pv e2e4 d7d6
+    < info depth 3 seldepth 5 multipv 1 score cp 29 nodes 114 nps 57000 hashfull 0 tbhits 0 time 2 pv e2e4 c7c5
+    < info depth 4 seldepth 5 multipv 1 score cp 27 nodes 227 nps 75666 hashfull 0 tbhits 0 time 3 pv e2e4 c7c5 g1f3 d7d6
+    < bestmove e2e4 ponder c7c5
+    > go depth 5 searchmoves e2e4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 27 nodes 1 nps 1000 hashfull 0 tbhits 0 time 1 pv e2e4
+    < info depth 2 seldepth 3 multipv 1 score cp 27 nodes 4 nps 4000 hashfull 0 tbhits 0 time 1 pv e2e4 c7c5
+    < info depth 3 seldepth 4 multipv 1 score cp 27 nodes 13 nps 13000 hashfull 0 tbhits 0 time 1 pv e2e4 c7c5 g1f3
+    < info depth 4 seldepth 5 multipv 1 score cp 19 nodes 127 nps 63500 hashfull 0 tbhits 0 time 2 pv e2e4 c7c5 f1e2
+    < info depth 5 seldepth 9 multipv 1 score cp 21 nodes 242 nps 80666 hashfull 0 tbhits 0 time 3 pv e2e4 c7c5 g1f3 b8c6 f1e2 g8f6
+    < bestmove e2e4 ponder c7c5
+    > go depth 1 searchmoves g1f3
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 3 multipv 1 score cp 4 nodes 3 nps 3000 hashfull 0 tbhits 0 time 1 pv g1f3 c7c5
+    < bestmove g1f3 ponder c7c5
+    > go depth 1 searchmoves b1c3
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 15 nodes 1 nps 1000 hashfull 0 tbhits 0 time 1 pv b1c3
+    < bestmove b1c3
+    > quit
+    # exit status 0
+
+## promotion
+
+Script:
+
+    > isready
+    > position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+    > go depth 1 searchmoves b7b8 b7b8r b7b8r b7b8b
+    = bestmove
+    > go depth 1
+    = bestmove
+    > go depth 2 searchmoves c5d5
+    = bestmove
+    > quit
+
+Output, 2026-11-28T22:45Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > isready
+    < readyok
+    > position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+    > go depth 1 searchmoves b7b8 b7b8r b7b8r b7b8b
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 4 multipv 1 score cp -1 nodes 4 nps 4000 hashfull 0 tbhits 0 time 1 pv b7b8r b6c5
+    < bestmove b7b8r ponder b6c5
+    > go depth 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 6 multipv 1 score cp 407 nodes 48 nps 48000 hashfull 0 tbhits 0 time 1 pv c5b5 b6b5 b7b8q b5a4 f4g5
+    < bestmove c5b5 ponder b6b5
+    > go depth 2 searchmoves c5d5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 5 multipv 1 score cp -8 nodes 5 nps 5000 hashfull 0 tbhits 0 time 1 pv c5d5 c3d5 f4g5
+    < info depth 2 seldepth 5 multipv 1 score cp -8 nodes 10 nps 10000 hashfull 0 tbhits 0 time 1 pv c5d5 c3d5 f4g5
+    < bestmove c5d5 ponder c3d5
+    > quit
+    # exit status 0
+
+## restricted
+
+Script:
+
+    > isready
+    > position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+    > go depth 3 searchmoves b7b8r b7b8b c5d5
+    = bestmove
+    > go depth 3 searchmoves c5d5 b7b8b b7b8r
+    = bestmove
+    > quit
+
+Output, 2026-11-28T22:45Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > isready
+    < readyok
+    > position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+    > go depth 3 searchmoves b7b8r b7b8b c5d5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 4 multipv 1 score cp -1 nodes 7 nps 7000 hashfull 0 tbhits 0 time 1 pv b7b8r b6c5
+    < info depth 2 seldepth 5 multipv 1 score cp 1 nodes 74 nps 74000 hashfull 0 tbhits 0 time 1 pv c5d5 b6b7
+    < info depth 3 seldepth 6 multipv 1 score cp 1 nodes 133 nps 133000 hashfull 0 tbhits 0 time 1 pv c5d5 b6b7 d5d7 b7a6
+    < bestmove c5d5 ponder b6b7
+    > go depth 3 searchmoves c5d5 b7b8b b7b8r
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 6 multipv 1 score cp 1 nodes 10 nps 10000 hashfull 0 tbhits 0 time 1 pv c5d5 b6b7 d5d7 b7a6
+    < info depth 2 seldepth 4 multipv 1 score cp 1 nodes 26 nps 26000 hashfull 0 tbhits 0 time 1 pv b7b8b
+    < info depth 3 seldepth 5 multipv 1 score cp 2 nodes 78 nps 78000 hashfull 0 tbhits 0 time 1 pv b7b8b g5h3 f4e3
+    < bestmove b7b8b ponder g5h3
+    > quit
+    # exit status 0
+
+## multipv-startpos
+
+Script:
+
+    > setoption name MultiPV value 3
+    > isready
+    > position startpos
+    > go depth 1 searchmoves e2e4 e2e4 d2d4
+    = bestmove
+    > go depth 1 searchmoves e2e4 d2d4
+    = bestmove
+    > quit
+
+Output, 2026-11-28T22:45Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > setoption name MultiPV value 3
+    > isready
+    < readyok
+    > position startpos
+    > go depth 1 searchmoves e2e4 e2e4 d2d4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 30 nodes 4 nps 4000 hashfull 0 tbhits 0 time 1 pv d2d4
+    < info depth 1 seldepth 2 multipv 2 score cp 23 nodes 4 nps 4000 hashfull 0 tbhits 0 time 1 pv e2e4
+    < bestmove d2d4
+    > go depth 1 searchmoves e2e4 d2d4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 30 nodes 3 nps 3000 hashfull 0 tbhits 0 time 1 pv d2d4
+    < info depth 1 seldepth 2 multipv 2 score cp 23 nodes 3 nps 3000 hashfull 0 tbhits 0 time 1 pv e2e4
+    < bestmove d2d4
+    > quit
+    # exit status 0
+
+## multipv
+
+Script:
+
+    > setoption name MultiPV value 3
+    > isready
+    > position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+    > go depth 3 searchmoves b7b8r b7b8b c5d5
+    = bestmove
+    > go depth 3 searchmoves c5d5 b7b8b
+    = bestmove
+    > go depth 1 searchmoves b7b8b b7b8b c5d5
+    = bestmove
+    > setoption name MultiPV value 2
+    > go depth 3 searchmoves c5d5 b7b8b b7b8r
+    = bestmove
+    > quit
+
+Output, 2026-11-28T22:45Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > setoption name MultiPV value 3
+    > isready
+    < readyok
+    > position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+    > go depth 3 searchmoves b7b8r b7b8b c5d5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 4 multipv 1 score cp -1 nodes 30 nps 30000 hashfull 0 tbhits 0 time 1 pv b7b8r b6c5
+    < info depth 1 seldepth 3 multipv 2 score cp -6 nodes 30 nps 30000 hashfull 0 tbhits 0 time 1 pv b7b8b
+    < info depth 1 seldepth 5 multipv 3 score cp -8 nodes 30 nps 30000 hashfull 0 tbhits 0 time 1 pv c5d5 c3d5 f4g5
+    < info depth 2 seldepth 5 multipv 1 score cp 1 nodes 149 nps 149000 hashfull 0 tbhits 0 time 1 pv b7b8b c3e2 f4g5
+    < info depth 2 seldepth 5 multipv 2 score cp -1 nodes 149 nps 149000 hashfull 0 tbhits 0 time 1 pv c5d5 b6b7
+    < info depth 2 seldepth 4 multipv 3 score cp -4 nodes 149 nps 149000 hashfull 0 tbhits 0 time 1 pv b7b8r b6c5 f4g5
+    < info depth 3 seldepth 6 multipv 1 score cp 1 nodes 310 nps 310000 hashfull 0 tbhits 0 time 1 pv b7b8r b6c5 f4g4 c3e2
+    < info depth 3 seldepth 4 multipv 2 score cp 0 nodes 310 nps 310000 hashfull 0 tbhits 0 time 1 pv b7b8b b6c5 b8e5
+    < info depth 3 seldepth 6 multipv 3 score cp -1 nodes 310 nps 310000 hashfull 0 tbhits 0 time 1 pv c5d5 b6b7 d5d2 g5e6 f4g4
+    < bestmove b7b8r ponder b6c5
+    > go depth 3 searchmoves c5d5 b7b8b
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 4 multipv 1 score cp 0 nodes 13 nps 13000 hashfull 0 tbhits 0 time 1 pv b7b8b
+    < info depth 1 seldepth 5 multipv 2 score cp -1 nodes 13 nps 13000 hashfull 0 tbhits 0 time 1 pv c5d5
+    < info depth 2 seldepth 4 multipv 1 score cp 1 nodes 37 nps 37000 hashfull 0 tbhits 0 time 1 pv b7b8b b6c5 f4g5
+    < info depth 2 seldepth 6 multipv 2 score cp -1 nodes 37 nps 37000 hashfull 0 tbhits 0 time 1 pv c5d5 b6b7 d5d2 g5e6 f4g4
+    < info depth 3 seldepth 4 multipv 1 score cp 1 nodes 113 nps 113000 hashfull 0 tbhits 0 time 1 pv b7b8b b6c5 f4g5
+    < info depth 3 seldepth 8 multipv 2 score cp -1 nodes 113 nps 113000 hashfull 0 tbhits 0 time 1 pv c5d5 b6b7 d5d2 b7a7 d2d7 a7a8
+    < bestmove b7b8b ponder b6c5
+    > go depth 1 searchmoves b7b8b b7b8b c5d5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 3 multipv 1 score cp 1 nodes 14 nps 14000 hashfull 0 tbhits 0 time 1 pv b7b8b
+    < info depth 1 seldepth 5 multipv 2 score cp -1 nodes 14 nps 14000 hashfull 0 tbhits 0 time 1 pv c5d5
+    < info depth 1 seldepth 3 multipv 1 score cp 1 nodes 14 nps 14000 hashfull 0 tbhits 0 time 1 pv b7b8b b6c5
+    < info depth 1 seldepth 5 multipv 2 score cp -1 nodes 14 nps 14000 hashfull 0 tbhits 0 time 1 pv c5d5
+    < bestmove b7b8b ponder b6c5
+    > setoption name MultiPV value 2
+    > go depth 3 searchmoves c5d5 b7b8b b7b8r
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 5 multipv 1 score cp 1 nodes 18 nps 18000 hashfull 0 tbhits 0 time 1 pv b7b8r b6c5
+    < info depth 1 seldepth 4 multipv 2 score cp 0 nodes 18 nps 18000 hashfull 0 tbhits 0 time 1 pv b7b8b
+    < info depth 2 seldepth 4 multipv 1 score cp 0 nodes 107 nps 107000 hashfull 0 tbhits 0 time 1 pv b7b8b
+    < info depth 2 seldepth 5 multipv 2 score cp -1 nodes 107 nps 107000 hashfull 0 tbhits 0 time 1 pv c5d5 b6b7
+    < info depth 3 seldepth 6 multipv 1 score cp 1 nodes 165 nps 165000 hashfull 0 tbhits 0 time 1 pv b7b8r b6c5 f4g4 c3e2
+    < info depth 3 seldepth 4 multipv 2 score cp 0 nodes 165 nps 165000 hashfull 0 tbhits 0 time 1 pv b7b8b b6c5 f4e5
+    < bestmove b7b8r ponder b6c5
+    > quit
+    # exit status 0
+
+## remembered
+
+Script:
+
+    > isready
+    > position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+    > go depth 3
+    = bestmove
+    > go depth 3 searchmoves b7b8r b7b8b c5d5
+    = bestmove
+    > go depth 3
+    = bestmove
+    > setoption name MultiPV value 3
+    > go depth 3 searchmoves b7b8r b7b8b c5d5
+    = bestmove
+    > quit
+
+Output, 2026-11-28T22:45Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > isready
+    < readyok
+    > position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+    > go depth 3
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 6 multipv 1 score cp 407 nodes 48 nps 48000 hashfull 0 tbhits 0 time 1 pv c5b5 b6b5 b7b8q b5a4 f4g5
+    < info depth 2 seldepth 6 multipv 1 score cp 463 nodes 149 nps 149000 hashfull 0 tbhits 0 time 1 pv b7b8q b6c5 b8e5 c5b4
+    < info depth 3 seldepth 6 multipv 1 score cp 463 nodes 183 nps 183000 hashfull 0 tbhits 0 time 1 pv b7b8q b6c5 b8e5 c5b4
+    < bestmove b7b8q ponder b6c5
+    > go depth 3 searchmoves b7b8r b7b8b c5d5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 6 multipv 1 score cp 19 nodes 11 nps 11000 hashfull 0 tbhits 0 time 1 pv b7b8r b6c5 b8c8 c5b4
+    < info depth 2 seldepth 4 multipv 1 score cp 19 nodes 45 nps 45000 hashfull 0 tbhits 0 time 1 pv b7b8r b6c5
+    < info depth 3 seldepth 6 multipv 1 score cp 19 nodes 67 nps 67000 hashfull 0 tbhits 0 time 1 pv b7b8r b6c5 b8c8 c5b4
+    < bestmove b7b8r ponder b6c5
+    > go depth 3
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 6 multipv 1 score cp 463 nodes 28 nps 28000 hashfull 0 tbhits 0 time 1 pv b7b8q b6c5 b8e5 c5b4
+    < info depth 2 seldepth 4 multipv 1 score cp 463 nodes 54 nps 54000 hashfull 0 tbhits 0 time 1 pv b7b8q b6c5
+    < info depth 3 seldepth 6 multipv 1 score cp 463 nodes 85 nps 85000 hashfull 0 tbhits 0 time 1 pv b7b8q b6c5 b8e5 c5b4
+    < bestmove b7b8q ponder b6c5
+    > setoption name MultiPV value 3
+    > go depth 3 searchmoves b7b8r b7b8b c5d5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 6 multipv 1 score cp 19 nodes 24 nps 24000 hashfull 0 tbhits 0 time 1 pv b7b8r b6c5 b8c8 c5b4
+    < info depth 1 seldepth 5 multipv 2 score cp 14 nodes 24 nps 24000 hashfull 0 tbhits 0 time 1 pv c5d5
+    < info depth 1 seldepth 3 multipv 3 score cp -5 nodes 24 nps 24000 hashfull 0 tbhits 0 time 1 pv b7b8b
+    < info depth 2 seldepth 4 multipv 1 score cp 19 nodes 162 nps 162000 hashfull 0 tbhits 0 time 1 pv b7b8r b6c5
+    < info depth 2 seldepth 4 multipv 2 score cp 4 nodes 162 nps 162000 hashfull 0 tbhits 0 time 1 pv b7b8b
+    < info depth 2 seldepth 5 multipv 3 score cp 2 nodes 162 nps 162000 hashfull 0 tbhits 0 time 1 pv c5d5 b6b7 f4g5
+    < info depth 3 seldepth 7 multipv 1 score cp 6 nodes 568 nps 568000 hashfull 0 tbhits 0 time 1 pv b7b8b g5h3 f4f3 b6c5
+    < info depth 3 seldepth 6 multipv 2 score cp 5 nodes 568 nps 568000 hashfull 0 tbhits 0 time 1 pv b7b8r b6c5 f4g5
+    < info depth 3 seldepth 7 multipv 3 score cp 2 nodes 568 nps 568000 hashfull 0 tbhits 0 time 1 pv c5d5 b6b7 f4g5
+    < bestmove b7b8b ponder g5h3
+    > quit
+    # exit status 0
+
+## token-order
+
+Script:
+
+    > isready
+    > position startpos
+    > go searchmoves e2e4 depth 5
+    = sleep 1000
+    > stop
+    = bestmove
+    > isready
+    > quit
+
+Output, 2026-11-28T22:45Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > isready
+    < readyok
+    > position startpos
+    > go searchmoves e2e4 depth 5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 23 nodes 1 nps 1000 hashfull 0 tbhits 0 time 1 pv e2e4
+    < info depth 2 seldepth 3 multipv 1 score cp 32 nodes 8 nps 8000 hashfull 0 tbhits 0 time 1 pv e2e4
+    < info depth 3 seldepth 4 multipv 1 score cp 31 nodes 65 nps 65000 hashfull 0 tbhits 0 time 1 pv e2e4 c7c6
+    < info depth 4 seldepth 6 multipv 1 score cp 30 nodes 136 nps 136000 hashfull 0 tbhits 0 time 1 pv e2e4 d7d5 e4d5 d8d5
+    < info depth 5 seldepth 7 multipv 1 score cp 25 nodes 620 nps 310000 hashfull 0 tbhits 0 time 2 pv e2e4 c7c5 g1f3 b8c6
+    < info depth 6 seldepth 9 multipv 1 score cp 27 nodes 915 nps 305000 hashfull 0 tbhits 0 time 3 pv e2e4 e7e5 g1f3 b8c6 d2d4
+    < info depth 7 seldepth 13 multipv 1 score cp 27 nodes 1196 nps 299000 hashfull 0 tbhits 0 time 4 pv e2e4 e7e5 g1f3 b8c6 b1c3 g8f6
+    < info depth 8 seldepth 12 multipv 1 score cp 24 nodes 3095 nps 343888 hashfull 0 tbhits 0 time 9 pv e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g8f6
+    < info depth 9 seldepth 12 multipv 1 score cp 26 nodes 3230 nps 358888 hashfull 1 tbhits 0 time 9 pv e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g8f6 b1c3
+    < info depth 10 seldepth 13 multipv 1 score cp 26 nodes 3979 nps 361727 hashfull 1 tbhits 0 time 11 pv e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 f8c5 d4c6
+    < info depth 11 seldepth 14 multipv 1 score cp 34 nodes 7566 nps 420333 hashfull 2 tbhits 0 time 18 pv e2e4 e7e5 g1f3 g8f6
+    < info depth 12 seldepth 17 multipv 1 score cp 27 nodes 18652 nps 444095 hashfull 6 tbhits 0 time 42 pv e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 f8c5 d4c6
+    < info depth 13 seldepth 22 multipv 1 score cp 24 nodes 37146 nps 488763 hashfull 13 tbhits 0 time 76 pv e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 e8g8 a2a4
+    < info depth 14 seldepth 21 multipv 1 score cp 25 nodes 37942 nps 486435 hashfull 13 tbhits 0 time 78 pv e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 d7d6 c2c3 b7b5 a4b3 e8g8
+    < info depth 15 seldepth 27 multipv 1 score cp 34 nodes 74074 nps 521647 hashfull 26 tbhits 0 time 142 pv e2e4 e7e5 g1f3 g8f6 f3e5 f6e4 d2d4 d7d5 f1d3 b8d7 e5d7 c8d7 d1e2 f8e7 b1d2 e4d2 c1d2
+    < info depth 16 seldepth 30 multipv 1 score cp 34 nodes 126360 nps 526500 hashfull 43 tbhits 0 time 240 pv e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f6e4
+    < info depth 17 seldepth 26 multipv 1 score cp 38 nodes 156186 nps 542312 hashfull 52 tbhits 0 time 288 pv e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 e8g8 a2a4 c6a5 a4b5 a5b3 c2b3 c8b7 b5a6 b7e4
+    < info depth 18 seldepth 29 multipv 1 score cp 31 nodes 205477 nps 539309 hashfull 70 tbhits 0 time 381 pv e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 e1g1 f6e4 f1e1 e4d6 f3e5 f8e7 b5f1 c6e5 e1e5 e8g8 d2d4 e7f6 e5e1 d6f5 d4d5 d7d6 b1c3 f6c3 b2c3 c8d7 d1g4
+    < info depth 19 seldepth 34 multipv 1 score cp 25 nodes 419543 nps 546279 hashfull 142 tbhits 0 time 768 pv e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 d2d3 f8c5 c2c3 e8g8 c1g5 h7h6 g5h4 f8e8 e1g1 a7a6 b5a4 c5a7 b1d2 d7d6 d2c4
+    < info depth 20 seldepth 34 multipv 1 score cp 27 nodes 468601 nps 541735 hashfull 162 tbhits 0 time 865 pv e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 e1g1 f6e4 f1e1 e4d6 f3e5 f8e7 b5f1 d6f5 e5f3 e8g8 c2c3 d7d5 d2d4 e7d6 b1d2 c6e7
+    > stop
+    < info depth 21 seldepth 35 multipv 1 score cp 25 upperbound nodes 651220 nps 538198 hashfull 224 tbhits 0 time 1210 pv e2e4 e7e5
+    < bestmove e2e4 ponder e7e5
+    > isready
+    < readyok
+    > quit
+    # exit status 0
+
+## capture
+
+Script:
+
+    > isready
+    > position startpos moves e2e4 d7d5
+    > go depth 1 searchmoves e4d5 e4d5 d2d4
+    = bestmove
+    > quit
+
+Output, 2026-11-28T23:02Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > isready
+    < readyok
+    > position startpos moves e2e4 d7d5
+    > go depth 1 searchmoves e4d5 e4d5 d2d4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 3 multipv 1 score cp 15 nodes 4 nps 4000 hashfull 0 tbhits 0 time 1 pv e4d5 d8d5
+    < bestmove e4d5 ponder d8d5
+    > quit
+    # exit status 0
+
+## list-order
+
+Script:
+
+    > isready
+    > position startpos
+    > go depth 1 searchmoves e2e4 d2d4
+    = bestmove
+    > ucinewgame
+    > isready
+    > go depth 1 searchmoves d2d4 e2e4
+    = bestmove
+    > go depth 4 searchmoves d2d4
+    = bestmove
+    > quit
+
+Output, 2026-11-28T23:02Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > isready
+    < readyok
+    > position startpos
+    > go depth 1 searchmoves e2e4 d2d4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 30 nodes 2 nps 2000 hashfull 0 tbhits 0 time 1 pv d2d4
+    < bestmove d2d4
+    > ucinewgame
+    > isready
+    < readyok
+    > go depth 1 searchmoves d2d4 e2e4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 30 nodes 2 nps 2000 hashfull 0 tbhits 0 time 1 pv d2d4
+    < bestmove d2d4
+    > go depth 4 searchmoves d2d4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 30 nodes 1 nps 1000 hashfull 0 tbhits 0 time 1 pv d2d4
+    < info depth 2 seldepth 3 multipv 1 score cp 27 nodes 12 nps 12000 hashfull 0 tbhits 0 time 1 pv d2d4 d7d6
+    < info depth 3 seldepth 4 multipv 1 score cp 28 nodes 22 nps 22000 hashfull 0 tbhits 0 time 1 pv d2d4 d7d6 c2c3
+    < info depth 4 seldepth 5 multipv 1 score cp 34 nodes 68 nps 68000 hashfull 0 tbhits 0 time 1 pv d2d4 d7d6 c2c3
+    < bestmove d2d4 ponder d7d6
+    > quit
+    # exit status 0
+

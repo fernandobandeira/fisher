@@ -1,13 +1,11 @@
 use std::{
     ffi::OsStr,
     io::{self, Write},
-    num::NonZeroU8,
-    sync::{Arc, atomic::AtomicBool},
-    time::Instant,
 };
 
-use deepening::{Limits, SearchReport, SearchRequest, search};
+use deepening::search;
 use rules::Position;
+use uci::search_nodes_at_depth;
 
 const POSITIONS: &str = include_str!("../../../expectations/perft.epd");
 const DEPTH: u64 = 5;
@@ -30,22 +28,7 @@ pub fn run_if_requested(argument: Option<&OsStr>, output: &mut impl Write) -> io
     for (index, line) in positions.enumerate() {
         let fen = line.split(';').next().unwrap_or_default().trim();
         let position = Position::from_fen(fen).map_err(io::Error::other)?;
-        let request = SearchRequest {
-            position,
-            limits: Limits {
-                depth: Some(DEPTH),
-                ..Limits::default()
-            },
-            requested_variations: NonZeroU8::MIN,
-            interrupt: Arc::new(AtomicBool::new(false)),
-            started: Instant::now(),
-        };
-        let mut nodes = 0;
-        search(request, &mut |report| {
-            if let SearchReport::FinishedDepth(finished) = report {
-                nodes = finished.nodes;
-            }
-        });
+        let nodes = search_nodes_at_depth(position, DEPTH, search);
         writeln!(output, "Position {}: {nodes}", index + 1)?;
         total += nodes;
     }

@@ -1,0 +1,59 @@
+# Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
+# Claim: after fisher-cba, an excluded remembered move is never played or
+# reported.
+# Sources: the owner's decision on fisher-7vo (2026-11-28), whose claims
+# table names the decision itself as the source; fisher-r6y D93 (a
+# remembered score never ends the search of a reported variation) and the
+# transposition table kept from one go to the next and cleared at
+# ucinewgame (GLOSSARY.md, fisher-cba.8). Scores and principal variations:
+# reference.py (fisher-2aj rules 1 to 7, python-chess 1.11.2), output in
+# reference.txt; a remembered move or score changes neither (fisher-8ft).
+# Stockfish 19 (sf_19, edb0d9d), probe "remembered" in probes.txt, ran the
+# same commands and reported only eligible root moves after b7b8q.
+# Node rule: fisher-2aj rule 7 and fisher-r6y D38, as in
+# eligible-root-moves.uci. A setting above 1 reads {nodes}.
+# Searched info spelling: fisher-r6y D41. searchmoves comes last, as
+# Stockfish reads it.
+#
+# The position and the scores are those of restricted-best.uci. One
+# session, no ucinewgame: each go can find what the go before remembered
+# for the root, at the same depth.
+
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+# Unrestricted: the table can remember b7b8q, cp 600 at depth 3.
+> go depth 3
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+< info depth 3 multipv 1 score cp 600 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5 f4g5
+< bestmove b7b8q
+
+# The remembered b7b8q is excluded: neither it nor its score appears.
+> go depth 3 searchmoves b7b8r b7b8b c5d5
+< info depth 1 multipv 1 score cp 400 nodes 3 nps {nps} time {time} pv b7b8r
+< info depth 2 multipv 1 score cp -100 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5
+< info depth 3 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5 f4g5
+< bestmove b7b8r
+
+# The table can now remember b7b8r for the root. Unrestricted again, the
+# search must still find b7b8q (the restriction ends at the next go).
+> go depth 3
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+< info depth 3 multipv 1 score cp 600 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5 f4g5
+< bestmove b7b8q
+
+# With several variations, b7b8q starts none of them.
+> setoption name MultiPV value 3
+> go depth 3 searchmoves b7b8r b7b8b c5d5
+< info depth 1 multipv 1 score cp 400 nodes {nodes} nps {nps} time {time} pv b7b8r
+< info depth 1 multipv 2 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8b
+< info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv c5d5
+< info depth 2 multipv 1 score cp -100 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5
+< info depth 2 multipv 2 score cp -300 nodes {nodes} nps {nps} time {time} pv b7b8b b6c5
+< info depth 2 multipv 3 score cp -500 nodes {nodes} nps {nps} time {time} pv c5d5 c3d5
+< info depth 3 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5 f4g5
+< info depth 3 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv b7b8b b6c5 f4g5
+< info depth 3 multipv 3 score cp -200 nodes {nodes} nps {nps} time {time} pv c5d5 c3d5 f4g5
+< bestmove b7b8r
+> quit
+! exit

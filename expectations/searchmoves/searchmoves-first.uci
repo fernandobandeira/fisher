@@ -1,0 +1,60 @@
+# Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
+# Claims: only eligible root moves are searched; go searchmoves alone
+# keeps the default depth of 4; a limit after the listed moves is obeyed.
+# Sources, none of them Stockfish: the April 2006 UCI specification, go
+# (https://backscattering.de/chess/uci/#gui-go): "There are a number of
+# commands that can follow this command, all will be sent in the same
+# string", with searchmoves taking "move1 ... movei" and depth "search x
+# plies only"; and the owner's decision on fisher-7vo (2026-11-28): fisher
+# ends the list at the first word that is not a UCI move and obeys what
+# follows. Stockfish 19 reads every word after searchmoves as a move to
+# list, so "depth" and "5" are skipped as moves that are not legal and it
+# searches until stop (probe "token-order" in probes.txt): a known
+# difference from Stockfish, recorded in README.md.
+# Default depth: fisher-r6y D28 and the decision ("Alone it keeps fisher's
+# default depth of 4").
+# Node rule: fisher-2aj rule 7, fisher-r6y D38 and the owner decision on
+# PR #74, as in one-eligible-move.uci: 1 at depth 1 and 22 at depth 2
+# below e2e4; 3 at depth 1 for three eligible root moves.
+# Scores and principal variations: reference.py (fisher-2aj rules 1 to 7,
+# python-chess 1.11.2), output in reference.txt. Restricted to e2e4 the
+# starting position scores cp 0 at depths 1 to 4 and cp 100 at depth 5.
+# The runner compares a literal score at depth 5 too, though it replays no
+# variation there. Ties leave the variations below e2e4 open.
+# Searched info spelling: fisher-r6y D41.
+
+> position startpos
+# The list ends at depth, and depth 5 is obeyed: depth 5, then bestmove.
+> go searchmoves e2e4 depth 5
+< info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} time {time} pv e2e4
+< info depth 2 multipv 1 score cp 0 nodes 22 nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 5 multipv 1 score cp 100 nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove e2e4
+
+# searchmoves alone keeps the default depth of 4.
+> go searchmoves e2e4
+< info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} time {time} pv e2e4
+< info depth 2 multipv 1 score cp 0 nodes 22 nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove e2e4
+
+# The position of restricted-best.uci. At depth 4 b7b8r scores cp 200,
+# b7b8b cp -300 and c5d5 cp -500 (reference.txt); several variations
+# reach cp 200 below b7b8r, so the depth-4 variation is left open.
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> go searchmoves b7b8r b7b8b c5d5
+< info depth 1 multipv 1 score cp 400 nodes 3 nps {nps} time {time} pv b7b8r
+< info depth 2 multipv 1 score cp -100 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5
+< info depth 3 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5 f4g5
+< info depth 4 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove b7b8r
+
+# The list ends at nodes, and a limit of 0 answers at once with the one
+# eligible root move and no info line (fisher-r6y D20; see held-move.uci).
+> go searchmoves c5d5 nodes 0
+< bestmove c5d5
+> quit
+! exit

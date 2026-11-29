@@ -1,11 +1,13 @@
-use std::fmt;
+use std::{fmt, num::NonZeroU8};
 
 use rules::{Move, Promotion, Square};
 
 mod command;
 mod session;
 
-pub use session::run_session;
+pub use session::{run_session, search_nodes_at_depth};
+
+const DEFAULT_MULTIPV: NonZeroU8 = NonZeroU8::MIN;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Response<'a> {
@@ -58,8 +60,8 @@ impl fmt::Display for Response<'_> {
             Self::IdAuthor(author) => write!(output, "id author {author}"),
             Self::MultiPvOption => write!(
                 output,
-                "option name {} type spin default 1 min 1 max 255",
-                command::MULTIPV
+                "option name {} type spin default {DEFAULT_MULTIPV} min 1 max 255",
+                command::MULTIPV,
             ),
             Self::UciOk => output.write_str("uciok"),
             Self::ReadyOk => output.write_str("readyok"),

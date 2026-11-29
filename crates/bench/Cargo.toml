@@ -10,6 +10,7 @@ doctest = false
 [dependencies]
 deepening = { path = "../deepening" }
 rules = { path = "../rules" }
+uci = { path = "../uci" }
 
 [lints]
 workspace = true

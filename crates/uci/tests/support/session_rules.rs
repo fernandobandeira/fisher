@@ -25,7 +25,8 @@
 //! changes nothing (rule 12).
 //! After `ponderhit` a `go` with a depth and no other limit keeps that depth:
 //! its `bestmove` follows the last depth it asked for, capped at 255 plies
-//! (D23), unless stop or exit came first (rules 11 and 12).
+//! (D23), unless stop or exit came first (rules 11 and 12). The tokens of a
+//! `go` are read in order: a parameter's value is the token after it.
 //! A ponder move, when a `bestmove` names one, must be legal after the move
 //! and be the second move of variation 1 of the last finished depth (D106).
 //! Whether one must be named is staged: see `PONDER_MOVE_REQUIRED`.
@@ -392,15 +393,15 @@ impl<'a> Session<'a> {
             Some("go") => {
                 self.idle_stop = false;
                 self.idle_ponderhit = false;
-                let words: Vec<_> = words.collect();
+                let go = go_parameters(words);
                 self.search = Some(Search {
-                    infinite: words.contains(&"infinite"),
-                    pondering: if words.contains(&"ponder") {
+                    infinite: go.infinite,
+                    pondering: if go.ponder {
                         Pondering::Yes
                     } else {
                         Pondering::No
                     },
-                    depth_limit: only_depth(&words),
+                    depth_limit: go.depth_limit,
                     finished_depth: 0,
                     stopped: false,
                     readiness_requested: false,
@@ -803,22 +804,47 @@ fn option_response<'a>(
     }
 }
 
-/// The depth of a `go` (after any `ponder`) that has `depth N` and nothing else.
-/// The depth a `go` with no other limit asks for. A larger depth asks for
-/// the depth cap of 255 plies (fisher-r6y D23), the last a search can reach.
-fn only_depth(words: &[&str]) -> Option<u8> {
-    let limits: Vec<&str> = words
-        .iter()
-        .copied()
-        .filter(|&word| word != "ponder")
-        .collect();
-    match limits.as_slice() {
-        ["depth", depth] => depth
-            .parse::<u64>()
-            .ok()
-            .map(|depth| u8::try_from(depth).unwrap_or(u8::MAX)),
-        _ => None,
+/// What the checker reads from a `go`.
+#[derive(Default)]
+struct GoParameters {
+    infinite: bool,
+    ponder: bool,
+    /// The depth of a `go` whose only limit is `depth N`. A larger depth
+    /// than 255 asks for the depth cap of 255 plies (fisher-r6y D23), the
+    /// last a search can reach.
+    depth_limit: Option<u8>,
+}
+
+/// Reads the tokens of a `go` in order. A parameter's value is the token
+/// after it ("depth <x>", UCI, go), never a later one. A token that is not
+/// a number is no value and is read in its own right, as
+/// expectations/uci/go-infinite.uci stages for `go depth infinite`
+/// (fisher-5sg): `go depth ponder 256` ponders with no depth, and its 256
+/// is a stray word.
+fn go_parameters<'a>(words: impl Iterator<Item = &'a str>) -> GoParameters {
+    let mut words = words.peekable();
+    let mut go = GoParameters::default();
+    let mut depth = None;
+    // Any other parameter, its value or an unknown word: the checker then
+    // holds the search to no depth. No value is `ponder`, `infinite` or
+    // `depth`, so only the depth's value needs reading.
+    let mut other = false;
+    while let Some(word) = words.next() {
+        match word {
+            "ponder" => go.ponder = true,
+            "infinite" => go.infinite = true,
+            "depth" => {
+                if let Some(value) = words.next_if(|value| value.parse::<u64>().is_ok()) {
+                    depth = value.parse::<u64>().ok();
+                }
+            }
+            _ => other = true,
+        }
     }
+    if !other && !go.infinite {
+        go.depth_limit = depth.map(|depth| u8::try_from(depth).unwrap_or(u8::MAX));
+    }
+    go
 }
 
 /// Splits `<move>` or `<move> ponder <move>` (UCI, bestmove).

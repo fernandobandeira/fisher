@@ -202,7 +202,12 @@ now knows, from the rules and not from any implementation:
   shallower last depth, with no `stop` or exit before it, breaks rule 11
   under `go ponder` and rule 12 under `go`. A depth above 255 asks for the
   depth cap of 255 plies (D23 on fisher-r6y), so `go ponder depth 256`
-  ends at depth 255. A `go` with any other limit can end earlier for that
+  ends at depth 255. The checker reads the tokens of a `go` in order: a
+  parameter's value is the token after it ("depth <x>", UCI, go), and a
+  token that is not a number is no value and is read in its own right, as
+  `uci/go-infinite.uci` stages for `go depth infinite` (fisher-5sg). So
+  `go depth ponder 256` ponders with no depth and its 256 is a stray word:
+  the checker holds that search to no depth. A `go` with any other limit can end earlier for that
   limit, so the checker cannot see the fault there (the staged real-session
   tests with `movetime` and a clock do), and a plain `go` with no
   `ponderhit` is judged as before.
@@ -434,6 +439,14 @@ renames. The session checker needs no change for `Hash` in either order.
 5. Write the controlled schedules and the release measurement of
    [`schedules.md`](schedules.md) on the seam it describes.
 6. Show every copy of [Planted faults](#planted-faults) failing.
+7. The unit test `ignored_commands_consume_the_rest_of_the_line` in
+   `crates/uci/src/command/tests/commands.rs`, which no guard protects,
+   expects `ponderhit quit` to parse as `Input::Ignored`. Parsing
+   `ponderhit` changes that case. Its successor keeps the test's purpose:
+   a `quit` on the same line as `ponderhit` is never executed. The
+   protected `readiness_after_an_unknown_prefix` in
+   `crates/uci/tests/session_rules.rs` needs no successor: rule 12 keeps
+   an idle `ponderhit isready` silent.
 
 Leave `README.md`, `bestmove-record.md`, `schedules.md`, `probes.txt` and
 `second-moves.*` here, update the links in this README, and add a section to
@@ -508,6 +521,29 @@ Made on 2026-11-29 and then removed. None supplied a value.
   checker's histories passed that copy. Today's session passes both new
   tests, 20 runs of 20.
 - **The quarter at the deadline.** See [`schedules.md`](schedules.md#the-ponder-option-and-the-clock-fisher-2ha4).
+
+### After the third review
+
+Made on 2026-11-29 and then removed. None supplied a value.
+
+- **The tokens of a `go`, in order.** The checker before this fix took
+  out `ponder` before it read `depth`, so it joined tokens that were never
+  adjacent: it read `go depth ponder 256` as `depth 256`. It rejected
+  `go depth ponder 256`, depth 1, `ponderhit`, depths 2 to 4 with their
+  `info` lines and `bestmove h8g8` under rule 11 at event 13 ("ponderhit
+  cut the search short of its go's depth"). That history is what a
+  correct session does: `depth` has no value, `ponder` is read as itself,
+  the stray 256 is skipped, and the search goes to the default depth of 4
+  (D28). The checker now reads the tokens in order and accepts it; `go
+  depth 256 ponder` with the move released after depth 1 is still
+  rejected under rule 11. The checker's other readers of a `go`, for
+  `infinite` and `ponder`, looked for the word anywhere on the line. That
+  agreed with the in-order reading, because no value is either word (a
+  value is a number, and `searchmoves` takes moves), but all three now
+  come from the one in-order reader.
+- **The quarter at the deadline.** The gap between T and a copy's deadline
+  grew from 5 s to two minutes, so that a correct session paused on a
+  loaded runner still passes. See [`schedules.md`](schedules.md#the-ponder-option-and-the-clock-fisher-2ha4).
 
 ## What the staging does not pin
 

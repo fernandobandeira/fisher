@@ -1813,6 +1813,15 @@ fn ponderhit_does_not_cut_a_finite_search_short() {
     accepts(&record("go ponder depth 4", 4, &[PONDERHIT]));
     accepts(&record("go ponder depth 256", 255, &[PONDERHIT]));
     accepts(&record("go depth 256", 255, &[PONDERHIT]));
+    // A parameter's value is the next token (UCI, go): here `depth` has
+    // none, `ponder` is read as itself and the stray 256 is ignored, so the
+    // go has no depth to hold the search to.
+    accepts(&record("go depth ponder 256", 4, &[PONDERHIT]));
+    rejects(
+        11,
+        "ponderhit acted as stop on go depth 256 ponder",
+        &record("go depth 256 ponder", 1, &[PONDERHIT]),
+    );
     rejects(
         11,
         "ponderhit acted as stop on go ponder depth 256",

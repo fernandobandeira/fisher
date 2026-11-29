@@ -31,6 +31,9 @@ FIXTURE_HANG_SECONDS = 1.0
 # The delay planted in the script's own write of the first go: more than the 40 ms by which
 # it pushes a move of 85 ms past a 200 ms clock.
 PLANTED_WRITE_SECONDS = 0.16
+# The pause planted in the script right after a poll of its event loop: longer than the 85 ms
+# of slow-first-go plus a 200 ms clock, and than the 30 ms of timely-first-stop plus 250 ms.
+PLANTED_PAUSE_SECONDS = 0.35
 
 
 class StandInMatches(unittest.TestCase):
@@ -41,12 +44,12 @@ class StandInMatches(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
 
-    def play(self, fault, concurrency=2, openings=None, allow_terminal=False):
+    def play(self, fault, concurrency=2, openings=None, allow_terminal=False, games=2):
         evidence = Path(tempfile.mkdtemp(dir=self.directory)) / fault
         output = io.StringIO()
         with contextlib.redirect_stdout(output), patch.object(MATCH, "HANG_SECONDS", FIXTURE_HANG_SECONDS):
             passed = MATCH.play_match(
-                [sys.executable, "-I", str(STAND_IN), fault], evidence, 2, concurrency, FIXTURE_CLOCK,
+                [sys.executable, "-I", str(STAND_IN), fault], evidence, games, concurrency, FIXTURE_CLOCK,
                 openings or MATCH.opening_fens(MATCH.OPENINGS)[:1], allow_terminal,
             )
         return passed, (evidence / "summary.txt").read_text()
@@ -162,6 +165,67 @@ class StandInMatches(unittest.TestCase):
         with patch.object(MATCH.Engine, "start", start_with_a_slow_write):
             summary = self.assert_fails_with("slow-first-go", "clock not judged")
         self.assertEqual(len(planted), 1)
+        self.assertIn("\nLoss on time: 0\n", summary)
+
+    def test_a_bestmove_sent_while_the_other_engine_answers_isready_fails(self):
+        # The first engine checked at the end of the game repeats its last bestmove while the
+        # script waits for the second one's readyok. The only game is the last one.
+        passed, summary = self.play("repeat-after-slow-readyok", concurrency=1, games=1)
+        self.assertFalse(passed, summary)
+        self.assertIn("\nFirst failed game: 1: bestmove with no outstanding go: ", summary)
+        self.assertNotIn("after the end of the game", summary)
+
+    def test_a_bestmove_sent_after_the_last_game_was_judged_fails(self):
+        # Both engines repeat their last bestmove after the script has judged the last game.
+        passed, summary = self.play("repeat-after-readyok", concurrency=1, games=1)
+        self.assertFalse(passed, summary)
+        self.assertIn("\nFirst failed game: 1: bestmove with no outstanding go: after the end of the game: ",
+                      summary)
+        self.assertIn("\nBestmove with no outstanding go: 1\n", summary)
+
+    def test_a_bestmove_sent_after_a_game_was_judged_fails_the_next_game(self):
+        passed, summary = self.play("repeat-after-readyok", concurrency=1)
+        self.assertFalse(passed, summary)
+        self.assertIn("\nFirst failed game: 2: ", summary)
+
+    def pause_the_script_after_sending(self, sent_line):
+        """Pause the script after the first poll that follows the first line sent_line accepts."""
+        start, sent = MATCH.LoopTicker.start, MATCH.PonderRecord.sent
+        planted = []
+
+        def start_with_a_pause(ticker):
+            start(ticker)
+            selector = ticker.loop._selector
+            select = selector.select
+
+            def polling(timeout=None):
+                events = select(timeout)
+                if planted == ["sent"]:
+                    planted.append("paused")
+                    time.sleep(PLANTED_PAUSE_SECONDS)
+                return events
+
+            selector.select = polling
+
+        def sending(record, moment, dispatch, line):
+            sent(record, moment, dispatch, line)
+            if not planted and sent_line(line):
+                planted.append("sent")
+
+        stack = contextlib.ExitStack()
+        stack.enter_context(patch.object(MATCH.LoopTicker, "start", start_with_a_pause))
+        stack.enter_context(patch.object(MATCH.PonderRecord, "sent", sending))
+        stack.callback(lambda: self.assertEqual(planted, ["sent", "paused"]))
+        return stack
+
+    def test_the_script_s_own_delay_in_reading_bestmove_is_never_a_late_answer_to_stop(self):
+        with self.pause_the_script_after_sending(lambda line: line == "stop"):
+            summary = self.assert_fails_with("timely-first-stop", "stop answer not judged")
+        self.assertIn("\nLate answer to stop: 0\n", summary)
+
+    def test_the_script_s_own_delay_in_reading_bestmove_is_never_a_loss_on_time(self):
+        with self.pause_the_script_after_sending(lambda line: line.startswith("go ") and "ponder" not in line):
+            summary = self.assert_fails_with("slow-first-go", "clock not judged")
         self.assertIn("\nLoss on time: 0\n", summary)
 
     def test_a_run_without_ponder_moves_fails_with_both_counts_zero(self):
@@ -323,6 +387,23 @@ class PonderRecords(unittest.TestCase):
         self.assertAlmostEqual(record.longest_stop_answer, 0.2)
         self.assertEqual(record.faults, [])
 
+    def test_a_bestmove_while_pondering_does_not_replace_the_answer_to_the_move_in_hand(self):
+        # Stockfish 19 answers ponderhit, python-chess writes the next go ponder at once, and
+        # Stockfish releases bestmove (none) on its terminal position before the script has
+        # judged the move.
+        record = MATCH.PonderRecord()
+        record.sent(1.0, 0.0, "go ponder wtime 100 btime 100")
+        record.begin_move()
+        record.sent(1.1, 0.0, "ponderhit")
+        record.received(1.2, "bestmove e2e4 ponder e7e5", 0.0)
+        record.sent(1.3, 0.0, "position startpos moves e2e4 e7e5")
+        record.sent(1.3, 0.0, "go ponder wtime 100 btime 100")
+        record.received(1.4, "bestmove (none)", 0.0)
+        self.assertEqual(record.last_bestmove, (1.2, "bestmove e2e4 ponder e7e5", 0.0))
+        self.assertEqual(record.early_bestmoves, [("bestmove (none)", "position startpos moves e2e4 e7e5")])
+        move, used = MATCH.judge_move(chess.Board(), record, 0.5)
+        self.assertEqual(move, chess.Move.from_uci("e2e4"))
+
     def test_the_clock_starts_at_ponderhit_or_go(self):
         for first, expected in (("ponderhit", 1.0), ("go wtime 1 btime 1", 1.0)):
             with self.subTest(first=first):
@@ -428,11 +509,69 @@ class TerminalReleases(unittest.TestCase):
 
 
 class LoopTicks(unittest.TestCase):
-    def test_read_delay_reaches_back_two_passes(self):
+    def test_bytes_arrived_after_the_poll_of_the_pass_before_their_read(self):
         ticker = MATCH.LoopTicker()
         for moment in (1.0, 1.5, 3.0):
-            ticker.ticks.append(moment)
-        self.assertEqual(ticker.read_delay(3.25), 2.25)
+            ticker.polls.append(moment)
+        self.assertEqual(ticker.arrived_after(), 1.5)
+        self.assertEqual(ticker.unhandled_since(), 1.0)
+
+
+class FakePipe:
+    max_size = 16
+
+
+class FakeTransport:
+    def __init__(self):
+        self.delivered = []
+
+    def get_pipe_transport(self, fd):
+        return FakePipe()
+
+    def _pipe_data_received(self, fd, data):
+        self.delivered.append((fd, data))
+
+
+class FakeProtocol:
+    def __init__(self, record, ticker):
+        self.record = record
+        self.ticker = ticker
+        self.delays = []
+
+    def send_line(self, line):
+        pass
+
+    def pipe_data_received(self, fd, data):
+        self.delays.append(self.ticker.polls[-1] - self.record.arrived_after)
+
+
+class ReadStamps(unittest.TestCase):
+    def test_each_read_carries_the_poll_before_it_to_the_pass_that_handles_it(self):
+        ticker, record, transport = MATCH.LoopTicker(), MATCH.PonderRecord(), FakeTransport()
+        protocol = FakeProtocol(record, ticker)
+        MATCH.Engine.watch(transport, protocol, record, ticker)
+        for moment in (1.0, 2.0, 3.0):
+            ticker.polls.append(moment)
+        transport._pipe_data_received(1, b"readyok\n")
+        transport._pipe_data_received(2, b"note\n")
+        # A pause of the script: python-chess handles the reads two passes later.
+        ticker.polls.extend((10.0, 11.0))
+        protocol.pipe_data_received(1, b"readyok\n")
+        protocol.pipe_data_received(2, b"note\n")
+        self.assertEqual(protocol.delays, [9.0, 9.0])
+        self.assertEqual(transport.delivered, [(1, b"readyok\n"), (2, b"note\n")])
+        self.assertEqual(record.chunk, 2)
+
+    def test_a_read_that_fills_the_buffer_leaves_the_delay_unknown(self):
+        ticker, record, transport = MATCH.LoopTicker(), MATCH.PonderRecord(), FakeTransport()
+        protocol = FakeProtocol(record, ticker)
+        MATCH.Engine.watch(transport, protocol, record, ticker)
+        transport._pipe_data_received(1, b"bestmove e2e4 po")
+        protocol.pipe_data_received(1, b"bestmove e2e4 po")
+        self.assertEqual(protocol.delays, [float("inf")])
+        self.assertTrue(record.buffer_filled)
+        transport._pipe_data_received(1, b"nder e7e5\n")
+        self.assertFalse(record.buffer_filled)
 
 
 if __name__ == "__main__":

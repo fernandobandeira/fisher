@@ -36,6 +36,10 @@ FAULTS = {
     "no-ponder-option": "ponders correctly but does not declare the Ponder option",
     "ponder-move-always-played": "always names the reply the other copy plays as its ponder move",
     "slow-first-go": "ponders correctly, and answers its first go after 85 ms",
+    "timely-first-stop": "ponders correctly, and answers its first stop while pondering after 30 ms",
+    "repeat-after-slow-readyok": "answers isready at the end of a game after 50 ms, and sends its "
+                                 "last bestmove again 15 ms after readyok",
+    "repeat-after-readyok": "sends its last bestmove again 15 ms after readyok at the end of a game",
 }
 SEARCH_SECONDS = 0.001
 EXIT_AT_GO = 6
@@ -46,6 +50,11 @@ OVERRUN_SECONDS = 0.5
 SLOW_STOP_SECONDS = 0.5
 # Within a 200 ms clock, but not once the script has spent 160 ms writing the go.
 SLOW_FIRST_GO_SECONDS = 0.085
+# Well within the 250 ms of rule 3. The fixture pauses the script for longer than this.
+TIMELY_STOP_SECONDS = 0.03
+# The first copy's repeated bestmove arrives while the script waits for the second copy's readyok.
+SLOW_READYOK_SECONDS = 0.05
+REPEAT_AFTER_READYOK_SECONDS = 0.015
 
 
 def choice(board):
@@ -122,19 +131,26 @@ def main():
     goes = 0
     answers = 0
     stops = 0
+    last_bestmove = None
+    repeated = False
+
+    def send_bestmove(line):
+        nonlocal last_bestmove
+        last_bestmove = line
+        send(line)
 
     def answer(line):
         nonlocal answers
         answers += 1
         words = line.split()
         if fault == "duplicate-without-ponder-move" and answers == DUPLICATE_AT_ANSWER:
-            send(" ".join(words[:2]))
-            send(" ".join(words[:2]))
+            send_bestmove(" ".join(words[:2]))
+            send_bestmove(" ".join(words[:2]))
             return
-        send(line)
+        send_bestmove(line)
         if fault == "repeat-mating-move" and words[1] != "0000":
             if gives_mate(board, chess.Move.from_uci(words[1])):
-                send(line)
+                send_bestmove(line)
     for line in sys.stdin:
         words = line.split()
         if not words:
@@ -146,7 +162,15 @@ def main():
                 send("option name Ponder type check default false")
             send("uciok")
         elif command == "isready":
+            # python-chess sends isready at the start of a game and to end one.
+            repeat = fault.startswith("repeat-after-") and last_bestmove is not None and not repeated
+            if repeat and fault == "repeat-after-slow-readyok":
+                time.sleep(SLOW_READYOK_SECONDS)
             send("readyok")
+            if repeat:
+                repeated = True
+                time.sleep(REPEAT_AFTER_READYOK_SECONDS)
+                send_bestmove(last_bestmove)
         elif command == "position":
             board = parse_position(words)
         elif command == "go":
@@ -155,7 +179,7 @@ def main():
                 sys.exit(0)
             terminal = not any(board.generate_legal_moves())
             if fault == "release-on-terminal" and terminal:
-                send("bestmove (none)")
+                send_bestmove("bestmove (none)")
             elif "ponder" in words[1:] and fault != "ponder-at-once":
                 held, clock = response(board, fault), clock_of(words, board)
             else:
@@ -172,13 +196,15 @@ def main():
                 continue
             if fault == "slow-answer-to-stop" and stops == 1:
                 time.sleep(SLOW_STOP_SECONDS)
+            if fault == "timely-first-stop" and stops == 1:
+                time.sleep(TIMELY_STOP_SECONDS)
             if fault == "illegal-move-at-stop":
                 held = "bestmove a1a1 ponder z9z9"
             elif fault == "0000-at-stop":
                 held = "bestmove 0000"
-            send(held)
+            send_bestmove(held)
             if fault == "duplicate-after-stop":
-                send(held)
+                send_bestmove(held)
             held = None
         elif command == "quit":
             return

@@ -27,7 +27,7 @@ fn session_reports_the_scripted_search() -> io::Result<()> {
                     }
                 );
                 // D20. This root has exactly one legal move, as in go-infinite.uci.
-                report(SearchReport::BestMove(request.position.legal_moves().into_iter().next()));
+                report(SearchReport::BestMove(request.position.legal_moves().into_iter().next(), None));
                 return;
             }
 
@@ -61,7 +61,7 @@ fn session_reports_the_scripted_search() -> io::Result<()> {
                 terminal_score: None,
                 variations: vec![(Score::Centipawns(-6), vec![best_move, reply])],
             }));
-            report(SearchReport::BestMove(Some(best_move)));
+            report(SearchReport::BestMove(Some(best_move), None));
         },
     )?;
 
@@ -118,6 +118,7 @@ fn rejects_inconsistent_finished_depth_reports() {
             }));
             report(SearchReport::BestMove(
                 request.position.legal_moves().into_iter().next(),
+                None,
             ));
         });
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
@@ -151,7 +152,7 @@ fn waits_for_stop_before_accepting_another_go_or_position() -> io::Result<()> {
         move |_, request, report| {
             assert!(!searched);
             searched = true;
-            report(SearchReport::BestMove(legal_move(&request.position, "h8", "g8")));
+            report(SearchReport::BestMove(legal_move(&request.position, "h8", "g8"), None));
         },
     )?;
     let responses: Vec<_> = output.lines().collect();
@@ -176,7 +177,7 @@ fn rejected_positions_leave_the_last_accepted_position_in_place() -> io::Result<
         b"position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\n          position fen 7k/8/5K1Q/8/8/8/8/7 b - - 0 1\n          position startpos moves e2e4 e7e5 e4e6\n          position startpos moves e2e4 e7e9\n          position fen\nposition\nposition startpos e2e4\n          position startpos moves e2e4 0000\ngo\n",
         |_, request, report| {
             assert_eq!(request.position.to_fen(), "7k/8/5K1Q/8/8/8/8/8 b - - 0 1");
-            report(SearchReport::BestMove(legal_move(&request.position, "h8", "g8")));
+            report(SearchReport::BestMove(legal_move(&request.position, "h8", "g8"), None));
         },
     )?;
     let mut responses = output.lines();
@@ -221,11 +222,10 @@ fn no_break_space_in_fen_keeps_the_full_position() -> io::Result<()> {
                 PREVIOUS,
                 "search must receive the full previous position"
             );
-            report(SearchReport::BestMove(legal_move(
-                &request.position,
-                "h8",
-                "g8",
-            )));
+            report(SearchReport::BestMove(
+                legal_move(&request.position, "h8", "g8"),
+                None,
+            ));
         })?;
         let mut responses = output.lines();
         assert!(
@@ -282,7 +282,7 @@ fn reports_the_read_error_from_the_gui() {
     let input = io::Read::chain(&b"go infinite\n"[..], BrokenInput);
     let mut output = Vec::new();
     let error = uci::run_session(input, &mut output, "test", |_, _, report| {
-        report(SearchReport::BestMove(None));
+        report(SearchReport::BestMove(None, None));
     })
     .unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);

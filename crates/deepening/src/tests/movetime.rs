@@ -44,7 +44,8 @@ fn expired_before_depth_one_returns_first_legal_move() -> Result<(), rules::FenE
         assert_eq!(
             reports,
             [SearchReport::BestMove(
-                position.legal_moves().into_iter().next()
+                position.legal_moves().into_iter().next(),
+                None
             )]
         );
     }
@@ -72,7 +73,8 @@ fn eleven_milliseconds_allows_a_node_at_zero_elapsed() {
     assert_eq!(
         reports,
         [SearchReport::BestMove(
-            position.legal_moves().into_iter().next()
+            position.legal_moves().into_iter().next(),
+            None
         )]
     );
 }
@@ -116,7 +118,7 @@ fn expiry_or_interrupt_inside_depth_two_keeps_the_puzzle_move()
         assert_eq!(readings.into_inner(), expected_readings);
         let [
             depth @ SearchReport::FinishedDepth(first),
-            SearchReport::BestMove(best_move),
+            SearchReport::BestMove(best_move, ..),
         ] = reports.as_slice()
         else {
             return Err(format!("unexpected reports: {reports:?}").into());
@@ -155,7 +157,7 @@ fn expiry_inside_depth_three_keeps_the_second_variation() -> std::io::Result<()>
     let [
         SearchReport::FinishedDepth(first),
         SearchReport::FinishedDepth(second),
-        SearchReport::BestMove(best_move),
+        SearchReport::BestMove(best_move, ..),
     ] = reports.as_slice()
     else {
         return Err(std::io::Error::other(format!(
@@ -197,7 +199,7 @@ fn expiry_after_a_root_move_does_not_report_an_unfinished_depth() -> std::io::Re
     assert_eq!(entered, 41);
     let [
         SearchReport::FinishedDepth(first),
-        SearchReport::BestMove(best_move),
+        SearchReport::BestMove(best_move, ..),
     ] = reports.as_slice()
     else {
         return Err(std::io::Error::other(format!(
@@ -229,7 +231,7 @@ fn largest_movetime_survives_thirty_nine_milliseconds() -> std::io::Result<()> {
     assert_eq!(checks, 20);
     let [
         SearchReport::FinishedDepth(first),
-        SearchReport::BestMove(best_move),
+        SearchReport::BestMove(best_move, ..),
     ] = reports.as_slice()
     else {
         return Err(std::io::Error::other(format!(
@@ -364,7 +366,7 @@ fn assert_expired_terminal_root(fen: &str, score: Score) -> Result<(), rules::Fe
                     terminal_score: Some(score),
                     variations: Vec::new(),
                 }),
-                SearchReport::BestMove(None),
+                SearchReport::BestMove(None, None),
             ],
         );
         assert_eq!(elapsed_readings.get(), 0);
@@ -428,7 +430,7 @@ fn explicit_depth_ends_search_before_movetime() {
     assert_eq!(checks, 20);
     let [
         SearchReport::FinishedDepth(first),
-        SearchReport::BestMove(best_move),
+        SearchReport::BestMove(best_move, ..),
     ] = reports.as_slice()
     else {
         unreachable!("expected one finished depth and a best move");

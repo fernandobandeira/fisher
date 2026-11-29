@@ -174,6 +174,10 @@ mod transcript_documents {
             stop_position_go => "stop-position-go",
             mate_in_one => "mate-in-one",
             material_zero => "material-zero",
+            pondering_depths => "pondering/depths",
+            pondering_no_ponder_move => "pondering/no-ponder-move",
+            pondering_held_move => "pondering/held-move",
+            pondering_multipv => "pondering/multipv",
         }
         compare_best_moves {
             equal_scores => "equal-scores",
@@ -283,18 +287,18 @@ mod transcript_documents {
     }
 
     fn compare_best_moves(name: &str) -> io::Result<()> {
-        let first = collect_legal_bestmove_replies(name)?;
-        let second = collect_legal_bestmove_replies(name)?;
+        let first = collect_legal_best_moves(name)?;
+        let second = collect_legal_best_moves(name)?;
         assert_eq!(first.len(), 1);
         assert_eq!(first, second);
         Ok(())
     }
 
     fn play_transcript(name: &str) -> io::Result<()> {
-        collect_legal_bestmove_replies(name).map(drop)
+        collect_legal_best_moves(name).map(drop)
     }
 
-    fn collect_legal_bestmove_replies(name: &str) -> io::Result<Vec<String>> {
+    fn collect_legal_best_moves(name: &str) -> io::Result<Vec<String>> {
         let transcript = fs::read_to_string(transcript_directory().join(transcript_path(name)))?;
         run_transcript(name, &transcript, HANG_TIMEOUT, Engine::start)
     }
@@ -637,14 +641,21 @@ fn reference_move(position: &Chess, text: &str) -> Option<Move> {
         .find(|&movement| UciMove::from_standard(movement).to_string() == text)
 }
 
-fn reply_matches(expected: &str, actual: &str, position: Option<&Chess>) -> bool {
+fn bestmove_words(line: &str) -> Option<(&str, Option<&str>)> {
+    let text = line.strip_prefix("bestmove ")?;
+    let (movement, ponder) = match text.split_once(" ponder ") {
+        Some((movement, ponder)) if uci_move_matches(ponder) => (movement, Some(ponder)),
+        Some(_) => return None,
+        None => (text, None),
+    };
+    (movement == "0000" || uci_move_matches(movement)).then_some((movement, ponder))
+}
+
+fn reply_matches(expected: &str, actual: &str) -> bool {
     match expected {
         "id name fisher {version}" => {
             actual == concat!("id name fisher ", env!("CARGO_PKG_VERSION"))
         }
-        LEGAL_BESTMOVE => actual.strip_prefix("bestmove ").is_some_and(|text| {
-            position.is_some_and(|position| reference_move(position, text).is_some())
-        }),
         // The README makes the full spelling special for a single `< ` record at
         // any literal positive depth, and the short spelling at depth 4 only;
         // `{depth}` belongs to `<* ` alone.
@@ -682,7 +693,6 @@ const OPEN_SCORES: &str = include_str!("../../../test-data/open-scores.txt");
 
 #[test]
 fn single_replies_keep_allowances_to_literal_depths() {
-    let position = Chess::default();
     let cases = [
         (
             "info depth {depth} score cp 0 nodes 20",
@@ -699,14 +709,13 @@ fn single_replies_keep_allowances_to_literal_depths() {
     ];
     for (expected, actual) in cases {
         assert!(
-            !reply_matches(expected, actual, Some(&position)),
+            !reply_matches(expected, actual),
             "{expected:?} must compare exactly"
         );
     }
     assert!(reply_matches(
         "info depth 4 score {score} nodes {nodes}",
         "info depth 4 score cp 0 nodes 206603",
-        Some(&position)
     ));
     for (expected, actual) in [
         (
@@ -719,7 +728,7 @@ fn single_replies_keep_allowances_to_literal_depths() {
         ),
     ] {
         assert!(
-            reply_matches(expected, actual, Some(&position)),
+            reply_matches(expected, actual),
             "{expected:?} must accept {actual:?}"
         );
     }
@@ -1130,7 +1139,7 @@ struct Session<I> {
     /// two records, but an LF that starts one may end no line.
     previous_cr: bool,
     finished_depth: Option<FinishedDepth>,
-    legal_bestmove_replies: Vec<String>,
+    legal_best_moves: Vec<String>,
 }
 
 struct Search {
@@ -1145,6 +1154,7 @@ struct FinishedDepth {
     depth: u8,
     totals: [String; 3],
     root_moves: Vec<String>,
+    ponder_move: Option<String>,
     last_score: i32,
     consecutive: bool,
 }
@@ -1197,7 +1207,7 @@ impl<I: TranscriptIo> Session<I> {
             quit: false,
             previous_cr: false,
             finished_depth: None,
-            legal_bestmove_replies: Vec::new(),
+            legal_best_moves: Vec::new(),
         }
     }
 
@@ -1207,7 +1217,7 @@ impl<I: TranscriptIo> Session<I> {
                 io::Error::new(error.kind(), format!("{name}.uci:{}: {error}", index + 1))
             })?;
         }
-        Ok(std::mem::take(&mut self.legal_bestmove_replies))
+        Ok(std::mem::take(&mut self.legal_best_moves))
     }
 
     fn play_record(&mut self, record: Record<'_>) -> io::Result<()> {
@@ -1318,7 +1328,7 @@ impl<I: TranscriptIo> Session<I> {
             }
         };
         match (delimiter, actual) {
-            (Delimiter::Reply(expected), Some(actual)) => self.expect_reply(expected, actual),
+            (Delimiter::Reply(expected), Some(actual)) => self.expect_reply(expected, &actual),
             (Delimiter::Reply(expected), None) => Err(io::Error::other(format!(
                 "stdout closed while expecting {expected:?}"
             ))),
@@ -1334,37 +1344,91 @@ impl<I: TranscriptIo> Session<I> {
         }
     }
 
-    fn expect_reply(&mut self, expected: &str, actual: String) -> io::Result<()> {
-        let is_bestmove = actual.starts_with("bestmove ");
-        let position = if expected == LEGAL_BESTMOVE {
-            Some(self.search_position("bestmove {legal}")?.chess)
-        } else {
-            None
-        };
-        if !reply_matches(expected, &actual, position.as_ref()) {
+    fn expect_reply(&mut self, expected: &str, actual: &str) -> io::Result<()> {
+        if expected.starts_with("bestmove ") {
+            return self.expect_bestmove(expected, actual);
+        }
+        if !reply_matches(expected, actual) {
             return Err(io::Error::other(format!(
                 "expected {expected:?}, got {actual:?}"
             )));
         }
-        if let Some((pattern, info)) = search_info(expected).zip(search_info(&actual)) {
+        if let Some((pattern, info)) = search_info(expected).zip(search_info(actual)) {
             self.verify_search_info(pattern.score, &info)?;
         } else if let Some(finished) = &mut self.finished_depth {
             finished.consecutive = false;
         }
-        if let Some(bestmove) = actual.strip_prefix("bestmove ")
-            && let Some(finished) = self.finished_depth.take()
-            && let [first, ..] = finished.root_moves.as_slice()
-            && first != bestmove
+        Ok(())
+    }
+
+    fn expect_bestmove(&mut self, expected: &str, actual: &str) -> io::Result<()> {
+        let (movement, ponder) = bestmove_words(actual).ok_or_else(|| {
+            io::Error::other(format!(
+                "expected {expected:?}, got {actual:?} (invalid bestmove)"
+            ))
+        })?;
+        if expected == LEGAL_BESTMOVE {
+            let position = self.search_position("bestmove {legal}")?;
+            if reference_move(&position.chess, movement).is_none() {
+                return Err(io::Error::other(format!("bestmove {movement} is illegal")));
+            }
+        }
+        self.verify_bestmove_variation(movement, ponder)?;
+        if expected != LEGAL_BESTMOVE
+            && !bestmove_words(expected).is_some_and(|(literal, literal_ponder)| {
+                movement == literal && (literal_ponder.is_none() || literal_ponder == ponder)
+            })
         {
             return Err(io::Error::other(format!(
-                "principal variation starts with {first}, got bestmove {bestmove}"
+                "expected {expected:?}, got {actual:?}"
             )));
         }
         if expected == LEGAL_BESTMOVE {
-            self.legal_bestmove_replies.push(actual);
+            self.legal_best_moves.push(movement.to_owned());
         }
-        if is_bestmove {
-            self.searches.pop_front();
+        self.finished_depth = None;
+        self.searches.pop_front();
+        Ok(())
+    }
+
+    fn verify_bestmove_variation(&self, movement: &str, ponder: Option<&str>) -> io::Result<()> {
+        if let Some(finished) = &self.finished_depth
+            && let [first, ..] = finished.root_moves.as_slice()
+            && first != movement
+        {
+            return Err(io::Error::other(format!(
+                "principal variation starts with {first}, got bestmove {movement}"
+            )));
+        }
+        let required = self
+            .finished_depth
+            .as_ref()
+            .filter(|_| movement != "0000")
+            .and_then(|finished| finished.ponder_move.as_deref());
+        match (required, ponder) {
+            (None, None) => Ok(()),
+            (None, Some(ponder)) => {
+                Err(io::Error::other(format!("unexpected ponder move {ponder}")))
+            }
+            (Some(required), None) => {
+                Err(io::Error::other(format!("missing ponder move {required}")))
+            }
+            (Some(required), Some(ponder)) if required != ponder => Err(io::Error::other(format!(
+                "variation 1 has ponder move {required}, got {ponder}"
+            ))),
+            (Some(_), Some(ponder)) => self.verify_ponder_move_legality(movement, ponder),
+        }
+    }
+
+    fn verify_ponder_move_legality(&self, movement: &str, ponder: &str) -> io::Result<()> {
+        let mut position = self.search_position("a ponder move")?.chess;
+        let best_move = reference_move(&position, movement)
+            .ok_or_else(|| io::Error::other(format!("bestmove {movement} is illegal")))?;
+        position.play_unchecked(best_move);
+        if reference_move(&position, ponder).is_none() {
+            return Err(io::Error::other(format!(
+                "ponder move {ponder} is illegal after {movement}"
+            )));
         }
         Ok(())
     }
@@ -1403,7 +1467,8 @@ impl<I: TranscriptIo> Session<I> {
         totals: [&str; 3],
         score: i32,
     ) -> io::Result<()> {
-        let root_move = info.pv.split(' ').next().unwrap_or_default();
+        let mut moves = info.pv.split(' ');
+        let root_move = moves.next().unwrap_or_default();
         if info.multipv == 1 {
             if self
                 .finished_depth
@@ -1418,6 +1483,7 @@ impl<I: TranscriptIo> Session<I> {
                 depth,
                 totals: totals.map(str::to_owned),
                 root_moves: vec![root_move.to_owned()],
+                ponder_move: moves.next().map(str::to_owned),
                 last_score: score,
                 consecutive: true,
             });
@@ -1612,6 +1678,39 @@ fn checks_every_variation_and_uses_the_first_for_bestmove() {
 }
 
 #[test]
+fn bestmove_uses_the_documented_spelling() {
+    for line in [
+        "bestmove e2e4 ponder",
+        "bestmove e2e4 ponder 0000",
+        "bestmove e2e4 ponder e7e5 d7d5",
+        "bestmove  e2e4",
+        "bestmove e2e4  ponder e7e5",
+        "bestmove e2e4 ponder e7e5 ",
+    ] {
+        let error = rejection(run_against_fake(
+            "> go depth 0\n< bestmove e2e4\n! exit\n",
+            vec![vec![line]],
+        ));
+        assert!(error.contains("invalid bestmove"), "{error:?}");
+    }
+}
+
+#[test]
+fn bestmove_comparison_uses_only_the_best_move() -> io::Result<()> {
+    for ponder in ["e7e5", "d7d5"] {
+        let info =
+            format!("info depth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv e2e4 {ponder}");
+        let bestmove = format!("bestmove e2e4 ponder {ponder}");
+        let moves = run_against_fake(
+            "> go depth 2\n< info depth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv {pv}\n< bestmove {legal}\n! exit\n",
+            vec![vec![&info, &bestmove]],
+        )?;
+        assert_eq!(moves, ["e2e4"]);
+    }
+    Ok(())
+}
+
+#[test]
 fn rejects_variations_in_the_wrong_score_order() {
     // D13 ranks the scores. Both starting-position variations pass D5:
     // exd5 wins a pawn, and the line ending Nf3 leaves material equal.
@@ -1624,7 +1723,7 @@ fn rejects_variations_in_the_wrong_score_order() {
         vec![vec![
             "info depth 3 multipv 1 score cp 100 nodes 60 nps 60000 time 1 pv e2e4 d7d5 e4d5",
             "info depth 3 multipv 2 score cp 0 nodes 60 nps 60000 time 1 pv d2d4 d7d5 g1f3",
-            "bestmove e2e4",
+            "bestmove e2e4 ponder d7d5",
         ]],
     );
     assert!(ordered.is_ok(), "{ordered:?}");
@@ -1634,7 +1733,7 @@ fn rejects_variations_in_the_wrong_score_order() {
         vec![vec![
             "info depth 3 multipv 1 score cp 0 nodes 60 nps 60000 time 1 pv d2d4 d7d5 g1f3",
             "info depth 3 multipv 2 score cp 100 nodes 60 nps 60000 time 1 pv e2e4 d7d5 e4d5",
-            "bestmove d2d4",
+            "bestmove d2d4 ponder d7d5",
         ]],
     );
     let error = rejection(reversed);
@@ -2191,7 +2290,10 @@ fn replay_line(
     let first = variation
         .first()
         .ok_or_else(|| io::Error::other("missing first move of the variation"))?;
-    let bestmove = format!("bestmove {first}");
+    let mut bestmove = format!("bestmove {first}");
+    if let Some(ponder) = variation.get(1) {
+        bestmove = format!("{bestmove} ponder {ponder}");
+    }
     let transcript =
         format!("> position {position}\n> go depth {depth}\n< {info}\n< {bestmove}\n! exit\n");
     run_against_fake(&transcript, vec![vec![], vec![&info, &bestmove]])

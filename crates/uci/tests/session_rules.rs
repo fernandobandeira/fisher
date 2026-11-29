@@ -72,7 +72,7 @@ fn forced_move(fen: &str) -> rules::Move {
 /// The one place these records build a `BestMove` report, so that a change
 /// to its fields (D112) changes one line here.
 fn reported_best_move(movement: Option<rules::Move>) -> SearchReport {
-    SearchReport::BestMove(movement)
+    SearchReport::BestMove(movement, None)
 }
 
 fn best_move_report(fen: &str) -> Event<'static> {

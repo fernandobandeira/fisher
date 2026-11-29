@@ -283,7 +283,7 @@ fn assert_default_starting_depths(entered: u64, reports: &[SearchReport]) {
         SearchReport::FinishedDepth(_),
         SearchReport::FinishedDepth(third),
         SearchReport::FinishedDepth(fourth),
-        SearchReport::BestMove(_),
+        SearchReport::BestMove(..),
     ] = reports
     else {
         unreachable!("expected four finished depths and a best move");
@@ -303,7 +303,7 @@ fn the_other_colors_clock_does_not_limit_black() -> Result<(), rules::FenError> 
     let position = Position::from_fen("7k/8/5K1Q/8/8/8/8/8 b - - 0 1")?;
     let request = request(position, white_clock(60_000));
     let (entered, reports) = scheduled_search(&request, Duration::ZERO, &[(1, ms(2000))], 5);
-    let Some((SearchReport::BestMove(best), depths)) = reports.split_last() else {
+    let Some((SearchReport::BestMove(best, ..), depths)) = reports.split_last() else {
         unreachable!("expected finished depths and a best move");
     };
     let mate = Score::Mate {
@@ -370,7 +370,8 @@ fn a_healthy_clock_can_search_beyond_the_default_depth() -> Result<(), rules::Fe
     assert_eq!(
         reports.last(),
         Some(&SearchReport::BestMove(
-            position.legal_moves().into_iter().next()
+            position.legal_moves().into_iter().next(),
+            None
         ))
     );
     Ok(())
@@ -440,7 +441,7 @@ fn running_out_of_search_time_inside_depth_two_keeps_the_puzzle_move()
         assert_eq!(entered, 59);
         let [
             first @ SearchReport::FinishedDepth(depth),
-            SearchReport::BestMove(best_move),
+            SearchReport::BestMove(best_move, ..),
         ] = reports.as_slice()
         else {
             return Err(format!("unexpected reports: {reports:?}").into());

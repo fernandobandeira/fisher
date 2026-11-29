@@ -196,7 +196,7 @@ fn check_starting_schedule(
     for &depth in depths {
         search.depth(&session, root, depth)?;
     }
-    finish_finite_search(session, &search, &best_move_line(root))
+    finish_finite_search(session, &search, &starting_best_move_line(depths))
 }
 
 #[test]
@@ -316,7 +316,7 @@ fn forwards_only_whites_clock_with_black_to_move() -> io::Result<()> {
             &format!("info depth {depth} multipv 1 score mate -1 nodes {nodes} nps {nps} time 2000 pv h8g8 h6g7\n"),
         )?;
     }
-    finish_finite_search(session, &search, "bestmove h8g8\n")
+    finish_finite_search(session, &search, "bestmove h8g8 ponder h6g7\n")
 }
 
 #[test]

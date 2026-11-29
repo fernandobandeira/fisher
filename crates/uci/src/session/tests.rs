@@ -26,6 +26,7 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
             assert!(captured.send(()).is_ok());
             report(SearchReport::BestMove(
                 position.legal_moves().into_iter().next(),
+                None,
             ));
         },
     );
@@ -47,7 +48,7 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
                 variations: vec![(Score::Centipawns(0), best_move.into_iter().collect())],
             }));
         }
-        report(SearchReport::BestMove(best_move));
+        report(SearchReport::BestMove(best_move, None));
     });
     assert_eq!(nodes, 100);
 
@@ -56,6 +57,7 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
         assert_depth_request(&request, position, 3, before_go);
         report(SearchReport::BestMove(
             position.legal_moves().into_iter().next(),
+            None,
         ));
     });
     Ok(())
@@ -297,7 +299,7 @@ fn reader_error_during_release(command: &str) -> io::Result<()> {
         Event::Line("go".to_owned()),
         Event::Line(command.to_owned()),
         Event::EndOfInput(Err(io::ErrorKind::BrokenPipe.into())),
-        Event::Report(SearchReport::BestMove(None)),
+        Event::Report(SearchReport::BestMove(None, None)),
     ] {
         sender.send(event).map_err(io::Error::other)?;
     }
@@ -319,7 +321,7 @@ fn reader_error_releases_a_held_move() -> io::Result<()> {
     let mut session = Session {
         position: Position::starting(),
         requested_variations: NonZeroU8::MIN,
-        active: Active::Held(UciMove::Null),
+        active: Active::Held(UciMove::Null, None),
         deferred: VecDeque::new(),
         events,
         requests,
@@ -378,7 +380,7 @@ fn a_report_write_error_ends_the_command_loop() -> io::Result<()> {
         .send(Event::Line("go".to_owned()))
         .map_err(io::Error::other)?;
     sender
-        .send(Event::Report(SearchReport::BestMove(None)))
+        .send(Event::Report(SearchReport::BestMove(None, None)))
         .map_err(io::Error::other)?;
     drop(sender);
     struct ClosedOutput;

@@ -22,12 +22,12 @@ counted from that `go`, and under `infinite` the move stays held until
 | File | What it holds | For |
 |---|---|---|
 | [`bestmove-record.md`](bestmove-record.md) | What a `< bestmove` record matches once a `bestmove` may name a ponder move, and why no active session needs a successor. | fisher-2ha.3 |
-| [`ponder-move/depths.uci`](ponder-move/depths.uci) | The ponder move after depths 1 to 4, literal where the reference fixes it and none after depth 1. | fisher-2ha.3 |
-| [`ponder-move/no-ponder-move.uci`](ponder-move/no-ponder-move.uci) | No ponder move after no finished depth (`go nodes 0`, `go depth 0`, an exhausted clock), after a best move that ends the game, and with `0000`. | fisher-2ha.3 |
-| [`ponder-move/held-move.uci`](ponder-move/held-move.uci) | The move held under `go infinite` released with its ponder move. | fisher-2ha.3 |
-| [`ponder-move/multipv.uci`](ponder-move/multipv.uci) | MultiPV 2 and 3: the ponder move comes from variation 1. | fisher-2ha.3 |
-| [`ponder-move/uci-runner/repeated-searched-info.json`](ponder-move/uci-runner/repeated-searched-info.json) | The successor of the runner fixtures, with the two scripted `bestmove` lines that must now name `ponder e7e5`. | fisher-2ha.3 |
-| [`ponder-move/uci-runner/ponder-move.json`](ponder-move/uci-runner/ponder-move.json) | 14 runner fixtures for the record, with their verdicts. | fisher-2ha.3 |
+| [`../uci/pondering/depths.uci`](../uci/pondering/depths.uci) | The ponder move after depths 1 to 4, literal where the reference fixes it and none after depth 1. | fisher-2ha.3 |
+| [`../uci/pondering/no-ponder-move.uci`](../uci/pondering/no-ponder-move.uci) | No ponder move after no finished depth (`go nodes 0`, `go depth 0`, an exhausted clock), after a best move that ends the game, and with `0000`. | fisher-2ha.3 |
+| [`../uci/pondering/held-move.uci`](../uci/pondering/held-move.uci) | The move held under `go infinite` released with its ponder move. | fisher-2ha.3 |
+| [`../uci/pondering/multipv.uci`](../uci/pondering/multipv.uci) | MultiPV 2 and 3: the ponder move comes from variation 1. | fisher-2ha.3 |
+| [`../uci-runner/repeated-searched-info.json`](../uci-runner/repeated-searched-info.json) | The successor of the runner fixtures, with the two scripted `bestmove` lines that must now name `ponder e7e5`. | fisher-2ha.3 |
+| [`../uci-runner/ponder-move.json`](../uci-runner/ponder-move.json) | 14 runner fixtures for the record, with their verdicts. | fisher-2ha.3 |
 | [`ponder-option/handshake.uci`](ponder-option/handshake.uci) and [`handshake-with-hash.uci`](ponder-option/handshake-with-hash.uci) | The successor of `uci/multipv/handshake.uci`: the `Ponder` line before the `MultiPV` line, as Stockfish 19 orders them, without and with the `Hash` line of fisher-a2q.1 before both. Activation picks one. | fisher-2ha.4 |
 | [`ponder-option/option-values.uci`](ponder-option/option-values.uci) | `true` and `false`, the name and value in other cases, and bad values. | fisher-2ha.4 |
 | [`ponder-option/option-line-after-value.uci`](ponder-option/option-line-after-value.uci) and [`option-line-after-value-with-hash.uci`](ponder-option/option-line-after-value-with-hash.uci) | The option line after a value is set: it names the default. Without and with `Hash`; activation picks one. | fisher-2ha.4 |
@@ -126,7 +126,7 @@ holds it.
 | Case | Stockfish 19 | fisher | Source |
 |---|---|---|---|
 | `go ponder` on a position with no legal move | `info depth 0 ...` and `bestmove (none)` at once | The depth-0 line at once, `0000` held until `ponderhit` or `stop` (`go-ponder/terminal.uci`) | D107, rule 2 |
-| The ponder move after depth 1 | Taken from its table: `bestmove c5b5 ponder b6b5` | None (`ponder-move/depths.uci`) | D106 |
+| The ponder move after depth 1 | Taken from its table: `bestmove c5b5 ponder b6b5` | None (`../uci/pondering/depths.uci`) | D106 |
 | `setoption name Ponder value maybe` | Nothing | An `info string` naming `Ponder` (`ponder-option/option-values.uci`) | D110 |
 | `setoption name Ponder value TRUE` | Refused silently | Accepted as true | The specification, `setoption` |
 | `setoption` during a search | Waits for the search to end, so under `go infinite` it read nothing more, not even `stop` | Rejected with `setoption rejected: waiting for stop` | D46 |
@@ -176,7 +176,7 @@ Each rule and each claim of fisher-2ha, and what would catch it broken.
 | Rule 11: `ponderhit` makes the search its `go`'s, counted from the `go`; at once if a limit holds; held under `infinite` | `go-ponder/limit-held` (expired `movetime` and clock), `infinite`, `terminal`, `scores-ponder` | Rule 11 (`rule_11_ponderhit_makes_the_search_its_go`, `ponderhit_does_not_cut_a_finite_search_short`; the model's `PonderhitReleasesPonderInfinite`); staged `ponderhit_leaves_go_ponder_infinite_held_until_stop`, `ponderhit_during_a_finite_ponder_search_does_not_cut_it_short` | All seven, and the release measurement for 250 ms |
 | Rule 12: `ponderhit` when not pondering is ignored | `go-ponder/ponderhit-ignored`, `ignored-commands.uci`, `limit-held` (twice) | Rule 12 (`rule_12_ponderhit_without_pondering_changes_nothing`, `ponderhit_does_not_cut_a_finite_search_short`; the model's `PonderhitReleasesInfinite` and `IdlePonderhitRepeats`); staged `ponderhit_during_go_infinite_changes_nothing`, `ponderhit_during_a_finite_real_search_does_not_interrupt_it` | |
 | Rules 1, 3, 8 and 9 during pondering | `go-ponder/wrong-guess`, `rejected`, `quit-*`, `end-of-input-*` | `rules_1_3_8_and_9_apply_to_pondering`; staged `stop_during_pondering_...`, `position_go_and_setoption_are_rejected_...`, `quit_and_end_of_input_...` | |
-| Every `bestmove` names the ponder move exactly when variation 1 of the last finished depth has a second move, and it is that move | `ponder-move/*`, and every active session through the record | `a_ponder_move_is_the_second_move_of_variation_one`: a ponder move sent must be legal and right now; from fisher-2ha.3 on (`PONDER_MOVE_REQUIRED`) one must be sent | |
+| Every `bestmove` names the ponder move exactly when variation 1 of the last finished depth has a second move, and it is that move | `../uci/pondering/*`, and every active session through the record | `a_ponder_move_is_the_second_move_of_variation_one`: a ponder move sent must be legal and right now; from fisher-2ha.3 on (`PONDER_MOVE_REQUIRED`) one must be sent | |
 | fisher declares `Ponder`, and setting it changes nothing | `ponder-option/*` | `the_ponder_option_is_declared_and_its_values_read` and `the_real_reply_to_uci_agrees_with_the_session_checker`, with the staged verdicts from fisher-2ha.4 on (`PONDER_OPTION_DECLARED`) | The clock case for `Ponder` true, staged as `staged/ponder_option.rs` |
 | A `stop` during pondering gets one `bestmove`, and the `position` and `go` that follow are accepted | `go-ponder/wrong-guess` | `rules_1_3_8_and_9_apply_to_pondering`; staged `stop_during_pondering_...` | |
 | `ponderhit` when not pondering is ignored | as rule 12 | as rule 12 | |
@@ -528,12 +528,12 @@ Made on 2026-11-29 and then removed. None supplied a value.
   `setoption name Ponder` diagnostic. The four that passed name no ponder
   move and send no `go ponder`: `no-ponder-move`, the two `unchanged`
   sessions and the `ignored-commands` successor. With the ` ponder P` part
-  removed from their bestmove records, `ponder-move/*` and
+  removed from their bestmove records, `../uci/pondering/*` and
   `go-ponder/ponderhit-ignored` passed whole: fisher's search agrees with
   the reference on every score, principal variation and node total there.
 - **The fixtures.** With the runner of `cce5740`, the successor of
   `repeated-searched-info.json` failed only its two changed cases, and 6 of
-  the 14 fixtures of `ponder-move.json` got the wrong verdict; the other 8
+  the 14 fixtures of `../uci-runner/ponder-move.json` got the wrong verdict; the other 8
   were rejected for a reason other than the record (see
   [`bestmove-record.md`](bestmove-record.md#what-the-runner-must-show-failing)).
 - **The staged module and the checker copies**: see

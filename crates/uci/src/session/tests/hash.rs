@@ -343,6 +343,7 @@ fn scripted_search(request: &SearchRequest, report: &mut dyn FnMut(SearchReport)
     }
     report(SearchReport::BestMove(
         request.position.legal_moves().into_iter().next(),
+        None,
     ));
 }
 

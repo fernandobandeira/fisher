@@ -40,6 +40,16 @@ FAULTS = {
     "repeat-after-slow-readyok": "answers isready at the end of a game after 50 ms, and sends its "
                                  "last bestmove again 15 ms after readyok",
     "repeat-after-readyok": "sends its last bestmove again 15 ms after readyok at the end of a game",
+    "long-info-slow-first-go": "as slow-first-go, with 600 bytes of info string before that bestmove",
+    "long-info-timely-first-stop": "as timely-first-stop, with 600 bytes of info string before that bestmove",
+    "hang-on-first-go": "never answers its first go",
+    "release-on-request": "ponders correctly, but sends its held move at once when a fixture writes "
+                          "release, and then ignores ponderhit",
+    "exit-after-last-readyok": "as White, exits with status 0 right after its readyok at the end of a game; "
+                               "as Black, sends that readyok after 200 ms",
+    "exit-17-at-quit": "exits with status 17 on quit",
+    "hang-at-quit": "as White, exits 2 seconds after quit",
+    "info-at-quit": "sends info string goodbye on quit, then exits",
 }
 SEARCH_SECONDS = 0.001
 EXIT_AT_GO = 6
@@ -55,6 +65,12 @@ TIMELY_STOP_SECONDS = 0.03
 # The first copy's repeated bestmove arrives while the script waits for the second copy's readyok.
 SLOW_READYOK_SECONDS = 0.05
 REPEAT_AFTER_READYOK_SECONDS = 0.015
+# Longer than the 256 bytes the fixture lets the script read from a pipe at once.
+LONG_INFO = "info string " + "x" * 600
+# Long enough for the script to see White's exit before it sends quit.
+SLOW_LAST_READYOK_SECONDS = 0.2
+# Twice the hang timeout of the fixtures.
+HANG_AT_QUIT_SECONDS = 2.0
 
 
 def choice(board):
@@ -133,6 +149,7 @@ def main():
     stops = 0
     last_bestmove = None
     repeated = False
+    color = None
 
     def send_bestmove(line):
         nonlocal last_bestmove
@@ -161,6 +178,13 @@ def main():
             if fault != "no-ponder-option":
                 send("option name Ponder type check default false")
             send("uciok")
+        elif command == "isready" and fault == "exit-after-last-readyok" and last_bestmove is not None:
+            # The end of the game. The script asks White first.
+            if color == chess.BLACK:
+                time.sleep(SLOW_LAST_READYOK_SECONDS)
+            send("readyok")
+            if color == chess.WHITE:
+                sys.exit(0)
         elif command == "isready":
             # python-chess sends isready at the start of a game and to end one.
             repeat = fault.startswith("repeat-after-") and last_bestmove is not None and not repeated
@@ -175,16 +199,22 @@ def main():
             board = parse_position(words)
         elif command == "go":
             goes += 1
+            color = board.turn
             if fault == "exit-mid-game" and goes == EXIT_AT_GO:
                 sys.exit(0)
+            first_go = "ponder" not in words[1:] and goes == 1
+            if fault == "hang-on-first-go" and first_go:
+                continue
             terminal = not any(board.generate_legal_moves())
             if fault == "release-on-terminal" and terminal:
                 send_bestmove("bestmove (none)")
             elif "ponder" in words[1:] and fault != "ponder-at-once":
                 held, clock = response(board, fault), clock_of(words, board)
             else:
-                slow = fault == "slow-first-go" and goes == 1
+                slow = fault in ("slow-first-go", "long-info-slow-first-go") and goes == 1
                 time.sleep(SLOW_FIRST_GO_SECONDS if slow else SEARCH_SECONDS)
+                if slow and fault.startswith("long-info-"):
+                    send(LONG_INFO)
                 answer(response(board, fault))
         elif command == "ponderhit" and held is not None:
             time.sleep(clock + OVERRUN_SECONDS if fault == "overrun-after-ponderhit" else SEARCH_SECONDS)
@@ -196,8 +226,10 @@ def main():
                 continue
             if fault == "slow-answer-to-stop" and stops == 1:
                 time.sleep(SLOW_STOP_SECONDS)
-            if fault == "timely-first-stop" and stops == 1:
+            if fault in ("timely-first-stop", "long-info-timely-first-stop") and stops == 1:
                 time.sleep(TIMELY_STOP_SECONDS)
+                if fault.startswith("long-info-"):
+                    send(LONG_INFO)
             if fault == "illegal-move-at-stop":
                 held = "bestmove a1a1 ponder z9z9"
             elif fault == "0000-at-stop":
@@ -206,7 +238,16 @@ def main():
             if fault == "duplicate-after-stop":
                 send_bestmove(held)
             held = None
+        elif command == "release" and fault == "release-on-request" and held is not None:
+            send_bestmove(held)
+            held = None
         elif command == "quit":
+            if fault == "exit-17-at-quit":
+                sys.exit(17)
+            if fault == "hang-at-quit" and color == chess.WHITE:
+                time.sleep(HANG_AT_QUIT_SECONDS)
+            if fault == "info-at-quit":
+                send("info string goodbye")
             return
 
 

@@ -12,6 +12,14 @@ judges each game from that record and from the clocks it keeps itself.
 
 A run fails when an engine does not declare the Ponder option (D110), and when no ponderhit,
 or no stop after a ponder move the opponent did not play, was sent while an engine pondered.
+After the last game on two engines, each must exit only after quit, with status 0, within the
+hang timeout.
+
+What a passing run does not prove: that no bestmove came early. A bestmove fails as one sent
+while pondering when python-chess handles it before it writes ponderhit or stop, or when the
+script had read it before it began to write that command. A bestmove the engine sends just
+before it receives ponderhit, and that the script reads after writing ponderhit, looks like the
+answer to it. The staged sessions of fisher-2ha.1 test early release by rule 2 of fisher-8ie.
 """
 import argparse
 import asyncio
@@ -41,6 +49,14 @@ INCREMENT_SECONDS = 0.05
 HANG_SECONDS = 5.0
 # Rule 3 of fisher-8ie with D10: the bestmove of a stopped search follows stop within 250 ms.
 STOP_ANSWER_SECONDS = 0.25
+# Past the hang timeout, how often the script looks again at an answer it could not judge.
+RECHECK_SECONDS = 0.01
+# asyncio learns of an exit from a thread that needs the interpreter lock, which the busy event
+# loop gives up every switch interval: the script can notice an exit that much later.
+EXIT_NOTICE_SECONDS = 2 * sys.getswitchinterval()
+# Faults the script's own delay could explain. Past the hang timeout, the script waits a little
+# longer for the engine while it can judge no more than one of these, and the answer can still come.
+NOT_JUDGED = ("clock not judged", "stop answer not judged", "hang not judged")
 # Only Stockfish may use --allow-release-on-terminal-position. fisher holds 0000 there (D107).
 TERMINAL_RELEASE_ENGINE = "Stockfish"
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,6 +84,10 @@ FAULTS = (
     "engine error",
     "engine exited",
     "engine hung",
+    "hang not judged",
+    "exited before quit",
+    "non-zero exit status",
+    "hung on quit",
 )
 
 
@@ -175,15 +195,25 @@ class PonderRecord:
         self.ponder_position = None
         self.stop_sent = None
         self.stop_dispatch = 0.0
+        # The moment python-chess began to write the last line, how long the write took, and the line.
+        self.last_sent = None
+        # The moment python-chess began to write the ponderhit or stop that ended the last pondering.
+        self.ponder_ended = None
         # Each read from the engine's output is one chunk. A go written while python-chess
         # handles a chunk was written after every line of that chunk had arrived.
         self.chunk = 0
         self.reading = False
         self.go_chunk = None
-        # The bytes of the read being handled arrived after this moment. A read that filled
-        # the pipe transport's buffer may have left older bytes behind: then nothing is known.
+        # The bytes of the read being handled arrived after this moment, and the read completed at
+        # chunk_read. A read that filled the pipe transport's buffer may have left older bytes
+        # behind: then nothing is known of when they arrived, up to and including the read that
+        # drains the pipe.
         self.arrived_after = float("-inf")
-        self.buffer_filled = False
+        self.chunk_read = None
+        # Set by Engine.watch: a read of the output that filled the buffer was the last one, and
+        # the stamps of the reads python-chess has not handled yet.
+        self.backlog = False
+        self.unhandled_reads = collections.deque()
         self.longest_stop_answer = 0.0
         self.longest_read_delay = 0.0
         self.longest_write = 0.0
@@ -202,6 +232,7 @@ class PonderRecord:
     def sent(self, moment, dispatch, line):
         """Record a line python-chess began to write at moment and finished writing dispatch later."""
         self.lines.append((moment, "<<", line))
+        self.last_sent = (moment, dispatch, line)
         words = line.split()
         command = words[0] if words else ""
         if command == "position":
@@ -214,13 +245,16 @@ class PonderRecord:
             self.state = self.PONDERING if "ponder" in words[1:] else self.SEARCHING
             self.ponder_position = self.last_position if self.state == self.PONDERING else None
             self.go_chunk = self.chunk if self.reading else None
+            self.ponder_ended = None
         elif command == "ponderhit" and self.state == self.PONDERING:
             self.ponderhits += 1
             self.state = self.SEARCHING
+            self.ponder_ended = moment
         elif command == "stop" and self.state != self.IDLE:
             if self.state == self.PONDERING:
                 self.stops += 1
                 self.stop_sent, self.stop_dispatch = moment, dispatch
+                self.ponder_ended = moment
             self.state = self.STOPPING
 
     def received(self, moment, line, read_delay):
@@ -240,7 +274,13 @@ class PonderRecord:
         if self.state == self.PONDERING:
             # Judged on its own. It answers no move in hand, and python-chess can write the
             # go ponder that it answers before the script has judged the move before it.
-            self.early_bestmoves.append((line, self.ponder_position))
+            self.early_bestmoves.append((line, self.ponder_position, "arrived before ponderhit or stop"))
+        elif self.read_before_pondering_ended():
+            # python-chess handles it after ponderhit or stop, but the script had read it before
+            # it began to write that command: the engine sent it while it pondered.
+            self.early_bestmoves.append((line, self.ponder_position, (
+                f"was read at {self.chunk_read:.6f}, before the script began to write the ponderhit "
+                f"or stop that ended pondering at {self.ponder_ended:.6f}")))
         else:
             self.last_bestmove = (moment, line, read_delay)
         if self.state == self.STOPPING and self.stop_sent is not None:
@@ -262,8 +302,24 @@ class PonderRecord:
         except GameFault as fault:
             self.faults.append(fault)
 
+    def read_before_pondering_ended(self):
+        """Whether the line being handled was read before the ponderhit or stop that ended pondering."""
+        return (self.state in (self.SEARCHING, self.STOPPING) and self.ponder_ended is not None
+                and self.reading and self.chunk_read is not None and self.chunk_read < self.ponder_ended)
+
     def pending_stop(self):
         return self.state == self.STOPPING and self.stop_sent is not None
+
+    def unhandled_since(self, ticker):
+        """Every line python-chess has not handled yet arrived after this moment.
+
+        Bytes still in the pipe arrived after a poll that found it empty or a read that emptied it,
+        both after the poll two passes back; bytes read and not yet handled carry their own stamp.
+        After a read that filled the buffer, nothing is known.
+        """
+        if self.backlog:
+            return float("-inf")
+        return min([ticker.unhandled_since(), *(stamp for stamp, _ in self.unhandled_reads)])
 
     def transcript(self):
         return "".join(f"{moment:.6f} {direction} {line}\n" for moment, direction, line in self.lines)
@@ -318,11 +374,17 @@ class Engine:
 
     async def start(self):
         self.record = PonderRecord()
+        ticker = self.handler.ticker
+        started = time.monotonic()
+
+        def no_uciok():
+            # Nothing is watched yet, but the lines of a start are short.
+            late = ticker.unhandled_since() - started > HANG_SECONDS
+            return GameFault("engine hung" if late else "hang not judged", f"{self.name} did not answer uci")
+
         try:
-            self.transport, self.protocol = await asyncio.wait_for(
-                chess.engine.popen_uci(self.command, setpgrp=True), HANG_SECONDS)
-        except asyncio.TimeoutError:
-            raise GameFault("engine hung", f"{self.name} did not answer uci") from None
+            self.transport, self.protocol = await answer(
+                chess.engine.popen_uci(self.command, setpgrp=True), HANG_SECONDS, no_uciok)
         except chess.engine.EngineError as error:
             raise GameFault("engine error", f"{self.name} at uci: {error}") from None
         except (chess.engine.EngineTerminatedError, OSError) as error:
@@ -352,18 +414,29 @@ class Engine:
                 unsent = None
             record.sent(before, after - before if unsent == 0 else float("inf"), line)
 
+        # Whether the last read of each pipe filled the buffer.
+        filled_last = collections.defaultdict(bool)
+        record.unhandled_reads = arrivals[1]
+
         def read(fd, data):
+            completed = time.monotonic()
             pipe = transport.get_pipe_transport(fd)
             filled = len(data) >= getattr(pipe, "max_size", 0)
+            # A read after one that filled the buffer can hold bytes that waited behind it, so
+            # the stamp of the poll before it says nothing. That holds for every read up to and
+            # including the one that drains the pipe.
+            unknown = filled or filled_last[fd]
+            filled_last[fd] = filled
             if fd == 1:
-                record.buffer_filled = filled
-            arrivals[fd].append(float("-inf") if filled else ticker.arrived_after())
+                record.backlog = filled
+            arrivals[fd].append((float("-inf") if unknown else ticker.arrived_after(), completed))
             data_read(fd, data)
 
         def reading(fd, data):
             record.chunk += 1
             record.reading = True
-            record.arrived_after = arrivals[fd].popleft() if arrivals[fd] else float("-inf")
+            record.arrived_after, record.chunk_read = (
+                arrivals[fd].popleft() if arrivals[fd] else (float("-inf"), None))
             try:
                 pipe_data_received(fd, data)
             finally:
@@ -373,15 +446,39 @@ class Engine:
         transport._pipe_data_received = read
 
     async def close(self):
-        """Send quit and read what the engine sends until it exits, or kill it after the hang timeout."""
+        """Send quit and read what the engine sends until it exits, or kill it after the hang timeout.
+
+        Return the fault of a shutdown that was not clean, or None. A clean shutdown is part of the
+        verdict: the engine exits only after quit, with status 0, within the hang timeout.
+        """
         if self.protocol is None:
-            return
-        with contextlib.suppress(Exception):
-            await asyncio.wait_for(self.protocol.quit(), HANG_SECONDS)
-        # Closing the transport kills an engine that is still running.
-        self.transport.close()
-        self.handler.records.pop(id(self.protocol), None)
-        self.protocol = None
+            return None
+        try:
+            return await self.quit()
+        except Exception as error:
+            return GameFault("engine error", f"{self.name} at quit: {error!r}")
+        finally:
+            # Closing the transport kills an engine that is still running.
+            self.transport.close()
+            self.handler.records.pop(id(self.protocol), None)
+            self.protocol = None
+
+    async def quit(self):
+        code = self.transport.get_returncode()
+        output = self.transport.get_pipe_transport(1)
+        if code is not None or output is None or output.is_closing():
+            # The script saw the exit, or the end of the output, before it sent quit.
+            how = f"exited with status {code}" if code is not None else "closed its output"
+            return GameFault("exited before quit", f"{self.name} {how} before the script sent quit")
+        try:
+            await answer(self.protocol.quit(), HANG_SECONDS, lambda: hang_fault(
+                self, "hung on quit", "had not exited", EXIT_NOTICE_SECONDS))
+        except GameFault as fault:
+            return fault
+        code = self.protocol.returncode.result()
+        if code != 0:
+            return GameFault("non-zero exit status", f"{self.name} exited with status {code} after quit")
+        return None
 
 
 @dataclasses.dataclass
@@ -473,12 +570,12 @@ def judge_early_bestmoves(record, report, allow_terminal):
     Stockfish 19 sends one at once when the ponder move would end the game, and fisher holds
     0000 there (D107). With allow_terminal, such a bestmove is counted instead of failed.
     """
-    for line, position in record.early_bestmoves:
+    for line, position, detail in record.early_bestmoves:
         if (allow_terminal and position is not None
                 and not any(position_of(position).generate_legal_moves())):
             report.terminal_releases += 1
             continue
-        raise GameFault("bestmove while pondering", f"{line!r} arrived before ponderhit or stop")
+        raise GameFault("bestmove while pondering", f"{line!r} {detail}")
     del record.early_bestmoves[:]
 
 
@@ -508,17 +605,90 @@ def judge_move(board, record, clock):
     return check_bestmove(board, line, "for the move in hand"), used
 
 
-def no_answer(engine, waited_for):
-    """The fault for an engine that sent no bestmove within the hang timeout."""
+async def answer(coroutine, timeout, judge_delay):
+    """Await a python-chess command for timeout seconds, then for as long as only the script can be late.
+
+    judge_delay returns the fault for an answer python-chess has not handled. Past the timeout, a
+    fault the script's own delay could explain is not final while the answer can still be waiting
+    to be read: a pause of the script can have outlasted the timeout itself. The script looks again
+    every RECHECK_SECONDS, for at most one more hang timeout, and raises the first fault it can
+    judge. An answer that comes is judged as any other.
+    """
+    task = asyncio.ensure_future(coroutine)
+    try:
+        done, _ = await asyncio.wait({task}, timeout=timeout)
+        give_up = time.monotonic() + HANG_SECONDS
+        while not done:
+            fault = judge_delay()
+            if fault.kind not in NOT_JUDGED or time.monotonic() > give_up:
+                raise fault
+            done, _ = await asyncio.wait({task}, timeout=RECHECK_SECONDS)
+        return task.result()
+    finally:
+        if not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
+
+
+def hang_fault(engine, kind, what, notice=0.0):
+    """The fault for an engine that had not answered the last line sent within the hang timeout.
+
+    The engine hung only if it had not answered when the script last saw its pipe empty, more than
+    the hang timeout after it can have received the line. notice is any further delay in seeing it.
+    """
+    record = engine.record
+    now = time.monotonic()
+    if record.last_sent is None:
+        return GameFault("hang not judged", f"{engine.name} {what}, and the script had sent it nothing")
+    moment, dispatch, line = record.last_sent
+    waited = now - moment
+    uncertainty = now - record.unhandled_since(engine.handler.ticker) + dispatch + notice
+    return GameFault(
+        kind if waited - HANG_SECONDS > uncertainty else "hang not judged",
+        f"{engine.name} {what} {waited * 1000:.1f} ms after {line!r}, with a hang timeout of "
+        f"{HANG_SECONDS:g} s; the script can have added at most {uncertainty * 1000:.1f} ms")
+
+
+def stop_delay_fault(engine):
+    """The fault for an engine with no bestmove handled after a stop while pondering."""
+    record = engine.record
+    now = time.monotonic()
+    waited = now - record.stop_sent
+    uncertainty = now - record.unhandled_since(engine.handler.ticker) + record.stop_dispatch
+    return stop_answer_fault(waited, uncertainty, f"{engine.name} had sent no bestmove") or GameFault(
+        "stop answer not judged", f"{engine.name} had sent no bestmove {waited * 1000:.1f} ms after stop")
+
+
+def move_delay_fault(engine, clock):
+    """The fault for a move with no bestmove handled within its clock and the hang timeout.
+
+    A loss on time only if the engine had not answered when the script last saw its pipe empty,
+    later than its clock ran out counted from the latest moment it can have received the command.
+    """
     record = engine.record
     if record.pending_stop():
-        now = time.monotonic()
-        unhandled_since = float("-inf") if record.buffer_filled else engine.handler.ticker.unhandled_since()
-        return stop_answer_fault(
-            now - record.stop_sent, now - unhandled_since + record.stop_dispatch,
-            f"{engine.name} had sent no bestmove") or GameFault(
-            "engine hung", f"{engine.name} answered stop but not {waited_for}")
-    return None
+        return stop_delay_fault(engine)
+    if record.move_started is None:
+        return hang_fault(engine, "engine hung", "had not answered")
+    if record.last_bestmove is not None and record.last_bestmove[0] >= record.move_started:
+        # python-chess has the answer, and ends the move in a later pass.
+        return GameFault("clock not judged", f"{engine.name} answered and the move had not ended")
+    now = time.monotonic()
+    used = now - record.move_started
+    overrun = used - clock
+    uncertainty = now - record.unhandled_since(engine.handler.ticker) + record.move_dispatch
+    return GameFault(
+        "loss on time" if overrun > uncertainty else "clock not judged",
+        f"{engine.name} had sent no bestmove {used * 1000:.1f} ms after the command that started "
+        f"its clock of {clock * 1000:.1f} ms, {overrun * 1000:.1f} ms over; the script can have "
+        f"added at most {uncertainty * 1000:.1f} ms")
+
+
+def ping_delay_fault(engine):
+    if engine.record.pending_stop():
+        return stop_delay_fault(engine)
+    return hang_fault(engine, "engine hung", "had not answered")
 
 
 async def stop_pondering(engine, report, allow_terminal):
@@ -526,11 +696,10 @@ async def stop_pondering(engine, report, allow_terminal):
     if engine.record.state == PonderRecord.PONDERING:
         report.stops_at_end += 1
     try:
-        await asyncio.wait_for(engine.protocol.ping(), HANG_SECONDS)
-    except asyncio.TimeoutError:
+        await answer(engine.protocol.ping(), HANG_SECONDS, lambda: ping_delay_fault(engine))
+    except GameFault:
         judge_record(engine.record, report, allow_terminal)
-        raise no_answer(engine, "isready") or GameFault(
-            "engine hung", f"{engine.name} did not answer isready") from None
+        raise
     except chess.engine.EngineTerminatedError as error:
         judge_record(engine.record, report, allow_terminal)
         raise GameFault("engine exited", f"{engine.name}: {error}") from None
@@ -541,15 +710,18 @@ async def quit_and_judge(report, engines, allow_terminal):
     """After the last game on two engines, quit them and judge what they sent until they exit.
 
     A line sent after the end of a game the script judged is otherwise judged in the next game
-    on the same engines. After the last one, quitting reads every line the engine sends.
+    on the same engines. After the last one, quitting reads every line the engine sends. A
+    shutdown that is not clean fails the game too.
     """
-    for engine in engines:
-        await engine.close()
+    shutdowns = [await engine.close() for engine in engines]
     if not report.normal:
         return
     try:
         for engine in engines:
             judge_record(engine.record, report, allow_terminal)
+        for fault in shutdowns:
+            if fault is not None:
+                raise fault
     except GameFault as fault:
         report.fault, report.detail = fault.kind, f"after the end of the game: {fault.detail}"
         report.ending = fault.kind
@@ -567,16 +739,13 @@ async def play_game(report, engines, time_control, allow_terminal=False):
                 white_inc=time_control.increment, black_inc=time_control.increment,
             )
             engine.record.begin_move()
+            clock = clocks[color]
             try:
-                await asyncio.wait_for(
-                    engine.protocol.play(board, limit, ponder=True, game=report.number),
-                    clocks[color] + HANG_SECONDS,
-                )
-            except asyncio.TimeoutError:
+                await answer(engine.protocol.play(board, limit, ponder=True, game=report.number),
+                             clock + HANG_SECONDS, lambda: move_delay_fault(engine, clock))
+            except GameFault:
                 judge_record(engine.record, report, allow_terminal)
-                raise no_answer(engine, "the go after it") or GameFault(
-                    "loss on time", f"{engine.name} sent no bestmove within its clock of "
-                    f"{clocks[color] * 1000:.1f} ms and the hang timeout of {HANG_SECONDS:g} s") from None
+                raise
             except chess.engine.EngineTerminatedError as error:
                 judge_record(engine.record, report, allow_terminal)
                 raise GameFault("engine exited", f"{engine.name}: {error}") from None
@@ -809,7 +978,9 @@ def play_match(command, evidence, games, concurrency, time_control, openings, al
 
 
 def main(arguments=None):
-    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    summary, _, details = __doc__.partition("\n\n")
+    parser = argparse.ArgumentParser(description=summary, epilog=details.split("\n\n", 1)[1],
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("engine", type=Path)
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--games", type=int, default=GAME_COUNT)

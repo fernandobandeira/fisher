@@ -14,6 +14,10 @@ A full run is required for `Cargo.lock`, either Rust toolchain file, any `Cargo.
 
 Eight round-robin parts upload their reports. The required `mutation` job checks that successful reports contain every mutant from the unsplit list for the selected scope exactly once. It reconciles surviving mutants against the reviewed equivalents in that scope. Full runs, including the weekly recheck, reconcile the entire registry.
 
+Mutation builds use the `mutation` Cargo profile. It keeps the normal test assertions and the optimization of `rules` and `search` and omits debug information. Each hosted part runs four cargo-mutants workers in separate source copies.
+
+The Check workflow saves separate compiler caches for check and coverage on pushes to `main`. Pull requests restore the base revision's cache or the most recent available cache for the job, and use it in read-only mode. The check job can restore its cache on all PRs. Coverage restores its cache when the prose pilot requires coverage, including PRs that skip mutation but still run coverage. Coverage collects fresh profile data in separate directories at repeatable paths.
+
 ## Why mutation stops at the crate boundary
 
 A change to tests or to a cutoff can leave a mutant alive on an untouched line. A diff-scoped run would omit that mutant even when its crate is in scope. Search-only diff scoping is tracked in [the deferred guardrails](deferred.md) as fisher-5t6. Revisit it after crate scoping and the per-mutant build cut land if search pull requests still exceed about 10 minutes for the slowest part with eight parts, or full runs on `main` take more than 20 minutes.

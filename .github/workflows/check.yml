@@ -35,10 +35,44 @@ jobs:
       - name: Install the pinned Rust toolchain
         timeout-minutes: 3
         run: scripts/install-rust-toolchain
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-deny@0.22.0
           fallback: none
+      # Each job gets its own archive. Only the main push steps can publish one.
+      - &restore-build-cache
+        name: Restore the build cache from main
+        id: build-cache
+        if: github.event_name == 'pull_request' && env.PROSE_ONLY != 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/fisher-sccache
+          key: fisher-sccache-0.20.1-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ github.event.pull_request.base.sha }}
+          restore-keys: fisher-sccache-0.20.1-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+      - &install-build-cache
+        name: Install sccache when a job can use it
+        id: sccache
+        if: >-
+          steps.build-cache.outputs.cache-matched-key != '' ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        continue-on-error: true
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: sccache@0.20.1
+          fallback: none
+      - &enable-build-cache
+        name: Enable the compiler cache
+        if: steps.sccache.outcome == 'success'
+        env:
+          CACHE_MODE: ${{ github.event_name == 'pull_request' && 'READ_ONLY' || 'READ_WRITE' }}
+        run: |
+          {
+            echo "SCCACHE_DIR=$RUNNER_TEMP/fisher-sccache"
+            echo "SCCACHE_LOCAL_RW_MODE=$CACHE_MODE"
+            echo "SCCACHE_ALLOW_INCREMENTAL=cache"
+            echo "SCCACHE_IGNORE_SERVER_IO_ERROR=1"
+            echo "RUSTC_WRAPPER=sccache"
+          } >> "$GITHUB_ENV"
       - name: Set advisory database cache inputs
         id: advisory-cache-inputs
         run: |
@@ -64,6 +98,18 @@ jobs:
       - run: scripts/check
         env:
           FISHER_ADVISORY_DB_REFRESH_RESULT: ${{ steps.advisory-refresh.outcome }}
+      - &report-build-cache
+        name: Report compiler cache use
+        if: steps.sccache.outcome == 'success'
+        continue-on-error: true
+        run: sccache --show-stats
+      - &save-build-cache
+        name: Save the build cache on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.sccache.outcome == 'success'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/fisher-sccache
+          key: fisher-sccache-0.20.1-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ github.sha }}
 
   classify:
     if: github.event_name == 'pull_request' && !(github.event.action == 'edited' && github.event.changes.base)
@@ -138,14 +184,14 @@ jobs:
       - name: Install the pinned Rust toolchain
         timeout-minutes: 3
         run: scripts/install-rust-toolchain
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-mutants@27.1.0
           fallback: none
       - env:
           PART: ${{ matrix.part }}
           MUTATION_SCOPE: ${{ needs.classify.result == 'success' && needs.classify.outputs.mutation-scope || 'full' }}
-        run: scripts/check-mutants --scope "$MUTATION_SCOPE" --shard "$PART/$MUTATION_PARTS" --output target/mutation-part
+        run: scripts/check-mutants --jobs 4 --scope "$MUTATION_SCOPE" --shard "$PART/$MUTATION_PARTS" --output target/mutation-part
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mutation-part-${{ matrix.part }}
@@ -182,7 +228,7 @@ jobs:
         if: env.PARTS_RESULT == 'success'
         timeout-minutes: 3
         run: scripts/install-rust-toolchain
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: env.PARTS_RESULT == 'success'
         with:
           tool: cargo-mutants@27.1.0
@@ -219,14 +265,19 @@ jobs:
         if: env.PROSE_ONLY != 'true'
         timeout-minutes: 3
         run: scripts/install-rust-toolchain
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: env.PROSE_ONLY != 'true'
         with:
           tool: cargo-llvm-cov@0.9.2
           fallback: none
       - run: rustup component add llvm-tools
         if: env.PROSE_ONLY != 'true'
+      - *restore-build-cache
+      - *install-build-cache
+      - *enable-build-cache
       - run: scripts/check-coverage --self-test
         if: env.PROSE_ONLY != 'true'
-      - run: scripts/check-coverage
+      - run: scripts/check-coverage --artifacts "$RUNNER_TEMP/fisher-coverage"
         if: env.PROSE_ONLY != 'true'
+      - *report-build-cache
+      - *save-build-cache

@@ -9,7 +9,13 @@
 //! evaluation, `material`, with the exported search. `plain_minimax` is new:
 //! it plays each root move with the copied `search` to score every root move.
 
-use std::{cmp::Reverse, convert::Infallible};
+use std::{
+    cmp::Reverse,
+    collections::HashMap,
+    convert::Infallible,
+    hash::{Hash, Hasher},
+    sync::{Arc, Mutex, OnceLock},
+};
 
 use rules::{Move, Position};
 
@@ -18,6 +24,7 @@ use crate::{Score, SearchResult, material};
 const CHECKMATE: i32 = 100_000;
 
 /// What plain minimax finds at the root for one depth.
+#[derive(Clone)]
 pub(super) struct PlainMinimax {
     /// The score of the root, from the root's color.
     pub(super) score: Score,
@@ -41,6 +48,35 @@ impl PlainMinimax {
 
 /// Searches every legal move to `depth` plies and scores every root move.
 pub(super) fn plain_minimax(position: &Position, depth: u8) -> PlainMinimax {
+    // The corpus is replayed with several tables and MultiPV settings. Share
+    // only the reference answers, and only within this test process.
+    static ANSWERS: OnceLock<Mutex<HashMap<PositionAtDepth, Arc<OnceLock<PlainMinimax>>>>> =
+        OnceLock::new();
+    let answer = Arc::clone(
+        ANSWERS
+            .get_or_init(Mutex::default)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(PositionAtDepth(*position, depth))
+            .or_default(),
+    );
+    answer
+        .get_or_init(|| score_root_moves(position, depth))
+        .clone()
+}
+
+#[derive(Eq, PartialEq)]
+struct PositionAtDepth(Position, u8);
+
+impl Hash for PositionAtDepth {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        // HashMap still compares the complete position, including its counters.
+        self.0.position_hash().hash(state);
+        self.1.hash(state);
+    }
+}
+
+fn score_root_moves(position: &Position, depth: u8) -> PlainMinimax {
     let mut root_moves = Vec::new();
     let nodes = visit_root_moves(position, depth, |movement, score, _| {
         root_moves.push((movement, score));

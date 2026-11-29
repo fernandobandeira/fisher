@@ -1,0 +1,76 @@
+name: fisher-11o timings
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  sample:
+    if: github.head_ref == 'experiment/fisher-11o-timings'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: [dev, test-targets, stripped, opt2, opt1, opt2-cgu16, opt2-no-incremental]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: scripts/install-rust-toolchain
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c
+        with:
+          tool: cargo-mutants@27.1.0
+          fallback: none
+      - name: Measure fixed per-crate samples
+        env:
+          CANDIDATE: ${{ matrix.candidate }}
+        run: |
+          args=(--workspace --no-config --test-workspace=false --cap-lints=true --minimum-test-timeout 300 --annotations=none --copy-target=false --cargo-arg=--locked --jobs 4)
+          if [[ $CANDIDATE == dev ]]; then
+            args+=(--cargo-test-arg=--tests)
+          else
+            args+=(--cargo-arg=--tests)
+          fi
+          if [[ $CANDIDATE != dev && $CANDIDATE != test-targets ]]; then
+            opt=2
+            case "$CANDIDATE" in
+              stripped) opt=3 ;;
+              opt1) opt=1 ;;
+            esac
+            cat >> Cargo.toml <<EOF
+
+          [profile.candidate]
+          inherits = "dev"
+          debug = 0
+          incremental = true
+
+          [profile.candidate.package.rules]
+          opt-level = 3
+
+          [profile.candidate.package.search]
+          opt-level = $opt
+          EOF
+            case "$CANDIDATE" in
+              opt2-cgu16) printf '%s\n' 'codegen-units = 16' >> Cargo.toml ;;
+              opt2-no-incremental) sed -i 's/incremental = true/incremental = false/' Cargo.toml ;;
+            esac
+            args+=(--profile candidate)
+          fi
+          cargo mutants "${args[@]}" --list --json > /tmp/mutants.json
+          selected=$(python3 - <<'PY'
+          import json, re
+          rows = json.load(open('/tmp/mutants.json'))
+          names = []
+          for crate, count in [('search', 16), ('rules', 12), ('uci', 12)]:
+              subset = [m['name'] for m in rows if m['package'] == crate]
+              names.extend(re.escape(subset[(i * len(subset)) // count]) for i in range(count))
+          print('^(?:' + '|'.join(names) + ')$')
+          PY
+          )
+          status=0
+          cargo mutants "${args[@]}" --re "$selected" --output target/sample || status=$?
+          [[ $status == 0 || $status == 2 ]]
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: timings-${{ matrix.candidate }}
+          path: target/sample/mutants.out

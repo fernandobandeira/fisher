@@ -19,6 +19,7 @@
 
 mod table_entries;
 mod table_move_cutoff;
+mod with_scores;
 mod with_table;
 
 use std::{cmp::Reverse, convert::Infallible, error::Error, num::NonZeroU8};

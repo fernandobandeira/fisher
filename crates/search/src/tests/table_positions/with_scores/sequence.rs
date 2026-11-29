@@ -214,7 +214,10 @@ fn groups() -> Result<Vec<Vec<Place>>, String> {
     let mut group = Vec::new();
     for (fen, after) in [
         (LOSING_CAPTURE.fen, LOSING_CAPTURE_AFTER),
-        (LOSING_CAPTURE_COLORS_SWAPPED, LOSING_CAPTURE_COLORS_SWAPPED_AFTER),
+        (
+            LOSING_CAPTURE_COLORS_SWAPPED,
+            LOSING_CAPTURE_COLORS_SWAPPED_AFTER,
+        ),
     ] {
         let losing = Position::from_fen(fen).map_err(|error| error.to_string())?;
         group.push(Place {

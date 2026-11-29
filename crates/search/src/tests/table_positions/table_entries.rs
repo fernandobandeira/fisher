@@ -113,8 +113,8 @@ fn a_fail_low_keeps_the_move_of_an_existing_entry() -> TestResult {
         FULL_WINDOW,
     )?;
     let remembered = entry(&memory, &position)
-        .ok_or("no entry after the deeper search")?
-        .movement();
+        .and_then(Entry::movement)
+        .ok_or("no remembered move after the deeper search")?;
     let alpha = at_ply(shallower.score, PLY);
     let result = search_to_the_end(
         &mut memory,
@@ -123,7 +123,7 @@ fn a_fail_low_keeps_the_move_of_an_existing_entry() -> TestResult {
         (alpha, alpha + 100),
     )?;
     assert!(result.score <= alpha, "not a fail low");
-    let kept: Option<MoveKey> = entry(&memory, &position).map(Entry::movement);
+    let kept: Option<MoveKey> = entry(&memory, &position).and_then(Entry::movement);
     assert!(
         kept == Some(remembered),
         "the fail low changed the entry's move"

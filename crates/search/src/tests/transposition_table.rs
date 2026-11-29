@@ -51,7 +51,7 @@ fn found_after_storing(entries: usize, hashes: &[u64]) -> Result<usize, String> 
     let [movement, ..] = moves()?;
     let mut table = TranspositionTable::with_entries(entries);
     for &hash in hashes {
-        table.remember(hash, movement, 1);
+        table.remember(hash, Some(movement), (0, 1), (0, (-1, 1)));
     }
     Ok(hashes
         .iter()
@@ -60,7 +60,7 @@ fn found_after_storing(entries: usize, hashes: &[u64]) -> Result<usize, String> 
 }
 
 fn same_move(entry: Option<Entry>, movement: MoveKey) -> bool {
-    entry.is_some_and(|entry| entry.movement() == movement)
+    entry.is_some_and(|entry| entry.movement() == Some(movement))
 }
 
 fn remaining_depth(entry: Option<Entry>) -> Option<u8> {
@@ -106,7 +106,7 @@ fn four_positions_fit_in_one_cluster() -> TestResult {
     let hashes = spread_hashes(4, 1);
     let mut table = TranspositionTable::with_entries(4);
     for ((&hash, &movement), depth) in hashes.iter().zip(&keys).zip(1..) {
-        table.remember(hash, movement, depth);
+        table.remember(hash, Some(movement), (0, depth), (0, (-1, 1)));
     }
     for ((&hash, &movement), depth) in hashes.iter().zip(&keys).zip(1..) {
         let entry = table.entry(hash);
@@ -120,7 +120,7 @@ fn four_positions_fit_in_one_cluster() -> TestResult {
 fn stored(table: &TranspositionTable, hash: u64) -> Option<(MoveKey, u8)> {
     table
         .entry(hash)
-        .map(|entry| (entry.movement(), entry.remaining_depth))
+        .and_then(|entry| Some((entry.movement()?, entry.remaining_depth)))
 }
 
 /// Four distinct hashes, which a table of four entries puts in one cluster.
@@ -136,9 +136,9 @@ fn storing_a_position_again_replaces_its_own_entry() -> TestResult {
     let [first, second, third, _] = moves()?;
     let [a, b, ..] = four_hashes(2);
     let mut table = TranspositionTable::with_entries(4);
-    table.remember(a, first, 2);
-    table.remember(b, second, 1);
-    table.remember(a, third, 3);
+    table.remember(a, Some(first), (0, 2), (0, (-1, 1)));
+    table.remember(b, Some(second), (0, 1), (0, (-1, 1)));
+    table.remember(a, Some(third), (0, 3), (0, (-1, 1)));
     assert!(stored(&table, a) == Some((third, 3)));
     assert!(stored(&table, b) == Some((second, 1)));
     Ok(())
@@ -153,9 +153,9 @@ fn storing_a_position_again_in_a_full_cluster_keeps_the_others() -> TestResult {
     let [a, b, c, d] = four_hashes(2);
     let mut table = TranspositionTable::with_entries(4);
     for (hash, depth) in [(a, 1), (b, 3), (c, 2), (d, 4)] {
-        table.remember(hash, first, depth);
+        table.remember(hash, Some(first), (0, depth), (0, (-1, 1)));
     }
-    table.remember(b, second, 4);
+    table.remember(b, Some(second), (0, 4), (0, (-1, 1)));
     assert!(stored(&table, b) == Some((second, 4)));
     for (hash, depth) in [(a, 1), (c, 2), (d, 4)] {
         assert!(
@@ -174,10 +174,10 @@ fn a_full_cluster_throws_out_its_least_remaining_depth() -> TestResult {
     let hashes = spread_hashes(5, 3);
     let mut table = TranspositionTable::with_entries(4);
     for (&hash, depth) in hashes.iter().zip([3, 1, 2, 4]) {
-        table.remember(hash, first, depth);
+        table.remember(hash, Some(first), (0, depth), (0, (-1, 1)));
     }
     let newcomer = hashes.get(4).copied().ok_or("five hashes")?;
-    table.remember(newcomer, second, 2);
+    table.remember(newcomer, Some(second), (0, 2), (0, (-1, 1)));
 
     let found: Vec<_> = hashes
         .iter()

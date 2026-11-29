@@ -115,8 +115,28 @@ fn run_with_table(
     table: ScriptedTable,
     search: impl FnMut(SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static,
 ) -> io::Result<()> {
-    // fisher-a2q.1.2 replaces this body.
-    super::run_session_with_table(input, output, "test", table, search)
+    struct Table(ScriptedTable);
+
+    impl super::WorkerTable for Table {
+        fn set_size(&mut self, mib: usize) -> bool {
+            self.0.set_size(mib)
+        }
+
+        fn empty(&mut self) {
+            self.0.empty();
+        }
+    }
+
+    let mut search = search;
+    super::run_session_with_table(
+        input,
+        output,
+        "test",
+        || Table(table),
+        move |_, request, report| {
+            search(request, report);
+        },
+    )
 }
 
 fn log<T>(changes: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

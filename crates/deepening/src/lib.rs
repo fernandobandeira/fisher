@@ -18,7 +18,23 @@ pub struct Game {
     table: TranspositionTable,
 }
 
+#[cfg(not(test))]
+const TABLE_OF: fn(usize) -> Option<TranspositionTable> = TranspositionTable::of_mib;
+#[cfg(test)]
+const TABLE_OF: fn(usize) -> Option<TranspositionTable> = tests::table_size::recording_table_of;
+
 impl Game {
+    /// Replaces the table with an empty table of the given size in MiB.
+    /// Returns false and keeps the current table if the allocation fails.
+    #[must_use]
+    pub fn set_table_size(&mut self, mib: usize) -> bool {
+        let Some(table) = TABLE_OF(mib) else {
+            return false;
+        };
+        self.table = table;
+        true
+    }
+
     /// Starts a game with an empty transposition table.
     pub fn new_game(&mut self) {
         self.table.clear();

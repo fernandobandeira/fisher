@@ -2,9 +2,13 @@ use std::mem::size_of;
 
 use crate::{CHECKMATE, move_order::MoveKey};
 
-const TABLE_BYTES: usize = 16 * 1024 * 1024;
+const MIB: usize = 1 << 20;
 const ENTRIES_PER_CLUSTER: usize = 4;
-pub(super) const PRODUCTION_ENTRIES: usize = TABLE_BYTES / size_of::<Option<Entry>>();
+const CLUSTER_BYTES: usize = size_of::<[Option<Entry>; ENTRIES_PER_CLUSTER]>();
+const DEFAULT_BYTES: usize = 16 * MIB;
+const DEFAULT_CLUSTERS: usize = DEFAULT_BYTES / CLUSTER_BYTES;
+const PREVIOUS_DEFAULT_CLUSTERS: usize =
+    (DEFAULT_BYTES / size_of::<Option<Entry>>()).div_ceil(ENTRIES_PER_CLUSTER);
 const GENERATION_MASK: u8 = 31;
 const AGE_WEIGHT: i32 = 8;
 
@@ -76,7 +80,7 @@ impl StoredScore {
 
 /// The entries remembered across searches of a game.
 pub struct TranspositionTable {
-    entries: Box<[Option<Entry>]>,
+    pub(super) entries: Box<[Option<Entry>]>,
     generation: u8,
 }
 
@@ -86,14 +90,27 @@ fn empty_entries(entries: usize) -> Vec<Option<Entry>> {
 
 impl Default for TranspositionTable {
     fn default() -> Self {
-        Self {
-            entries: empty_entries(PRODUCTION_ENTRIES).into_boxed_slice(),
-            generation: 0,
-        }
+        Self::with_entries(DEFAULT_CLUSTERS * ENTRIES_PER_CLUSTER)
     }
 }
 
 impl TranspositionTable {
+    /// Creates an empty table of whole clusters within the size in MiB.
+    /// Returns `None` if the size overflows or the allocation is refused.
+    #[must_use]
+    pub fn of_mib(mib: usize) -> Option<Self> {
+        let bytes = mib.checked_mul(MIB)?;
+        let clusters = bytes / CLUSTER_BYTES;
+        let slots = clusters * ENTRIES_PER_CLUSTER;
+        let mut entries = Vec::new();
+        entries.try_reserve_exact(slots).ok()?;
+        entries.resize(slots, None);
+        Some(Self {
+            entries: entries.into_boxed_slice(),
+            generation: 0,
+        })
+    }
+
     /// Discards all entries and resets their generation.
     pub fn clear(&mut self) {
         self.entries.fill(None);
@@ -172,17 +189,30 @@ impl TranspositionTable {
     fn cluster_start(&self, hash: u64) -> usize {
         // With no entries, the table is disabled and the selected slice is empty.
         let clusters = self.entries.len().div_ceil(ENTRIES_PER_CLUSTER).max(1);
+        // Keep the default table's cluster mapping when dropping its old
+        // partial cluster. Positions that selected that cluster share the
+        // first complete cluster.
+        let modulus = if clusters == DEFAULT_CLUSTERS {
+            PREVIOUS_DEFAULT_CLUSTERS
+        } else {
+            clusters
+        };
         // Widen the count before taking the remainder. The result is smaller
         // than the original count, so it fits back into a usize on every target.
         let mut count_bytes = [0; size_of::<u64>()];
         count_bytes
             .split_at_mut(size_of::<usize>())
             .0
-            .copy_from_slice(&clusters.to_le_bytes());
+            .copy_from_slice(&modulus.to_le_bytes());
         let index = hash % u64::from_le_bytes(count_bytes);
         let mut index_bytes = [0; size_of::<usize>()];
         index_bytes.copy_from_slice(index.to_le_bytes().split_at(size_of::<usize>()).0);
-        usize::from_le_bytes(index_bytes) * ENTRIES_PER_CLUSTER
+        let cluster = usize::from_le_bytes(index_bytes);
+        if cluster == clusters {
+            0
+        } else {
+            cluster * ENTRIES_PER_CLUSTER
+        }
     }
 
     fn cluster(&self, hash: u64) -> &[Option<Entry>] {

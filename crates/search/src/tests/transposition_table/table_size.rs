@@ -42,7 +42,7 @@ type TestResult = Result<(), String>;
 /// `a_size_whose_bytes_do_not_fit_fails` is dropped.
 pub(in crate::tests) fn table_of(mib: usize) -> Option<TranspositionTable> {
     // fisher-a2q.1.2 replaces this body with a call to its constructor.
-    TranspositionTable::of_mib(mib).ok()
+    TranspositionTable::of_mib(mib)
 }
 
 /// The bytes an allocation of entries holds, counted from the allocation

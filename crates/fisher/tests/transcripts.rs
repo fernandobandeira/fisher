@@ -1,3 +1,5 @@
+#[path = "staged/hash.rs"]
+mod hash;
 #[path = "staged/new_game.rs"]
 mod new_game;
 
@@ -117,6 +119,18 @@ mod transcript_documents {
     register_transcripts! {
         play_transcript {
             handshake => "multipv/handshake",
+            hash_accepted_values => "hash/accepted-values",
+            hash_during_search => "hash/during-search",
+            hash_zero => "hash/zero",
+            hash_above_maximum => "hash/above-maximum",
+            hash_beyond_u64 => "hash/beyond-u64",
+            hash_negative => "hash/negative",
+            hash_not_a_number => "hash/not-a-number",
+            hash_fraction => "hash/fraction",
+            hash_two_values => "hash/two-values",
+            hash_empty_value => "hash/empty-value",
+            hash_no_value => "hash/no-value",
+            hash_lowercase_name => "hash/lowercase-name",
             multipv_settings => "multipv/settings",
             multipv_option_values => "multipv/option-values",
             multipv_retained_setting => "multipv/retained-setting",

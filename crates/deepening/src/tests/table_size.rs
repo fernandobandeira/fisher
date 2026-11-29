@@ -54,7 +54,7 @@ fn set_size(game: &mut Game, mib: usize) -> bool {
 /// The second seam is its return type and its last line: fisher-a2q.1.2
 /// writes the constructor's return type and calls the constructor with
 /// `mib` unchanged. The line that records stays as it is.
-pub(crate) fn recording_table_of(mib: usize) -> Result<TranspositionTable, ()> {
+pub(crate) fn recording_table_of(mib: usize) -> Option<TranspositionTable> {
     ASKED.with_borrow_mut(|asked| asked.push(mib));
     // fisher-a2q.1.2 replaces this line with a call to its constructor.
     TranspositionTable::of_mib(mib)

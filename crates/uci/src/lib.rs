@@ -13,6 +13,7 @@ const DEFAULT_MULTIPV: NonZeroU8 = NonZeroU8::MIN;
 enum Response<'a> {
     IdName(&'a str),
     IdAuthor(&'a str),
+    HashOption,
     MultiPvOption,
     UciOk,
     ReadyOk,
@@ -58,6 +59,12 @@ impl fmt::Display for Response<'_> {
         match self {
             Self::IdName(name) => write!(output, "id name {name}"),
             Self::IdAuthor(author) => write!(output, "id author {author}"),
+            Self::HashOption => write!(
+                output,
+                "option name {} type spin default 16 min 1 max {}",
+                command::HASH,
+                command::MAX_HASH_MIB,
+            ),
             Self::MultiPvOption => write!(
                 output,
                 "option name {} type spin default {DEFAULT_MULTIPV} min 1 max 255",

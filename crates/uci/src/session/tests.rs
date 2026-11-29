@@ -1,5 +1,7 @@
 #![cfg(test)]
 
+mod hash;
+
 use std::io::BufReader;
 
 use deepening::Score;
@@ -290,6 +292,7 @@ fn reader_error_during_release(command: &str) -> io::Result<()> {
         requested_variations: NonZeroU8::MIN,
         active: Active::Idle,
         deferred: VecDeque::new(),
+        emptying: None,
         events,
         requests,
     };
@@ -321,6 +324,7 @@ fn reader_error_releases_a_held_move() -> io::Result<()> {
         requested_variations: NonZeroU8::MIN,
         active: Active::Held(UciMove::Null),
         deferred: VecDeque::new(),
+        emptying: None,
         events,
         requests,
     };
@@ -351,6 +355,7 @@ fn reports_failures_when_channels_disconnect() {
         requested_variations: NonZeroU8::MIN,
         active: Active::Idle,
         deferred: VecDeque::new(),
+        emptying: None,
         events,
         requests,
     };
@@ -371,6 +376,7 @@ fn a_report_write_error_ends_the_command_loop() -> io::Result<()> {
         requested_variations: NonZeroU8::MIN,
         active: Active::Idle,
         deferred: VecDeque::new(),
+        emptying: None,
         events,
         requests,
     };

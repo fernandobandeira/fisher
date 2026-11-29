@@ -14,6 +14,8 @@ const DEBUG: &str = "debug";
 const PONDERHIT: &str = "ponderhit";
 const REGISTER: &str = "register";
 
+pub(super) const HASH: &str = "Hash";
+pub(super) const MAX_HASH_MIB: usize = 33_554_432;
 pub(super) const MULTIPV: &str = "MultiPV";
 
 const STARTPOS: &str = "startpos";
@@ -38,6 +40,7 @@ pub(super) enum Command {
     Uci,
     IsReady,
     UciNewGame,
+    SetHash(Option<usize>),
     SetMultiPv(Option<NonZeroU8>),
     Position(Result<PositionCommand, PositionSyntaxError>),
     Go(GoParameters),
@@ -141,22 +144,27 @@ pub(super) fn parse_command(line: &str) -> Input {
 fn parse_setoption<'a>(tokens: impl Iterator<Item = &'a str>) -> Input {
     // Stockfish consumes whatever token occupies the name position.
     let mut tokens = tokens.skip(1);
-    if !tokens
-        .next()
-        .is_some_and(|name| name.eq_ignore_ascii_case(MULTIPV))
-    {
+    let Some(name) = tokens.next() else {
         return Input::Ignored;
-    }
+    };
     let value = match tokens.next() {
-        Some("value") => tokens
-            .next()
-            .filter(|_| tokens.next().is_none())
-            .and_then(|value| value.parse().ok()),
+        Some("value") => tokens.next().filter(|_| tokens.next().is_none()),
         None => None,
-        // The name runs up to the value marker. MultiPV is a one-word name.
+        // The name runs up to the value marker. Both options have one-word names.
         Some(_) => return Input::Ignored,
     };
-    Input::Handled(Command::SetMultiPv(value))
+    if name.eq_ignore_ascii_case(HASH) {
+        let mib = value
+            .and_then(|value| value.parse().ok())
+            .filter(|mib| (1..=MAX_HASH_MIB).contains(mib));
+        Input::Handled(Command::SetHash(mib))
+    } else if name.eq_ignore_ascii_case(MULTIPV) {
+        Input::Handled(Command::SetMultiPv(
+            value.and_then(|value| value.parse().ok()),
+        ))
+    } else {
+        Input::Ignored
+    }
 }
 
 fn parse_position<'a>(

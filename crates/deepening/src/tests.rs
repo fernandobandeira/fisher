@@ -1,5 +1,7 @@
 #![cfg(test)]
 
+pub(super) mod table_size;
+
 use super::*;
 
 const HANG_TIMEOUT: Duration = Duration::from_secs(30);

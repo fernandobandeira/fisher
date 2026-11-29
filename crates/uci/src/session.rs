@@ -18,12 +18,12 @@ use rules::Position;
 use crate::{
     DEFAULT_MULTIPV, Response, UciMove,
     command::{
-        Command, GoParameters, Input, PositionCommand, PositionSource, PositionSyntaxError,
-        command_tokens, parse_command, parse_go,
+        Command, GoParameters, Input, MAX_HASH_MIB, PositionCommand, PositionSource,
+        PositionSyntaxError, command_tokens, parse_command, parse_go,
     },
 };
 
-/// Runs a UCI session until quit, end of input, or an I/O error.
+/// Runs a UCI session until quit, end of input, or an error.
 ///
 /// The reader and search thread send events into one ordered stream. Only the
 /// command handler writes output. Each search must send one `SearchReport::BestMove`
@@ -34,11 +34,23 @@ use crate::{
 /// Returns an error if a thread cannot start, the search dies or returns
 /// without a best move, the search reports after its best move, input cannot
 /// be read, a finished depth is invalid, or output cannot be written or flushed.
+/// An invalid Hash value or a refused allocation also ends the session with
+/// an error after reporting the reason on UCI output.
 pub fn run_session(
+    input: impl Read + Send + 'static,
+    output: impl Write,
+    version: &str,
+    search: impl FnMut(&mut Game, SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static,
+) -> io::Result<()> {
+    run_session_with_table(input, output, version, Game::default, search)
+}
+
+fn run_session_with_table<T: WorkerTable>(
     input: impl Read + Send + 'static,
     mut output: impl Write,
     version: &str,
-    search: impl FnMut(&mut Game, SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static,
+    make_table: impl FnOnce() -> T + Send + 'static,
+    search: impl FnMut(&mut T, SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static,
 ) -> io::Result<()> {
     let (sender, events) = mpsc::channel();
     let reader = sender.clone();
@@ -49,7 +61,7 @@ pub fn run_session(
 
     let (requests, work) = mpsc::channel();
     let worker = thread::Builder::new().spawn(move || {
-        run_searches(work, &sender, search).inspect_err(|error| {
+        run_searches(work, &sender, make_table(), search).inspect_err(|error| {
             drop(sender.send(Event::Error(io::Error::other(error.to_string()))));
         })
     })?;
@@ -58,6 +70,7 @@ pub fn run_session(
         requested_variations: DEFAULT_MULTIPV,
         active: Active::Idle,
         deferred: VecDeque::new(),
+        emptying: None,
         events,
         requests,
     };
@@ -100,26 +113,47 @@ enum Event {
 
 enum Work {
     Search(Box<SearchRequest>),
-    NewGame,
+    NewGame(mpsc::Sender<()>),
+    SetTableSize(usize, mpsc::Sender<bool>),
 }
 
-fn run_searches(
+trait WorkerTable {
+    fn set_size(&mut self, mib: usize) -> bool;
+    fn empty(&mut self);
+}
+
+impl WorkerTable for Game {
+    fn set_size(&mut self, mib: usize) -> bool {
+        self.set_table_size(mib)
+    }
+
+    fn empty(&mut self) {
+        self.new_game();
+    }
+}
+
+fn run_searches<T: WorkerTable>(
     work: mpsc::Receiver<Work>,
     events: &mpsc::Sender<Event>,
-    mut search: impl FnMut(&mut Game, SearchRequest, &mut dyn FnMut(SearchReport)),
+    mut table: T,
+    mut search: impl FnMut(&mut T, SearchRequest, &mut dyn FnMut(SearchReport)),
 ) -> io::Result<()> {
-    let mut game = Game::default();
     for command in work {
         let request = match command {
             Work::Search(request) => *request,
-            Work::NewGame => {
-                game.new_game();
+            Work::NewGame(done) => {
+                table.empty();
+                let _sent = done.send(());
+                continue;
+            }
+            Work::SetTableSize(mib, done) => {
+                let _sent = done.send(table.set_size(mib));
                 continue;
             }
         };
         let mut progress = SearchProgress::Running;
         panic::catch_unwind(AssertUnwindSafe(|| {
-            search(&mut game, request, &mut |report| {
+            search(&mut table, request, &mut |report| {
                 progress.send(report, events)
             });
         }))
@@ -180,6 +214,7 @@ struct Session {
     requested_variations: NonZeroU8,
     active: Active,
     deferred: VecDeque<Event>,
+    emptying: Option<mpsc::Receiver<()>>,
     events: mpsc::Receiver<Event>,
     requests: mpsc::Sender<Work>,
 }
@@ -218,16 +253,72 @@ impl Session {
             Command::Uci => {
                 send(output, &Response::IdName(&format!("fisher {version}")))?;
                 send(output, &Response::IdAuthor("Fernando Bandeira"))?;
+                send(output, &Response::HashOption)?;
                 send(output, &Response::MultiPvOption)?;
                 send(output, &Response::UciOk)
             }
-            Command::IsReady => send(output, &Response::ReadyOk),
+            Command::IsReady => self.ready(output),
+            Command::SetHash(mib) => self.set_table_size(output, mib),
             Command::SetMultiPv(value) => self.set_multipv(output, value),
             Command::Position(command) => self.position(output, command),
             Command::Go(parameters) => self.go(output, &parameters),
             Command::Stop | Command::Quit => self.release(output),
-            Command::UciNewGame => self.requests.send(Work::NewGame).map_err(io::Error::other),
+            Command::UciNewGame => self.new_game(),
         }
+    }
+
+    fn new_game(&mut self) -> io::Result<()> {
+        let (done, emptying) = mpsc::channel();
+        self.requests
+            .send(Work::NewGame(done))
+            .map_err(io::Error::other)?;
+        // The worker takes requests in order. The last emptying completes
+        // after every earlier one.
+        self.emptying = Some(emptying);
+        Ok(())
+    }
+
+    fn ready(&mut self, output: &mut dyn Write) -> io::Result<()> {
+        if matches!(self.active, Active::Idle)
+            && let Some(emptying) = self.emptying.take()
+        {
+            emptying.recv().map_err(io::Error::other)?;
+        }
+        send(output, &Response::ReadyOk)
+    }
+
+    fn set_table_size(&self, output: &mut dyn Write, mib: Option<usize>) -> io::Result<()> {
+        if !matches!(self.active, Active::Idle) {
+            return send(
+                output,
+                &Response::InfoString("setoption rejected: waiting for stop"),
+            );
+        }
+        let Some(mib) = mib else {
+            send(
+                output,
+                &Response::InfoString(&format!(
+                    "setoption failed: Hash requires an integer from 1 to {MAX_HASH_MIB}; exiting"
+                )),
+            )?;
+            return Err(io::ErrorKind::InvalidInput.into());
+        };
+        let (done, resized) = mpsc::channel();
+        self.requests
+            .send(Work::SetTableSize(mib, done))
+            .map_err(io::Error::other)?;
+        // Process the next command only after the worker has installed the
+        // table or refused it. That includes isready and pipelined commands.
+        if resized.recv().map_err(io::Error::other)? {
+            return Ok(());
+        }
+        send(
+            output,
+            &Response::InfoString(&format!(
+                "setoption failed: could not allocate {mib} MiB for the transposition table; exiting"
+            )),
+        )?;
+        Err(io::ErrorKind::OutOfMemory.into())
     }
 
     fn set_multipv(&mut self, output: &mut dyn Write, value: Option<NonZeroU8>) -> io::Result<()> {

@@ -4,6 +4,7 @@ use crate::{CHECKMATE, move_order::MoveKey};
 
 const TABLE_BYTES: usize = 16 * 1024 * 1024;
 const ENTRIES_PER_CLUSTER: usize = 4;
+const ENTRIES_PER_PAGE: usize = 1024;
 pub(super) const PRODUCTION_ENTRIES: usize = TABLE_BYTES / size_of::<Option<Entry>>();
 const GENERATION_MASK: u8 = 31;
 const AGE_WEIGHT: i32 = 8;
@@ -74,20 +75,38 @@ impl StoredScore {
     }
 }
 
+struct Page {
+    entries: usize,
+    slots: Option<Box<[Option<Entry>]>>,
+}
+
 /// The entries remembered across searches of a game.
 pub struct TranspositionTable {
-    entries: Box<[Option<Entry>]>,
+    // Allocate each page's slots on first write. A page boundary never
+    // splits a cluster, and the tail page holds exactly the remaining slots.
+    pages: Box<[Page]>,
+    entries: usize,
     generation: u8,
 }
 
-fn empty_entries(entries: usize) -> Vec<Option<Entry>> {
-    vec![None; entries]
+fn empty_pages(entries: usize) -> Box<[Page]> {
+    let full = (0..entries / ENTRIES_PER_PAGE).map(|_| Page {
+        entries: ENTRIES_PER_PAGE,
+        slots: None,
+    });
+    let tail_entries = entries % ENTRIES_PER_PAGE;
+    let tail = (tail_entries != 0).then_some(Page {
+        entries: tail_entries,
+        slots: None,
+    });
+    full.chain(tail).collect()
 }
 
 impl Default for TranspositionTable {
     fn default() -> Self {
         Self {
-            entries: empty_entries(PRODUCTION_ENTRIES).into_boxed_slice(),
+            pages: empty_pages(PRODUCTION_ENTRIES),
+            entries: PRODUCTION_ENTRIES,
             generation: 0,
         }
     }
@@ -96,7 +115,9 @@ impl Default for TranspositionTable {
 impl TranspositionTable {
     /// Discards all entries and resets their generation.
     pub fn clear(&mut self) {
-        self.entries.fill(None);
+        for page in &mut self.pages {
+            page.slots = None;
+        }
         self.generation = 0;
     }
 
@@ -107,7 +128,8 @@ impl TranspositionTable {
 
     pub(super) fn with_entries(entries: usize) -> Self {
         Self {
-            entries: empty_entries(entries).into_boxed_slice(),
+            pages: empty_pages(entries),
+            entries,
             generation: 0,
         }
     }
@@ -171,7 +193,7 @@ impl TranspositionTable {
 
     fn cluster_start(&self, hash: u64) -> usize {
         // With no entries, the table is disabled and the selected slice is empty.
-        let clusters = self.entries.len().div_ceil(ENTRIES_PER_CLUSTER).max(1);
+        let clusters = self.entries.div_ceil(ENTRIES_PER_CLUSTER).max(1);
         // Widen the count before taking the remainder. The result is smaller
         // than the original count, so it fits back into a usize on every target.
         let mut count_bytes = [0; size_of::<u64>()];
@@ -187,13 +209,26 @@ impl TranspositionTable {
 
     fn cluster(&self, hash: u64) -> &[Option<Entry>] {
         let start = self.cluster_start(hash);
-        let tail = self.entries.split_at(start).1;
+        let Some(page) = self
+            .pages
+            .get(start / ENTRIES_PER_PAGE)
+            .and_then(|page| page.slots.as_deref())
+        else {
+            return &[];
+        };
+        let tail = page.split_at(start % ENTRIES_PER_PAGE).1;
         tail.split_at(tail.len().min(ENTRIES_PER_CLUSTER)).0
     }
 
     fn cluster_mut(&mut self, hash: u64) -> &mut [Option<Entry>] {
         let start = self.cluster_start(hash);
-        let tail = self.entries.split_at_mut(start).1;
+        let Some(page) = self.pages.get_mut(start / ENTRIES_PER_PAGE) else {
+            return &mut [];
+        };
+        let slots = page
+            .slots
+            .get_or_insert_with(|| vec![None; page.entries].into_boxed_slice());
+        let tail = slots.split_at_mut(start % ENTRIES_PER_PAGE).1;
         tail.split_at_mut(tail.len().min(ENTRIES_PER_CLUSTER)).0
     }
 }

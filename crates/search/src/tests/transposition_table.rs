@@ -20,6 +20,11 @@ use crate::{
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 #[test]
+fn a_table_over_its_byte_limit_is_refused() {
+    assert!(TranspositionTable::with_slots_within_bytes(1, 0).is_none());
+}
+
+#[test]
 fn a_table_larger_than_isize_max_is_refused() {
     // The MiB count fits in bytes, but Vec refuses a capacity above isize::MAX.
     assert!(TranspositionTable::of_mib(usize::MAX >> 20).is_none());

@@ -49,7 +49,7 @@ fn remembered_variation_and_captures_take_priority_over_killer_slots() {
     killers.remember(&knight);
 
     let priorities = |previous| {
-        ordered_moves(&position, &moves, previous, killers)
+        ordered_moves(&position, &moves, previous, killers, None)
             .map(|(_, movement, priority, _)| (move_text(movement), priority))
             .collect::<std::collections::BTreeMap<_, _>>()
     };
@@ -65,7 +65,7 @@ fn remembered_variation_and_captures_take_priority_over_killer_slots() {
     let previous = [knight];
     assert!(priorities(&previous).get("a7a8n") == Some(&MovePriority::Remembered));
     assert_eq!(
-        ordered_moves(&position, &moves, &previous, killers).count(),
+        ordered_moves(&position, &moves, &previous, killers, None).count(),
         moves.len()
     );
 }
@@ -81,6 +81,7 @@ fn a_quiet_cutoff_fills_only_the_killer_slot_at_its_ply() {
     let mut progress = SearchProgress {
         nodes: 0,
         killers: &mut killers,
+        table: &mut crate::TranspositionTable::default(),
     };
     let Ok(score) = search(
         &position,
@@ -123,6 +124,7 @@ fn an_earlier_quiet_move_can_tie_a_killer_only_above_alpha() {
     let best = BestReply {
         score: 100,
         killer_index: Some(2),
+        table_order: None,
     };
 
     assert!(best.wins_tie(99, 1, MovePriority::Quiet));

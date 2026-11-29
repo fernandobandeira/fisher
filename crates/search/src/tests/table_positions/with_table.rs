@@ -35,8 +35,9 @@
 //! Each test names the broken copies on which its activating ticket shows it
 //! failing. fisher-cba.4: a copy that plays the remembered `Move` itself, the
 //! position it carries included, instead of matching it against the legal
-//! moves of the position in hand (D68); and one that stores an entry, a best
-//! move alone included, for a position whose search was interrupted (D93).
+//! moves of the position in hand (D68); one that stores an entry, a best
+//! move alone included, for a position whose search was interrupted (D93);
+//! and one that ignores the table's move.
 //! fisher-cba.7 shows these tests and those of `with_scores.rs` failing on
 //! the broken copies listed at the top of `with_scores.rs`, one for each
 //! clause of D93.
@@ -51,8 +52,8 @@ use super::{
         plain_minimax::plain_minimax,
         several_variations::{check_first_variation, check_variations},
     },
-    INTERRUPTED, IS_MATED, MATES, MateAtTwoPlies, SAME_HASH, SHARED_SLOT, WINDOW_AT_THE_ROOT,
-    WINDOW_BELOW_THE_ROOT,
+    DEEPER_ENTRY, INTERRUPTED, IS_MATED, MATES, MateAtTwoPlies, SAME_HASH, SHARED_SLOT, TRANSPOSED,
+    WINDOW_AT_THE_ROOT, WINDOW_BELOW_THE_ROOT, is_quiet,
 };
 use crate::{
     CHECKMATE, FinishedResult, MoveOrderMemory, Score, SearchProgress,
@@ -99,6 +100,7 @@ pub(super) fn search_node(
     let mut progress = SearchProgress {
         nodes: 0,
         killers: &mut memory.killers,
+        table: &mut memory.table,
     };
     let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
     let score = crate::search(
@@ -301,6 +303,71 @@ fn a_remembered_move_is_played_from_the_position_in_hand() -> TestResult {
     Ok(())
 }
 
+/// The table's move is tried first, before a capture, also when its entry
+/// comes from a greater remaining depth than the position in hand needs.
+/// The implementer of fisher-cba.4 wrote this check; the check author took
+/// its expected values from plain minimax instead. Every move plain minimax
+/// scores best to the deeper depth is quiet, so the move the deeper search
+/// leaves is quiet, whichever it is. To the shallower depth each of those
+/// scores +300 and the capture of the pawn +400 (`DEEPER_ENTRY`). With beta
+/// at +300 the remembered move, tried first, reaches beta at the first move
+/// played: the score is +300 after one node. A capture tried first would
+/// reach beta too, with +400. fisher-cba.4: the copy that ignores the
+/// table's move.
+#[test]
+fn the_table_move_is_tried_before_a_capture() -> TestResult {
+    let position = Position::from_fen(DEEPER_ENTRY.fen)?;
+    let deeper = plain_minimax(&position, DEEPER_ENTRY.deeper);
+    let shallower = plain_minimax(&position, DEEPER_ENTRY.shallower);
+    let shallower_score = |movement: Move| {
+        shallower
+            .root_moves
+            .iter()
+            .find(|&&(candidate, _)| candidate == movement)
+            .map(|&(_, score)| score)
+    };
+    let remembered: Vec<_> = deeper
+        .root_moves
+        .iter()
+        .filter(|&&(_, score)| score == deeper.score)
+        .map(|&(movement, _)| movement)
+        .collect();
+    assert_ne!(remembered.len(), 0, "no best move to the deeper depth");
+    for &movement in &remembered {
+        assert!(is_quiet(&position, movement), "{}", move_text(movement));
+        assert_eq!(
+            shallower_score(movement),
+            Some(Score::Centipawns(300)),
+            "{}",
+            move_text(movement)
+        );
+    }
+    assert_eq!(shallower.score, Score::Centipawns(400));
+    let beta = at_ply(Score::Centipawns(300), PLY);
+
+    let mut memory = memory(ROOMY);
+    search_to_the_end(
+        &mut memory,
+        &position,
+        (PLY, DEEPER_ENTRY.deeper),
+        FULL_WINDOW,
+    )?;
+    let mut nodes = 0;
+    let result = search_node(
+        &mut memory,
+        &position,
+        (PLY, DEEPER_ENTRY.shallower),
+        (beta - 1, beta),
+        || {
+            nodes += 1;
+            nodes > 1
+        },
+    )
+    .ok_or("the first move played did not reach beta")?;
+    assert_eq!((result.score, nodes), (beta, 1));
+    Ok(())
+}
+
 /// Enough entries that the corpus seldom throws one out.
 pub(super) const ROOMY: usize = 1 << 12;
 /// So few that entries are thrown out all the time.
@@ -308,14 +375,23 @@ const SMALL: usize = 4;
 /// Every position uses the one slot.
 const ONE_SLOT: usize = 1;
 
-/// From an empty table, deepening to each depth of the corpus of fisher-4yn.
-/// fisher-cba.4: the D68 copy. fisher-cba.7: the copy that uses a greater
-/// remaining depth.
+/// From an empty table, deepening to each depth of the corpus of fisher-4yn,
+/// and to its depth the sample position whose variation passes a position
+/// reached before with other counters (`TRANSPOSED`). fisher-cba.4: the D68
+/// copy, through that position alone; the corpus does not show it.
+/// fisher-cba.7: the copy that uses a greater remaining depth.
 #[test]
 fn the_corpus_from_an_empty_table() -> TestResult {
     visit_comparison_corpus(|root, depth| {
         deepen_and_check(root, depth, &mut memory(ROOMY), "an empty table")
-    })
+    })?;
+    let root = Position::from_fen(TRANSPOSED.fen)?;
+    deepen_and_check(
+        &root,
+        TRANSPOSED.depth,
+        &mut memory(ROOMY),
+        "an empty table",
+    )
 }
 
 /// From the table an earlier search of the position two plies before left,
@@ -360,9 +436,16 @@ fn two_plies_after(position: &Position) -> Option<Position> {
     Some(first.legal_moves().first()?.play())
 }
 
-/// From a table of four entries. fisher-cba.4: the D68 copy. fisher-cba.7:
-/// the copies that use a greater remaining depth or skip the full position
-/// hash.
+/// From a table of four entries. fisher-cba.7: the copies that use a
+/// greater remaining depth or skip the full position hash. Not the D68 copy
+/// of fisher-cba.4: four entries throw out the entry a position leaves
+/// before the search reaches it again by another path, so the copy's
+/// remembered `Move` is never played where its counters differ. On that
+/// copy at 9ad1cba this check passed, and so did a search of all 300
+/// positions of `strength/ordering-sample.tsv` at depths 4 and 5 with four
+/// entries. `a_remembered_move_is_played_from_the_position_in_hand`, the
+/// corpus checks from an empty table and from a table filled two plies
+/// before, and `mates_reached_at_two_plies` are its checks.
 #[test]
 fn the_corpus_from_a_small_table() -> TestResult {
     visit_comparison_corpus(|root, depth| {

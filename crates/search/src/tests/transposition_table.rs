@@ -1,0 +1,227 @@
+#![cfg(test)]
+//! The transposition table of fisher-cba.4 on its own: its size, which slots
+//! a position can use, and what is thrown out (D92). The check author chose
+//! every expected value from the table's size and from D92, never from what
+//! the table returned. Hashes are stored straight into the table here; the
+//! search's use of it is checked in `table_positions/table_entries.rs`.
+
+use std::{mem::size_of, num::NonZeroU8};
+
+use rules::Position;
+
+use crate::{
+    MoveOrderMemory, minimax_variations_until_interrupted,
+    move_order::MoveKey,
+    transposition_table::{Entry, PRODUCTION_ENTRIES, TranspositionTable},
+};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+/// Stockfish's default `Hash` of 16 MiB (D92), written out here rather than
+/// read from the table.
+const SIXTEEN_MIB: usize = 16_777_216;
+
+/// Four distinct moves to remember: `MoveKey` has no constructor of its own.
+fn moves() -> Result<[MoveKey; 4], String> {
+    let legal = Position::starting().legal_moves();
+    let mut keys = legal.iter().map(MoveKey::from);
+    let mut next = || keys.next().ok_or("the starting position has 20 moves");
+    Ok([next()?, next()?, next()?, next()?])
+}
+
+/// Distinct, well spread 64-bit numbers, as position hashes are: the outputs
+/// of splitmix64 from a fixed seed, so that any way of choosing a cluster
+/// from the whole hash spreads them over every cluster.
+fn spread_hashes(count: usize, seed: u64) -> Vec<u64> {
+    let mut state = seed;
+    (0..count)
+        .map(|_| {
+            state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut mixed = state;
+            mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            mixed ^ (mixed >> 31)
+        })
+        .collect()
+}
+
+/// Stores every hash in a table of `entries` entries and counts how many
+/// the table still finds.
+fn found_after_storing(entries: usize, hashes: &[u64]) -> Result<usize, String> {
+    let [movement, ..] = moves()?;
+    let mut table = TranspositionTable::with_entries(entries);
+    for &hash in hashes {
+        table.remember(hash, movement, 1);
+    }
+    Ok(hashes
+        .iter()
+        .filter(|&&hash| table.entry(hash).is_some())
+        .count())
+}
+
+fn same_move(entry: Option<Entry>, movement: MoveKey) -> bool {
+    entry.is_some_and(|entry| entry.movement() == movement)
+}
+
+fn remaining_depth(entry: Option<Entry>) -> Option<u8> {
+    entry.map(|entry| entry.remaining_depth)
+}
+
+/// D92: the table is 16 MiB, and the number of entries follows from the size
+/// of an entry. The production entries fit in 16 MiB, and one more slot of
+/// the same size would not.
+#[test]
+fn the_production_table_fills_sixteen_mib() {
+    let slot = size_of::<Option<Entry>>();
+    assert!(
+        PRODUCTION_ENTRIES * slot <= SIXTEEN_MIB,
+        "{PRODUCTION_ENTRIES} slots of {slot} bytes exceed 16 MiB"
+    );
+    assert!(
+        (PRODUCTION_ENTRIES + 1) * slot > SIXTEEN_MIB,
+        "{PRODUCTION_ENTRIES} slots of {slot} bytes leave room for another in 16 MiB"
+    );
+}
+
+/// The move order memory each `go` builds holds a table: after a finished
+/// depth it has an entry for the root, of that depth.
+#[test]
+fn the_memory_of_a_go_remembers_the_root() -> TestResult {
+    let root = Position::starting();
+    let mut memory = MoveOrderMemory::default();
+    minimax_variations_until_interrupted(&root, 1, NonZeroU8::MIN, &mut memory, || false)
+        .ok_or("depth 1 did not finish")?;
+    assert_eq!(
+        remaining_depth(memory.table_entry(root.position_hash())),
+        Some(1)
+    );
+    Ok(())
+}
+
+/// A table of four entries is one cluster. Four positions fit in it, each
+/// with its own move and remaining depth.
+#[test]
+fn four_positions_fit_in_one_cluster() -> TestResult {
+    let keys = moves()?;
+    let hashes = spread_hashes(4, 1);
+    let mut table = TranspositionTable::with_entries(4);
+    for ((&hash, &movement), depth) in hashes.iter().zip(&keys).zip(1..) {
+        table.remember(hash, movement, depth);
+    }
+    for ((&hash, &movement), depth) in hashes.iter().zip(&keys).zip(1..) {
+        let entry = table.entry(hash);
+        assert!(same_move(entry, movement), "position {depth}: another move");
+        assert_eq!(remaining_depth(entry), Some(depth), "position {depth}");
+    }
+    Ok(())
+}
+
+/// The move and remaining depth the table holds for `hash`.
+fn stored(table: &TranspositionTable, hash: u64) -> Option<(MoveKey, u8)> {
+    table
+        .entry(hash)
+        .map(|entry| (entry.movement(), entry.remaining_depth))
+}
+
+/// Four distinct hashes, which a table of four entries puts in one cluster.
+fn four_hashes(seed: u64) -> [u64; 4] {
+    let hashes = spread_hashes(4, seed);
+    [0, 1, 2, 3].map(|index| hashes.get(index).copied().unwrap_or_default())
+}
+
+/// Storing a position again replaces its own move and remaining depth, in
+/// its own slot, and leaves the other entry as it was, with two slots free.
+#[test]
+fn storing_a_position_again_replaces_its_own_entry() -> TestResult {
+    let [first, second, third, _] = moves()?;
+    let [a, b, ..] = four_hashes(2);
+    let mut table = TranspositionTable::with_entries(4);
+    table.remember(a, first, 2);
+    table.remember(b, second, 1);
+    table.remember(a, third, 3);
+    assert!(stored(&table, a) == Some((third, 3)));
+    assert!(stored(&table, b) == Some((second, 1)));
+    Ok(())
+}
+
+/// The same in a full cluster, where the position stored again is not the
+/// entry of least remaining depth: its own entry is replaced, and the three
+/// others stay.
+#[test]
+fn storing_a_position_again_in_a_full_cluster_keeps_the_others() -> TestResult {
+    let [first, second, ..] = moves()?;
+    let [a, b, c, d] = four_hashes(2);
+    let mut table = TranspositionTable::with_entries(4);
+    for (hash, depth) in [(a, 1), (b, 3), (c, 2), (d, 4)] {
+        table.remember(hash, first, depth);
+    }
+    table.remember(b, second, 4);
+    assert!(stored(&table, b) == Some((second, 4)));
+    for (hash, depth) in [(a, 1), (c, 2), (d, 4)] {
+        assert!(
+            stored(&table, hash) == Some((first, depth)),
+            "depth {depth}"
+        );
+    }
+    Ok(())
+}
+
+/// D92: within one `go`, a new position in a full cluster replaces the entry
+/// of least remaining depth, and only that one.
+#[test]
+fn a_full_cluster_throws_out_its_least_remaining_depth() -> TestResult {
+    let [first, second, ..] = moves()?;
+    let hashes = spread_hashes(5, 3);
+    let mut table = TranspositionTable::with_entries(4);
+    for (&hash, depth) in hashes.iter().zip([3, 1, 2, 4]) {
+        table.remember(hash, first, depth);
+    }
+    let newcomer = hashes.get(4).copied().ok_or("five hashes")?;
+    table.remember(newcomer, second, 2);
+
+    let found: Vec<_> = hashes
+        .iter()
+        .map(|&hash| remaining_depth(table.entry(hash)))
+        .collect();
+    assert_eq!(found, [Some(3), None, Some(2), Some(4), Some(2)]);
+    assert!(same_move(table.entry(newcomer), second));
+    Ok(())
+}
+
+/// Many more distinct hashes than slots, spread over the whole 64-bit range:
+/// every slot ends up holding one, so the table finds exactly as many as it
+/// has entries. The sizes include one cluster, a cluster count that is not a
+/// power of two (100), and a final cluster of two slots (26 entries, 7
+/// clusters). D92 does not say how a hash chooses its cluster, so the hashes
+/// are not restricted to any part of the range: a family that is would fill
+/// every cluster under one valid choice and not under another.
+#[test]
+fn a_table_finds_as_many_positions_as_it_has_entries() -> TestResult {
+    for entries in [4, 26, 400, 1 << 12] {
+        let hashes = spread_hashes(entries * 64, 4);
+        assert_eq!(
+            found_after_storing(entries, &hashes)?,
+            entries,
+            "{entries} entries"
+        );
+    }
+    Ok(())
+}
+
+/// Eight entries are two clusters. Four hashes even in both their lowest and
+/// highest bit, and four odd in both, reach different clusters whether the
+/// cluster comes from the hash's remainder or from its high bits, so all
+/// eight are found.
+#[test]
+fn eight_positions_fill_both_clusters_of_eight_entries() -> TestResult {
+    let hashes: Vec<_> = spread_hashes(8, 5)
+        .into_iter()
+        .zip([false, true].into_iter().cycle())
+        .map(|(hash, odd)| {
+            let even = hash & !(1 << 63 | 1);
+            if odd { even | 1 << 63 | 1 } else { even }
+        })
+        .collect();
+    assert_eq!(found_after_storing(8, &hashes)?, 8);
+    Ok(())
+}

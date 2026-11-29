@@ -12,6 +12,7 @@ mod remembered_move;
 mod several_variations;
 mod table_positions;
 mod tied_root_moves;
+mod transposition_table;
 
 #[path = "tests/support/mate_in_two.rs"]
 mod mate_in_two;

@@ -113,10 +113,14 @@ def own_coverage(packages, root, artifacts, read_report):
 
 
 def coverage_command(package):
-    return [
+    command = [
         "cargo", "llvm-cov", "--locked", "--package", package, "--tests", "--json",
         "--disable-default-ignore-filename-regex",
     ]
+    if package == "search":
+        # Parallel corpus searches contend on shared LLVM coverage counters.
+        command.extend(["--", "--test-threads=1"])
+    return command
 
 
 def coverage_environment(directory):

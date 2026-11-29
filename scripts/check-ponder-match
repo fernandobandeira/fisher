@@ -9,6 +9,9 @@ python-chess is the GUI. It sends go ponder after each bestmove that names a pon
 then ponderhit when the opponent plays that move, or stop when it plays another one.
 The script records every line python-chess writes and reads, with the time it did so, and
 judges each game from that record and from the clocks it keeps itself.
+
+A run fails when an engine does not declare the Ponder option (D103), and when no ponderhit,
+or no stop after a ponder move the opponent did not play, was sent while an engine pondered.
 """
 import argparse
 import asyncio
@@ -36,6 +39,10 @@ INCREMENT_SECONDS = 0.05
 # The hang timeout: how long past its clock the script waits for a bestmove, and how long
 # it waits for an engine to start, to answer isready or to quit.
 HANG_SECONDS = 5.0
+# Rule 3 of fisher-8ie with D10: the bestmove of a stopped search follows stop within 250 ms.
+STOP_ANSWER_SECONDS = 0.25
+# Only Stockfish may use --allow-release-on-terminal-position. fisher holds 0000 there (D100).
+TERMINAL_RELEASE_ENGINE = "Stockfish"
 ROOT = Path(__file__).resolve().parent.parent
 OPENINGS = ROOT / "strength/openings.epd"
 
@@ -51,10 +58,13 @@ NORMAL_ENDINGS = {
 # Every way a game can go wrong, in the order the summary lists them.
 FAULTS = (
     "bestmove while pondering",
+    "bestmove with no outstanding go",
     "illegal move",
     "illegal ponder move",
     "loss on time",
     "clock not judged",
+    "late answer to stop",
+    "stop answer not judged",
     "engine error",
     "engine exited",
     "engine hung",
@@ -111,7 +121,13 @@ class LoopTicker:
 
 
 class PonderRecord:
-    """What one engine was sent and sent back, read in the order python-chess handled it."""
+    """What one engine was sent and sent back, read in the order python-chess handled it.
+
+    A line sent is stamped twice: when python-chess was about to write it, and when the write
+    returned. The difference bounds how late the engine can have received it. A line read is
+    stamped when python-chess handled it, and the event loop's ticks bound how late that was.
+    Faults that the order of lines shows are kept in faults and raised at the next judgement.
+    """
 
     IDLE, SEARCHING, PONDERING, STOPPING = "idle", "searching", "pondering", "stopping"
 
@@ -121,19 +137,28 @@ class PonderRecord:
         self.ponderhits = 0
         self.stops = 0
         self.early_bestmoves = []
+        self.faults = []
         self.move_started = None
+        self.move_dispatch = 0.0
         self.waiting_for_move = False
         self.last_bestmove = None
         self.last_position = None
         self.ponder_position = None
         self.stop_sent = None
+        self.stop_dispatch = 0.0
+        # Each read from the engine's output is one chunk. A go written while python-chess
+        # handles a chunk was written after every line of that chunk had arrived.
+        self.chunk = 0
+        self.reading = False
+        self.go_chunk = None
         self.longest_stop_answer = 0.0
         self.longest_read_delay = 0.0
+        self.longest_write = 0.0
 
     def new_game(self):
         del self.lines[:]
         self.ponderhits = self.stops = 0
-        self.longest_stop_answer = self.longest_read_delay = 0.0
+        self.longest_stop_answer = self.longest_read_delay = self.longest_write = 0.0
 
     def begin_move(self):
         # The clock starts at the first ponderhit or go sent after this. After a stop it starts
@@ -141,7 +166,8 @@ class PonderRecord:
         self.waiting_for_move = True
         self.move_started = None
 
-    def sent(self, moment, line):
+    def sent(self, moment, dispatch, line):
+        """Record a line python-chess began to write at moment and finished writing dispatch later."""
         self.lines.append((moment, "<<", line))
         words = line.split()
         command = words[0] if words else ""
@@ -150,37 +176,81 @@ class PonderRecord:
         if command not in ("go", "ponderhit", "stop"):
             return
         if command != "stop" and self.waiting_for_move and self.move_started is None:
-            self.move_started = moment
+            self.move_started, self.move_dispatch = moment, dispatch
         if command == "go":
             self.state = self.PONDERING if "ponder" in words[1:] else self.SEARCHING
             self.ponder_position = self.last_position if self.state == self.PONDERING else None
+            self.go_chunk = self.chunk if self.reading else None
         elif command == "ponderhit" and self.state == self.PONDERING:
             self.ponderhits += 1
             self.state = self.SEARCHING
-        elif command == "stop":
+        elif command == "stop" and self.state != self.IDLE:
             if self.state == self.PONDERING:
                 self.stops += 1
-                self.stop_sent = moment
+                self.stop_sent, self.stop_dispatch = moment, dispatch
             self.state = self.STOPPING
 
     def received(self, moment, line, read_delay):
         self.lines.append((moment, ">>", line))
         if line.split()[:1] != ["bestmove"]:
             return
+        if self.state == self.IDLE:
+            self.faults.append(GameFault(
+                "bestmove with no outstanding go",
+                f"{line!r} read at {moment:.6f} after every go had its bestmove (rule 1 of fisher-8ie)"))
+            return
+        if self.reading and self.go_chunk == self.chunk:
+            self.faults.append(GameFault(
+                "bestmove with no outstanding go",
+                f"{line!r} was read before the go it would answer was written (rule 1 of fisher-8ie)"))
+            return
         if self.state == self.PONDERING:
             self.early_bestmoves.append((line, self.ponder_position))
         if self.state == self.STOPPING and self.stop_sent is not None:
-            self.longest_stop_answer = max(self.longest_stop_answer, moment - self.stop_sent)
+            self.judge_stop_answer(moment, line, read_delay)
         self.stop_sent = None
         self.state = self.IDLE
         self.last_bestmove = (moment, line, read_delay)
+
+    def judge_stop_answer(self, moment, line, read_delay):
+        """The bestmove after a stop while pondering: on time, and legal in the pondered position."""
+        waited = moment - self.stop_sent
+        self.longest_stop_answer = max(self.longest_stop_answer, waited)
+        late = stop_answer_fault(waited, read_delay + self.stop_dispatch, f"{line!r} came")
+        if late is not None:
+            self.faults.append(late)
+        if self.ponder_position is None:
+            return
+        try:
+            check_bestmove(position_of(self.ponder_position), line, "in reply to stop while pondering")
+        except GameFault as fault:
+            self.faults.append(fault)
+
+    def pending_stop(self):
+        return self.state == self.STOPPING and self.stop_sent is not None
 
     def transcript(self):
         return "".join(f"{moment:.6f} {direction} {line}\n" for moment, direction, line in self.lines)
 
 
+def stop_answer_fault(waited, uncertainty, what):
+    """A fault when a stop waited longer than rule 3 allows, or None.
+
+    The wait is measured from the moment python-chess began to write stop to the moment it
+    read the bestmove. uncertainty bounds how much of it the script can have added.
+    """
+    excess = waited - STOP_ANSWER_SECONDS
+    if excess <= 0:
+        return None
+    return GameFault(
+        "late answer to stop" if excess > uncertainty else "stop answer not judged",
+        f"{what} {waited * 1000:.1f} ms after stop, {excess * 1000:.1f} ms past the "
+        f"{STOP_ANSWER_SECONDS * 1000:.0f} ms of rule 3; the script can have added at most "
+        f"{uncertainty * 1000:.1f} ms")
+
+
 class TranscriptHandler(logging.Handler):
-    """Feeds python-chess's debug lines for each engine into that engine's record."""
+    """Feeds the lines python-chess reads from each engine into that engine's record."""
 
     def __init__(self, ticker):
         super().__init__(logging.DEBUG)
@@ -192,12 +262,10 @@ class TranscriptHandler(logging.Handler):
         moment = time.monotonic()
         arguments = record.args if isinstance(record.args, tuple) else ()
         if record.msg in ("%s: << %s", "%s: >> %s") and len(arguments) == 2:
+            # Lines sent are recorded around the write itself, by Engine.start.
             ponder_record = self.records.get(id(arguments[0]))
-            if ponder_record is not None:
-                if record.msg == "%s: << %s":
-                    ponder_record.sent(moment, arguments[1])
-                else:
-                    ponder_record.received(moment, arguments[1], self.ticker.read_delay(moment))
+            if ponder_record is not None and record.msg == "%s: >> %s":
+                ponder_record.received(moment, arguments[1], self.ticker.read_delay(moment))
             return
         if record.levelno >= logging.WARNING:
             self.notes[record.getMessage().split(": ", 1)[-1][:80]] += 1
@@ -224,7 +292,35 @@ class Engine:
         except (chess.engine.EngineTerminatedError, OSError) as error:
             raise GameFault("engine exited", f"{self.name} at uci: {error}") from None
         self.handler.records[id(self.protocol)] = self.record
+        self.watch(self.protocol, self.record)
         return self.protocol
+
+    @staticmethod
+    def watch(protocol, record):
+        """Stamp each line sent before and after its write, and mark each read of output."""
+        send_line, pipe_data_received = protocol.send_line, protocol.pipe_data_received
+
+        def sending(line):
+            before = time.monotonic()
+            send_line(line)
+            after = time.monotonic()
+            # A write the pipe could not take at once leaves the moment it reached the
+            # engine unknown, so no clock that starts there can be judged.
+            try:
+                unsent = protocol.transport.get_pipe_transport(0).get_write_buffer_size()
+            except AttributeError:
+                unsent = None
+            record.sent(before, after - before if unsent == 0 else float("inf"), line)
+
+        def reading(fd, data):
+            record.chunk += 1
+            record.reading = True
+            try:
+                pipe_data_received(fd, data)
+            finally:
+                record.reading = False
+
+        protocol.send_line, protocol.pipe_data_received = sending, reading
 
     async def close(self):
         if self.protocol is None:
@@ -253,6 +349,7 @@ class GameReport:
     smallest_clock_left: float = None
     longest_move: float = None
     longest_read_delay: float = 0.0
+    longest_write: float = 0.0
     longest_stop_answer: float = 0.0
     terminal_releases: int = 0
 
@@ -279,6 +376,45 @@ def position_of(line):
     return board
 
 
+def check_bestmove(board, line, where):
+    """Check a bestmove line against the position of its search. Return its move.
+
+    The move is a legal move, or 0000 when the position has no legal move (rule 5 of
+    fisher-8ie). A ponder move, when named, is a legal move after it.
+    """
+    words = line.split()
+    terminal = not any(board.generate_legal_moves())
+    if words[1:2] == ["0000"] and terminal:
+        if len(words) > 2:
+            raise GameFault("illegal ponder move", f"{line!r} {where}, after 0000 in {board.fen()}")
+        return None
+    try:
+        move = chess.Move.from_uci(words[1])
+    except (IndexError, ValueError):
+        move = None
+    if move is None or move not in board.legal_moves:
+        raise GameFault("illegal move", f"{line!r} {where}, in {board.fen()}")
+    if len(words) >= 3 and words[2] == "ponder":
+        after = board.copy(stack=False)
+        after.push(move)
+        try:
+            ponder = chess.Move.from_uci(words[3])
+        except (IndexError, ValueError):
+            ponder = None
+        if ponder is None or ponder not in after.legal_moves:
+            raise GameFault("illegal ponder move", f"{line!r} {where}, in {board.fen()}")
+    return move
+
+
+def judge_record(record, report, allow_terminal):
+    """Raise the first fault the order of an engine's lines showed, then judge early bestmoves."""
+    if record.faults:
+        fault = record.faults[0]
+        del record.faults[:]
+        raise fault
+    judge_early_bestmoves(record, report, allow_terminal)
+
+
 def judge_early_bestmoves(record, report, allow_terminal):
     """Fail a bestmove sent while pondering, before ponderhit or stop.
 
@@ -295,7 +431,12 @@ def judge_early_bestmoves(record, report, allow_terminal):
 
 
 def judge_move(board, record, clock):
-    """Check the bestmove that ended the move in hand. Return the move and its time."""
+    """Check the bestmove that ended the move in hand. Return the move and its time.
+
+    The time runs from the moment python-chess began to write the go or ponderhit to the moment
+    it read the bestmove. The script can have added the time its write took and the time the
+    bestmove waited to be read; only an overrun larger than both is a loss on time.
+    """
     if record.last_bestmove is None or record.move_started is None:
         raise GameFault("engine error", "the move ended without a bestmove the script saw")
     answered, line, read_delay = record.last_bestmove
@@ -303,29 +444,28 @@ def judge_move(board, record, clock):
         raise GameFault("engine error", "the move ended without a bestmove the script saw")
     used = answered - record.move_started
     record.longest_read_delay = max(record.longest_read_delay, read_delay)
+    record.longest_write = max(record.longest_write, record.move_dispatch)
     overrun = used - clock
     if overrun > 0:
+        uncertainty = read_delay + record.move_dispatch
         detail = (f"{used * 1000:.1f} ms used with {clock * 1000:.1f} ms on the clock, "
-                  f"{overrun * 1000:.1f} ms over; the script read {line!r} at most "
+                  f"{overrun * 1000:.1f} ms over; the script took {record.move_dispatch * 1000:.1f} ms "
+                  f"to write the command that started the clock and read {line!r} at most "
                   f"{read_delay * 1000:.1f} ms after it arrived")
-        raise GameFault("loss on time" if overrun > read_delay else "clock not judged", detail)
-    words = line.split()
-    try:
-        move = chess.Move.from_uci(words[1])
-    except (IndexError, ValueError):
-        move = None
-    if move is None or move not in board.legal_moves:
-        raise GameFault("illegal move", f"{line!r} in {board.fen()}")
-    if len(words) >= 3 and words[2] == "ponder":
-        after = board.copy(stack=False)
-        after.push(move)
-        try:
-            ponder = chess.Move.from_uci(words[3])
-        except (IndexError, ValueError):
-            ponder = None
-        if ponder is None or ponder not in after.legal_moves:
-            raise GameFault("illegal ponder move", f"{line!r} in {board.fen()}")
-    return move, used
+        raise GameFault("loss on time" if overrun > uncertainty else "clock not judged", detail)
+    return check_bestmove(board, line, "for the move in hand"), used
+
+
+def no_answer(engine, waited_for):
+    """The fault for an engine that sent no bestmove within the hang timeout."""
+    record = engine.record
+    if record.pending_stop():
+        now = time.monotonic()
+        return stop_answer_fault(
+            now - record.stop_sent, engine.handler.ticker.read_delay(now) + record.stop_dispatch,
+            f"{engine.name} had sent no bestmove") or GameFault(
+            "engine hung", f"{engine.name} answered stop but not {waited_for}")
+    return None
 
 
 async def stop_pondering(engine, report, allow_terminal):
@@ -335,10 +475,13 @@ async def stop_pondering(engine, report, allow_terminal):
     try:
         await asyncio.wait_for(engine.protocol.ping(), HANG_SECONDS)
     except asyncio.TimeoutError:
-        raise GameFault("engine hung", f"{engine.name} did not answer stop and isready") from None
+        judge_record(engine.record, report, allow_terminal)
+        raise no_answer(engine, "isready") or GameFault(
+            "engine hung", f"{engine.name} did not answer isready") from None
     except chess.engine.EngineTerminatedError as error:
+        judge_record(engine.record, report, allow_terminal)
         raise GameFault("engine exited", f"{engine.name}: {error}") from None
-    judge_early_bestmoves(engine.record, report, allow_terminal)
+    judge_record(engine.record, report, allow_terminal)
 
 
 async def play_game(report, engines, time_control, allow_terminal=False):
@@ -359,18 +502,23 @@ async def play_game(report, engines, time_control, allow_terminal=False):
                     clocks[color] + HANG_SECONDS,
                 )
             except asyncio.TimeoutError:
-                raise GameFault("loss on time", f"{engine.name} sent no bestmove within its clock "
-                                f"of {clocks[color] * 1000:.1f} ms and the hang timeout") from None
+                judge_record(engine.record, report, allow_terminal)
+                raise no_answer(engine, "the go after it") or GameFault(
+                    "loss on time", f"{engine.name} sent no bestmove within its clock of "
+                    f"{clocks[color] * 1000:.1f} ms and the hang timeout of {HANG_SECONDS:g} s") from None
             except chess.engine.EngineTerminatedError as error:
+                judge_record(engine.record, report, allow_terminal)
                 raise GameFault("engine exited", f"{engine.name}: {error}") from None
             except chess.engine.EngineError as error:
                 # python-chess refuses a best move that is not a legal move. Name it as one.
+                judge_record(engine.record, report, allow_terminal)
                 judge_move(board, engine.record, clocks[color])
                 raise GameFault("engine error", f"{engine.name}: {error}") from None
             finally:
                 engine.record.waiting_for_move = False
+            judge_record(engine.record, report, allow_terminal)
             move, used = judge_move(board, engine.record, clocks[color])
-            judge_early_bestmoves(engines[not color].record, report, allow_terminal)
+            judge_record(engines[not color].record, report, allow_terminal)
             left = clocks[color] - used
             report.smallest_clock_left = left if report.smallest_clock_left is None else min(
                 report.smallest_clock_left, left)
@@ -390,6 +538,7 @@ async def play_game(report, engines, time_control, allow_terminal=False):
         report.ponderhits = sum(record.ponderhits for record in records)
         report.stops = sum(record.stops for record in records)
         report.longest_read_delay = max(record.longest_read_delay for record in records)
+        report.longest_write = max(record.longest_write for record in records)
         report.longest_stop_answer = max(record.longest_stop_answer for record in records)
     return board
 
@@ -407,6 +556,7 @@ class Match:
     engine_names: dict = dataclasses.field(default_factory=dict)
     ponder_option: dict = dataclasses.field(default_factory=dict)
     failed: bool = False
+    refusal: str = ""
 
     def __post_init__(self):
         self.ticker = LoopTicker()
@@ -430,9 +580,16 @@ class Match:
             for name in names:
                 engines[name] = Engine(name, self.command, self.handler)
                 protocol = await engines[name].start()
-                self.engine_names.setdefault(protocol.id.get("name", "?"), 0)
-                self.engine_names[protocol.id.get("name", "?")] += 1
+                engine_name = protocol.id.get("name", "?")
+                self.engine_names.setdefault(engine_name, 0)
+                self.engine_names[engine_name] += 1
                 self.ponder_option[name] = "Ponder" in protocol.options
+                if self.allow_terminal and not engine_name.startswith(TERMINAL_RELEASE_ENGINE):
+                    # fisher's run always fails a release on a terminal position (D100).
+                    self.refusal = (f"--allow-release-on-terminal-position is only for "
+                                    f"{TERMINAL_RELEASE_ENGINE}, and the engine is {engine_name!r}")
+                    self.failed = True
+                    return
             while (number := self.take_game()) is not None:
                 first, second = (engines[name] for name in names)
                 white, black = (first, second) if number % 2 else (second, first)
@@ -500,19 +657,23 @@ def summarize(match, duration):
     clocks_left = [report.smallest_clock_left for report in reports if report.smallest_clock_left is not None]
     moves = [report.longest_move for report in reports if report.longest_move is not None]
     played = sum(report.number > 0 for report in reports)
-    reasons = []
+    stops_after_miss = stops - stops_at_end
+    ponder_option = bool(match.ponder_option) and all(match.ponder_option.values())
+    reasons = [match.refusal] if match.refusal else []
     if faults:
         reasons.append(f"{sum(faults.values())} games went wrong")
     if played != match.games:
         reasons.append(f"{played} of {match.games} games were played")
     if ponderhits == 0:
         reasons.append("no ponderhit was sent while an engine pondered")
-    if stops == 0:
-        reasons.append("no stop was sent while an engine pondered")
+    if stops_after_miss == 0:
+        reasons.append("no stop was sent while an engine pondered on a ponder move the opponent did not play")
+    if not ponder_option:
+        reasons.append("an engine did not declare the Ponder option (D103)")
     lines = [
         f"Engine: {shlex.join(match.command)}",
         f"Engine names: {dict(match.engine_names)}",
-        f"Ponder option declared: {'yes' if match.ponder_option and all(match.ponder_option.values()) else 'no'}",
+        f"Ponder option declared: {'yes' if ponder_option else 'no'}",
         f"Time control: {match.time_control} for each color, judged with no grace",
         f"Concurrency: {match.concurrency}",
         f"Games played: {played} of {match.games}",
@@ -521,7 +682,7 @@ def summarize(match, duration):
         *(f"{kind.capitalize()}: {faults[kind]}" for kind in FAULTS),
         f"ponderhit sent while an engine pondered: {ponderhits}",
         f"stop sent while an engine pondered: {stops} "
-        f"({stops - stops_at_end} after another move, {stops_at_end} at the end of a game)",
+        f"({stops_after_miss} after another move, {stops_at_end} at the end of a game)",
         f"Smallest clock left after a move: "
         + (f"{min(clocks_left) * 1000:.1f} ms" if clocks_left else "none"),
         f"Longest move: " + (f"{max(moves) * 1000:.1f} ms" if moves else "none"),
@@ -529,9 +690,12 @@ def summarize(match, duration):
         f"{sum(report.terminal_releases for report in reports)}"
         + (" (allowed in this run)" if match.allow_terminal else ""),
         f"Longest wait for bestmove after stop while pondering: "
-        f"{max((report.longest_stop_answer for report in reports), default=0) * 1000:.1f} ms",
+        f"{max((report.longest_stop_answer for report in reports), default=0) * 1000:.1f} ms "
+        f"(judged against {STOP_ANSWER_SECONDS * 1000:.0f} ms)",
         f"Largest delay the script can have added to a bestmove: "
         f"{max((report.longest_read_delay for report in reports), default=0) * 1000:.1f} ms",
+        f"Longest write of a go or ponderhit that started a clock: "
+        f"{max((report.longest_write for report in reports), default=0) * 1000:.1f} ms",
         f"Largest gap between passes of the script's event loop: {match.ticker.largest_gap * 1000:.1f} ms",
         f"Load average at the start and the end: "
         + ", ".join(" ".join(f"{value:.1f}" for value in load) for load in match.load),
@@ -575,7 +739,8 @@ def main(arguments=None):
     parser.add_argument(
         "--allow-release-on-terminal-position", action="store_true",
         help="count, instead of failing, a bestmove sent while pondering on a terminal position, "
-             "as Stockfish 19 sends it; never for fisher, which holds 0000 there (D100)")
+             "as Stockfish 19 sends it. Refused unless the engine's id name starts with Stockfish: "
+             "fisher holds 0000 there (D100)")
     options = parser.parse_args(arguments)
     engine = options.engine.resolve(strict=True)
     evidence = options.evidence.resolve()

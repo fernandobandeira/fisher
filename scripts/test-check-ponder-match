@@ -7,6 +7,7 @@ import io
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -25,6 +26,11 @@ FIXTURE_CLOCK = MATCH.TimeControl(0.2, 0.01)
 BEFORE_MATE = "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2"
 # White's one legal move is h3, and Re1 mates. White ponders on a terminal position.
 FORCED_MATE = "4r3/8/8/8/7p/p7/P1k4P/K7 w - - 0 1"
+# Long enough for a stand-in that ignores stop, short enough for scripts/check.
+FIXTURE_HANG_SECONDS = 1.0
+# The delay planted in the script's own write of the first go: more than the 40 ms by which
+# it pushes a move of 85 ms past a 200 ms clock.
+PLANTED_WRITE_SECONDS = 0.16
 
 
 class StandInMatches(unittest.TestCase):
@@ -38,27 +44,29 @@ class StandInMatches(unittest.TestCase):
     def play(self, fault, concurrency=2, openings=None, allow_terminal=False):
         evidence = Path(tempfile.mkdtemp(dir=self.directory)) / fault
         output = io.StringIO()
-        with contextlib.redirect_stdout(output):
+        with contextlib.redirect_stdout(output), patch.object(MATCH, "HANG_SECONDS", FIXTURE_HANG_SECONDS):
             passed = MATCH.play_match(
                 [sys.executable, "-I", str(STAND_IN), fault], evidence, 2, concurrency, FIXTURE_CLOCK,
                 openings or MATCH.opening_fens(MATCH.OPENINGS)[:1], allow_terminal,
             )
         return passed, (evidence / "summary.txt").read_text()
 
-    def assert_fails_with(self, fault, kind):
+    def assert_fails_with(self, fault, kind, openings=None):
         # One game at a time, so the run stops after the first failed game.
-        passed, summary = self.play(fault, concurrency=1)
+        passed, summary = self.play(fault, concurrency=1, openings=openings)
         self.assertFalse(passed, summary)
         self.assertIn(f"\nFirst failed game: 1: {kind}: ", summary)
         self.assertIn(f"\n{kind.capitalize()}: 1\n", summary)
         self.assertIn("\nGames played: 1 of 2\n", summary)
+        return summary
 
     def test_an_engine_that_ponders_correctly_passes(self):
         passed, summary = self.play("none")
         self.assertTrue(passed, summary)
         self.assertIn("\nGames ended normally: 2 of 2\n", summary)
         self.assertRegex(summary, r"\nponderhit sent while an engine pondered: [1-9]\d*\n")
-        self.assertRegex(summary, r"\nstop sent while an engine pondered: [1-9]\d* ")
+        self.assertRegex(summary, r"\nstop sent while an engine pondered: [1-9]\d* \([1-9]\d* after another move")
+        self.assertIn("\nPonder option declared: yes\n", summary)
 
     def test_answering_go_ponder_at_once_fails(self):
         self.assert_fails_with("ponder-at-once", "bestmove while pondering")
@@ -78,24 +86,91 @@ class StandInMatches(unittest.TestCase):
     def test_holding_0000_on_a_terminal_position_passes(self):
         _, summary = self.play("none", openings=[FORCED_MATE])
         self.assertIn("\nEndings: {'checkmate': 2}\n", summary)
+        self.assertNotIn("First failed game", summary)
         self.assertIn("\nbestmove while pondering on a terminal position, before ponderhit or stop: 0\n",
                       summary)
         self.assertIn("\nstop sent while an engine pondered: 2 (0 after another move, 2 at the end", summary)
 
-    def test_release_on_a_terminal_position_fails_unless_allowed(self):
+    def test_release_on_a_terminal_position_fails(self):
         _, summary = self.play("release-on-terminal", concurrency=1, openings=[FORCED_MATE])
         self.assertIn("\nFirst failed game: 1: bestmove while pondering: 'bestmove (none)' ", summary)
-        _, summary = self.play("release-on-terminal", openings=[FORCED_MATE], allow_terminal=True)
-        self.assertIn("\nEndings: {'checkmate': 2}\n", summary)
-        self.assertIn("\nbestmove while pondering on a terminal position, before ponderhit or stop: "
-                      "2 (allowed in this run)\n", summary)
+
+    def test_the_allowance_is_refused_to_an_engine_that_is_not_stockfish(self):
+        passed, summary = self.play("release-on-terminal", openings=[FORCED_MATE], allow_terminal=True)
+        self.assertFalse(passed, summary)
+        self.assertIn("\nGames played: 0 of 2\n", summary)
+        self.assertIn("Verdict: fail: --allow-release-on-terminal-position is only for Stockfish, "
+                      "and the engine is 'stand-in release-on-terminal'; ", summary)
+
+    def test_an_illegal_answer_to_stop_fails(self):
+        summary = self.assert_fails_with("illegal-move-at-stop", "illegal move")
+        self.assertIn(": illegal move: 'bestmove a1a1 ponder z9z9' in reply to stop while pondering", summary)
+
+    def test_0000_in_reply_to_stop_fails_when_a_legal_move_exists(self):
+        summary = self.assert_fails_with("0000-at-stop", "illegal move")
+        self.assertIn(": illegal move: 'bestmove 0000' in reply to stop while pondering", summary)
+
+    def test_a_duplicate_bestmove_after_one_with_no_ponder_move_fails(self):
+        self.assert_fails_with("duplicate-without-ponder-move", "bestmove with no outstanding go")
+
+    def test_a_repeated_mating_move_fails(self):
+        self.assert_fails_with("repeat-mating-move", "bestmove with no outstanding go", [BEFORE_MATE])
+
+    def test_a_duplicate_bestmove_after_stop_fails_as_one(self):
+        self.assert_fails_with("duplicate-after-stop", "bestmove with no outstanding go")
+
+    def test_ignoring_stop_fails_as_a_late_answer_to_stop(self):
+        summary = self.assert_fails_with("ignore-stop", "late answer to stop")
+        self.assertRegex(summary, r": late answer to stop: 1[ab] had sent no bestmove \d+\.\d ms after stop")
+
+    def test_a_slow_answer_to_stop_fails(self):
+        self.assert_fails_with("slow-answer-to-stop", "late answer to stop")
+
+    def test_an_engine_that_does_not_declare_ponder_fails(self):
+        passed, summary = self.play("no-ponder-option")
+        self.assertFalse(passed, summary)
+        self.assertIn("\nGames ended normally: 2 of 2\n", summary)
+        self.assertIn("\nPonder option declared: no\n", summary)
+        self.assertIn("Verdict: fail: an engine did not declare the Ponder option (D103)\n", summary)
+
+    def test_a_run_whose_only_stops_end_a_game_fails(self):
+        passed, summary = self.play("ponder-move-always-played")
+        self.assertFalse(passed, summary)
+        self.assertIn("\nGames ended normally: 2 of 2\n", summary)
+        self.assertRegex(summary, r"\nstop sent while an engine pondered: [1-9]\d* \(0 after another move")
+        self.assertIn("Verdict: fail: no stop was sent while an engine pondered on a ponder move "
+                      "the opponent did not play\n", summary)
+
+    def test_the_script_s_own_delay_in_writing_go_is_never_a_loss_on_time(self):
+        start = MATCH.Engine.start
+        planted = []
+
+        async def start_with_a_slow_write(engine):
+            protocol = await start(engine)
+            pipe = engine.transport.get_pipe_transport(0)
+            write = pipe.write
+
+            def slow_write(data):
+                if data.startswith(b"go ") and b"ponder" not in data and not planted:
+                    planted.append(data)
+                    time.sleep(PLANTED_WRITE_SECONDS)
+                write(data)
+
+            pipe.write = slow_write
+            return protocol
+
+        with patch.object(MATCH.Engine, "start", start_with_a_slow_write):
+            summary = self.assert_fails_with("slow-first-go", "clock not judged")
+        self.assertEqual(len(planted), 1)
+        self.assertIn("\nLoss on time: 0\n", summary)
 
     def test_a_run_without_ponder_moves_fails_with_both_counts_zero(self):
         passed, summary = self.play("no-ponder-move")
         self.assertFalse(passed, summary)
         self.assertIn("\nGames ended normally: 2 of 2\n", summary)
         self.assertIn("no ponderhit was sent while an engine pondered; "
-                      "no stop was sent while an engine pondered\n", summary)
+                      "no stop was sent while an engine pondered on a ponder move the opponent did not play\n",
+                      summary)
 
     def test_a_run_without_ponderhit_fails(self):
         passed, summary = self.play("ponder-move-never-played")
@@ -110,13 +185,14 @@ def report(**fields):
 
 
 class Verdicts(unittest.TestCase):
-    def summarize(self, *reports, games=1):
+    def summarize(self, *reports, games=1, ponder_option=True):
         with tempfile.TemporaryDirectory() as directory:
             match = MATCH.Match(["engine"], Path(directory), games, 1, FIXTURE_CLOCK, [])
             match.pgn.close()
             match.results.close()
             match.load.append(match.load[0])
             match.reports.extend(reports)
+            match.ponder_option.update({"1a": True, "1b": ponder_option})
             return MATCH.summarize(match, 0.0)
 
     def test_both_counts_above_zero_pass(self):
@@ -126,7 +202,18 @@ class Verdicts(unittest.TestCase):
     def test_a_run_with_no_stop_fails(self):
         summary, passed = self.summarize(report(ponderhits=3, stops=0))
         self.assertFalse(passed, summary)
-        self.assertIn("Verdict: fail: no stop was sent while an engine pondered\n", summary)
+        self.assertIn("Verdict: fail: no stop was sent while an engine pondered on a ponder move "
+                      "the opponent did not play\n", summary)
+
+    def test_a_run_whose_only_stops_end_a_game_fails(self):
+        summary, passed = self.summarize(report(ponderhits=3, stops=2, stops_at_end=2))
+        self.assertFalse(passed, summary)
+        self.assertIn("(0 after another move, 2 at the end of a game)", summary)
+
+    def test_a_run_where_an_engine_does_not_declare_ponder_fails(self):
+        summary, passed = self.summarize(report(ponderhits=1, stops=1), ponder_option=False)
+        self.assertFalse(passed, summary)
+        self.assertIn("Verdict: fail: an engine did not declare the Ponder option (D103)\n", summary)
 
     def test_a_run_with_no_ponderhit_fails(self):
         summary, passed = self.summarize(report(ponderhits=0, stops=3))
@@ -146,17 +233,17 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(MATCH.default_concurrency(2), 1)
 
 
-def bestmove_record(line, started, answered, read_delay):
+def bestmove_record(line, started, answered, read_delay, write=0.0):
     record = MATCH.PonderRecord()
     record.begin_move()
-    record.sent(started, "go wtime 100 btime 100")
+    record.sent(started, write, "go wtime 100 btime 100")
     record.received(answered, line, read_delay)
     return record
 
 
 class MoveJudgement(unittest.TestCase):
-    def judge(self, line, used=0.05, clock=0.1, read_delay=0.001, fen=chess.STARTING_FEN):
-        record = bestmove_record(line, 10.0, 10.0 + used, read_delay)
+    def judge(self, line, used=0.05, clock=0.1, read_delay=0.001, write=0.0, fen=chess.STARTING_FEN):
+        record = bestmove_record(line, 10.0, 10.0 + used, read_delay, write)
         return MATCH.judge_move(chess.Board(fen), record, clock)
 
     def assert_fault(self, kind, *arguments, **options):
@@ -174,6 +261,15 @@ class MoveJudgement(unittest.TestCase):
 
     def test_an_overrun_the_script_delay_could_cover_is_not_judged(self):
         self.assert_fault("clock not judged", "bestmove e2e4", used=0.102, read_delay=0.003)
+
+    def test_an_overrun_the_script_s_write_could_cover_is_not_judged(self):
+        self.assert_fault("clock not judged", "bestmove e2e4", used=0.245, clock=0.2, read_delay=0.0001,
+                          write=0.16)
+        self.assert_fault("loss on time", "bestmove e2e4", used=0.245, clock=0.2, read_delay=0.0001,
+                          write=0.04)
+
+    def test_a_write_the_pipe_did_not_take_at_once_leaves_the_clock_not_judged(self):
+        self.assert_fault("clock not judged", "bestmove e2e4", used=5.0, write=float("inf"))
 
     def test_illegal_moves(self):
         for line in ("bestmove e7e5", "bestmove 0000", "bestmove (none)", "bestmove", "bestmove e2e9"):
@@ -199,49 +295,123 @@ class MoveJudgement(unittest.TestCase):
                 self.assertEqual(MATCH.position_of(line).fen(), fen)
 
 
+# After 1. e4 the pondered position, with Black to move.
+PONDERED = "position startpos moves e2e4"
+
+
+def faults_of(record):
+    return [(fault.kind, fault.detail) for fault in record.faults]
+
+
 class PonderRecords(unittest.TestCase):
     def test_counts_and_early_bestmoves(self):
         record = MATCH.PonderRecord()
-        record.sent(1.0, "go ponder wtime 100 btime 100")
-        record.sent(1.1, "ponderhit")
+        record.sent(1.0, 0.0, "go ponder wtime 100 btime 100")
+        record.sent(1.1, 0.0, "ponderhit")
         record.received(1.2, "bestmove e2e4", 0.0)
-        record.sent(2.0, "go ponder wtime 100 btime 100")
-        record.sent(2.1, "stop")
-        record.received(2.3, "bestmove e2e4", 0.0)
-        record.sent(3.0, "go ponder wtime 100 btime 100")
+        record.sent(1.9, 0.0, PONDERED)
+        record.sent(2.0, 0.0, "go ponder wtime 100 btime 100")
+        record.sent(2.1, 0.0, "stop")
+        record.received(2.3, "bestmove e7e5", 0.0)
+        record.sent(3.0, 0.0, "go ponder wtime 100 btime 100")
         record.received(3.1, "info depth 1 score cp 0", 0.0)
-        record.received(3.2, "bestmove e2e4", 0.0)
-        record.sent(3.3, "stop")
-        record.sent(3.4, "ponderhit")
+        record.received(3.2, "bestmove e7e5", 0.0)
+        record.sent(3.3, 0.0, "stop")
+        record.sent(3.4, 0.0, "ponderhit")
         self.assertEqual((record.ponderhits, record.stops), (1, 1))
-        self.assertEqual(record.early_bestmoves, [("bestmove e2e4", None)])
+        self.assertEqual(record.early_bestmoves, [("bestmove e7e5", PONDERED)])
         self.assertAlmostEqual(record.longest_stop_answer, 0.2)
+        self.assertEqual(record.faults, [])
 
     def test_the_clock_starts_at_ponderhit_or_go(self):
         for first, expected in (("ponderhit", 1.0), ("go wtime 1 btime 1", 1.0)):
             with self.subTest(first=first):
                 record = MATCH.PonderRecord()
-                record.sent(0.5, "go ponder wtime 1 btime 1")
+                record.sent(0.5, 0.0, "go ponder wtime 1 btime 1")
                 record.begin_move()
-                record.sent(1.0, first)
-                record.sent(1.5, "go wtime 1 btime 1")
-                self.assertEqual(record.move_started, expected)
+                record.sent(1.0, 0.25, first)
+                record.sent(1.5, 0.0, "go wtime 1 btime 1")
+                self.assertEqual((record.move_started, record.move_dispatch), (expected, 0.25))
         record = MATCH.PonderRecord()
-        record.sent(0.5, "go ponder wtime 1 btime 1")
+        record.sent(0.4, 0.0, PONDERED)
+        record.sent(0.5, 0.0, "go ponder wtime 1 btime 1")
         record.begin_move()
-        record.sent(1.0, "stop")
-        record.received(1.1, "bestmove e2e4", 0.0)
-        record.sent(1.2, "position startpos moves e2e4")
-        record.sent(1.3, "go wtime 1 btime 1")
+        record.sent(1.0, 0.0, "stop")
+        record.received(1.1, "bestmove e7e5", 0.0)
+        record.sent(1.2, 0.0, "position startpos moves e2e4 d7d5")
+        record.sent(1.3, 0.0, "go wtime 1 btime 1")
         self.assertEqual(record.move_started, 1.3)
+
+    def stopped(self, answer, waited=0.1, read_delay=0.0, write=0.0, position=PONDERED):
+        record = MATCH.PonderRecord()
+        record.sent(0.9, 0.0, position)
+        record.sent(1.0, 0.0, "go ponder wtime 100 btime 100")
+        record.sent(2.0, write, "stop")
+        record.received(2.0 + waited, answer, read_delay)
+        return record
+
+    def test_the_answer_to_stop_is_judged_in_the_pondered_position(self):
+        for answer, kind in (("bestmove e7e5 ponder g1f3", None), ("bestmove e7e5", None),
+                             ("bestmove a1a1 ponder z9z9", "illegal move"), ("bestmove e2e4", "illegal move"),
+                             ("bestmove 0000", "illegal move"), ("bestmove (none)", "illegal move"),
+                             ("bestmove e7e5 ponder e7e5", "illegal ponder move")):
+            with self.subTest(answer=answer):
+                kinds = [kind for kind, _ in faults_of(self.stopped(answer))]
+                self.assertEqual(kinds, [kind] if kind else [])
+
+    def test_0000_answers_stop_on_a_position_with_no_legal_move(self):
+        mated = f"position fen {BEFORE_MATE} moves d8h4"
+        self.assertEqual(faults_of(self.stopped("bestmove 0000", position=mated)), [])
+        kinds = [kind for kind, _ in faults_of(self.stopped("bestmove 0000 ponder e1f2", position=mated))]
+        self.assertEqual(kinds, ["illegal ponder move"])
+        kinds = [kind for kind, _ in faults_of(self.stopped("bestmove e7e5", position=mated))]
+        self.assertEqual(kinds, ["illegal move"])
+
+    def test_the_answer_to_stop_is_judged_against_250_ms(self):
+        for waited, read_delay, write, kind in (
+                (0.25, 0.0, 0.0, None),
+                (0.30, 0.01, 0.01, "late answer to stop"),
+                (0.30, 0.03, 0.03, "stop answer not judged"),
+                (2.3, 0.001, 0.0, "late answer to stop")):
+            with self.subTest(waited=waited, read_delay=read_delay, write=write):
+                kinds = [kind for kind, _ in faults_of(self.stopped("bestmove e7e5", waited, read_delay, write))]
+                self.assertEqual(kinds, [kind] if kind else [])
+
+    def test_a_bestmove_with_no_outstanding_go_fails(self):
+        record = MATCH.PonderRecord()
+        record.sent(1.0, 0.0, "go wtime 100 btime 100")
+        record.received(1.1, "bestmove e2e4", 0.0)
+        record.received(1.2, "bestmove e2e4", 0.0)
+        self.assertEqual([kind for kind, _ in faults_of(record)], ["bestmove with no outstanding go"])
+        self.assertEqual(record.last_bestmove[0], 1.1)
+
+    def test_a_bestmove_read_before_its_go_was_written_fails(self):
+        # The second line of one read cannot answer the go written while the first was handled.
+        for go in ("go wtime 100 btime 100", "go ponder wtime 100 btime 100"):
+            with self.subTest(go=go):
+                record = MATCH.PonderRecord()
+                record.sent(0.9, 0.0, PONDERED)
+                record.sent(1.0, 0.0, "go ponder wtime 100 btime 100")
+                record.sent(1.1, 0.0, "stop")
+                record.chunk += 1
+                record.reading = True
+                record.received(1.2, "bestmove e7e5 ponder g1f3", 0.0)
+                record.sent(1.2, 0.0, "position startpos moves e2e4 d7d5")
+                record.sent(1.2, 0.0, go)
+                record.received(1.2, "bestmove e7e5 ponder g1f3", 0.0)
+                record.reading = False
+                self.assertEqual([kind for kind, _ in faults_of(record)], ["bestmove with no outstanding go"])
+                record.chunk += 1
+                record.received(1.3, "bestmove d2d4", 0.0)
+                self.assertEqual(len(record.faults), 1)
 
 
 class TerminalReleases(unittest.TestCase):
     def record_after(self, fen, ponder):
         # The early bestmove arrives before the script has judged the move it ponders after.
         record = MATCH.PonderRecord()
-        record.sent(1.0, f"position fen {fen} moves {ponder}")
-        record.sent(1.1, "go ponder wtime 100 btime 100")
+        record.sent(1.0, 0.0, f"position fen {fen} moves {ponder}")
+        record.sent(1.1, 0.0, "go ponder wtime 100 btime 100")
         record.received(1.2, "bestmove (none)", 0.0)
         return record
 

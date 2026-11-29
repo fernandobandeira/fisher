@@ -26,11 +26,26 @@ FAULTS = {
     "no-ponder-move": "never names a ponder move",
     "ponder-move-never-played": "names a ponder move the other copy never plays",
     "release-on-terminal": "answers go ponder at once on a terminal position, as Stockfish 19 does",
+    "illegal-move-at-stop": "answers stop while pondering with bestmove a1a1 ponder z9z9",
+    "0000-at-stop": "answers stop while pondering with bestmove 0000",
+    "duplicate-without-ponder-move": "sends its third searched bestmove twice, with no ponder move",
+    "repeat-mating-move": "sends a best move that checkmates twice",
+    "duplicate-after-stop": "answers stop while pondering with two bestmove lines",
+    "ignore-stop": "never answers stop while pondering",
+    "slow-answer-to-stop": "answers its first stop while pondering after 500 ms",
+    "no-ponder-option": "ponders correctly but does not declare the Ponder option",
+    "ponder-move-always-played": "always names the reply the other copy plays as its ponder move",
+    "slow-first-go": "ponders correctly, and answers its first go after 85 ms",
 }
 SEARCH_SECONDS = 0.001
 EXIT_AT_GO = 6
+DUPLICATE_AT_ANSWER = 3
 # Far past the clock, so that no delay of the script can cover it.
 OVERRUN_SECONDS = 0.5
+# Twice the 250 ms of rule 3, so that no delay of the script can cover it.
+SLOW_STOP_SECONDS = 0.5
+# Within a 200 ms clock, but not once the script has spent 160 ms writing the go.
+SLOW_FIRST_GO_SECONDS = 0.085
 
 
 def choice(board):
@@ -63,7 +78,8 @@ def response(board, fault):
         if not others:
             return f"bestmove {best.uci()}"
         ponder = others[0].uci()
-    elif gives_mate(after, expected) or zlib.crc32(after.fen().encode()) % 2 or not others:
+    elif (fault == "ponder-move-always-played" or gives_mate(after, expected)
+            or zlib.crc32(after.fen().encode()) % 2 or not others):
         ponder = expected.uci()
     else:
         ponder = others[0].uci()
@@ -104,6 +120,21 @@ def main():
     held = None
     clock = 0.0
     goes = 0
+    answers = 0
+    stops = 0
+
+    def answer(line):
+        nonlocal answers
+        answers += 1
+        words = line.split()
+        if fault == "duplicate-without-ponder-move" and answers == DUPLICATE_AT_ANSWER:
+            send(" ".join(words[:2]))
+            send(" ".join(words[:2]))
+            return
+        send(line)
+        if fault == "repeat-mating-move" and words[1] != "0000":
+            if gives_mate(board, chess.Move.from_uci(words[1])):
+                send(line)
     for line in sys.stdin:
         words = line.split()
         if not words:
@@ -111,7 +142,8 @@ def main():
         command = words[0]
         if command == "uci":
             send(f"id name stand-in {fault}")
-            send("option name Ponder type check default false")
+            if fault != "no-ponder-option":
+                send("option name Ponder type check default false")
             send("uciok")
         elif command == "isready":
             send("readyok")
@@ -127,14 +159,26 @@ def main():
             elif "ponder" in words[1:] and fault != "ponder-at-once":
                 held, clock = response(board, fault), clock_of(words, board)
             else:
-                time.sleep(SEARCH_SECONDS)
-                send(response(board, fault))
+                slow = fault == "slow-first-go" and goes == 1
+                time.sleep(SLOW_FIRST_GO_SECONDS if slow else SEARCH_SECONDS)
+                answer(response(board, fault))
         elif command == "ponderhit" and held is not None:
             time.sleep(clock + OVERRUN_SECONDS if fault == "overrun-after-ponderhit" else SEARCH_SECONDS)
-            send(held)
+            answer(held)
             held = None
         elif command == "stop" and held is not None:
+            stops += 1
+            if fault == "ignore-stop":
+                continue
+            if fault == "slow-answer-to-stop" and stops == 1:
+                time.sleep(SLOW_STOP_SECONDS)
+            if fault == "illegal-move-at-stop":
+                held = "bestmove a1a1 ponder z9z9"
+            elif fault == "0000-at-stop":
+                held = "bestmove 0000"
             send(held)
+            if fault == "duplicate-after-stop":
+                send(held)
             held = None
         elif command == "quit":
             return

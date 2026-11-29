@@ -289,3 +289,5 @@ impl CastlingRights {
         self.0 & Self::mask(color, castle) != 0
     }
 }
+
+// Evidence edit in rules.

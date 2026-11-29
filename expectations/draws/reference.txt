@@ -1,0 +1,417 @@
+# reference.py's output for every session, written by draws.py sessions.
+# Written by fisher-01c.1 on 2026-11-29 with draws.py on python-chess 1.11.2.
+
+session opening-4-moves
+start 1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22
+moves c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1
+root 1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26
+legal root moves 36; positions in the tree to depth 4: 121083; drawn on one path and not another: 0
+depth 1
+     1 a2d2 cp 1500 pv a2d2
+     2 h8h7 cp 1400 pv h8h7
+     3 g8e7 cp 1400 pv g8e7
+     4 g8f6 cp 1400 pv g8f6
+     5 e8f8 cp 1400 pv e8f8
+     6 e8d8 cp 1400 pv e8d8
+     7 e8e7 cp 1400 pv e8e7
+     8 e8d7 cp 1400 pv e8d7
+     9 c8d7 cp 1400 pv c8d7
+    10 b8d7 cp 1400 pv b8d7
+    11 b8c6 cp 1400 pv b8c6
+    12 b8a6 cp 1400 pv b8a6
+    13 a2a8 cp 1400 pv a2a8
+    14 a2a7 cp 1400 pv a2a7
+    15 a2a6 cp 1400 pv a2a6
+    16 a2d5 cp 1400 pv a2d5
+    17 a2a5 cp 1400 pv a2a5
+    18 a2c4 cp 1400 pv a2c4
+    19 a2a4 cp 1400 pv a2a4
+    20 a2b3 cp 1400 pv a2b3
+    21 a2a3 cp 1400 pv a2a3
+    22 a2c2 cp 1400 pv a2c2
+    23 a2b2 cp 1400 pv a2b2
+    24 a2a1 cp 1400 pv a2a1
+    25 g7g6 cp 1400 pv g7g6
+    26 f7f6 cp 1400 pv f7f6
+    27 c7c6 cp 1400 pv c7c6
+    28 b7b6 cp 1400 pv b7b6
+    29 h6h5 cp 1400 pv h6h5
+    30 e6e5 cp 1400 pv e6e5
+    31 d4d3 cp 1400 pv d4d3
+    32 g7g5 cp 1400 pv g7g5
+    33 f7f5 cp 1400 pv f7f5
+    34 c7c5 cp 1400 pv c7c5
+    35 b7b5 cp 1400 pv b7b5
+    36 a2b1 cp 0 pv a2b1
+depth 2
+     1 h8h7 cp 1300 pv h8h7 f3d4
+     2 g8e7 cp 1300 pv g8e7 f3d4
+     3 g8f6 cp 1300 pv g8f6 f3d4
+     4 e8f8 cp 1300 pv e8f8 f3d4
+     5 e8d8 cp 1300 pv e8d8 f3d4
+     6 e8e7 cp 1300 pv e8e7 f3d4
+     7 e8d7 cp 1300 pv e8d7 f3d4
+     8 c8d7 cp 1300 pv c8d7 f3d4
+     9 b8d7 cp 1300 pv b8d7 f3d4
+    10 b8c6 cp 1300 pv b8c6 f3d4
+    11 b8a6 cp 1300 pv b8a6 f3d4
+    12 a2a8 cp 1300 pv a2a8 f3d4
+    13 a2a7 cp 1300 pv a2a7 f3d4
+    14 a2a6 cp 1300 pv a2a6 f3d4
+    15 a2d5 cp 1300 pv a2d5 f3d4
+    16 a2a5 cp 1300 pv a2a5 f3d4
+    17 a2c4 cp 1300 pv a2c4 f3d4
+    18 a2a4 cp 1300 pv a2a4 f3d4
+    19 a2b3 cp 1300 pv a2b3 f3d4
+    20 a2a3 cp 1300 pv a2a3 f3d4
+    21 a2c2 cp 1300 pv a2c2 f3d4
+    22 a2b2 cp 1300 pv a2b2 f3d4
+    23 a2a1 cp 1300 pv a2a1 f3d4
+    24 g7g6 cp 1300 pv g7g6 f3d4
+    25 f7f6 cp 1300 pv f7f6 f3d4
+    26 c7c6 cp 1300 pv c7c6 f3d4
+    27 b7b6 cp 1300 pv b7b6 f3d4
+    28 h6h5 cp 1300 pv h6h5 f3d4
+    29 e6e5 cp 1300 pv {pv}
+    30 d4d3 cp 1300 pv d4d3 e2d3
+    31 g7g5 cp 1300 pv {pv}
+    32 f7f5 cp 1300 pv f7f5 f3d4
+    33 c7c5 cp 1300 pv c7c5 f3d4
+    34 b7b5 cp 1300 pv b7b5 f3d4
+    35 a2d2 cp 600 pv a2d2 f3d2
+    36 a2b1 cp 0 pv a2b1
+depth 3
+     1 a2a1 cp 1600 pv {pv}
+     2 b8c6 cp 1500 pv {pv}
+     3 a2d5 cp 1500 pv {pv}
+     4 a2c4 cp 1500 pv {pv}
+     5 a2b2 cp 1500 pv {pv}
+     6 c7c5 cp 1500 pv {pv}
+     7 h8h7 cp 1400 pv h8h7 f3d4 a2d2
+     8 g8e7 cp 1400 pv g8e7 f3d4 a2d2
+     9 g8f6 cp 1400 pv g8f6 f3d4 a2d2
+    10 e8f8 cp 1400 pv e8f8 f3d4 a2d2
+    11 e8d8 cp 1400 pv e8d8 f3d4 a2d2
+    12 e8e7 cp 1400 pv e8e7 f3d4 a2d2
+    13 e8d7 cp 1400 pv {pv}
+    14 c8d7 cp 1400 pv c8d7 f3d4 a2d2
+    15 b8d7 cp 1400 pv b8d7 f3d4 a2d2
+    16 b8a6 cp 1400 pv b8a6 f3d4 a2d2
+    17 a2a7 cp 1400 pv {pv}
+    18 a2a6 cp 1400 pv a2a6 f3d4 a6e2
+    19 a2a5 cp 1400 pv {pv}
+    20 a2a4 cp 1400 pv {pv}
+    21 a2c2 cp 1400 pv a2c2 f3d4 c2d2
+    22 g7g6 cp 1400 pv g7g6 f3d4 a2d2
+    23 f7f6 cp 1400 pv f7f6 f3d4 a2d2
+    24 c7c6 cp 1400 pv c7c6 f3d4 a2d2
+    25 b7b6 cp 1400 pv b7b6 f3d4 a2d2
+    26 h6h5 cp 1400 pv h6h5 f3d4 a2d2
+    27 e6e5 cp 1400 pv {pv}
+    28 d4d3 cp 1400 pv d4d3 e2d3 a2d2
+    29 g7g5 cp 1400 pv {pv}
+    30 f7f5 cp 1400 pv f7f5 f3d4 a2d2
+    31 b7b5 cp 1400 pv b7b5 f3d4 a2d2
+    32 a2a8 cp 1300 pv {pv}
+    33 a2b3 cp 1300 pv {pv}
+    34 a2a3 cp 1300 pv {pv}
+    35 a2d2 cp 600 pv {pv}
+    36 a2b1 cp 0 pv a2b1
+depth 4
+     1 h8h7 cp 1300 pv {pv}
+     2 g8e7 cp 1300 pv {pv}
+     3 g8f6 cp 1300 pv {pv}
+     4 e8f8 cp 1300 pv {pv}
+     5 e8d8 cp 1300 pv {pv}
+     6 e8e7 cp 1300 pv {pv}
+     7 e8d7 cp 1300 pv {pv}
+     8 c8d7 cp 1300 pv {pv}
+     9 b8d7 cp 1300 pv {pv}
+    10 b8c6 cp 1300 pv {pv}
+    11 b8a6 cp 1300 pv {pv}
+    12 a2a8 cp 1300 pv {pv}
+    13 a2a7 cp 1300 pv {pv}
+    14 a2a6 cp 1300 pv {pv}
+    15 a2d5 cp 1300 pv {pv}
+    16 a2a5 cp 1300 pv {pv}
+    17 a2c4 cp 1300 pv {pv}
+    18 a2a4 cp 1300 pv {pv}
+    19 a2b3 cp 1300 pv {pv}
+    20 a2a3 cp 1300 pv {pv}
+    21 a2c2 cp 1300 pv {pv}
+    22 a2b2 cp 1300 pv {pv}
+    23 a2a1 cp 1300 pv {pv}
+    24 g7g6 cp 1300 pv {pv}
+    25 f7f6 cp 1300 pv {pv}
+    26 c7c6 cp 1300 pv {pv}
+    27 b7b6 cp 1300 pv {pv}
+    28 h6h5 cp 1300 pv {pv}
+    29 d4d3 cp 1300 pv {pv}
+    30 g7g5 cp 1300 pv {pv}
+    31 f7f5 cp 1300 pv {pv}
+    32 c7c5 cp 1300 pv {pv}
+    33 b7b5 cp 1300 pv {pv}
+    34 e6e5 cp 1200 pv {pv}
+    35 a2d2 cp 600 pv {pv}
+    36 a2b1 cp 0 pv a2b1
+checkmated at a halfmove clock of 100 or more: 0 nodes
+
+session opening-4-fen
+start 1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26
+moves (none)
+root 1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26
+legal root moves 36; positions in the tree to depth 4: 121133; drawn on one path and not another: 0
+depth 1
+     1 a2d2 cp 1500 pv a2d2
+     2 h8h7 cp 1400 pv h8h7
+     3 g8e7 cp 1400 pv g8e7
+     4 g8f6 cp 1400 pv g8f6
+     5 e8f8 cp 1400 pv e8f8
+     6 e8d8 cp 1400 pv e8d8
+     7 e8e7 cp 1400 pv e8e7
+     8 e8d7 cp 1400 pv e8d7
+     9 c8d7 cp 1400 pv c8d7
+    10 b8d7 cp 1400 pv b8d7
+    11 b8c6 cp 1400 pv b8c6
+    12 b8a6 cp 1400 pv b8a6
+    13 a2a8 cp 1400 pv a2a8
+    14 a2a7 cp 1400 pv a2a7
+    15 a2a6 cp 1400 pv a2a6
+    16 a2d5 cp 1400 pv a2d5
+    17 a2a5 cp 1400 pv a2a5
+    18 a2c4 cp 1400 pv a2c4
+    19 a2a4 cp 1400 pv a2a4
+    20 a2b3 cp 1400 pv a2b3
+    21 a2a3 cp 1400 pv a2a3
+    22 a2c2 cp 1400 pv a2c2
+    23 a2b2 cp 1400 pv a2b2
+    24 a2b1 cp 1400 pv a2b1
+    25 a2a1 cp 1400 pv a2a1
+    26 g7g6 cp 1400 pv g7g6
+    27 f7f6 cp 1400 pv f7f6
+    28 c7c6 cp 1400 pv c7c6
+    29 b7b6 cp 1400 pv b7b6
+    30 h6h5 cp 1400 pv h6h5
+    31 e6e5 cp 1400 pv e6e5
+    32 d4d3 cp 1400 pv d4d3
+    33 g7g5 cp 1400 pv g7g5
+    34 f7f5 cp 1400 pv f7f5
+    35 c7c5 cp 1400 pv c7c5
+    36 b7b5 cp 1400 pv b7b5
+depth 2
+     1 h8h7 cp 1300 pv h8h7 f3d4
+     2 g8e7 cp 1300 pv g8e7 f3d4
+     3 g8f6 cp 1300 pv g8f6 f3d4
+     4 e8f8 cp 1300 pv e8f8 f3d4
+     5 e8d8 cp 1300 pv e8d8 f3d4
+     6 e8e7 cp 1300 pv e8e7 f3d4
+     7 e8d7 cp 1300 pv e8d7 f3d4
+     8 c8d7 cp 1300 pv c8d7 f3d4
+     9 b8d7 cp 1300 pv b8d7 f3d4
+    10 b8c6 cp 1300 pv b8c6 f3d4
+    11 b8a6 cp 1300 pv b8a6 f3d4
+    12 a2a8 cp 1300 pv a2a8 f3d4
+    13 a2a7 cp 1300 pv a2a7 f3d4
+    14 a2a6 cp 1300 pv a2a6 f3d4
+    15 a2d5 cp 1300 pv a2d5 f3d4
+    16 a2a5 cp 1300 pv a2a5 f3d4
+    17 a2c4 cp 1300 pv a2c4 f3d4
+    18 a2a4 cp 1300 pv a2a4 f3d4
+    19 a2b3 cp 1300 pv a2b3 f3d4
+    20 a2a3 cp 1300 pv a2a3 f3d4
+    21 a2c2 cp 1300 pv a2c2 f3d4
+    22 a2b2 cp 1300 pv a2b2 f3d4
+    23 a2b1 cp 1300 pv a2b1 f3d4
+    24 a2a1 cp 1300 pv a2a1 f3d4
+    25 g7g6 cp 1300 pv g7g6 f3d4
+    26 f7f6 cp 1300 pv f7f6 f3d4
+    27 c7c6 cp 1300 pv c7c6 f3d4
+    28 b7b6 cp 1300 pv b7b6 f3d4
+    29 h6h5 cp 1300 pv h6h5 f3d4
+    30 e6e5 cp 1300 pv {pv}
+    31 d4d3 cp 1300 pv d4d3 e2d3
+    32 g7g5 cp 1300 pv {pv}
+    33 f7f5 cp 1300 pv f7f5 f3d4
+    34 c7c5 cp 1300 pv c7c5 f3d4
+    35 b7b5 cp 1300 pv b7b5 f3d4
+    36 a2d2 cp 600 pv a2d2 f3d2
+depth 3
+     1 a2b1 cp 1600 pv a2b1 f3d4 b1f1
+     2 a2a1 cp 1600 pv {pv}
+     3 b8c6 cp 1500 pv {pv}
+     4 a2d5 cp 1500 pv {pv}
+     5 a2c4 cp 1500 pv {pv}
+     6 a2b2 cp 1500 pv {pv}
+     7 c7c5 cp 1500 pv {pv}
+     8 h8h7 cp 1400 pv h8h7 f3d4 a2d2
+     9 g8e7 cp 1400 pv g8e7 f3d4 a2d2
+    10 g8f6 cp 1400 pv g8f6 f3d4 a2d2
+    11 e8f8 cp 1400 pv e8f8 f3d4 a2d2
+    12 e8d8 cp 1400 pv e8d8 f3d4 a2d2
+    13 e8e7 cp 1400 pv e8e7 f3d4 a2d2
+    14 e8d7 cp 1400 pv {pv}
+    15 c8d7 cp 1400 pv c8d7 f3d4 a2d2
+    16 b8d7 cp 1400 pv b8d7 f3d4 a2d2
+    17 b8a6 cp 1400 pv b8a6 f3d4 a2d2
+    18 a2a7 cp 1400 pv {pv}
+    19 a2a6 cp 1400 pv a2a6 f3d4 a6e2
+    20 a2a5 cp 1400 pv {pv}
+    21 a2a4 cp 1400 pv {pv}
+    22 a2c2 cp 1400 pv a2c2 f3d4 c2d2
+    23 g7g6 cp 1400 pv g7g6 f3d4 a2d2
+    24 f7f6 cp 1400 pv f7f6 f3d4 a2d2
+    25 c7c6 cp 1400 pv c7c6 f3d4 a2d2
+    26 b7b6 cp 1400 pv b7b6 f3d4 a2d2
+    27 h6h5 cp 1400 pv h6h5 f3d4 a2d2
+    28 e6e5 cp 1400 pv {pv}
+    29 d4d3 cp 1400 pv d4d3 e2d3 a2d2
+    30 g7g5 cp 1400 pv {pv}
+    31 f7f5 cp 1400 pv f7f5 f3d4 a2d2
+    32 b7b5 cp 1400 pv b7b5 f3d4 a2d2
+    33 a2a8 cp 1300 pv {pv}
+    34 a2b3 cp 1300 pv {pv}
+    35 a2a3 cp 1300 pv {pv}
+    36 a2d2 cp 600 pv {pv}
+depth 4
+     1 h8h7 cp 1300 pv {pv}
+     2 g8e7 cp 1300 pv {pv}
+     3 g8f6 cp 1300 pv {pv}
+     4 e8f8 cp 1300 pv {pv}
+     5 e8d8 cp 1300 pv {pv}
+     6 e8e7 cp 1300 pv {pv}
+     7 e8d7 cp 1300 pv {pv}
+     8 c8d7 cp 1300 pv {pv}
+     9 b8d7 cp 1300 pv {pv}
+    10 b8c6 cp 1300 pv {pv}
+    11 b8a6 cp 1300 pv {pv}
+    12 a2a8 cp 1300 pv {pv}
+    13 a2a7 cp 1300 pv {pv}
+    14 a2a6 cp 1300 pv {pv}
+    15 a2d5 cp 1300 pv {pv}
+    16 a2a5 cp 1300 pv {pv}
+    17 a2c4 cp 1300 pv {pv}
+    18 a2a4 cp 1300 pv {pv}
+    19 a2b3 cp 1300 pv {pv}
+    20 a2a3 cp 1300 pv {pv}
+    21 a2c2 cp 1300 pv {pv}
+    22 a2b2 cp 1300 pv {pv}
+    23 a2b1 cp 1300 pv {pv}
+    24 a2a1 cp 1300 pv {pv}
+    25 g7g6 cp 1300 pv {pv}
+    26 f7f6 cp 1300 pv {pv}
+    27 c7c6 cp 1300 pv {pv}
+    28 b7b6 cp 1300 pv {pv}
+    29 h6h5 cp 1300 pv {pv}
+    30 d4d3 cp 1300 pv {pv}
+    31 g7g5 cp 1300 pv {pv}
+    32 f7f5 cp 1300 pv {pv}
+    33 c7c5 cp 1300 pv {pv}
+    34 b7b5 cp 1300 pv {pv}
+    35 e6e5 cp 1200 pv {pv}
+    36 a2d2 cp 600 pv {pv}
+checkmated at a halfmove clock of 100 or more: 0 nodes
+
+session fifty-moves
+start 8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80
+moves (none)
+root 8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80
+legal root moves 22; positions in the tree to depth 3: 238; drawn on one path and not another: 0
+depth 1
+     1 c1c2 cp 1400 pv c1c2
+     2 h1h8 cp 0 pv h1h8
+     3 h1a8 cp 0 pv h1a8
+     4 h1h7 cp 0 pv h1h7
+     5 h1b7 cp 0 pv h1b7
+     6 h1h6 cp 0 pv h1h6
+     7 h1c6 cp 0 pv h1c6
+     8 h1h5 cp 0 pv h1h5
+     9 h1d5 cp 0 pv h1d5
+    10 h1h4 cp 0 pv h1h4
+    11 h1e4 cp 0 pv h1e4
+    12 h1h3 cp 0 pv h1h3
+    13 h1f3 cp 0 pv h1f3
+    14 h1h2 cp 0 pv h1h2
+    15 h1g2 cp 0 pv h1g2
+    16 h1g1 cp 0 pv h1g1
+    17 h1f1 cp 0 pv h1f1
+    18 e1f1 cp 0 pv e1f1
+    19 e1d1 cp 0 pv e1d1
+    20 c1d1 cp 0 pv c1d1
+    21 c1b1 cp 0 pv c1b1
+    22 c1a1 cp 0 pv c1a1
+depth 2
+     1 c1c2 cp 1400 pv {pv}
+     2 h1h8 cp 0 pv h1h8
+     3 h1a8 cp 0 pv h1a8
+     4 h1h7 cp 0 pv h1h7
+     5 h1b7 cp 0 pv h1b7
+     6 h1h6 cp 0 pv h1h6
+     7 h1c6 cp 0 pv h1c6
+     8 h1h5 cp 0 pv h1h5
+     9 h1d5 cp 0 pv h1d5
+    10 h1h4 cp 0 pv h1h4
+    11 h1e4 cp 0 pv h1e4
+    12 h1h3 cp 0 pv h1h3
+    13 h1f3 cp 0 pv h1f3
+    14 h1h2 cp 0 pv h1h2
+    15 h1g2 cp 0 pv h1g2
+    16 h1g1 cp 0 pv h1g1
+    17 h1f1 cp 0 pv h1f1
+    18 e1f1 cp 0 pv e1f1
+    19 e1d1 cp 0 pv e1d1
+    20 c1d1 cp 0 pv c1d1
+    21 c1b1 cp 0 pv c1b1
+    22 c1a1 cp 0 pv c1a1
+depth 3
+     1 c1c2 cp 1400 pv {pv}
+     2 h1h8 cp 0 pv h1h8
+     3 h1a8 cp 0 pv h1a8
+     4 h1h7 cp 0 pv h1h7
+     5 h1b7 cp 0 pv h1b7
+     6 h1h6 cp 0 pv h1h6
+     7 h1c6 cp 0 pv h1c6
+     8 h1h5 cp 0 pv h1h5
+     9 h1d5 cp 0 pv h1d5
+    10 h1h4 cp 0 pv h1h4
+    11 h1e4 cp 0 pv h1e4
+    12 h1h3 cp 0 pv h1h3
+    13 h1f3 cp 0 pv h1f3
+    14 h1h2 cp 0 pv h1h2
+    15 h1g2 cp 0 pv h1g2
+    16 h1g1 cp 0 pv h1g1
+    17 h1f1 cp 0 pv h1f1
+    18 e1f1 cp 0 pv e1f1
+    19 e1d1 cp 0 pv e1d1
+    20 c1d1 cp 0 pv c1d1
+    21 c1b1 cp 0 pv c1b1
+    22 c1a1 cp 0 pv c1a1
+checkmated at a halfmove clock of 100 or more: 0 nodes
+
+session insufficient-material
+start 8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1
+moves (none)
+root 8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1
+legal root moves 10; positions in the tree to depth 2: 83; drawn on one path and not another: 0
+depth 1
+     1 d2h6 cp 200 pv d2h6
+     2 d2g5 cp 200 pv d2g5
+     3 d2f4 cp 200 pv d2f4
+     4 d2e3 cp 200 pv d2e3
+     5 d2c1 cp 200 pv d2c1
+     6 e1f2 cp 200 pv e1f2
+     7 e1e2 cp 200 pv e1e2
+     8 e1f1 cp 200 pv e1f1
+     9 e1d1 cp 200 pv e1d1
+    10 d2c3 cp 0 pv d2c3
+depth 2
+     1 d2h6 cp 200 pv {pv}
+     2 d2g5 cp 200 pv {pv}
+     3 d2e3 cp 200 pv {pv}
+     4 d2c1 cp 200 pv {pv}
+     5 d2c3 cp 0 pv d2c3
+     6 d2f4 cp -100 pv d2f4 e5f4
+     7 e1f2 cp -100 pv e1f2 c3d2
+     8 e1e2 cp -100 pv e1e2 c3d2
+     9 e1f1 cp -100 pv e1f1 c3d2
+    10 e1d1 cp -100 pv e1d1 c3d2
+checkmated at a halfmove clock of 100 or more: 0 nodes

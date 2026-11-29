@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Report push-to-green and mutation timings from GitHub Actions."""
+
+import argparse
+from datetime import datetime
+from itertools import takewhile
+import json
+import re
+import subprocess
+import sys
+from urllib.parse import urlencode
+
+
+ACTIONS = "repos/{owner}/{repo}/actions"
+CHECK_JOBS = ("check", "coverage", "mutation")
+
+
+def api(path, paginate=False):
+    flags = ("--paginate", "--slurp") if paginate else ()
+    return json.loads(subprocess.check_output(("gh", "api", *flags, path), text=True))
+
+
+def timestamp(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def elapsed(start, end):
+    return int((timestamp(end) - timestamp(start)).total_seconds())
+
+
+def workflow_runs(workflow, **filters):
+    query = urlencode({"per_page": 100, **filters})
+    pages = api(f"{ACTIONS}/workflows/{workflow}.yml/runs?{query}", True)
+    return [run for page in pages for run in page["workflow_runs"]]
+
+
+def same_branch(run, pull):
+    return (run["head_branch"] == pull["head"]["ref"]
+            and run["head_repository"]["full_name"] == pull["head"]["repo"]["full_name"])
+
+
+def belongs_to_pull(run, pull):
+    if run["pull_requests"]:
+        return any(link["number"] == pull["number"] for link in run["pull_requests"])
+    # GitHub can remove the association after a PR is merged or its head moves.
+    closed = pull["closed_at"]
+    return (same_branch(run, pull) and run["created_at"] >= pull["created_at"]
+            and (not closed or run["created_at"] <= closed))
+
+
+def run_order(run):
+    return run["created_at"], run["id"]
+
+
+def pull_check_runs(pull):
+    runs = workflow_runs("check", event="pull_request", branch=pull["head"]["ref"])
+    return sorted((run for run in runs if belongs_to_pull(run, pull)), key=run_order, reverse=True)
+
+
+def pull_for_run(run):
+    links = run["pull_requests"]
+    if len(links) == 1:
+        return api(f"repos/{{owner}}/{{repo}}/pulls/{links[0]['number']}")
+    pulls = api(f"repos/{{owner}}/{{repo}}/commits/{run['head_sha']}/pulls")
+    candidates = [pull for pull in pulls if belongs_to_pull(run, pull)]
+    if len(candidates) != 1:
+        raise ValueError("Run does not identify a single pull request.")
+    return candidates[0]
+
+
+def jobs(run):
+    result = api(f"{ACTIONS}/runs/{run['id']}/jobs?per_page=100&filter=latest")
+    if result["total_count"] != len(result["jobs"]):
+        raise ValueError("Check run has more than 100 jobs.")
+    return {job["name"]: job for job in result["jobs"]}
+
+
+def guard_job(run, pull):
+    event = "pull_request_target" if pull else "push"
+    candidates = [
+        guard for guard in workflow_runs("guard-change", head_sha=run["head_sha"], event=event)
+        if guard["head_branch"] == run["head_branch"] and (not pull or belongs_to_pull(guard, pull))
+        # Check and Guard-Change are created independently for the same event.
+        and abs(elapsed(run["created_at"], guard["created_at"])) <= 10
+    ]
+    if len(candidates) != 1:
+        raise ValueError("Could not identify a unique Guard-Change run for this event.")
+    return jobs(candidates[0]).get("guard-change")
+
+
+def report(run, pull_runs=(), pull=None):
+    started = run["created_at"]
+    print(f"Check run: {run['html_url']}")
+    check_jobs = jobs(run)
+    parts = [job for name, job in check_jobs.items() if re.fullmatch(r"mutation-part \(\d+\)", name)]
+    durations = [
+        elapsed(job["started_at"], job["completed_at"])
+        for job in parts if job["started_at"] and job["completed_at"] and job["conclusion"] != "skipped"
+    ]
+    if durations:
+        print(f"Slowest completed mutation part: {max(durations)} s")
+    else:
+        print("Slowest completed mutation part: none")
+    mutation = check_jobs.get("mutation")
+    if mutation and mutation["completed_at"]:
+        print(f"Mutation run wall time: {elapsed(started, mutation['completed_at'])} s")
+
+    if run["event"] not in {"pull_request", "push"}:
+        print(f"Push-to-green: unavailable for {run['event']} runs")
+        return 0
+
+    if pull:
+        history = (check for check in pull_runs if run_order(check) < run_order(run))
+        for check in takewhile(lambda check: check["head_sha"] == run["head_sha"], history):
+            started = check["created_at"]
+    required = {name: check_jobs.get(name) for name in CHECK_JOBS}
+    required["guard-change"] = guard_job(run, pull)
+    blocked = [name for name, job in required.items()
+               if not job or job["conclusion"] != "success" or not job["completed_at"]]
+    if blocked:
+        print(f"Push-to-green: unavailable ({', '.join(blocked)} not green)")
+        return 1
+    finished = max(job["completed_at"] for job in required.values())
+    print(f"Push-to-green: {elapsed(started, finished)} s ({started} to {finished})")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--pr", type=int, help="Measure the latest Check run for this PR's current head")
+    target.add_argument("--run", type=int, help="Measure this Check workflow run ID")
+    args = parser.parse_args()
+
+    try:
+        if args.pr is not None:
+            pull = api(f"repos/{{owner}}/{{repo}}/pulls/{args.pr}")
+            runs = pull_check_runs(pull)
+            if not runs or runs[0]["head_sha"] != pull["head"]["sha"]:
+                raise ValueError("No Check runs found for the current PR head.")
+            return report(runs[0], runs, pull)
+
+        run = api(f"{ACTIONS}/runs/{args.run}")
+        if run["path"].split("@")[0] != ".github/workflows/check.yml":
+            raise ValueError("Select a run of the Check workflow.")
+        if run["event"] == "pull_request":
+            pull = pull_for_run(run)
+            return report(run, pull_check_runs(pull), pull)
+        return report(run)
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
+        print(f"Could not measure mutation timing: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

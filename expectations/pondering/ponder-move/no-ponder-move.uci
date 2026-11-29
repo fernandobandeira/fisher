@@ -1,0 +1,49 @@
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3. See ../README.md.
+# Claim: no ponder move is sent when no depth finished, when the principal
+# variation has one move because the best move ends the game, or with 0000
+# (fisher-r6y D106). Each bestmove below must come without " ponder ".
+# Sources: April 2006 UCI specification, bestmove
+# (https://backscattering.de/chess/uci/#engine-bestmove), where the ponder
+# move is optional. D106 for when it is absent. D20: a limit reached before
+# depth 1 finishes answers with the first legal move and no info line, so
+# no finished depth carries a variation. D51: an exhausted clock at a root
+# with legal moves answers at once without info. D41 and
+# ../../uci/terminal-positions.uci for the depth-0 lines and 0000.
+# Scores and variations: ../searchmoves/reference.py through
+# ../second-moves.txt. Stockfish 19 also sends no ponder move after a
+# mate in one or with no legal move (probes.txt, mate-in-one and
+# terminal); after go nodes 0 it searches without a node limit until
+# stop, so that case follows D20 and not Stockfish.
+
+# No finished depth: go nodes 0 and go depth 0 (D20), and an exhausted
+# clock (D51). The answer is the first legal move, which nobody chose
+# (fisher-4yn), so it reads {legal}; the record still forbids a ponder
+# move, because no info line reports a variation.
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> go nodes 0
+< bestmove {legal}
+> go depth 0
+< bestmove {legal}
+> go wtime 0
+< bestmove {legal}
+
+# The best move ends the game: mate in one. At depth 2 the variation is
+# g6g7 alone, because it ends in checkmate (fisher-r6y D5), so there is no
+# second move (second-moves.txt: "g6g7 mate 1: second moves none").
+> position fen 7k/8/5KQ1/8/8/8/8/8 w - - 0 1
+> go depth 2
+< info depth 1 multipv 1 score cp 900 nodes 23 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate 1 nodes {nodes} nps {nps} time {time} pv g6g7
+< bestmove g6g7
+
+# No legal move: the depth-0 line and 0000 carry no variation.
+> position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1
+> go depth 3
+< info depth 0 score mate 0
+< bestmove 0000
+> position fen 7k/5K2/6Q1/8/8/8/8/8 b - - 0 1
+> go depth 3
+< info depth 0 score cp 0
+< bestmove 0000
+> quit
+! exit

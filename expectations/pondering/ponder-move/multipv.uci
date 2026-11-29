@@ -1,0 +1,37 @@
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3. See ../README.md.
+# Claim: with MultiPV above 1 the ponder move comes from variation 1
+# (fisher-2ha.3, "The ponder move"; fisher-r6y D106 and D13).
+# Sources: April 2006 UCI specification, bestmove and setoption
+# (https://backscattering.de/chess/uci/#engine-bestmove). D12 and D13:
+# variation 1 is the best and bestmove is its first move, so its second
+# move is the ponder move. Stockfish 19 sent "bestmove b7b8q ponder b6c5"
+# with MultiPV 2 and 3 on this position (probes.txt, multipv).
+# Scores and principal variations: ../searchmoves/reference.py through
+# ../second-moves.txt. Variation 2 ties at every depth here, so it reads
+# {pv}; every second move that can stand in it differs from b6c5 (b6b7 at
+# depth 2; b6b5, c3b5, g5e6 or c3e4 at depth 3), so a ponder move taken
+# from variation 2 fails the literal record. A setting above 1 reads
+# {nodes}, as in ../../uci/multipv/. Searched info spelling: D41.
+
+> setoption name MultiPV value 2
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> go depth 3
+< info depth 1 multipv 1 score cp 800 nodes {nodes} nps {nps} time {time} pv b7b8q
+< info depth 1 multipv 2 score cp 400 nodes {nodes} nps {nps} time {time} pv b7b8r
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+< info depth 2 multipv 2 score cp 200 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 600 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5 f4g5
+< info depth 3 multipv 2 score cp 300 nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove b7b8q ponder b6c5
+
+> setoption name MultiPV value 3
+> go depth 2
+< info depth 1 multipv 1 score cp 800 nodes {nodes} nps {nps} time {time} pv b7b8q
+< info depth 1 multipv 2 score cp 400 nodes {nodes} nps {nps} time {time} pv b7b8r
+< info depth 1 multipv 3 score cp 300 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+< info depth 2 multipv 2 score cp 200 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 3 score cp 200 nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove b7b8q ponder b6c5
+> quit
+! exit

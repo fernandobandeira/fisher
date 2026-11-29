@@ -1,0 +1,27 @@
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.4, revised that day
+# after review: the successor of expectations/uci/multipv/handshake.uci
+# when fisher already declares Hash (fisher-a2q.1.2, staged in pull request
+# #189 as expectations/hash/handshake.uci). See ../README.md, Activation.
+# The April 2006 UCI uci/id/option/uciok passages give the response order.
+# The fisher-l7f owner decisions (2026-11-22) supply the id name,
+# the {version} placeholder and the id author.
+# D12 (fisher-r6y, 2026-11-24) gives the MultiPV spin option, its default
+# and bounds.
+# D100 of the Hash decisions (fisher-r6y, 2026-11-29) gives the Hash line as
+# Stockfish 19 sends it.
+# D110 (fisher-r6y, 2026-11-29) declares Ponder as Stockfish 19 spells it.
+# Stockfish 19 lists Hash, then Ponder, then MultiPV (probes.txt, uci; run
+# again on 2026-11-29 with /opt/homebrew/bin/stockfish). Its Threads, Clear
+# Hash and other options are not fisher's and are left out.
+
+> uci
+< id name fisher {version}
+< id author Fernando Bandeira
+< option name Hash type spin default 16 min 1 max 33554432
+< option name Ponder type check default false
+< option name MultiPV type spin default 1 min 1 max 255
+< uciok
+> isready
+< readyok
+> quit
+! exit

@@ -1,0 +1,28 @@
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.4: the successor of
+# expectations/uci/multipv/handshake.uci when fisher does not yet declare
+# Hash. Its twin for a fisher that does is handshake-with-hash.uci. See
+# ../README.md, Activation.
+# UCI setoption (April 2006): https://backscattering.de/chess/uci/#gui-setoption.
+# The April 2006 UCI uci/id/option/uciok passages give the response order.
+# The fisher-l7f owner decisions (2026-11-22) supply the id name,
+# the {version} placeholder and the id author.
+# D12 (fisher-r6y, 2026-11-24) gives the MultiPV spin option, its default
+# and bounds.
+# D110 (fisher-r6y, 2026-11-29) declares Ponder as Stockfish 19 spells it.
+# Stockfish 19 sends "option name Ponder type check default false" and
+# lists Ponder before MultiPV (probes.txt, uci), so the Ponder line comes
+# first. The specification, option Ponder
+# (https://backscattering.de/chess/uci/#engine-option-ponder): "id =
+# Ponder, type check", and "this means that the engine is able to ponder.
+# The GUI will send this whenever pondering is possible or not."
+
+> uci
+< id name fisher {version}
+< id author Fernando Bandeira
+< option name Ponder type check default false
+< option name MultiPV type spin default 1 min 1 max 255
+< uciok
+> isready
+< readyok
+> quit
+! exit

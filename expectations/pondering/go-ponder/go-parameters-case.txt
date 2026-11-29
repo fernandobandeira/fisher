@@ -1,0 +1,36 @@
+Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
+
+The successor of the `go ponder` case in expectations/uci/go-parameters.uci.
+fisher-2ha.5 replaces the lines of that case, from "> go ponder" through
+the "< bestmove {legal}" after it, with every line below the marker, and
+adds to the session's header the line given at the end of this file. The
+case it replaces expects depths 1 to 4 and a bestmove at once, because
+pondering was deferred.
+
+Sources: April 2006 UCI specification, go ponder
+(https://backscattering.de/chess/uci/#gui-go-ponder) and ponderhit
+(#gui-ponderhit); fisher-8ie rule 2 as amended and rule 11 (D107); D28 for
+the default depth of 4 that go ponder alone keeps, and D112 for the move
+it holds when that depth finishes. The depths, scores and node totals are
+those of the case it replaces, from the starting position (D28, fisher-5sg
+decision 10, fisher-4yn.1). isready is sent after depth 4, so readyok must
+be the next line. Stockfish 19 held its move under go ponder until
+ponderhit (probes.txt, go-ponder-depth-ponderhit).
+
+----- marker: the case starts on the next line -----
+> go ponder
+# D28 and fisher-5sg decision 10. See the README for the per-ply counts.
+< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+# Rule 2 as amended (fisher-2ha.5): the move of depth 4 is held until ponderhit.
+> isready
+< readyok
+> ponderhit
+# Rule 11: the search is go's, whose depth 4 already finished. UCI bestmove and D5.
+< bestmove {legal}
+----- marker: the case ends on the line before -----
+
+The header line to add:
+# fisher-2ha.5: go ponder holds its move until ponderhit (fisher-8ie rules 2 and 11).

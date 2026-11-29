@@ -1,0 +1,67 @@
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
+# Claim: ponderhit when fisher is not pondering is ignored: fisher sends
+# nothing for it, and a search that is running is not changed
+# (fisher-8ie rule 12, D107).
+# Sources: April 2006 UCI specification
+# (https://backscattering.de/chess/uci/#unknown): "if the engine receives
+# a command which is not supposed to come, for example stop when the
+# engine is not calculating, it should also just ignore it." Rule 12.
+# Stockfish 19 sent nothing for ponderhit with no search, after a search,
+# or as "ponderhit isready", where it read no further than the first word;
+# go movetime 600 still answered after 600 ms, and go infinite held its
+# move until stop (probes.txt, ponderhit-idle, ponderhit-during-movetime,
+# ponderhit-during-infinite and ponderhit-during-infinite-depth). Each
+# ponderhit is followed by isready, so any response to it comes before
+# readyok and fails the session (rule 4's observation, used for rule 12).
+# Scores and principal variations: ../searchmoves/reference.py through
+# ../second-moves.txt; node totals as in ../ponder-move/depths.uci.
+# Searched info spelling: fisher-r6y D41.
+
+# No search.
+> ponderhit
+> isready
+< readyok
+# The rest of the line is not read, as Stockfish reads it and as
+# ../../uci/ignored-commands.uci reads "ponderhit isready" today.
+> ponderhit isready
+> isready
+< readyok
+
+# After a search has sent its bestmove.
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> go depth 2
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+< bestmove b7b8q ponder b6c5
+> ponderhit
+> isready
+< readyok
+
+# During go infinite: the held move stays held until stop.
+> go infinite depth 2
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+> ponderhit
+> isready
+< readyok
+> stop
+< bestmove b7b8q ponder b6c5
+
+# During a finite search: ponderhit sent at once after go does not end
+# it, so every depth to 4 is reported before the bestmove. This search of
+# a position with one legal move most likely finishes before ponderhit is
+# read, so the session does not catch a ponderhit that interrupts a plain
+# search; the staged real-search test
+# ponderhit_during_a_finite_real_search_does_not_interrupt_it does.
+> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+> go depth 4
+> ponderhit
+< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 2 multipv 1 score cp -900 nodes 23 nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
+< info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
+< bestmove h8g8 ponder h6g7
+> isready
+< readyok
+> quit
+! exit

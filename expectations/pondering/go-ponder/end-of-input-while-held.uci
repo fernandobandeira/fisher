@@ -1,0 +1,24 @@
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
+# Claim: the end of standard input during pondering, with the move held, sends that
+# search's bestmove and then exits with nothing more (fisher-8ie rule 9,
+# applied to pondering unchanged; D25).
+# Sources: rule 9 and D25, which follow Stockfish: the end of standard input during a
+# search interrupts it, its bestmove is sent, and fisher exits. Stockfish
+# 19 sent "bestmove b7b8q ponder b6c5" and exited on the same position,
+# still deepening (eof-while-pondering in probes.txt). The shape follows
+# ../../uci/end-of-input-while-held.uci.
+# Scores and principal variations: ../searchmoves/reference.py through
+# ../second-moves.txt. go ponder alone keeps the default depth of 4 (D28),
+# which holds the move. Searched info spelling: fisher-r6y D41.
+
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> go ponder
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+< info depth 3 multipv 1 score cp 600 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5 f4g5
+< info depth 4 multipv 1 score cp 600 nodes {nodes} nps {nps} time {time} pv {pv}
+> isready
+< readyok
+! eof
+< bestmove b7b8q ponder b6c5
+! exit

@@ -493,6 +493,24 @@ from a plain minimax restricted at the root, and the node totals from
 fisher's node rule. One session follows the UCI specification where
 Stockfish differs: `go searchmoves e2e4 depth 5` stops at depth 5.
 
+## Pondering
+
+fisher-2ha.1 staged the [sessions, values and checks for pondering](pondering/README.md)
+on 2026-11-29 for fisher-2ha.3, fisher-2ha.4 and fisher-2ha.5, from the
+owner's decisions D106 to D114 on fisher-r6y and the session rules of
+fisher-8ie as amended that day (rule 2 amended, rules 11 and 12 added). No
+test reads them until those slices. They hold the meaning the `bestmove`
+record takes once a `bestmove` may name a ponder move
+([`pondering/bestmove-record.md`](pondering/bestmove-record.md)), which
+changes no active session; sessions for the ponder move, the `Ponder`
+option, `go ponder` and `ponderhit`; the successors of
+`uci/multipv/handshake.uci` (with and without the `Hash` line of
+fisher-a2q.1), `uci/ignored-commands.uci`, the `go ponder`
+case of `uci/go-parameters.uci` and two runner fixtures; and controlled
+schedules for the time counted from the `go`. The values come from the
+UCI specification, Stockfish 19 and the plain minimax of
+`searchmoves/reference.py`, except where a decision differs from Stockfish.
+
 ## FEN pilot decisions
 
 fisher-cke.2 staged the [expected values for the five FEN pilot decisions](fen-pilot/README.md)

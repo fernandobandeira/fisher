@@ -8,7 +8,9 @@ mod session_rules;
 use std::{io, time::Duration};
 
 use deepening::{FinishedDepth, Score, SearchReport};
-use session_rules::{Event, Event::*, check, scripted_input};
+use session_rules::{
+    Event, Event::*, PONDER_MOVE_REQUIRED, PONDER_OPTION_DECLARED, check, scripted_input,
+};
 
 const A: &str = "7k/8/5K1Q/8/8/8/8/8 b - - 0 1";
 const B: &str = "7k/8/5K2/6Q1/8/8/8/8 b - - 0 1";
@@ -27,6 +29,35 @@ const INFO_A: Event<'_> =
     Response("info depth 1 multipv 1 score cp -900 nodes 1 nps 1000 time 1 pv h8g8\n");
 const REJECT_POSITION: Event<'_> = Response("info string position rejected: waiting for stop\n");
 const REJECT_GO: Event<'_> = Response("info string go rejected: waiting for stop\n");
+// fisher-2ha.1: pondering (rules 2, 11 and 12, D107) and the Ponder option (D110).
+// While pondering no limit of time ends a search, and a bare `go ponder`
+// searches to the default depth of 4 (D28, D112). A scripted `BestMove`
+// before `ponderhit`, stop or exit, at any depth, stands for a limit
+// reached while pondering, and only a node limit can be reached at any
+// point: these go commands carry one.
+const PONDER: Event<'_> = Command("go nodes 1 ponder");
+const PONDER_INFINITE: Event<'_> = Command("go nodes 1 ponder infinite");
+const PONDERHIT: Event<'_> = Command("ponderhit");
+const PONDER_OPTION: Event<'_> = Response("option name Ponder type check default false\n");
+const MULTIPV_OPTION: Event<'_> =
+    Response("option name MultiPV type spin default 1 min 1 max 255\n");
+// D100 of the Hash decisions (fisher-a2q.1), as Stockfish 19 sends it.
+const HASH_OPTION: Event<'_> =
+    Response("option name Hash type spin default 16 min 1 max 33554432\n");
+
+/// The response to `uci`, after the command: today's, or from fisher-2ha.4
+/// on (`PONDER_OPTION_DECLARED`) the one with `Ponder` before `MultiPV`
+/// (D110).
+fn uci_response(hash: bool) -> Vec<Event<'static>> {
+    let mut response = vec![
+        Response("id name fisher test\n"),
+        Response("id author Fernando Bandeira\n"),
+    ];
+    response.extend(hash.then_some(HASH_OPTION));
+    response.extend(PONDER_OPTION_DECLARED.then_some(PONDER_OPTION));
+    response.extend([MULTIPV_OPTION, Response("uciok\n")]);
+    response
+}
 
 #[expect(
     clippy::unwrap_used,
@@ -38,8 +69,14 @@ fn forced_move(fen: &str) -> rules::Move {
     moves.into_iter().next().unwrap()
 }
 
+/// The one place these records build a `BestMove` report, so that a change
+/// to its fields (D112) changes one line here.
+fn reported_best_move(movement: Option<rules::Move>) -> SearchReport {
+    SearchReport::BestMove(movement)
+}
+
 fn best_move_report(fen: &str) -> Event<'static> {
-    Report(SearchReport::BestMove(Some(forced_move(fen))))
+    Report(reported_best_move(Some(forced_move(fen))))
 }
 
 fn finished_depth() -> Event<'static> {
@@ -134,7 +171,7 @@ fn rule_2_infinite_holds_its_move() {
     accepts(&[
         terminal.clone(),
         INFINITE,
-        Report(SearchReport::BestMove(None)),
+        Report(reported_best_move(None)),
         STOP,
         null.clone(),
         QUIT,
@@ -145,7 +182,7 @@ fn rule_2_infinite_holds_its_move() {
         &[
             terminal,
             INFINITE,
-            Report(SearchReport::BestMove(None)),
+            Report(reported_best_move(None)),
             null,
             STOP,
             QUIT,
@@ -243,7 +280,7 @@ fn rule_3_finished_depths_precede_bestmove() {
             depth,
             info,
             STOP,
-            Report(SearchReport::BestMove(pawn_move("e3"))),
+            Report(reported_best_move(pawn_move("e3"))),
             Response("bestmove e2e3\n"),
             QUIT,
         ],
@@ -587,16 +624,10 @@ fn rule_9_quit_and_end_of_input_release_the_move_then_exit() {
 
 #[test]
 fn rule_10_responses_are_whole_lines() {
-    accepts(&[
-        Command("uci"),
-        Response("id name fisher test\n"),
-        Response("id author Fernando Bandeira\n"),
-        Response("option name MultiPV type spin default 1 min 1 max 255\n"),
-        Response("uciok\n"),
-        READY,
-        READY_OK,
-        QUIT,
-    ]);
+    let mut record = vec![Command("uci")];
+    record.extend(uci_response(false));
+    record.extend([READY, READY_OK, QUIT]);
+    accepts(&record);
     rejects(10, "missing newline", &[READY, Response("readyok"), QUIT]);
     rejects(
         10,
@@ -886,7 +917,7 @@ fn kingside_castling_spellings_agree_with_the_session_checker() -> io::Result<()
                 "test",
                 move |_, request, send| {
                     assert_eq!(request.position.to_fen(), expected_fen, "{searched}");
-                    send(SearchReport::BestMove(Some(movement)));
+                    send(reported_best_move(Some(movement)));
                 },
             )?;
             let text = std::str::from_utf8(&output).map_err(io::Error::other)?;
@@ -894,7 +925,7 @@ fn kingside_castling_spellings_agree_with_the_session_checker() -> io::Result<()
                 Command(&command),
                 GO,
                 QUIT,
-                Report(SearchReport::BestMove(Some(movement))),
+                Report(reported_best_move(Some(movement))),
                 Response(text),
             ];
             accepts(&record);
@@ -982,7 +1013,7 @@ fn check_rejected_castling_fen(fen: &str, expected_diagnostic: Option<&str>) -> 
             "test",
             move |_, request, send| {
                 assert_eq!(request.position.to_fen(), A);
-                send(SearchReport::BestMove(Some(movement)));
+                send(reported_best_move(Some(movement)));
             },
         )?;
         let text = std::str::from_utf8(&output).map_err(io::Error::other)?;
@@ -1099,7 +1130,7 @@ fn fen_fields_end_before_the_move_list() {
         accepts(&[
             Command(position),
             GO,
-            Report(SearchReport::BestMove(movement)),
+            Report(reported_best_move(movement)),
             Response("bestmove e7e5\n"),
             QUIT,
         ]);
@@ -1328,7 +1359,7 @@ fn multipv_session_record_requires_exactly_the_reported_variations() {
     let first = Response("info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4\n");
     let second = Response("info depth 1 multipv 2 score cp 0 nodes 20 nps 20000 time 1 pv d2d4\n");
     let extra = Response("info depth 1 multipv 3 score cp 0 nodes 20 nps 20000 time 1 pv g1f3\n");
-    let best_move = Report(SearchReport::BestMove(best_move));
+    let best_move = Report(reported_best_move(best_move));
     let bestmove = Response("bestmove e2e4\n");
 
     let record = |variations: &[Event<'static>]| {
@@ -1495,6 +1526,1022 @@ fn command_responses_precede_bestmove() {
     }
 }
 
+// fisher-2ha.1 (D108): histories with go ponder and ponderhit, written
+// from fisher-8ie rules 2 (as amended), 11 and 12, and from rules 1, 3, 8
+// and 9 applied to pondering. The first rejection in
+// rule_2_go_ponder_holds_its_move is the planted fault of D108.
+#[test]
+fn rule_2_go_ponder_holds_its_move() {
+    for release in [PONDERHIT, STOP] {
+        accepts(&[
+            POSITION_A,
+            PONDER,
+            best_move_report(A),
+            READY,
+            READY_OK,
+            release,
+            MOVE_A,
+            QUIT,
+        ]);
+    }
+    for exit in [QUIT, EndOfInput] {
+        accepts(&[POSITION_A, PONDER, best_move_report(A), exit, MOVE_A]);
+    }
+    accepts(&[
+        POSITION_A,
+        Command("go ponder depth 2 movetime 1"),
+        PONDERHIT,
+        best_move_report(A),
+        MOVE_A,
+        QUIT,
+    ]);
+    let (depth_1, info_1) = depth_at_a(1);
+    let (depth_2, info_2) = depth_at_a(2);
+    rejects(
+        2,
+        "a limit reached while pondering released the move (D108)",
+        &[
+            POSITION_A,
+            Command("go ponder depth 2"),
+            depth_1,
+            depth_2,
+            best_move_report(A),
+            Response(info_1.as_str()),
+            Response(info_2.as_str()),
+            MOVE_A,
+            PONDERHIT,
+            QUIT,
+        ],
+    );
+    rejects(
+        2,
+        "isready answered after an early release while pondering",
+        &[
+            POSITION_A,
+            PONDER,
+            best_move_report(A),
+            READY,
+            MOVE_A,
+            READY_OK,
+            PONDERHIT,
+            QUIT,
+        ],
+    );
+
+    let terminal = Command("position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1");
+    let null = Response("bestmove 0000\n");
+    accepts(&[
+        terminal.clone(),
+        PONDER,
+        Report(reported_best_move(None)),
+        READY,
+        READY_OK,
+        PONDERHIT,
+        null.clone(),
+        QUIT,
+    ]);
+    rejects(
+        2,
+        "go ponder released 0000 at once",
+        &[
+            terminal,
+            PONDER,
+            Report(reported_best_move(None)),
+            null,
+            PONDERHIT,
+            QUIT,
+        ],
+    );
+}
+
+#[test]
+fn rule_11_ponderhit_makes_the_search_its_go() {
+    // After ponderhit the held move of a finite go is released, and later
+    // commands may be handled on either side of its bestmove.
+    for order in [[READY_OK, MOVE_A], [MOVE_A, READY_OK]] {
+        let mut record = vec![POSITION_A, PONDER, best_move_report(A), PONDERHIT, READY];
+        record.extend(order);
+        record.push(QUIT);
+        accepts(&record);
+    }
+    // A ponderhit before the work ends leaves the search of a finite go.
+    accepts(&[
+        POSITION_A,
+        PONDER,
+        PONDERHIT,
+        READY,
+        READY_OK,
+        best_move_report(A),
+        MOVE_A,
+        QUIT,
+    ]);
+    rejects(
+        6,
+        "isready before finite BestMove must be answered before bestmove",
+        &[
+            POSITION_A,
+            PONDER,
+            PONDERHIT,
+            READY,
+            best_move_report(A),
+            MOVE_A,
+            READY_OK,
+            QUIT,
+        ],
+    );
+    // With infinite the move stays held until stop.
+    accepts(&[
+        POSITION_A,
+        PONDER_INFINITE,
+        best_move_report(A),
+        PONDERHIT,
+        READY,
+        READY_OK,
+        STOP,
+        MOVE_A,
+        QUIT,
+    ]);
+    rejects(
+        11,
+        "ponderhit released go ponder infinite",
+        &[
+            POSITION_A,
+            PONDER_INFINITE,
+            best_move_report(A),
+            PONDERHIT,
+            MOVE_A,
+            STOP,
+            QUIT,
+        ],
+    );
+    rejects(
+        11,
+        "a second ponderhit released go ponder infinite",
+        &[
+            POSITION_A,
+            PONDER_INFINITE,
+            PONDERHIT,
+            best_move_report(A),
+            PONDERHIT,
+            MOVE_A,
+            STOP,
+            QUIT,
+        ],
+    );
+}
+
+#[test]
+fn rule_12_ponderhit_without_pondering_changes_nothing() {
+    accepts(&[PONDERHIT, READY, READY_OK, QUIT]);
+    accepts(&[Command("ponderhit isready"), QUIT]);
+    rejects(
+        12,
+        "idle ponderhit wrote a diagnostic",
+        &[
+            PONDERHIT,
+            Response("info string ponderhit ignored\n"),
+            READY,
+            READY_OK,
+            QUIT,
+        ],
+    );
+    rejects(
+        12,
+        "idle ponderhit repeated the last bestmove",
+        &[
+            POSITION_A,
+            GO,
+            best_move_report(A),
+            MOVE_A,
+            PONDERHIT,
+            MOVE_A,
+            QUIT,
+        ],
+    );
+    accepts(&[
+        POSITION_A,
+        INFINITE,
+        best_move_report(A),
+        PONDERHIT,
+        READY,
+        READY_OK,
+        STOP,
+        MOVE_A,
+        QUIT,
+    ]);
+    rejects(
+        12,
+        "ponderhit released go infinite",
+        &[
+            POSITION_A,
+            INFINITE,
+            best_move_report(A),
+            PONDERHIT,
+            MOVE_A,
+            STOP,
+            QUIT,
+        ],
+    );
+    accepts(&[
+        POSITION_A,
+        Command("go nodes 1"),
+        PONDERHIT,
+        READY,
+        READY_OK,
+        best_move_report(A),
+        MOVE_A,
+        QUIT,
+    ]);
+    // Two ponderhits: the second finds no pondering.
+    accepts(&[
+        POSITION_A,
+        PONDER,
+        best_move_report(A),
+        PONDERHIT,
+        PONDERHIT,
+        MOVE_A,
+        READY,
+        READY_OK,
+        QUIT,
+    ]);
+    rejects(
+        12,
+        "the second ponderhit found no pondering and released the move again",
+        &[
+            POSITION_A,
+            PONDER,
+            best_move_report(A),
+            PONDERHIT,
+            MOVE_A,
+            PONDERHIT,
+            MOVE_A,
+            QUIT,
+        ],
+    );
+}
+
+/// A finished depth at A whose variation 1 is the forced move alone, and
+/// the `info` line the session writes for it.
+fn depth_at_a(depth: u8) -> (Event<'static>, String) {
+    let report = Report(SearchReport::FinishedDepth(FinishedDepth {
+        depth,
+        nodes: 1,
+        elapsed: Duration::from_millis(1),
+        terminal_score: None,
+        variations: vec![(Score::Centipawns(-900), vec![forced_move(A)])],
+    }));
+    let info =
+        format!("info depth {depth} multipv 1 score cp -900 nodes 1 nps 1000 time 1 pv h8g8\n");
+    (report, info)
+}
+
+/// A search under `go` at `position` in which depth 1 finishes, then the
+/// `middle` commands, then the rest of the `finished` depths, `BestMove`
+/// at the position's forced move, the `info` lines and `bestmove h8g8`.
+fn ponderhit_record<'a>(
+    depths: &'a [(Event<'static>, String)],
+    (position, fen): (Event<'static>, &str),
+    go: &'static str,
+    finished: usize,
+    middle: &[Event<'static>],
+) -> Vec<Event<'a>> {
+    let mut record = vec![position, Command(go)];
+    let mut reports = depths
+        .iter()
+        .take(finished)
+        .map(|(report, _)| report.clone());
+    record.extend(reports.next());
+    record.extend_from_slice(middle);
+    record.extend(reports);
+    record.push(best_move_report(fen));
+    let infos = depths.iter().take(finished);
+    record.extend(infos.map(|(_, info)| Response(info.as_str())));
+    record.extend([MOVE_A, QUIT]);
+    record
+}
+
+// Rule 11 (D107): after ponderhit the search is the one its go would have
+// been, so `go ponder depth 4` still searches to depth 4. A session that
+// treats ponderhit as stop releases the move of the depth it had finished.
+// Rule 12: a ponderhit with no pondering does not end a finite search.
+// The checker sees this only when the go has a depth that no other limit
+// can end sooner (the next test).
+// A depth above 255 asks for the depth cap of 255 plies (fisher-r6y D23):
+// the reported depth is a u8, so no search can finish depth 256.
+#[test]
+fn ponderhit_does_not_cut_a_finite_search_short() {
+    let depths: Vec<_> = (1..=u8::MAX).map(depth_at_a).collect();
+    let record = |go, finished, middle: &[Event<'static>]| {
+        ponderhit_record(&depths, (POSITION_A, A), go, finished, middle)
+    };
+    accepts(&record("go ponder depth 4", 4, &[PONDERHIT]));
+    accepts(&record("go ponder depth 256", 255, &[PONDERHIT]));
+    accepts(&record("go depth 256", 255, &[PONDERHIT]));
+    // A parameter's value is the next token (UCI, go): here `depth` has
+    // none, `ponder` is read as itself and the stray 256 is ignored, so the
+    // go has no depth to hold the search to.
+    accepts(&record("go depth ponder 256", 4, &[PONDERHIT]));
+    rejects(
+        11,
+        "ponderhit acted as stop on go depth 256 ponder",
+        &record("go depth 256 ponder", 1, &[PONDERHIT]),
+    );
+    rejects(
+        11,
+        "ponderhit acted as stop on go ponder depth 256",
+        &record("go ponder depth 256", 254, &[PONDERHIT]),
+    );
+    accepts(&record("go ponder depth 4", 1, &[PONDERHIT, STOP]));
+    accepts(&record("go depth 4", 4, &[PONDERHIT]));
+    rejects(
+        11,
+        "ponderhit acted as stop on go ponder depth 4",
+        &record("go ponder depth 4", 1, &[PONDERHIT]),
+    );
+    rejects(
+        12,
+        "ponderhit acted as stop on go depth 4",
+        &record("go depth 4", 1, &[PONDERHIT]),
+    );
+}
+
+// White to move, with the same forced move as A: the White king on h8 is in
+// check from the queen on h6, and g8 is its one free square.
+const W: &str = "7K/8/5k1q/8/8/8/8/8 w - - 0 1";
+const POSITION_W: Event<'_> = Command("position fen 7K/8/5k1q/8/8/8/8/8 w - - 0 1");
+
+// Which limits beside a depth can end the search before that depth, so that
+// a ponderhit followed by the move of an earlier depth is not proof of a
+// fault. An unknown word or an invalid value is ignored (UCI: "If the
+// engine or the GUI receives an unknown command or token it should just
+// ignore it"); searchmoves takes the moves after it (fisher-7vo), and with no
+// legal listed move every legal move is searched; of the clocks only the
+// side to move's counts (D51), and an increment alone sets no time (D50);
+// mate is ignored at this revision (D7): fisher-6fu, which obeys it, turns
+// the mate case below to accepted at depth 1 (expectations/pondering/
+// README.md, Activation). Of two values for one parameter the later valid
+// one counts, as Stockfish 19 reads them.
+#[test]
+fn ponderhit_is_judged_by_the_limits_that_can_end_a_search() {
+    let depths: Vec<_> = (1..=5).map(depth_at_a).collect();
+    let record = |go, finished, middle: &[Event<'static>]| {
+        ponderhit_record(&depths, (POSITION_A, A), go, finished, middle)
+    };
+    // Nothing on these lines can end the search before depth 5.
+    for (rule, go) in [
+        (11, "go depth 5 stray ponder"),
+        (11, "go depth 5 nodes bogus ponder"),
+        (12, "go depth 5 stray"),
+        (11, "go depth 5 depth -1 ponder"),
+        (11, "go depth 5 searchmoves e2e4 ponder"),
+        (11, "go searchmoves h8g8 ponder depth 5"),
+        (11, "go depth 5 winc 10 ponder"),
+        (11, "go depth 5 binc 10 movestogo 5 ponder"),
+        (11, "go depth 5 wtime 1 ponder"),
+        (11, "go depth 5 mate 2 ponder"),
+        (11, "go depth 1 depth 5 ponder"),
+    ] {
+        rejects(rule, go, &record(go, 1, &[PONDERHIT]));
+        accepts(&record(go, 5, &[PONDERHIT]));
+    }
+    // White's clock limits a search with White to move, not Black's.
+    let white = |go| ponderhit_record(&depths, (POSITION_W, W), go, 1, &[PONDERHIT]);
+    accepts(&white("go depth 5 wtime 1 ponder"));
+    accepts(&white("go depth 5 wtime -1 btime 1 binc 10 ponder"));
+    rejects(
+        11,
+        "go depth 5 btime 1 ponder",
+        &white("go depth 5 btime 1 ponder"),
+    );
+    // Each of these can end the search at depth 1, before the ponderhit.
+    for go in [
+        "go depth 5 nodes 30 ponder",
+        "go depth 5 nodes bogus nodes 30 ponder",
+        "go depth 5 movetime 100 ponder",
+        "go depth 5 btime 1 ponder",
+        "go depth 5 btime 1 btime bogus ponder",
+        "go depth 5 depth 1 ponder",
+        "go searchmoves h8g8 depth 5 movetime 100 ponder",
+    ] {
+        accepts(&record(go, 1, &[PONDERHIT]));
+    }
+    // A limit reached while pondering: the search reports its move, the
+    // session holds it, and ponderhit releases it (rules 2 and 11, D112).
+    let (depth_1, info_1) = depth_at_a(1);
+    let held = |go| {
+        vec![
+            POSITION_A,
+            Command(go),
+            depth_1.clone(),
+            best_move_report(A),
+            PONDERHIT,
+            Response(info_1.as_str()),
+            MOVE_A,
+            QUIT,
+        ]
+    };
+    accepts(&held("go depth 5 nodes 30 ponder"));
+    rejects(
+        11,
+        "go depth 5 nodes bogus ponder",
+        &held("go depth 5 nodes bogus ponder"),
+    );
+    // A clock at zero or below gives no time: the first legal move, no
+    // info. While pondering it ends nothing (D112), so the search ends
+    // once ponderhit comes, and not before (the next test).
+    accepts(&[
+        POSITION_A,
+        Command("go depth 5 btime -1 ponder"),
+        PONDERHIT,
+        best_move_report(A),
+        MOVE_A,
+        QUIT,
+    ]);
+}
+
+/// `go` at `position`, the `before` events, `BestMove` at the position's
+/// forced move, the `after` events, `bestmove h8g8` and quit.
+fn ended_record<'a>(
+    (position, fen): (Event<'static>, &str),
+    go: &'static str,
+    before: &[Event<'a>],
+    after: &[Event<'a>],
+) -> Vec<Event<'a>> {
+    let mut record = vec![position, Command(go)];
+    record.extend_from_slice(before);
+    record.push(best_move_report(fen));
+    record.extend_from_slice(after);
+    record.extend([MOVE_A, QUIT]);
+    record
+}
+
+// Rule 11 and D112: while pondering no limit of time ends the search. With
+// a legal move, no stop or exit, no node limit and its depth not reached,
+// the search cannot have ended before ponderhit; it ends after it, at once
+// when the time from the go has passed. A depth or node limit reached while
+// pondering ends the work, and the move is held. Shown failing on the
+// checker of 72fb50a, which accepted the rejections below.
+#[test]
+fn pondering_ends_only_at_a_depth_or_node_limit() {
+    let a = (POSITION_A, A);
+    for go in [
+        "go depth 5 btime 0 ponder",
+        "go depth 5 btime -1 ponder",
+        "go depth 5 movetime 0 ponder",
+        "go btime 0 ponder",
+        "go movetime 0 ponder infinite",
+    ] {
+        // With infinite the move stays held after ponderhit until stop.
+        let release: &[Event<'_>] = if go.contains("infinite") {
+            &[PONDERHIT, STOP]
+        } else {
+            &[PONDERHIT]
+        };
+        rejects(11, go, &ended_record(a.clone(), go, &[], release));
+        accepts(&ended_record(a.clone(), go, release, &[]));
+        // Stop or exit may end it while pondering.
+        accepts(&ended_record(a.clone(), go, &[STOP], &[]));
+        let mut exit = ended_record(a.clone(), go, &[QUIT], &[]);
+        exit.pop();
+        accepts(&exit);
+    }
+    // A depth finished does not help while the go's depth is not reached.
+    let (depth_1, info_1) = depth_at_a(1);
+    rejects(
+        11,
+        "go depth 5 movetime 100 ponder ended at depth 1 before ponderhit",
+        &ended_record(
+            a.clone(),
+            "go depth 5 movetime 100 ponder",
+            std::slice::from_ref(&depth_1),
+            &[PONDERHIT, Response(info_1.as_str())],
+        ),
+    );
+    // A depth or node limit reached while pondering: the move is held.
+    for go in [
+        "go depth 0 ponder",
+        "go nodes 0 ponder",
+        "go depth 5 nodes 0 ponder",
+        "go depth 0 btime 0 ponder",
+        "go nodes 30 btime 0 ponder",
+    ] {
+        accepts(&ended_record(a.clone(), go, &[], &[PONDERHIT]));
+    }
+    accepts(&ended_record(
+        a.clone(),
+        "go depth 1 movetime 0 ponder",
+        std::slice::from_ref(&depth_1),
+        &[PONDERHIT, Response(info_1.as_str())],
+    ));
+    // A position with no legal move ends at once and holds 0000.
+    let terminal = Command("position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1");
+    accepts(&[
+        terminal,
+        Command("go depth 5 btime 0 ponder"),
+        Report(reported_best_move(None)),
+        PONDERHIT,
+        Response("bestmove 0000\n"),
+        QUIT,
+    ]);
+}
+
+// D28: with no valid depth and nothing else that can end the search (no
+// valid nodes or movetime, no clock of the side to move, no infinite) a go
+// searches to the default depth of 4. With such a limit and no depth, the
+// depth cap of 255 plies (D23). Shown failing on the checker of 72fb50a,
+// which had no depth for these go commands.
+#[test]
+fn a_go_with_no_depth_searches_to_the_default_depth_of_four() {
+    let depths: Vec<_> = (1..=5).map(depth_at_a).collect();
+    let record = |go, finished, middle: &[Event<'static>]| {
+        ponderhit_record(&depths, (POSITION_A, A), go, finished, middle)
+    };
+    for (rule, go) in [
+        (11, "go ponder"),
+        (11, "go depth ponder 256"),
+        (11, "go depth -1 ponder"),
+        (11, "go nodes bogus ponder"),
+        (11, "go wtime 1 winc 10 ponder"),
+        (12, "go"),
+    ] {
+        rejects(rule, go, &record(go, 1, &[PONDERHIT]));
+        rejects(rule, go, &record(go, 3, &[PONDERHIT]));
+        accepts(&record(go, 4, &[PONDERHIT]));
+    }
+    // White to move: Black's clock sets no limit, White's does (D51).
+    let white =
+        |go, finished| ponderhit_record(&depths, (POSITION_W, W), go, finished, &[PONDERHIT]);
+    rejects(11, "go btime 1 ponder", &white("go btime 1 ponder", 1));
+    accepts(&white("go btime 1 ponder", 4));
+    accepts(&white("go wtime 1 ponder", 1));
+
+    // The default depth reached while pondering holds the move.
+    // With infinite the move stays held after ponderhit until stop.
+    let held = |go: &'static str, finished: usize| {
+        let mut record = vec![POSITION_A, Command(go)];
+        record.extend(
+            depths
+                .iter()
+                .take(finished)
+                .map(|(report, _)| report.clone()),
+        );
+        record.extend([best_move_report(A), PONDERHIT]);
+        if go.contains("infinite") {
+            record.push(STOP);
+        }
+        record.extend(
+            depths
+                .iter()
+                .take(finished)
+                .map(|(_, info)| Response(info.as_str())),
+        );
+        record.extend([MOVE_A, QUIT]);
+        record
+    };
+    accepts(&held("go ponder", 4));
+    rejects(11, "go ponder held at depth 3", &held("go ponder", 3));
+    // With infinite, or a limit of time, the cap of 255 applies instead:
+    // depth 4 does not end the search while pondering.
+    for go in ["go ponder infinite", "go movetime 100 ponder"] {
+        rejects(11, go, &held(go, 4));
+    }
+    accepts(&held("go nodes 30 ponder", 1));
+    accepts(&held("go nodes 30 ponder infinite", 1));
+}
+
+// A zero depth or node limit permits no searched depth (deepening's
+// `search`), and that holds while pondering. Shown failing on the checker
+// of 72fb50a, which accepted a finished depth 1 under each.
+#[test]
+fn a_zero_depth_or_node_limit_permits_no_searched_depth() {
+    let (depth_1, info_1) = depth_at_a(1);
+    for go in [
+        "go depth 0 ponder",
+        "go nodes 0 ponder",
+        "go depth 0",
+        "go nodes 0",
+        "go depth 5 nodes 0 ponder",
+        "go depth 1 depth 0 ponder",
+        "go nodes 30 nodes 0 ponder",
+    ] {
+        let ponderhit: &[Event<'_>] = if go.contains("ponder") {
+            &[PONDERHIT]
+        } else {
+            &[]
+        };
+        let mut record = vec![
+            POSITION_A,
+            Command(go),
+            depth_1.clone(),
+            best_move_report(A),
+        ];
+        record.extend_from_slice(ponderhit);
+        record.extend([Response(info_1.as_str()), MOVE_A, QUIT]);
+        rejects(3, go, &record);
+        let mut record = vec![POSITION_A, Command(go), best_move_report(A)];
+        record.extend_from_slice(ponderhit);
+        record.extend([MOVE_A, QUIT]);
+        accepts(&record);
+    }
+    // The later valid value counts.
+    accepts(&[
+        POSITION_A,
+        Command("go depth 0 depth 1 ponder"),
+        depth_1,
+        best_move_report(A),
+        PONDERHIT,
+        Response(info_1.as_str()),
+        MOVE_A,
+        QUIT,
+    ]);
+}
+
+#[test]
+fn rules_1_3_8_and_9_apply_to_pondering() {
+    // Rule 8: position and go are rejected and change nothing.
+    accepts(&[
+        POSITION_A,
+        PONDER,
+        best_move_report(A),
+        POSITION_B,
+        REJECT_POSITION,
+        PONDER,
+        REJECT_GO,
+        READY,
+        READY_OK,
+        PONDERHIT,
+        MOVE_A,
+        QUIT,
+    ]);
+    rejects(
+        8,
+        "bestmove used a position rejected during pondering",
+        &[
+            POSITION_A,
+            PONDER,
+            POSITION_B,
+            REJECT_POSITION,
+            PONDERHIT,
+            Report(reported_best_move(Some(forced_move(B)))),
+            MOVE_B,
+            QUIT,
+        ],
+    );
+    // Rules 1, 3 and 8: the session a GUI sends after a wrong guess.
+    accepts(&[
+        POSITION_A,
+        PONDER,
+        READY,
+        READY_OK,
+        STOP,
+        POSITION_B,
+        GO,
+        best_move_report(A),
+        MOVE_A,
+        best_move_report(B),
+        MOVE_B,
+        QUIT,
+    ]);
+    rejects(
+        1,
+        "stop during pondering released two moves",
+        &[
+            POSITION_A,
+            PONDER,
+            best_move_report(A),
+            STOP,
+            MOVE_A,
+            MOVE_A,
+            QUIT,
+        ],
+    );
+    // Rule 9: quit and the end of input send the bestmove, then exit.
+    rejects(
+        9,
+        "quit during pondering dropped the move",
+        &[POSITION_A, PONDER, best_move_report(A), QUIT],
+    );
+    rejects(
+        9,
+        "end of input during pondering dropped the move",
+        &[POSITION_A, PONDER, best_move_report(A), EndOfInput],
+    );
+}
+
+/// The legal moves of a variation from `fen`, each written as UCI writes it.
+fn variation(fen: &str, moves: &[&str]) -> Vec<rules::Move> {
+    let mut position = rules::Position::from_fen(fen).ok();
+    let variation: Vec<_> = moves
+        .iter()
+        .map_while(|text| {
+            let movement = position
+                .as_ref()?
+                .legal_moves()
+                .into_iter()
+                .find(|movement| format!("{}{}", movement.from(), movement.to()) == *text)?;
+            position = Some(movement.play());
+            Some(movement)
+        })
+        .collect();
+    assert_eq!(variation.len(), moves.len(), "{fen} {moves:?}");
+    variation
+}
+
+fn two_variations(fen: &str, first: &[&str], second: &[&str]) -> Event<'static> {
+    let mut variations = vec![(Score::Centipawns(0), variation(fen, first))];
+    if !second.is_empty() {
+        variations.push((Score::Centipawns(0), variation(fen, second)));
+    }
+    Report(SearchReport::FinishedDepth(FinishedDepth {
+        depth: 2,
+        nodes: 1,
+        elapsed: Duration::from_millis(1),
+        terminal_score: None,
+        variations,
+    }))
+}
+
+// D106: a ponder move is the second move of variation 1 of the last
+// finished depth, legal after the move. Whether one must be sent is the
+// transcript runner's check (expectations/pondering/bestmove-record.md).
+#[test]
+fn a_ponder_move_is_the_second_move_of_variation_one() {
+    let depth = two_variations(A, &["h8g8", "h6g7"], &[]);
+    let info = Response("info depth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv h8g8 h6g7\n");
+    let record = |line| {
+        vec![
+            POSITION_A,
+            GO,
+            depth.clone(),
+            best_move_report(A),
+            info.clone(),
+            Response(line),
+            QUIT,
+        ]
+    };
+    accepts(&record("bestmove h8g8 ponder h6g7\n"));
+    // The staged successor verdict: fisher-2ha.3 turns on
+    // PONDER_MOVE_REQUIRED (decision 4 on fisher-2ha), and from then on a
+    // bestmove that leaves out the ponder move is rejected.
+    if PONDER_MOVE_REQUIRED {
+        rejects(
+            3,
+            "a bestmove without the second move of variation 1",
+            &record("bestmove h8g8\n"),
+        );
+    } else {
+        accepts(&record("bestmove h8g8\n"));
+    }
+    rejects(
+        3,
+        "a ponder move that is not the variation's second move",
+        &record("bestmove h8g8 ponder h6h7\n"),
+    );
+    rejects(
+        5,
+        "a ponder move that is not legal after the move",
+        &record("bestmove h8g8 ponder h8g8\n"),
+    );
+    rejects(
+        5,
+        "a null ponder move",
+        &record("bestmove h8g8 ponder 0000\n"),
+    );
+    for malformed in ["bestmove h8g8 ponder\n", "bestmove h8g8 ponder h6g7 h6g7\n"] {
+        rejects(10, "a malformed ponder move", &record(malformed));
+    }
+    rejects(
+        3,
+        "a ponder move after a variation of one move",
+        &[
+            POSITION_A,
+            GO,
+            finished_depth(),
+            best_move_report(A),
+            INFO_A,
+            Response("bestmove h8g8 ponder h6g7\n"),
+            QUIT,
+        ],
+    );
+    rejects(
+        3,
+        "a ponder move without a finished depth",
+        &[
+            POSITION_A,
+            GO,
+            best_move_report(A),
+            Response("bestmove h8g8 ponder h6g7\n"),
+            QUIT,
+        ],
+    );
+    rejects(
+        5,
+        "a ponder move with 0000",
+        &[
+            Command("position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1"),
+            GO,
+            Report(reported_best_move(None)),
+            Response("bestmove 0000 ponder h8g8\n"),
+            QUIT,
+        ],
+    );
+
+    // MultiPV: the ponder move comes from variation 1 (D13, D106).
+    let starting = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    let multipv = |line| {
+        let e2e4 = variation(starting, &["e2e4"]);
+        vec![
+            SET_MULTIPV,
+            GO,
+            two_variations(starting, &["e2e4", "e7e5"], &["d2d4", "d7d5"]),
+            Report(reported_best_move(e2e4.first().copied())),
+            Response("info depth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv e2e4 e7e5\n"),
+            Response("info depth 2 multipv 2 score cp 0 nodes 1 nps 1000 time 1 pv d2d4 d7d5\n"),
+            Response(line),
+            QUIT,
+        ]
+    };
+    accepts(&multipv("bestmove e2e4 ponder e7e5\n"));
+    rejects(
+        3,
+        "a ponder move from variation 2",
+        &multipv("bestmove e2e4 ponder d7d5\n"),
+    );
+}
+
+// D110: from fisher-2ha.4 on, the response to uci declares Ponder before
+// MultiPV, as Stockfish 19 orders them, and a value that is neither true
+// nor false gets a diagnostic. Until then fisher ignores the name (D12: an
+// option is declared with the feature that makes it real), and the staged
+// verdicts wait behind PONDER_OPTION_DECLARED.
+#[test]
+fn the_ponder_option_is_declared_and_its_values_read() {
+    if PONDER_OPTION_DECLARED {
+        staged_ponder_option_verdicts();
+    } else {
+        todays_ponder_option_verdicts();
+    }
+}
+
+const PONDER_VALUES: [&str; 8] = [
+    "setoption name Ponder value true",
+    "setoption name Ponder value false",
+    "setoption name ponder value TRUE",
+    "setoption name PONDER value False",
+    "setoption name Ponder value maybe",
+    "setoption name Ponder value",
+    "setoption name Ponder",
+    "setoption name Ponder value true extra",
+];
+
+fn todays_ponder_option_verdicts() {
+    let mut record = vec![Command("uci")];
+    record.extend(uci_response(false));
+    record.insert(3, PONDER_OPTION);
+    record.push(QUIT);
+    rejects(10, "Ponder declared before fisher-2ha.4", &record);
+    let diagnostic = Response("info string setoption rejected: Ponder requires true or false\n");
+    for value in PONDER_VALUES {
+        accepts(&[Command(value), READY, READY_OK, QUIT]);
+        rejects(
+            10,
+            "a diagnostic for an option fisher does not declare",
+            &[Command(value), diagnostic.clone(), READY, READY_OK, QUIT],
+        );
+    }
+    accepts(&[
+        POSITION_A,
+        INFINITE,
+        Command("setoption name Ponder value true"),
+        STOP,
+        best_move_report(A),
+        MOVE_A,
+        QUIT,
+    ]);
+}
+
+fn staged_ponder_option_verdicts() {
+    rejects(
+        10,
+        "MultiPV declared before Ponder",
+        &[
+            Command("uci"),
+            Response("id name fisher test\n"),
+            Response("id author Fernando Bandeira\n"),
+            MULTIPV_OPTION,
+            PONDER_OPTION,
+            Response("uciok\n"),
+            QUIT,
+        ],
+    );
+    rejects(
+        10,
+        "Ponder declared with the wrong default",
+        &[
+            Command("uci"),
+            Response("id name fisher test\n"),
+            Response("id author Fernando Bandeira\n"),
+            Response("option name Ponder type check default true\n"),
+            MULTIPV_OPTION,
+            Response("uciok\n"),
+            QUIT,
+        ],
+    );
+    for value in [
+        "setoption name Ponder value true",
+        "setoption name Ponder value false",
+        "setoption name ponder value TRUE",
+        "setoption name PONDER value False",
+    ] {
+        accepts(&[Command(value), READY, READY_OK, QUIT]);
+        rejects(
+            10,
+            "a diagnostic for a valid value",
+            &[
+                Command(value),
+                Response("info string setoption rejected: Ponder requires true or false\n"),
+                QUIT,
+            ],
+        );
+    }
+    let diagnostic = Response("info string setoption rejected: Ponder requires true or false\n");
+    for value in [
+        "setoption name Ponder value maybe",
+        "setoption name Ponder value",
+        "setoption name Ponder",
+        "setoption name Ponder value true extra",
+    ] {
+        accepts(&[Command(value), diagnostic.clone(), READY, READY_OK, QUIT]);
+        rejects(
+            7,
+            "readyok before the diagnostic for a bad value",
+            &[Command(value), READY, READY_OK, diagnostic.clone(), QUIT],
+        );
+    }
+    accepts(&[
+        POSITION_A,
+        INFINITE,
+        Command("setoption name Ponder value true"),
+        REJECT_SETOPTION,
+        STOP,
+        best_move_report(A),
+        MOVE_A,
+        QUIT,
+    ]);
+}
+
+// fisher-a2q.1 declares Hash (D100 of its decisions), which Stockfish 19
+// sends before Ponder and MultiPV. The checker takes the response to uci
+// with or without it, so it is ready whichever of fisher-a2q.1.2 and
+// fisher-2ha.4 lands first.
+#[test]
+fn the_hash_option_may_come_first() {
+    for hash in [false, true] {
+        let mut record = vec![Command("uci")];
+        record.extend(uci_response(hash));
+        record.push(QUIT);
+        accepts(&record);
+    }
+    let mut record = vec![Command("uci")];
+    record.extend(uci_response(false));
+    record.insert(record.len() - 1, HASH_OPTION);
+    record.push(QUIT);
+    rejects(10, "Hash after MultiPV", &record);
+    let mut record = vec![Command("uci")];
+    record.extend(uci_response(true));
+    record.insert(3, HASH_OPTION);
+    record.push(QUIT);
+    rejects(10, "Hash twice", &record);
+}
+
+// The checker judges the reply fisher sends today, not only hand-written
+// ones: the session's own response to uci and to setoption name Ponder,
+// idle. fisher-2ha.4 changes that reply and turns on the staged verdicts
+// (PONDER_OPTION_DECLARED) in the same commit; fisher-a2q.1.2 adds the
+// Hash line, which the checker already allows.
+#[test]
+fn the_real_reply_to_uci_agrees_with_the_session_checker() -> io::Result<()> {
+    let commands = [
+        "uci",
+        "setoption name Ponder value true",
+        "setoption name Ponder value maybe",
+        "isready",
+        "quit",
+    ];
+    let mut output = Vec::new();
+    uci::run_session(
+        io::Cursor::new(commands.map(|command| format!("{command}\n")).concat()),
+        &mut output,
+        "test",
+        |_, _, _| {},
+    )?;
+    let text = std::str::from_utf8(&output).map_err(io::Error::other)?;
+    let mut record: Vec<_> = commands.into_iter().map(Command).collect();
+    record.extend(text.split_inclusive('\n').map(Response));
+    accepts(&record);
+    Ok(())
+}
+
 // Shows the scripted input driving the public session entry. While the search
 // runs on the command thread it cannot detect an early acknowledgement; see the
 // recording contract in `support/session_rules.rs`.
@@ -1534,7 +2581,7 @@ fn scripted_input_drives_the_session_entry() -> io::Result<()> {
             commands.send_line("isready").unwrap();
             report(SearchReport::FinishedDepth(depth.clone()));
             commands.send_line("stop").unwrap();
-            report(SearchReport::BestMove(best_move));
+            report(reported_best_move(best_move));
             commands.send_line("quit").unwrap();
         })?;
         feeder.join().unwrap()
@@ -1575,6 +2622,20 @@ mod model {
         Action::Quit,
         Action::Eof,
     ];
+    // fisher-2ha.1: pondering (rules 2, 11 and 12) beside the searches it
+    // must not change. Invalid and Eof add nothing pondering does not
+    // already meet in the alphabet above.
+    const PONDER_INPUTS: [Action; 9] = [
+        Action::Position,
+        Action::Go,
+        Action::Infinite,
+        Action::GoPonder,
+        Action::GoPonderInfinite,
+        Action::Ponderhit,
+        Action::Stop,
+        Action::Ready,
+        Action::Quit,
+    ];
 
     #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
     enum Action {
@@ -1582,6 +2643,9 @@ mod model {
         Invalid,
         Go,
         Infinite,
+        GoPonder,
+        GoPonderInfinite,
+        Ponderhit,
         Stop,
         Ready,
         Quit,
@@ -1633,6 +2697,15 @@ mod model {
         ReadyReleasesMove,
         NoStopBarrier,
         ReadyAfterQuit,
+        // The planted copy of D108: a limit reached while pondering
+        // releases the move.
+        PonderLimitReleases,
+        // Rule 12: ponderhit releases a move held under go infinite.
+        PonderhitReleasesInfinite,
+        // Rule 11: ponderhit releases a move held under go ponder infinite.
+        PonderhitReleasesPonderInfinite,
+        // Rule 12: ponderhit with no search sends the last bestmove again.
+        IdlePonderhitRepeats,
     }
 
     #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -1643,10 +2716,17 @@ mod model {
         Exiting,
     }
 
+    /// The kind of `go`: whether it holds its move for stop, ponderhit or both.
+    #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+    struct Go {
+        infinite: bool,
+        ponder: bool,
+    }
+
     #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
     struct Work {
         root: Root,
-        infinite: bool,
+        go: Go,
         phase: Phase,
         depth_reported: bool,
         best_move_reported: bool,
@@ -1726,7 +2806,9 @@ mod model {
                     let Some(mut work) = self.work else {
                         unreachable!()
                     };
-                    if work.infinite && work.phase == Phase::Working {
+                    let holds = work.go.infinite
+                        || (work.go.ponder && engine != Engine::PonderLimitReleases);
+                    if holds && work.phase == Phase::Working {
                         work.phase = Phase::Held;
                         self.work = Some(work);
                     } else {
@@ -1758,7 +2840,10 @@ mod model {
             }
             match command {
                 Action::Position | Action::Invalid => self.answer(engine, Line::PositionRejected),
-                Action::Go | Action::Infinite => self.answer(engine, Line::GoRejected),
+                Action::Go | Action::Infinite | Action::GoPonder | Action::GoPonderInfinite => {
+                    self.answer(engine, Line::GoRejected);
+                }
+                Action::Ponderhit => self.ponderhit(engine, work),
                 Action::Ready => {
                     self.answer(engine, Line::Ready);
                     if engine == Engine::ReadyReleasesMove && work.phase == Phase::Held {
@@ -1769,6 +2854,21 @@ mod model {
                     self.exited = true;
                 }
                 Action::Stop | Action::Quit | Action::Eof => self.end_search(engine, command, work),
+            }
+        }
+
+        fn ponderhit(&mut self, engine: Engine, mut work: Work) {
+            let held = work.phase == Phase::Held;
+            if work.go.ponder {
+                work.go.ponder = false;
+                if held && (!work.go.infinite || engine == Engine::PonderhitReleasesPonderInfinite)
+                {
+                    self.release(engine, work);
+                } else {
+                    self.work = Some(work);
+                }
+            } else if held && engine == Engine::PonderhitReleasesInfinite {
+                self.release(engine, work);
             }
         }
 
@@ -1790,10 +2890,16 @@ mod model {
             match command {
                 Action::Position => self.root = Root::B,
                 Action::Invalid => self.write(Line::InvalidPosition),
-                Action::Go | Action::Infinite => {
+                Action::Go | Action::Infinite | Action::GoPonder | Action::GoPonderInfinite => {
                     self.work = Some(Work {
                         root: self.root,
-                        infinite: command == Action::Infinite,
+                        go: Go {
+                            infinite: matches!(
+                                command,
+                                Action::Infinite | Action::GoPonderInfinite
+                            ),
+                            ponder: matches!(command, Action::GoPonder | Action::GoPonderInfinite),
+                        },
                         phase: Phase::Working,
                         depth_reported: false,
                         best_move_reported: false,
@@ -1806,7 +2912,12 @@ mod model {
                         self.write(Line::Bestmove(root));
                     }
                 }
-                Action::Stop => {}
+                Action::Ponderhit if engine == Engine::IdlePonderhitRepeats => {
+                    if let Some(root) = self.previous_move {
+                        self.write(Line::Bestmove(root));
+                    }
+                }
+                Action::Stop | Action::Ponderhit => {}
             }
         }
 
@@ -1819,6 +2930,9 @@ mod model {
                 | Action::Invalid
                 | Action::Go
                 | Action::Infinite
+                | Action::GoPonder
+                | Action::GoPonderInfinite
+                | Action::Ponderhit
                 | Action::Stop
                 | Action::Ready => {}
             }
@@ -1843,6 +2957,7 @@ mod model {
 
     fn explore(
         engine: Engine,
+        inputs: &[Action],
         schedule: Schedule,
         seen: &mut HashSet<Schedule>,
         records: &mut SessionRecords,
@@ -1859,10 +2974,10 @@ mod model {
             MAX_ACTIONS
         };
         if schedule.actions < limit {
-            explore_inputs(engine, &schedule, limit, seen, records);
-            explore_reports(engine, &schedule, limit, seen, records);
+            explore_inputs(engine, inputs, &schedule, limit, seen, records);
+            explore_reports(engine, inputs, &schedule, limit, seen, records);
         }
-        explore_deliveries(engine, &schedule, seen, records);
+        explore_deliveries(engine, inputs, &schedule, seen, records);
         if schedule.exited && schedule.worker.is_empty() && schedule.channel.is_empty() {
             records.insert(schedule.record);
         }
@@ -1870,6 +2985,7 @@ mod model {
 
     fn explore_inputs(
         engine: Engine,
+        inputs: &[Action],
         schedule: &Schedule,
         limit: usize,
         seen: &mut HashSet<Schedule>,
@@ -1878,20 +2994,21 @@ mod model {
         if schedule.input == InputState::Closed {
             return;
         }
-        for command in INPUTS {
+        for &command in inputs {
             if schedule.actions + 1 < limit
                 || schedule.input != InputState::Open
                 || matches!(command, Action::Quit | Action::Eof)
             {
                 let mut next = schedule.clone();
                 next.record_input(command);
-                explore(engine, next, seen, records);
+                explore(engine, inputs, next, seen, records);
             }
         }
     }
 
     fn explore_reports(
         engine: Engine,
+        inputs: &[Action],
         schedule: &Schedule,
         limit: usize,
         seen: &mut HashSet<Schedule>,
@@ -1905,7 +3022,7 @@ mod model {
                 if kind == ReportKind::BestMove || !work.depth_reported {
                     let mut next = schedule.clone();
                     next.record_report(kind, work);
-                    explore(engine, next, seen, records);
+                    explore(engine, inputs, next, seen, records);
                 }
             }
         }
@@ -1913,6 +3030,7 @@ mod model {
 
     fn explore_deliveries(
         engine: Engine,
+        inputs: &[Action],
         schedule: &Schedule,
         seen: &mut HashSet<Schedule>,
         records: &mut SessionRecords,
@@ -1925,7 +3043,7 @@ mod model {
             if let Some(message) = next.worker.pop_front() {
                 next.channel.push_back(message);
             }
-            explore(engine, next, seen, records);
+            explore(engine, inputs, next, seen, records);
         }
         if !schedule.channel.is_empty() {
             let mut next = schedule.clone();
@@ -1934,14 +3052,15 @@ mod model {
             {
                 next.handle(engine, message);
             }
-            explore(engine, next, seen, records);
+            explore(engine, inputs, next, seen, records);
         }
     }
 
-    fn generate(engine: Engine) -> SessionRecords {
+    fn generate(engine: Engine, inputs: &[Action]) -> SessionRecords {
         let mut records = HashSet::new();
         explore(
             engine,
+            inputs,
             Schedule::default(),
             &mut HashSet::new(),
             &mut records,
@@ -1954,8 +3073,14 @@ mod model {
             Observation::Message(Message::Input(command)) => match command {
                 Action::Position => POSITION_B,
                 Action::Invalid => INVALID_POSITION,
-                Action::Go => GO,
+                // The model's worker may report BestMove at any point, which
+                // a node limit permits; a bare go searches to the default
+                // depth of 4 (D28), which a ponderhit must not cut short.
+                Action::Go => Command("go nodes 1"),
                 Action::Infinite => INFINITE,
+                Action::GoPonder => PONDER,
+                Action::GoPonderInfinite => PONDER_INFINITE,
+                Action::Ponderhit => PONDERHIT,
                 Action::Stop => STOP,
                 Action::Ready => READY,
                 Action::Quit => QUIT,
@@ -1974,7 +3099,7 @@ mod model {
                         terminal_score: None,
                         variations: vec![(Score::Centipawns(-900), vec![movement])],
                     })),
-                    ReportKind::BestMove => Report(SearchReport::BestMove(Some(movement))),
+                    ReportKind::BestMove => Report(reported_best_move(Some(movement))),
                 }
             }
             Observation::Line(line) => match line {
@@ -1995,33 +3120,56 @@ mod model {
     }
 
     #[test]
+    fn model_records_obey_session_rules() {
+        check_model(
+            &INPUTS,
+            &[
+                Engine::LateRejection,
+                Engine::LateReady,
+                Engine::IdleStopRepeats,
+                Engine::QuitDropsMove,
+                Engine::ReadyReleasesMove,
+                Engine::NoStopBarrier,
+                Engine::ReadyAfterQuit,
+            ],
+        );
+    }
+
+    // fisher-2ha.1: the histories with go ponder and ponderhit (D108).
+    #[test]
+    fn model_records_with_pondering_obey_session_rules() {
+        check_model(
+            &PONDER_INPUTS,
+            &[
+                Engine::PonderLimitReleases,
+                Engine::PonderhitReleasesInfinite,
+                Engine::PonderhitReleasesPonderInfinite,
+                Engine::IdlePonderhitRepeats,
+                Engine::ReadyReleasesMove,
+                Engine::NoStopBarrier,
+            ],
+        );
+    }
+
     #[expect(
         clippy::print_stderr,
         reason = "report the size of the bounded model run"
     )]
-    fn model_records_obey_session_rules() {
+    fn check_model(inputs: &[Action], faults: &[Engine]) {
         let moves = [forced_move(A), forced_move(B)];
         let events = |record: &[Observation]| {
             std::iter::once(POSITION_A)
                 .chain(record.iter().map(|&observation| event(observation, &moves)))
                 .collect::<Vec<_>>()
         };
-        let correct = generate(Engine::Correct);
+        let correct = generate(Engine::Correct, inputs);
         assert!(!correct.is_empty());
         eprintln!("Correct engine: {} records", correct.len());
         for record in &correct {
             accepts(&events(record));
         }
-        for engine in [
-            Engine::LateRejection,
-            Engine::LateReady,
-            Engine::IdleStopRepeats,
-            Engine::QuitDropsMove,
-            Engine::ReadyReleasesMove,
-            Engine::NoStopBarrier,
-            Engine::ReadyAfterQuit,
-        ] {
-            let generated = generate(engine);
+        for &engine in faults {
+            let generated = generate(engine, inputs);
             // Some schedules never exercise the fault or are observationally
             // identical to a permitted handling order after finite BestMove.
             let violations = generated.difference(&correct);

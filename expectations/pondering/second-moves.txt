@@ -1,0 +1,167 @@
+# Output of second-moves.py, which reuses the plain minimax of
+# ../searchmoves/reference.py (fisher-2aj rules 1 to 7) to list, for each
+# root move, its exact score and every reply that starts a principal
+# variation reaching that score. Run by fisher-2ha.1 on 2026-11-29 with
+# python-chess 1.11.2 (https://pypi.org/project/chess/1.11.2/) under
+# Python 3, as
+#
+#     python3 -I second-moves.py '<fen>' <depth>...
+#
+# "*" marks the root moves that reach the best score. "second moves none"
+# means the principal variation below that root move has one move: either
+# the depth is 1, or the root move ends the game. README.md says which
+# values the sessions take from here.
+
+$ python3 -I second-moves.py '8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1' 1 2 3 4
+fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+depth 1: best cp 800
+  * b7b8q cp 800: second moves none
+    b7b8r cp 400: second moves none
+    c5g5 cp 300: second moves none
+    c5c3 cp 300: second moves none
+    f4g5 cp 300: second moves none
+    b7b8b cp 200: second moves none
+    b7b8n cp 200: second moves none
+    c5c8 cp 0: second moves none
+    c5c7 cp 0: second moves none
+    c5c6 cp 0: second moves none
+    c5f5 cp 0: second moves none
+    c5e5 cp 0: second moves none
+    c5d5 cp 0: second moves none
+    c5b5 cp 0: second moves none
+    c5a5 cp 0: second moves none
+    c5c4 cp 0: second moves none
+    f4f5 cp 0: second moves none
+    f4e5 cp 0: second moves none
+    f4g4 cp 0: second moves none
+    f4g3 cp 0: second moves none
+    f4e3 cp 0: second moves none
+depth 2: best cp 300
+  * b7b8q cp 300: second moves b6c5
+    c5g5 cp 200: second moves b6b7
+    c5c3 cp 200: second moves b6b7
+    c5c8 cp -100: second moves b6b7
+    c5f5 cp -100: second moves b6b7
+    c5e5 cp -100: second moves b6b7
+    c5c4 cp -100: second moves b6b7
+    b7b8r cp -100: second moves b6c5
+    f4g5 cp -200: second moves b6c5
+    b7b8b cp -300: second moves b6c5
+    b7b8n cp -300: second moves b6c5
+    c5c7 cp -500: second moves b6c7
+    c5c6 cp -500: second moves b6c6
+    c5d5 cp -500: second moves c3d5
+    c5b5 cp -500: second moves b6b5 c3b5
+    c5a5 cp -500: second moves b6a5
+    f4f5 cp -500: second moves b6c5
+    f4e5 cp -500: second moves b6c5
+    f4g4 cp -500: second moves b6c5
+    f4g3 cp -500: second moves b6c5
+    f4e3 cp -500: second moves b6c5
+depth 3: best cp 600
+  * b7b8q cp 600: second moves b6c5
+    c5b5 cp 300: second moves b6b5 c3b5
+    c5c3 cp 300: second moves g5e6
+    f4g5 cp 300: second moves c3e4
+    c5c6 cp 200: second moves b6b7
+    c5g5 cp 200: second moves b6b7
+    f4f5 cp 200: second moves b6b7
+    f4g4 cp 200: second moves b6b7
+    b7b8r cp 200: second moves b6c5
+    c5c8 cp 0: second moves g5e6 g5h3
+    c5c7 cp 0: second moves g5e6 g5h3
+    c5f5 cp 0: second moves g5e6 g5h3
+    c5e5 cp 0: second moves g5h3
+    c5a5 cp 0: second moves g5e6 g5h3
+    c5c4 cp 0: second moves g5e6 g5h3
+    f4e5 cp 0: second moves g5f3 g5f7
+    f4g3 cp 0: second moves c3e2 c3e4 g5e4
+    f4e3 cp 0: second moves c3d1
+    b7b8b cp 0: second moves b6c5
+    b7b8n cp 0: second moves b6c5
+    c5d5 cp -200: second moves c3d5
+depth 4: best cp 600
+  * b7b8q cp 600: second moves b6c5
+    c5b5 cp 300: second moves b6a6 b6b5 b6c6 c3b5
+    c5c6 cp 200: second moves b6a7 b6b7
+    c5g5 cp 200: second moves b6b7 c3e2
+    c5c3 cp 200: second moves g5e6
+    f4f5 cp 200: second moves b6a7 b6b7
+    f4g4 cp 200: second moves b6a7 b6b7
+    b7b8r cp 200: second moves b6c5
+    c5c8 cp -100: second moves g5e6 g5h3
+    c5f5 cp -100: second moves g5e6 g5h3
+    c5e5 cp -100: second moves g5h3
+    c5c4 cp -100: second moves g5e6 g5h3
+    f4e5 cp -100: second moves g5f3 g5f7
+    f4e3 cp -100: second moves c3d1
+    f4g5 cp -200: second moves c3e4
+    b7b8b cp -300: second moves g5e6 g5h3
+    b7b8n cp -300: second moves g5e6 g5h3
+    c5c7 cp -500: second moves g5e6 g5h3
+    c5d5 cp -500: second moves g5e6 g5h3
+    c5a5 cp -500: second moves g5e6 g5h3
+    f4g3 cp -500: second moves c3e2 c3e4 g5e4
+
+$ python3 -I second-moves.py '7k/8/5K1Q/8/8/8/8/8 b - - 0 1' 1 2 3 4
+fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+depth 1: best cp -900
+  * h8g8 cp -900: second moves none
+depth 2: best cp -900
+  * h8g8 cp -900: second moves f6e5 f6e6 f6e7 f6f5 f6g5 f6g6 h6c1 h6d2 h6e3 h6f4 h6f8 h6g5 h6g6 h6g7 h6h1 h6h2 h6h3 h6h4 h6h5 h6h7 h6h8
+depth 3: best mate -1
+  * h8g8 mate -1: second moves h6g7
+depth 4: best mate -1
+  * h8g8 mate -1: second moves h6g7
+
+$ python3 -I second-moves.py '7k/8/5KQ1/8/8/8/8/8 w - - 0 1' 1 2
+fen 7k/8/5KQ1/8/8/8/8/8 w - - 0 1
+depth 1: best cp 900
+  * g6g8 cp 900: second moves none
+  * g6e8 cp 900: second moves none
+  * g6h7 cp 900: second moves none
+  * g6g7 cp 900: second moves none
+  * g6f7 cp 900: second moves none
+  * g6h6 cp 900: second moves none
+  * g6h5 cp 900: second moves none
+  * g6g5 cp 900: second moves none
+  * g6f5 cp 900: second moves none
+  * g6g4 cp 900: second moves none
+  * g6e4 cp 900: second moves none
+  * g6g3 cp 900: second moves none
+  * g6d3 cp 900: second moves none
+  * g6g2 cp 900: second moves none
+  * g6c2 cp 900: second moves none
+  * g6g1 cp 900: second moves none
+  * g6b1 cp 900: second moves none
+  * f6f7 cp 900: second moves none
+  * f6e7 cp 900: second moves none
+  * f6e6 cp 900: second moves none
+  * f6g5 cp 900: second moves none
+  * f6f5 cp 900: second moves none
+  * f6e5 cp 900: second moves none
+depth 2: best mate 1
+  * g6g7 mate 1: second moves none
+    g6e8 cp 900: second moves h8h7
+    g6h6 cp 900: second moves h8g8
+    g6h5 cp 900: second moves h8g8
+    g6g5 cp 900: second moves h8h7
+    g6f5 cp 900: second moves h8g8
+    g6g4 cp 900: second moves h8h7
+    g6e4 cp 900: second moves h8g8
+    g6g3 cp 900: second moves h8h7
+    g6d3 cp 900: second moves h8g8
+    g6g2 cp 900: second moves h8h7
+    g6c2 cp 900: second moves h8g8
+    g6g1 cp 900: second moves h8h7
+    g6b1 cp 900: second moves h8g8
+    g6g8 cp 0: second moves h8g8
+    g6h7 cp 0: second moves h8h7
+    g6f7 cp 0: second moves none
+    f6f7 cp 0: second moves none
+    f6e7 cp 0: second moves none
+    f6e6 cp 0: second moves none
+    f6g5 cp 0: second moves none
+    f6f5 cp 0: second moves none
+    f6e5 cp 0: second moves none
+

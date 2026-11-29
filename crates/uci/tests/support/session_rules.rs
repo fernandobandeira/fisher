@@ -1,4 +1,6 @@
-//! Session rules 1–10 (fisher-8ie, D24 and D25), read 2026-11-24.
+//! Session rules 1–10 (fisher-8ie, D24 and D25), read 2026-11-24, and rules
+//! 2 as amended, 11 and 12 for pondering (D107), added by fisher-2ha.1 on
+//! 2026-11-29 with the `Ponder` option (D110) and the ponder move (D106).
 //! Source: April 2006 UCI, <https://backscattering.de/chess/uci/>.
 //! Record commands in input order, reports in report order, and responses
 //! at the writer, including each newline. Finish recording when the session
@@ -17,13 +19,36 @@
 //! handled on either side of `bestmove` in input order (fisher-8ie rules 6–8).
 //! This checker reads fisher-2aj.5's "until that search has reported" and
 //! the `SearchReport` seam as requiring `BestMove` before `bestmove`. Infinite work
-//! also needs stop or exit (rule 2 and D25).
+//! also needs stop or exit (rule 2 and D25). Work under `go ponder` also
+//! needs `ponderhit`, stop or exit; after `ponderhit`, infinite work still
+//! needs stop or exit (rules 2 and 11). A `ponderhit` with no pondering
+//! changes nothing (rule 12).
+//! A `go`'s depth limit is the depth it asked for, capped at 255 plies
+//! (D23), or the default depth of 4 when no other limit can end it (D28).
+//! A zero depth or node limit permits no searched depth (deepening's
+//! `search`), while pondering too. While pondering no limit of time ends
+//! the search (D112): before `ponderhit`, stop or exit it ends only at its
+//! depth limit, at a node limit, or with no legal move (rule 11).
+//! After `ponderhit` a `go` with no other limit that can end the search
+//! sooner (a valid `nodes` or `movetime`, or the clock of the side to
+//! move: D51) keeps its depth limit: its `bestmove` follows that depth,
+//! unless stop or exit came first (rules 11 and 12). The tokens of a `go`
+//! are read in order: a parameter's value is the token after it, and an
+//! unknown word or invalid value is ignored. See `go_parameters`.
+//! A ponder move, when a `bestmove` names one, must be legal after the move
+//! and be the second move of variation 1 of the last finished depth (D106).
+//! Whether one must be named is staged: see `PONDER_MOVE_REQUIRED`.
+//! The response to `uci` may carry the `Hash` line of fisher-a2q.1 (D100 of
+//! the Hash decisions) in Stockfish 19's place, before `Ponder` and
+//! `MultiPV`; the `Ponder` line and its `setoption` are staged: see
+//! `PONDER_OPTION_DECLARED`.
 //! Commands use ordinary UCI spelling. A report belongs to the one
 //! accepted search in progress.
 
 use std::{
     collections::VecDeque,
     io::{self, Cursor, Read},
+    iter::Peekable,
     sync::mpsc,
     time::Duration,
 };
@@ -34,6 +59,20 @@ use shakmaty::{
 };
 
 pub(super) const HANG_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Staged by fisher-2ha.1. fisher-2ha.3 sets it to `true` in the commit
+/// that makes every `bestmove` name the ponder move (D106; decision 4 on
+/// fisher-2ha): from then on a `bestmove` must name one whenever variation 1
+/// of the last finished depth has a second move. Until then fisher names
+/// none, and the checker accepts its absence.
+pub(super) const PONDER_MOVE_REQUIRED: bool = false;
+
+/// Staged by fisher-2ha.1. fisher-2ha.4 sets it to `true` in the commit
+/// that declares the option (D110): from then on the response to `uci`
+/// declares `Ponder` before `MultiPV`, and `setoption name Ponder` is
+/// answered as D110 says. Until then fisher ignores the name, and the
+/// checker expects today's response.
+pub(super) const PONDER_OPTION_DECLARED: bool = false;
 
 pub(super) struct ScriptedInput {
     lines: mpsc::Sender<String>,
@@ -123,14 +162,33 @@ type Fault = (u8, &'static str);
 
 const NOT_A_RESPONSE: Fault = (10, "expected one whole session response");
 
+/// What `go ponder` and `ponderhit` did to a search (rules 2, 11 and 12).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pondering {
+    /// The `go` had no `ponder`, and no `ponderhit` came.
+    No,
+    /// `go ponder`, and no `ponderhit` yet.
+    Yes,
+    /// A `ponderhit` ended pondering. A later one is ignored.
+    Hit,
+    /// A `ponderhit` came while the search was not pondering.
+    IgnoredHit,
+}
+
 #[derive(Clone)]
 struct Search {
     infinite: bool,
+    pondering: Pondering,
+    limits: Limits,
+    /// The last depth reported finished.
+    finished_depth: u8,
     stopped: bool,
     readiness_requested: bool,
     best_move: Option<String>,
     info: VecDeque<String>,
     last_move: Option<String>,
+    /// The second move of variation 1 of the last finished depth (D106).
+    ponder_move: Option<String>,
 }
 
 impl Search {
@@ -142,11 +200,16 @@ impl Search {
             self.info
                 .push_back(format!("info depth 0 score {}", score_text(score)));
             self.last_move = None;
+            self.ponder_move = None;
+            self.finished_depth = 0;
             return Ok(());
         }
 
         if depth.terminal_score.is_some() || depth.variations.is_empty() {
             return Err((3, "invalid searched depth report"));
+        }
+        if self.limits.depth == 0 {
+            return Err((3, "a zero depth or node limit permits no searched depth"));
         }
         for (index, (score, variation)) in depth.variations.iter().enumerate() {
             if variation.is_empty() {
@@ -155,11 +218,85 @@ impl Search {
             self.info
                 .push_back(info(depth, index + 1, *score, variation));
         }
-        self.last_move = depth
-            .variations
-            .first()
-            .and_then(|(_, moves)| moves.first())
-            .map(movement);
+        let first = depth.variations.first().map(|(_, moves)| moves);
+        self.last_move = first.and_then(|moves| moves.first()).map(movement);
+        self.ponder_move = first.and_then(|moves| moves.get(1)).map(movement);
+        self.finished_depth = depth.depth;
+        Ok(())
+    }
+
+    /// Whether the search may end before its depth limit with no stop or
+    /// exit: a node limit may end it at any point, and a time limit once
+    /// it is not pondering (D112).
+    fn short_of_its_depth(&self, pondering: bool) -> bool {
+        self.finished_depth < self.limits.depth
+            && !self.limits.nodes
+            && (pondering || !self.limits.time)
+    }
+
+    /// Rule 11 and D112: while pondering no limit of time ends the search.
+    /// Before `ponderhit`, stop or exit, a search with a legal move reports
+    /// `BestMove` only at its depth limit or under a node limit.
+    fn ended_while_pondering(
+        &self,
+        best_move: Option<&rules::Move>,
+        exiting: bool,
+    ) -> Result<(), Fault> {
+        if self.pondering == Pondering::Yes
+            && best_move.is_some()
+            && !self.stopped
+            && !exiting
+            && self.short_of_its_depth(true)
+        {
+            return Err((
+                11,
+                "pondering ended short of its depth with no node limit, stop or exit",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Rules 11 and 12: a `ponderhit` does not end a finite search. The
+    /// checker sees it only when no other limit can end the search before
+    /// its depth limit (`go_parameters`), the position has a legal move,
+    /// and neither stop nor exit came: then the released move must follow
+    /// that depth.
+    fn ponderhit_ended_early(&self, text: &str, exiting: bool) -> Result<(), Fault> {
+        if !self.short_of_its_depth(false) || text == "0000" || self.stopped || exiting {
+            return Ok(());
+        }
+        match self.pondering {
+            Pondering::Hit => Err((11, "ponderhit cut the search short of its go's depth")),
+            Pondering::IgnoredHit => Err((12, "ponderhit cut a finite search short of its depth")),
+            Pondering::No | Pondering::Yes => Ok(()),
+        }
+    }
+
+    /// The ponder move a `bestmove` names, or its absence (D106).
+    fn check_ponder_move(
+        &self,
+        position: &Chess,
+        text: &str,
+        ponder: Option<&str>,
+    ) -> Result<(), Fault> {
+        let Some(ponder) = ponder else {
+            if PONDER_MOVE_REQUIRED && self.ponder_move.is_some() {
+                return Err((
+                    3,
+                    "bestmove omitted the second move of the last finished depth's variation 1",
+                ));
+            }
+            return Ok(());
+        };
+        if !legal_after(position, text, ponder) {
+            return Err((5, "ponder move is illegal after the bestmove"));
+        }
+        if self.ponder_move.as_deref() != Some(ponder) {
+            return Err((
+                3,
+                "ponder move is not the second move of the last finished depth's variation 1",
+            ));
+        }
         Ok(())
     }
 }
@@ -172,8 +309,12 @@ enum CommandResponse {
     GoRejected,
     SetOptionRejected,
     InvalidMultiPv,
+    InvalidPonder,
     IdName,
     IdAuthor,
+    /// Optional: fisher-a2q.1 declares `Hash` before `Ponder` and `MultiPV`.
+    HashOption,
+    PonderOption,
     MultiPvOption,
     UciOk,
 }
@@ -186,6 +327,7 @@ struct Session<'a> {
     command_responses: VecDeque<CommandResponse>,
     deferred: VecDeque<&'a str>,
     idle_stop: bool,
+    idle_ponderhit: bool,
     exiting: bool,
     last_bestmove: Option<String>,
 }
@@ -262,7 +404,10 @@ impl<'a> Session<'a> {
         !self.exiting
             && self.deferred.is_empty()
             && self.search.as_ref().is_some_and(|search| {
-                !search.stopped && !search.infinite && search.best_move.is_some()
+                !search.stopped
+                    && !search.infinite
+                    && search.pondering != Pondering::Yes
+                    && search.best_move.is_some()
             })
     }
 
@@ -286,13 +431,23 @@ impl<'a> Session<'a> {
             }
             Some("go") => {
                 self.idle_stop = false;
+                self.idle_ponderhit = false;
+                let go = go_parameters(words, side_to_move(&self.position));
                 self.search = Some(Search {
-                    infinite: words.any(|word| word == "infinite"),
+                    infinite: go.infinite,
+                    pondering: if go.ponder {
+                        Pondering::Yes
+                    } else {
+                        Pondering::No
+                    },
+                    limits: go.limits,
+                    finished_depth: 0,
                     stopped: false,
                     readiness_requested: false,
                     best_move: None,
                     info: VecDeque::new(),
                     last_move: None,
+                    ponder_move: None,
                 });
             }
             Some("position") if self.search.is_some() => {
@@ -311,8 +466,9 @@ impl<'a> Session<'a> {
             }
             Some("setoption") => {
                 self.command_responses
-                    .extend(multipv_response(words, self.search.is_some()));
+                    .extend(option_response(words, self.search.is_some()));
             }
+            Some("ponderhit") => self.ponderhit(),
             Some("stop") => {
                 if let Some(search) = &mut self.search {
                     search.stopped = true;
@@ -330,14 +486,20 @@ impl<'a> Session<'a> {
                 }
                 self.command_responses.push_back(CommandResponse::Ready);
             }
-            Some("uci") => self.command_responses.extend([
-                CommandResponse::IdName,
-                CommandResponse::IdAuthor,
-                CommandResponse::MultiPvOption,
-                CommandResponse::UciOk,
-            ]),
+            Some("uci") => self.command_responses.extend(uci_responses()),
             _ => {}
         }
+    }
+
+    fn ponderhit(&mut self) {
+        let Some(search) = &mut self.search else {
+            self.idle_ponderhit = true;
+            return;
+        };
+        search.pondering = match search.pondering {
+            Pondering::Yes | Pondering::Hit => Pondering::Hit,
+            Pondering::No | Pondering::IgnoredHit => Pondering::IgnoredHit,
+        };
     }
 
     fn report(&mut self, report: &SearchReport) -> Result<(), Fault> {
@@ -349,7 +511,10 @@ impl<'a> Session<'a> {
         }
         match report {
             SearchReport::FinishedDepth(depth) => search.report_depth(depth)?,
-            SearchReport::BestMove(best_move) => {
+            // `..` keeps this arm if D112 adds the ponder move to the
+            // report; the checker takes the ponder move from the depths.
+            SearchReport::BestMove(best_move, ..) => {
+                search.ended_while_pondering(best_move.as_ref(), self.exiting)?;
                 search.best_move = Some(
                     best_move
                         .as_ref()
@@ -369,7 +534,9 @@ impl<'a> Session<'a> {
             .and_then(|body| (!body.contains(['\n', '\r'])).then_some(body))
             .ok_or((10, "expected one newline-terminated response"))?;
         match body.split_once(' ').unwrap_or((body, "")) {
-            ("bestmove", text) if text.parse::<UciMove>().is_ok() => self.bestmove(text),
+            ("bestmove", text) if let Some((text, ponder)) = bestmove_words(text) => {
+                self.bestmove(text, ponder)
+            }
             ("info", text) if text.starts_with("depth ") => self.search_info(body),
             ("info", text) => self.info_string(text),
             _ => self.reply(body),
@@ -386,9 +553,16 @@ impl<'a> Session<'a> {
             "string setoption rejected: MultiPV requires an integer from 1 to 255" => {
                 CommandResponse::InvalidMultiPv
             }
+            // D110 leaves the wording after the option's name to fisher-2ha.4.
+            _ if payload(text, "string setoption rejected: Ponder ") => {
+                CommandResponse::InvalidPonder
+            }
             _ if payload(text, "string position rejected: ") => CommandResponse::InvalidPosition,
             _ if payload(text, "string ") && self.idle_stop => {
                 return Err((4, "idle stop wrote a response"));
+            }
+            _ if payload(text, "string ") && self.idle_ponderhit => {
+                return Err((12, "idle ponderhit wrote a response"));
             }
             _ if payload(text, "string ") => return Err((10, "unexpected diagnostic")),
             _ => return Err(NOT_A_RESPONSE),
@@ -400,6 +574,11 @@ impl<'a> Session<'a> {
     fn reply(&mut self, body: &str) -> Result<(), Fault> {
         let response = match (body, body.strip_prefix("id ")) {
             ("readyok", _) => CommandResponse::Ready,
+            // D100 of fisher-a2q.1, as Stockfish 19 sends it.
+            ("option name Hash type spin default 16 min 1 max 33554432", _) => {
+                CommandResponse::HashOption
+            }
+            ("option name Ponder type check default false", _) => CommandResponse::PonderOption,
             ("option name MultiPV type spin default 1 min 1 max 255", _) => {
                 CommandResponse::MultiPvOption
             }
@@ -412,12 +591,20 @@ impl<'a> Session<'a> {
     }
 
     fn command_response(&mut self, response: CommandResponse) -> Result<(), Fault> {
+        if response != CommandResponse::HashOption
+            && self.command_responses.front() == Some(&CommandResponse::HashOption)
+        {
+            self.command_responses.pop_front();
+        }
         if self.command_responses.front() == Some(&response) {
             self.command_responses.pop_front();
             return Ok(());
         }
         if self.idle_stop && !self.command_responses.contains(&response) {
             return Err((4, "idle stop wrote a response"));
+        }
+        if self.idle_ponderhit && !self.command_responses.contains(&response) {
+            return Err((12, "idle ponderhit wrote a response"));
         }
         if response == CommandResponse::Ready && !self.command_responses.is_empty() {
             return Err((7, "readyok preceded an earlier command response"));
@@ -444,6 +631,8 @@ impl<'a> Session<'a> {
         let Some(search) = &mut self.search else {
             return Err(if self.idle_stop {
                 (4, "idle stop wrote search information")
+            } else if self.idle_ponderhit {
+                (12, "idle ponderhit wrote search information")
             } else {
                 (3, "search information without an outstanding go")
             });
@@ -454,11 +643,12 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    fn bestmove(&mut self, text: &str) -> Result<(), Fault> {
-        let search = self
-            .search
-            .as_ref()
-            .ok_or((1, "bestmove without an outstanding go"))?;
+    fn bestmove(&mut self, text: &str, ponder: Option<&str>) -> Result<(), Fault> {
+        let search = self.search.as_ref().ok_or(if self.idle_ponderhit {
+            (12, "idle ponderhit released a bestmove")
+        } else {
+            (1, "bestmove without an outstanding go")
+        })?;
         // Once the next search reports `BestMove` with the same move, the
         // record cannot tell which search produced a matching bestmove.
         if search.best_move.is_none() && self.last_bestmove.as_deref() == Some(text) {
@@ -467,8 +657,18 @@ impl<'a> Session<'a> {
                 "duplicate bestmove before the next search reported BestMove",
             ));
         }
+        if search.pondering == Pondering::Yes && !search.stopped && !self.exiting {
+            return Err((
+                2,
+                "go ponder released its move before ponderhit, stop or exit",
+            ));
+        }
         if search.infinite && !search.stopped && !self.exiting {
-            return Err(if search.readiness_requested {
+            return Err(if search.pondering == Pondering::Hit {
+                (11, "ponderhit released go ponder infinite before stop")
+            } else if search.pondering == Pondering::IgnoredHit {
+                (12, "ponderhit released go infinite before stop")
+            } else if search.readiness_requested {
                 (6, "isready ended an infinite search")
             } else {
                 (2, "go infinite released its move before stop or exit")
@@ -482,8 +682,11 @@ impl<'a> Session<'a> {
                 | CommandResponse::GoRejected => 8,
                 CommandResponse::SetOptionRejected
                 | CommandResponse::InvalidMultiPv
+                | CommandResponse::InvalidPonder
                 | CommandResponse::IdName
                 | CommandResponse::IdAuthor
+                | CommandResponse::HashOption
+                | CommandResponse::PonderOption
                 | CommandResponse::MultiPvOption
                 | CommandResponse::UciOk => 10,
             };
@@ -505,6 +708,8 @@ impl<'a> Session<'a> {
         if search.best_move.as_deref() != Some(text) {
             return Err((3, "bestmove did not match the search's BestMove report"));
         }
+        search.check_ponder_move(&self.position, text, ponder)?;
+        search.ponderhit_ended_early(text, self.exiting)?;
         if (search.stopped || self.exiting)
             && search
                 .last_move
@@ -557,6 +762,19 @@ impl<'a> Session<'a> {
     }
 }
 
+/// The response to `uci`, in Stockfish 19's order of the options (D110).
+/// `HashOption` may be left out: fisher-a2q.1 declares it.
+fn uci_responses() -> impl Iterator<Item = CommandResponse> {
+    [
+        CommandResponse::IdName,
+        CommandResponse::IdAuthor,
+        CommandResponse::HashOption,
+    ]
+    .into_iter()
+    .chain(PONDER_OPTION_DECLARED.then_some(CommandResponse::PonderOption))
+    .chain([CommandResponse::MultiPvOption, CommandResponse::UciOk])
+}
+
 fn payload(text: &str, prefix: &str) -> bool {
     text.strip_prefix(prefix)
         .is_some_and(|value| !value.trim().is_empty())
@@ -589,29 +807,181 @@ fn recognized_command<'a>(words: &mut impl Iterator<Item = &'a str>) -> Option<&
 
 // The name is case insensitive and ends at the value marker. Only a declared
 // name can cause a response, and the busy rejection takes precedence.
-fn multipv_response<'a>(
+fn option_response<'a>(
     words: impl Iterator<Item = &'a str>,
     busy: bool,
 ) -> Option<CommandResponse> {
     // As in Stockfish, the token before the name can be any word.
     let mut words = words.skip(1);
-    if !words.next()?.eq_ignore_ascii_case("MultiPV") {
+    let name = words.next()?;
+    let ponder = PONDER_OPTION_DECLARED && name.eq_ignore_ascii_case("Ponder");
+    if !ponder && !name.eq_ignore_ascii_case("MultiPV") {
         return None;
     }
     let valid = match words.next() {
         Some("value") => {
-            words
-                .next()
-                .is_some_and(|value| value.parse::<std::num::NonZeroU8>().is_ok())
-                && words.next().is_none()
+            words.next().is_some_and(|value| {
+                if ponder {
+                    // The specification: "The name and value of the option
+                    // in id should not be case sensitive." (D110)
+                    value.eq_ignore_ascii_case("true") || value.eq_ignore_ascii_case("false")
+                } else {
+                    value.parse::<std::num::NonZeroU8>().is_ok()
+                }
+            }) && words.next().is_none()
         }
         None => false,
         Some(_) => return None,
     };
     if busy {
         Some(CommandResponse::SetOptionRejected)
+    } else if valid {
+        None
+    } else if ponder {
+        Some(CommandResponse::InvalidPonder)
     } else {
-        (!valid).then_some(CommandResponse::InvalidMultiPv)
+        Some(CommandResponse::InvalidMultiPv)
+    }
+}
+
+/// The depth a `go` searches to when nothing else limits it (fisher-r6y D28).
+const DEFAULT_DEPTH: u8 = 4;
+
+/// What the checker reads from a `go`.
+#[derive(Default)]
+struct GoParameters {
+    infinite: bool,
+    ponder: bool,
+    limits: Limits,
+}
+
+/// The limits of a `go` that can end its search without stop or exit.
+#[derive(Clone, Copy, Default)]
+struct Limits {
+    /// The depth at which the search ends if nothing else ends it first.
+    /// A larger depth than 255 asks for the depth cap of 255 plies
+    /// (fisher-r6y D23), the last a search can reach. Zero permits no
+    /// searched depth.
+    depth: u8,
+    /// A valid `nodes`: it may end the search at any point, pondering or
+    /// not (D112).
+    nodes: bool,
+    /// A valid `movetime`, or the clock of the side to move: it ends the
+    /// search only once it is not pondering (D112).
+    time: bool,
+}
+
+/// Reads the tokens of a `go` in order, at a position with `side_to_move`.
+/// A parameter's value is the token after it ("depth <x>", UCI, go), never
+/// a later one. A token that is not a valid value is no value and is read
+/// in its own right, as expectations/uci/go-infinite.uci stages for
+/// `go depth infinite` (fisher-5sg): `go depth ponder 256` ponders with no
+/// depth, and its 256 is a stray word. An unknown word is ignored (UCI: "If
+/// the engine or the GUI receives an unknown command or token it should just
+/// ignore it"). Of two valid values for one parameter the later counts, as
+/// Stockfish 19 reads them (probe 2026-11-29: `go depth 3 depth 1` finished
+/// depth 1 alone).
+///
+/// The depth limit is the last valid `depth`, capped at 255 plies (D23).
+/// With none, it is the default depth of 4 when nothing else can end the
+/// search (D28: no valid `nodes` or `movetime`, no clock of the side to
+/// move, no `infinite`), and the cap of 255 otherwise. A zero depth or node
+/// limit permits no searched depth (deepening's `search`), so either makes
+/// the depth limit 0.
+///
+/// The depth holds the search only when no other limit can end it sooner:
+/// a valid `nodes` or `movetime`, or the clock of the side to move (D7, D23,
+/// D51). An increment or `movestogo` alone sets no time, and neither does
+/// the other side's clock (D50, D51). `searchmoves` takes the moves after it
+/// and ends at the first word that is not one; with no legal listed move
+/// every legal move is searched, so it never ends a search early
+/// (expectations/searchmoves/README.md). `mate` is ignored at this revision
+/// (D7): fisher-6fu, which makes fisher obey it, must count a valid `mate`
+/// here as a limit that can end the search early.
+fn go_parameters<'a>(words: impl Iterator<Item = &'a str>, side_to_move: Color) -> GoParameters {
+    let mut words = words.peekable();
+    let mut go = GoParameters::default();
+    let mut depth = None;
+    let mut nodes = None;
+    let own_clock = match side_to_move {
+        Color::White => "wtime",
+        Color::Black => "btime",
+    };
+    while let Some(word) = words.next() {
+        match word {
+            "ponder" => go.ponder = true,
+            "infinite" => go.infinite = true,
+            "searchmoves" => {
+                while words
+                    .next_if(|token| token.parse::<UciMove>().is_ok())
+                    .is_some()
+                {}
+            }
+            "depth" => depth = number(&mut words).or(depth),
+            "nodes" => nodes = number(&mut words).or(nodes),
+            "movetime" => go.limits.time |= number(&mut words).is_some(),
+            "wtime" | "btime" => {
+                // D51: a clock below zero is read as zero, which still
+                // limits the search (no time for the move).
+                let clock = words.next_if(|token| clock_value(token)).is_some();
+                go.limits.time |= clock && word == own_clock;
+            }
+            "winc" | "binc" | "movestogo" | "mate" => {
+                let _value = number(&mut words);
+            }
+            _ => {}
+        }
+    }
+    go.limits.nodes = nodes.is_some();
+    go.limits.depth = depth_limit(depth, nodes, go.limits.time || go.infinite);
+    go
+}
+
+/// The next token as a parameter's value, when it is a whole number.
+fn number<'a>(words: &mut Peekable<impl Iterator<Item = &'a str>>) -> Option<u64> {
+    words
+        .next_if(|token| token.parse::<u64>().is_ok())
+        .and_then(|token| token.parse().ok())
+}
+
+/// The depth limit of a `go` with these `depth` and `nodes` values, and
+/// whether a time limit or `infinite` can end it instead (`go_parameters`).
+fn depth_limit(depth: Option<u64>, nodes: Option<u64>, time_or_infinite: bool) -> u8 {
+    match (depth, nodes) {
+        (_, Some(0)) => 0,
+        (Some(depth), _) => u8::try_from(depth).unwrap_or(u8::MAX),
+        (None, Some(_)) => u8::MAX,
+        (None, None) if time_or_infinite => u8::MAX,
+        (None, None) => DEFAULT_DEPTH,
+    }
+}
+
+/// The color whose pieces shakmaty's `us` names, which is the side to move.
+fn side_to_move(position: &Chess) -> Color {
+    Color::from_white(position.us() == position.board().by_color(Color::White))
+}
+
+/// A clock value: a whole number of milliseconds, or one with a minus sign,
+/// which fisher reads as zero (D51).
+fn clock_value(token: &str) -> bool {
+    token.parse::<u64>().is_ok()
+        || token.strip_prefix('-').is_some_and(|digits| {
+            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+        })
+}
+
+/// Splits `<move>` or `<move> ponder <move>` (UCI, bestmove).
+fn bestmove_words(text: &str) -> Option<(&str, Option<&str>)> {
+    let mut words = text.split(' ');
+    let movement = words
+        .next()
+        .filter(|word| word.parse::<UciMove>().is_ok())?;
+    match (words.next(), words.next(), words.next()) {
+        (None, _, _) => Some((movement, None)),
+        (Some("ponder"), Some(ponder), None) if ponder.parse::<UciMove>().is_ok() => {
+            Some((movement, Some(ponder)))
+        }
+        _ => None,
     }
 }
 
@@ -725,6 +1095,20 @@ fn fen_decimal(text: &str) -> Option<u64> {
         return None;
     }
     text.parse().ok()
+}
+
+// A ponder move is a legal move in the position after the bestmove's move.
+fn legal_after(position: &Chess, text: &str, ponder: &str) -> bool {
+    let Some(movement) = text
+        .parse::<UciMove>()
+        .ok()
+        .and_then(|movement| movement.to_move(position).ok())
+    else {
+        return false;
+    };
+    let mut after = position.clone();
+    after.play_unchecked(movement);
+    ponder != "0000" && legal(&after, ponder)
 }
 
 fn legal(position: &Chess, text: &str) -> bool {

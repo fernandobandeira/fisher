@@ -159,7 +159,8 @@ score is the one fisher gives at 2e40154, the revision before the draw rules
 (fisher-01c, claim 4; D122). fisher at 2e40154 printed exactly these
 scores, and these principal variations where they are literal, on
 2026-11-29 (README.md, The revision before). bestmove is open: at depth 4,
-33 root moves tie at cp 1300, a2b1 among them.
+34 root moves tie at cp 1300, a2b1 among them. With the moves, a2b1 falls
+to cp 0 and 33 remain tied (opening-4-moves.uci).
 """ + COMMON,
     "fifty-moves": """
 Staged by fisher-01c.1 on 2026-11-29 for fisher-01c.4 and fisher-01c.5.

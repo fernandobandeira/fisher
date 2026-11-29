@@ -5,7 +5,8 @@
 # (fisher-01c, claim 4; D122). fisher at 2e40154 printed exactly these
 # scores, and these principal variations where they are literal, on
 # 2026-11-29 (README.md, The revision before). bestmove is open: at depth 4,
-# 33 root moves tie at cp 1300, a2b1 among them.
+# 34 root moves tie at cp 1300, a2b1 among them. With the moves, a2b1 falls
+# to cp 0 and 33 remain tied (opening-4-moves.uci).
 #
 # Searched info spelling: fisher-r6y D41. MultiPV: D12, D13; one variation per
 # legal root move, so every root move is shown. Ties leave the moves open (D48);

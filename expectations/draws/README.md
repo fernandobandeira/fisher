@@ -110,6 +110,14 @@ by move as legal by python-chess:
 | `written-insufficient-knight` | Two knights against a king after ply 1 (not insufficient), a king and knight against a king after ply 2, a king against a king after ply 4. |
 | `written-insufficient-bishops-one-color` | Bishops on light squares only, one each, after ply 1. A king and bishop against a king after ply 3. |
 
+A written game is a sequence of positions to give verdicts for, not a game
+played to its end. Three of them continue past a dead position on purpose,
+so that later positions with less material get a verdict too:
+`written-insufficient-bishop` after b1c2 at ply 1,
+`written-insufficient-knight` at ply 2 and
+`written-insufficient-bishops-one-color` at ply 1. Article 5.2.2 ends
+the game there. Each later verdict is right for its position on its own.
+
 `games.tsv` records each recorded game's artifact, the first 16 hex digits
 of its `games.pgn` SHA-256, the game's index, `Round` and `Result`. The
 artifacts expire. `games.tsv` keeps the moves, so `verdicts.tsv` can be
@@ -190,8 +198,9 @@ on this. The reference counts every node that reaches the case, and
 - **`insufficient-material.uci`**: `8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1`,
   MultiPV 10, `go depth 2`. d2c3 (Bxc3) leaves a king and bishop against a
   king and scores `cp 0`, with the principal variation `d2c3`, at depth 1
-  (the horizon) and depth 2. The bishop retreats score `cp 200`, so
-  `bestmove` is one of them, `{legal}`. Without D119, d2c3 scores `cp 300`
+  (the horizon) and depth 2. At depth 2, four bishop retreats (d2c1, d2e3,
+  d2g5 and d2h6) keep `cp 200`, so `bestmove` is one of them, `{legal}`.
+  The fifth, d2f4, allows e5f4 and scores `cp -100`. Without D119, d2c3 scores `cp 300`
   and is the best move. At depth 3, e1e2 and e1d1 reach `cp 0` as well, so
   the session stops at depth 2, where d2c3's line is unique.
 
@@ -227,7 +236,8 @@ staging branched from. The replies were compared with the allowances
 filled in.
 
 - `opening-4-fen.uci`: all 145 replies match. fisher's own `bestmove` was
-  `a2b1 ponder f3d4`, one of the 33 tied moves.
+  `a2b1 ponder f3d4`, one of the 34 moves tied at `cp 1300`. With the
+  moves, a2b1 falls to `cp 0` and 33 remain tied.
 - `opening-4-moves.uci` fails at reply 36: `info depth 1 multipv 36 score cp 1400 ... pv h8h7`
   against `score cp 0 ... pv a2b1`. fisher at 2e40154 ignores the earlier
   positions. It gives both roots the same output and plays `bestmove a2b1`.

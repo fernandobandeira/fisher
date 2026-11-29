@@ -547,6 +547,12 @@ schedules for the time counted from the `go`. The values come from the
 UCI specification, Stockfish 19 and the plain minimax of
 `searchmoves/reference.py`, except where a decision differs from Stockfish.
 
+### Ponder option
+
+fisher-2ha.4 activated the [Ponder option sessions](uci/pondering/) and the
+successor of [`uci/multipv/handshake.uci`](uci/multipv/handshake.uci):
+the `Ponder` line before the `MultiPV` line, as Stockfish 19 orders them.
+
 ## Draws by rule
 
 fisher-01c.1 staged the [verdicts, positions and sessions for the draws by rule](draws/README.md)

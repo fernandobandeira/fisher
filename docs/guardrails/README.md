@@ -93,13 +93,13 @@ Make each crate’s unit and integration tests defend its own code.
 
 | Guardrail | What it stops | Where enforced | When |
 |---|---|---|---|
-| Test ownership | A caller’s tests supplying the evidence for a crate | [Mutation](../../scripts/check-mutants) and [coverage](../../scripts/check-coverage). The [dependency check](../../scripts/check-crate-boundaries) enforces allowed edges | Full mutation and coverage runs. Dependencies in `scripts/check` |
-| Mutation testing | A crate’s own tests passing despite a behaviour change | [`scripts/check-mutants`](../../scripts/check-mutants), [reviewed equivalents](../../.cargo/mutation-gate.json) | Whole workspace on full runs |
+| Test ownership | A caller’s tests supplying the evidence for a crate | [Mutation](../../scripts/check-mutants) and [coverage](../../scripts/check-coverage). The [dependency check](../../scripts/check-crate-boundaries) enforces allowed edges | Mutation and coverage runs. Dependencies in `scripts/check` |
+| Mutation testing | A crate’s own tests passing despite a behaviour change | [`scripts/check-mutants`](../../scripts/check-mutants), [reviewed equivalents](../../.cargo/mutation-gate.json) | Changed crates and their dependents on eligible PRs. Whole workspace for shared inputs, uncertain scope, `main` pushes and weekly |
 | Per-crate region coverage | Losing coverage supplied by a crate’s own tests | [`scripts/check-coverage`](../../scripts/check-coverage), [reviewed floors](../../.cargo/coverage-floors.json) | Full runs |
 
-The [prose pilot](prose-ci.md) omits mutation and coverage work only on eligible PRs into `main`. Pushes to `main` and the weekly schedule run both suites.
+The [prose pilot](prose-ci.md) governs coverage exemptions. Mutation skips eligible PRs with no mutation inputs. Pushes to `main` and the weekly schedule run both suites in full.
 
-See [mutation testing](mutation.md) for what a surviving mutant shows and why the job runs across the workspace. See [coverage](coverage.md) for floors and uncovered regions.
+See [mutation testing](mutation.md) for what a surviving mutant shows and how the job determines its scope. See [coverage](coverage.md) for floors and uncovered regions.
 
 ## Dependencies
 

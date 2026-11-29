@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Print full, none, or the comma-separated mutation scope of a pull request."""
+
+from collections import defaultdict
+import json
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+
+REGULAR_CHANGE = re.compile(
+    rb":(?:000000|100644|100755) (?:000000|100644|100755) [0-9a-f]{40} [0-9a-f]{40} [ADM]"
+)
+ROOT_PROSE = {"AGENTS.md", "CODING_STANDARDS.md", "README.md"}
+SHARED_ROOTS = {".cargo", "expectations", "test-data"}
+SHARED_FILES = {
+    "Cargo.lock", "GLOSSARY.md", "rust-toolchain", "rust-toolchain.toml",
+    "scripts/check-mutants", "scripts/classify-mutation-pr", ".github/workflows/check.yml",
+}
+
+
+def git(*args):
+    return subprocess.check_output(("git", *args))
+
+
+def changed_paths(before, after):
+    # With rename detection disabled, a move contributes both paths.
+    diff = git(
+        "diff", "--raw", "-z", "--no-abbrev", "--no-renames",
+        "--no-ext-diff", "--ignore-submodules=none", before, after, "--",
+    )
+    records = diff.split(b"\0")
+    if len(records) < 3 or len(records) % 2 != 1 or records[-1] != b"":
+        raise ValueError("Expected a nonempty, complete Git diff")
+    for status, path in zip(records[::2], records[1::2]):
+        if not REGULAR_CHANGE.fullmatch(status):
+            raise ValueError(f"Unrecognized file change: {status!r}")
+        before_mode, after_mode = status.split()[:2]
+        if status.endswith(b" M") and before_mode[1:] != after_mode:
+            raise ValueError(f"File mode changed: {path!r}")
+        yield PurePosixPath(path.decode("utf-8"))
+
+
+def metadata_at(base, directory):
+    # Cargo reads manifests, the lockfile and configuration only from the
+    # trusted base archive. The merge checkout supplies the Git diffs alone.
+    subprocess.run(("tar", "-xf", "-", "-C", str(directory)),
+                   input=git("archive", base), check=True)
+    return json.loads(subprocess.check_output(
+        ("cargo", "metadata", "--locked", "--format-version", "1", "--all-features"),
+        cwd=directory,
+    ))
+
+
+def dependent_packages(base, changed):
+    with TemporaryDirectory() as temporary:
+        directory = Path(temporary).resolve()
+        metadata = metadata_at(base, directory)
+        workspace = set(metadata["workspace_members"])
+        packages = {}
+        for package in metadata["packages"]:
+            if package["id"] not in workspace:
+                continue
+            manifest = Path(package["manifest_path"]).relative_to(directory)
+            if (len(manifest.parts) != 3 or manifest.parts[0] != "crates"
+                    or manifest.name != "Cargo.toml" or manifest.parent.name in packages):
+                raise ValueError(f"Cannot map workspace manifest {manifest} to one crate")
+            packages[manifest.parent.name] = package["id"], package["name"]
+        if not changed <= packages.keys() or len(packages) != len(workspace):
+            raise ValueError("Cannot map each changed crate directory to a workspace package")
+
+    dependents = defaultdict(set)
+    nodes = metadata["resolve"]["nodes"]
+    if not workspace <= {node["id"] for node in nodes}:
+        raise ValueError("Cargo did not resolve every workspace package")
+    for node in nodes:
+        # Cargo includes normal, development and build edges in dependencies.
+        for dependency in node["dependencies"]:
+            dependents[dependency].add(node["id"])
+    affected = {packages[crate][0] for crate in changed}
+    pending = list(affected)
+    while pending:
+        new = dependents[pending.pop()] - affected
+        affected.update(new)
+        pending.extend(new)
+    return sorted(name for package_id, name in packages.values() if package_id in affected)
+
+
+def classify(base, head, merge):
+    if not all(re.fullmatch(r"[0-9a-f]{40}", revision) for revision in (base, head, merge)):
+        return "full"
+    if git("rev-parse", "HEAD").decode().strip() != merge:
+        return "full"
+    if git("rev-list", "--parents", "-n", "1", merge).decode().split() != [merge, base, head]:
+        return "full"
+    ancestors = git("merge-base", "--all", base, head).decode().split()
+    if len(ancestors) != 1:
+        return "full"
+
+    # Include both the PR's contribution and what its test merge changes.
+    paths = set(changed_paths(ancestors[0], head)) | set(changed_paths(base, merge))
+    changed = set()
+    for path in paths:
+        root = path.parts[0]
+        if path.name == "Cargo.toml" or root in SHARED_ROOTS or str(path) in SHARED_FILES:
+            return "full"
+        if str(path) in ROOT_PROSE or (root == "docs" and path.suffix == ".md"):
+            continue
+        if root != "crates" or len(path.parts) < 3:
+            return "full"
+        changed.add(path.parts[1])
+    if not changed:
+        return "none"
+
+    names = dependent_packages(base, changed)
+    if not names or any(name.lower() in {"full", "none"} for name in names):
+        return "full"
+    return ",".join(names)
+
+
+if __name__ == "__main__":
+    try:
+        print(classify(*sys.argv[1:]))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+        print(f"Could not classify mutation scope: {error}", file=sys.stderr)
+        print("full")

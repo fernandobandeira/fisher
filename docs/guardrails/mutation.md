@@ -1,7 +1,15 @@
 # Mutation testing
 
-The Check workflow mutation-tests the whole workspace on pull requests outside the [prose pilot](prose-ci.md), pushes to `main`, and the weekly schedule. Four jobs divide the workspace mutants into round-robin shards and upload their reports. The required `mutation` job requires successful parts, checks that the finished reports contain every mutant from the unsplit list exactly once, and reconciles surviving mutants against the reviewed equivalents over the combined results.
+A surviving mutant identifies an assertion or proof the owner needs. Each mutant runs the unit and integration tests of its own crate.
 
-Diff scoping was removed because changes to shared tests, manifests, expected data and the gate itself can affect mutants outside the diff. `scripts/check-mutants` without arguments tests and reconciles the whole workspace locally.
+On an eligible pull request, the Check workflow tests mutants in the changed crates and every crate that depends on them, including transitive normal, development and build dependencies. For example, changing `rules` can change whether tests in `uci` kill an unchanged `uci` mutant. The classifier reads the dependency graph from `cargo metadata` in a clean archive of the trusted base commit.
 
-- **Mutation testing.** A surviving mutant identifies an assertion or proof the owner needs.
+The workflow uses the same trusted-base and exact test-merge checks as the [prose pilot](prose-ci.md). It classifies both the pull request's contribution and the difference between the tested merge and its base. A rename contributes both paths. Recognized Markdown prose under `docs/` and the root `AGENTS.md`, `CODING_STANDARDS.md` and `README.md` do not add crates to the scope. When both diffs contain only such prose, the required `mutation` job reports success without running mutants.
+
+A full run is required for `Cargo.lock`, either Rust toolchain file, any `Cargo.toml`, `.cargo/`, `expectations/`, `test-data/`, `GLOSSARY.md`, the mutation runner, the mutation classifier, the Check workflow and any path the classifier cannot place. This includes directories under `crates/` without a matching workspace package. An inconclusive classification, missing base classifier, retarget or stack layer also runs the full workspace. Pushes to `main`, the weekly schedule and local `scripts/check-mutants` without arguments always run the whole workspace.
+
+Round-robin parts upload their reports. The required `mutation` job checks that successful reports contain every mutant from the unsplit list for the selected scope exactly once. It reconciles surviving mutants against the reviewed equivalents in that scope. Full runs, including the weekly recheck, reconcile the entire registry.
+
+## Why mutation stops at the crate boundary
+
+A change to tests or to a cutoff can leave a mutant alive on an untouched line. A diff-scoped run would omit that mutant even when its crate is in scope. Search-only diff scoping is tracked in [the deferred guardrails](deferred.md) as fisher-5t6. Revisit it after crate scoping and the per-mutant build cut land if search pull requests still exceed about 10 minutes for the slowest part with eight parts, or full runs on `main` take more than 20 minutes.

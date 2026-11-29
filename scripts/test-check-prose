@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the Check workflow's prose classifier and mutation result gate."""
+"""Exercise the Check workflow's classifiers and mutation result gate."""
 
 import json
 import os
@@ -21,6 +21,7 @@ GUARDRAIL_DOCS = (
 PROSE = GUARDRAIL_DOCS[0]
 REPOSITORY = "fernandobandeira/fisher"
 CLASSIFIER = "scripts/classify-prose-pr"
+MUTATION_CLASSIFIER = "scripts/classify-mutation-pr"
 GIT_ENV = {
     **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
     "GIT_CONFIG_GLOBAL": "/dev/null",
@@ -54,7 +55,7 @@ def run_step(name, directory, **env):
     )
 
 
-class Classification(unittest.TestCase):
+class PullRequestFixture(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -68,6 +69,7 @@ class Classification(unittest.TestCase):
         self.git("config", "core.hooksPath", "/dev/null")
         self.git("config", "core.fileMode", "true")
         self.write(CLASSIFIER, (ROOT / CLASSIFIER).read_text(encoding="utf-8"))
+        self.write(MUTATION_CLASSIFIER, (ROOT / MUTATION_CLASSIFIER).read_text(encoding="utf-8"))
         for path in (GLOSSARY, *GUARDRAIL_DOCS, "tests/test.rs"):
             self.write(path, f"\noriginal {path}\n")
         self.base = self.commit()
@@ -106,7 +108,7 @@ class Classification(unittest.TestCase):
         }
         condition = re.search(r"(?m)^  classify:\n    if: (.+)$", WORKFLOW)[1]
         if not evaluate(condition, github={"event_name": "pull_request", "event": event}):
-            return "mode=full"
+            return {"mode": "full", "mutation-scope": "full"}
         self.event.write_text(json.dumps(event), encoding="utf-8")
         result = run_step(
             "Classify the pull request", self.root, BASE=base, HEAD=head, MERGE=merge,
@@ -114,12 +116,17 @@ class Classification(unittest.TestCase):
             GITHUB_REPOSITORY=REPOSITORY,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        return self.output.read_text(encoding="utf-8").splitlines()[-1]
+        return dict(line.split("=", 1) for line in self.output.read_text(encoding="utf-8").splitlines())
 
     def classify(self, *, expect, base=None, **event):
         head = self.commit()
         base = base or self.base
-        self.assertEqual(self.mode(base, head, self.merge(head, base), **event), f"mode={expect}")
+        outputs = self.mode(base, head, self.merge(head, base), **event)
+        self.assertEqual(outputs[self.output_name], expect)
+
+
+class Classification(PullRequestFixture):
+    output_name = "mode"
 
     def test_glossary_edit_requires_full_checks(self):
         self.write(GLOSSARY)
@@ -201,16 +208,16 @@ class Classification(unittest.TestCase):
 
     def test_empty_change(self):
         head = self.git("commit-tree", f"{self.base}^{{tree}}", "-p", self.base, "-m", "Empty")
-        self.assertEqual(self.mode(self.base, head, self.merge(head, self.base)), "mode=full")
+        self.assertEqual(self.mode(self.base, head, self.merge(head, self.base))["mode"], "full")
 
     def test_event_merge_mismatch(self):
         self.write(PROSE)
         head = self.commit()
         merge = self.merge(head, self.base)
-        self.assertEqual(self.mode(self.base, self.base, merge), "mode=full")
+        self.assertEqual(self.mode(self.base, self.base, merge)["mode"], "full")
 
     def test_missing_base_object(self):
-        self.assertEqual(self.mode("0" * 40, self.base, self.base), "mode=full")
+        self.assertEqual(self.mode("0" * 40, self.base, self.base)["mode"], "full")
 
     def test_merge_contains_an_extra_change(self):
         self.write(PROSE)
@@ -218,7 +225,7 @@ class Classification(unittest.TestCase):
         self.write("tests/test.rs")
         self.git("add", "-A")
         merge = self.merge(head, self.base, self.git("write-tree"))
-        self.assertEqual(self.mode(self.base, head, merge), "mode=full")
+        self.assertEqual(self.mode(self.base, head, merge)["mode"], "full")
 
     def test_merge_tree_cannot_hide_a_mixed_pr(self):
         self.write(PROSE)
@@ -226,26 +233,130 @@ class Classification(unittest.TestCase):
         self.write("tests/test.rs")
         head = self.commit()
         merge = self.merge(head, self.base, prose_tree)
-        self.assertEqual(self.mode(self.base, head, merge), "mode=full")
+        self.assertEqual(self.mode(self.base, head, merge)["mode"], "full")
+
+
+class MutationScope(PullRequestFixture):
+    output_name = "mutation-scope"
+
+    def setUp(self):
+        super().setUp()
+        self.write("Cargo.toml", '[workspace]\nresolver = "2"\nmembers = ["crates/*"]\n')
+        for directory, name, dependencies in (
+            ("rules-dir", "rules", ""),
+            ("search", "search", '[dependencies]\nrenamed = { package = "rules", path = "../rules-dir" }'),
+            ("uci", "uci", '[dev-dependencies]\nsearch = { path = "../search" }'),
+            ("bench", "bench", '[build-dependencies]\nuci = { path = "../uci" }'),
+            ("xtask", "xtask", ""),
+        ):
+            self.write(
+                f"crates/{directory}/Cargo.toml",
+                f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n{dependencies}\n',
+            )
+            self.write(f"crates/{directory}/src/lib.rs", "pub fn example() {}\n")
+        subprocess.run(("cargo", "generate-lockfile", "--offline"), cwd=self.root, env=GIT_ENV, check=True)
+        self.base = self.commit()
+
+    def test_only_changed_crate_and_reverse_dependencies(self):
+        self.write("crates/rules-dir/src/lib.rs")
+        self.classify(expect="bench,rules,search,uci")
+
+    def test_uses_metadata_from_the_base_tree(self):
+        self.write("crates/uci/src/lib.rs")
+        head = self.commit()
+        merge = self.merge(head, self.base)
+        self.write("Cargo.toml", "invalid merge checkout manifest")
+        self.assertEqual(self.mode(self.base, head, merge)[self.output_name], "bench,uci")
+
+    def test_shared_input_and_prose_near_miss(self):
+        for shared, near_miss in (
+            ("Cargo.lock", "docs/Cargo.lock.md"),
+            ("Cargo.toml", "docs/Cargo.toml.md"),
+            ("crates/uci/Cargo.toml", "crates/uci/Cargo.toml.md"),
+            ("rust-toolchain.toml", "docs/rust-toolchain.toml.md"),
+            ("rust-toolchain", "docs/rust-toolchain.md"),
+            (".cargo/config.toml", "docs/cargo-config.md"),
+            ("expectations/example", "docs/expectations.md"),
+            ("test-data/example", "docs/test-data.md"),
+            (GLOSSARY, "docs/GLOSSARY.md"),
+            ("scripts/check-mutants", "docs/check-mutants.md"),
+            (MUTATION_CLASSIFIER, "docs/classify-mutation-pr.md"),
+            (".github/workflows/check.yml", "docs/check.yml.md"),
+        ):
+            with self.subTest(shared=shared, near_miss=near_miss):
+                self.git("reset", "--hard", self.base)
+                self.write(shared)
+                self.classify(expect="full")
+                self.git("reset", "--hard", self.base)
+                self.write(near_miss)
+                self.classify(expect="bench,uci" if near_miss.startswith("crates/") else "none")
+
+    def test_unknown_paths_fail_closed(self):
+        for path in ("other.md", "docs/unplaced.rs", "crates/README.md", "crates/new/src/lib.rs"):
+            with self.subTest(path=path):
+                self.git("reset", "--hard", self.base)
+                self.write(path)
+                self.classify(expect="full")
+
+    def test_rename_counts_both_crates(self):
+        (self.root / "crates/xtask/src/lib.rs").rename(self.root / "crates/uci/src/moved.rs")
+        self.classify(expect="bench,uci,xtask")
+
+    def test_rename_out_of_shared_path_still_runs_full(self):
+        (self.root / "Cargo.lock").rename(self.root / "docs/old-lock.md")
+        self.classify(expect="full")
+
+    def test_union_includes_differences_only_in_pr_or_merge(self):
+        self.write("crates/xtask/src/lib.rs")
+        head = self.commit()
+        self.git("reset", "--hard", self.base)
+        self.write("crates/uci/src/lib.rs")
+        self.git("add", "-A")
+        merge = self.merge(head, self.base, self.git("write-tree"))
+        self.assertEqual(self.mode(self.base, head, merge)[self.output_name], "bench,uci,xtask")
+
+    def test_prose_only_uses_different_coverage_and_mutation_rules(self):
+        self.write("docs/test-data.md")
+        head = self.commit()
+        outputs = self.mode(self.base, head, self.merge(head, self.base))
+        self.assertEqual(outputs, {"mode": "full", "mutation-scope": "none"})
+
+    def test_bootstrap_cannot_use_head_classifier(self):
+        (self.root / MUTATION_CLASSIFIER).unlink()
+        base = self.commit()
+        self.write(MUTATION_CLASSIFIER, 'print("none")\n')
+        self.classify(expect="full", base=base)
+
+    def test_base_retarget_and_stack_run_full(self):
+        for event in (
+            {"action": "edited", "changes": {"base": {"ref": {"from": "release"}}}},
+            {"stack": {"position": 1}},
+            {"ref": "branch"},
+        ):
+            with self.subTest(event=event):
+                self.git("reset", "--hard", self.base)
+                self.write("crates/uci/src/lib.rs")
+                self.classify(expect="full", **event)
 
 
 class Gate(unittest.TestCase):
     def test_mutation_requires_reports_or_an_explicit_exemption(self):
         for mode, parts, passes in (
-            ("true", "skipped", True),
-            ("true", "success", True),
-            ("true", "failure", False),
-            ("true", "cancelled", False),
-            ("false", "success", True),
-            ("false", "failure", False),
-            ("false", "cancelled", False),
-            ("false", "skipped", False),
+            ("none", "skipped", True),
+            ("none", "failure", False),
+            ("none", "cancelled", False),
+            ("uci", "success", True),
+            ("uci", "skipped", False),
+            ("full", "success", True),
+            ("full", "failure", False),
+            ("full", "cancelled", False),
+            ("full", "skipped", False),
             ("", "skipped", False),
             ("", "", False),
         ):
             with self.subTest(mode=mode, parts=parts):
                 result = run_step(
-                    "Check mutation shard result", ROOT, PROSE_ONLY=mode, PARTS_RESULT=parts,
+                    "Check mutation shard result", ROOT, MUTATION_SCOPE=mode, PARTS_RESULT=parts,
                 )
                 self.assertEqual(result.returncode == 0, passes, result.stdout + result.stderr)
 

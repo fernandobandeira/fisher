@@ -19,6 +19,7 @@ SHARED_FILES = {
     "Cargo.lock", "GLOSSARY.md", "rust-toolchain", "rust-toolchain.toml",
     "scripts/check-mutants", "scripts/classify-mutation-pr", ".github/workflows/check.yml",
 }
+RUST_SOURCE_DIRS = {"src", "tests", "benches", "examples"}
 
 
 def git(*args):
@@ -110,6 +111,11 @@ def classify(base, head, merge):
         if str(path) in ROOT_PROSE or (root == "docs" and path.suffix == ".md"):
             continue
         if root != "crates" or len(path.parts) < 3:
+            return "full"
+        source = path.parts[2:]
+        if source != ("build.rs",) and not (
+            len(source) > 1 and source[0] in RUST_SOURCE_DIRS and path.suffix == ".rs"
+        ):
             return "full"
         changed.add(path.parts[1])
     if not changed:

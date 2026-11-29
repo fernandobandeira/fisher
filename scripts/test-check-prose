@@ -322,7 +322,7 @@ class MutationScope(PullRequestFixture):
         for shared, near_miss in (
             ("Cargo.lock", "docs/Cargo.lock.md"),
             ("Cargo.toml", "docs/Cargo.toml.md"),
-            ("crates/uci/Cargo.toml", "crates/uci/Cargo.toml.md"),
+            ("crates/uci/Cargo.toml", "crates/uci/src/Cargo.toml.rs"),
             ("rust-toolchain.toml", "docs/rust-toolchain.toml.md"),
             ("rust-toolchain", "docs/rust-toolchain.md"),
             (".cargo/config.toml", "docs/cargo-config.md"),
@@ -340,6 +340,23 @@ class MutationScope(PullRequestFixture):
                 self.git("reset", "--hard", self.base)
                 self.write(near_miss)
                 self.classify(expect="bench,uci,xtask" if near_miss.startswith("crates/") else "none")
+
+    def test_only_rust_source_paths_are_scoped(self):
+        for path, expected in (
+            ("inputs", "full"),
+            ("src/inputs.txt", "full"),
+            ("tests/inputs", "full"),
+            ("other/inputs.rs", "full"),
+            ("src/nested/inputs.rs", "fisher,xtask"),
+            ("tests/nested/inputs.rs", "fisher,xtask"),
+            ("benches/inputs.rs", "fisher,xtask"),
+            ("examples/inputs.rs", "fisher,xtask"),
+            ("build.rs", "fisher,xtask"),
+        ):
+            with self.subTest(path=path):
+                self.git("reset", "--hard", self.base)
+                self.write(f"crates/fisher/{path}")
+                self.classify(expect=expected)
 
     def test_unknown_paths_fail_closed(self):
         for path in ("other.md", "docs/unplaced.rs", "crates/README.md", "crates/new/src/lib.rs"):

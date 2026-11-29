@@ -85,9 +85,9 @@ ponder move is checked as above.
 
 A literal `ponder P` in a record is an expected value from outside fisher:
 the staged sessions use one only where the plain minimax of
-[`../searchmoves/reference.py`](../searchmoves/reference.py) gives every
+[`searchmoves/reference.py`](searchmoves/reference.py) gives every
 principal variation of the best root move the same second move
-([`second-moves.txt`](second-moves.txt)).
+([`second-moves.txt`](pondering/second-moves.txt)).
 
 ### Searched moves
 

@@ -58,10 +58,10 @@ Two runner fixtures do need successors, because their scripted engine sends
 the runner to accept it: `full-spelling` and `full-spelling-literals` in
 [`uci-runner/repeated-searched-info.json`](../uci-runner/repeated-searched-info.json).
 The successor is
-[`ponder-move/uci-runner/repeated-searched-info.json`](ponder-move/uci-runner/repeated-searched-info.json),
+[`../uci-runner/repeated-searched-info.json`](../uci-runner/repeated-searched-info.json),
 which changes only those two lines of scripted output to
 `bestmove e2e4 ponder e7e5`, their reasons, and the source line.
-[`ponder-move/uci-runner/ponder-move.json`](ponder-move/uci-runner/ponder-move.json)
+[`../uci-runner/ponder-move.json`](../uci-runner/ponder-move.json)
 adds 14 fixtures for the record itself.
 
 The staged sessions under `expectations/searchmoves/`, `expectations/go-mate/`
@@ -117,7 +117,7 @@ principal variation of the best root move the same second move
 
 fisher-2ha.3 shows each check failing once before relying on it (docs/evidence.md):
 
-- The 14 fixtures of [`ponder-move.json`](ponder-move/uci-runner/ponder-move.json):
+- The 14 fixtures of [`ponder-move.json`](../uci-runner/ponder-move.json):
   a ponder move missing, not the second move, after depth 1, without a
   finished depth, with `0000`, not legal after M (a depth-5 variation the
   runner does not replay), taken from variation 2, a literal that differs,
@@ -128,7 +128,7 @@ fisher-2ha.3 shows each check failing once before relying on it (docs/evidence.m
   The fixture harness compares verdicts only, so fisher-2ha.3 must also see
   each rejection come from the new check.
 - The copies of fisher-2ha.3's acceptance criteria against the staged
-  sessions in [`ponder-move/`](ponder-move/): a copy that sends the second
+  sessions in [`../uci/pondering/`](../uci/pondering/): a copy that sends the second
   move of another variation fails `multipv.uci`; one that sends a ponder
   move after depth 1 fails `depths.uci` at its first `go depth 1`; one that
   drops it fails `depths.uci` at its first `go depth 2`.

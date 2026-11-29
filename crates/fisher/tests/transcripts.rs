@@ -98,17 +98,17 @@ mod transcript_documents {
         path::{Path, PathBuf},
     };
 
-    use super::{Engine, HANG_TIMEOUT, run_transcript};
+    use super::{Engine, HANG_TIMEOUT, run_transcript, run_transcript_with_observer, search_info};
 
     // Each registration supplies both the test's session name and the coverage check.
     macro_rules! register_transcripts {
-        ($($play:ident { $($test:ident => $name:literal,)+ })+) => {
-            const PLAYED_TRANSCRIPTS: &[&str] = &[$($($name,)+)+];
+        ($($play:ident { $($test:ident => $name:literal $(and $other:literal)?,)+ })+) => {
+            const PLAYED_TRANSCRIPTS: &[&str] = &[$($($name, $($other,)?)+)+];
 
             $($(
                 #[test]
                 fn $test() -> io::Result<()> {
-                    $play($name)
+                    $play($name $(, $other)?)
                 }
             )+)+
         };
@@ -178,9 +178,15 @@ mod transcript_documents {
             pondering_no_ponder_move => "pondering/no-ponder-move",
             pondering_held_move => "pondering/held-move",
             pondering_multipv => "pondering/multipv",
+            ponder_option_values => "pondering/option-values",
+            ponder_option_line_after_value => "pondering/option-line-after-value",
+            ponder_option_during_search => "pondering/during-search",
         }
         compare_best_moves {
             equal_scores => "equal-scores",
+        }
+        compare_responses {
+            ponder_option_changes_nothing => "pondering/unchanged-true" and "pondering/unchanged-false",
         }
     }
 
@@ -299,8 +305,40 @@ mod transcript_documents {
     }
 
     fn collect_legal_best_moves(name: &str) -> io::Result<Vec<String>> {
-        let transcript = fs::read_to_string(transcript_directory().join(transcript_path(name)))?;
+        let transcript = read_transcript(name)?;
         run_transcript(name, &transcript, HANG_TIMEOUT, Engine::start)
+    }
+
+    fn read_transcript(name: &str) -> io::Result<String> {
+        fs::read_to_string(transcript_directory().join(transcript_path(name)))
+    }
+
+    fn compare_responses(first: &str, second: &str) -> io::Result<()> {
+        assert_eq!(
+            collect_responses(first)?,
+            collect_responses(second)?,
+            "{first} and {second} sent different responses"
+        );
+        Ok(())
+    }
+
+    fn collect_responses(name: &str) -> io::Result<Vec<String>> {
+        let transcript = read_transcript(name)?;
+        let mut responses = Vec::new();
+        run_transcript_with_observer(name, &transcript, HANG_TIMEOUT, Engine::start, |reply| {
+            let reply = search_info(reply).and_then(|info| info.full).map_or_else(
+                || reply.to_owned(),
+                |info| {
+                    reply.replacen(
+                        &format!(" nps {} time {} ", info.nps, info.time),
+                        " nps {nps} time {time} ",
+                        1,
+                    )
+                },
+            );
+            responses.push(reply);
+        })?;
+        Ok(responses)
     }
 }
 
@@ -310,8 +348,18 @@ fn run_transcript<I: TranscriptIo>(
     timeout: Duration,
     start: impl FnOnce() -> io::Result<I>,
 ) -> io::Result<Vec<String>> {
+    run_transcript_with_observer(name, transcript, timeout, start, |_| {})
+}
+
+fn run_transcript_with_observer<I: TranscriptIo>(
+    name: &str,
+    transcript: &str,
+    timeout: Duration,
+    start: impl FnOnce() -> io::Result<I>,
+    observe_reply: impl FnMut(&str),
+) -> io::Result<Vec<String>> {
     let records = load_transcript(name, transcript)?;
-    Session::new(start()?, timeout).play(name, records)
+    Session::new(start()?, timeout).play(name, records, observe_reply)
 }
 
 enum Delimiter<'a> {
@@ -1211,16 +1259,26 @@ impl<I: TranscriptIo> Session<I> {
         }
     }
 
-    fn play(&mut self, name: &str, records: Vec<(usize, Record<'_>)>) -> io::Result<Vec<String>> {
+    fn play(
+        &mut self,
+        name: &str,
+        records: Vec<(usize, Record<'_>)>,
+        mut observe_reply: impl FnMut(&str),
+    ) -> io::Result<Vec<String>> {
         for (index, record) in records {
-            self.play_record(record).map_err(|error| {
-                io::Error::new(error.kind(), format!("{name}.uci:{}: {error}", index + 1))
-            })?;
+            self.play_record(record, &mut observe_reply)
+                .map_err(|error| {
+                    io::Error::new(error.kind(), format!("{name}.uci:{}: {error}", index + 1))
+                })?;
         }
         Ok(std::mem::take(&mut self.legal_best_moves))
     }
 
-    fn play_record(&mut self, record: Record<'_>) -> io::Result<()> {
+    fn play_record(
+        &mut self,
+        record: Record<'_>,
+        observe_reply: &mut impl FnMut(&str),
+    ) -> io::Result<()> {
         match record {
             Record::Send(command) => {
                 self.io.send(&command)?;
@@ -1231,7 +1289,9 @@ impl<I: TranscriptIo> Session<I> {
                 self.io.close_input();
                 Ok(())
             }
-            Record::Observe(pattern, delimiter) => self.observe(pattern.as_ref(), delimiter),
+            Record::Observe(pattern, delimiter) => {
+                self.observe(pattern.as_ref(), delimiter, observe_reply)
+            }
         }
     }
 
@@ -1311,10 +1371,14 @@ impl<I: TranscriptIo> Session<I> {
         &mut self,
         pattern: Option<&SearchInfo<'_>>,
         delimiter: Delimiter<'_>,
+        observe_reply: &mut impl FnMut(&str),
     ) -> io::Result<()> {
         let deadline = self.io.now() + self.timeout;
         let actual = loop {
             let actual = self.io.read_reply(deadline)?;
+            if let Some(reply) = &actual {
+                observe_reply(reply);
+            }
             let info = actual.as_deref().and_then(search_info);
             if let Some(info) = &info {
                 verify_node_rate(info)?;

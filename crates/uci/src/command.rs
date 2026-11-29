@@ -15,6 +15,7 @@ const PONDERHIT: &str = "ponderhit";
 const REGISTER: &str = "register";
 
 pub(super) const MULTIPV: &str = "MultiPV";
+pub(super) const PONDER_OPTION: &str = "Ponder";
 
 const STARTPOS: &str = "startpos";
 const FEN: &str = "fen";
@@ -38,11 +39,17 @@ pub(super) enum Command {
     Uci,
     IsReady,
     UciNewGame,
-    SetMultiPv(Option<NonZeroU8>),
+    SetOption(OptionValue),
     Position(Result<PositionCommand, PositionSyntaxError>),
     Go(GoParameters),
     Stop,
     Quit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OptionValue {
+    MultiPv(Option<NonZeroU8>),
+    Ponder(Option<bool>),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -126,7 +133,8 @@ pub(super) fn parse_command(line: &str) -> Input {
             STOP => return Input::Handled(Command::Stop),
             QUIT => return Input::Handled(Command::Quit),
             SETOPTION => return parse_setoption(tokens),
-            // TODO(fisher-a2q): Declare and accept the other UCI options.
+            // TODO(fisher-a2q): Declare and accept Hash, Clear Hash, Threads, Move Overhead,
+            // OwnBook, UCI_ShowWDL, UCI_LimitStrength with UCI_Elo, and SyzygyPath.
             // Fisher ignores `debug on` and `debug off` without a response by decision.
             // UCI defines `debug` as valid and debug mode as off by default.
             // Stockfish 19 responds with `Unknown command`.
@@ -141,22 +149,31 @@ pub(super) fn parse_command(line: &str) -> Input {
 fn parse_setoption<'a>(tokens: impl Iterator<Item = &'a str>) -> Input {
     // Stockfish consumes whatever token occupies the name position.
     let mut tokens = tokens.skip(1);
-    if !tokens
-        .next()
-        .is_some_and(|name| name.eq_ignore_ascii_case(MULTIPV))
-    {
+    let Some(name) = tokens.next() else {
         return Input::Ignored;
-    }
+    };
     let value = match tokens.next() {
-        Some("value") => tokens
-            .next()
-            .filter(|_| tokens.next().is_none())
-            .and_then(|value| value.parse().ok()),
+        Some("value") => tokens.next().filter(|_| tokens.next().is_none()),
         None => None,
-        // The name runs up to the value marker. MultiPV is a one-word name.
+        // The name runs up to the value marker. Both options have one-word names.
         Some(_) => return Input::Ignored,
     };
-    Input::Handled(Command::SetMultiPv(value))
+    let option = if name.eq_ignore_ascii_case(MULTIPV) {
+        OptionValue::MultiPv(value.and_then(|value| value.parse().ok()))
+    } else if name.eq_ignore_ascii_case(PONDER_OPTION) {
+        OptionValue::Ponder(value.and_then(parse_ponder_value))
+    } else {
+        return Input::Ignored;
+    };
+    Input::Handled(Command::SetOption(option))
+}
+
+fn parse_ponder_value(value: &str) -> Option<bool> {
+    match value {
+        value if value.eq_ignore_ascii_case("true") => Some(true),
+        value if value.eq_ignore_ascii_case("false") => Some(false),
+        _ => None,
+    }
 }
 
 fn parse_position<'a>(

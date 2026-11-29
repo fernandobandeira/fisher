@@ -188,23 +188,22 @@ fn a_full_cluster_throws_out_its_least_remaining_depth() -> TestResult {
     Ok(())
 }
 
-/// Many more distinct hashes than slots: every slot ends up holding one, so
-/// the table finds exactly as many as it has entries. The sizes include one
-/// cluster, a cluster count that is not a power of two (100), and a final
-/// cluster of two slots (26 entries, 7 clusters). Each size is checked again
-/// with every hash's top bit set.
+/// Many more distinct hashes than slots, spread over the whole 64-bit range:
+/// every slot ends up holding one, so the table finds exactly as many as it
+/// has entries. The sizes include one cluster, a cluster count that is not a
+/// power of two (100), and a final cluster of two slots (26 entries, 7
+/// clusters). D92 does not say how a hash chooses its cluster, so the hashes
+/// are not restricted to any part of the range: a family that is would fill
+/// every cluster under one valid choice and not under another.
 #[test]
 fn a_table_finds_as_many_positions_as_it_has_entries() -> TestResult {
     for entries in [4, 26, 400, 1 << 12] {
-        let spread = spread_hashes(entries * 64, 4);
-        let top_bit: Vec<_> = spread.iter().map(|hash| hash | 1 << 63).collect();
-        for (family, hashes) in [("spread", spread), ("top bit set", top_bit)] {
-            assert_eq!(
-                found_after_storing(entries, &hashes)?,
-                entries,
-                "{entries} entries, {family}"
-            );
-        }
+        let hashes = spread_hashes(entries * 64, 4);
+        assert_eq!(
+            found_after_storing(entries, &hashes)?,
+            entries,
+            "{entries} entries"
+        );
     }
     Ok(())
 }

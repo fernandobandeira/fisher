@@ -1,7 +1,7 @@
 # Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
 # Claim: ponderhit when fisher is not pondering is ignored: fisher sends
 # nothing for it, and a search that is running is not changed
-# (fisher-8ie rule 12, D100).
+# (fisher-8ie rule 12, D107).
 # Sources: April 2006 UCI specification
 # (https://backscattering.de/chess/uci/#unknown): "if the engine receives
 # a command which is not supposed to come, for example stop when the

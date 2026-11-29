@@ -1,16 +1,16 @@
 # Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.4. See ../README.md.
 # Claim: setoption name Ponder value true and value false are accepted
 # silently; a value that is neither gets an info string; the name is read
-# as MultiPV's is; and no value changes a response (fisher-r6y D103).
+# as MultiPV's is; and no value changes a response (fisher-r6y D110).
 # Sources: April 2006 UCI specification, setoption and option
 # (https://backscattering.de/chess/uci/#gui-setoption): "setoption name
 # id [ value x ]", and type check: "a checkbox that can either be true or
-# false" (#engine-option-type-check). D103:
+# false" (#engine-option-type-check). D110:
 # accept true and false, change nothing fisher does, and answer a value
 # that is neither with an info string, as a bad MultiPV value is answered
 # (fisher-8hc answer 4; ../../uci/multipv/option-values.uci uses
 # {message:MultiPV}). Stockfish 19 says nothing for any of these lines
-# (probes.txt, ponder-option-values); fisher differs by D103 for the bad
+# (probes.txt, ponder-option-values); fisher differs by D110 for the bad
 # values only.
 # The specification, setoption: "The name and value of the option in id
 # should not be case sensitive." So "ponder" and "PONDER" name the option
@@ -60,7 +60,7 @@
 < info string {message:Ponder}
 < readyok
 
-# The option line names the default whatever the value set (D103 and the
+# The option line names the default whatever the value set (D110 and the
 # Stockfish 19 probe).
 > setoption name Ponder value true
 > uci
@@ -70,7 +70,7 @@
 < option name MultiPV type spin default 1 min 1 max 255
 < uciok
 
-# With Ponder set to true a search answers as it does by default (D103).
+# With Ponder set to true a search answers as it does by default (D110).
 # Values from ../ponder-move/depths.uci. The bestmove record names no
 # ponder move, so it passes before and after fisher-2ha.3.
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1

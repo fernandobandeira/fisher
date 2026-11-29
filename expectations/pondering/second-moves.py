@@ -4,7 +4,7 @@ Written by fisher-2ha.1 on 2026-11-29. It reuses the plain minimax of
 ../searchmoves/reference.py (fisher-2aj rules 1 to 7 on python-chess 1.11.2,
 written without reading fisher's search) and asks one more question of it:
 for each root move, which replies start a principal variation that reaches
-that root move's score. A ponder move (fisher-r6y D99) is the second move of
+that root move's score. A ponder move (fisher-r6y D106) is the second move of
 variation 1 of the last finished depth, so a session may name it literally
 only where every principal variation of the best root move shares it. Usage:
 

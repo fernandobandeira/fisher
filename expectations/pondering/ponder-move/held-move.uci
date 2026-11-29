@@ -1,9 +1,9 @@
 # Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3. See ../README.md.
 # Claim: a move held under go infinite is released with its ponder move
-# (fisher-2ha.3, "The held move"; fisher-r6y D99).
+# (fisher-2ha.3, "The held move"; fisher-r6y D106).
 # Sources: April 2006 UCI specification, go infinite and bestmove
 # (https://backscattering.de/chess/uci/#gui-go-infinite): "search until
-# the stop command"; D99 for the ponder move; fisher-r6y D11 and D23: the
+# the stop command"; D106 for the ponder move; fisher-r6y D11 and D23: the
 # move held after a depth limit under go infinite is the move of the last
 # finished depth. Stockfish 19 released "bestmove b7b8q ponder b6c5" at
 # stop on the same position (probes.txt, infinite-stop).

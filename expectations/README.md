@@ -470,7 +470,7 @@ Stockfish differs: `go searchmoves e2e4 depth 5` stops at depth 5.
 
 fisher-2ha.1 staged the [sessions, values and checks for pondering](pondering/README.md)
 on 2026-11-29 for fisher-2ha.3, fisher-2ha.4 and fisher-2ha.5, from the
-owner's decisions D99 to D107 on fisher-r6y and the session rules of
+owner's decisions D106 to D114 on fisher-r6y and the session rules of
 fisher-8ie as amended that day (rule 2 amended, rules 11 and 12 added). No
 test reads them until those slices. They hold the meaning the `bestmove`
 record takes once a `bestmove` may name a ponder move

@@ -11,13 +11,13 @@ Sources: the April 2006 UCI specification,
 [`bestmove`](https://backscattering.de/chess/uci/#engine-bestmove):
 "bestmove <move1> [ ponder <move2> ]", "the engine has stopped searching
 and found the move <move> best in this position", and "the engine can send
-the move it likes to ponder on"; fisher-r6y D99: "fisher sends
+the move it likes to ponder on"; fisher-r6y D106: "fisher sends
 `bestmove <move> ponder <move>` whenever the principal variation of the last
 finished depth has a second move [...] The ponder move is that second move.
 No ponder move is sent when no depth finished, when the variation has one
 move (depth 1, or a best move that ends the game), or with `0000`"; the
 2ha.3 ticket: "With MultiPV above 1 it comes from variation 1"; fisher-r6y
-D107: shakmaty for whether a ponder move is legal after the best move, and
+D114: shakmaty for whether a ponder move is legal after the best move, and
 fisher's own `info` lines for the property, as D5 checks the principal
 variation.
 
@@ -51,7 +51,7 @@ change. The search found none whose record would turn wrong:
 - Sessions whose `bestmove` follows no finished depth (`go nodes 0`,
   `go depth 0`, exhausted clocks, `stop` before depth 1), a depth-0 line, a
   mate in one or `0000` keep their record unchanged: the ponder move must be
-  absent there, and fisher sends none (D99).
+  absent there, and fisher sends none (D106).
 
 Two runner fixtures do need successors, because their scripted engine sends
 `bestmove e2e4` after a principal variation `e2e4 e7e5 ...` and expects
@@ -86,7 +86,7 @@ M and P each a UCI move, nothing after P (UCI, `bestmove`). Any other text
 after M fails.
 
 The runner decides from the search's own lines whether a ponder move is
-required, and which (fisher-r6y D99). The last finished depth is the last
+required, and which (fisher-r6y D106). The last finished depth is the last
 group of full-spelling searched `info` lines the runner read since the
 previous `bestmove`; variation 1 is its line with `multipv 1`.
 

@@ -1,19 +1,19 @@
 # Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.4. See ../README.md.
-# Claim: setting Ponder changes nothing fisher does (fisher-r6y D103).
+# Claim: setting Ponder changes nothing fisher does (fisher-r6y D110).
 # This session and unchanged-false.uci differ only in the value of the
 # first line. Each must pass on its own, and fisher-2ha.4 adds a runner
 # check that plays both in fresh processes and requires the same
 # responses apart from nps and time (../README.md, Activation). Stockfish
-# 19 adds to its time for the move when Ponder is true; D103 rejects that
+# 19 adds to its time for the move when Ponder is true; D110 rejects that
 # for fisher, and gave the same bestmove either way on a fixed depth
 # (probes.txt, ponder-option-same-search-true and -false).
 # No record names a ponder move literally, so the sessions pass before
 # and after fisher-2ha.3, whichever lands first; each bestmove record
-# checks the ponder move once the record carries D99
+# checks the ponder move once the record carries D106
 # (../bestmove-record.md).
 # Sources of the values: ../ponder-move/depths.uci and no-ponder-move.uci
 # (the plain minimax of ../searchmoves/reference.py, fisher-r6y D20, D41,
-# D51 and D99), ../../uci/multipv/ for MultiPV and {nodes}, and
+# D51 and D106), ../../uci/multipv/ for MultiPV and {nodes}, and
 # ../../uci/go-white-clock-exhausted.uci for an exhausted clock.
 
 > setoption name Ponder value true

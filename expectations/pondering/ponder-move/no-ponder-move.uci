@@ -1,10 +1,10 @@
 # Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3. See ../README.md.
 # Claim: no ponder move is sent when no depth finished, when the principal
 # variation has one move because the best move ends the game, or with 0000
-# (fisher-r6y D99). Each bestmove below must come without " ponder ".
+# (fisher-r6y D106). Each bestmove below must come without " ponder ".
 # Sources: April 2006 UCI specification, bestmove
 # (https://backscattering.de/chess/uci/#engine-bestmove), where the ponder
-# move is optional. D99 for when it is absent. D20: a limit reached before
+# move is optional. D106 for when it is absent. D20: a limit reached before
 # depth 1 finishes answers with the first legal move and no info line, so
 # no finished depth carries a variation. D51: an exhausted clock at a root
 # with legal moves answers at once without info. D41 and

@@ -1,12 +1,12 @@
 # Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3. See ../README.md.
 # Claim: every bestmove names the ponder move exactly when the principal
 # variation of the last finished depth has a second move, and it is that
-# move (fisher-r6y D99).
+# move (fisher-r6y D106).
 # Sources: April 2006 UCI specification, bestmove
 # (https://backscattering.de/chess/uci/#engine-bestmove): "bestmove
 # <move1> [ ponder <move2> ]", "the engine has stopped searching and found
 # the move <move> best in this position. the engine can send the move it
-# likes to ponder on." D99: the ponder move is the second move of the
+# likes to ponder on." D106: the ponder move is the second move of the
 # principal variation of the last finished depth, and none is sent after
 # depth 1, where the variation has one move. Stockfish 19 takes a ponder
 # move from its table after depth 1 (probes.txt, depths-promotion:
@@ -27,12 +27,12 @@
 > position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
 > go depth 1
 < info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
-# D99: the variation of depth 1 has one move, so no ponder move.
+# D106: the variation of depth 1 has one move, so no ponder move.
 < bestmove b7b8q
 > go depth 2
 < info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
 < info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
-# D99 and second-moves.txt: b6c5 is the only reply that reaches cp 300.
+# D106 and second-moves.txt: b6c5 is the only reply that reaches cp 300.
 < bestmove b7b8q ponder b6c5
 > go depth 3
 < info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
@@ -52,7 +52,7 @@
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 > go depth 1
 < info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
-# D99: one move in the variation, so no ponder move.
+# D106: one move in the variation, so no ponder move.
 < bestmove h8g8
 > go depth 2
 < info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8

@@ -18,7 +18,7 @@
 # wrong-guess).
 # Values: python-chess 1.11.2 lists 29 legal moves after e2e4 e7e5 and 30
 # after e2e4 c7c5, none of them a capture, so depth 1 scores cp 0 by
-# material (fisher-2aj rules 2, 3 and 7). D99: a variation of depth 1 has
+# material (fisher-2aj rules 2, 3 and 7). D106: a variation of depth 1 has
 # no second move. Searched info spelling: fisher-r6y D41.
 
 > position startpos moves e2e4 e7e5

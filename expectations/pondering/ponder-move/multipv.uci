@@ -1,6 +1,6 @@
 # Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3. See ../README.md.
 # Claim: with MultiPV above 1 the ponder move comes from variation 1
-# (fisher-2ha.3, "The ponder move"; fisher-r6y D99 and D13).
+# (fisher-2ha.3, "The ponder move"; fisher-r6y D106 and D13).
 # Sources: April 2006 UCI specification, bestmove and setoption
 # (https://backscattering.de/chess/uci/#engine-bestmove). D12 and D13:
 # variation 1 is the best and bestmove is its first move, so its second

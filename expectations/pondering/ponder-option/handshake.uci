@@ -6,7 +6,7 @@
 # the {version} placeholder and the id author.
 # D12 (fisher-r6y, 2026-11-24) gives the MultiPV spin option, its default
 # and bounds.
-# D103 (fisher-r6y, 2026-11-29) declares Ponder as Stockfish 19 spells it.
+# D110 (fisher-r6y, 2026-11-29) declares Ponder as Stockfish 19 spells it.
 # Stockfish 19 sends "option name Ponder type check default false" and
 # lists Ponder before MultiPV (probes.txt, uci), so the Ponder line comes
 # first. The specification, option Ponder

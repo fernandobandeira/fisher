@@ -1,9 +1,9 @@
 //! Staged by fisher-2ha.1 on 2026-11-29: the session checker run over the
 //! real session with `go ponder` and `ponderhit` (fisher-8ie rules 2 as
-//! amended, 11 and 12, and rules 1, 3, 8 and 9 applied to pondering; D100,
-//! D101). Nothing declares this module yet. fisher-2ha.5 activates it with
+//! amended, 11 and 12, and rules 1, 3, 8 and 9 applied to pondering; D107,
+//! D108). Nothing declares this module yet. fisher-2ha.5 activates it with
 //! `#[path = "staged/pondering.rs"] mod pondering;` in `threaded_session.rs`
-//! and changes nothing else in it, apart from what the exports of D105
+//! and changes nothing else in it, apart from what the exports of D112
 //! force (see expectations/pondering/README.md, Activation).
 //!
 //! Waits for: a session that holds the move after `go ponder` until
@@ -12,7 +12,7 @@
 //! nothing of pondering: it reports when the test tells it to, so a report
 //! of `BestMove` stands for a limit reached while pondering.
 //!
-//! The planted copy of D101, which releases the move when a limit is
+//! The planted copy of D108, which releases the move when a limit is
 //! reached while pondering, must fail
 //! `holds_the_move_when_a_limit_is_reached_while_pondering` and the
 //! sequences below. Today's session is that copy: it answers `go ponder` as
@@ -125,7 +125,7 @@ fn ponderhit_during_a_finite_real_search_does_not_interrupt_it() -> io::Result<(
     assert_eq!(session.reply()?, "readyok\n");
     resume.send(()).map_err(io::Error::other)?;
     expect_depths(&session, 2)?;
-    // The checker reads the ponder move of D99, if any, in finish().
+    // The checker reads the ponder move of D106, if any, in finish().
     assert!(session.reply()?.starts_with("bestmove h8g8"));
     session.command("quit")?;
     assert_eq!(session.finish()?, Vec::<String>::new());
@@ -282,7 +282,7 @@ fn play_short_pondering_session(steps: impl Iterator<Item = Step>) -> io::Result
 }
 
 // The deterministic regression that the deferred row for generated command
-// sequences asks for first (D101): every sequence of up to four steps.
+// sequences asks for first (D108): every sequence of up to four steps.
 #[test]
 fn checks_every_sequence_with_pondering_up_to_four_steps() -> io::Result<()> {
     let started = Instant::now();

@@ -2,7 +2,7 @@
 # Claim: after go ponder no bestmove comes before ponderhit or stop,
 # whatever limit the go carries (fisher-8ie rule 2 as amended), and
 # ponderhit then releases the held move at once (rule 11). This is the
-# session the planted copy of fisher-r6y D101 must fail: a copy that
+# session the planted copy of fisher-r6y D108 must fail: a copy that
 # releases the move when a limit is reached while pondering sends its
 # bestmove before readyok.
 # Sources: April 2006 UCI specification, go ponder
@@ -10,7 +10,7 @@
 # pondering mode. Do not exit the search in ponder mode, even if it's
 # mate!"; ponderhit (#gui-ponderhit): "The engine should continue
 # searching but switch from pondering to normal search." Rule 2 as amended
-# and rule 11 (fisher-8ie, D100); D105: a limit of depth or nodes reached
+# and rule 11 (fisher-8ie, D107); D112: a limit of depth or nodes reached
 # while pondering ends the work and the move is held, and no limit of
 # time ends the search while pondering. Stockfish 19 held its move after
 # go ponder depth 3 and go ponder nodes 100 until ponderhit (probes.txt,
@@ -35,9 +35,9 @@
 > isready
 < readyok
 
-# A node limit reached while pondering (D105): depth 1 finishes at its
+# A node limit reached while pondering (D112): depth 1 finishes at its
 # 21st node, which is the limit, and its move is held without a ponder
-# move (D99).
+# move (D106).
 > go ponder nodes 21
 < info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
 > isready
@@ -47,7 +47,7 @@
 > isready
 < readyok
 
-# No limit of time ends the search while pondering (D105). movetime 1
+# No limit of time ends the search while pondering (D112). movetime 1
 # leaves no time after the 10 ms margin (D22, D31), so without ponder the
 # answer would be the first legal move with no info line (D20). Pondering,
 # depths 1 and 2 finish and the depth limit holds the move. At ponderhit
@@ -88,7 +88,7 @@
 < readyok
 
 # isready while pondering and still deepening: readyok, and no bestmove.
-# movetime 1 sets no limit while pondering (D105), so the search deepens
+# movetime 1 sets no limit while pondering (D112), so the search deepens
 # until ponderhit; the time for the move counted from the go has passed
 # by then (rule 11), so ponderhit interrupts it and the move of the last
 # finished depth follows (D11). The position has one legal move and is in

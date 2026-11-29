@@ -5,7 +5,7 @@
 # Sources: rule 9, D11 and D25; Stockfish 19 did the same
 # (quit-while-pondering in probes.txt). The shape follows
 # ../../uci/quit-while-deepening.uci.
-# movetime 1 gives no limit while pondering (D105), so the search
+# movetime 1 gives no limit while pondering (D112), so the search
 # deepens until quit. The position has one legal move and is in
 # test-data/open-scores.txt, so the repeated record may leave the score
 # open; the move is h8g8 whichever depth finished last, with the ponder

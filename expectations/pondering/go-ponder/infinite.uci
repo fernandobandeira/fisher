@@ -1,7 +1,7 @@
 # Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
 # Claim: after go ponder infinite, ponderhit turns pondering into the
 # search its go would have been without ponder, which is go infinite, so
-# the move stays held until stop (fisher-8ie rule 11, D100).
+# the move stays held until stop (fisher-8ie rule 11, D107).
 # Sources: April 2006 UCI specification, go infinite
 # (https://backscattering.de/chess/uci/#gui-go-infinite): "search until the
 # stop command. Do not exit the search without being told so in this

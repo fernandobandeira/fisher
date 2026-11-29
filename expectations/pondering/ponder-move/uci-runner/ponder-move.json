@@ -1,5 +1,5 @@
 {
-  "source": "Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3, in the format of expectations/uci-runner/repeated-searched-info.json. The verdicts follow the bestmove record of expectations/pondering/bestmove-record.md, written from the April 2006 UCI specification (bestmove <move1> [ ponder <move2> ]) and fisher-r6y D99: a bestmove names a ponder move exactly when variation 1 of the last finished depth has a second move, and it is that move, legal after the best move by shakmaty. The scripted output is invented for each case; each case starts in the starting position, whose 20 legal moves are published perft, or in the checkmated position of expectations/uci/terminal-positions.uci. Nothing here came from fisher.",
+  "source": "Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3, in the format of expectations/uci-runner/repeated-searched-info.json. The verdicts follow the bestmove record of expectations/pondering/bestmove-record.md, written from the April 2006 UCI specification (bestmove <move1> [ ponder <move2> ]) and fisher-r6y D106: a bestmove names a ponder move exactly when variation 1 of the last finished depth has a second move, and it is that move, legal after the best move by shakmaty. The scripted output is invented for each case; each case starts in the starting position, whose 20 legal moves are published perft, or in the checkmated position of expectations/uci/terminal-positions.uci. Nothing here came from fisher.",
   "cases": [
     {
       "name": "ponder-move-present",
@@ -35,7 +35,7 @@
         {"after_send": 1, "events": [[0, "stdout", "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"], [0, "stdout", "bestmove e2e4 ponder e7e5"]]},
         {"after_send": 2, "events": [[0, "eof", null], [0, "exit", 0]]}
       ],
-      "expected": {"verdict": "run-reject", "reason": "The variation of depth 1 has one move, so the bestmove names no ponder move (fisher-r6y D99)."}
+      "expected": {"verdict": "run-reject", "reason": "The variation of depth 1 has one move, so the bestmove names no ponder move (fisher-r6y D106)."}
     },
     {
       "name": "ponder-move-without-a-finished-depth",
@@ -44,7 +44,7 @@
         {"after_send": 1, "events": [[0, "stdout", "bestmove e2e4 ponder e7e5"]]},
         {"after_send": 2, "events": [[0, "eof", null], [0, "exit", 0]]}
       ],
-      "expected": {"verdict": "run-reject", "reason": "No info line reports a finished depth, so the bestmove names no ponder move (fisher-r6y D20 and D99)."}
+      "expected": {"verdict": "run-reject", "reason": "No info line reports a finished depth, so the bestmove names no ponder move (fisher-r6y D20 and D106)."}
     },
     {
       "name": "no-ponder-move-without-a-finished-depth",
@@ -62,7 +62,7 @@
         {"after_send": 2, "events": [[0, "stdout", "info depth 0 score mate 0"], [0, "stdout", "bestmove 0000 ponder h8g8"]]},
         {"after_send": 3, "events": [[0, "eof", null], [0, "exit", 0]]}
       ],
-      "expected": {"verdict": "run-reject", "reason": "A position with no legal move gets 0000 and no ponder move (fisher-r6y D99)."}
+      "expected": {"verdict": "run-reject", "reason": "A position with no legal move gets 0000 and no ponder move (fisher-r6y D106)."}
     },
     {
       "name": "literal-ponder-move",

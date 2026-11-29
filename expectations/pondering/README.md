@@ -5,19 +5,19 @@ fisher-2ha.3, fisher-2ha.4 or fisher-2ha.5. No test reads this directory
 yet: the transcript tests read only `expectations/uci/`. Each later slice
 activates what it needs; see [Activation](#activation).
 
-The behaviour is the owner's decisions D99 to D107 on fisher-r6y and the
+The behaviour is the owner's decisions D106 to D114 on fisher-r6y and the
 session rules of fisher-8ie as amended on 2026-11-29 (rule 2 amended,
 rules 11 and 12 added). In short: every `bestmove` names the ponder move
 when the principal variation of the last finished depth has a second move
-(D99); fisher declares `option name Ponder type check default false` and
-accepting it changes nothing (D103); after `go ponder` no `bestmove` comes
+(D106); fisher declares `option name Ponder type check default false` and
+accepting it changes nothing (D110); after `go ponder` no `bestmove` comes
 before `ponderhit` or `stop`, whatever limit the `go` carries, and a
-position with no legal move holds `0000` (rule 2, D100); `ponderhit` makes
+position with no legal move holds `0000` (rule 2, D107); `ponderhit` makes
 the search the one its `go` would have been, with depth, nodes and time
 counted from that `go`, and under `infinite` the move stays held until
 `stop` (rule 11); a `ponderhit` when fisher is not pondering is ignored
 (rule 12). GLOSSARY.md names **pondering**, the **ponder move** and the
-**held move** (D104).
+**held move** (D111).
 
 | File | What it holds | For |
 |---|---|---|
@@ -123,14 +123,14 @@ holds it.
 
 | Case | Stockfish 19 | fisher | Source |
 |---|---|---|---|
-| `go ponder` on a position with no legal move | `info depth 0 ...` and `bestmove (none)` at once | The depth-0 line at once, `0000` held until `ponderhit` or `stop` (`go-ponder/terminal.uci`) | D100, rule 2 |
-| The ponder move after depth 1 | Taken from its table: `bestmove c5b5 ponder b6b5` | None (`ponder-move/depths.uci`) | D99 |
-| `setoption name Ponder value maybe` | Nothing | An `info string` naming `Ponder` (`ponder-option/option-values.uci`) | D103 |
+| `go ponder` on a position with no legal move | `info depth 0 ...` and `bestmove (none)` at once | The depth-0 line at once, `0000` held until `ponderhit` or `stop` (`go-ponder/terminal.uci`) | D107, rule 2 |
+| The ponder move after depth 1 | Taken from its table: `bestmove c5b5 ponder b6b5` | None (`ponder-move/depths.uci`) | D106 |
+| `setoption name Ponder value maybe` | Nothing | An `info string` naming `Ponder` (`ponder-option/option-values.uci`) | D110 |
 | `setoption name Ponder value TRUE` | Refused silently | Accepted as true | The specification, `setoption` |
 | `setoption` during a search | Waits for the search to end, so under `go infinite` it read nothing more, not even `stop` | Rejected with `setoption rejected: waiting for stop` | D46 |
 | `position` and `go` during pondering | Waits for the search to end, so under `go ponder` it read nothing more | Rejected with one `info string` each (`go-ponder/rejected.uci`) | Rule 8, D23 |
 | `go nodes 0` | No node limit | The first legal move at once, no ponder move | D20 |
-| Time for the move with `Ponder` true | A quarter more | Unchanged | D103 |
+| Time for the move with `Ponder` true | A quarter more | Unchanged | D110 |
 
 The value `TRUE` follows the specification, which speaks to it, as
 [`../searchmoves/`](../searchmoves/README.md) follows the specification
@@ -180,10 +180,10 @@ Each rule and each claim of fisher-2ha, and what would catch it broken.
 | `ponderhit` when not pondering is ignored | as rule 12 | as rule 12 | |
 | No order of commands and reports releases a move early or twice | | The model with `go ponder`, `go ponder infinite` and `ponderhit` (`model_records_with_pondering_obey_session_rules`); staged `checks_every_sequence_with_pondering_up_to_four_steps` | |
 | Pondering changes no score | `go-ponder/scores-go` and `scores-ponder`, compared by a runner check fisher-2ha.5 adds | | |
-| fisher survives games with pondering on | None here | None here | None here: fisher-2ha.2 stages the script of D102 |
+| fisher survives games with pondering on | None here | None here | None here: fisher-2ha.2 stages the script of D109 |
 
 One claim of the parent has no check staged here: games with pondering on.
-D102 and D106 give it to fisher-2ha.2, a separate staging ticket.
+D109 and D113 give it to fisher-2ha.2, a separate staging ticket.
 
 ## The session checker
 
@@ -198,7 +198,7 @@ now knows, from the rules and not from any implementation:
 - The response to `uci` declares `Ponder` before `MultiPV`, and
   `setoption name Ponder` takes `true` or `false` in any case, with a
   diagnostic starting `setoption rejected: Ponder ` for any other value and
-  the busy rejection during a search (D103, D46).
+  the busy rejection during a search (D110, D46).
 - A `bestmove` may name a ponder move, which must be legal after the move
   (rule 5) and be the second move of variation 1 of the last finished
   depth (rule 3). Whether one must be named is left to the runner: the
@@ -230,21 +230,21 @@ to four steps over an alphabet of 11 (16,105 sessions; the existing
 `bestmove` that today's session sends at once after `go ponder`; the
 sequence test failed with "rule 2 at event 3: go ponder released its move
 before ponderhit, stop or exit". Today's session is therefore the planted
-copy of D101.
+copy of D108.
 
 The histories build every `BestMove` report through one function,
 `reported_best_move`, and the checker matches `SearchReport::BestMove(best_move, ..)`,
-so the export change of D105 touches one line of the protected histories.
+so the export change of D112 touches one line of the protected histories.
 
 ## Planted faults
 
 fisher-2ha.5 shows each of these failing a staged session and the checker
-(D101). If one passes both, it stops and reports: that is the new trigger of
+(D108). If one passes both, it stops and reports: that is the new trigger of
 the TLA+ row in [`docs/guardrails/deferred.md`](../../docs/guardrails/deferred.md).
 
 | Copy | Fails |
 |---|---|
-| Releases the move when a limit is reached while pondering (D101) | `go-ponder/limit-held.uci` at the first `readyok`; staged `holds_the_move_...` and the sequences (rule 2) |
+| Releases the move when a limit is reached while pondering (D108) | `go-ponder/limit-held.uci` at the first `readyok`; staged `holds_the_move_...` and the sequences (rule 2) |
 | `ponderhit` releases a move held under `go infinite` | `go-ponder/ponderhit-ignored.uci`; `rule_12_...` and the model (rule 12) |
 | `ponderhit` releases a move held under `go ponder infinite` | `go-ponder/infinite.uci`, `terminal.uci`; staged `ponderhit_leaves_go_ponder_infinite_held_until_stop` (rule 11) |
 | `ponderhit` with no pondering interrupts a finite search | `go-ponder/ponderhit-ignored.uci` (`go depth 4` loses depths); staged `ponderhit_during_a_finite_real_search_does_not_interrupt_it` |
@@ -288,7 +288,7 @@ so they pass before and after fisher-2ha.3.
    `held-move.uci`).
 6. Adapt `reported_best_move` in `crates/uci/tests/session_rules.rs` and
    the checker's pattern if the shape of `SearchReport::BestMove` changes
-   (D105). See [Open points](#open-points).
+   (D112). See [Open points](#open-points).
 
 ### fisher-2ha.4: declare and accept the Ponder option
 
@@ -316,7 +316,7 @@ so they pass before and after fisher-2ha.3.
 3. Declare the staged module with
    `#[path = "staged/pondering.rs"] mod pondering;` in
    `crates/uci/tests/threaded_session.rs`. Change nothing else in it or in
-   the checker, apart from what the exports of D105 force.
+   the checker, apart from what the exports of D112 force.
 4. Runner checks to add in `crates/fisher/tests/transcripts.rs`, each shown
    failing once: in `track_line`, a search under `go ponder` keeps fisher
    busy until `ponderhit` or `stop`, as `infinite` does until `stop`, so a
@@ -362,7 +362,7 @@ Made on 2026-11-29 and then removed. None supplied a value.
   Ponder `. The sessions match any `info string` that contains `Ponder`, as
   the MultiPV sessions match `MultiPV`.
 - **The ponder move where moves tie**, which the record checks against
-  fisher's own `info` line (D5, D99).
+  fisher's own `info` line (D5, D106).
 - **Node totals beyond the exact kinds**, as in `expectations/uci/`.
 - **How soon `bestmove` follows a `ponderhit` that finds a limit reached.**
   The transcripts see only order; the 250 ms is the release measurement's.
@@ -371,14 +371,14 @@ Made on 2026-11-29 and then removed. None supplied a value.
 
 1. **`TRUE` and `False` as values of `Ponder`.** The specification says the
    value should not be case sensitive; Stockfish 19 refuses `TRUE`. The
-   sessions and the checker follow the specification. D103 does not say;
+   sessions and the checker follow the specification. D110 does not say;
    the owner may prefer Stockfish.
 2. **Activation edits `expectations/`.** fisher-2ha.3, .4 and .5 each say
    `expectations/` is not theirs to change, yet activating these files
    moves them under `expectations/uci/` and edits `expectations/README.md`,
    as fisher-7vo will do for `searchmoves/`. The steps above are pure
    renames and given text.
-3. **The export of D105 and the checker.** If fisher-2ha.3 changes the
+3. **The export of D112 and the checker.** If fisher-2ha.3 changes the
    fields of `SearchReport::BestMove`, `reported_best_move` in the protected
    histories needs a one-line change, and the checker's pattern a change if
    the variant stops being a tuple. fisher-2ha.3 says the session checker is
@@ -387,5 +387,5 @@ Made on 2026-11-29 and then removed. None supplied a value.
    searches name none today; once fisher-2ha.3 lands, requiring it is a
    one-line change in the checker that the owner may want with that slice.
 5. **D49 while pondering.** The schedules read "no limit of time ends the
-   search while pondering" (D105) as covering the decision of D49 not to
+   search while pondering" (D112) as covering the decision of D49 not to
    start another depth.

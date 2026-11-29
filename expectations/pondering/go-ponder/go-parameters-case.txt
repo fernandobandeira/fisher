@@ -9,8 +9,8 @@ pondering was deferred.
 
 Sources: April 2006 UCI specification, go ponder
 (https://backscattering.de/chess/uci/#gui-go-ponder) and ponderhit
-(#gui-ponderhit); fisher-8ie rule 2 as amended and rule 11 (D100); D28 for
-the default depth of 4 that go ponder alone keeps, and D105 for the move
+(#gui-ponderhit); fisher-8ie rule 2 as amended and rule 11 (D107); D28 for
+the default depth of 4 that go ponder alone keeps, and D112 for the move
 it holds when that depth finishes. The depths, scores and node totals are
 those of the case it replaces, from the starting position (D28, fisher-5sg
 decision 10, fisher-4yn.1). isready is sent after depth 4, so readyok must

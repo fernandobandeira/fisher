@@ -1,9 +1,9 @@
 # Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
 # Claim: after go ponder on a position with no legal move, 0000 is held
-# until ponderhit or stop (fisher-8ie rule 2 as amended, D100).
+# until ponderhit or stop (fisher-8ie rule 2 as amended, D107).
 # Sources: April 2006 UCI specification, go ponder
 # (https://backscattering.de/chess/uci/#gui-go-ponder): "Do not exit the
-# search in ponder mode, even if it's mate!" D100 extends to go ponder the
+# search in ponder mode, even if it's mate!" D107 extends to go ponder the
 # owner's decision in ../../uci/go-infinite-terminal.uci: the depth-0
 # line at once, and 0000 held. Stockfish 19 differs: it sent
 # "bestmove (none)" at once under go ponder (probes.txt,

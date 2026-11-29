@@ -1,6 +1,6 @@
 //! Session rules 1–10 (fisher-8ie, D24 and D25), read 2026-11-24, and rules
-//! 2 as amended, 11 and 12 for pondering (D100), added by fisher-2ha.1 on
-//! 2026-11-29 with the `Ponder` option (D103) and the ponder move (D99).
+//! 2 as amended, 11 and 12 for pondering (D107), added by fisher-2ha.1 on
+//! 2026-11-29 with the `Ponder` option (D110) and the ponder move (D106).
 //! Source: April 2006 UCI, <https://backscattering.de/chess/uci/>.
 //! Record commands in input order, reports in report order, and responses
 //! at the writer, including each newline. Finish recording when the session
@@ -24,7 +24,7 @@
 //! needs stop or exit (rules 2 and 11). A `ponderhit` with no pondering
 //! changes nothing (rule 12).
 //! A ponder move, when a `bestmove` names one, must be legal after the move
-//! and be the second move of variation 1 of the last finished depth (D99).
+//! and be the second move of variation 1 of the last finished depth (D106).
 //! Whether one must be named is checked by the transcript runner, not here:
 //! records of real searches made before fisher-2ha.3 name none.
 //! Commands use ordinary UCI spelling. A report belongs to the one
@@ -154,7 +154,7 @@ struct Search {
     best_move: Option<String>,
     info: VecDeque<String>,
     last_move: Option<String>,
-    /// The second move of variation 1 of the last finished depth (D99).
+    /// The second move of variation 1 of the last finished depth (D106).
     ponder_move: Option<String>,
 }
 
@@ -400,7 +400,7 @@ impl<'a> Session<'a> {
         }
         match report {
             SearchReport::FinishedDepth(depth) => search.report_depth(depth)?,
-            // `..` keeps this arm if D105 adds the ponder move to the
+            // `..` keeps this arm if D112 adds the ponder move to the
             // report; the checker takes the ponder move from the depths.
             SearchReport::BestMove(best_move, ..) => {
                 search.best_move = Some(
@@ -441,7 +441,7 @@ impl<'a> Session<'a> {
             "string setoption rejected: MultiPV requires an integer from 1 to 255" => {
                 CommandResponse::InvalidMultiPv
             }
-            // D103 leaves the wording after the option's name to fisher-2ha.4.
+            // D110 leaves the wording after the option's name to fisher-2ha.4.
             _ if payload(text, "string setoption rejected: Ponder ") => {
                 CommandResponse::InvalidPonder
             }
@@ -697,7 +697,7 @@ fn option_response<'a>(
             words.next().is_some_and(|value| {
                 if ponder {
                     // The specification: "The name and value of the option
-                    // in id should not be case sensitive." (D103)
+                    // in id should not be case sensitive." (D110)
                     value.eq_ignore_ascii_case("true") || value.eq_ignore_ascii_case("false")
                 } else {
                     value.parse::<std::num::NonZeroU8>().is_ok()

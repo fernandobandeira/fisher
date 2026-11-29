@@ -27,7 +27,7 @@ const INFO_A: Event<'_> =
     Response("info depth 1 multipv 1 score cp -900 nodes 1 nps 1000 time 1 pv h8g8\n");
 const REJECT_POSITION: Event<'_> = Response("info string position rejected: waiting for stop\n");
 const REJECT_GO: Event<'_> = Response("info string go rejected: waiting for stop\n");
-// fisher-2ha.1: pondering (rules 2, 11 and 12, D100) and the Ponder option (D103).
+// fisher-2ha.1: pondering (rules 2, 11 and 12, D107) and the Ponder option (D110).
 const PONDER: Event<'_> = Command("go ponder");
 const PONDER_INFINITE: Event<'_> = Command("go ponder infinite");
 const PONDERHIT: Event<'_> = Command("ponderhit");
@@ -46,7 +46,7 @@ fn forced_move(fen: &str) -> rules::Move {
 }
 
 /// The one place these records build a `BestMove` report, so that a change
-/// to its fields (D105) changes one line here.
+/// to its fields (D112) changes one line here.
 fn reported_best_move(movement: Option<rules::Move>) -> SearchReport {
     SearchReport::BestMove(movement)
 }
@@ -1509,10 +1509,10 @@ fn command_responses_precede_bestmove() {
     }
 }
 
-// fisher-2ha.1 (D101): histories with go ponder and ponderhit, written
+// fisher-2ha.1 (D108): histories with go ponder and ponderhit, written
 // from fisher-8ie rules 2 (as amended), 11 and 12, and from rules 1, 3, 8
 // and 9 applied to pondering. The first rejection in
-// rule_2_go_ponder_holds_its_move is the planted fault of D101.
+// rule_2_go_ponder_holds_its_move is the planted fault of D108.
 #[test]
 fn rule_2_go_ponder_holds_its_move() {
     for release in [PONDERHIT, STOP] {
@@ -1540,7 +1540,7 @@ fn rule_2_go_ponder_holds_its_move() {
     ]);
     rejects(
         2,
-        "a limit reached while pondering released the move (D101)",
+        "a limit reached while pondering released the move (D108)",
         &[
             POSITION_A,
             Command("go ponder depth 2"),
@@ -1862,7 +1862,7 @@ fn two_variations(fen: &str, first: &[&str], second: &[&str]) -> Event<'static> 
     }))
 }
 
-// D99: a ponder move is the second move of variation 1 of the last
+// D106: a ponder move is the second move of variation 1 of the last
 // finished depth, legal after the move. Whether one must be sent is the
 // transcript runner's check (expectations/pondering/bestmove-record.md).
 #[test]
@@ -1936,7 +1936,7 @@ fn a_ponder_move_is_the_second_move_of_variation_one() {
         ],
     );
 
-    // MultiPV: the ponder move comes from variation 1 (D13, D99).
+    // MultiPV: the ponder move comes from variation 1 (D13, D106).
     let starting = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     let multipv = |line| {
         let e2e4 = variation(starting, &["e2e4"]);
@@ -1959,7 +1959,7 @@ fn a_ponder_move_is_the_second_move_of_variation_one() {
     );
 }
 
-// D103: the response to uci declares Ponder before MultiPV, as Stockfish 19
+// D110: the response to uci declares Ponder before MultiPV, as Stockfish 19
 // orders them; a value that is neither true nor false gets a diagnostic.
 #[test]
 fn the_ponder_option_is_declared_and_its_values_read() {
@@ -2187,7 +2187,7 @@ mod model {
         ReadyReleasesMove,
         NoStopBarrier,
         ReadyAfterQuit,
-        // The planted copy of D101: a limit reached while pondering
+        // The planted copy of D108: a limit reached while pondering
         // releases the move.
         PonderLimitReleases,
         // Rule 12: ponderhit releases a move held under go infinite.
@@ -2622,7 +2622,7 @@ mod model {
         );
     }
 
-    // fisher-2ha.1: the histories with go ponder and ponderhit (D101).
+    // fisher-2ha.1: the histories with go ponder and ponderhit (D108).
     #[test]
     fn model_records_with_pondering_obey_session_rules() {
         check_model(

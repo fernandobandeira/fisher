@@ -32,7 +32,7 @@ fn moves() -> Result<[MoveKey; 4], String> {
 /// Distinct, well spread 64-bit numbers, as position hashes are: the outputs
 /// of splitmix64 from a fixed seed, so that any way of choosing a cluster
 /// from the whole hash spreads them over every cluster.
-fn spread_hashes(count: usize, seed: u64) -> Vec<u64> {
+pub(super) fn spread_hashes(count: usize, seed: u64) -> Vec<u64> {
     let mut state = seed;
     (0..count)
         .map(|_| {
@@ -47,7 +47,7 @@ fn spread_hashes(count: usize, seed: u64) -> Vec<u64> {
 
 /// Stores every hash in a table of `entries` entries and counts how many
 /// the table still finds.
-fn found_after_storing(entries: usize, hashes: &[u64]) -> Result<usize, String> {
+pub(super) fn found_after_storing(entries: usize, hashes: &[u64]) -> Result<usize, String> {
     let [movement, ..] = moves()?;
     let mut table = TranspositionTable::with_entries(entries);
     for &hash in hashes {

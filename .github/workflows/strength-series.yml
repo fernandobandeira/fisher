@@ -87,7 +87,7 @@ jobs:
           strength/series prepare-rust -- "$MEASURED" "$OPPONENT"
           printf 'SERIES_RUSTUP_HOME=%s\n' "$SERIES_RUSTUP_HOME" >> "$GITHUB_ENV"
       - name: Play range
-        # fisher-dxs: 1.7× the projected slowest conditions-3 range (89.0 min), rounded up.
+        # Shared by conditions 3 and 4. Sized for 1.7× the D89 conditions-3 projection.
         timeout-minutes: 152
         env:
           MEASURED: ${{ needs.plan.outputs.measured }}

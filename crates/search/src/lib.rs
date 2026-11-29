@@ -219,7 +219,7 @@ fn search_root_moves<E>(
         .is_none()
         .then(|| progress.table.entry(hash))
         .flatten()
-        .map(transposition_table::Entry::movement);
+        .and_then(transposition_table::Entry::movement);
     let ordered = ordered_moves(
         position,
         &moves,
@@ -258,10 +258,13 @@ fn search_root_moves<E>(
         );
     }
 
-    if let Some(movement) = ranked.first().and_then(|best| best.moves.first()) {
-        progress
-            .table
-            .remember(hash, MoveKey::from(movement), depth);
+    if let Some(best) = ranked.first() {
+        progress.table.remember(
+            hash,
+            best.moves.first().map(MoveKey::from),
+            (0, depth),
+            (best.score, (-i32::MAX, i32::MAX)),
+        );
     }
     let score = ranked
         .first()
@@ -335,7 +338,7 @@ fn mate_within_depth_or_centipawns(score: i32, depth: u8) -> Score {
 fn search<E>(
     position: &Position,
     ply: u8,
-    (alpha, beta): (i32, i32),
+    window @ (alpha, beta): (i32, i32),
     progress: &mut SearchProgress<'_>,
     variations: &mut [Vec<Move>],
     previous: &[Move],
@@ -345,6 +348,14 @@ fn search<E>(
         return Ok(material(position));
     };
     best_variation.clear();
+    let hash = position.position_hash();
+    let remaining_depth = u8::try_from(1 + replies.len()).unwrap_or(u8::MAX);
+    let (table_move, cutoff) = progress.table.probe(hash, (ply, remaining_depth), window);
+    // A score inside the window can put this variation in the result. The
+    // probe only supplies cutoffs, so those variations come from the move loop.
+    if let Some(score) = cutoff {
+        return Ok(score);
+    }
     let moves = position.legal_moves();
     if moves.is_empty() {
         return Ok(terminal_score(position, ply));
@@ -357,12 +368,6 @@ fn search<E>(
     };
     let ply_index = usize::from(ply);
     let killers = progress.killers.get(ply_index).copied().unwrap_or_default();
-    let hash = position.position_hash();
-    let remaining_depth = u8::try_from(1 + replies.len()).unwrap_or(u8::MAX);
-    let table_move = progress
-        .table
-        .entry(hash)
-        .map(transposition_table::Entry::movement);
     let ordered = ordered_moves(position, &moves, previous, killers, table_move);
     let mut improved_move = None;
     for (index, movement, priority, previous_reply) in ordered {
@@ -388,10 +393,9 @@ fn search<E>(
                 &movement,
                 cutoff_priority,
             );
-            progress
-                .table
-                .remember(hash, MoveKey::from(&movement), remaining_depth);
-            return Ok(score);
+            best.score = score;
+            improved_move = Some(MoveKey::from(&movement));
+            break;
         }
         if score > best.score || (score == best.score && wins_tie) {
             best.score = score;
@@ -412,10 +416,12 @@ fn search<E>(
             best_variation.extend_from_slice(replies.first().map_or(&[], Vec::as_slice));
         }
     }
-    // A fail-low leaves the matching entry's move and depth intact.
-    if let Some(movement) = improved_move {
-        progress.table.remember(hash, movement, remaining_depth);
-    }
+    progress.table.remember(
+        hash,
+        improved_move,
+        (ply, remaining_depth),
+        (best.score, window),
+    );
     Ok(best.score)
 }
 

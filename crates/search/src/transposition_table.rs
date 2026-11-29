@@ -1,6 +1,6 @@
 use std::mem::size_of;
 
-use crate::move_order::MoveKey;
+use crate::{CHECKMATE, move_order::MoveKey};
 
 const TABLE_BYTES: usize = 16 * 1024 * 1024;
 const ENTRIES_PER_CLUSTER: usize = 4;
@@ -14,13 +14,60 @@ const ENTRIES_PER_GO: usize = if cfg!(test) {
 #[derive(Clone, Copy)]
 pub(super) struct Entry {
     hash: u64,
-    movement: MoveKey,
+    movement: Option<MoveKey>,
     pub(super) remaining_depth: u8,
+    score: StoredScore,
 }
 
 impl Entry {
-    pub(super) fn movement(self) -> MoveKey {
+    pub(super) fn movement(self) -> Option<MoveKey> {
         self.movement
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Bound {
+    Upper,
+    Lower,
+    Exact,
+}
+
+#[derive(Clone, Copy)]
+struct StoredScore {
+    value: i32,
+    bound: Bound,
+}
+
+impl StoredScore {
+    fn from_search(value: i32, (alpha, beta): (i32, i32), ply: u8) -> Self {
+        let bound = if value <= alpha {
+            Bound::Upper
+        } else if value >= beta {
+            Bound::Lower
+        } else {
+            Bound::Exact
+        };
+        Self {
+            value: Self::shift_mate(value, i32::from(ply)),
+            bound,
+        }
+    }
+
+    fn cutoff_at(self, ply: u8, (alpha, beta): (i32, i32)) -> Option<i32> {
+        let value = Self::shift_mate(self.value, -i32::from(ply));
+        match self.bound {
+            Bound::Upper => (value <= alpha).then_some(value),
+            Bound::Lower => (value >= beta).then_some(value),
+            Bound::Exact => (value <= alpha || value >= beta).then_some(value),
+        }
+    }
+
+    fn shift_mate(value: i32, plies: i32) -> i32 {
+        if value.abs() >= CHECKMATE - i32::from(u8::MAX) {
+            value + value.signum() * plies
+        } else {
+            value
+        }
     }
 }
 
@@ -48,7 +95,30 @@ impl TranspositionTable {
             .copied()
     }
 
-    pub(super) fn remember(&mut self, hash: u64, movement: MoveKey, remaining_depth: u8) {
+    pub(super) fn probe(
+        &self,
+        hash: u64,
+        (ply, remaining_depth): (u8, u8),
+        window: (i32, i32),
+    ) -> (Option<MoveKey>, Option<i32>) {
+        let Some(entry) = self.entry(hash) else {
+            return (None, None);
+        };
+        let cutoff = if entry.remaining_depth == remaining_depth {
+            entry.score.cutoff_at(ply, window)
+        } else {
+            None
+        };
+        (entry.movement(), cutoff)
+    }
+
+    pub(super) fn remember(
+        &mut self,
+        hash: u64,
+        movement: Option<MoveKey>,
+        (ply, remaining_depth): (u8, u8),
+        (score, window): (i32, (i32, i32)),
+    ) {
         let slot = self
             .cluster_mut(hash)
             .iter_mut()
@@ -58,10 +128,16 @@ impl TranspositionTable {
                 Some(entry) => (2, entry.remaining_depth),
             });
         if let Some(slot) = slot {
+            // A fail-low proves an upper bound and leaves any matching move in place.
+            let movement = movement.or_else(|| {
+                slot.filter(|entry| entry.hash == hash)
+                    .and_then(Entry::movement)
+            });
             *slot = Some(Entry {
                 hash,
                 movement,
                 remaining_depth,
+                score: StoredScore::from_search(score, window, ply),
             });
         }
     }

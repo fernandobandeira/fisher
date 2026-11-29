@@ -51,7 +51,7 @@ fn found_after_storing(entries: usize, hashes: &[u64]) -> Result<usize, String> 
     let [movement, ..] = moves()?;
     let mut table = TranspositionTable::with_entries(entries);
     for &hash in hashes {
-        table.remember(hash, movement, 1);
+        table.remember(hash, Some(movement), (0, 1), (0, (-1, 1)));
     }
     Ok(hashes
         .iter()
@@ -60,7 +60,7 @@ fn found_after_storing(entries: usize, hashes: &[u64]) -> Result<usize, String> 
 }
 
 fn same_move(entry: Option<Entry>, movement: MoveKey) -> bool {
-    entry.is_some_and(|entry| entry.movement() == movement)
+    entry.is_some_and(|entry| entry.movement() == Some(movement))
 }
 
 fn remaining_depth(entry: Option<Entry>) -> Option<u8> {
@@ -106,7 +106,7 @@ fn four_positions_fit_in_one_cluster() -> TestResult {
     let hashes = spread_hashes(4, 1);
     let mut table = TranspositionTable::with_entries(4);
     for ((&hash, &movement), depth) in hashes.iter().zip(&keys).zip(1..) {
-        table.remember(hash, movement, depth);
+        table.remember(hash, Some(movement), (0, depth), (0, (-1, 1)));
     }
     for ((&hash, &movement), depth) in hashes.iter().zip(&keys).zip(1..) {
         let entry = table.entry(hash);
@@ -120,7 +120,7 @@ fn four_positions_fit_in_one_cluster() -> TestResult {
 fn stored(table: &TranspositionTable, hash: u64) -> Option<(MoveKey, u8)> {
     table
         .entry(hash)
-        .map(|entry| (entry.movement(), entry.remaining_depth))
+        .and_then(|entry| Some((entry.movement()?, entry.remaining_depth)))
 }
 
 /// Four distinct hashes, which a table of four entries puts in one cluster.
@@ -136,9 +136,9 @@ fn storing_a_position_again_replaces_its_own_entry() -> TestResult {
     let [first, second, third, _] = moves()?;
     let [a, b, ..] = four_hashes(2);
     let mut table = TranspositionTable::with_entries(4);
-    table.remember(a, first, 2);
-    table.remember(b, second, 1);
-    table.remember(a, third, 3);
+    table.remember(a, Some(first), (0, 2), (0, (-1, 1)));
+    table.remember(b, Some(second), (0, 1), (0, (-1, 1)));
+    table.remember(a, Some(third), (0, 3), (0, (-1, 1)));
     assert!(stored(&table, a) == Some((third, 3)));
     assert!(stored(&table, b) == Some((second, 1)));
     Ok(())
@@ -153,9 +153,9 @@ fn storing_a_position_again_in_a_full_cluster_keeps_the_others() -> TestResult {
     let [a, b, c, d] = four_hashes(2);
     let mut table = TranspositionTable::with_entries(4);
     for (hash, depth) in [(a, 1), (b, 3), (c, 2), (d, 4)] {
-        table.remember(hash, first, depth);
+        table.remember(hash, Some(first), (0, depth), (0, (-1, 1)));
     }
-    table.remember(b, second, 4);
+    table.remember(b, Some(second), (0, 4), (0, (-1, 1)));
     assert!(stored(&table, b) == Some((second, 4)));
     for (hash, depth) in [(a, 1), (c, 2), (d, 4)] {
         assert!(
@@ -174,10 +174,10 @@ fn a_full_cluster_throws_out_its_least_remaining_depth() -> TestResult {
     let hashes = spread_hashes(5, 3);
     let mut table = TranspositionTable::with_entries(4);
     for (&hash, depth) in hashes.iter().zip([3, 1, 2, 4]) {
-        table.remember(hash, first, depth);
+        table.remember(hash, Some(first), (0, depth), (0, (-1, 1)));
     }
     let newcomer = hashes.get(4).copied().ok_or("five hashes")?;
-    table.remember(newcomer, second, 2);
+    table.remember(newcomer, Some(second), (0, 2), (0, (-1, 1)));
 
     let found: Vec<_> = hashes
         .iter()
@@ -185,6 +185,46 @@ fn a_full_cluster_throws_out_its_least_remaining_depth() -> TestResult {
         .collect();
     assert_eq!(found, [Some(3), None, Some(2), Some(4), Some(2)]);
     assert!(same_move(table.entry(newcomer), second));
+    Ok(())
+}
+
+/// D92, after Stockfish: a fail low keeps the move of its own position's
+/// entry, never another position's. In a full cluster a fifth position
+/// that fails low, storing an upper bound with no move, takes the slot of
+/// least remaining depth, so the entry thrown out held a move. The new
+/// entry holds no move, and the three positions left keep their own moves
+/// and remaining depths. fisher-cba.7: the copy that keeps the move of
+/// whichever entry the slot held, without comparing its position hash.
+#[test]
+fn a_fail_low_never_takes_another_position_s_move() -> TestResult {
+    let [first, second, third, fourth] = moves()?;
+    let hashes = spread_hashes(5, 3);
+    let mut table = TranspositionTable::with_entries(4);
+    let held = [(first, 3), (second, 1), (third, 2), (fourth, 4)];
+    for (&hash, &(movement, depth)) in hashes.iter().zip(&held) {
+        table.remember(hash, Some(movement), (0, depth), (0, (-1, 1)));
+    }
+    let newcomer = hashes.get(4).copied().ok_or("five hashes")?;
+    table.remember(newcomer, None, (0, 2), (0, (0, 1)));
+
+    let new_entry = table.entry(newcomer).ok_or("the fail low left no entry")?;
+    assert!(
+        new_entry.movement().is_none(),
+        "the fail low took another position's move"
+    );
+    let thrown_out = hashes.get(1).copied().ok_or("five hashes")?;
+    assert!(
+        table.entry(thrown_out).is_none(),
+        "the wrong entry was thrown out"
+    );
+    for (&hash, &(movement, depth)) in hashes.iter().zip(&held) {
+        if hash != thrown_out {
+            assert!(
+                stored(&table, hash) == Some((movement, depth)),
+                "depth {depth}: the fail low changed another position's entry"
+            );
+        }
+    }
     Ok(())
 }
 

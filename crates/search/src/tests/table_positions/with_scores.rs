@@ -169,12 +169,9 @@ fn stored_then_asked(
     (ply, remaining): (u8, u8),
     window: (i32, i32),
 ) -> Option<i32> {
-    crate::remembered_score(
-        (returned, given),
-        (stored_ply, stored_remaining),
-        (ply, remaining),
-        window,
-    )
+    let mut table = crate::transposition_table::TranspositionTable::with_entries(1);
+    table.remember(0, None, (stored_ply, stored_remaining), (returned, given));
+    table.probe(0, (ply, remaining), window).1
 }
 
 /// The entry may end the search (D93): its score, restored for the ply in

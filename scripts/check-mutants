@@ -279,8 +279,8 @@ def mutation_command(jobs):
     return [
         "cargo", "mutants", "--workspace", "--no-config", "--test-workspace=false",
         "--cap-lints=true", "--minimum-test-timeout", "300", "--annotations=none",
-        "--copy-target=false", "--cargo-arg=--locked", "--cargo-test-arg=--tests",
-        "--jobs", str(jobs),
+        "--profile", "mutation", "--cargo-arg=--locked", "--cargo-arg=--tests",
+        "--copy-target=false", "--jobs", str(jobs),
     ]
 
 

@@ -3,12 +3,14 @@
 
 import argparse
 from collections import defaultdict
+from contextlib import contextmanager
 from decimal import Decimal, InvalidOperation
 import json
 import os
 from pathlib import Path
 import re
 import shlex
+from shutil import rmtree
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -285,10 +287,30 @@ def self_test():
     assert "remove the stale floor" in compare(totals, floors, {"rules": "rules-package"}, artifacts)[1][0]
 
 
+@contextmanager
+def artifact_directory(requested):
+    if requested is None:
+        target = ROOT / "target"
+        target.mkdir(exist_ok=True)
+        with TemporaryDirectory(prefix="coverage-", dir=target) as directory:
+            yield Path(directory)
+        return
+
+    # Give sccache repeatable Cargo inputs while keeping every report isolated.
+    directory = requested.resolve()
+    directory.mkdir()
+    try:
+        yield directory
+    finally:
+        rmtree(directory)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true")
-    if parser.parse_args().self_test:
+    parser.add_argument("--artifacts", type=Path, help="Use a fresh directory at a fixed path")
+    args = parser.parse_args()
+    if args.self_test:
         self_test()
         return 0
 
@@ -309,10 +331,7 @@ def main():
             return 1
         floors = json.loads((ROOT / ".cargo/coverage-floors.json").read_text(), parse_float=Decimal)
         packages = workspace_packages()
-        target = ROOT / "target"
-        target.mkdir(exist_ok=True)
-        with TemporaryDirectory(prefix="coverage-", dir=target) as artifacts:
-            directories = Path(artifacts)
+        with artifact_directory(args.artifacts) as directories:
             totals, uncovered = own_coverage(packages, ROOT, directories, coverage_report)
             summaries, problems = compare(totals, floors, packages, directories, uncovered)
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, InvalidOperation) as error:

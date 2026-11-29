@@ -131,7 +131,7 @@ class StandInMatches(unittest.TestCase):
         self.assertFalse(passed, summary)
         self.assertIn("\nGames ended normally: 2 of 2\n", summary)
         self.assertIn("\nPonder option declared: no\n", summary)
-        self.assertIn("Verdict: fail: an engine did not declare the Ponder option (D103)\n", summary)
+        self.assertIn("Verdict: fail: an engine did not declare the Ponder option (D110)\n", summary)
 
     def test_a_run_whose_only_stops_end_a_game_fails(self):
         passed, summary = self.play("ponder-move-always-played")
@@ -213,7 +213,7 @@ class Verdicts(unittest.TestCase):
     def test_a_run_where_an_engine_does_not_declare_ponder_fails(self):
         summary, passed = self.summarize(report(ponderhits=1, stops=1), ponder_option=False)
         self.assertFalse(passed, summary)
-        self.assertIn("Verdict: fail: an engine did not declare the Ponder option (D103)\n", summary)
+        self.assertIn("Verdict: fail: an engine did not declare the Ponder option (D110)\n", summary)
 
     def test_a_run_with_no_ponderhit_fails(self):
         summary, passed = self.summarize(report(ponderhits=0, stops=3))
@@ -226,7 +226,7 @@ class Verdicts(unittest.TestCase):
         self.assertIn("1 of 2 games were played", summary)
 
     def test_the_approved_match(self):
-        self.assertEqual(MATCH.GAME_COUNT, 1000, "D102")
+        self.assertEqual(MATCH.GAME_COUNT, 1000, "D109")
         self.assertEqual((MATCH.CLOCK_SECONDS, MATCH.INCREMENT_SECONDS), (2.0, 0.05),
                          "2 seconds plus 0.05 a move, one of the time controls of D53")
         self.assertEqual(MATCH.default_concurrency(18), 8)

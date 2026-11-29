@@ -5,7 +5,7 @@ Usage: stand-in FAULT, run with the pinned python-chess.
 
 With the fault "none" it ponders as the UCI specification asks: after go ponder it holds its
 best move until ponderhit or stop, and on a terminal position it holds 0000, as fisher does
-(D100). Every other fault breaks one thing. The engine chooses its moves from the position
+(D107). Every other fault breaks one thing. The engine chooses its moves from the position
 alone, so two copies agree on a reply and ponderhit happens; half of its ponder moves are
 another legal move, so stop happens too. A reply that checkmates it is always its ponder move.
 """

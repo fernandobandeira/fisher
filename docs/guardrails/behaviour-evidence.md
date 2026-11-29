@@ -41,7 +41,7 @@ To repeat it locally, install the [pinned fastchess release](../../scripts/insta
 
 ## Ponder match
 
-fastchess has no setting for pondering, so [the ponder match](../../scripts/check-ponder-match) uses python-chess as the GUI (D102 of fisher-r6y). It plays 1,000 self-play games at 2 seconds plus 0.05 a move, with pondering on for both colors. python-chess sends `go ponder` after each `bestmove` that names a ponder move. When the opponent plays that move it sends `ponderhit`, and otherwise `stop`. At the end of a game it sends `stop` to an engine that is still pondering. The games start from the checked-in openings, two games each with the colors swapped.
+fastchess has no setting for pondering, so [the ponder match](../../scripts/check-ponder-match) uses python-chess as the GUI (D109 of fisher-r6y). It plays 1,000 self-play games at 2 seconds plus 0.05 a move, with pondering on for both colors. python-chess sends `go ponder` after each `bestmove` that names a ponder move. When the opponent plays that move it sends `ponderhit`, and otherwise `stop`. At the end of a game it sends `stop` to an engine that is still pondering. The games start from the checked-in openings, two games each with the colors swapped.
 
 The script records every line python-chess writes to and reads from each engine, with the time it handled the line. It judges each game from that record and from the clocks it keeps itself. A game fails on:
 
@@ -53,7 +53,7 @@ The script records every line python-chess writes to and reads from each engine,
 - a `bestmove` after `stop` while pondering that is not a legal move in the pondered position, with a legal ponder move after it, or `0000` when that position has no legal move (rule 5)
 - a `bestmove` after `stop` that comes more than 250 ms after it (rule 3 with D10), or never comes
 
-The run stops starting games after the first failed one. A run passes only when all 1,000 games end normally, every engine declares the `Ponder` option (D103: a GUI offers pondering only to an engine that declares it), and at least one `ponderhit` and one `stop` after a ponder move the opponent did not play were sent while an engine pondered. A `stop` that only ends a game does not count, so the path from `stop` to the next `go` is always tested. A run that never pondered cannot pass.
+The run stops starting games after the first failed one. A run passes only when all 1,000 games end normally, every engine declares the `Ponder` option (D110: a GUI offers pondering only to an engine that declares it), and at least one `ponderhit` and one `stop` after a ponder move the opponent did not play were sent while an engine pondered. A `stop` that only ends a game does not count, so the path from `stop` to the next `go` is always tested. A run that never pondered cannot pass.
 
 ### The clock
 
@@ -63,7 +63,7 @@ The script can add time at both ends. At the start, the clock starts when python
 
 ### Stockfish and terminal positions
 
-Stockfish 19 sends `bestmove (none)` at once when the ponder position is a terminal position. The UCI specification says not to leave pondering "even if it's mate", and fisher holds `0000` there (D100). The match therefore fails it by default. `--allow-release-on-terminal-position` counts such a `bestmove` instead of failing it, so that Stockfish can show that the script passes an engine that ponders. The script refuses the allowance, and fails the run without playing, unless the engine's `id name` starts with `Stockfish`. A run of fisher therefore always fails such a release.
+Stockfish 19 sends `bestmove (none)` at once when the ponder position is a terminal position. The UCI specification says not to leave pondering "even if it's mate", and fisher holds `0000` there (D107). The match therefore fails it by default. `--allow-release-on-terminal-position` counts such a `bestmove` instead of failing it, so that Stockfish can show that the script passes an engine that ponders. The script refuses the allowance, and fails the run without playing, unless the engine's `id name` starts with `Stockfish`. A run of fisher therefore always fails such a release.
 
 ### Running it
 

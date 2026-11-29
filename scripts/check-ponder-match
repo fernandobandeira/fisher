@@ -10,7 +10,7 @@ then ponderhit when the opponent plays that move, or stop when it plays another 
 The script records every line python-chess writes and reads, with the time it did so, and
 judges each game from that record and from the clocks it keeps itself.
 
-A run fails when an engine does not declare the Ponder option (D103), and when no ponderhit,
+A run fails when an engine does not declare the Ponder option (D110), and when no ponderhit,
 or no stop after a ponder move the opponent did not play, was sent while an engine pondered.
 """
 import argparse
@@ -41,7 +41,7 @@ INCREMENT_SECONDS = 0.05
 HANG_SECONDS = 5.0
 # Rule 3 of fisher-8ie with D10: the bestmove of a stopped search follows stop within 250 ms.
 STOP_ANSWER_SECONDS = 0.25
-# Only Stockfish may use --allow-release-on-terminal-position. fisher holds 0000 there (D100).
+# Only Stockfish may use --allow-release-on-terminal-position. fisher holds 0000 there (D107).
 TERMINAL_RELEASE_ENGINE = "Stockfish"
 ROOT = Path(__file__).resolve().parent.parent
 OPENINGS = ROOT / "strength/openings.epd"
@@ -419,7 +419,7 @@ def judge_early_bestmoves(record, report, allow_terminal):
     """Fail a bestmove sent while pondering, before ponderhit or stop.
 
     Stockfish 19 sends one at once when the ponder move would end the game, and fisher holds
-    0000 there (D100). With allow_terminal, such a bestmove is counted instead of failed.
+    0000 there (D107). With allow_terminal, such a bestmove is counted instead of failed.
     """
     for line, position in record.early_bestmoves:
         if (allow_terminal and position is not None
@@ -585,7 +585,7 @@ class Match:
                 self.engine_names[engine_name] += 1
                 self.ponder_option[name] = "Ponder" in protocol.options
                 if self.allow_terminal and not engine_name.startswith(TERMINAL_RELEASE_ENGINE):
-                    # fisher's run always fails a release on a terminal position (D100).
+                    # fisher's run always fails a release on a terminal position (D107).
                     self.refusal = (f"--allow-release-on-terminal-position is only for "
                                     f"{TERMINAL_RELEASE_ENGINE}, and the engine is {engine_name!r}")
                     self.failed = True
@@ -669,7 +669,7 @@ def summarize(match, duration):
     if stops_after_miss == 0:
         reasons.append("no stop was sent while an engine pondered on a ponder move the opponent did not play")
     if not ponder_option:
-        reasons.append("an engine did not declare the Ponder option (D103)")
+        reasons.append("an engine did not declare the Ponder option (D110)")
     lines = [
         f"Engine: {shlex.join(match.command)}",
         f"Engine names: {dict(match.engine_names)}",
@@ -740,7 +740,7 @@ def main(arguments=None):
         "--allow-release-on-terminal-position", action="store_true",
         help="count, instead of failing, a bestmove sent while pondering on a terminal position, "
              "as Stockfish 19 sends it. Refused unless the engine's id name starts with Stockfish: "
-             "fisher holds 0000 there (D100)")
+             "fisher holds 0000 there (D107)")
     options = parser.parse_args(arguments)
     engine = options.engine.resolve(strict=True)
     evidence = options.evidence.resolve()

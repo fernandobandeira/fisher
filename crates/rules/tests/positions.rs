@@ -129,6 +129,73 @@ fn leading_zeroes_in_the_halfmove_clock_are_accepted() {
 }
 
 #[test]
+fn halfmove_clock_matches_shakmaty() {
+    reference_games(&Chess::default(), 1..=8, |reference, chosen| {
+        let fen = Fen::from_position(reference, EnPassantMode::Always).to_string();
+        let position = Position::from_fen(&fen).unwrap();
+        assert_eq!(
+            position.halfmove_clock(),
+            u64::from(reference.halfmoves()),
+            "{fen}"
+        );
+        if let Some(chosen) = chosen {
+            let uci = UciMove::from_standard(chosen).to_string();
+            let next = position
+                .legal_moves()
+                .into_iter()
+                .find(|movement| uci_move(*movement) == uci)
+                .unwrap()
+                .play();
+            let expected = reference.clone().play(chosen).unwrap().halfmoves();
+            assert_eq!(next.halfmove_clock(), u64::from(expected), "{fen} + {uci}");
+        }
+    })
+    .unwrap();
+}
+
+#[test]
+fn insufficient_material_matches_shakmaty() -> io::Result<()> {
+    // Start some games with two bishops on squares of one color, bishops on
+    // squares of both colors, or a bishop and a knight. The published positions
+    // reach few positions with only these piece kinds.
+    let positions_with_few_pieces = [
+        "8/6bk/8/8/8/8/1B6/3K4 w - - 0 1",
+        "8/5b1k/8/8/8/8/1B6/3K4 w - - 0 1",
+        "8/5n1k/8/8/8/8/1B6/3K4 w - - 0 1",
+    ];
+    let mut positions = 0;
+    let mut insufficient = 0;
+    for fen in perft_positions()
+        .map(|(fen, _)| fen)
+        .chain(positions_with_few_pieces)
+    {
+        let start = fen
+            .parse::<Fen>()
+            .unwrap()
+            .into_position::<Chess>(CastlingMode::Standard)
+            .unwrap();
+        reference_games(&start, 1..=32, |reference, _| {
+            let fen = Fen::from_position(reference, EnPassantMode::Always).to_string();
+            let position = Position::from_fen(&fen).unwrap();
+            let expected = reference.is_insufficient_material();
+            assert_eq!(position.is_insufficient_material(), expected, "{fen}");
+            positions += 1;
+            insufficient += usize::from(expected);
+        })
+        .unwrap();
+    }
+    assert!(insufficient > 0, "no position had insufficient material");
+    assert!(
+        insufficient < positions,
+        "every position had insufficient material"
+    );
+    writeln!(
+        io::stdout().lock(),
+        "{insufficient} of {positions} positions had insufficient material"
+    )
+}
+
+#[test]
 fn the_fen_reader_matches_staged_fen_verdicts() -> Result<(), String> {
     let verdicts = include_str!("../../../expectations/fen-verdicts/verdicts.tsv");
     for line in verdicts.lines() {

@@ -15,6 +15,7 @@
 //! fisher-cba.4 on, so it runs with the table and without it.
 
 mod table_entries;
+mod table_move_cutoff;
 mod with_table;
 
 use std::{cmp::Reverse, convert::Infallible, error::Error, num::NonZeroU8};

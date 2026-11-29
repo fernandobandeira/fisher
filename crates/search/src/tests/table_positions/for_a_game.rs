@@ -142,6 +142,12 @@ fn earlier_roots() -> Result<Vec<EarlierRoot>, String> {
 /// itself, which returns a mate distance one ply off, and the copy that
 /// stores the last ranked variation's score at a setting above 1, which
 /// returns that score.
+///
+/// The later search refuses every move it asks to play, so it finishes
+/// only when the earlier root's entry ends it (D93: an entry is reused at
+/// equal remaining depth, whatever `go` stored it). Added by the check
+/// author after review of PR #182: it rejects a copy that never reuses an
+/// earlier `go`'s score, which searched on and passed before.
 #[test]
 fn an_earlier_root_answers_a_later_search_with_its_score() -> TestResult {
     for EarlierRoot {
@@ -165,8 +171,12 @@ fn an_earlier_root_answers_a_later_search_with_its_score() -> TestResult {
                     return Err(format!("{case}: the earlier go did not finish").into());
                 }
                 game.next_go();
-                let result = search_node(game.memory(), &position, (ply, depth), window, || false)
-                    .ok_or_else(|| format!("{case}: the later search did not finish"))?;
+                // Every move is refused, so only the earlier root's entry
+                // can answer: a search that plays a move does not finish.
+                let result = search_node(game.memory(), &position, (ply, depth), window, || true)
+                    .ok_or_else(|| {
+                    format!("{case}: the earlier root's entry did not answer the later search")
+                })?;
                 assert_eq!(
                     result.score, held,
                     "{case}: plain minimax holds {plain:?} there"
@@ -303,3 +313,51 @@ fn the_knights_come_back_to_the_first_root() -> TestResult {
     assert_ne!(back, start);
     Ok(())
 }
+
+/// D93: an entry is stored only for a position whose search finished, also
+/// when a later `go` comes back to it. A `go depth 2` at
+/// `INTERRUPTED_GO` is stopped at the 21st move it asks to play, after
+/// depth 1 finished and before depth 2 does; the next `go` of the game reaches the same position at plies 1 to 4
+/// with 2 plies to search and a window one centipawn wide on either side of
+/// plain minimax's score there, and must return that score exactly. Added by
+/// the check author after review of PR #182: it rejects a copy whose root
+/// stores its best so far when interrupted, which returns -400 where plain
+/// minimax gives -100 (at ply 1 with the window (-101, -100), the first case).
+#[test]
+fn an_interrupted_go_leaves_no_score_for_a_later_go() -> TestResult {
+    let position = Position::from_fen(INTERRUPTED_GO)?;
+    let plain = plain_minimax(&position, 2).score;
+    for ply in 1..=4 {
+        let held = at_ply(plain, ply);
+        for window in [(held - 1, held), (held, held + 1), (held - 1, held + 1)] {
+            let case = format!("reached at ply {ply} with {window:?}");
+            let mut game = Game::with_table_entries(ROOMY);
+            game.next_go();
+            let mut asked = 0;
+            let finished = game.deepen(&position, 2, NonZeroU8::MIN, || {
+                asked += 1;
+                asked > 20
+            });
+            if finished.len() != 1 {
+                return Err(format!(
+                    "{case}: the earlier go finished {} depths, not depth 1 alone",
+                    finished.len()
+                )
+                .into());
+            }
+            game.next_go();
+            let result = search_node(game.memory(), &position, (ply, 2), window, || false)
+                .ok_or_else(|| format!("{case}: the later search did not finish"))?;
+            assert_eq!(
+                result.score, held,
+                "{case}: plain minimax holds {plain:?} there"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Black to move, where the root's best move to depth 2 is not among the
+/// first it tries, so a root that stored its best so far when interrupted
+/// would store a score plain minimax does not give.
+const INTERRUPTED_GO: &str = "8/2p5/3p4/KP5r/1R3p1k/4P3/6P1/8 b - - 0 1";

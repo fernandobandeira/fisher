@@ -265,3 +265,96 @@ fn a_position_stored_again_in_a_later_go_replaces_its_own_entry() -> TestResult 
     }
     Ok(())
 }
+
+/// D93: an entry answers whatever `go` stored it. Stockfish 19 (edb0d9d)
+/// `src/tt.cpp`, `TranspositionTable::probe`: an entry is found by its key
+/// alone, whatever its generation, and only its generation is refreshed.
+/// An entry stored in the first `go` as the score 0 from the window (-1, 1)
+/// still holds its move in each of the next three `go`s, and at its own
+/// remaining depth its score ends a search with the windows (0, 1) and
+/// (-1, 0), where 0 is at an edge. At another remaining depth it gives its
+/// move and no score. Added by the check author after review of PR #182:
+/// it rejects a copy that uses only the current `go`'s entries, and a copy
+/// that keeps an earlier `go`'s move but never its score.
+#[test]
+fn an_entry_of_an_earlier_go_still_answers_at_its_remaining_depth() -> TestResult {
+    let [movement, ..] = moves()?;
+    let (cluster, _) = five_hashes(16)?;
+    for &hash in &cluster {
+        let mut table = TranspositionTable::with_entries(4);
+        store(&mut table, hash, movement, 2);
+        for go in 1..=3 {
+            next_go(&mut table);
+            for window in [(0, 1), (-1, 0)] {
+                let (found, cutoff) = table.probe(hash, (0, 2), window);
+                assert!(
+                    found == Some(movement),
+                    "go {go}, window {window:?}: the earlier go's move is gone"
+                );
+                assert_eq!(cutoff, Some(0), "go {go}, window {window:?}");
+            }
+            let (found, cutoff) = table.probe(hash, (0, 3), (0, 1));
+            assert!(found == Some(movement), "go {go}: deeper, the move is gone");
+            assert_eq!(cutoff, None, "go {go}: a score at another remaining depth");
+        }
+    }
+    Ok(())
+}
+
+/// D91: `ucinewgame` empties the table. A table of 400 entries holds entries
+/// in every cluster after three `go`s, and none after `clear`. Stockfish
+/// 19 (edb0d9d) `src/tt.cpp` line 205 also sets the count of `go`s back to
+/// 0; no check can see that, because an entry's age is only ever compared
+/// with the current count, and `clear` leaves no entry to compare. Added by
+/// the check author after review of PR #182: it rejects a `clear` that only
+/// resets the count, and one that empties only part of the table.
+#[test]
+fn clearing_the_table_throws_out_every_entry_of_every_go() -> TestResult {
+    let [movement, ..] = moves()?;
+    let hashes = spread_hashes(400 * 4, 15);
+    let mut table = TranspositionTable::with_entries(400);
+    for go in 0..3 {
+        if go > 0 {
+            next_go(&mut table);
+        }
+        for (&hash, remaining) in hashes.iter().zip((1..=4).cycle()) {
+            store(&mut table, hash, movement, remaining);
+        }
+    }
+    let found = |table: &TranspositionTable| {
+        hashes
+            .iter()
+            .filter(|&&hash| table.entry(hash).is_some())
+            .count()
+    };
+    assert_eq!(found(&table), 400, "before clearing, every slot is full");
+    table.clear();
+    assert_eq!(found(&table), 0, "entries left after clearing");
+    Ok(())
+}
+
+/// D91: after `clear` the table compares entries as in a first `go`. Two
+/// `go`s fill one cluster and `clear` empties it; the next `go` fills it
+/// with remaining depths 3, 1, 2 and 4, and a fifth position of 2 plies
+/// throws out the entry of 1 ply, and only that one, as
+/// `a_full_cluster_throws_out_its_least_remaining_depth` says of a first
+/// `go`. Added by the check author after review of PR #182.
+#[test]
+fn after_clearing_a_full_cluster_throws_out_its_least_remaining_depth() -> TestResult {
+    let [movement, newcomer_move, ..] = moves()?;
+    let (cluster, newcomer) = five_hashes(17)?;
+    let earlier: Vec<(u64, u8, usize)> = cluster.iter().map(|&hash| (hash, 4, 1)).collect();
+    let mut table = fill(&earlier, 1, movement);
+    table.clear();
+    next_go(&mut table);
+    for (&hash, remaining) in cluster.iter().zip([3, 1, 2, 4]) {
+        store(&mut table, hash, movement, remaining);
+    }
+    store(&mut table, newcomer, newcomer_move, 2);
+    for (&hash, remaining) in cluster.iter().zip([3, 1, 2, 4]) {
+        let kept = stored(&table, hash) == Some((movement, remaining));
+        assert_eq!(kept, remaining != 1, "the entry of {remaining} plies");
+    }
+    assert!(stored(&table, newcomer) == Some((newcomer_move, 2)));
+    Ok(())
+}

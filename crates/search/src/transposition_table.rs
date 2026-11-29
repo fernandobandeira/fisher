@@ -82,7 +82,7 @@ pub struct TranspositionTable {
 
 impl Default for TranspositionTable {
     fn default() -> Self {
-        Self::with_entries(PRODUCTION_ENTRIES)
+        Self::empty(PRODUCTION_ENTRIES)
     }
 }
 
@@ -99,6 +99,10 @@ impl TranspositionTable {
     }
 
     pub(super) fn with_entries(entries: usize) -> Self {
+        Self::empty(entries)
+    }
+
+    fn empty(entries: usize) -> Self {
         Self {
             entries: vec![None; entries].into_boxed_slice(),
             generation: 0,

@@ -1,0 +1,312 @@
+//! Staged by fisher-2ha.1 on 2026-11-29: the session checker run over the
+//! real session with `go ponder` and `ponderhit` (fisher-8ie rules 2 as
+//! amended, 11 and 12, and rules 1, 3, 8 and 9 applied to pondering; D100,
+//! D101). Nothing declares this module yet. fisher-2ha.5 activates it with
+//! `#[path = "staged/pondering.rs"] mod pondering;` in `threaded_session.rs`
+//! and changes nothing else in it, apart from what the exports of D105
+//! force (see expectations/pondering/README.md, Activation).
+//!
+//! Waits for: a session that holds the move after `go ponder` until
+//! `ponderhit` or `stop` (fisher-2ha.5). The tests drive `uci::run_session`
+//! through the scripted search of `threaded_session.rs`, which knows
+//! nothing of pondering: it reports when the test tells it to, so a report
+//! of `BestMove` stands for a limit reached while pondering.
+//!
+//! The planted copy of D101, which releases the move when a limit is
+//! reached while pondering, must fail
+//! `holds_the_move_when_a_limit_is_reached_while_pondering` and the
+//! sequences below. Today's session is that copy: it answers `go ponder` as
+//! `go`. The other copies fisher-2ha.5 must show failing are listed in the
+//! README.
+
+use std::{io, sync::atomic::Ordering, sync::mpsc, time::Instant};
+
+use super::{A, B, Report, Script, Session, Step, expect_depths, receive};
+
+const TERMINAL: &str = "position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1";
+
+#[test]
+fn holds_the_move_when_a_limit_is_reached_while_pondering() -> io::Result<()> {
+    let (session, script) = Script::start();
+    session.command(A)?;
+    session.command("go ponder depth 2")?;
+    script.report(Report::Depth)?;
+    script.report(Report::BestMove)?;
+    assert!(session.reply()?.starts_with("info depth 1 "));
+    session.command("isready")?;
+    assert_eq!(session.reply()?, "readyok\n");
+    session.command("ponderhit")?;
+    assert_eq!(session.reply()?, "bestmove h8g8\n");
+    session.command("isready")?;
+    assert_eq!(session.reply()?, "readyok\n");
+    session.command("quit")?;
+    assert_eq!(session.finish()?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn stop_during_pondering_releases_once_then_accepts_position_and_go() -> io::Result<()> {
+    // The session a GUI sends after a wrong guess (rules 1, 3 and 8).
+    let (session, script) = Script::start();
+    for command in [A, "go ponder", "stop", B, "go", "quit"] {
+        session.command(command)?;
+    }
+    script.report(Report::BestMove)?;
+    script.report(Report::BestMove)?;
+    assert_eq!(session.finish()?, ["bestmove h8g8\n", "bestmove h8h7\n"]);
+    Ok(())
+}
+
+#[test]
+fn a_position_with_no_legal_move_holds_0000_while_pondering() -> io::Result<()> {
+    let (session, script) = Script::start();
+    session.command(TERMINAL)?;
+    session.command("go ponder")?;
+    script.report(Report::BestMove)?;
+    session.command("isready")?;
+    assert_eq!(session.reply()?, "readyok\n");
+    session.command("ponderhit")?;
+    assert_eq!(session.reply()?, "bestmove 0000\n");
+    session.command("quit")?;
+    assert_eq!(session.finish()?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn ponderhit_leaves_go_ponder_infinite_held_until_stop() -> io::Result<()> {
+    let (session, script) = Script::start();
+    session.command(A)?;
+    session.command("go ponder infinite")?;
+    script.report(Report::BestMove)?;
+    session.command("ponderhit")?;
+    session.command("isready")?;
+    assert_eq!(session.reply()?, "readyok\n");
+    session.command("stop")?;
+    assert_eq!(session.reply()?, "bestmove h8g8\n");
+    session.command("quit")?;
+    assert_eq!(session.finish()?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn ponderhit_during_go_infinite_changes_nothing() -> io::Result<()> {
+    let (session, script) = Script::start();
+    session.command(A)?;
+    session.command("go infinite")?;
+    script.report(Report::BestMove)?;
+    session.command("ponderhit")?;
+    session.command("isready")?;
+    assert_eq!(session.reply()?, "readyok\n");
+    session.command("stop")?;
+    assert_eq!(session.reply()?, "bestmove h8g8\n");
+    session.command("ponderhit")?;
+    session.command("isready")?;
+    assert_eq!(session.reply()?, "readyok\n");
+    session.command("quit")?;
+    assert_eq!(session.finish()?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn ponderhit_during_a_finite_real_search_does_not_interrupt_it() -> io::Result<()> {
+    let (started, hold) = mpsc::channel();
+    let (resume, released) = mpsc::channel();
+    let session = Session::start(move |game, request, report| {
+        assert!(started.send(()).is_ok());
+        assert!(receive(&released).is_ok());
+        assert!(!request.interrupt.load(Ordering::Relaxed));
+        deepening::search(game, request, report);
+    });
+    session.command(A)?;
+    session.command("go depth 2")?;
+    receive(&hold)?;
+    session.command("ponderhit")?;
+    session.command("isready")?;
+    assert_eq!(session.reply()?, "readyok\n");
+    resume.send(()).map_err(io::Error::other)?;
+    expect_depths(&session, 2)?;
+    // The checker reads the ponder move of D99, if any, in finish().
+    assert!(session.reply()?.starts_with("bestmove h8g8"));
+    session.command("quit")?;
+    assert_eq!(session.finish()?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn quit_and_end_of_input_during_pondering_release_the_move_then_exit() -> io::Result<()> {
+    for quit in [true, false] {
+        let (mut session, script) = Script::start();
+        session.command(A)?;
+        session.command("go ponder")?;
+        script.report(Report::BestMove)?;
+        session.command("isready")?;
+        assert_eq!(session.reply()?, "readyok\n");
+        if quit {
+            session.command("quit")?;
+        } else {
+            session.eof();
+        }
+        assert_eq!(session.finish()?, ["bestmove h8g8\n"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn position_go_and_setoption_are_rejected_during_pondering() -> io::Result<()> {
+    let (session, script) = Script::start();
+    session.command(A)?;
+    session.command("go ponder")?;
+    script.report(Report::BestMove)?;
+    for (command, rejection) in [
+        (B, "position"),
+        ("go", "go"),
+        ("go ponder", "go"),
+        ("setoption name MultiPV value 2", "setoption"),
+        ("setoption name Ponder value true", "setoption"),
+    ] {
+        session.command(command)?;
+        assert_eq!(
+            session.reply()?,
+            format!("info string {rejection} rejected: waiting for stop\n")
+        );
+    }
+    session.command("ponderhit")?;
+    assert_eq!(session.reply()?, "bestmove h8g8\n");
+    session.command("quit")?;
+    assert_eq!(session.finish()?, Vec::<String>::new());
+    Ok(())
+}
+
+const PONDER_ALPHABET: [Step; 11] = [
+    Step::Command(B),
+    Step::Command("go"),
+    Step::Command("go ponder"),
+    Step::Command("go ponder infinite"),
+    Step::Command("ponderhit"),
+    Step::Command("stop"),
+    Step::Command("isready"),
+    Step::Command("quit"),
+    Step::Eof,
+    Step::Report(Report::Depth),
+    Step::Report(Report::BestMove),
+];
+
+/// What keeps a scripted search's move from being sent when it reports
+/// `BestMove`: nothing, pondering, infinite, or both (rules 2 and 11).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hold {
+    Nothing,
+    Ponder,
+    Infinite,
+    PonderInfinite,
+}
+
+impl Hold {
+    fn ponderhit(self) -> Self {
+        match self {
+            Self::Ponder => Self::Nothing,
+            Self::PonderInfinite => Self::Infinite,
+            Self::Nothing | Self::Infinite => self,
+        }
+    }
+}
+
+// Tracks which scripted reports can run, as `ScriptSearch` does for the
+// alphabet without pondering. A go queued behind a stop cannot receive a
+// scripted report until the first search reports its best move.
+enum PonderScript {
+    Idle,
+    Running(Hold),
+    Held(Hold),
+}
+
+impl PonderScript {
+    fn command(&mut self, command: &str) {
+        *self = match (&*self, command) {
+            (Self::Idle, "go") | (Self::Running(_), "stop") => Self::Running(Hold::Nothing),
+            (Self::Idle, "go ponder") => Self::Running(Hold::Ponder),
+            (Self::Idle, "go ponder infinite") => Self::Running(Hold::PonderInfinite),
+            (Self::Running(hold), "ponderhit") => Self::Running(hold.ponderhit()),
+            (Self::Held(_), "stop") => Self::Idle,
+            (Self::Held(hold), "ponderhit") => Self::reported(hold.ponderhit()),
+            _ => return,
+        };
+    }
+
+    fn report(&mut self, script: &Script, report: Report) -> io::Result<()> {
+        let Self::Running(hold) = *self else {
+            return Ok(());
+        };
+        script.report(report)?;
+        if matches!(report, Report::BestMove) {
+            *self = Self::reported(hold);
+        }
+        Ok(())
+    }
+
+    /// The state once the search has reported `BestMove`.
+    const fn reported(hold: Hold) -> Self {
+        match hold {
+            Hold::Nothing => Self::Idle,
+            Hold::Ponder | Hold::Infinite | Hold::PonderInfinite => Self::Held(hold),
+        }
+    }
+}
+
+fn play_short_pondering_session(steps: impl Iterator<Item = Step>) -> io::Result<()> {
+    let (mut session, script) = Script::start();
+    let mut search = PonderScript::Idle;
+    let mut exiting = false;
+    for step in steps.chain(std::iter::once(Step::Eof)) {
+        match step {
+            Step::Command(command) if !exiting => {
+                session.command(command)?;
+                exiting = command == "quit";
+                search.command(command);
+            }
+            Step::Eof if !exiting => {
+                session.eof();
+                exiting = true;
+            }
+            Step::Report(Report::Depth) => {
+                for _ in 0..3 {
+                    search.report(&script, Report::Depth)?;
+                }
+            }
+            Step::Report(Report::BestMove) => search.report(&script, Report::BestMove)?,
+            Step::Command(_) | Step::Eof => {}
+        }
+    }
+    drop(script);
+    session.finish().map(drop)
+}
+
+// The deterministic regression that the deferred row for generated command
+// sequences asks for first (D101): every sequence of up to four steps.
+#[test]
+fn checks_every_sequence_with_pondering_up_to_four_steps() -> io::Result<()> {
+    let started = Instant::now();
+    let mut session_count = 0;
+    for length in 0..=4 {
+        for sequence in 0..PONDER_ALPHABET.len().pow(length) {
+            let mut index = sequence;
+            let steps = (0..length).map(|_| {
+                let step = PONDER_ALPHABET.get(index % PONDER_ALPHABET.len()).copied();
+                index /= PONDER_ALPHABET.len();
+                step
+            });
+            play_short_pondering_session(steps.flatten()).map_err(|error| {
+                io::Error::other(format!("sequence {length}/{sequence}: {error}"))
+            })?;
+            session_count += 1;
+        }
+    }
+    assert_eq!(session_count, 16_105);
+    std::io::Write::write_fmt(
+        &mut io::stderr().lock(),
+        format_args!(
+            "{session_count} pondering sessions in {:?}\n",
+            started.elapsed()
+        ),
+    )
+}

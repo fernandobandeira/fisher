@@ -1,0 +1,83 @@
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.4. See ../README.md.
+# Claim: setoption name Ponder value true and value false are accepted
+# silently; a value that is neither gets an info string; the name is read
+# as MultiPV's is; and no value changes a response (fisher-r6y D103).
+# Sources: April 2006 UCI specification, setoption and option
+# (https://backscattering.de/chess/uci/#gui-setoption): "setoption name
+# id [ value x ]", and type check: "a checkbox that can either be true or
+# false" (#engine-option-type-check). D103:
+# accept true and false, change nothing fisher does, and answer a value
+# that is neither with an info string, as a bad MultiPV value is answered
+# (fisher-8hc answer 4; ../../uci/multipv/option-values.uci uses
+# {message:MultiPV}). Stockfish 19 says nothing for any of these lines
+# (probes.txt, ponder-option-values); fisher differs by D103 for the bad
+# values only.
+# The specification, setoption: "The name and value of the option in id
+# should not be case sensitive." So "ponder" and "PONDER" name the option
+# and "TRUE" and "False" are the values true and false. Stockfish 19
+# accepts the name in any case but refuses "TRUE" (its Option::operator=
+# at edb0d9d compares the value with "true" and "false" exactly); fisher
+# follows the specification there, as expectations/searchmoves/ follows it
+# where Stockfish differs. Small points the specification leaves open
+# follow Stockfish 19 (fisher-8ie): a missing value, an empty value and
+# "true extra" are values that are neither, as Stockfish refuses each. The
+# response to uci declares the default, not the value set (probes.txt:
+# "default false" after the lines above).
+
+> setoption name Ponder value true
+> isready
+< readyok
+> setoption name Ponder value false
+> isready
+< readyok
+> setoption name ponder value true
+> isready
+< readyok
+> setoption name PONDER value false
+> isready
+< readyok
+> setoption name Ponder value TRUE
+> isready
+< readyok
+> setoption name Ponder value False
+> isready
+< readyok
+
+> setoption name Ponder value maybe
+> isready
+< info string {message:Ponder}
+< readyok
+> setoption name Ponder value
+> isready
+< info string {message:Ponder}
+< readyok
+> setoption name Ponder
+> isready
+< info string {message:Ponder}
+< readyok
+> setoption name Ponder value true extra
+> isready
+< info string {message:Ponder}
+< readyok
+
+# The option line names the default whatever the value set (D103 and the
+# Stockfish 19 probe).
+> setoption name Ponder value true
+> uci
+< id name fisher {version}
+< id author Fernando Bandeira
+< option name Ponder type check default false
+< option name MultiPV type spin default 1 min 1 max 255
+< uciok
+
+# With Ponder set to true a search answers as it does by default (D103).
+# Values from ../ponder-move/depths.uci. The bestmove record names no
+# ponder move, so it passes before and after fisher-2ha.3.
+> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+> go depth 3
+< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 2 multipv 1 score cp -900 nodes 23 nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
+< bestmove h8g8
+> quit
+! exit

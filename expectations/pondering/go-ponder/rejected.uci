@@ -1,0 +1,47 @@
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
+# Claim: position, go and setoption during pondering are rejected with
+# one info string each and change nothing; after the bestmove the earlier
+# position and setting are still current (fisher-8ie rule 8, applied to
+# pondering unchanged; fisher-r6y D23 and D46).
+# Sources: rule 8 and its owner decisions (fisher-l7f.9, D23: it holds
+# for every search); D46 for setoption. The specification does not settle
+# it. Stockfish 19 does not reject: it waits for the search to end before
+# it applies position, and so under go ponder it read nothing more, not
+# even stop (probes.txt, position-go-while-pondering); fisher keeps
+# rule 8. The diagnostics are those of ../../uci/go-infinite.uci and
+# ../../uci/multipv/setoption-during-search.uci.
+# Scores and principal variations: ../searchmoves/reference.py through
+# ../second-moves.txt. Searched info spelling: fisher-r6y D41.
+
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> go ponder depth 2
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+> position startpos
+< info string {message:position rejected: waiting for stop}
+> go depth 1
+< info string {message:go rejected: waiting for stop}
+> go ponder depth 1
+< info string {message:go rejected: waiting for stop}
+> setoption name MultiPV value 2
+< info string {message:setoption rejected: waiting for stop}
+> isready
+< readyok
+> ponderhit
+< bestmove b7b8q ponder b6c5
+# The position and MultiPV 1 are unchanged: one variation, from b7b8q.
+> go depth 1
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< bestmove b7b8q
+
+# go ponder is rejected during another search as any go is.
+> go infinite depth 1
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+> go ponder
+< info string {message:go rejected: waiting for stop}
+> isready
+< readyok
+> stop
+< bestmove b7b8q
+> quit
+! exit

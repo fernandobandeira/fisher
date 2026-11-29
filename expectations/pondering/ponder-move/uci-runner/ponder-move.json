@@ -1,0 +1,133 @@
+{
+  "source": "Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3, in the format of expectations/uci-runner/repeated-searched-info.json. The verdicts follow the bestmove record of expectations/pondering/bestmove-record.md, written from the April 2006 UCI specification (bestmove <move1> [ ponder <move2> ]) and fisher-r6y D99: a bestmove names a ponder move exactly when variation 1 of the last finished depth has a second move, and it is that move, legal after the best move by shakmaty. The scripted output is invented for each case; each case starts in the starting position, whose 20 legal moves are published perft, or in the checkmated position of expectations/uci/terminal-positions.uci. Nothing here came from fisher.",
+  "cases": [
+    {
+      "name": "ponder-move-present",
+      "transcript": ["> go depth 2", "< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}", "< info depth 2 multipv 1 score cp 0 nodes 79 nps {nps} time {time} pv {pv}", "< bestmove {legal}", "> quit", "! exit"],
+      "script": [
+        {"after_send": 1, "events": [[0, "stdout", "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"], [0, "stdout", "info depth 2 multipv 1 score cp 0 nodes 79 nps 79000 time 1 pv e2e4 e7e5"], [0, "stdout", "bestmove e2e4 ponder e7e5"]]},
+        {"after_send": 2, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "accept", "reason": "The ponder move is e7e5, the second move of the variation of depth 2, the last finished depth."}
+    },
+    {
+      "name": "ponder-move-missing",
+      "transcript": ["> go depth 2", "< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}", "< info depth 2 multipv 1 score cp 0 nodes 79 nps {nps} time {time} pv {pv}", "< bestmove {legal}", "> quit", "! exit"],
+      "script": [
+        {"after_send": 1, "events": [[0, "stdout", "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"], [0, "stdout", "info depth 2 multipv 1 score cp 0 nodes 79 nps 79000 time 1 pv e2e4 e7e5"], [0, "stdout", "bestmove e2e4"]]},
+        {"after_send": 2, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "run-reject", "reason": "The variation of the last finished depth has a second move, so the bestmove must name it."}
+    },
+    {
+      "name": "ponder-move-not-the-second-move",
+      "transcript": ["> go depth 2", "< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}", "< info depth 2 multipv 1 score cp 0 nodes 79 nps {nps} time {time} pv {pv}", "< bestmove {legal}", "> quit", "! exit"],
+      "script": [
+        {"after_send": 1, "events": [[0, "stdout", "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"], [0, "stdout", "info depth 2 multipv 1 score cp 0 nodes 79 nps 79000 time 1 pv e2e4 e7e5"], [0, "stdout", "bestmove e2e4 ponder d7d5"]]},
+        {"after_send": 2, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "run-reject", "reason": "d7d5 is legal after e2e4 but is not the second move of the variation, e7e5."}
+    },
+    {
+      "name": "ponder-move-after-depth-one",
+      "transcript": ["> go depth 1", "< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}", "< bestmove {legal}", "> quit", "! exit"],
+      "script": [
+        {"after_send": 1, "events": [[0, "stdout", "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"], [0, "stdout", "bestmove e2e4 ponder e7e5"]]},
+        {"after_send": 2, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "run-reject", "reason": "The variation of depth 1 has one move, so the bestmove names no ponder move (fisher-r6y D99)."}
+    },
+    {
+      "name": "ponder-move-without-a-finished-depth",
+      "transcript": ["> go nodes 0", "< bestmove {legal}", "> quit", "! exit"],
+      "script": [
+        {"after_send": 1, "events": [[0, "stdout", "bestmove e2e4 ponder e7e5"]]},
+        {"after_send": 2, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "run-reject", "reason": "No info line reports a finished depth, so the bestmove names no ponder move (fisher-r6y D20 and D99)."}
+    },
+    {
+      "name": "no-ponder-move-without-a-finished-depth",
+      "transcript": ["> go nodes 0", "< bestmove {legal}", "> quit", "! exit"],
+      "script": [
+        {"after_send": 1, "events": [[0, "stdout", "bestmove e2e4"]]},
+        {"after_send": 2, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "accept", "reason": "No info line reports a finished depth, and the bestmove names no ponder move."}
+    },
+    {
+      "name": "ponder-move-with-the-null-move",
+      "transcript": ["> position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1", "> go depth 1", "< info depth 0 score mate 0", "< bestmove 0000", "> quit", "! exit"],
+      "script": [
+        {"after_send": 2, "events": [[0, "stdout", "info depth 0 score mate 0"], [0, "stdout", "bestmove 0000 ponder h8g8"]]},
+        {"after_send": 3, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "run-reject", "reason": "A position with no legal move gets 0000 and no ponder move (fisher-r6y D99)."}
+    },
+    {
+      "name": "literal-ponder-move",
+      "transcript": ["> go depth 2", "< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}", "< info depth 2 multipv 1 score cp 0 nodes 79 nps {nps} time {time} pv {pv}", "< bestmove e2e4 ponder e7e5", "> quit", "! exit"],
+      "script": [
+        {"after_send": 1, "events": [[0, "stdout", "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"], [0, "stdout", "info depth 2 multipv 1 score cp 0 nodes 79 nps 79000 time 1 pv e2e4 e7e5"], [0, "stdout", "bestmove e2e4 ponder e7e5"]]},
+        {"after_send": 2, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "accept", "reason": "The literal ponder move matches, and it is the second move of the variation."}
+    },
+    {
+      "name": "literal-ponder-move-differs",
+      "transcript": ["> go depth 2", "< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}", "< info depth 2 multipv 1 score cp 0 nodes 79 nps {nps} time {time} pv {pv}", "< bestmove e2e4 ponder e7e5", "> quit", "! exit"],
+      "script": [
+        {"after_send": 1, "events": [[0, "stdout", "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"], [0, "stdout", "info depth 2 multipv 1 score cp 0 nodes 79 nps 79000 time 1 pv e2e4 d7d5"], [0, "stdout", "bestmove e2e4 ponder d7d5"]]},
+        {"after_send": 2, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "run-reject", "reason": "The ponder move is the variation's second move, but the record names e7e5."}
+    },
+    {
+      "name": "ponder-move-not-legal",
+      "transcript": ["> go depth 5", "< info depth 5 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}", "< bestmove {legal}", "> quit", "! exit"],
+      "script": [
+        {"after_send": 1, "events": [[0, "stdout", "info depth 5 multipv 1 score cp 0 nodes 1200 nps 60000 time 20 pv e2e4 e2e5 g1f3 b8c6 f1b5"], [0, "stdout", "bestmove e2e4 ponder e2e5"]]},
+        {"after_send": 2, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "run-reject", "reason": "The runner does not replay a variation at depth 5, so only the legality check catches e2e5, which Black cannot play after e2e4."}
+    },
+    {
+      "name": "ponder-move-from-variation-one",
+      "transcript": ["> setoption name MultiPV value 2", "> go depth 2", "< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}", "< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}", "< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}", "< info depth 2 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}", "< bestmove {legal}", "> quit", "! exit"],
+      "script": [
+        {"after_send": 2, "events": [[0, "stdout", "info depth 1 multipv 1 score cp 0 nodes 40 nps 40000 time 1 pv e2e4"], [0, "stdout", "info depth 1 multipv 2 score cp 0 nodes 40 nps 40000 time 1 pv d2d4"], [0, "stdout", "info depth 2 multipv 1 score cp 0 nodes 120 nps 120000 time 1 pv e2e4 e7e5"], [0, "stdout", "info depth 2 multipv 2 score cp 0 nodes 120 nps 120000 time 1 pv d2d4 d7d5"], [0, "stdout", "bestmove e2e4 ponder e7e5"]]},
+        {"after_send": 3, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "accept", "reason": "With MultiPV 2 the ponder move is the second move of variation 1."}
+    },
+    {
+      "name": "ponder-move-from-variation-two",
+      "transcript": ["> setoption name MultiPV value 2", "> go depth 2", "< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}", "< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}", "< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}", "< info depth 2 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}", "< bestmove {legal}", "> quit", "! exit"],
+      "script": [
+        {"after_send": 2, "events": [[0, "stdout", "info depth 1 multipv 1 score cp 0 nodes 40 nps 40000 time 1 pv e2e4"], [0, "stdout", "info depth 1 multipv 2 score cp 0 nodes 40 nps 40000 time 1 pv d2d4"], [0, "stdout", "info depth 2 multipv 1 score cp 0 nodes 120 nps 120000 time 1 pv e2e4 e7e5"], [0, "stdout", "info depth 2 multipv 2 score cp 0 nodes 120 nps 120000 time 1 pv d2d4 d7d5"], [0, "stdout", "bestmove e2e4 ponder d7d5"]]},
+        {"after_send": 3, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "run-reject", "reason": "d7d5 is the second move of variation 2; the ponder move comes from variation 1."}
+    },
+    {
+      "name": "ponder-move-of-a-held-move",
+      "transcript": ["> go infinite", "> isready", "<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}", "< readyok", "> stop", "< bestmove e2e4", "> quit", "! exit"],
+      "script": [
+        {"after_send": 2, "events": [[0, "stdout", "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"], [0, "stdout", "info depth 2 multipv 1 score cp 0 nodes 79 nps 79000 time 1 pv e2e4 e7e5"], [0, "stdout", "readyok"]]},
+        {"after_send": 3, "events": [[0, "stdout", "bestmove e2e4 ponder e7e5"]]},
+        {"after_send": 4, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "accept", "reason": "A move held under go infinite is released with the second move of the last finished depth's variation."}
+    },
+    {
+      "name": "ponder-move-of-a-held-move-missing",
+      "transcript": ["> go infinite", "> isready", "<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}", "< readyok", "> stop", "< bestmove e2e4", "> quit", "! exit"],
+      "script": [
+        {"after_send": 2, "events": [[0, "stdout", "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"], [0, "stdout", "info depth 2 multipv 1 score cp 0 nodes 79 nps 79000 time 1 pv e2e4 e7e5"], [0, "stdout", "readyok"]]},
+        {"after_send": 3, "events": [[0, "stdout", "bestmove e2e4"]]},
+        {"after_send": 4, "events": [[0, "eof", null], [0, "exit", 0]]}
+      ],
+      "expected": {"verdict": "run-reject", "reason": "The held move must be released with its ponder move."}
+    }
+  ]
+}

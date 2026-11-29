@@ -1,0 +1,86 @@
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3. See ../README.md.
+# Claim: every bestmove names the ponder move exactly when the principal
+# variation of the last finished depth has a second move, and it is that
+# move (fisher-r6y D99).
+# Sources: April 2006 UCI specification, bestmove
+# (https://backscattering.de/chess/uci/#engine-bestmove): "bestmove
+# <move1> [ ponder <move2> ]", "the engine has stopped searching and found
+# the move <move> best in this position. the engine can send the move it
+# likes to ponder on." D99: the ponder move is the second move of the
+# principal variation of the last finished depth, and none is sent after
+# depth 1, where the variation has one move. Stockfish 19 takes a ponder
+# move from its table after depth 1 (probes.txt, depths-promotion:
+# "bestmove c5b5 ponder b6b5"); fisher differs by that decision.
+# Scores and principal variations: the plain minimax of
+# ../searchmoves/reference.py (fisher-2aj rules 1 to 7, python-chess
+# 1.11.2), with every second move listed in ../second-moves.txt. A ponder
+# move is written literally only where every principal variation of the
+# best root move shares it; elsewhere the bestmove record checks it
+# against the search's own info line (../bestmove-record.md).
+# Node totals: fisher-2aj rule 7 and fisher-4yn.1. A depth-1 total is the
+# number of legal moves at the root; a depth-2 total below a root with one
+# legal move is exact (owner decision on PR #74); every other total reads
+# {nodes}. Searched info spelling: fisher-r6y D41.
+
+# The promotion position of ../searchmoves/README.md: 21 legal moves, and
+# b7b8q the unique best root move at depths 1 to 4.
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> go depth 1
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+# D99: the variation of depth 1 has one move, so no ponder move.
+< bestmove b7b8q
+> go depth 2
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+# D99 and second-moves.txt: b6c5 is the only reply that reaches cp 300.
+< bestmove b7b8q ponder b6c5
+> go depth 3
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+< info depth 3 multipv 1 score cp 600 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5 f4g5
+< bestmove b7b8q ponder b6c5
+> go depth 4
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+< info depth 3 multipv 1 score cp 600 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5 f4g5
+# second-moves.txt: every principal variation that reaches cp 600 at
+# depth 4 starts b7b8q b6c5; the fourth move ties, so the line reads {pv}.
+< info depth 4 multipv 1 score cp 600 nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove b7b8q ponder b6c5
+
+# The first position of ../../uci/go-infinite.uci: one legal move, h8g8.
+> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+> go depth 1
+< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+# D99: one move in the variation, so no ponder move.
+< bestmove h8g8
+> go depth 2
+< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 2 multipv 1 score cp -900 nodes 23 nps {nps} time {time} pv {pv}
+# second-moves.txt: 21 replies reach cp -900 at depth 2, so the ponder move
+# is whichever second move the info line above reports (bestmove-record.md).
+< bestmove h8g8
+> go depth 3
+< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 2 multipv 1 score cp -900 nodes 23 nps {nps} time {time} pv {pv}
+# The mate h6g7 is the only reply that reaches mate -1 (second-moves.txt).
+# The variation ends in checkmate after two moves (fisher-r6y D5).
+< info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
+< bestmove h8g8 ponder h6g7
+> go depth 4
+< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 2 multipv 1 score cp -900 nodes 23 nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
+< info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
+< bestmove h8g8 ponder h6g7
+
+# The starting position: every score is cp 0 to depth 4 and the moves
+# tie (go-parameters.uci), so the ponder move is the info line's.
+> position startpos
+> go depth 2
+< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+# fisher-4yn.1: 79 nodes through depth 2 with cutoffs.
+< info depth 2 multipv 1 score cp 0 nodes 79 nps {nps} time {time} pv {pv}
+< bestmove {legal}
+> quit
+! exit

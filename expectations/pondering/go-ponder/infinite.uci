@@ -1,0 +1,43 @@
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
+# Claim: after go ponder infinite, ponderhit turns pondering into the
+# search its go would have been without ponder, which is go infinite, so
+# the move stays held until stop (fisher-8ie rule 11, D100).
+# Sources: April 2006 UCI specification, go infinite
+# (https://backscattering.de/chess/uci/#gui-go-infinite): "search until the
+# stop command. Do not exit the search without being told so in this
+# mode!"; ponderhit (#gui-ponderhit). Rule 11: "With infinite the move
+# stays held until stop." Stockfish 19 sent nothing between ponderhit and
+# stop after go ponder infinite depth 2 (probes.txt,
+# go-ponder-infinite-ponderhit-stop).
+# Scores and principal variations: ../searchmoves/reference.py through
+# ../second-moves.txt. The second position has one legal move and is in
+# test-data/open-scores.txt, so the repeated records may leave the score
+# open, as ../../uci/go-infinite.uci does. Searched info spelling: D41.
+
+# With a depth limit, the move of depth 2 is held through ponderhit.
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> go ponder infinite depth 2
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+> isready
+< readyok
+> ponderhit
+> isready
+< readyok
+> stop
+< bestmove b7b8q ponder b6c5
+
+# Without one, the search deepens through ponderhit until stop.
+> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+> go ponder infinite
+< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 2 multipv 1 score cp -900 nodes 23 nps {nps} time {time} pv {pv}
+> ponderhit
+> isready
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< readyok
+> stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove h8g8
+> quit
+! exit

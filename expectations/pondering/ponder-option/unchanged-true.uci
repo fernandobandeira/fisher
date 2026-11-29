@@ -1,0 +1,53 @@
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.4. See ../README.md.
+# Claim: setting Ponder changes nothing fisher does (fisher-r6y D103).
+# This session and unchanged-false.uci differ only in the value of the
+# first line. Each must pass on its own, and fisher-2ha.4 adds a runner
+# check that plays both in fresh processes and requires the same
+# responses apart from nps and time (../README.md, Activation). Stockfish
+# 19 adds to its time for the move when Ponder is true; D103 rejects that
+# for fisher, and gave the same bestmove either way on a fixed depth
+# (probes.txt, ponder-option-same-search-true and -false).
+# No record names a ponder move literally, so the sessions pass before
+# and after fisher-2ha.3, whichever lands first; each bestmove record
+# checks the ponder move once the record carries D99
+# (../bestmove-record.md).
+# Sources of the values: ../ponder-move/depths.uci and no-ponder-move.uci
+# (the plain minimax of ../searchmoves/reference.py, fisher-r6y D20, D41,
+# D51 and D99), ../../uci/multipv/ for MultiPV and {nodes}, and
+# ../../uci/go-white-clock-exhausted.uci for an exhausted clock.
+
+> setoption name Ponder value true
+> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> go depth 3
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+< info depth 3 multipv 1 score cp 600 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5 f4g5
+< bestmove b7b8q
+> go nodes 0
+< bestmove {legal}
+> go wtime 0
+< bestmove {legal}
+> go infinite depth 2
+< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+> isready
+< readyok
+> stop
+< bestmove b7b8q
+> setoption name MultiPV value 2
+> go depth 2
+< info depth 1 multipv 1 score cp 800 nodes {nodes} nps {nps} time {time} pv b7b8q
+< info depth 1 multipv 2 score cp 400 nodes {nodes} nps {nps} time {time} pv b7b8r
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv b7b8q b6c5
+< info depth 2 multipv 2 score cp 200 nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove b7b8q
+> setoption name MultiPV value 1
+> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+> go depth 4
+< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 2 multipv 1 score cp -900 nodes 23 nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
+< info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
+< bestmove h8g8
+> quit
+! exit

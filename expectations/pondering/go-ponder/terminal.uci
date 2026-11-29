@@ -1,0 +1,44 @@
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
+# Claim: after go ponder on a position with no legal move, 0000 is held
+# until ponderhit or stop (fisher-8ie rule 2 as amended, D100).
+# Sources: April 2006 UCI specification, go ponder
+# (https://backscattering.de/chess/uci/#gui-go-ponder): "Do not exit the
+# search in ponder mode, even if it's mate!" D100 extends to go ponder the
+# owner's decision in ../../uci/go-infinite-terminal.uci: the depth-0
+# line at once, and 0000 held. Stockfish 19 differs: it sent
+# "bestmove (none)" at once under go ponder (probes.txt,
+# go-ponder-checkmated and go-ponder-stalemate-stop). The depth-0 lines
+# and 0000 follow ../../uci/terminal-positions.uci (D41, D42).
+# With infinite as well, ponderhit leaves 0000 held until stop (rule 11).
+
+# Checkmate, released by ponderhit.
+> position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1
+> go ponder
+< info depth 0 score mate 0
+> isready
+< readyok
+> ponderhit
+< bestmove 0000
+
+# Stalemate, released by stop.
+> position fen 7k/5K2/6Q1/8/8/8/8/8 b - - 0 1
+> go ponder depth 3
+< info depth 0 score cp 0
+> isready
+< readyok
+> stop
+< bestmove 0000
+
+# Checkmate under go ponder infinite: ponderhit does not release it.
+> position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1
+> go ponder infinite
+< info depth 0 score mate 0
+> isready
+< readyok
+> ponderhit
+> isready
+< readyok
+> stop
+< bestmove 0000
+> quit
+! exit

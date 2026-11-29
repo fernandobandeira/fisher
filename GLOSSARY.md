@@ -252,8 +252,16 @@ _Avoid_: connection, game
 A move as UCI writes it: the square a piece leaves, the square it reaches, and a piece kind when a pawn promotes, such as e7e8q. It does not say whether it castles or captures; only a position can turn it into a move.
 _Avoid_: long algebraic notation, coordinate move, move string
 
+**Pondering**:
+Searching, in the other color's time, the position that follows the ponder move. It starts with `go ponder` and ends with `ponderhit` or `stop`.
+_Avoid_: permanent brain, thinking ahead
+
+**Ponder move**:
+The reply fisher expects to its best move: the second move of the principal variation of the last finished depth, sent as `ponder` after the move in `bestmove`.
+_Avoid_: expected reply, predicted move, guess
+
 **Held move**:
-The best move or `0000` withheld after `go infinite` until `stop`.
+The best move or `0000` withheld after `go infinite` until `stop`, or after `go ponder` until `ponderhit` or `stop`.
 
 ### The clock
 

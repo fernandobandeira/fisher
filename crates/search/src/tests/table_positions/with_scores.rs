@@ -163,15 +163,37 @@ fn ends_the_search(stored: Stored, asked: (u8, u8), window: (i32, i32)) -> Optio
 /// against its window is the one the search uses, so `one_entry.rs` checks
 /// it. fisher-cba.7 may adapt this signature if its seam differs, but the
 /// classification stays inside the seam. Change only this function.
+///
+/// Each thread builds its one-entry table once and reuses it (fisher-u67):
+/// `one_entry.rs` asks this seam 166,698 times, and a copy that builds every
+/// table at production size must not spend the mutation gate's time building
+/// one per question. Every call is still a question about its own entry
+/// alone. Every call stores the same position hash, 0, with no move, and
+/// never starts a go, so the table's one slot is always the matching slot,
+/// `remember` overwrites the whole entry in it, the move it keeps is `None`
+/// either way, and the generation stays 0. What `probe` then reads is
+/// exactly what this call stored, as in a new table. A copy that never
+/// stores leaves the table as empty as a new one. In a copy that builds a
+/// larger table, the matching slot is still the one overwritten and the one
+/// read.
 fn stored_then_asked(
     (returned, given): (i32, (i32, i32)),
     (stored_ply, stored_remaining): (u8, u8),
     (ply, remaining): (u8, u8),
     window: (i32, i32),
 ) -> Option<i32> {
-    let mut table = crate::transposition_table::TranspositionTable::with_entries(1);
-    table.remember(0, None, (stored_ply, stored_remaining), (returned, given));
-    table.probe(0, (ply, remaining), window).1
+    use std::cell::RefCell;
+
+    use crate::transposition_table::TranspositionTable;
+
+    thread_local! {
+        static TABLE: RefCell<TranspositionTable> =
+            RefCell::new(TranspositionTable::with_entries(1));
+    }
+    TABLE.with_borrow_mut(|table| {
+        table.remember(0, None, (stored_ply, stored_remaining), (returned, given));
+        table.probe(0, (ply, remaining), window).1
+    })
 }
 
 /// The entry may end the search (D93): its score, restored for the ply in

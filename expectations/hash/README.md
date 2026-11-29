@@ -102,8 +102,12 @@ the spawn or of reading the report; it does not pass.
 It relies on two things fisher does: the emptying at `ucinewgame` writes
 every entry, so the table's pages are resident, and the size is read
 after `readyok`. Each process makes the default table and frees it before
-it sets its size, so whatever the allocator keeps of that table it keeps
-in both, and a correct build stays above the threshold.
+it sets its size. The allocator need not keep the same amount of that
+table in both, since it can reuse the space differently for a request of
+1 MiB and one of 64 MiB; the margin covers it. Even if only the process
+set to 1 MiB kept the whole default table, about 16,384 KiB
+(16,777,152 bytes), a correct build would still be about
+64,512 - 16,384 = 48,128 KiB apart, above the threshold of 39,936 KiB.
 
 The allocator matters only to failing a faulty build that makes the table
 asked for and then frees it. The check spawns fisher with

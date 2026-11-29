@@ -430,8 +430,13 @@ fn a_hash_of_sixty_four_mib_holds_its_memory() -> io::Result<()> {
 /// table emptied, as `ps -o rss=` reports it after `readyok`. The table's
 /// pages are resident because the emptying at `ucinewgame` writes every
 /// entry. Before it sets its size, each process makes the default table
-/// and then frees it; whatever the allocator keeps of that table, it keeps
-/// in both processes, so a correct build stays above the threshold.
+/// and then frees it. The allocator need not keep the same amount of that
+/// table in both, since it can reuse the space differently for a request
+/// of 1 MiB and one of 64 MiB; the margin covers it. Even if only the
+/// process set to 1 MiB kept the whole default table, about 16,384 KiB
+/// (16,777,152 bytes), a correct build would still be about
+/// 64,512 - 16,384 = 48,128 KiB apart, above `SIXTY_FOUR_OVER_ONE_KIB`
+/// (39,936 KiB).
 ///
 /// `MallocLargeCache=0` stops the system allocator of macOS from keeping a
 /// freed block of 64 MiB resident for reuse. It matters to a faulty build

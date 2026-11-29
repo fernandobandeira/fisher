@@ -13,8 +13,10 @@
 //! right one can search otherwise. So this check records the size the real
 //! setter passes to the constructor, and requires exactly the size that was
 //! set. `transposition_table/table_size.rs` in `search` checks what the
-//! constructor builds for that size. No table here asks for more than
-//! 64 MiB (D100).
+//! constructor builds for that size. What the setter then does with the
+//! table it gets back, and the constructor a non-test build calls, are
+//! seen through the binary by `a_hash_of_sixty_four_mib_holds_its_memory`
+//! in `fisher`. No table here asks for more than 64 MiB (D100).
 
 use std::cell::RefCell;
 

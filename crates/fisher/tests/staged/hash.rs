@@ -14,19 +14,21 @@
 //! first that shows the two sides can differ. No check asks for a table
 //! above 64 MiB, and none sets the maximum (fisher-a2q.1.1).
 //!
-//! No check here tells a size above the default from the default. Above
+//! No search here tells a size above the default from the default. Above
 //! 16 MiB the table barely fills in a search a check can afford, so whether
 //! 64 MiB searches otherwise than 16 depends on how the search picks a
 //! cluster: with a stand-in at 1a6407f, depth 8 from the starting position
 //! told 64 MiB from 16 by 18 nodes, by 122 with one correct way of picking
 //! a cluster and by 1 with another, and told 64 from 32 by nothing with
-//! either. A size above the default is checked where it can be seen
-//! without a search: `every_accepted_value_reaches_the_table` in `uci`
-//! (64 reaches the worker's table unchanged), `table_size.rs` in
-//! `deepening` (64 reaches the constructor unchanged), and `table_size.rs`
-//! in `search` (the table of 64 MiB holds 699,050 whole clusters).
+//! either. `a_hash_of_sixty_four_mib_holds_its_memory` sees the size
+//! instead in the memory fisher holds, which depends on no search and no
+//! way of picking a cluster.
 
-use std::{io, time::Instant};
+use std::{
+    io,
+    process::{Child, Command},
+    time::Instant,
+};
 
 use super::{Engine, HANG_TIMEOUT, TranscriptIo, search_info};
 
@@ -315,4 +317,76 @@ fn hold_then_search(mib: Option<u32>) -> io::Result<(Search, Search)> {
         }
     }
     Err(io::Error::other("fisher closed its output before bestmove"))
+}
+
+/// The least resident memory, in KiB, that a fisher set to 64 MiB holds
+/// beyond a fisher set to 1 MiB: half way between what a table of 64 MiB
+/// and one of 16 MiB hold beyond one of 1 MiB, worked out from the bytes of
+/// whole clusters in `table_size.rs` of `search` (1 KiB = 1,024 bytes):
+///
+/// - 64 MiB: 67,108,800 bytes. 1 MiB: 1,048,512 bytes. 16 MiB:
+///   16,777,152 bytes.
+/// - 64 against 1: 67,108,800 - 1,048,512 = 66,060,288 bytes = 64,512 KiB.
+/// - 16 against 1: 16,777,152 - 1,048,512 = 15,728,640 bytes = 15,360 KiB.
+/// - Half way: (64,512 + 15,360) / 2 = 39,936 KiB, 24,576 KiB (24 MiB) from
+///   each.
+///
+/// Measured by the check author on 2026-11-29 with a stand-in at 4507b24,
+/// whose table writes every entry when it is made: on macOS, 67,744 KiB at
+/// 64 MiB and 3,232 KiB at 1 MiB; on Linux (Debian bookworm, aarch64),
+/// 67,672 and 3,160. Both are 64,512 KiB apart, as worked out. Three
+/// faulty copies that keep a table of 16 MiB at 64 were 15,360 to
+/// 15,392 KiB apart on both.
+const SIXTY_FOUR_OVER_ONE_KIB: u64 = 39_936;
+
+/// D100, D103: an accepted value of 64 MiB gives the search a table of
+/// 64 MiB, seen through the binary as the memory fisher holds. A fresh
+/// fisher sets the size, empties the table with `ucinewgame`, which writes
+/// every entry, and answers `readyok`; then the operating system reports
+/// the memory it holds resident, by `ps -o rss=`, which reads KiB on macOS
+/// and on Linux. Comparing two sizes cancels the memory fisher holds for
+/// everything else. Fails on the copy whose setter builds the table of the
+/// size asked and then keeps a default one above 16 MiB, on the copy whose
+/// constructor outside a test build stops at 16 MiB, and on the copy whose
+/// worker passes at most 16 to the setter of its `Game`: each holds about
+/// 15,360 KiB more at 64 than at 1.
+#[test]
+fn a_hash_of_sixty_four_mib_holds_its_memory() -> io::Result<()> {
+    let one = resident_kib(1)?;
+    let sixty_four = resident_kib(64)?;
+    assert!(
+        sixty_four.saturating_sub(one) >= SIXTY_FOUR_OVER_ONE_KIB,
+        "fisher held {sixty_four} KiB at 64 MiB and {one} KiB at 1 MiB, \
+         less than {SIXTY_FOUR_OVER_ONE_KIB} KiB apart"
+    );
+    Ok(())
+}
+
+/// The resident memory, in KiB, of a fresh fisher set to `mib` MiB, its
+/// table emptied. `MallocLargeCache=0` stops the system allocator of macOS
+/// from keeping freed blocks resident for reuse: without it, a stand-in
+/// set to 64 MiB and then to 1 MiB still held 85,200 KiB, the freed table
+/// of 64 MiB included. Linux ignores the variable; its allocator returns a
+/// block that large to the system when it is freed.
+fn resident_kib(mib: u32) -> io::Result<u64> {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_fisher"));
+    command.env("MallocLargeCache", "0");
+    let mut engine = Engine::spawn(&mut command)?;
+    engine.send(hash(mib).as_bytes())?;
+    engine.send(b"ucinewgame\n")?;
+    ready(&mut engine)?;
+    let id = engine
+        .child
+        .as_ref()
+        .map(Child::id)
+        .ok_or_else(|| io::Error::other("fisher is not running"))?;
+    let report = Command::new("ps")
+        .args(["-o", "rss=", "-p", &id.to_string()])
+        .output()?;
+    let kib = String::from_utf8_lossy(&report.stdout)
+        .trim()
+        .parse()
+        .map_err(|error| io::Error::other(format!("ps did not report a size: {error}")))?;
+    quit(engine)?;
+    Ok(kib)
 }

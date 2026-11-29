@@ -30,7 +30,7 @@
 
 use std::mem::{size_of, size_of_val};
 
-use super::{Entry, TranspositionTable, moves, spread_hashes};
+use super::{Entry, TranspositionTable, moves};
 
 type TestResult = Result<(), String>;
 
@@ -65,26 +65,44 @@ impl<T> Reserved for Box<[T]> {
     }
 }
 
-/// The bytes `table` has reserved for its entries.
+/// The bytes `table` has reserved for its entries. The call names the
+/// trait, so the field's own type must implement `Reserved`: a type that
+/// only dereferences to one that does, and may own another allocation,
+/// does not compile, where a method call would measure through the
+/// dereference and miss that allocation.
 fn reserved_bytes(table: &TranspositionTable) -> usize {
-    table.entries.reserved_bytes()
+    Reserved::reserved_bytes(&table.entries)
 }
 
 /// How many positions a table holds, seen from outside it: store far more
 /// distinct, well spread hashes than it could hold, sixteen for every slot
 /// the size could give, and count how many it still finds, as
 /// `found_after_storing` does. A table that has the slots but cannot reach
-/// them all holds fewer.
+/// them all holds fewer. The hashes are made again to count them, never
+/// kept: at 64 MiB, 67,108,864 / 24 = 2,796,202 slots, so 44,739,232
+/// hashes of 8 bytes, 357,913,856 bytes, more than five times the table.
 fn held(table: &mut TranspositionTable, mib: usize) -> Result<usize, String> {
     let [movement, ..] = moves()?;
-    let hashes = spread_hashes(mib * MIB / size_of::<Option<Entry>>() * 16, 7);
-    for &hash in &hashes {
+    let count = mib * MIB / size_of::<Option<Entry>>() * 16;
+    for hash in spread(count, 7) {
         table.remember(hash, Some(movement), (0, 1), (0, (-1, 1)));
     }
-    Ok(hashes
-        .iter()
-        .filter(|&&hash| table.entry(hash).is_some())
+    Ok(spread(count, 7)
+        .filter(|&hash| table.entry(hash).is_some())
         .count())
+}
+
+/// The hashes of `spread_hashes` in `transposition_table.rs`, the outputs
+/// of splitmix64 from `seed`, made one at a time.
+fn spread(count: usize, seed: u64) -> impl Iterator<Item = u64> {
+    let mut state = seed;
+    (0..count).map(move |_| {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut mixed = state;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        mixed ^ (mixed >> 31)
+    })
 }
 
 /// The entries a table of `mib` MiB holds, or `None` without a table.
@@ -124,6 +142,18 @@ const RESERVED: [(usize, usize); 5] = [
     (16, 16_777_152),
     (64, 67_108_800),
 ];
+
+/// D100 and the rule of fisher-a2q.1: every entry of the table of 64 MiB,
+/// the most any check asks for, can hold a position: 2,796,200 entries,
+/// worked out beside `RESERVED`. `a_table_of_n_mib_reserves_its_whole_clusters`
+/// shows the allocation; this shows the table reaches all of it. Fails on
+/// the copy that allocates all 67,108,800 bytes but picks its clusters only
+/// among the first 174,762, the clusters of 16 MiB: it holds 699,048.
+#[test]
+fn a_table_of_sixty_four_mib_holds_every_entry() -> TestResult {
+    assert_eq!(entries(64)?, Some(2_796_200), "a table of 64 MiB");
+    Ok(())
+}
 
 /// The rule of fisher-a2q.1 and D100: a table of N MiB reserves no more
 /// than N × 2^20 bytes for its entries, counted from the allocation, not

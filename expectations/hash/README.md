@@ -57,6 +57,18 @@ to standard error. Both go to standard output, as D102 says.
 | `crates/search/src/tests/comparison/hash_size.rs` | `mod hash_size;` in `crates/search/src/tests/comparison.rs`. Run its ignored test in release and report its line. |
 | `crates/uci/src/session/tests/hash.rs` | `mod hash;` in `crates/uci/src/session/tests.rs`, and the body of its seam `run_with_table`. |
 
+If the Ponder option (fisher-2ha.4, staged by fisher-2ha.1 in pull
+request #190) is active before fisher-a2q.1.2, `handshake.uci` here would
+fail a correct fisher: it has no Ponder line. In that order fisher-a2q.1.2
+leaves `handshake.uci` here unused and instead moves
+`expectations/pondering/ponder-option/handshake-with-hash.uci` over
+`uci/multipv/handshake.uci` (Hash, then Ponder, then MultiPV, as Stockfish
+19 orders them), and
+`expectations/pondering/ponder-option/option-line-after-value-with-hash.uci`
+over `uci/pondering/option-line-after-value.uci`. The two literal
+handshake tests in `crates/uci/tests/session.rs` then take the Hash line
+before the Ponder line. Every other row above is the same in either order.
+
 A seam is the one function whose body the build writes: it names the
 constructor or the private session parts as they are built. Its comment says
 what it must do, and the build may not change what the checks around it
@@ -67,9 +79,9 @@ assert.
 | Decision | Check |
 |---|---|
 | D100: the option line, before MultiPV | `handshake.uci` |
-| D100: the default is 16 MiB, and a value sizes the table the search uses | `the_size_reaches_the_search` in `hash.rs` of `fisher` (1 MiB against the default); `every_accepted_value_reaches_the_table` in `hash.rs` of `uci` (64 reaches the worker's table unchanged); `a_size_set_on_a_game_reaches_its_constructor` and `a_size_whose_memory_is_not_had_is_said` in `table_size.rs` of `deepening` |
-| The size of a table of N MiB | `table_size.rs` of `search`: the entries of 1, 2, 3 and 16 MiB worked out by hand, whole clusters for any entry size, no more bytes reserved than asked, the bytes reserved for 1, 2, 3, 16 and 64 MiB worked out by hand (699,050 clusters, 67,108,800 bytes for 64 MiB), and the default table equal to 16 MiB |
-| D101: memory that cannot be had | `a_size_whose_bytes_do_not_fit_fails` in `table_size.rs` of `search`; `a_size_whose_memory_is_not_had_is_said` in `table_size.rs` of `deepening`; `memory_that_cannot_be_had_ends_the_session` and `commands_after_memory_that_cannot_be_had_are_ignored` in `hash.rs` of `uci` |
+| D100: the default is 16 MiB, and a value sizes the table the search uses | `the_size_reaches_the_search` in `hash.rs` of `fisher` (1 MiB against the default); `a_hash_of_sixty_four_mib_holds_its_memory` in `hash.rs` of `fisher` (a fresh fisher set to 64 MiB holds at least 39,936 KiB more resident than one set to 1 MiB, half way between the 64,512 KiB a table of 64 MiB adds and the 15,360 KiB one of 16 MiB adds); `every_accepted_value_reaches_the_table` in `hash.rs` of `uci` (64 reaches the worker's table unchanged); `a_size_set_on_a_game_reaches_its_constructor` and `a_size_whose_memory_is_not_had_is_said` in `table_size.rs` of `deepening` |
+| The size of a table of N MiB | `table_size.rs` of `search`: the entries of 1, 2, 3 and 16 MiB worked out by hand, whole clusters for any entry size, no more bytes reserved than asked, the bytes reserved for 1, 2, 3, 16 and 64 MiB worked out by hand (699,050 clusters, 67,108,800 bytes for 64 MiB), all 2,796,200 entries of 64 MiB holding a position, and the default table equal to 16 MiB |
+| D101: memory that cannot be had | `a_size_whose_bytes_do_not_fit_fails` in `table_size.rs` of `search`; `a_size_whose_memory_is_not_had_is_said` in `table_size.rs` of `deepening`; `memory_that_cannot_be_had_ends_the_session` and `commands_after_memory_that_cannot_be_had_are_ignored` in `hash.rs` of `uci`, each requiring that the change to 32 MiB began, and `the_size_refused_is_accepted_when_its_memory_is_had` with the same request and the memory had |
 | D102: a bad value ends fisher | The ten sessions above; `a_bad_value_ends_the_session_without_touching_the_table` in `hash.rs` of `uci` |
 | D105: any accepted value empties the table | `hash_of_the_size_already_set_empties_the_table` and `hash_of_another_size_empties_the_table` in `hash.rs` of `fisher`; `every_accepted_value_reaches_the_table` in `hash.rs` of `uci` |
 | D105: a Hash change keeps the position and MultiPV, and `ucinewgame` keeps the size | `a_hash_change_keeps_the_position_and_the_multipv_setting` and `ucinewgame_keeps_the_size` in `hash.rs` of `fisher` |
@@ -137,16 +149,20 @@ Read at sf_19 (`edb0d9d`) on 2026-11-29:
   another way, as long as the status is not zero and stdout carries only the
   info string after the last reply.
 - Memory the operating system refuses for a size that fits. Only scripted.
-- Two lines that only a non-test build runs: the constructor `deepening`
+- A table of 40 MiB or more where 64 was asked, made only on the two
+  lines that a non-test build alone runs: the constructor `deepening`
   calls outside a test build, and the worker's call to the setter of the
   `Game` it holds, which the seam of `uci` replaces. Each is a direct call
-  with the size unchanged, and the owner reads both. Through the binary,
-  `the_size_reaches_the_search` sees 1 MiB reach the search.
-- That a size above the default reaches the search through the binary.
-  No check can see it without depending on how the search picks a
-  cluster: with a stand-in at 1a6407f, `go depth 8` from the starting
-  position told 64 MiB from 16 by 18 nodes, and by 122 and by 1 with two
-  other correct ways of picking a cluster; it told 64 from 32 by 1 node,
-  and by none with either of the other two. The check that compared them
-  was removed in favour of the checks of `uci`, `deepening` and `search`
-  above, which see 64 reach each step without a search.
+  with the size unchanged, and the owner reads both.
+  `a_hash_of_sixty_four_mib_holds_its_memory` sees both through the
+  binary, but only to its threshold: a table of 40 MiB adds exactly
+  39,936 KiB over 1 MiB (41,942,976 - 1,048,512 bytes), so a cap at 40 MiB
+  or above passes it. The constructor itself is checked at every size by
+  `table_size.rs` of `search`.
+- That a size above the default changes a search through the binary.
+  Whether it does depends on how the search picks a cluster: with a
+  stand-in at 1a6407f, `go depth 8` from the starting position told
+  64 MiB from 16 by 18 nodes, and by 122 and by 1 with two other correct
+  ways of picking a cluster; it told 64 from 32 by 1 node, and by none
+  with either of the other two. The binary's check of a size above the
+  default reads the memory fisher holds instead.

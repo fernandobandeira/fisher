@@ -281,6 +281,12 @@ impl Running {
         self.begun.recv_timeout(HANG_TIMEOUT).ok()
     }
 
+    /// Every change that has begun and not yet been taken by `begun`, in
+    /// the order they began.
+    fn begun_so_far(&self) -> Vec<Change> {
+        self.begun.try_iter().collect()
+    }
+
     /// Lets one held change end.
     fn release(&self) -> io::Result<()> {
         self.release
@@ -460,8 +466,8 @@ fn every_accepted_value_reaches_the_table() -> io::Result<()> {
 /// themselves, never for the session to read again, so a session that ends
 /// passes however its reader is scheduled. The input stays open until the
 /// verdict, so a session that needs any more input after `lines` does not
-/// end, and fails.
-fn ends_by_itself(session: Running, lines: &str, message: &str) -> io::Result<Run> {
+/// end, and fails. Returns the run and the changes that began.
+fn ends_by_itself(session: Running, lines: &str, message: &str) -> io::Result<(Run, Vec<Change>)> {
     session.queue(lines)?;
     assert_eq!(
         session.next_line(HANG_TIMEOUT).as_deref(),
@@ -474,7 +480,8 @@ fn ends_by_itself(session: Running, lines: &str, message: &str) -> io::Result<Ru
         ));
     };
     assert!(result.is_err(), "the session ended cleanly");
-    Ok(session.into_run(result))
+    let begun = session.begun_so_far();
+    Ok((session.into_run(result), begun))
 }
 
 /// D101, D102: when the memory for an accepted value cannot be had, fisher
@@ -482,20 +489,40 @@ fn ends_by_itself(session: Running, lines: &str, message: &str) -> io::Result<Ru
 /// error, which the binary turns into a non-zero exit status. The Hash
 /// command is the last input: fisher ends by itself while its input is
 /// still open, without another command. The value is 32: were the seam
-/// wired to a real table, it would still ask for no more than 64 MiB.
-/// Fails on the copy that keeps the table it had and plays on (rejected in
-/// D101), on the copy that ends without a word, on the copy that ends only
-/// when its input closes, and on the copy that needs one more input after
-/// the refusal before it ends.
+/// wired to a real table, it would still ask for no more than 64 MiB. The
+/// change to 32 MiB must have begun: the refusal comes from the table, and
+/// `the_size_refused_is_accepted_when_its_memory_is_had` shows the same
+/// request succeeds when the table has the memory. Fails on the copy that
+/// keeps the table it had and plays on (rejected in D101), on the copy
+/// that ends without a word, on the copy that ends only when its input
+/// closes, on the copy that needs one more input after the refusal before
+/// it ends, and on the copy whose worker says 32 MiB cannot be had without
+/// asking the table.
 #[test]
 fn memory_that_cannot_be_had_ends_the_session() -> io::Result<()> {
-    let run = ends_by_itself(
+    let (run, begun) = ends_by_itself(
         Running::new(false)?,
         "setoption name Hash value 32\n",
         NO_MEMORY,
     )?;
+    assert_eq!(begun, [Change::Size(32)], "the changes that began");
     assert_eq!(texts(&run.lines), [NO_MEMORY]);
     assert!(run.changes.is_empty(), "{:?}", run.changes);
+    Ok(())
+}
+
+/// D100, D101: the request that `memory_that_cannot_be_had_ends_the_session`
+/// refuses is accepted when the table has the memory: 32 MiB reaches the
+/// table and `readyok` follows. Fails on the copy whose worker says 32 MiB
+/// cannot be had whatever the table says.
+#[test]
+fn the_size_refused_is_accepted_when_its_memory_is_had() -> io::Result<()> {
+    let session = Running::new(true)?;
+    session.send("setoption name Hash value 32\nisready\n")?;
+    let run = session.finish();
+    assert!(run.result.is_ok(), "{:?}", run.result);
+    assert_eq!(run.changes, [Change::Size(32)]);
+    assert_eq!(run.lines, [("readyok".to_owned(), 1)]);
     Ok(())
 }
 
@@ -505,11 +532,12 @@ fn memory_that_cannot_be_had_ends_the_session() -> io::Result<()> {
 /// not wait would send them.
 #[test]
 fn commands_after_memory_that_cannot_be_had_are_ignored() -> io::Result<()> {
-    let run = ends_by_itself(
+    let (run, begun) = ends_by_itself(
         Running::new(false)?,
         "setoption name Hash value 32\nisready\ngo depth 1\n",
         NO_MEMORY,
     )?;
+    assert_eq!(begun, [Change::Size(32)], "the changes that began");
     assert_eq!(texts(&run.lines), [NO_MEMORY]);
     assert_eq!(run.searches, 0);
     Ok(())
@@ -523,11 +551,12 @@ fn commands_after_memory_that_cannot_be_had_are_ignored() -> io::Result<()> {
 /// closes.
 #[test]
 fn a_bad_value_ends_the_session_without_touching_the_table() -> io::Result<()> {
-    let run = ends_by_itself(
+    let (run, begun) = ends_by_itself(
         Running::new(true)?,
         "setoption name Hash value 0\n",
         BAD_VALUE,
     )?;
+    assert!(begun.is_empty(), "{begun:?}");
     assert_eq!(texts(&run.lines), [BAD_VALUE]);
     assert!(run.changes.is_empty(), "{:?}", run.changes);
     Ok(())

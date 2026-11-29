@@ -189,15 +189,19 @@ wait. When the queue is full, additional dispatches show as canceled in
 the Actions run list.
 [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
-Allow about **1 hour 42 minutes for conditions 3** and **1 hour 26 to 30 minutes
-for conditions 4** after the series starts, plus any wait for runners.
-The conditions-4 estimate comes from series between two plain-minimax
-revisions, and today's search with move order takes longer per move, so a
-conditions-4 range can exceed the playing step's 88-minute timeout.
+For conditions 3, the D89 pairing of `eebafa7` against `8ad2ee5` projects to
+about **2 hours 47 minutes on eleven runners** or **3 hours 55 minutes on eight
+runners**, plus any wait for runners.
+[D89 projection](https://github.com/fernandobandeira/fisher/pull/183)
+
+The earlier conditions-4 estimate of about **1 hour 26 to 30 minutes** on
+eleven runners comes from series between two plain-minimax revisions.
+Conditions 3 and 4 share a 152-minute playing-step limit. A conditions-4 range
+for the D89 pairing projects to about 163 minutes (fisher-y97).
+
 These estimates assign the 21 playing jobs in matrix order, from
 `range-01` through `range-20` and then `repeat-01`, to the first available
-of 11 runners. All 21 jobs fit in two waves. The estimates add the observed
-plan and record times.
+runner and add the observed plan and record times.
 The earlier 45-minute estimate used two plain-minimax
 revisions, `a5dac71` and `4fd3002`, in runs
 [45698177264](https://github.com/fernandobandeira/fisher/actions/runs/45698177264)
@@ -212,8 +216,8 @@ fisher-707.6), it took 1.22 seconds per move, about 1.9 times as long per
 node as `8863d08`. Since only one engine in the pairing uses those ordering
 rules, they add a factor of about 1.45 to the time for the pairing.
 
-The 101.9-minute conditions-3 projection uses the completed series of
-`55915a4` against `8863d08`. Slower CPUs can extend the run.
+The earlier 101.9-minute conditions-3 projection used the completed series of
+`55915a4` against `8863d08` and eleven runners. Slower CPUs can extend the run.
 [Run 46170668847](https://github.com/fernandobandeira/fisher/actions/runs/46170668847)
 
 Conditions 4 project to 85.6 and 89.8 minutes using runs

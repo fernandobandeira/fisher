@@ -1,0 +1,13 @@
+# Not a member of fisher's workspace: the empty [workspace] table makes this
+# probe its own root. It asks shakmaty, at the version fisher's tests use,
+# whether material is insufficient. See ../README.md.
+[package]
+name = "shakmaty-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+shakmaty = "=0.30.3"
+
+[workspace]

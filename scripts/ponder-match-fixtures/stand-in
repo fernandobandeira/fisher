@@ -48,8 +48,15 @@ FAULTS = {
     "exit-after-last-readyok": "as White, exits with status 0 right after its readyok at the end of a game; "
                                "as Black, sends that readyok after 200 ms",
     "exit-17-at-quit": "exits with status 17 on quit",
-    "hang-at-quit": "as White, exits 2 seconds after quit",
+    "hang-at-quit": "as White, exits 650 ms after quit",
     "info-at-quit": "sends info string goodbye on quit, then exits",
+    "slow-uciok": "ponders correctly, and answers uci after 200 ms with 2,000 bytes of id author before uciok",
+    "hang-at-uci": "never answers uci",
+    "hang-at-last-isready": "never answers isready at the end of a game",
+    "exit-17-at-quit-without-game": "ponders correctly, and exits with status 17 on quit if it played no game",
+    "stockfish-release-on-request": "names itself Stockfish; ponders correctly, but sends its held move at "
+                                    "once when a fixture writes release, as bestmove (none) on a terminal "
+                                    "position",
 }
 SEARCH_SECONDS = 0.001
 EXIT_AT_GO = 6
@@ -69,8 +76,12 @@ REPEAT_AFTER_READYOK_SECONDS = 0.015
 LONG_INFO = "info string " + "x" * 600
 # Long enough for the script to see White's exit before it sends quit.
 SLOW_LAST_READYOK_SECONDS = 0.2
-# Twice the hang timeout of the fixtures.
-HANG_AT_QUIT_SECONDS = 2.0
+# Longer than the quit wait the fixture sets, and shorter than the pause of the script it plants.
+HANG_AT_QUIT_SECONDS = 0.65
+# Within the start wait of the fixtures, but not once the fixture has delayed the uci command.
+SLOW_UCIOK_SECONDS = 0.2
+# Many reads when the fixture lets the script read only a few bytes at once.
+LONG_AUTHOR = "id author " + "x" * 2000
 
 
 def choice(board):
@@ -173,8 +184,14 @@ def main():
         if not words:
             continue
         command = words[0]
+        if command == "uci" and fault == "hang-at-uci":
+            continue
         if command == "uci":
-            send(f"id name stand-in {fault}")
+            stockfish = "Stockfish " if fault.startswith("stockfish-") else ""
+            send(f"id name {stockfish}stand-in {fault}")
+            if fault == "slow-uciok":
+                time.sleep(SLOW_UCIOK_SECONDS)
+                send(LONG_AUTHOR)
             if fault != "no-ponder-option":
                 send("option name Ponder type check default false")
             send("uciok")
@@ -185,6 +202,8 @@ def main():
             send("readyok")
             if color == chess.WHITE:
                 sys.exit(0)
+        elif command == "isready" and fault == "hang-at-last-isready" and last_bestmove is not None:
+            continue
         elif command == "isready":
             # python-chess sends isready at the start of a game and to end one.
             repeat = fault.startswith("repeat-after-") and last_bestmove is not None and not repeated
@@ -241,8 +260,11 @@ def main():
         elif command == "release" and fault == "release-on-request" and held is not None:
             send_bestmove(held)
             held = None
+        elif command == "release" and fault == "stockfish-release-on-request" and held is not None:
+            send_bestmove("bestmove (none)" if held == "bestmove 0000" else held)
+            held = None
         elif command == "quit":
-            if fault == "exit-17-at-quit":
+            if fault == "exit-17-at-quit" or (fault == "exit-17-at-quit-without-game" and goes == 0):
                 sys.exit(17)
             if fault == "hang-at-quit" and color == chess.WHITE:
                 time.sleep(HANG_AT_QUIT_SECONDS)

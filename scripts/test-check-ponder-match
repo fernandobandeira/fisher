@@ -29,7 +29,11 @@ BEFORE_MATE = "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2"
 # White's one legal move is h3, and Re1 mates. White ponders on a terminal position.
 FORCED_MATE = "4r3/8/8/8/7p/p7/P1k4P/K7 w - - 0 1"
 # Long enough for a stand-in that ignores stop, short enough for scripts/check.
-FIXTURE_HANG_SECONDS = 1.0
+FIXTURE_HANG_SECONDS = 0.5
+# The waits that judge only whether an engine works: shorter than the script's, still long enough
+# for a stand-in to start on a busy machine. A fixture that tests one running out sets its own.
+FIXTURE_WAIT_SECONDS = 2.0
+SHORT_WAIT_SECONDS = 0.5
 # The delay planted in the script's own write of the first go: more than the 40 ms by which
 # it pushes a move of 85 ms past a 200 ms clock.
 PLANTED_WRITE_SECONDS = 0.16
@@ -37,7 +41,17 @@ PLANTED_WRITE_SECONDS = 0.16
 # of slow-first-go plus a 200 ms clock, and than the 30 ms of timely-first-stop plus 250 ms.
 PLANTED_PAUSE_SECONDS = 0.35
 # A pause that outlasts the 200 ms clock and the hang timeout of the fixtures together.
-PLANTED_PAUSE_PAST_HANG_SECONDS = 1.4
+PLANTED_PAUSE_PAST_HANG_SECONDS = 1.0
+# A delay of the script around uci, past the 500 ms hang timeout that the script at 5ec56ad also
+# used for uci, and well within the fixtures' start wait together with the 200 ms of slow-uciok.
+PLANTED_START_DELAY_SECONDS = 0.6
+# How late the fixture delivers the notice of an engine's exit: past the 500 ms hang timeout
+# that the script at 5ec56ad also used for quit, within the fixtures' quit wait.
+PLANTED_EXIT_NOTICE_SECONDS = 0.8
+# A pause of the script after it writes quit, longer than the 650 ms of hang-at-quit.
+PLANTED_QUIT_PAUSE_SECONDS = 0.9
+# The reads in the fixture whose uciok waits behind 2,000 bytes of id author.
+TINY_READ_BYTES = 64
 # The most the script may read from a pipe at once in the fixtures with long info lines: less
 # than the 600 bytes of info string the stand-in sends before its bestmove.
 SMALL_READ_BYTES = 256
@@ -51,10 +65,15 @@ class StandInMatches(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
 
-    def play(self, fault, concurrency=2, openings=None, allow_terminal=False, games=2):
+    def play(self, fault, concurrency=2, openings=None, allow_terminal=False, games=2, **waits):
         evidence = Path(tempfile.mkdtemp(dir=self.directory)) / fault
         output = io.StringIO()
-        with contextlib.redirect_stdout(output), patch.object(MATCH, "HANG_SECONDS", FIXTURE_HANG_SECONDS):
+        waits = {"HANG_SECONDS": FIXTURE_HANG_SECONDS, "START_SECONDS": FIXTURE_WAIT_SECONDS,
+                 "READY_SECONDS": FIXTURE_WAIT_SECONDS, "QUIT_SECONDS": FIXTURE_WAIT_SECONDS, **waits}
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(contextlib.redirect_stdout(output))
+            for name, seconds in waits.items():
+                stack.enter_context(patch.object(MATCH, name, seconds))
             passed = MATCH.play_match(
                 [sys.executable, "-I", str(STAND_IN), fault], evidence, games, concurrency, FIXTURE_CLOCK,
                 openings or MATCH.opening_fens(MATCH.OPENINGS)[:1], allow_terminal,
@@ -62,8 +81,11 @@ class StandInMatches(unittest.TestCase):
         return passed, (evidence / "summary.txt").read_text()
 
     def assert_fails_with(self, fault, kind, openings=None):
+        return self.assert_fails_with_waits(fault, kind, openings)
+
+    def assert_fails_with_waits(self, fault, kind, openings=None, **waits):
         # One game at a time, so the run stops after the first failed game.
-        passed, summary = self.play(fault, concurrency=1, openings=openings)
+        passed, summary = self.play(fault, concurrency=1, openings=openings, **waits)
         self.assertFalse(passed, summary)
         self.assertIn(f"\nFirst failed game: 1: {kind}: ", summary)
         self.assertIn(f"\n{kind.capitalize()}: 1\n", summary)
@@ -288,8 +310,8 @@ class StandInMatches(unittest.TestCase):
         self.assertEqual(planted, ["released", "read"])
         self.assertIn("before the script began to write the ponderhit or stop that ended pondering", summary)
 
-    def assert_shutdown_fails_with(self, fault, kind):
-        passed, summary = self.play(fault, concurrency=1, games=1)
+    def assert_shutdown_fails_with(self, fault, kind, **waits):
+        passed, summary = self.play(fault, concurrency=1, games=1, **waits)
         self.assertFalse(passed, summary)
         self.assertIn(f"\nFirst failed game: 1: {kind}: after the end of the game: ", summary)
         self.assertIn(f"\n{kind.capitalize()}: 1\n", summary)
@@ -304,7 +326,121 @@ class StandInMatches(unittest.TestCase):
         self.assertIn("exited with status 17 after quit", summary)
 
     def test_an_engine_that_hangs_on_quit_fails(self):
-        self.assert_shutdown_fails_with("hang-at-quit", "hung on quit")
+        summary = self.assert_shutdown_fails_with("hang-at-quit", "hung on quit", QUIT_SECONDS=SHORT_WAIT_SECONDS)
+        self.assertIn(": 1a had not exited 0.5 s after quit", summary)
+
+    def test_an_exit_the_script_handles_after_the_quit_wait_fails(self):
+        # hang-at-quit exits 650 ms after quit, past the 500 ms wait, while the script pauses for
+        # 900 ms. The exit is handled after the wait ran out, so the engine hung, whenever it exited.
+        with self.pause_the_script_after_sending(lambda line: line == "quit", PLANTED_QUIT_PAUSE_SECONDS):
+            self.assert_shutdown_fails_with("hang-at-quit", "hung on quit", QUIT_SECONDS=SHORT_WAIT_SECONDS)
+
+    def test_a_late_notice_of_a_prompt_exit_passes(self):
+        # The engines exit at once on quit, and the fixture delivers the notice of the first exit
+        # 800 ms later: within the wait for quit, which takes no account of the script's own delay.
+        loop = asyncio.unix_events._UnixSelectorEventLoop
+        delayed = []
+
+        notice = loop._child_watcher_callback
+
+        def late_notice(self, pid, returncode, transport):
+            if delayed:
+                notice(self, pid, returncode, transport)
+                return
+            delayed.append(pid)
+            self.call_later(PLANTED_EXIT_NOTICE_SECONDS, transport._process_exited, returncode)
+
+        with patch.object(loop, "_child_watcher_callback", late_notice):
+            passed, summary = self.play("none")
+        self.assertTrue(passed, summary)
+        self.assertEqual(len(delayed), 1)
+
+    def test_engines_of_a_slot_that_plays_no_game_are_judged_at_shutdown(self):
+        # Three slots for two games: at least one slot starts its engines and plays nothing.
+        passed, summary = self.play("exit-17-at-quit-without-game", concurrency=3)
+        self.assertFalse(passed, summary)
+        self.assertIn("\nGames played: 2 of 2\n", summary)
+        self.assertRegex(summary, r"\nNon-zero exit status: [12]\n")
+        self.assertRegex(summary, r"\nFirst failed game: none, on engines \da and \db: non-zero exit status: "
+                                  r"with no game played: \d[ab] exited with status 17 after quit\n")
+
+    def test_an_engine_that_never_answers_uci_hangs(self):
+        passed, summary = self.play("hang-at-uci", concurrency=1, START_SECONDS=SHORT_WAIT_SECONDS)
+        self.assertFalse(passed, summary)
+        self.assertIn("\nFirst failed game: none, on engines 1a and 1b: engine hung: "
+                      "1a had not answered uci 0.5 s after it was started\n", summary)
+
+    def test_an_engine_that_never_answers_isready_at_the_end_of_a_game_hangs(self):
+        summary = self.assert_fails_with_waits("hang-at-last-isready", "engine hung", READY_SECONDS=SHORT_WAIT_SECONDS)
+        self.assertIn(": engine hung: 1a had not answered 'isready' 0.5 s after it\n", summary)
+
+    def test_the_script_s_own_delay_before_uci_is_never_a_hang(self):
+        # The script waits 600 ms before it writes uci, past the 500 ms hang timeout of the
+        # fixtures, and slow-uciok answers 200 ms later: within the start wait.
+        initialize = chess.engine.UciProtocol.initialize
+        planted = []
+
+        async def initialize_late(protocol):
+            if not planted:
+                planted.append(protocol)
+                await asyncio.sleep(PLANTED_START_DELAY_SECONDS)
+            await initialize(protocol)
+
+        with patch.object(chess.engine.UciProtocol, "initialize", initialize_late):
+            passed, summary = self.play("slow-uciok")
+        self.assertTrue(passed, summary)
+        self.assertEqual(len(planted), 1)
+
+    def test_a_uciok_behind_a_backlog_is_never_a_hang(self):
+        # The script pauses for 600 ms right after it writes uci. By then slow-uciok has sent
+        # 2,000 bytes of id author and uciok, which the script reads 64 bytes at a time.
+        send_line = chess.engine.UciProtocol.send_line
+        planted = []
+
+        def pause_after_uci(protocol, line):
+            send_line(protocol, line)
+            if line == "uci" and not planted:
+                planted.append(protocol)
+                time.sleep(PLANTED_START_DELAY_SECONDS)
+
+        with patch.object(chess.engine.UciProtocol, "send_line", pause_after_uci), \
+                patch.object(asyncio.unix_events._UnixReadPipeTransport, "max_size", TINY_READ_BYTES):
+            passed, summary = self.play("slow-uciok")
+        self.assertTrue(passed, summary)
+        self.assertEqual(len(planted), 1)
+
+    def test_a_release_on_a_terminal_position_read_before_stop_is_judged_once(self):
+        # Before the stop that ends each game, the fixture has the stand-in, named Stockfish, release
+        # bestmove (none) on its terminal ponder position and has the script read it before writing
+        # stop. It is an allowed release, and not also an answer to stop.
+        start = MATCH.Engine.start
+        released = []
+
+        async def start_with_a_release(engine):
+            protocol = await start(engine)
+            send_line, output = protocol.send_line, engine.transport.get_pipe_transport(1)
+
+            def release_first(line):
+                position = engine.record.ponder_position
+                if line == "stop" and position and MATCH.position_of(position).is_checkmate():
+                    engine.transport.get_pipe_transport(0).write(b"release\n")
+                    readable, _, _ = select.select([output._fileno], [], [], 1.0)
+                    if readable:
+                        output._read_ready()
+                        released.append(engine.name)
+                send_line(line)
+
+            protocol.send_line = release_first
+            return protocol
+
+        with patch.object(MATCH.Engine, "start", start_with_a_release):
+            _, summary = self.play("stockfish-release-on-request", concurrency=1, openings=[FORCED_MATE],
+                                   allow_terminal=True)
+        self.assertEqual(len(released), 2)
+        self.assertIn("\nEndings: {'checkmate': 2}\n", summary)
+        self.assertNotIn("First failed game", summary)
+        self.assertIn("\nbestmove while pondering on a terminal position, before ponderhit or stop: 2 "
+                      "(allowed in this run)\n", summary)
 
     def test_info_on_quit_passes(self):
         passed, summary = self.play("info-at-quit")
@@ -503,6 +639,26 @@ class PonderRecords(unittest.TestCase):
                     with self.assertRaises(MATCH.GameFault) as raised:
                         MATCH.judge_record(record, report(), False)
                     self.assertEqual(raised.exception.kind, "bestmove while pondering")
+
+    def test_a_bestmove_read_before_stop_was_written_is_judged_once(self):
+        # Read before the script began to write stop, handled after: judged as a bestmove sent
+        # while pondering, and not again as the answer to stop.
+        mated = f"position fen {BEFORE_MATE} moves d8h4"
+        record = MATCH.PonderRecord()
+        record.sent(1.0, 0.0, mated)
+        record.sent(1.0, 0.0, "go ponder wtime 100 btime 100")
+        record.sent(1.2, 0.0, "stop")
+        record.reading, record.chunk_read = True, 1.15
+        record.received(1.3, "bestmove (none)", 0.0)
+        self.assertEqual(record.faults, [])
+        self.assertEqual(record.longest_stop_answer, 0.0)
+        allowed = report()
+        MATCH.judge_record(record, allowed, True)
+        self.assertEqual(allowed.terminal_releases, 1)
+        record.early_bestmoves.append(("bestmove (none)", mated, "read early"))
+        with self.assertRaises(MATCH.GameFault) as raised:
+            MATCH.judge_record(record, report(), False)
+        self.assertEqual(raised.exception.kind, "bestmove while pondering")
 
     def test_the_clock_starts_at_ponderhit_or_go(self):
         for first, expected in (("ponderhit", 1.0), ("go wtime 1 btime 1", 1.0)):

@@ -13,6 +13,18 @@
 //! Each comparison that could pass for the wrong reason runs a control
 //! first that shows the two sides can differ. No check asks for a table
 //! above 64 MiB, and none sets the maximum (fisher-a2q.1.1).
+//!
+//! No check here tells a size above the default from the default. Above
+//! 16 MiB the table barely fills in a search a check can afford, so whether
+//! 64 MiB searches otherwise than 16 depends on how the search picks a
+//! cluster: with a stand-in at 1a6407f, depth 8 from the starting position
+//! told 64 MiB from 16 by 18 nodes, by 122 with one correct way of picking
+//! a cluster and by 1 with another, and told 64 from 32 by nothing with
+//! either. A size above the default is checked where it can be seen
+//! without a search: `every_accepted_value_reaches_the_table` in `uci`
+//! (64 reaches the worker's table unchanged), `table_size.rs` in
+//! `deepening` (64 reaches the constructor unchanged), and `table_size.rs`
+//! in `search` (the table of 64 MiB holds 699,050 whole clusters).
 
 use std::{io, time::Instant};
 
@@ -33,14 +45,6 @@ const GO: &str = "go depth 4\n";
 /// search must be made deeper.
 const SIZE_POSITION: &str = "position startpos\n";
 const SIZE_GO: &str = "go depth 6\n";
-
-/// A search whose node total tells a table of 64 MiB from one of 16 MiB.
-/// Measured by the check author on 2026-11-29 at 8035bb8 with a stand-in
-/// constructor: from the starting position, depth 8 reports 777389 nodes
-/// with 16 MiB, 777372 with 32 MiB and 777371 with 64 MiB. The check does
-/// not use those numbers; `a_size_above_the_default_reaches_the_search`
-/// fails if a later change makes 64 MiB report what 16 MiB does here.
-const LARGE_GO: &str = "go depth 8\n";
 
 /// What a searched `info` line reports, apart from nps and time.
 #[derive(Debug, Eq, PartialEq)]
@@ -216,22 +220,6 @@ fn the_size_reaches_the_search() -> io::Result<()> {
         fresh(&[hash(1).as_str(), SIZE_POSITION], SIZE_GO)?,
         default,
         "a table of 1 MiB reports what one of 16 MiB does here; make SIZE_GO deeper"
-    );
-    Ok(())
-}
-
-/// D100: a size above the default reaches the search too. `LARGE_GO`
-/// reports something else in a fresh process that set 64 than in one that
-/// set nothing. 64 MiB is the most any check asks for (D100). Fails on the
-/// copy that caps the size at the default anywhere between the session and
-/// the table. `table_size.rs` in `deepening` checks that the table of a
-/// `Game` set to 64 MiB is the one `search` builds for 64 MiB.
-#[test]
-fn a_size_above_the_default_reaches_the_search() -> io::Result<()> {
-    assert_ne!(
-        fresh(&[hash(64).as_str(), SIZE_POSITION], LARGE_GO)?,
-        fresh(&[SIZE_POSITION], LARGE_GO)?,
-        "a table of 64 MiB reports what one of 16 MiB does here; make LARGE_GO deeper"
     );
     Ok(())
 }

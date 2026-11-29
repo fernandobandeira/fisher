@@ -52,8 +52,8 @@ to standard error. Both go to standard output, as D102 says.
 | [`accepted-values.uci`](accepted-values.uci), [`during-search.uci`](during-search.uci) | Move to `uci/hash/`. Register each in `register_transcripts!` as `hash/<name>`. |
 | [`zero.uci`](zero.uci), [`above-maximum.uci`](above-maximum.uci), [`beyond-u64.uci`](beyond-u64.uci), [`negative.uci`](negative.uci), [`not-a-number.uci`](not-a-number.uci), [`fraction.uci`](fraction.uci), [`two-values.uci`](two-values.uci), [`empty-value.uci`](empty-value.uci), [`no-value.uci`](no-value.uci), [`lowercase-name.uci`](lowercase-name.uci) | Move to `uci/hash/`. Register each as `hash/<name>`. |
 | `crates/fisher/tests/staged/hash.rs` | `#[path = "staged/hash.rs"] mod hash;` in `crates/fisher/tests/transcripts.rs`. |
-| `crates/search/src/tests/transposition_table/table_size.rs` | `pub(super) mod table_size;` in `crates/search/src/tests/transposition_table.rs`, the bodies of its seams `table_of` and `reserved_bytes`, and the removal of `the_production_table_fills_sixteen_mib` from that file. |
-| `crates/deepening/src/tests/table_size.rs` | `mod table_size;` in `crates/deepening/src/tests.rs`, and the bodies of its seams `set_size`, `table_of` and `game_with`. |
+| `crates/search/src/tests/transposition_table/table_size.rs` | `pub(super) mod table_size;` in `crates/search/src/tests/transposition_table.rs`, the body of its seam `table_of`, the field that holds the entries of `TranspositionTable` made visible to the crate (`pub(super)`), and the removal of `the_production_table_fills_sixteen_mib` from that file. The bytes reserved are measured by `Reserved`, which the file owns for a `Box<[T]>`: entries held in another type do not compile until the file measures that type too, a change to the check that the owner reads. |
+| `crates/deepening/src/tests/table_size.rs` | `pub(super) mod table_size;` in `crates/deepening/src/tests.rs`; the body of its seam `set_size`, a direct call to the setter of D103; the return type and last line of `recording_table_of`, a call to the constructor of D103 with `mib` unchanged; and, in `lib.rs`, the setter calling the constructor through one private item that is `recording_table_of` in a test build and the constructor itself in every other build, as its comment shows. |
 | `crates/search/src/tests/comparison/hash_size.rs` | `mod hash_size;` in `crates/search/src/tests/comparison.rs`. Run its ignored test in release and report its line. |
 | `crates/uci/src/session/tests/hash.rs` | `mod hash;` in `crates/uci/src/session/tests.rs`, and the body of its seam `run_with_table`. |
 
@@ -67,9 +67,9 @@ assert.
 | Decision | Check |
 |---|---|
 | D100: the option line, before MultiPV | `handshake.uci` |
-| D100: the default is 16 MiB, and a value sizes the table the search uses | `the_size_reaches_the_search` and `a_size_above_the_default_reaches_the_search` in `hash.rs` of `fisher`; `a_size_set_on_a_game_reaches_its_table` in `table_size.rs` of `deepening` |
-| The size of a table of N MiB | `table_size.rs` of `search`: the entries of 1, 2, 3 and 16 MiB worked out by hand, whole clusters for any entry size, no more bytes reserved than asked, and the default table equal to 16 MiB |
-| D101: memory that cannot be had | `a_size_whose_bytes_do_not_fit_fails` in `table_size.rs`; `memory_that_cannot_be_had_ends_the_session` in `hash.rs` of `uci` |
+| D100: the default is 16 MiB, and a value sizes the table the search uses | `the_size_reaches_the_search` in `hash.rs` of `fisher` (1 MiB against the default); `every_accepted_value_reaches_the_table` in `hash.rs` of `uci` (64 reaches the worker's table unchanged); `a_size_set_on_a_game_reaches_its_constructor` and `a_size_whose_memory_is_not_had_is_said` in `table_size.rs` of `deepening` |
+| The size of a table of N MiB | `table_size.rs` of `search`: the entries of 1, 2, 3 and 16 MiB worked out by hand, whole clusters for any entry size, no more bytes reserved than asked, the bytes reserved for 1, 2, 3, 16 and 64 MiB worked out by hand (699,050 clusters, 67,108,800 bytes for 64 MiB), and the default table equal to 16 MiB |
+| D101: memory that cannot be had | `a_size_whose_bytes_do_not_fit_fails` in `table_size.rs` of `search`; `a_size_whose_memory_is_not_had_is_said` in `table_size.rs` of `deepening`; `memory_that_cannot_be_had_ends_the_session` and `commands_after_memory_that_cannot_be_had_are_ignored` in `hash.rs` of `uci` |
 | D102: a bad value ends fisher | The ten sessions above; `a_bad_value_ends_the_session_without_touching_the_table` in `hash.rs` of `uci` |
 | D105: any accepted value empties the table | `hash_of_the_size_already_set_empties_the_table` and `hash_of_another_size_empties_the_table` in `hash.rs` of `fisher`; `every_accepted_value_reaches_the_table` in `hash.rs` of `uci` |
 | D105: a Hash change keeps the position and MultiPV, and `ucinewgame` keeps the size | `a_hash_change_keeps_the_position_and_the_multipv_setting` and `ucinewgame_keeps_the_size` in `hash.rs` of `fisher` |
@@ -137,3 +137,16 @@ Read at sf_19 (`edb0d9d`) on 2026-11-29:
   another way, as long as the status is not zero and stdout carries only the
   info string after the last reply.
 - Memory the operating system refuses for a size that fits. Only scripted.
+- Two lines that only a non-test build runs: the constructor `deepening`
+  calls outside a test build, and the worker's call to the setter of the
+  `Game` it holds, which the seam of `uci` replaces. Each is a direct call
+  with the size unchanged, and the owner reads both. Through the binary,
+  `the_size_reaches_the_search` sees 1 MiB reach the search.
+- That a size above the default reaches the search through the binary.
+  No check can see it without depending on how the search picks a
+  cluster: with a stand-in at 1a6407f, `go depth 8` from the starting
+  position told 64 MiB from 16 by 18 nodes, and by 122 and by 1 with two
+  other correct ways of picking a cluster; it told 64 from 32 by 1 node,
+  and by none with either of the other two. The check that compared them
+  was removed in favour of the checks of `uci`, `deepening` and `search`
+  above, which see 64 reach each step without a search.

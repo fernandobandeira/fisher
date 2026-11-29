@@ -58,7 +58,10 @@ enum Change {
 
 /// The worker's table as these checks script it. Each change says it has
 /// begun, then waits until the check releases it, or until the check lets
-/// every change through, and only then ends.
+/// every change through, and only then ends. A held change never ends by
+/// itself: however long the check takes, it ends only on a release or when
+/// the check drops its sender, which a check that fails also does as it
+/// unwinds.
 struct ScriptedTable {
     begun: mpsc::Sender<Change>,
     release: mpsc::Receiver<()>,
@@ -88,8 +91,9 @@ impl ScriptedTable {
     fn wait_for_release(&self, change: Change) {
         // A check that no longer listens has its verdict already.
         self.begun.send(change).unwrap_or_default();
-        // A check that lets every change through has dropped its sender.
-        self.release.recv_timeout(HANG_TIMEOUT).unwrap_or_default();
+        // A check that lets every change through, or that has unwound, has
+        // dropped its sender.
+        self.release.recv().unwrap_or_default();
     }
 }
 
@@ -99,9 +103,12 @@ impl ScriptedTable {
 /// calls `ScriptedTable::set_size` with the value sent, where the worker
 /// would set the size of the game's table, and `ucinewgame` calls
 /// `ScriptedTable::empty` where the worker would call `Game::new_game`.
-/// Nothing else calls them, the table the worker starts with included. Each
-/// search goes to `search`. It may change how it reaches the session's
-/// private parts, never what the session does.
+/// Nothing else calls them, the table the worker starts with included. The
+/// substitute is the table the worker holds, not the code that reaches it:
+/// the worker passes the value to `ScriptedTable::set_size` by the same
+/// code that, in every other build, passes it to the game's setter by a
+/// direct call. Each search goes to `search`. It may change how it reaches
+/// the session's private parts, never what the session does.
 fn run_with_table(
     input: impl Read + Send + 'static,
     output: impl Write,
@@ -249,12 +256,18 @@ impl Running {
 
     /// Sends `lines`, and returns once the session has taken all of them.
     fn send(&self, lines: &str) -> io::Result<()> {
+        self.queue(lines)?;
+        self.taken()
+    }
+
+    /// Queues `lines` for the session and returns at once, without waiting
+    /// for it to read them or to ask for more. The input stays open.
+    fn queue(&self, lines: &str) -> io::Result<()> {
         self.input
             .as_ref()
             .ok_or_else(|| io::Error::other("input already closed"))?
             .send(lines.as_bytes().to_vec())
-            .map_err(io::Error::other)?;
-        self.taken()
+            .map_err(io::Error::other)
     }
 
     fn taken(&self) -> io::Result<()> {
@@ -411,16 +424,19 @@ fn isready_during_a_search_is_answered_at_once() -> io::Result<()> {
     Ok(())
 }
 
-/// D105: every accepted value reaches the table, the value already set
-/// too, in the order sent, the name in any case, and with no response;
-/// `readyok` follows all of them. Fails on the copy that skips a value
-/// equal to the size in hand.
+/// D100, D105: every accepted value reaches the table unchanged, the value
+/// already set too, in the order sent, the name in any case, and with no
+/// response; `readyok` follows all of them. 64 MiB is above the default
+/// and the most any check asks for (D100). Fails on the copy that skips a
+/// value equal to the size in hand, and on the copy that caps the size at
+/// the default between the session and the worker's call to the table.
 #[test]
 fn every_accepted_value_reaches_the_table() -> io::Result<()> {
     let session = Running::new(true)?;
     session.send(concat!(
         "setoption name Hash value 16\n",
         "setoption name hAsH value 16\n",
+        "setoption name Hash value 64\n",
         "setoption name Hash value 1\n",
         "isready\n",
     ))?;
@@ -428,16 +444,30 @@ fn every_accepted_value_reaches_the_table() -> io::Result<()> {
     assert!(run.result.is_ok(), "{:?}", run.result);
     assert_eq!(
         run.changes,
-        [Change::Size(16), Change::Size(16), Change::Size(1)]
+        [
+            Change::Size(16),
+            Change::Size(16),
+            Change::Size(64),
+            Change::Size(1)
+        ]
     );
-    assert_eq!(run.lines, [("readyok".to_owned(), 3)]);
+    assert_eq!(run.lines, [("readyok".to_owned(), 4)]);
     Ok(())
 }
 
-/// Sends `lines` and requires the session to end with an error while its
-/// input is still open. The input is closed only after the verdict.
-fn ends_by_itself(session: Running, lines: &str) -> io::Result<Run> {
-    session.send(lines)?;
+/// Queues `lines` and requires `message` as the next line, then the end of
+/// the session with an error. The check waits for the line and for the end
+/// themselves, never for the session to read again, so a session that ends
+/// passes however its reader is scheduled. The input stays open until the
+/// verdict, so a session that needs any more input after `lines` does not
+/// end, and fails.
+fn ends_by_itself(session: Running, lines: &str, message: &str) -> io::Result<Run> {
+    session.queue(lines)?;
+    assert_eq!(
+        session.next_line(HANG_TIMEOUT).as_deref(),
+        Some(message),
+        "the line before the end"
+    );
     let Some(result) = session.outcome() else {
         return Err(io::Error::other(
             "the session did not end while its input was open",
@@ -449,17 +479,36 @@ fn ends_by_itself(session: Running, lines: &str) -> io::Result<Run> {
 
 /// D101, D102: when the memory for an accepted value cannot be had, fisher
 /// sends one info string that says what it could not do and ends with an
-/// error, which the binary turns into a non-zero exit status. It answers
-/// nothing after it and starts no search, and it ends while its input is
-/// still open. The value is 32: were the seam wired to a real table, it
-/// would still ask for no more than 64 MiB. Fails on the copy that keeps
-/// the table it had and plays on (rejected in D101), on the copy that ends
-/// without a word, and on the copy that ends only when its input closes.
+/// error, which the binary turns into a non-zero exit status. The Hash
+/// command is the last input: fisher ends by itself while its input is
+/// still open, without another command. The value is 32: were the seam
+/// wired to a real table, it would still ask for no more than 64 MiB.
+/// Fails on the copy that keeps the table it had and plays on (rejected in
+/// D101), on the copy that ends without a word, on the copy that ends only
+/// when its input closes, and on the copy that needs one more input after
+/// the refusal before it ends.
 #[test]
 fn memory_that_cannot_be_had_ends_the_session() -> io::Result<()> {
     let run = ends_by_itself(
         Running::new(false)?,
+        "setoption name Hash value 32\n",
+        NO_MEMORY,
+    )?;
+    assert_eq!(texts(&run.lines), [NO_MEMORY]);
+    assert!(run.changes.is_empty(), "{:?}", run.changes);
+    Ok(())
+}
+
+/// D101, D102: commands sent after a Hash value whose memory cannot be had
+/// get no answer: fisher answers no `isready` and starts no search after
+/// the refusal. All the commands are queued at once, as a GUI that does
+/// not wait would send them.
+#[test]
+fn commands_after_memory_that_cannot_be_had_are_ignored() -> io::Result<()> {
+    let run = ends_by_itself(
+        Running::new(false)?,
         "setoption name Hash value 32\nisready\ngo depth 1\n",
+        NO_MEMORY,
     )?;
     assert_eq!(texts(&run.lines), [NO_MEMORY]);
     assert_eq!(run.searches, 0);
@@ -467,15 +516,17 @@ fn memory_that_cannot_be_had_ends_the_session() -> io::Result<()> {
 }
 
 /// D102: a malformed or out-of-range value ends fisher before it reaches
-/// the table, while its input is still open. The sessions in
+/// the table, by itself while its input is still open. The sessions in
 /// `expectations/hash/` cover each kind of value through the binary; this
 /// one shows the table untouched. Fails on the copy that sets the table to
-/// 1 MiB before it ends.
+/// 1 MiB before it ends, and on the copy that ends only when its input
+/// closes.
 #[test]
 fn a_bad_value_ends_the_session_without_touching_the_table() -> io::Result<()> {
     let run = ends_by_itself(
         Running::new(true)?,
-        "setoption name Hash value 0\nisready\n",
+        "setoption name Hash value 0\n",
+        BAD_VALUE,
     )?;
     assert_eq!(texts(&run.lines), [BAD_VALUE]);
     assert!(run.changes.is_empty(), "{:?}", run.changes);

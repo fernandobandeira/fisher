@@ -1,11 +1,13 @@
 #![cfg(test)]
 //! Staged by fisher-a2q.1.1: the size of a table built for a Hash value, for
 //! fisher-a2q.1.2 (D100, D101, D103). Nothing declares this module yet.
-//! fisher-a2q.1.2 activates it with `mod table_size;` in
-//! `transposition_table.rs`, writes the bodies of the seams `table_of` and
-//! `reserved_bytes`, and removes `the_production_table_fills_sixteen_mib` from that file: that
-//! check pins 699,050 entries for 16 MiB, a last cluster of two slots, and
-//! `the_default_table_is_a_table_of_sixteen_mib` here replaces it.
+//! fisher-a2q.1.2 activates it with `pub(super) mod table_size;` in
+//! `transposition_table.rs`, writes the body of the seam `table_of`, makes
+//! the field that holds the entries of `TranspositionTable` visible to the
+//! crate (`pub(super)`), and removes `the_production_table_fills_sixteen_mib`
+//! from that file: that check pins 699,050 entries for 16 MiB, a last
+//! cluster of two slots, and `the_default_table_is_a_table_of_sixteen_mib`
+//! here replaces it.
 //!
 //! The rule of the parent ticket: a table of N MiB holds N × 2^20 bytes
 //! divided by the size of an entry, rounded down to whole clusters, and
@@ -18,7 +20,7 @@
 //! and four entries to a cluster. If either changes, redo the arithmetic
 //! beside each size; the general check holds whatever they are.
 //!
-//! No table here asks for more than 16 MiB. The sizes that must fail are
+//! No table here asks for more than 64 MiB (D100). The sizes that must fail are
 //! sizes whose bytes do not fit a `usize`: a constructor that checks its
 //! arithmetic fails them before it asks for any memory, and one that does
 //! not either panics on overflow or builds a table of the wrapped size,
@@ -26,7 +28,7 @@
 //! system refuses cannot be checked without asking for it; the checks of
 //! `uci` script that case instead.
 
-use std::mem::size_of;
+use std::mem::{size_of, size_of_val};
 
 use super::{Entry, TranspositionTable, moves, spread_hashes};
 
@@ -43,14 +45,29 @@ pub(in crate::tests) fn table_of(mib: usize) -> Option<TranspositionTable> {
     TranspositionTable::of_mib(mib).ok()
 }
 
-/// The second seam: the bytes `table` has reserved for its entries, which
-/// fisher-a2q.1.2 measures from the allocation itself, whether the table
-/// reaches every slot in it or not. For entries held in a `Box<[T]>`, the
-/// size of the slice, as the body below says; for a `Vec<T>`, its capacity
-/// times the size of `T`; for several allocations, their sum.
-pub(in crate::tests) fn reserved_bytes(table: &TranspositionTable) -> usize {
-    // fisher-a2q.1.2 replaces this body if the entries are held another way.
-    std::mem::size_of_val(&*table.entries)
+/// The bytes an allocation of entries holds, counted from the allocation
+/// itself: its capacity, whether the table reaches every slot in it or not,
+/// and never its length when the two can differ. Each type that can hold
+/// the entries has its own measurement here, so a table that holds its
+/// entries in another type does not compile until this file measures that
+/// type too. That is a change to a check, which the owner reads: for a
+/// `Vec<T>`, `capacity() * size_of::<T>()`; for several allocations, the
+/// sum of theirs.
+trait Reserved {
+    fn reserved_bytes(&self) -> usize;
+}
+
+impl<T> Reserved for Box<[T]> {
+    /// A boxed slice has no spare capacity: its allocation is exactly its
+    /// slots.
+    fn reserved_bytes(&self) -> usize {
+        size_of_val::<[T]>(self)
+    }
+}
+
+/// The bytes `table` has reserved for its entries.
+fn reserved_bytes(table: &TranspositionTable) -> usize {
+    table.entries.reserved_bytes()
 }
 
 /// How many positions a table holds, seen from outside it: store far more
@@ -93,6 +110,21 @@ const MIB: usize = 1 << 20;
 ///   2, so 174,762 clusters: 699,048 entries, 16,777,152 bytes.
 const SIZES: [(usize, usize); 4] = [(1, 43_688), (2, 87_380), (3, 131_072), (16, 699_048)];
 
+/// The bytes the allocation of each size holds, worked out by hand: whole
+/// clusters of 4 entries of 24 bytes, 96 bytes to a cluster.
+///
+/// - 1, 2, 3 and 16 MiB: the bytes worked out beside `SIZES`.
+/// - 64 MiB = 64 × 1,048,576 = 67,108,864 bytes. 67,108,864 / 96 = 699,050
+///   rest 64, so 699,050 whole clusters: 699,050 × 96 = 67,108,800 bytes,
+///   2,796,200 entries. The 64 bytes left are less than a cluster.
+const RESERVED: [(usize, usize); 5] = [
+    (1, 1_048_512),
+    (2, 2_097_120),
+    (3, 3_145_728),
+    (16, 16_777_152),
+    (64, 67_108_800),
+];
+
 /// The rule of fisher-a2q.1 and D100: a table of N MiB reserves no more
 /// than N × 2^20 bytes for its entries, counted from the allocation, not
 /// from the entries it reaches. Fails on the copy that reserves one cluster
@@ -115,13 +147,42 @@ fn a_table_of_n_mib_reserves_no_more_than_n_mib() {
     );
 }
 
-/// The premise of the arithmetic in `SIZES`.
+/// D100 and the rule of fisher-a2q.1: the allocation behind a table of
+/// N MiB holds exactly the whole clusters worked out in `RESERVED`, 699,050
+/// of them for 64 MiB, the most any check asks for (D100). Measured from
+/// the allocation by `Reserved`, which this file owns. Fails on the copy
+/// whose constructor caps the size at 48 MiB (50,331,648 bytes for
+/// 64 MiB), on the copy that holds its entries in a `Vec` with one cluster
+/// more reserved than its length (1,048,608 bytes at 1 MiB, 32 over), and
+/// on a measurement that returns zero or a number it computed.
+#[test]
+fn a_table_of_n_mib_reserves_its_whole_clusters() {
+    for (mib, expected) in RESERVED {
+        assert_eq!(
+            table_of(mib).map(|table| reserved_bytes(&table)),
+            Some(expected),
+            "the bytes reserved for a table of {mib} MiB"
+        );
+    }
+}
+
+/// `Reserved` counts the slots of a boxed slice, whatever their type: the
+/// measurement itself, apart from any table.
+#[test]
+fn a_boxed_slice_reserves_its_slots() {
+    let slots: Box<[Option<Entry>]> = vec![None; 3].into_boxed_slice();
+    assert_eq!(slots.reserved_bytes(), 3 * ENTRY_BYTES);
+    let bytes: Box<[u8]> = vec![0; 5].into_boxed_slice();
+    assert_eq!(bytes.reserved_bytes(), 5);
+}
+
+/// The premise of the arithmetic in `SIZES` and `RESERVED`.
 #[test]
 fn an_entry_is_still_24_bytes() {
     assert_eq!(
         size_of::<Option<Entry>>(),
         ENTRY_BYTES,
-        "the size of an entry changed: redo the arithmetic beside SIZES"
+        "the size of an entry changed: redo the arithmetic beside SIZES and RESERVED"
     );
 }
 

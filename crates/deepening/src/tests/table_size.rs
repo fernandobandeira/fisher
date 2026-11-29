@@ -1,108 +1,99 @@
 #![cfg(test)]
-//! Staged by fisher-a2q.1.1: the size set on a `Game` reaches its table
-//! (D100, D103), for fisher-a2q.1.2. Nothing declares this module yet.
-//! fisher-a2q.1.2 activates it with `mod table_size;` in `tests.rs` and
-//! writes the bodies of its three seams.
+//! Staged by fisher-a2q.1.1: the size set on a `Game` reaches the
+//! constructor of its table unchanged (D100, D103), for fisher-a2q.1.2.
+//! Nothing declares this module yet. fisher-a2q.1.2 activates it with
+//! `pub(super) mod table_size;` in `tests.rs`, writes the bodies of its two
+//! seams, and makes the setter of D103 call `recording_table_of` in a test
+//! build, as the comment of `recording_table_of` says.
 //!
 //! `deepening` cannot count the entries of a table: `search` exports
-//! nothing that does, and D103 adds nothing that would. So the check
-//! compares searches. A `Game` whose size was set to 64 MiB must search as
-//! a `Game` built around the table `search` makes for 64 MiB, which
-//! `transposition_table/table_size.rs` in `search` checks. Controls show
-//! that this search tells a table of 64 MiB from one of 32 and one of 16.
-//! It compares fisher with fisher, and no node count is written down. No
-//! table asks for more than 64 MiB (D100).
+//! nothing that does, and D103 adds nothing that would. Comparing searches
+//! does not work either: whether two sizes search alike depends on how the
+//! search uses its table, so a wrong size can search as the right one and a
+//! right one can search otherwise. So this check records the size the real
+//! setter passes to the constructor, and requires exactly the size that was
+//! set. `transposition_table/table_size.rs` in `search` checks what the
+//! constructor builds for that size. No table here asks for more than
+//! 64 MiB (D100).
 
-use std::{
-    num::NonZeroU8,
-    sync::{Arc, atomic::AtomicBool},
-    time::{Duration, Instant},
-};
+use std::cell::RefCell;
 
 use ::search::TranspositionTable;
-use rules::Position;
 
-use crate::{FinishedDepth, Game, Limits, SearchReport, SearchRequest};
+use crate::Game;
 
-/// A search whose node total depends on the size of the table up to
-/// 64 MiB. Measured by the check author on 2026-11-29 at 8035bb8 with a
-/// stand-in constructor: from the starting position, depth 8 reports
-/// 777389 nodes with 16 MiB, 777372 with 32 MiB and 777371 with 64 MiB.
-/// The check does not use those numbers; its controls fail if a later
-/// change to the search makes two of these sizes report the same, and then
-/// this search must be made deeper.
-const DEPTH: u64 = 8;
+thread_local! {
+    /// Each size `recording_table_of` was asked for on this thread, in order.
+    static ASKED: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+}
 
 /// The first seam: sets the size of `game` in MiB through the operation of
-/// D103, and says whether the memory was had.
+/// D103, and says whether the memory was had. A direct call to the setter,
+/// and nothing else.
 fn set_size(game: &mut Game, mib: usize) -> bool {
     // fisher-a2q.1.2 replaces this body with a call to its operation.
     game.set_table_size(mib)
 }
 
-/// The second seam: the constructor of D103, as `table_of` in `search`
-/// calls it.
-fn table_of(mib: usize) -> Option<TranspositionTable> {
-    // fisher-a2q.1.2 replaces this body with a call to its constructor.
-    TranspositionTable::of_mib(mib).ok()
+/// The recording constructor: records `mib`, then builds the table as the
+/// constructor of D103 does. In a test build of `deepening`, and only
+/// there, the setter of D103 calls this function where it would call the
+/// constructor, and passes it the size it passes to the constructor. Every
+/// other build calls the constructor itself, for example through a private
+/// function pointer:
+///
+/// ```text
+/// #[cfg(not(test))]
+/// const TABLE_OF: fn(usize) -> Result<TranspositionTable, E> = TranspositionTable::of_mib;
+/// #[cfg(test)]
+/// const TABLE_OF: fn(usize) -> Result<TranspositionTable, E> = tests::table_size::recording_table_of;
+/// ```
+///
+/// The second seam is its return type and its last line: fisher-a2q.1.2
+/// writes the constructor's return type and calls the constructor with
+/// `mib` unchanged. The line that records stays as it is.
+pub(crate) fn recording_table_of(mib: usize) -> Result<TranspositionTable, ()> {
+    ASKED.with_borrow_mut(|asked| asked.push(mib));
+    // fisher-a2q.1.2 replaces this line with a call to its constructor.
+    TranspositionTable::of_mib(mib)
 }
 
-/// The third seam: a `Game` that holds `table` and nothing else of its
-/// own, as a game holds a table it has just made.
-fn game_with(table: TranspositionTable) -> Game {
-    // fisher-a2q.1.2 replaces this body if `Game` holds more than its table.
-    Game { table }
+/// The sizes the constructor was asked for on this thread since the last
+/// call, which forgets them.
+fn asked() -> Vec<usize> {
+    ASKED.take()
 }
 
-/// What `go depth DEPTH` from the starting position reports, apart from
-/// the time each depth took.
-fn searched(game: &mut Game) -> Vec<SearchReport> {
-    let request = SearchRequest {
-        position: Position::starting(),
-        limits: Limits {
-            depth: Some(DEPTH),
-            ..Limits::default()
-        },
-        requested_variations: NonZeroU8::MIN,
-        interrupt: Arc::new(AtomicBool::new(false)),
-        started: Instant::now(),
-    };
-    let mut reports = Vec::new();
-    crate::search(game, request, &mut |report| {
-        reports.push(match report {
-            SearchReport::FinishedDepth(finished) => SearchReport::FinishedDepth(FinishedDepth {
-                elapsed: Duration::ZERO,
-                ..finished
-            }),
-            SearchReport::BestMove(movement) => SearchReport::BestMove(movement),
-        });
-    });
-    reports
-}
-
-/// What a `Game` built around the table of `mib` MiB reports.
-fn searched_on(mib: usize) -> Result<Vec<SearchReport>, String> {
-    let table = table_of(mib).ok_or_else(|| format!("no table of {mib} MiB"))?;
-    Ok(searched(&mut game_with(table)))
-}
-
-/// D100, D103: a size set on a `Game` reaches its table unchanged. A
-/// default `Game` set to 64 MiB searches as one built around the table of
-/// 64 MiB, and the controls show that tables of 16 and 32 MiB search
-/// otherwise here. Fails on the copy whose setter caps the size at 16 MiB
-/// before it calls a correct constructor, and on one that caps it at 32.
+/// D100, D103: a size set on a `Game` reaches the constructor of its table
+/// unchanged, and the setter says the memory was had. 1 MiB is the
+/// minimum, 16 MiB the default, and 64 MiB the most any check asks for
+/// (D100). Fails on the copy whose setter caps the size at 63 MiB, which
+/// searches from the starting position to depth 8 as 64 MiB does, on one
+/// that caps it at 16 or at 32, and on one that skips a size equal to the
+/// one it has.
 #[test]
-fn a_size_set_on_a_game_reaches_its_table() -> Result<(), String> {
-    let expected = searched_on(64)?;
-    for smaller in [16, 32] {
-        assert_ne!(
-            searched_on(smaller)?,
-            expected,
-            "control: a table of {smaller} MiB searches as one of 64 MiB does; make DEPTH deeper"
-        );
-    }
+fn a_size_set_on_a_game_reaches_its_constructor() {
     let mut game = Game::default();
-    assert!(set_size(&mut game, 64), "the memory for 64 MiB was not had");
-    assert_eq!(searched(&mut game), expected);
-    Ok(())
+    asked();
+    for mib in [1, 16, 64] {
+        assert!(
+            set_size(&mut game, mib),
+            "the memory for {mib} MiB was not had"
+        );
+        assert_eq!(asked(), [mib], "the constructor, for {mib} MiB");
+    }
+}
+
+/// D101, D103: the setter says when the memory was not had. 2^44 MiB on a
+/// 64-bit target is the first size whose bytes do not fit a `usize`: the
+/// constructor fails it before it asks for any memory, as `table_size.rs`
+/// in `search` checks, and the setter must say so. Fails on the copy whose
+/// setter returns true whatever the constructor returns.
+#[test]
+fn a_size_whose_memory_is_not_had_is_said() {
+    let mib = (usize::MAX >> 20) + 1;
+    let mut game = Game::default();
+    asked();
+    assert!(!set_size(&mut game, mib), "a table of {mib} MiB was had");
+    assert_eq!(asked(), [mib], "the constructor, for {mib} MiB");
 }

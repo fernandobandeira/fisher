@@ -1,6 +1,7 @@
 use std::{
-    io,
+    io::{self, BufRead, BufReader, Write},
     sync::{Arc, atomic::AtomicBool},
+    thread,
     time::Duration,
 };
 
@@ -90,6 +91,44 @@ fn session_output(
     let mut output = Vec::new();
     uci::run_session(io::Cursor::new(input), &mut output, "test", search)?;
     String::from_utf8(output).map_err(io::Error::other)
+}
+
+#[test]
+fn a_hash_change_sizes_the_real_workers_table() -> io::Result<()> {
+    let default = nodes_at_depth_six(b"isready\ngo depth 6\n")?;
+    let resized = nodes_at_depth_six(b"setoption name Hash value 1\nisready\ngo depth 6\n")?;
+    assert_ne!(resized, default);
+    Ok(())
+}
+
+fn nodes_at_depth_six(commands: &[u8]) -> io::Result<u64> {
+    let (input, mut gui) = io::pipe()?;
+    let (replies, output) = io::pipe()?;
+    let session = thread::spawn(move || uci::run_session(input, output, "test", deepening::search));
+
+    // Keep input open until bestmove so EOF cannot interrupt the search.
+    gui.write_all(commands)?;
+    let mut replies = BufReader::new(replies).lines();
+    assert_eq!(replies.next().transpose()?.as_deref(), Some("readyok"));
+    let mut nodes = None;
+    for reply in replies {
+        let reply = reply?;
+        if reply.starts_with("info depth 6 ") {
+            nodes = reply
+                .split_whitespace()
+                .skip_while(|&word| word != "nodes")
+                .nth(1)
+                .and_then(|count| count.parse().ok());
+        }
+        if reply.starts_with("bestmove ") {
+            break;
+        }
+    }
+    drop(gui);
+    session
+        .join()
+        .map_err(|_| io::Error::other("session thread died"))??;
+    nodes.ok_or_else(|| io::Error::other("search did not report nodes at depth 6"))
 }
 
 #[test]

@@ -24,10 +24,17 @@ const TABLE_OF: fn(usize) -> Option<TranspositionTable> = TranspositionTable::of
 const TABLE_OF: fn(usize) -> Option<TranspositionTable> = tests::table_size::recording_table_of;
 
 impl Game {
-    /// Replaces the table with an empty table of the given size in MiB.
-    /// Returns false and keeps the current table if the allocation fails.
+    /// Frees the current table before allocating an empty table of the given size in MiB.
+    /// If allocation fails, returns false and leaves the game without a usable table.
+    /// The caller must not search with the game after a false result.
+    #[expect(
+        clippy::expect_used,
+        clippy::missing_panics_doc,
+        reason = "a table of zero entries needs no allocation"
+    )]
     #[must_use]
     pub fn set_table_size(&mut self, mib: usize) -> bool {
+        self.table = TranspositionTable::of_mib(0).expect("a table of zero entries always fits");
         let Some(table) = TABLE_OF(mib) else {
             return false;
         };

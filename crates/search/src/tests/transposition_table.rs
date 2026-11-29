@@ -19,6 +19,12 @@ use crate::{
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+#[test]
+fn a_table_larger_than_isize_max_is_refused() {
+    // The MiB count fits in bytes, but Vec refuses a capacity above isize::MAX.
+    assert!(TranspositionTable::of_mib(usize::MAX >> 20).is_none());
+}
+
 /// Four distinct moves to remember: `MoveKey` has no constructor of its own.
 fn moves() -> Result<[MoveKey; 4], String> {
     let legal = Position::starting().legal_moves();

@@ -1,11 +1,6 @@
 #![cfg(test)]
-//! Staged by fisher-a2q.1.1: the size of the table never changes a score
-//! (D16, D93), for fisher-a2q.1.2. Nothing declares this module yet.
-//! fisher-a2q.1.2 activates it with `mod hash_size;` in `comparison.rs`,
-//! together with `transposition_table/table_size.rs`, whose seam `table_of`
-//! builds the table. Run the ignored part as the other release-only
-//! comparisons are run, with `cargo test --release -p search -- --ignored`,
-//! and report its line.
+//! The size of the table never changes a score (D16, D93). Run the ignored
+//! comparison with `cargo test --release -p search -- --ignored`.
 //!
 //! A table of 1 MiB, the least Hash allows (D100), holds 43,688 entries,
 //! against 699,048 at the default. Only searches that store far more than

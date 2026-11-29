@@ -1,10 +1,5 @@
 #![cfg(test)]
-//! Staged by fisher-a2q.1.1: the size set on a `Game` reaches the
-//! constructor of its table unchanged (D100, D103), for fisher-a2q.1.2.
-//! Nothing declares this module yet. fisher-a2q.1.2 activates it with
-//! `pub(super) mod table_size;` in `tests.rs`, writes the bodies of its two
-//! seams, and makes the setter of D103 call `recording_table_of` in a test
-//! build, as the comment of `recording_table_of` says.
+//! The size set on a `Game` reaches the constructor unchanged (D100, D103).
 //!
 //! `deepening` cannot count the entries of a table: `search` exports
 //! nothing that does, and D103 adds nothing that would. Comparing searches
@@ -33,7 +28,6 @@ thread_local! {
 /// D103, and says whether the memory was had. A direct call to the setter,
 /// and nothing else.
 fn set_size(game: &mut Game, mib: usize) -> bool {
-    // fisher-a2q.1.2 replaces this body with a call to its operation.
     game.set_table_size(mib)
 }
 
@@ -46,17 +40,12 @@ fn set_size(game: &mut Game, mib: usize) -> bool {
 ///
 /// ```text
 /// #[cfg(not(test))]
-/// const TABLE_OF: fn(usize) -> Result<TranspositionTable, E> = TranspositionTable::of_mib;
+/// const TABLE_OF: fn(usize) -> Option<TranspositionTable> = TranspositionTable::of_mib;
 /// #[cfg(test)]
-/// const TABLE_OF: fn(usize) -> Result<TranspositionTable, E> = tests::table_size::recording_table_of;
+/// const TABLE_OF: fn(usize) -> Option<TranspositionTable> = tests::table_size::recording_table_of;
 /// ```
-///
-/// The second seam is its return type and its last line: fisher-a2q.1.2
-/// writes the constructor's return type and calls the constructor with
-/// `mib` unchanged. The line that records stays as it is.
 pub(crate) fn recording_table_of(mib: usize) -> Option<TranspositionTable> {
     ASKED.with_borrow_mut(|asked| asked.push(mib));
-    // fisher-a2q.1.2 replaces this line with a call to its constructor.
     TranspositionTable::of_mib(mib)
 }
 

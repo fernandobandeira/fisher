@@ -7,8 +7,6 @@ const ENTRIES_PER_CLUSTER: usize = 4;
 const CLUSTER_BYTES: usize = size_of::<[Option<Entry>; ENTRIES_PER_CLUSTER]>();
 const DEFAULT_BYTES: usize = 16 * MIB;
 const DEFAULT_CLUSTERS: usize = DEFAULT_BYTES / CLUSTER_BYTES;
-const PREVIOUS_DEFAULT_CLUSTERS: usize =
-    (DEFAULT_BYTES / size_of::<Option<Entry>>()).div_ceil(ENTRIES_PER_CLUSTER);
 const GENERATION_MASK: u8 = 31;
 const AGE_WEIGHT: i32 = 8;
 
@@ -189,30 +187,17 @@ impl TranspositionTable {
     fn cluster_start(&self, hash: u64) -> usize {
         // With no entries, the table is disabled and the selected slice is empty.
         let clusters = self.entries.len().div_ceil(ENTRIES_PER_CLUSTER).max(1);
-        // Keep the default table's cluster mapping when dropping its old
-        // partial cluster. Positions that selected that cluster share the
-        // first complete cluster.
-        let modulus = if clusters == DEFAULT_CLUSTERS {
-            PREVIOUS_DEFAULT_CLUSTERS
-        } else {
-            clusters
-        };
         // Widen the count before taking the remainder. The result is smaller
         // than the original count, so it fits back into a usize on every target.
         let mut count_bytes = [0; size_of::<u64>()];
         count_bytes
             .split_at_mut(size_of::<usize>())
             .0
-            .copy_from_slice(&modulus.to_le_bytes());
+            .copy_from_slice(&clusters.to_le_bytes());
         let index = hash % u64::from_le_bytes(count_bytes);
         let mut index_bytes = [0; size_of::<usize>()];
         index_bytes.copy_from_slice(index.to_le_bytes().split_at(size_of::<usize>()).0);
-        let cluster = usize::from_le_bytes(index_bytes);
-        if cluster == clusters {
-            0
-        } else {
-            cluster * ENTRIES_PER_CLUSTER
-        }
+        usize::from_le_bytes(index_bytes) * ENTRIES_PER_CLUSTER
     }
 
     fn cluster(&self, hash: u64) -> &[Option<Entry>] {

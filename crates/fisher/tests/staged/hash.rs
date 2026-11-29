@@ -1,11 +1,5 @@
-//! Staged by fisher-a2q.1.1: the checks of a Hash change that a GUI can see,
-//! for fisher-a2q.1.2 (D100, D105). Nothing declares this module yet.
-//! fisher-a2q.1.2 activates it with `#[path = "staged/hash.rs"] mod hash;`
-//! in `transcripts.rs`, beside `new_game`, and shows each check failing on
-//! the broken copy its comment names.
-//!
-//! Waits for: the Hash option (fisher-a2q.1.2). The checks speak UCI to the
-//! wired binary only, so no export is named here.
+//! The checks of a Hash change that a GUI can see (D100, D105). The checks
+//! speak UCI to the wired binary.
 //!
 //! Every check compares fisher with fisher: a search after a Hash change
 //! against the same search in a fresh process, as the checks of

@@ -90,16 +90,13 @@ pub struct TranspositionTable {
 }
 
 fn empty_pages(entries: usize) -> Box<[Page]> {
-    let full = (0..entries / ENTRIES_PER_PAGE).map(|_| Page {
-        entries: ENTRIES_PER_PAGE,
-        slots: None,
-    });
-    let tail_entries = entries % ENTRIES_PER_PAGE;
-    let tail = (tail_entries != 0).then_some(Page {
-        entries: tail_entries,
-        slots: None,
-    });
-    full.chain(tail).collect()
+    (0..entries)
+        .step_by(ENTRIES_PER_PAGE)
+        .map(|start| Page {
+            entries: (start..entries).len().min(ENTRIES_PER_PAGE),
+            slots: None,
+        })
+        .collect()
 }
 
 impl Default for TranspositionTable {

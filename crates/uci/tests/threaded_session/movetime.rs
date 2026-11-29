@@ -26,7 +26,7 @@ impl TimedSearch {
         let (steps, instructions) = mpsc::channel();
         let (started, accepted) = mpsc::channel();
         let (sent, reported) = mpsc::channel();
-        let session = Session::start(move |request, report| {
+        let session = Session::start(move |_, request, report| {
             assert!(started.send(request.limits.clone()).is_ok());
             let mut best_move = first_move(request.position);
             while let Ok(step) = receive(&instructions) {
@@ -398,7 +398,7 @@ fn queued_stop_replies_before_replacement_search_starts() -> io::Result<()> {
 fn time_for_the_move_starts_when_go_is_accepted() -> io::Result<()> {
     let (release, released) = mpsc::channel();
     let (started, origin) = mpsc::channel();
-    let session = Session::start(move |request, report| {
+    let session = Session::start(move |_, request, report| {
         if request.limits.movetime.is_some() {
             assert!(started.send(request.started).is_ok());
             report(SearchReport::BestMove(first_move(request.position)));

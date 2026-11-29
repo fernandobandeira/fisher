@@ -5,11 +5,8 @@ use crate::{CHECKMATE, move_order::MoveKey};
 const TABLE_BYTES: usize = 16 * 1024 * 1024;
 const ENTRIES_PER_CLUSTER: usize = 4;
 pub(super) const PRODUCTION_ENTRIES: usize = TABLE_BYTES / size_of::<Option<Entry>>();
-const ENTRIES_PER_GO: usize = if cfg!(test) {
-    1 << 12
-} else {
-    PRODUCTION_ENTRIES
-};
+const GENERATION_MASK: u8 = 31;
+const AGE_WEIGHT: i32 = 8;
 
 #[derive(Clone, Copy)]
 pub(super) struct Entry {
@@ -17,9 +14,15 @@ pub(super) struct Entry {
     movement: Option<MoveKey>,
     pub(super) remaining_depth: u8,
     score: StoredScore,
+    generation: u8,
 }
 
 impl Entry {
+    fn replacement_value(self, generation: u8) -> i32 {
+        let age = generation.wrapping_sub(self.generation) & GENERATION_MASK;
+        i32::from(self.remaining_depth) - AGE_WEIGHT * i32::from(age)
+    }
+
     pub(super) fn movement(self) -> Option<MoveKey> {
         self.movement
     }
@@ -71,19 +74,41 @@ impl StoredScore {
     }
 }
 
-#[derive(Default)]
-pub(super) struct TranspositionTable {
+/// The entries remembered across searches of a game.
+pub struct TranspositionTable {
     entries: Box<[Option<Entry>]>,
+    generation: u8,
+}
+
+fn empty_entries(entries: usize) -> Vec<Option<Entry>> {
+    vec![None; entries]
+}
+
+impl Default for TranspositionTable {
+    fn default() -> Self {
+        Self {
+            entries: empty_entries(PRODUCTION_ENTRIES).into_boxed_slice(),
+            generation: 0,
+        }
+    }
 }
 
 impl TranspositionTable {
-    pub(super) fn for_go() -> Self {
-        Self::with_entries(ENTRIES_PER_GO)
+    /// Discards all entries and resets their generation.
+    pub fn clear(&mut self) {
+        self.entries.fill(None);
+        self.generation = 0;
+    }
+
+    /// Advances the generation once at the start of a go.
+    pub fn next_go(&mut self) {
+        self.generation = (self.generation + 1) & GENERATION_MASK;
     }
 
     pub(super) fn with_entries(entries: usize) -> Self {
         Self {
-            entries: vec![None; entries].into_boxed_slice(),
+            entries: empty_entries(entries).into_boxed_slice(),
+            generation: 0,
         }
     }
 
@@ -119,13 +144,14 @@ impl TranspositionTable {
         (ply, remaining_depth): (u8, u8),
         (score, window): (i32, (i32, i32)),
     ) {
+        let generation = self.generation;
         let slot = self
             .cluster_mut(hash)
             .iter_mut()
             .min_by_key(|slot| match slot {
                 Some(entry) if entry.hash == hash => (0, 0),
                 None => (1, 0),
-                Some(entry) => (2, entry.remaining_depth),
+                Some(entry) => (2, entry.replacement_value(generation)),
             });
         if let Some(slot) = slot {
             // A fail-low proves an upper bound and leaves any matching move in place.
@@ -138,6 +164,7 @@ impl TranspositionTable {
                 movement,
                 remaining_depth,
                 score: StoredScore::from_search(score, window, ply),
+                generation,
             });
         }
     }

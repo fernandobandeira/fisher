@@ -17,7 +17,7 @@ fn session_reports_the_scripted_search() -> io::Result<()> {
            position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\ngo nodes 0\nquit\n"[..],
         &mut output,
         "test",
-        |request, report| {
+        |_, request, report| {
             if request.limits.nodes == Some(0) {
                 assert_eq!(
                     request.limits,
@@ -83,7 +83,9 @@ fn legal_move(position: &Position, from: &str, to: &str) -> Option<Move> {
 
 fn session_output(
     input: impl AsRef<[u8]> + Send + 'static,
-    search: impl FnMut(deepening::SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static,
+    search: impl FnMut(&mut deepening::Game, deepening::SearchRequest, &mut dyn FnMut(SearchReport))
+    + Send
+    + 'static,
 ) -> io::Result<String> {
     let mut output = Vec::new();
     uci::run_session(io::Cursor::new(input), &mut output, "test", search)?;
@@ -106,7 +108,7 @@ fn rejects_inconsistent_finished_depth_reports() {
         (0, None, Vec::new()),
         (0, terminal, valid_variation),
     ] {
-        let result = session_output(b"go depth 1\nquit\n", move |request, report| {
+        let result = session_output(b"go depth 1\nquit\n", move |_, request, report| {
             report(SearchReport::FinishedDepth(FinishedDepth {
                 depth,
                 nodes: 20,
@@ -129,7 +131,7 @@ fn answers_the_handshake_and_quits_before_a_later_command() -> io::Result<()> {
     assert_eq!(
         session_output(
             b"ucinewgame\nunknown\nuci\r\nisready\rquit\nisready\n",
-            |_, _| {}
+            |_, _, _| {}
         )?,
         concat!(
             "id name fisher test\nid author Fernando Bandeira\n",
@@ -146,7 +148,7 @@ fn waits_for_stop_before_accepting_another_go_or_position() -> io::Result<()> {
     let mut searched = false;
     let output = session_output(
         b"position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\ngo infinite\ngo\n          position startpos\nisready\nstop\nstop\n",
-        move |request, report| {
+        move |_, request, report| {
             assert!(!searched);
             searched = true;
             report(SearchReport::BestMove(legal_move(&request.position, "h8", "g8")));
@@ -172,7 +174,7 @@ fn rejected_positions_leave_the_last_accepted_position_in_place() -> io::Result<
     // Diagnostics and retained sole legal move from rejected-position.uci.
     let output = session_output(
         b"position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\n          position fen 7k/8/5K1Q/8/8/8/8/7 b - - 0 1\n          position startpos moves e2e4 e7e5 e4e6\n          position startpos moves e2e4 e7e9\n          position fen\nposition\nposition startpos e2e4\n          position startpos moves e2e4 0000\ngo\n",
-        |request, report| {
+        |_, request, report| {
             assert_eq!(request.position.to_fen(), "7k/8/5K1Q/8/8/8/8/8 b - - 0 1");
             report(SearchReport::BestMove(legal_move(&request.position, "h8", "g8")));
         },
@@ -213,7 +215,7 @@ fn no_break_space_in_fen_keeps_the_full_position() -> io::Result<()> {
         ("4k3/8/8/8/8/8/8/4K2R w K - 0 1\u{a0}2", "fullmove number"),
     ] {
         let input = format!("position fen {PREVIOUS}\nposition fen {fen}\ngo\n");
-        let output = session_output(input, |request, report| {
+        let output = session_output(input, |_, request, report| {
             assert_eq!(
                 request.position.to_fen(),
                 PREVIOUS,
@@ -259,10 +261,14 @@ fn terminal_search_reports_omit_search_statistics_and_a_move() -> io::Result<()>
 // These tests examine output from finished work, including reports after
 // stop is queued. Use the finite search as a fixture and leave the session
 // responsible for holding the move from an infinite go.
-fn finished_search(mut request: deepening::SearchRequest, report: &mut dyn FnMut(SearchReport)) {
+fn finished_search(
+    game: &mut deepening::Game,
+    mut request: deepening::SearchRequest,
+    report: &mut dyn FnMut(SearchReport),
+) {
     request.interrupt = Arc::new(AtomicBool::new(false));
     request.limits.infinite = false;
-    deepening::search(request, report);
+    deepening::search(game, request, report);
 }
 
 #[test]
@@ -275,7 +281,7 @@ fn reports_the_read_error_from_the_gui() {
     }
     let input = io::Read::chain(&b"go infinite\n"[..], BrokenInput);
     let mut output = Vec::new();
-    let error = uci::run_session(input, &mut output, "test", |_, report| {
+    let error = uci::run_session(input, &mut output, "test", |_, _, report| {
         report(SearchReport::BestMove(None));
     })
     .unwrap_err();

@@ -13,22 +13,16 @@ use super::{
     },
     FIRST, SECOND, SHARED_MOVE,
 };
-use crate::{MoveOrderMemory, minimax_variations_until_interrupted};
+use crate::tests::{MemoryWithTable, search_depth};
 
 #[test]
 fn the_remembered_move_is_played_from_the_position_in_hand() -> Result<(), Box<dyn Error>> {
     let first = Position::from_fen(FIRST)?;
     let second = Position::from_fen(SECOND)?;
     let depth = 1;
-    let mut remembered = MoveOrderMemory::default();
-    let previous = minimax_variations_until_interrupted(
-        &first,
-        depth,
-        NonZeroU8::MIN,
-        &mut remembered,
-        || false,
-    )
-    .ok_or("first search did not finish")?;
+    let mut remembered = MemoryWithTable::default();
+    let previous = search_depth(&first, depth, NonZeroU8::MIN, &mut remembered, || false)
+        .ok_or("first search did not finish")?;
     let previous_root_move = previous
         .variations
         .first()
@@ -39,14 +33,8 @@ fn the_remembered_move_is_played_from_the_position_in_hand() -> Result<(), Box<d
         "the first search must remember the shared move"
     );
 
-    let result = minimax_variations_until_interrupted(
-        &second,
-        depth,
-        NonZeroU8::MIN,
-        &mut remembered,
-        || false,
-    )
-    .ok_or("second search did not finish")?;
+    let result = search_depth(&second, depth, NonZeroU8::MIN, &mut remembered, || false)
+        .ok_or("second search did not finish")?;
     let expected = plain_minimax(&second, depth);
     let (score, moves) = result
         .variations

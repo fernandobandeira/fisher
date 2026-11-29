@@ -33,6 +33,7 @@ fn expired_before_depth_one_returns_first_legal_move() -> Result<(), rules::FenE
         let mut reports = Vec::new();
         let mut checks = 0;
         search_with_elapsed_time(
+            &mut crate::Game::default(),
             &request,
             &mut |event| reports.push(event),
             &|| request.started + Duration::from_millis(elapsed),
@@ -57,6 +58,7 @@ fn eleven_milliseconds_allows_a_node_at_zero_elapsed() {
     let mut reports = Vec::new();
     let mut checks = 0;
     search_with_elapsed_time(
+        &mut crate::Game::default(),
         &request,
         &mut |event| reports.push(event),
         &|| request.started,
@@ -85,6 +87,7 @@ fn expiry_or_interrupt_inside_depth_two_keeps_the_puzzle_move()
         let readings = RefCell::new(Vec::new());
         let mut reports = Vec::new();
         let entered = run_search::<60>(
+            &mut crate::Game::default(),
             &request,
             &mut |event| reports.push(event),
             &|| {
@@ -132,6 +135,7 @@ fn expiry_inside_depth_three_keeps_the_second_variation() -> std::io::Result<()>
     let mut reports = Vec::new();
     let mut checks = 0;
     let entered = run_search::<81>(
+        &mut crate::Game::default(),
         &request,
         &mut |event| {
             reports.push(event);
@@ -176,6 +180,7 @@ fn expiry_after_a_root_move_does_not_report_an_unfinished_depth() -> std::io::Re
     // depth-1 nodes, the first root move and its 20 replies use 21 more.
     // Expire before the next root move, with only part of depth 2 searched.
     let entered = run_search::<42>(
+        &mut crate::Game::default(),
         &request,
         &mut |report| reports.push(report),
         &|| request.started + Duration::from_millis(elapsed.get()),
@@ -211,6 +216,7 @@ fn largest_movetime_survives_thirty_nine_milliseconds() -> std::io::Result<()> {
     let mut reports = Vec::new();
     let mut checks = 0;
     search_with_elapsed_time(
+        &mut crate::Game::default(),
         &request,
         &mut |event| {
             reports.push(event);
@@ -263,6 +269,7 @@ fn reads_elapsed_time_at_depth_boundaries_and_every_1024_nodes() {
     let readings = RefCell::new(Vec::new());
     let mut finished_depths = Vec::new();
     let entered = search_with_elapsed_time(
+        &mut crate::Game::default(),
         &request,
         &mut |report| {
             if let SearchReport::FinishedDepth(depth) = report {
@@ -294,7 +301,7 @@ fn timed_search_can_finish_more_than_four_depths() -> Result<(), rules::FenError
     let request = timed_request(position, u64::MAX, false);
     let interrupt = Arc::clone(&request.interrupt);
     let mut reports = Vec::new();
-    search(request, &mut |event| {
+    search(&mut crate::Game::default(), request, &mut |event| {
         if matches!(
             &event,
             SearchReport::FinishedDepth(FinishedDepth { depth: 5, .. })
@@ -337,6 +344,7 @@ fn assert_expired_terminal_root(fen: &str, score: Score) -> Result<(), rules::Fe
         let mut node_checks = 0;
         let elapsed_readings = Cell::new(0);
         search_with_elapsed_time(
+            &mut crate::Game::default(),
             &request,
             &mut |event| reports.push(event),
             &|| {
@@ -378,6 +386,7 @@ fn counts_entries_until_nodes_or_movetime_refuses_entry() {
         let mut reports = Vec::new();
         let mut checks = 0;
         let entered = run_search::<81>(
+            &mut crate::Game::default(),
             &request,
             &mut |event| reports.push(event),
             &|| request.started + Duration::from_millis(elapsed.get()),
@@ -408,6 +417,7 @@ fn explicit_depth_ends_search_before_movetime() {
     let mut reports = Vec::new();
     let mut checks = 0;
     let entered = search_with_elapsed_time(
+        &mut crate::Game::default(),
         &request,
         &mut |report| reports.push(report),
         &|| request.started + Duration::from_millis(2),

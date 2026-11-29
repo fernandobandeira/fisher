@@ -33,27 +33,42 @@
 # The owner decided this on 2026-11-25 (PR #74): drop 3137, keep 3138 and
 # accept depth 5 or deeper. Whether the score at each depth is correct is
 # left to the comparison with plain minimax in fisher-4yn.4.
+#
+# fisher-cba.8, 2026-11-29: every go from the starting position follows a
+# ucinewgame (owner decision D99). The totals above are derived for an empty
+# table; once the table lasts a game (D83), an earlier go would leave entries
+# that cut off depth 2 sooner. After ucinewgame a search equals one in a fresh
+# process (D91), so every expected value stands. The forced position needs no
+# ucinewgame: its go nodes 0 searches nothing, so go nodes 3138 is its first
+# search, and no earlier go reaches its positions; the nodes 1 that follows is
+# its own limit, and the root's only move must be entered for depth 1 to finish.
 > position startpos
+> ucinewgame
 > go nodes 0
 < bestmove {legal}
 
+> ucinewgame
 > go nodes 19
 < bestmove {legal}
 
+> ucinewgame
 > go nodes 20
 < info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
+> ucinewgame
 > go nodes 21
 < info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
 # One node short of depth 2 (fisher-4yn: 439 becomes 78).
+> ucinewgame
 > go nodes 78
 < info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
 # The exact cumulative limit (fisher-4yn: 440 becomes 79).
+> ucinewgame
 > go nodes 79
 < info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score cp 0 nodes 79 nps {nps} time {time} pv {pv}

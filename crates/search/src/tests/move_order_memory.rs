@@ -9,7 +9,8 @@ use super::{
     plain_minimax::plain_minimax,
     several_variations::check_variations,
 };
-use crate::{MoveOrderMemory, SearchResult, minimax, minimax_variations_until_interrupted};
+use crate::tests::{MemoryWithTable, search_depth};
+use crate::{SearchResult, minimax};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -32,7 +33,7 @@ fn check_carried_rankings<const COUNT: usize>(
     last_depth: u8,
     settings: [NonZeroU8; COUNT],
 ) -> TestResult {
-    let mut memories = settings.map(|_| MoveOrderMemory::default());
+    let mut memories = settings.map(|_| MemoryWithTable::default());
     let mut previous_best = None;
     for depth in 1..=last_depth {
         let plain = plain_minimax(root, depth);
@@ -46,9 +47,8 @@ fn check_carried_rankings<const COUNT: usize>(
         });
         previous_best = ranked.first().map(|&(movement, _)| movement);
         for (setting, memory) in settings.into_iter().zip(&mut memories) {
-            let result =
-                minimax_variations_until_interrupted(root, depth, setting, memory, || false)
-                    .ok_or("search did not finish")?;
+            let result = search_depth(root, depth, setting, memory, || false)
+                .ok_or("search did not finish")?;
             let case = || format!("{} at depth {depth}, setting {setting}", root.to_fen());
             assert_eq!(result.score, plain.score, "{}", case());
             let actual = result.variations.iter().map(|(score, moves)| {
@@ -76,9 +76,9 @@ fn check_carried_rankings<const COUNT: usize>(
 #[test]
 fn carried_memory_keeps_the_minimax_score_and_an_equal_best_move() -> Result<(), Box<dyn Error>> {
     visit_comparison_corpus(|position, depth| {
-        let mut memory = MoveOrderMemory::default();
-        let search = |depth, memory: &mut MoveOrderMemory| {
-            minimax_variations_until_interrupted(position, depth, NonZeroU8::MIN, memory, || false)
+        let mut memory = MemoryWithTable::default();
+        let search = |depth, memory: &mut MemoryWithTable| {
+            search_depth(position, depth, NonZeroU8::MIN, memory, || false)
                 .ok_or("search did not finish")
         };
         for earlier in 1..depth {
@@ -105,17 +105,15 @@ fn carried_memory_keeps_the_minimax_score_and_an_equal_best_move() -> Result<(),
 fn a_remembered_move_without_a_legal_match_leaves_the_result_unchanged()
 -> Result<(), Box<dyn Error>> {
     let root = Position::starting();
-    let mut memory = MoveOrderMemory::default();
-    let previous =
-        minimax_variations_until_interrupted(&root, 1, NonZeroU8::MIN, &mut memory, || false)
-            .map(SearchResult::from)
-            .ok_or("depth 1 did not finish")?;
+    let mut memory = MemoryWithTable::default();
+    let previous = search_depth(&root, 1, NonZeroU8::MIN, &mut memory, || false)
+        .map(SearchResult::from)
+        .ok_or("depth 1 did not finish")?;
     let next = previous.best_move.ok_or("missing root move")?.play();
     // The other color is now to move, so it cannot play the remembered move.
     let expected = minimax(&next, 2);
     let actual =
-        minimax_variations_until_interrupted(&next, 2, NonZeroU8::MIN, &mut memory, || false)
-            .map(SearchResult::from);
+        search_depth(&next, 2, NonZeroU8::MIN, &mut memory, || false).map(SearchResult::from);
     assert_eq!(actual, Some(expected));
     Ok(())
 }
@@ -140,10 +138,9 @@ fn ties_keep_the_previous_best_then_follow_legal_order() -> Result<(), Box<dyn E
                 (score == expected.score && movement != previous).then_some(movement)
             },
         ));
-        let mut memory = MoveOrderMemory::default();
-        minimax_variations_until_interrupted(&root, 1, setting, &mut memory, || false)
-            .ok_or("depth 1 did not finish")?;
-        let result = minimax_variations_until_interrupted(&root, 2, setting, &mut memory, || false)
+        let mut memory = MemoryWithTable::default();
+        search_depth(&root, 1, setting, &mut memory, || false).ok_or("depth 1 did not finish")?;
+        let result = search_depth(&root, 2, setting, &mut memory, || false)
             .ok_or("depth 2 did not finish")?;
         let variations: Vec<_> = result
             .variations

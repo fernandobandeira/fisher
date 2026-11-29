@@ -72,7 +72,9 @@ struct Session {
 
 impl Session {
     fn start(
-        mut search: impl FnMut(SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static,
+        mut search: impl FnMut(&mut deepening::Game, SearchRequest, &mut dyn FnMut(SearchReport))
+        + Send
+        + 'static,
     ) -> Self {
         let (input, commands) = scripted_input();
         let record = SessionRecord::default();
@@ -85,12 +87,13 @@ impl Session {
         let reports = Arc::clone(&record);
         let (done, result) = mpsc::channel();
         thread::spawn(move || {
-            let search = move |request, report: &mut dyn FnMut(SearchReport)| {
-                search(request, &mut |event| {
-                    recorded(&reports).push(Recorded::Report(event.clone()));
-                    report(event);
-                });
-            };
+            let search =
+                move |game: &mut deepening::Game, request, report: &mut dyn FnMut(SearchReport)| {
+                    search(game, request, &mut |event| {
+                        recorded(&reports).push(Recorded::Report(event.clone()));
+                        report(event);
+                    });
+                };
             drop(done.send(uci::run_session(input, output, "test", search)));
         });
         Self {
@@ -148,7 +151,7 @@ impl Script {
     fn start() -> (Session, Self) {
         let (steps, instructions) = mpsc::channel();
         let (sent, reported) = mpsc::channel();
-        let session = Session::start(move |request, report| {
+        let session = Session::start(move |_, request, report| {
             let best_move = request.position.legal_moves().into_iter().next();
             let mut depth = 0;
             while let Ok(Report::Depth) = instructions.recv() {
@@ -180,7 +183,7 @@ fn multipv_reaches_the_search_and_a_busy_setting_is_rejected() -> io::Result<()>
     // Hold the worker before it reports so setoption runs during the search.
     let (started, requests) = mpsc::channel();
     let (release, proceed) = mpsc::channel();
-    let session = Session::start(move |request, report| {
+    let session = Session::start(move |_, request, report| {
         if started.send(request.requested_variations.get()).is_err()
             || proceed.recv_timeout(HANG_TIMEOUT).is_err()
         {
@@ -217,7 +220,7 @@ fn multipv_reaches_the_search_and_a_busy_setting_is_rejected() -> io::Result<()>
 #[test]
 fn multipv_setting_is_rejected_while_the_move_is_held() -> io::Result<()> {
     let (finished, requests) = mpsc::channel();
-    let session = Session::start(move |request, report| {
+    let session = Session::start(move |_, request, report| {
         // The scripted search finishes at its depth cap, including BestMove.
         report_scripted_variations(request.position, report);
         assert!(finished.send(request.requested_variations.get()).is_ok());
@@ -405,11 +408,11 @@ fn checks_every_sequence_up_to_four_steps() -> io::Result<()> {
 
 #[test]
 fn rejected_finite_replacements_leave_the_position_for_the_next_search() -> io::Result<()> {
-    let session = Session::start(|request, report| {
+    let session = Session::start(|game, request, report| {
         if request.limits.depth == Some(1) {
             wait_for_interrupt(&request.interrupt);
         }
-        deepening::search(request, report);
+        deepening::search(game, request, report);
     });
     for command in [A, "go depth 1", B, "go nodes 1"] {
         session.command(command)?;
@@ -474,11 +477,11 @@ fn wait_for_interrupt(interrupt: &std::sync::atomic::AtomicBool) {
 fn answers_ready_while_real_search_is_held_then_interrupts_on_stop() -> io::Result<()> {
     let (started, hold) = mpsc::channel();
     let (resume, released) = mpsc::channel();
-    let session = Session::start(move |request, report| {
+    let session = Session::start(move |game, request, report| {
         assert!(started.send(()).is_ok());
         assert!(receive(&released).is_ok());
         wait_for_interrupt(&request.interrupt);
-        deepening::search(request, report);
+        deepening::search(game, request, report);
     });
     session.command(PUZZLE)?;
     session.command("go infinite")?;
@@ -500,11 +503,11 @@ fn answers_ready_while_real_search_is_held_then_interrupts_on_stop() -> io::Resu
 fn isready_leaves_a_finite_real_search_running() -> io::Result<()> {
     let (started, hold) = mpsc::channel();
     let (resume, released) = mpsc::channel();
-    let session = Session::start(move |request, report| {
+    let session = Session::start(move |game, request, report| {
         assert!(started.send(()).is_ok());
         assert!(receive(&released).is_ok());
         assert!(!request.interrupt.load(Ordering::Relaxed));
-        deepening::search(request, report);
+        deepening::search(game, request, report);
     });
     session.command(A)?;
     session.command("go")?;
@@ -531,7 +534,7 @@ fn expect_depths(session: &Session, last: u8) -> io::Result<()> {
 }
 
 #[test]
-fn the_same_go_twice_reports_the_same_best_move_and_nodes() -> io::Result<()> {
+fn the_same_go_after_ucinewgame_reports_the_same_best_move_and_nodes() -> io::Result<()> {
     let session = Session::start(deepening::search);
     // The position after e2e4 is in the fisher-4yn score comparison corpus.
     session.command("position startpos moves e2e4")?;
@@ -553,7 +556,9 @@ fn the_same_go_twice_reports_the_same_best_move_and_nodes() -> io::Result<()> {
         assert!(best_move.starts_with("bestmove "), "{best_move}");
         Ok::<_, io::Error>((best_move, nodes))
     };
-    assert_eq!(go()?, go()?);
+    let first = go()?;
+    session.command("ucinewgame")?;
+    assert_eq!(first, go()?);
     session.command("quit")?;
     assert_eq!(session.finish()?, Vec::<String>::new());
     Ok(())
@@ -569,9 +574,9 @@ fn first_starting_move() -> io::Result<String> {
 }
 
 fn interrupt_real_search_on_exit(quit: bool) -> io::Result<()> {
-    let mut session = Session::start(|request, report| {
+    let mut session = Session::start(|game, request, report| {
         let interrupt = Arc::clone(&request.interrupt);
-        deepening::search(request, &mut |event| {
+        deepening::search(game, request, &mut |event| {
             let at_boundary = matches!(
                 event,
                 SearchReport::FinishedDepth(FinishedDepth { depth: 1, .. })
@@ -611,9 +616,9 @@ fn eof_interrupts_real_search_and_exits_after_bestmove() -> io::Result<()> {
 
 #[test]
 fn stop_crossing_the_end_of_real_search_releases_once() -> io::Result<()> {
-    let session = Session::start(|request, report| {
+    let session = Session::start(|game, request, report| {
         let interrupt = Arc::clone(&request.interrupt);
-        deepening::search(request, &mut |event| {
+        deepening::search(game, request, &mut |event| {
             if matches!(event, SearchReport::BestMove(_)) {
                 wait_for_interrupt(&interrupt);
             }
@@ -632,7 +637,7 @@ fn stop_crossing_the_end_of_real_search_releases_once() -> io::Result<()> {
 #[test]
 #[expect(clippy::panic, reason = "simulate a dying search thread")]
 fn a_dying_search_returns_an_error_with_input_still_open() -> io::Result<()> {
-    let session = Session::start(|_, _| panic!("search died"));
+    let session = Session::start(|_, _, _| panic!("search died"));
     session.command("go")?;
     let error = receive(&session.result)?
         .err()
@@ -643,7 +648,7 @@ fn a_dying_search_returns_an_error_with_input_still_open() -> io::Result<()> {
 
 #[test]
 fn a_search_returning_without_a_best_move_is_an_error_with_input_still_open() -> io::Result<()> {
-    let session = Session::start(|_, _| {});
+    let session = Session::start(|_, _, _| {});
     session.command("go")?;
     let error = receive(&session.result)?
         .err()
@@ -667,7 +672,7 @@ fn a_search_thread_dying_during_shutdown_returns_an_error() -> io::Result<()> {
     }
 
     let search = DiesOnDrop;
-    let session = Session::start(move |request, report| {
+    let session = Session::start(move |_, request, report| {
         let _alive = &search;
         report(SearchReport::BestMove(
             request.position.legal_moves().into_iter().next(),
@@ -695,7 +700,7 @@ fn reports_after_best_move_are_errors_with_input_still_open() -> io::Result<()> 
             variations: vec![(Score::Centipawns(0), Vec::new())],
         }),
     ] {
-        let session = Session::start(move |_, report| {
+        let session = Session::start(move |_, _, report| {
             report(SearchReport::BestMove(None));
             report(extra_report.clone());
         });
@@ -714,7 +719,7 @@ fn reports_after_best_move_are_errors_with_input_still_open() -> io::Result<()> 
 fn holds_the_move_at_the_depth_cap_until_a_release_command() -> io::Result<()> {
     for command in [Some("stop"), Some("quit"), None] {
         let (held, at_depth_cap) = mpsc::channel();
-        let mut session = Session::start(move |request, report| {
+        let mut session = Session::start(move |_, request, report| {
             // Drive the session with the scripted result of the private two-ply
             // depth cap. The deepening crate checks the same puzzle and counts.
             for (depth, cp, nodes, moves) in [
@@ -761,8 +766,8 @@ fn holds_the_move_at_the_depth_cap_until_a_release_command() -> io::Result<()> {
 #[test]
 fn bare_go_matches_go_depth_four_with_the_same_elapsed_time() -> io::Result<()> {
     fn replies(command: &'static str) -> io::Result<Vec<String>> {
-        let session = Session::start(|request, report| {
-            deepening::search(request, &mut |mut event| {
+        let session = Session::start(|game, request, report| {
+            deepening::search(game, request, &mut |mut event| {
                 if let SearchReport::FinishedDepth(depth) = &mut event {
                     depth.elapsed = Duration::from_millis(u64::from(depth.depth));
                 }
@@ -800,7 +805,7 @@ fn scripted_variation(mut position: rules::Position, moves: &[&str]) -> Vec<rule
 #[test]
 fn starting_position_reports_time_and_nps_at_the_depth_cap() -> io::Result<()> {
     let (held, at_depth_cap) = mpsc::channel();
-    let session = Session::start(move |request, report| {
+    let session = Session::start(move |_, request, report| {
         // Schedule 4 supplies the totals. Deepening exercises its private
         // two-ply depth cap and controlled clock in its own tests.
         let principal_variation = scripted_variation(request.position, &["e2e4", "e7e5"]);
@@ -848,8 +853,8 @@ fn starting_position_reports_time_and_nps_at_the_depth_cap() -> io::Result<()> {
 #[test]
 fn holds_the_move_at_the_production_depth_cap() -> io::Result<()> {
     let (held, at_depth_cap) = mpsc::channel();
-    let session = Session::start(move |request, report| {
-        deepening::search(request, &mut |event| {
+    let session = Session::start(move |game, request, report| {
+        deepening::search(game, request, &mut |event| {
             let best_move = matches!(event, SearchReport::BestMove(_));
             report(event);
             if best_move {
@@ -927,9 +932,9 @@ fn send_release_command(session: &mut Session, command: Option<&'static str>) ->
 }
 
 fn search_to_depth_limit(command_first: bool) -> Session {
-    Session::start(move |request, report| {
+    Session::start(move |game, request, report| {
         let interrupt = Arc::clone(&request.interrupt);
-        deepening::search(request, &mut |event| {
+        deepening::search(game, request, &mut |event| {
             let first_depth = matches!(
                 event,
                 SearchReport::FinishedDepth(FinishedDepth { depth: 1, .. })

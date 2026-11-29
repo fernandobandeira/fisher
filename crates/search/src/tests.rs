@@ -5,6 +5,7 @@
 
 mod captures;
 mod comparison;
+mod game;
 mod killer_moves;
 mod move_order_memory;
 mod plain_minimax;
@@ -20,3 +21,56 @@ mod mate_in_two;
 mod perft;
 #[path = "tests/support/principal_variation.rs"]
 mod principal_variation;
+
+use std::num::NonZeroU8;
+
+use rules::Position;
+
+use crate::{FinishedResult, MoveOrderMemory, TranspositionTable, transposition_table::Entry};
+
+/// Pairs the two memories for tests that search successive depths.
+struct MemoryWithTable {
+    order: MoveOrderMemory,
+    table: TranspositionTable,
+}
+
+impl Default for MemoryWithTable {
+    fn default() -> Self {
+        Self::with_table_entries(1 << 12)
+    }
+}
+
+impl MemoryWithTable {
+    fn with_table_entries(entries: usize) -> Self {
+        Self {
+            order: MoveOrderMemory::default(),
+            table: TranspositionTable::with_entries(entries),
+        }
+    }
+
+    fn table_entry(&self, hash: u64) -> Option<Entry> {
+        self.table.entry(hash)
+    }
+
+    fn next_go(&mut self) {
+        self.order = MoveOrderMemory::default();
+        self.table.next_go();
+    }
+}
+
+fn search_depth(
+    position: &Position,
+    depth: u8,
+    requested: NonZeroU8,
+    memory: &mut MemoryWithTable,
+    interrupted: impl FnMut() -> bool,
+) -> Option<FinishedResult> {
+    crate::minimax_variations_until_interrupted(
+        position,
+        depth,
+        requested,
+        &mut memory.order,
+        &mut memory.table,
+        interrupted,
+    )
+}

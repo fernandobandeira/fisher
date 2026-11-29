@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        candidate: [dev, test-targets, stripped, opt2, opt1, opt2-cgu16, opt2-no-incremental]
+        candidate: [dev, test-targets, stripped, opt2, opt1, opt2-cgu16, opt2-no-incremental, opt2-in-place, stripped-in-place]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -24,7 +24,7 @@ jobs:
         env:
           CANDIDATE: ${{ matrix.candidate }}
         run: |
-          args=(--workspace --no-config --test-workspace=false --cap-lints=true --minimum-test-timeout 300 --annotations=none --copy-target=false --cargo-arg=--locked --jobs 4)
+          args=(--workspace --no-config --test-workspace=false --cap-lints=true --minimum-test-timeout 300 --annotations=none --copy-target=false --cargo-arg=--locked)
           if [[ $CANDIDATE == dev ]]; then
             args+=(--cargo-test-arg=--tests)
           else
@@ -33,7 +33,7 @@ jobs:
           if [[ $CANDIDATE != dev && $CANDIDATE != test-targets ]]; then
             opt=2
             case "$CANDIDATE" in
-              stripped) opt=3 ;;
+              stripped|stripped-in-place) opt=3 ;;
               opt1) opt=1 ;;
             esac
             cat >> Cargo.toml <<EOF
@@ -55,6 +55,11 @@ jobs:
             esac
             args+=(--profile candidate)
           fi
+          case "$CANDIDATE" in
+            *-in-place) args+=(--in-place --jobs=1) ;;
+            *) args+=(--jobs 4) ;;
+          esac
+          mkdir -p target/sample
           cargo mutants "${args[@]}" --list --json > /tmp/mutants.json
           selected=$(python3 - <<'PY'
           import json, re

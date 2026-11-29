@@ -189,7 +189,8 @@ jobs:
       - name: Seed the mutation build cache with the unmutated test targets
         if: github.event_name == 'push' && steps.sccache.outcome == 'success'
         env:
-          RUSTFLAGS: --cap-lints=allow
+          # cargo-mutants 27.1.0 uses this for --cap-lints=true.
+          RUSTFLAGS: --cap-lints=warn
         run: cargo test --locked --workspace --profile mutation --tests --no-run
       - *save-build-cache
       - env:

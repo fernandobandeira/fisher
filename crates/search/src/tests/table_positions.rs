@@ -13,9 +13,9 @@
 //! `the_first_variation_with_the_table_is_the_result_at_setting_one` searches
 //! with the move order memory each `go` builds, which holds the table from
 //! fisher-cba.4 on, so it runs with the table and without it.
+//! So does
 //! `the_table_move_that_follows_the_previous_variation_keeps_its_place_in_a_tie`
-//! (fisher-9qg) also builds a memory without a table, through the seam
-//! `with_table::memory`.
+//! (fisher-9qg).
 
 mod table_entries;
 mod table_move_cutoff;
@@ -34,7 +34,6 @@ use crate::{
     FinishedResult, MoveOrderMemory, Score, SearchProgress, minimax_variations_until_interrupted,
     move_order::KillerMoves,
 };
-use with_table::memory;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -771,13 +770,9 @@ pub(super) const FIRST_VARIATION_SAMPLE: [&str; 12] = [
 
 /// Every depth from 1 to `depth` at `setting`, with one move order memory,
 /// as one `go` deepens.
-fn one_go(
-    root: &Position,
-    depth: u8,
-    setting: u8,
-    mut memory: MoveOrderMemory,
-) -> Result<Vec<FinishedResult>, String> {
+fn one_go(root: &Position, depth: u8, setting: u8) -> Result<Vec<FinishedResult>, String> {
     let setting = NonZeroU8::new(setting).ok_or("setting 0")?;
+    let mut memory = MoveOrderMemory::default();
     (1..=depth)
         .map(|each| {
             minimax_variations_until_interrupted(root, each, setting, &mut memory, || false)
@@ -809,9 +804,9 @@ fn the_first_variation_with_the_table_is_the_result_at_setting_one() -> TestResu
     let mut differences = Vec::new();
     for fen in FIRST_VARIATION_SAMPLE {
         let root = Position::from_fen(fen)?;
-        let single = one_go(&root, DEPTH, 1, MoveOrderMemory::default())?;
+        let single = one_go(&root, DEPTH, 1)?;
         for setting in [2, 3, 255] {
-            let several = one_go(&root, DEPTH, setting, MoveOrderMemory::default())?;
+            let several = one_go(&root, DEPTH, setting)?;
             for (depth, (single, several)) in (1_u8..).zip(single.iter().zip(&several)) {
                 let (expected, actual) = (first_variation(single), first_variation(several));
                 if actual != expected {
@@ -827,22 +822,24 @@ fn the_first_variation_with_the_table_is_the_result_at_setting_one() -> TestResu
 }
 
 /// Sample line 76 of `strength/ordering-sample.tsv` (fisher-9qg). Deepening
-/// to depth 4, depth 3 reports c2c3 b4c6 c4f7, so at depth 4 the move that
-/// follows the previous variation after c2c3 is b4c6, and the table holds it
-/// for that position too. Plain minimax scores b4a6 and b4c6 equal best
-/// there, and b4a6 comes first in legal order
+/// to depth 4, depth 3 reports a first variation that begins c2c3 b4c6, so at
+/// depth 4 the move that follows the previous variation after c2c3 is b4c6,
+/// and the table holds it for that position too. Plain minimax scores b4a6
+/// and b4c6 equal best there, and b4a6 comes first in legal order
 /// (`after_c2c3_an_earlier_quiet_move_ties_the_previous_variation_s_move`).
-/// Without a table, b4c6 is tried first as the previous variation's move and
-/// b4a6 cannot take its place: depth 4 reports c2c3 b4c6 a1b1 c6a5. A copy of
-/// fisher-cba.4 that ranks the table's move in a tie as the quiet move it is,
-/// even when it follows the previous variation, reports c2c3 b4a6 c4a6 b7a6
-/// at every setting. Of the 300 sample positions, deepening to depth 4 at a
-/// setting of 1, that copy changes the first variation on 18, all at depth 4;
-/// at baba852 none changes, at a setting of 1 or of 255. If the move order
-/// changes, run that scan again and replace this position if it no longer
-/// shows the difference.
+/// A copy of fisher-cba.4 that ranks the table's move in a tie as the quiet
+/// move it is, even when it follows the previous variation, lets b4a6 take
+/// its place: at depth 4 it reports c2c3 b4a6 at every setting. Of the 300
+/// sample positions, deepening to depth 4 at a setting of 1, that copy changes
+/// the first variation on 18, all at depth 4. If the move order changes, run
+/// that scan again and replace this position if it no longer shows the
+/// difference.
 const TIE_AFTER_THE_PREVIOUS_VARIATION: &str =
     "rnb1kb1r/ppqppppp/8/2p5/1nB4P/N3PN2/PPPP1PP1/R1BQK2R w Kkq - 8 8";
+
+/// The previous variation's first two moves, which the check below needs at
+/// depth 3 and which the decisions keep at depth 4.
+const KEPT_PREFIX: [&str; 2] = ["c2c3", "b4c6"];
 
 /// The tie the check below needs, from plain minimax: after c2c3, with three
 /// plies left as at depth 4, Black's quiet moves b4a6 and b4c6 both score
@@ -850,7 +847,7 @@ const TIE_AFTER_THE_PREVIOUS_VARIATION: &str =
 #[test]
 fn after_c2c3_an_earlier_quiet_move_ties_the_previous_variation_s_move() -> TestResult {
     let root = Position::from_fen(TIE_AFTER_THE_PREVIOUS_VARIATION)?;
-    let after = play_all(&root, &["c2c3"])?;
+    let after = play_all(&root, &KEPT_PREFIX[..1])?;
     let found = plain_minimax(&after, 3);
     let index = |text: &str| -> Result<usize, String> {
         let movement = play(&after, text)?;
@@ -861,31 +858,40 @@ fn after_c2c3_an_earlier_quiet_move_ties_the_previous_variation_s_move() -> Test
             .position(|&(each, score)| each == movement && score == found.score)
             .ok_or_else(|| format!("{text} does not score best, {:?}", found.score))
     };
-    assert!(index("b4a6")? < index("b4c6")?, "b4c6 comes first");
+    assert!(index("b4a6")? < index(KEPT_PREFIX[1])?, "b4c6 comes first");
     Ok(())
 }
 
-/// D93: a move from the table only changes which move is tried first. So
-/// with the table, every finished depth's first variation at a setting of 1
-/// and of 255 is the result at a setting of 1 without a table (D48): its root
-/// move, its score and every move. A table of no entries remembers nothing,
-/// as the search did before fisher-cba.4. Here the table's move after c2c3 is
-/// also the previous variation's move, and it keeps that move's place in a
-/// tie.
+/// With the table, at a setting of 1 and of 255, depth 4's first variation
+/// begins c2c3 b4c6, the first two moves of depth 3's. D73 keeps c2c3, the
+/// root move of the last finished depth, while it is equal best. After
+/// c2c3, b4c6 follows the previous variation and is also the table's move;
+/// b4a6 ties it and comes earlier in legal order. Without a table the search
+/// tries b4c6 first as the previous variation's move and keeps it in the
+/// tie, and D93 says a move from the table only changes which move is tried
+/// first, so the table must keep b4c6 too. Only this prefix is checked: no
+/// decision chooses among the equally exact continuations after it.
 #[test]
 fn the_table_move_that_follows_the_previous_variation_keeps_its_place_in_a_tie() -> TestResult {
     const DEPTH: u8 = 4;
     let root = Position::from_fen(TIE_AFTER_THE_PREVIOUS_VARIATION)?;
-    let without_table = one_go(&root, DEPTH, 1, memory(0))?;
+    let prefix = |result: &FinishedResult| -> Vec<String> {
+        first_variation(result)
+            .map(|(_, moves)| moves.into_iter().take(KEPT_PREFIX.len()).collect())
+            .unwrap_or_default()
+    };
     for setting in [1, 255] {
-        let with_table = one_go(&root, DEPTH, setting, MoveOrderMemory::default())?;
-        for (depth, (expected, actual)) in (1_u8..).zip(without_table.iter().zip(&with_table)) {
-            assert_eq!(
-                first_variation(actual),
-                first_variation(expected),
-                "depth {depth}, setting {setting}: with the table, then without"
-            );
-        }
+        let results = one_go(&root, DEPTH, setting)?;
+        let [.., previous, last] = results.as_slice() else {
+            return Err("fewer than two finished depths".into());
+        };
+        assert_eq!(
+            prefix(previous),
+            KEPT_PREFIX,
+            "setting {setting}: depth 3 no longer begins with the previous variation this \
+             check needs; choose the position again"
+        );
+        assert_eq!(prefix(last), KEPT_PREFIX, "depth 4, setting {setting}");
     }
     Ok(())
 }

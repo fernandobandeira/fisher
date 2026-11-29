@@ -8,13 +8,14 @@ from hashlib import sha256
 from io import StringIO
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import subprocess
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
+BINDINGS_MANIFEST = ROOT / "scripts/mutation-bindings/Cargo.toml"
 CONFIG = ".cargo/mutation-gate.json"
 VERSION = "27.1.0"
 OUTCOMES = {
@@ -29,16 +30,33 @@ def key(mutant, site):
     return mutant["file"], mutant["function"], mutant["replacement"], tuple(site)
 
 
+def function_key(entry):
+    return entry["file"], entry["function"]
+
+
 def reviewed_entries(entries):
     reviewed = {}
     for entry in entries:
         identity = key(entry, entry["site"])
         if identity in reviewed or not entry["proof"].strip() or not identity[-1]:
             raise ValueError(f"Give each equivalent mutant one distinct site and a proof: {identity}")
-        digest = entry["function_sha256"]
-        if not re.fullmatch(r"[0-9a-f]{64}", digest):
-            raise ValueError(f"Record the SHA-256 of the reviewed function: {identity}")
-        reviewed[identity] = digest
+        dependencies = entry.get("dependencies", [])
+        if not isinstance(dependencies, list) or any(not isinstance(item, dict) for item in dependencies):
+            raise ValueError(f"List proof dependencies as function records: {identity}")
+        functions = set()
+        for item in [entry, *dependencies]:
+            file, function = function_key(item)
+            if (not isinstance(file, str) or not isinstance(function, str) or not function.strip()
+                    or not file or PurePosixPath(file).is_absolute() or ".." in PurePosixPath(file).parts
+                    or PurePosixPath(file).as_posix() != file):
+                raise ValueError(f"Name a function by its repository-relative file and name: {identity}")
+            if (file, function) in functions:
+                raise ValueError(f"List each proof function once: {(file, function)} in {identity}")
+            functions.add((file, function))
+            digest = item["function_sha256"]
+            if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise ValueError(f"Record the SHA-256 of the reviewed function: {(file, function)}")
+        reviewed[identity] = entry
     return reviewed
 
 
@@ -52,7 +70,12 @@ def mutation_site(diff):
     )
 
 
-def function_digest(source, span):
+def proof_digest(function, bindings):
+    payload = json.dumps([function, *bindings], ensure_ascii=False, separators=(",", ":"))
+    return sha256(payload.encode("utf-8")).hexdigest()
+
+
+def function_digest(source, span, bindings=()):
     # Cargo-mutants reports one-based character positions and an exclusive end.
     lines = source.split("\n")
     start, end = span["start"], span["end"]
@@ -62,40 +85,58 @@ def function_digest(source, span):
         function = lines[first][begin:limit]
     else:
         function = "\n".join([lines[first][begin:], *lines[first + 1:last], lines[last][:limit]])
-    return sha256(function.encode("utf-8")).hexdigest()
+    return proof_digest(function, bindings)
 
 
-def reconcile(results, reviewed, log_directory="mutants.out/log"):
+def source_digest(file, span, bindings):
+    return function_digest((ROOT / file).read_bytes().decode("utf-8"), span, bindings[file])
+
+
+def file_bindings(files):
+    files = sorted(files)
+    if not files:
+        return {}
+    items = json.loads(subprocess.check_output(
+        ["cargo", "run", "--quiet", "--locked", "--manifest-path", str(BINDINGS_MANIFEST),
+         "--target-dir", str(BINDINGS_MANIFEST.parents[2] / "target/mutation-bindings"),
+         "--", *(str(ROOT / file) for file in files)],
+        cwd=BINDINGS_MANIFEST.parent,
+    ))
+    if len(items) != len(files):
+        raise ValueError("Could not read module bindings for every reviewed proof file.")
+    return dict(zip(files, items))
+
+
+def reconcile(results, reviewed, log_directory="mutants.out/log", *, stale_proofs=None):
+    stale_proofs = stale_proofs or {}
     counts = defaultdict(Counter)
     seen = Counter()
     listed_survivors = set()
-    changed_functions = set()
-    problems = []
+    reviewed_survivors = set()
+    problems = [problem for messages in stale_proofs.values() for problem in messages]
     for mutant, outcome, site in results:
         identity = key(mutant, site)
         seen[identity] += 1
         crate = mutant["package"]
-        if (outcome == "surviving" and identity in reviewed
-                and mutant["function_sha256"] == reviewed[identity]):
-            counts[crate]["equivalent"] += 1
-            listed_survivors.add(identity)
-            continue
+        if outcome == "surviving" and identity in reviewed:
+            reviewed_survivors.add(identity)
+            if mutant["function_sha256"] != reviewed[identity]["function_sha256"]:
+                problems.append(
+                    f"{mutant['name']} survived after its enclosing function or file imports changed. "
+                    f"Review its proof in {CONFIG} before updating the digest "
+                    f"({mutant['function_sha256']}), or add a test that catches it."
+                )
+            elif identity not in stale_proofs:
+                counts[crate]["equivalent"] += 1
+                listed_survivors.add(identity)
+                continue
         counts[crate][outcome] += 1
         if outcome == "timeout":
             problems.append(
                 f"{mutant['name']} timed out. Inspect its log in {log_directory} "
                 "and add a test that rejects the mutation without hanging."
             )
-        if outcome != "surviving":
-            continue
-        if identity in reviewed:
-            changed_functions.add(identity)
-            problems.append(
-                f"{mutant['name']} survived after its enclosing function changed. "
-                f"Review its proof in {CONFIG} before updating the digest "
-                f"({mutant['function_sha256']}), or add a test that catches it."
-            )
-        else:
+        if outcome == "surviving" and identity not in reviewed:
             problems.append(
                 f"{mutant['name']} survived. Add a test that catches it, or propose a proof "
                 f"of equivalence in {CONFIG}.\n  Site: {json.dumps(site)}"
@@ -103,10 +144,10 @@ def reconcile(results, reviewed, log_directory="mutants.out/log"):
     for identity in listed_survivors:
         if seen[identity] != 1:
             problems.append(f"Ambiguous equivalent mutant {identity}. Give it a distinct site.")
-    for identity in reviewed.keys() - listed_survivors:
+    for identity in reviewed.keys() - reviewed_survivors:
         if identity not in seen:
             problems.append(f"Reviewed mutant {identity} no longer exists. Update {CONFIG}.")
-        elif identity not in changed_functions:
+        else:
             problems.append(f"Reviewed mutant {identity} no longer survives. Update {CONFIG}.")
     return counts, sorted(problems)
 
@@ -126,8 +167,12 @@ def verify_mutants(expected, actual, label):
         )
 
 
-def read_results(output):
+def read_results(output, allow_empty=False):
     planned = json.loads((output / "mutants.json").read_text())
+    if allow_empty and planned == [] and not (output / "outcomes.json").exists():
+        # Cargo-mutants emits no baseline report for an empty shard. The
+        # merger still verifies the union against its own unsplit list.
+        return []
     report = json.loads((output / "outcomes.json").read_text())
     if not report["end_time"]:
         raise ValueError(f"Mutation report is incomplete: {output}")
@@ -146,7 +191,7 @@ def read_results(output):
     return results
 
 
-def merge_parts(directory, parts, expected):
+def merge_parts(directory, parts, expected, scope=()):
     paths = [directory / f"mutation-part-{part}" for part in range(parts)]
     missing = [path.name for path in paths if not path.is_dir()]
     if missing:
@@ -154,18 +199,18 @@ def merge_parts(directory, parts, expected):
     unexpected = sorted(path.name for path in set(directory.glob("mutation-part-*")) - set(paths))
     if unexpected:
         raise ValueError(f"Unexpected mutation parts: {', '.join(unexpected)}")
-    results = [result for path in paths for result in read_results(path)]
-    verify_mutants(expected, (mutant for mutant, _ in results), "Whole workspace")
+    results = [result for path in paths for result in read_results(path, allow_empty=bool(scope))]
+    verify_mutants(expected, (mutant for mutant, _ in results), "Mutation scope")
     print(f"Verified {len(results)} mutants across {parts} parts against the unsplit list.")
     return results
 
 
-def reviewed_results(results):
+def reviewed_results(results, bindings):
     for mutant, outcome in results:
         function = mutant["function"]
         digest = (
-            function_digest((ROOT / mutant["file"]).read_bytes().decode("utf-8"), function["span"])
-            if function else None
+            source_digest(mutant["file"], function["span"], bindings)
+            if function and outcome == "surviving" and mutant["file"] in bindings else None
         )
         yield {
             **mutant,
@@ -207,6 +252,16 @@ def test_merge_parts():
         write_test_part(directory / "mutation-part-1", second)
         expect_failure(directory, [*expected, {"name": "third mutant"}], "missing mutants ['third mutant']")
         assert [mutant for mutant, _ in merge_parts(directory, 2, expected)] == expected
+        second_part = directory / "mutation-part-1"
+        (second_part / "mutants.json").write_text("[]")
+        (second_part / "outcomes.json").unlink()
+        assert merge_parts(directory, 2, expected[:1], ("fisher",)) == [(expected[0], "caught")]
+        try:
+            merge_parts(directory, 2, expected, ("fisher",))
+        except ValueError as error:
+            assert "missing mutants ['second mutant']" in str(error), error
+        else:
+            raise AssertionError("An empty scoped shard concealed a missing mutant")
 
 
 def test_shard_notice():
@@ -226,16 +281,169 @@ def test_shard_notice():
         assert "scripts/check-mutants without arguments" in notice, notice
 
 
+def test_proof_dependencies():
+    wins_tie = "fn wins_tie(index: usize, previous: usize) -> bool { index < previous }"
+    ordered_moves = "fn ordered_moves(moves: &[u8]) -> Vec<(usize, &u8)> { moves.iter().enumerate().collect() }"
+    unrelated = "fn unrelated() -> u8 { 1 }"
+    mutant_file = "crates/search/src/lib.rs"
+    dependency_file = "crates/search/src/move_order.rs"
+
+    with TemporaryDirectory() as temporary:
+        root = Path(temporary).resolve()
+        (root / "Cargo.toml").write_text(
+            '[workspace]\nmembers = ["crates/search", "crates/support"]\nresolver = "3"\n'
+        )
+        for crate in ("search", "support"):
+            directory = root / "crates" / crate
+            (directory / "src").mkdir(parents=True)
+            (directory / "Cargo.toml").write_text(
+                f'[package]\nname = "{crate}"\nversion = "0.1.0"\nedition = "2024"\n'
+            )
+        imports = ("mod move_order;", "use move_order::{\n    ordered_moves,\n};")
+        mutant_source = "\n".join([*imports, wins_tie, "#[cfg(any())]", ordered_moves, ""])
+        (root / mutant_file).write_text(mutant_source)
+        source = root / dependency_file
+        wrapper = ordered_moves.replace("fn ordered_moves", "fn ordered_moves_dup").replace(
+            ".enumerate()", ".map(|movement| (0, movement))",
+        )
+        original = f"{unrelated}\n{ordered_moves}\n{wrapper}\n"
+        source.write_text(original)
+        support_file = "crates/support/src/lib.rs"
+        (root / support_file).write_text(original)
+        registry = root / CONFIG
+        registry.parent.mkdir()
+        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
+
+        with patch(__name__ + ".ROOT", root):
+            mutants = json.loads(subprocess.check_output(
+                [*mutation_command(1, ("search",)), "--list", "--json", "--diff",
+                 "--file", mutant_file], cwd=root,
+            ))
+            (survivor,) = [mutant for mutant in mutants if mutant["replacement"] == "<="]
+            dependency = {
+                "file": dependency_file,
+                "function": "ordered_moves",
+                "function_sha256": proof_digest(ordered_moves, ()),
+            }
+            entry = {
+                "file": mutant_file,
+                "function": "wins_tie",
+                "replacement": "<=",
+                "site": mutation_site(survivor["diff"]),
+                "proof": "The two legal indices come from distinct iterator positions.",
+                "function_sha256": proof_digest(wins_tie, imports),
+                "dependencies": [dependency],
+            }
+            registry.write_text(json.dumps({"equivalent": [entry]}))
+
+            def check(results, expected_status, message="", scope=()):
+                stdout, stderr = StringIO(), StringIO()
+                with redirect_stdout(stdout), redirect_stderr(stderr):
+                    status = check_results(results, "fixture log", scope)
+                assert status == expected_status, (stdout.getvalue(), stderr.getvalue())
+                assert message in stderr.getvalue(), stderr.getvalue()
+                if results:
+                    expected = "1 surviving, 0 equivalent" if expected_status else "0 surviving, 1 equivalent"
+                    assert expected in stdout.getvalue(), stdout.getvalue()
+
+            results = [(survivor, "surviving")]
+            check(results, 0)
+            (root / mutant_file).write_text(mutant_source.replace(
+                "    ordered_moves,", "    ordered_moves_dup as ordered_moves,",
+            ))
+            check(results, 1, "enclosing function or file imports changed")
+            (root / mutant_file).write_text(mutant_source.replace(
+                "mod move_order;", '#[path = "move_order.rs"] mod move_order;',
+            ))
+            check(results, 1, "enclosing function or file imports changed")
+            (root / mutant_file).write_text(mutant_source)
+            source.write_text("use std::iter;\n" + original)
+            check(results, 1, f"ordered_moves in {dependency_file} changed")
+            source.write_text(original + "#[cfg(any())]\n" + ordered_moves + "\n")
+            check(results, 1, "multiple definitions of ordered_moves")
+            # An unrelated edit shifts ordered_moves' source span by one line.
+            source.write_text("\n" + original.replace("{ 1 }", "{ 2 }"))
+            check(results, 0)
+            changed = original.replace(".enumerate()", ".rev().enumerate()")
+            source.write_text(changed)
+            check(results, 1, f"ordered_moves in {dependency_file} changed")
+            check(results, 1, f"ordered_moves in {dependency_file} changed", scope=("search",))
+            source.write_text(original.replace("fn ordered_moves", "fn renamed_moves"))
+            check(results, 1, "could not locate ordered_moves")
+            source.write_text(unrelated + "\n")
+            check(results, 1, "could not locate ordered_moves")
+            check([], 1, "could not locate ordered_moves", scope=("support",))
+
+            dependency["file"] = support_file
+            registry.write_text(json.dumps({"equivalent": [entry]}))
+            manifest = root / "crates/search/Cargo.toml"
+            original_manifest = manifest.read_text()
+
+            def add_edge(section):
+                manifest.write_text(original_manifest + f'\n[{section}]\nsupport = {{ path = "../support" }}\n')
+                subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
+
+            for edge in (None, "dev-dependencies", "build-dependencies"):
+                if edge is not None:
+                    add_edge(edge)
+                try:
+                    check_results([], "fixture log", ("support",))
+                except ValueError as error:
+                    assert "search does not depend on support" in str(error), error
+                else:
+                    raise AssertionError(f"Accepted a reviewed proof dependency via {edge}")
+
+            add_edge("dependencies")
+            # Both files contain ordered_moves, but only the recorded path counts.
+            check([], 0, scope=("support",))
+            (root / mutant_file).write_text(mutant_source.replace("index < previous", "index <= previous"))
+            check([], 1, f"wins_tie in {mutant_file} changed", scope=("support",))
+            (root / mutant_file).write_text(mutant_source)
+            (root / support_file).write_text(changed)
+            check([], 1, f"ordered_moves in {support_file} changed", scope=("support",))
+            (root / support_file).write_text(unrelated + "\n")
+            check([], 1, "could not locate ordered_moves", scope=("support",))
+
+
+def test_file_bindings():
+    # The Rust parser must distinguish module items from code and strings that
+    # merely contain the same tokens.
+    with TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        source = root / "bindings.rs"
+        source.write_text(
+            """#! /usr/bin/env rust-script
+#[path = "variant.rs"]
+mod variant;
+const TEXT: &str = r#"use fake::item; mod fake;"#;
+mod inline {
+    /* É */ pub(super) use super::{one as alias, two};
+    fn local() { use super::variant; }
+}
+""",
+            encoding="utf-8",
+        )
+        with patch(__name__ + ".ROOT", root):
+            assert file_bindings(["bindings.rs"]) == {
+                "bindings.rs": [
+                    '#[path = "variant.rs"]\nmod variant;',
+                    "mod inline {",
+                    "pub(super) use super::{one as alias, two};",
+                    "}",
+                ],
+            }
+
+
 def self_test():
     source = "fn score(score: i32) -> bool {\n    score != 0 && score > 0\n}"
     span = {"start": {"line": 1, "column": 1}, "end": {"line": 3, "column": 2}}
     digest = function_digest(source, span)
-    assert digest == sha256(source.encode()).hexdigest()
+    assert digest == proof_digest(source, ())
     shifted_span = {"start": {"line": 2, "column": 1}, "end": {"line": 4, "column": 2}}
     assert function_digest("// a new comment\n" + source, shifted_span) == digest
     assert function_digest("é fn f() {}", {
         "start": {"line": 1, "column": 3}, "end": {"line": 1, "column": 12},
-    }) == sha256(b"fn f() {}").hexdigest()
+    }) == proof_digest("fn f() {}", ())
     changed_digest = function_digest(source.replace("score != 0", "score == 0"), span)
 
     mutant = {
@@ -256,7 +464,7 @@ def self_test():
     assert not problems
     assert counts["search"] == {"equivalent": 1}
     stale = {**mutant, "function_sha256": changed_digest}
-    assert "function changed" in reconcile([(stale, "surviving", site)], reviewed)[1][0]
+    assert "file imports changed" in reconcile([(stale, "surviving", site)], reviewed)[1][0]
     assert "survived" in reconcile([(mutant, "surviving", site)], {})[1][0]
     other = ("-nodes > 0", "+nodes >= 0")
     assert any("survived" in issue for issue in reconcile([(mutant, "surviving", other)], reviewed)[1])
@@ -265,8 +473,20 @@ def self_test():
     assert "no longer exists" in reconcile([], reviewed)[1][0]
     assert any("timed out" in problem for problem in
                reconcile([(mutant, "timeout", site)], reviewed)[1])
+    metadata = {
+        "workspace_members": ["search-id", "uci-id"],
+        "packages": [
+            {"name": name, "id": f"{name}-id", "manifest_path": str(ROOT / "crates" / name / "Cargo.toml")}
+            for name in ("search", "uci")
+        ],
+        "resolve": {"nodes": [{"id": f"{name}-id", "deps": []} for name in ("search", "uci")]},
+    }
+    assert scoped_entries(reviewed, ("uci",), metadata) == ({}, {})
+    assert scoped_entries(reviewed, ("search",), metadata) == (reviewed, {})
     test_merge_parts()
     test_shard_notice()
+    test_proof_dependencies()
+    test_file_bindings()
 
 
 def check_version():
@@ -275,13 +495,63 @@ def check_version():
         raise ValueError(f"Install cargo-mutants with `cargo install cargo-mutants --version {VERSION} --locked`.")
 
 
-def mutation_command(jobs):
+def mutation_command(jobs, scope=()):
+    selection = [argument for package in scope for argument in ("--package", package)]
     return [
-        "cargo", "mutants", "--workspace", "--no-config", "--test-workspace=false",
-        "--cap-lints=true", "--minimum-test-timeout", "300", "--annotations=none",
-        "--copy-target=false", "--cargo-arg=--locked", "--cargo-test-arg=--tests",
-        "--jobs", str(jobs),
+        "cargo", "mutants", *(selection or ["--workspace"]), "--no-config", "--test-workspace=false",
+        "--cap-lints=true", "--minimum-test-timeout", "120", "--annotations=none",
+        "--profile", "mutation", "--cargo-arg=--locked", "--cargo-arg=--tests",
+        "--copy-target=false", "--jobs", str(jobs),
     ]
+
+
+def proof_function_spans(functions):
+    if not functions:
+        return {}
+    files = sorted({file for file, _ in functions})
+    selection = [argument for file in files for argument in ("--file", file)]
+    mutants = json.loads(subprocess.check_output(
+        [*mutation_command(1), "--list", "--json", *selection], cwd=ROOT,
+    ))
+    spans = defaultdict(list)
+    for mutant in mutants:
+        function = mutant["function"]
+        if function is None:
+            continue
+        identity = mutant["file"], function["function_name"]
+        span = function["span"]
+        if identity in functions and span not in spans[identity]:
+            spans[identity].append(span)
+    return spans
+
+
+def stale_proofs(reviewed, dependency_scope_entries, bindings):
+    functions = {
+        identity: entry.get("dependencies", [])
+        for identity, entry in reviewed.items()
+    }
+    for identity, entry in dependency_scope_entries.items():
+        # No mutant from this crate ran. Check the enclosing function's
+        # digest alongside the dependencies, without requiring an outcome.
+        functions[identity] = [entry, *entry["dependencies"]]
+    spans = proof_function_spans({function_key(item) for items in functions.values() for item in items})
+    problems = defaultdict(list)
+    for identity, items in functions.items():
+        for item in items:
+            file, function = function_key(item)
+            candidates = spans.get((file, function), [])
+            prefix = f"Reviewed mutant {identity} has a stale proof"
+            if len(candidates) != 1:
+                reason = "could not locate" if not candidates else "found multiple definitions of"
+                problems[identity].append(f"{prefix}: {reason} {function} in {file}. Review {CONFIG}.")
+                continue
+            digest = source_digest(file, candidates[0], bindings)
+            if digest != item["function_sha256"]:
+                problems[identity].append(
+                    f"{prefix}: {function} in {file} changed (function or file imports). Review its proof in {CONFIG} "
+                    f"before updating the digest ({digest}), or add a test that catches it."
+                )
+    return problems
 
 
 def run_mutants(args):
@@ -290,7 +560,7 @@ def run_mutants(args):
     if args.shard is None:
         output = Path(mkdtemp(prefix="run-", dir=output))
     print(f"Mutation reports: {output}", flush=True)
-    command = [*mutation_command(args.jobs), "--output", str(output)]
+    command = [*mutation_command(args.jobs, args.scope), "--output", str(output)]
     if args.shard is not None:
         command.extend(["--shard", args.shard, "--sharding", "round-robin"])
     status = subprocess.run(command, cwd=ROOT).returncode
@@ -300,18 +570,87 @@ def run_mutants(args):
         )
 
     report = output / "mutants.out"
-    results = read_results(report)
-    if not results:
+    results = read_results(report, allow_empty=bool(args.scope) and status == 0)
+    if not results and not args.scope:
         raise ValueError("Mutation results are empty. Rerun scripts/check-mutants.")
     if status == 3 and not any(outcome == "timeout" for _, outcome in results):
         raise ValueError(f"cargo-mutants reported a timeout. Inspect {report / 'log'}.")
     return report, results
 
 
-def check_results(results, log_directory):
+def reachable_packages(package, graph):
+    reachable = {package}
+    pending = [package]
+    while pending:
+        new = graph[pending.pop()] - reachable
+        reachable.update(new)
+        pending.extend(new)
+    return reachable
+
+
+def scoped_entries(reviewed, scope, metadata):
+    members = set(metadata["workspace_members"])
+    names = {package["id"]: package["name"] for package in metadata["packages"] if package["id"] in members}
+    directories = {
+        Path(package["manifest_path"]).relative_to(ROOT).parent.parts: package["id"]
+        for package in metadata["packages"] if package["id"] in members
+    }
+    if not set(scope) <= set(names.values()):
+        raise ValueError("Mutation scope contains an unknown workspace package.")
+    in_scope = {package for package, name in names.items() if not scope or name in scope}
+    graph = {
+        node["id"]: {
+            edge["pkg"] for edge in node["deps"]
+            if any(kind["kind"] is None for kind in edge["dep_kinds"])
+        }
+        for node in metadata["resolve"]["nodes"]
+    }
+
+    def owner(file):
+        path = PurePosixPath(file)
+        owners = [package for directory, package in directories.items()
+                  if path.parts[:len(directory)] == directory]
+        if len(owners) != 1:
+            raise ValueError(f"Cannot map reviewed proof source {file} to one workspace package.")
+        return owners[0]
+
+    selected = {}
+    dependency_scope_entries = {}
+    for identity, entry in reviewed.items():
+        package = owner(entry["file"])
+        dependencies = entry.get("dependencies", [])
+        reachable = reachable_packages(package, graph) if dependencies else {package}
+        dependency_owners = set()
+        for item in dependencies:
+            dependency_owner = owner(item["file"])
+            if dependency_owner not in reachable:
+                raise ValueError(
+                    f"Reviewed mutant {identity} relies on {item['function']} in {item['file']}, "
+                    f"but {names[package]} does not depend on {names[dependency_owner]}. Review {CONFIG}."
+                )
+            dependency_owners.add(dependency_owner)
+        if package in in_scope:
+            selected[identity] = entry
+        elif dependency_owners & in_scope:
+            dependency_scope_entries[identity] = entry
+    return selected, dependency_scope_entries
+
+
+def check_results(results, log_directory, scope=()):
     config = json.loads((ROOT / CONFIG).read_text())
     reviewed = reviewed_entries(config["equivalent"])
-    counts, problems = reconcile(reviewed_results(results), reviewed, log_directory)
+    metadata = json.loads(subprocess.check_output(
+        ["cargo", "metadata", "--locked", "--format-version", "1", "--all-features"], cwd=ROOT,
+    ))
+    scoped, dependency_scope_entries = scoped_entries(reviewed, scope, metadata)
+    bindings = file_bindings({
+        item["file"] for entry in reviewed.values()
+        for item in [entry, *entry.get("dependencies", [])]
+    })
+    counts, problems = reconcile(
+        reviewed_results(results, bindings), scoped, log_directory,
+        stale_proofs=stale_proofs(reviewed, dependency_scope_entries, bindings),
+    )
     for crate in sorted(counts):
         summary = ", ".join(f"{counts[crate][name]} {name}" for name in
                             ("caught", "unviable", "surviving", "equivalent", "timeout"))
@@ -330,22 +669,32 @@ def main(argv=None):
     mode.add_argument("--shard", help="Test one zero-based k/n shard and write its report to --output")
     mode.add_argument("--merge", type=Path, help="Reconcile the downloaded mutation parts in this directory")
     parser.add_argument("--parts", type=int, help="Number of parts expected by --merge")
+    parser.add_argument("--scope", default="full", help="full or comma-separated workspace package names")
     args = parser.parse_args(argv)
     if (args.merge is not None) != (args.parts is not None) or (args.parts is not None and args.parts < 1):
         parser.error("--merge requires a positive --parts, and --parts requires --merge")
+    if args.scope == "full":
+        args.scope = ()
+    else:
+        args.scope = tuple(args.scope.split(","))
+        if (not (args.shard or args.merge) or len(args.scope) != len(set(args.scope))
+                or any(name.lower() in {"full", "none"} or not re.fullmatch(r"[a-zA-Z0-9_-]+", name)
+                       for name in args.scope)):
+            parser.error("--scope requires distinct workspace package names and --shard or --merge")
     if args.self_test:
         self_test()
         return 0
     try:
         check_version()
+        print(f"Mutation scope: {', '.join(args.scope) or 'whole workspace'}", flush=True)
         if args.merge is not None:
             expected = json.loads(subprocess.check_output(
-                [*mutation_command(args.jobs), "--list", "--json"], cwd=ROOT,
+                [*mutation_command(args.jobs, args.scope), "--list", "--json"], cwd=ROOT,
             ))
-            if not expected:
+            if not expected and not args.scope:
                 raise ValueError("The whole-workspace mutant list is empty.")
-            results = merge_parts(args.merge, args.parts, expected)
-            return check_results(results, "the mutation-part artifacts under log/")
+            results = merge_parts(args.merge, args.parts, expected, args.scope)
+            return check_results(results, "the mutation-part artifacts under log/", args.scope)
         report, results = run_mutants(args)
         if args.shard is not None:
             print(

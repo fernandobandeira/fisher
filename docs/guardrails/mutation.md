@@ -1,7 +1,46 @@
 # Mutation testing
 
-The Check workflow mutation-tests the whole workspace on pull requests outside the [prose pilot](prose-ci.md), pushes to `main`, and the weekly schedule. Eight jobs divide the workspace mutants into round-robin shards and upload their reports. The required `mutation` job requires successful parts, checks that the finished reports contain every mutant from the unsplit list exactly once, and reconciles surviving mutants against the reviewed equivalents over the combined results.
+A surviving mutant identifies an assertion or proof the owner needs. Each mutant runs the unit and integration tests of its own crate.
 
-Diff scoping was removed because changes to shared tests, manifests, expected data and the gate itself can affect mutants outside the diff. `scripts/check-mutants` without arguments tests and reconciles the whole workspace locally.
+On an eligible pull request, the Check workflow tests mutants in the changed crates and every crate that depends on them, including transitive normal, development and build dependencies, plus `xtask`. For example, changing `rules` can change whether tests in `uci` kill an unchanged `uci` mutant. The classifier reads the dependency graph from `cargo metadata` in a clean archive of the trusted base commit.
 
-- **Mutation testing.** A surviving mutant identifies an assertion or proof the owner needs.
+Dependencies through file reads are absent from Cargo's graph. The `xtask` tests run the glossary, interface and thin-binary checks against the real workspace, so every nonempty scope includes `xtask`. The required [crate source path check](crate-boundaries.md) rejects symlinks under `crates/` and uses rustc's recorded inputs to enforce crate boundaries for compiled sources, including inputs brought in through macros. It also checks common runtime reads built from `CARGO_MANIFEST_DIR`.
+
+Only Rust sources under a crate's `src/`, `tests/`, `benches/` or `examples/`, and the crate's `build.rs`, can select that crate. Other files under `crates/`, including data, trigger full mutation, as do shared inputs in `expectations/` and `test-data/`. A runtime read the checks miss can leave a survivor that only full mutation on `main` or the weekly run exposes. The owner accepted this risk on 2026-11-29.
+
+The workflow uses the same trusted-base and exact test-merge checks as the [prose pilot](prose-ci.md). It classifies both the pull request's contribution and the difference between the tested merge and its base. A rename contributes both paths. Recognized Markdown prose under `docs/` and the root `AGENTS.md`, `CODING_STANDARDS.md` and `README.md` do not add crates to the scope. When both diffs contain only such prose, the required `mutation` job reports success without running mutants.
+
+A full run is required for `Cargo.lock`, either Rust toolchain file, any `Cargo.toml`, `.cargo/`, `expectations/`, `test-data/`, `GLOSSARY.md`, the mutation runner, the mutation classifier, the Check workflow and any path the classifier cannot place. This includes directories under `crates/` without a matching workspace package. An inconclusive classification, missing base classifier, retarget or stack layer also runs the full workspace. Pushes to `main`, the weekly schedule and local `scripts/check-mutants` without arguments always run the whole workspace.
+
+Eight round-robin parts upload their reports. The required `mutation` job checks that successful reports contain every mutant from the unsplit list for the selected scope exactly once. It reconciles surviving mutants against the reviewed equivalents in that scope. Full runs, including the weekly recheck, reconcile the entire registry.
+
+An equivalent in [the registry](../../.cargo/mutation-gate.json) can list `dependencies` as records with `file`, `function`, and `function_sha256`. Use the repository-relative file and the function name reported by cargo-mutants. Each digest covers the exact source in that function's span, including the body, and the file's module-level `use` items and `mod` declarations. This includes declaration attributes and the bindings in inline modules. Reconciliation fails if it cannot read or parse a reviewed file. A changed dependency or one whose span cannot be located uniquely fails the gate, including on scoped runs. Entries without `dependencies` use their enclosing function's digest.
+
+Each listed function must belong to the mutant's crate or to a workspace crate reachable through normal edges in Cargo's resolved dependency graph. Development and build edges give the mutation classifier a wider test scope and cannot make a crate eligible as a proof dependency.
+
+The digest covers the listed functions and the imports in their files. Trait implementations selected by type, macro definitions elsewhere, and name resolution through other files can affect a proof without changing that digest. Review those assumptions when assessing whether equivalence still holds.
+
+When a dependency's crate is in scope and the mutant's crate is outside it, reconciliation checks the enclosing function and all listed dependencies using the current source. Only mutants in scope need an outcome from the shards.
+
+Mutation builds use the `mutation` Cargo profile. It keeps the normal test assertions and the optimization of `rules` and `search` and omits debug information. Each hosted part runs four cargo-mutants workers in separate source copies.
+
+The Check workflow saves separate compiler caches for check and coverage on pushes to `main`. Pull requests restore the base revision's cache or the most recent available cache for the job, and use it in read-only mode. The check job can restore its cache on all PRs. Coverage restores its cache when the prose pilot requires coverage, including PRs that skip mutation but still run coverage. Coverage collects fresh profile data in separate directories at repeatable paths.
+
+## Push-to-green measure
+
+Measure push-to-green from the last push or branch update until all required checks first pass for that head, including runner queues and report reconciliation. Record the slowest mutation part separately. About 10 minutes for that part leaves headroom before its 15-minute job limit.
+
+Run `scripts/mutation-timing --pr <number>` for the current PR head or `scripts/mutation-timing --run <id>` for a particular Check run. The script starts at GitHub's recorded branch activity for the ref and head. It labels the workflow creation timestamp as a fallback when branch activity is unavailable. Once the checks first pass for that head, later runs from edits or retargets leave its push-to-green time intact. PRs into `main` require `check`, `mutation`, `coverage` and `guard-change`. Layers targeting another branch require the first three for this measure. A pending result exits with status 3. The script also reports the slowest completed part and wall time from Check run creation to the mutation verdict for the selected run.
+
+Each mutant's test timeout has a 120-second minimum. This leaves time for a part with several hung mutants to report them within its job limit.
+
+## Why mutation stops at the crate boundary
+
+A change to tests or to a cutoff can leave a mutant alive on an untouched line. A diff-scoped run would omit that mutant even when its crate is in scope. Search-only diff scoping is tracked in [the deferred guardrails](deferred.md) as fisher-5t6.
+
+Use the push-to-green measure to find where time goes, and try scaling the number of parts to the scope (fisher-5gt) before narrowing to the diff. Revisit search-only diff scoping if either condition still holds:
+
+- A search PR cannot keep its slowest mutation part under about 10 minutes with eight parts.
+- The median wall time of the last five full mutation runs on `main` exceeds 20 minutes, measured from each Check run's creation through the required `mutation` job's completion.
+
+Keep full mutation on `main` and in the weekly run.

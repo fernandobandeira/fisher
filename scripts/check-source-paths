@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the inputs rustc recorded for each Cargo workspace target."""
+"""Check recorded compiler inputs and common runtime paths across crate boundaries."""
 
 import argparse
 import json
@@ -10,6 +10,106 @@ import subprocess
 import sys
 import tempfile
 import unittest
+
+
+RUNTIME_PATH_TOKEN = re.compile(
+    r'(?P<comment>//[^\n]*|/\*.*?\*/)|r(?P<hashes>\#*)"(?P<raw>.*?)"(?P=hashes)'
+    r'|(?P<string>"(?:\\.|[^"\\])*")|[A-Za-z_]\w*|::|[^\s]',
+    re.DOTALL,
+)
+FILE_READS = {"read", "read_to_string", "read_dir", "read_link", "metadata", "symlink_metadata"}
+MANIFEST_DIR = "CARGO_MANIFEST_DIR"
+
+
+def path_literals(tokens):
+    for token in tokens:
+        if token.group("raw") is not None:
+            yield token.group("raw")
+        elif token.group("string") is not None:
+            try:
+                yield json.loads(token.group())
+            except ValueError:
+                yield token.group()[1:-1]
+
+
+def manifest_path(tokens, crate, bindings):
+    words = [token.group() for token in tokens]
+    literals = list(path_literals(tokens))
+    parts = [part for part in literals if part != MANIFEST_DIR]
+    if "format" in words and parts:
+        template = parts[0]
+        captured = re.findall(r"\{([A-Za-z_]\w*)\}", template)
+        if any(name in bindings for name in captured):
+            return re.sub(r"\{([A-Za-z_]\w*)\}", lambda match: bindings.get(match[1], match[0]), template)
+    base = str(crate) if MANIFEST_DIR in literals else next(
+        (bindings[word] for word in words if word in bindings), None,
+    )
+    if base is None:
+        return None
+    if "join" in words:
+        return os.path.join(base, *parts)
+    if "format" in words and parts:
+        template, *values = parts
+        arguments = iter((base, *values))
+        return re.sub(r"\{[^{}]*\}", lambda _: next(arguments, ""), template)
+    return base + "".join(parts)
+
+
+def expression_end(words, start, terminators):
+    depth = 0
+    for index in range(start, len(words)):
+        word = words[index]
+        if depth == 0 and word in terminators:
+            return index
+        if word in ("(", "[", "{"):
+            depth += 1
+        elif word in (")", "]", "}"):
+            depth -= 1
+    return len(words)
+
+
+def runtime_path_violations(root, crate, source):
+    # Heuristic for literal paths and simple local bindings. Runtime aliases,
+    # generated paths and calls through other functions can escape this check.
+    text = source.read_text(encoding="utf-8")
+    if MANIFEST_DIR not in text:
+        return
+    tokens = [match for match in RUNTIME_PATH_TOKEN.finditer(text) if match.group("comment") is None]
+    words = [token.group() for token in tokens]
+    bindings = [{}]
+    shared = (root / "expectations", root / "test-data")
+    for index, word in enumerate(words):
+        if word == "{":
+            bindings.append(bindings[-1].copy())
+        elif word == "}" and len(bindings) > 1:
+            bindings.pop()
+        elif word == "let":
+            name = index + 1
+            if words[name:name + 1] == ["mut"]:
+                name += 1
+            if words[name + 1:name + 2] == ["="]:
+                start = name + 2
+                end = expression_end(words, start, {";", "}"})
+                value = manifest_path(tokens[start:end], crate, bindings[-1])
+                bindings[-1].pop(words[name], None)
+                if value is not None:
+                    bindings[-1][words[name]] = value
+        elif words[index + 1:index + 2] == ["("] and (
+            (word in FILE_READS and words[max(0, index - 2):index] == ["fs", "::"])
+            or (word == "open" and words[max(0, index - 2):index] == ["File", "::"])
+        ):
+            start = index + 2
+            end = expression_end(words, start, {",", ")"})
+            value = manifest_path(tokens[start:end], crate, bindings[-1])
+            if value is not None:
+                path = Path(os.path.normpath(value))
+                if not path.is_absolute() or path.is_relative_to(crate) or first_ancestor(path, shared):
+                    continue
+                line = text.count("\n", 0, tokens[index].start()) + 1
+                yield (
+                    f"{display_path(root, source)}:{line}: runtime file access from {MANIFEST_DIR} "
+                    f"leaves its crate for {display_path(root, path)}."
+                )
 
 
 def cargo(root, *arguments):
@@ -123,7 +223,7 @@ def input_allowed(root, package, crate, recorded, path, crate_dirs, generated):
     owner = first_ancestor(path, crate_dirs)
     if shared and owner in (None, root):
         return True
-    return owner == crate or (owner is None and not path.is_relative_to(root))
+    return owner == crate
 
 
 def build_outputs(records):
@@ -183,6 +283,18 @@ def display_path(root, path):
     return path.relative_to(root) if path.is_relative_to(root) else path
 
 
+def crate_symlinks(root):
+    pending = [root / "crates"]
+    links = []
+    while pending:
+        path = pending.pop()
+        if path.is_symlink():
+            links.append(path.relative_to(root))
+        elif path.is_dir():
+            pending.extend(path.iterdir())
+    return sorted(links)
+
+
 def build_records(root, all_features, env=None):
     arguments = [
         os.environ.get("CARGO", "cargo"), "check", "--locked", "--workspace",
@@ -198,7 +310,19 @@ def build_records(root, all_features, env=None):
 def check_workspace(root):
     metadata = json.loads(cargo(root, "metadata", "--locked", "--no-deps", "--format-version=1"))
     targets = workspace_targets(metadata)
-    failed = False
+    links = crate_symlinks(root)
+    for link in links:
+        print(f"{link}: symlinks are forbidden under crates/.", file=sys.stderr)
+    crates = paths_by_depth({directory for directory, _ in targets.values()})
+    runtime = sorted(
+        diagnostic for crate in crates
+        for source in crate.rglob("*.rs") if source.is_file() and not source.is_symlink()
+        if first_ancestor(source, crates) == crate
+        for diagnostic in runtime_path_violations(root, crate, source)
+    )
+    for diagnostic in runtime:
+        print(diagnostic, file=sys.stderr)
+    failed = bool(links or runtime)
     for all_features in (False, True):
         config = "all features" if all_features else "default features"
         for diagnostic in violations(root, targets, build_records(root, all_features), all_features):
@@ -332,15 +456,12 @@ mod inline {{
         self.write("test-data/input file.txt", "test data")
         self.write("expectations/values.txt", "expected values")
         self.write("crates/a/src/own file.txt", "allowed")
-        external = self.directory / "external.txt"
-        external.write_text("external data", encoding="utf-8")
         self.write("crates/a/src/lib.rs", f'''
 macro_rules! read {{ ($path:literal) => {{ include_str!($path) }}; }}
 const _: &str = read!("own file.txt");
 const _: &str = stringify!(include!("../../b/src/lib.rs"));
 const _: &str = include_str!("../../../test-data/input file.txt");
 const _: &[u8] = include_bytes!("../../../expectations/values.txt");
-const _: &str = include_str!({json.dumps(str(external))});
 ''')
         self.write("crates/a/src/main.rs", "fn main() {}")
         self.write("crates/a/tests/integration.rs", "")
@@ -368,6 +489,55 @@ pub fn example(_: proc_macro::TokenStream) -> proc_macro::TokenStream {
         result = self.check()
         self.rejects(result, "crates/a/build.rs", "notes.txt")
         self.rejects(result, "crates/b/src/lib.rs (proc-macro b)", "crates/a/src/lib.rs")
+
+    def test_include_outside_workspace_is_forbidden(self):
+        external = self.directory / "external.txt"
+        external.write_text("external data", encoding="utf-8")
+        self.write("crates/a/src/lib.rs", f'const _: &str = include_str!({json.dumps(str(external))});')
+        self.rejects(self.check(), "crates/a/src/lib.rs", str(external))
+
+    def test_runtime_manifest_paths_cannot_read_sibling_crates(self):
+        self.write("crates/b/inputs", "sibling input")
+        self.write("test-data/inputs", "shared input")
+        self.write("expectations/inputs", "shared input")
+        self.write("crates/a/src/lib.rs", '''
+use std::{fs, fs::File, path::Path};
+
+pub fn reads() {
+    let _ = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../b/inputs"));
+    let _ = File::open(format!("{}/../b/inputs", env!("CARGO_MANIFEST_DIR")));
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let sibling = root.join(r"../b").join("inputs");
+    let _ = fs::read_to_string(&sibling);
+    let _ = fs::read(Path::join(root, "../b/inputs"));
+    let _ = fs::read(root.join("src/../own-inputs"));
+    let _ = File::open(root.join("../../test-data/inputs"));
+    let _ = fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../expectations/inputs"));
+    let manifest = env!("CARGO_MANIFEST_DIR");
+    let _ = File::open(format!("{manifest}/../b/inputs"));
+    // fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../b/inputs"));
+}
+''')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertCountEqual(
+            [line for line in result.stderr.splitlines() if "runtime file access" in line],
+            [
+                f"crates/a/src/lib.rs:{line}: runtime file access from CARGO_MANIFEST_DIR "
+                "leaves its crate for crates/b/inputs."
+                for line in (5, 6, 9, 10, 15)
+            ],
+            result.stderr,
+        )
+
+    @unittest.skipUnless(os.name == "posix", "requires symlinks")
+    def test_unreferenced_crate_symlinks_are_forbidden(self):
+        (self.root / "crates/a/src/dangling").symlink_to("missing")
+        (self.root / "crates/a/src/sibling").symlink_to("../../b/src", target_is_directory=True)
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for name in ("dangling", "sibling"):
+            self.assertIn(f"crates/a/src/{name}: symlinks are forbidden under crates/.", result.stderr)
 
     def test_default_and_all_features(self):
         manifest = self.root / "crates/a/Cargo.toml"

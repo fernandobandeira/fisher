@@ -38,3 +38,30 @@ The job runs Thursdays at 07:17 UTC and on manual dispatch, independently of the
 After a loss on time, fastchess sends `stop` to a started engine and makes a second read of up to ten seconds if the first read yielded no usable `bestmove`. What consumed the full allowance in individual games remains unknown. [Pinned timeout handler](https://github.com/Disservin/fastchess/blob/d7b47e8dec6b564aaf4cbb2922ab37e6c6761e75/app/src/matchmaking/match/match.cpp#L738-L763) · [Delayed run](https://github.com/fernandobandeira/fisher/actions/runs/45683651168)
 
 To repeat it locally, install the [pinned fastchess release](../../scripts/install-fastchess) and install the replay library in a virtual environment with the same hash checks and build isolation settings as [the workflow](../../.github/workflows/clock-match.yml). Run [the match script](../../scripts/check-clock-match) with the absolute or relative path to fastchess and a new evidence directory.
+
+## Ponder match
+
+fastchess has no setting for pondering, so [the ponder match](../../scripts/check-ponder-match) uses python-chess as the GUI (D102 of fisher-r6y). It plays 1,000 self-play games at 2 seconds plus 0.05 a move, with pondering on for both colors. python-chess sends `go ponder` after each `bestmove` that names a ponder move. When the opponent plays that move it sends `ponderhit`, and otherwise `stop`. At the end of a game it sends `stop` to an engine that is still pondering. The games start from the checked-in openings, two games each with the colors swapped.
+
+The script records every line python-chess writes to and reads from each engine, with the time it handled the line. It judges each game from that record and from the clocks it keeps itself. A game fails on an engine error or exit, an illegal best move, a ponder move that is not a legal move after the best move, a loss on time, an engine that does not answer within the hang timeout of 5 seconds past its clock, and a `bestmove` read while the engine pondered before the script sent `ponderhit` or `stop`. The run stops starting games after the first failed one. A run passes only when all 1,000 games end normally, with at least one `ponderhit` and one `stop` sent while an engine pondered. A run that never pondered cannot pass.
+
+### The clock
+
+An engine's clock runs from the `ponderhit` or the `go` of its move to the `bestmove` that ends the move, with no grace. After a `stop` the clock starts at the next `go`, because python-chess counts the time that way when it sets the clocks of its next `go ponder`. The time to answer `stop` is reported, not judged against the clock.
+
+The script's event loop never sleeps: a tick runs at the start of every pass and schedules itself again. A line read in one pass arrived after the poll of the previous pass, and that poll started after the tick two passes back. The time since that tick is the most the script can have added to the line. An overrun larger than that bound is a loss on time. An overrun the bound could cover fails the game as a clock not judged, so the script's own delay is never reported as the engine's. The spinning loop takes one core. The default concurrency is half the cores left after one for the script and one for the rest of the machine: 8 on 18 cores. The summary records the load average at the start and the end. Run the match on a machine with nothing else running.
+
+### Stockfish and terminal positions
+
+Stockfish 19 sends `bestmove (none)` at once when the ponder position is a terminal position. The UCI specification says not to leave pondering "even if it's mate", and fisher holds `0000` there (D100). The match therefore fails it by default. `--allow-release-on-terminal-position` counts such a `bestmove` instead of failing it, so that Stockfish can show that the script passes an engine that ponders. A run of fisher never uses it.
+
+### Running it
+
+```sh
+cargo build --locked --release -p fisher
+python3 -I scripts/run-ponder-match target/release/fisher NEW_EVIDENCE_DIRECTORY
+```
+
+`run-ponder-match` installs the pinned python-chess in the clock match's cached virtual environment. `--games` and `--concurrency` change the number of games and the concurrency for a short run. The evidence directory holds the summary, the PGN, one JSON record per game, and the transcripts of a failed game.
+
+The [fixtures](../../scripts/test-check-ponder-match) run [planted stand-ins](../../scripts/ponder-match-fixtures/stand-in) in `scripts/check`. Each stand-in breaks one thing: it answers `go ponder` at once, overruns its clock after `ponderhit`, names an illegal ponder move, exits in the middle of a game, sends an illegal best move, never names a ponder move, names a ponder move the other copy never plays, or releases its move at once on a terminal position. The stand-in that ponders correctly passes.

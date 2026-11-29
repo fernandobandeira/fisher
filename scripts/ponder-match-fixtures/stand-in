@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""A planted UCI engine for the ponder match fixtures.
+
+Usage: stand-in FAULT, run with the pinned python-chess.
+
+With the fault "none" it ponders as the UCI specification asks: after go ponder it holds its
+best move until ponderhit or stop, and on a terminal position it holds 0000, as fisher does
+(D100). Every other fault breaks one thing. The engine chooses its moves from the position
+alone, so two copies agree on a reply and ponderhit happens; half of its ponder moves are
+another legal move, so stop happens too. A reply that checkmates it is always its ponder move.
+"""
+import sys
+import time
+import zlib
+
+import chess
+
+
+FAULTS = {
+    "none": "ponders correctly",
+    "ponder-at-once": "answers go ponder at once",
+    "overrun-after-ponderhit": "overruns its clock after ponderhit",
+    "illegal-ponder-move": "names a ponder move that is not legal after its best move",
+    "exit-mid-game": "exits in the middle of a game",
+    "illegal-move": "sends a best move that is not legal",
+    "no-ponder-move": "never names a ponder move",
+    "ponder-move-never-played": "names a ponder move the other copy never plays",
+    "release-on-terminal": "answers go ponder at once on a terminal position, as Stockfish 19 does",
+}
+SEARCH_SECONDS = 0.001
+EXIT_AT_GO = 6
+# Far past the clock, so that no delay of the script can cover it.
+OVERRUN_SECONDS = 0.5
+
+
+def choice(board):
+    moves = sorted(board.legal_moves, key=chess.Move.uci)
+    for move in moves:
+        if gives_mate(board, move):
+            return move
+    captures = [move for move in moves if board.is_capture(move)]
+    pool = captures or moves
+    return pool[zlib.crc32(board.fen().encode()) % len(pool)]
+
+
+def response(board, fault):
+    if not any(board.generate_legal_moves()):
+        return "bestmove 0000"
+    best = choice(board)
+    after = board.copy(stack=False)
+    after.push(best)
+    if fault == "illegal-move" and not after.is_game_over():
+        # A move of the other color's pieces is never legal here.
+        return f"bestmove {choice(after).uci()}"
+    replies = sorted(after.legal_moves, key=chess.Move.uci)
+    if not replies or fault == "no-ponder-move":
+        return f"bestmove {best.uci()}"
+    expected = choice(after)
+    others = [move for move in replies if move != expected]
+    if fault == "illegal-ponder-move":
+        ponder = best.uci()
+    elif fault == "ponder-move-never-played":
+        if not others:
+            return f"bestmove {best.uci()}"
+        ponder = others[0].uci()
+    elif gives_mate(after, expected) or zlib.crc32(after.fen().encode()) % 2 or not others:
+        ponder = expected.uci()
+    else:
+        ponder = others[0].uci()
+    return f"bestmove {best.uci()} ponder {ponder}"
+
+
+def gives_mate(board, move):
+    board.push(move)
+    mate = board.is_checkmate()
+    board.pop()
+    return mate
+
+
+def parse_position(words):
+    if words[1] == "startpos":
+        board, rest = chess.Board(), words[2:]
+    else:
+        board, rest = chess.Board(" ".join(words[2:8])), words[8:]
+    for move in rest[1:] if rest[:1] == ["moves"] else []:
+        board.push_uci(move)
+    return board
+
+
+def clock_of(words, board):
+    name = "wtime" if board.turn == chess.WHITE else "btime"
+    return int(words[words.index(name) + 1]) / 1000 if name in words else 0.0
+
+
+def send(line):
+    print(line, flush=True)
+
+
+def main():
+    fault = sys.argv[1] if len(sys.argv) == 2 else ""
+    if fault not in FAULTS:
+        sys.exit(f"Usage: stand-in FAULT, with FAULT one of: {', '.join(FAULTS)}")
+    board = chess.Board()
+    held = None
+    clock = 0.0
+    goes = 0
+    for line in sys.stdin:
+        words = line.split()
+        if not words:
+            continue
+        command = words[0]
+        if command == "uci":
+            send(f"id name stand-in {fault}")
+            send("option name Ponder type check default false")
+            send("uciok")
+        elif command == "isready":
+            send("readyok")
+        elif command == "position":
+            board = parse_position(words)
+        elif command == "go":
+            goes += 1
+            if fault == "exit-mid-game" and goes == EXIT_AT_GO:
+                sys.exit(0)
+            terminal = not any(board.generate_legal_moves())
+            if fault == "release-on-terminal" and terminal:
+                send("bestmove (none)")
+            elif "ponder" in words[1:] and fault != "ponder-at-once":
+                held, clock = response(board, fault), clock_of(words, board)
+            else:
+                time.sleep(SEARCH_SECONDS)
+                send(response(board, fault))
+        elif command == "ponderhit" and held is not None:
+            time.sleep(clock + OVERRUN_SECONDS if fault == "overrun-after-ponderhit" else SEARCH_SECONDS)
+            send(held)
+            held = None
+        elif command == "stop" and held is not None:
+            send(held)
+            held = None
+        elif command == "quit":
+            return
+
+
+if __name__ == "__main__":
+    main()

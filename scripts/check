@@ -72,6 +72,8 @@ check 'Prose CI fixtures' 'scripts/test-check-prose' scripts/test-check-prose
 check 'Close ticket fixtures' 'scripts/test-close-ticket' scripts/test-close-ticket
 check 'Clock match fixtures' 'python3 -I scripts/run-clock-match-fixtures' \
     python3 -I scripts/run-clock-match-fixtures
+check 'Ponder match fixtures' 'python3 -I scripts/run-ponder-match --fixtures' \
+    python3 -I scripts/run-ponder-match --fixtures
 check 'Ordering fixtures' 'python3 -I strength/test-ordering.py' \
     python3 -I strength/test-ordering.py
 check 'Advisory database fixtures' 'scripts/test-advisory-db' scripts/test-advisory-db

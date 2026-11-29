@@ -1,0 +1,39 @@
+"""Run the ponder match, or its fixtures, with the pinned python-chess of the clock match.
+
+Usage: python3 -I scripts/run-ponder-match ENGINE NEW_EVIDENCE_DIRECTORY [--games N] [--concurrency N]
+       python3 -I scripts/run-ponder-match --fixtures
+"""
+
+import importlib.machinery
+import importlib.util
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+SCRIPTS = Path(__file__).resolve().parent
+# The clock match fixtures build and cache the virtual environment. Share it.
+LOADER = importlib.machinery.SourceFileLoader(
+    "clock_match_fixtures", str(SCRIPTS / "run-clock-match-fixtures"))
+SETUP = importlib.util.module_from_spec(importlib.util.spec_from_loader(LOADER.name, LOADER))
+sys.dont_write_bytecode = True
+LOADER.exec_module(SETUP)
+
+
+if __name__ == "__main__":
+    arguments = sys.argv[1:]
+    if arguments == ["--fixtures"]:
+        command = [SCRIPTS / "test-check-ponder-match"]
+    elif arguments and not arguments[0].startswith("--"):
+        command = [SCRIPTS / "check-ponder-match", *arguments]
+    else:
+        sys.exit(__doc__)
+    try:
+        with tempfile.TemporaryDirectory(prefix="fisher-ponder-match-") as snapshot:
+            python = SETUP.fixture_python(Path(snapshot))
+        os.execv(python, [python, "-I", *command])
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Ponder match environment setup failed ({error}).\n"
+                 "To reset the cache, run rm -rf -- target/clock-match-venv from the repo root.")

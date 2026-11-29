@@ -14,6 +14,7 @@
 //! with the move order memory each `go` builds, which holds the table from
 //! fisher-cba.4 on, so it runs with the table and without it.
 
+mod table_entries;
 mod with_table;
 
 use std::{cmp::Reverse, convert::Infallible, error::Error, num::NonZeroU8};

@@ -32,7 +32,7 @@ fn moves() -> Result<[MoveKey; 4], String> {
 /// Distinct, well spread 64-bit numbers, as position hashes are: the outputs
 /// of splitmix64 from a fixed seed, so that any way of choosing a cluster
 /// from the whole hash spreads them over every cluster.
-pub(super) fn spread_hashes(count: usize, seed: u64) -> Vec<u64> {
+fn spread_hashes(count: usize, seed: u64) -> Vec<u64> {
     let mut state = seed;
     (0..count)
         .map(|_| {
@@ -47,7 +47,7 @@ pub(super) fn spread_hashes(count: usize, seed: u64) -> Vec<u64> {
 
 /// Stores every hash in a table of `entries` entries and counts how many
 /// the table still finds.
-pub(super) fn found_after_storing(entries: usize, hashes: &[u64]) -> Result<usize, String> {
+fn found_after_storing(entries: usize, hashes: &[u64]) -> Result<usize, String> {
     let [movement, ..] = moves()?;
     let mut table = TranspositionTable::with_entries(entries);
     for &hash in hashes {
@@ -243,6 +243,27 @@ fn a_table_finds_as_many_positions_as_it_has_entries() -> TestResult {
             found_after_storing(entries, &hashes)?,
             entries,
             "{entries} entries"
+        );
+    }
+    Ok(())
+}
+
+/// fisher-cba.4: a table built for `n` entries holds `n`, and no more. A
+/// table of 0 entries is disabled, as `minimax` uses it, and finds nothing;
+/// tables of 1, 4 and 26 entries, a part cluster, one cluster and a final
+/// cluster of two slots, find exactly as many of many more distinct, well
+/// spread hashes as they have entries. Added by the check author of
+/// fisher-cba.8 for the mutation gate: it rejects a `with_entries` that
+/// returns the production table, and one that builds `n + 4` entries.
+#[test]
+fn a_table_built_for_n_entries_holds_n() -> TestResult {
+    for entries in [0, 1, 4, 26] {
+        let hashes = spread_hashes(entries * 64 + 64, 6);
+        assert_eq!(
+            found_after_storing(entries, &hashes)?,
+            entries,
+            "a table built for {entries} entries, of {} hashes",
+            hashes.len()
         );
     }
     Ok(())

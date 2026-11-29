@@ -4,6 +4,9 @@ mod fen;
 mod legal_moves;
 mod position_hash;
 
+#[cfg(test)]
+mod tests;
+
 use position_hash::{WHITE_TO_MOVE, castling_key, en_passant_key, piece_key};
 
 pub use fen::FenError;

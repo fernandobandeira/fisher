@@ -174,6 +174,16 @@ mod transcript_documents {
             stop_position_go => "stop-position-go",
             mate_in_one => "mate-in-one",
             material_zero => "material-zero",
+            ponder_end_of_input_while_deepening => "pondering/end-of-input-while-deepening",
+            ponder_end_of_input_while_held => "pondering/end-of-input-while-held",
+            ponder_infinite => "pondering/infinite",
+            ponder_limit_held => "pondering/limit-held",
+            ponder_ponderhit_ignored => "pondering/ponderhit-ignored",
+            ponder_quit_while_deepening => "pondering/quit-while-deepening",
+            ponder_quit_while_held => "pondering/quit-while-held",
+            ponder_rejected => "pondering/rejected",
+            ponder_terminal => "pondering/terminal",
+            ponder_wrong_guess => "pondering/wrong-guess",
             pondering_depths => "pondering/depths",
             pondering_no_ponder_move => "pondering/no-ponder-move",
             pondering_held_move => "pondering/held-move",
@@ -184,6 +194,9 @@ mod transcript_documents {
         }
         compare_best_moves {
             equal_scores => "equal-scores",
+        }
+        compare_pondering_searches {
+            pondering_changes_no_score => "pondering/scores-go" and "pondering/scores-ponder",
         }
         compare_responses {
             ponder_option_changes_nothing => "pondering/unchanged-true" and "pondering/unchanged-false",
@@ -319,6 +332,20 @@ mod transcript_documents {
             collect_responses(second)?,
             "{first} and {second} sent different responses"
         );
+        Ok(())
+    }
+
+    fn compare_pondering_searches(first: &str, second: &str) -> io::Result<()> {
+        let searched = |name| {
+            let replies = collect_responses(name)?;
+            Ok::<_, io::Error>(
+                replies
+                    .into_iter()
+                    .filter(|line| line.starts_with("info depth ") || line.starts_with("bestmove "))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(searched(first)?, searched(second)?);
         Ok(())
     }
 
@@ -1199,8 +1226,30 @@ struct Session<I> {
 struct Search {
     position: Option<Tracked>,
     infinite: bool,
+    pondering: bool,
     /// `stop` was sent: fisher finishes this search before it reads on.
     stopped: bool,
+}
+
+impl Search {
+    fn holds_move(&self) -> bool {
+        self.infinite || self.pondering
+    }
+
+    fn new<'a>(position: Option<Tracked>, tokens: impl Iterator<Item = &'a str>) -> Self {
+        let mut infinite = false;
+        let mut pondering = false;
+        for token in tokens {
+            infinite |= token == "infinite";
+            pondering |= token == "ponder";
+        }
+        Self {
+            position,
+            infinite,
+            pondering,
+            stopped: false,
+        }
+    }
 }
 
 /// The searched lines of the last finished depth, in the order they arrived.
@@ -1315,11 +1364,10 @@ impl<I: TranscriptIo> Session<I> {
         }
     }
 
-    /// Follows one command. Two facts about a running search are certain
-    /// from `uci`'s session, and the runner uses only those: an infinite
-    /// search keeps fisher busy until `stop`, so fisher rejects `position`
-    /// and `go` until then; and after `stop`, fisher finishes the search
-    /// before it reads on.
+    /// Follows one command. Pondering and infinite searches keep fisher
+    /// busy, so it rejects `position` and `go`. After `ponderhit`, only
+    /// `infinite` guarantees the search is still busy. After `stop`,
+    /// fisher finishes the search before reading the next command.
     fn track_line(&mut self, line: &[u8]) {
         if self.quit {
             return;
@@ -1329,10 +1377,9 @@ impl<I: TranscriptIo> Session<I> {
         let running = self.searches.back().filter(|search| !search.stopped);
         let maybe_running = running.is_some();
         match reference_command(&mut tokens) {
-            // fisher rejects these during an infinite search, or does
-            // nothing for `ucinewgame`.
-            Some("position" | "go" | "ucinewgame")
-                if running.is_some_and(|search| search.infinite) => {}
+            // These commands leave the position known while the move
+            // cannot be released.
+            Some("position" | "go" | "ucinewgame") if running.is_some_and(Search::holds_move) => {}
             Some("position" | "ucinewgame") if maybe_running => self.position = None,
             // A position fisher rejects leaves its position in place.
             Some("position") => {
@@ -1341,16 +1388,13 @@ impl<I: TranscriptIo> Session<I> {
                 }
             }
             Some("go") if maybe_running => self.lost = true,
-            Some("go") => {
-                self.searches.push_back(Search {
-                    position: self.position.clone(),
-                    infinite: tokens.any(|token| token == "infinite"),
-                    stopped: false,
-                });
-            }
-            Some("stop") => {
+            Some("go") => self
+                .searches
+                .push_back(Search::new(self.position.clone(), tokens)),
+            Some(command @ ("ponderhit" | "stop")) => {
                 if let Some(search) = self.searches.back_mut() {
-                    search.stopped = true;
+                    search.pondering &= command != "ponderhit";
+                    search.stopped |= command == "stop";
                 }
             }
             Some("quit") => self.quit = true,
@@ -2283,6 +2327,30 @@ fn fisher_rejects_position_and_go_during_an_infinite_search() {
         ],
     ];
     assert!(run_against_fake(eof, replies).is_ok());
+}
+
+#[test]
+fn the_runner_tracks_which_commands_pondering_rejects() {
+    for (go, hit) in [("go ponder", ""), ("go ponder infinite", "> ponderhit\n")] {
+        let transcript = format!(
+            "> {go}\n{hit}> position startpos moves e2e4\n> go depth 1\n\
+             > stop\n< bestmove {{legal}}\n> go depth 1\n< bestmove {{legal}}\n! exit\n"
+        );
+        let mut replies = vec![vec![]];
+        if !hit.is_empty() {
+            replies.push(vec![]);
+        }
+        replies.extend([vec![], vec![], vec!["bestmove e2e4"], vec!["bestmove e2e4"]]);
+        assert!(run_against_fake(&transcript, replies).is_ok(), "{go} {hit}");
+    }
+}
+
+#[test]
+fn the_runner_loses_certainty_after_ponderhit_without_infinite() {
+    let transcript = "> go ponder\n> ponderhit\n> go depth 1\n< bestmove {legal}\n! exit\n";
+    let replies = vec![vec![], vec![], vec!["bestmove e2e4"]];
+    let error = rejection(run_against_fake(transcript, replies));
+    assert!(error.contains("position the runner cannot know"), "{error}");
 }
 
 #[test]

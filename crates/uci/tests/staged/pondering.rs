@@ -105,7 +105,19 @@ fn ponderhit_leaves_go_ponder_infinite_held_until_stop() -> io::Result<()> {
 
 #[test]
 fn ponderhit_during_go_infinite_changes_nothing() -> io::Result<()> {
+    go_infinite_ignores_ponderhit(false)
+}
+
+#[test]
+fn ponderhit_during_go_infinite_changes_nothing_with_ponder_true() -> io::Result<()> {
+    go_infinite_ignores_ponderhit(true)
+}
+
+fn go_infinite_ignores_ponderhit(ponder: bool) -> io::Result<()> {
     let (session, script) = Script::start();
+    if ponder {
+        session.command("setoption name Ponder value true")?;
+    }
     session.command(A)?;
     session.command("go infinite")?;
     script.report(Report::BestMove)?;
@@ -344,9 +356,7 @@ enum PonderScript {
 impl PonderScript {
     fn command(&mut self, command: &str) {
         *self = match (&*self, command) {
-            (Self::Idle, "go nodes 1") | (Self::Running(_), "stop") => {
-                Self::Running(Hold::Nothing)
-            }
+            (Self::Idle, "go nodes 1") | (Self::Running(_), "stop") => Self::Running(Hold::Nothing),
             (Self::Idle, "go nodes 1 ponder") => Self::Running(Hold::Ponder),
             (Self::Idle, "go nodes 1 ponder infinite") => Self::Running(Hold::PonderInfinite),
             (Self::Running(hold), "ponderhit") => Self::Running(hold.ponderhit()),

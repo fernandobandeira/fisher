@@ -1,9 +1,14 @@
 # Sources: April 2006 UCI specification https://backscattering.de/chess/uci/
 # and fisher-l7f owner decisions. Written 2026-11-22.
-# The owner defers option, debug and pondering support. Registration is out of scope.
+# The owner defers option and debug support. Registration is out of scope.
 # Fisher skips the rest of each ignored line, including command-looking arguments.
+# Successor staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5: pondering
+# is no longer deferred. A ponderhit when fisher is not pondering is ignored
+# (fisher-8ie rule 12), and fisher reads no further than its first word, as
+# Stockfish 19 does (expectations/pondering/probes.txt, ponderhit-idle).
 > setoption name Path value quit
 > debug on isready
+# Rule 12: no search is pondering, so ponderhit and the rest of its line are ignored.
 > ponderhit isready
 > register name quit code example
 > isready

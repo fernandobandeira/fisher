@@ -46,6 +46,9 @@ pub struct SearchRequest {
     pub limits: Limits,
     pub requested_variations: NonZeroU8,
     pub interrupt: Arc<AtomicBool>,
+    /// Set for `go ponder` and cleared on `ponderhit`. While set, no time
+    /// limit ends the search.
+    pub pondering: Arc<AtomicBool>,
     pub started: Instant,
 }
 
@@ -94,6 +97,8 @@ pub fn search(game: &mut Game, request: SearchRequest, report: &mut dyn FnMut(Se
 
 struct SearchLimits<'a> {
     interrupt: &'a AtomicBool,
+    pondering: &'a AtomicBool,
+    was_pondering: bool,
     depth_limit: u8,
     search_time: Option<Duration>,
     search_time_from_clock: Option<Duration>,
@@ -112,6 +117,8 @@ impl<'a> SearchLimits<'a> {
             Self::time_for_move_from_clock(limits, request.position.side_to_move());
         Self {
             interrupt: &request.interrupt,
+            pondering: &request.pondering,
+            was_pondering: request.pondering.load(Ordering::Relaxed),
             depth_limit: Self::depth_limit(limits, depth_cap, time_for_move_from_clock.is_some()),
             search_time: limits
                 .movetime
@@ -179,6 +186,9 @@ impl<'a> SearchLimits<'a> {
             return None;
         }
         let started = self.search_time.map_or(Duration::ZERO, |_| elapsed());
+        if self.pondering.load(Ordering::Relaxed) {
+            return (self.node_limit != Some(self.nodes)).then_some(started);
+        }
         if self.search_time.is_some_and(|limit| started >= limit) {
             return None;
         }
@@ -199,14 +209,29 @@ impl<'a> SearchLimits<'a> {
         elapsed: &dyn Fn() -> Duration,
     ) -> bool {
         if self.interrupted()
-            || (self.nodes % NODES_BETWEEN_READINGS == NODES_BETWEEN_READINGS - 1
-                && self.search_time.is_some_and(|limit| elapsed() >= limit))
             || self.node_limit == Some(self.nodes)
+            || self.time_limit_reached::<NODES_BETWEEN_READINGS>(elapsed)
         {
             return true;
         }
         self.nodes = self.nodes.saturating_add(1);
         false
+    }
+
+    fn time_limit_reached<const NODES_BETWEEN_READINGS: u64>(
+        &mut self,
+        elapsed: &dyn Fn() -> Duration,
+    ) -> bool {
+        self.search_time.is_some_and(|limit| {
+            let pondering = self.pondering.load(Ordering::Relaxed);
+            let was_pondering = std::mem::replace(&mut self.was_pondering, pondering);
+            // Read the time at the first node after ponderhit, then at the
+            // same interval as a search that never pondered.
+            !pondering
+                && (was_pondering
+                    || self.nodes % NODES_BETWEEN_READINGS == NODES_BETWEEN_READINGS - 1)
+                && elapsed() >= limit
+        })
     }
 }
 

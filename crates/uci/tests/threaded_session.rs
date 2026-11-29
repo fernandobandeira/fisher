@@ -2,6 +2,10 @@
 mod ponder_invariance;
 #[path = "staged/ponder_option.rs"]
 mod ponder_option;
+#[path = "staged/pondering.rs"]
+mod pondering;
+#[path = "threaded_session/pondering_schedules.rs"]
+mod pondering_schedules;
 #[path = "support/session_rules.rs"]
 mod session_rules;
 

@@ -1,7 +1,6 @@
 use std::{error::Error, ffi::OsStr};
 
 #[test]
-#[ignore = "Temporary negative control for fisher-11o"]
 fn reports_the_depth_five_signature_within_the_published_bounds() -> Result<(), Box<dyn Error>> {
     let mut output = Vec::new();
     assert!(bench::run_if_requested(

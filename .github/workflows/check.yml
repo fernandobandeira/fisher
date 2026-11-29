@@ -98,7 +98,7 @@ jobs:
               pull_request = json.load(event_file)["pull_request"]
           base = pull_request["base"]
           sys.exit(not (
-              base["ref"] == "main"
+              base["ref"] in ("main", "fisher-m2q-proof-base")
               and base["repo"]["full_name"] == sys.argv[2]
               and "stack" not in pull_request
           ))

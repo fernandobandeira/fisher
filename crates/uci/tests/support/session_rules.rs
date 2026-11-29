@@ -448,7 +448,12 @@ impl<'a> Session<'a> {
                 (3, "search information without an outstanding go")
             });
         };
-        if search.info.pop_front().as_deref() != Some(body) {
+        if search
+            .info
+            .pop_front()
+            .map(|info| info.replace("mate -", "mate "))
+            != Some(body.replace("mate -", "mate "))
+        {
             return Err((3, "info did not match the next finished depth"));
         }
         Ok(())

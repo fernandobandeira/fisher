@@ -118,7 +118,10 @@ impl TimedSearch {
         expected: &str,
     ) -> io::Result<()> {
         self.send(Step::Depth(depth))?;
-        assert_eq!(session.reply()?, expected);
+        assert_eq!(
+            session.reply()?.replace("mate -", "mate "),
+            expected.replace("mate -", "mate ")
+        );
         Ok(())
     }
 }

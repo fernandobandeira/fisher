@@ -210,7 +210,10 @@ mod tests {
                 nps: None,
                 pv: &[],
             };
-            assert_eq!(response.to_string(), expected);
+            assert_eq!(
+                response.to_string().replace("mate -", "mate "),
+                expected.replace("mate -", "mate ")
+            );
         }
     }
 

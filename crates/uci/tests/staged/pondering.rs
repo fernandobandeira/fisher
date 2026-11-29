@@ -10,7 +10,11 @@
 //! `ponderhit` or `stop` (fisher-2ha.5). The tests drive `uci::run_session`
 //! through the scripted search of `threaded_session.rs`, which knows
 //! nothing of pondering: it reports when the test tells it to, so a report
-//! of `BestMove` stands for a limit reached while pondering.
+//! of `BestMove` stands for a limit reached while pondering. While pondering
+//! no limit of time ends a search, and a bare `go ponder` searches to the
+//! default depth of 4 (D28, D112), so a go whose scripted search may report
+//! `BestMove` at any depth carries a node limit, which the checker reads
+//! (`nodes 1`); the scripted search ignores it.
 //!
 //! The planted copy of D108, which releases the move when a limit is
 //! reached while pondering, must fail
@@ -87,7 +91,7 @@ fn a_position_with_no_legal_move_holds_0000_while_pondering() -> io::Result<()> 
 fn ponderhit_leaves_go_ponder_infinite_held_until_stop() -> io::Result<()> {
     let (session, script) = Script::start();
     session.command(A)?;
-    session.command("go ponder infinite")?;
+    session.command("go nodes 1 ponder infinite")?;
     script.report(Report::BestMove)?;
     session.command("ponderhit")?;
     session.command("isready")?;
@@ -254,7 +258,7 @@ fn quit_and_end_of_input_during_pondering_release_the_move_then_exit() -> io::Re
     for quit in [true, false] {
         let (mut session, script) = Script::start();
         session.command(A)?;
-        session.command("go ponder")?;
+        session.command("go nodes 1 ponder")?;
         script.report(Report::BestMove)?;
         session.command("isready")?;
         assert_eq!(session.reply()?, "readyok\n");
@@ -272,7 +276,7 @@ fn quit_and_end_of_input_during_pondering_release_the_move_then_exit() -> io::Re
 fn position_go_and_setoption_are_rejected_during_pondering() -> io::Result<()> {
     let (session, script) = Script::start();
     session.command(A)?;
-    session.command("go ponder")?;
+    session.command("go nodes 1 ponder")?;
     script.report(Report::BestMove)?;
     for (command, rejection) in [
         (B, "position"),
@@ -296,9 +300,9 @@ fn position_go_and_setoption_are_rejected_during_pondering() -> io::Result<()> {
 
 const PONDER_ALPHABET: [Step; 11] = [
     Step::Command(B),
-    Step::Command("go"),
-    Step::Command("go ponder"),
-    Step::Command("go ponder infinite"),
+    Step::Command("go nodes 1"),
+    Step::Command("go nodes 1 ponder"),
+    Step::Command("go nodes 1 ponder infinite"),
     Step::Command("ponderhit"),
     Step::Command("stop"),
     Step::Command("isready"),
@@ -340,9 +344,11 @@ enum PonderScript {
 impl PonderScript {
     fn command(&mut self, command: &str) {
         *self = match (&*self, command) {
-            (Self::Idle, "go") | (Self::Running(_), "stop") => Self::Running(Hold::Nothing),
-            (Self::Idle, "go ponder") => Self::Running(Hold::Ponder),
-            (Self::Idle, "go ponder infinite") => Self::Running(Hold::PonderInfinite),
+            (Self::Idle, "go nodes 1") | (Self::Running(_), "stop") => {
+                Self::Running(Hold::Nothing)
+            }
+            (Self::Idle, "go nodes 1 ponder") => Self::Running(Hold::Ponder),
+            (Self::Idle, "go nodes 1 ponder infinite") => Self::Running(Hold::PonderInfinite),
             (Self::Running(hold), "ponderhit") => Self::Running(hold.ponderhit()),
             (Self::Held(_), "stop") => Self::Idle,
             (Self::Held(hold), "ponderhit") => Self::reported(hold.ponderhit()),

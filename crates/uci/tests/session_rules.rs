@@ -30,8 +30,13 @@ const INFO_A: Event<'_> =
 const REJECT_POSITION: Event<'_> = Response("info string position rejected: waiting for stop\n");
 const REJECT_GO: Event<'_> = Response("info string go rejected: waiting for stop\n");
 // fisher-2ha.1: pondering (rules 2, 11 and 12, D107) and the Ponder option (D110).
-const PONDER: Event<'_> = Command("go ponder");
-const PONDER_INFINITE: Event<'_> = Command("go ponder infinite");
+// While pondering no limit of time ends a search, and a bare `go ponder`
+// searches to the default depth of 4 (D28, D112). A scripted `BestMove`
+// before `ponderhit`, stop or exit, at any depth, stands for a limit
+// reached while pondering, and only a node limit can be reached at any
+// point: these go commands carry one.
+const PONDER: Event<'_> = Command("go nodes 1 ponder");
+const PONDER_INFINITE: Event<'_> = Command("go nodes 1 ponder infinite");
 const PONDERHIT: Event<'_> = Command("ponderhit");
 const PONDER_OPTION: Event<'_> = Response("option name Ponder type check default false\n");
 const MULTIPV_OPTION: Event<'_> =
@@ -1550,13 +1555,19 @@ fn rule_2_go_ponder_holds_its_move() {
         MOVE_A,
         QUIT,
     ]);
+    let (depth_1, info_1) = depth_at_a(1);
+    let (depth_2, info_2) = depth_at_a(2);
     rejects(
         2,
         "a limit reached while pondering released the move (D108)",
         &[
             POSITION_A,
             Command("go ponder depth 2"),
+            depth_1,
+            depth_2,
             best_move_report(A),
+            Response(info_1.as_str()),
+            Response(info_2.as_str()),
             MOVE_A,
             PONDERHIT,
             QUIT,
@@ -1733,7 +1744,7 @@ fn rule_12_ponderhit_without_pondering_changes_nothing() {
     );
     accepts(&[
         POSITION_A,
-        GO,
+        Command("go nodes 1"),
         PONDERHIT,
         READY,
         READY_OK,
@@ -1935,12 +1946,211 @@ fn ponderhit_is_judged_by_the_limits_that_can_end_a_search() {
         "go depth 5 nodes bogus ponder",
         &held("go depth 5 nodes bogus ponder"),
     );
-    // A clock at zero or below gives no time: the first legal move, no info.
+    // A clock at zero or below gives no time: the first legal move, no
+    // info. While pondering it ends nothing (D112), so the search ends
+    // once ponderhit comes, and not before (the next test).
     accepts(&[
         POSITION_A,
         Command("go depth 5 btime -1 ponder"),
+        PONDERHIT,
+        best_move_report(A),
+        MOVE_A,
+        QUIT,
+    ]);
+}
+
+/// `go` at `position`, the `before` events, `BestMove` at the position's
+/// forced move, the `after` events, `bestmove h8g8` and quit.
+fn ended_record<'a>(
+    (position, fen): (Event<'static>, &str),
+    go: &'static str,
+    before: &[Event<'a>],
+    after: &[Event<'a>],
+) -> Vec<Event<'a>> {
+    let mut record = vec![position, Command(go)];
+    record.extend_from_slice(before);
+    record.push(best_move_report(fen));
+    record.extend_from_slice(after);
+    record.extend([MOVE_A, QUIT]);
+    record
+}
+
+// Rule 11 and D112: while pondering no limit of time ends the search. With
+// a legal move, no stop or exit, no node limit and its depth not reached,
+// the search cannot have ended before ponderhit; it ends after it, at once
+// when the time from the go has passed. A depth or node limit reached while
+// pondering ends the work, and the move is held. Shown failing on the
+// checker of 72fb50a, which accepted the rejections below.
+#[test]
+fn pondering_ends_only_at_a_depth_or_node_limit() {
+    let a = (POSITION_A, A);
+    for go in [
+        "go depth 5 btime 0 ponder",
+        "go depth 5 btime -1 ponder",
+        "go depth 5 movetime 0 ponder",
+        "go btime 0 ponder",
+        "go movetime 0 ponder infinite",
+    ] {
+        // With infinite the move stays held after ponderhit until stop.
+        let release: &[Event<'_>] = if go.contains("infinite") {
+            &[PONDERHIT, STOP]
+        } else {
+            &[PONDERHIT]
+        };
+        rejects(11, go, &ended_record(a.clone(), go, &[], release));
+        accepts(&ended_record(a.clone(), go, release, &[]));
+        // Stop or exit may end it while pondering.
+        accepts(&ended_record(a.clone(), go, &[STOP], &[]));
+        let mut exit = ended_record(a.clone(), go, &[QUIT], &[]);
+        exit.pop();
+        accepts(&exit);
+    }
+    // A depth finished does not help while the go's depth is not reached.
+    let (depth_1, info_1) = depth_at_a(1);
+    rejects(
+        11,
+        "go depth 5 movetime 100 ponder ended at depth 1 before ponderhit",
+        &ended_record(
+            a.clone(),
+            "go depth 5 movetime 100 ponder",
+            std::slice::from_ref(&depth_1),
+            &[PONDERHIT, Response(info_1.as_str())],
+        ),
+    );
+    // A depth or node limit reached while pondering: the move is held.
+    for go in [
+        "go depth 0 ponder",
+        "go nodes 0 ponder",
+        "go depth 5 nodes 0 ponder",
+        "go depth 0 btime 0 ponder",
+        "go nodes 30 btime 0 ponder",
+    ] {
+        accepts(&ended_record(a.clone(), go, &[], &[PONDERHIT]));
+    }
+    accepts(&ended_record(
+        a.clone(),
+        "go depth 1 movetime 0 ponder",
+        std::slice::from_ref(&depth_1),
+        &[PONDERHIT, Response(info_1.as_str())],
+    ));
+    // A position with no legal move ends at once and holds 0000.
+    let terminal = Command("position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1");
+    accepts(&[
+        terminal,
+        Command("go depth 5 btime 0 ponder"),
+        Report(reported_best_move(None)),
+        PONDERHIT,
+        Response("bestmove 0000\n"),
+        QUIT,
+    ]);
+}
+
+// D28: with no valid depth and nothing else that can end the search (no
+// valid nodes or movetime, no clock of the side to move, no infinite) a go
+// searches to the default depth of 4. With such a limit and no depth, the
+// depth cap of 255 plies (D23). Shown failing on the checker of 72fb50a,
+// which had no depth for these go commands.
+#[test]
+fn a_go_with_no_depth_searches_to_the_default_depth_of_four() {
+    let depths: Vec<_> = (1..=5).map(depth_at_a).collect();
+    let record = |go, finished, middle: &[Event<'static>]| {
+        ponderhit_record(&depths, (POSITION_A, A), go, finished, middle)
+    };
+    for (rule, go) in [
+        (11, "go ponder"),
+        (11, "go depth ponder 256"),
+        (11, "go depth -1 ponder"),
+        (11, "go nodes bogus ponder"),
+        (11, "go wtime 1 winc 10 ponder"),
+        (12, "go"),
+    ] {
+        rejects(rule, go, &record(go, 1, &[PONDERHIT]));
+        rejects(rule, go, &record(go, 3, &[PONDERHIT]));
+        accepts(&record(go, 4, &[PONDERHIT]));
+    }
+    // White to move: Black's clock sets no limit, White's does (D51).
+    let white =
+        |go, finished| ponderhit_record(&depths, (POSITION_W, W), go, finished, &[PONDERHIT]);
+    rejects(11, "go btime 1 ponder", &white("go btime 1 ponder", 1));
+    accepts(&white("go btime 1 ponder", 4));
+    accepts(&white("go wtime 1 ponder", 1));
+
+    // The default depth reached while pondering holds the move.
+    // With infinite the move stays held after ponderhit until stop.
+    let held = |go: &'static str, finished: usize| {
+        let mut record = vec![POSITION_A, Command(go)];
+        record.extend(
+            depths
+                .iter()
+                .take(finished)
+                .map(|(report, _)| report.clone()),
+        );
+        record.extend([best_move_report(A), PONDERHIT]);
+        if go.contains("infinite") {
+            record.push(STOP);
+        }
+        record.extend(
+            depths
+                .iter()
+                .take(finished)
+                .map(|(_, info)| Response(info.as_str())),
+        );
+        record.extend([MOVE_A, QUIT]);
+        record
+    };
+    accepts(&held("go ponder", 4));
+    rejects(11, "go ponder held at depth 3", &held("go ponder", 3));
+    // With infinite, or a limit of time, the cap of 255 applies instead:
+    // depth 4 does not end the search while pondering.
+    for go in ["go ponder infinite", "go movetime 100 ponder"] {
+        rejects(11, go, &held(go, 4));
+    }
+    accepts(&held("go nodes 30 ponder", 1));
+    accepts(&held("go nodes 30 ponder infinite", 1));
+}
+
+// A zero depth or node limit permits no searched depth (deepening's
+// `search`), and that holds while pondering. Shown failing on the checker
+// of 72fb50a, which accepted a finished depth 1 under each.
+#[test]
+fn a_zero_depth_or_node_limit_permits_no_searched_depth() {
+    let (depth_1, info_1) = depth_at_a(1);
+    for go in [
+        "go depth 0 ponder",
+        "go nodes 0 ponder",
+        "go depth 0",
+        "go nodes 0",
+        "go depth 5 nodes 0 ponder",
+        "go depth 1 depth 0 ponder",
+        "go nodes 30 nodes 0 ponder",
+    ] {
+        let ponderhit: &[Event<'_>] = if go.contains("ponder") {
+            &[PONDERHIT]
+        } else {
+            &[]
+        };
+        let mut record = vec![
+            POSITION_A,
+            Command(go),
+            depth_1.clone(),
+            best_move_report(A),
+        ];
+        record.extend_from_slice(ponderhit);
+        record.extend([Response(info_1.as_str()), MOVE_A, QUIT]);
+        rejects(3, go, &record);
+        let mut record = vec![POSITION_A, Command(go), best_move_report(A)];
+        record.extend_from_slice(ponderhit);
+        record.extend([MOVE_A, QUIT]);
+        accepts(&record);
+    }
+    // The later valid value counts.
+    accepts(&[
+        POSITION_A,
+        Command("go depth 0 depth 1 ponder"),
+        depth_1,
         best_move_report(A),
         PONDERHIT,
+        Response(info_1.as_str()),
         MOVE_A,
         QUIT,
     ]);
@@ -2863,7 +3073,10 @@ mod model {
             Observation::Message(Message::Input(command)) => match command {
                 Action::Position => POSITION_B,
                 Action::Invalid => INVALID_POSITION,
-                Action::Go => GO,
+                // The model's worker may report BestMove at any point, which
+                // a node limit permits; a bare go searches to the default
+                // depth of 4 (D28), which a ponderhit must not cut short.
+                Action::Go => Command("go nodes 1"),
                 Action::Infinite => INFINITE,
                 Action::GoPonder => PONDER,
                 Action::GoPonderInfinite => PONDER_INFINITE,

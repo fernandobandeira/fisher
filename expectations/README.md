@@ -465,3 +465,17 @@ come from Stockfish 19 and the owner's decision on fisher-7vo, the scores
 from a plain minimax restricted at the root, and the node totals from
 fisher's node rule. One session follows the UCI specification where
 Stockfish differs: `go searchmoves e2e4 depth 5` stops at depth 5.
+
+## FEN pilot decisions
+
+fisher-cke.2 staged the [expected values for the five FEN pilot decisions](fen-pilot/README.md)
+on 2026-11-28, from the owner's decisions of that day on fisher-aii,
+fisher-ec3, fisher-vue, fisher-bdh and fisher-3mg. No test reads them until
+the pull request that implements all five. `fen-pilot/commands.tsv` holds
+83 `position` commands with the verdict and position each must get, for
+fisher, the runner and the session checker. Two sessions prove the
+positions end to end: FENs of two to seven fields with a misspelled
+`moves`, and moves written in uppercase. The values are Stockfish 19's,
+except the large move counters, which fisher keeps by the decision on
+fisher-ec3 and python-chess 1.11.2 witnesses, and five verdicts that the
+decisions alone set.

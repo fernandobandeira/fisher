@@ -78,9 +78,15 @@ impl GameAtDepth {
 
 fn score_root_moves(earlier: &[Position], position: &Position, depth: u8) -> PlainMinimax {
     let mut root_moves = Vec::new();
-    let nodes = visit_root_moves(earlier, position, depth, |movement, score, _| {
-        root_moves.push((movement, score));
-    });
+    let nodes = visit_root_moves(
+        drawn_by_rule,
+        earlier,
+        position,
+        depth,
+        |movement, score, _| {
+            root_moves.push((movement, score));
+        },
+    );
     let best = root_moves
         .iter()
         .map(|&(_, score)| score)
@@ -103,13 +109,35 @@ pub(in crate::tests) fn scored_variations_after(
     depth: u8,
     requested: usize,
 ) -> Vec<(Score, Vec<Move>)> {
+    scored_variations_under(drawn_by_rule, earlier, position, depth, requested)
+}
+
+/// Decides whether the newest position of a game, never the root, scores 0.
+/// The reference's rule is `drawn_by_rule`; a test may pass a broken one to
+/// see a check fail.
+pub(in crate::tests) type DrawRule = fn(&[Chess]) -> bool;
+
+/// `scored_variations_after` with the draws decided by `rule`.
+pub(in crate::tests) fn scored_variations_under(
+    rule: DrawRule,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+    requested: usize,
+) -> Vec<(Score, Vec<Move>)> {
     let mut variations = Vec::new();
-    visit_root_moves(earlier, position, depth, |movement, score, replies| {
-        let mut moves = Vec::with_capacity(replies.len() + 1);
-        moves.push(movement);
-        moves.extend_from_slice(replies);
-        variations.push((score, moves));
-    });
+    visit_root_moves(
+        rule,
+        earlier,
+        position,
+        depth,
+        |movement, score, replies| {
+            let mut moves = Vec::with_capacity(replies.len() + 1);
+            moves.push(movement);
+            moves.extend_from_slice(replies);
+            variations.push((score, moves));
+        },
+    );
     variations.sort_by_key(|&(score, _)| std::cmp::Reverse(order(score)));
     variations.truncate(requested);
     variations
@@ -156,13 +184,16 @@ fn play(position: &Chess, movement: Move) -> Chess {
 }
 
 /// The positions of the game up to the node in hand, as `draw_rules` sees
-/// them, and every move played, counted by rule 7 of fisher-2aj.
+/// them, every move played, counted by rule 7 of fisher-2aj, and the rule
+/// that decides a draw.
 struct Walk {
     game: Vec<Chess>,
     nodes: u64,
+    rule: DrawRule,
 }
 
 fn visit_root_moves(
+    rule: DrawRule,
     earlier: &[Position],
     position: &Position,
     depth: u8,
@@ -178,6 +209,7 @@ fn visit_root_moves(
             .map(chess_position)
             .collect(),
         nodes: 0,
+        rule,
     };
     let mut variations: Vec<_> = (0..reply_depth).map(|_| Vec::new()).collect();
     for movement in position.legal_moves() {
@@ -207,7 +239,7 @@ fn search_with_draws(
         .last()
         .unwrap_or_else(|| unreachable!("the game holds the root"));
     walk.game.push(play(before, *movement));
-    let score = if drawn_by_rule(&walk.game) {
+    let score = if (walk.rule)(&walk.game) {
         // A variation ends at a draw.
         if let Some(best_variation) = variations.first_mut() {
             best_variation.clear();

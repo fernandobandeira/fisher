@@ -27,7 +27,9 @@ use crate::{Score, SearchResult, material};
 
 mod draws;
 
-pub(super) use draws::{chess_position, plain_minimax_after, scored_variations_after};
+pub(super) use draws::{
+    DrawRule, chess_position, plain_minimax_after, scored_variations_after, scored_variations_under,
+};
 
 const CHECKMATE: i32 = 100_000;
 

@@ -79,10 +79,11 @@ pub enum SearchReport {
     BestMove(Option<Move>, Option<Box<Move>>),
 }
 
-/// Reports each finished depth, then `BestMove` with the move to send.
+/// Reports each finished depth, then `BestMove` with the best move and its
+/// ponder move, when available.
 /// If interrupted or limited before depth 1 finishes, the move is the first
 /// legal move. A zero depth, node or time limit permits no searched depth.
-/// A terminal root reports depth 0 then `BestMove(None)`, even if interrupted.
+/// A terminal root reports depth 0 then `BestMove(None, None)`, even if interrupted.
 #[expect(
     clippy::needless_pass_by_value,
     reason = "The worker owns the request throughout the search"

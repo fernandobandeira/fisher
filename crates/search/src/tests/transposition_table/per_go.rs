@@ -267,8 +267,9 @@ fn a_position_stored_again_in_a_later_go_replaces_its_own_entry() -> TestResult 
 }
 
 /// D93: an entry answers whatever `go` stored it. Stockfish 19 (edb0d9d)
-/// `src/tt.cpp`, `TranspositionTable::probe`: an entry is found by its key
-/// alone, whatever its generation, and only its generation is refreshed.
+/// `src/tt.cpp` lines 270 to 279, `TranspositionTable::probe`: an entry is
+/// found by its key alone, whatever its generation, and returned at once,
+/// without writing its generation.
 /// An entry stored in the first `go` as the score 0 from the window (-1, 1)
 /// still holds its move in each of the next three `go`s, and at its own
 /// remaining depth its score ends a search with the windows (0, 1) and

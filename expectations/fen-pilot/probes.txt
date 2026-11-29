@@ -1,0 +1,3019 @@
+Stockfish 19 probes for commands.tsv, staged by fisher-cke.2 on 2026-11-28.
+
+Source: Stockfish 19 (sf_19, revision edb0d9db6731067ec50ce619ff372b463bc4dd5d),
+the Homebrew arm64 bottle at /opt/homebrew/bin/stockfish, probed 2026-11-28.
+Its first line of output is `Stockfish 19 by the Stockfish developers (see
+AUTHORS file)`; `brew info stockfish` reports stable 19; the SHA-256 of
+/opt/homebrew/Cellar/stockfish/19/bin/stockfish is
+186aaee236524939aeae9d0f0019fbecbfc954c6ed3bdedfb641075b1045d5c0.
+https://github.com/official-stockfish/Stockfish/releases/tag/sf_19
+
+Each section is one fresh process, headed by the row's id in commands.tsv.
+A line starting with > is a line sent to standard input, written as the
+command field of the row (\t stands for the TAB byte that was sent); a line
+starting with < is a line of output (standard output and standard error
+together), and a bare < is an empty line. A trailing \x20 stands for one
+output space. The exit status follows each process. Stockfish exits with
+status 1 after the CRITICAL ERROR line of a command it rejects, before it
+reads `d`. For a command it accepts, `d` prints the board as Stockfish keeps
+it (Fen:) and `go perft 1` lists the legal moves; the node total is the
+number of legal moves.
+
+One row's process exits with status 1 after it printed the position:
+ec3-move-past-stockfish-caps. Stockfish accepted the FEN (halfmove clock
+32767, fullmove number 100000) and played e8e7, and `d` printed the clocks
+32768 and 100001. `go perft 1` then set the position up again from that FEN
+and rejected it: "Rule50 counter out of range".
+
+The last section, earlier-position, probes the position that both sessions
+start from (7k/8/5K1Q/8/8/8/8/8 b - - 0 1, from rejected-position.uci).
+
+The script that produced this file, run with Python 3 as
+`probe.py rows.tsv probes.txt`, where rows.tsv holds the id,
+ticket and command fields of each data line of commands.tsv:
+
+    import codecs, subprocess, sys
+    rows = [l.rstrip("\n").split("\t") for l in open(sys.argv[1]) if l.strip()]
+    out = open(sys.argv[2], "w")
+    for id_, _ticket, cmd in rows:
+        sent = codecs.decode(cmd.encode(), "unicode_escape").encode("latin-1")
+        p = subprocess.run(["/opt/homebrew/bin/stockfish"],
+                           input=sent + b"\nd\ngo perft 1\nquit\n",
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        out.write(f"## {id_}\n\n> {cmd}\n> d\n> go perft 1\n> quit\n")
+        for line in p.stdout.decode().split("\n")[:-1]:
+            if line == "":
+                out.write("<\n")
+            else:
+                out.write("< " + (line[:-1] + "\\x20" if line.endswith(" ") else line) + "\n")
+        out.write(f"(exit status {p.returncode})\n\n")
+
+## aii-one-field
+
+> position fen 4k3/8/8/8/8/8/8/4K3
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3` failed. Reason: Invalid FEN. Unexpected end of stream.
+<
+(exit status 1)
+
+## aii-two-fields
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## aii-two-fields-rooks-white
+
+> position fen 4k2r/8/8/8/8/8/8/4K2R w
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   | r | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   | R | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k2r/8/8/8/8/8/8/4K2R w - - 0 1
+< Key: D8BCDD2F6BA1439D
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< h1f1: 1
+< h1g1: 1
+< h1h2: 1
+< h1h3: 1
+< h1h4: 1
+< h1h5: 1
+< h1h6: 1
+< h1h7: 1
+< h1h8: 1
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 14
+<
+(exit status 0)
+
+## aii-two-fields-rooks-black
+
+> position fen 4k2r/8/8/8/8/8/8/4K2R b
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   | r | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   | R | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k2r/8/8/8/8/8/8/4K2R b - - 0 1
+< Key: 7849FD8BA25B1851
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< h8h1: 1
+< h8h2: 1
+< h8h3: 1
+< h8h4: 1
+< h8h5: 1
+< h8h6: 1
+< h8h7: 1
+< h8f8: 1
+< h8g8: 1
+< e8d7: 1
+< e8e7: 1
+< e8f7: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 14
+<
+(exit status 0)
+
+## aii-two-fields-no-castling
+
+> position fen 4k2r/8/8/8/8/8/8/4K2R w moves e1g1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k2r/8/8/8/8/8/8/4K2R w moves e1g1` failed. Reason: Illegal move: e1g1
+<
+(exit status 1)
+
+## aii-two-fields-then-moves
+
+> position fen 4k3/8/8/8/8/8/8/R3K3 w moves e1e2
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  | R |   |   |   |   |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/4K3/R7 b - - 1 1
+< Key: 88705CEDDC272313
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e8d7: 1
+< e8e7: 1
+< e8f7: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## aii-two-fields-then-Moves
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w Moves e1e2
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3 w Moves e1e2` failed. Reason: Invalid FEN. Expected castling rights. Got: M
+<
+(exit status 1)
+
+## aii-three-fields
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w -
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## aii-three-fields-castling
+
+> position fen 4k2r/8/8/8/8/8/8/4K2R w K
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   | r | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   | R | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k2r/8/8/8/8/8/8/4K2R w K - 0 1
+< Key: 33E737FCF6BC9BFA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< h1f1: 1
+< h1g1: 1
+< h1h2: 1
+< h1h3: 1
+< h1h4: 1
+< h1h5: 1
+< h1h6: 1
+< h1h7: 1
+< h1h8: 1
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+< e1g1: 1
+<
+< Nodes searched: 15
+<
+(exit status 0)
+
+## aii-three-fields-castling-then-moves
+
+> position fen 4k2r/8/8/8/8/8/8/4K2R w K moves e1g1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   | r | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   | R | K |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k2r/8/8/8/8/8/8/5RK1 b - - 1 1
+< Key: ED6FFEFA755957A1
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< h8h1: 1
+< h8h2: 1
+< h8h3: 1
+< h8h4: 1
+< h8h5: 1
+< h8h6: 1
+< h8h7: 1
+< h8f8: 1
+< h8g8: 1
+< e8d7: 1
+< e8e7: 1
+< e8d8: 1
+<
+< Nodes searched: 12
+<
+(exit status 0)
+
+## aii-three-fields-no-en-passant
+
+> position fen 4k3/8/8/3pP3/8/8/8/4K3 w -
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | p | P |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1
+< Key: B39533725A3A61C7
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e5e6: 1
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 6
+<
+(exit status 0)
+
+## aii-four-fields
+
+> position fen 4k3/8/8/3pP3/8/8/8/4K3 w - d6
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | p | P |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1
+< Key: DF7A0861474FBD85
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e5e6: 1
+< e5d6: 1
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 7
+<
+(exit status 0)
+
+## aii-five-fields
+
+> position fen 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | p | P |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1
+< Key: DF7A0861474FBD85
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e5e6: 1
+< e5d6: 1
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 7
+<
+(exit status 0)
+
+## aii-five-fields-black-en-passant
+
+> position fen 4k3/8/8/8/3pP3/8/8/4K3 b - e3 0
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | p | P |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1
+< Key: 7E40F8433D8D08A5
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< d4d3: 1
+< d4e3: 1
+< e8d7: 1
+< e8e7: 1
+< e8f7: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 7
+<
+(exit status 0)
+
+## aii-five-fields-clock
+
+> position fen 4k3/8/8/8/8/8/8/4K3 b - - 17
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 b - - 17 1
+< Key: 93624D637CD5EF29
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e8d7: 1
+< e8e7: 1
+< e8f7: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## aii-six-fields
+
+> position fen 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | p | P |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1
+< Key: DF7A0861474FBD85
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e5e6: 1
+< e5d6: 1
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 7
+<
+(exit status 0)
+
+## aii-six-fields-clocks
+
+> position fen 4k3/8/8/8/8/8/8/4K3 b - - 17 42
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 b - - 17 42
+< Key: 93624D637CD5EF29
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e8d7: 1
+< e8e7: 1
+< e8f7: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## aii-seven-fields
+
+> position fen 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1 7
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | p | P |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1
+< Key: DF7A0861474FBD85
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e5e6: 1
+< e5d6: 1
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 7
+<
+(exit status 0)
+
+## aii-seven-fields-black-en-passant
+
+> position fen 4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1 7
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | p | P |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1
+< Key: 7E40F8433D8D08A5
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< d4d3: 1
+< d4e3: 1
+< e8d7: 1
+< e8e7: 1
+< e8f7: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 7
+<
+(exit status 0)
+
+## aii-seven-fields-kings
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1 7
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## aii-eight-fields
+
+> position fen 4k3/8/8/8/8/8/8/4K3 b - - 17 42 x y
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 b - - 17 42
+< Key: 93624D637CD5EF29
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e8d7: 1
+< e8e7: 1
+< e8f7: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## aii-misspelled-Moves
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1 Moves e1e2
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## aii-misspelled-MOVES
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1 MOVES e1e2
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## aii-misspelled-move
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1 move e1e2
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## aii-misspelled-moves-comma
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1 moves, e1e2
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## aii-misspelled-Moves-rook
+
+> position fen 4k3/8/8/8/8/8/8/R3K3 w - - 0 1 Moves e1e2
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  | R |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/R3K3 w - - 0 1
+< Key: 12892A0FB842CEBD
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a1b1: 1
+< a1c1: 1
+< a1d1: 1
+< a1a2: 1
+< a1a3: 1
+< a1a4: 1
+< a1a5: 1
+< a1a6: 1
+< a1a7: 1
+< a1a8: 1
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 15
+<
+(exit status 0)
+
+## aii-junk-then-moves
+
+> position fen 4k3/8/8/8/8/8/8/R3K3 w - - 0 1 junk moves e1e2
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  | R |   |   |   |   |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/4K3/R7 b - - 1 1
+< Key: 88705CEDDC272313
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e8d7: 1
+< e8e7: 1
+< e8f7: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## aii-three-fields-test-board
+
+> position fen 7k/8/5K2/6Q1/8/8/8/8 w -
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   | k | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   | K |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   | Q |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 7k/8/5K2/6Q1/8/8/8/8 w - - 0 1
+< Key: 8BC0A21D80C73BBD
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< g5c1: 1
+< g5g1: 1
+< g5d2: 1
+< g5g2: 1
+< g5e3: 1
+< g5g3: 1
+< g5f4: 1
+< g5g4: 1
+< g5h4: 1
+< g5a5: 1
+< g5b5: 1
+< g5c5: 1
+< g5d5: 1
+< g5e5: 1
+< g5f5: 1
+< g5h5: 1
+< g5g6: 1
+< g5h6: 1
+< g5g7: 1
+< g5g8: 1
+< f6e5: 1
+< f6f5: 1
+< f6e6: 1
+< f6g6: 1
+< f6e7: 1
+< f6f7: 1
+<
+< Nodes searched: 26
+<
+(exit status 0)
+
+## aii-seven-fields-extra
+
+> position fen 7k/8/5K2/6Q1/8/8/8/8 w - - 0 1 extra
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   | k | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   | K |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   | Q |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 7k/8/5K2/6Q1/8/8/8/8 w - - 0 1
+< Key: 8BC0A21D80C73BBD
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< g5c1: 1
+< g5g1: 1
+< g5d2: 1
+< g5g2: 1
+< g5e3: 1
+< g5g3: 1
+< g5f4: 1
+< g5g4: 1
+< g5h4: 1
+< g5a5: 1
+< g5b5: 1
+< g5c5: 1
+< g5d5: 1
+< g5e5: 1
+< g5f5: 1
+< g5h5: 1
+< g5g6: 1
+< g5h6: 1
+< g5g7: 1
+< g5g8: 1
+< f6e5: 1
+< f6f5: 1
+< f6e6: 1
+< f6g6: 1
+< f6e7: 1
+< f6f7: 1
+<
+< Nodes searched: 26
+<
+(exit status 0)
+
+## aii-three-fields-startpos-board
+
+> position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | r | n | b | q | k | b | n | r | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p | p | p | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P | P | P | P | P | 2
+<  +---+---+---+---+---+---+---+---+
+<  | R | N | B | Q | K | B | N | R | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+< Key: 8F8F01D4562F59FB
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< e2e3: 1
+< f2f3: 1
+< g2g3: 1
+< h2h3: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< e2e4: 1
+< f2f4: 1
+< g2g4: 1
+< h2h4: 1
+< b1a3: 1
+< b1c3: 1
+< g1f3: 1
+< g1h3: 1
+<
+< Nodes searched: 20
+<
+(exit status 0)
+
+## aii-seven-fields-plus-signs
+
+> position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 +3+3
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | r | n | b | q | k | b | n | r | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p | p | p | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P | P | P | P | P | 2
+<  +---+---+---+---+---+---+---+---+
+<  | R | N | B | Q | K | B | N | R | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+< Key: 8F8F01D4562F59FB
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< e2e3: 1
+< f2f3: 1
+< g2g3: 1
+< h2h3: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< e2e4: 1
+< f2f4: 1
+< g2g4: 1
+< h2h4: 1
+< b1a3: 1
+< b1c3: 1
+< g1f3: 1
+< g1h3: 1
+<
+< Nodes searched: 20
+<
+(exit status 0)
+
+## aii-startpos-word
+
+> position startpos Moves e2e4
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | r | n | b | q | k | b | n | r | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p | p | p | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | P |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P |   | P | P | P | 2
+<  +---+---+---+---+---+---+---+---+
+<  | R | N | B | Q | K | B | N | R | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1
+< Key: B46022469E3DD31B
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a7a6: 1
+< b7b6: 1
+< c7c6: 1
+< d7d6: 1
+< e7e6: 1
+< f7f6: 1
+< g7g6: 1
+< h7h6: 1
+< a7a5: 1
+< b7b5: 1
+< c7c5: 1
+< d7d5: 1
+< e7e5: 1
+< f7f5: 1
+< g7g5: 1
+< h7h5: 1
+< b8a6: 1
+< b8c6: 1
+< g8f6: 1
+< g8h6: 1
+<
+< Nodes searched: 20
+<
+(exit status 0)
+
+## ec3-halfmove-32767
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 32767 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 32767 1
+< Key: A5367154F467675F
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## ec3-halfmove-32768
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 32768 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3 w - - 32768 1` failed. Reason: Unsupported position. Rule50 counter out of range.
+<
+(exit status 1)
+
+## ec3-fullmove-100000
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 100000
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 100000
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## ec3-fullmove-100001
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 100001
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 100001` failed. Reason: Unsupported position. Game ply out of range.
+<
+(exit status 1)
+
+## ec3-halfmove-2-32
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 4294967296 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3 w - - 4294967296 1` failed. Reason: Unsupported position. Rule50 counter out of range.
+<
+(exit status 1)
+
+## ec3-fullmove-2-32
+
+> position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 4294967296
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 4294967296` failed. Reason: Unsupported position. Game ply out of range.
+<
+(exit status 1)
+
+## ec3-halfmove-u64-max
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 18446744073709551615 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3 w - - 18446744073709551615 1` failed. Reason: Unsupported position. Rule50 counter out of range.
+<
+(exit status 1)
+
+## ec3-fullmove-u64-max
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 18446744073709551615
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 18446744073709551615` failed. Reason: Unsupported position. Game ply out of range.
+<
+(exit status 1)
+
+## ec3-halfmove-2-64
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 18446744073709551616 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3 w - - 18446744073709551616 1` failed. Reason: Unsupported position. Rule50 counter out of range.
+<
+(exit status 1)
+
+## ec3-fullmove-2-64
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 18446744073709551616
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 18446744073709551616` failed. Reason: Unsupported position. Game ply out of range.
+<
+(exit status 1)
+
+## ec3-move-past-stockfish-caps
+
+> position fen 4k3/8/8/8/8/8/8/4K3 b - - 32767 100000 moves e8e7
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 8/4k3/8/8/8/8/8/4K3 w - - 32768 100001
+< Key: 080C0D34CA21872D
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< info string CRITICAL ERROR: Command `go perft 1` failed. Reason: Unsupported position. Rule50 counter out of range.
+<
+(exit status 1)
+
+## ec3-move-past-u32
+
+> position fen 4k3/8/8/8/8/8/8/4K3 b - - 4294967295 4294967295 moves e8e7
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3 b - - 4294967295 4294967295 moves e8e7` failed. Reason: Unsupported position. Rule50 counter out of range.
+<
+(exit status 1)
+
+## vue-uppercase-squares
+
+> position startpos moves E2E4
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | r | n | b | q | k | b | n | r | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p | p | p | p | p | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | P |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P |   | P | P | P | 2
+<  +---+---+---+---+---+---+---+---+
+<  | R | N | B | Q | K | B | N | R | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1
+< Key: B46022469E3DD31B
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a7a6: 1
+< b7b6: 1
+< c7c6: 1
+< d7d6: 1
+< e7e6: 1
+< f7f6: 1
+< g7g6: 1
+< h7h6: 1
+< a7a5: 1
+< b7b5: 1
+< c7c5: 1
+< d7d5: 1
+< e7e5: 1
+< f7f5: 1
+< g7g5: 1
+< h7h5: 1
+< b8a6: 1
+< b8c6: 1
+< g8f6: 1
+< g8h6: 1
+<
+< Nodes searched: 20
+<
+(exit status 0)
+
+## vue-mixed-case-squares
+
+> position startpos moves e2E4 D7d5
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | r | n | b | q | k | b | n | r | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p |   | p | p | p | p | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | p |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | P |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P |   | P | P | P | 2
+<  +---+---+---+---+---+---+---+---+
+<  | R | N | B | Q | K | B | N | R | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2
+< Key: 96270AD18105C788
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< f2f3: 1
+< g2g3: 1
+< h2h3: 1
+< e4e5: 1
+< a2a4: 1
+< b2b4: 1
+< c2c4: 1
+< d2d4: 1
+< f2f4: 1
+< g2g4: 1
+< h2h4: 1
+< e4d5: 1
+< b1a3: 1
+< b1c3: 1
+< g1e2: 1
+< g1f3: 1
+< g1h3: 1
+< f1e2: 1
+< f1d3: 1
+< f1c4: 1
+< f1b5: 1
+< f1a6: 1
+< d1e2: 1
+< d1f3: 1
+< d1g4: 1
+< d1h5: 1
+< e1e2: 1
+<
+< Nodes searched: 31
+<
+(exit status 0)
+
+## vue-uppercase-promotion
+
+> position fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1 moves a7a8Q
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | Q |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: Q3k3/8/8/8/8/8/8/4K3 b - - 0 1
+< Key: 197870D31924D475
+< Checkers: a8\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e8d7: 1
+< e8e7: 1
+< e8f7: 1
+<
+< Nodes searched: 3
+<
+(exit status 0)
+
+## vue-all-uppercase-promotion
+
+> position fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1 moves A7A8Q
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | Q |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: Q3k3/8/8/8/8/8/8/4K3 b - - 0 1
+< Key: 197870D31924D475
+< Checkers: a8\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e8d7: 1
+< e8e7: 1
+< e8f7: 1
+<
+< Nodes searched: 3
+<
+(exit status 0)
+
+## vue-uppercase-underpromotion
+
+> position fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1 moves a7a8N
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | N |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: N3k3/8/8/8/8/8/8/4K3 b - - 0 1
+< Key: A1F1BCDFC1DA5802
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e8d7: 1
+< e8e7: 1
+< e8f7: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## vue-uppercase-castling
+
+> position fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1 moves E1G1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   | R | K |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/5RK1 b - - 1 1
+< Key: EC78854614628876
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e8d7: 1
+< e8e7: 1
+< e8d8: 1
+<
+< Nodes searched: 3
+<
+(exit status 0)
+
+## vue-uppercase-castling-onto-rook
+
+> position fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1 moves E1H1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1 moves E1H1` failed. Reason: Illegal move: E1H1
+<
+(exit status 1)
+
+## vue-uppercase-king-moves
+
+> position fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1 moves E1D2 E8D7
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  | P |   |   | k |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | K |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 8/P2k4/8/8/8/8/3K4/8 w - - 2 2
+< Key: 78D0BD5B3D6DF229
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a7a8q: 1
+< a7a8r: 1
+< a7a8b: 1
+< a7a8n: 1
+< d2c1: 1
+< d2d1: 1
+< d2e1: 1
+< d2c2: 1
+< d2e2: 1
+< d2c3: 1
+< d2d3: 1
+< d2e3: 1
+<
+< Nodes searched: 12
+<
+(exit status 0)
+
+## vue-illegal-uppercase
+
+> position startpos moves E2E5
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position startpos moves E2E5` failed. Reason: Illegal move: E2E5
+<
+(exit status 1)
+
+## vue-illegal-mixed-case
+
+> position startpos moves e2e4 E7e4
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position startpos moves e2e4 E7e4` failed. Reason: Illegal move: E7e4
+<
+(exit status 1)
+
+## bdh-placement-side
+
+> position fen 4k3/8/8/8/8/8/8/4K3_w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3_w - - 0 1` failed. Reason: Invalid FEN. Invalid file reached.
+<
+(exit status 1)
+
+## bdh-side-castling
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w_- - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3 w_- - 0 1` failed. Reason: Invalid FEN. Expected whitespace after side to move.
+<
+(exit status 1)
+
+## bdh-side-castling-pilot
+
+> position fen 4k3/8/8/8/8/8/8/4K3 b_- - 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3 b_- - 1` failed. Reason: Invalid FEN. Expected whitespace after side to move.
+<
+(exit status 1)
+
+## bdh-castling-en-passant
+
+> position fen 4k3/8/8/8/8/8/8/4K2R w K_- 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K2R w K_- 0 1` failed. Reason: Invalid FEN. Expected castling rights. Got: _
+<
+(exit status 1)
+
+## bdh-castling-en-passant-dash
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w -_- 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K3 w -_- 0 1` failed. Reason: Invalid FEN. Invalid en-passant square.
+<
+(exit status 1)
+
+## bdh-en-passant-halfmove
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - -_0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## bdh-en-passant-square-halfmove
+
+> position fen 4k3/8/8/3pP3/8/8/8/4K3 w - d6_0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | p | P |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1
+< Key: DF7A0861474FBD85
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e5e6: 1
+< e5d6: 1
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 7
+<
+(exit status 0)
+
+## bdh-side-castling-space
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## bdh-side-castling-tab
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w\t- - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## bdh-side-castling-pilot-space
+
+> position fen 4k3/8/8/8/8/8/8/4K3 b - - 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 b - - 1 1
+< Key: 8767361D8BB26E66
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e8d7: 1
+< e8e7: 1
+< e8f7: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## bdh-side-castling-pilot-tab
+
+> position fen 4k3/8/8/8/8/8/8/4K3 b\t- - 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 b - - 1 1
+< Key: 8767361D8BB26E66
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e8d7: 1
+< e8e7: 1
+< e8f7: 1
+< e8d8: 1
+< e8f8: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## bdh-castling-en-passant-space
+
+> position fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   | R | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K2R w K - 0 1
+< Key: 32F04C409787442D
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< h1f1: 1
+< h1g1: 1
+< h1h2: 1
+< h1h3: 1
+< h1h4: 1
+< h1h5: 1
+< h1h6: 1
+< h1h7: 1
+< h1h8: 1
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+< e1g1: 1
+<
+< Nodes searched: 15
+<
+(exit status 0)
+
+## bdh-castling-en-passant-tab
+
+> position fen 4k3/8/8/8/8/8/8/4K2R w K\t- 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   | R | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K2R w K - 0 1
+< Key: 32F04C409787442D
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< h1f1: 1
+< h1g1: 1
+< h1h2: 1
+< h1h3: 1
+< h1h4: 1
+< h1h5: 1
+< h1h6: 1
+< h1h7: 1
+< h1h8: 1
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+< e1g1: 1
+<
+< Nodes searched: 15
+<
+(exit status 0)
+
+## bdh-en-passant-halfmove-tab
+
+> position fen 4k3/8/8/8/8/8/8/4K3 w -\t-\t0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/4K3 w - - 0 1
+< Key: 279216B9424835AA
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 5
+<
+(exit status 0)
+
+## bdh-en-passant-square-halfmove-space
+
+> position fen 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | p | P |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1
+< Key: DF7A0861474FBD85
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e5e6: 1
+< e5d6: 1
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 7
+<
+(exit status 0)
+
+## bdh-en-passant-square-halfmove-tab
+
+> position fen 4k3/8/8/3pP3/8/8/8/4K3 w - d6\t0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   | p | P |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1
+< Key: DF7A0861474FBD85
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e5e6: 1
+< e5d6: 1
+< e1d1: 1
+< e1f1: 1
+< e1d2: 1
+< e1e2: 1
+< e1f2: 1
+<
+< Nodes searched: 7
+<
+(exit status 0)
+
+## 3mg-white-kingside
+
+> position fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1 moves e1g1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   | R | K |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/5RK1 b - - 1 1
+< Key: EC78854614628876
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e8d7: 1
+< e8e7: 1
+< e8d8: 1
+<
+< Nodes searched: 3
+<
+(exit status 0)
+
+## 3mg-white-kingside-onto-rook
+
+> position fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1 moves e1h1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1 moves e1h1` failed. Reason: Illegal move: e1h1
+<
+(exit status 1)
+
+## 3mg-white-queenside
+
+> position fen 4k3/8/8/8/8/8/8/R3K3 w Q - 0 1 moves e1c1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | k |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   | K | R |   |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 4k3/8/8/8/8/8/8/2KR4 b - - 1 1
+< Key: C44864AEE7A00324
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e8f8: 1
+< e8e7: 1
+< e8f7: 1
+<
+< Nodes searched: 3
+<
+(exit status 0)
+
+## 3mg-white-queenside-onto-rook
+
+> position fen 4k3/8/8/8/8/8/8/R3K3 w Q - 0 1 moves e1a1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k3/8/8/8/8/8/8/R3K3 w Q - 0 1 moves e1a1` failed. Reason: Illegal move: e1a1
+<
+(exit status 1)
+
+## 3mg-black-kingside
+
+> position fen 4k2r/8/8/8/8/8/8/4K3 b k - 0 1 moves e8g8
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   | r | k |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 5rk1/8/8/8/8/8/8/4K3 w - - 1 2
+< Key: 7DD9A1D9B34604A8
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1d1: 1
+< e1e2: 1
+< e1d2: 1
+<
+< Nodes searched: 3
+<
+(exit status 0)
+
+## 3mg-black-kingside-onto-rook
+
+> position fen 4k2r/8/8/8/8/8/8/4K3 b k - 0 1 moves e8h8
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen 4k2r/8/8/8/8/8/8/4K3 b k - 0 1 moves e8h8` failed. Reason: Illegal move: e8h8
+<
+(exit status 1)
+
+## 3mg-black-queenside
+
+> position fen r3k3/8/8/8/8/8/8/4K3 b q - 0 1 moves e8c8
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   | k | r |   |   |   |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   | K |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 2kr4/8/8/8/8/8/8/4K3 w - - 1 2
+< Key: 5D084A0BA4CFF46F
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< e1f2: 1
+< e1f1: 1
+< e1e2: 1
+<
+< Nodes searched: 3
+<
+(exit status 0)
+
+## 3mg-black-queenside-onto-rook
+
+> position fen r3k3/8/8/8/8/8/8/4K3 b q - 0 1 moves e8a8
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position fen r3k3/8/8/8/8/8/8/4K3 b q - 0 1 moves e8a8` failed. Reason: Illegal move: e8a8
+<
+(exit status 1)
+
+## 3mg-startpos-both-kingside
+
+> position startpos moves e2e4 e7e5 g1f3 g8f6 f1c4 f8c5 e1g1 e8g8
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  | r | n | b | q |   | r | k |   | 8
+<  +---+---+---+---+---+---+---+---+
+<  | p | p | p | p |   | p | p | p | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   | n |   |   | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   | b |   | p |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   | B |   | P |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   | N |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  | P | P | P | P |   | P | P | P | 2
+<  +---+---+---+---+---+---+---+---+
+<  | R | N | B | Q |   | R | K |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: rnbq1rk1/pppp1ppp/5n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 w - - 6 5
+< Key: FD3B72DCB33BCE71
+< Checkers:\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< a2a3: 1
+< b2b3: 1
+< c2c3: 1
+< d2d3: 1
+< g2g3: 1
+< h2h3: 1
+< a2a4: 1
+< b2b4: 1
+< d2d4: 1
+< g2g4: 1
+< h2h4: 1
+< b1a3: 1
+< b1c3: 1
+< f3e1: 1
+< f3d4: 1
+< f3h4: 1
+< f3e5: 1
+< f3g5: 1
+< c4e2: 1
+< c4b3: 1
+< c4d3: 1
+< c4b5: 1
+< c4d5: 1
+< c4a6: 1
+< c4e6: 1
+< c4f7: 1
+< f1e1: 1
+< d1e1: 1
+< d1e2: 1
+< g1h1: 1
+<
+< Nodes searched: 30
+<
+(exit status 0)
+
+## 3mg-startpos-white-onto-rook
+
+> position startpos moves e2e4 e7e5 g1f3 g8f6 f1c4 f8c5 e1h1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position startpos moves e2e4 e7e5 g1f3 g8f6 f1c4 f8c5 e1h1` failed. Reason: Illegal move: e1h1
+<
+(exit status 1)
+
+## 3mg-startpos-black-onto-rook
+
+> position startpos moves e2e4 e7e5 g1f3 g8f6 f1c4 f8c5 e1g1 e8h8
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+< info string CRITICAL ERROR: Command `position startpos moves e2e4 e7e5 g1f3 g8f6 f1c4 f8c5 e1g1 e8h8` failed. Reason: Illegal move: e8h8
+<
+(exit status 1)
+
+## earlier-position
+
+> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+> d
+> go perft 1
+> quit
+< Stockfish 19 by the Stockfish developers (see AUTHORS file)
+<
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   | k | 8
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 7
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   | K |   | Q | 6
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 5
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 4
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 3
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 2
+<  +---+---+---+---+---+---+---+---+
+<  |   |   |   |   |   |   |   |   | 1
+<  +---+---+---+---+---+---+---+---+
+<    a   b   c   d   e   f   g   h
+<
+< Fen: 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+< Key: 82CCE5D9B80D670B
+< Checkers: h6\x20
+< info string Available processors: 0-17
+< info string Using 1 thread
+< info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+< info string Network replica 1: Shared memory.
+< h8g8: 1
+<
+< Nodes searched: 1
+<
+(exit status 0)

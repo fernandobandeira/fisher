@@ -1,0 +1,2 @@
+
+Mutation scope timing fixture.

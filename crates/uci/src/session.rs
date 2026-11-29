@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use deepening::{FinishedDepth, Limits, SearchReport, SearchRequest};
+use deepening::{FinishedDepth, Game, Limits, SearchReport, SearchRequest};
 use rules::Position;
 
 use crate::{
@@ -38,7 +38,7 @@ pub fn run_session(
     input: impl Read + Send + 'static,
     mut output: impl Write,
     version: &str,
-    search: impl FnMut(SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static,
+    search: impl FnMut(&mut Game, SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static,
 ) -> io::Result<()> {
     let (sender, events) = mpsc::channel();
     let reader = sender.clone();
@@ -78,12 +78,12 @@ pub fn run_session(
 pub fn search_nodes_at_depth(
     position: Position,
     depth: u64,
-    search: impl FnOnce(SearchRequest, &mut dyn FnMut(SearchReport)),
+    search: impl FnOnce(&mut Game, SearchRequest, &mut dyn FnMut(SearchReport)),
 ) -> u64 {
     let parameters = parse_go(command_tokens(&format!("depth {depth}")));
     let request = search_request(position, &parameters, DEFAULT_MULTIPV);
     let mut nodes = 0;
-    search(request, &mut |report| {
+    search(&mut Game::default(), request, &mut |report| {
         if let SearchReport::FinishedDepth(finished) = report {
             nodes = finished.nodes;
         }
@@ -98,15 +98,30 @@ enum Event {
     Error(io::Error),
 }
 
+enum Work {
+    Search(Box<SearchRequest>),
+    NewGame,
+}
+
 fn run_searches(
-    work: mpsc::Receiver<SearchRequest>,
+    work: mpsc::Receiver<Work>,
     events: &mpsc::Sender<Event>,
-    mut search: impl FnMut(SearchRequest, &mut dyn FnMut(SearchReport)),
+    mut search: impl FnMut(&mut Game, SearchRequest, &mut dyn FnMut(SearchReport)),
 ) -> io::Result<()> {
-    for request in work {
+    let mut game = Game::default();
+    for command in work {
+        let request = match command {
+            Work::Search(request) => *request,
+            Work::NewGame => {
+                game.new_game();
+                continue;
+            }
+        };
         let mut progress = SearchProgress::Running;
         panic::catch_unwind(AssertUnwindSafe(|| {
-            search(request, &mut |report| progress.send(report, events));
+            search(&mut game, request, &mut |report| {
+                progress.send(report, events)
+            });
         }))
         .map_err(|_| io::Error::other("search thread died"))?;
         progress.finish()?;
@@ -166,7 +181,7 @@ struct Session {
     active: Active,
     deferred: VecDeque<Event>,
     events: mpsc::Receiver<Event>,
-    requests: mpsc::Sender<SearchRequest>,
+    requests: mpsc::Sender<Work>,
 }
 
 impl Session {
@@ -211,7 +226,7 @@ impl Session {
             Command::Position(command) => self.position(output, command),
             Command::Go(parameters) => self.go(output, &parameters),
             Command::Stop | Command::Quit => self.release(output),
-            Command::UciNewGame => Ok(()),
+            Command::UciNewGame => self.requests.send(Work::NewGame).map_err(io::Error::other),
         }
     }
 
@@ -272,7 +287,9 @@ impl Session {
             interrupt: Arc::clone(&request.interrupt),
             infinite: parameters.infinite,
         };
-        self.requests.send(request).map_err(io::Error::other)
+        self.requests
+            .send(Work::Search(Box::new(request)))
+            .map_err(io::Error::other)
     }
 
     fn report(&mut self, output: &mut dyn Write, report: SearchReport) -> io::Result<()> {

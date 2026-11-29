@@ -8,7 +8,7 @@ use std::{
     time::Instant,
 };
 
-use deepening::{FinishedDepth, Limits, Score, SearchReport, SearchRequest, search};
+use deepening::{FinishedDepth, Game, Limits, Score, SearchReport, SearchRequest, search};
 use rules::{Move, Position};
 
 fn reports_for(fen: &str) -> Result<Vec<SearchReport>, Box<dyn Error>> {
@@ -35,7 +35,9 @@ fn reports_with_setting(
         started: Instant::now(),
     };
     let mut reports = Vec::new();
-    search(request, &mut |report| reports.push(report));
+    search(&mut Game::default(), request, &mut |report| {
+        reports.push(report)
+    });
     reports
 }
 
@@ -174,7 +176,9 @@ fn assert_interrupted_terminal_reports(fen: &str, score: Score) -> Result<(), Bo
         started: Instant::now(),
     };
     let mut reports = Vec::new();
-    search(request, &mut |report| reports.push(report));
+    search(&mut Game::default(), request, &mut |report| {
+        reports.push(report)
+    });
     assert_eq!(
         reports,
         [
@@ -205,7 +209,7 @@ fn infinite_search_reaches_past_the_default_depth() -> Result<(), Box<dyn Error>
         started: Instant::now(),
     };
     let mut depths = Vec::new();
-    search(request, &mut |report| {
+    search(&mut Game::default(), request, &mut |report| {
         if let SearchReport::FinishedDepth(report) = report {
             assert!(
                 report.depth <= 5,

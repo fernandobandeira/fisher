@@ -884,7 +884,7 @@ fn kingside_castling_spellings_agree_with_the_session_checker() -> io::Result<()
                 io::Cursor::new(input),
                 &mut output,
                 "test",
-                move |request, send| {
+                move |_, request, send| {
                     assert_eq!(request.position.to_fen(), expected_fen, "{searched}");
                     send(SearchReport::BestMove(Some(movement)));
                 },
@@ -980,7 +980,7 @@ fn check_rejected_castling_fen(fen: &str, expected_diagnostic: Option<&str>) -> 
             io::Cursor::new(input),
             &mut output,
             "test",
-            move |request, send| {
+            move |_, request, send| {
                 assert_eq!(request.position.to_fen(), A);
                 send(SearchReport::BestMove(Some(movement)));
             },
@@ -1139,7 +1139,7 @@ fn fen_clocks_follow_the_engines_existing_decimal_rules() -> io::Result<()> {
         let command = format!("position fen {fen}{clocks}");
         let input = format!("{command}\nisready\nquit\n").into_bytes();
         let mut output = Vec::new();
-        uci::run_session(io::Cursor::new(input), &mut output, "test", |_, _| {})?;
+        uci::run_session(io::Cursor::new(input), &mut output, "test", |_, _, _| {})?;
         let output = String::from_utf8(output).map_err(io::Error::other)?;
         assert_eq!(output == "readyok\n", accepted, "{command}: {output:?}");
         if accepted {
@@ -1526,7 +1526,7 @@ fn scripted_input_drives_the_session_entry() -> io::Result<()> {
                 .send(commands)
                 .map_err(|_| io::Error::other("search did not start"))
         });
-        uci::run_session(input, &mut output, "test", move |request, report| {
+        uci::run_session(input, &mut output, "test", move |_, request, report| {
             assert!(request.limits.infinite);
             let commands = commands_for_search
                 .recv_timeout(session_rules::HANG_TIMEOUT)

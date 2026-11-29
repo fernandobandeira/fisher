@@ -9,7 +9,7 @@
         "+winning: score >= /* ~ changed by cargo-mutants ~ */ 0,"
       ],
       "proof": "The mate branch requires 100000 - abs(score) to fit in u8 and be no greater than depth. At score zero this difference is 100000, so the conversion fails and neither comparison is evaluated.",
-      "function_sha256": "34381098f3c2a5ff4bf34a9dbd0aa530b961dfd8d66f48679376208df932b898"
+      "function_sha256": "333878be9a047c3ba7f0b7c9c0aa7087b5629070491dfa9522b7ef4d1b5714d1"
     },
     {
       "file": "crates/search/src/lib.rs",
@@ -20,7 +20,7 @@
         "+.is_some_and(|order| tie_order(index, priority) <= /* ~ changed by cargo-mutants ~ */ order)"
       ],
       "proof": "The stored order exists only while the table's move is the best reply and includes that move's legal index. The candidate index belongs to a move not yet searched. ordered_moves yields each legal index once, so the tuples have distinct indices and cannot compare equal. Therefore < and <= agree.",
-      "function_sha256": "f59e86040f5721d3c0337c2c445cd4ad89d7f6b455902fc3b8445f0dbe4080b6",
+      "function_sha256": "54db787ac63106169ed0b422413f508641b7ed48950bdf6389d252ae6d3b29fa",
       "dependencies": [
         {
           "file": "crates/search/src/move_order.rs",
@@ -30,12 +30,12 @@
         {
           "file": "crates/search/src/lib.rs",
           "function": "search",
-          "function_sha256": "b90b1f3d688668b0fbab1ae39924daf8b283bef9b9032b078f31e6ca5cfaa41c"
+          "function_sha256": "5134cd2282c6f6859e0b19aaf212e291a9a72fc9120a7791f434c4061d928216"
         },
         {
           "file": "crates/search/src/lib.rs",
           "function": "tie_order",
-          "function_sha256": "223b1510ed721d20c09fa17ee28f6b6ab8bf90d8be1e342f68a25420cd4e5bf6"
+          "function_sha256": "6f4dc9ad573356429aff184e6602d156a9cc4805e3bd1b76a93a6005e22f0813"
         }
       ]
     }

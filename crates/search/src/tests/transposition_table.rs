@@ -9,8 +9,8 @@ use std::{mem::size_of, num::NonZeroU8};
 
 use rules::Position;
 
+use crate::tests::{MemoryWithTable, search_depth};
 use crate::{
-    MoveOrderMemory, minimax_variations_until_interrupted,
     move_order::MoveKey,
     transposition_table::{Entry, PRODUCTION_ENTRIES, TranspositionTable},
 };
@@ -88,8 +88,8 @@ fn the_production_table_fills_sixteen_mib() {
 #[test]
 fn the_memory_of_a_go_remembers_the_root() -> TestResult {
     let root = Position::starting();
-    let mut memory = MoveOrderMemory::default();
-    minimax_variations_until_interrupted(&root, 1, NonZeroU8::MIN, &mut memory, || false)
+    let mut memory = MemoryWithTable::default();
+    search_depth(&root, 1, NonZeroU8::MIN, &mut memory, || false)
         .ok_or("depth 1 did not finish")?;
     assert_eq!(
         remaining_depth(memory.table_entry(root.position_hash())),
@@ -248,6 +248,27 @@ fn a_table_finds_as_many_positions_as_it_has_entries() -> TestResult {
     Ok(())
 }
 
+/// fisher-cba.4: a table built for `n` entries holds `n`, and no more. A
+/// table of 0 entries is disabled, as `minimax` uses it, and finds nothing;
+/// tables of 1, 4 and 26 entries, a part cluster, one cluster and a final
+/// cluster of two slots, find exactly as many of many more distinct, well
+/// spread hashes as they have entries. Added by the check author of
+/// fisher-cba.8 for the mutation gate: it rejects a `with_entries` that
+/// returns the production table, and one that builds `n + 4` entries.
+#[test]
+fn a_table_built_for_n_entries_holds_n() -> TestResult {
+    for entries in [0, 1, 4, 26] {
+        let hashes = spread_hashes(entries * 64 + 64, 6);
+        assert_eq!(
+            found_after_storing(entries, &hashes)?,
+            entries,
+            "a table built for {entries} entries, of {} hashes",
+            hashes.len()
+        );
+    }
+    Ok(())
+}
+
 /// Eight entries are two clusters. Four hashes even in both their lowest and
 /// highest bit, and four odd in both, reach different clusters whether the
 /// cluster comes from the hash's remainder or from its high bits, so all
@@ -265,3 +286,5 @@ fn eight_positions_fill_both_clusters_of_eight_entries() -> TestResult {
     assert_eq!(found_after_storing(8, &hashes)?, 8);
     Ok(())
 }
+
+mod per_go;

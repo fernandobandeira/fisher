@@ -462,11 +462,11 @@ fn search_passes_the_comparison_corpus() -> TestResult {
     check_comparison_corpus(search_first_variation, |root, depth, requested| {
         // The driver only requests settings 2, 3 and 255.
         let requested = std::num::NonZeroU8::new(requested)?;
-        crate::minimax_variations_until_interrupted(
+        crate::tests::search_depth(
             root,
             depth,
             requested,
-            &mut crate::MoveOrderMemory::default(),
+            &mut crate::tests::MemoryWithTable::default(),
             || false,
         )
         .map(|result| result.variations)

@@ -5,12 +5,12 @@ use std::{error::Error, num::NonZeroU8};
 use rules::{Move, Position};
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Position as _, fen::Fen, uci::UciMove};
 
+use crate::tests::{MemoryWithTable, search_depth};
 use crate::tests::{
     comparison::{check_each_prefix, move_text, score_value},
     plain_minimax::plain_minimax,
     principal_variation,
 };
-use crate::{MoveOrderMemory, minimax_variations_until_interrupted};
 
 // D68, reasoned by hand from the rules and material. At depth 3, Bxb8 Kxb8
 // trades bishop for knight, leaving White a rook against a pawn (+400).
@@ -73,7 +73,7 @@ fn legal_move(position: &Position, text: &str) -> Result<Move, String> {
 fn a_remembered_reply_keeps_the_score_with_fresh_memory_at_each_depth() -> TestResult {
     let root = Position::from_fen(ROOT)?;
     for depth in 1..=3 {
-        check_depth(&root, depth, &mut MoveOrderMemory::default())?;
+        check_depth(&root, depth, &mut MemoryWithTable::default())?;
     }
     Ok(())
 }
@@ -81,17 +81,16 @@ fn a_remembered_reply_keeps_the_score_with_fresh_memory_at_each_depth() -> TestR
 #[test]
 fn a_remembered_reply_keeps_the_score_with_memory_carried_across_depths() -> TestResult {
     let root = Position::from_fen(ROOT)?;
-    let mut memory = MoveOrderMemory::default();
+    let mut memory = MemoryWithTable::default();
     for depth in 1..=3 {
         check_depth(&root, depth, &mut memory)?;
     }
     Ok(())
 }
 
-fn check_depth(root: &Position, depth: u8, memory: &mut MoveOrderMemory) -> TestResult {
-    let result =
-        minimax_variations_until_interrupted(root, depth, NonZeroU8::MIN, memory, || false)
-            .ok_or("search did not finish")?;
+fn check_depth(root: &Position, depth: u8, memory: &mut MemoryWithTable) -> TestResult {
+    let result = search_depth(root, depth, NonZeroU8::MIN, memory, || false)
+        .ok_or("search did not finish")?;
     let expected = plain_minimax(root, depth);
     assert_eq!(result.score, expected.score, "score at depth {depth}");
     let (score, moves) = result

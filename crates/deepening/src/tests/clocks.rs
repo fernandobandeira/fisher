@@ -26,6 +26,7 @@ fn scheduled_search(
     // Observe the deadline at the boundaries specified by the controlled schedules.
     let mut reports = Vec::new();
     let entered = run_search::<1>(
+        &mut crate::Game::default(),
         request,
         &mut |report| reports.push(report),
         &|| request.started + elapsed.get(),

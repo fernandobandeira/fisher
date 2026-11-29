@@ -10,7 +10,7 @@ use std::{error::Error, num::NonZeroU8};
 use perft::check_perft;
 use rules::Position;
 use search::{
-    FinishedResult, MoveOrderMemory, Score, SearchResult, minimax,
+    FinishedResult, MoveOrderMemory, Score, SearchResult, TranspositionTable, minimax,
     minimax_variations_until_interrupted,
 };
 use shakmaty::{CastlingMode, Chess, Position as _, fen::Fen};
@@ -310,6 +310,7 @@ fn search_variations(
         depth,
         requested,
         &mut MoveOrderMemory::default(),
+        &mut TranspositionTable::default(),
         interrupted,
     )
 }

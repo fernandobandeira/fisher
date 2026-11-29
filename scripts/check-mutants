@@ -15,6 +15,7 @@ from tempfile import TemporaryDirectory, mkdtemp
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
+BINDINGS_MANIFEST = ROOT / "scripts/mutation-bindings/Cargo.toml"
 CONFIG = ".cargo/mutation-gate.json"
 VERSION = "27.1.0"
 OUTCOMES = {
@@ -69,7 +70,12 @@ def mutation_site(diff):
     )
 
 
-def function_digest(source, span):
+def proof_digest(function, bindings):
+    payload = json.dumps([function, *bindings], ensure_ascii=False, separators=(",", ":"))
+    return sha256(payload.encode("utf-8")).hexdigest()
+
+
+def function_digest(source, span, bindings=()):
     # Cargo-mutants reports one-based character positions and an exclusive end.
     lines = source.split("\n")
     start, end = span["start"], span["end"]
@@ -79,11 +85,26 @@ def function_digest(source, span):
         function = lines[first][begin:limit]
     else:
         function = "\n".join([lines[first][begin:], *lines[first + 1:last], lines[last][:limit]])
-    return sha256(function.encode("utf-8")).hexdigest()
+    return proof_digest(function, bindings)
 
 
-def source_digest(file, span):
-    return function_digest((ROOT / file).read_bytes().decode("utf-8"), span)
+def source_digest(file, span, bindings):
+    return function_digest((ROOT / file).read_bytes().decode("utf-8"), span, bindings[file])
+
+
+def file_bindings(files):
+    files = sorted(files)
+    if not files:
+        return {}
+    items = json.loads(subprocess.check_output(
+        ["cargo", "run", "--quiet", "--locked", "--manifest-path", str(BINDINGS_MANIFEST),
+         "--target-dir", str(BINDINGS_MANIFEST.parents[2] / "target/mutation-bindings"),
+         "--", *(str(ROOT / file) for file in files)],
+        cwd=BINDINGS_MANIFEST.parent,
+    ))
+    if len(items) != len(files):
+        raise ValueError("Could not read module bindings for every reviewed proof file.")
+    return dict(zip(files, items))
 
 
 def reconcile(results, reviewed, log_directory="mutants.out/log", *, stale_proofs=None):
@@ -101,7 +122,7 @@ def reconcile(results, reviewed, log_directory="mutants.out/log", *, stale_proof
             reviewed_survivors.add(identity)
             if mutant["function_sha256"] != reviewed[identity]["function_sha256"]:
                 problems.append(
-                    f"{mutant['name']} survived after its enclosing function changed. "
+                    f"{mutant['name']} survived after its enclosing function or file imports changed. "
                     f"Review its proof in {CONFIG} before updating the digest "
                     f"({mutant['function_sha256']}), or add a test that catches it."
                 )
@@ -184,12 +205,12 @@ def merge_parts(directory, parts, expected, scope=()):
     return results
 
 
-def reviewed_results(results):
+def reviewed_results(results, bindings):
     for mutant, outcome in results:
         function = mutant["function"]
         digest = (
-            source_digest(mutant["file"], function["span"])
-            if function else None
+            source_digest(mutant["file"], function["span"], bindings)
+            if function and outcome == "surviving" and mutant["file"] in bindings else None
         )
         yield {
             **mutant,
@@ -278,9 +299,14 @@ def test_proof_dependencies():
             (directory / "Cargo.toml").write_text(
                 f'[package]\nname = "{crate}"\nversion = "0.1.0"\nedition = "2024"\n'
             )
-        (root / mutant_file).write_text(f"mod move_order;\n{wins_tie}\n")
+        imports = ("mod move_order;", "use move_order::{\n    ordered_moves,\n};")
+        mutant_source = "\n".join([*imports, wins_tie, "#[cfg(any())]", ordered_moves, ""])
+        (root / mutant_file).write_text(mutant_source)
         source = root / dependency_file
-        original = f"{unrelated}\n{ordered_moves}\n"
+        wrapper = ordered_moves.replace("fn ordered_moves", "fn ordered_moves_dup").replace(
+            ".enumerate()", ".map(|movement| (0, movement))",
+        )
+        original = f"{unrelated}\n{ordered_moves}\n{wrapper}\n"
         source.write_text(original)
         support_file = "crates/support/src/lib.rs"
         (root / support_file).write_text(original)
@@ -297,7 +323,7 @@ def test_proof_dependencies():
             dependency = {
                 "file": dependency_file,
                 "function": "ordered_moves",
-                "function_sha256": sha256(ordered_moves.encode()).hexdigest(),
+                "function_sha256": proof_digest(ordered_moves, ()),
             }
             entry = {
                 "file": mutant_file,
@@ -305,7 +331,7 @@ def test_proof_dependencies():
                 "replacement": "<=",
                 "site": mutation_site(survivor["diff"]),
                 "proof": "The two legal indices come from distinct iterator positions.",
-                "function_sha256": sha256(wins_tie.encode()).hexdigest(),
+                "function_sha256": proof_digest(wins_tie, imports),
                 "dependencies": [dependency],
             }
             registry.write_text(json.dumps({"equivalent": [entry]}))
@@ -322,12 +348,26 @@ def test_proof_dependencies():
 
             results = [(survivor, "surviving")]
             check(results, 0)
+            (root / mutant_file).write_text(mutant_source.replace(
+                "    ordered_moves,", "    ordered_moves_dup as ordered_moves,",
+            ))
+            check(results, 1, "enclosing function or file imports changed")
+            (root / mutant_file).write_text(mutant_source.replace(
+                "mod move_order;", '#[path = "move_order.rs"] mod move_order;',
+            ))
+            check(results, 1, "enclosing function or file imports changed")
+            (root / mutant_file).write_text(mutant_source)
+            source.write_text("use std::iter;\n" + original)
+            check(results, 1, f"ordered_moves in {dependency_file} changed")
+            source.write_text(original + "#[cfg(any())]\n" + ordered_moves + "\n")
+            check(results, 1, "multiple definitions of ordered_moves")
             # An unrelated edit shifts ordered_moves' source span by one line.
             source.write_text("\n" + original.replace("{ 1 }", "{ 2 }"))
             check(results, 0)
             changed = original.replace(".enumerate()", ".rev().enumerate()")
             source.write_text(changed)
             check(results, 1, f"ordered_moves in {dependency_file} changed")
+            check(results, 1, f"ordered_moves in {dependency_file} changed", scope=("search",))
             source.write_text(original.replace("fn ordered_moves", "fn renamed_moves"))
             check(results, 1, "could not locate ordered_moves")
             source.write_text(unrelated + "\n")
@@ -336,34 +376,74 @@ def test_proof_dependencies():
 
             dependency["file"] = support_file
             registry.write_text(json.dumps({"equivalent": [entry]}))
-            try:
-                check_results([], "fixture log", ("support",))
-            except ValueError as error:
-                assert "search does not depend on support" in str(error), error
-            else:
-                raise AssertionError("Accepted a reviewed proof dependency in an unrelated crate")
-
             manifest = root / "crates/search/Cargo.toml"
-            with manifest.open("a") as cargo_toml:
-                cargo_toml.write('\n[dependencies]\nsupport = { path = "../support" }\n')
-            subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
+            original_manifest = manifest.read_text()
+
+            def add_edge(section):
+                manifest.write_text(original_manifest + f'\n[{section}]\nsupport = {{ path = "../support" }}\n')
+                subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
+
+            for edge in (None, "dev-dependencies", "build-dependencies"):
+                if edge is not None:
+                    add_edge(edge)
+                try:
+                    check_results([], "fixture log", ("support",))
+                except ValueError as error:
+                    assert "search does not depend on support" in str(error), error
+                else:
+                    raise AssertionError(f"Accepted a reviewed proof dependency via {edge}")
+
+            add_edge("dependencies")
+            # Both files contain ordered_moves, but only the recorded path counts.
             check([], 0, scope=("support",))
+            (root / mutant_file).write_text(mutant_source.replace("index < previous", "index <= previous"))
+            check([], 1, f"wins_tie in {mutant_file} changed", scope=("support",))
+            (root / mutant_file).write_text(mutant_source)
             (root / support_file).write_text(changed)
             check([], 1, f"ordered_moves in {support_file} changed", scope=("support",))
             (root / support_file).write_text(unrelated + "\n")
             check([], 1, "could not locate ordered_moves", scope=("support",))
 
 
+def test_file_bindings():
+    # The Rust parser must distinguish module items from code and strings that
+    # merely contain the same tokens.
+    with TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        source = root / "bindings.rs"
+        source.write_text(
+            """#! /usr/bin/env rust-script
+#[path = "variant.rs"]
+mod variant;
+const TEXT: &str = r#"use fake::item; mod fake;"#;
+mod inline {
+    /* É */ pub(super) use super::{one as alias, two};
+    fn local() { use super::variant; }
+}
+""",
+            encoding="utf-8",
+        )
+        with patch(__name__ + ".ROOT", root):
+            assert file_bindings(["bindings.rs"]) == {
+                "bindings.rs": [
+                    '#[path = "variant.rs"]\nmod variant;',
+                    "mod inline {",
+                    "pub(super) use super::{one as alias, two};",
+                    "}",
+                ],
+            }
+
+
 def self_test():
     source = "fn score(score: i32) -> bool {\n    score != 0 && score > 0\n}"
     span = {"start": {"line": 1, "column": 1}, "end": {"line": 3, "column": 2}}
     digest = function_digest(source, span)
-    assert digest == sha256(source.encode()).hexdigest()
+    assert digest == proof_digest(source, ())
     shifted_span = {"start": {"line": 2, "column": 1}, "end": {"line": 4, "column": 2}}
     assert function_digest("// a new comment\n" + source, shifted_span) == digest
     assert function_digest("é fn f() {}", {
         "start": {"line": 1, "column": 3}, "end": {"line": 1, "column": 12},
-    }) == sha256(b"fn f() {}").hexdigest()
+    }) == proof_digest("fn f() {}", ())
     changed_digest = function_digest(source.replace("score != 0", "score == 0"), span)
 
     mutant = {
@@ -384,7 +464,7 @@ def self_test():
     assert not problems
     assert counts["search"] == {"equivalent": 1}
     stale = {**mutant, "function_sha256": changed_digest}
-    assert "function changed" in reconcile([(stale, "surviving", site)], reviewed)[1][0]
+    assert "file imports changed" in reconcile([(stale, "surviving", site)], reviewed)[1][0]
     assert "survived" in reconcile([(mutant, "surviving", site)], {})[1][0]
     other = ("-nodes > 0", "+nodes >= 0")
     assert any("survived" in issue for issue in reconcile([(mutant, "surviving", other)], reviewed)[1])
@@ -399,14 +479,14 @@ def self_test():
             {"name": name, "id": f"{name}-id", "manifest_path": str(ROOT / "crates" / name / "Cargo.toml")}
             for name in ("search", "uci")
         ],
-        "resolve": {"nodes": [{"id": f"{name}-id", "dependencies": []} for name in ("search", "uci")]},
+        "resolve": {"nodes": [{"id": f"{name}-id", "deps": []} for name in ("search", "uci")]},
     }
     assert scoped_entries(reviewed, ("uci",), metadata) == ({}, {})
     assert scoped_entries(reviewed, ("search",), metadata) == (reviewed, {})
-    assert "function changed" in reconcile([(stale, "surviving", site)], reviewed)[1][0]
     test_merge_parts()
     test_shard_notice()
     test_proof_dependencies()
+    test_file_bindings()
 
 
 def check_version():
@@ -445,7 +525,7 @@ def proof_function_spans(functions):
     return spans
 
 
-def stale_proofs(reviewed, dependency_scope_entries):
+def stale_proofs(reviewed, dependency_scope_entries, bindings):
     functions = {
         identity: entry.get("dependencies", [])
         for identity, entry in reviewed.items()
@@ -465,10 +545,10 @@ def stale_proofs(reviewed, dependency_scope_entries):
                 reason = "could not locate" if not candidates else "found multiple definitions of"
                 problems[identity].append(f"{prefix}: {reason} {function} in {file}. Review {CONFIG}.")
                 continue
-            digest = source_digest(file, candidates[0])
+            digest = source_digest(file, candidates[0], bindings)
             if digest != item["function_sha256"]:
                 problems[identity].append(
-                    f"{prefix}: {function} in {file} changed. Review its proof in {CONFIG} "
+                    f"{prefix}: {function} in {file} changed (function or file imports). Review its proof in {CONFIG} "
                     f"before updating the digest ({digest}), or add a test that catches it."
                 )
     return problems
@@ -518,7 +598,13 @@ def scoped_entries(reviewed, scope, metadata):
     if not set(scope) <= set(names.values()):
         raise ValueError("Mutation scope contains an unknown workspace package.")
     in_scope = {package for package, name in names.items() if not scope or name in scope}
-    graph = {node["id"]: set(node["dependencies"]) for node in metadata["resolve"]["nodes"]}
+    graph = {
+        node["id"]: {
+            edge["pkg"] for edge in node["deps"]
+            if any(kind["kind"] is None for kind in edge["dep_kinds"])
+        }
+        for node in metadata["resolve"]["nodes"]
+    }
 
     def owner(file):
         path = PurePosixPath(file)
@@ -557,9 +643,13 @@ def check_results(results, log_directory, scope=()):
         ["cargo", "metadata", "--locked", "--format-version", "1", "--all-features"], cwd=ROOT,
     ))
     scoped, dependency_scope_entries = scoped_entries(reviewed, scope, metadata)
+    bindings = file_bindings({
+        item["file"] for entry in reviewed.values()
+        for item in [entry, *entry.get("dependencies", [])]
+    })
     counts, problems = reconcile(
-        reviewed_results(results), scoped, log_directory,
-        stale_proofs=stale_proofs(reviewed, dependency_scope_entries),
+        reviewed_results(results, bindings), scoped, log_directory,
+        stale_proofs=stale_proofs(reviewed, dependency_scope_entries, bindings),
     )
     for crate in sorted(counts):
         summary = ", ".join(f"{counts[crate][name]} {name}" for name in

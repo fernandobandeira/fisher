@@ -43,7 +43,9 @@ The following expected lines have special meanings. All other responses are exac
 | `< id name fisher {version}` | Substitute the version of the fisher binary under test. |
 | `< info string {message}` | Match one `info string` line with any message. |
 | `< info string {message:fragment}` | Match one `info string` line whose message contains the case-sensitive fragment. |
-| `< bestmove {legal}` | Match one `bestmove` carrying a UCI move that an independent implementation lists as legal in the current position. |
+| `< bestmove {legal}` | Match one `bestmove` whose move an independent implementation lists as legal in the current position, and whose ponder part is right (see [The ponder move](#the-ponder-move)). |
+| `< bestmove M`, M a UCI move or `0000` | Match one `bestmove` whose move is exactly M, and whose ponder part is right. |
+| `< bestmove M ponder P` | As `< bestmove M`, and the ponder part must name exactly P. |
 | `< info depth D multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}` | For a literal positive depth D, match one searched `info` line against the [allowance pattern](#searched-moves). |
 | `< info depth 4 score {score} nodes {nodes}` | Used only by the scripted runner fixtures. Match one short searched `info` line with the S and N forms of [Repeated searched info](#repeated-searched-info). |
 
@@ -52,6 +54,40 @@ accepted `position` commands and their move lists. A `bestmove` reply does
 not itself advance the position. For `go infinite`, check `readyok` before
 sending `stop` so an early `bestmove` fails by output order. The runner uses a
 hang timeout for reads and process exit.
+
+### The ponder move
+
+A `bestmove` line is `bestmove M` or `bestmove M ponder P`: single spaces,
+M and P each a UCI move, nothing after P (UCI, `bestmove`). Any other text
+after M fails.
+
+The runner decides from the search's own lines whether a ponder move is
+required, and which (fisher-r6y D106). The last finished depth is the last
+group of full-spelling searched `info` lines the runner read since the
+previous `bestmove`; variation 1 is its line with `multipv 1`.
+
+- **Required** when M is not `0000`, a last finished depth exists, and the
+  principal variation of its variation 1 has two or more moves. P must be
+  that variation's second move, and shakmaty must list P as legal in the
+  position after M is played on the search's position.
+- **Absent** in every other case: no searched line before the `bestmove`
+  (no depth finished, D20), a depth-0 line (no legal move, D41), a variation
+  of one move (depth 1, or a best move that ends the game, D5), or M equal
+  to `0000`. A short-spelling line (`info depth D score S nodes N`, used by
+  the runner fixtures alone) has no variation, so after one the ponder move
+  is absent.
+- If a ponder move is required and the runner cannot know the search's
+  position, it fails and asks the session to read `bestmove` before sending
+  the next `position` or `go`, as for `{legal}`.
+
+The comparison of `equal-scores.uci`'s two runs compares M only. Each run's
+ponder move is checked as above.
+
+A literal `ponder P` in a record is an expected value from outside fisher:
+the staged sessions use one only where the plain minimax of
+[`../searchmoves/reference.py`](../searchmoves/reference.py) gives every
+principal variation of the best root move the same second move
+([`second-moves.txt`](second-moves.txt)).
 
 ### Searched moves
 

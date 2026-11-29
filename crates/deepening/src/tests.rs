@@ -52,7 +52,7 @@ fn interrupt_inside_the_depth_discards_it() -> std::io::Result<()> {
         .map_err(|_| io::Error::other("search thread died"))?;
     assert_eq!(interrupt_checks, 15);
     assert_eq!(entered, 14);
-    assert_eq!(reports, [SearchReport::BestMove(expected)]);
+    assert_eq!(reports, [SearchReport::BestMove(expected, None)]);
     Ok(())
 }
 
@@ -101,7 +101,7 @@ fn reports_totals_from_the_start_of_go() -> std::io::Result<()> {
     let [
         SearchReport::FinishedDepth(first),
         SearchReport::FinishedDepth(second),
-        SearchReport::BestMove(best_move),
+        SearchReport::BestMove(best_move, ..),
     ] = reports.as_slice()
     else {
         return Err(std::io::Error::other(format!(
@@ -125,7 +125,9 @@ fn reports_totals_from_the_start_of_go() -> std::io::Result<()> {
 
 #[test]
 fn puzzle_keeps_the_last_finished_depth() -> Result<(), Box<dyn std::error::Error>> {
-    for (interrupt_at, expected_move) in [(Some(60), "g5g2"), (None, "c5f2")] {
+    for (interrupt_at, expected_move, expected_ponder) in
+        [(Some(60), "g5g2", None), (None, "c5f2", Some("g2g3"))]
+    {
         let request = SearchRequest {
             requested_variations: std::num::NonZeroU8::MIN,
             position: puzzle()?,
@@ -151,10 +153,15 @@ fn puzzle_keeps_the_last_finished_depth() -> Result<(), Box<dyn std::error::Erro
             },
             3,
         );
-        let Some((SearchReport::BestMove(best_move), depths)) = reports.split_last() else {
+        let Some((SearchReport::BestMove(best_move, ponder_move), depths)) = reports.split_last()
+        else {
             return Err(format!("unexpected reports: {reports:?}").into());
         };
         assert_eq!(move_text(*best_move).as_deref(), Some(expected_move));
+        assert_eq!(
+            move_text(ponder_move.as_deref().copied()).as_deref(),
+            expected_ponder
+        );
         assert_puzzle_depths(depths, if interrupt_at.is_some() { 1 } else { 2 })?;
         if let Some(interrupt_at) = interrupt_at {
             assert_eq!(checks, interrupt_at);
@@ -231,7 +238,7 @@ fn infinite_search_reaches_the_production_depth_cap() -> Result<(), Box<dyn std:
         assert_eq!(report.depth, depth);
         assert_eq!(report.nodes, u64::from(depth));
     }
-    assert_eq!(*last, SearchReport::BestMove(best_move));
+    assert_eq!(*last, SearchReport::BestMove(best_move, None));
     Ok(())
 }
 
@@ -327,7 +334,7 @@ fn zero_limits_enter_no_nodes() -> Result<(), rules::FenError> {
         let (entered, reports) = run_with_limits(position, limits, 2);
         assert_eq!(entered, 0);
         assert_eq!(reports.len(), 1);
-        let [SearchReport::BestMove(best_move)] = reports.as_slice() else {
+        let [SearchReport::BestMove(best_move, ..)] = reports.as_slice() else {
             unreachable!("expected one best move")
         };
         assert_eq!(move_text(*best_move).as_deref(), Some("h8g8"));
@@ -360,7 +367,7 @@ fn zero_depth_reports_a_terminal_root() -> Result<(), rules::FenError> {
                 }),
                 variations: Vec::new(),
             }),
-            SearchReport::BestMove(None),
+            SearchReport::BestMove(None, None),
         ]
     );
     Ok(())
@@ -388,7 +395,7 @@ fn run_with_limits(position: Position, limits: Limits, depth_cap: u8) -> (u64, V
 }
 
 fn assert_reports(reports: &[SearchReport], totals: &[u64], position: Position) {
-    let Some((SearchReport::BestMove(best_move), depths)) = reports.split_last() else {
+    let Some((SearchReport::BestMove(best_move, ..), depths)) = reports.split_last() else {
         unreachable!("expected depth reports and a best move")
     };
     assert_eq!(depths.len(), totals.len());

@@ -49,7 +49,7 @@ fn go(
                 .collect();
             depths.push((finished.depth, finished.nodes, variations));
         }
-        SearchReport::BestMove(movement) => best_move = movement,
+        SearchReport::BestMove(movement, ..) => best_move = movement,
     });
     Ok((depths, best_move))
 }

@@ -16,7 +16,7 @@ enum Response<'a> {
     MultiPvOption,
     UciOk,
     ReadyOk,
-    BestMove(UciMove),
+    BestMove(UciMove, Option<UciMove>),
     InfoString(&'a str),
     /// A searched `info` line in Stockfish's spelling: depth, `multipv`,
     /// score, nodes, nps, time and pv, each optional field written only when
@@ -65,7 +65,10 @@ impl fmt::Display for Response<'_> {
             ),
             Self::UciOk => output.write_str("uciok"),
             Self::ReadyOk => output.write_str("readyok"),
-            Self::BestMove(uci_move) => write!(output, "bestmove {uci_move}"),
+            Self::BestMove(best_move, Some(ponder_move)) => {
+                write!(output, "bestmove {best_move} ponder {ponder_move}")
+            }
+            Self::BestMove(best_move, None) => write!(output, "bestmove {best_move}"),
             Self::InfoString(message) => write!(output, "info string {message}"),
             Self::SearchInfo {
                 depth,

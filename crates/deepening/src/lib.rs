@@ -73,7 +73,10 @@ pub enum SearchReport {
     /// The move to send as `bestmove`: the best move of the last finished
     /// depth, or the first legal move when no depth finished. `None` only when
     /// the root has no legal move.
-    BestMove(Option<Move>),
+    /// The second move is the ponder move from variation 1 of that depth,
+    /// when it has one.
+    /// The ponder move is boxed to keep the report smaller than two moves.
+    BestMove(Option<Move>, Option<Box<Move>>),
 }
 
 /// Reports each finished depth, then `BestMove` with the move to send.
@@ -242,12 +245,13 @@ fn run_search<const NODES_BETWEEN_READINGS: u64>(
             terminal_score: Some(result.score),
             variations: Vec::new(),
         }));
-        report(SearchReport::BestMove(None));
+        report(SearchReport::BestMove(None, None));
         return 0;
     };
 
     let elapsed = || now().duration_since(request.started);
     let mut best_move = fallback;
+    let mut ponder_move = None;
     let mut last_depth_duration = None;
     let mut memory = MoveOrderMemory::default();
     for depth in 1..=limits.depth_limit {
@@ -267,14 +271,15 @@ fn run_search<const NODES_BETWEEN_READINGS: u64>(
         ) else {
             break;
         };
-        let Some(root_move) = result
+        let Some((_, [root_move, replies @ ..])) = result
             .variations
             .first()
-            .and_then(|(_, moves)| moves.first())
+            .map(|(score, moves)| (score, moves.as_slice()))
         else {
             unreachable!("a finished search of a nonterminal root has a principal variation");
         };
         best_move = *root_move;
+        ponder_move = replies.first().copied();
         let finished = elapsed();
         last_depth_duration = Some(finished.saturating_sub(started));
         report(SearchReport::FinishedDepth(FinishedDepth {
@@ -285,7 +290,10 @@ fn run_search<const NODES_BETWEEN_READINGS: u64>(
             variations: result.variations,
         }));
     }
-    report(SearchReport::BestMove(Some(best_move)));
+    report(SearchReport::BestMove(
+        Some(best_move),
+        ponder_move.map(Box::new),
+    ));
     limits.nodes
 }
 

@@ -29,14 +29,16 @@ impl TimedSearch {
         let session = Session::start(move |_, request, report| {
             assert!(started.send(request.limits.clone()).is_ok());
             let mut best_move = first_move(request.position);
+            let mut ponder_move = None;
             while let Ok(step) = receive(&instructions) {
                 match step {
                     Step::Depth(depth) => {
-                        best_move = depth
+                        let moves = depth
                             .variations
                             .first()
-                            .and_then(|(_, moves)| moves.first())
-                            .copied();
+                            .map_or(&[][..], |(_, moves)| moves.as_slice());
+                        best_move = moves.first().copied();
+                        ponder_move = moves.get(1).copied();
                         report(SearchReport::FinishedDepth(depth));
                         assert!(sent.send(()).is_ok());
                     }
@@ -44,7 +46,7 @@ impl TimedSearch {
                         if after_interrupt {
                             wait_for_interrupt(&request.interrupt);
                         }
-                        report(SearchReport::BestMove(best_move));
+                        report(SearchReport::BestMove(best_move, ponder_move.map(Box::new)));
                         assert!(sent.send(()).is_ok());
                         return;
                     }
@@ -150,6 +152,24 @@ fn best_move_line(position: Position) -> String {
     format!("bestmove {movement}\n")
 }
 
+fn starting_best_move_line(depths: &[Depth]) -> String {
+    let start = Position::starting();
+    if depths.len() < 2 {
+        return best_move_line(start);
+    }
+    // The scripted variation plays the first legal move at each ply.
+    // D106 names its second move after these schedules finish depth 2 or deeper.
+    let moves = variation(start, 2);
+    let [best_move, ponder_move] = moves.as_slice() else {
+        unreachable!("the scripted variation has two moves");
+    };
+    format!(
+        "bestmove {} ponder {}\n",
+        move_text(*best_move),
+        move_text(*ponder_move)
+    )
+}
+
 fn puzzle() -> io::Result<Position> {
     let fen = PUZZLE.trim_start_matches("position fen ");
     Position::from_fen(fen).map_err(io::Error::other)
@@ -189,7 +209,7 @@ fn movetime_reports_no_more_depths_after_the_scripted_expiry() -> io::Result<()>
         }
         ready(&session)?;
         search.best_move(false)?;
-        assert_eq!(session.reply()?, best_move_line(start));
+        assert_eq!(session.reply()?, starting_best_move_line(depths));
         finish(session)?;
     }
     let (session, search, root) = start_puzzle()?;
@@ -401,9 +421,9 @@ fn time_for_the_move_starts_when_go_is_accepted() -> io::Result<()> {
     let session = Session::start(move |_, request, report| {
         if request.limits.movetime.is_some() {
             assert!(started.send(request.started).is_ok());
-            report(SearchReport::BestMove(first_move(request.position)));
+            report(SearchReport::BestMove(first_move(request.position), None));
         } else {
-            report(SearchReport::BestMove(first_move(request.position)));
+            report(SearchReport::BestMove(first_move(request.position), None));
             assert!(receive(&released).is_ok());
         }
     });

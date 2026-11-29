@@ -141,7 +141,7 @@ impl SearchProgress {
             *self = Self::ReportedAfterBestMove;
             return;
         }
-        if matches!(report, SearchReport::BestMove(_)) {
+        if matches!(report, SearchReport::BestMove(..)) {
             *self = Self::BestMoveReported;
         }
         drop(events.send(Event::Report(report)));
@@ -164,7 +164,7 @@ enum Active {
         interrupt: Arc<AtomicBool>,
         infinite: bool,
     },
-    Held(UciMove),
+    Held(UciMove, Option<UciMove>),
 }
 
 impl Active {
@@ -295,14 +295,15 @@ impl Session {
     fn report(&mut self, output: &mut dyn Write, report: SearchReport) -> io::Result<()> {
         match report {
             SearchReport::FinishedDepth(depth) => send_search_info(output, &depth),
-            SearchReport::BestMove(best_move) => {
+            SearchReport::BestMove(best_move, ponder_move) => {
                 let best_move = best_move.map_or(UciMove::Null, UciMove::from);
+                let ponder_move = ponder_move.map(|movement| UciMove::from(*movement));
                 if matches!(self.active, Active::Searching { infinite: true, .. }) {
-                    self.active = Active::Held(best_move);
+                    self.active = Active::Held(best_move, ponder_move);
                     Ok(())
                 } else {
                     self.active = Active::Idle;
-                    send(output, &Response::BestMove(best_move))
+                    send(output, &Response::BestMove(best_move, ponder_move))
                 }
             }
         }
@@ -327,8 +328,10 @@ impl Session {
                 event @ (Event::Line(_) | Event::EndOfInput(_)) => self.deferred.push_back(event),
             }
         }
-        if let Active::Held(best_move) = std::mem::replace(&mut self.active, Active::Idle) {
-            send(output, &Response::BestMove(best_move))?;
+        if let Active::Held(best_move, ponder_move) =
+            std::mem::replace(&mut self.active, Active::Idle)
+        {
+            send(output, &Response::BestMove(best_move, ponder_move))?;
         }
         Ok(())
     }

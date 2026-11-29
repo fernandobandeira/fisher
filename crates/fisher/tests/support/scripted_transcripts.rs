@@ -43,6 +43,11 @@ fn repeated_searched_info_fixtures() -> io::Result<()> {
     run_fixtures("repeated-searched-info.json")
 }
 
+#[test]
+fn ponder_move_fixtures() -> io::Result<()> {
+    run_fixtures("ponder-move.json")
+}
+
 /// The `! fail` record of fisher-a2q.1.1 (D102).
 #[test]
 fn failed_exit_fixtures() -> io::Result<()> {

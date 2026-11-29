@@ -81,7 +81,7 @@ fn first_variation_at_depth_two(
     let [
         SearchReport::FinishedDepth(previous),
         SearchReport::FinishedDepth(depth),
-        SearchReport::BestMove(Some(best_move)),
+        SearchReport::BestMove(Some(best_move), ponder_move),
     ] = reports
     else {
         return Err("expected two finished depths and a best move".to_owned());
@@ -91,6 +91,7 @@ fn first_variation_at_depth_two(
     assert_eq!(depth.variations.len(), count);
     let first = depth.variations.first().ok_or("missing first variation")?;
     assert_eq!(first.1.first(), Some(best_move));
+    assert_eq!(first.1.get(1), ponder_move.as_deref());
     Ok(first)
 }
 
@@ -119,7 +120,7 @@ fn reports_terminal_positions_without_searching_a_depth() -> Result<(), Box<dyn 
                         variations,
                         ..
                     }),
-                    SearchReport::BestMove(None),
+                    SearchReport::BestMove(None, None),
                 ] if *actual == score && variations.is_empty()
             ),
             "{fen}: {reports:?}"
@@ -189,7 +190,7 @@ fn assert_interrupted_terminal_reports(fen: &str, score: Score) -> Result<(), Bo
                 terminal_score: Some(score),
                 variations: Vec::new(),
             }),
-            SearchReport::BestMove(None),
+            SearchReport::BestMove(None, None),
         ]
     );
     Ok(())
@@ -256,7 +257,7 @@ fn explicit_limits_can_search_beyond_four_plies() -> Result<(), Box<dyn Error>> 
 fn forced_move_reports(
     reports: &[SearchReport],
 ) -> Result<(Vec<&FinishedDepth>, &rules::Move), Box<dyn Error>> {
-    let Some((SearchReport::BestMove(Some(best_move)), depths)) = reports.split_last() else {
+    let Some((SearchReport::BestMove(Some(best_move), ..), depths)) = reports.split_last() else {
         return Err(format!("unexpected reports: {reports:?}").into());
     };
     assert_eq!(format!("{}{}", best_move.from(), best_move.to()), "h8g8");
@@ -298,7 +299,7 @@ fn zero_limits_return_the_first_legal_move_or_the_terminal_score() -> Result<(),
     ] {
         assert_eq!(
             reports_with_limits(position, limits.clone()),
-            [SearchReport::BestMove(movement)]
+            [SearchReport::BestMove(movement, None)]
         );
         assert_eq!(
             reports_with_limits(terminal, limits),
@@ -313,7 +314,7 @@ fn zero_limits_return_the_first_legal_move_or_the_terminal_score() -> Result<(),
                     }),
                     variations: Vec::new(),
                 }),
-                SearchReport::BestMove(None),
+                SearchReport::BestMove(None, None),
             ]
         );
     }

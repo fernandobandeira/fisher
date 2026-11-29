@@ -106,6 +106,7 @@ pub fn minimax(position: &Position, depth: u8) -> SearchResult {
 
 /// Searches one depth, calling `interrupted` before playing the move that reaches each node.
 /// Returns `None` if the callback returns true anywhere in the depth.
+/// Disables the transposition table to match `minimax`.
 #[cfg(test)]
 #[must_use]
 fn minimax_until_interrupted(
@@ -117,7 +118,7 @@ fn minimax_until_interrupted(
         position,
         depth,
         NonZeroU8::MIN,
-        &mut MoveOrderMemory::default(),
+        &mut MoveOrderMemory::with_table_entries(0),
         interrupted,
     )
     .map(SearchResult::from)

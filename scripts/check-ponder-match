@@ -30,9 +30,11 @@ script had read it before it began to write that command. A bestmove the engine 
 before it receives ponderhit, and that the script reads after writing ponderhit, looks like the
 answer to it. The staged sessions of fisher-2ha.1 test early release by rule 2 of fisher-8ie.
 Nor that no engine exited on its own. An engine fails as exited before quit when, before the
-script writes quit, the script has handled its exit or the end of its output, or its process is
-gone. An engine that exits with status 0 just before it receives quit, but whose process is still
-there when the script writes quit, looks the same as a clean shutdown.
+script writes quit, the script has handled its exit or the end of its output, or the operating
+system shows the process has exited (a zombie not yet reaped, where Python has waitid, or no
+process at all). An engine that exits with status 0 just before it receives quit, but whose exit
+the operating system does not yet show when the script writes quit, looks the same as a clean
+shutdown.
 """
 import argparse
 import asyncio
@@ -669,10 +671,14 @@ def exit_seen(transport):
     """How the script knows that an engine has exited, or None when it cannot prove it.
 
     The script may not yet have handled the notice of the exit, or the end of the output, when it
-    has been paused. The operating system knows sooner: the child watcher reaps the process as soon
-    as it exits, and from then on its process ID names no process. A process ID that names a
-    process proves nothing: the engine may still be running, or have exited and not been reaped
-    yet, or its ID may be taken by another process.
+    has been paused. The operating system knows sooner. Until the child watcher reaps the engine,
+    an engine that has exited is a zombie, which waitid reports without reaping it, so asyncio
+    still collects its status. On Linux the watcher reaps only when the event loop runs, so a paused
+    script finds a zombie. Once reaped, the engine's process ID names no process. On macOS the
+    watcher reaps as soon as the engine exits, and Python has no waitid there. A process ID that
+    names a process that is not a zombie proves nothing: the engine may still be running, or have
+    exited and not been reaped yet where waitid is missing, or its ID may be taken by another
+    process.
     """
     code = transport.get_returncode()
     if code is not None:
@@ -680,13 +686,27 @@ def exit_seen(transport):
     output = transport.get_pipe_transport(1)
     if output is None or output.is_closing():
         return "closed its output"
+    pid = transport.get_pid()
+    if exited_unreaped(pid):
+        return "exited"
     try:
-        os.kill(transport.get_pid(), 0)
+        os.kill(pid, 0)
     except ProcessLookupError:
         return "exited"
     except OSError:
         pass
     return None
+
+
+def exited_unreaped(pid):
+    """Whether the child pid has exited and not been reaped yet. It is left unreaped."""
+    if not hasattr(os, "waitid") or not hasattr(os, "WNOWAIT"):
+        return False
+    try:
+        return os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
+    except ChildProcessError:
+        # Reaped already, or not a child of the script.
+        return False
 
 
 async def within(coroutine, seconds, fault):

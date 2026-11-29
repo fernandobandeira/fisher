@@ -31,6 +31,7 @@ or response names the passage or owner decision that supplies its expectation.
 | `<* text` | Consume zero or more consecutive matching searched `info` lines before the next reply or clean exit. See [Repeated searched info](#repeated-searched-info). |
 | `! eof` | Close standard input. |
 | `! exit` | Require clean process exit and no further standard output. If input is still open, keep it open until exit. |
+| `! fail` | Require no further standard output and a process exit with a non-zero status, not a signal. If input is still open, keep it open until exit. See [A failed exit](#a-failed-exit). |
 
 In both send records, decode `\t` as TAB, `\r` as CR, `\\` as a backslash,
 and `\xNN` as one byte written with two hexadecimal digits.
@@ -253,7 +254,7 @@ position at depth zero, outside either positive-depth searched spelling.
 `<* info depth 1 score banana nodes {nodes}` is invalid because the score
 literal has neither score form.
 
-The next record must be an ordinary `< ` reply or `! exit`, ignoring
+The next record must be an ordinary `< ` reply, `! exit` or `! fail`, ignoring
 comments and blank lines. A send (`> ` or `>CR `), `! eof` (even if
 followed by `! exit`), end of transcript, or another `<* ` at that
 position is a load-time error. The fixtures show each placement.
@@ -323,6 +324,29 @@ A setting above 1 uses `{nodes}`. The infinite search in
 [`setoption-during-search.uci`](uci/multipv/setoption-during-search.uci)
 uses a root with one legal move, so its repeated records use the
 existing `multipv 1` spelling.
+
+### A failed exit
+
+fisher-a2q.1.1 added `! fail` on 2026-11-29 for fisher-r6y D101 and D102:
+a value fisher cannot honour ends fisher with one info string on standard
+output, then a non-zero exit status, and nothing after it. Like `! exit`, it
+is the last record of a transcript, and it ends a repeated record the same
+way. The [fixtures](uci-runner/failed-exit.json) use the format of the
+[repeated searched info fixtures](uci-runner/repeated-searched-info.md). One
+rejects a clean exit, one output after the last reply, and one an exit
+status that does not come within the hang timeout.
+
+## Hash
+
+fisher-a2q.1.1 staged the [sessions and values for the Hash option](hash/README.md)
+on 2026-11-29 for fisher-a2q.1.2. No test reads them until that ticket moves
+them into `uci/` as the README says: a successor of
+[`uci/multipv/handshake.uci`](uci/multipv/handshake.uci) with Stockfish 19's
+Hash line before the MultiPV line (D100), ten sessions in which a malformed
+or out-of-range value ends fisher (D102), one for accepted values, and one
+for a Hash change during a search (D46). The README lists the staged checks
+in `fisher`, `search` and `uci`, the proposed texts, and the bench signature
+of the revision before.
 
 ## Published perft
 

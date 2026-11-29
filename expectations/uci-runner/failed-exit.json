@@ -1,0 +1,282 @@
+{
+  "source": "fisher-a2q.1.1, from fisher-r6y D101 and D102 (2026-11-29): a value fisher cannot honour ends fisher with one info string on standard output, then a non-zero exit status, and nothing after it. The check author of fisher-a2q.1.1 chose these verdicts from that decision and from the ! exit record they mirror.",
+  "cases": [
+    {
+      "name": "failed-exit",
+      "transcript": [
+        "> setoption name Hash value 0",
+        "< info string {message}",
+        "! fail"
+      ],
+      "script": [
+        {
+          "after_send": 1,
+          "events": [
+            [
+              0,
+              "stdout",
+              "info string anything"
+            ],
+            [
+              0,
+              "eof",
+              null
+            ],
+            [
+              0,
+              "exit",
+              1
+            ]
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "accept",
+        "reason": "One info string, then stdout closes and the status is 1."
+      }
+    },
+    {
+      "name": "failed-exit-other-status",
+      "transcript": [
+        "> setoption name Hash value 0",
+        "< info string {message}",
+        "! fail"
+      ],
+      "script": [
+        {
+          "after_send": 1,
+          "events": [
+            [
+              0,
+              "stdout",
+              "info string anything"
+            ],
+            [
+              0,
+              "eof",
+              null
+            ],
+            [
+              0,
+              "exit",
+              101
+            ]
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "accept",
+        "reason": "Any non-zero status is a failed exit."
+      }
+    },
+    {
+      "name": "clean-exit",
+      "transcript": [
+        "> setoption name Hash value 0",
+        "< info string {message}",
+        "! fail"
+      ],
+      "script": [
+        {
+          "after_send": 1,
+          "events": [
+            [
+              0,
+              "stdout",
+              "info string anything"
+            ],
+            [
+              0,
+              "eof",
+              null
+            ],
+            [
+              0,
+              "exit",
+              0
+            ]
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "run-reject",
+        "reason": "Status 0 is a clean exit, which ! fail rejects."
+      }
+    },
+    {
+      "name": "output-after-the-reply",
+      "transcript": [
+        "> setoption name Hash value 0",
+        "< info string {message}",
+        "! fail"
+      ],
+      "script": [
+        {
+          "after_send": 1,
+          "events": [
+            [
+              0,
+              "stdout",
+              "info string anything"
+            ],
+            [
+              0,
+              "stdout",
+              "readyok"
+            ],
+            [
+              0,
+              "eof",
+              null
+            ],
+            [
+              0,
+              "exit",
+              1
+            ]
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "run-reject",
+        "reason": "A line after the last expected reply reaches ! fail before stdout closes."
+      }
+    },
+    {
+      "name": "no-exit",
+      "transcript": [
+        "> setoption name Hash value 0",
+        "< info string {message}",
+        "! fail"
+      ],
+      "script": [
+        {
+          "after_send": 1,
+          "events": [
+            [
+              0,
+              "stdout",
+              "info string anything"
+            ]
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "run-reject",
+        "reason": "stdout stays open, so the read times out."
+      }
+    },
+    {
+      "name": "exit-status-timeout",
+      "transcript": [
+        "> setoption name Hash value 0",
+        "< info string {message}",
+        "! fail"
+      ],
+      "script": [
+        {
+          "after_send": 1,
+          "events": [
+            [
+              0,
+              "stdout",
+              "info string anything"
+            ],
+            [
+              0,
+              "eof",
+              null
+            ],
+            [
+              10100,
+              "exit",
+              1
+            ]
+          ],
+          "clock": "observation"
+        }
+      ],
+      "expected": {
+        "verdict": "run-reject",
+        "reason": "stdout closes, but no status comes before the exit wait of five seconds ends."
+      }
+    },
+    {
+      "name": "repetition-before-failed-exit",
+      "transcript": [
+        "> go infinite",
+        "> setoption name Hash value 0",
+        "<* info depth {depth} score {score} nodes {nodes}",
+        "! fail"
+      ],
+      "script": [
+        {
+          "after_send": 2,
+          "events": [
+            [
+              0,
+              "stdout",
+              "info depth 1 score cp 0 nodes 20"
+            ],
+            [
+              0,
+              "eof",
+              null
+            ],
+            [
+              0,
+              "exit",
+              1
+            ]
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "accept",
+        "reason": "! fail may end a repetition as ! exit does: the matching depth is consumed, then stdout closes with status 1."
+      }
+    },
+    {
+      "name": "clean-exit-record-rejects-failure",
+      "transcript": [
+        "> quit",
+        "! exit"
+      ],
+      "script": [
+        {
+          "after_send": 1,
+          "events": [
+            [
+              0,
+              "eof",
+              null
+            ],
+            [
+              0,
+              "exit",
+              1
+            ]
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "run-reject",
+        "reason": "! exit still requires status 0."
+      }
+    },
+    {
+      "name": "record-after-failed-exit",
+      "transcript": [
+        "> setoption name Hash value 0",
+        "< info string {message}",
+        "! fail",
+        "> isready"
+      ],
+      "script": [],
+      "expected": {
+        "verdict": "load-reject",
+        "reason": "Nothing may follow ! fail."
+      }
+    }
+  ]
+}

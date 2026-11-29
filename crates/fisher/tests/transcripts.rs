@@ -313,12 +313,15 @@ fn run_transcript<I: TranscriptIo>(
 enum Delimiter<'a> {
     Reply(&'a str),
     Exit,
+    /// `! fail`: fisher closes its output and ends with a non-zero status.
+    Fail,
 }
 
 impl<'a> Delimiter<'a> {
     fn parse(line: &'a str) -> Option<Self> {
         match line {
             "! exit" => Some(Self::Exit),
+            "! fail" => Some(Self::Fail),
             _ => line.strip_prefix("< ").map(Self::Reply),
         }
     }
@@ -349,7 +352,9 @@ fn load_transcript<'a>(name: &str, transcript: &'a str) -> io::Result<Vec<(usize
             let delimiter = lines
                 .next()
                 .and_then(|(_, line)| Delimiter::parse(line))
-                .ok_or_else(|| error("repeated searched info requires a reply or ! exit"))?;
+                .ok_or_else(|| {
+                    error("repeated searched info requires a reply, ! exit or ! fail")
+                })?;
             Record::Observe(Some(pattern), delimiter)
         } else if let Some(delimiter) = Delimiter::parse(line) {
             Record::Observe(None, delimiter)
@@ -371,16 +376,22 @@ fn load_transcript<'a>(name: &str, transcript: &'a str) -> io::Result<Vec<(usize
                 format!("unknown record {line:?}"),
             ));
         };
-        let exit = matches!(record, Record::Observe(_, Delimiter::Exit));
+        let exit = match record {
+            Record::Observe(_, Delimiter::Exit) => Some("! exit"),
+            Record::Observe(_, Delimiter::Fail) => Some("! fail"),
+            Record::Send(_) | Record::CloseInput | Record::Observe(_, Delimiter::Reply(_)) => None,
+        };
         records.push((index, record));
-        if exit {
+        if let Some(exit) = exit {
             return match lines.next() {
-                Some((index, _)) => Err(record_error(name, index, "record after ! exit")),
+                Some((index, _)) => Err(record_error(name, index, format!("record after {exit}"))),
                 None => Ok(records),
             };
         }
     }
-    Err(io::Error::other(format!("{name}.uci: missing ! exit")))
+    Err(io::Error::other(format!(
+        "{name}.uci: missing ! exit or ! fail"
+    )))
 }
 
 fn decode_command(command: &str) -> io::Result<Vec<u8>> {
@@ -938,6 +949,8 @@ trait TranscriptIo {
     fn now(&self) -> Instant;
     fn read_reply(&mut self, deadline: Instant) -> io::Result<Option<String>>;
     fn wait_for_success(&mut self, timeout: Duration) -> io::Result<()>;
+    /// Waits for an exit with a non-zero status, as `! fail` requires.
+    fn wait_for_failure(&mut self, timeout: Duration) -> io::Result<()>;
 }
 
 struct Engine {
@@ -1022,6 +1035,30 @@ impl TranscriptIo for Engine {
     }
 
     fn wait_for_success(&mut self, timeout: Duration) -> io::Result<()> {
+        let status = self.wait_for_exit(timeout)?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::other(format!("fisher exited with {status}")))
+        }
+    }
+
+    fn wait_for_failure(&mut self, timeout: Duration) -> io::Result<()> {
+        // A non-zero code, not a signal: D102 has fisher end itself.
+        match self.wait_for_exit(timeout)?.code() {
+            Some(0) => Err(io::Error::other(
+                "fisher exited cleanly where the transcript expects a failed exit",
+            )),
+            Some(_) => Ok(()),
+            None => Err(io::Error::other(
+                "fisher was ended by a signal where the transcript expects a failed exit",
+            )),
+        }
+    }
+}
+
+impl Engine {
+    fn wait_for_exit(&mut self, timeout: Duration) -> io::Result<std::process::ExitStatus> {
         let child = self
             .child
             .as_mut()
@@ -1034,12 +1071,7 @@ impl TranscriptIo for Engine {
             drop(child.wait());
         }
         self.child = None;
-        let status = status.ok_or_else(exit_timeout)?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(io::Error::other(format!("fisher exited with {status}")))
-        }
+        status.ok_or_else(exit_timeout)
     }
 }
 
@@ -1268,10 +1300,11 @@ impl<I: TranscriptIo> Session<I> {
             (Delimiter::Reply(expected), None) => Err(io::Error::other(format!(
                 "stdout closed while expecting {expected:?}"
             ))),
-            (Delimiter::Exit, Some(extra)) => {
+            (Delimiter::Exit | Delimiter::Fail, Some(extra)) => {
                 Err(io::Error::other(format!("unexpected output {extra:?}")))
             }
             (Delimiter::Exit, None) => self.io.wait_for_success(self.timeout),
+            (Delimiter::Fail, None) => self.io.wait_for_failure(self.timeout),
         }
     }
 
@@ -1409,6 +1442,10 @@ impl TranscriptIo for FakeEngine<'_> {
 
     fn wait_for_success(&mut self, _: Duration) -> io::Result<()> {
         Ok(())
+    }
+
+    fn wait_for_failure(&mut self, _: Duration) -> io::Result<()> {
+        Err(io::Error::other("the stand-in always exits cleanly"))
     }
 }
 

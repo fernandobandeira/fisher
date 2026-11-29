@@ -1,0 +1,306 @@
+//! Staged by fisher-a2q.1.1: the checks of a Hash change that a GUI can see,
+//! for fisher-a2q.1.2 (D100, D105). Nothing declares this module yet.
+//! fisher-a2q.1.2 activates it with `#[path = "staged/hash.rs"] mod hash;`
+//! in `transcripts.rs`, beside `new_game`, and shows each check failing on
+//! the broken copy its comment names.
+//!
+//! Waits for: the Hash option (fisher-a2q.1.2). The checks speak UCI to the
+//! wired binary only, so no export is named here.
+//!
+//! Every check compares fisher with fisher: a search after a Hash change
+//! against the same search in a fresh process, as the checks of
+//! `ucinewgame` in `new_game.rs` do (D91). No node count is written down.
+//! Each comparison that could pass for the wrong reason runs a control
+//! first that shows the two sides can differ. No check asks for a table
+//! above 64 MiB, and none sets the maximum (fisher-a2q.1.1).
+
+use std::{io, time::Instant};
+
+use super::{Engine, HANG_TIMEOUT, TranscriptIo, search_info};
+
+/// The position and setting of `new_game.rs`: a kept table changes the node
+/// total of `GO` here.
+const POSITION: &str = "position startpos moves e2e4 e7e5 g1f3 b8c6\n";
+const MULTIPV: &str = "setoption name MultiPV value 2\n";
+const GO: &str = "go depth 4\n";
+
+/// A search whose node total depends on the size of the table. Measured by
+/// the check author on 2026-11-29 at cce5740 with the table's size changed
+/// by hand: from the starting position, `go depth 6` reports 81405 nodes at
+/// depth 6 with 16 MiB and 81415 with 1 MiB. The checks below do not use
+/// those numbers; `the_size_reaches_the_search` fails if a later change to
+/// the search makes the two sizes report the same here, and then this
+/// search must be made deeper.
+const SIZE_POSITION: &str = "position startpos\n";
+const SIZE_GO: &str = "go depth 6\n";
+
+/// What a searched `info` line reports, apart from nps and time.
+#[derive(Debug, Eq, PartialEq)]
+struct Line {
+    depth: String,
+    multipv: u8,
+    score: String,
+    nodes: String,
+    pv: String,
+}
+
+/// The lines of one search, and its `bestmove`.
+#[derive(Debug, Eq, PartialEq)]
+struct Search {
+    lines: Vec<Line>,
+    bestmove: String,
+}
+
+fn hash(mib: u32) -> String {
+    format!("setoption name Hash value {mib}\n")
+}
+
+/// Starts fisher and sends `commands`, then `isready`, and reads `readyok`:
+/// whatever the commands changed has taken effect (D105).
+fn start(commands: &[&str]) -> io::Result<Engine> {
+    let mut engine = Engine::start()?;
+    for command in commands {
+        engine.send(command.as_bytes())?;
+    }
+    ready(&mut engine)?;
+    Ok(engine)
+}
+
+/// Sends `isready` and requires `readyok` as the next line.
+fn ready(engine: &mut Engine) -> io::Result<()> {
+    engine.send(b"isready\n")?;
+    let reply = engine.read_reply(Instant::now() + HANG_TIMEOUT)?;
+    if reply.as_deref() == Some("readyok") {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("expected readyok, got {reply:?}")))
+    }
+}
+
+/// Sends `go` and reads to its `bestmove`.
+fn search(engine: &mut Engine, go: &str) -> io::Result<Search> {
+    engine.send(go.as_bytes())?;
+    read_search(engine)
+}
+
+fn read_search(engine: &mut Engine) -> io::Result<Search> {
+    let deadline = Instant::now() + HANG_TIMEOUT;
+    let mut lines = Vec::new();
+    while let Some(reply) = engine.read_reply(deadline)? {
+        if let Some(bestmove) = reply.strip_prefix("bestmove ") {
+            return Ok(Search {
+                lines,
+                bestmove: bestmove.to_owned(),
+            });
+        }
+        lines.push(line(&reply).ok_or_else(|| {
+            io::Error::other(format!("expected a searched info line, got {reply:?}"))
+        })?);
+    }
+    Err(io::Error::other("fisher closed its output before bestmove"))
+}
+
+fn line(reply: &str) -> Option<Line> {
+    let info = search_info(reply)?;
+    let full = info.full?;
+    Some(Line {
+        depth: info.depth.to_owned(),
+        multipv: full.multipv,
+        score: info.score.to_owned(),
+        nodes: info.nodes.to_owned(),
+        pv: full.pv.to_owned(),
+    })
+}
+
+fn quit(mut engine: Engine) -> io::Result<()> {
+    engine.send(b"quit\n")?;
+    engine.wait_for_success(HANG_TIMEOUT)
+}
+
+/// What a fresh process reports for `go` after `commands`.
+fn fresh(commands: &[&str], go: &str) -> io::Result<Search> {
+    let mut engine = start(commands)?;
+    let result = search(&mut engine, go)?;
+    quit(engine)?;
+    Ok(result)
+}
+
+/// The second of two identical searches in one process, with `between`
+/// sent between them.
+fn searched_twice(between: &[&str]) -> io::Result<Search> {
+    let mut engine = start(&[POSITION, MULTIPV])?;
+    search(&mut engine, GO)?;
+    for command in between {
+        engine.send(command.as_bytes())?;
+    }
+    ready(&mut engine)?;
+    let second = search(&mut engine, GO)?;
+    quit(engine)?;
+    Ok(second)
+}
+
+/// D105: an accepted Hash value empties the table, also the value already
+/// set (16 MiB, the default of D100). After `setoption name Hash value 16`
+/// a search reports what a fresh process reports. The control shows the
+/// same second search without the change reports something else, as the
+/// table is kept (D83). Fails on fisher before fisher-a2q.1.2, which ignores
+/// the option, and on the copy that skips the change when the value is the
+/// one already set.
+#[test]
+fn hash_of_the_size_already_set_empties_the_table() -> io::Result<()> {
+    let expected = fresh(&[POSITION, MULTIPV], GO)?;
+    assert_ne!(
+        searched_twice(&[])?,
+        expected,
+        "control: without a Hash change the second search reports what a fresh process does"
+    );
+    assert_eq!(searched_twice(&[hash(16).as_str()])?, expected);
+    Ok(())
+}
+
+/// D105: a value other than the one set empties the table too, and the
+/// search then reports what a fresh process that set the same value first
+/// reports. Fails on fisher before fisher-a2q.1.2, and on the copy that
+/// keeps the table it has until the next `ucinewgame`.
+#[test]
+fn hash_of_another_size_empties_the_table() -> io::Result<()> {
+    let expected = fresh(&[hash(1).as_str(), POSITION, MULTIPV], GO)?;
+    assert_ne!(
+        searched_twice(&[])?,
+        expected,
+        "control: without a Hash change the second search reports what a fresh process does"
+    );
+    assert_eq!(searched_twice(&[hash(1).as_str()])?, expected);
+    Ok(())
+}
+
+/// D105: a Hash change keeps the position and the MultiPV setting. The
+/// change comes after both, before any search, and the search reports what
+/// a fresh process that set the size first reports: the position of
+/// `POSITION`, two variations at each depth. Fails on the copy that sets
+/// the starting position at a Hash change, and on the one that sets the
+/// default MultiPV.
+#[test]
+fn a_hash_change_keeps_the_position_and_the_multipv_setting() -> io::Result<()> {
+    let expected = fresh(&[hash(8).as_str(), POSITION, MULTIPV], GO)?;
+    assert!(
+        expected.lines.iter().any(|line| line.multipv == 2),
+        "control: the fresh search reports two variations"
+    );
+    assert_eq!(fresh(&[POSITION, MULTIPV, hash(8).as_str()], GO)?, expected);
+    Ok(())
+}
+
+/// D100: the default is 16 MiB, and an accepted value sizes the table the
+/// search uses. `SIZE_GO` reports the same in a fresh process that set 16
+/// and in one that set nothing, and something else in one that set 1.
+/// Fails on fisher before fisher-a2q.1.2, which ignores the option, and on
+/// the copy that holds the size in the session but builds every table at
+/// 16 MiB.
+#[test]
+fn the_size_reaches_the_search() -> io::Result<()> {
+    let default = fresh(&[SIZE_POSITION], SIZE_GO)?;
+    assert_eq!(
+        fresh(&[hash(16).as_str(), SIZE_POSITION], SIZE_GO)?,
+        default
+    );
+    assert_ne!(
+        fresh(&[hash(1).as_str(), SIZE_POSITION], SIZE_GO)?,
+        default,
+        "a table of 1 MiB reports what one of 16 MiB does here; make SIZE_GO deeper"
+    );
+    Ok(())
+}
+
+/// D105: `ucinewgame` keeps the size. A process sets 1 MiB, searches, sends
+/// `ucinewgame` and searches again: the second search reports what a fresh
+/// process at 1 MiB reports (D91). `the_size_reaches_the_search` shows that
+/// one at 16 MiB reports something else. Fails on the copy whose
+/// `ucinewgame` builds a table of the default size.
+#[test]
+fn ucinewgame_keeps_the_size() -> io::Result<()> {
+    let expected = fresh(&[hash(1).as_str(), SIZE_POSITION], SIZE_GO)?;
+    let mut engine = start(&[hash(1).as_str(), SIZE_POSITION])?;
+    search(&mut engine, SIZE_GO)?;
+    engine.send(b"ucinewgame\n")?;
+    ready(&mut engine)?;
+    let after = search(&mut engine, SIZE_GO)?;
+    quit(engine)?;
+    assert_eq!(after, expected);
+    Ok(())
+}
+
+/// D46, D105: a Hash change sent while a `go` holds its move is rejected
+/// with the diagnostic of D46 and changes nothing: the next `go` starts
+/// from the table the held `go` left, at the size set before it. The held
+/// `go` stops itself at a known depth, so what it left does not depend on
+/// timing. A second process sends the same commands without the Hash
+/// change; the next `go` must report what that one reports, and that must
+/// differ from a fresh process, or the check could not tell an emptied
+/// table from a kept one. The values are 16 (an accepted value would empty
+/// the table), 1 (it would also resize it) and 0 (idle, it would end
+/// fisher, D102). Fails on the copy that applies a Hash change during a
+/// search, and on the copy that checks the value before it checks for a
+/// search.
+#[test]
+fn a_hash_change_while_a_move_is_held_changes_nothing() -> io::Result<()> {
+    let fresh_search = fresh(&[POSITION, MULTIPV], GO)?;
+    let (warm_held, warm_after) = hold_then_search(None)?;
+    assert_ne!(
+        warm_after, fresh_search,
+        "control: without a Hash change the next go reports what a fresh process does"
+    );
+    for mib in [16, 1, 0] {
+        let (held, after) = hold_then_search(Some(mib))?;
+        assert_eq!(held, warm_held, "the go that held its move, Hash {mib}");
+        assert_eq!(after, warm_after, "the next go, Hash {mib}");
+    }
+    Ok(())
+}
+
+/// Searches once, then runs `go depth 4 infinite`. After its last line it
+/// sends the Hash change if asked and requires the rejection of D46, then
+/// `isready`, and `stop` after `readyok`. Returns that search and the next
+/// `go`.
+fn hold_then_search(mib: Option<u32>) -> io::Result<(Search, Search)> {
+    let mut engine = start(&[POSITION, MULTIPV])?;
+    search(&mut engine, GO)?;
+    engine.send(b"go depth 4 infinite\n")?;
+    let deadline = Instant::now() + HANG_TIMEOUT;
+    let mut lines = Vec::new();
+    let mut ready = false;
+    while let Some(reply) = engine.read_reply(deadline)? {
+        if let Some(bestmove) = reply.strip_prefix("bestmove ") {
+            assert!(ready, "bestmove before stop");
+            let held = Search {
+                lines,
+                bestmove: bestmove.to_owned(),
+            };
+            let after = search(&mut engine, GO)?;
+            quit(engine)?;
+            return Ok((held, after));
+        }
+        if reply == "readyok" {
+            ready = true;
+            engine.send(b"stop\n")?;
+        } else if let Some(line) = line(&reply) {
+            let last = line.depth == "4" && line.multipv == 2;
+            lines.push(line);
+            if last {
+                if let Some(mib) = mib {
+                    engine.send(hash(mib).as_bytes())?;
+                    let rejection = engine.read_reply(deadline)?;
+                    assert_eq!(
+                        rejection.as_deref(),
+                        Some("info string setoption rejected: waiting for stop"),
+                        "Hash {mib} while the move is held"
+                    );
+                }
+                engine.send(b"isready\n")?;
+            }
+        } else {
+            return Err(io::Error::other(format!("unexpected reply {reply:?}")));
+        }
+    }
+    Err(io::Error::other("fisher closed its output before bestmove"))
+}

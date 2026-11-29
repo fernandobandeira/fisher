@@ -70,6 +70,41 @@ fn entry_answers(
     memory.table.probe(position.position_hash(), at, window).1
 }
 
+/// D93: the root is searched with the whole window, so its score lies
+/// strictly inside it and its entry holds that score, exact: plain
+/// minimax's score at that depth. Read through the probe at the root's
+/// remaining depth, the entry answers with that score both with alpha at
+/// it, which an upper bound also answers, and with beta at it, which a
+/// lower bound also answers; only an exact score answers both. The search
+/// of this ticket never asks for the root's score at the root's remaining
+/// depth, so only the entry shows it. fisher-cba.7: the copy that stores
+/// the root's score against a window whose alpha is `i32::MAX`, as an upper
+/// bound.
+#[test]
+fn a_finished_root_stores_its_score_as_exact() -> TestResult {
+    let position = Position::from_fen(DEEPER_ENTRY.fen)?;
+    for depth in 1..=3 {
+        let score = at_ply(plain_minimax(&position, depth).score, 0);
+        let mut memory = memory(ROOMY);
+        minimax_variations_until_interrupted(&position, depth, NonZeroU8::MIN, &mut memory, || {
+            false
+        })
+        .ok_or("the depth did not finish")?;
+        let at = (0, depth);
+        assert_eq!(
+            entry_answers(&memory, &position, at, (score, score + 1)),
+            Some(score),
+            "depth {depth}: the root's entry does not answer alpha at its score"
+        );
+        assert_eq!(
+            entry_answers(&memory, &position, at, (score - 1, score)),
+            Some(score),
+            "depth {depth}: the root's entry does not answer beta at its score"
+        );
+    }
+    Ok(())
+}
+
 /// D93: a search that fails low stores an upper bound, classified against
 /// the window it was given. D92, after Stockfish: a fail low finds no best
 /// move, so from an empty table its entry holds none. With alpha at the

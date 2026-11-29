@@ -8,7 +8,7 @@ The workflow uses the same trusted-base and exact test-merge checks as the [pros
 
 A full run is required for `Cargo.lock`, either Rust toolchain file, any `Cargo.toml`, `.cargo/`, `expectations/`, `test-data/`, `GLOSSARY.md`, the mutation runner, the mutation classifier, the Check workflow and any path the classifier cannot place. This includes directories under `crates/` without a matching workspace package. An inconclusive classification, missing base classifier, retarget or stack layer also runs the full workspace. Pushes to `main`, the weekly schedule and local `scripts/check-mutants` without arguments always run the whole workspace.
 
-Round-robin parts upload their reports. The required `mutation` job checks that successful reports contain every mutant from the unsplit list for the selected scope exactly once. It reconciles surviving mutants against the reviewed equivalents in that scope. Full runs, including the weekly recheck, reconcile the entire registry.
+Eight round-robin parts upload their reports. The required `mutation` job checks that successful reports contain every mutant from the unsplit list for the selected scope exactly once. It reconciles surviving mutants against the reviewed equivalents in that scope. Full runs, including the weekly recheck, reconcile the entire registry.
 
 ## Why mutation stops at the crate boundary
 

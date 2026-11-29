@@ -16,26 +16,51 @@ use super::{
 };
 use crate::{
     MoveOrderMemory, Score,
-    move_order::KillerMoves,
+    move_order::{KillerMoves, MoveKey},
     tests::{comparison::move_text, plain_minimax::plain_minimax},
+    transposition_table::Entry,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+/// What the second search of `killers_after_a_table_cutoff` left.
+struct TableCutoff {
+    /// The moves the killer moves of its ply hold.
+    killers: Vec<Move>,
+    /// The move the position's entry holds: after a cutoff, the move that
+    /// caused it.
+    entry_move: Option<MoveKey>,
+}
+
 /// Searches `position` to `filled` plies to leave its best move in the table,
 /// forgets the killer moves, and searches it again to `remaining` plies with
-/// beta at `beta`. Returns the moves the killer moves of its ply then hold.
+/// beta at `beta`. `remaining` differs from `filled`, so the entry cannot
+/// end the second search on its score (D93), and the table's move is played
+/// before the position's search can cut off; the probe the search calls
+/// confirms it.
 fn killers_after_a_table_cutoff(
     position: &Position,
     filled: u8,
     remaining: u8,
     beta: Score,
-) -> Result<Vec<Move>, String> {
+) -> Result<TableCutoff, String> {
     let mut memory: MoveOrderMemory = memory(ROOMY);
     search_to_the_end(&mut memory, position, (PLY, filled), FULL_WINDOW)?;
     memory.killers.fill(KillerMoves::default());
     let beta = at_ply(beta, PLY);
-    let result = search_to_the_end(&mut memory, position, (PLY, remaining), (beta - 1, beta))?;
+    let window = (beta - 1, beta);
+    let hash = position.position_hash();
+    match memory.table.probe(hash, (PLY, remaining), window) {
+        (Some(_), None) => {}
+        (None, _) => return Err(format!("{}: no table move", position.to_fen())),
+        (Some(_), Some(score)) => {
+            return Err(format!(
+                "{}: the entry ends the search with {score}",
+                position.to_fen()
+            ));
+        }
+    }
+    let result = search_to_the_end(&mut memory, position, (PLY, remaining), window)?;
     if result.score < beta {
         return Err(format!("{}: no cutoff", position.to_fen()));
     }
@@ -44,11 +69,14 @@ fn killers_after_a_table_cutoff(
         .get(usize::from(PLY))
         .copied()
         .unwrap_or_default();
-    Ok(position
-        .legal_moves()
-        .into_iter()
-        .filter(|movement| killers.priority(movement).is_killer())
-        .collect())
+    Ok(TableCutoff {
+        killers: position
+            .legal_moves()
+            .into_iter()
+            .filter(|movement| killers.priority(movement).is_killer())
+            .collect(),
+        entry_move: memory.table_entry(hash).and_then(Entry::movement),
+    })
 }
 
 /// Plain minimax: every best move to two plies is quiet and scores +300 to
@@ -74,26 +102,36 @@ fn a_quiet_table_move_that_causes_a_cutoff_becomes_a_killer_move() -> TestResult
         );
     }
 
-    let killers = killers_after_a_table_cutoff(
+    let cutoff = killers_after_a_table_cutoff(
         &position,
         DEEPER_ENTRY.deeper,
         DEEPER_ENTRY.shallower,
         Score::Centipawns(300),
     )?;
-    let [killer] = killers.as_slice() else {
-        return Err(format!("killer moves {:?}", killers.len()).into());
+    let [killer] = cutoff.killers.as_slice() else {
+        return Err(format!("killer moves {:?}", cutoff.killers.len()).into());
     };
     assert!(best.contains(killer), "{}", move_text(*killer));
+    assert!(
+        cutoff.entry_move == Some(MoveKey::from(killer)),
+        "the killer move did not cause the cutoff"
+    );
     Ok(())
 }
 
 /// Plain minimax: to one ply the capture of the pawn alone scores +400, so
-/// the table remembers it, and with beta at +400 it causes the cutoff. A
-/// capture is not a quiet move, so no killer move is remembered.
+/// a search to one ply leaves it in the table. To two plies the capture
+/// scores −100, since the pawn on c6 takes the rook back. Searched again to
+/// two plies with beta at that score, the entry of one ply cannot end the
+/// search (D93), so its capture is played first and reaches beta: it causes
+/// the cutoff, and the entry then holds it. A capture is not a quiet move,
+/// so no killer move is remembered. fisher-cba.4: the copy that remembers
+/// every table move that causes a cutoff as a killer move.
 #[test]
 fn a_table_move_that_captures_does_not_become_a_killer_move() -> TestResult {
     let position = Position::from_fen(DEEPER_ENTRY.fen)?;
     let shallower = plain_minimax(&position, DEEPER_ENTRY.shallower);
+    let deeper = plain_minimax(&position, DEEPER_ENTRY.deeper);
     let best: Vec<Move> = shallower
         .root_moves
         .iter()
@@ -104,13 +142,28 @@ fn a_table_move_that_captures_does_not_become_a_killer_move() -> TestResult {
         return Err(format!("{} moves score +400", best.len()).into());
     };
     assert!(!is_quiet(&position, *capture));
+    assert!(
+        deeper
+            .root_moves
+            .contains(&(*capture, Score::Centipawns(-100))),
+        "{} does not score -100 to two plies",
+        move_text(*capture)
+    );
 
-    let killers = killers_after_a_table_cutoff(
+    let cutoff = killers_after_a_table_cutoff(
         &position,
         DEEPER_ENTRY.shallower,
-        DEEPER_ENTRY.shallower,
-        Score::Centipawns(400),
+        DEEPER_ENTRY.deeper,
+        Score::Centipawns(-100),
     )?;
-    assert!(killers.is_empty(), "{} killer moves", killers.len());
+    assert!(
+        cutoff.entry_move == Some(MoveKey::from(capture)),
+        "the table's capture did not cause the cutoff"
+    );
+    assert!(
+        cutoff.killers.is_empty(),
+        "{} killer moves",
+        cutoff.killers.len()
+    );
     Ok(())
 }

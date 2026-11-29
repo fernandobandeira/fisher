@@ -1,8 +1,9 @@
 #![cfg(test)]
-//! What the search of fisher-cba.4 leaves in its transposition table: the
-//! remaining depth of an entry, and nothing new on a fail low (D92). Written
-//! by the check author; every expected value comes from the glossary, D92 or
-//! plain minimax, never from a search with a table. No node count is pinned.
+//! What the search leaves in its transposition table: the remaining depth of
+//! an entry (fisher-cba.4), and on a fail low an upper bound and no new move
+//! (D92, D93, fisher-cba.7). Written by the check author; every expected
+//! value comes from the glossary, D92, D93 or plain minimax, never from a
+//! search with a table. No node count is pinned.
 
 use std::num::NonZeroU8;
 
@@ -56,25 +57,54 @@ fn an_entry_records_the_remaining_depth_of_its_search() -> TestResult {
     Ok(())
 }
 
-/// D92: a search that fails low keeps what the table held for its position.
-/// With alpha at the plain minimax score and beta above it, no move scores
-/// above alpha. From an empty table the position gets no entry.
+/// What the entry for `position` answers when the search of that position,
+/// at `(ply, remaining)` with `window` in hand, asks the table's probe for
+/// a score: the probe the search itself calls. `None` means the entry may
+/// not end that search.
+fn entry_answers(
+    memory: &MoveOrderMemory,
+    position: &Position,
+    at: (u8, u8),
+    window: (i32, i32),
+) -> Option<i32> {
+    memory.table.probe(position.position_hash(), at, window).1
+}
+
+/// D93: a search that fails low stores an upper bound, classified against
+/// the window it was given. D92, after Stockfish: a fail low finds no best
+/// move, so from an empty table its entry holds none. With alpha at the
+/// plain minimax score and beta above it, no move scores above alpha. The
+/// score returned is at most alpha and, being an upper bound, at least the
+/// plain minimax score, so it is alpha, and so is the stored bound. Read
+/// through the probe at the same remaining depth: with alpha at that score
+/// the entry answers with it, and with beta at it, which an exact score
+/// would reach, it does not, so it is an upper bound. fisher-cba.7: the
+/// copies that store nothing on a fail low, classify a score at alpha as a
+/// score, or store a move that only reached alpha.
 #[test]
-fn a_fail_low_from_an_empty_table_leaves_no_entry() -> TestResult {
+fn a_fail_low_from_an_empty_table_stores_an_upper_bound_and_no_move() -> TestResult {
     let position = Position::from_fen(DEEPER_ENTRY.fen)?;
     for remaining in 1..=3 {
         let alpha = at_ply(plain_minimax(&position, remaining).score, PLY);
+        let at = (PLY, remaining);
         let mut memory = memory(ROOMY);
-        let result = search_to_the_end(
-            &mut memory,
-            &position,
-            (PLY, remaining),
-            (alpha, alpha + 100),
-        )?;
-        assert!(result.score <= alpha, "{remaining} plies: not a fail low");
+        let result = search_to_the_end(&mut memory, &position, at, (alpha, alpha + 100))?;
+        assert_eq!(result.score, alpha, "{remaining} plies: the returned score");
+        let stored = entry(&memory, &position).ok_or(format!("{remaining} plies: no entry"))?;
+        assert_eq!(stored.remaining_depth, remaining, "{remaining} plies");
         assert!(
-            entry(&memory, &position).is_none(),
-            "{remaining} plies: a fail low stored an entry"
+            stored.movement().is_none(),
+            "{remaining} plies: a fail low stored a move"
+        );
+        assert_eq!(
+            entry_answers(&memory, &position, at, (alpha, alpha + 1)),
+            Some(alpha),
+            "{remaining} plies: the entry does not answer alpha at its bound"
+        );
+        assert_eq!(
+            entry_answers(&memory, &position, at, (alpha - 1, alpha)),
+            None,
+            "{remaining} plies: the entry answers a beta at its bound"
         );
     }
     Ok(())

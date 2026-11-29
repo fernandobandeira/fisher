@@ -8,7 +8,7 @@ from hashlib import sha256
 from io import StringIO
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import subprocess
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
@@ -126,8 +126,12 @@ def verify_mutants(expected, actual, label):
         )
 
 
-def read_results(output):
+def read_results(output, allow_empty=False):
     planned = json.loads((output / "mutants.json").read_text())
+    if allow_empty and planned == [] and not (output / "outcomes.json").exists():
+        # Cargo-mutants emits no baseline report for an empty shard. The
+        # merger still verifies the union against its own unsplit list.
+        return []
     report = json.loads((output / "outcomes.json").read_text())
     if not report["end_time"]:
         raise ValueError(f"Mutation report is incomplete: {output}")
@@ -146,7 +150,7 @@ def read_results(output):
     return results
 
 
-def merge_parts(directory, parts, expected):
+def merge_parts(directory, parts, expected, scope=()):
     paths = [directory / f"mutation-part-{part}" for part in range(parts)]
     missing = [path.name for path in paths if not path.is_dir()]
     if missing:
@@ -154,8 +158,8 @@ def merge_parts(directory, parts, expected):
     unexpected = sorted(path.name for path in set(directory.glob("mutation-part-*")) - set(paths))
     if unexpected:
         raise ValueError(f"Unexpected mutation parts: {', '.join(unexpected)}")
-    results = [result for path in paths for result in read_results(path)]
-    verify_mutants(expected, (mutant for mutant, _ in results), "Whole workspace")
+    results = [result for path in paths for result in read_results(path, allow_empty=bool(scope))]
+    verify_mutants(expected, (mutant for mutant, _ in results), "Mutation scope")
     print(f"Verified {len(results)} mutants across {parts} parts against the unsplit list.")
     return results
 
@@ -207,6 +211,16 @@ def test_merge_parts():
         write_test_part(directory / "mutation-part-1", second)
         expect_failure(directory, [*expected, {"name": "third mutant"}], "missing mutants ['third mutant']")
         assert [mutant for mutant, _ in merge_parts(directory, 2, expected)] == expected
+        second_part = directory / "mutation-part-1"
+        (second_part / "mutants.json").write_text("[]")
+        (second_part / "outcomes.json").unlink()
+        assert merge_parts(directory, 2, expected[:1], ("fisher",)) == [(expected[0], "caught")]
+        try:
+            merge_parts(directory, 2, expected, ("fisher",))
+        except ValueError as error:
+            assert "missing mutants ['second mutant']" in str(error), error
+        else:
+            raise AssertionError("An empty scoped shard concealed a missing mutant")
 
 
 def test_shard_notice():
@@ -265,6 +279,16 @@ def self_test():
     assert "no longer exists" in reconcile([], reviewed)[1][0]
     assert any("timed out" in problem for problem in
                reconcile([(mutant, "timeout", site)], reviewed)[1])
+    metadata = {
+        "workspace_members": ["search-id", "uci-id"],
+        "packages": [
+            {"name": name, "id": f"{name}-id", "manifest_path": str(ROOT / "crates" / name / "Cargo.toml")}
+            for name in ("search", "uci")
+        ],
+    }
+    assert reconcile([], scoped_entries(reviewed, ("uci",), metadata))[1] == []
+    assert scoped_entries(reviewed, ("search",), metadata) == reviewed
+    assert "function changed" in reconcile([(stale, "surviving", site)], reviewed)[1][0]
     test_merge_parts()
     test_shard_notice()
 
@@ -275,9 +299,10 @@ def check_version():
         raise ValueError(f"Install cargo-mutants with `cargo install cargo-mutants --version {VERSION} --locked`.")
 
 
-def mutation_command(jobs):
+def mutation_command(jobs, scope=()):
+    selection = [argument for package in scope for argument in ("--package", package)]
     return [
-        "cargo", "mutants", "--workspace", "--no-config", "--test-workspace=false",
+        "cargo", "mutants", *(selection or ["--workspace"]), "--no-config", "--test-workspace=false",
         "--cap-lints=true", "--minimum-test-timeout", "300", "--annotations=none",
         "--profile", "mutation", "--cargo-arg=--locked", "--cargo-arg=--tests",
         "--copy-target=false", "--jobs", str(jobs),
@@ -290,7 +315,7 @@ def run_mutants(args):
     if args.shard is None:
         output = Path(mkdtemp(prefix="run-", dir=output))
     print(f"Mutation reports: {output}", flush=True)
-    command = [*mutation_command(args.jobs), "--output", str(output)]
+    command = [*mutation_command(args.jobs, args.scope), "--output", str(output)]
     if args.shard is not None:
         command.extend(["--shard", args.shard, "--sharding", "round-robin"])
     status = subprocess.run(command, cwd=ROOT).returncode
@@ -300,17 +325,42 @@ def run_mutants(args):
         )
 
     report = output / "mutants.out"
-    results = read_results(report)
-    if not results:
+    results = read_results(report, allow_empty=bool(args.scope) and status == 0)
+    if not results and not args.scope:
         raise ValueError("Mutation results are empty. Rerun scripts/check-mutants.")
     if status == 3 and not any(outcome == "timeout" for _, outcome in results):
         raise ValueError(f"cargo-mutants reported a timeout. Inspect {report / 'log'}.")
     return report, results
 
 
-def check_results(results, log_directory):
+def scoped_entries(reviewed, scope, metadata):
+    members = set(metadata["workspace_members"])
+    directories = {
+        Path(package["manifest_path"]).relative_to(ROOT).parent.parts: package["name"]
+        for package in metadata["packages"] if package["id"] in members
+    }
+    if not set(scope) <= set(directories.values()):
+        raise ValueError("Mutation scope contains an unknown workspace package.")
+    selected = {}
+    for identity, digest in reviewed.items():
+        file = PurePosixPath(identity[0])
+        owners = [name for directory, name in directories.items()
+                  if file.parts[:len(directory)] == directory]
+        if len(owners) != 1:
+            raise ValueError(f"Cannot map reviewed mutant {file} to one workspace package.")
+        if owners[0] in scope:
+            selected[identity] = digest
+    return selected
+
+
+def check_results(results, log_directory, scope=()):
     config = json.loads((ROOT / CONFIG).read_text())
     reviewed = reviewed_entries(config["equivalent"])
+    if scope:
+        metadata = json.loads(subprocess.check_output(
+            ["cargo", "metadata", "--no-deps", "--locked", "--format-version", "1"], cwd=ROOT,
+        ))
+        reviewed = scoped_entries(reviewed, scope, metadata)
     counts, problems = reconcile(reviewed_results(results), reviewed, log_directory)
     for crate in sorted(counts):
         summary = ", ".join(f"{counts[crate][name]} {name}" for name in
@@ -330,22 +380,32 @@ def main(argv=None):
     mode.add_argument("--shard", help="Test one zero-based k/n shard and write its report to --output")
     mode.add_argument("--merge", type=Path, help="Reconcile the downloaded mutation parts in this directory")
     parser.add_argument("--parts", type=int, help="Number of parts expected by --merge")
+    parser.add_argument("--scope", default="full", help="full or comma-separated workspace package names")
     args = parser.parse_args(argv)
     if (args.merge is not None) != (args.parts is not None) or (args.parts is not None and args.parts < 1):
         parser.error("--merge requires a positive --parts, and --parts requires --merge")
+    if args.scope == "full":
+        args.scope = ()
+    else:
+        args.scope = tuple(args.scope.split(","))
+        if (not (args.shard or args.merge) or len(args.scope) != len(set(args.scope))
+                or any(name.lower() in {"full", "none"} or not re.fullmatch(r"[a-zA-Z0-9_-]+", name)
+                       for name in args.scope)):
+            parser.error("--scope requires distinct workspace package names and --shard or --merge")
     if args.self_test:
         self_test()
         return 0
     try:
         check_version()
+        print(f"Mutation scope: {', '.join(args.scope) or 'whole workspace'}", flush=True)
         if args.merge is not None:
             expected = json.loads(subprocess.check_output(
-                [*mutation_command(args.jobs), "--list", "--json"], cwd=ROOT,
+                [*mutation_command(args.jobs, args.scope), "--list", "--json"], cwd=ROOT,
             ))
-            if not expected:
+            if not expected and not args.scope:
                 raise ValueError("The whole-workspace mutant list is empty.")
-            results = merge_parts(args.merge, args.parts, expected)
-            return check_results(results, "the mutation-part artifacts under log/")
+            results = merge_parts(args.merge, args.parts, expected, args.scope)
+            return check_results(results, "the mutation-part artifacts under log/", args.scope)
         report, results = run_mutants(args)
         if args.shard is not None:
             print(

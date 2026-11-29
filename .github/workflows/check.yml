@@ -117,6 +117,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       mode: ${{ steps.diff.outputs.mode }}
+      mutation-scope: ${{ steps.diff.outputs.mutation-scope }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -149,21 +150,27 @@ jobs:
           ))
           PYTHON
           }
-          if eligible &&
-             [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] &&
-             mode=$(git cat-file blob "$BASE:scripts/classify-prose-pr" |
-                    python3 -I - "$BASE" "$HEAD" "$MERGE") &&
-             [ "$mode" = prose-only ]; then
-            echo 'mode=prose-only' >> "$GITHUB_OUTPUT"
-          else
-            echo 'mode=full' >> "$GITHUB_OUTPUT"
+          mode=full
+          scope=full
+          if eligible && [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            if prose=$(git cat-file blob "$BASE:scripts/classify-prose-pr" |
+                       python3 -I - "$BASE" "$HEAD" "$MERGE") &&
+               [ "$prose" = prose-only ]; then
+              mode=prose-only
+            fi
+            if result=$(git cat-file blob "$BASE:scripts/classify-mutation-pr" |
+                         python3 -I - "$BASE" "$HEAD" "$MERGE") &&
+               [[ "$result" =~ ^[a-zA-Z0-9_-]+(,[a-zA-Z0-9_-]+)*$ ]]; then
+              scope=$result
+            fi
           fi
+          printf 'mode=%s\nmutation-scope=%s\n' "$mode" "$scope" >> "$GITHUB_OUTPUT"
 
   mutation-part:
     needs: classify
     if: >-
       ${{ !cancelled() &&
-        !(needs.classify.result == 'success' && needs.classify.outputs.mode == 'prose-only') }}
+        !(needs.classify.result == 'success' && needs.classify.outputs.mutation-scope == 'none') }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 15 }}
     strategy:
@@ -183,7 +190,8 @@ jobs:
           fallback: none
       - env:
           PART: ${{ matrix.part }}
-        run: scripts/check-mutants --jobs 4 --shard "$PART/$MUTATION_PARTS" --output target/mutation-part
+          MUTATION_SCOPE: ${{ needs.classify.result == 'success' && needs.classify.outputs.mutation-scope || 'full' }}
+        run: scripts/check-mutants --jobs 4 --scope "$MUTATION_SCOPE" --shard "$PART/$MUTATION_PARTS" --output target/mutation-part
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mutation-part-${{ matrix.part }}
@@ -199,15 +207,15 @@ jobs:
     timeout-minutes: 5
     env:
       PARTS_RESULT: ${{ needs.mutation-part.result }}
-      PROSE_ONLY: ${{ needs.classify.result == 'success' && needs.classify.outputs.mode == 'prose-only' }}
+      MUTATION_SCOPE: ${{ needs.classify.result == 'success' && needs.classify.outputs.mutation-scope || 'full' }}
     steps:
       - name: Require a running workflow
         if: cancelled()
         run: exit 1
       - name: Check mutation shard result
         run: |
-          if [ "$PROSE_ONLY" = true ] && [ "$PARTS_RESULT" = skipped ]; then
-            echo 'Mutation omitted for an enumerated prose-only pull request.'
+          if [ "$MUTATION_SCOPE" = none ] && [ "$PARTS_RESULT" = skipped ]; then
+            echo 'Mutation omitted for a pull request with no mutation inputs.'
           elif [ "$PARTS_RESULT" != success ]; then
             echo "::error::Mutation parts concluded with $PARTS_RESULT"
             exit 1
@@ -232,7 +240,7 @@ jobs:
         with:
           pattern: mutation-part-*
           path: target/mutation-parts
-      - run: scripts/check-mutants --merge target/mutation-parts --parts "$MUTATION_PARTS"
+      - run: scripts/check-mutants --scope "$MUTATION_SCOPE" --merge target/mutation-parts --parts "$MUTATION_PARTS"
         if: env.PARTS_RESULT == 'success'
 
   coverage:

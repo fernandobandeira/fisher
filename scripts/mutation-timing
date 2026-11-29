@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Report push-to-green and mutation timings from GitHub Actions."""
+
+import argparse
+from datetime import datetime
+from functools import lru_cache
+from itertools import groupby, takewhile
+import json
+import re
+import subprocess
+import sys
+from urllib.parse import urlencode
+
+
+ACTIONS = "repos/{owner}/{repo}/actions"
+CHECK_JOBS = ("check", "coverage", "mutation")
+PENDING = 3
+PUSH_TYPES = {"push", "force_push", "branch_creation", "pr_merge", "merge_queue_merge"}
+
+
+def api(path, paginate=False, **fields):
+    flags = ("--paginate", "--slurp") if paginate else ()
+    arguments = [arg for key, value in fields.items() for arg in ("-f", f"{key}={value}")]
+    return json.loads(subprocess.check_output(("gh", "api", *flags, path, *arguments), text=True))
+
+
+def timestamp(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def elapsed(start, end):
+    return int((timestamp(end) - timestamp(start)).total_seconds())
+
+
+def workflow_runs(workflow, **filters):
+    query = urlencode({"per_page": 100, **filters})
+    pages = api(f"{ACTIONS}/workflows/{workflow}.yml/runs?{query}", True)
+    return [run for page in pages for run in page["workflow_runs"]]
+
+
+def same_branch(run, pull):
+    return (run["head_branch"] == pull["head"]["ref"]
+            and run["head_repository"]["full_name"] == pull["head"]["repo"]["full_name"])
+
+
+def belongs_to_pull(run, pull):
+    if run["pull_requests"]:
+        return any(link["number"] == pull["number"] for link in run["pull_requests"])
+    # GitHub can remove the association after a PR is merged or its head moves.
+    closed = pull["closed_at"]
+    return (same_branch(run, pull) and run["created_at"] >= pull["created_at"]
+            and (not closed or run["created_at"] <= closed))
+
+
+def run_order(run):
+    return run["created_at"], run["id"]
+
+
+def pull_check_runs(pull):
+    runs = workflow_runs("check", event="pull_request", branch=pull["head"]["ref"])
+    return sorted((run for run in runs if belongs_to_pull(run, pull)), key=run_order, reverse=True)
+
+
+def pull_for_run(run):
+    links = run["pull_requests"]
+    if len(links) == 1:
+        return api(f"repos/{{owner}}/{{repo}}/pulls/{links[0]['number']}")
+    pulls = api(f"repos/{{owner}}/{{repo}}/commits/{run['head_sha']}/pulls")
+    candidates = [pull for pull in pulls if belongs_to_pull(run, pull)]
+    if len(candidates) != 1:
+        raise ValueError("Run does not identify a single pull request.")
+    return candidates[0]
+
+
+@lru_cache(maxsize=None)
+def jobs(run_id):
+    result = api(f"{ACTIONS}/runs/{run_id}/jobs?per_page=100&filter=latest")
+    if result["total_count"] != len(result["jobs"]):
+        raise ValueError("Check run has more than 100 jobs.")
+    return {job["name"]: job for job in result["jobs"]}
+
+
+def head_runs(runs, selected):
+    # A force push can restore a previously tested SHA. Keep this occurrence.
+    before = (run for run in runs if run_order(run) < run_order(selected))
+    after = (run for run in reversed(runs) if run_order(run) > run_order(selected))
+
+    def same_head(run):
+        return run["head_sha"] == selected["head_sha"]
+
+    earlier = list(takewhile(same_head, before))
+    return [*reversed(earlier), selected, *takewhile(same_head, after)]
+
+
+def push_start(run):
+    creation = run["created_at"]
+    ref = f"refs/heads/{run['head_branch']}"
+    query = urlencode({"ref": ref, "per_page": 100})
+    repo = run["head_repository"]["full_name"]
+    try:
+        pages = api(f"repos/{repo}/activity?{query}", True)
+    except subprocess.CalledProcessError:
+        return creation, "workflow creation fallback"
+    matches = [
+        activity["timestamp"] for page in pages for activity in page
+        if activity["ref"] == ref and activity["after"] == run["head_sha"]
+        and activity["activity_type"] in PUSH_TYPES and activity["timestamp"] <= creation
+    ]
+    if matches:
+        return max(matches), "GitHub branch activity"
+    return creation, "workflow creation fallback"
+
+
+def base_changes(pull):
+    query = """query($id: ID!, $endCursor: String) {
+      node(id: $id) {
+        ... on PullRequest {
+          timelineItems(first: 100, after: $endCursor, itemTypes: [BASE_REF_CHANGED_EVENT]) {
+            nodes { ... on BaseRefChangedEvent { createdAt previousRefName } }
+            pageInfo { hasNextPage endCursor }
+          }
+        }
+      }
+    }"""
+    pages = api("graphql", True, query=query, id=pull["node_id"])
+    return [change for page in pages for change in page["data"]["node"]["timelineItems"]["nodes"]]
+
+
+def next_base_change(run, changes):
+    return next((change for change in changes if change["createdAt"] > run["created_at"]), None)
+
+
+def needs_guard(run, pull, changes):
+    if not pull:
+        return run["head_branch"] == "main"
+    change = next_base_change(run, changes)
+    return (change["previousRefName"] if change else pull["base"]["ref"]) == "main"
+
+
+def guard_runs(run, pull, started):
+    event = "pull_request_target" if pull else "push"
+    runs = workflow_runs("guard-change", head_sha=run["head_sha"], event=event)
+    return sorted(
+        (guard for guard in runs if guard["head_branch"] == run["head_branch"]
+         and guard["created_at"] >= started and (not pull or belongs_to_pull(guard, pull))),
+        key=run_order,
+    )
+
+
+def success_time(job):
+    return job["completed_at"] if job and job["conclusion"] == "success" else None
+
+
+def workflow_states(runs):
+    for run in runs:
+        if run.get("run_attempt", 1) == 1:
+            yield run, run["created_at"], jobs(run["id"])
+            continue
+
+        pages = api(f"{ACTIONS}/runs/{run['id']}/jobs?per_page=100&filter=all", True)
+        records = [job for page in pages for job in page["jobs"]]
+        records.sort(key=lambda job: job["run_attempt"])
+        retained = {}
+        # A partial rerun replaces only the jobs it repeats.
+        for attempt, group in groupby(records, key=lambda job: job["run_attempt"]):
+            repeated = list(group)
+            started = run["created_at"] if attempt == 1 else min(job["created_at"] for job in repeated)
+            retained.update((job["name"], job) for job in repeated)
+            yield run, started, retained.copy()
+
+
+def first_green(checks, guards, pull, changes, replaced_at):
+    check_states = sorted(workflow_states(checks), key=lambda state: (state[1], state[0]["id"]))
+    guard_states = sorted(workflow_states(guards), key=lambda state: (state[1], state[0]["id"]))
+    for index, (run, started, check_jobs) in enumerate(check_states):
+        finished = [success_time(check_jobs.get(name)) for name in CHECK_JOBS]
+        if not all(finished):
+            continue
+        check_green = max(started, *finished)
+        next_check = check_states[index + 1][1] if index + 1 < len(check_states) else replaced_at
+        retarget = next_base_change(run, changes)
+        if retarget:
+            next_check = min(next_check, retarget["createdAt"]) if next_check else retarget["createdAt"]
+        if next_check and check_green >= next_check:
+            continue
+        if not needs_guard(run, pull, changes):
+            return check_green
+
+        # A Guard-Change result applies until GitHub creates a newer run for
+        # this head and event. An edit can replace both workflows independently.
+        for guard_index, (_, guard_start, guard_jobs) in enumerate(guard_states):
+            next_guard = guard_states[guard_index + 1][1] if guard_index + 1 < len(guard_states) else None
+            if next_guard and check_green >= next_guard:
+                continue
+            if next_check and guard_start >= next_check:
+                break
+            guard_green = success_time(guard_jobs.get("guard-change"))
+            if guard_green:
+                green = max(check_green, guard_green)
+                if (not next_guard or green < next_guard) and (not next_check or green < next_check):
+                    return green
+    return None
+
+
+def report(run, pull_runs=(), pull=None):
+    started = run["created_at"]
+    print(f"Check run: {run['html_url']}")
+    check_jobs = jobs(run["id"])
+    parts = [job for name, job in check_jobs.items() if re.fullmatch(r"mutation-part \(\d+\)", name)]
+    durations = [
+        elapsed(job["started_at"], job["completed_at"])
+        for job in parts if job["started_at"] and job["completed_at"] and job["conclusion"] != "skipped"
+    ]
+    if durations:
+        print(f"Slowest completed mutation part: {max(durations)} s")
+    else:
+        print("Slowest completed mutation part: none")
+    mutation = check_jobs.get("mutation")
+    if mutation and mutation["completed_at"]:
+        print(f"Mutation run wall time: {elapsed(started, mutation['completed_at'])} s")
+
+    if run["event"] not in {"pull_request", "push"}:
+        print(f"Push-to-green: unavailable for {run['event']} runs")
+        return 0
+
+    history = head_runs(pull_runs, run) if pull else [run]
+    replaced_at = min((check["created_at"] for check in pull_runs
+                       if run_order(check) > run_order(history[-1])), default=None)
+    pushed_at, source = push_start(history[0])
+    changes = base_changes(pull) if pull else []
+    # Guard-Change can be created just before Check even when only the
+    # workflow creation fallback is available.
+    guards = (guard_runs(run, pull, pushed_at if source == "GitHub branch activity" else "")
+              if any(needs_guard(check, pull, changes) for check in history) else [])
+    if not needs_guard(history[-1], pull, changes):
+        print("Guard-Change does not apply to this base branch.")
+    print(f"Push-to-green start: {pushed_at} ({source})")
+    finished = first_green(history, guards, pull, changes, replaced_at)
+    if finished:
+        print(f"Push-to-green: {elapsed(pushed_at, finished)} s ({pushed_at} to {finished})")
+        return 0
+
+    latest = history[-1]
+    guard_applies = needs_guard(latest, pull, changes)
+    if latest["status"] != "completed" or (guard_applies and guards and guards[-1]["status"] != "completed"):
+        print("Push-to-green: pending")
+        return PENDING
+
+    required = {name: jobs(latest["id"]).get(name) for name in CHECK_JOBS}
+    if guard_applies:
+        required["guard-change"] = jobs(guards[-1]["id"]).get("guard-change") if guards else None
+    blocked = [name for name, job in required.items() if not success_time(job)]
+    reason = f"{', '.join(blocked)} not green" if blocked else "checks superseded before first green"
+    print(f"Push-to-green: unavailable ({reason})")
+    return 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--pr", type=int, help="Measure this PR's current head")
+    target.add_argument("--run", type=int, help="Measure this Check workflow run ID")
+    args = parser.parse_args()
+
+    try:
+        if args.pr is not None:
+            pull = api(f"repos/{{owner}}/{{repo}}/pulls/{args.pr}")
+            runs = pull_check_runs(pull)
+            if not runs or runs[0]["head_sha"] != pull["head"]["sha"]:
+                print("Push-to-green: pending (no Check run for the current PR head)")
+                return PENDING
+            return report(runs[0], runs, pull)
+
+        run = api(f"{ACTIONS}/runs/{args.run}")
+        if run["path"].split("@")[0] != ".github/workflows/check.yml":
+            raise ValueError("Select a run of the Check workflow.")
+        if run["event"] == "pull_request":
+            pull = pull_for_run(run)
+            return report(run, pull_check_runs(pull), pull)
+        return report(run)
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
+        print(f"Could not measure mutation timing: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

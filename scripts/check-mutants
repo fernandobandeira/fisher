@@ -499,7 +499,7 @@ def mutation_command(jobs, scope=()):
     selection = [argument for package in scope for argument in ("--package", package)]
     return [
         "cargo", "mutants", *(selection or ["--workspace"]), "--no-config", "--test-workspace=false",
-        "--cap-lints=true", "--minimum-test-timeout", "300", "--annotations=none",
+        "--cap-lints=true", "--minimum-test-timeout", "120", "--annotations=none",
         "--profile", "mutation", "--cargo-arg=--locked", "--cargo-arg=--tests",
         "--copy-target=false", "--jobs", str(jobs),
     ]

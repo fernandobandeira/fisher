@@ -26,6 +26,21 @@ Mutation builds use the `mutation` Cargo profile. It keeps the normal test asser
 
 The Check workflow saves separate compiler caches for check and coverage on pushes to `main`. Pull requests restore the base revision's cache or the most recent available cache for the job, and use it in read-only mode. The check job can restore its cache on all PRs. Coverage restores its cache when the prose pilot requires coverage, including PRs that skip mutation but still run coverage. Coverage collects fresh profile data in separate directories at repeatable paths.
 
+## Push-to-green measure
+
+Measure push-to-green from the last push or branch update until all required checks first pass for that head, including runner queues and report reconciliation. Record the slowest mutation part separately. About 10 minutes for that part leaves headroom before its 15-minute job limit.
+
+Run `scripts/mutation-timing --pr <number>` for the current PR head or `scripts/mutation-timing --run <id>` for a particular Check run. The script starts at GitHub's recorded branch activity for the ref and head. It labels the workflow creation timestamp as a fallback when branch activity is unavailable. Once the checks first pass for that head, later runs from edits or retargets leave its push-to-green time intact. PRs into `main` require `check`, `mutation`, `coverage` and `guard-change`. Layers targeting another branch require the first three for this measure. A pending result exits with status 3. The script also reports the slowest completed part and wall time from Check run creation to the mutation verdict for the selected run.
+
+Each mutant's test timeout has a 120-second minimum. This leaves time for a part with several hung mutants to report them within its job limit.
+
 ## Why mutation stops at the crate boundary
 
-A change to tests or to a cutoff can leave a mutant alive on an untouched line. A diff-scoped run would omit that mutant even when its crate is in scope. Search-only diff scoping is tracked in [the deferred guardrails](deferred.md) as fisher-5t6. Revisit it after crate scoping and the per-mutant build cut land if search pull requests still exceed about 10 minutes for the slowest part with eight parts, or full runs on `main` take more than 20 minutes.
+A change to tests or to a cutoff can leave a mutant alive on an untouched line. A diff-scoped run would omit that mutant even when its crate is in scope. Search-only diff scoping is tracked in [the deferred guardrails](deferred.md) as fisher-5t6.
+
+Use the push-to-green measure to find where time goes, and try scaling the number of parts to the scope (fisher-5gt) before narrowing to the diff. Revisit search-only diff scoping if either condition still holds:
+
+- A search PR cannot keep its slowest mutation part under about 10 minutes with eight parts.
+- The median wall time of the last five full mutation runs on `main` exceeds 20 minutes, measured from each Check run's creation through the required `mutation` job's completion.
+
+Keep full mutation on `main` and in the weekly run.

@@ -129,19 +129,16 @@ fn leading_zeroes_in_the_halfmove_clock_are_accepted() {
 }
 
 #[test]
-fn the_fen_reader_matches_staged_excess_material_verdicts() -> Result<(), String> {
+fn the_fen_reader_matches_staged_fen_verdicts() -> Result<(), String> {
     let verdicts = include_str!("../../../expectations/fen-verdicts/verdicts.tsv");
     for line in verdicts.lines() {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
         let fields: Vec<_> = line.split('\t').collect();
-        let [id, verdict, rule, fen] = fields.as_slice() else {
+        let [id, verdict, _rule, fen] = fields.as_slice() else {
             return Err(format!("malformed FEN verdict: {line}"));
         };
-        if !matches!(*rule, "control" | "excess-material") {
-            continue;
-        }
         let expected = match *verdict {
             "accept" => true,
             "reject" => false,

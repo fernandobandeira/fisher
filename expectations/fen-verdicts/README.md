@@ -4,10 +4,12 @@ Staged on 2026-11-28 by fisher-qy2.1, by an author who implements none of
 fisher-qy2.2 to fisher-qy2.4. [Pull request #160](https://github.com/fernandobandeira/fisher/pull/160)
 (fisher-qy2.2) activated the excess-material rows and both sessions,
 which moved unchanged into `uci/fen-boards/`. See [Activation](#activation).
+fisher-qy2.5 added eight `placement` rows on 2026-11-28, by an author who
+implements none of fisher-qy2.2 to fisher-qy2.4.
 
 | File | What it holds |
 |---|---|
-| [`verdicts.tsv`](verdicts.tsv) | 52 FENs, each with the verdict `position fen` must give (accept or reject) and the rule it tests. The format is in the file's header. |
+| [`verdicts.tsv`](verdicts.tsv) | 60 FENs, each with the verdict `position fen` must give (accept or reject) and the rule it tests. The format is in the file's header. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every row, one fresh process each, under the row's id. |
 | [`excess-material-white.uci`](../uci/fen-boards/excess-material-white.uci) | A session that sends three white boards with excess material, then searches the earlier position, then an accepted control. |
 | [`excess-material-black.uci`](../uci/fen-boards/excess-material-black.uci) | The same for three black boards. |
@@ -33,8 +35,12 @@ holds every rule the rows test:
 
 | Lines | Rule | Message |
 |---|---|---|
-| [219–268](https://github.com/official-stockfish/Stockfish/blob/edb0d9db6731067ec50ce619ff372b463bc4dd5d/src/position.cpp#L219-L268) | Placement is read square by square. A character past the eighth file, other than `/` or a space, fails; so does a `/` after the first rank. | `Invalid file reached.`, `Invalid rank reached.` |
+| [219–268](https://github.com/official-stockfish/Stockfish/blob/edb0d9db6731067ec50ce619ff372b463bc4dd5d/src/position.cpp#L219-L268) | Placement is read square by square, from a8 to h1, until a space. | none |
+| [228–237](https://github.com/official-stockfish/Stockfish/blob/edb0d9db6731067ec50ce619ff372b463bc4dd5d/src/position.cpp#L228-L237) | A digit skips that many squares. A digit outside 1–8 fails; so does a skip past the eighth file. Adjacent digits add up: `44` and `1111K3` each fill eight squares. | `Invalid number of squares to skip.`, `Invalid file reached.` |
+| [238–249](https://github.com/official-stockfish/Stockfish/blob/edb0d9db6731067ec50ce619ff372b463bc4dd5d/src/position.cpp#L238-L249) | A `/` before the end of a rank fails; so does a `/` after the first rank. | `Trying to end rank when not at the end of it.`, `Invalid rank reached.` |
+| [252–253](https://github.com/official-stockfish/Stockfish/blob/edb0d9db6731067ec50ce619ff372b463bc4dd5d/src/position.cpp#L252-L253) | Any other character past the eighth file fails. | `Invalid file reached.` |
 | [260–261](https://github.com/official-stockfish/Stockfish/blob/edb0d9db6731067ec50ce619ff372b463bc4dd5d/src/position.cpp#L260-L261) | A 33rd piece fails. | `More than 32 pieces on the board.` |
+| [270–271](https://github.com/official-stockfish/Stockfish/blob/edb0d9db6731067ec50ce619ff372b463bc4dd5d/src/position.cpp#L270-L271) | Placement that ends anywhere but after the eighth file of the first rank fails. | `Board state encoding ended but cursor not at end.` |
 | [279–290](https://github.com/official-stockfish/Stockfish/blob/edb0d9db6731067ec50ce619ff372b463bc4dd5d/src/position.cpp#L279-L290) | For each color: more than eight pawns fail; then `max(knights − 2, 0) + max(bishops − 2, 0) + max(rooks − 2, 0) + max(queens − 1, 0) > 8 − pawns` fails. Bishops count together, whatever the color of their squares. | `Too many pieces for WHITE.` / `BLACK.` |
 | [383–418](https://github.com/official-stockfish/Stockfish/blob/edb0d9db6731067ec50ce619ff372b463bc4dd5d/src/position.cpp#L383-L418) | An en passant target that no pawn of the side to move can take is dropped, not rejected. | none |
 | [437–439](https://github.com/official-stockfish/Stockfish/blob/edb0d9db6731067ec50ce619ff372b463bc4dd5d/src/position.cpp#L437-L439) | The only check rule: the king of the color not to move must not be attacked. Nothing limits how the side to move is in check. | `King can be captured.` |
@@ -53,12 +59,21 @@ Lines 279–290 are what the glossary calls excess material.
 | `excess-material` | `seven-queens-8-pawns-over`, `k7/8/8/8/8/8/PPPPPPPP/QQQQQQQK w - - 0 1`: the board the runner test `the_runner_sets_up_the_fens_fisher_accepts` (`crates/fisher/tests/transcripts.rs`) formerly expected fisher to accept. | Reject, `Too many pieces for WHITE.` See [The runner's queens board](#the-runners-queens-board). |
 | `checks` | Two knights giving check, two rooks giving check along one rank, three pieces giving check, and `4r2k/8/8/3p4/8/8/8/4K3 w - d6 0 1`, in check from before Black's last push. | Accept. Stockfish's `Checkers:` lists `a4 a6`, `a4 h4`, `d2 a4 h4` and `e8`. It drops d6: `Fen: 4r2k/8/8/3p4/8/8/8/4K3 w - - 0 1`. |
 | `placement` | With `KINGS` = `4k3/8/8/8/8/8/8/4K3`: `KINGS[P]`, `KINGS/P`, `KINGS_`, `KINGS/`, `KINGS[]`, `KINGS/PPPPPPPP`, `KINGS[Qq]`. | Reject, `Invalid file reached.` (`[`, `_`) or `Invalid rank reached.` (`/`) |
+| `placement` | `adjacent-digits-44` (`4k3/44/8/8/8/8/8/4K3`) and `adjacent-digits-1111` (`4k3/8/8/8/8/8/8/1111K3`): ranks written with adjacent digits that add up to eight. | Accept. Stockfish's `Fen:` for both is `4k3/8/8/8/8/8/8/4K3 w - - 0 1`. |
+| `placement` | One edit each to `KINGS`: `seven-ranks` drops a rank (`4k3/8/8/8/8/8/4K3`); `seven-square-rank` and `nine-square-rank` write rank 1 as `4K2` and `4K4`; `digit-zero` writes rank 5 as `08`; `digit-nine` writes rank 4 as `9`; `doubled-separator` writes `//` after rank 6, as if an empty rank stood between ranks 6 and 5 (`4k3/8/8//8/8/8/8/4K3`). | Reject: `Board state encoding ended but cursor not at end.` (seven ranks, `4K2`), `Invalid file reached.` (`4K4`), `Invalid number of squares to skip.` (`0`, `9`), `Trying to end rank when not at the end of it.` (`//`) |
 
 The boards of a row type differ only in the pieces on the back rank, behind
 a full or nearly full rank of pawns, so nothing else about them can be the
 reason for a verdict. Each `inside` board has a perft count, so it is a
-position Stockfish can play from. Every row matches the table in the
-decision on fisher-qy2; no probe contradicted it.
+position Stockfish can play from. Every row of fisher-qy2.1 matches the
+table in the decision on fisher-qy2, and every row of fisher-qy2.5 matches
+the verdict its ticket names; no probe contradicted either.
+
+Each rejected row of fisher-qy2.5 has both kings on their squares and
+breaks placement in one place only. `digit-zero`'s rank still adds up to
+eight, and `doubled-separator` still holds eight full ranks, so a reader
+that sums digits without checking their range, or reads `//` as one
+separator, accepts them.
 
 The bishops of each `excess-material` row stand on squares of both colors
 as evenly as the count allows. Only `two-bishops-one-square-color` puts
@@ -73,8 +88,8 @@ deleted, that called `rules::Position::from_fen` for the engine, copied
 the session checker's `fen_position` from
 `crates/uci/tests/support/session_rules.rs`, and repeated the shakmaty
 calls of the runner's `Tracked::from_fen`. `seven-queens-8-pawns-over`
-was measured the same way at `8ba76f9`; the runner's verdict for it is the
-`true` its own test asserts today. The runner's own text check
+was measured the same way at `8ba76f9`, when the runner's own test asserted
+`true`. The runner's own text check
 (`check_fen_text`) rejects the seven `placement` rows, which the decision's
 table confirms.
 
@@ -82,10 +97,13 @@ table confirms.
 |---|---|---|
 | Engine | The 16 `over` rows, the 2 mixed `over` rows, `thirty-three-pieces` and `seven-queens-8-pawns-over`: 20 rows accepted that Stockfish rejects. | fisher-qy2.2 |
 | Runner | The same 20 rows. | fisher-qy2.2 |
-| Session checker | 12 rows. `two-bishops-one-square-color` and the 4 `checks` rows are rejected (shakmaty counts bishops by square color and rejects impossible checks). The 7 `placement` rows are accepted. It agrees on every other `excess-material` row. | fisher-qy2.3, fisher-qy2.4 |
+| Session checker | It rejected `two-bishops-one-square-color` and the 4 `checks` rows because of shakmaty's square-color bishop count and impossible-check rule. It accepted the 7 `placement` rows and agreed on every other `excess-material` row. | fisher-qy2.3, fisher-qy2.4 |
 
 Before activation, a comparison with the full table would have failed on
 those 12 rows for the session checker and on 20 for the engine or runner.
+fisher-qy2.3 made the session checker accept
+`two-bishops-one-square-color` and the four `checks` rows. fisher-qy2.4
+made it reject the seven `placement` rows.
 
 The session checker's test is `crates/uci/tests/session_rules.rs`.
 
@@ -145,11 +163,10 @@ As for fisher-2ou, the runner needs its own change.
   than Stockfish there (fisher-og6, fisher-2ou). Only the `d6` row touches
   en passant, and its verdict is about the check. Fisher keeps or drops d6
   by its own rule, which no row here pins.
-- **The checks rows over UCI.** Fisher and the runner already accept them,
-  so a session would pass on `main` and prove nothing. They live only in
-  the table, for the session checker.
-- **The `placement` rows over UCI.** Fisher and the runner already reject
-  them. Only the session checker accepts them.
+- **No session files are staged for the `checks` and `placement` rows:**
+  fisher and the runner already gave the staged verdicts before
+  activation, so a session would prove nothing. The table covers them for
+  all three readers.
 - **The diagnostic's wording**, which no outside source chose.
 - **Boards with more than one rule broken**, other than
   `thirty-three-pieces`. The table does not say which message a reader
@@ -176,19 +193,20 @@ and cites this row.
 
 - fisher-qy2.2 moved the two sessions unchanged into `uci/fen-boards/`
   and registered them as `fen-boards/excess-material-white` and
-  `fen-boards/excess-material-black`. The engine and runner tests now read
-  the `control` and `excess-material` rows of `verdicts.tsv`. The runner
-  test now expects rejection for `seven-queens-8-pawns-over`
+  `fen-boards/excess-material-black`. The engine and runner tests activated
+  the `control` and `excess-material` rows of `verdicts.tsv`. The session
+  checker activated those rows except for `two-bishops-one-square-color`.
+  The runner switched `seven-queens-8-pawns-over` to rejection
   (see [The runner's queens board](#the-runners-queens-board)).
-- The session checker's test now reads the `control`
-  and `excess-material` rows, `two-bishops-one-square-color` aside: every
-  `inside` and `over` boundary row of each piece and color, the mixed rows,
-  `thirty-three-pieces` and `seven-queens-8-pawns-over`. The test pins
-  shakmaty's rejections so a change to its material rule or the checker's
-  error handling cannot silently admit a board over the limit.
-- fisher-qy2.3 adds `two-bishops-one-square-color` and the four `checks`
-  rows to the session checker's test, as its ticket says. It is the slice
-  that makes the checker accept B1B1, which shakmaty rejects.
-- fisher-qy2.4 adds the seven `placement` rows to the session checker's
-  test. After it, the test reads every row of `verdicts.tsv`.
+- fisher-qy2.3 activates `two-bishops-one-square-color` in the session
+  checker and the four `checks` cases in all three readers' tests. The
+  checker now applies Stockfish's material count and accepts B1B1.
+- fisher-qy2.4 activates the seven `placement` rows in all three readers'
+  tests. Each test now reads every row of `verdicts.tsv`.
+- fisher-qy2.5 adds eight `placement` rows. Each reader's test reads every
+  row, so they are active as staged. All three readers gave the staged
+  verdict on each of them with no change to a reader. `f1e1ab7`
+  identifies the reader code that was run; its `verdicts.tsv` holds the
+  52 earlier rows, so reproducing the result for all 60 needs the
+  `verdicts.tsv` that fisher-qy2.5 staged.
 - `verdicts.tsv` stays where it is. Tests read it in place.

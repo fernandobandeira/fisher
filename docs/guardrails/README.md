@@ -17,7 +17,7 @@ A guardrail catches a failure or makes it visible to the owner. Before merging, 
 
 Catch failures before work is committed, handed back or merged.
 
-The `main gates` ruleset requires the Actions `check`, `mutation`, `coverage`, and `guard-change` jobs to pass and the pull request to be up to date with `main`.
+The `main gates` ruleset requires the Actions `check`, `mutation`, `coverage`, and `guard-change` jobs to pass for the pull request head. The branch may be behind `main`.
 
 | Guardrail | What it stops | Where enforced | When |
 |---|---|---|---|

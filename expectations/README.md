@@ -427,7 +427,10 @@ name them as `fen-boards/promoted-marker` and `fen-boards/nine-pawns`.
 fisher-qy2.1 staged the [FEN verdicts](fen-verdicts/README.md) on
 2026-11-28 for fisher-qy2: excess material, checks no game reaches, and
 placement that is not eight ranks of eight squares. Every verdict is
-Stockfish 19's.
+Stockfish 19's. fisher-qy2.5 added eight placement rows on 2026-11-28:
+adjacent digits that add up to eight (accepted), and a missing rank, a
+rank of seven or nine squares, the digits 0 and 9 and a doubled `/`
+(rejected).
 [`fen-verdicts/verdicts.tsv`](fen-verdicts/verdicts.tsv) holds one FEN per
 data line. Skip blank lines and lines starting with `#`. Split each other
 line at tabs into four fields: a unique id, the verdict (`accept` or
@@ -436,3 +439,43 @@ or `placement`), and the full six-field FEN. [Pull request #160](https://github.
 (fisher-qy2.2) activated the control and excess-material verdicts for
 this slice and moved both sessions unchanged into
 [`uci/fen-boards/`](uci/fen-boards/README.md).
+
+## go mate
+
+fisher-cyj.2 staged the [sessions for `go mate`](go-mate/README.md) on
+2026-11-28 for fisher-6fu. No test reads them until that slice. They stop
+at the first finished depth with a mate within 2N plies, for a mate by
+fisher and a mate against it, go on past a mate beyond 2N plies, treat
+`mate 0` as absent, keep the move of the last finished depth when a node
+limit interrupts a depth that found a mate, hold the move until `stop`
+under `go infinite` as fisher-6fu and the specification require, and
+replace the ignored `go mate 1` case in
+[`uci/go-parameters.uci`](uci/go-parameters.uci) with `go mate 1 depth 5`
+from the starting position. The stopping rule is Stockfish 19's. The
+depths, scores and moves come from a plain minimax run outside fisher,
+because fisher finds a mate one depth later than the ply it falls on.
+
+## Searchmoves
+
+fisher-cyj.1 staged the [sessions and values for `go searchmoves`](searchmoves/README.md)
+on 2026-11-28 for fisher-7vo. No test reads them until that ticket moves the
+sessions into `uci/searchmoves/` and replaces the `searchmoves` case in
+[`uci/go-parameters.uci`](uci/go-parameters.uci). The eligible root moves
+come from Stockfish 19 and the owner's decision on fisher-7vo, the scores
+from a plain minimax restricted at the root, and the node totals from
+fisher's node rule. One session follows the UCI specification where
+Stockfish differs: `go searchmoves e2e4 depth 5` stops at depth 5.
+
+## FEN pilot decisions
+
+fisher-cke.2 staged the [expected values for the five FEN pilot decisions](fen-pilot/README.md)
+on 2026-11-28, from the owner's decisions of that day on fisher-aii,
+fisher-ec3, fisher-vue, fisher-bdh and fisher-3mg. No test reads them until
+the pull request that implements all five. `fen-pilot/commands.tsv` holds
+83 `position` commands with the verdict and position each must get, for
+fisher, the runner and the session checker. Two sessions prove the
+positions end to end: FENs of two to seven fields with a misspelled
+`moves`, and moves written in uppercase. The values are Stockfish 19's,
+except the large move counters, which fisher keeps by the decision on
+fisher-ec3 and python-chess 1.11.2 witnesses, and five verdicts that the
+decisions alone set.

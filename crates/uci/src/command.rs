@@ -196,7 +196,7 @@ fn read_fen_until_moves<'a>(
     Ok(fields.join(" "))
 }
 
-fn parse_go<'a>(tokens: impl Iterator<Item = &'a str>) -> GoParameters {
+pub(super) fn parse_go<'a>(tokens: impl Iterator<Item = &'a str>) -> GoParameters {
     let mut tokens = tokens.peekable();
     let mut parameters = GoParameters::default();
     while let Some(token) = tokens.next() {

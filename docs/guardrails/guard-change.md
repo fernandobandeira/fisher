@@ -56,7 +56,7 @@ at `scripts/x` without a new reason. The net-change check catches it
 only when the range has no marked ordinary commit.
 
 The `main gates` ruleset requires `guard-change` to pass on the pull
-request head and requires the branch to be up to date with `main`.
+request head, even when the branch is behind `main`.
 A pull request cannot remove the check or satisfy it with its own
 passing job of the same name. An ordinary pull request was mergeable
 ([#71](https://github.com/fernandobandeira/fisher/pull/71)). GitHub blocked

@@ -14,6 +14,7 @@ const DEFAULT_PONDER: bool = false;
 enum Response<'a> {
     IdName(&'a str),
     IdAuthor(&'a str),
+    HashOption,
     PonderOption,
     MultiPvOption,
     UciOk,
@@ -60,6 +61,12 @@ impl fmt::Display for Response<'_> {
         match self {
             Self::IdName(name) => write!(output, "id name {name}"),
             Self::IdAuthor(author) => write!(output, "id author {author}"),
+            Self::HashOption => write!(
+                output,
+                "option name {} type spin default 16 min 1 max {}",
+                command::HASH,
+                command::MAX_HASH_MIB,
+            ),
             Self::PonderOption => write!(
                 output,
                 "option name {} type check default {DEFAULT_PONDER}",

@@ -32,6 +32,7 @@ fn reports_with_setting(
         requested_variations,
         position,
         limits,
+        pondering: Arc::new(AtomicBool::new(false)),
         interrupt: Arc::new(AtomicBool::new(false)),
         started: Instant::now(),
     };
@@ -175,6 +176,7 @@ fn assert_interrupted_terminal_reports(fen: &str, score: Score) -> Result<(), Bo
         requested_variations: std::num::NonZeroU8::MIN,
         position: Position::from_fen(fen)?,
         limits: Limits::default(),
+        pondering: Arc::new(AtomicBool::new(false)),
         interrupt: Arc::new(AtomicBool::new(true)),
         started: Instant::now(),
     };
@@ -209,6 +211,7 @@ fn infinite_search_reaches_past_the_default_depth() -> Result<(), Box<dyn Error>
             infinite: true,
             ..Limits::default()
         },
+        pondering: Arc::new(AtomicBool::new(false)),
         interrupt: Arc::clone(&interrupt),
         started: Instant::now(),
     };

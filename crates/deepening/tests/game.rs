@@ -36,6 +36,7 @@ fn go(
             depth: Some(depth),
             ..Limits::default()
         },
+        pondering: Arc::new(AtomicBool::new(false)),
         interrupt: Arc::new(AtomicBool::new(false)),
         started: Instant::now(),
     };

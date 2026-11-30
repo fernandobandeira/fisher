@@ -553,6 +553,14 @@ fisher-2ha.4 activated the [Ponder option sessions](uci/pondering/) and the
 successor of [`uci/multipv/handshake.uci`](uci/multipv/handshake.uci):
 the `Ponder` line before the `MultiPV` line, as Stockfish 19 orders them.
 
+### Go ponder and ponderhit
+
+fisher-2ha.5 activated the [pondering sessions](uci/pondering/), the successors
+of [`uci/ignored-commands.uci`](uci/ignored-commands.uci) and the `go ponder`
+case in [`uci/go-parameters.uci`](uci/go-parameters.uci), and the
+[controlled schedules](pondering/schedules.md) for time and nodes counted
+from the `go`.
+
 ## Draws by rule
 
 fisher-01c.1 staged the [verdicts, positions and sessions for the draws by rule](draws/README.md)

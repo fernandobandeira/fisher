@@ -1,8 +1,8 @@
 # Hash
 
-Staged by the check author of fisher-a2q.1.1 on 2026-11-29, for
-fisher-a2q.1.2, which declares the UCI option `Hash`. No test reads this
-directory until fisher-a2q.1.2 moves the sessions as the table below says.
+The checks staged by fisher-a2q.1.1 on 2026-11-29 are active as of
+fisher-a2q.1.2. This directory records their expected values and sources.
+The active transcripts are linked below.
 
 Sources: fisher-r6y D100 to D105 (2026-11-29), D46 and D12; Stockfish 19 at
 sf_19 (`edb0d9d`), read and run on 2026-11-29 (see [What Stockfish 19
@@ -44,18 +44,7 @@ because fisher does not go on. The second follows Stockfish's own message,
 `Failed to allocate 32MB for transposition table.`, which Stockfish writes
 to standard error. Both go to standard output, as D102 says.
 
-## What fisher-a2q.1.2 activates
-
-| Staged file | How fisher-a2q.1.2 activates it |
-|---|---|
-| [`handshake.uci`](handshake.uci) | Replaces `uci/multipv/handshake.uci` (`git mv`). Its test, `handshake`, keeps its name. |
-| [`accepted-values.uci`](accepted-values.uci), [`during-search.uci`](during-search.uci) | Move to `uci/hash/`. Register each in `register_transcripts!` as `hash/<name>`. |
-| [`zero.uci`](zero.uci), [`above-maximum.uci`](above-maximum.uci), [`beyond-u64.uci`](beyond-u64.uci), [`negative.uci`](negative.uci), [`not-a-number.uci`](not-a-number.uci), [`fraction.uci`](fraction.uci), [`two-values.uci`](two-values.uci), [`empty-value.uci`](empty-value.uci), [`no-value.uci`](no-value.uci), [`lowercase-name.uci`](lowercase-name.uci) | Move to `uci/hash/`. Register each as `hash/<name>`. |
-| `crates/fisher/tests/staged/hash.rs` | `#[path = "staged/hash.rs"] mod hash;` in `crates/fisher/tests/transcripts.rs`. |
-| `crates/search/src/tests/transposition_table/table_size.rs` | `pub(super) mod table_size;` in `crates/search/src/tests/transposition_table.rs`, the body of its seam `table_of`, the field that holds the entries of `TranspositionTable` made visible to the crate (`pub(super)`), and the removal of `the_production_table_fills_sixteen_mib` from that file. The bytes reserved are measured by `Reserved`, which the file owns for a `Box<[T]>`: entries held in another type do not compile until the file measures that type too, a change to the check that the owner reads. |
-| `crates/deepening/src/tests/table_size.rs` | `pub(super) mod table_size;` in `crates/deepening/src/tests.rs`; the body of its seam `set_size`, a direct call to the setter of D103; the return type and last line of `recording_table_of`, a call to the constructor of D103 with `mib` unchanged; and, in `lib.rs`, the setter calling the constructor through one private item that is `recording_table_of` in a test build and the constructor itself in every other build, as its comment shows. |
-| `crates/search/src/tests/comparison/hash_size.rs` | `mod hash_size;` in `crates/search/src/tests/comparison.rs`. Run its ignored test in release and report its line. |
-| `crates/uci/src/session/tests/hash.rs` | `mod hash;` in `crates/uci/src/session/tests.rs`, and the body of its seam `run_with_table`. |
+## Activation
 
 If the Ponder option (fisher-2ha.4, staged by fisher-2ha.1 in pull
 request #190) is active before fisher-a2q.1.2, `handshake.uci` here would
@@ -67,12 +56,20 @@ leaves `handshake.uci` here unused and instead moves
 `expectations/pondering/ponder-option/option-line-after-value-with-hash.uci`
 over `uci/pondering/option-line-after-value.uci`. The two literal
 handshake tests in `crates/uci/tests/session.rs` then take the Hash line
-before the Ponder line. Every other row above is the same in either order.
+before the Ponder line. The other checks below apply in either order.
 
-A seam is the one function whose body the build writes: it names the
-constructor or the private session parts as they are built. Its comment says
-what it must do, and the build may not change what the checks around it
-assert.
+## Active checks
+
+| Files | Where they run |
+|---|---|
+| [`handshake.uci`](../uci/multipv/handshake.uci), [`option-line-after-value.uci`](../uci/pondering/option-line-after-value.uci) | The staged `-with-hash` transcripts are active in `crates/fisher/tests/transcripts.rs`. The [Hash-only handshake](handshake.uci) stays here unused. |
+| [`accepted-values.uci`](../uci/hash/accepted-values.uci), [`during-search.uci`](../uci/hash/during-search.uci) | Registered as `hash/<name>` in `crates/fisher/tests/transcripts.rs`. |
+| [`zero.uci`](../uci/hash/zero.uci), [`above-maximum.uci`](../uci/hash/above-maximum.uci), [`beyond-u64.uci`](../uci/hash/beyond-u64.uci), [`negative.uci`](../uci/hash/negative.uci), [`not-a-number.uci`](../uci/hash/not-a-number.uci), [`fraction.uci`](../uci/hash/fraction.uci), [`two-values.uci`](../uci/hash/two-values.uci), [`empty-value.uci`](../uci/hash/empty-value.uci), [`no-value.uci`](../uci/hash/no-value.uci), [`lowercase-name.uci`](../uci/hash/lowercase-name.uci) | Registered as `hash/<name>` in `crates/fisher/tests/transcripts.rs`. |
+| [`crates/fisher/tests/staged/hash.rs`](../../crates/fisher/tests/staged/hash.rs) | Included in `crates/fisher/tests/transcripts.rs`. |
+| [`crates/search/src/tests/transposition_table/table_size.rs`](../../crates/search/src/tests/transposition_table/table_size.rs) | Tests the table constructor. The file measures bytes reserved for a `Box<[T]>` through `Reserved`. A change to the type holding the entries also requires the owner to read the change to that measurement. |
+| [`crates/deepening/src/tests/table_size.rs`](../../crates/deepening/src/tests/table_size.rs) | Tests the game setter through a recording constructor. Production calls the constructor itself. |
+| [`crates/search/src/tests/comparison/hash_size.rs`](../../crates/search/src/tests/comparison/hash_size.rs) | Included in `crates/search/src/tests/comparison.rs`. Run its ignored test in release and report its line. |
+| [`crates/uci/src/session/tests/hash.rs`](../../crates/uci/src/session/tests/hash.rs) | Included in `crates/uci/src/session/tests.rs`. |
 
 ## What the checks cover
 
@@ -143,9 +140,9 @@ Position 6: 104735
 Nodes searched  : 240735
 ```
 
-The default table today holds 699,050 entries: 16 MiB divided by 24 bytes,
-with a last cluster of two slots. By the rule of whole clusters it holds
-699,048. With the table rounded that way by hand, and also at 1 MiB and
+At `cce5740` the default table held 699,050 entries: 16 MiB divided by 24
+bytes, with a last cluster of two slots. The active table holds 699,048
+entries under the rule of whole clusters. With the table rounded that way by hand, and also at 1 MiB and
 2 MiB, the bench signature stayed 240735: at depth 5 from an empty table the
 size does not show. `go depth 6` from the starting position does show it:
 81405 nodes at depth 6 with 16 MiB, 81415 with 1 MiB. The checks of `fisher`

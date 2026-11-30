@@ -14,6 +14,8 @@ const DEBUG: &str = "debug";
 const PONDERHIT: &str = "ponderhit";
 const REGISTER: &str = "register";
 
+pub(super) const HASH: &str = "Hash";
+pub(super) const MAX_HASH_MIB: usize = 33_554_432;
 pub(super) const MULTIPV: &str = "MultiPV";
 pub(super) const PONDER_OPTION: &str = "Ponder";
 
@@ -43,11 +45,13 @@ pub(super) enum Command {
     Position(Result<PositionCommand, PositionSyntaxError>),
     Go(GoParameters),
     Stop,
+    PonderHit,
     Quit,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum OptionValue {
+    Hash(Option<usize>),
     MultiPv(Option<NonZeroU8>),
     Ponder(Option<bool>),
 }
@@ -130,16 +134,16 @@ pub(super) fn parse_command(line: &str) -> Input {
             UCINEWGAME => return Input::Handled(Command::UciNewGame),
             POSITION => return Input::Handled(Command::Position(parse_position(tokens))),
             GO => return Input::Handled(Command::Go(parse_go(tokens))),
+            PONDERHIT => return Input::Handled(Command::PonderHit),
             STOP => return Input::Handled(Command::Stop),
             QUIT => return Input::Handled(Command::Quit),
             SETOPTION => return parse_setoption(tokens),
-            // TODO(fisher-a2q): Declare and accept Hash, Clear Hash, Threads, Move Overhead,
+            // TODO(fisher-a2q): Declare and accept Clear Hash, Threads, Move Overhead,
             // OwnBook, UCI_ShowWDL, UCI_LimitStrength with UCI_Elo, and SyzygyPath.
             // Fisher ignores `debug on` and `debug off` without a response by decision.
             // UCI defines `debug` as valid and debug mode as off by default.
             // Stockfish 19 responds with `Unknown command`.
-            // TODO(fisher-2ha): Handle pondering and ponderhit.
-            DEBUG | PONDERHIT | REGISTER => return Input::Ignored,
+            DEBUG | REGISTER => return Input::Ignored,
             _ => {}
         }
     }
@@ -155,10 +159,15 @@ fn parse_setoption<'a>(tokens: impl Iterator<Item = &'a str>) -> Input {
     let value = match tokens.next() {
         Some("value") => tokens.next().filter(|_| tokens.next().is_none()),
         None => None,
-        // The name runs up to the value marker. Both options have one-word names.
+        // The name runs up to the value marker. The supported options have one-word names.
         Some(_) => return Input::Ignored,
     };
-    let option = if name.eq_ignore_ascii_case(MULTIPV) {
+    let option = if name.eq_ignore_ascii_case(HASH) {
+        let mib = value
+            .and_then(|value| value.parse().ok())
+            .filter(|mib| (1..=MAX_HASH_MIB).contains(mib));
+        OptionValue::Hash(mib)
+    } else if name.eq_ignore_ascii_case(MULTIPV) {
         OptionValue::MultiPv(value.and_then(|value| value.parse().ok()))
     } else if name.eq_ignore_ascii_case(PONDER_OPTION) {
         OptionValue::Ponder(value.and_then(parse_ponder_value))

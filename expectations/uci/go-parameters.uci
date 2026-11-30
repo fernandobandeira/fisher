@@ -17,6 +17,7 @@
 # variations, bestmove and the depth-1 totals (the number of legal moves at
 # the root) stay exact. A node count in these comments describes the search
 # without cutoffs before it.
+# fisher-2ha.5: go ponder holds its move until ponderhit (fisher-8ie rules 2 and 11).
 > position startpos
 > go depth 1
 # UCI go depth and fisher-5sg.5: one finished depth with 20 nodes.
@@ -97,7 +98,11 @@
 < info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-# UCI bestmove and D5. The owner defers pondering in fisher-2ha.
+# Rule 2 as amended (fisher-2ha.5): the move of depth 4 is held until ponderhit.
+> isready
+< readyok
+> ponderhit
+# Rule 11: the search is go's, whose depth 4 already finished. UCI bestmove and D5.
 < bestmove {legal}
 # UCI position after an unknown prefix replaces a position with one legal move.
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1

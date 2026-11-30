@@ -14,6 +14,7 @@ fn timed_request(position: Position, millis: u64, infinite: bool) -> SearchReque
             infinite,
             ..Limits::default()
         },
+        pondering: Arc::new(AtomicBool::new(false)),
         interrupt: Arc::new(AtomicBool::new(false)),
         started: Instant::now(),
     }

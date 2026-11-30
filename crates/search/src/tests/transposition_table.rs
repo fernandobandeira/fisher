@@ -5,21 +5,30 @@
 //! the table returned. Hashes are stored straight into the table here; the
 //! search's use of it is checked in `table_positions/table_entries.rs`.
 
-use std::{mem::size_of, num::NonZeroU8};
+use std::num::NonZeroU8;
+
+pub(super) mod table_size;
 
 use rules::Position;
 
 use crate::tests::{MemoryWithTable, search_depth};
 use crate::{
     move_order::MoveKey,
-    transposition_table::{Entry, PRODUCTION_ENTRIES, TranspositionTable},
+    transposition_table::{Entry, TranspositionTable},
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-/// Stockfish's default `Hash` of 16 MiB (D92), written out here rather than
-/// read from the table.
-const SIXTEEN_MIB: usize = 16_777_216;
+#[test]
+fn a_table_over_its_byte_limit_is_refused() {
+    assert!(TranspositionTable::with_slots_within_bytes(1, 0).is_none());
+}
+
+#[test]
+fn a_table_larger_than_isize_max_is_refused() {
+    // The MiB count fits in bytes, but Vec refuses a capacity above isize::MAX.
+    assert!(TranspositionTable::of_mib(usize::MAX >> 20).is_none());
+}
 
 /// Four distinct moves to remember: `MoveKey` has no constructor of its own.
 fn moves() -> Result<[MoveKey; 4], String> {
@@ -65,22 +74,6 @@ fn same_move(entry: Option<Entry>, movement: MoveKey) -> bool {
 
 fn remaining_depth(entry: Option<Entry>) -> Option<u8> {
     entry.map(|entry| entry.remaining_depth)
-}
-
-/// D92: the table is 16 MiB, and the number of entries follows from the size
-/// of an entry. The production entries fit in 16 MiB, and one more slot of
-/// the same size would not.
-#[test]
-fn the_production_table_fills_sixteen_mib() {
-    let slot = size_of::<Option<Entry>>();
-    assert!(
-        PRODUCTION_ENTRIES * slot <= SIXTEEN_MIB,
-        "{PRODUCTION_ENTRIES} slots of {slot} bytes exceed 16 MiB"
-    );
-    assert!(
-        (PRODUCTION_ENTRIES + 1) * slot > SIXTEEN_MIB,
-        "{PRODUCTION_ENTRIES} slots of {slot} bytes leave room for another in 16 MiB"
-    );
 }
 
 /// The move order memory each `go` builds holds a table: after a finished

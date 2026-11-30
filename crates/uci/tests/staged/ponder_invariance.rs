@@ -95,6 +95,8 @@ const CASES: &[&[&str]] = &[
     &[PONDER, "go infinite", "stop"],
     &[PONDER, BLACK_TO_MOVE, "go infinite", "stop"],
     &[PONDER, "go wtime 60000 btime 60000 movetime 1000 nodes 1000 depth 3"],
+    &[PONDER, "go infinite", "ponderhit", "stop"],
+    &[PONDER, "go depth 2", "ponderhit", "isready"],
     // go ponder, ended by stop and by ponderhit then stop.
     &[PONDER, "go ponder wtime 60000 btime 60000", "stop"],
     &[PONDER, BLACK_TO_MOVE, "go ponder wtime 60000 btime 60000 winc 1000 binc 1000", "ponderhit", "stop"],
@@ -103,6 +105,7 @@ const CASES: &[&[&str]] = &[
     &[PONDER, "go ponder nodes 1000", "stop"],
     &[PONDER, "go ponder depth 3", "stop"],
     &[PONDER, "go ponder infinite", "ponderhit", "stop"],
+    &[PONDER, "go ponder nodes 1", "ponderhit", "ponderhit", "stop"],
     // MultiPV before and after the setting, and changed between gos.
     &["setoption name MultiPV value 3", PONDER, "go wtime 60000 btime 60000"],
     &[PONDER, "setoption name MultiPV value 3", BLACK_TO_MOVE, "go depth 2"],
@@ -127,6 +130,7 @@ struct Received {
     requested_variations: NonZeroU8,
     started_at_go: bool,
     interrupted_at_receipt: bool,
+    pondering_at_receipt: bool,
 }
 
 /// The position shows as its side to move and hash, to keep a failure short.
@@ -141,6 +145,7 @@ impl fmt::Debug for Received {
             .field("requested_variations", &self.requested_variations)
             .field("started_at_go", &self.started_at_go)
             .field("interrupted_at_receipt", &self.interrupted_at_receipt)
+            .field("pondering_at_receipt", &self.pondering_at_receipt)
             .finish()
     }
 }
@@ -232,6 +237,7 @@ fn scripted_search(
             earlier,
             limits,
             requested_variations,
+            pondering,
             interrupt,
             started,
         } = request;
@@ -247,6 +253,7 @@ fn scripted_search(
                 requested_variations,
                 started_at_go,
                 interrupted_at_receipt,
+                pondering_at_receipt: pondering.load(Ordering::Relaxed),
             });
             recorder.hold
         };

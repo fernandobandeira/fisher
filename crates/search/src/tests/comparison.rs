@@ -2,6 +2,8 @@
 //! Compares the search that `search` exports with plain minimax, on the
 //! corpus of fisher-4yn. Plain minimax supplies every expected value here.
 
+mod hash_size;
+
 use std::{
     error::Error,
     io::{self, Write},

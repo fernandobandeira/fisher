@@ -7,6 +7,12 @@ checker and Stockfish 19 disagree. The owner decided each one on
 2026-11-28, in a comment on its ticket. The implementation of all five
 follows in one pull request by a different author.
 
+On 2026-11-30 fisher-cke.3, another author who implements none of the
+five, restaged the search after `a7a8N` in `move-letter-case.uci` under
+the draws by rule the owner decided on 2026-11-29 (fisher-r6y D119 and
+D120), and reran the derivation of every search line. See
+[Derivation of the session lines](#derivation-of-the-session-lines).
+
 No test reads anything here yet. See [Activation](#activation).
 
 | File | What it holds |
@@ -90,11 +96,13 @@ Decision: follow Stockfish 19 for the `position fen` form. 32 rows.
 
 The session `field-counts.uci` proves the positions end to end. After each
 accepted command, `go depth 1` must report a node total (the number of
-legal moves, Stockfish's `go perft 1` count) and a material score that the
-position before it does not, so a command rejected by mistake shows. Where
-one move alone has the best score, the principal variation and `bestmove`
-are literal. The scores are material under fisher-2aj rules 2 and 3,
-enumerated with python-chess 1.11.2 over every legal move; see
+legal moves, Stockfish's `go perft 1` count), a score or a literal
+principal variation that the search before it does not, so a command
+rejected by mistake shows. Where one move alone has the best score, the
+principal variation and `bestmove` are literal. The scores are material under
+fisher-2aj rules 2 and 3, except that a root move leaving a draw by rule
+scores 0 (fisher-r6y D119 and D120), enumerated with python-chess 1.11.2
+over every legal move; see
 [Derivation of the session lines](#derivation-of-the-session-lines).
 
 ### fisher-ec3: large move counters
@@ -294,56 +302,119 @@ fields`, and `move-letter-case.uci` line 26 gets `info string position
 rejected: malformed UCI move "E2E4"`. Copies with each command rewritten
 to the six-field, lowercase form fisher already accepts (the same
 positions) passed in full. That run checks the derived search lines
-against fisher; it is not their source.
+against fisher; it is not their source. It predates the draws by rule:
+the search after `a7a8N`, which it passed at `cp -300`, is now staged at
+`cp 0`.
 
 ## Derivation of the session lines
 
-For each accepted command, the position is Stockfish's `Fen:` line from
-`probes.txt`. python-chess 1.11.2 then listed the legal moves (their count
-equals Stockfish's `go perft 1` total for every position) and scored each
-by material after the move, for the color that moved, with fisher-2aj rule
-2's values: pawn 100, knight 300, bishop 300, rook 500, queen 900. The
-depth-1 score is the best of those.
+For each accepted command, python-chess 1.11.2 set up the position as
+Stockfish 19 reads the command: the FEN fields up to the exact word
+`moves`, the missing ones filled with the defaults of fisher-aii, then
+each move lowercased and played. The positions those moves pass through
+are the earlier positions. The FEN it reached equals the row's `fen` in
+`commands.tsv`, Stockfish's `Fen:` line, for every accepted command of both
+sessions; the first command of each, from `rejected-position.uci`, has no
+row and gives a six-field FEN. python-chess then listed the legal moves (their count equals Stockfish's
+`go perft 1` total for every position) and scored each root move:
+
+- 0 if the position after it is a draw by rule (fisher-r6y D119 and
+  D120): insufficient material, as python-chess's
+  `is_insufficient_material` answers; a halfmove clock of 100 or more
+  unless the side to move is checkmated; or the third occurrence of the
+  position, counting the earlier positions;
+- otherwise by material after the move, for the color that moved, with
+  fisher-2aj rule 2's values: pawn 100, knight 300, bishop 300, rook 500,
+  queen 900.
+
+The root itself is never scored as a draw (D119). The depth-1 score is the
+best of the root moves' scores.
 
 ```python
 import chess
 VALUES = {chess.PAWN: 100, chess.KNIGHT: 300, chess.BISHOP: 300,
           chess.ROOK: 500, chess.QUEEN: 900, chess.KING: 0}
+DEFAULTS = ["w", "-", "-", "0", "1"]
 
 def material(board, color):
     return sum(VALUES[p.piece_type] * (1 if p.color == color else -1)
                for p in board.piece_map().values())
 
-def depth_one(fen):
-    board = chess.Board(fen)
+def draw_by_rule(board):
+    return (board.is_insufficient_material()
+            or (board.halfmove_clock >= 100 and not board.is_checkmate())
+            or board.is_repetition(3))
+
+def position(command):
+    words = command.split()
+    if words[1] == "startpos":
+        board, moves = chess.Board(), words[3:]
+    else:
+        fields = []
+        for i, word in enumerate(words[2:], 2):
+            if word == "moves":
+                break
+            fields.append(word)
+        moves = words[i + 1:] if word == "moves" else []
+        board = chess.Board(" ".join((fields + DEFAULTS[len(fields) - 1:])[:6]))
+    for move in moves:
+        board.push_uci(move.lower())
+    return board
+
+def depth_one(command):
+    board = position(command)
     scores = {}
     for move in board.legal_moves:
         board.push(move)
-        scores[move.uci()] = material(board, not board.turn)
+        scores[move.uci()] = (0 if draw_by_rule(board)
+                              else material(board, not board.turn))
         board.pop()
     best = max(scores.values())
     return len(scores), best, sorted(m for m, s in scores.items() if s == best)
 ```
 
-| Command in the session | Nodes | Score | Best moves |
-|---|---|---|---|
-| `7k/8/5K1Q/8/8/8/8/8 b - - 0 1` | 1 | cp -900 | h8g8 |
-| `4k2r/8/8/8/8/8/8/4K2R w` | 14 | cp 500 | h1h8 |
-| `4k2r/8/8/8/8/8/8/4K2R b` | 14 | cp 500 | h8h1 |
-| `4k2r/8/8/8/8/8/8/4K2R w K` | 15 | cp 500 | h1h8 |
-| `... w K moves e1g1` | 12 | cp 0 | 12 tied |
-| `4k3/8/8/3pP3/8/8/8/4K3 w -` | 6 | cp 0 | 6 tied |
-| `... w - d6`, `... w - d6 0 1` | 7 | cp 100 | e5d6 |
-| `4k3/8/8/8/3pP3/8/8/4K3 b - e3 0`, `... b - e3 0 1 7` | 7 | cp 100 | d4e3 |
-| `4k3/8/8/8/8/8/8/R3K3 w - - 0 1 Moves e1e2` | 15 | cp 500 | 15 tied |
-| `... R3K3 w moves e1e2`, `... 0 1 junk moves e1e2` | 5 | cp -500 | 5 tied |
-| `4k3/8/8/8/8/8/8/4K3 w - - 0 1 7` | 5 | cp 0 | 5 tied |
-| `startpos moves E2E4` | 20 | cp 0 | 20 tied |
-| `startpos moves e2E4 D7d5` | 31 | cp 100 | e4d5 |
-| `... moves a7a8Q`, `A7A8Q` | 3 | cp -900 | 3 tied |
-| `... moves a7a8N` | 5 | cp -300 | 5 tied |
-| `... 4K2R w K - 0 1 moves E1G1` | 3 | cp -500 | 3 tied |
-| `... moves E1D2 E8D7` | 12 | cp 900 | a7a8q |
+| Command in the session | Nodes | Score | Best moves | Root moves drawn by rule |
+|---|---|---|---|---|
+| `7k/8/5K1Q/8/8/8/8/8 b - - 0 1` | 1 | cp -900 | h8g8 | none |
+| `4k2r/8/8/8/8/8/8/4K2R w` | 14 | cp 500 | h1h8 | none |
+| `4k2r/8/8/8/8/8/8/4K2R b` | 14 | cp 500 | h8h1 | none |
+| `4k2r/8/8/8/8/8/8/4K2R w K` | 15 | cp 500 | h1h8 | none |
+| `... w K moves e1g1` | 12 | cp 0 | 12 tied | none |
+| `4k3/8/8/3pP3/8/8/8/4K3 w -` | 6 | cp 0 | 6 tied | none |
+| `... w - d6`, `... w - d6 0 1` | 7 | cp 100 | e5d6 | none |
+| `4k3/8/8/8/3pP3/8/8/4K3 b - e3 0`, `... b - e3 0 1 7` | 7 | cp 100 | d4e3 | none |
+| `4k3/8/8/8/8/8/8/R3K3 w - - 0 1 Moves e1e2` | 15 | cp 500 | 15 tied | none |
+| `... R3K3 w moves e1e2`, `... 0 1 junk moves e1e2` | 5 | cp -500 | 5 tied | none |
+| `4k3/8/8/8/8/8/8/4K3 w - - 0 1 7` | 5 | cp 0 | 5 tied | all 5: king against king |
+| `startpos moves E2E4` | 20 | cp 0 | 20 tied | none |
+| `startpos moves e2E4 D7d5` | 31 | cp 100 | e4d5 | none |
+| `... moves a7a8Q`, `A7A8Q` | 3 | cp -900 | 3 tied | none |
+| `... moves a7a8N` | 5 | cp 0 | 5 tied | all 5: a king and a knight against a king |
+| `... 4K2R w K - 0 1 moves E1G1` | 3 | cp -500 | 3 tied | none |
+| `... moves E1D2 E8D7` | 12 | cp 900 | a7a8q | a7a8n and a7a8b: a king and one minor piece against a king |
+
+**Restaged on 2026-11-30 (fisher-cke.3).** fisher-cke.2 derived the lines
+on 2026-11-28 by material alone, before the owner decided the draws by
+rule. Rerun with the draws by rule over every `go depth 1` line of both
+sessions, the derivation changes one line: the search after `a7a8N`,
+from `cp -300` to `cp 0`. Under material alone each of Black's five
+replies left a knight against it; each now leaves insufficient material.
+Two other searches meet a draw by rule without changing: after
+`4k3/8/8/8/8/8/8/4K3 w - - 0 1 7` every root move scored 0 by material
+already, and after `E1D2 E8D7` the underpromotions `a7a8n` and `a7a8b`
+fall from 300 to 0 below `a7a8q`'s 900. Neither of the other rules
+applies: no searched position has a halfmove clock above 2, and no
+`position` command plays more than two moves, too few for any position to
+occur a third time. D121's second occurrence after the root cannot arise
+at depth 1 either.
+
+Each search after an accepted command still reports something the search
+before it does not. The new `cp 0 nodes 5` differs in its score and node
+total from the `cp -900 nodes 3` before it (after `a7a8Q`) and after it
+(after `A7A8Q`). Four searches differ from the one before only in their
+literal principal variation and `bestmove`: `4k2r/8/8/8/8/8/8/4K2R b`
+(`h8h1` after `h1h8`) and the three searches from `... b - e3 0` to
+`... b - e3 0 1 7`, which alternate `d4e3` and `e5d6`.
 
 The python-chess FENs of the fisher-ec3 rows came from this script,
 run on `commands.tsv`:

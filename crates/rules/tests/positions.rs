@@ -154,6 +154,87 @@ fn halfmove_clock_matches_shakmaty() {
 }
 
 #[test]
+fn en_passant_square_matches_shakmaty() -> Result<(), Box<dyn std::error::Error>> {
+    // In perft position 3 after e2e4, fxe3 would expose the black king to
+    // the rook on b4. Keep this case even if the random walks change.
+    let fen = "8/2p5/3p4/KP5r/1R2Pp1k/8/6P1/8 b - e3 0 1";
+    let reference = fen
+        .parse::<Fen>()?
+        .into_position::<Chess>(CastlingMode::Standard)?;
+    compare_en_passant_square(&Position::from_fen(fen)?, &reference);
+    compare_position_state_on_reference_games(compare_en_passant_square)
+}
+
+fn compare_en_passant_square(position: &Position, reference: &Chess) {
+    assert_eq!(
+        position
+            .en_passant_square()
+            .map(|square| square.to_string()),
+        reference
+            .ep_square(EnPassantMode::Legal)
+            .map(|square| square.to_string()),
+        "{}",
+        Fen::from_position(reference, EnPassantMode::Always)
+    );
+}
+
+#[test]
+fn castling_rights_match_shakmaty() -> Result<(), Box<dyn std::error::Error>> {
+    compare_position_state_on_reference_games(|position, reference| {
+        let mut actual: Vec<_> = position
+            .castling_rights()
+            .map(|square| square.to_string())
+            .collect();
+        let mut expected: Vec<_> = reference
+            .castles()
+            .castling_rights()
+            .into_iter()
+            .map(|square| square.to_string())
+            .collect();
+        actual.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(
+            actual,
+            expected,
+            "{}",
+            Fen::from_position(reference, EnPassantMode::Always)
+        );
+    })
+}
+
+fn compare_position_state_on_reference_games(
+    compare: impl Fn(&Position, &Chess),
+) -> Result<(), Box<dyn std::error::Error>> {
+    for (index, (fen, _)) in perft_positions().enumerate() {
+        let start = fen
+            .parse::<Fen>()?
+            .into_position::<Chess>(CastlingMode::Standard)?;
+        let seeds = if index == 0 {
+            1..=21
+        } else {
+            SEEDS_FROM_PUBLISHED_POSITIONS
+        };
+        for seed in seeds {
+            let mut position = Position::from_fen(fen)?;
+            reference_game(&start, seed, |reference, chosen| {
+                compare(&position, reference);
+                if let Some(chosen) = chosen {
+                    let uci = UciMove::from_standard(chosen).to_string();
+                    position = position
+                        .legal_moves()
+                        .into_iter()
+                        .find(|movement| uci_move(*movement) == uci)
+                        .ok_or_else(|| format!("missing move {uci} at {}", position.to_fen()))?
+                        .play();
+                }
+                Ok(())
+            })?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn insufficient_material_matches_shakmaty() -> io::Result<()> {
     // Start some games with two bishops on squares of one color, bishops on
     // squares of both colors, or a bishop and a knight. The published positions

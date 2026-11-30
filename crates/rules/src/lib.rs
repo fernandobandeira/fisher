@@ -204,6 +204,31 @@ impl Position {
         self.side_to_move
     }
 
+    /// The target square if the side to move has a legal en passant capture.
+    /// A FEN target square with no legal en passant capture yields `None`.
+    #[must_use]
+    pub fn en_passant_square(&self) -> Option<Square> {
+        if self.hashed_en_passant {
+            self.en_passant
+        } else {
+            None
+        }
+    }
+
+    /// The home square of each rook for which its color retains the castling
+    /// right, even when castling is currently illegal.
+    pub fn castling_rights(&self) -> impl Iterator<Item = Square> {
+        [
+            (Color::White, Castle::Kingside),
+            (Color::White, Castle::Queenside),
+            (Color::Black, Castle::Kingside),
+            (Color::Black, Castle::Queenside),
+        ]
+        .into_iter()
+        .filter(|&(color, castle)| self.castling_rights.has(color, castle))
+        .map(|(color, castle)| castle.rook_home(color))
+    }
+
     /// Returns the number of plies since the last capture or pawn move.
     #[must_use]
     pub fn halfmove_clock(&self) -> u64 {

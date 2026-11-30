@@ -29,8 +29,8 @@ use rules::{Move, Position};
 use shakmaty::Chess;
 
 use super::{
-    CHOSEN, COUNTING_BEFORE_THE_ROOT, Chosen, FORTRESS, PASSES, WITHOUT_THE_SECOND_OCCURRENCE,
-    any_second_occurrence, assert_errors, check_root_move,
+    CHOSEN, COUNTING_BEFORE_THE_ROOT, Chosen, FORTRESS, FORTRESS_BLACK_TO_MOVE, PASSES,
+    WITHOUT_THE_SECOND_OCCURRENCE, any_second_occurrence, assert_errors, check_root_move,
 };
 use crate::{
     FinishedResult, Score, SearchResult,
@@ -389,9 +389,16 @@ fn search_at_the_horizon_only(
 /// at depth 6 it plays through the second occurrence at ply 5 and ends at
 /// ply 6, on the second occurrence of the position after Black's first
 /// reply, at the horizon. The length catches it, and so would the prefixes
-/// (shown below).
+/// (shown below). With Black to move at depth 6 it may pass, or break the tie
+/// for `a8b8 h1g1 b8a8 g1h1 a8b8 h1g1`, which plays through the second
+/// occurrence at ply 5 to the one at ply 6: 6 plies is a length the root
+/// allows, so only the prefixes catch it.
 #[test]
 fn a_search_that_scores_the_second_occurrence_only_at_the_horizon_fails() {
+    let goes_on_after_ply_5 = format!(
+        "{FORTRESS_BLACK_TO_MOVE} at depth 6: after a8b8, 5 plies into the variation, \
+         the position scores 0, but the variation goes on"
+    );
     assert_errors(
         &errors_of(&search_at_the_horizon_only),
         &[
@@ -400,7 +407,7 @@ fn a_search_that_scores_the_second_occurrence_only_at_the_horizon_fails() {
             &["the fortress, White to move at depth 6: * has a variation of 6 plies, not 5"],
             PASSES,
             PASSES,
-            PASSES,
+            &["", &goes_on_after_ply_5],
             PASSES,
             PASSES,
             PASSES,

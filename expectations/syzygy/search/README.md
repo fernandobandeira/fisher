@@ -79,6 +79,12 @@ of the sessions are outside the tables, so D137 changes none of their
 values. On random-3:320 of `root-ranks.tsv`, a won root, the references
 give c6c5 `cp 100` at depth 2 with DTZ, its material after a reply, and
 `cp 19999` with the WDL files alone, where the position after it is probed.
+Everything that stages or replays a score follows the same decision:
+`search.py`'s score intervals and `tbhits` (`below_root`), checked on that
+root with DTZ and with the WDL files alone before `sessions` writes
+anything (`check_d137`), and the replay of D5 in the tests of `search`
+(`replay_scores`, tested by `the_replay_follows_d137_below_a_root_in_the_tables`),
+as fisher's replay already does.
 
 `stockfish.txt` shows Stockfish 19 scoring the won-capture root `cp 19999`
 from depth 2, the win at ply 1, and avoiding the capture of the
@@ -211,23 +217,30 @@ root of [`won-roots.tsv`](won-roots.tsv) at a fixed `go depth` or
 color that wins checkmates before the other color, to move, can claim a
 draw under the fifty-move rule or by repetition (`can_claim_draw`, which
 counts a claim on the move about to be made, FIDE Laws articles 9.2 and
-9.3). A stalemate, insufficient material, an illegal or missing `bestmove`,
-no reply within the hang timeout, or 500 plies fail it.
+9.3). A stalemate, insufficient material, or 500 plies fail it.
+
+An illegal or missing `bestmove`, the engine ending, or no reply by the
+hang timeout is a run error in both modes, not a game the judge failed: the
+run stops at once with exit status 1, naming the root and the ply.
 
 The engine must answer `SyzygyPath` with Stockfish's `Found` line first,
-and the script reads its counts. In the default mode, `tables`, the line
-must count at least the complete set's WDL and DTZ tables up to the largest
-root played (35 each for the committed roots, 145 with 5 pieces) and reach
-that many pieces, and python-chess must find each root's WDL and DTZ in the
-path. Otherwise nothing is played: an engine that loaded no table, or too
-few, fails at once. The mode `control` is the negative control: the line
-must count 0 WDL and 0 DTZ, and the run passes when the judge fails at
-least one game.
+and the script reads its counts. In the default mode, `tables`, two checks
+must pass before anything is played. The engine's: the line must count at
+least the complete set's WDL and DTZ tables up to the largest root played
+(35 each for the committed roots, 145 with 5 pieces) and reach that many
+pieces. The path's: every set of pieces of that complete set
+(`chess.syzygy.tablenames`) must have both its `.rtbw` and its `.rtbz` file
+in a directory of the path, and python-chess must probe each root's WDL and
+DTZ there. Otherwise nothing is played: an engine that loaded no table, or
+too few, fails at once, and so does a path with one table swapped for
+another, which the counts alone would pass. The mode `control` is the
+negative control: the line must count 0 WDL and 0 DTZ, and the run passes
+only when every game is played legally to its end and the judge fails at
+least one of them.
 
-Every reply has a hang timeout of 120 seconds (`HANG_TIMEOUT`), never an
-expected duration (CODING_STANDARDS.md, Flaky tests): an engine that stays
-alive but stops replying fails its game, and the message names the root and
-the ply.
+Every wait for the engine has one deadline, 120 seconds (`HANG_TIMEOUT`)
+after the wait starts, which lines such as `info` do not move. It is a hang
+timeout, never an expected duration (CODING_STANDARDS.md, Flaky tests).
 
 The won roots: `chosen:1` (DTZ 58) and `chosen:3` (DTZ 32), then for each
 piece count the longest win of each set of pieces among the random rows:

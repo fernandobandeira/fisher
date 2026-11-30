@@ -21,7 +21,7 @@ use super::{
     principal_variation,
     table_rules::{
         COMMITTED, EMPTY, Probe, TABLE_WIN, TableRule, Tables, d128, probe_score, probes_inside,
-        tables, wdl_tables,
+        replay_scores, tables, wdl_tables,
     },
 };
 use crate::Score;
@@ -201,7 +201,8 @@ fn with_no_table_the_staged_roots_score_as_without_a_path() -> TestResult {
 }
 
 /// Every literal variation of `root-scores.tsv` replays under D5, a
-/// variation that ends at a table position included.
+/// variation that ends at a table position included, where D137 lets the
+/// search probe below the root.
 #[test]
 fn every_staged_variation_replays() -> TestResult {
     let committed = tables(COMMITTED);
@@ -214,13 +215,14 @@ fn every_staged_variation_replays() -> TestResult {
         } else {
             &empty
         };
+        let table_score = replay_scores(used, std::slice::from_ref(&root));
         for &(root_move, score, variation) in &staged.root_moves {
             if variation == "{pv}" {
                 continue;
             }
             let value = staged_value(score)?;
             principal_variation::verify_with_tables(
-                |position, ply| used.score_at(position, ply),
+                &table_score,
                 &[],
                 &root,
                 staged.depth,
@@ -232,6 +234,35 @@ fn every_staged_variation_replays() -> TestResult {
         }
     }
     assert!(replayed > 0, "no literal variation in root-scores.tsv");
+    Ok(())
+}
+
+/// D137 in the replay (fisher-wkh.4's review): random-3:320 of
+/// `root-ranks.tsv`, a root the committed tables hold, at depth 2. With DTZ
+/// nothing below it is probed, so c6c5 needs White's reply and scores cp 100
+/// by material, and c6c5 alone with cp 19999 is rejected. With the WDL
+/// files alone the root is won and probing stays on, so c6c5 alone with cp
+/// 19999 replays. A replay that ignores D137 accepts c6c5 alone with DTZ.
+#[test]
+fn the_replay_follows_d137_below_a_root_in_the_tables() -> TestResult {
+    const ROOT: &str = "8/8/2p5/8/8/8/k7/4K3 b - - 0 1";
+    let root = chess_position(&Position::from_fen(ROOT)?);
+    let game = [root.clone()];
+    let committed = tables(COMMITTED);
+    let with_dtz = replay_scores(&committed, &game);
+    principal_variation::verify_with_tables(&with_dtz, &[], &root, 2, 100, ["c6c5", "e1d2"])?;
+    let one_ply =
+        principal_variation::verify_with_tables(&with_dtz, &[], &root, 2, 19_999, ["c6c5"])
+            .map_or_else(|error| error, |()| String::new());
+    assert_eq!(
+        one_ply,
+        format!("{ROOT}: principal variation expected 2 plies, got 1")
+    );
+    let wdl_only = wdl_tables(COMMITTED);
+    let without_dtz = replay_scores(&wdl_only, &game);
+    principal_variation::verify_with_tables(&without_dtz, &[], &root, 2, 19_999, ["c6c5"])?;
+    let ignoring_d137 = |position: &Chess, ply| committed.score_at(position, ply);
+    principal_variation::verify_with_tables(ignoring_d137, &[], &root, 2, 19_999, ["c6c5"])?;
     Ok(())
 }
 

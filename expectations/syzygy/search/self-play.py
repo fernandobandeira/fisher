@@ -26,22 +26,28 @@ game, with ucinewgame between games.
 
 Before the first game the engine must answer SyzygyPath with Stockfish's
 "info string Found <n> WDL and <m> DTZ tablebase files (up to <k>-man)."
-(D130). In tables mode, n and m must each be at least the number of tables
-of the complete set up to the largest root played (5 for 3 pieces, 35 for 4,
-145 for 5) and k at least its pieces, and python-chess must find each root's
-WDL and DTZ in PATH; otherwise nothing is played and the exit status is 1. So
-an engine that loaded no table, or too few, fails at once instead of playing
-without them. In control mode the line must say 0 WDL and 0 DTZ, and the run
-succeeds when at least one game fails.
+(D130). In tables mode, two checks must pass before anything is played, or
+the exit status is 1:
 
-Every reply the script waits for has a deadline of HANG_TIMEOUT seconds, a
-hang timeout and not an expected duration (CODING_STANDARDS.md, Flaky
-tests): an engine that stays alive but stops replying fails the run, and the
-message names the root and the ply.
+- the engine's: n and m must each be at least the number of tables of the
+  complete set up to the largest root played (5 for 3 pieces, 35 for 4, 145
+  for 5), and k at least its pieces;
+- the path's: every set of pieces of that complete set (python-chess
+  chess.syzygy.tablenames) must have both its WDL file (.rtbw) and its DTZ
+  file (.rtbz) in a directory of PATH, and python-chess must probe each
+  root's WDL and DTZ there.
+
+So an engine that loaded no table, or too few, fails at once instead of
+playing without them, and so does a PATH that misses a table some game may
+reach, whatever the engine counts. In control mode the line must say 0 WDL
+and 0 DTZ.
+
+Every wait for the engine has one deadline, HANG_TIMEOUT seconds after the
+wait starts, however many lines come before the reply: a hang timeout and
+not an expected duration (CODING_STANDARDS.md, Flaky tests).
 
 A game passes when the color that wins, the side to move at the root,
-checkmates. It
-fails, and the game stops, at the first of:
+checkmates. It fails, and the game stops, at the first of:
 
 - a position where the other color is to move and can claim a draw under
   the fifty-move rule or by repetition (python-chess can_claim_draw, FIDE
@@ -49,11 +55,16 @@ fails, and the game stops, at the first of:
   made). The color that wins never claims;
 - a stalemate, insufficient material, or the color that wins
   checkmated;
-- an illegal or missing bestmove, or the engine ending;
 - 500 plies, far beyond any staged DTZ.
 
+An illegal or missing bestmove, the engine ending, or no reply by the
+deadline is not a game the judge failed but a run error, in both modes: the
+run stops at once, names the root and the ply, and exits with status 1.
+
 It prints one line per game and a summary. In tables mode it exits with
-status 1 if any game fails; in control mode, if none does.
+status 1 if any game fails. In control mode it exits with status 0 only
+when every game was played legally to its end and at least one of them
+failed the judge, so an engine that cannot play does not pass the control.
 """
 
 from pathlib import Path
@@ -62,6 +73,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 
 import chess
 import chess.syzygy
@@ -81,6 +93,10 @@ FOUND = re.compile(
 
 class Hang(Exception):
     """The engine is alive but wrote no reply within HANG_TIMEOUT."""
+
+
+class RunError(Exception):
+    """The engine could not play: the run is not judged."""
 
 
 class Engine:
@@ -109,12 +125,17 @@ class Engine:
 
     def read_until(self, prefix, where):
         """Every line up to and including the first that starts with prefix.
-        Raises EOFError if the engine ends first, and Hang if no line comes
-        within the timeout; `where` names the wait in the message."""
+        Raises EOFError if the engine ends first, and Hang if that line has
+        not come by one deadline, the timeout after the wait starts: other
+        lines do not move it. `where` names the wait in the message."""
+        deadline = time.monotonic() + self.timeout
         lines = []
         while True:
             try:
-                line = self.lines.get(timeout=self.timeout)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise queue.Empty
+                line = self.lines.get(timeout=remaining)
             except queue.Empty:
                 raise Hang(f"no reply within {self.timeout} s waiting for {prefix!r} {where}; "
                            f"read {lines[-3:]}") from None
@@ -147,7 +168,8 @@ def read_roots(which):
 
 
 def play(engine, root, limit):
-    """Plays one game. Returns (passed, reason, plies, moves)."""
+    """Plays one game. Returns (passed, reason, plies, moves), or raises
+    RunError when the engine cannot play it."""
     board = chess.Board(root["fen"])
     winner = board.turn
     engine.send("ucinewgame")
@@ -175,14 +197,14 @@ def play(engine, root, limit):
         try:
             reply = engine.read_until("bestmove", where)[-1].split()
         except (EOFError, Hang) as error:
-            return False, str(error), len(moves), moves
+            raise RunError(str(error)) from None
         text = reply[1] if len(reply) > 1 else ""
         try:
             move = chess.Move.from_uci(text)
         except ValueError:
             move = None
         if move is None or move not in board.legal_moves:
-            return False, f"illegal bestmove {text!r}", len(moves), moves
+            raise RunError(f"illegal bestmove {text!r} {where}; moves {' '.join(moves) or '(none)'}")
         board.push(move)
         moves.append(text)
 
@@ -203,14 +225,28 @@ def check_found(lines, path, roots, mode):
         return found[-1]
     largest = max(int(root["pieces"]) for root in roots)
     needed = COMPLETE_SET[largest]
+    # The engine's check: what it says it loaded.
     if wdl < needed or dtz < needed or pieces < largest:
         raise SystemExit(
             f"{found[-1]!r}: the roots go up to {largest} pieces, which needs at least "
             f"{needed} WDL and {needed} DTZ tables up to {largest}-man; nothing played")
-    # The roots' own tables, as python-chess finds them in PATH.
+    # The path's check: every set of pieces a game may reach, up to the
+    # largest root, has its WDL and its DTZ file in a directory of PATH. A
+    # count alone passes with one table swapped for another.
+    directories = [Path(d) for d in re.split(r"[:;]", path) if d]
+    required = list(chess.syzygy.tablenames(piece_count=largest))
+    if len(required) != needed:
+        raise SystemExit(f"python-chess names {len(required)} tables up to {largest}-man, not {needed}")
+    missing = [name + suffix for name in required for suffix in (".rtbw", ".rtbz")
+               if not any((d / (name + suffix)).is_file() for d in directories)]
+    if missing:
+        raise SystemExit(
+            f"{found[-1]!r}: SyzygyPath {path} misses {len(missing)} of the {2 * needed} files "
+            f"of the complete set up to {largest}-man: {' '.join(missing)}; nothing played")
+    # The roots' own tables, as python-chess probes them in PATH.
     tablebase = chess.syzygy.Tablebase()
-    for directory in re.split(r"[:;]", path):
-        tablebase.add_directory(directory)
+    for directory in directories:
+        tablebase.add_directory(str(directory))
     for root in roots:
         board = chess.Board(root["fen"])
         try:
@@ -251,7 +287,13 @@ def main():
     print(f"python-chess {chess.__version__}; go {limit}; {len(roots)} roots ({which}); mode {mode}")
     failed = 0
     for root in roots:
-        passed, reason, plies, moves = play(engine, root, limit)
+        try:
+            passed, reason, plies, moves = play(engine, root, limit)
+        except RunError as error:
+            engine.quit()
+            print(f"ERROR\t{root['id']}\t{root['fen']}\t{error}")
+            raise SystemExit(f"run error in {root['id']}: the engine could not play, "
+                             f"so the run is not judged ({mode} mode)") from None
         failed += not passed
         verdict = "pass" if passed else "FAIL"
         print(f"{verdict}\t{root['id']}\t{root['fen']}\tdtz {root['dtz']}\t{plies} plies\t{reason}")

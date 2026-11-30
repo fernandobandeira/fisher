@@ -164,33 +164,43 @@ def literal_slots(results):
     return slots
 
 
-def tree_keys(board, remaining, seen):
+def below_root(board, tables):
+    """The tables the search probes below the root `board`: `tables`, or none
+    when D137 turns probing inside the tree off (reference.probes_inside).
+    Every calculation of a score interval or of tbhits goes through it, as
+    reference.root_scores does."""
+    return tables if reference.probes_inside(board, tables) else reference.NO_TABLES
+
+
+def tree_keys(board, remaining, largest, seen):
     """Every position below the root to `remaining` plies, by python-chess's
     sameness (the key of a position hash): the set of (draw, may probe)
     pairs it meets on different paths. May probe is whether D128's
-    conditions on the position hold: no more than 4 pieces, a halfmove
-    clock of 0, no castling right. Positions at the horizon are left out:
-    nothing is probed or remembered there."""
+    conditions on the position hold: no more than `largest` pieces (0 when
+    nothing is probed below the root), a halfmove clock of 0, no castling
+    right. Positions at the horizon are left out: nothing is probed or
+    remembered there."""
     for move in list(board.legal_moves):
         board.push(move)
         drawn = reference.draw_by_rule(board)
         probed = (
-            len(board.piece_map()) <= 4
+            len(board.piece_map()) <= largest
             and board.halfmove_clock == 0
             and not board.castling_rights
         )
         if remaining > 1:
             seen.setdefault(board._transposition_key(), set()).add((drawn, probed))
         if not drawn and remaining > 1:
-            tree_keys(board, remaining - 1, seen)
+            tree_keys(board, remaining - 1, largest, seen)
         board.pop()
 
 
-def mixed_keys(board, depth):
+def mixed_keys(board, depth, tables):
     """The positions met on two paths, below the root and above the
-    horizon, where D128's conditions hold on one and not on the other."""
+    horizon, where D128's conditions hold on one and not on the other, with
+    the tables probed below the root."""
     seen = {}
-    tree_keys(board, depth, seen)
+    tree_keys(board, depth, below_root(board, tables).largest, seen)
     return {key for key, v in seen.items() if len({p for _, p in v}) > 1}, seen
 
 
@@ -245,7 +255,9 @@ def scored_interval(board, remaining, ply, tables, mixed, probe):
 
 
 def root_intervals(board, depth, tables, mixed):
-    """Each root move's score interval, from the root's color."""
+    """Each root move's score interval, from the root's color, with the
+    tables probed below the root (D137)."""
+    tables = below_root(board, tables)
     out = {}
     for move in list(board.legal_moves):
         board.push(move)
@@ -258,7 +270,10 @@ def root_intervals(board, depth, tables, mixed):
 def root_move_probed(board, tables):
     """Whether some root move reaches a position that D128 probes once a ply
     of depth remains below it, and that a loaded table holds: every search
-    visits each root move, so it probes that position from depth 2."""
+    visits each root move, so it probes that position from depth 2. False
+    when D137 turns probing below the root off."""
+    if not reference.probes_inside(board, tables):
+        return False
     for move in list(board.legal_moves):
         board.push(move)
         try:
@@ -283,6 +298,47 @@ def tbhits_token(board, depth, tables, probes):
     raise SystemExit(f"{board.fen()} at depth {depth}: tbhits is neither surely positive nor 0; nothing written")
 
 
+# D137's check, on a root the tables hold (fisher-wkh.4's review): random-3:320
+# of root-ranks.tsv at depth 2. With DTZ, nothing is probed below it and
+# c6c5 scores cp 100 by material; with the WDL files alone the root is won,
+# probing stays on, and c6c5 scores cp 19999.
+D137_ROOT = "8/8/2p5/8/8/8/k7/4K3 b - - 0 1"
+D137_CASES = [
+    # (DTZ loaded, c6c5's score, tbhits at depth 2)
+    (True, "cp 100", TBHITS_NONE),
+    (False, "cp 19999", TBHITS_POSITIVE),
+]
+
+
+def check_d137(tables_dir):
+    """The intervals and tbhits of command_sessions follow D137 as
+    reference.root_scores does, with DTZ and with the WDL files alone:
+    every root move's score lies in its interval, which is exact, and
+    tbhits is the token D137 gives. Raises SystemExit if not."""
+    board = chess.Board(D137_ROOT)
+    for dtz, c6c5, hits in D137_CASES:
+        tables = reference.Tables([tables_dir], dtz=dtz)
+        kind = "DTZ" if dtz else "WDL only"
+        mixed, _ = mixed_keys(board, 2, tables)
+        before = tables.probes
+        results = reference.root_scores(board, 2, tables)
+        probes = tables.probes - before
+        ranges = root_intervals(board, 2, tables, mixed)
+        for score, move, _ in results:
+            low, high = ranges[move]
+            if not low == score == high:
+                raise SystemExit(
+                    f"D137 ({kind}) on {D137_ROOT} at depth 2: {move.uci()} scores "
+                    f"{reference.uci_score(score)}, outside its interval "
+                    f"[{reference.uci_score(low)}, {reference.uci_score(high)}]; nothing written")
+        scored = {move.uci(): reference.uci_score(score) for score, move, _ in results}
+        if scored["c6c5"] != c6c5:
+            raise SystemExit(f"D137 ({kind}): c6c5 scores {scored['c6c5']}, not {c6c5}; nothing written")
+        token = tbhits_token(board, 2, tables, probes)
+        if token != hits:
+            raise SystemExit(f"D137 ({kind}): tbhits {token} at depth 2, not {hits}; nothing written")
+
+
 def comment(text):
     return "".join(f"# {line}\n" if line else "#\n" for line in text.strip("\n").split("\n"))
 
@@ -290,6 +346,7 @@ def comment(text):
 def command_sessions(tables_dir):
     tables = reference.Tables([tables_dir])
     assert tables.largest == 4, tables.largest
+    check_d137(tables_dir)
     scores = [
         "# Every root move's exact score from reference.py, for the search test of",
         "# fisher-wkh.5. Fields split at tabs: session, root FEN, tables",
@@ -306,7 +363,7 @@ def command_sessions(tables_dir):
     for name, fen, depth, scored_depth in ROOTS:
         board = chess.Board(fen)
         multipv = board.legal_moves.count()
-        mixed, seen = mixed_keys(board, scored_depth)
+        mixed, seen = mixed_keys(board, scored_depth, tables)
         mixed_draw = sum(1 for v in seen.values() if len({d for d, _ in v}) > 1)
         assert mixed_draw == 0, (name, mixed_draw)
         for with_tables in (True, False):

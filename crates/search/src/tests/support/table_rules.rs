@@ -245,6 +245,24 @@ pub(super) fn probes_inside(tables: &Tables, game: &[Chess]) -> bool {
     ranked.is_none_or(|wdls| wdls.into_iter().max().is_some_and(|best| best > Wdl::Draw))
 }
 
+/// The table scores a variation from the newest position of `game`, its
+/// root, may end at in the replay of D5 (`principal_variation::verify_with_tables`):
+/// `Tables::score_at`, or none when D137 turns probing below that root off
+/// (`probes_inside`), as the reference's search does.
+pub(super) fn replay_scores<'a>(
+    tables: &'a Tables,
+    game: &[Chess],
+) -> impl Fn(&Chess, u8) -> Option<i32> + use<'a> {
+    let probing = probes_inside(tables, game);
+    move |position, ply| {
+        if probing {
+            tables.score_at(position, ply)
+        } else {
+            None
+        }
+    }
+}
+
 /// Whether `root_probe` gets a DTZ for the root move that reaches the newest
 /// position of `line` (lines 1810 to 1835): a capture or pawn move needs the
 /// WDL table, a draw by the fifty-move rule or by repetition needs none, and

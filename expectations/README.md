@@ -587,14 +587,15 @@ Plain minimax with the draw rules gives every score.
 
 fisher-wkh.1 staged the [table results, broken copies and SyzygyPath sessions](syzygy/README.md)
 on 2026-11-30 for fisher-wkh.3, fisher-wkh.4 and fisher-a2q.7, under
-fisher-r6y D127 to D131. No test reads them until those slices. Every WDL
+fisher-r6y D127 to D131, D135 and D136. No test reads them until those slices. Every WDL
 and DTZ is python-chess 1.11.2's and shakmaty-syzygy 0.28.1's, which agree
 on every staged position: the two published suites, split by piece count,
-and at least 1,000 random positions each with 3, 4 and 5 pieces. The tables
-themselves are in [`test-data/syzygy/`](../test-data/syzygy/README.md). The
-eleven sessions follow Stockfish 19, except where D130 ends fisher on a
-directory that is missing or holds no table, and keep `tbhits` out of every
-line while no table is loaded. The owner reads the two exit texts at merge.
+and at least 1,000 random positions each with 3, 4 and 5 pieces, each
+reached by a recorded game of legal moves. The tables themselves are in
+[`test-data/syzygy/`](../test-data/syzygy/README.md). The twelve sessions
+follow Stockfish 19, except where D130 and D136 end fisher on a directory
+that is missing, alone or among others, or on directories that hold no
+table, and keep `tbhits` out of every line while no table is loaded. The owner reads the two exit texts at merge.
 
 ## FEN pilot decisions
 

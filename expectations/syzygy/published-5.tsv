@@ -3,15 +3,15 @@
 # shakmaty-syzygy 0.28.1 tests/chess.csv (sha256 86b310d9ba2fe0de0b47df1c534633b95ed5e17f5c8f2c767f6838b3e623cc57).
 # wdl and dtz: python-chess 1.11.2 (chess.syzygy) and shakmaty-syzygy 0.28.1 with shakmaty 0.30.3 (shakmaty-probe/), which agree on every row, and with the
 # published values. See README.md for the columns.
-id	fen	side	wdl	dtz	published-wdl	published-dtz	dtz-table
-chess.csv:206	K6k/8/2R5/8/8/pp6/8/8 w - - 0 1	w	-2	-9	-2	-9	this
-chess.csv:207	K6k/8/8/8/8/ppR5/8/8 b - - 0 1	b	2	1	2	1	other
-chess.csv:208	4K3/4q3/6p1/2k5/6p1/8/8/8 w - - 0 1	w	-2	-1	-2	-1	other
-chess.csv:209	3K4/8/3k4/8/4p3/4B3/5P2/8 w - - 0 1	w	2	15	2	15	this
-chess.csv:210	3K4/8/3k4/8/4pP2/4B3/8/8 b - f3 0 1	b	0	0	0	0	other
-chess.csv:212	1kB5/p2K4/8/1P6/8/8/8/8 b - - 0 1	b	-2	-2	-2	-2	other
-chess.csv:213	1kB5/3K4/8/pP6/8/8/8/8 w - a6 0 1	w	2	1	2	1	this
-chess.csv:214	7k/8/8/8/8/3q4/3qq3/2K5 w - - 0 1	w	-2	-1	-2	-1	other
-chess.csv:215	5BrN/8/8/8/8/2k5/8/2K5 b - - 0 1	b	2	1	2	1	other
-chess.csv:216	8/6B1/8/8/B7/8/K1pk4/8 b - - 0 1	b	-1	-101	-1	-101	other
-chess.csv:217	8/8/8/8/pP6/k7/8/KR6 b - b3 0 1	b	-2	-1	-2	-1	other
+id	fen	side	wdl	dtz	published-wdl	published-dtz	dtz-table	dtz-probe
+chess.csv:206	K6k/8/2R5/8/8/pp6/8/8 w - - 0 1	w	-2	-9	-2	-9	this	table
+chess.csv:207	K6k/8/8/8/8/ppR5/8/8 b - - 0 1	b	2	1	2	1	other	none
+chess.csv:208	4K3/4q3/6p1/2k5/6p1/8/8/8 w - - 0 1	w	-2	-1	-2	-1	other	one-ply
+chess.csv:209	3K4/8/3k4/8/4p3/4B3/5P2/8 w - - 0 1	w	2	15	2	15	this	table
+chess.csv:210	3K4/8/3k4/8/4pP2/4B3/8/8 b - f3 0 1	b	0	0	0	0	other	one-ply
+chess.csv:212	1kB5/p2K4/8/1P6/8/8/8/8 b - - 0 1	b	-2	-2	-2	-2	other	one-ply
+chess.csv:213	1kB5/3K4/8/pP6/8/8/8/8 w - a6 0 1	w	2	1	2	1	this	none
+chess.csv:214	7k/8/8/8/8/3q4/3qq3/2K5 w - - 0 1	w	-2	-1	-2	-1	other	one-ply
+chess.csv:215	5BrN/8/8/8/8/2k5/8/2K5 b - - 0 1	b	2	1	2	1	other	none
+chess.csv:216	8/6B1/8/8/B7/8/K1pk4/8 b - - 0 1	b	-1	-101	-1	-101	other	one-ply
+chess.csv:217	8/8/8/8/pP6/k7/8/KR6 b - b3 0 1	b	-2	-1	-2	-1	other	none

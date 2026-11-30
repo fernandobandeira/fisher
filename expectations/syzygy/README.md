@@ -7,8 +7,8 @@ fisher-wkh.3 (the reader), fisher-wkh.4 (the reference) and fisher-a2q.7
 
 fisher-wkh makes fisher read the Syzygy tables. These files hold what two
 independent readers say the tables give, over the published suites and
-random positions; three broken tables and the result each must give; and
-the sessions for the SyzygyPath option. The tables are in
+random positions reached by legal games; broken copies of one table and
+what each must give; and the sessions for the SyzygyPath option. The tables are in
 [`test-data/syzygy/`](../../test-data/syzygy/README.md).
 
 | File | What it holds |
@@ -16,9 +16,10 @@ the sessions for the SyzygyPath option. The tables are in
 | [`published-3-4.tsv`](published-3-4.tsv) | The 400 positions of the two published suites with 3 or 4 pieces (200 from each), with their WDL and DTZ. |
 | [`published-5.tsv`](published-5.tsv) | The 11 with 5 pieces. |
 | [`published-6-7.tsv`](published-6-7.tsv) | The 5 with 6 or 7 pieces. |
-| [`random-3.tsv`](random-3.tsv), [`random-4.tsv`](random-4.tsv), [`random-5.tsv`](random-5.tsv) | Random legal positions with 3, 4 and 5 pieces, with their WDL and DTZ: 1,100, 1,200 and 1,250. |
-| [`broken.tsv`](broken.tsv) | The three broken copies of `KRvKN.rtbw` in `test-data/syzygy/broken/`, and what each witness gives on them. |
-| [`uci/`](uci/) | Eleven SyzygyPath sessions. See [The sessions](#the-sessions). |
+| [`random-3.tsv`](random-3.tsv), [`random-4.tsv`](random-4.tsv), [`random-5.tsv`](random-5.tsv) | Random positions with 3, 4 and 5 pieces, each reached by a game of legal moves, with their WDL and DTZ: 1,100, 1,200 and 1,250. |
+| [`random-games.tsv`](random-games.tsv) | The games the random positions come from, as UCI moves from the starting position. |
+| [`broken.tsv`](broken.tsv) | The six broken copies of `KRvKN.rtbw` and `KRvKN.rtbz` in `test-data/syzygy/broken/`, what each witness gives on them, and what fisher must give. |
+| [`uci/`](uci/) | Twelve SyzygyPath sessions. See [The sessions](#the-sessions). |
 | [`probes.txt`](probes.txt) | What Stockfish 19 did with the same commands. |
 | [`syzygy.py`](syzygy.py) | The script that wrote every file above but the sessions, the probes and this README. |
 | [`shakmaty-probe/`](shakmaty-probe/) | A program outside fisher's workspace that probes the tables with shakmaty-syzygy. |
@@ -31,18 +32,30 @@ then a header line, then one position per line, split at tabs.
 | Column | Meaning |
 |---|---|
 | `id` | `endgame.epd:N` or `chess.csv:N` for line N of a published suite; `random-P:N` for the Nth random position with P pieces. |
+| `game`, `ply` | Random positions only: the position after the first `ply` moves of game `game` in `random-games.tsv`, with the halfmove clock set to 0 and the fullmove number to 1. |
 | `fen` | The full six-field FEN, written by python-chess: no castling right, a halfmove clock of 0 and a fullmove number of 1. The en passant square is written only when an en passant capture is legal. |
 | `side` | The side to move, `w` or `b`. It is also the FEN's second field. |
 | `wdl` | 2 win, 1 cursed win, 0 draw, -1 blessed loss, -2 loss, for the side to move, as if the halfmove clock were 0. |
 | `dtz` | The DTZ, signed for the side to move, with the rounding the tables store (see [The witnesses](#the-witnesses)). |
 | `published-wdl`, `published-dtz` | The values the suite itself gives (`wdl` and `dtz` in `endgame.epd`; the second and third columns of `chess.csv`). |
 | `kind` | How a random position was chosen: `random`, `checkmate`, `stalemate`, `en-passant`, `en-passant-matters`, `cursed-win` or `blessed-loss` (see [Random positions](#random-positions)). |
-| `dtz-table` | `this` when the DTZ table of the position's pieces holds its side to move, `other` when it holds only the other side to move, `both` when the two sides have the same pieces. |
+| `dtz-table` | File metadata: which side to move the DTZ file of the position's pieces stores. `this` when it stores the position's side to move, `other` when it stores only the other side, `both` when the two sides have the same pieces. |
+| `dtz-probe` | How the DTZ probe uses the DTZ table at the root: `table` when it reads the root's DTZ from it, `one-ply` when the table stores only the other side to move and the probe plays each move and probes the positions after it, `none` when it never reads the table at the root (a draw, or a result that the WDL probe or a capture or pawn move settles). |
 
-`dtz-table` is a label, not an expected value: it says which rows exercise
-a DTZ probe that has to play one ply because the table does not hold the
-side to move. It is read from the DTZ table's header with python-chess's
-own reader (`DtzTable._probe_dtz_table` returning `-1`).
+Neither label is an expected value. `dtz-table` is read from the DTZ
+table's header with python-chess's own reader
+(`DtzTable._probe_dtz_table` returning `-1`). It says only what the file
+stores: a row labelled `other` does not by itself send a probe to the
+one-ply fallback, because a draw, or a position whose result a capture or
+pawn move settles, never reads the DTZ table at the root.
+
+`dtz-probe` is traced while python-chess probes the row: `syzygy.py`
+wraps `Tablebase.probe_dtz_no_ep` and `Tablebase.probe_dtz_table`, and
+records what the root's read of the DTZ table returns. `one-ply` rows are
+those on which python-chess's fallback search really runs at the root;
+fisher-wkh.3 tests its own fallback on them. Every `one-ply` row is also
+`other`; `syzygy.py` stops if one is not. The counts are under
+[Random positions](#random-positions).
 
 ## The witnesses
 
@@ -114,58 +127,124 @@ sizes are in [`test-data/syzygy/README.md`](../../test-data/syzygy/README.md#the
 
 ## Random positions
 
-`syzygy.py random` draws, for each piece count, with the seed 20261130 plus
-the count:
+Every random position is reached by a game of legal moves from the starting
+position, so it is a position a game can reach, not only one python-chess's
+`Board.is_valid` accepts. A position placed square by square can be
+impossible to reach: a pawn on its starting square giving check to a king
+that could not have walked into it, or an en passant square behind a double
+push that the position before it would not have allowed.
 
-- **1,000 `random` positions**, the side to move alternating White and
-  Black. Each picks a table of that piece count at random, which color
-  holds its first side at random, and squares at random (no pawn on the
-  first or last rank), until python-chess's `Board.is_valid` accepts the
-  position. That rejects, among others, kings next to each other and the
-  side not to move in check.
-- **50 `checkmate` and 50 `stalemate` positions**, drawn the same way until
-  the side to move is checkmated or stalemated, alternating colors.
+`syzygy.py random` plays games with one random generator, seed 20261130,
+until every count below is met. A game stops when python-chess says it is
+over (checkmate, stalemate, insufficient material, the seventy-five-move
+rule or a fifth occurrence), so no move follows the end of a game. Its moves
+are random, steered only by choosing among legal moves:
+
+- On the way down, a capture is chosen four times in five when there is
+  one; half the games capture a piece before a pawn when they can, so that
+  pawn endings occur.
+- At a piece count that still needs rows, the game lingers for up to 60
+  plies, mostly without captures. A position it visits becomes a `random`
+  row one time in four, at most 8 per game and piece count, unless it is a
+  checkmate, a stalemate, has an en passant capture or a castling right.
+- Before each move, every legal move is tried: if it gives a checkmate, a
+  stalemate, an en passant capture, or with 5 pieces a cursed win or a
+  blessed loss that is still needed, it is played and the position kept.
+- While a piece count needs checkmates, the color that wins plays, seven
+  times in ten, a move without a capture that keeps the win with the
+  smallest DTZ after it.
+- While en passant positions are needed, four games in five keep two pawns
+  of neighbouring files for one, aimed at 4 or 5 pieces in proportion to
+  the rows still missing: the capturing pawn steps up to its fifth rank, the
+  other waits on its starting square, and neither is captured. Once the
+  game is down to that count, the waiting pawn's double push is one of the
+  moves tried before each move, and the game lingers up to 180 plies so
+  that the kings can reach a position where the capture matters.
+
+The rows, for each piece count:
+
+- **1,000 `random` positions**, 500 with White to move and 500 with Black.
+- **50 `checkmate` and 50 `stalemate` positions**, 25 of each with each
+  color to move.
 - **100 en passant positions**, with 4 and 5 pieces only (3 pieces cannot
-  hold a pawn of each color). A pawn has just made a two-square move next
-  to a pawn of the other color, and python-chess's `has_legal_en_passant`
-  is true. At least 50 are `en-passant-matters`: python-chess gives a
-  different WDL or DTZ for the same position without the en passant square,
-  so a reader that ignores the capture fails them. The rest are drawn
-  without that condition and labelled `en-passant-matters` or `en-passant`
-  by the same test.
-- **25 `cursed-win` and 25 `blessed-loss` positions**, with 5 pieces only,
-  drawn as the `random` ones until python-chess's WDL is 1 or -1. No table
-  of 3 or 4 pieces gives either result, and the random draw met only four
-  in 1,000 five-piece positions, while D128 scores them apart from a win
-  and a loss.
+  hold a pawn of each color), 50 with each color to move. The last move of
+  the game is the double push, and python-chess's `has_legal_en_passant` is
+  true. At least 50 are `en-passant-matters`: python-chess gives a
+  different WDL or DTZ for the same position without the en passant
+  square, so a reader that ignores the capture fails them. The others are
+  `en-passant`.
+- **25 `cursed-win` and 25 `blessed-loss` positions**, with 5 pieces only.
+  No table of 3 or 4 pieces gives either result, while D128 scores them
+  apart from a win and a loss.
 
 No FEN appears twice in a file. The counts:
 
-| File | random | checkmate | stalemate | en passant (matters) | cursed win, blessed loss | White, Black to move | `dtz-table` this, other, both |
-|---|---|---|---|---|---|---|---|
-| `random-3.tsv` | 1,000 | 50 | 50 | none | none | 550, 550 | 459, 641, 0 |
-| `random-4.tsv` | 1,000 | 50 | 50 | 100 (61) | none | 600, 600 | 417, 599, 184 |
-| `random-5.tsv` | 1,000 | 50 | 50 | 100 (59) | 28, 26 | 626, 624 | 471, 779, 0 |
+| File | random | checkmate | stalemate | en passant (matters) | cursed win, blessed loss | White, Black to move | `dtz-table` this, other, both | `dtz-probe` table, one-ply, none | Tables |
+|---|---|---|---|---|---|---|---|---|---|
+| `random-3.tsv` | 1,000 | 50 | 50 | none | none | 550, 550 | 495, 605, 0 | 135, 497, 468 | 8 |
+| `random-4.tsv` | 1,000 | 50 | 50 | 100 (50) | none | 600, 600 | 284, 377, 539 | 245, 275, 680 | 41 |
+| `random-5.tsv` | 1,000 | 50 | 50 | 100 (50) | 25, 25 | 625, 625 | 573, 677, 0 | 103, 548, 599 | 77 |
 
-A position the random draw makes need not be reachable from the starting
-position: it is a legal position under the rules python-chess checks, which
-is what the tables hold.
+The last column counts the sets of pieces the rows hold, White's named
+first, so that KQvK (White has the queen) and KvKQ count apart. The 457 games that
+supply the rows are in `random-games.tsv` (597 KB).
+
+`dtz-probe` is `one-ply` on 497, 275 and 548 rows: those are the rows that
+test a reader's one-ply fallback at the root. Every one of them is
+`dtz-table` `other`, but 108, 102 and 129 rows labelled `other` are not
+`one-ply`, because their probe never reads the DTZ table at the root.
+`published-3-4.tsv`, `published-5.tsv` and `published-6-7.tsv` have 132, 5
+and 3 `one-ply` rows, among them `chess.csv:202`, `chess.csv:204` (6
+pieces) and `chess.csv:211` (7 pieces).
 
 The cursed win and blessed loss column counts every row whose WDL is 1 or
--1: the 25 chosen for each, and three cursed wins and one blessed loss the
-`random` draw met.
-`published-5.tsv` holds one more blessed loss. No file with 3 or 4 pieces
-holds either.
+-1; no other row met one. `published-5.tsv` holds one more blessed loss. No file with 3 or 4 pieces holds either.
+
+### Replaying a row
+
+[`random-games.tsv`](random-games.tsv) holds one game per line: its number
+and its moves in UCI from the starting position, up to the last position a
+row takes from it. Row `game` G, `ply` N is the position after the first N
+moves of game G, written with a halfmove clock of 0 and a fullmove number
+of 1, as the table results assume. For an en passant row, move N is the
+double push behind the en passant square. `syzygy.py replay` replays every
+row and checks that each move is legal, that the game was not over before
+it, that the position matches the row's FEN, and that an en passant row
+ends with a double push; `syzygy.py random` runs the same check before it
+writes anything.
 
 ## The broken copies
 
-[`broken.tsv`](broken.tsv) records the three copies of
-`test-data/syzygy/KRvKN.rtbw` under `test-data/syzygy/broken/`, the position
-probed, and each witness's answer. [`test-data/syzygy/README.md`](../../test-data/syzygy/README.md#the-broken-copies)
-says what each copy changes and what each must give: an error, never a
-result and never a panic. The flipped byte is read as a draw by both
-witnesses where the intact table says loss, so only the table's own
-checksum can tell; fisher-wkh.3 has to check it.
+[`broken.tsv`](broken.tsv) records the six copies under
+`test-data/syzygy/broken/`, the position probed, each witness's WDL and DTZ
+on it, and what fisher must give (`required`).
+[`test-data/syzygy/README.md`](../../test-data/syzygy/README.md#the-broken-copies)
+says what each copy changes.
+
+Under D135 only structural failures are errors: a missing table, a
+truncated one, a bad magic number, or a size or layout that does not match
+the header. fisher verifies no checksum. So:
+
+- **The truncated and bad-magic copies** must give an error, never a
+  result and never a panic, on every probe that reads the broken table
+  (`required` is `error`). A DTZ probe reads the WDL table first, so a
+  broken WDL table fails the DTZ probe too. A WDL probe beside a broken DTZ
+  table may give the intact WDL, or an error if the reader checks every
+  table when it opens the directory (`-2 or error`).
+- **The flipped bytes** are evidence that this corruption goes undetected,
+  not a test that fisher catches it (`not detected (D135)`). With the WDL
+  byte flipped, both witnesses give WDL 0 and DTZ 0 where the intact table
+  gives -2 and -1; with the DTZ byte flipped, both give DTZ -15 where the
+  intact table gives -1. fisher-wkh.3 may check that it gives the same
+  wrong answer, which would show it reads the same block; it must not
+  claim to detect it.
+
+`syzygy.py broken` checks the intact pair with both witnesses first, then
+requires the expected structural error from each witness on each
+structural copy (python-chess `OSError: invalid file size` or
+`OSError: invalid magic header`; shakmaty-syzygy `unexpected file size` or
+`invalid magic header bytes`), and the same number from both on each
+flipped copy. Anything else stops it, and it writes nothing.
 
 ## The sessions
 
@@ -184,10 +263,11 @@ passage it rests on.
 | [`option-line-after-value.uci`](uci/option-line-after-value.uci) | Successor of `uci/pondering/option-line-after-value.uci`: after a path is set, the line still names the default. |
 | [`found-files.uci`](uci/found-files.uci) | `test-data/syzygy` gives `Found 35 WDL and 35 DTZ tablebase files (up to 4-man).`, again after `ucinewgame`, and again on the same value. |
 | [`empty.uci`](uci/empty.uci) | `<empty>` turns the tables off and prints nothing, nor at `ucinewgame`. |
-| [`no-value.uci`](uci/no-value.uci) | An empty value, or no `value` token, does the same, as in Stockfish. |
+| [`no-value.uci`](uci/no-value.uci) | An empty value, or no `value` token, does the same, as in Stockfish: after each, `ucinewgame` writes no Found line before `readyok`, so an engine that ignored the command fails. |
 | [`two-directories.uci`](uci/two-directories.uci) | `test-data/syzygy:test-data/syzygy/five pieces` gives 36 and 36, up to 5-man. |
 | [`whitespace.uci`](uci/whitespace.uci) | Leading, trailing and inner runs of spaces and tabs collapse as Stockfish's do; the second directory is found only after the collapse. |
 | [`missing-directory.uci`](uci/missing-directory.uci) | A directory that does not exist ends fisher (D130). |
+| [`one-missing-directory.uci`](uci/one-missing-directory.uci) | `test-data/syzygy:test-data/syzygy/missing` ends fisher with the same text, naming the missing directory, although the first one holds tables (D136). |
 | [`empty-directory.uci`](uci/empty-directory.uci) | A directory with no table ends fisher (D130). |
 | [`during-search.uci`](uci/during-search.uci) | SyzygyPath during `go infinite` is rejected under D46, for a good path and a missing one, and no table is loaded after `stop`. |
 | [`tbhits.uci`](uci/tbhits.uci) | No `tbhits` without a path; `tbhits 0` after `nps` with one; none again after `<empty>`. |
@@ -201,21 +281,27 @@ D130 leaves the texts to the owner, who reads them at merge. Proposed:
 
 | When | Info string |
 |---|---|
-| A directory in the value does not exist, or is not a directory | `info string setoption failed: SyzygyPath test-data/syzygy/missing is not a directory; exiting` |
+| A directory in the value does not exist, or is not a directory, alone or among others (D136) | `info string setoption failed: SyzygyPath test-data/syzygy/missing is not a directory; exiting` |
 | The directories hold no table | `info string setoption failed: SyzygyPath test-data/syzygy/empty holds no table; exiting` |
 
 They keep the form of the Hash texts (`setoption failed: ...; exiting`,
-fisher-a2q.1.1). Each names the value as fisher read it, after the
-whitespace collapse. They say "table", not "tablebase file", because the
+fisher-a2q.1.1). The first names the directory that is missing, as fisher
+read it after the whitespace collapse, also when the value names others;
+the second names the value. They say "table", not "tablebase file", because the
 glossary keeps "file" for the board (see the proposed **Tablebase** entry).
 
 A third text is proposed for fisher-wkh.3 and fisher-wkh.5, for a table that
-fails its check when it is read. No session here stages it, because when it
-is written depends on when the reader checks a table:
+fails a structural check (D135): a truncated table, a bad magic number, or a
+size or layout that does not match the header. No session here stages it,
+because when it is written depends on when the reader checks a table. For
+the bad-magic copy, for example:
 
 ```text
-info string tablebase failed: test-data/syzygy/broken/flipped-byte/KRvKN.rtbw does not match its checksum; exiting
+info string tablebase failed: test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw has a bad magic number; exiting
 ```
+
+and for a truncated one, `... KRvKN.rtbz has the wrong size; exiting`. No
+text is proposed for a checksum: fisher verifies none (D135).
 
 ### Choices made here
 
@@ -242,18 +328,19 @@ The rows of fisher-wkh's claims table this staging supplies:
 | fisher's reader gives the WDL and DTZ of every 3 and 4 piece position it is asked about | On the published suites and on random reachable positions, a result differs | Independent implementations: python-chess and shakmaty-syzygy, staged | `published-3-4.tsv`, `random-3.tsv`, `random-4.tsv`; tables in `test-data/syzygy/` |
 | The same holds for 5 pieces | Same, on 5-piece positions, in the weekly published suite | Same | `published-5.tsv`, `random-5.tsv`; tables from `scripts/fetch-syzygy` |
 | The same holds for 6 and 7 pieces at the published positions | A result differs at one of them | The published suites | `published-6-7.tsv`; tables from `scripts/fetch-syzygy` |
-| A missing, truncated or corrupt file is reported, never read as a result | A probe on a broken copy returns a result, or panics | Invariant | `test-data/syzygy/broken/`, `broken.tsv`; `missing-directory.uci`, `empty-directory.uci` |
+| A missing, truncated or structurally corrupt file is reported, never read as a result (D135: a bad magic number, or a size or layout that does not match the header) | A probe on a truncated or bad-magic copy returns a result, or panics | Invariant | `test-data/syzygy/broken/` (four structural copies), `broken.tsv`; `missing-directory.uci`, `one-missing-directory.uci`, `empty-directory.uci` |
+| A byte flipped inside a compressed block is not detected (D135) | — (a recorded limit, not a check) | Both witnesses: WDL 0 for -2, DTZ -15 for -1 | `broken/wdl-flipped-byte/`, `broken/dtz-flipped-byte/`, `broken.tsv` |
 | fisher speaks SyzygyPath as D129 and D130 say | A staged session differs | Stockfish 19's source and D130 | `uci/`, `probes.txt` |
 
 ## What the staging does not pin
 
-- **A value with one missing directory among others.** D130 says a path
-  "that names no directory" ends fisher; whether one missing directory
-  among several found ones does is open. No session sends one.
 - **The `;` separator on Windows.** No session runs there.
-- **A corrupt table through UCI.** When fisher ends depends on when the
-  reader checks the table (at the path, or at the first probe), which is
-  fisher-wkh.3's choice.
+- **A structurally broken table through UCI.** When fisher ends depends on
+  when the reader checks the table (at the path, or at the first probe),
+  which is fisher-wkh.3's choice.
+- **A flipped byte inside a compressed block.** D135: undetected. The two
+  flipped copies record what the witnesses read, not what fisher must
+  catch.
 - **Scores, choices and `tbhits` above 0.** fisher-wkh.4's.
 - **The rounding of DTZ.** Both witnesses give the stored value; neither
   file says which rows are rounded.
@@ -270,12 +357,22 @@ The rows of fisher-wkh's claims table this staging supplies:
      (`$RUNNER_TEMP/syzygy-download` in the workflow). Add it to
      `scripts/check-published-suite`.
    - Open each directory under `test-data/syzygy/broken/` alone and probe
-     the position of `broken.tsv`, WDL and DTZ: each must give an error.
+     the position of `broken.tsv`, WDL and DTZ, and compare with its
+     `required` column. `error`: the probe gives an error, never a result
+     and never a panic (the truncated and bad-magic copies, and the DTZ
+     probe beside a broken WDL table). `-2 or error`: the WDL probe beside
+     a broken DTZ table. `not detected (D135)`: the flipped copies; nothing
+     is required, and no test may claim fisher detects them. Each
+     directory holds the other table of the pair intact, so a DTZ error
+     there comes from the broken table, not from a missing one.
+   - Test the one-ply DTZ fallback on the rows whose `dtz-probe` is
+     `one-ply`: there the root's DTZ table stores only the other side to
+     move. `dtz-table` alone is file metadata and does not select them.
    - Check that `test-data/syzygy` holds 35 WDL and 35 DTZ tables up to 4
      pieces, and `test-data/syzygy:test-data/syzygy/five pieces` 36 and 36
      up to 5.
 2. **fisher-a2q.7, the option.**
-   - Move the eleven sessions unchanged into `expectations/uci/syzygy/`,
+   - Move the twelve sessions unchanged into `expectations/uci/syzygy/`,
      except `handshake.uci` and `option-line-after-value.uci`, which replace
      `uci/multipv/handshake.uci` and `uci/pondering/option-line-after-value.uci`.
      Register the others as `syzygy/<name>`.
@@ -293,8 +390,8 @@ The rows of fisher-wkh's claims table this staging supplies:
 ## Producing the files again
 
 From this directory, with the tables of
-[`test-data/syzygy/`](../../test-data/syzygy/README.md) (a few minutes, most
-of it the download):
+[`test-data/syzygy/`](../../test-data/syzygy/README.md). The download and
+`random` take most of the time, about 9 minutes for `random`:
 
 ```sh
 python3 -m venv /tmp/syzygy-venv && /tmp/syzygy-venv/bin/pip install chess==1.11.2
@@ -306,7 +403,11 @@ P=/tmp/syzygy-probe/release/shakmaty-probe
 /tmp/syzygy-venv/bin/python -I syzygy.py published $P /tmp/endgame.epd /tmp/chess.csv ../../test-data/syzygy /tmp/syzygy-download
 /tmp/syzygy-venv/bin/python -I syzygy.py random $P ../../test-data/syzygy /tmp/syzygy-download
 /tmp/syzygy-venv/bin/python -I syzygy.py broken $P
+/tmp/syzygy-venv/bin/python -I syzygy.py replay
 ```
+
+`replay` needs neither the tables nor the probe: it checks that every
+random row is what its game gives.
 
 `syzygy.py needed` needs a directory with the 5-piece set alone, and the
 directory of candidate tables; see its docstring.

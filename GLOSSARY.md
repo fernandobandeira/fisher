@@ -261,7 +261,7 @@ A result a WDL table gives: the side to move can force checkmate before the fift
 _Avoid_: won position or winning (for a score), mate (a win is not a mate distance)
 
 **Cursed win**:
-A result a WDL table gives: the side to move can force checkmate, but not before the fifty-move rule lets the other color claim a draw, counted from a halfmove clock of 0. The search scores it as a draw a little better than 0.
+A result a WDL table gives: the side to move can force checkmate, but not before the fifty-move rule lets the other color claim a draw, counted from a halfmove clock of 0. Its DTZ is above 100. The search scores it as a draw a little better than 0.
 _Avoid_: win (on its own), frustrated win, fifty-move win
 
 **Draw**:
@@ -269,7 +269,7 @@ A game that neither color wins. As a result a WDL table gives, neither color can
 _Avoid_: dead draw, tie, drawn ending
 
 **Blessed loss**:
-A result a WDL table gives: the other color can force checkmate, but not before the fifty-move rule lets the side to move claim a draw, counted from a halfmove clock of 0. The search scores it as a draw a little worse than 0.
+A result a WDL table gives: the other color can force checkmate, but not before the fifty-move rule lets the side to move claim a draw, counted from a halfmove clock of 0. Its DTZ is below -100. The search scores it as a draw a little worse than 0.
 _Avoid_: loss (on its own), saved loss, lucky draw
 
 **Loss**:
@@ -277,7 +277,7 @@ A result a WDL table gives: the other color can force checkmate before the fifty
 _Avoid_: lost position or losing (for a score)
 
 **DTZ**:
-Distance to zeroing: the number of plies to the next capture or pawn move, which sets the halfmove clock to 0, when the color that wins plays to keep the result under the fifty-move rule and the other color resists. It is positive when the side to move wins, negative when it loses and 0 in a draw; a checkmated side to move has -1. Some DTZ tables store it rounded, so the true count can be one ply more, but never where the fifty-move rule is near. A DTZ table may hold only one side to move, and a probe for the other side then plays one ply.
+Distance to zeroing, the value a DTZ table gives (the tables' DTZ50'' measure), signed for the side to move. It counts the plies to the next capture or pawn move, which sets the halfmove clock to 0, or to checkmate, when the color that wins plays to keep its result under the fifty-move rule and the other color resists. A checkmate ends the count as a capture or pawn move does: a side to move that can checkmate at once has 1, and a checkmated side to move has -1. A win has 1 to 100 and a loss -1 to -100. A cursed win has more than 100: the next capture or pawn move comes after that many plies, or after that many less 100 when the fifty-move rule decides the result only in a later phase, after that capture or pawn move. A blessed loss has the same below -100. A draw has 0. Rounding: some tables store the count in whole moves, so a DTZ of n or -n can mean n + 1 plies; they never round in a phase where one ply would change the result under the fifty-move rule. A DTZ table may store only one side to move; a probe for the other side then plays each move and probes the positions after it.
 _Avoid_: DTM or distance to mate (which Syzygy tables do not hold), depth to zero, distance to conversion
 
 ### The protocol

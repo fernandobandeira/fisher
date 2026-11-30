@@ -1,1205 +1,1206 @@
 # Written by fisher-wkh.1 on 2026-11-30 with syzygy.py random (seed
-# 20261130 plus the piece count), on python-chess 1.11.2.
+# 20261130), on python-chess 1.11.2. Each position is reached
+# by the first `ply` moves of `game` in random-games.tsv, from the starting position.
 # wdl and dtz: python-chess 1.11.2 (chess.syzygy) and shakmaty-syzygy 0.28.1 with shakmaty 0.30.3 (shakmaty-probe/), which agree on every row.
 # See README.md for the columns.
-id	fen	side	wdl	dtz	kind	dtz-table
-random-4:1	8/8/4b3/k7/6K1/8/2n5/8 w - - 0 1	w	-2	-61	random	this
-random-4:2	4Q3/2K5/7k/1B6/8/8/8/8 b - - 0 1	b	-2	-8	random	other
-random-4:3	8/8/6n1/8/8/3k4/8/3K3Q w - - 0 1	w	2	3	random	this
-random-4:4	3K2k1/8/8/7b/5b2/8/8/8 b - - 0 1	b	2	18	random	other
-random-4:5	k7/8/8/1R6/7K/3N4/8/8 w - - 0 1	w	2	5	random	this
-random-4:6	8/8/5K2/8/1k6/8/4n3/4B3 b - - 0 1	b	0	0	random	other
-random-4:7	2B3N1/8/8/7k/5K2/8/8/8 w - - 0 1	w	2	24	random	other
-random-4:8	8/n7/8/4r3/8/8/8/k6K b - - 0 1	b	2	9	random	this
-random-4:9	8/2r5/8/1b2K3/8/8/8/1k6 w - - 0 1	w	-2	-22	random	other
-random-4:10	8/8/3n4/8/8/4K1B1/2k5/8 b - - 0 1	b	0	0	random	other
-random-4:11	8/8/8/8/2K4p/p7/8/6k1 w - - 0 1	w	-2	-2	random	other
-random-4:12	4k3/1n6/8/8/5R1K/8/8/8 b - - 0 1	b	0	0	random	this
-random-4:13	3N1b2/K7/8/k7/8/8/8/8 w - - 0 1	w	0	0	random	other
-random-4:14	4K3/8/4k3/8/8/8/R7/1r6 b - - 0 1	b	2	1	random	both
-random-4:15	5k2/8/8/5Bq1/8/3K4/8/8 w - - 0 1	w	-2	-20	random	other
-random-4:16	8/8/8/1N6/1K6/2Nk4/8/8 b - - 0 1	b	0	0	random	other
-random-4:17	8/8/8/8/8/3P4/6K1/qk6 w - - 0 1	w	-2	-6	random	other
-random-4:18	8/k5K1/5p2/8/8/p7/8/8 b - - 0 1	b	2	1	random	this
-random-4:19	8/7K/3n4/3k4/3p4/8/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:20	4n3/8/2K5/7k/8/2n5/8/8 b - - 0 1	b	0	0	random	this
-random-4:21	4k3/8/8/8/2N5/3K2b1/8/8 w - - 0 1	w	0	0	random	other
-random-4:22	8/8/8/2K5/8/r7/n5k1/8 b - - 0 1	b	2	17	random	this
-random-4:23	n4K2/8/8/8/Pk6/8/8/8 w - - 0 1	w	0	0	random	this
-random-4:24	n7/8/8/6k1/8/K5b1/8/8 b - - 0 1	b	2	42	random	other
-random-4:25	8/8/8/2K5/8/3R4/4n3/4k3 w - - 0 1	w	0	0	random	other
-random-4:26	R7/8/4q3/6k1/8/8/7K/8 b - - 0 1	b	2	9	random	this
-random-4:27	8/2K5/5p2/5k2/8/8/p7/8 w - - 0 1	w	-2	-2	random	other
-random-4:28	8/5K2/4n3/8/6n1/2k5/8/8 b - - 0 1	b	0	0	random	this
-random-4:29	8/7p/5k2/7K/7R/8/8/8 w - - 0 1	w	2	3	random	this
-random-4:30	5R2/1K6/8/4kp2/8/8/8/8 b - - 0 1	b	0	0	random	other
-random-4:31	8/6q1/8/8/Q7/8/5k1K/8 w - - 0 1	w	0	0	random	both
-random-4:32	8/8/1k6/8/4BK1p/8/8/8 b - - 0 1	b	0	0	random	this
-random-4:33	2K5/4N3/8/7N/8/5k2/8/8 w - - 0 1	w	0	0	random	this
-random-4:34	8/7Q/8/8/8/6n1/5K2/3k4 b - - 0 1	b	-2	-4	random	other
-random-4:35	3k1K2/8/8/8/8/2r5/1N6/8 w - - 0 1	w	0	0	random	this
-random-4:36	8/8/Q7/2k1N2K/8/8/8/8 b - - 0 1	b	-2	-10	random	other
-random-4:37	8/8/8/3b4/4R3/4K3/8/2k5 w - - 0 1	w	0	0	random	other
-random-4:38	8/8/5r2/8/8/1K3k2/8/6Q1 b - - 0 1	b	-2	-50	random	other
-random-4:39	7r/8/7P/8/8/8/2K5/7k w - - 0 1	w	-2	-2	random	other
-random-4:40	8/6k1/8/5K2/n7/8/5Q2/8 b - - 0 1	b	-2	-4	random	other
-random-4:41	3k4/8/8/6K1/4P3/8/8/4Q3 w - - 0 1	w	2	1	random	this
-random-4:42	2r5/8/4K3/8/8/n7/4k3/8 b - - 0 1	b	2	17	random	this
-random-4:43	4K3/8/2n5/6k1/1P6/8/8/8 w - - 0 1	w	0	0	random	this
-random-4:44	3N4/3K4/8/8/3R4/2k5/8/8 b - - 0 1	b	0	0	random	other
-random-4:45	8/8/8/4kr2/4n3/8/8/4K3 w - - 0 1	w	-2	-10	random	other
-random-4:46	4k1R1/8/8/8/8/2R5/8/7K b - - 0 1	b	-2	-6	random	other
-random-4:47	8/k7/8/5n2/6B1/8/6K1/8 w - - 0 1	w	0	0	random	this
-random-4:48	8/8/1K6/5nP1/8/8/3k4/8 b - - 0 1	b	0	0	random	other
-random-4:49	7r/8/8/B7/8/8/1K6/6k1 w - - 0 1	w	0	0	random	this
-random-4:50	8/8/8/8/8/8/N7/2k3QK b - - 0 1	b	-2	-8	random	other
-random-4:51	3K4/1k6/8/8/N7/5r2/8/8 w - - 0 1	w	-2	-15	random	this
-random-4:52	8/8/6k1/1r6/8/3b4/7K/8 b - - 0 1	b	2	9	random	this
-random-4:53	5k2/K7/8/8/8/7R/3b4/8 w - - 0 1	w	0	0	random	other
-random-4:54	8/5k2/8/B2K4/8/8/8/7Q b - - 0 1	b	-2	-8	random	other
-random-4:55	8/6k1/4B3/8/8/8/8/6rK w - - 0 1	w	0	0	random	this
-random-4:56	2K5/8/8/2k5/8/1b6/1Q6/8 b - - 0 1	b	-2	-16	random	other
-random-4:57	8/b7/8/5k2/8/8/5KP1/8 w - - 0 1	w	0	0	random	this
-random-4:58	8/1bK3k1/8/8/8/8/8/2b5 b - - 0 1	b	2	28	random	other
-random-4:59	2k5/2r5/8/8/3K4/5R2/8/8 w - - 0 1	w	0	0	random	both
-random-4:60	8/8/7B/8/8/8/2p5/1k3K2 b - - 0 1	b	0	0	random	this
-random-4:61	3q4/5k2/8/8/8/4K3/8/r7 w - - 0 1	w	-2	-6	random	other
-random-4:62	8/8/3k1P2/8/8/8/2K2P2/8 b - - 0 1	b	-2	-2	random	other
-random-4:63	8/5B2/3K4/r7/8/8/5k2/8 w - - 0 1	w	0	0	random	this
-random-4:64	8/8/3K4/8/8/2k5/2R5/2b5 b - - 0 1	b	0	0	random	this
-random-4:65	8/8/8/1K6/8/1k6/3p3N/8 w - - 0 1	w	-2	-2	random	other
-random-4:66	8/8/6k1/8/5K2/8/5b2/7Q b - - 0 1	b	-2	-8	random	other
-random-4:67	3R4/1k6/8/Kp6/8/8/8/8 w - - 0 1	w	2	1	random	this
-random-4:68	8/4R3/8/p7/K3k3/8/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:69	8/n7/7k/8/5K2/8/2N5/8 w - - 0 1	w	0	0	random	both
-random-4:70	8/8/8/8/3p4/7k/8/3N2K1 b - - 0 1	b	0	0	random	this
-random-4:71	8/k7/3R3K/8/8/8/8/4R3 w - - 0 1	w	2	3	random	this
-random-4:72	8/2b4Q/8/6K1/8/7k/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:73	8/n7/K7/8/n4k2/8/8/8 w - - 0 1	w	0	0	random	other
-random-4:74	8/8/8/8/1k6/2pK4/6Q1/8 b - - 0 1	b	-2	-4	random	other
-random-4:75	8/8/8/1K6/1r6/8/4b3/3k4 w - - 0 1	w	0	0	random	other
-random-4:76	8/4k3/8/1P6/8/5K2/8/7R b - - 0 1	b	-2	-2	random	other
-random-4:77	8/8/3K4/8/pB4k1/8/8/8 w - - 0 1	w	0	0	random	other
-random-4:78	6k1/8/7N/8/2K5/8/8/B7 b - - 0 1	b	-2	-47	random	this
-random-4:79	2q5/8/8/1k6/8/1P6/7K/8 w - - 0 1	w	-2	-4	random	other
-random-4:80	K7/8/3P4/8/8/4k3/8/4N3 b - - 0 1	b	-2	-2	random	other
-random-4:81	8/8/K3b1q1/8/3k4/8/8/8 w - - 0 1	w	-2	-8	random	other
-random-4:82	7k/8/5Q1K/8/8/7n/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:83	8/8/6r1/b3K3/8/8/7k/8 w - - 0 1	w	-2	-20	random	other
-random-4:84	8/8/8/K7/8/n7/Q7/3k4 b - - 0 1	b	-2	-12	random	other
-random-4:85	2K5/8/5k2/3R4/8/8/8/6N1 w - - 0 1	w	2	13	random	this
-random-4:86	8/8/8/3K3n/8/8/8/5kr1 b - - 0 1	b	2	19	random	this
-random-4:87	8/2P5/8/2K5/2p2k2/8/8/8 w - - 0 1	w	2	1	random	both
-random-4:88	8/8/8/4b3/5k1K/8/3p4/8 b - - 0 1	b	2	1	random	this
-random-4:89	8/8/5P2/8/1kB2K2/8/8/8 w - - 0 1	w	2	1	random	this
-random-4:90	8/8/7K/k7/8/1P5n/8/8 b - - 0 1	b	0	0	random	other
-random-4:91	K7/8/8/8/8/8/4B1N1/1k6 w - - 0 1	w	2	54	random	other
-random-4:92	7B/8/8/8/4K1p1/8/8/6k1 b - - 0 1	b	0	0	random	this
-random-4:93	8/8/7r/4k3/8/8/4N3/4K3 w - - 0 1	w	0	0	random	this
-random-4:94	5K2/8/8/5k2/8/8/8/1N3q2 b - - 0 1	b	2	1	random	this
-random-4:95	8/4k3/8/q7/8/8/5K1P/8 w - - 0 1	w	-2	-8	random	other
-random-4:96	2N5/8/8/8/4K3/8/k7/2N5 b - - 0 1	b	0	0	random	other
-random-4:97	8/k2P4/8/8/8/4p3/7K/8 w - - 0 1	w	2	1	random	both
-random-4:98	8/P2R4/8/1K6/8/8/1k6/8 b - - 0 1	b	-2	-2	random	other
-random-4:99	6k1/1K6/8/8/2r5/8/8/5Q2 w - - 0 1	w	2	1	random	this
-random-4:100	8/1k6/8/2K5/6b1/8/r7/8 b - - 0 1	b	2	17	random	this
-random-4:101	8/8/4K3/8/k7/1R6/6n1/8 w - - 0 1	w	0	0	random	other
-random-4:102	8/4b3/P6K/4k3/8/8/8/8 b - - 0 1	b	0	0	random	other
-random-4:103	8/8/2P5/K7/8/6k1/8/6q1 w - - 0 1	w	-2	-12	random	other
-random-4:104	3k4/8/7K/8/8/3r4/8/3Q4 b - - 0 1	b	2	1	random	other
-random-4:105	8/3r4/5Q2/6K1/8/6k1/8/8 w - - 0 1	w	2	5	random	this
-random-4:106	8/1K6/8/8/1k1B4/8/3r4/8 b - - 0 1	b	2	1	random	other
-random-4:107	8/1b6/8/8/8/P4K1k/8/8 w - - 0 1	w	0	0	random	this
-random-4:108	8/5r2/1k6/7p/8/8/7K/8 b - - 0 1	b	2	1	random	this
-random-4:109	3Q4/8/8/5k2/r7/2K5/8/8 w - - 0 1	w	2	3	random	this
-random-4:110	8/1Q5k/8/8/1K6/N7/8/8 b - - 0 1	b	-2	-12	random	other
-random-4:111	8/3k4/8/7p/8/5r2/2K5/8 w - - 0 1	w	-2	-2	random	other
-random-4:112	3k4/8/8/Q7/8/8/6P1/4K3 b - - 0 1	b	-2	-2	random	other
-random-4:113	8/2k5/6K1/8/7R/5q2/8/8 w - - 0 1	w	-2	-40	random	other
-random-4:114	8/2q5/2r5/8/8/k3K3/8/8 b - - 0 1	b	2	5	random	this
-random-4:115	8/8/8/3N4/1q6/6k1/8/4K3 w - - 0 1	w	0	0	random	other
-random-4:116	1k6/8/8/8/8/8/6r1/1K5Q b - - 0 1	b	-2	-42	random	other
-random-4:117	8/8/8/4K3/B7/8/7k/2B5 w - - 0 1	w	2	16	random	other
-random-4:118	8/5K2/8/8/8/3nk3/2n5/8 b - - 0 1	b	0	0	random	this
-random-4:119	7K/3k4/8/8/8/7q/8/6b1 w - - 0 1	w	-2	-6	random	other
-random-4:120	8/8/8/b1q5/6K1/4k3/8/8 b - - 0 1	b	2	7	random	this
-random-4:121	4K3/5B2/8/8/8/5k2/8/4r3 w - - 0 1	w	0	0	random	this
-random-4:122	8/8/8/8/2Q5/K1k5/3B4/8 b - - 0 1	b	0	0	random	other
-random-4:123	2K1k3/8/8/8/N7/8/8/7N w - - 0 1	w	0	0	random	this
-random-4:124	8/6KB/8/8/6k1/8/8/r7 b - - 0 1	b	0	0	random	other
-random-4:125	6K1/8/8/8/8/1n1n4/3k4/8 w - - 0 1	w	0	0	random	other
-random-4:126	k7/2K5/8/8/8/7N/p7/8 b - - 0 1	b	2	1	random	this
-random-4:127	3k4/1K6/4b3/8/2Q5/8/8/8 w - - 0 1	w	2	13	random	this
-random-4:128	3R4/3P4/8/8/8/8/4K2k/8 b - - 0 1	b	-2	-4	random	other
-random-4:129	8/8/8/8/4K3/1p3p2/8/5k2 w - - 0 1	w	-2	-2	random	other
-random-4:130	3R4/8/KB5k/8/8/8/8/8 b - - 0 1	b	-2	-18	random	other
-random-4:131	8/8/8/8/8/3k3q/3r4/6K1 w - - 0 1	w	0	0	random	other
-random-4:132	8/8/3p4/8/8/5p2/8/1k1K4 b - - 0 1	b	2	1	random	this
-random-4:133	4N3/8/8/K1k5/2p5/8/8/8 w - - 0 1	w	0	0	random	other
-random-4:134	1K6/1N2k3/8/8/8/q7/8/8 b - - 0 1	b	2	3	random	this
-random-4:135	8/8/8/8/5k2/1K2b3/8/7R w - - 0 1	w	0	0	random	other
-random-4:136	8/8/8/5P2/2k5/2N3K1/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:137	8/2Q5/8/6k1/8/8/8/3Kr3 w - - 0 1	w	2	1	random	this
-random-4:138	6N1/2K5/8/7R/8/8/4k3/8 b - - 0 1	b	-2	-18	random	other
-random-4:139	8/k2q2p1/8/8/8/8/8/1K6 w - - 0 1	w	-2	-2	random	other
-random-4:140	8/8/8/8/6k1/8/4N2K/2N5 b - - 0 1	b	0	0	random	other
-random-4:141	8/4P3/8/8/k7/3K4/8/6b1 w - - 0 1	w	2	1	random	this
-random-4:142	8/5k2/8/5K2/2Q5/1N6/8/8 b - - 0 1	b	-2	-6	random	other
-random-4:143	8/K6b/8/8/8/3bk3/8/8 w - - 0 1	w	0	0	random	this
-random-4:144	8/8/8/4k3/8/2Q5/2Q3K1/8 b - - 0 1	b	-2	-4	random	other
-random-4:145	8/8/p3K3/8/5k2/8/3N4/8 w - - 0 1	w	0	0	random	other
-random-4:146	8/7R/8/7r/8/4K3/8/1k6 b - - 0 1	b	2	1	random	both
-random-4:147	3K4/5k1p/8/8/8/1R6/8/8 w - - 0 1	w	2	9	random	this
-random-4:148	8/8/3kb3/2b5/K7/8/8/8 b - - 0 1	b	2	12	random	other
-random-4:149	8/2B5/8/8/3K4/3B3k/8/8 w - - 0 1	w	2	18	random	other
-random-4:150	8/2K5/1n2k3/8/8/3N4/8/8 b - - 0 1	b	0	0	random	both
-random-4:151	8/4K1N1/5n2/8/8/8/2k5/8 w - - 0 1	w	0	0	random	both
-random-4:152	6K1/Q7/6k1/8/8/8/6R1/8 b - - 0 1	b	-2	-4	random	other
-random-4:153	3r2R1/4k3/6K1/8/8/8/8/8 w - - 0 1	w	0	0	random	both
-random-4:154	2k5/8/5K2/3P4/4N3/8/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:155	8/5K2/8/8/8/1k6/8/b4b2 w - - 0 1	w	-2	-29	random	this
-random-4:156	1n6/8/6k1/8/8/2q5/8/5K2 b - - 0 1	b	2	9	random	this
-random-4:157	bk6/3K3q/8/8/8/8/8/8 w - - 0 1	w	-2	-10	random	other
-random-4:158	8/8/4k3/8/6q1/4b3/8/4K3 b - - 0 1	b	2	3	random	this
-random-4:159	8/k7/8/3K4/8/8/1N6/4n3 w - - 0 1	w	0	0	random	both
-random-4:160	8/3k4/8/6N1/8/2K1R3/8/8 b - - 0 1	b	-2	-14	random	other
-random-4:161	6Q1/4K3/8/8/1r6/8/4k3/8 w - - 0 1	w	2	43	random	this
-random-4:162	8/8/8/4k3/5p2/7K/8/7N b - - 0 1	b	0	0	random	this
-random-4:163	4k3/8/8/8/8/4KQ2/7r/8 w - - 0 1	w	2	5	random	this
-random-4:164	k3b3/7P/5K2/8/8/8/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:165	8/8/5kp1/8/5N2/8/4K3/8 w - - 0 1	w	0	0	random	other
-random-4:166	8/8/8/2B3N1/8/3k2K1/8/8 b - - 0 1	b	-2	-55	random	this
-random-4:167	8/4N3/8/5K2/8/8/8/1k1r4 w - - 0 1	w	0	0	random	this
-random-4:168	K7/2Q5/8/8/8/8/5k2/6R1 b - - 0 1	b	-2	-4	random	other
-random-4:169	7K/8/5r2/1k6/8/8/q7/8 w - - 0 1	w	-2	-2	random	other
-random-4:170	6k1/2Q5/6n1/8/8/8/5K2/8 b - - 0 1	b	-2	-14	random	other
-random-4:171	1n3K2/8/k7/P7/8/8/8/8 w - - 0 1	w	0	0	random	this
-random-4:172	8/8/8/8/5nn1/3k1K2/8/8 b - - 0 1	b	0	0	random	this
-random-4:173	8/3P4/8/5k2/8/4K3/5b2/8 w - - 0 1	w	2	1	random	this
-random-4:174	4k1b1/8/8/K7/8/8/n7/8 b - - 0 1	b	2	52	random	other
-random-4:175	7K/8/8/6Q1/8/8/k7/1q6 w - - 0 1	w	0	0	random	both
-random-4:176	8/2k2K2/5B2/8/8/8/8/3N4 b - - 0 1	b	-2	-53	random	this
-random-4:177	8/8/6q1/8/8/k6P/7K/8 w - - 0 1	w	-2	-2	random	other
-random-4:178	8/8/8/5k2/1K3p1n/8/8/8 b - - 0 1	b	2	1	random	this
-random-4:179	8/8/2k5/4Q3/5K2/1b6/8/8 w - - 0 1	w	2	3	random	this
-random-4:180	1Bk5/8/8/2K5/8/8/8/5N2 b - - 0 1	b	0	0	random	this
-random-4:181	8/8/5B2/7K/8/q7/8/2k5 w - - 0 1	w	-2	-22	random	other
-random-4:182	7q/8/4K2k/5r2/8/8/8/8 b - - 0 1	b	2	1	random	this
-random-4:183	5N2/8/8/7k/8/6K1/7N/8 w - - 0 1	w	0	0	random	this
-random-4:184	B2k4/8/8/8/8/5N2/2K5/8 b - - 0 1	b	-2	-55	random	this
-random-4:185	8/8/1r1N4/8/8/4K3/k7/8 w - - 0 1	w	0	0	random	this
-random-4:186	N7/7N/8/4K3/8/8/1k6/8 b - - 0 1	b	0	0	random	other
-random-4:187	8/N7/k7/4K3/5P2/8/8/8 w - - 0 1	w	2	1	random	this
-random-4:188	8/4K3/3R3k/8/8/8/Q7/8 b - - 0 1	b	-2	-4	random	other
-random-4:189	2R5/8/3k4/8/8/4K3/4n3/8 w - - 0 1	w	2	1	random	other
-random-4:190	8/3P4/8/8/8/2P5/2K5/7k b - - 0 1	b	-2	-2	random	other
-random-4:191	2b3K1/4k3/8/8/4p3/8/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:192	8/4k2K/q7/8/3q4/8/8/8 b - - 0 1	b	2	1	random	this
-random-4:193	8/1r6/8/8/k1r5/8/7K/8 w - - 0 1	w	-2	-6	random	other
-random-4:194	6K1/1k6/8/2B5/8/8/8/1q6 b - - 0 1	b	2	5	random	this
-random-4:195	8/8/k6p/8/8/8/4K3/5r2 w - - 0 1	w	0	0	random	other
-random-4:196	8/3B4/4K3/8/8/4Q1k1/8/8 b - - 0 1	b	-2	-4	random	other
-random-4:197	8/8/8/6p1/1k1K4/8/8/2N5 w - - 0 1	w	0	0	random	other
-random-4:198	6K1/1B6/8/8/8/2P5/1k6/8 b - - 0 1	b	0	0	random	other
-random-4:199	8/P7/8/8/8/P7/3k4/1K6 w - - 0 1	w	2	1	random	this
-random-4:200	6K1/8/8/8/6B1/6kp/8/8 b - - 0 1	b	2	1	random	this
-random-4:201	5B2/8/8/1K6/8/4N3/8/4k3 w - - 0 1	w	2	50	random	other
-random-4:202	8/8/4RK2/8/8/8/k6n/8 b - - 0 1	b	0	0	random	this
-random-4:203	8/5n2/8/5K2/7r/7k/8/8 w - - 0 1	w	-2	-14	random	other
-random-4:204	K7/8/7p/8/2k5/7p/8/8 b - - 0 1	b	2	1	random	this
-random-4:205	8/B7/8/8/8/6K1/3n4/k7 w - - 0 1	w	0	0	random	this
-random-4:206	8/5N2/8/8/8/4N3/8/2k3K1 b - - 0 1	b	0	0	random	other
-random-4:207	8/8/4B3/k7/6B1/8/6K1/8 w - - 0 1	w	0	0	random	other
-random-4:208	8/8/4P3/2k5/6K1/8/7P/8 b - - 0 1	b	-2	-4	random	other
-random-4:209	8/8/8/k7/8/8/4b1Q1/5K2 w - - 0 1	w	2	1	random	this
-random-4:210	6k1/n7/8/8/8/8/p1K5/8 b - - 0 1	b	2	1	random	this
-random-4:211	8/8/8/5R1K/8/1k6/8/5q2 w - - 0 1	w	2	1	random	other
-random-4:212	8/8/8/8/8/1k3RK1/8/4B3 b - - 0 1	b	-2	-16	random	other
-random-4:213	8/5k2/8/6K1/4N3/8/8/6q1 w - - 0 1	w	-2	-30	random	other
-random-4:214	6Q1/3Q4/8/8/6K1/8/8/2k5 b - - 0 1	b	-2	-4	random	other
-random-4:215	7K/4q3/8/8/3p4/3k4/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:216	8/8/5P2/8/4K1k1/8/7r/8 b - - 0 1	b	2	5	random	this
-random-4:217	8/8/3qk3/1q6/8/8/7K/8 w - - 0 1	w	-2	-2	random	other
-random-4:218	8/2p5/7k/8/8/5P2/8/2K5 b - - 0 1	b	0	0	random	both
-random-4:219	k7/8/2K5/8/8/b5N1/8/8 w - - 0 1	w	0	0	random	other
-random-4:220	1k6/8/8/1K6/8/3R4/7p/8 b - - 0 1	b	2	1	random	other
-random-4:221	8/3K4/8/8/8/8/3P3B/3k4 w - - 0 1	w	2	1	random	this
-random-4:222	8/K2P4/R7/8/8/8/7k/8 b - - 0 1	b	-2	-2	random	other
-random-4:223	8/k7/8/5Q2/4K3/8/8/6q1 w - - 0 1	w	0	0	random	both
-random-4:224	6k1/1P6/8/8/8/4R3/K7/8 b - - 0 1	b	-2	-2	random	other
-random-4:225	1r6/8/1k2K3/7Q/8/8/8/8 w - - 0 1	w	2	23	random	this
-random-4:226	8/8/6N1/8/1b6/8/8/3K1k2 b - - 0 1	b	0	0	random	this
-random-4:227	8/1K6/5k2/8/4Q3/8/4N3/8 w - - 0 1	w	2	9	random	this
-random-4:228	5k2/8/8/8/6K1/8/1q4p1/8 b - - 0 1	b	2	1	random	this
-random-4:229	8/5K2/8/3b4/8/p7/8/4k3 w - - 0 1	w	-2	-2	random	other
-random-4:230	1R2K3/8/8/3p4/8/5k2/8/8 b - - 0 1	b	0	0	random	other
-random-4:231	8/8/5B2/8/1K3k2/8/6P1/8 w - - 0 1	w	2	3	random	this
-random-4:232	8/8/8/5K2/1p5k/8/8/4B3 b - - 0 1	b	0	0	random	this
-random-4:233	8/1q2B3/8/8/1K3k2/8/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:234	8/8/8/k7/5B2/2K5/7B/8 b - - 0 1	b	0	0	random	this
-random-4:235	8/1K5B/8/8/8/8/5k2/4n3 w - - 0 1	w	0	0	random	this
-random-4:236	3k4/8/8/8/8/5B2/8/1KR5 b - - 0 1	b	-2	-18	random	other
-random-4:237	4k3/8/1K6/1NR5/8/8/8/8 w - - 0 1	w	2	9	random	this
-random-4:238	8/8/6K1/8/2B5/6kR/8/8 b - - 0 1	b	0	0	random	other
-random-4:239	2k5/8/8/r7/8/3p4/8/2K5 w - - 0 1	w	-2	-4	random	other
-random-4:240	K7/6Q1/3N4/8/4k3/8/8/8 b - - 0 1	b	-2	-12	random	other
-random-4:241	8/6K1/6p1/8/7k/8/7N/8 w - - 0 1	w	0	0	random	other
-random-4:242	1k6/4P3/8/8/8/8/1P2K3/8 b - - 0 1	b	-2	-2	random	other
-random-4:243	8/6k1/8/8/4P2K/8/4b3/8 w - - 0 1	w	0	0	random	this
-random-4:244	8/1k6/5K2/8/8/8/2N3B1/8 b - - 0 1	b	-2	-31	random	this
-random-4:245	8/8/3r4/5k2/8/K6q/8/8 w - - 0 1	w	-2	-4	random	other
-random-4:246	8/5p2/5B2/8/8/2k5/8/7K b - - 0 1	b	0	0	random	this
-random-4:247	8/8/8/2K5/8/P7/2k5/6r1 w - - 0 1	w	-2	-6	random	other
-random-4:248	8/3K4/8/P7/8/8/3k4/4n3 b - - 0 1	b	0	0	random	other
-random-4:249	1K6/8/3B1k2/1b6/8/8/8/8 w - - 0 1	w	0	0	random	both
-random-4:250	8/8/1B6/1K6/8/8/8/2k1N3 b - - 0 1	b	-2	-55	random	this
-random-4:251	8/8/1K6/4b3/4k3/8/8/4b3 w - - 0 1	w	0	0	random	this
-random-4:252	7K/8/8/1B6/1b6/2k5/8/8 b - - 0 1	b	0	0	random	both
-random-4:253	8/6B1/8/8/6B1/8/8/3K1k2 w - - 0 1	w	2	18	random	other
-random-4:254	8/4P3/5k2/6N1/8/8/8/7K b - - 0 1	b	0	0	random	other
-random-4:255	8/4B3/8/8/4r1K1/8/8/5k2 w - - 0 1	w	-2	-1	random	this
-random-4:256	8/8/2N5/6K1/8/2k5/8/3B4 b - - 0 1	b	-2	-57	random	this
-random-4:257	8/8/4KBkb/8/8/8/8/8 w - - 0 1	w	0	0	random	both
-random-4:258	1K6/8/6N1/8/4q3/8/8/6k1 b - - 0 1	b	2	1	random	this
-random-4:259	7k/3n4/3N4/8/8/2K5/8/8 w - - 0 1	w	0	0	random	both
-random-4:260	5b2/8/N7/8/4K3/8/8/k7 b - - 0 1	b	0	0	random	this
-random-4:261	2K5/8/8/2Q5/6Q1/8/3k4/8 w - - 0 1	w	2	1	random	this
-random-4:262	2r3k1/2p5/8/8/8/1K6/8/8 b - - 0 1	b	2	1	random	this
-random-4:263	8/3N4/8/8/7k/8/1K6/7n w - - 0 1	w	0	0	random	both
-random-4:264	8/8/8/8/1R4p1/1K6/8/k7 b - - 0 1	b	-2	-2	random	other
-random-4:265	1K6/6P1/5k2/7P/8/8/8/8 w - - 0 1	w	2	1	random	this
-random-4:266	8/8/8/7R/8/1B6/7k/K7 b - - 0 1	b	-2	-18	random	other
-random-4:267	4n3/7P/8/8/8/1K3k2/8/8 w - - 0 1	w	2	1	random	this
-random-4:268	4K3/8/8/8/3nP3/5k2/8/8 b - - 0 1	b	0	0	random	other
-random-4:269	8/8/r3K3/4r3/8/8/3k4/8 w - - 0 1	w	-2	-4	random	other
-random-4:270	8/5K1b/8/8/8/1k6/4P3/8 b - - 0 1	b	0	0	random	other
-random-4:271	8/4p3/2q5/8/5k2/8/8/K7 w - - 0 1	w	-2	-2	random	other
-random-4:272	3K4/8/8/3Qk3/8/8/8/4q3 b - - 0 1	b	2	1	random	both
-random-4:273	8/1Q6/B7/k7/8/2K5/8/8 w - - 0 1	w	2	1	random	this
-random-4:274	1Q6/8/8/8/8/n7/8/2k3K1 b - - 0 1	b	-2	-20	random	other
-random-4:275	K7/7B/5k2/8/8/8/1r6/8 w - - 0 1	w	0	0	random	this
-random-4:276	2R5/8/1B6/3K4/8/8/8/3k4 b - - 0 1	b	-2	-10	random	other
-random-4:277	8/8/k7/8/8/8/3K4/1r5B w - - 0 1	w	0	0	random	this
-random-4:278	6K1/8/6p1/8/k7/3P4/8/8 b - - 0 1	b	2	1	random	both
-random-4:279	8/1k6/5b1P/2K5/8/8/8/8 w - - 0 1	w	0	0	random	this
-random-4:280	2K5/8/1q6/8/8/8/8/1k3q2 b - - 0 1	b	2	1	random	this
-random-4:281	8/3kn3/8/8/8/2b4K/8/8 w - - 0 1	w	-2	-53	random	this
-random-4:282	6K1/8/7b/8/8/k2p4/8/8 b - - 0 1	b	2	1	random	this
-random-4:283	7K/8/2p5/p7/8/6k1/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:284	8/4k3/8/8/8/2b5/8/6Kb b - - 0 1	b	2	26	random	other
-random-4:285	6n1/8/8/4b3/K7/8/6k1/8 w - - 0 1	w	-2	-55	random	this
-random-4:286	8/8/1Q6/8/b4K2/8/8/5k2 b - - 0 1	b	-2	-8	random	other
-random-4:287	6k1/8/3K4/8/Q7/R7/8/8 w - - 0 1	w	2	3	random	this
-random-4:288	8/8/8/8/1r1Q4/8/8/5k1K b - - 0 1	b	2	1	random	other
-random-4:289	8/7k/4K3/8/5N2/2R5/8/8 w - - 0 1	w	2	5	random	this
-random-4:290	8/1K1P4/2N5/8/8/8/8/7k b - - 0 1	b	-2	-2	random	other
-random-4:291	8/5kB1/8/3n4/8/6K1/8/8 w - - 0 1	w	0	0	random	this
-random-4:292	6K1/8/8/R7/8/1k6/5b2/8 b - - 0 1	b	0	0	random	this
-random-4:293	7k/8/8/n6K/8/3q4/8/8 w - - 0 1	w	-2	-10	random	other
-random-4:294	4r3/8/3k4/8/8/5r2/8/K7 b - - 0 1	b	2	3	random	this
-random-4:295	8/3R4/7K/8/1k6/8/1r6/8 w - - 0 1	w	0	0	random	both
-random-4:296	6r1/6N1/8/8/8/1K6/5k2/8 b - - 0 1	b	2	1	random	other
-random-4:297	8/6r1/8/4N2K/8/7k/8/8 w - - 0 1	w	0	0	random	this
-random-4:298	k7/8/8/6K1/3n4/8/2b5/8 b - - 0 1	b	2	54	random	other
-random-4:299	8/5k2/8/8/8/4P3/1b6/7K w - - 0 1	w	0	0	random	this
-random-4:300	8/8/8/8/1N4N1/5K2/8/3k4 b - - 0 1	b	0	0	random	other
-random-4:301	8/8/5K2/8/3R4/3b2k1/8/8 w - - 0 1	w	2	1	random	other
-random-4:302	1B3K2/8/8/8/8/5N2/8/3k4 b - - 0 1	b	-2	-55	random	this
-random-4:303	q7/6K1/8/5q2/8/7k/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:304	4k3/8/1N6/3K4/8/8/8/4B3 b - - 0 1	b	-2	-31	random	this
-random-4:305	8/8/6K1/8/8/6k1/2q5/3n4 w - - 0 1	w	-2	-12	random	other
-random-4:306	8/8/3B4/8/K7/8/N7/3k4 b - - 0 1	b	-2	-57	random	this
-random-4:307	1B5k/8/8/4N3/8/4K3/8/8 w - - 0 1	w	2	22	random	other
-random-4:308	8/8/8/8/5k2/7K/8/5Br1 b - - 0 1	b	2	1	random	other
-random-4:309	8/8/4K3/8/5N2/1k6/8/7R w - - 0 1	w	2	13	random	this
-random-4:310	8/8/B5k1/8/5n2/4K3/8/8 b - - 0 1	b	0	0	random	other
-random-4:311	5K2/8/6b1/8/6R1/8/3k4/8 w - - 0 1	w	2	1	random	other
-random-4:312	7k/2K5/8/8/q7/8/5r2/8 b - - 0 1	b	2	3	random	this
-random-4:313	4k3/8/7n/8/6p1/8/4K3/8 w - - 0 1	w	-2	-4	random	other
-random-4:314	8/5b2/5Kb1/8/8/7k/8/8 b - - 0 1	b	0	0	random	other
-random-4:315	7k/8/4R3/8/2Kr4/8/8/8 w - - 0 1	w	2	1	random	both
-random-4:316	6k1/8/8/1K6/6b1/8/8/6B1 b - - 0 1	b	0	0	random	both
-random-4:317	K7/8/N7/8/8/P7/8/5k2 w - - 0 1	w	2	1	random	this
-random-4:318	8/8/k1K5/2R3Q1/8/8/8/8 b - - 0 1	b	-2	-4	random	other
-random-4:319	8/8/8/8/Q7/8/K2Q4/7k w - - 0 1	w	2	1	random	this
-random-4:320	8/2k5/8/8/5BP1/2K5/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:321	8/8/1q6/k6K/8/8/4p3/8 w - - 0 1	w	-2	-2	random	other
-random-4:322	8/8/K7/8/1P6/8/8/2k3n1 b - - 0 1	b	0	0	random	other
-random-4:323	8/8/8/6Kp/8/3k4/7r/8 w - - 0 1	w	-2	-2	random	other
-random-4:324	8/3P4/2P2K2/8/8/8/3k4/8 b - - 0 1	b	-2	-2	random	other
-random-4:325	8/8/8/6N1/4P3/6k1/8/7K w - - 0 1	w	2	1	random	this
-random-4:326	8/8/8/8/5q2/8/q7/2k1K3 b - - 0 1	b	2	1	random	this
-random-4:327	8/1P6/8/8/4k3/8/B6K/8 w - - 0 1	w	2	1	random	this
-random-4:328	5B2/8/8/8/1K5N/8/k7/8 b - - 0 1	b	-2	-25	random	this
-random-4:329	8/8/8/6B1/8/6q1/2k5/6K1 w - - 0 1	w	-2	-2	random	other
-random-4:330	8/K7/8/8/8/6R1/8/1k2n3 b - - 0 1	b	0	0	random	this
-random-4:331	8/8/8/6K1/8/k4p2/B7/8 w - - 0 1	w	0	0	random	other
-random-4:332	7k/8/2K3P1/8/8/8/8/1B6 b - - 0 1	b	-2	-12	random	other
-random-4:333	8/8/7K/8/8/3P3k/6r1/8 w - - 0 1	w	-2	-4	random	other
-random-4:334	8/3K3n/B7/8/3k4/8/8/8 b - - 0 1	b	0	0	random	other
-random-4:335	6K1/7r/6p1/8/8/3k4/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:336	1k6/8/K7/1P6/8/8/8/1b6 b - - 0 1	b	0	0	random	other
-random-4:337	1k6/3pp3/8/8/3K4/8/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:338	8/1Q6/2r5/8/4k3/1K6/8/8 b - - 0 1	b	-2	-48	random	other
-random-4:339	K7/8/8/3k4/2r5/8/8/2b5 w - - 0 1	w	-2	-8	random	other
-random-4:340	8/2K5/8/8/8/n6k/3R4/8 b - - 0 1	b	0	0	random	this
-random-4:341	8/6k1/1n6/8/2q5/8/8/6K1 w - - 0 1	w	-2	-10	random	other
-random-4:342	8/4B3/n4K2/8/8/8/k7/8 b - - 0 1	b	0	0	random	other
-random-4:343	K7/8/8/8/8/1r6/7n/4k3 w - - 0 1	w	-2	-14	random	other
-random-4:344	8/8/8/K7/2k5/5N2/8/3N4 b - - 0 1	b	0	0	random	other
-random-4:345	2K5/8/8/8/8/4k3/7p/4B3 w - - 0 1	w	-2	-2	random	other
-random-4:346	K7/8/5q2/8/Q7/k7/8/8 b - - 0 1	b	2	1	random	both
-random-4:347	8/8/8/8/6P1/K7/4P3/3k4 w - - 0 1	w	2	1	random	this
-random-4:348	8/5k2/8/6K1/8/8/3Q4/2B5 b - - 0 1	b	-2	-8	random	other
-random-4:349	8/8/8/3Bk3/8/3q4/8/2K5 w - - 0 1	w	-2	-8	random	other
-random-4:350	8/8/3P4/K7/p7/8/7k/8 b - - 0 1	b	0	0	random	both
-random-4:351	8/5K2/k3B3/8/8/1N6/8/8 w - - 0 1	w	2	24	random	other
-random-4:352	8/7r/8/1K6/8/5k2/8/6Q1 b - - 0 1	b	-2	-44	random	other
-random-4:353	7k/8/3r4/8/8/1Q6/K7/8 w - - 0 1	w	2	3	random	this
-random-4:354	5K2/8/8/k7/2B5/8/8/4Q3 b - - 0 1	b	-2	-8	random	other
-random-4:355	1q6/K1B5/8/8/8/8/8/5k2 w - - 0 1	w	0	0	random	other
-random-4:356	8/1R6/4KB2/8/2k5/8/8/8 b - - 0 1	b	-2	-16	random	other
-random-4:357	8/8/8/8/5K2/1k1p4/5Q2/8 w - - 0 1	w	2	5	random	this
-random-4:358	8/8/6q1/2k5/5K2/8/8/4b3 b - - 0 1	b	2	3	random	this
-random-4:359	8/2K5/8/5p2/8/8/6k1/n7 w - - 0 1	w	-2	-2	random	other
-random-4:360	8/3K4/1k6/4p2Q/8/8/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:361	8/8/7k/8/8/7P/4K3/2R5 w - - 0 1	w	2	1	random	this
-random-4:362	8/3P4/8/8/8/3K4/5P1k/8 b - - 0 1	b	-2	-2	random	other
-random-4:363	8/q5p1/8/2K4k/8/8/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:364	8/3KB3/8/8/1k6/2P5/8/8 b - - 0 1	b	0	0	random	other
-random-4:365	7N/8/6K1/8/4k3/8/8/2n5 w - - 0 1	w	0	0	random	both
-random-4:366	8/2bk4/8/6K1/8/8/8/1q6 b - - 0 1	b	2	7	random	this
-random-4:367	8/3k4/8/K7/4n3/3q4/8/8 w - - 0 1	w	-2	-6	random	other
-random-4:368	8/8/N7/6r1/8/8/7K/1k6 b - - 0 1	b	2	22	random	other
-random-4:369	8/8/7K/8/8/5k1B/3n4/8 w - - 0 1	w	0	0	random	this
-random-4:370	8/8/8/8/8/R7/8/2k1n1K1 b - - 0 1	b	0	0	random	this
-random-4:371	8/1B6/1K6/8/3k4/8/3r4/8 w - - 0 1	w	0	0	random	this
-random-4:372	8/8/1Q6/1q1k4/8/8/5K2/8 b - - 0 1	b	2	1	random	both
-random-4:373	8/1K6/8/8/8/3b4/8/2bk4 w - - 0 1	w	-2	-31	random	this
-random-4:374	7k/6R1/1K6/8/8/8/8/n7 b - - 0 1	b	0	0	random	this
-random-4:375	8/8/5k2/8/4b3/8/8/4KB2 w - - 0 1	w	0	0	random	both
-random-4:376	8/3K4/8/2p5/8/k7/6n1/8 b - - 0 1	b	2	1	random	this
-random-4:377	8/8/8/8/5b2/8/4P3/5K1k w - - 0 1	w	0	0	random	this
-random-4:378	4n3/1r6/6K1/2k5/8/8/8/8 b - - 0 1	b	2	13	random	this
-random-4:379	8/8/8/8/2K1k3/8/1P6/3R4 w - - 0 1	w	2	1	random	this
-random-4:380	8/7N/7K/8/2q5/8/8/4k3 b - - 0 1	b	2	19	random	this
-random-4:381	8/K7/8/7N/8/1P6/8/2k5 w - - 0 1	w	2	1	random	this
-random-4:382	8/4K3/8/3Bk1n1/8/8/8/8 b - - 0 1	b	0	0	random	other
-random-4:383	8/8/q1q5/K7/8/8/7k/8 w - - 0 1	w	-2	-2	random	other
-random-4:384	8/k7/8/8/1K6/8/1n4Q1/8 b - - 0 1	b	-2	-6	random	other
-random-4:385	8/2K5/8/4N3/8/6P1/3k4/8 w - - 0 1	w	2	1	random	this
-random-4:386	8/8/1k1q4/8/7p/8/8/2K5 b - - 0 1	b	2	1	random	this
-random-4:387	2N5/7k/8/P7/8/8/8/K7 w - - 0 1	w	2	1	random	this
-random-4:388	1N6/8/6K1/8/8/6k1/5r2/8 b - - 0 1	b	0	0	random	other
-random-4:389	8/2K5/8/8/6p1/N5k1/8/8 w - - 0 1	w	0	0	random	other
-random-4:390	K7/8/8/8/8/b7/2Pk4/8 b - - 0 1	b	0	0	random	other
-random-4:391	8/2p5/k7/3q4/8/8/6K1/8 w - - 0 1	w	-2	-2	random	other
-random-4:392	5k1K/B7/4P3/8/8/8/8/8 b - - 0 1	b	0	0	random	other
-random-4:393	8/8/8/5k2/7K/8/7q/2b5 w - - 0 1	w	-2	-1	random	other
-random-4:394	8/8/4k1B1/8/4R3/8/8/1K6 b - - 0 1	b	-2	-18	random	other
-random-4:395	8/8/8/2K4P/8/8/4r3/6k1 w - - 0 1	w	-2	-4	random	other
-random-4:396	1k6/8/3b3B/8/8/8/6K1/8 b - - 0 1	b	0	0	random	both
-random-4:397	8/8/8/8/1kP5/1P6/8/7K w - - 0 1	w	2	11	random	this
-random-4:398	k7/3b4/8/5p2/8/8/8/3K4 b - - 0 1	b	2	1	random	this
-random-4:399	7b/3b4/8/8/1K6/7k/8/8 w - - 0 1	w	-2	-33	random	this
-random-4:400	7k/nK6/5b2/8/8/8/8/8 b - - 0 1	b	2	58	random	other
-random-4:401	8/3B4/8/2b2K2/2k5/8/8/8 w - - 0 1	w	0	0	random	both
-random-4:402	8/K7/5B2/8/3k4/7B/8/8 b - - 0 1	b	-2	-31	random	this
-random-4:403	q7/4K2k/8/1n6/8/8/8/8 w - - 0 1	w	-2	-8	random	other
-random-4:404	8/k1K5/8/8/8/8/1B3q2/8 b - - 0 1	b	2	1	random	this
-random-4:405	3K4/1p6/8/4k3/8/8/3P4/8 w - - 0 1	w	-2	-1	random	both
-random-4:406	8/4K3/8/8/5k2/4BP2/8/8 b - - 0 1	b	0	0	random	other
-random-4:407	8/5K2/7k/8/4q3/8/4R3/8 w - - 0 1	w	2	1	random	other
-random-4:408	8/K7/8/8/2B5/8/5k2/5n2 b - - 0 1	b	0	0	random	other
-random-4:409	2q5/8/8/8/k3q3/8/5K2/8 w - - 0 1	w	-2	-4	random	other
-random-4:410	8/8/4P3/N7/8/8/8/k5K1 b - - 0 1	b	-2	-2	random	other
-random-4:411	r7/8/K6b/8/6k1/8/8/8 w - - 0 1	w	-2	-18	random	other
-random-4:412	8/2q5/k5K1/8/8/8/2Q5/8 b - - 0 1	b	2	1	random	both
-random-4:413	8/8/8/6K1/1P2P3/8/5k2/8 w - - 0 1	w	2	1	random	this
-random-4:414	8/8/7P/8/5B2/1k6/8/K7 b - - 0 1	b	-2	-2	random	other
-random-4:415	8/8/8/5q2/8/6K1/k7/7N w - - 0 1	w	-2	-22	random	other
-random-4:416	5K2/8/8/8/Q7/8/7R/5k2 b - - 0 1	b	-2	-2	random	other
-random-4:417	8/8/6k1/8/2B5/6P1/K7/8 w - - 0 1	w	2	1	random	this
-random-4:418	6k1/3q4/7B/8/8/1K6/8/8 b - - 0 1	b	2	3	random	this
-random-4:419	8/8/8/2BK2k1/8/5P2/8/8 w - - 0 1	w	2	3	random	this
-random-4:420	8/K3k3/8/7r/8/8/8/7b b - - 0 1	b	2	7	random	this
-random-4:421	3k4/n7/8/8/8/1K6/8/n7 w - - 0 1	w	0	0	random	other
-random-4:422	8/8/5N2/5B2/2k5/8/8/6K1 b - - 0 1	b	-2	-57	random	this
-random-4:423	8/5K2/8/2k5/7N/8/8/4Q3 w - - 0 1	w	2	11	random	this
-random-4:424	q7/8/8/3B4/8/1k6/8/4K3 b - - 0 1	b	2	1	random	this
-random-4:425	4N3/4K3/2k5/8/8/8/2q5/8 w - - 0 1	w	-2	-18	random	other
-random-4:426	7r/6k1/2b5/8/8/2K5/8/8 b - - 0 1	b	2	17	random	this
-random-4:427	5K2/5q2/5P2/8/8/7k/8/8 w - - 0 1	w	2	1	random	other
-random-4:428	5r2/8/8/kp6/8/8/K7/8 b - - 0 1	b	2	1	random	this
-random-4:429	8/3P4/4k2r/8/1K6/8/8/8 w - - 0 1	w	2	1	random	other
-random-4:430	7k/8/4K3/8/8/2r5/8/4N3 b - - 0 1	b	2	2	random	other
-random-4:431	8/7p/K7/8/8/6Q1/8/2k5 w - - 0 1	w	2	3	random	this
-random-4:432	8/8/K7/8/7N/8/3R1k2/8 b - - 0 1	b	-2	-20	random	other
-random-4:433	8/8/8/8/7K/1k5B/6n1/8 w - - 0 1	w	0	0	random	this
-random-4:434	7b/8/2p5/k7/8/K7/8/8 b - - 0 1	b	2	1	random	this
-random-4:435	8/8/8/1k6/6n1/4K3/5Q2/8 w - - 0 1	w	0	0	random	this
-random-4:436	4k3/8/2Q5/8/8/8/8/2N1K3 b - - 0 1	b	-2	-10	random	other
-random-4:437	6N1/8/8/8/6k1/7N/4K3/8 w - - 0 1	w	0	0	random	this
-random-4:438	8/7p/2k5/N7/4K3/8/8/8 b - - 0 1	b	0	0	random	this
-random-4:439	2k4B/8/8/8/K3Q3/8/8/8 w - - 0 1	w	2	5	random	this
-random-4:440	1r6/8/1q6/6K1/k7/8/8/8 b - - 0 1	b	2	5	random	this
-random-4:441	2n5/8/8/8/3K4/8/4k3/2B5 w - - 0 1	w	0	0	random	this
-random-4:442	8/8/8/2K5/3Rr3/k7/8/8 b - - 0 1	b	0	0	random	both
-random-4:443	6K1/8/8/6Q1/8/6q1/8/k7 w - - 0 1	w	2	1	random	both
-random-4:444	k7/8/8/8/6p1/2p5/5K2/8 b - - 0 1	b	2	1	random	this
-random-4:445	8/2P5/1K6/q4k2/8/8/8/8 w - - 0 1	w	2	1	random	other
-random-4:446	8/4Q3/6K1/5P2/8/3k4/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:447	8/1B6/8/2k5/4B3/8/4K3/8 w - - 0 1	w	0	0	random	other
-random-4:448	8/2R5/K7/8/8/8/7Q/1k6 b - - 0 1	b	-2	-2	random	other
-random-4:449	1n6/8/8/2k5/8/8/8/4K1n1 w - - 0 1	w	0	0	random	other
-random-4:450	K7/5q2/8/3k4/N7/8/8/8 b - - 0 1	b	2	3	random	this
-random-4:451	8/3k3K/4q3/8/8/6n1/8/8 w - - 0 1	w	-2	-6	random	other
-random-4:452	8/8/5K2/8/1P6/8/8/4Bk2 b - - 0 1	b	-2	-2	random	other
-random-4:453	2k5/4K3/8/8/6p1/8/B7/8 w - - 0 1	w	0	0	random	other
-random-4:454	8/8/5k2/1K6/8/2p1b3/8/8 b - - 0 1	b	2	1	random	this
-random-4:455	8/4k3/8/1K6/4b3/8/6p1/8 w - - 0 1	w	-2	-2	random	other
-random-4:456	8/8/8/8/8/n2K4/8/4R1k1 b - - 0 1	b	-2	-7	random	this
-random-4:457	8/8/2k5/8/4P3/8/1R1K4/8 w - - 0 1	w	2	1	random	this
-random-4:458	5K2/8/8/8/8/8/b4k2/5n2 b - - 0 1	b	2	52	random	other
-random-4:459	8/8/8/8/8/5r1k/8/2N3K1 w - - 0 1	w	0	0	random	this
-random-4:460	8/5b2/2k5/8/6P1/8/7K/8 b - - 0 1	b	0	0	random	other
-random-4:461	4N3/8/5K2/8/8/8/3k4/3q4 w - - 0 1	w	-2	-26	random	other
-random-4:462	8/8/8/8/8/2k2Q2/8/4K1B1 b - - 0 1	b	-2	-8	random	other
-random-4:463	8/8/1K6/2r5/1B6/8/6k1/8 w - - 0 1	w	0	0	random	this
-random-4:464	1b6/4p3/8/5k2/8/K7/8/8 b - - 0 1	b	2	1	random	this
-random-4:465	6b1/2k5/8/6B1/4K3/8/8/8 w - - 0 1	w	0	0	random	both
-random-4:466	3B1K2/6r1/8/8/8/5k2/8/8 b - - 0 1	b	0	0	random	other
-random-4:467	8/3k4/8/3K4/8/1n6/1p6/8 w - - 0 1	w	-2	-2	random	other
-random-4:468	8/5K2/5P2/8/7k/3r4/8/8 b - - 0 1	b	0	0	random	this
-random-4:469	6b1/1K6/8/8/8/n7/5k2/8 w - - 0 1	w	-2	-53	random	this
-random-4:470	7r/8/4K3/6Q1/8/8/8/7k b - - 0 1	b	-2	-26	random	other
-random-4:471	8/q3B3/7k/4K3/8/8/8/8 w - - 0 1	w	-2	-20	random	other
-random-4:472	4k3/8/n7/3p3K/8/8/8/8 b - - 0 1	b	2	1	random	this
-random-4:473	n7/k7/2K5/8/8/8/8/7N w - - 0 1	w	0	0	random	both
-random-4:474	3k4/1p5K/8/6p1/8/8/8/8 b - - 0 1	b	2	1	random	this
-random-4:475	q7/2K5/3b4/8/8/8/8/2k5 w - - 0 1	w	-2	-6	random	other
-random-4:476	6Q1/4k3/8/8/8/6Q1/8/5K2 b - - 0 1	b	-2	-2	random	other
-random-4:477	4RK2/8/1k6/2R5/8/8/8/8 w - - 0 1	w	2	3	random	this
-random-4:478	8/1B6/8/4k3/3N4/8/6K1/8 b - - 0 1	b	0	0	random	this
-random-4:479	Bk6/8/8/8/8/8/5p1K/8 w - - 0 1	w	0	0	random	other
-random-4:480	1b4R1/8/8/8/8/1K6/5k2/8 b - - 0 1	b	0	0	random	this
-random-4:481	4k3/K7/7B/6P1/8/8/8/8 w - - 0 1	w	2	1	random	this
-random-4:482	2q5/4K3/8/8/4k3/5B2/8/8 b - - 0 1	b	2	1	random	this
-random-4:483	2k5/8/7n/Kn6/8/8/8/8 w - - 0 1	w	0	0	random	other
-random-4:484	2k5/8/8/K4b2/8/R7/8/8 b - - 0 1	b	0	0	random	this
-random-4:485	8/8/3P4/2b5/8/8/K7/3k4 w - - 0 1	w	0	0	random	this
-random-4:486	Q7/8/4R1K1/8/8/1k6/8/8 b - - 0 1	b	-2	-6	random	other
-random-4:487	8/RK6/8/8/8/8/4R3/6k1 w - - 0 1	w	2	1	random	this
-random-4:488	K7/8/6n1/1n6/8/8/3k4/8 b - - 0 1	b	0	0	random	this
-random-4:489	2B5/8/1k6/8/8/N1K5/8/8 w - - 0 1	w	2	42	random	other
-random-4:490	4k3/8/8/8/3B4/R7/6K1/8 b - - 0 1	b	-2	-16	random	other
-random-4:491	8/8/8/2K5/B4P2/6k1/8/8 w - - 0 1	w	2	1	random	this
-random-4:492	8/r7/2K5/8/8/1B6/8/5k2 b - - 0 1	b	0	0	random	other
-random-4:493	5K2/1k6/7n/B7/8/8/8/8 w - - 0 1	w	0	0	random	this
-random-4:494	8/5Q2/5P2/3K4/8/8/8/k7 b - - 0 1	b	-2	-4	random	other
-random-4:495	8/8/5k2/4R3/8/8/5K1b/8 w - - 0 1	w	0	0	random	other
-random-4:496	4K3/5B2/8/6k1/8/8/4R3/8 b - - 0 1	b	-2	-14	random	other
-random-4:497	8/4P2P/6k1/8/2K5/8/8/8 w - - 0 1	w	2	1	random	this
-random-4:498	K7/8/8/8/p7/8/7q/6k1 b - - 0 1	b	2	1	random	this
-random-4:499	8/3k4/8/7K/8/8/1N6/2B5 w - - 0 1	w	2	56	random	other
-random-4:500	8/8/7K/k7/8/7n/4R3/8 b - - 0 1	b	0	0	random	this
-random-4:501	3k4/8/2K5/8/8/8/7N/4r3 w - - 0 1	w	0	0	random	this
-random-4:502	6K1/8/2b5/k7/8/8/8/2r5 b - - 0 1	b	2	15	random	this
-random-4:503	8/8/8/7K/8/6N1/3k4/N7 w - - 0 1	w	0	0	random	this
-random-4:504	8/2Q5/1K6/4B3/8/8/8/k7 b - - 0 1	b	-2	-4	random	other
-random-4:505	1K6/4k3/B7/2P5/8/8/8/8 w - - 0 1	w	2	1	random	this
-random-4:506	8/8/5n2/8/8/8/4K1Q1/k7 b - - 0 1	b	-2	-6	random	other
-random-4:507	4R3/3K4/5k2/8/8/6q1/8/8 w - - 0 1	w	-2	-42	random	other
-random-4:508	8/8/3r4/8/K2k4/8/4N3/8 b - - 0 1	b	2	14	random	other
-random-4:509	n7/8/8/8/K7/R7/3k4/8 w - - 0 1	w	0	0	random	other
-random-4:510	2K5/8/1k4B1/8/8/8/8/1n6 b - - 0 1	b	0	0	random	other
-random-4:511	7Q/5N2/1k6/8/8/3K4/8/8 w - - 0 1	w	2	7	random	this
-random-4:512	2q1k3/8/8/8/2Q5/K7/8/8 b - - 0 1	b	2	1	random	both
-random-4:513	8/n6k/8/3K4/2R5/8/8/8 w - - 0 1	w	2	2	random	other
-random-4:514	8/1r6/7k/8/8/8/K4B2/8 b - - 0 1	b	0	0	random	other
-random-4:515	8/8/8/3P3K/8/4b3/1k6/8 w - - 0 1	w	0	0	random	this
-random-4:516	8/8/1p2K3/8/7k/8/6N1/8 b - - 0 1	b	0	0	random	this
-random-4:517	8/1B6/8/1K6/5B2/3k4/8/8 w - - 0 1	w	2	22	random	other
-random-4:518	5Q2/8/4K1Q1/8/8/k7/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:519	5n2/3B4/6k1/8/8/8/5K2/8 w - - 0 1	w	0	0	random	this
-random-4:520	8/8/8/6Q1/5K2/7k/2P5/8 b - - 0 1	b	-2	-2	random	other
-random-4:521	8/1Q6/1K6/8/8/8/8/1k3r2 w - - 0 1	w	2	7	random	this
-random-4:522	8/4P3/2K5/8/8/8/8/3k3Q b - - 0 1	b	-2	-2	random	other
-random-4:523	1K6/8/6k1/8/8/P7/8/6B1 w - - 0 1	w	2	1	random	this
-random-4:524	6r1/8/8/K7/3n4/8/8/5k2 b - - 0 1	b	2	11	random	this
-random-4:525	5R2/1N6/k7/8/8/8/3K4/8 w - - 0 1	w	2	11	random	this
-random-4:526	8/2K5/8/3B4/4k3/2N5/8/8 b - - 0 1	b	0	0	random	this
-random-4:527	1N6/8/1K6/8/8/4k3/4p3/8 w - - 0 1	w	-2	-2	random	other
-random-4:528	6k1/8/8/8/8/8/1K6/4Qb2 b - - 0 1	b	-2	-10	random	other
-random-4:529	2q5/8/8/5qK1/8/8/1k6/8 w - - 0 1	w	-2	-2	random	other
-random-4:530	8/8/4RK2/n1k5/8/8/8/8 b - - 0 1	b	0	0	random	this
-random-4:531	5N2/3p4/6K1/8/8/8/8/1k6 w - - 0 1	w	0	0	random	other
-random-4:532	5b2/4k3/8/3r4/8/8/8/6K1 b - - 0 1	b	2	13	random	this
-random-4:533	2k5/8/8/7R/4R3/8/2K5/8 w - - 0 1	w	2	3	random	this
-random-4:534	8/k7/5KB1/8/8/4n3/8/8 b - - 0 1	b	0	0	random	other
-random-4:535	8/8/8/B7/5K2/8/8/k6b w - - 0 1	w	0	0	random	both
-random-4:536	8/5k1N/8/8/K7/8/8/1n6 b - - 0 1	b	0	0	random	both
-random-4:537	7k/3B4/8/8/8/2q5/8/2K5 w - - 0 1	w	-2	-4	random	other
-random-4:538	8/8/1n6/6k1/8/3p1K2/8/8 b - - 0 1	b	2	1	random	this
-random-4:539	7k/5K1N/8/8/8/8/8/7q w - - 0 1	w	-2	-30	random	other
-random-4:540	4K3/8/8/8/1p6/2N5/5k2/8 b - - 0 1	b	2	1	random	this
-random-4:541	8/6p1/6B1/8/8/5K2/8/2k5 w - - 0 1	w	0	0	random	other
-random-4:542	5k2/p6K/8/8/8/8/8/6N1 b - - 0 1	b	0	0	random	this
-random-4:543	8/8/8/8/2K5/1n6/k7/6n1 w - - 0 1	w	0	0	random	other
-random-4:544	8/1k4PK/8/8/8/8/5B2/8 b - - 0 1	b	-2	-2	random	other
-random-4:545	8/1K6/8/7k/8/8/8/1rb5 w - - 0 1	w	-2	-20	random	other
-random-4:546	4k3/8/3R4/2K5/8/3p4/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:547	b3k3/8/1nK5/8/8/8/8/8 w - - 0 1	w	0	0	random	this
-random-4:548	2N5/K7/2k5/8/8/2B5/8/8 b - - 0 1	b	-2	-61	random	this
-random-4:549	2r5/8/8/8/8/5K2/8/2k3q1 w - - 0 1	w	-2	-4	random	other
-random-4:550	8/K7/3n2pk/8/8/8/8/8 b - - 0 1	b	2	1	random	this
-random-4:551	4R1K1/8/8/1q6/8/8/8/6k1 w - - 0 1	w	-2	-46	random	other
-random-4:552	7q/8/8/8/6k1/7P/K7/8 b - - 0 1	b	2	1	random	this
-random-4:553	8/8/8/7p/5k1K/2N5/8/8 w - - 0 1	w	0	0	random	other
-random-4:554	8/8/3BP3/8/4k3/6K1/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:555	5Kn1/8/8/8/8/7k/1Q6/8 w - - 0 1	w	2	1	random	this
-random-4:556	6K1/8/5qP1/4k3/8/8/8/8 b - - 0 1	b	2	1	random	this
-random-4:557	7K/8/8/8/8/5n2/5kB1/8 w - - 0 1	w	0	0	random	this
-random-4:558	k7/3B4/8/5K2/8/5P2/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:559	5n2/8/8/8/5p2/k3K3/8/8 w - - 0 1	w	0	0	random	other
-random-4:560	8/3N4/8/2k2R2/8/3K4/8/8 b - - 0 1	b	-2	-12	random	other
-random-4:561	n7/2k5/8/7K/8/7Q/8/8 w - - 0 1	w	2	23	random	this
-random-4:562	8/5q2/K7/8/8/2P3k1/8/8 b - - 0 1	b	2	3	random	this
-random-4:563	4k3/8/8/8/5N2/4b3/7K/8 w - - 0 1	w	0	0	random	other
-random-4:564	2r5/8/3k3N/8/8/8/1K6/8 b - - 0 1	b	2	36	random	other
-random-4:565	8/8/4K3/8/4r3/n7/4k3/8 w - - 0 1	w	-2	-16	random	other
-random-4:566	8/2K1k3/8/8/6p1/8/8/Q7 b - - 0 1	b	-2	-6	random	other
-random-4:567	8/2n5/8/1k5n/4K3/8/8/8 w - - 0 1	w	0	0	random	other
-random-4:568	8/3k4/6n1/8/8/8/8/2KN4 b - - 0 1	b	0	0	random	both
-random-4:569	8/8/k7/8/7r/2N5/7K/8 w - - 0 1	w	0	0	random	this
-random-4:570	8/8/1k6/8/8/8/1K6/1nr5 b - - 0 1	b	2	7	random	this
-random-4:571	8/4K3/1k6/8/7P/8/6P1/8 w - - 0 1	w	2	1	random	this
-random-4:572	8/7K/8/7R/8/8/5R2/1k6 b - - 0 1	b	-2	-2	random	other
-random-4:573	8/8/8/8/7K/1k6/r3Q3/8 w - - 0 1	w	2	41	random	this
-random-4:574	8/2Q5/P7/8/8/2k2K2/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:575	3k4/8/8/K4N2/4P3/8/8/8 w - - 0 1	w	2	1	random	this
-random-4:576	2K5/7n/8/8/8/8/6b1/6k1 b - - 0 1	b	2	52	random	other
-random-4:577	5K2/8/8/8/7q/4k2b/8/8 w - - 0 1	w	-2	-6	random	other
-random-4:578	2B5/8/3K4/8/8/8/8/1k4B1 b - - 0 1	b	-2	-25	random	this
-random-4:579	8/8/8/7K/k7/8/rQ6/8 w - - 0 1	w	2	1	random	this
-random-4:580	K7/8/8/6n1/6Q1/8/8/4k3 b - - 0 1	b	-2	-4	random	other
-random-4:581	8/1KP5/2b5/8/8/8/7k/8 w - - 0 1	w	2	1	random	this
-random-4:582	8/8/2P5/8/6k1/8/8/1K3B2 b - - 0 1	b	-2	-2	random	other
-random-4:583	8/5K1r/1R6/7k/8/8/8/8 w - - 0 1	w	0	0	random	both
-random-4:584	8/N7/8/7k/8/7P/8/6K1 b - - 0 1	b	-2	-8	random	other
-random-4:585	6K1/8/8/7r/6k1/8/8/4b3 w - - 0 1	w	-2	-12	random	other
-random-4:586	6Q1/8/8/3P1K2/2k5/8/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:587	5K2/8/8/8/8/8/B3n3/6k1 w - - 0 1	w	0	0	random	this
-random-4:588	8/6P1/8/3k4/8/7B/4K3/8 b - - 0 1	b	-2	-2	random	other
-random-4:589	8/8/2K4k/8/8/4q3/8/7n w - - 0 1	w	-2	-14	random	other
-random-4:590	K7/8/8/8/8/7k/4B3/2q5 b - - 0 1	b	2	5	random	this
-random-4:591	8/4n3/8/6K1/8/6b1/8/2k5 w - - 0 1	w	-2	-59	random	this
-random-4:592	1b6/3K4/8/4k3/8/8/8/2B5 b - - 0 1	b	0	0	random	both
-random-4:593	6K1/8/2P4Q/8/1k6/8/8/8 w - - 0 1	w	2	1	random	this
-random-4:594	r7/8/8/2Q5/5K2/8/8/3k4 b - - 0 1	b	-2	-32	random	other
-random-4:595	6k1/8/1K6/8/3N4/8/6b1/8 w - - 0 1	w	0	0	random	other
-random-4:596	1K6/4N3/8/p7/8/8/8/6k1 b - - 0 1	b	0	0	random	this
-random-4:597	8/8/8/8/6k1/2R5/8/5RK1 w - - 0 1	w	2	3	random	this
-random-4:598	3k4/7Q/8/1n6/8/8/2K5/8 b - - 0 1	b	-2	-12	random	other
-random-4:599	4R3/8/8/Kr6/8/8/8/7k w - - 0 1	w	2	1	random	both
-random-4:600	6Q1/8/8/8/8/3K4/8/2kQ4 b - - 0 1	b	-2	-2	random	other
-random-4:601	8/6q1/k3K3/8/8/8/8/6R1 w - - 0 1	w	2	1	random	other
-random-4:602	6K1/6Q1/8/8/8/5b2/k7/8 b - - 0 1	b	-2	-20	random	other
-random-4:603	N6Q/8/8/2k5/8/5K2/8/8 w - - 0 1	w	2	11	random	this
-random-4:604	8/8/4p2R/8/8/8/5k2/7K b - - 0 1	b	-2	-2	random	other
-random-4:605	7K/r7/3k4/8/8/8/7b/8 w - - 0 1	w	-2	-8	random	other
-random-4:606	8/k7/8/8/8/2K2P2/4R3/8 b - - 0 1	b	-2	-2	random	other
-random-4:607	5k2/8/K7/8/Q7/8/5B2/8 w - - 0 1	w	2	7	random	this
-random-4:608	8/8/5R2/8/3k4/6Q1/8/1K6 b - - 0 1	b	-2	-4	random	other
-random-4:609	6R1/3K4/8/8/8/8/2k5/2q5 w - - 0 1	w	0	0	random	other
-random-4:610	8/5K2/8/4kB2/8/8/3n4/8 b - - 0 1	b	0	0	random	other
-random-4:611	8/8/8/3p4/5K2/k4P2/8/8 w - - 0 1	w	2	3	random	both
-random-4:612	1K6/8/1p6/8/8/6k1/8/6b1 b - - 0 1	b	2	1	random	this
-random-4:613	8/8/7k/8/8/8/6N1/2n2K2 w - - 0 1	w	0	0	random	both
-random-4:614	8/K7/8/7N/3k2Q1/8/8/8 b - - 0 1	b	-2	-12	random	other
-random-4:615	7K/1Q6/3n4/7k/8/8/8/8 w - - 0 1	w	2	3	random	this
-random-4:616	2K5/8/r7/8/8/6k1/8/4q3 b - - 0 1	b	2	3	random	this
-random-4:617	8/1r4k1/3p4/8/2K5/8/8/8 w - - 0 1	w	-2	-4	random	other
-random-4:618	8/8/1q6/3p4/8/k4K2/8/8 b - - 0 1	b	2	1	random	this
-random-4:619	4k3/8/7K/8/8/8/5Q2/7b w - - 0 1	w	2	3	random	this
-random-4:620	5Q2/8/8/8/1b6/1k6/4K3/8 b - - 0 1	b	0	0	random	other
-random-4:621	8/8/3Kr3/8/5k2/8/8/7n w - - 0 1	w	0	0	random	other
-random-4:622	k7/8/4P3/8/7b/7K/8/8 b - - 0 1	b	0	0	random	other
-random-4:623	5K2/2R5/5k2/8/8/8/P7/8 w - - 0 1	w	2	1	random	this
-random-4:624	8/7q/8/8/8/2k5/5p2/K7 b - - 0 1	b	2	1	random	this
-random-4:625	3q4/4n3/8/8/2k5/7K/8/8 w - - 0 1	w	-2	-10	random	other
-random-4:626	K7/5p2/8/7k/8/8/8/3q4 b - - 0 1	b	2	1	random	this
-random-4:627	3K4/r7/6k1/8/8/8/3r4/8 w - - 0 1	w	-2	-2	random	other
-random-4:628	8/8/K3n3/2k1R3/8/8/8/8 b - - 0 1	b	0	0	random	this
-random-4:629	8/N7/8/8/8/K4rk1/8/8 w - - 0 1	w	0	0	random	this
-random-4:630	k5N1/8/8/8/8/8/3K4/4B3 b - - 0 1	b	-2	-53	random	this
-random-4:631	8/8/8/8/3Q4/1k3K2/8/6b1 w - - 0 1	w	2	1	random	this
-random-4:632	3b2n1/3k4/8/2K5/8/8/8/8 b - - 0 1	b	2	54	random	other
-random-4:633	8/8/8/8/1KP2N2/8/5k2/8 w - - 0 1	w	2	1	random	this
-random-4:634	8/2kPP3/8/8/8/8/8/6K1 b - - 0 1	b	0	0	random	other
-random-4:635	8/8/8/4K3/1k6/8/1N2Q3/8 w - - 0 1	w	2	5	random	this
-random-4:636	8/4k3/8/5b2/8/6p1/8/K7 b - - 0 1	b	2	1	random	this
-random-4:637	8/8/8/8/8/r7/4K2P/1k6 w - - 0 1	w	-2	-12	random	other
-random-4:638	2r5/8/6k1/8/3K4/1q6/8/8 b - - 0 1	b	2	3	random	this
-random-4:639	8/8/8/5P2/4K3/8/1P4k1/8 w - - 0 1	w	2	1	random	this
-random-4:640	8/2P5/8/8/8/2k4K/1p6/8 b - - 0 1	b	0	0	random	both
-random-4:641	8/3K4/8/8/4k3/pQ6/8/8 w - - 0 1	w	2	1	random	this
-random-4:642	8/4K3/n7/8/8/7B/k7/8 b - - 0 1	b	0	0	random	other
-random-4:643	8/7P/8/8/5k2/8/P7/4K3 w - - 0 1	w	2	1	random	this
-random-4:644	5n2/2k1K3/8/8/8/8/1N6/8 b - - 0 1	b	0	0	random	both
-random-4:645	3k4/8/3K4/8/2N5/8/8/1R6 w - - 0 1	w	2	1	random	this
-random-4:646	8/kQ6/2K5/8/8/4N3/8/8 b - - 0 1	b	-2	-1	random	other
-random-4:647	8/8/5N1P/8/8/8/3k4/6K1 w - - 0 1	w	2	1	random	this
-random-4:648	8/8/8/4k2n/4n3/8/7K/8 b - - 0 1	b	0	0	random	this
-random-4:649	8/8/4K3/8/8/4b1P1/2k5/8 w - - 0 1	w	0	0	random	this
-random-4:650	2K5/4b3/8/5P2/8/8/8/3k4 b - - 0 1	b	0	0	random	other
-random-4:651	8/8/8/8/8/2b5/k7/1b5K w - - 0 1	w	-2	-29	random	this
-random-4:652	1k6/8/8/2K5/8/8/8/6NB b - - 0 1	b	-2	-23	random	this
-random-4:653	1K6/8/6k1/8/r7/8/8/6n1 w - - 0 1	w	-2	-18	random	other
-random-4:654	8/2p5/8/1p2K3/8/8/8/k7 b - - 0 1	b	2	1	random	this
-random-4:655	8/3q4/8/8/8/2k1K3/4Q3/8 w - - 0 1	w	0	0	random	both
-random-4:656	4K3/8/8/8/8/8/5Q2/5N1k b - - 0 1	b	0	0	random	other
-random-4:657	8/8/8/7K/7q/4k3/8/3n4 w - - 0 1	w	0	0	random	other
-random-4:658	8/5P2/3k4/6K1/8/6P1/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:659	8/1k6/7K/5r2/7R/8/8/8 w - - 0 1	w	0	0	random	both
-random-4:660	6K1/8/2R5/8/4kN2/8/8/8 b - - 0 1	b	-2	-16	random	other
-random-4:661	8/8/8/1pk5/8/8/1p6/3K4 w - - 0 1	w	-2	-6	random	other
-random-4:662	6Q1/8/8/1k6/8/4r3/8/7K b - - 0 1	b	-2	-56	random	other
-random-4:663	8/8/8/8/4b3/8/1k1K4/5b2 w - - 0 1	w	0	0	random	this
-random-4:664	8/8/8/8/8/1p6/7K/1k4R1 b - - 0 1	b	0	0	random	other
-random-4:665	8/k7/7b/8/8/4KN2/8/8 w - - 0 1	w	0	0	random	other
-random-4:666	7k/8/8/7b/8/K7/3b4/8 b - - 0 1	b	2	24	random	other
-random-4:667	8/6K1/6p1/1k6/8/q7/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:668	8/1q6/8/8/8/K5k1/P7/8 b - - 0 1	b	2	3	random	this
-random-4:669	1kb5/8/3K4/8/8/8/5q2/8 w - - 0 1	w	-2	-8	random	other
-random-4:670	8/8/8/6k1/5P2/3P4/8/1K6 b - - 0 1	b	0	0	random	other
-random-4:671	4K1n1/8/2k5/8/8/6q1/8/8 w - - 0 1	w	-2	-4	random	other
-random-4:672	8/8/7K/1r6/7b/8/4k3/8 b - - 0 1	b	2	11	random	this
-random-4:673	2R5/n7/4K1k1/8/8/8/8/8 w - - 0 1	w	2	4	random	other
-random-4:674	6r1/8/8/5K2/2b5/8/5k2/8 b - - 0 1	b	2	13	random	this
-random-4:675	5r2/8/6K1/2k5/8/8/8/4B3 w - - 0 1	w	0	0	random	this
-random-4:676	8/8/8/5B2/8/1P5k/8/4K3 b - - 0 1	b	-2	-2	random	other
-random-4:677	8/1q4B1/8/8/8/7K/8/1k6 w - - 0 1	w	-2	-14	random	other
-random-4:678	2Q5/4K3/8/8/2p5/8/7k/8 b - - 0 1	b	-2	-2	random	other
-random-4:679	5Q2/8/6k1/7n/7K/8/8/8 w - - 0 1	w	2	3	random	this
-random-4:680	8/7K/P7/3n4/8/1k6/8/8 b - - 0 1	b	0	0	random	other
-random-4:681	8/8/8/1P6/1k6/1q6/7K/8 w - - 0 1	w	-2	-2	random	other
-random-4:682	8/8/6P1/8/8/6N1/6K1/1k6 b - - 0 1	b	-2	-2	random	other
-random-4:683	4k3/R7/8/6r1/2K5/8/8/8 w - - 0 1	w	0	0	random	both
-random-4:684	7n/5p2/8/3K4/8/k7/8/8 b - - 0 1	b	2	5	random	this
-random-4:685	8/6k1/8/8/8/3R4/2b5/6K1 w - - 0 1	w	0	0	random	other
-random-4:686	8/5Q2/8/8/7k/3QK3/8/8 b - - 0 1	b	-2	-4	random	other
-random-4:687	8/7P/8/8/1n6/3K4/8/5k2 w - - 0 1	w	2	3	random	this
-random-4:688	8/5b2/5k2/3Q4/8/8/8/5K2 b - - 0 1	b	0	0	random	other
-random-4:689	4n2k/8/8/8/8/2p5/5K2/8 w - - 0 1	w	-2	-18	random	other
-random-4:690	K5Q1/7k/8/8/6P1/8/8/8 b - - 0 1	b	0	0	random	other
-random-4:691	4Q3/8/8/8/8/8/8/4KB1k w - - 0 1	w	2	3	random	this
-random-4:692	4n3/8/8/5r2/1K6/8/4k3/8 b - - 0 1	b	2	9	random	this
-random-4:693	8/2q5/8/3q4/8/8/3k4/7K w - - 0 1	w	-2	-2	random	other
-random-4:694	8/8/8/8/K7/8/8/2bk2b1 b - - 0 1	b	0	0	random	other
-random-4:695	8/8/6k1/7n/8/1p6/8/7K w - - 0 1	w	-2	-2	random	other
-random-4:696	5n2/8/8/6K1/8/2n5/2k5/8 b - - 0 1	b	0	0	random	this
-random-4:697	8/8/8/8/8/5K2/3k4/1R3R2 w - - 0 1	w	2	3	random	this
-random-4:698	7k/7Q/8/8/6q1/8/K7/8 b - - 0 1	b	2	1	random	both
-random-4:699	8/1k6/8/8/7K/8/8/3BQ3 w - - 0 1	w	2	7	random	this
-random-4:700	7K/8/8/8/1k6/8/5q2/4n3 b - - 0 1	b	2	7	random	this
-random-4:701	8/8/8/1k6/8/6R1/8/b3K3 w - - 0 1	w	0	0	random	other
-random-4:702	8/8/6K1/8/8/3B4/5kR1/8 b - - 0 1	b	0	0	random	other
-random-4:703	8/8/4p3/7P/8/8/5k2/K7 w - - 0 1	w	2	1	random	both
-random-4:704	8/2p3K1/8/8/8/7k/2p5/8 b - - 0 1	b	2	1	random	this
-random-4:705	4k3/1p6/8/2K5/8/7B/8/8 w - - 0 1	w	0	0	random	other
-random-4:706	8/8/3k4/8/8/1KN5/6r1/8 b - - 0 1	b	0	0	random	other
-random-4:707	1b5K/3P4/8/8/8/8/6k1/8 w - - 0 1	w	2	1	random	this
-random-4:708	8/7P/5K2/4P3/7k/8/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:709	8/K7/5k1p/8/8/N7/8/8 w - - 0 1	w	0	0	random	other
-random-4:710	8/8/K7/8/8/2N5/4k1r1/8 b - - 0 1	b	0	0	random	other
-random-4:711	8/1P6/8/6k1/8/8/5r2/6K1 w - - 0 1	w	2	1	random	other
-random-4:712	8/3k3K/p7/8/8/1b6/8/8 b - - 0 1	b	2	1	random	this
-random-4:713	3k4/p7/8/2q1K3/8/8/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:714	K3k3/8/4B3/3P4/8/8/8/8 b - - 0 1	b	-2	-8	random	other
-random-4:715	8/4p3/8/3K4/Q7/8/4k3/8 w - - 0 1	w	2	3	random	this
-random-4:716	8/7b/8/2K5/8/8/2N2k2/8 b - - 0 1	b	0	0	random	this
-random-4:717	8/8/8/8/7p/8/b3K3/6k1 w - - 0 1	w	-2	-2	random	other
-random-4:718	8/1n6/8/6qk/8/8/4K3/8 b - - 0 1	b	2	9	random	this
-random-4:719	6q1/8/8/3k4/8/4Q1K1/8/8 w - - 0 1	w	0	0	random	both
-random-4:720	8/2r5/8/8/3K4/8/8/1k1Q4 b - - 0 1	b	-2	-24	random	other
-random-4:721	8/3Q4/2R1K3/8/8/8/4k3/8 w - - 0 1	w	2	5	random	this
-random-4:722	8/8/8/1kRK4/8/8/6r1/8 b - - 0 1	b	0	0	random	both
-random-4:723	8/8/2K1k3/8/p7/6p1/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:724	8/8/8/B7/5N2/8/1K6/4k3 b - - 0 1	b	-2	-57	random	this
-random-4:725	8/8/8/8/n7/1B1K4/8/2k5 w - - 0 1	w	0	0	random	this
-random-4:726	1K6/B7/3nk3/8/8/8/8/8 b - - 0 1	b	0	0	random	other
-random-4:727	8/8/1k6/8/2q4P/8/8/6K1 w - - 0 1	w	-2	-2	random	other
-random-4:728	1B6/8/8/8/2K3R1/6k1/8/8 b - - 0 1	b	0	0	random	other
-random-4:729	7R/8/1k6/8/8/8/5K2/5q2 w - - 0 1	w	2	1	random	other
-random-4:730	2K5/8/8/8/8/8/4BkQ1/8 b - - 0 1	b	0	0	random	other
-random-4:731	8/5qb1/8/8/8/8/5k2/2K5 w - - 0 1	w	-2	-6	random	other
-random-4:732	7R/8/K7/8/2B5/8/5k2/8 b - - 0 1	b	-2	-20	random	other
-random-4:733	8/4P3/8/8/8/4KN2/1k6/8 w - - 0 1	w	2	1	random	this
-random-4:734	8/8/5k2/6R1/6K1/4q3/8/8 b - - 0 1	b	2	1	random	this
-random-4:735	8/4N3/8/8/k7/8/2K5/n7 w - - 0 1	w	0	0	random	both
-random-4:736	7k/8/2N1p3/4K3/8/8/8/8 b - - 0 1	b	0	0	random	this
-random-4:737	8/8/8/1k6/8/8/8/1KQ3N1 w - - 0 1	w	2	9	random	this
-random-4:738	8/8/8/5Q2/8/2K5/8/4kQ2 b - - 0 1	b	-2	-1	random	other
-random-4:739	4N3/8/6K1/p7/4k3/8/8/8 w - - 0 1	w	0	0	random	other
-random-4:740	3k4/8/7B/8/3K3p/8/8/8 b - - 0 1	b	0	0	random	this
-random-4:741	8/7r/8/8/8/3R4/2k5/6K1 w - - 0 1	w	0	0	random	both
-random-4:742	1Q6/6K1/8/8/8/2k5/2R5/8 b - - 0 1	b	-2	-4	random	other
-random-4:743	8/8/8/5P2/8/5n2/1K4k1/8 w - - 0 1	w	0	0	random	this
-random-4:744	kq4r1/8/8/8/4K3/8/8/8 b - - 0 1	b	2	5	random	this
-random-4:745	2B5/8/8/3k4/7R/8/8/4K3 w - - 0 1	w	2	17	random	this
-random-4:746	1Q2k3/2P5/8/8/8/2K5/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:747	8/8/8/1p6/3k4/8/1P6/4K3 w - - 0 1	w	0	0	random	both
-random-4:748	8/6PK/8/k7/8/8/8/4q3 b - - 0 1	b	2	25	random	this
-random-4:749	8/K2p4/6kr/8/8/8/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:750	5k2/8/8/5P2/6K1/8/8/7q b - - 0 1	b	2	5	random	this
-random-4:751	8/7K/8/b7/Q7/8/7k/8 w - - 0 1	w	2	1	random	this
-random-4:752	8/8/8/2B5/8/5k2/2p5/5K2 b - - 0 1	b	2	1	random	this
-random-4:753	4k3/8/7q/6K1/8/8/1p6/8 w - - 0 1	w	-2	-2	random	other
-random-4:754	5K2/8/1k2q3/2p5/8/8/8/8 b - - 0 1	b	2	1	random	this
-random-4:755	1Q5K/8/8/2n5/8/8/2k5/8 w - - 0 1	w	2	3	random	this
-random-4:756	k7/5P2/4R3/8/8/8/8/1K6 b - - 0 1	b	-2	-2	random	other
-random-4:757	8/K7/8/4r3/5B2/k7/8/8 w - - 0 1	w	0	0	random	this
-random-4:758	8/8/8/5B2/8/7n/8/4K2k b - - 0 1	b	0	0	random	other
-random-4:759	KB6/8/3n4/8/8/2k5/8/8 w - - 0 1	w	0	0	random	this
-random-4:760	8/8/8/3k4/1Q6/2p1K3/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:761	8/8/rr6/8/8/2K2k2/8/8 w - - 0 1	w	-2	-6	random	other
-random-4:762	8/5n2/6K1/8/8/N7/7k/8 b - - 0 1	b	0	0	random	both
-random-4:763	3k4/5K2/8/8/7q/7Q/8/8 w - - 0 1	w	2	1	random	both
-random-4:764	4K3/8/8/8/6P1/4P3/2k5/8 b - - 0 1	b	-2	-2	random	other
-random-4:765	8/8/8/8/7Q/1k6/6K1/4n3 w - - 0 1	w	2	1	random	this
-random-4:766	3N4/4k3/8/8/8/6B1/8/6K1 b - - 0 1	b	0	0	random	this
-random-4:767	8/1b6/2k5/8/8/8/1K2N3/8 w - - 0 1	w	0	0	random	other
-random-4:768	8/1P4K1/3k4/8/8/5b2/8/8 b - - 0 1	b	0	0	random	other
-random-4:769	8/8/4k3/5q2/8/8/3b4/K7 w - - 0 1	w	-2	-6	random	other
-random-4:770	8/8/8/Q7/8/3k1K2/B7/8 b - - 0 1	b	-2	-6	random	other
-random-4:771	1N6/8/5k2/8/8/6K1/8/5B2 w - - 0 1	w	2	50	random	other
-random-4:772	6b1/1k6/3N4/8/8/4K3/8/8 b - - 0 1	b	0	0	random	this
-random-4:773	k7/3Q4/8/8/8/8/3K4/4Q3 w - - 0 1	w	2	1	random	this
-random-4:774	K7/8/8/3R4/1n6/6k1/8/8 b - - 0 1	b	0	0	random	this
-random-4:775	8/8/5p1k/8/3p4/8/7K/8 w - - 0 1	w	-2	-2	random	other
-random-4:776	8/5B2/8/5K2/2P5/8/8/2k5 b - - 0 1	b	-2	-2	random	other
-random-4:777	8/8/k7/8/3n4/2K5/7n/8 w - - 0 1	w	0	0	random	other
-random-4:778	8/8/8/4k3/8/2K5/5B2/4Q3 b - - 0 1	b	-2	-10	random	other
-random-4:779	6K1/5P2/1k6/8/8/8/8/6q1 w - - 0 1	w	0	0	random	other
-random-4:780	1q6/6k1/2K5/r7/8/8/8/8 b - - 0 1	b	2	1	random	this
-random-4:781	8/8/8/2K5/6N1/2kN4/8/8 w - - 0 1	w	0	0	random	this
-random-4:782	8/5N2/1r6/2k5/8/8/8/2K5 b - - 0 1	b	2	18	random	other
-random-4:783	6K1/8/8/8/7k/q2n4/8/8 w - - 0 1	w	-2	-8	random	other
-random-4:784	8/8/K6k/8/1b6/8/Q7/8 b - - 0 1	b	-2	-18	random	other
-random-4:785	4N3/2K5/4N3/8/8/8/6k1/8 w - - 0 1	w	0	0	random	this
-random-4:786	8/8/4q3/6R1/k6K/8/8/8 b - - 0 1	b	2	43	random	this
-random-4:787	2Q5/8/8/4B3/8/K2k4/8/8 w - - 0 1	w	2	7	random	this
-random-4:788	5b2/8/8/8/5k2/8/8/N1K5 b - - 0 1	b	0	0	random	this
-random-4:789	8/6P1/5k2/8/2n5/3K4/8/8 w - - 0 1	w	2	1	random	this
-random-4:790	6k1/8/8/2K5/8/4QR2/8/8 b - - 0 1	b	-2	-4	random	other
-random-4:791	8/6q1/8/8/8/8/5k1K/B7 w - - 0 1	w	0	0	random	other
-random-4:792	k7/8/8/8/8/5KR1/8/6q1 b - - 0 1	b	2	53	random	this
-random-4:793	8/8/8/8/K7/8/2QP1k2/8 w - - 0 1	w	2	1	random	this
-random-4:794	4K3/8/8/8/5kp1/P7/8/8 b - - 0 1	b	2	1	random	both
-random-4:795	8/8/8/6k1/1K6/5p2/4n3/8 w - - 0 1	w	-2	-2	random	other
-random-4:796	8/5r2/8/8/3K4/7b/6k1/8 b - - 0 1	b	2	17	random	this
-random-4:797	7K/3kP3/8/6P1/8/8/8/8 w - - 0 1	w	2	1	random	this
-random-4:798	2K5/8/6kR/8/8/8/8/3B4 b - - 0 1	b	0	0	random	other
-random-4:799	8/6Q1/8/8/4k3/8/K3P3/8 w - - 0 1	w	2	1	random	this
-random-4:800	8/5N2/8/7K/8/1P6/6k1/8 b - - 0 1	b	-2	-20	random	other
-random-4:801	2K5/8/8/8/7Q/8/6k1/7b w - - 0 1	w	2	15	random	this
-random-4:802	8/8/3n4/8/8/8/5Q2/5K1k b - - 0 1	b	-2	-2	random	other
-random-4:803	3b4/8/5K2/8/8/8/1B5k/8 w - - 0 1	w	0	0	random	both
-random-4:804	1b6/8/8/8/R3k3/8/8/K7 b - - 0 1	b	0	0	random	this
-random-4:805	6Q1/8/7r/8/7k/8/2K5/8 w - - 0 1	w	2	35	random	this
-random-4:806	8/8/8/4P3/5P2/8/8/2K1k3 b - - 0 1	b	-2	-2	random	other
-random-4:807	8/6B1/8/8/8/5r2/2k5/5K2 w - - 0 1	w	0	0	random	this
-random-4:808	7r/r4k2/8/8/4K3/8/8/8 b - - 0 1	b	2	7	random	this
-random-4:809	8/1r4K1/8/8/8/8/7p/6k1 w - - 0 1	w	-2	-2	random	other
-random-4:810	8/5Q2/4k3/8/8/5K2/7Q/8 b - - 0 1	b	-2	-1	random	other
-random-4:811	2k5/8/8/5K2/6p1/8/7p/8 w - - 0 1	w	-2	-2	random	other
-random-4:812	6R1/rk6/8/8/8/8/8/4K3 b - - 0 1	b	0	0	random	both
-random-4:813	8/8/6p1/8/5p2/8/8/k5K1 w - - 0 1	w	-2	-2	random	other
-random-4:814	4K3/8/8/4k3/5B2/8/8/B7 b - - 0 1	b	0	0	random	this
-random-4:815	6K1/8/1k2q3/8/3P4/8/8/8 w - - 0 1	w	-2	-4	random	other
-random-4:816	7r/7k/8/6R1/5K2/8/8/8 b - - 0 1	b	0	0	random	both
-random-4:817	3K4/4B3/8/8/8/6kq/8/8 w - - 0 1	w	-2	-16	random	other
-random-4:818	3n4/3q4/8/8/4k3/8/4K3/8 b - - 0 1	b	2	7	random	this
-random-4:819	8/8/8/7b/7k/1P6/8/4K3 w - - 0 1	w	0	0	random	this
-random-4:820	8/8/8/4r3/4N3/4k3/8/6K1 b - - 0 1	b	2	1	random	other
-random-4:821	1k6/8/8/8/5K2/2N1B3/8/8 w - - 0 1	w	2	46	random	other
-random-4:822	5n2/8/8/3Q4/5k2/8/1K6/8 b - - 0 1	b	-2	-26	random	other
-random-4:823	5K2/3p4/8/Q7/8/8/8/1k6 w - - 0 1	w	2	3	random	this
-random-4:824	k7/1P6/8/4K1B1/8/8/8/8 b - - 0 1	b	0	0	random	other
-random-4:825	K1k5/8/8/8/5N2/8/8/q7 w - - 0 1	w	-2	-1	random	other
-random-4:826	2q5/8/8/8/8/7k/K7/2q5 b - - 0 1	b	2	1	random	this
-random-4:827	6q1/8/6K1/8/4k2B/8/8/8 w - - 0 1	w	-2	-4	random	other
-random-4:828	8/K6P/8/8/1R6/8/4k3/8 b - - 0 1	b	-2	-2	random	other
-random-4:829	6N1/8/5K2/8/8/5n2/8/3k4 w - - 0 1	w	0	0	random	both
-random-4:830	8/8/8/4K1p1/8/p7/8/4k3 b - - 0 1	b	2	1	random	this
-random-4:831	8/8/4b3/2k5/8/8/2n5/5K2 w - - 0 1	w	-2	-43	random	this
-random-4:832	8/8/1R6/8/2Rk4/K7/8/8 b - - 0 1	b	-2	-6	random	other
-random-4:833	8/8/1k6/r7/5B2/8/1K6/8 w - - 0 1	w	0	0	random	this
-random-4:834	1k2n3/8/8/8/P7/8/2K5/8 b - - 0 1	b	0	0	random	other
-random-4:835	8/7k/8/4Q3/8/8/K7/2n5 w - - 0 1	w	2	5	random	this
-random-4:836	8/8/8/3kP3/B7/2K5/8/8 b - - 0 1	b	0	0	random	other
-random-4:837	8/8/8/6k1/8/qK6/8/2n5 w - - 0 1	w	0	0	random	other
-random-4:838	8/Q7/2P5/8/8/k7/8/5K2 b - - 0 1	b	-2	-2	random	other
-random-4:839	3N4/8/5rk1/8/8/8/8/3K4 w - - 0 1	w	0	0	random	this
-random-4:840	8/8/2p4K/4P3/8/8/3k4/8 b - - 0 1	b	0	0	random	both
-random-4:841	8/8/7k/8/6b1/4R3/8/6K1 w - - 0 1	w	0	0	random	other
-random-4:842	3K4/8/8/5B2/5kB1/8/8/8 b - - 0 1	b	0	0	random	this
-random-4:843	8/K1p5/8/6N1/8/1k6/8/8 w - - 0 1	w	0	0	random	other
-random-4:844	1K6/6k1/8/8/2q5/8/6N1/8 b - - 0 1	b	2	3	random	this
-random-4:845	8/4p3/8/8/7b/5K2/8/2k5 w - - 0 1	w	-2	-4	random	other
-random-4:846	1Bk5/8/8/K7/8/8/p7/8 b - - 0 1	b	2	1	random	this
-random-4:847	8/8/8/2p5/k7/8/8/3r2K1 w - - 0 1	w	-2	-2	random	other
-random-4:848	8/6p1/2k5/8/5P2/5K2/8/8 b - - 0 1	b	0	0	random	both
-random-4:849	K3k3/q7/8/8/8/8/2P5/8 w - - 0 1	w	2	1	random	other
-random-4:850	8/8/K7/8/7n/8/b7/5k2 b - - 0 1	b	2	42	random	other
-random-4:851	K7/8/1B6/3b4/1k6/8/8/8 w - - 0 1	w	0	0	random	both
-random-4:852	8/8/8/8/8/3K4/1k4R1/R7 b - - 0 1	b	-2	-2	random	other
-random-4:853	8/8/3K3p/8/3p4/8/8/2k5 w - - 0 1	w	-2	-2	random	other
-random-4:854	8/8/4N3/8/8/7K/5k2/r7 b - - 0 1	b	0	0	random	other
-random-4:855	K7/2q5/8/1k6/8/8/6P1/8 w - - 0 1	w	-2	-1	random	other
-random-4:856	4kQ2/8/8/8/8/2K3Q1/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:857	8/1R6/8/7k/8/K7/5b2/8 w - - 0 1	w	0	0	random	other
-random-4:858	8/4K3/2B5/R7/3k4/8/8/8 b - - 0 1	b	-2	-18	random	other
-random-4:859	8/4Q3/8/1k6/8/q5K1/8/8 w - - 0 1	w	2	1	random	both
-random-4:860	4K3/8/8/2q5/2r4k/8/8/8 b - - 0 1	b	2	1	random	this
-random-4:861	4q3/1K2k3/1n6/8/8/8/8/8 w - - 0 1	w	-2	-4	random	other
-random-4:862	8/6K1/8/8/k5P1/p7/8/8 b - - 0 1	b	2	1	random	both
-random-4:863	8/8/1k6/8/5R2/4K3/7n/8 w - - 0 1	w	2	4	random	other
-random-4:864	8/2R5/7k/8/5r2/8/8/2K5 b - - 0 1	b	0	0	random	both
-random-4:865	8/k5K1/8/2N2p2/8/8/8/8 w - - 0 1	w	0	0	random	other
-random-4:866	8/3R3K/8/R6k/8/8/8/8 b - - 0 1	b	-2	-6	random	other
-random-4:867	7k/8/8/8/8/2K5/8/Q6n w - - 0 1	w	2	1	random	this
-random-4:868	k7/8/5K2/8/b7/8/5R2/8 b - - 0 1	b	0	0	random	this
-random-4:869	6k1/8/8/1Q6/6q1/6K1/8/8 w - - 0 1	w	2	1	random	both
-random-4:870	8/8/6K1/8/7q/8/k3B3/8 b - - 0 1	b	2	3	random	this
-random-4:871	7k/rn6/8/8/8/8/8/2K5 w - - 0 1	w	-2	-20	random	other
-random-4:872	8/8/1Q5Q/8/8/8/3k2K1/8 b - - 0 1	b	-2	-4	random	other
-random-4:873	8/6q1/8/5B2/6K1/8/8/7k w - - 0 1	w	-2	-18	random	other
-random-4:874	8/4k3/3Q4/7K/8/8/8/2R5 b - - 0 1	b	-2	-4	random	other
-random-4:875	r7/5K2/8/8/8/8/6p1/2k5 w - - 0 1	w	-2	-2	random	other
-random-4:876	8/8/8/6K1/8/k7/1p3r2/8 b - - 0 1	b	2	1	random	this
-random-4:877	1K6/8/8/2k3r1/8/8/3P4/8 w - - 0 1	w	-2	-4	random	other
-random-4:878	5k2/6R1/4K3/8/8/3b4/8/8 b - - 0 1	b	0	0	random	this
-random-4:879	8/q2k4/7n/8/8/8/8/1K6 w - - 0 1	w	-2	-12	random	other
-random-4:880	3k4/8/8/7K/8/2R5/q7/8 b - - 0 1	b	2	3	random	this
-random-4:881	4K3/2k5/8/8/4N3/8/1R6/8 w - - 0 1	w	2	7	random	this
-random-4:882	8/7k/8/5K2/8/5RP1/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:883	8/8/8/8/4q3/8/2K3qk/8 w - - 0 1	w	-2	-2	random	other
-random-4:884	8/8/2k3R1/4K3/8/8/R7/8 b - - 0 1	b	-2	-4	random	other
-random-4:885	6k1/7R/8/8/8/1K6/p7/8 w - - 0 1	w	2	3	random	this
-random-4:886	4n3/5k2/8/8/8/8/3K4/3n4 b - - 0 1	b	0	0	random	this
-random-4:887	1Nk5/8/8/8/7K/6r1/8/8 w - - 0 1	w	0	0	random	this
-random-4:888	3k3q/8/8/3K4/R7/8/8/8 b - - 0 1	b	2	45	random	this
-random-4:889	8/8/6K1/5N2/3P4/7k/8/8 w - - 0 1	w	2	1	random	this
-random-4:890	8/2N5/8/8/3P2k1/8/4K3/8 b - - 0 1	b	-2	-4	random	other
-random-4:891	8/8/8/2b5/8/5b2/5k1K/8 w - - 0 1	w	-2	-9	random	this
-random-4:892	8/7K/6r1/8/7k/8/6B1/8 b - - 0 1	b	2	1	random	other
-random-4:893	8/8/8/8/1K1n4/8/7k/3n4 w - - 0 1	w	0	0	random	other
-random-4:894	7K/8/1p3Q2/8/8/8/8/k7 b - - 0 1	b	-2	-2	random	other
-random-4:895	5n2/4k3/8/3Q4/3K4/8/8/8 w - - 0 1	w	2	15	random	this
-random-4:896	1K6/8/1n6/8/8/8/5q2/2k5 b - - 0 1	b	2	5	random	this
-random-4:897	8/8/7k/8/4N3/8/2K1r3/8 w - - 0 1	w	0	0	random	this
-random-4:898	8/8/8/8/8/1q6/8/k5Kb b - - 0 1	b	2	3	random	this
-random-4:899	8/8/k7/1q6/7B/8/8/2K5 w - - 0 1	w	-2	-12	random	other
-random-4:900	8/8/8/8/3kB3/2B5/7K/8 b - - 0 1	b	0	0	random	this
-random-4:901	5k2/3n4/8/8/8/8/R7/6K1 w - - 0 1	w	0	0	random	other
-random-4:902	8/1K1k4/p7/8/8/8/8/4n3 b - - 0 1	b	2	1	random	this
-random-4:903	4k3/8/4q3/8/8/8/2p5/3K4 w - - 0 1	w	-2	-4	random	other
-random-4:904	8/8/1K6/8/2pr4/k7/8/8 b - - 0 1	b	2	1	random	this
-random-4:905	6K1/2r5/2k5/5R2/8/8/8/8 w - - 0 1	w	0	0	random	both
-random-4:906	8/7k/8/6p1/8/8/6b1/3K4 b - - 0 1	b	2	1	random	this
-random-4:907	8/8/8/5KR1/8/7k/4p3/8 w - - 0 1	w	2	5	random	this
-random-4:908	1r6/8/8/8/3Q1k2/8/8/4K3 b - - 0 1	b	-2	-10	random	other
-random-4:909	8/8/4K3/8/5k2/8/4B3/b7 w - - 0 1	w	0	0	random	both
-random-4:910	2K5/P7/8/2b5/2k5/8/8/8 b - - 0 1	b	0	0	random	other
-random-4:911	5k2/2N5/8/8/8/1K6/6r1/8 w - - 0 1	w	0	0	random	this
-random-4:912	8/2K5/8/8/7R/8/1b6/3k4 b - - 0 1	b	0	0	random	this
-random-4:913	8/2b1p3/8/8/8/7K/k7/8 w - - 0 1	w	-2	-2	random	other
-random-4:914	8/2P5/6k1/8/8/r7/3K4/8 b - - 0 1	b	2	5	random	this
-random-4:915	7k/8/6K1/4b3/7B/8/8/8 w - - 0 1	w	0	0	random	both
-random-4:916	8/2K5/8/7k/8/6Q1/5p2/8 b - - 0 1	b	0	0	random	other
-random-4:917	3k2B1/8/8/8/2P5/8/6K1/8 w - - 0 1	w	2	1	random	this
-random-4:918	8/8/8/K5k1/5R2/6b1/8/8 b - - 0 1	b	0	0	random	this
-random-4:919	8/3k4/K7/7Q/5Q2/8/8/8 w - - 0 1	w	2	1	random	this
-random-4:920	8/K7/8/3p4/8/Q7/k7/8 b - - 0 1	b	2	1	random	other
-random-4:921	q4q2/3K4/8/2k5/8/8/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:922	5B2/2K5/8/6Q1/8/4k3/8/8 b - - 0 1	b	-2	-10	random	other
-random-4:923	8/2k5/8/8/8/2N5/p7/4K3 w - - 0 1	w	0	0	random	other
-random-4:924	Q7/8/8/2r2k2/8/8/8/5K2 b - - 0 1	b	-2	-50	random	other
-random-4:925	8/3k4/n7/6KR/8/8/8/8 w - - 0 1	w	0	0	random	other
-random-4:926	8/6Q1/8/5K2/8/5P2/8/k7 b - - 0 1	b	-2	-2	random	other
-random-4:927	3n3n/8/6K1/8/k7/8/8/8 w - - 0 1	w	0	0	random	other
-random-4:928	2R5/8/4k3/6K1/8/8/8/7R b - - 0 1	b	-2	-6	random	other
-random-4:929	1R5K/8/8/3q4/8/8/7k/8 w - - 0 1	w	-2	-34	random	other
-random-4:930	8/p7/8/4k3/8/5N2/8/1K6 b - - 0 1	b	0	0	random	this
-random-4:931	8/8/8/8/5k2/3K4/2P5/7n w - - 0 1	w	0	0	random	this
-random-4:932	3n4/1p6/8/6K1/8/8/8/k7 b - - 0 1	b	2	1	random	this
-random-4:933	5n2/8/8/2k5/6K1/8/8/1n6 w - - 0 1	w	0	0	random	other
-random-4:934	8/4q3/8/2k5/6K1/q7/8/8 b - - 0 1	b	2	1	random	this
-random-4:935	2K5/1P6/1k6/8/8/5P2/8/8 w - - 0 1	w	2	1	random	this
-random-4:936	8/8/8/r7/7q/4K2k/8/8 b - - 0 1	b	2	3	random	this
-random-4:937	8/8/3k4/1K6/5P2/4b3/8/8 w - - 0 1	w	0	0	random	this
-random-4:938	8/7q/6k1/8/3N4/8/8/1K6 b - - 0 1	b	2	17	random	this
-random-4:939	2n2k2/8/8/8/8/n7/3K4/8 w - - 0 1	w	0	0	random	other
-random-4:940	8/k2n3K/8/8/8/5P2/8/8 b - - 0 1	b	0	0	random	other
-random-4:941	8/8/8/5b2/3k4/8/8/5BK1 w - - 0 1	w	0	0	random	both
-random-4:942	3K4/k5B1/8/8/5Q2/8/8/8 b - - 0 1	b	-2	-6	random	other
-random-4:943	8/2N5/8/6K1/4R3/8/7k/8 w - - 0 1	w	2	9	random	this
-random-4:944	7R/8/3r4/8/8/8/k7/2K5 b - - 0 1	b	0	0	random	both
-random-4:945	8/8/2K5/6P1/1k6/4P3/8/8 w - - 0 1	w	2	1	random	this
-random-4:946	2N5/8/6b1/4K3/2k5/8/8/8 b - - 0 1	b	0	0	random	this
-random-4:947	8/8/8/8/7q/4Q3/5K2/1k6 w - - 0 1	w	0	0	random	both
-random-4:948	2K5/1R6/8/7k/8/7p/8/8 b - - 0 1	b	0	0	random	other
-random-4:949	5B2/8/8/k7/8/8/4K3/7r w - - 0 1	w	0	0	random	this
-random-4:950	8/2Kn4/8/8/5k2/8/B7/8 b - - 0 1	b	0	0	random	other
-random-4:951	8/3q4/p7/8/8/K7/6k1/8 w - - 0 1	w	-2	-2	random	other
-random-4:952	8/3k4/8/6K1/6p1/4r3/8/8 b - - 0 1	b	2	1	random	this
-random-4:953	8/8/8/7K/2R5/1B6/3k4/8 w - - 0 1	w	2	13	random	this
-random-4:954	2n5/8/5K2/8/8/8/1k4B1/8 b - - 0 1	b	0	0	random	other
-random-4:955	8/K7/8/8/8/2k5/4n3/6B1 w - - 0 1	w	0	0	random	this
-random-4:956	8/8/3Q4/8/7K/8/8/1k5N b - - 0 1	b	-2	-10	random	other
-random-4:957	8/8/8/2k2p2/8/8/6K1/4n3 w - - 0 1	w	-2	-6	random	other
-random-4:958	8/2K5/8/8/8/3Q4/3k4/2n5 b - - 0 1	b	0	0	random	other
-random-4:959	4k3/1B6/8/2K5/8/1B6/8/8 w - - 0 1	w	0	0	random	other
-random-4:960	8/8/4P1N1/3k4/K7/8/8/8 b - - 0 1	b	0	0	random	other
-random-4:961	8/8/8/8/3n3K/8/8/k6B w - - 0 1	w	0	0	random	this
-random-4:962	8/k7/3n4/8/8/2n4K/8/8 b - - 0 1	b	0	0	random	this
-random-4:963	3R4/5k2/8/8/6K1/8/8/2r5 w - - 0 1	w	0	0	random	both
-random-4:964	8/8/8/3N4/8/3N4/8/k3K3 b - - 0 1	b	0	0	random	other
-random-4:965	8/7K/1n3n2/8/8/3k4/8/8 w - - 0 1	w	0	0	random	other
-random-4:966	8/k1K5/8/7n/8/8/8/3n4 b - - 0 1	b	0	0	random	this
-random-4:967	5n2/8/7k/8/8/2K5/8/3Q4 w - - 0 1	w	2	17	random	this
-random-4:968	6Q1/8/2k5/7K/8/6p1/8/8 b - - 0 1	b	-2	-2	random	other
-random-4:969	3k4/7r/7K/8/8/8/8/1n6 w - - 0 1	w	0	0	random	other
-random-4:970	8/8/8/6k1/6NN/8/8/5K2 b - - 0 1	b	0	0	random	other
-random-4:971	8/1k6/6q1/8/8/5K2/1n6/8 w - - 0 1	w	-2	-10	random	other
-random-4:972	2B5/6K1/8/k7/5q2/8/8/8 b - - 0 1	b	2	3	random	this
-random-4:973	7K/8/8/2N5/2k5/8/b7/8 w - - 0 1	w	0	0	random	other
-random-4:974	3K4/2r5/8/8/8/7r/8/2k5 b - - 0 1	b	2	1	random	this
-random-4:975	8/8/K7/8/5p2/N7/8/6k1 w - - 0 1	w	0	0	random	other
-random-4:976	8/5K2/7q/6N1/8/8/8/5k2 b - - 0 1	b	2	1	random	this
-random-4:977	8/8/8/8/5KR1/8/5p1k/8 w - - 0 1	w	0	0	random	this
-random-4:978	8/1p6/3P4/8/8/7k/1K6/8 b - - 0 1	b	-2	-1	random	both
-random-4:979	8/8/8/3K4/8/8/2q1P3/4k3 w - - 0 1	w	-2	-2	random	other
-random-4:980	1K6/8/8/8/1k6/4B3/8/5n2 b - - 0 1	b	0	0	random	other
-random-4:981	8/5k2/1b6/3p2K1/8/8/8/8 w - - 0 1	w	-2	-2	random	other
-random-4:982	8/8/3q1R2/8/6k1/2K5/8/8 b - - 0 1	b	2	1	random	this
-random-4:983	6Q1/8/r5K1/8/7k/8/8/8 w - - 0 1	w	2	41	random	this
-random-4:984	1k6/8/8/6K1/1p6/4p3/8/8 b - - 0 1	b	2	1	random	this
-random-4:985	8/8/8/8/4k3/8/2K4Q/R7 w - - 0 1	w	2	5	random	this
-random-4:986	2K5/8/8/8/8/3N4/3R2k1/8 b - - 0 1	b	-2	-18	random	other
-random-4:987	K5k1/8/8/8/8/8/R7/4b3 w - - 0 1	w	0	0	random	other
-random-4:988	6QQ/8/7k/8/8/8/8/6K1 b - - 0 1	b	-2	-1	random	other
-random-4:989	8/7q/4r3/1k6/8/5K2/8/8 w - - 0 1	w	-2	-4	random	other
-random-4:990	8/8/7k/2K5/5n2/8/8/R7 b - - 0 1	b	0	0	random	this
-random-4:991	3RKr2/8/8/8/8/8/8/5k2 w - - 0 1	w	2	1	random	both
-random-4:992	8/8/8/8/8/k7/p1P1K3/8 b - - 0 1	b	2	1	random	both
-random-4:993	6n1/1K6/8/8/2P5/8/7k/8 w - - 0 1	w	0	0	random	this
-random-4:994	8/5p2/8/2P1k3/8/7K/8/8 b - - 0 1	b	0	0	random	both
-random-4:995	2N5/8/1b6/K7/8/3k4/8/8 w - - 0 1	w	0	0	random	other
-random-4:996	3b4/1K6/4B3/8/8/8/8/1k6 b - - 0 1	b	0	0	random	both
-random-4:997	8/8/8/8/N2R4/7K/5k2/8 w - - 0 1	w	2	7	random	this
-random-4:998	K7/4r3/7k/6N1/8/8/8/8 b - - 0 1	b	2	1	random	other
-random-4:999	1r1Q4/2K5/8/8/8/k7/8/8 w - - 0 1	w	2	1	random	this
-random-4:1000	8/8/K7/8/8/6Q1/8/Q5k1 b - - 0 1	b	-2	-1	random	other
-random-4:1001	7K/8/8/7q/8/6r1/2k5/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1002	8/8/8/8/2N5/6K1/8/3Q1k2 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1003	8/8/q7/8/8/6q1/8/5K1k w - - 0 1	w	-2	-1	checkmate	other
-random-4:1004	8/6K1/8/7k/8/8/6R1/7R b - - 0 1	b	-2	-1	checkmate	other
-random-4:1005	5K2/5q2/4q3/8/8/8/3k4/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1006	3K4/8/8/8/2B5/8/4Q3/4k3 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1007	K6k/8/8/8/8/r7/8/1q6 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1008	1R6/2R3k1/8/6K1/8/8/8/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1009	K4k2/8/8/8/1q6/8/q7/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1010	8/8/1Q6/Q6K/8/k7/8/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1011	8/8/8/1k6/8/1rK5/1q6/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1012	7K/8/k7/8/8/R7/1Q6/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1013	8/8/2q5/8/3Kq3/8/1k6/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1014	k7/2Q5/8/8/8/R7/8/5K2 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1015	8/8/3k4/6q1/7K/6q1/8/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1016	8/8/1K6/8/6Q1/5kQ1/8/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1017	6q1/4K3/1k2q3/8/8/8/8/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1018	8/1R6/8/8/8/7K/kQ6/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1019	1r5K/r7/2k5/8/8/8/8/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1020	8/8/3K4/8/8/8/7R/1R1k4 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1021	8/8/8/3q4/K7/1q1k4/8/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1022	4K3/8/8/8/4B3/8/6Qk/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1023	r7/1q6/8/K7/8/8/8/k7 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1024	1Q2k3/8/4K3/8/8/8/2P5/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1025	8/8/q7/8/8/K1k3r1/8/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1026	8/7K/8/8/8/8/3Q4/k2Q4 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1027	8/2b5/8/4q3/4K3/8/4k3/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1028	8/8/8/8/KQ4Qk/8/8/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1029	1k6/8/8/8/8/8/6q1/1K1q4 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1030	Q7/6K1/8/8/k1Q5/8/8/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1031	5kqK/7R/8/8/8/8/8/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1032	Q1k4K/1Q6/8/8/8/8/8/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1033	q7/8/K7/2k5/8/8/1R6/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1034	8/8/8/7Q/8/7k/5KR1/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1035	8/2k5/K7/8/q7/8/3q4/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1036	8/4K3/kQ3Q2/8/8/8/8/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1037	1k6/8/8/8/8/4q3/4q3/3K4 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1038	kQ6/8/8/1K6/8/8/7Q/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1039	8/4k3/8/8/8/5qq1/8/6K1 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1040	8/8/8/7K/8/2Q4k/Q7/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1041	4K2q/1r6/8/4k3/8/8/8/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1042	8/4Q3/8/2Qk4/8/8/3K4/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1043	8/8/6r1/8/7r/8/2k4K/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1044	8/8/2Q5/8/8/1k6/1Q6/1K6 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1045	8/k7/8/K3r3/3q4/8/8/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1046	7K/8/5k2/2Q2Q2/8/8/8/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1047	8/7q/8/7K/5k2/4q3/8/8 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1048	8/8/8/2Q5/8/8/5KQk/8 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1049	8/8/8/1K1k4/8/8/8/rr6 w - - 0 1	w	-2	-1	checkmate	other
-random-4:1050	8/K7/8/8/8/R7/2Q5/k7 b - - 0 1	b	-2	-1	checkmate	other
-random-4:1051	8/4q3/4q3/7K/8/8/8/1k6 w - - 0 1	w	0	0	stalemate	other
-random-4:1052	k7/6K1/8/8/1R6/8/8/6Q1 b - - 0 1	b	0	0	stalemate	other
-random-4:1053	8/8/8/8/8/2q3k1/6q1/3K4 w - - 0 1	w	0	0	stalemate	other
-random-4:1054	8/8/3Q2Q1/8/8/8/8/2K4k b - - 0 1	b	0	0	stalemate	other
-random-4:1055	8/7n/3k4/8/8/8/2q5/K7 w - - 0 1	w	0	0	stalemate	other
-random-4:1056	8/8/4K3/8/8/5Q2/8/2B1k3 b - - 0 1	b	0	0	stalemate	other
-random-4:1057	8/8/4k3/8/8/3q4/6q1/K7 w - - 0 1	w	0	0	stalemate	other
-random-4:1058	4K3/8/8/1Q6/8/k7/3Q4/8 b - - 0 1	b	0	0	stalemate	other
-random-4:1059	8/8/6r1/8/7k/8/7K/4r3 w - - 0 1	w	0	0	stalemate	other
-random-4:1060	k7/4K3/1Q6/5P2/8/8/8/8 b - - 0 1	b	0	0	stalemate	other
-random-4:1061	8/8/2b5/8/8/q1k5/8/1K6 w - - 0 1	w	0	0	stalemate	other
-random-4:1062	8/8/8/8/8/8/3B1Q2/2K4k b - - 0 1	b	0	0	stalemate	other
-random-4:1063	8/8/8/2b5/8/3k4/3q4/7K w - - 0 1	w	0	0	stalemate	other
-random-4:1064	8/8/4B3/8/4K3/1Q6/8/k7 b - - 0 1	b	0	0	stalemate	other
-random-4:1065	3K4/q5k1/2q5/8/8/8/8/8 w - - 0 1	w	0	0	stalemate	other
-random-4:1066	8/8/8/8/8/8/5KR1/1N5k b - - 0 1	b	0	0	stalemate	other
-random-4:1067	8/8/5q2/7K/5b2/5k2/8/8 w - - 0 1	w	0	0	stalemate	other
-random-4:1068	8/8/5Q2/4K2k/8/7P/8/8 b - - 0 1	b	0	0	stalemate	other
-random-4:1069	K7/b7/2k5/8/8/4b3/8/8 w - - 0 1	w	0	0	stalemate	this
-random-4:1070	2K5/8/8/8/8/3Q4/6R1/4k3 b - - 0 1	b	0	0	stalemate	other
-random-4:1071	5k1K/8/8/b7/4b3/8/8/8 w - - 0 1	w	0	0	stalemate	this
-random-4:1072	7k/5K2/8/1R6/4Q3/8/8/8 b - - 0 1	b	0	0	stalemate	other
-random-4:1073	k7/8/K3b3/8/1q6/8/8/8 w - - 0 1	w	0	0	stalemate	other
-random-4:1074	8/3Q1Q2/7k/8/7K/8/8/8 b - - 0 1	b	0	0	stalemate	other
-random-4:1075	8/2q5/8/8/8/4k2q/8/6K1 w - - 0 1	w	0	0	stalemate	other
-random-4:1076	8/8/8/R7/2R5/1K6/8/1k6 b - - 0 1	b	0	0	stalemate	other
-random-4:1077	8/5b1b/8/8/8/1k6/8/K7 w - - 0 1	w	0	0	stalemate	this
-random-4:1078	1k1B4/8/Q7/8/8/8/8/3K4 b - - 0 1	b	0	0	stalemate	other
-random-4:1079	7K/8/6q1/8/2q3k1/8/8/8 w - - 0 1	w	0	0	stalemate	other
-random-4:1080	8/8/7B/8/8/8/2K5/kB6 b - - 0 1	b	0	0	stalemate	this
-random-4:1081	1r2b3/8/8/8/8/K7/8/k7 w - - 0 1	w	0	0	stalemate	other
-random-4:1082	k7/8/1Q6/6N1/8/8/2K5/8 b - - 0 1	b	0	0	stalemate	other
-random-4:1083	8/5K1k/3q4/8/q7/8/8/8 w - - 0 1	w	0	0	stalemate	other
-random-4:1084	8/8/4Q3/8/8/1QK5/8/2k5 b - - 0 1	b	0	0	stalemate	other
-random-4:1085	K7/2q5/p7/8/8/8/4k3/8 w - - 0 1	w	0	0	stalemate	other
-random-4:1086	7k/5Q2/8/8/8/3B4/3K4/8 b - - 0 1	b	0	0	stalemate	other
-random-4:1087	8/8/5r2/8/8/3k4/1n6/4K3 w - - 0 1	w	0	0	stalemate	other
-random-4:1088	8/8/8/P7/8/1Q2K3/8/2k5 b - - 0 1	b	0	0	stalemate	other
-random-4:1089	7K/8/6k1/3b4/5b2/8/8/8 w - - 0 1	w	0	0	stalemate	this
-random-4:1090	5Q2/7k/8/6Q1/8/8/1K6/8 b - - 0 1	b	0	0	stalemate	other
-random-4:1091	4k2K/8/8/8/8/3q4/6q1/8 w - - 0 1	w	0	0	stalemate	other
-random-4:1092	8/3K4/8/8/5Q2/2k5/8/1Q6 b - - 0 1	b	0	0	stalemate	other
-random-4:1093	K7/8/1k6/7q/8/6q1/8/8 w - - 0 1	w	0	0	stalemate	other
-random-4:1094	8/8/3P4/K7/8/6Q1/8/7k b - - 0 1	b	0	0	stalemate	other
-random-4:1095	8/8/8/p4q2/7K/8/7k/8 w - - 0 1	w	0	0	stalemate	other
-random-4:1096	2K4k/3Q4/4B3/8/8/8/8/8 b - - 0 1	b	0	0	stalemate	other
-random-4:1097	K7/3kn3/1q6/8/8/8/8/8 w - - 0 1	w	0	0	stalemate	other
-random-4:1098	3K4/8/8/8/4Q3/8/5R2/k7 b - - 0 1	b	0	0	stalemate	other
-random-4:1099	8/1b6/8/6k1/8/7K/6r1/8 w - - 0 1	w	0	0	stalemate	other
-random-4:1100	8/8/8/1Q1K4/8/8/3Q4/k7 b - - 0 1	b	0	0	stalemate	other
-random-4:1101	8/2k2K2/8/3Pp3/8/8/8/8 w - e6 0 1	w	2	1	en-passant-matters	both
-random-4:1102	8/8/8/1k6/3pP3/K7/8/8 b - e3 0 1	b	2	1	en-passant-matters	both
-random-4:1103	8/4k3/8/pP6/3K4/8/8/8 w - a6 0 1	w	2	1	en-passant-matters	both
-random-4:1104	8/2K5/8/8/6pP/8/6k1/8 b - h3 0 1	b	2	1	en-passant-matters	both
-random-4:1105	3k4/8/8/3K1Pp1/8/8/8/8 w - g6 0 1	w	2	1	en-passant-matters	both
-random-4:1106	8/7k/8/8/Pp6/8/8/4K3 b - a3 0 1	b	2	1	en-passant-matters	both
-random-4:1107	7K/8/3k4/6pP/8/8/8/8 w - g6 0 1	w	2	1	en-passant-matters	both
-random-4:1108	8/8/8/8/2Pp4/3K4/8/4k3 b - c3 0 1	b	0	0	en-passant-matters	both
-random-4:1109	8/8/8/2pP2k1/8/8/8/3K4 w - c6 0 1	w	2	1	en-passant-matters	both
-random-4:1110	8/8/8/8/K4pP1/8/5k2/8 b - g3 0 1	b	2	1	en-passant-matters	both
-random-4:1111	8/8/8/1kPp4/8/8/8/7K w - d6 0 1	w	0	0	en-passant-matters	both
-random-4:1112	8/8/8/8/4pP2/4K2k/8/8 b - f3 0 1	b	0	0	en-passant-matters	both
-random-4:1113	5K2/8/8/4pP2/8/8/8/7k w - e6 0 1	w	2	1	en-passant-matters	both
-random-4:1114	k7/8/8/8/5pP1/8/8/7K b - g3 0 1	b	0	0	en-passant-matters	both
-random-4:1115	7k/8/1K6/6Pp/8/8/8/8 w - h6 0 1	w	0	0	en-passant-matters	both
-random-4:1116	8/8/5k2/8/3Pp3/8/7K/8 b - d3 0 1	b	2	1	en-passant-matters	both
-random-4:1117	2K5/8/8/pPk5/8/8/8/8 w - a6 0 1	w	0	0	en-passant-matters	both
-random-4:1118	8/8/7k/8/1Pp5/8/8/3K4 b - b3 0 1	b	0	0	en-passant-matters	both
-random-4:1119	8/6K1/8/1pP2k2/8/8/8/8 w - b6 0 1	w	2	1	en-passant-matters	both
-random-4:1120	8/8/8/8/1Ppk4/8/4K3/8 b - b3 0 1	b	2	1	en-passant-matters	both
-random-4:1121	2K5/8/8/1pP5/4k3/8/8/8 w - b6 0 1	w	2	1	en-passant-matters	both
-random-4:1122	8/K7/8/6k1/1pP5/8/8/8 b - c3 0 1	b	2	1	en-passant-matters	both
-random-4:1123	5K2/8/8/5pP1/8/8/8/3k4 w - f6 0 1	w	2	1	en-passant-matters	both
-random-4:1124	8/8/8/8/3pP3/8/1K4k1/8 b - e3 0 1	b	2	1	en-passant-matters	both
-random-4:1125	8/2k5/8/3PpK2/8/8/8/8 w - e6 0 1	w	2	1	en-passant-matters	both
-random-4:1126	8/8/8/8/3Pp3/2k5/5K2/8 b - d3 0 1	b	2	1	en-passant-matters	both
-random-4:1127	8/K7/8/4Pp2/8/8/3k4/8 w - f6 0 1	w	2	1	en-passant-matters	both
-random-4:1128	8/8/8/8/k1PpK3/8/8/8 b - c3 0 1	b	2	1	en-passant-matters	both
-random-4:1129	3K2k1/8/8/6Pp/8/8/8/8 w - h6 0 1	w	0	0	en-passant-matters	both
-random-4:1130	k7/8/8/8/1Pp5/8/8/5K2 b - b3 0 1	b	2	1	en-passant-matters	both
-random-4:1131	8/5k2/8/5Pp1/8/1K6/8/8 w - g6 0 1	w	0	0	en-passant-matters	both
-random-4:1132	8/8/8/8/k3pP2/2K5/8/8 b - f3 0 1	b	0	0	en-passant-matters	both
-random-4:1133	8/6k1/8/1K4Pp/8/8/8/8 w - h6 0 1	w	0	0	en-passant-matters	both
-random-4:1134	8/8/8/8/1Pp5/8/2K5/7k b - b3 0 1	b	0	0	en-passant-matters	both
-random-4:1135	1K5k/8/8/6pP/8/8/8/8 w - g6 0 1	w	0	0	en-passant-matters	both
-random-4:1136	K7/8/8/8/2Pp4/6k1/8/8 b - c3 0 1	b	2	1	en-passant-matters	both
-random-4:1137	8/8/k7/3Pp3/8/8/8/K7 w - e6 0 1	w	2	1	en-passant-matters	both
-random-4:1138	8/k7/8/8/5pP1/8/7K/8 b - g3 0 1	b	0	0	en-passant-matters	both
-random-4:1139	4k3/8/8/pP6/8/8/K7/8 w - a6 0 1	w	2	1	en-passant-matters	both
-random-4:1140	8/8/8/8/6Pp/8/7K/5k2 b - g3 0 1	b	0	0	en-passant-matters	both
-random-4:1141	2k5/8/8/Pp6/8/7K/8/8 w - b6 0 1	w	0	0	en-passant-matters	both
-random-4:1142	8/8/8/8/2pP4/4K3/7k/8 b - d3 0 1	b	0	0	en-passant-matters	both
-random-4:1143	8/8/4k3/K4pP1/8/8/8/8 w - f6 0 1	w	0	0	en-passant-matters	both
-random-4:1144	8/8/8/8/pP6/8/k6K/8 b - b3 0 1	b	2	1	en-passant-matters	both
-random-4:1145	8/6K1/k7/Pp6/8/8/8/8 w - b6 0 1	w	0	0	en-passant-matters	both
-random-4:1146	8/8/3K4/8/pP6/8/8/k7 b - b3 0 1	b	2	1	en-passant-matters	both
-random-4:1147	8/8/8/5pPk/8/1K6/8/8 w - f6 0 1	w	0	0	en-passant-matters	both
-random-4:1148	8/8/8/8/2Pp2K1/8/8/6k1 b - c3 0 1	b	2	1	en-passant-matters	both
-random-4:1149	8/5k2/8/2KpP3/8/8/8/8 w - d6 0 1	w	2	1	en-passant-matters	both
-random-4:1150	8/6K1/8/8/4pP2/2k5/8/8 b - f3 0 1	b	2	1	en-passant-matters	both
-random-4:1151	8/8/8/1pP5/8/1K6/8/2k5 w - b6 0 1	w	2	1	en-passant	both
-random-4:1152	8/8/K7/8/2Pp4/8/5k2/8 b - c3 0 1	b	2	1	en-passant-matters	both
-random-4:1153	8/8/8/3pP3/2k5/8/8/2K5 w - d6 0 1	w	2	1	en-passant	both
-random-4:1154	8/4K3/7k/8/5Pp1/8/8/8 b - f3 0 1	b	2	1	en-passant	both
-random-4:1155	8/4k3/8/1K3pP1/8/8/8/8 w - f6 0 1	w	0	0	en-passant	both
-random-4:1156	2K5/6k1/8/8/1Pp5/8/8/8 b - b3 0 1	b	2	1	en-passant	both
-random-4:1157	8/8/4K3/4Pp2/8/8/1k6/8 w - f6 0 1	w	2	1	en-passant	both
-random-4:1158	8/8/8/3K4/Pp6/8/8/2k5 b - a3 0 1	b	2	1	en-passant	both
-random-4:1159	8/8/8/3pP3/k7/8/3K4/8 w - d6 0 1	w	2	1	en-passant	both
-random-4:1160	k7/8/8/5K2/6pP/8/8/8 b - h3 0 1	b	2	1	en-passant	both
-random-4:1161	8/8/8/3pP3/8/8/K7/3k4 w - d6 0 1	w	2	1	en-passant	both
-random-4:1162	8/8/8/4K3/1k3pP1/8/8/8 b - g3 0 1	b	2	1	en-passant	both
-random-4:1163	8/8/8/k5pP/8/4K3/8/8 w - g6 0 1	w	2	1	en-passant	both
-random-4:1164	1K6/8/8/1k6/4Pp2/8/8/8 b - e3 0 1	b	2	1	en-passant	both
-random-4:1165	3K4/8/5k2/2Pp4/8/8/8/8 w - d6 0 1	w	2	1	en-passant	both
-random-4:1166	8/4k3/8/2K5/6Pp/8/8/8 b - g3 0 1	b	2	1	en-passant	both
-random-4:1167	8/3K4/8/6Pp/4k3/8/8/8 w - h6 0 1	w	2	1	en-passant	both
-random-4:1168	5k2/8/8/8/5pP1/8/8/1K6 b - g3 0 1	b	2	1	en-passant	both
-random-4:1169	6K1/8/8/4Pp2/8/8/8/1k6 w - f6 0 1	w	2	1	en-passant	both
-random-4:1170	2k5/K7/8/8/1Pp5/8/8/8 b - b3 0 1	b	2	1	en-passant-matters	both
-random-4:1171	8/8/8/4KPp1/8/8/8/2k5 w - g6 0 1	w	2	1	en-passant	both
-random-4:1172	8/5k2/8/8/K2Pp3/8/8/8 b - d3 0 1	b	2	1	en-passant	both
-random-4:1173	8/8/3K4/5pP1/8/8/1k6/8 w - f6 0 1	w	2	1	en-passant	both
-random-4:1174	7K/8/8/8/6pP/k7/8/8 b - h3 0 1	b	2	1	en-passant-matters	both
-random-4:1175	4K3/8/8/Pp6/8/8/8/7k w - b6 0 1	w	2	1	en-passant	both
-random-4:1176	8/8/8/7k/3pP3/1K6/8/8 b - e3 0 1	b	2	1	en-passant-matters	both
-random-4:1177	8/8/8/6pP/8/8/7K/5k2 w - g6 0 1	w	2	1	en-passant	both
-random-4:1178	8/5k2/8/8/2pP4/8/8/5K2 b - d3 0 1	b	0	0	en-passant	both
-random-4:1179	1K5k/8/8/4Pp2/8/8/8/8 w - f6 0 1	w	2	1	en-passant	both
-random-4:1180	5k2/8/8/8/Pp6/4K3/8/8 b - a3 0 1	b	2	1	en-passant-matters	both
-random-4:1181	8/8/8/4Pp2/8/3K4/8/5k2 w - f6 0 1	w	2	1	en-passant	both
-random-4:1182	8/3K4/8/8/2pP4/1k6/8/8 b - d3 0 1	b	2	1	en-passant	both
-random-4:1183	7K/8/1k6/1Pp5/8/8/8/8 w - c6 0 1	w	0	0	en-passant-matters	both
-random-4:1184	4k3/2K5/8/8/3pP3/8/8/8 b - e3 0 1	b	2	1	en-passant	both
-random-4:1185	8/8/8/1pP5/k7/8/2K5/8 w - b6 0 1	w	2	1	en-passant	both
-random-4:1186	8/6k1/8/8/pP6/8/K7/8 b - b3 0 1	b	0	0	en-passant-matters	both
-random-4:1187	8/7k/8/5pP1/8/8/8/K7 w - f6 0 1	w	0	0	en-passant-matters	both
-random-4:1188	8/8/8/8/3kPpK1/8/8/8 b - e3 0 1	b	2	1	en-passant	both
-random-4:1189	8/3K4/8/2pP4/k7/8/8/8 w - c6 0 1	w	2	1	en-passant-matters	both
-random-4:1190	7k/8/8/8/1Pp5/8/7K/8 b - b3 0 1	b	2	1	en-passant	both
-random-4:1191	8/8/8/1Pp5/8/8/4k1K1/8 w - c6 0 1	w	2	1	en-passant	both
-random-4:1192	8/8/6k1/1K6/Pp6/8/8/8 b - a3 0 1	b	2	1	en-passant	both
-random-4:1193	4K1k1/8/8/5pP1/8/8/8/8 w - f6 0 1	w	2	1	en-passant-matters	both
-random-4:1194	8/8/8/8/3K2pP/8/5k2/8 b - h3 0 1	b	2	1	en-passant	both
-random-4:1195	8/1k6/8/2pP4/8/3K4/8/8 w - c6 0 1	w	0	0	en-passant	both
-random-4:1196	8/8/1K6/8/3Pp3/8/2k5/8 b - d3 0 1	b	2	1	en-passant	both
-random-4:1197	8/8/5k2/1Pp5/2K5/8/8/8 w - c6 0 1	w	2	1	en-passant	both
-random-4:1198	6k1/8/4K3/8/3Pp3/8/8/8 b - d3 0 1	b	2	1	en-passant	both
-random-4:1199	8/8/6K1/5pP1/4k3/8/8/8 w - f6 0 1	w	2	1	en-passant-matters	both
-random-4:1200	8/8/8/3k3K/5Pp1/8/8/8 b - f3 0 1	b	2	1	en-passant	both
+id	fen	side	wdl	dtz	kind	dtz-table	dtz-probe	game	ply
+random-4:1	8/5qk1/8/8/8/6K1/6P1/8 b - - 0 1	b	2	7	random	this	table	1	413
+random-4:2	8/6k1/8/8/8/5qPK/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	1	420
+random-4:3	8/6k1/8/5q2/7K/6P1/8/8 w - - 0 1	w	-2	-1	random	other	one-ply	1	422
+random-4:4	8/6k1/8/5q2/6PK/8/8/8 b - - 0 1	b	2	3	random	this	table	1	423
+random-4:5	8/6k1/8/8/3q2P1/8/7K/8 w - - 0 1	w	-2	-6	random	other	one-ply	1	428
+random-4:6	8/6k1/8/8/6P1/8/5q2/7K w - - 0 1	w	-2	-1	random	other	one-ply	1	430
+random-4:7	8/2P5/8/6K1/8/8/2k5/3b4 b - - 0 1	b	-2	-2	random	other	one-ply	2	245
+random-4:8	8/2P5/8/6K1/8/5b2/2k5/8 w - - 0 1	w	2	1	random	this	none	2	246
+random-4:9	2Q5/8/8/8/5K2/5b2/1k6/8 b - - 0 1	b	-2	-12	random	other	one-ply	2	249
+random-4:10	b1Q5/8/8/8/5K2/8/1k6/8 w - - 0 1	w	2	1	random	this	none	2	250
+random-4:11	b7/8/8/8/1k3K2/8/8/Q7 w - - 0 1	w	2	1	random	this	none	2	254
+random-4:12	8/8/2b5/8/8/6K1/k4Q2/8 b - - 0 1	b	-2	-4	random	other	one-ply	2	273
+random-4:13	8/8/6b1/Q7/8/6K1/8/1k6 w - - 0 1	w	2	3	random	this	table	2	280
+random-4:14	8/8/2Q3b1/8/8/6K1/8/k7 b - - 0 1	b	-2	-14	random	other	one-ply	2	283
+random-4:15	8/4K3/8/8/6P1/5p2/8/k7 w - - 0 1	w	-2	-1	random	both	table	4	404
+random-4:16	8/1K6/8/8/6P1/1k3p2/8/8 w - - 0 1	w	-2	-1	random	both	table	4	410
+random-4:17	8/8/K7/6P1/8/1k3p2/8/8 w - - 0 1	w	-2	-1	random	both	table	4	414
+random-4:18	8/K7/8/6P1/8/k4p2/8/8 w - - 0 1	w	0	0	random	both	none	4	416
+random-4:19	8/8/1K6/6P1/8/k4p2/8/8 b - - 0 1	b	2	1	random	both	none	4	417
+random-4:20	8/8/1K6/6P1/1k6/5p2/8/8 w - - 0 1	w	0	0	random	both	none	4	418
+random-4:21	8/8/1K4P1/8/k7/5p2/8/8 w - - 0 1	w	0	0	random	both	none	4	420
+random-4:22	8/3K4/6P1/1k6/8/5p2/8/8 b - - 0 1	b	0	0	random	both	none	4	423
+random-4:23	8/2k5/8/4K3/8/1pr5/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	6	200
+random-4:24	2k5/2r5/8/8/8/8/1p6/3K4 w - - 0 1	w	-2	-2	random	other	one-ply	6	214
+random-4:25	2k5/8/8/2r5/8/8/1p2K3/8 b - - 0 1	b	2	1	random	this	none	6	217
+random-4:26	8/2k5/8/3r4/8/8/1p6/5K2 b - - 0 1	b	2	1	random	this	none	6	223
+random-4:27	8/2k5/8/8/8/4K3/1pr5/8 w - - 0 1	w	-2	-2	random	other	one-ply	6	230
+random-4:28	8/2k5/8/8/8/5K2/1p1r4/8 b - - 0 1	b	2	1	random	this	none	6	233
+random-4:29	8/1k5r/8/8/8/6K1/1p6/8 w - - 0 1	w	-2	-2	random	other	one-ply	6	238
+random-4:30	8/7r/2k5/8/5K2/8/1p6/8 w - - 0 1	w	-2	-2	random	other	one-ply	6	240
+random-4:31	5k2/8/8/8/p7/8/1P6/6K1 b - - 0 1	b	0	0	random	both	none	7	275
+random-4:32	7k/8/8/8/pP6/8/8/5K2 b - - 0 1	b	2	1	random	both	none	7	279
+random-4:33	7k/8/8/8/1P6/p7/8/4K3 b - - 0 1	b	2	1	random	both	none	7	281
+random-4:34	8/6k1/8/8/1P6/8/p7/5K2 w - - 0 1	w	-2	-1	random	both	table	7	284
+random-4:35	8/6k1/8/8/1P6/8/p5K1/8 b - - 0 1	b	2	1	random	both	none	7	285
+random-4:36	8/7k/8/1P6/8/8/p7/4K3 b - - 0 1	b	2	1	random	both	none	7	291
+random-4:37	7k/8/8/1P6/8/8/p7/5K2 b - - 0 1	b	2	1	random	both	none	7	293
+random-4:38	8/7k/8/1P6/8/8/p3K3/8 b - - 0 1	b	2	1	random	both	none	7	295
+random-4:39	8/5K2/5b2/7P/8/5k2/8/8 w - - 0 1	w	2	1	random	this	none	8	360
+random-4:40	8/8/5bK1/7P/8/5k2/8/8 b - - 0 1	b	0	0	random	other	none	8	361
+random-4:41	8/8/1b6/5K1P/8/5k2/8/8 w - - 0 1	w	0	0	random	this	none	8	364
+random-4:42	5K2/8/1b6/5k1P/8/8/8/8 b - - 0 1	b	0	0	random	other	none	8	371
+random-4:43	5K2/8/8/5k1P/8/8/8/6b1 w - - 0 1	w	0	0	random	this	none	8	372
+random-4:44	6K1/8/8/5k1P/8/8/8/6b1 b - - 0 1	b	0	0	random	other	none	8	373
+random-4:45	5K2/8/8/4bk1P/8/8/8/8 w - - 0 1	w	0	0	random	this	none	8	386
+random-4:46	8/3K4/5k2/4b2P/8/8/8/8 w - - 0 1	w	0	0	random	this	none	8	392
+random-4:47	8/4p3/4k3/8/4Q3/8/8/2K5 b - - 0 1	b	-2	-6	random	other	one-ply	9	335
+random-4:48	8/4p3/3k4/5Q2/8/8/8/2K5 b - - 0 1	b	-2	-4	random	other	one-ply	9	337
+random-4:49	8/3Qp3/1k6/8/8/8/8/1K6 b - - 0 1	b	-2	-2	random	other	one-ply	9	343
+random-4:50	8/3Qp3/8/2k5/8/8/8/1K6 w - - 0 1	w	2	1	random	this	none	9	344
+random-4:51	8/3Qp3/1k6/8/8/8/K7/8 w - - 0 1	w	2	1	random	this	none	9	346
+random-4:52	8/4p3/8/2k5/8/1K1Q4/8/8 b - - 0 1	b	-2	-4	random	other	one-ply	9	349
+random-4:53	8/4p2Q/2k5/8/8/1K6/8/8 b - - 0 1	b	-2	-6	random	other	one-ply	9	353
+random-4:54	8/4p2Q/1k6/8/1K6/8/8/8 w - - 0 1	w	2	1	random	this	none	9	356
+random-4:55	8/8/1k6/8/5P2/p7/4K3/8 w - - 0 1	w	-2	-1	random	both	table	10	110
+random-4:56	8/1k6/8/8/5P2/8/p7/4K3 w - - 0 1	w	-2	-1	random	both	table	10	114
+random-4:57	8/1k6/8/8/5P2/2K5/q7/8 b - - 0 1	b	2	3	random	this	table	10	123
+random-4:58	8/1k6/8/5q2/2K2P2/8/8/8 b - - 0 1	b	2	1	random	this	none	10	127
+random-4:59	8/1k6/8/8/4qP2/2K5/8/8 b - - 0 1	b	2	1	random	this	none	10	129
+random-4:60	8/1k6/8/8/5P2/2K5/8/1q6 w - - 0 1	w	-2	-10	random	other	one-ply	10	130
+random-4:61	8/1k2q3/8/5P2/8/8/2K5/8 b - - 0 1	b	2	3	random	this	table	10	137
+random-4:62	1kq5/8/8/5P2/8/8/3K4/8 w - - 0 1	w	-2	-2	random	other	one-ply	10	142
+random-4:63	8/8/8/6k1/6B1/8/1p4K1/8 b - - 0 1	b	2	1	random	this	none	11	141
+random-4:64	8/8/5k2/8/6B1/8/1p5K/8 b - - 0 1	b	2	1	random	this	none	11	143
+random-4:65	8/8/8/6k1/8/5B2/1p5K/8 b - - 0 1	b	2	1	random	this	none	11	145
+random-4:66	8/8/8/4k3/8/6K1/B7/1q6 b - - 0 1	b	2	1	random	this	none	11	151
+random-4:67	8/8/8/4k3/6K1/8/B3q3/8 w - - 0 1	w	-2	-2	random	other	one-ply	11	154
+random-4:68	8/8/4k3/P7/3K4/1p6/8/8 b - - 0 1	b	2	1	random	both	none	12	163
+random-4:69	8/8/4k3/P6r/8/2K5/8/8 b - - 0 1	b	2	1	random	this	none	12	179
+random-4:70	8/8/8/Pr2k3/8/8/3K4/8 b - - 0 1	b	2	1	random	this	none	12	183
+random-4:71	8/8/6k1/Pr6/8/8/8/3K4 b - - 0 1	b	2	1	random	this	none	12	187
+random-4:72	8/8/7k/P4r2/8/8/8/4K3 w - - 0 1	w	-2	-2	random	other	one-ply	12	190
+random-4:73	8/8/7k/P4r2/8/8/4K3/8 b - - 0 1	b	2	1	random	this	none	12	191
+random-4:74	8/5k2/8/P4r2/8/8/3K4/8 w - - 0 1	w	-2	-2	random	other	one-ply	12	194
+random-4:75	8/8/4k3/P2r4/8/8/8/K7 b - - 0 1	b	2	1	random	this	none	12	199
+random-4:76	8/8/1p6/1Pk5/8/4K3/8/8 b - - 0 1	b	2	1	random	both	none	13	297
+random-4:77	8/8/1p6/1P6/1k2K3/8/8/8 b - - 0 1	b	2	1	random	both	none	13	299
+random-4:78	8/8/1p6/1P3K2/2k5/8/8/8 b - - 0 1	b	2	1	random	both	none	13	301
+random-4:79	8/8/1p6/1Pk2K2/8/8/8/8 w - - 0 1	w	-2	-1	random	both	table	13	302
+random-4:80	8/8/1p6/1P2K3/2k5/8/8/8 w - - 0 1	w	-2	-1	random	both	table	13	308
+random-4:81	8/8/1p6/1P4K1/8/2k5/8/8 w - - 0 1	w	-2	-3	random	both	table	13	314
+random-4:82	7K/8/1p6/1P6/8/1k6/8/8 w - - 0 1	w	-2	-3	random	both	table	13	320
+random-4:83	8/8/1p4K1/1P6/k7/8/8/8 b - - 0 1	b	2	1	random	both	none	13	323
+random-4:84	8/8/8/5k2/8/6K1/p7/2n5 b - - 0 1	b	2	1	random	this	none	14	269
+random-4:85	8/8/8/4k3/8/7K/p7/2n5 w - - 0 1	w	-2	-2	random	other	one-ply	14	272
+random-4:86	8/8/3k4/8/6K1/8/p7/2n5 w - - 0 1	w	-2	-2	random	other	one-ply	14	274
+random-4:87	8/8/3k4/8/5K2/8/p7/2n5 b - - 0 1	b	2	1	random	this	none	14	275
+random-4:88	8/8/8/3k4/5K2/8/p7/2n5 b - - 0 1	b	2	1	random	this	none	14	279
+random-4:89	8/8/2k5/8/5K2/8/p7/2n5 w - - 0 1	w	-2	-2	random	other	one-ply	14	280
+random-4:90	8/8/8/2k5/4K3/8/8/q1n5 w - - 0 1	w	-2	-10	random	other	one-ply	14	290
+random-4:91	8/8/8/2k5/3q4/4K3/8/2n5 w - - 0 1	w	-2	-6	random	other	one-ply	14	292
+random-4:92	8/2N5/8/8/5p2/1k6/8/3K4 b - - 0 1	b	0	0	random	this	none	15	207
+random-4:93	8/2N5/8/8/k4p2/8/3K4/8 b - - 0 1	b	0	0	random	this	none	15	209
+random-4:94	8/8/8/8/1kN2p2/8/8/3K4 w - - 0 1	w	0	0	random	other	none	15	228
+random-4:95	8/8/8/8/1kN2p2/8/4K3/8 b - - 0 1	b	0	0	random	this	none	15	229
+random-4:96	8/8/1k6/8/5p2/N7/4K3/8 w - - 0 1	w	0	0	random	other	none	15	232
+random-4:97	8/2k5/8/8/5p2/N7/3K4/8 w - - 0 1	w	0	0	random	other	none	15	234
+random-4:98	8/2k5/8/8/5p2/N7/4K3/8 b - - 0 1	b	0	0	random	this	none	15	235
+random-4:99	8/8/3k4/8/3K1p2/N7/8/8 w - - 0 1	w	0	0	random	other	none	15	240
+random-4:100	8/2K5/4P3/8/3p4/5k2/8/8 b - - 0 1	b	-2	-1	random	both	table	16	391
+random-4:101	8/2K5/4P3/8/3pk3/8/8/8 w - - 0 1	w	2	1	random	both	none	16	392
+random-4:102	8/1K2P3/8/4k3/3p4/8/8/8 b - - 0 1	b	-2	-1	random	both	table	16	395
+random-4:103	8/1K2P3/8/8/3pk3/8/8/8 w - - 0 1	w	2	1	random	both	none	16	396
+random-4:104	8/2K1P3/8/8/3p4/4k3/8/8 w - - 0 1	w	2	1	random	both	none	16	400
+random-4:105	3K4/8/4N3/8/3p4/5k2/8/8 w - - 0 1	w	0	0	random	other	none	16	408
+random-4:106	8/2K5/4N3/8/3p4/4k3/8/8 w - - 0 1	w	0	0	random	other	none	16	410
+random-4:107	8/8/2K1N3/8/8/3pk3/8/8 b - - 0 1	b	2	1	random	this	none	16	413
+random-4:108	8/8/1K6/3k4/Pp6/8/8/8 b - - 0 1	b	2	1	random	both	none	17	243
+random-4:109	8/8/1K2k3/8/Pp6/8/8/8 w - - 0 1	w	-2	-1	random	both	table	17	244
+random-4:110	K7/8/8/P7/1pk5/8/8/8 b - - 0 1	b	2	1	random	both	none	17	249
+random-4:111	1K6/8/8/Pk6/1p6/8/8/8 b - - 0 1	b	2	1	random	both	none	17	251
+random-4:112	8/K7/8/P7/8/1k6/1p6/8 w - - 0 1	w	-2	-1	random	both	table	17	258
+random-4:113	8/8/K7/P7/8/1k6/1p6/8 b - - 0 1	b	2	1	random	both	none	17	259
+random-4:114	8/K7/8/P7/8/3k4/1p6/8 w - - 0 1	w	-2	-1	random	both	table	17	262
+random-4:115	8/2K5/8/P7/8/4k3/1p6/8 b - - 0 1	b	2	1	random	both	none	17	267
+random-4:116	8/8/6K1/8/8/1Q2p3/8/k7 w - - 0 1	w	2	1	random	this	none	18	332
+random-4:117	8/8/5K2/8/8/7Q/4p3/k7 b - - 0 1	b	0	0	random	other	none	18	335
+random-4:118	8/8/4K3/8/8/7Q/4p3/k7 w - - 0 1	w	2	3	random	this	table	18	338
+random-4:119	8/8/4K3/8/8/4Q3/k3p3/8 w - - 0 1	w	2	1	random	this	none	18	340
+random-4:120	6Q1/8/8/8/8/2k1K3/4p3/8 w - - 0 1	w	2	1	random	this	none	18	356
+random-4:121	8/8/8/8/2K4Q/8/1k2p3/8 b - - 0 1	b	-2	-4	random	other	one-ply	18	365
+random-4:122	8/8/8/8/7Q/3K4/4p3/2k5 b - - 0 1	b	-2	-2	random	other	one-ply	18	367
+random-4:123	8/8/8/8/8/3K2Q1/1k2p3/8 w - - 0 1	w	2	1	random	this	none	18	374
+random-4:124	8/8/2K5/2P2k2/3r4/8/8/8 w - - 0 1	w	-2	-8	random	other	one-ply	20	192
+random-4:125	8/2k5/K7/2P1r3/8/8/8/8 b - - 0 1	b	2	1	random	this	none	20	203
+random-4:126	8/1k6/8/2P1r3/1K6/8/8/8 b - - 0 1	b	2	3	random	this	table	20	207
+random-4:127	8/8/2k5/2P1r3/1K6/8/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	20	208
+random-4:128	8/8/2k5/2P1r3/2K5/8/8/8 b - - 0 1	b	2	1	random	this	none	20	209
+random-4:129	8/3k4/8/2P2r2/8/8/K7/8 b - - 0 1	b	2	1	random	this	none	20	213
+random-4:130	8/8/2N1K3/8/4p3/4k3/8/8 b - - 0 1	b	0	0	random	this	none	22	267
+random-4:131	8/5K2/2N5/8/4p3/8/8/3k4 w - - 0 1	w	0	0	random	other	none	22	270
+random-4:132	1N6/5K2/8/8/4p3/8/8/3k4 b - - 0 1	b	2	1	random	this	none	22	271
+random-4:133	8/8/N4K2/8/8/4p3/8/5k2 w - - 0 1	w	0	0	random	other	none	22	276
+random-4:134	8/8/N4K2/8/8/4p3/4k3/8 b - - 0 1	b	2	3	random	this	table	22	281
+random-4:135	8/8/N7/6K1/2k5/4p3/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	22	290
+random-4:136	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	b	2	1	random	this	none	22	291
+random-4:137	8/2N5/8/6K1/8/k7/4p3/8 w - - 0 1	w	-2	-4	random	other	one-ply	22	296
+random-4:138	8/KPp5/8/8/7k/8/8/8 w - - 0 1	w	2	1	random	both	none	24	230
+random-4:139	8/1Pp4k/8/1K6/8/8/8/8 w - - 0 1	w	2	1	random	both	none	24	244
+random-4:140	K7/1Pp3k1/8/8/8/8/8/8 w - - 0 1	w	2	1	random	both	none	24	254
+random-4:141	4k3/KPp5/8/8/8/8/8/8 b - - 0 1	b	-2	-1	random	both	table	24	261
+random-4:142	8/1Pp2k2/K7/8/8/8/8/8 w - - 0 1	w	2	1	random	both	none	24	264
+random-4:143	8/KPp3k1/8/8/8/8/8/8 w - - 0 1	w	2	1	random	both	none	24	270
+random-4:144	K6k/1Pp5/8/8/8/8/8/8 w - - 0 1	w	2	1	random	both	none	24	272
+random-4:145	8/KPp4k/8/8/8/8/8/8 w - - 0 1	w	2	1	random	both	none	24	274
+random-4:146	8/p7/P7/8/4K3/1k6/8/8 w - - 0 1	w	2	7	random	both	table	25	248
+random-4:147	8/p7/P7/3K4/8/8/3k4/8 b - - 0 1	b	-2	-5	random	both	table	25	253
+random-4:148	8/p7/P7/8/4K3/8/3k4/8 w - - 0 1	w	2	7	random	both	table	25	256
+random-4:149	8/p7/P1K5/8/8/3k4/8/8 b - - 0 1	b	-2	-3	random	both	table	25	259
+random-4:150	8/p7/P1K5/8/8/4k3/8/8 w - - 0 1	w	2	3	random	both	table	25	260
+random-4:151	K7/p7/P7/8/8/8/8/4k3 w - - 0 1	w	2	1	random	both	none	25	264
+random-4:152	8/pK6/P7/8/5k2/8/8/8 w - - 0 1	w	2	1	random	both	none	25	272
+random-4:153	8/pK6/P7/8/8/3k4/8/8 w - - 0 1	w	2	1	random	both	none	25	292
+random-4:154	1r6/8/3k2K1/8/8/8/p7/8 b - - 0 1	b	2	1	random	this	none	26	217
+random-4:155	1r6/5K2/2k5/8/8/8/p7/8 b - - 0 1	b	2	1	random	this	none	26	219
+random-4:156	1r6/6K1/3k4/8/8/8/p7/8 b - - 0 1	b	2	1	random	this	none	26	221
+random-4:157	3k4/8/1K6/4P3/8/8/6b1/8 w - - 0 1	w	0	0	random	this	none	27	260
+random-4:158	3k4/8/8/2K1P3/8/8/6b1/8 b - - 0 1	b	0	0	random	other	none	27	261
+random-4:159	3k4/1b6/8/1K2P3/8/8/8/8 b - - 0 1	b	0	0	random	other	none	27	263
+random-4:160	8/1b1k4/8/4P3/2K5/8/8/8 b - - 0 1	b	0	0	random	other	none	27	271
+random-4:161	b2k4/8/8/4P3/8/1K6/8/8 b - - 0 1	b	0	0	random	other	none	27	277
+random-4:162	8/2k5/8/4P3/4b3/1K6/8/8 w - - 0 1	w	0	0	random	this	none	27	290
+random-4:163	8/2k5/8/K3P3/8/8/2b5/8 w - - 0 1	w	0	0	random	this	none	27	294
+random-4:164	8/3k4/8/4P3/1K6/8/2b5/8 w - - 0 1	w	0	0	random	this	none	27	296
+random-4:165	8/8/5K2/5p2/2Q1k3/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	28	309
+random-4:166	8/8/4QK2/5p2/8/5k2/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	28	311
+random-4:167	8/5K2/8/8/5p2/6k1/4Q3/8 b - - 0 1	b	-2	-4	random	other	one-ply	28	315
+random-4:168	8/5K2/8/8/8/5pk1/4Q3/8 w - - 0 1	w	2	9	random	this	table	28	316
+random-4:169	8/5K2/8/8/8/5p2/7k/5Q2 w - - 0 1	w	2	1	random	this	none	28	318
+random-4:170	8/5K2/8/8/8/5p1k/5Q2/8 w - - 0 1	w	2	1	random	this	none	28	320
+random-4:171	8/8/5K2/8/6k1/5p2/7Q/8 b - - 0 1	b	-2	-1	random	other	one-ply	28	323
+random-4:172	8/8/5K2/8/6k1/8/5p1Q/8 w - - 0 1	w	2	1	random	this	none	28	324
+random-4:173	8/7K/8/1P6/8/8/k1p5/8 w - - 0 1	w	-2	-1	random	both	table	29	282
+random-4:174	6K1/8/8/1P6/8/2k5/2p5/8 w - - 0 1	w	-2	-1	random	both	table	29	290
+random-4:175	7K/8/8/1P6/8/2k5/2p5/8 b - - 0 1	b	2	1	random	both	none	29	291
+random-4:176	8/8/6K1/1P6/8/1k6/2p5/8 b - - 0 1	b	2	1	random	both	none	29	295
+random-4:177	8/7K/8/1P6/8/1k6/8/2q5 b - - 0 1	b	2	3	random	this	table	29	297
+random-4:178	8/7K/8/1P6/2q5/1k6/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	29	298
+random-4:179	8/8/6K1/1P6/2q5/k7/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	29	300
+random-4:180	8/8/8/1P3K2/8/kq6/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	29	302
+random-4:181	8/2K5/5b2/4Q3/2k5/8/8/8 b - - 0 1	b	0	0	random	other	none	30	129
+random-4:182	8/2K3b1/8/1Q6/3k4/8/8/8 w - - 0 1	w	2	3	random	this	table	30	132
+random-4:183	8/2KQ2b1/8/8/3k4/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	30	133
+random-4:184	8/2KQ2b1/8/8/4k3/8/8/8 w - - 0 1	w	2	1	random	this	none	30	134
+random-4:185	8/2KQ2b1/8/3k4/8/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	30	137
+random-4:186	8/2K2Qb1/8/1k6/8/8/8/8 w - - 0 1	w	2	1	random	this	none	30	140
+random-4:187	8/2KQ2b1/8/1k6/8/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	30	141
+random-4:188	8/2K2Qb1/8/8/2k5/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	30	143
+random-4:189	8/8/8/8/3pP3/1k6/8/5K2 b - - 0 1	b	2	1	random	both	none	31	293
+random-4:190	8/8/8/8/3pP3/8/k7/5K2 w - - 0 1	w	2	5	random	both	table	31	294
+random-4:191	8/8/8/8/3pP3/8/8/1k2K3 w - - 0 1	w	2	3	random	both	table	31	298
+random-4:192	8/8/8/8/3pP3/8/1k6/3K4 w - - 0 1	w	2	1	random	both	none	31	300
+random-4:193	8/8/4P3/8/2Kp4/8/1k6/8 b - - 0 1	b	-2	-1	random	both	table	31	311
+random-4:194	8/8/4P3/8/3p4/1K6/8/1k6 b - - 0 1	b	-2	-1	random	both	table	31	313
+random-4:195	8/8/4P3/8/3p4/1K6/8/2k5 w - - 0 1	w	2	1	random	both	none	31	318
+random-4:196	8/4P3/8/8/3p4/1K6/8/2k5 b - - 0 1	b	-2	-1	random	both	table	31	319
+random-4:197	8/5P2/8/8/4p3/4k3/6K1/8 b - - 0 1	b	-2	-1	random	both	table	32	331
+random-4:198	5N2/8/8/6k1/4p3/6K1/8/8 w - - 0 1	w	0	0	random	other	none	32	338
+random-4:199	8/8/8/7k/3Np3/6K1/8/8 b - - 0 1	b	0	0	random	this	none	32	341
+random-4:200	8/8/8/6k1/3Np3/6K1/8/8 w - - 0 1	w	0	0	random	other	none	32	342
+random-4:201	8/8/5k2/8/3Np3/7K/8/8 b - - 0 1	b	0	0	random	this	none	32	345
+random-4:202	6k1/8/8/8/6PR/3K4/8/8 w - - 0 1	w	2	1	random	this	none	33	172
+random-4:203	6k1/8/8/8/6PR/8/4K3/8 b - - 0 1	b	-2	-2	random	other	one-ply	33	173
+random-4:204	8/6k1/8/8/6P1/4R3/8/4K3 b - - 0 1	b	-2	-2	random	other	one-ply	33	187
+random-4:205	8/5k2/8/8/4R1P1/8/8/4K3 b - - 0 1	b	-2	-2	random	other	one-ply	33	189
+random-4:206	8/8/8/4R3/6P1/6k1/8/4K3 w - - 0 1	w	2	1	random	this	none	33	204
+random-4:207	8/8/8/3R4/6P1/5k2/8/4K3 w - - 0 1	w	2	1	random	this	none	33	206
+random-4:208	8/8/8/5R2/4k1P1/8/8/4K3 w - - 0 1	w	2	3	random	this	table	33	208
+random-4:209	8/8/8/8/4k1P1/1R6/8/4K3 w - - 0 1	w	2	1	random	this	none	33	212
+random-4:210	3Q4/5k2/8/8/2p5/8/8/2K5 w - - 0 1	w	2	3	random	this	table	34	226
+random-4:211	8/8/7k/8/2p5/8/3Q4/1K6 b - - 0 1	b	-2	-4	random	other	one-ply	34	231
+random-4:212	8/7k/8/8/2p5/8/3Q4/1K6 w - - 0 1	w	2	3	random	this	table	34	232
+random-4:213	8/8/7k/8/2p5/8/6Q1/1K6 w - - 0 1	w	2	3	random	this	table	34	234
+random-4:214	8/8/7k/8/2p3Q1/8/8/1K6 b - - 0 1	b	-2	-2	random	other	one-ply	34	235
+random-4:215	8/7k/8/8/2p5/8/8/1K1Q4 b - - 0 1	b	-2	-4	random	other	one-ply	34	237
+random-4:216	8/3k4/8/2Q5/2p2K2/8/8/8 w - - 0 1	w	2	1	random	this	none	34	252
+random-4:217	8/6k1/4Q3/3K4/2p5/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	34	267
+random-4:218	8/5q2/8/4P3/6k1/3K4/8/8 w - - 0 1	w	-2	-6	random	other	one-ply	35	304
+random-4:219	8/8/8/3qP3/1K4k1/8/8/8 b - - 0 1	b	2	1	random	this	none	35	307
+random-4:220	8/8/8/1Kq1P3/8/7k/8/8 w - - 0 1	w	2	1	random	other	none	35	316
+random-4:221	8/8/8/2q1P3/K7/6k1/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	35	318
+random-4:222	8/8/8/2q1P3/K7/5k2/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	35	322
+random-4:223	8/8/8/q3P3/6k1/1K6/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	35	332
+random-4:224	8/8/q7/4P3/6k1/8/2K5/8 w - - 0 1	w	-2	-4	random	other	one-ply	35	334
+random-4:225	8/8/8/4P3/3K1k2/8/4q3/8 b - - 0 1	b	2	1	random	this	none	35	339
+random-4:226	8/8/6k1/8/3PpK2/8/8/8 b - - 0 1	b	0	0	random	both	none	36	229
+random-4:227	8/7k/8/8/3Pp3/7K/8/8 b - - 0 1	b	0	0	random	both	none	36	233
+random-4:228	8/7k/8/3P4/4p3/8/7K/8 b - - 0 1	b	0	0	random	both	none	36	237
+random-4:229	8/5k2/8/3PK3/8/4p3/8/8 w - - 0 1	w	-2	-1	random	both	table	36	248
+random-4:230	8/2K5/7k/3P4/8/4p3/8/8 b - - 0 1	b	2	1	random	both	none	36	255
+random-4:231	8/3K2k1/8/3P4/8/8/4p3/8 b - - 0 1	b	2	1	random	both	none	36	259
+random-4:232	8/7k/3K4/3P4/8/8/4p3/8 b - - 0 1	b	2	1	random	both	none	36	263
+random-4:233	1K6/8/8/3P3k/8/8/4p3/8 w - - 0 1	w	-2	-1	random	both	table	36	272
+random-4:234	5Q2/8/8/8/8/2k5/5KR1/8 w - - 0 1	w	2	5	random	this	table	37	296
+random-4:235	8/8/8/8/5Q2/2k5/6R1/4K3 w - - 0 1	w	2	1	random	this	table	37	300
+random-4:236	8/8/8/8/k5P1/7p/1K6/8 b - - 0 1	b	2	1	random	both	none	38	117
+random-4:237	8/8/2k5/8/6P1/2K4p/8/8 b - - 0 1	b	2	1	random	both	none	38	123
+random-4:238	8/4k3/6P1/8/2K5/7p/8/8 b - - 0 1	b	2	1	random	both	none	38	133
+random-4:239	8/8/4k1P1/8/2K5/7p/8/8 w - - 0 1	w	-2	-1	random	both	table	38	134
+random-4:240	8/8/5kP1/8/1K6/7p/8/8 w - - 0 1	w	-2	-1	random	both	table	38	136
+random-4:241	7k/8/6P1/2K5/8/8/7p/8 w - - 0 1	w	-2	-1	random	both	table	38	142
+random-4:242	6k1/8/3K2P1/8/8/8/7p/8 w - - 0 1	w	-2	-1	random	both	table	38	144
+random-4:243	8/8/3P2K1/3kP3/8/8/8/8 w - - 0 1	w	2	1	random	this	none	39	308
+random-4:244	8/5K2/2kP4/4P3/8/8/8/8 w - - 0 1	w	2	1	random	this	none	39	310
+random-4:245	4K3/8/3P4/1k2P3/8/8/8/8 w - - 0 1	w	2	1	random	this	none	39	312
+random-4:246	6K1/8/3P4/1k2P3/8/8/8/8 w - - 0 1	w	2	1	random	this	none	39	316
+random-4:247	6K1/3P4/8/1k2P3/8/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	39	317
+random-4:248	7K/8/8/4P1N1/8/8/2k5/8 w - - 0 1	w	2	1	random	this	none	39	326
+random-4:249	6K1/8/8/4P3/8/5N2/1k6/8 b - - 0 1	b	-2	-2	random	other	one-ply	39	329
+random-4:250	6K1/8/8/4P3/8/8/k7/4N3 w - - 0 1	w	2	1	random	this	none	39	332
+random-4:251	8/2k5/8/8/8/8/Qp4K1/8 w - - 0 1	w	2	1	random	this	none	40	178
+random-4:252	8/2k5/8/8/8/8/Qp6/6K1 b - - 0 1	b	-2	-2	random	other	one-ply	40	179
+random-4:253	8/2k5/8/8/8/8/Qp2K3/8 w - - 0 1	w	2	1	random	this	none	40	184
+random-4:254	8/8/3k4/8/8/8/1p6/1Q3K2 b - - 0 1	b	-2	-2	random	other	one-ply	40	187
+random-4:255	8/4k3/8/8/8/8/Qp6/5K2 w - - 0 1	w	2	1	random	this	none	40	190
+random-4:256	8/4k3/8/8/8/1Q6/1p6/5K2 b - - 0 1	b	-2	-2	random	other	one-ply	40	191
+random-4:257	8/3k4/6Q1/8/8/8/1p3K2/8 w - - 0 1	w	2	3	random	this	table	40	198
+random-4:258	5k2/1Q6/8/8/8/8/1p6/6K1 b - - 0 1	b	-2	-2	random	other	one-ply	40	203
+random-4:259	8/8/8/8/2R5/1k5K/6R1/8 b - - 0 1	b	-2	-2	random	other	one-ply	41	275
+random-4:260	8/8/p7/P7/8/k2K4/8/8 w - - 0 1	w	0	0	random	both	none	42	246
+random-4:261	8/8/p7/P7/8/k1K5/8/8 b - - 0 1	b	0	0	random	both	none	42	247
+random-4:262	8/8/p7/P7/6K1/2k5/8/8 b - - 0 1	b	0	0	random	both	none	42	259
+random-4:263	8/8/p7/P7/6K1/8/8/k7 b - - 0 1	b	0	0	random	both	none	42	263
+random-4:264	8/8/p7/P7/6K1/8/k7/8 w - - 0 1	w	0	0	random	both	none	42	264
+random-4:265	8/8/p7/P4K2/8/8/k7/8 b - - 0 1	b	0	0	random	both	none	42	265
+random-4:266	8/8/p7/P3K3/8/8/2k5/8 w - - 0 1	w	2	7	random	both	table	42	268
+random-4:267	8/8/p7/P1K5/8/8/1k6/8 b - - 0 1	b	-2	-3	random	both	table	42	271
+random-4:268	8/8/8/8/2p3K1/4b3/8/5k2 w - - 0 1	w	-2	-4	random	other	one-ply	43	134
+random-4:269	8/8/8/8/8/2p4K/3b4/5k2 w - - 0 1	w	-2	-2	random	other	one-ply	43	138
+random-4:270	8/8/8/8/6K1/2p1k3/3b4/8 b - - 0 1	b	2	1	random	this	none	43	143
+random-4:271	8/8/5K2/8/5b2/6k1/2p5/8 b - - 0 1	b	2	1	random	this	none	43	153
+random-4:272	8/8/7b/5K2/8/6k1/2p5/8 b - - 0 1	b	2	1	random	this	none	43	155
+random-4:273	8/4K3/8/b7/8/8/2p2k2/8 b - - 0 1	b	2	1	random	this	none	43	165
+random-4:274	8/5K2/8/8/8/5k2/2pb4/8 w - - 0 1	w	-2	-2	random	other	one-ply	43	168
+random-4:275	8/5K2/8/8/8/8/2pb4/4k3 w - - 0 1	w	-2	-2	random	other	one-ply	43	172
+random-4:276	8/k2K4/8/7P/6p1/8/8/8 b - - 0 1	b	0	0	random	both	none	44	197
+random-4:277	8/1k1K4/7P/8/6p1/8/8/8 w - - 0 1	w	2	1	random	both	none	44	200
+random-4:278	8/3K3P/k7/8/6p1/8/8/8 w - - 0 1	w	2	1	random	both	none	44	202
+random-4:279	2K5/7P/k7/8/6p1/8/8/8 b - - 0 1	b	-2	-1	random	both	table	44	203
+random-4:280	2K4Q/8/k7/8/8/6p1/8/8 b - - 0 1	b	-2	-4	random	other	one-ply	44	205
+random-4:281	8/1k6/2p5/2P5/8/3K4/8/8 b - - 0 1	b	0	0	random	both	none	46	209
+random-4:282	8/3k4/2p5/2P5/8/3K4/8/8 b - - 0 1	b	0	0	random	both	none	46	213
+random-4:283	8/2k5/2p5/2P5/8/2K5/8/8 b - - 0 1	b	0	0	random	both	none	46	215
+random-4:284	8/2k5/2p5/2P5/4K3/8/8/8 b - - 0 1	b	-2	-15	random	both	table	46	219
+random-4:285	3k4/8/2p5/2P5/4K3/8/8/8 w - - 0 1	w	2	15	random	both	table	46	220
+random-4:286	4k3/8/2p1K3/2P5/8/8/8/8 b - - 0 1	b	-2	-3	random	both	table	46	225
+random-4:287	6k1/3K4/2p5/2P5/8/8/8/8 w - - 0 1	w	2	1	random	both	none	46	228
+random-4:288	8/1K4k1/2p5/2P5/8/8/8/8 b - - 0 1	b	-2	-1	random	both	table	46	235
+random-4:289	1k6/4K3/p7/P7/8/8/8/8 b - - 0 1	b	0	0	random	both	none	47	273
+random-4:290	8/1k2K3/p7/P7/8/8/8/8 w - - 0 1	w	0	0	random	both	none	47	274
+random-4:291	8/2k5/p7/P4K2/8/8/8/8 b - - 0 1	b	0	0	random	both	none	47	277
+random-4:292	1k6/8/p7/P5K1/8/8/8/8 b - - 0 1	b	0	0	random	both	none	47	281
+random-4:293	8/1k6/p7/P5K1/8/8/8/8 w - - 0 1	w	0	0	random	both	none	47	282
+random-4:294	1k6/8/p7/P7/5K2/8/8/8 b - - 0 1	b	0	0	random	both	none	47	287
+random-4:295	8/2k5/p7/P7/8/6K1/8/8 b - - 0 1	b	0	0	random	both	none	47	289
+random-4:296	8/1k6/p7/P7/8/6K1/8/8 b - - 0 1	b	0	0	random	both	none	47	295
+random-4:297	8/2K5/8/8/1k2p3/8/5P2/8 w - - 0 1	w	0	0	random	both	none	48	244
+random-4:298	8/1K6/8/k7/5P2/8/4p3/8 b - - 0 1	b	2	1	random	both	none	48	251
+random-4:299	8/1K6/8/8/1k3P2/8/4p3/8 w - - 0 1	w	-2	-1	random	both	table	48	252
+random-4:300	1K6/8/8/5P2/8/2k5/4p3/8 b - - 0 1	b	2	1	random	both	none	48	255
+random-4:301	1K6/8/8/5P2/8/1k6/4p3/8 w - - 0 1	w	-2	-1	random	both	table	48	260
+random-4:302	2K5/8/8/5P2/8/1k6/4p3/8 b - - 0 1	b	2	1	random	both	none	48	261
+random-4:303	8/2K5/8/5P2/8/2k5/8/5q2 w - - 0 1	w	-2	-2	random	other	one-ply	48	266
+random-4:304	8/8/1K6/5P2/8/2k5/8/5q2 b - - 0 1	b	2	1	random	this	none	48	267
+random-4:305	8/2K5/8/3P2kq/8/8/8/8 b - - 0 1	b	2	5	random	this	table	49	179
+random-4:306	8/1K6/8/3P3q/5k2/8/8/8 b - - 0 1	b	2	1	random	this	none	49	181
+random-4:307	8/3K4/8/2kP4/8/8/4q3/8 w - - 0 1	w	-2	-2	random	other	one-ply	49	190
+random-4:308	6K1/8/3k4/3P4/2q5/8/8/8 b - - 0 1	b	2	1	random	this	none	49	199
+random-4:309	6K1/8/3k4/3P4/1q6/8/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	49	200
+random-4:310	7K/8/3k4/3P4/1q6/8/8/8 b - - 0 1	b	2	1	random	this	none	49	201
+random-4:311	8/5K2/8/2kP2q1/8/8/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	49	208
+random-4:312	4K3/8/8/2kP2q1/8/8/8/8 b - - 0 1	b	2	1	random	this	none	49	209
+random-4:313	8/7K/8/8/2p5/1k6/N7/8 w - - 0 1	w	0	0	random	other	none	50	172
+random-4:314	7K/8/8/8/2p5/1k6/N7/8 b - - 0 1	b	2	1	random	this	none	50	173
+random-4:315	8/7K/8/8/2p5/2N5/2k5/8 b - - 0 1	b	2	1	random	this	none	50	177
+random-4:316	8/7K/8/8/2p5/8/3k4/3N4 b - - 0 1	b	2	1	random	this	none	50	179
+random-4:317	6K1/8/8/8/2p5/8/2k5/3N4 w - - 0 1	w	0	0	random	other	none	50	182
+random-4:318	8/7K/8/8/2p5/8/3k4/3N4 w - - 0 1	w	0	0	random	other	none	50	184
+random-4:319	8/8/6K1/8/2p5/3k4/8/3N4 w - - 0 1	w	0	0	random	other	none	50	186
+random-4:320	8/8/1k3K2/8/2p5/8/8/3N4 w - - 0 1	w	0	0	random	other	none	50	192
+random-4:321	8/7q/3K3k/8/1p6/8/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	51	234
+random-4:322	8/8/7k/2K5/1p6/8/8/1q6 b - - 0 1	b	2	1	random	this	none	51	241
+random-4:323	8/8/7k/K7/1p6/3q4/8/8 b - - 0 1	b	2	1	random	this	none	51	247
+random-4:324	8/k7/7K/8/pP6/8/8/8 w - - 0 1	w	-2	-1	random	both	table	52	258
+random-4:325	8/1k6/8/1P5K/p7/8/8/8 w - - 0 1	w	-2	-1	random	both	table	52	262
+random-4:326	k7/8/8/1P6/p7/6K1/8/8 b - - 0 1	b	2	1	random	both	none	52	265
+random-4:327	8/1k6/8/1P6/p7/6K1/8/8 w - - 0 1	w	-2	-1	random	both	table	52	266
+random-4:328	8/8/1Pk5/8/4K3/p7/8/8 b - - 0 1	b	2	1	random	both	none	52	271
+random-4:329	8/3k4/1P6/8/8/p2K4/8/8 b - - 0 1	b	2	1	random	both	none	52	273
+random-4:330	8/3k4/1P6/8/4K3/8/p7/8 b - - 0 1	b	2	1	random	both	none	52	275
+random-4:331	2k5/8/1P6/8/8/4K3/p7/8 w - - 0 1	w	-2	-1	random	both	table	52	278
+random-4:332	8/4k2P/8/8/4K1p1/8/8/8 b - - 0 1	b	-2	-1	random	both	table	53	211
+random-4:333	7R/8/5k2/8/4K1p1/8/8/8 b - - 0 1	b	-2	-6	random	other	one-ply	53	213
+random-4:334	8/8/8/6k1/4K1p1/8/7R/8 b - - 0 1	b	-2	-4	random	other	one-ply	53	215
+random-4:335	6k1/8/8/3K4/6p1/8/6R1/8 w - - 0 1	w	2	1	random	this	none	53	220
+random-4:336	7k/8/8/3K4/6p1/8/8/6R1 w - - 0 1	w	2	1	random	this	none	53	222
+random-4:337	7k/8/3K4/8/6p1/8/8/6R1 b - - 0 1	b	-2	-2	random	other	one-ply	53	223
+random-4:338	5k2/3K4/8/8/6p1/6R1/8/8 w - - 0 1	w	2	1	random	this	none	53	228
+random-4:339	5k2/8/2K5/8/6p1/6R1/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	53	229
+random-4:340	8/6k1/3Pp3/8/8/8/1K6/8 b - - 0 1	b	0	0	random	both	none	54	185
+random-4:341	8/8/3Pp2k/8/8/8/1K6/8 w - - 0 1	w	2	1	random	both	none	54	186
+random-4:342	8/8/3P3k/4p3/8/8/8/2K5 w - - 0 1	w	2	1	random	both	none	54	188
+random-4:343	8/3P4/7k/4p3/8/8/8/2K5 b - - 0 1	b	-2	-1	random	both	table	54	189
+random-4:344	8/3P3k/8/4p3/8/8/8/2K5 w - - 0 1	w	2	1	random	both	none	54	190
+random-4:345	8/3P3k/8/8/4p3/8/1K6/8 w - - 0 1	w	2	1	random	both	none	54	192
+random-4:346	8/3P3k/8/8/4p3/8/8/3K4 w - - 0 1	w	2	1	random	both	none	54	198
+random-4:347	8/3P4/7k/8/4p3/2K5/8/8 b - - 0 1	b	-2	-1	random	both	table	54	205
+random-4:348	8/8/8/Pp6/4K3/8/8/k7 b - - 0 1	b	-2	-1	random	both	table	56	339
+random-4:349	8/8/P7/1p6/4K3/8/k7/8 w - - 0 1	w	2	1	random	both	none	56	346
+random-4:350	8/8/P7/8/1p1K4/8/8/k7 w - - 0 1	w	2	1	random	both	none	56	354
+random-4:351	8/P3K3/8/8/1p6/8/8/2k5 w - - 0 1	w	2	1	random	both	none	56	362
+random-4:352	8/P7/5K2/8/1p6/8/1k6/8 w - - 0 1	w	2	1	random	both	none	56	364
+random-4:353	8/P7/8/5K2/1p6/2k5/8/8 b - - 0 1	b	-2	-1	random	both	table	56	367
+random-4:354	8/8/8/5K2/Q7/1p6/4k3/8 b - - 0 1	b	-2	-2	random	other	one-ply	56	375
+random-4:355	8/8/8/5K2/8/5k2/Qp6/8 b - - 0 1	b	-2	-2	random	other	one-ply	56	383
+random-4:356	8/8/4p3/4P3/7K/3k4/8/8 w - - 0 1	w	0	0	random	both	none	59	258
+random-4:357	8/8/4p3/3kP3/7K/8/8/8 w - - 0 1	w	-2	-1	random	both	table	59	262
+random-4:358	8/7K/4p3/4P3/5k2/8/8/8 w - - 0 1	w	-2	-1	random	both	table	59	272
+random-4:359	8/7K/4p3/4P3/4k3/8/8/8 b - - 0 1	b	2	1	random	both	none	59	275
+random-4:360	6K1/8/4p3/4P3/4k3/8/8/8 b - - 0 1	b	2	1	random	both	none	59	283
+random-4:361	8/8/4pK2/4P3/8/4k3/8/8 w - - 0 1	w	2	1	random	both	none	59	288
+random-4:362	8/8/4pK2/4P3/8/5k2/8/8 w - - 0 1	w	2	1	random	both	none	59	294
+random-4:363	5K2/8/4p3/4P3/8/1k6/8/8 b - - 0 1	b	-2	-5	random	both	table	59	305
+random-4:364	8/4k3/8/4P3/3B4/1K6/8/8 b - - 0 1	b	-2	-8	random	other	one-ply	60	81
+random-4:365	8/8/4k3/4P3/3B4/2K5/8/8 b - - 0 1	b	-2	-8	random	other	one-ply	60	83
+random-4:366	8/5k2/8/4P3/3B4/2K5/8/8 w - - 0 1	w	2	7	random	this	table	60	84
+random-4:367	5k2/8/8/3KP3/3B4/8/8/8 w - - 0 1	w	2	1	random	this	none	60	88
+random-4:368	5k2/8/4K3/4P3/3B4/8/8/8 b - - 0 1	b	-2	-4	random	other	one-ply	60	89
+random-4:369	4k3/8/3K4/4P3/3B4/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	60	91
+random-4:370	8/8/3K4/4P1k1/3B4/8/8/8 w - - 0 1	w	2	1	random	this	none	60	96
+random-4:371	8/8/2K5/4P1k1/8/8/1B6/8 b - - 0 1	b	-2	-4	random	other	one-ply	60	103
+random-4:372	8/8/6P1/5pk1/8/2K5/8/8 w - - 0 1	w	2	1	random	both	none	61	276
+random-4:373	8/6Q1/8/5p1k/1K6/8/8/8 b - - 0 1	b	-2	-4	random	other	one-ply	61	285
+random-4:374	8/8/6Q1/K7/5p2/7k/8/8 w - - 0 1	w	2	3	random	this	table	61	290
+random-4:375	8/8/K5Q1/8/5p2/7k/8/8 b - - 0 1	b	-2	-6	random	other	one-ply	61	291
+random-4:376	8/8/K7/8/8/7k/5p2/5Q2 b - - 0 1	b	-2	-12	random	other	one-ply	61	295
+random-4:377	8/8/K7/8/6k1/8/5pQ1/8 b - - 0 1	b	-2	-2	random	other	one-ply	61	297
+random-4:378	8/8/K7/5k2/8/8/5pQ1/8 w - - 0 1	w	2	1	random	this	none	61	298
+random-4:379	8/8/8/1K6/5k2/8/5pQ1/8 w - - 0 1	w	2	1	random	this	none	61	304
+random-4:380	8/7k/3q4/8/p7/8/8/2K5 b - - 0 1	b	2	1	random	this	none	62	181
+random-4:381	7k/6q1/8/8/p7/8/8/1K6 w - - 0 1	w	-2	-2	random	other	one-ply	62	186
+random-4:382	7k/6q1/8/8/p7/8/K7/8 b - - 0 1	b	2	1	random	this	none	62	187
+random-4:383	6k1/4q3/8/8/p7/8/8/1K6 b - - 0 1	b	2	1	random	this	none	62	195
+random-4:384	8/8/8/8/3p1k2/K7/6B1/8 w - - 0 1	w	0	0	random	other	none	63	160
+random-4:385	8/8/8/1K2k3/3p4/8/6B1/8 w - - 0 1	w	0	0	random	other	none	63	166
+random-4:386	8/8/3k4/1K6/3pB3/8/8/8 b - - 0 1	b	0	0	random	this	none	63	169
+random-4:387	8/8/8/4k3/K2pB3/8/8/8 b - - 0 1	b	2	1	random	this	none	63	171
+random-4:388	8/5Kp1/8/7P/k7/8/8/8 b - - 0 1	b	-2	-1	random	both	table	64	227
+random-4:389	8/7P/8/k7/5K2/6p1/8/8 w - - 0 1	w	2	1	random	both	none	64	240
+random-4:390	8/7P/8/k7/8/4K1p1/8/8 b - - 0 1	b	-2	-1	random	both	table	64	241
+random-4:391	8/7P/8/8/2k5/4K1p1/8/8 b - - 0 1	b	-2	-1	random	both	table	64	245
+random-4:392	8/7P/8/1k6/8/4K1p1/8/8 w - - 0 1	w	2	1	random	both	none	64	246
+random-4:393	8/7P/8/1k6/8/5Kp1/8/8 b - - 0 1	b	-2	-1	random	both	table	64	247
+random-4:394	8/7P/1k6/8/5K2/6p1/8/8 b - - 0 1	b	0	0	random	both	none	64	249
+random-4:395	8/7P/k7/8/5K2/6p1/8/8 w - - 0 1	w	2	1	random	both	none	64	250
+random-4:396	Q7/8/1k6/4B2K/8/8/8/8 b - - 0 1	b	-2	-8	random	other	one-ply	65	241
+random-4:397	Q7/8/8/1k2B2K/8/8/8/8 w - - 0 1	w	2	5	random	this	table	65	242
+random-4:398	8/8/8/3Q3K/1k6/8/1B6/8 b - - 0 1	b	-2	-2	random	other	one-ply	65	245
+random-4:399	8/8/8/3Q3K/k7/8/1B6/8 w - - 0 1	w	2	1	random	this	table	65	246
+random-4:400	8/8/8/3Q3K/k7/B7/8/8 b - - 0 1	b	-2	-1	random	other	one-ply	65	247
+random-4:401	8/8/6k1/8/2p5/8/3P4/5K2 w - - 0 1	w	0	0	random	both	none	67	166
+random-4:402	6k1/3P4/8/8/2p5/8/8/4K3 w - - 0 1	w	2	1	random	both	none	67	176
+random-4:403	7k/3P4/8/8/2p5/8/8/3K4 w - - 0 1	w	2	1	random	both	none	67	178
+random-4:404	7k/3P4/8/8/2p5/8/6K1/8 b - - 0 1	b	-2	-1	random	both	table	67	183
+random-4:405	3R4/5k2/8/8/2p5/8/5K2/8 b - - 0 1	b	-2	-4	random	other	one-ply	67	187
+random-4:406	8/8/5k2/8/2p5/8/5K2/3R4 b - - 0 1	b	-2	-6	random	other	one-ply	67	191
+random-4:407	7k/8/8/8/2p5/2R5/8/3K4 w - - 0 1	w	2	1	random	this	none	67	200
+random-4:408	8/5k2/8/8/2p5/2R5/2K5/8 w - - 0 1	w	2	1	random	this	none	67	204
+random-4:409	8/8/8/1k6/5p2/8/4P3/3K4 w - - 0 1	w	0	0	random	both	none	70	154
+random-4:410	8/8/8/1k6/4Pp2/8/8/2K5 w - - 0 1	w	0	0	random	both	none	70	160
+random-4:411	8/8/4P3/8/1k6/8/5p2/1K6 b - - 0 1	b	2	1	random	both	none	70	169
+random-4:412	8/8/4P3/8/k7/8/5p2/1K6 w - - 0 1	w	-2	-1	random	both	table	70	170
+random-4:413	8/8/4P3/8/k7/8/K7/5r2 w - - 0 1	w	-2	-4	random	other	one-ply	70	172
+random-4:414	8/4P3/8/8/k7/8/K7/5r2 b - - 0 1	b	2	3	random	this	table	70	173
+random-4:415	8/4P3/8/8/k7/8/1K6/4r3 b - - 0 1	b	2	1	random	this	none	70	175
+random-4:416	8/4P3/2k5/8/8/8/K7/4r3 b - - 0 1	b	2	1	random	this	none	70	179
+random-4:417	8/8/8/4P3/1n1k4/8/6K1/8 b - - 0 1	b	0	0	random	other	none	72	223
+random-4:418	8/8/8/4P3/1n6/3k4/7K/8 b - - 0 1	b	0	0	random	other	none	72	225
+random-4:419	8/8/8/4P3/1n6/8/3k4/6K1 b - - 0 1	b	0	0	random	other	none	72	227
+random-4:420	8/4P3/8/8/8/2n5/3k4/6K1 b - - 0 1	b	-2	-4	random	other	one-ply	72	231
+random-4:421	4Q3/8/8/8/8/3k4/5nK1/8 w - - 0 1	w	2	1	random	this	none	72	236
+random-4:422	8/8/8/1Q6/8/3k4/5nK1/8 b - - 0 1	b	-2	-4	random	other	one-ply	72	237
+random-4:423	8/8/8/8/8/8/1Q1k1nK1/8 b - - 0 1	b	-2	-2	random	other	one-ply	72	239
+random-4:424	8/8/8/4Q3/8/7n/3k4/5K2 w - - 0 1	w	2	3	random	this	table	72	244
+random-4:425	8/8/8/2R5/7p/5K1k/8/8 b - - 0 1	b	-2	-4	random	other	one-ply	73	207
+random-4:426	8/8/8/2R5/6Kp/8/8/7k w - - 0 1	w	2	1	random	this	none	73	210
+random-4:427	8/8/8/8/2R3Kp/8/7k/8 w - - 0 1	w	2	1	random	this	none	73	212
+random-4:428	8/8/8/8/6Kp/2R5/7k/8 b - - 0 1	b	-2	-2	random	other	one-ply	73	213
+random-4:429	8/8/8/8/7p/2R4K/8/6k1 b - - 0 1	b	-2	-2	random	other	one-ply	73	215
+random-4:430	1k6/5K2/8/3r4/2p5/8/8/8 b - - 0 1	b	2	1	random	this	none	75	251
+random-4:431	1k6/5K2/8/r7/2p5/8/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	75	252
+random-4:432	1k6/8/5K2/3r4/2p5/8/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	75	254
+random-4:433	1k6/8/5K2/1r6/8/2p5/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	75	258
+random-4:434	1k6/5K2/8/1r6/8/2p5/8/8 b - - 0 1	b	2	1	random	this	none	75	259
+random-4:435	3k2K1/8/8/8/8/2p5/1r6/8 w - - 0 1	w	-2	-2	random	other	one-ply	75	264
+random-4:436	2k5/5K2/8/8/7r/8/2p5/8 w - - 0 1	w	-2	-2	random	other	one-ply	75	272
+random-4:437	2k5/8/8/7K/8/8/2p5/2r5 b - - 0 1	b	2	3	random	this	table	75	279
+random-4:438	8/8/2q2k1Q/8/8/K7/8/8 b - - 0 1	b	-2	-1	random	both	table	76	129
+random-4:439	8/8/2q4Q/4k3/8/K7/8/8 w - - 0 1	w	2	1	random	both	none	76	130
+random-4:440	8/8/4q2Q/4k3/1K6/8/8/8 w - - 0 1	w	0	0	random	both	none	76	132
+random-4:441	8/8/7Q/1K1qk3/8/8/8/8 w - - 0 1	w	0	0	random	both	none	76	134
+random-4:442	8/8/K6Q/4k3/8/8/2q5/8 w - - 0 1	w	0	0	random	both	none	76	138
+random-4:443	8/8/K1Q5/4k3/8/8/2q5/8 b - - 0 1	b	2	1	random	both	none	76	139
+random-4:444	8/1K6/2Q5/4kq2/8/8/8/8 b - - 0 1	b	0	0	random	both	none	76	141
+random-4:445	8/8/KQ2q3/8/3k4/8/8/8 b - - 0 1	b	0	0	random	both	none	76	147
+random-4:446	7K/2P5/8/8/3k4/3p4/8/8 b - - 0 1	b	-2	-1	random	both	table	77	349
+random-4:447	2Q4K/8/8/8/8/3p4/3k4/8 w - - 0 1	w	2	11	random	this	table	77	352
+random-4:448	2Q5/7K/8/8/8/3p4/4k3/8 w - - 0 1	w	2	9	random	this	table	77	354
+random-4:449	8/8/8/8/5K2/2Qp4/8/3k4 w - - 0 1	w	2	1	random	this	none	77	362
+random-4:450	8/8/8/Pp6/4k3/1K6/8/8 w - - 0 1	w	2	1	random	both	none	78	246
+random-4:451	8/8/8/Pp6/1K2k3/8/8/8 b - - 0 1	b	-2	-1	random	both	table	78	247
+random-4:452	8/8/8/Pp6/3k4/8/1K6/8 w - - 0 1	w	2	1	random	both	none	78	252
+random-4:453	8/P7/8/1p1k4/8/8/1K6/8 w - - 0 1	w	2	1	random	both	none	78	256
+random-4:454	Q7/8/1k6/8/1p6/8/1K6/8 w - - 0 1	w	2	5	random	this	table	78	262
+random-4:455	8/8/k7/8/1pK1Q3/8/8/8 w - - 0 1	w	2	1	random	this	none	78	268
+random-4:456	8/8/k7/4Q3/2K5/1p6/8/8 w - - 0 1	w	2	1	random	this	none	78	270
+random-4:457	8/2Q5/k7/8/2K5/8/1p6/8 w - - 0 1	w	2	3	random	this	table	78	272
+random-4:458	8/1K6/8/8/1k6/n7/8/6Q1 b - - 0 1	b	-2	-24	random	other	one-ply	79	243
+random-4:459	8/8/2n5/3K4/1k6/8/8/6Q1 w - - 0 1	w	2	1	random	this	none	79	248
+random-4:460	8/8/1Qn5/3K4/8/2k5/8/8 w - - 0 1	w	2	1	random	this	none	79	250
+random-4:461	8/8/2n5/3K4/1k6/4Q3/8/8 w - - 0 1	w	2	1	random	this	none	79	252
+random-4:462	8/8/1Qn5/3K4/1k6/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	79	253
+random-4:463	8/8/1Qn5/3K4/8/k7/8/8 w - - 0 1	w	2	1	random	this	none	79	254
+random-4:464	8/8/2n5/3K4/8/k3Q3/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	79	255
+random-4:465	8/8/2n5/3K4/8/k7/5Q2/8 w - - 0 1	w	2	1	random	this	none	79	258
+random-4:466	8/p7/1P1K4/8/8/5k2/8/8 w - - 0 1	w	2	1	random	both	none	80	342
+random-4:467	8/pP2K3/8/8/8/6k1/8/8 b - - 0 1	b	-2	-1	random	both	table	80	345
+random-4:468	8/pP1K4/8/8/8/8/6k1/8 b - - 0 1	b	-2	-1	random	both	table	80	347
+random-4:469	8/pP6/2K5/8/8/8/7k/8 w - - 0 1	w	2	1	random	both	none	80	350
+random-4:470	8/pP6/8/1K6/8/6k1/8/8 w - - 0 1	w	2	1	random	both	none	80	352
+random-4:471	8/pP6/8/8/2K5/6k1/8/8 b - - 0 1	b	-2	-1	random	both	table	80	353
+random-4:472	8/pP6/8/8/K7/8/5k2/8 w - - 0 1	w	2	1	random	both	none	80	358
+random-4:473	8/pP6/8/8/8/8/5k2/1K6 b - - 0 1	b	-2	-1	random	both	table	80	367
+random-4:474	2k5/8/8/8/3Pp3/8/3K4/8 w - - 0 1	w	0	0	random	both	none	81	310
+random-4:475	3k4/8/8/3P4/4p3/8/3K4/8 w - - 0 1	w	0	0	random	both	none	81	312
+random-4:476	8/3k4/8/3P4/4p3/8/8/3K4 w - - 0 1	w	0	0	random	both	none	81	314
+random-4:477	8/3k4/8/3P4/4p3/8/3K4/8 b - - 0 1	b	0	0	random	both	none	81	315
+random-4:478	4k3/8/3P4/8/4p3/8/3K4/8 w - - 0 1	w	0	0	random	both	none	81	318
+random-4:479	8/3k4/3P4/8/4p3/8/2K5/8 w - - 0 1	w	0	0	random	both	none	81	320
+random-4:480	8/3k4/3P4/8/4p3/2K5/8/8 b - - 0 1	b	0	0	random	both	none	81	321
+random-4:481	5k2/8/3P4/8/4p3/1K6/8/8 w - - 0 1	w	0	0	random	both	none	81	324
+random-4:482	8/6K1/8/5P2/4p3/8/8/2k5 b - - 0 1	b	0	0	random	both	none	82	257
+random-4:483	8/6K1/5P2/8/4p3/8/4k3/8 w - - 0 1	w	2	1	random	both	none	82	260
+random-4:484	8/5P1K/8/8/1k2p3/8/8/8 w - - 0 1	w	2	1	random	both	none	82	272
+random-4:485	8/5P2/8/8/4pK2/8/8/k7 b - - 0 1	b	-2	-1	random	both	table	82	283
+random-4:486	8/5P2/8/8/4pK2/8/2k5/8 w - - 0 1	w	2	1	random	both	none	82	294
+random-4:487	8/5P2/8/5K2/4p3/8/2k5/8 w - - 0 1	w	2	1	random	both	none	82	298
+random-4:488	8/8/4Q3/8/4pK2/8/8/4k3 b - - 0 1	b	-2	-2	random	other	one-ply	82	313
+random-4:489	8/8/4Q3/8/4pK2/8/4k3/8 w - - 0 1	w	2	1	random	this	none	82	314
+random-4:490	8/4P3/8/1k6/3p4/8/8/4K3 b - - 0 1	b	-2	-1	random	both	table	83	177
+random-4:491	8/4P3/8/8/1k1p4/8/3K4/8 b - - 0 1	b	-2	-1	random	both	table	83	179
+random-4:492	8/4P3/8/8/3p4/1k6/4K3/8 b - - 0 1	b	-2	-1	random	both	table	83	181
+random-4:493	8/4P3/8/8/k2p4/8/4K3/8 w - - 0 1	w	2	1	random	both	none	83	182
+random-4:494	8/8/8/4Q3/3p4/8/1k1K4/8 w - - 0 1	w	2	1	random	this	none	83	190
+random-4:495	8/8/8/4Q3/3p4/8/1k6/3K4 b - - 0 1	b	-2	-2	random	other	one-ply	83	191
+random-4:496	8/8/8/8/3p2Q1/k7/3K4/8 w - - 0 1	w	2	1	random	this	none	83	198
+random-4:497	8/8/8/3Q4/3p4/1k6/8/4K3 b - - 0 1	b	-2	-4	random	other	one-ply	83	207
+random-4:498	8/8/6P1/8/7p/2k5/4K3/8 b - - 0 1	b	-2	-1	random	both	table	84	213
+random-4:499	8/8/6P1/8/7p/8/1k2K3/8 w - - 0 1	w	2	1	random	both	none	84	214
+random-4:500	8/6P1/8/8/7p/8/1k2K3/8 b - - 0 1	b	-2	-1	random	both	table	84	215
+random-4:501	8/6P1/8/8/7p/8/4K3/2k5 w - - 0 1	w	2	1	random	both	none	84	216
+random-4:502	6Q1/8/8/8/7p/8/4K3/1k6 w - - 0 1	w	2	3	random	this	table	84	218
+random-4:503	8/7Q/8/8/7p/8/1k2K3/8 w - - 0 1	w	2	1	random	this	none	84	220
+random-4:504	8/7Q/8/8/7p/4K3/1k6/8 b - - 0 1	b	-2	-2	random	other	one-ply	84	221
+random-4:505	8/7Q/8/8/7p/1k2K3/8/8 w - - 0 1	w	2	1	random	this	none	84	222
+random-4:506	8/8/7K/8/3k3P/8/8/R7 b - - 0 1	b	-2	-2	random	other	one-ply	85	243
+random-4:507	8/8/8/7K/7P/4k3/8/3R4 b - - 0 1	b	-2	-4	random	other	one-ply	85	249
+random-4:508	8/8/8/7K/7P/5k2/8/3R4 w - - 0 1	w	2	3	random	this	table	85	250
+random-4:509	8/7K/8/8/7P/8/6k1/3R4 b - - 0 1	b	-2	-2	random	other	one-ply	85	253
+random-4:510	8/7K/8/2R4P/8/8/8/7k b - - 0 1	b	-2	-2	random	other	one-ply	85	261
+random-4:511	8/6K1/8/2R4P/8/7k/8/8 w - - 0 1	w	2	1	random	this	none	85	264
+random-4:512	8/8/6K1/6RP/5k2/8/8/8 w - - 0 1	w	2	1	random	this	none	85	268
+random-4:513	8/8/5K2/6RP/5k2/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	85	269
+random-4:514	8/6k1/8/8/1K5P/6p1/8/8 b - - 0 1	b	2	1	random	both	none	86	141
+random-4:515	8/7k/8/8/1K5P/6p1/8/8 w - - 0 1	w	-2	-1	random	both	table	86	142
+random-4:516	7k/8/8/8/K6P/6p1/8/8 b - - 0 1	b	2	1	random	both	none	86	145
+random-4:517	7k/8/8/1K6/7P/6p1/8/8 w - - 0 1	w	-2	-1	random	both	table	86	148
+random-4:518	6k1/8/8/2K5/7P/6p1/8/8 w - - 0 1	w	-2	-1	random	both	table	86	150
+random-4:519	8/7k/8/8/2K4P/6p1/8/8 w - - 0 1	w	-2	-1	random	both	table	86	152
+random-4:520	8/8/7k/4K3/7P/8/6p1/8 b - - 0 1	b	2	1	random	both	none	86	157
+random-4:521	8/8/6k1/4K3/7P/8/6p1/8 w - - 0 1	w	-2	-1	random	both	table	86	158
+random-4:522	8/8/8/8/2Bk4/8/5p2/2K5 w - - 0 1	w	0	0	random	other	none	87	388
+random-4:523	8/8/8/4k3/8/8/4Bp2/2K5 w - - 0 1	w	0	0	random	other	none	87	390
+random-4:524	8/8/8/1B2k3/8/8/5p2/2K5 b - - 0 1	b	0	0	random	this	none	87	391
+random-4:525	8/8/5k2/1B6/8/8/5p2/2K5 w - - 0 1	w	0	0	random	other	none	87	392
+random-4:526	8/8/5k2/1B6/8/8/1K3p2/8 b - - 0 1	b	0	0	random	this	none	87	393
+random-4:527	8/8/4k3/1B6/8/2K5/5p2/8 w - - 0 1	w	0	0	random	other	none	87	396
+random-4:528	8/8/4k3/2K5/2B5/5q2/8/8 b - - 0 1	b	2	13	random	this	table	87	405
+random-4:529	8/8/8/2KB1k2/8/5q2/8/8 b - - 0 1	b	2	13	random	this	table	87	407
+random-4:530	8/7k/8/8/K2R4/3p4/8/8 w - - 0 1	w	2	1	random	this	none	88	134
+random-4:531	6k1/8/8/8/3R4/K7/3p4/8 b - - 0 1	b	-2	-2	random	other	one-ply	88	139
+random-4:532	5k2/8/8/8/3R4/K7/3p4/8 w - - 0 1	w	2	1	random	this	none	88	140
+random-4:533	5k2/8/8/8/3R4/8/K2p4/8 b - - 0 1	b	-2	-2	random	other	one-ply	88	141
+random-4:534	4k3/8/8/8/3R4/8/K2p4/8 w - - 0 1	w	2	1	random	this	none	88	142
+random-4:535	4k3/8/8/8/8/3R4/K7/3n4 w - - 0 1	w	2	1	random	other	none	88	144
+random-4:536	1k6/8/6p1/3K4/8/8/2q5/8 w - - 0 1	w	-2	-2	random	other	one-ply	89	126
+random-4:537	1k6/8/3K2p1/8/8/8/2q5/8 b - - 0 1	b	2	1	random	this	none	89	127
+random-4:538	1k6/8/3K2p1/8/8/8/8/3q4 w - - 0 1	w	-2	-2	random	other	one-ply	89	128
+random-4:539	2k5/8/6p1/2K5/8/8/8/3q4 w - - 0 1	w	-2	-2	random	other	one-ply	89	130
+random-4:540	8/3k4/6p1/8/1K6/8/8/3q4 w - - 0 1	w	-2	-2	random	other	one-ply	89	132
+random-4:541	8/3k4/6p1/8/8/2K5/8/3q4 b - - 0 1	b	2	1	random	this	none	89	133
+random-4:542	8/3k2q1/6p1/8/8/8/K7/8 b - - 0 1	b	2	1	random	this	none	89	137
+random-4:543	8/3K4/8/8/3pP3/8/8/6k1 w - - 0 1	w	-2	-1	random	both	table	90	172
+random-4:544	4K3/8/8/8/3pP3/8/5k2/8 w - - 0 1	w	-2	-1	random	both	table	90	174
+random-4:545	8/4K3/8/8/3pP3/8/8/6k1 w - - 0 1	w	-2	-1	random	both	table	90	186
+random-4:546	8/8/2K5/8/4P3/3p4/6k1/8 b - - 0 1	b	2	1	random	both	none	90	191
+random-4:547	8/1K6/8/8/4P3/3p2k1/8/8 b - - 0 1	b	2	1	random	both	none	90	193
+random-4:548	8/8/K7/8/4P3/3p4/6k1/8 w - - 0 1	w	-2	-1	random	both	table	90	196
+random-4:549	8/8/8/2K5/4P1k1/3p4/8/8 b - - 0 1	b	2	1	random	both	none	90	201
+random-4:550	8/8/2K5/8/4P3/3p2k1/8/8 b - - 0 1	b	2	1	random	both	none	90	203
+random-4:551	3k4/8/8/2K5/4p3/4P3/8/8 b - - 0 1	b	0	0	random	both	none	91	273
+random-4:552	8/4k3/8/2K5/4p3/4P3/8/8 w - - 0 1	w	0	0	random	both	none	91	274
+random-4:553	8/4k3/8/1K6/4p3/4P3/8/8 w - - 0 1	w	0	0	random	both	none	91	278
+random-4:554	8/4k3/8/K7/4p3/4P3/8/8 b - - 0 1	b	0	0	random	both	none	91	279
+random-4:555	8/8/3k4/8/1K2p3/4P3/8/8 w - - 0 1	w	0	0	random	both	none	91	282
+random-4:556	8/8/1k6/8/K3p3/4P3/8/8 w - - 0 1	w	0	0	random	both	none	91	286
+random-4:557	8/8/1k6/8/1K2p3/4P3/8/8 b - - 0 1	b	0	0	random	both	none	91	287
+random-4:558	8/8/k7/2K5/4p3/4P3/8/8 b - - 0 1	b	-2	-3	random	both	table	91	289
+random-4:559	8/2p5/1P6/5k2/8/8/6K1/8 b - - 0 1	b	0	0	random	both	none	92	177
+random-4:560	8/1Pp5/8/5k2/8/8/8/5K2 w - - 0 1	w	2	1	random	both	none	92	186
+random-4:561	8/1Pp5/4k3/8/8/8/8/4K3 w - - 0 1	w	2	1	random	both	none	92	188
+random-4:562	8/1Pp1k3/8/8/8/2K5/8/8 w - - 0 1	w	2	1	random	both	none	92	196
+random-4:563	8/1Pp2k2/8/8/K7/8/8/8 w - - 0 1	w	2	1	random	both	none	92	200
+random-4:564	8/1Pp4k/8/8/8/8/2K5/8 w - - 0 1	w	2	1	random	both	none	92	206
+random-4:565	8/1Pp4k/8/8/8/8/1K6/8 b - - 0 1	b	-2	-1	random	both	table	92	207
+random-4:566	8/1Pp5/6k1/8/8/8/2K5/8 b - - 0 1	b	-2	-1	random	both	table	92	209
+random-4:567	8/8/8/6K1/p7/P3k3/8/8 w - - 0 1	w	0	0	random	both	none	94	286
+random-4:568	8/8/8/5K2/p7/P7/3k4/8 w - - 0 1	w	0	0	random	both	none	94	288
+random-4:569	8/8/8/4K3/p7/P7/2k5/8 w - - 0 1	w	0	0	random	both	none	94	290
+random-4:570	8/8/5K2/8/p7/P7/1k6/8 b - - 0 1	b	2	1	random	both	none	94	293
+random-4:571	8/5K2/8/8/p7/P1k5/8/8 b - - 0 1	b	2	3	random	both	table	94	295
+random-4:572	8/8/4K3/8/p7/P7/1k6/8 b - - 0 1	b	2	1	random	both	none	94	297
+random-4:573	8/3K4/8/8/p7/P7/8/1k6 b - - 0 1	b	2	3	random	both	table	94	299
+random-4:574	8/8/8/4K3/p7/P7/1k6/8 b - - 0 1	b	2	1	random	both	none	94	309
+random-4:575	8/7k/8/8/8/8/1pP5/5K2 b - - 0 1	b	2	1	random	both	none	96	195
+random-4:576	7k/8/8/8/8/8/1pP5/5K2 w - - 0 1	w	-2	-1	random	both	table	96	196
+random-4:577	7k/8/8/8/8/8/1pP1K3/8 b - - 0 1	b	2	1	random	both	none	96	197
+random-4:578	8/7k/8/8/8/8/1pP1K3/8 w - - 0 1	w	-2	-1	random	both	table	96	198
+random-4:579	6k1/8/8/8/8/5K2/1pP5/8 w - - 0 1	w	-2	-1	random	both	table	96	200
+random-4:580	8/4k3/8/8/8/3K4/1pP5/8 b - - 0 1	b	2	1	random	both	none	96	209
+random-4:581	8/5k2/8/4K3/8/8/1pP5/8 w - - 0 1	w	-2	-1	random	both	table	96	214
+random-4:582	8/5k2/8/5K2/8/8/1pP5/8 b - - 0 1	b	2	1	random	both	none	96	215
+random-4:583	8/8/2Q5/k7/1p6/8/7K/8 b - - 0 1	b	-2	-1	random	other	one-ply	97	215
+random-4:584	8/8/2Q5/k7/8/1p6/7K/8 w - - 0 1	w	2	3	random	this	table	97	216
+random-4:585	8/8/8/8/1k6/8/1p5K/2Q5 b - - 0 1	b	2	1	random	other	none	97	223
+random-4:586	8/8/8/8/8/1k6/1p5K/2Q5 w - - 0 1	w	2	13	random	this	table	97	224
+random-4:587	8/8/8/8/8/1k6/1p5K/1Q6 b - - 0 1	b	-2	-12	random	other	one-ply	97	225
+random-4:588	8/8/8/8/2k5/8/1p5K/1Q6 w - - 0 1	w	2	1	random	this	none	97	226
+random-4:589	8/8/8/8/3k4/8/1p5K/2Q5 b - - 0 1	b	2	1	random	other	none	97	229
+random-4:590	8/8/8/8/3k4/3Q4/1p5K/8 b - - 0 1	b	2	1	random	other	none	97	233
+random-4:591	8/8/7K/1P2k3/8/8/2p5/8 w - - 0 1	w	-2	-1	random	both	table	98	186
+random-4:592	8/7K/8/1P2k3/8/8/2p5/8 b - - 0 1	b	2	1	random	both	none	98	191
+random-4:593	8/7K/8/1P6/4k3/8/2p5/8 w - - 0 1	w	-2	-1	random	both	table	98	192
+random-4:594	8/8/8/1P5K/3k4/8/2p5/8 b - - 0 1	b	2	1	random	both	none	98	195
+random-4:595	8/8/6K1/1P6/8/2k5/2p5/8 b - - 0 1	b	2	1	random	both	none	98	197
+random-4:596	8/1P6/8/6K1/8/k7/4n3/8 w - - 0 1	w	2	1	random	this	none	98	212
+random-4:597	8/1P6/8/8/6K1/k7/8/6n1 b - - 0 1	b	-2	-2	random	other	one-ply	98	215
+random-4:598	8/1P6/8/8/6K1/k7/4n3/8 w - - 0 1	w	2	1	random	this	none	98	216
+random-4:599	8/4k3/2K5/8/8/8/3p3n/8 w - - 0 1	w	-2	-2	random	other	one-ply	100	248
+random-4:600	8/4k3/8/3K4/8/8/3p3n/8 b - - 0 1	b	2	1	random	this	none	100	249
+random-4:601	8/8/5k2/3K4/8/8/3p3n/8 w - - 0 1	w	-2	-2	random	other	one-ply	100	250
+random-4:602	8/8/6k1/1K6/8/8/3p3n/8 b - - 0 1	b	2	1	random	this	none	100	255
+random-4:603	8/8/K7/5k2/8/8/3p4/5n2 w - - 0 1	w	-2	-2	random	other	one-ply	100	258
+random-4:604	8/1K6/5k2/8/8/8/3p4/5n2 b - - 0 1	b	2	1	random	this	none	100	261
+random-4:605	K7/8/6k1/8/8/8/3p4/5n2 b - - 0 1	b	2	1	random	this	none	100	263
+random-4:606	K7/8/6k1/8/8/8/3p3n/8 w - - 0 1	w	-2	-2	random	other	one-ply	100	264
+random-4:607	8/8/8/4P3/8/5K2/1k6/r7 w - - 0 1	w	0	0	random	other	none	102	174
+random-4:608	8/8/8/4P3/7K/2k5/8/4r3 w - - 0 1	w	-2	-2	random	other	one-ply	102	178
+random-4:609	8/8/8/4P3/3k1K2/8/8/4r3 b - - 0 1	b	2	1	random	this	none	102	181
+random-4:610	8/8/8/4P3/3k1K2/8/8/1r6 w - - 0 1	w	-2	-4	random	other	one-ply	102	182
+random-4:611	8/8/8/4P3/4k3/8/7K/1r6 b - - 0 1	b	2	1	random	this	none	102	187
+random-4:612	8/8/8/4P3/4k3/8/2r5/7K b - - 0 1	b	2	1	random	this	none	102	197
+random-4:613	8/8/8/4P3/4k3/1r6/8/7K b - - 0 1	b	2	1	random	this	none	102	203
+random-4:614	8/8/8/3kP3/8/6r1/8/7K b - - 0 1	b	2	1	random	this	none	102	211
+random-4:615	8/1k2K3/8/8/8/5p2/2P5/8 w - - 0 1	w	-2	-1	random	both	table	103	234
+random-4:616	5K2/8/2k5/8/8/5p2/2P5/8 w - - 0 1	w	-2	-1	random	both	table	103	236
+random-4:617	8/6K1/3k4/8/8/5p2/2P5/8 w - - 0 1	w	-2	-1	random	both	table	103	238
+random-4:618	8/3k4/5K2/8/8/5p2/2P5/8 b - - 0 1	b	2	1	random	both	none	103	241
+random-4:619	8/8/8/4k3/8/4K3/2P2p2/8 w - - 0 1	w	0	0	random	both	none	103	250
+random-4:620	8/8/3k4/8/8/8/2PK4/5q2 b - - 0 1	b	2	5	random	this	table	103	255
+random-4:621	8/8/8/2k5/8/8/2PK4/5q2 w - - 0 1	w	-2	-4	random	other	one-ply	103	256
+random-4:622	8/8/8/2k5/8/4K3/2P5/5q2 b - - 0 1	b	2	3	random	this	table	103	257
+random-4:623	8/8/k7/1p6/8/4K3/7n/8 b - - 0 1	b	2	1	random	this	none	105	235
+random-4:624	8/8/1k6/1p6/5K2/8/8/5n2 b - - 0 1	b	2	1	random	this	none	105	239
+random-4:625	8/8/8/1pk5/5K2/8/8/5n2 w - - 0 1	w	-2	-2	random	other	one-ply	105	240
+random-4:626	8/8/8/1pk2K2/8/1n6/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	105	244
+random-4:627	8/8/8/npk5/8/3K4/8/8 b - - 0 1	b	2	1	random	this	none	105	247
+random-4:628	8/1n6/8/1pk5/8/3K4/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	105	248
+random-4:629	8/1n6/8/1p6/3k4/5K2/8/8 b - - 0 1	b	2	1	random	this	none	105	253
+random-4:630	8/1n6/8/1pk5/8/5K2/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	105	254
+random-4:631	8/8/8/Pp6/4K3/8/8/5k2 w - - 0 1	w	2	1	random	both	none	106	266
+random-4:632	8/8/8/P7/1p6/4K3/8/5k2 w - - 0 1	w	2	1	random	both	none	106	268
+random-4:633	8/8/8/P7/1p6/8/3K4/5k2 b - - 0 1	b	-2	-1	random	both	table	106	269
+random-4:634	8/8/8/P7/8/8/1q6/3K1k2 w - - 0 1	w	-2	-1	random	other	one-ply	106	278
+random-4:635	8/P7/8/8/q7/8/5K1k/8 b - - 0 1	b	2	1	random	this	none	106	293
+random-4:636	8/P7/8/q7/8/8/4K3/7k w - - 0 1	w	-2	-2	random	other	one-ply	106	298
+random-4:637	8/P7/8/q7/8/8/6k1/3K4 w - - 0 1	w	-2	-2	random	other	one-ply	106	300
+random-4:638	8/P7/8/8/4K3/6k1/8/q7 b - - 0 1	b	2	1	random	this	none	106	305
+random-4:639	4K3/8/8/8/4k1p1/6P1/8/8 w - - 0 1	w	-2	-3	random	both	table	107	360
+random-4:640	8/3K4/8/8/6p1/5kP1/8/8 w - - 0 1	w	-2	-1	random	both	table	107	362
+random-4:641	8/8/2K5/8/6p1/6P1/6k1/8 w - - 0 1	w	-2	-1	random	both	table	107	366
+random-4:642	8/3K4/8/8/6p1/6P1/5k2/8 w - - 0 1	w	-2	-1	random	both	table	107	372
+random-4:643	4K3/8/8/8/6p1/5kP1/8/8 w - - 0 1	w	-2	-1	random	both	table	107	374
+random-4:644	6K1/8/8/8/6p1/5kP1/8/8 w - - 0 1	w	-2	-1	random	both	table	107	380
+random-4:645	6K1/8/8/8/6p1/6Pk/8/8 w - - 0 1	w	-2	-1	random	both	table	107	384
+random-4:646	2R5/1K6/8/8/p7/k7/8/8 w - - 0 1	w	0	0	random	this	none	109	276
+random-4:647	1R6/2K5/8/2k5/p7/8/8/8 b - - 0 1	b	0	0	random	other	none	109	281
+random-4:648	1R6/2K5/8/3k4/p7/8/8/8 w - - 0 1	w	2	3	random	this	table	109	282
+random-4:649	3R4/2K5/8/2k5/p7/8/8/8 w - - 0 1	w	0	0	random	this	none	109	284
+random-4:650	8/2K5/8/8/pk2R3/8/8/8 b - - 0 1	b	0	0	random	other	none	109	293
+random-4:651	8/8/1K6/8/p1k5/8/5R2/8 b - - 0 1	b	-2	-6	random	other	one-ply	109	299
+random-4:652	8/8/1K6/8/p7/R1k5/8/8 b - - 0 1	b	0	0	random	other	none	109	307
+random-4:653	8/8/1K6/8/pk6/4R3/8/8 b - - 0 1	b	0	0	random	other	none	109	309
+random-4:654	3K4/2p5/8/1P6/8/8/3k4/8 b - - 0 1	b	-2	-1	random	both	table	110	283
+random-4:655	4K3/8/8/1Pp5/8/8/3k4/8 b - - 0 1	b	0	0	random	both	none	110	285
+random-4:656	4K3/8/1P6/2p5/3k4/8/8/8 w - - 0 1	w	2	1	random	both	none	110	288
+random-4:657	8/4K3/1P6/2p5/3k4/8/8/8 b - - 0 1	b	-2	-1	random	both	table	110	289
+random-4:658	8/4K3/1P6/8/2pk4/8/8/8 w - - 0 1	w	2	1	random	both	none	110	290
+random-4:659	8/8/1P3K2/8/8/2pk4/8/8 w - - 0 1	w	0	0	random	both	none	110	294
+random-4:660	8/8/1P3K2/8/8/3k4/1q6/8 w - - 0 1	w	-2	-2	random	other	one-ply	110	300
+random-4:661	8/8/1P2K3/8/8/3k4/1q6/8 b - - 0 1	b	2	1	random	this	none	110	301
+random-4:662	8/8/6P1/8/5p2/8/4K3/6k1 b - - 0 1	b	-2	-1	random	both	table	111	277
+random-4:663	8/8/6P1/8/5p2/8/4K2k/8 w - - 0 1	w	2	1	random	both	none	111	282
+random-4:664	8/8/6P1/8/4Kp2/8/7k/8 w - - 0 1	w	2	1	random	both	none	111	290
+random-4:665	8/8/6P1/8/3K1p2/6k1/8/8 w - - 0 1	w	2	1	random	both	none	111	292
+random-4:666	8/6P1/8/8/3K1p2/8/6k1/8 w - - 0 1	w	2	1	random	both	none	111	294
+random-4:667	8/6P1/8/8/3K1p2/8/8/6k1 w - - 0 1	w	2	1	random	both	none	111	298
+random-4:668	8/6P1/8/8/4Kp2/8/8/5k2 w - - 0 1	w	2	1	random	both	none	111	300
+random-4:669	8/6P1/8/3K4/5p2/8/8/5k2 b - - 0 1	b	-2	-1	random	both	table	111	301
+random-4:670	4k2N/8/8/2P2K2/8/8/8/8 w - - 0 1	w	2	1	random	this	none	112	128
+random-4:671	7N/2k5/2P5/2K5/8/8/8/8 b - - 0 1	b	-2	-4	random	other	one-ply	112	137
+random-4:672	1k5N/8/2PK4/8/8/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	112	147
+random-4:673	2k4N/8/2PK4/8/8/8/8/8 w - - 0 1	w	2	1	random	this	none	112	148
+random-4:674	k7/5N2/2PK4/8/8/8/8/8 w - - 0 1	w	2	1	random	this	none	112	154
+random-4:675	8/8/2PK4/1k4N1/8/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	112	163
+random-4:676	8/2P1K3/8/8/8/1k5N/8/8 w - - 0 1	w	2	1	random	this	none	112	170
+random-4:677	8/2PK4/8/2k5/8/8/5N2/8 b - - 0 1	b	-2	-2	random	other	one-ply	112	175
+random-4:678	8/8/8/6k1/p1R5/8/8/2K5 b - - 0 1	b	-2	-2	random	other	one-ply	113	169
+random-4:679	8/8/5k2/8/p6R/8/8/2K5 w - - 0 1	w	2	1	random	this	none	113	172
+random-4:680	8/8/8/8/p3k2R/8/8/2K5 b - - 0 1	b	-2	-2	random	other	one-ply	113	177
+random-4:681	8/8/8/8/p2R4/3K4/6k1/8 w - - 0 1	w	2	1	random	this	none	113	186
+random-4:682	8/8/8/8/pR6/3K4/6k1/8 b - - 0 1	b	-2	-2	random	other	one-ply	113	187
+random-4:683	8/8/8/8/pR1K1k2/8/8/8 w - - 0 1	w	2	1	random	this	none	113	194
+random-4:684	8/8/8/2K5/pR3k2/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	113	195
+random-4:685	3R4/8/8/2K2k2/p7/8/8/8 b - - 0 1	b	-2	-4	random	other	one-ply	113	199
+random-4:686	8/8/8/2K2Pr1/8/5k2/8/8 b - - 0 1	b	2	1	random	this	none	114	233
+random-4:687	8/8/8/5P1r/2K5/6k1/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	114	242
+random-4:688	8/8/8/5P2/6rk/8/8/4K3 w - - 0 1	w	-2	-4	random	other	one-ply	114	250
+random-4:689	8/8/8/5P2/6rk/8/5K2/8 b - - 0 1	b	2	3	random	this	table	114	251
+random-4:690	8/8/8/5P2/1r5k/8/5K2/8 w - - 0 1	w	-2	-4	random	other	one-ply	114	252
+random-4:691	8/8/8/5P2/1r4k1/8/3K4/8 b - - 0 1	b	2	1	random	this	none	114	255
+random-4:692	8/8/8/5P1k/r7/8/1K6/8 w - - 0 1	w	-2	-4	random	other	one-ply	114	260
+random-4:693	8/8/8/r4P1k/8/8/2K5/8 b - - 0 1	b	2	1	random	this	none	114	263
+random-4:694	8/8/6r1/6Pk/8/5K2/8/8 b - - 0 1	b	2	1	random	this	none	115	215
+random-4:695	8/8/6r1/6P1/7k/8/5K2/8 w - - 0 1	w	-2	-2	random	other	one-ply	115	222
+random-4:696	6r1/8/8/6P1/8/6k1/8/2K5 b - - 0 1	b	2	1	random	this	none	115	227
+random-4:697	6r1/8/8/6P1/8/8/5k2/2K5 w - - 0 1	w	-2	-2	random	other	one-ply	115	228
+random-4:698	6r1/8/8/6P1/8/K7/4k3/8 w - - 0 1	w	-2	-2	random	other	one-ply	115	234
+random-4:699	8/8/2k4P/8/8/8/6p1/2K5 w - - 0 1	w	-2	-1	random	both	table	119	190
+random-4:700	8/7P/2k5/8/8/8/8/2K3q1 w - - 0 1	w	-2	-4	random	other	one-ply	119	192
+random-4:701	8/8/3Q4/1k3q2/8/8/3K4/8 w - - 0 1	w	0	0	random	both	none	119	202
+random-4:702	8/8/1k6/Q4q2/8/8/3K4/8 b - - 0 1	b	2	1	random	both	none	119	205
+random-4:703	k7/2Q5/8/1q6/8/8/5K2/8 w - - 0 1	w	0	0	random	both	none	119	212
+random-4:704	8/k7/8/7q/2Q5/6K1/8/8 b - - 0 1	b	0	0	random	both	none	119	225
+random-4:705	8/8/1k3q2/8/2Q5/8/8/6K1 w - - 0 1	w	0	0	random	both	none	119	230
+random-4:706	8/1k6/6Q1/5q2/8/8/8/6K1 w - - 0 1	w	2	1	random	both	none	119	234
+random-4:707	5k2/8/8/3q1P2/8/8/5K2/8 w - - 0 1	w	-2	-2	random	other	one-ply	121	240
+random-4:708	5k2/8/8/3q1P2/8/6K1/8/8 b - - 0 1	b	2	1	random	this	none	121	241
+random-4:709	5k2/8/8/5P2/8/5q1K/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	121	244
+random-4:710	8/4k3/8/5P2/8/7q/8/6K1 w - - 0 1	w	-2	-2	random	other	one-ply	121	248
+random-4:711	4k3/8/8/5P2/8/8/8/1q3K2 w - - 0 1	w	-2	-2	random	other	one-ply	121	262
+random-4:712	3k4/8/8/5P2/8/4K3/8/1q6 b - - 0 1	b	2	1	random	this	none	121	265
+random-4:713	3k4/8/8/5P2/8/4K3/8/2q5 w - - 0 1	w	-2	-8	random	other	one-ply	121	266
+random-4:714	3k4/8/8/5P2/3K4/8/8/2q5 b - - 0 1	b	2	3	random	this	table	121	267
+random-4:715	8/5p2/8/6P1/8/7k/8/1K6 b - - 0 1	b	2	3	random	both	table	122	433
+random-4:716	8/8/6P1/5p2/6k1/8/8/2K5 b - - 0 1	b	-2	-1	random	both	table	122	437
+random-4:717	8/6P1/8/5p2/8/5k2/8/1K6 b - - 0 1	b	-2	-1	random	both	table	122	447
+random-4:718	8/6P1/8/5p2/8/8/7k/2K5 w - - 0 1	w	2	1	random	both	none	122	450
+random-4:719	8/6P1/8/5p2/8/6k1/1K6/8 w - - 0 1	w	2	1	random	both	none	122	452
+random-4:720	8/8/8/8/8/5p1Q/1K6/7k b - - 0 1	b	-2	-2	random	other	one-ply	122	463
+random-4:721	8/8/8/8/8/5p1Q/1K6/6k1 w - - 0 1	w	2	1	random	this	none	122	464
+random-4:722	8/8/8/8/8/5pQ1/1K6/6k1 b - - 0 1	b	-2	-2	random	other	one-ply	122	465
+random-4:723	8/8/8/6k1/1P6/p3K3/8/8 w - - 0 1	w	-2	-1	random	both	table	124	460
+random-4:724	8/8/8/8/1P3k2/p7/3K4/8 b - - 0 1	b	2	1	random	both	none	124	463
+random-4:725	8/8/8/1P6/5k2/8/p2K4/8 b - - 0 1	b	2	1	random	both	none	124	465
+random-4:726	8/8/1P6/8/6k1/2K5/8/1r6 w - - 0 1	w	-2	-2	random	other	one-ply	124	474
+random-4:727	8/8/1P6/5k2/8/8/3K4/1r6 w - - 0 1	w	-2	-2	random	other	one-ply	124	476
+random-4:728	8/8/1P6/5k2/8/1r6/4K3/8 w - - 0 1	w	-2	-2	random	other	one-ply	124	478
+random-4:729	8/8/1P6/8/5k2/1r6/2K5/8 b - - 0 1	b	2	1	random	this	none	124	481
+random-4:730	8/8/1P6/1r6/5k2/8/2K5/8 w - - 0 1	w	-2	-2	random	other	one-ply	124	482
+random-4:731	8/8/8/5k2/1p6/7K/1Q6/8 b - - 0 1	b	-2	-2	random	other	one-ply	125	281
+random-4:732	8/8/8/6k1/1p6/1Q4K1/8/8 w - - 0 1	w	2	1	random	this	none	125	286
+random-4:733	6Q1/8/7k/8/7K/8/1p6/8 w - - 0 1	w	2	3	random	this	table	125	292
+random-4:734	Q7/8/7k/8/7K/8/1p6/8 w - - 0 1	w	2	3	random	this	table	125	296
+random-4:735	1Q6/8/7k/8/8/7K/1p6/8 w - - 0 1	w	2	1	random	this	none	125	300
+random-4:736	5Q2/7k/8/8/8/7K/1p6/8 w - - 0 1	w	2	3	random	this	table	125	302
+random-4:737	1Q6/8/6k1/8/8/7K/1p6/8 w - - 0 1	w	2	1	random	this	none	125	304
+random-4:738	5k2/8/8/1Q6/8/8/1p5K/8 b - - 0 1	b	-2	-2	random	other	one-ply	125	313
+random-4:739	8/8/3k4/8/4K3/2P5/8/3B4 b - - 0 1	b	-2	-4	random	other	one-ply	127	199
+random-4:740	8/8/4k3/8/B3K3/2P5/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	127	201
+random-4:741	4B3/8/6k1/8/4K3/2P5/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	127	209
+random-4:742	4B3/6k1/8/8/4K3/2P5/8/8 w - - 0 1	w	2	1	random	this	none	127	210
+random-4:743	8/6k1/2B5/5K2/8/2P5/8/8 w - - 0 1	w	2	1	random	this	none	127	214
+random-4:744	5k2/8/8/5K2/8/2P5/6B1/8 b - - 0 1	b	-2	-2	random	other	one-ply	127	217
+random-4:745	8/1B3k2/8/5K2/8/2P5/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	127	219
+random-4:746	8/4k3/8/8/4K3/2P5/8/5B2 w - - 0 1	w	2	1	random	this	none	127	230
+random-4:747	8/8/8/4k3/1p6/1P6/3K4/8 w - - 0 1	w	0	0	random	both	none	128	180
+random-4:748	8/8/8/8/1p6/1P2k3/8/1K6 b - - 0 1	b	2	9	random	both	table	128	187
+random-4:749	8/8/8/2K5/1p6/1P6/8/3k4 w - - 0 1	w	2	1	random	both	none	128	200
+random-4:750	8/8/3K4/8/1p6/1P6/8/3k4 b - - 0 1	b	2	3	random	both	table	128	201
+random-4:751	8/3K4/8/8/1p6/1P6/1k6/8 w - - 0 1	w	-2	-1	random	both	table	128	204
+random-4:752	8/2K5/8/8/1p6/1P6/1k6/8 b - - 0 1	b	2	1	random	both	none	128	205
+random-4:753	8/2K5/8/8/1p6/1P6/k7/8 w - - 0 1	w	-2	-1	random	both	table	128	206
+random-4:754	1K6/8/8/8/1p6/1P6/1k6/8 w - - 0 1	w	-2	-1	random	both	table	128	208
+random-4:755	8/8/4K3/8/8/6Pp/8/3k4 w - - 0 1	w	-2	-1	random	both	table	129	226
+random-4:756	8/8/8/6K1/8/6Pp/8/5k2 w - - 0 1	w	-2	-1	random	both	table	129	230
+random-4:757	8/8/8/5K2/8/6Pp/4k3/8 w - - 0 1	w	-2	-1	random	both	table	129	232
+random-4:758	8/7K/8/8/8/6Pp/8/4k3 w - - 0 1	w	-2	-1	random	both	table	129	236
+random-4:759	8/8/4K3/8/3k2P1/8/7p/8 w - - 0 1	w	-2	-1	random	both	table	129	244
+random-4:760	8/8/8/4K3/6P1/8/1k5p/8 b - - 0 1	b	2	1	random	both	none	129	251
+random-4:761	8/8/3K4/k7/6P1/8/7p/8 b - - 0 1	b	2	1	random	both	none	129	261
+random-4:762	8/8/8/k3K1P1/8/8/7p/8 w - - 0 1	w	-2	-1	random	both	table	129	266
+random-4:763	6k1/8/7P/4b3/K7/8/8/8 b - - 0 1	b	0	0	random	other	none	130	185
+random-4:764	8/7k/7P/4b3/K7/8/8/8 w - - 0 1	w	0	0	random	this	none	130	186
+random-4:765	8/7k/K6P/8/8/6b1/8/8 w - - 0 1	w	0	0	random	this	none	130	190
+random-4:766	8/7k/7P/1K6/8/6b1/8/8 b - - 0 1	b	0	0	random	other	none	130	191
+random-4:767	1K5k/8/7P/8/8/4b3/8/8 w - - 0 1	w	0	0	random	this	none	130	198
+random-4:768	4K2k/8/3b3P/8/8/8/8/8 b - - 0 1	b	0	0	random	other	none	130	213
+random-4:769	4K3/7k/7P/8/8/8/3b4/8 w - - 0 1	w	0	0	random	this	none	130	218
+random-4:770	8/3K3k/7P/8/8/8/3b4/8 b - - 0 1	b	0	0	random	other	none	130	219
+random-4:771	8/8/6k1/8/7p/8/7K/4R3 b - - 0 1	b	-2	-6	random	other	one-ply	132	279
+random-4:772	8/8/6k1/8/2R4p/8/7K/8 w - - 0 1	w	2	1	random	this	none	132	284
+random-4:773	8/3k4/8/8/7p/7K/3R4/8 b - - 0 1	b	-2	-2	random	other	one-ply	132	297
+random-4:774	8/8/4k3/8/3R3p/7K/8/8 w - - 0 1	w	2	1	random	this	none	132	304
+random-4:775	8/3k4/8/8/6Rp/7K/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	132	307
+random-4:776	8/8/8/2k5/R6p/8/6K1/8 w - - 0 1	w	2	1	random	this	none	132	312
+random-4:777	8/8/1k6/8/4R2p/8/7K/8 b - - 0 1	b	-2	-2	random	other	one-ply	132	317
+random-4:778	8/k7/8/8/4R2p/8/8/6K1 w - - 0 1	w	2	1	random	this	none	132	320
+random-4:779	8/pP6/4k3/8/8/8/8/K7 b - - 0 1	b	-2	-1	random	both	table	133	279
+random-4:780	Q7/p3k3/8/8/8/8/8/K7 b - - 0 1	b	-2	-2	random	other	one-ply	133	283
+random-4:781	Q7/p2k4/8/8/8/8/1K6/8 b - - 0 1	b	-2	-2	random	other	one-ply	133	285
+random-4:782	8/p7/6k1/3Q4/8/8/8/1K6 b - - 0 1	b	-2	-4	random	other	one-ply	133	291
+random-4:783	8/p2Q4/8/8/8/6k1/8/1K6 b - - 0 1	b	-2	-2	random	other	one-ply	133	305
+random-4:784	8/p2Q4/8/8/7k/8/8/K7 b - - 0 1	b	-2	-2	random	other	one-ply	133	307
+random-4:785	8/p2Q4/8/7k/8/8/8/K7 w - - 0 1	w	2	1	random	this	none	133	308
+random-4:786	8/p1Q5/8/7k/8/8/8/K7 b - - 0 1	b	-2	-2	random	other	one-ply	133	309
+random-4:787	8/8/4k1p1/2K4P/8/8/8/8 b - - 0 1	b	0	0	random	both	none	134	147
+random-4:788	8/6k1/8/6pP/4K3/8/8/8 w - - 0 1	w	0	0	random	both	none	134	152
+random-4:789	7k/8/8/6pP/8/5K2/8/8 w - - 0 1	w	0	0	random	both	none	134	154
+random-4:790	8/7k/8/7P/4K1p1/8/8/8 b - - 0 1	b	0	0	random	both	none	134	159
+random-4:791	8/8/7k/7P/5Kp1/8/8/8 b - - 0 1	b	0	0	random	both	none	134	161
+random-4:792	8/7k/8/7P/3K2p1/8/8/8 b - - 0 1	b	0	0	random	both	none	134	165
+random-4:793	8/7k/8/7P/2K5/6p1/8/8 b - - 0 1	b	2	1	random	both	none	134	167
+random-4:794	8/8/K4k2/7P/8/6p1/8/8 w - - 0 1	w	-2	-1	random	both	table	134	178
+random-4:795	8/K7/5k2/5P2/8/8/4n3/8 b - - 0 1	b	0	0	random	other	none	135	301
+random-4:796	8/4k3/1K6/5P2/8/8/8/6n1 w - - 0 1	w	0	0	random	this	none	135	304
+random-4:797	8/4k3/2K5/5P2/8/8/8/6n1 b - - 0 1	b	0	0	random	other	none	135	305
+random-4:798	8/4k3/2K5/5P2/8/8/4n3/8 w - - 0 1	w	0	0	random	this	none	135	306
+random-4:799	3k4/1K6/8/5P2/3n4/8/8/8 b - - 0 1	b	0	0	random	other	none	135	313
+random-4:800	3k4/1K6/8/5P2/8/8/4n3/8 w - - 0 1	w	0	0	random	this	none	135	314
+random-4:801	1K1k4/8/8/5P2/8/8/8/6n1 w - - 0 1	w	0	0	random	this	none	135	316
+random-4:802	3k4/1K6/8/5P2/8/5n2/8/8 w - - 0 1	w	0	0	random	this	none	135	318
+random-4:803	8/2P5/8/8/3p4/8/1K1k4/8 b - - 0 1	b	-2	-1	random	both	table	136	255
+random-4:804	8/2P5/8/8/3p4/8/K7/4k3 b - - 0 1	b	-2	-1	random	both	table	136	257
+random-4:805	8/2P5/8/8/3p4/8/K2k4/8 w - - 0 1	w	2	1	random	both	none	136	258
+random-4:806	8/2P5/8/8/3p4/8/8/1K5k b - - 0 1	b	-2	-1	random	both	table	136	267
+random-4:807	8/2P5/8/8/3p4/8/8/K5k1 w - - 0 1	w	2	1	random	both	none	136	270
+random-4:808	8/2P5/8/8/3p4/8/K5k1/8 w - - 0 1	w	2	1	random	both	none	136	272
+random-4:809	8/8/8/7Q/3p4/8/K5k1/8 b - - 0 1	b	-2	-4	random	other	one-ply	136	277
+random-4:810	8/8/8/7Q/3p4/8/K7/5k2 w - - 0 1	w	2	3	random	this	table	136	278
+random-4:811	8/8/8/5k1K/5P2/4p3/8/8 b - - 0 1	b	2	1	random	both	none	137	283
+random-4:812	8/4k3/8/8/5PK1/4p3/8/8 w - - 0 1	w	0	0	random	both	none	137	286
+random-4:813	8/4k3/8/8/5P2/4pK2/8/8 b - - 0 1	b	0	0	random	both	none	137	287
+random-4:814	4k3/8/6K1/5P2/8/8/4p3/8 b - - 0 1	b	2	1	random	both	none	137	295
+random-4:815	8/6K1/3k4/5P2/8/8/4p3/8 w - - 0 1	w	-2	-1	random	both	table	137	302
+random-4:816	6K1/4k3/8/5P2/8/8/4p3/8 w - - 0 1	w	-2	-1	random	both	table	137	304
+random-4:817	7K/3k4/8/5P2/8/8/4p3/8 w - - 0 1	w	-2	-1	random	both	table	137	306
+random-4:818	8/3k3K/8/5P2/8/8/4p3/8 b - - 0 1	b	2	1	random	both	none	137	307
+random-4:819	8/8/2K5/8/4p3/8/5Pk1/8 w - - 0 1	w	0	0	random	both	none	138	210
+random-4:820	8/8/2K5/8/5P2/4p3/6k1/8 w - - 0 1	w	-2	-1	random	both	table	138	212
+random-4:821	8/3K4/8/8/5P2/4p3/8/6k1 w - - 0 1	w	0	0	random	both	none	138	214
+random-4:822	4K3/8/8/8/5P2/4p3/8/6k1 b - - 0 1	b	2	1	random	both	none	138	215
+random-4:823	4K3/8/8/8/5P2/4p3/5k2/8 w - - 0 1	w	-2	-1	random	both	table	138	216
+random-4:824	8/3K4/8/8/5P2/8/4pk2/8 w - - 0 1	w	-2	-1	random	both	table	138	218
+random-4:825	2K5/8/8/8/5P2/8/4p3/5k2 b - - 0 1	b	2	1	random	both	none	138	221
+random-4:826	3K4/8/8/8/5P2/7k/4p3/8 b - - 0 1	b	2	1	random	both	none	138	227
+random-4:827	8/4k3/K7/4r3/8/8/8/2r5 b - - 0 1	b	2	3	random	this	table	139	317
+random-4:828	8/2r1k3/1K6/4r3/8/8/8/8 b - - 0 1	b	2	1	random	this	table	139	319
+random-4:829	8/8/7K/7P/8/6b1/8/1k6 w - - 0 1	w	0	0	random	this	none	140	244
+random-4:830	7K/8/8/7P/8/8/k4b2/8 b - - 0 1	b	0	0	random	other	none	140	251
+random-4:831	8/6b1/8/5K1P/8/8/1k6/8 w - - 0 1	w	0	0	random	this	none	140	270
+random-4:832	7b/8/8/7P/5K2/8/8/1k6 w - - 0 1	w	0	0	random	this	none	140	278
+random-4:833	8/8/8/6bP/3K4/8/8/1k6 b - - 0 1	b	0	0	random	other	none	140	285
+random-4:834	8/3K2b1/8/7P/8/8/2k5/8 w - - 0 1	w	0	0	random	this	none	140	294
+random-4:835	8/8/7b/7P/1K6/8/8/2k5 w - - 0 1	w	0	0	random	this	none	140	300
+random-4:836	8/8/8/7P/8/3K4/3b4/2k5 w - - 0 1	w	0	0	random	this	none	140	304
+random-4:837	7k/8/8/2K1p3/8/8/7p/8 w - - 0 1	w	-2	-2	random	other	one-ply	141	176
+random-4:838	8/5K2/7P/8/8/5k2/n7/8 w - - 0 1	w	2	1	random	this	none	142	146
+random-4:839	6K1/7P/8/8/8/1n3k2/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	142	159
+random-4:840	6K1/4n3/8/4Q3/8/5k2/8/8 w - - 0 1	w	2	1	random	this	none	142	164
+random-4:841	8/5K2/6n1/7Q/8/6k1/8/8 w - - 0 1	w	2	1	random	this	none	142	168
+random-4:842	1Q6/5K2/6n1/8/8/8/5k2/8 b - - 0 1	b	-2	-20	random	other	one-ply	142	171
+random-4:843	8/5K2/6n1/8/8/6Q1/8/5k2 w - - 0 1	w	2	1	random	this	none	142	178
+random-4:844	8/5K2/6n1/8/8/3Q4/8/5k2 b - - 0 1	b	-2	-2	random	other	one-ply	142	179
+random-4:845	8/5K2/6n1/8/8/3Q4/8/6k1 w - - 0 1	w	2	1	random	this	none	142	180
+random-4:846	4K3/2R5/8/8/4p3/8/8/1k6 w - - 0 1	w	2	3	random	this	table	143	362
+random-4:847	4K3/4R3/8/8/4p3/8/8/1k6 b - - 0 1	b	-2	-2	random	other	one-ply	143	363
+random-4:848	4K3/4R3/8/8/4p3/8/8/k7 w - - 0 1	w	2	1	random	this	none	143	364
+random-4:849	3K4/4R3/8/8/4p3/8/8/k7 b - - 0 1	b	-2	-2	random	other	one-ply	143	365
+random-4:850	8/7R/8/3K4/4p3/8/3k4/8 b - - 0 1	b	0	0	random	other	none	143	377
+random-4:851	8/4R3/8/3K4/4p3/2k5/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	143	379
+random-4:852	8/2R5/8/k2K4/4p3/8/8/8 w - - 0 1	w	2	1	random	this	none	143	382
+random-4:853	8/8/8/k2K4/4p3/8/8/2R5 b - - 0 1	b	-2	-2	random	other	one-ply	143	383
+random-4:854	8/8/8/8/3K1pk1/8/6P1/8 w - - 0 1	w	0	0	random	both	none	144	170
+random-4:855	8/8/8/8/3K1p2/6k1/6P1/8 b - - 0 1	b	2	1	random	both	none	144	173
+random-4:856	8/8/8/8/4Kpk1/8/6P1/8 b - - 0 1	b	0	0	random	both	none	144	175
+random-4:857	8/8/8/2K5/5pP1/8/7k/8 b - - 0 1	b	2	1	random	both	none	144	183
+random-4:858	8/8/8/2K5/5pP1/8/8/7k w - - 0 1	w	0	0	random	both	none	144	184
+random-4:859	8/8/2K5/8/6P1/5p2/6k1/8 w - - 0 1	w	-2	-1	random	both	table	144	192
+random-4:860	8/3K4/8/8/6P1/5p2/8/7k w - - 0 1	w	-2	-1	random	both	table	144	194
+random-4:861	3K4/8/8/8/6P1/5p2/8/7k b - - 0 1	b	2	1	random	both	none	144	195
+random-4:862	8/8/4k3/8/pP6/8/6K1/8 w - - 0 1	w	-2	-1	random	both	table	145	160
+random-4:863	4k3/8/8/8/pP5K/8/8/8 w - - 0 1	w	-2	-1	random	both	table	145	166
+random-4:864	4k3/8/8/8/pP6/6K1/8/8 b - - 0 1	b	2	1	random	both	none	145	167
+random-4:865	8/8/1k6/1P6/p7/6K1/8/8 b - - 0 1	b	2	1	random	both	none	145	175
+random-4:866	8/8/8/kP4K1/8/p7/8/8 b - - 0 1	b	2	1	random	both	none	145	183
+random-4:867	8/8/8/kP4K1/8/8/p7/8 w - - 0 1	w	-2	-1	random	both	table	145	184
+random-4:868	8/8/6K1/1Pk5/8/8/p7/8 w - - 0 1	w	-2	-1	random	both	table	145	188
+random-4:869	8/8/1Pk5/6K1/8/8/p7/8 b - - 0 1	b	2	1	random	both	none	145	191
+random-4:870	1k6/8/8/8/7p/6P1/8/5K2 w - - 0 1	w	2	1	random	both	none	146	174
+random-4:871	8/2k5/8/8/6Pp/8/8/5K2 w - - 0 1	w	2	5	random	both	table	146	176
+random-4:872	8/1k6/8/6P1/6Kp/8/8/8 b - - 0 1	b	-2	-1	random	both	table	146	183
+random-4:873	8/8/8/6P1/2k4p/5K2/8/8 w - - 0 1	w	2	1	random	both	none	146	200
+random-4:874	8/8/6P1/8/5K1p/8/2k5/8 w - - 0 1	w	2	1	random	both	none	146	204
+random-4:875	8/6P1/8/8/4K2p/8/8/2k5 b - - 0 1	b	-2	-1	random	both	table	146	207
+random-4:876	8/6P1/8/5K2/7p/8/3k4/8 b - - 0 1	b	-2	-1	random	both	table	146	209
+random-4:877	8/6P1/8/6K1/7p/8/5k2/8 b - - 0 1	b	-2	-1	random	both	table	146	213
+random-4:878	5K2/3P4/8/8/6k1/8/8/2n5 b - - 0 1	b	-2	-2	random	other	one-ply	150	177
+random-4:879	6K1/3P4/8/8/6k1/3n4/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	150	179
+random-4:880	7K/3P4/8/8/7k/3n4/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	150	183
+random-4:881	6K1/3P4/8/8/7k/8/8/2n5 b - - 0 1	b	-2	-2	random	other	one-ply	150	185
+random-4:882	7K/3P4/8/8/7k/2n5/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	150	189
+random-4:883	8/4Q2K/8/2n5/8/7k/8/8 w - - 0 1	w	2	1	random	this	none	150	208
+random-4:884	8/7K/Q7/2n5/8/8/6k1/8 b - - 0 1	b	0	0	random	other	none	150	215
+random-4:885	8/8/6K1/8/8/Qn6/4k3/8 w - - 0 1	w	2	1	random	this	none	150	220
+random-4:886	8/2k5/8/5P2/8/6P1/8/3K4 w - - 0 1	w	2	1	random	this	none	153	278
+random-4:887	8/8/8/3k1P2/8/1K4P1/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	153	283
+random-4:888	8/8/3k4/5P2/8/1K4P1/8/8 w - - 0 1	w	2	1	random	this	none	153	284
+random-4:889	8/8/3k4/5P2/2K5/6P1/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	153	285
+random-4:890	8/2k5/8/2K2P2/8/6P1/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	153	287
+random-4:891	3k4/1K6/8/5P2/6P1/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	153	293
+random-4:892	3k4/8/2K5/5P2/6P1/8/8/8 w - - 0 1	w	2	1	random	this	none	153	296
+random-4:893	4k3/8/2K2P2/8/6P1/8/8/8 w - - 0 1	w	2	1	random	this	none	153	298
+random-4:894	8/8/6k1/8/8/3R3r/7K/8 w - - 0 1	w	2	1	random	both	none	154	128
+random-4:895	8/8/6k1/8/8/3R3r/8/6K1 b - - 0 1	b	2	1	random	both	none	154	129
+random-4:896	8/8/6k1/8/8/3R2r1/8/6K1 w - - 0 1	w	2	1	random	both	none	154	130
+random-4:897	8/3R4/6k1/1r6/8/8/7K/8 w - - 0 1	w	0	0	random	both	none	154	134
+random-4:898	8/3R4/6k1/1r6/8/8/8/6K1 b - - 0 1	b	0	0	random	both	none	154	135
+random-4:899	8/3R4/7k/1r6/8/8/8/6K1 w - - 0 1	w	0	0	random	both	none	154	136
+random-4:900	8/6R1/7k/5r2/8/6K1/8/8 b - - 0 1	b	2	1	random	both	none	154	141
+random-4:901	8/6R1/7k/1r6/8/6K1/8/8 w - - 0 1	w	0	0	random	both	none	154	142
+random-4:902	8/8/5K2/8/5p2/5P2/1k6/8 w - - 0 1	w	2	3	random	both	table	155	368
+random-4:903	8/8/8/5K2/5p2/5P2/1k6/8 b - - 0 1	b	-2	-1	random	both	table	155	369
+random-4:904	8/8/8/6K1/5p2/5P2/8/1k6 w - - 0 1	w	2	1	random	both	none	155	372
+random-4:905	8/8/8/6K1/5p2/5P2/1k6/8 w - - 0 1	w	2	1	random	both	none	155	376
+random-4:906	8/8/8/8/5pK1/5P2/8/2k5 b - - 0 1	b	-2	-1	random	both	table	155	379
+random-4:907	8/8/8/8/5pK1/5P2/8/3k4 w - - 0 1	w	2	1	random	both	none	155	380
+random-4:908	8/8/8/6K1/5p2/5P2/8/3k4 b - - 0 1	b	-2	-1	random	both	table	155	381
+random-4:909	8/8/8/6K1/5p2/5P2/4k3/8 w - - 0 1	w	2	1	random	both	none	155	382
+random-4:910	8/8/8/5K2/2bq4/8/8/7k w - - 0 1	w	-2	-6	random	other	one-ply	156	278
+random-4:911	8/8/6K1/8/2bq4/8/8/7k b - - 0 1	b	2	5	random	this	table	156	279
+random-4:912	8/8/6K1/8/2b5/2q5/8/7k w - - 0 1	w	-2	-8	random	other	one-ply	156	280
+random-4:913	7K/8/8/3P4/2p5/8/k7/8 w - - 0 1	w	0	0	random	both	none	157	306
+random-4:914	8/7K/8/3P4/2p5/8/k7/8 b - - 0 1	b	0	0	random	both	none	157	307
+random-4:915	8/5K2/8/3P4/8/8/2p5/k7 b - - 0 1	b	2	1	random	both	none	157	315
+random-4:916	8/8/8/3P4/8/4K3/k1p5/8 b - - 0 1	b	2	1	random	both	none	157	325
+random-4:917	8/8/8/3P4/8/4K3/2p5/1k6 w - - 0 1	w	-2	-1	random	both	table	157	326
+random-4:918	8/8/8/3P4/8/8/1kp2K2/8 w - - 0 1	w	-2	-1	random	both	table	157	328
+random-4:919	8/1q6/8/3P4/6K1/1k6/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	157	338
+random-4:920	8/1q6/8/3P1K2/2k5/8/8/8 w - - 0 1	w	-2	-2	random	other	one-ply	157	340
+random-4:921	8/8/k7/8/p7/P7/1K6/8 b - - 0 1	b	0	0	random	both	none	160	393
+random-4:922	8/8/8/k7/p7/P7/1K6/8 w - - 0 1	w	0	0	random	both	none	160	394
+random-4:923	8/8/k7/8/p7/P7/K7/8 w - - 0 1	w	0	0	random	both	none	160	396
+random-4:924	8/8/8/k7/p7/P7/8/1K6 w - - 0 1	w	0	0	random	both	none	160	398
+random-4:925	8/8/8/1k6/p7/P7/1K6/8 b - - 0 1	b	0	0	random	both	none	160	405
+random-4:926	8/8/k7/8/p7/P7/8/K7 w - - 0 1	w	0	0	random	both	none	160	408
+random-4:927	8/8/k7/8/p7/P7/K7/8 b - - 0 1	b	0	0	random	both	none	160	413
+random-4:928	8/8/8/8/p2k4/P7/2K5/8 b - - 0 1	b	0	0	random	both	none	160	421
+random-4:929	8/5K2/1P6/p7/8/8/8/1k6 b - - 0 1	b	-2	-1	random	both	table	161	215
+random-4:930	8/5K2/1P6/p7/8/8/8/k7 w - - 0 1	w	2	1	random	both	none	161	216
+random-4:931	8/8/1P2K3/p7/8/8/8/k7 b - - 0 1	b	-2	-1	random	both	table	161	217
+random-4:932	5K2/8/1P6/8/p7/8/1k6/8 b - - 0 1	b	0	0	random	both	none	161	221
+random-4:933	8/8/1P6/6K1/8/1k6/8/6q1 w - - 0 1	w	-2	-2	random	other	one-ply	161	234
+random-4:934	8/8/1P6/8/5K2/1k6/8/6q1 b - - 0 1	b	2	1	random	this	none	161	235
+random-4:935	8/8/1P6/q7/1k6/6K1/8/8 b - - 0 1	b	2	1	random	this	none	161	245
+random-4:936	8/8/1P6/q7/k4K2/8/8/8 b - - 0 1	b	2	1	random	this	none	161	247
+random-4:937	8/8/7p/7P/4K3/8/5k2/8 w - - 0 1	w	2	5	random	both	table	162	198
+random-4:938	8/8/7p/5K1P/8/6k1/8/8 w - - 0 1	w	2	3	random	both	table	162	200
+random-4:939	8/8/7p/1K5P/8/7k/8/8 b - - 0 1	b	0	0	random	both	none	162	207
+random-4:940	8/8/7p/1K5P/6k1/8/8/8 w - - 0 1	w	0	0	random	both	none	162	208
+random-4:941	8/8/7p/1K5P/7k/8/8/8 w - - 0 1	w	0	0	random	both	none	162	212
+random-4:942	8/8/1K5p/7P/6k1/8/8/8 w - - 0 1	w	-2	-1	random	both	table	162	216
+random-4:943	8/8/7p/3K3P/7k/8/8/8 b - - 0 1	b	2	1	random	both	none	162	219
+random-4:944	8/8/7p/2K3kP/8/8/8/8 b - - 0 1	b	2	1	random	both	none	162	221
+random-4:945	8/8/7k/R7/P7/8/6K1/8 w - - 0 1	w	2	3	random	this	table	164	130
+random-4:946	8/8/7k/8/P7/8/8/6RK b - - 0 1	b	-2	-2	random	other	one-ply	164	135
+random-4:947	8/8/7k/6R1/P7/8/8/7K w - - 0 1	w	2	1	random	this	none	164	138
+random-4:948	8/8/7k/2R5/P7/8/8/7K b - - 0 1	b	-2	-2	random	other	one-ply	164	139
+random-4:949	8/4k3/8/6R1/P7/8/8/7K w - - 0 1	w	2	1	random	this	none	164	144
+random-4:950	8/8/8/4R3/P7/6K1/2k5/8 w - - 0 1	w	2	1	random	this	none	164	158
+random-4:951	8/3R4/8/8/P7/6K1/1k6/8 b - - 0 1	b	-2	-2	random	other	one-ply	164	161
+random-4:952	8/3R4/8/8/P7/6K1/8/2k5 w - - 0 1	w	2	1	random	this	none	164	162
+random-4:953	8/8/8/2Pp4/5K2/8/8/7k w - - 0 1	w	2	1	random	both	none	166	202
+random-4:954	8/8/8/2P3K1/3p4/8/7k/8 w - - 0 1	w	2	3	random	both	table	166	206
+random-4:955	8/8/8/2P5/3p1K2/8/7k/8 b - - 0 1	b	-2	-1	random	both	table	166	207
+random-4:956	8/8/8/2P5/7K/8/3p4/7k b - - 0 1	b	2	1	random	both	none	166	213
+random-4:957	8/5K2/8/2P5/8/8/3p4/5k2 b - - 0 1	b	2	1	random	both	none	166	227
+random-4:958	8/8/5K2/2P5/8/8/3p2k1/8 b - - 0 1	b	2	1	random	both	none	166	229
+random-4:959	8/8/5K2/2P5/8/8/3p4/6k1 w - - 0 1	w	-2	-1	random	both	table	166	230
+random-4:960	8/8/8/2P2K2/8/8/3p2k1/8 w - - 0 1	w	-2	-1	random	both	table	166	232
+random-4:961	5k2/8/8/5pP1/2K5/8/8/8 b - - 0 1	b	0	0	random	both	none	167	481
+random-4:962	5k2/8/8/6P1/2K2p2/8/8/8 w - - 0 1	w	0	0	random	both	none	167	482
+random-4:963	3k4/8/8/6P1/2K2p2/8/8/8 w - - 0 1	w	0	0	random	both	none	167	486
+random-4:964	8/3k4/8/1K4P1/5p2/8/8/8 b - - 0 1	b	2	1	random	both	none	167	493
+random-4:965	4k3/8/8/6P1/1K6/8/5p2/8 b - - 0 1	b	2	1	random	both	none	167	505
+random-4:966	5k2/8/8/6P1/2K5/8/5p2/8 b - - 0 1	b	2	1	random	both	none	167	507
+random-4:967	8/6k1/8/6P1/8/8/K7/5b2 b - - 0 1	b	0	0	random	other	none	167	511
+random-4:968	8/6k1/8/6P1/8/K7/6b1/8 b - - 0 1	b	0	0	random	other	none	167	513
+random-4:969	8/8/6k1/2p5/4b2K/8/8/8 b - - 0 1	b	2	1	random	this	none	168	75
+random-4:970	8/6K1/8/2p1k3/8/7b/8/8 b - - 0 1	b	2	1	random	this	none	168	87
+random-4:971	3K4/8/5k2/8/2p5/8/6b1/8 b - - 0 1	b	2	1	random	this	none	168	93
+random-4:972	2K5/5k2/8/8/2b5/2p5/8/8 b - - 0 1	b	2	1	random	this	none	168	103
+random-4:973	8/5k2/1K6/7b/8/2p5/8/8 b - - 0 1	b	2	1	random	this	none	168	113
+random-4:974	4b3/6k1/1K6/8/8/2p5/8/8 b - - 0 1	b	2	1	random	this	none	168	117
+random-4:975	8/1b6/7k/8/8/2p5/8/5K2 b - - 0 1	b	2	1	random	this	none	168	133
+random-4:976	8/8/8/k1PK2R1/8/8/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	169	163
+random-4:977	8/2R5/3K4/2P5/8/1k6/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	169	177
+random-4:978	8/8/R2K4/2P5/8/8/k7/8 b - - 0 1	b	-2	-2	random	other	one-ply	169	181
+random-4:979	3K4/8/8/2P2R2/8/3k4/8/8 b - - 0 1	b	-2	-2	random	other	one-ply	169	201
+random-4:980	8/5K2/8/2P2R2/8/8/8/4k3 b - - 0 1	b	-2	-2	random	other	one-ply	169	207
+random-4:981	6K1/8/8/2PR4/3k4/8/8/8 b - - 0 1	b	0	0	random	other	none	169	223
+random-4:982	8/8/8/4P3/8/8/5p2/1K3k2 b - - 0 1	b	2	3	random	both	table	171	191
+random-4:983	8/8/8/4P3/8/8/5pk1/2K5 b - - 0 1	b	2	1	random	both	none	171	193
+random-4:984	8/8/8/4P3/8/8/1K3p2/7k b - - 0 1	b	2	1	random	both	none	171	201
+random-4:985	8/8/8/1K2Pq2/8/8/6k1/8 b - - 0 1	b	2	1	random	this	none	171	215
+random-4:986	8/8/6q1/4P3/1K6/8/6k1/8 b - - 0 1	b	2	3	random	this	table	171	217
+random-4:987	8/8/8/1K2P3/4q3/8/7k/8 b - - 0 1	b	2	1	random	this	none	171	221
+random-4:988	8/8/1K6/4P3/4q3/6k1/8/8 b - - 0 1	b	2	1	random	this	none	171	223
+random-4:989	8/8/8/2K1P3/8/3q2k1/8/8 b - - 0 1	b	2	3	random	this	table	171	225
+random-4:990	8/8/5r2/4Q3/7k/8/2K5/8 b - - 0 1	b	-2	-40	random	other	one-ply	172	185
+random-4:991	8/4Q3/r7/8/7k/8/2K5/8 b - - 0 1	b	-2	-14	random	other	one-ply	172	187
+random-4:992	8/4Q3/r7/8/8/1K5k/8/8 b - - 0 1	b	-2	-12	random	other	one-ply	172	189
+random-4:993	8/8/3r4/8/8/1K3Q1k/8/8 b - - 0 1	b	-2	-4	random	other	one-ply	172	195
+random-4:994	8/5Q2/3r4/8/8/1K6/6k1/8 b - - 0 1	b	-2	-38	random	other	one-ply	172	199
+random-4:995	8/Q7/3r4/8/8/1K4k1/8/8 b - - 0 1	b	-2	-46	random	other	one-ply	172	201
+random-4:996	8/3r4/8/8/8/1K2Q1k1/8/8 b - - 0 1	b	-2	-8	random	other	one-ply	172	203
+random-4:997	3r4/8/8/6Q1/K7/8/8/6k1 b - - 0 1	b	-2	-2	random	other	one-ply	172	231
+random-4:998	8/8/2p1k3/6K1/4p3/8/8/8 b - - 0 1	b	2	1	random	this	none	173	73
+random-4:999	8/8/2pk4/8/4p2K/8/8/8 b - - 0 1	b	2	1	random	this	none	173	77
+random-4:1000	8/8/2p3K1/3k4/4p3/8/8/8 b - - 0 1	b	2	1	random	this	none	173	85
+random-4:1001	8/8/2K5/kQ6/8/8/5p2/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	4	437
+random-4:1002	8/4p3/Q7/8/k7/2K5/8/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	9	413
+random-4:1003	8/8/8/2k5/8/6qK/4n3/8 w - - 0 1	w	-2	-1	checkmate	other	one-ply	14	298
+random-4:1004	8/8/8/8/8/3K4/2Q5/3kb3 b - - 0 1	b	-2	-1	checkmate	other	one-ply	18	381
+random-4:1005	8/8/K1k5/2P5/r7/8/8/8 w - - 0 1	w	-2	-1	checkmate	other	one-ply	20	222
+random-4:1006	2K5/k7/8/Q7/8/8/6p1/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	44	209
+random-4:1007	8/8/8/8/7p/7K/8/2R4k b - - 0 1	b	-2	-1	checkmate	other	one-ply	73	217
+random-4:1008	8/Q7/8/k7/2K5/8/1p6/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	78	275
+random-4:1009	8/8/8/8/8/8/kQK4p/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	84	259
+random-4:1010	7Q/8/8/8/5k2/6qK/8/8 w - - 0 1	w	-2	-1	checkmate	both	table	86	186
+random-4:1011	r7/8/8/6P1/8/8/K1k5/8 w - - 0 1	w	-2	-1	checkmate	other	one-ply	115	240
+random-4:1012	5N2/8/8/6qK/5k2/8/8/8 w - - 0 1	w	-2	-1	checkmate	other	one-ply	138	264
+random-4:1013	8/8/8/8/7p/7K/6Q1/6k1 b - - 0 1	b	-2	-1	checkmate	other	one-ply	185	241
+random-4:1014	8/1p6/8/8/8/5K2/4Q3/4k3 b - - 0 1	b	-2	-1	checkmate	other	one-ply	207	399
+random-4:1015	8/5p2/8/8/8/4K3/8/4k2R b - - 0 1	b	-2	-1	checkmate	other	one-ply	219	301
+random-4:1016	8/5k1K/8/8/8/8/8/2b4r w - - 0 1	w	-2	-1	checkmate	other	one-ply	225	184
+random-4:1017	2k5/2Q5/3K4/8/8/8/4n3/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	240	187
+random-4:1018	q3K3/8/1P2k3/8/8/8/8/8 w - - 0 1	w	-2	-1	checkmate	other	one-ply	261	142
+random-4:1019	8/8/8/8/2K5/k7/8/Q6n b - - 0 1	b	-2	-1	checkmate	other	one-ply	264	299
+random-4:1020	Q1k5/8/3K4/8/8/4p3/8/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	270	269
+random-4:1021	8/2P5/8/8/8/Kq6/2k5/8 w - - 0 1	w	-2	-1	checkmate	other	one-ply	286	266
+random-4:1022	8/R7/8/k1K5/2p5/8/8/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	289	299
+random-4:1023	8/7r/8/5k2/5b1K/8/8/8 w - - 0 1	w	-2	-1	checkmate	other	one-ply	295	232
+random-4:1024	8/k1K5/8/R7/1p6/8/8/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	300	283
+random-4:1025	8/5p2/8/8/5K2/7k/8/7Q b - - 0 1	b	-2	-1	checkmate	other	one-ply	304	355
+random-4:1026	8/8/8/3P4/8/3k4/8/r2K4 w - - 0 1	w	-2	-1	checkmate	other	one-ply	305	112
+random-4:1027	8/k1K5/8/8/8/7n/8/Q7 b - - 0 1	b	-2	-1	checkmate	other	one-ply	310	381
+random-4:1028	2N5/R7/k7/8/2K5/8/8/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	312	139
+random-4:1029	8/8/8/8/8/6K1/2n2Q2/5k2 b - - 0 1	b	-2	-1	checkmate	other	one-ply	313	391
+random-4:1030	1Q3k2/R7/8/8/8/7K/8/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	315	257
+random-4:1031	8/8/8/Kq6/3n4/8/8/5k2 w - - 0 1	w	-2	-1	checkmate	other	one-ply	316	196
+random-4:1032	8/2P5/8/8/8/6k1/8/2q3K1 w - - 0 1	w	-2	-1	checkmate	other	one-ply	319	314
+random-4:1033	8/5P2/R7/8/8/k1K5/8/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	332	269
+random-4:1034	4Q3/8/8/8/8/5k1K/8/7q w - - 0 1	w	-2	-1	checkmate	both	table	333	210
+random-4:1035	1k1Q4/8/K7/8/7p/8/8/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	338	263
+random-4:1036	1Q2k3/2p5/4K3/8/8/8/8/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	339	395
+random-4:1037	8/8/8/8/2k5/K7/1P6/r7 w - - 0 1	w	-2	-1	checkmate	other	one-ply	345	228
+random-4:1038	k5Q1/8/K7/8/8/8/1p6/8 b - - 0 1	b	-2	-1	checkmate	other	one-ply	353	261
+random-4:1039	3B4/8/8/8/8/8/Kqk5/8 w - - 0 1	w	-2	-1	checkmate	other	one-ply	356	376
+random-4:1040	8/5k2/8/8/8/2p5/3q4/3K4 w - - 0 1	w	-2	-1	checkmate	other	one-ply	372	232
+random-4:1041	8/8/8/2P5/8/3k4/8/1q1K4 w - - 0 1	w	-2	-1	checkmate	other	one-ply	373	328
+random-4:1042	8/8/8/8/8/6Qk/5K2/7b b - - 0 1	b	-2	-1	checkmate	other	one-ply	385	373
+random-4:1043	8/7k/K7/8/1r6/8/8/r7 w - - 0 1	w	-2	-1	checkmate	other	one-ply	389	268
+random-4:1044	5K1B/5q2/4k3/8/8/8/8/8 w - - 0 1	w	-2	-1	checkmate	other	one-ply	401	180
+random-4:1045	8/8/8/8/8/KPk5/8/r7 w - - 0 1	w	-2	-1	checkmate	other	one-ply	402	178
+random-4:1046	2K1r3/8/2k5/2P5/8/8/8/8 w - - 0 1	w	-2	-1	checkmate	other	one-ply	405	274
+random-4:1047	8/8/5P2/8/8/1k6/8/K5r1 w - - 0 1	w	-2	-1	checkmate	other	one-ply	407	144
+random-4:1048	3K4/P2q4/2k5/8/8/8/8/8 w - - 0 1	w	-2	-1	checkmate	other	one-ply	410	340
+random-4:1049	K7/2k5/7N/8/r7/8/8/8 w - - 0 1	w	-2	-1	checkmate	this	table	414	146
+random-4:1050	8/5BqK/5k2/8/8/8/8/8 w - - 0 1	w	-2	-1	checkmate	other	one-ply	415	368
+random-4:1051	8/8/6k1/6P1/8/8/5q2/7K w - - 0 1	w	0	0	stalemate	other	none	1	432
+random-4:1052	k7/2Q5/8/8/2p5/2K5/8/8 b - - 0 1	b	0	0	stalemate	other	none	34	297
+random-4:1053	6k1/8/8/8/p7/1q6/8/K7 w - - 0 1	w	0	0	stalemate	other	none	62	198
+random-4:1054	8/8/8/8/8/2Q5/3p1K2/3k4 b - - 0 1	b	0	0	stalemate	other	none	77	365
+random-4:1055	8/8/6k1/8/8/1q3n2/8/K7 w - - 0 1	w	0	0	stalemate	other	none	100	304
+random-4:1056	4K3/8/4k3/2Q4N/8/8/8/8 b - - 0 1	b	0	0	stalemate	other	none	112	201
+random-4:1057	8/8/1P6/8/8/1Q6/8/k3K3 b - - 0 1	b	0	0	stalemate	other	none	120	179
+random-4:1058	8/8/8/8/8/5p2/1K3Q2/7k b - - 0 1	b	0	0	stalemate	other	none	122	467
+random-4:1059	8/7K/5q2/8/8/8/b7/7k w - - 0 1	w	0	0	stalemate	other	none	156	284
+random-4:1060	7k/8/1P4Q1/4K3/8/8/8/8 b - - 0 1	b	0	0	stalemate	other	none	170	319
+random-4:1061	8/K1n5/8/8/1q6/8/6k1/8 w - - 0 1	w	0	0	stalemate	other	none	174	136
+random-4:1062	1Q6/8/k7/8/8/1N6/8/6K1 b - - 0 1	b	0	0	stalemate	other	none	191	141
+random-4:1063	K4k2/8/2n5/1r6/8/8/8/8 w - - 0 1	w	0	0	stalemate	other	none	195	202
+random-4:1064	8/8/8/8/8/kp6/2p5/K7 w - - 0 1	w	0	0	stalemate	other	none	200	218
+random-4:1065	8/8/Kbq5/8/6k1/8/8/8 w - - 0 1	w	0	0	stalemate	other	none	201	366
+random-4:1066	7K/6r1/4n3/8/8/8/8/1k6 w - - 0 1	w	0	0	stalemate	other	none	211	234
+random-4:1067	7K/5k2/8/6n1/8/8/5p2/8 w - - 0 1	w	0	0	stalemate	other	none	212	248
+random-4:1068	8/3Kbk2/8/8/8/8/2q5/8 w - - 0 1	w	0	0	stalemate	other	none	227	242
+random-4:1069	2k5/4Q3/8/8/5B2/8/4K3/8 b - - 0 1	b	0	0	stalemate	other	none	238	197
+random-4:1070	8/8/5k2/5P2/8/8/2q5/K7 w - - 0 1	w	0	0	stalemate	other	none	245	250
+random-4:1071	8/8/8/8/8/8/1p3k2/5n1K w - - 0 1	w	0	0	stalemate	other	none	257	282
+random-4:1072	k7/8/1Q6/8/6p1/6K1/8/8 b - - 0 1	b	0	0	stalemate	other	none	263	143
+random-4:1073	7K/5k2/5n2/8/5b2/8/8/8 w - - 0 1	w	0	0	stalemate	this	none	271	234
+random-4:1074	8/8/8/8/1p6/1Q6/4K3/2k5 b - - 0 1	b	0	0	stalemate	other	none	274	173
+random-4:1075	8/8/8/3p4/6n1/8/8/5k1K w - - 0 1	w	0	0	stalemate	other	none	279	194
+random-4:1076	8/3B4/8/4Q3/K6k/8/8/8 b - - 0 1	b	0	0	stalemate	other	none	281	175
+random-4:1077	7k/8/3P1NK1/8/8/8/8/8 b - - 0 1	b	0	0	stalemate	other	none	288	263
+random-4:1078	8/8/8/8/8/8/pPK5/k7 b - - 0 1	b	0	0	stalemate	both	none	292	635
+random-4:1079	8/8/6R1/8/7k/8/7K/3B4 b - - 0 1	b	0	0	stalemate	other	none	294	127
+random-4:1080	3K2R1/8/8/8/8/5N1k/8/8 b - - 0 1	b	0	0	stalemate	other	none	306	251
+random-4:1081	6k1/8/8/6q1/8/7K/7P/8 w - - 0 1	w	0	0	stalemate	other	none	309	224
+random-4:1082	5k2/5P2/8/8/8/1q6/8/K7 w - - 0 1	w	0	0	stalemate	other	none	320	194
+random-4:1083	6k1/8/7K/5q2/3p4/8/8/8 w - - 0 1	w	0	0	stalemate	other	none	324	190
+random-4:1084	8/8/8/5N1k/8/5KQ1/8/8 b - - 0 1	b	0	0	stalemate	other	none	328	249
+random-4:1085	8/8/4Q3/7k/8/5N2/8/K7 b - - 0 1	b	0	0	stalemate	other	none	335	189
+random-4:1086	6Q1/8/K7/8/8/5N1k/8/8 b - - 0 1	b	0	0	stalemate	other	none	336	185
+random-4:1087	8/8/8/kBK5/8/4R3/8/8 b - - 0 1	b	0	0	stalemate	other	none	341	275
+random-4:1088	2K5/8/1q2k3/8/8/7p/8/8 w - - 0 1	w	0	0	stalemate	other	none	348	326
+random-4:1089	8/8/8/8/1B6/1N1K4/8/3k4 b - - 0 1	b	0	0	stalemate	this	none	349	145
+random-4:1090	8/8/8/4b3/8/6k1/4n3/7K w - - 0 1	w	0	0	stalemate	this	none	351	288
+random-4:1091	K7/8/1q6/1P6/8/8/8/6k1 w - - 0 1	w	0	0	stalemate	other	none	355	154
+random-4:1092	8/8/5Q2/8/2P1k3/8/4K3/8 b - - 0 1	b	0	0	stalemate	other	none	358	225
+random-4:1093	8/8/8/4B2K/8/7k/8/4N3 b - - 0 1	b	0	0	stalemate	this	none	369	193
+random-4:1094	2Q3N1/8/3k4/8/4K3/8/8/8 b - - 0 1	b	0	0	stalemate	other	none	371	289
+random-4:1095	4k3/8/4PQ2/3K4/8/8/8/8 b - - 0 1	b	0	0	stalemate	other	none	395	363
+random-4:1096	8/8/8/8/8/3p4/2k5/K1n5 w - - 0 1	w	0	0	stalemate	other	none	397	210
+random-4:1097	5k1K/8/8/8/8/3b2p1/8/8 w - - 0 1	w	0	0	stalemate	other	none	399	126
+random-4:1098	7K/8/6q1/6P1/8/8/4k3/8 w - - 0 1	w	0	0	stalemate	other	none	400	246
+random-4:1099	K7/2q5/8/8/8/5k2/5P2/8 w - - 0 1	w	0	0	stalemate	other	none	404	304
+random-4:1100	8/8/8/1KP5/8/k7/8/1Q6 b - - 0 1	b	0	0	stalemate	other	none	416	131
+random-4:1101	8/8/8/7k/3Pp3/4K3/8/8 b - d3 0 1	b	0	0	en-passant-matters	both	table	36	227
+random-4:1102	3K4/8/8/1Pp5/8/8/3k4/8 w - c6 0 1	w	2	1	en-passant-matters	both	none	110	284
+random-4:1103	8/8/8/5pP1/8/7k/8/1K6 w - f6 0 1	w	2	1	en-passant-matters	both	none	122	434
+random-4:1104	8/6K1/8/2pP4/8/8/k7/8 w - c6 0 1	w	2	1	en-passant-matters	both	none	157	304
+random-4:1105	8/8/8/pP3K2/8/8/2k5/8 w - a6 0 1	w	2	1	en-passant-matters	both	none	161	210
+random-4:1106	8/8/8/8/3pP3/3K4/8/3k4 b - e3 0 1	b	0	0	en-passant-matters	both	table	228	159
+random-4:1107	8/8/8/8/1PpK4/5k2/8/8 b - b3 0 1	b	0	0	en-passant-matters	both	table	278	189
+random-4:1108	8/8/7k/6pP/1K6/8/8/8 w - g6 0 1	w	0	0	en-passant-matters	both	table	280	258
+random-4:1109	8/2K5/8/4k1pP/8/8/8/8 w - g6 0 1	w	0	0	en-passant-matters	both	table	317	184
+random-4:1110	8/8/2K5/4kPp1/8/8/8/8 w - g6 0 1	w	0	0	en-passant-matters	both	table	318	260
+random-4:1111	8/8/5k2/1pP5/8/K7/8/8 w - b6 0 1	w	2	1	en-passant-matters	both	table	319	260
+random-4:1112	8/8/8/8/6Pp/4K3/7k/8 b - g3 0 1	b	2	1	en-passant-matters	both	none	322	335
+random-4:1113	8/K7/4k3/Pp6/8/8/8/8 w - b6 0 1	w	2	1	en-passant-matters	both	none	323	202
+random-4:1114	8/8/8/8/1kpP4/8/1K6/8 b - d3 0 1	b	2	1	en-passant-matters	both	none	325	321
+random-4:1115	8/8/2k5/1pP5/8/6K1/8/8 w - b6 0 1	w	0	0	en-passant-matters	both	table	327	196
+random-4:1116	4K3/8/2k5/Pp6/8/8/8/8 w - b6 0 1	w	0	0	en-passant-matters	both	table	331	198
+random-4:1117	8/8/8/8/6Pp/8/7k/4K3 b - g3 0 1	b	2	1	en-passant-matters	both	table	338	161
+random-4:1118	7K/8/8/3Ppk2/8/8/8/8 w - e6 0 1	w	0	0	en-passant-matters	both	table	340	174
+random-4:1119	8/8/8/8/1pP3k1/1K6/8/8 b - c3 0 1	b	0	0	en-passant-matters	both	table	342	331
+random-4:1120	1k6/8/8/8/6Pp/8/8/7K b - g3 0 1	b	0	0	en-passant-matters	both	table	343	205
+random-4:1121	8/8/8/8/5Pp1/3k2K1/8/8 b - f3 0 1	b	0	0	en-passant-matters	both	table	344	193
+random-4:1122	8/K7/8/Pp6/8/8/8/2k5 w - b6 0 1	w	2	1	en-passant-matters	both	none	346	170
+random-4:1123	8/8/3k4/3Pp3/8/7K/8/8 w - e6 0 1	w	0	0	en-passant-matters	both	table	347	246
+random-4:1124	8/8/K4k2/6pP/8/8/8/8 w - g6 0 1	w	0	0	en-passant-matters	both	table	350	202
+random-4:1125	8/8/5k2/4pP2/8/8/1K6/8 w - e6 0 1	w	0	0	en-passant-matters	both	table	352	194
+random-4:1126	8/8/4K3/8/2pP4/8/2k5/8 b - d3 0 1	b	2	1	en-passant-matters	both	none	354	263
+random-4:1127	8/8/8/8/2pP4/8/4k3/1K6 b - d3 0 1	b	2	1	en-passant-matters	both	table	356	345
+random-4:1128	8/8/8/8/1PpK1k2/8/8/8 b - b3 0 1	b	0	0	en-passant-matters	both	table	361	265
+random-4:1129	4K3/8/8/4Pp2/8/5k2/8/8 w - f6 0 1	w	2	1	en-passant-matters	both	none	362	178
+random-4:1130	8/8/8/8/6Pp/1K6/8/7k b - g3 0 1	b	2	1	en-passant-matters	both	none	364	277
+random-4:1131	6K1/8/8/8/pP6/8/k7/8 b - b3 0 1	b	2	1	en-passant-matters	both	none	370	223
+random-4:1132	8/8/8/8/1pP5/4K3/8/1k6 b - c3 0 1	b	2	1	en-passant-matters	both	none	373	279
+random-4:1133	8/8/2k5/8/1K2pP2/8/8/8 b - f3 0 1	b	2	1	en-passant-matters	both	none	374	323
+random-4:1134	5K2/8/8/8/Pp6/8/1k6/8 b - a3 0 1	b	2	1	en-passant-matters	both	none	375	221
+random-4:1135	8/8/8/8/pP5k/K7/8/8 b - b3 0 1	b	0	0	en-passant-matters	both	table	380	201
+random-4:1136	8/8/8/8/1Pp5/8/2k4K/8 b - b3 0 1	b	2	1	en-passant-matters	both	none	381	333
+random-4:1137	8/2K5/5k2/8/Pp6/8/8/8 b - a3 0 1	b	2	1	en-passant-matters	both	none	384	255
+random-4:1138	8/8/3K2k1/6Pp/8/8/8/8 w - h6 0 1	w	0	0	en-passant-matters	both	table	385	334
+random-4:1139	8/8/8/8/1pP3K1/8/1k6/8 b - c3 0 1	b	2	1	en-passant-matters	both	none	386	193
+random-4:1140	8/3k4/8/8/2K2pP1/8/8/8 b - g3 0 1	b	2	1	en-passant-matters	both	none	390	315
+random-4:1141	8/5k2/8/8/1K2pP2/8/8/8 b - f3 0 1	b	2	1	en-passant-matters	both	none	391	219
+random-4:1142	8/6k1/8/8/pP6/8/8/2K5 b - b3 0 1	b	0	0	en-passant-matters	both	table	392	245
+random-4:1143	8/8/8/1Pp5/7K/8/8/4k3 w - c6 0 1	w	2	1	en-passant-matters	both	none	393	322
+random-4:1144	8/3k4/8/6Pp/8/8/4K3/8 w - h6 0 1	w	2	1	en-passant-matters	both	none	398	220
+random-4:1145	8/6K1/8/pPk5/8/8/8/8 w - a6 0 1	w	0	0	en-passant-matters	both	table	408	348
+random-4:1146	8/5K2/k7/5Pp1/8/8/8/8 w - g6 0 1	w	2	1	en-passant-matters	both	none	409	274
+random-4:1147	1K6/8/8/3kPp2/8/8/8/8 w - f6 0 1	w	0	0	en-passant-matters	both	table	412	250
+random-4:1148	8/8/8/3Pp3/3k1K2/8/8/8 w - e6 0 1	w	2	1	en-passant-matters	both	none	413	482
+random-4:1149	8/8/8/2pPk3/8/7K/8/8 w - c6 0 1	w	0	0	en-passant-matters	both	table	417	278
+random-4:1150	8/k7/4K3/Pp6/8/8/8/8 w - b6 0 1	w	0	0	en-passant-matters	both	table	420	696
+random-4:1151	4K3/8/8/8/5pP1/2k5/8/8 b - g3 0 1	b	2	1	en-passant	both	none	4	399
+random-4:1152	8/6k1/8/8/pP6/8/8/6K1 b - b3 0 1	b	2	1	en-passant	both	none	7	277
+random-4:1153	8/8/8/K3k3/Pp6/8/8/8 b - a3 0 1	b	2	1	en-passant	both	none	17	241
+random-4:1154	8/8/8/8/3pP3/1k6/8/5K2 b - e3 0 1	b	2	1	en-passant	both	none	31	289
+random-4:1155	8/2K5/8/8/1k2pP2/8/8/8 b - f3 0 1	b	2	1	en-passant	both	none	48	245
+random-4:1156	k7/8/7K/8/pP6/8/8/8 b - b3 0 1	b	2	1	en-passant	both	none	52	257
+random-4:1157	8/8/8/Pp6/8/3K4/8/k7 w - b6 0 1	w	2	1	en-passant	both	none	56	338
+random-4:1158	8/8/8/5pP1/7k/2K5/8/8 w - f6 0 1	w	2	1	en-passant	both	none	61	274
+random-4:1159	8/5K2/8/6pP/k7/8/8/8 w - g6 0 1	w	2	1	en-passant	both	none	64	228
+random-4:1160	8/8/6k1/8/2pP4/8/8/5K2 b - d3 0 1	b	0	0	en-passant	both	none	67	167
+random-4:1161	8/8/8/1k6/4Pp2/8/8/3K4 b - e3 0 1	b	0	0	en-passant	both	none	70	155
+random-4:1162	8/8/8/Pp1k4/8/2K5/8/8 w - b6 0 1	w	0	0	en-passant	both	none	78	244
+random-4:1163	8/3k4/8/8/3Pp3/2K5/8/8 b - d3 0 1	b	0	0	en-passant	both	none	81	305
+random-4:1164	8/3K4/8/8/3pP3/8/5k2/8 b - e3 0 1	b	2	1	en-passant	both	none	90	171
+random-4:1165	8/8/8/Pp6/3K4/8/5k2/8 w - b6 0 1	w	2	1	en-passant	both	none	106	264
+random-4:1166	8/8/8/6k1/pP6/4K3/8/8 b - b3 0 1	b	2	1	en-passant	both	none	124	459
+random-4:1167	8/8/8/5k2/4pP1K/8/8/8 b - f3 0 1	b	2	1	en-passant	both	none	137	281
+random-4:1168	8/8/2K5/8/4pP2/8/6k1/8 b - f3 0 1	b	2	1	en-passant	both	none	138	211
+random-4:1169	8/8/8/8/3K1pPk/8/8/8 b - g3 0 1	b	2	1	en-passant	both	none	144	179
+random-4:1170	8/8/4k3/8/pP6/8/8/6K1 b - b3 0 1	b	2	1	en-passant	both	none	145	157
+random-4:1171	8/8/8/2Pp4/5K2/8/8/6k1 w - d6 0 1	w	2	1	en-passant	both	none	166	188
+random-4:1172	5k2/8/8/5pP1/8/3K4/8/8 w - f6 0 1	w	0	0	en-passant	both	none	167	480
+random-4:1173	8/8/8/Pp6/1k5K/8/8/8 w - b6 0 1	w	2	1	en-passant	both	none	179	144
+random-4:1174	8/8/6k1/8/1Pp5/K7/8/8 b - b3 0 1	b	0	0	en-passant	both	none	190	285
+random-4:1175	8/8/8/pP4k1/1K6/8/8/8 w - a6 0 1	w	2	1	en-passant	both	none	193	282
+random-4:1176	8/8/8/4pP2/7K/3k4/8/8 w - e6 0 1	w	2	1	en-passant	both	none	198	192
+random-4:1177	8/8/3K4/7k/5Pp1/8/8/8 b - f3 0 1	b	2	1	en-passant	both	none	202	177
+random-4:1178	8/8/5K2/Pp6/5k2/8/8/8 w - b6 0 1	w	2	1	en-passant	both	none	206	232
+random-4:1179	8/8/8/5Pp1/4k3/8/8/6K1 w - g6 0 1	w	2	1	en-passant	both	none	222	178
+random-4:1180	8/8/8/5Pp1/8/4K3/2k5/8 w - g6 0 1	w	2	1	en-passant	both	none	226	322
+random-4:1181	8/4k3/8/8/5pPK/8/8/8 b - g3 0 1	b	0	0	en-passant	both	none	230	221
+random-4:1182	8/8/K7/8/3Pp3/8/2k5/8 b - d3 0 1	b	2	1	en-passant	both	none	231	203
+random-4:1183	8/8/2K5/8/6Pp/8/4k3/8 b - g3 0 1	b	2	1	en-passant	both	none	236	231
+random-4:1184	8/5k2/8/8/3K1Pp1/8/8/8 b - f3 0 1	b	0	0	en-passant	both	none	245	217
+random-4:1185	8/8/2k5/8/2Pp4/K7/8/8 b - c3 0 1	b	0	0	en-passant	both	none	247	223
+random-4:1186	8/8/8/1K3Pp1/8/8/8/1k6 w - g6 0 1	w	2	1	en-passant	both	none	250	228
+random-4:1187	8/8/8/4Pp2/3K4/7k/8/8 w - f6 0 1	w	2	1	en-passant	both	none	251	226
+random-4:1188	8/8/5K2/Pp6/8/3k4/8/8 w - b6 0 1	w	2	1	en-passant	both	none	260	128
+random-4:1189	8/8/8/6pP/7k/8/8/6K1 w - g6 0 1	w	2	1	en-passant	both	none	263	112
+random-4:1190	8/8/8/4k1pP/8/8/1K6/8 w - g6 0 1	w	0	0	en-passant	both	none	272	122
+random-4:1191	8/8/8/4k3/6Pp/8/K7/8 b - g3 0 1	b	2	1	en-passant	both	none	275	337
+random-4:1192	6K1/8/8/1k2Pp2/8/8/8/8 w - f6 0 1	w	2	1	en-passant	both	none	277	228
+random-4:1193	8/8/6k1/8/3Pp3/4K3/8/8 b - d3 0 1	b	0	0	en-passant	both	none	283	195
+random-4:1194	8/3k4/8/Pp6/8/8/8/1K6 w - b6 0 1	w	0	0	en-passant	both	none	284	118
+random-4:1195	8/8/8/1pP5/5k2/8/8/1K6 w - b6 0 1	w	2	1	en-passant	both	none	286	236
+random-4:1196	2k5/8/8/8/pP6/8/8/1K6 b - b3 0 1	b	0	0	en-passant	both	none	296	219
+random-4:1197	8/3k4/8/5K2/4Pp2/8/8/8 b - e3 0 1	b	2	1	en-passant	both	none	297	297
+random-4:1198	8/8/8/6pP/2K5/8/8/5k2 w - g6 0 1	w	2	1	en-passant	both	none	298	310
+random-4:1199	8/8/8/2Pp4/2k5/8/8/6K1 w - d6 0 1	w	2	1	en-passant	both	none	308	382
+random-4:1200	8/8/8/pP6/6k1/8/1K6/8 w - a6 0 1	w	2	1	en-passant	both	none	313	348

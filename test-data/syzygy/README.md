@@ -10,7 +10,7 @@ expected results of probing these tables, and where each came from, are in
 | [`SHA256SUMS`](SHA256SUMS) | The published sha256 of each of those 70 tables. |
 | [`five pieces/`](five%20pieces/) | One 5-piece table, KPPPvK, as WDL and DTZ (78,752 bytes), for the two-directory and whitespace sessions. The directory name holds a space on purpose. |
 | [`empty/`](empty/) | A directory with no table, only a README, for the empty-directory session. |
-| [`broken/`](broken/) | Three broken copies of `KRvKN.rtbw` for the claim that a broken table is reported, never read. |
+| [`broken/`](broken/) | Six directories, each with one broken copy of `KRvKN.rtbw` or `KRvKN.rtbz` beside the other table of the pair intact, for the claim that a structurally broken table is reported, never read. |
 | [`download.tsv`](download.tsv) | The tables fisher does not commit: name, size in bytes, published sha256 and location, for [`scripts/fetch-syzygy`](../../scripts/fetch-syzygy). |
 
 `test-data/syzygy/missing`, which the missing-directory session names, does
@@ -52,8 +52,11 @@ as [`tbcheck.txt`](https://tablebase.lichess.ovh/tables/standard/tbcheck.txt);
 for each of the 70 committed tables, the last 16 bytes equal its line
 there. Stockfish 19 checks only the size and the magic number
 (`TBFile::map` in `src/syzygy/tbprobe.cpp`), and neither python-chess nor
-shakmaty-syzygy checks the checksum. See
-[the broken copies](#the-broken-copies) for why it matters.
+shakmaty-syzygy checks the checksum. fisher does not check it either
+(fisher-r6y D135): verifying it means reading the whole table, 428 MB for
+`KQRNvKQ.rtbz`. The integrity of a download rests on the published sha256
+that `scripts/fetch-syzygy` checks. See
+[the broken copies](#the-broken-copies) for what that leaves undetected.
 
 ## The download
 
@@ -113,33 +116,46 @@ directory with no table in it is what the empty-directory session needs.
 ## The broken copies
 
 D131 and fisher-wkh's claims table: "A missing, truncated or corrupt file is
-reported, never read as a result". Each directory under `broken/` holds one
-broken copy of `KRvKN.rtbw` (sha256
+reported, never read as a result". D135 narrows "corrupt" to structural
+failures: a missing table, a truncated one, a bad magic number, or a size or
+layout that does not match the header. Each directory under `broken/` holds
+the pair `KRvKN.rtbw` (sha256
 `a8cde902b010bf6c8763c97d19b5430b422e74db9cb8e9d5e67fa07373c13c5b`,
-100,048 bytes), and nothing else. They were written by
-`expectations/syzygy/syzygy.py broken`, which records each one in
+100,048 bytes) and `KRvKN.rtbz` (sha256
+`c0df57d0b066cdd7be5bdf9b14745f6ead1fd8e9fba2b77fe0f3cb56ebef7ae0`,
+93,200 bytes), one of them broken and the other intact, and nothing else.
+The intact companion matters: without it, a DTZ probe fails because a table
+is missing, and that says nothing about the broken one. They were written
+by `expectations/syzygy/syzygy.py broken`, which records each one in
 [`expectations/syzygy/broken.tsv`](../../expectations/syzygy/broken.tsv).
 
-The position for all three is `8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1`: Black to
-move, a loss (WDL -2) in the intact table, and Black has no capture, so its
-WDL probe reads `KRvKN.rtbw` alone and needs no other table. Its probe
-decodes compressed block 240, bytes 63,232 to 63,295 of the table.
+The position for all six is `8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1`: Black to
+move, a loss in the intact tables (WDL -2, DTZ -1), and Black has no
+capture, so its probes read the KRvKN pair alone. The DTZ table stores Black
+to move, so the DTZ probe reads it at the root. The WDL probe decodes
+compressed block 240 of `KRvKN.rtbw` (bytes 63,232 to 63,295), and the DTZ
+probe block 112 of `KRvKN.rtbz` (bytes 34,304 to 34,559).
 
-| Copy | Change | python-chess 1.11.2 | shakmaty-syzygy 0.28.1 |
-|---|---|---|---|
-| `broken/truncated/` | Only the first 63,231 bytes: one byte short of block 240, and a size that is not 16 more than a multiple of 64. | Error: invalid file size | Error: unexpected file size |
-| `broken/bad-magic/` | Byte 0 XOR 0xFF, so the first four bytes are not the WDL magic number `71 E8 23 5D`. | Error: invalid magic header | Error: invalid magic header bytes |
-| `broken/flipped-byte/` | Byte 63,232 XOR 0xFF, the first byte of block 240. Size and magic number are intact. | WDL 0, a draw | WDL 0, a draw |
+| Directory | Broken table and change | python-chess 1.11.2, WDL and DTZ | shakmaty-syzygy 0.28.1, WDL and DTZ | fisher must give |
+|---|---|---|---|---|
+| `broken/wdl-truncated/` | `KRvKN.rtbw`, its first 63,231 bytes: one byte short of block 240, and a size that is not 16 more than a multiple of 64 | Error: invalid file size, both | Error: unexpected file size, both | An error on both probes |
+| `broken/wdl-bad-magic/` | `KRvKN.rtbw`, byte 0 XOR 0xFF, so the first four bytes are not the WDL magic number `71 E8 23 5D` | Error: invalid magic header, both | Error: invalid magic header bytes, both | An error on both probes |
+| `broken/wdl-flipped-byte/` | `KRvKN.rtbw`, byte 63,232 XOR 0xFF, the first byte of block 240; size and magic number intact | 0 and 0, a draw | 0 and 0, a draw | Nothing required: not detected (D135) |
+| `broken/dtz-truncated/` | `KRvKN.rtbz`, its first 34,303 bytes: one byte short of block 112, off the size rule | -2, then error: invalid file size | Error: unexpected file size, both (it checks the size when it adds the directory) | An error on the DTZ probe; the WDL probe gives -2 or an error |
+| `broken/dtz-bad-magic/` | `KRvKN.rtbz`, byte 0 XOR 0xFF, so the first four bytes are not the DTZ magic number `D7 66 0C A5` | -2, then error: invalid magic header | -2, then error: invalid magic header bytes | An error on the DTZ probe; the WDL probe gives -2 or an error |
+| `broken/dtz-flipped-byte/` | `KRvKN.rtbz`, byte 34,304 XOR 0xFF, the first byte of block 112 | -2 and -15 | -2 and -15 | -2 on the WDL probe; nothing required of the DTZ probe: not detected (D135) |
 
-**What each must give.** For each copy, opening the directory or probing the
-position, WDL or DTZ, gives an error. It never gives a WDL or DTZ, and it
-never panics. Through UCI, a SyzygyPath that holds one ends fisher as D130
-says.
+**What each must give.** A truncated or bad-magic table gives an error on
+every probe that reads it, never a WDL or DTZ and never a panic. A DTZ
+probe reads the WDL table first, so a broken WDL table fails it too.
+Through UCI, fisher ends with one info string, as D130 says; whether at
+the path or at the first probe is fisher-wkh.3's choice.
 
-The flipped byte is the hard case. Both witnesses read it as a draw where
-the intact table says loss, so a reader that checks only the size and the
-magic number returns a wrong result in silence. The only thing in the table
-that can tell is its checksum, the last 16 bytes (see above). A reader that
-meets this claim has to verify the checksum of a table before it trusts a
-probe of it. The cost, one read of each table the first time it is used,
-is fisher-wkh.3's to weigh; its claim is what the copy tests.
+**The flipped bytes go undetected.** Both witnesses read the flipped WDL
+byte as a draw where the intact table says loss, and the flipped DTZ byte as
+DTZ -15 where the intact table says -1. The size, the magic number and the
+layout are all intact, so no structural check can tell; only the checksum
+at the end of the table could, and D135 decides that fisher does not verify
+it. These two copies are kept as evidence of that limit, not as a test that
+fisher catches it. A reader that gives the same wrong answers as the
+witnesses reads the same block the same way.

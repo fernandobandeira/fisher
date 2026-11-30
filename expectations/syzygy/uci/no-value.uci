@@ -14,6 +14,12 @@
 > setoption name SyzygyPath value
 > isready
 < readyok
+# ucinewgame writes the Found line again while tables are loaded
+# (found-files.uci), so an engine that ignored the empty value would
+# write it here, before readyok.
+> ucinewgame
+> isready
+< readyok
 > setoption name SyzygyPath value test-data/syzygy
 < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
 > setoption name SyzygyPath

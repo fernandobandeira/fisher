@@ -1,0 +1,17 @@
+# Staged by fisher-wkh.1 on 2026-11-30 for fisher-a2q.7. See ../README.md.
+# Run from the repository root: every path here is relative to it.
+# D136 (fisher-r6y, 2026-11-30): a SyzygyPath that names several
+# directories ends fisher if any one of them is missing, with the same text
+# as a single missing directory (missing-directory.uci), naming the missing
+# one. Stockfish 19 skips it, writes "Found 35 WDL and 35 DTZ tablebase
+# files (up to 4-man)." for test-data/syzygy and carries on
+# (../probes.txt, one-missing-directory); D136 rejects that.
+# The text is the one fisher-wkh.1 proposes; the owner reads it at merge.
+# test-data/syzygy exists and holds tables; test-data/syzygy/missing does
+# not exist. Input stays open: fisher must end by itself.
+
+> isready
+< readyok
+> setoption name SyzygyPath value test-data/syzygy:test-data/syzygy/missing
+< info string setoption failed: SyzygyPath test-data/syzygy/missing is not a directory; exiting
+! fail

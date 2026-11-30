@@ -60,6 +60,8 @@ input:
   > setoption name SyzygyPath value test-data/syzygy
   > setoption name SyzygyPath value
   > isready
+  > ucinewgame
+  > isready
   > setoption name SyzygyPath value test-data/syzygy
   > setoption name SyzygyPath
   > isready
@@ -68,6 +70,7 @@ input:
   > quit
 output:
   < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+  < readyok
   < readyok
   < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
   < readyok
@@ -98,6 +101,15 @@ input:
   > quit
 output:
   < info string Found 0 WDL and 0 DTZ tablebase files (up to 0-man).
+  < readyok
+
+## one-missing-directory
+input:
+  > setoption name SyzygyPath value test-data/syzygy:test-data/syzygy/missing
+  > isready
+  > quit
+output:
+  < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
   < readyok
 
 ## empty-directory

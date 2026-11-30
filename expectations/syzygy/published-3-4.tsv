@@ -3,404 +3,404 @@
 # shakmaty-syzygy 0.28.1 tests/chess.csv (sha256 86b310d9ba2fe0de0b47df1c534633b95ed5e17f5c8f2c767f6838b3e623cc57).
 # wdl and dtz: python-chess 1.11.2 (chess.syzygy) and shakmaty-syzygy 0.28.1 with shakmaty 0.30.3 (shakmaty-probe/), which agree on every row, and with the
 # published values. See README.md for the columns.
-id	fen	side	wdl	dtz	published-wdl	published-dtz	dtz-table
-endgame.epd:1	8/2K5/8/8/8/8/3p4/1k2N3 b - - 0 1	b	2	1	2	1	this
-endgame.epd:2	8/8/1n6/8/7K/8/3k4/1Q6 w - - 0 1	w	2	1	2	1	this
-endgame.epd:3	8/4r3/8/K7/4R3/8/8/5k2 w - - 0 1	w	2	1	2	1	both
-endgame.epd:4	2K5/8/8/8/6P1/8/2n5/1k6 w - - 0 1	w	0	0	0	0	this
-endgame.epd:5	8/1K6/4q3/8/8/6p1/8/2k5 w - - 0 1	w	-2	-2	-2	-2	other
-endgame.epd:6	8/8/R2k4/8/8/K7/8/4r3 b - - 0 1	b	0	0	0	0	both
-endgame.epd:7	8/8/8/8/8/1K2B3/b6k/8 w - - 0 1	w	0	0	0	0	both
-endgame.epd:8	R7/8/6k1/8/8/8/2K4r/8 w - - 0 1	w	0	0	0	0	both
-endgame.epd:9	q7/k2K4/5B2/8/8/8/8/8 b - - 0 1	b	2	19	2	19	this
-endgame.epd:10	3B4/K7/8/k3N3/8/8/8/8 b - - 0 1	b	-2	-53	-2	-53	this
-endgame.epd:11	4k3/8/8/8/8/8/P2Kp3/8 b - - 0 1	b	0	0	0	0	both
-endgame.epd:12	8/6k1/4K3/6B1/8/8/5N2/8 w - - 0 1	w	2	20	2	20	other
-endgame.epd:13	8/8/3K4/5P2/Q7/8/1k6/8 w - - 0 1	w	2	1	2	1	this
-endgame.epd:14	8/8/8/8/5k2/3Kb3/8/1N6 w - - 0 1	w	0	0	0	0	other
-endgame.epd:15	2K5/8/2P5/8/4k3/8/3r4/8 w - - 0 1	w	0	0	0	0	other
-endgame.epd:16	8/8/8/3R1p2/8/1k6/3K4/8 b - - 0 1	b	-2	-2	-2	-2	other
-endgame.epd:17	8/8/K4k2/7q/8/8/7Q/8 b - - 0 1	b	2	1	2	1	both
-endgame.epd:18	K2R4/8/8/8/2n5/8/8/6k1 w - - 0 1	w	0	0	0	0	other
-endgame.epd:19	n7/8/8/8/1K6/6k1/2r5/8 w - - 0 1	w	-2	-18	-2	-18	other
-endgame.epd:20	K7/8/5r2/8/3k4/5p2/8/8 w - - 0 1	w	-2	-2	-2	-2	other
-endgame.epd:21	8/8/K7/5k2/3R4/8/7b/8 w - - 0 1	w	0	0	0	0	other
-endgame.epd:22	8/Q7/8/1K6/2B5/1k6/8/8 b - - 0 1	b	-2	-8	-2	-8	other
-endgame.epd:23	8/3r4/7K/5R2/8/8/8/5k2 b - - 0 1	b	0	0	0	0	both
-endgame.epd:24	8/8/k5N1/8/8/5p2/8/1K6 b - - 0 1	b	2	1	2	1	this
-endgame.epd:25	8/8/8/8/7r/6q1/2K5/6k1 w - - 0 1	w	-2	-4	-2	-4	other
-endgame.epd:26	1r4k1/8/8/p7/8/8/8/K7 b - - 0 1	b	2	1	2	1	this
-endgame.epd:27	8/4K3/8/2k5/8/8/8/5Q1N b - - 0 1	b	-2	-12	-2	-12	other
-endgame.epd:28	8/8/2r5/6bk/8/8/6K1/8 b - - 0 1	b	2	9	2	9	this
-endgame.epd:29	4n3/8/7b/8/8/7K/8/7k w - - 0 1	w	-2	-51	-2	-51	this
-endgame.epd:30	8/8/1k6/3K4/1b5r/8/8/8 w - - 0 1	w	-2	-16	-2	-16	other
-endgame.epd:31	3k4/3rq3/8/1K6/8/8/8/8 w - - 0 1	w	-2	-4	-2	-4	other
-endgame.epd:32	8/1p3K2/4R3/8/8/5k2/8/8 w - - 0 1	w	2	3	2	3	this
-endgame.epd:33	3R4/3K4/8/8/k7/8/n7/8 b - - 0 1	b	0	0	0	0	this
-endgame.epd:34	8/8/1B6/4K3/8/6B1/4k3/8 b - - 0 1	b	0	0	0	0	this
-endgame.epd:35	8/8/1k6/8/2R2R2/8/6K1/8 w - - 0 1	w	2	5	2	5	this
-endgame.epd:36	4K3/8/8/7B/8/4R3/2k5/8 b - - 0 1	b	-2	-20	-2	-20	other
-endgame.epd:37	5r1K/8/8/8/8/6n1/7k/8 w - - 0 1	w	-2	-14	-2	-14	other
-endgame.epd:38	8/4P3/1k2K3/8/8/8/8/6R1 b - - 0 1	b	-2	-2	-2	-2	other
-endgame.epd:39	1n6/4Q3/8/k1K5/8/8/8/8 b - - 0 1	b	-2	-14	-2	-14	other
-endgame.epd:40	8/8/8/4Kp2/2k5/8/8/7B w - - 0 1	w	0	0	0	0	other
-endgame.epd:41	7R/8/8/8/8/N1k5/8/5K2 w - - 0 1	w	2	11	2	11	this
-endgame.epd:42	K7/5N2/8/8/3p4/8/k7/8 w - - 0 1	w	0	0	0	0	other
-endgame.epd:43	K7/3n4/6r1/8/8/4k3/8/8 w - - 0 1	w	-2	-12	-2	-12	other
-endgame.epd:44	2q5/8/8/8/6N1/8/4K3/k7 w - - 0 1	w	-2	-30	-2	-30	other
-endgame.epd:45	8/8/8/7K/7r/7N/8/4k3 w - - 0 1	w	0	0	0	0	this
-endgame.epd:46	8/8/8/1B6/5K2/3n4/8/5k2 w - - 0 1	w	0	0	0	0	this
-endgame.epd:47	8/8/8/8/8/1q3k2/8/2R4K w - - 0 1	w	-2	-8	-2	-8	other
-endgame.epd:48	4QK2/8/5k2/8/8/8/b7/8 w - - 0 1	w	2	9	2	9	this
-endgame.epd:49	2k5/8/8/1q2K1n1/8/8/8/8 w - - 0 1	w	-2	-10	-2	-10	other
-endgame.epd:50	8/2B5/2k5/8/2K5/3n4/8/8 w - - 0 1	w	0	0	0	0	this
-endgame.epd:51	K7/8/4B3/5k2/8/8/8/2n5 b - - 0 1	b	0	0	0	0	other
-endgame.epd:52	8/8/3b4/6K1/8/8/1Q6/1k6 b - - 0 1	b	0	0	0	0	other
-endgame.epd:53	8/4k3/8/7P/5K2/2b5/8/8 w - - 0 1	w	0	0	0	0	this
-endgame.epd:54	7Q/8/4k3/6K1/n7/8/8/8 w - - 0 1	w	2	3	2	3	this
-endgame.epd:55	8/k3p3/b7/8/8/K7/8/8 b - - 0 1	b	2	1	2	1	this
-endgame.epd:56	8/8/3p1k2/8/8/6K1/8/4n3 w - - 0 1	w	-2	-4	-2	-4	other
-endgame.epd:57	4b3/4n3/8/8/2k5/8/3K4/8 w - - 0 1	w	-2	-47	-2	-47	this
-endgame.epd:58	5Q2/8/8/2k5/8/8/2K5/6B1 b - - 0 1	b	-2	-8	-2	-8	other
-endgame.epd:59	8/7p/8/8/8/bk6/8/1K6 w - - 0 1	w	-2	-2	-2	-2	other
-endgame.epd:60	6Q1/8/1K6/8/1p5k/8/8/8 b - - 0 1	b	-2	-4	-2	-4	other
-endgame.epd:61	8/6K1/8/8/4Q3/7p/1k6/8 b - - 0 1	b	-2	-4	-2	-4	other
-endgame.epd:62	8/8/1k6/8/8/5q2/n7/5K2 w - - 0 1	w	-2	-8	-2	-8	other
-endgame.epd:63	8/6P1/p7/8/8/8/8/1K1k4 w - - 0 1	w	2	1	2	1	both
-endgame.epd:64	8/5K2/3k1r2/8/8/8/2Q5/8 w - - 0 1	w	2	1	2	1	this
-endgame.epd:65	8/5p2/6k1/K7/8/8/8/8 w - - 0 1	w	-2	-2	-2	-2	other
-endgame.epd:66	6k1/1n6/1B6/8/8/8/8/2K5 w - - 0 1	w	0	0	0	0	this
-endgame.epd:67	7k/1R6/8/8/8/8/4r3/K7 w - - 0 1	w	0	0	0	0	both
-endgame.epd:68	8/6k1/8/8/3K4/b7/1Q6/8 w - - 0 1	w	2	1	2	1	this
-endgame.epd:69	K5n1/8/8/7n/k7/8/8/8 w - - 0 1	w	0	0	0	0	other
-endgame.epd:70	8/8/2K5/k7/1q6/5r2/8/8 w - - 0 1	w	-2	-4	-2	-4	other
-endgame.epd:71	7N/8/8/7P/8/1K6/8/5k2 w - - 0 1	w	2	1	2	1	this
-endgame.epd:72	3K4/4n3/2k5/8/b7/8/8/8 w - - 0 1	w	0	0	0	0	this
-endgame.epd:73	4b3/6k1/8/8/8/8/7b/4K3 b - - 0 1	b	2	28	2	28	other
-endgame.epd:74	8/5k2/1K6/8/8/6n1/8/2B5 w - - 0 1	w	0	0	0	0	this
-endgame.epd:75	4Kn2/2R5/8/8/8/3k4/8/8 b - - 0 1	b	0	0	0	0	this
-endgame.epd:76	8/k7/8/3q4/8/7Q/2K5/8 b - - 0 1	b	0	0	0	0	both
-endgame.epd:77	4K3/8/8/8/1Q6/3b4/7k/8 b - - 0 1	b	-2	-18	-2	-18	other
-endgame.epd:78	8/8/8/3Kn3/8/8/4k3/N7 b - - 0 1	b	0	0	0	0	both
-endgame.epd:79	2kn4/8/K7/8/4R3/8/8/8 b - - 0 1	b	0	0	0	0	this
-endgame.epd:80	8/2k5/8/8/8/4Qr2/6K1/8 b - - 0 1	b	2	1	2	1	other
-endgame.epd:81	4r3/8/8/2K5/8/8/3P4/k7 w - - 0 1	w	0	0	0	0	other
-endgame.epd:82	5K2/1Pk5/4b3/8/8/8/8/8 b - - 0 1	b	0	0	0	0	other
-endgame.epd:83	8/4K3/5r2/8/8/8/6k1/7b w - - 0 1	w	0	0	0	0	other
-endgame.epd:84	8/8/Q1q5/8/8/2k5/4K3/8 w - - 0 1	w	2	1	2	1	both
-endgame.epd:85	6q1/8/6K1/4R3/1k6/8/8/8 w - - 0 1	w	-2	-46	-2	-46	other
-endgame.epd:86	8/3K4/8/8/1k6/1B4P1/8/8 w - - 0 1	w	2	1	2	1	this
-endgame.epd:87	1n6/8/8/3k4/8/1K2n3/8/8 w - - 0 1	w	0	0	0	0	other
-endgame.epd:88	2b5/3K4/4R3/3k4/8/8/8/8 w - - 0 1	w	0	0	0	0	other
-endgame.epd:89	8/8/8/8/4k3/2q5/3K4/6r1 w - - 0 1	w	-2	-2	-2	-2	other
-endgame.epd:90	8/8/3K4/3n4/8/3k4/8/4n3 b - - 0 1	b	0	0	0	0	this
-endgame.epd:91	5K2/8/8/8/8/8/N7/4k2n b - - 0 1	b	0	0	0	0	both
-endgame.epd:92	8/8/6K1/8/p7/5R2/6k1/8 w - - 0 1	w	2	3	2	3	this
-endgame.epd:93	7N/q7/8/7K/1k6/8/8/8 w - - 0 1	w	-2	-20	-2	-20	other
-endgame.epd:94	8/2k5/p7/3K2P1/8/8/8/8 b - - 0 1	b	0	0	0	0	both
-endgame.epd:95	1bB5/8/1k6/8/8/8/6K1/8 b - - 0 1	b	0	0	0	0	both
-endgame.epd:96	8/8/3Q4/8/8/8/q7/4k1K1 b - - 0 1	b	0	0	0	0	both
-endgame.epd:97	8/1K6/1R6/8/8/8/2k5/5B2 w - - 0 1	w	2	15	2	15	this
-endgame.epd:98	8/4p3/8/3n4/6K1/8/8/6k1 w - - 0 1	w	-2	-4	-2	-4	other
-endgame.epd:99	8/8/8/2K5/5kp1/8/8/8 b - - 0 1	b	2	1	2	1	this
-endgame.epd:100	8/3K4/5k2/8/1N6/4n3/8/8 b - - 0 1	b	0	0	0	0	both
-endgame.epd:101	8/8/8/3k2P1/8/8/3q4/K7 b - - 0 1	b	2	1	2	1	this
-endgame.epd:102	6B1/8/8/1n6/8/5k2/8/1K6 w - - 0 1	w	0	0	0	0	this
-endgame.epd:103	8/8/1n5B/8/8/8/6K1/2k5 b - - 0 1	b	0	0	0	0	other
-endgame.epd:104	3K1b2/2R5/8/8/8/1k6/8/8 w - - 0 1	w	0	0	0	0	other
-endgame.epd:105	7K/8/8/8/4k3/1N6/3n4/8 b - - 0 1	b	0	0	0	0	both
-endgame.epd:106	6r1/8/5K2/8/8/8/8/1k1n4 b - - 0 1	b	2	21	2	21	this
-endgame.epd:107	8/8/4K3/k7/4q3/8/6p1/8 w - - 0 1	w	-2	-2	-2	-2	other
-endgame.epd:108	7B/8/8/7B/8/3k4/8/6K1 b - - 0 1	b	-2	-33	-2	-33	this
-endgame.epd:109	8/8/8/3r4/2K5/8/2k3n1/8 w - - 0 1	w	0	0	0	0	other
-endgame.epd:110	8/8/q1P5/8/5k2/8/8/6K1 b - - 0 1	b	2	1	2	1	this
-endgame.epd:111	7B/2k5/8/8/6p1/8/8/1K6 w - - 0 1	w	0	0	0	0	other
-endgame.epd:112	5k2/8/4K3/8/3r1B2/8/8/8 b - - 0 1	b	2	1	2	1	other
-endgame.epd:113	8/8/8/8/4k3/8/8/1R2R1K1 b - - 0 1	b	-2	-8	-2	-8	other
-endgame.epd:114	k7/7K/8/p7/6n1/8/8/8 w - - 0 1	w	-2	-2	-2	-2	other
-endgame.epd:115	8/4p2K/3B4/7k/8/8/8/8 b - - 0 1	b	2	1	2	1	this
-endgame.epd:116	7K/6p1/8/8/k1R5/8/8/8 b - - 0 1	b	-2	-4	-2	-4	other
-endgame.epd:117	8/7n/8/N1K5/6k1/8/8/8 w - - 0 1	w	0	0	0	0	both
-endgame.epd:118	8/8/5k2/8/2K5/3N4/2B5/8 w - - 0 1	w	2	48	2	48	other
-endgame.epd:119	8/7r/8/1k4K1/8/8/8/3B4 w - - 0 1	w	0	0	0	0	this
-endgame.epd:120	8/8/4K3/8/8/1k6/8/4RN2 b - - 0 1	b	-2	-16	-2	-16	other
-endgame.epd:121	8/5q2/8/2K5/8/8/k7/1R6 w - - 0 1	w	-2	-54	-2	-54	other
-endgame.epd:122	8/8/8/5Q2/6K1/1k6/7p/8 w - - 0 1	w	2	3	2	3	this
-endgame.epd:123	2K5/8/8/kr6/8/8/8/4b3 b - - 0 1	b	2	11	2	11	this
-endgame.epd:124	8/8/8/N2K1k2/P7/8/8/8 b - - 0 1	b	-2	-4	-2	-4	other
-endgame.epd:125	8/8/8/8/4P3/6k1/5N2/4K3 w - - 0 1	w	2	1	2	1	this
-endgame.epd:126	8/6N1/8/8/7k/8/p7/4K3 b - - 0 1	b	2	1	2	1	this
-endgame.epd:127	8/3p4/5p2/2K5/8/8/8/2k5 b - - 0 1	b	2	1	2	1	this
-endgame.epd:128	8/8/2q1k3/8/5K2/8/3r4/8 w - - 0 1	w	-2	-6	-2	-6	other
-endgame.epd:129	3Kb3/7k/8/8/8/8/4Q3/8 b - - 0 1	b	-2	-10	-2	-10	other
-endgame.epd:130	8/8/8/3p4/7b/8/6K1/3k4 b - - 0 1	b	2	1	2	1	this
-endgame.epd:131	8/4K3/2P5/4k3/7B/8/8/8 w - - 0 1	w	2	1	2	1	this
-endgame.epd:132	8/7k/8/4KP2/8/8/1p6/8 w - - 0 1	w	-2	-1	-2	-1	both
-endgame.epd:133	8/8/8/8/7K/p4k2/8/1r6 w - - 0 1	w	-2	-2	-2	-2	other
-endgame.epd:134	2K1N3/8/8/8/8/7p/4k3/8 b - - 0 1	b	2	1	2	1	this
-endgame.epd:135	8/k7/8/5N2/8/4K3/3r4/8 w - - 0 1	w	0	0	0	0	this
-endgame.epd:136	1k6/1R3P2/8/8/8/8/8/6K1 b - - 0 1	b	-2	-2	-2	-2	other
-endgame.epd:137	8/5k2/8/6n1/7r/7K/8/8 w - - 0 1	w	0	0	0	0	other
-endgame.epd:138	8/6K1/6R1/6R1/7k/8/8/8 w - - 0 1	w	2	1	2	1	this
-endgame.epd:139	5b2/8/2kq4/4K3/8/8/8/8 w - - 0 1	w	-2	-10	-2	-10	other
-endgame.epd:140	8/2K5/8/8/8/4k2N/8/6n1 w - - 0 1	w	0	0	0	0	both
-endgame.epd:141	1k6/4P3/8/5QK1/8/8/8/8 b - - 0 1	b	-2	-2	-2	-2	other
-endgame.epd:142	8/8/2r5/8/k7/3K4/6r1/8 w - - 0 1	w	-2	-6	-2	-6	other
-endgame.epd:143	6N1/8/8/2k5/7N/1K6/8/8 b - - 0 1	b	0	0	0	0	other
-endgame.epd:144	8/2k5/8/8/2n5/8/8/K5q1 w - - 0 1	w	-2	-4	-2	-4	other
-endgame.epd:145	8/3k4/8/8/8/4q3/3K4/7r w - - 0 1	w	-2	-2	-2	-2	other
-endgame.epd:146	8/4K3/8/2B1k3/8/8/7P/8 b - - 0 1	b	-2	-2	-2	-2	other
-endgame.epd:147	8/8/r7/8/7k/8/2K5/5N2 b - - 0 1	b	0	0	0	0	other
-endgame.epd:148	8/8/8/2k5/8/2b5/8/K2R4 w - - 0 1	w	0	0	0	0	other
-endgame.epd:149	5k2/5P2/8/8/8/8/4B3/1K6 b - - 0 1	b	0	0	0	0	other
-endgame.epd:150	8/2q5/8/8/1k6/7K/8/7B w - - 0 1	w	-2	-14	-2	-14	other
-endgame.epd:151	2b4q/4K3/8/5k2/8/8/8/8 b - - 0 1	b	2	3	2	3	this
-endgame.epd:152	8/8/8/1K6/8/7Q/8/3kb3 w - - 0 1	w	2	7	2	7	this
-endgame.epd:153	8/7k/K7/6r1/8/5R2/8/8 w - - 0 1	w	0	0	0	0	both
-endgame.epd:154	8/8/1b6/8/8/8/1k4QK/8 b - - 0 1	b	-2	-18	-2	-18	other
-endgame.epd:155	q7/8/8/2b2k2/8/3K4/8/8 b - - 0 1	b	2	5	2	5	this
-endgame.epd:156	7k/5K2/6q1/8/8/8/8/2Q5 w - - 0 1	w	2	1	2	1	both
-endgame.epd:157	1B6/8/8/1Q6/8/k7/8/7K b - - 0 1	b	-2	-6	-2	-6	other
-endgame.epd:158	6R1/8/5b2/5K2/8/8/8/1k6 b - - 0 1	b	0	0	0	0	this
-endgame.epd:159	8/8/8/1N1Q4/2K5/6k1/8/8 w - - 0 1	w	2	9	2	9	this
-endgame.epd:160	2k5/8/4N3/2K5/8/1b6/8/8 b - - 0 1	b	0	0	0	0	this
-endgame.epd:161	8/8/2Q5/8/8/1b6/7K/1k6 w - - 0 1	w	2	15	2	15	this
-endgame.epd:162	8/8/2N5/3k4/8/1K6/2b5/8 w - - 0 1	w	0	0	0	0	other
-endgame.epd:163	8/8/8/3k4/6p1/8/P7/2K5 b - - 0 1	b	2	1	2	1	both
-endgame.epd:164	8/8/3P1K1p/1k6/8/8/8/8 b - - 0 1	b	-2	-3	-2	-3	both
-endgame.epd:165	8/8/6k1/2r5/6K1/8/N7/8 w - - 0 1	w	0	0	0	0	this
-endgame.epd:166	5R2/1K6/8/4N3/8/8/8/1k6 w - - 0 1	w	2	13	2	13	this
-endgame.epd:167	8/8/8/2R5/1K6/8/5k2/8 w - - 0 1	w	2	21	2	21	this
-endgame.epd:168	3K4/8/8/8/8/8/2k2b1N/8 b - - 0 1	b	0	0	0	0	this
-endgame.epd:169	8/8/8/3q4/8/5k1P/7K/8 w - - 0 1	w	-2	-4	-2	-4	other
-endgame.epd:170	4k3/2b5/2N5/8/4K3/8/8/8 b - - 0 1	b	0	0	0	0	this
-endgame.epd:171	R7/8/6R1/8/7k/1K6/8/8 b - - 0 1	b	-2	-2	-2	-2	other
-endgame.epd:172	K7/3q4/5R2/5k2/8/8/8/8 b - - 0 1	b	2	1	2	1	this
-endgame.epd:173	2k1b3/1q6/8/8/8/8/K7/8 w - - 0 1	w	-2	-6	-2	-6	other
-endgame.epd:174	8/8/1Pk5/8/8/4b3/8/7K b - - 0 1	b	0	0	0	0	other
-endgame.epd:175	4k3/8/8/8/8/4b3/1K6/n7 b - - 0 1	b	2	56	2	56	other
-endgame.epd:176	2B5/8/1K6/r7/5k2/8/8/8 w - - 0 1	w	0	0	0	0	this
-endgame.epd:177	7K/8/8/N3k3/7P/8/8/8 b - - 0 1	b	0	0	0	0	other
-endgame.epd:178	8/1K6/1b6/8/8/4n3/2k5/8 b - - 0 1	b	2	52	2	52	other
-endgame.epd:179	K7/8/8/3R4/8/8/7B/7k b - - 0 1	b	-2	-16	-2	-16	other
-endgame.epd:180	1K6/8/6B1/8/8/8/5B2/k7 b - - 0 1	b	-2	-27	-2	-27	this
-endgame.epd:181	8/1KP5/8/8/8/2N1k3/8/8 w - - 0 1	w	2	1	2	1	this
-endgame.epd:182	8/8/8/8/5r2/8/3N2k1/3K4 w - - 0 1	w	0	0	0	0	this
-endgame.epd:183	7R/8/8/8/B6k/8/8/K7 b - - 0 1	b	-2	-22	-2	-22	other
-endgame.epd:184	5N2/8/8/6K1/1k6/8/3n4/8 w - - 0 1	w	0	0	0	0	both
-endgame.epd:185	1K6/8/8/8/5k2/1Q6/8/5b2 b - - 0 1	b	-2	-22	-2	-22	other
-endgame.epd:186	1r6/5k2/1n6/8/8/K7/8/8 w - - 0 1	w	-2	-16	-2	-16	other
-endgame.epd:187	8/8/6K1/8/4n3/4p1k1/8/8 b - - 0 1	b	2	1	2	1	this
-endgame.epd:188	8/7k/8/8/3K4/pQ6/8/8 w - - 0 1	w	2	1	2	1	this
-endgame.epd:189	8/8/5N2/6K1/8/3kN3/8/8 w - - 0 1	w	0	0	0	0	this
-endgame.epd:190	1k4b1/8/1r2K3/8/8/8/8/8 w - - 0 1	w	-2	-18	-2	-18	other
-endgame.epd:191	8/8/2kb4/8/8/7Q/8/7K b - - 0 1	b	-2	-22	-2	-22	other
-endgame.epd:192	6n1/8/8/8/4r3/8/k4K2/8 w - - 0 1	w	-2	-18	-2	-18	other
-endgame.epd:193	K7/8/b3N3/7k/8/8/8/8 w - - 0 1	w	0	0	0	0	other
-endgame.epd:194	8/3k4/8/8/8/8/4P3/3K4 w - - 0 1	w	0	0	0	0	this
-endgame.epd:195	8/8/3k4/8/8/6KN/3N4/8 b - - 0 1	b	0	0	0	0	other
-endgame.epd:196	8/6k1/8/8/8/3Q4/8/4K2N b - - 0 1	b	-2	-12	-2	-12	other
-endgame.epd:197	B3K2B/8/8/8/8/8/4k3/8 b - - 0 1	b	-2	-33	-2	-33	this
-endgame.epd:198	6k1/8/8/8/8/4n3/8/K7 b - - 0 1	b	0	0	0	0	this
-endgame.epd:199	8/2k5/8/1K6/4n3/8/7n/8 w - - 0 1	w	0	0	0	0	other
-endgame.epd:200	1R6/3k4/8/8/8/1K6/8/2q5 b - - 0 1	b	2	3	2	3	this
-chess.csv:2	8/2K5/8/8/8/8/3p4/1k2N3 b - - 0 1	b	2	1	2	1	this
-chess.csv:3	8/8/1n6/8/7K/8/3k4/1Q6 w - - 0 1	w	2	1	2	1	this
-chess.csv:4	8/4r3/8/K7/4R3/8/8/5k2 w - - 0 1	w	2	1	2	1	both
-chess.csv:5	2K5/8/8/8/6P1/8/2n5/1k6 w - - 0 1	w	0	0	0	0	this
-chess.csv:6	8/1K6/4q3/8/8/6p1/8/2k5 w - - 0 1	w	-2	-2	-2	-2	other
-chess.csv:7	8/8/R2k4/8/8/K7/8/4r3 b - - 0 1	b	0	0	0	0	both
-chess.csv:8	8/8/8/8/8/1K2B3/b6k/8 w - - 0 1	w	0	0	0	0	both
-chess.csv:9	R7/8/6k1/8/8/8/2K4r/8 w - - 0 1	w	0	0	0	0	both
-chess.csv:10	q7/k2K4/5B2/8/8/8/8/8 b - - 0 1	b	2	19	2	19	this
-chess.csv:11	3B4/K7/8/k3N3/8/8/8/8 b - - 0 1	b	-2	-53	-2	-53	this
-chess.csv:12	4k3/8/8/8/8/8/P2Kp3/8 b - - 0 1	b	0	0	0	0	both
-chess.csv:13	8/6k1/4K3/6B1/8/8/5N2/8 w - - 0 1	w	2	20	2	20	other
-chess.csv:14	8/8/3K4/5P2/Q7/8/1k6/8 w - - 0 1	w	2	1	2	1	this
-chess.csv:15	8/8/8/8/5k2/3Kb3/8/1N6 w - - 0 1	w	0	0	0	0	other
-chess.csv:16	2K5/8/2P5/8/4k3/8/3r4/8 w - - 0 1	w	0	0	0	0	other
-chess.csv:17	8/8/8/3R1p2/8/1k6/3K4/8 b - - 0 1	b	-2	-2	-2	-2	other
-chess.csv:18	8/8/K4k2/7q/8/8/7Q/8 b - - 0 1	b	2	1	2	1	both
-chess.csv:19	K2R4/8/8/8/2n5/8/8/6k1 w - - 0 1	w	0	0	0	0	other
-chess.csv:20	n7/8/8/8/1K6/6k1/2r5/8 w - - 0 1	w	-2	-18	-2	-18	other
-chess.csv:21	K7/8/5r2/8/3k4/5p2/8/8 w - - 0 1	w	-2	-2	-2	-2	other
-chess.csv:22	8/8/K7/5k2/3R4/8/7b/8 w - - 0 1	w	0	0	0	0	other
-chess.csv:23	8/Q7/8/1K6/2B5/1k6/8/8 b - - 0 1	b	-2	-8	-2	-8	other
-chess.csv:24	8/3r4/7K/5R2/8/8/8/5k2 b - - 0 1	b	0	0	0	0	both
-chess.csv:25	8/8/k5N1/8/8/5p2/8/1K6 b - - 0 1	b	2	1	2	1	this
-chess.csv:26	8/8/8/8/7r/6q1/2K5/6k1 w - - 0 1	w	-2	-4	-2	-4	other
-chess.csv:27	1r4k1/8/8/p7/8/8/8/K7 b - - 0 1	b	2	1	2	1	this
-chess.csv:28	8/4K3/8/2k5/8/8/8/5Q1N b - - 0 1	b	-2	-12	-2	-12	other
-chess.csv:29	8/8/2r5/6bk/8/8/6K1/8 b - - 0 1	b	2	9	2	9	this
-chess.csv:30	4n3/8/7b/8/8/7K/8/7k w - - 0 1	w	-2	-51	-2	-51	this
-chess.csv:31	8/8/1k6/3K4/1b5r/8/8/8 w - - 0 1	w	-2	-16	-2	-16	other
-chess.csv:32	3k4/3rq3/8/1K6/8/8/8/8 w - - 0 1	w	-2	-4	-2	-4	other
-chess.csv:33	8/1p3K2/4R3/8/8/5k2/8/8 w - - 0 1	w	2	3	2	3	this
-chess.csv:34	3R4/3K4/8/8/k7/8/n7/8 b - - 0 1	b	0	0	0	0	this
-chess.csv:35	8/8/1B6/4K3/8/6B1/4k3/8 b - - 0 1	b	0	0	0	0	this
-chess.csv:36	8/8/1k6/8/2R2R2/8/6K1/8 w - - 0 1	w	2	5	2	5	this
-chess.csv:37	4K3/8/8/7B/8/4R3/2k5/8 b - - 0 1	b	-2	-20	-2	-20	other
-chess.csv:38	5r1K/8/8/8/8/6n1/7k/8 w - - 0 1	w	-2	-14	-2	-14	other
-chess.csv:39	8/4P3/1k2K3/8/8/8/8/6R1 b - - 0 1	b	-2	-2	-2	-2	other
-chess.csv:40	1n6/4Q3/8/k1K5/8/8/8/8 b - - 0 1	b	-2	-14	-2	-14	other
-chess.csv:41	8/8/8/4Kp2/2k5/8/8/7B w - - 0 1	w	0	0	0	0	other
-chess.csv:42	7R/8/8/8/8/N1k5/8/5K2 w - - 0 1	w	2	11	2	11	this
-chess.csv:43	K7/5N2/8/8/3p4/8/k7/8 w - - 0 1	w	0	0	0	0	other
-chess.csv:44	K7/3n4/6r1/8/8/4k3/8/8 w - - 0 1	w	-2	-12	-2	-12	other
-chess.csv:45	2q5/8/8/8/6N1/8/4K3/k7 w - - 0 1	w	-2	-30	-2	-30	other
-chess.csv:46	8/8/8/7K/7r/7N/8/4k3 w - - 0 1	w	0	0	0	0	this
-chess.csv:47	8/8/8/1B6/5K2/3n4/8/5k2 w - - 0 1	w	0	0	0	0	this
-chess.csv:48	8/8/8/8/8/1q3k2/8/2R4K w - - 0 1	w	-2	-8	-2	-8	other
-chess.csv:49	4QK2/8/5k2/8/8/8/b7/8 w - - 0 1	w	2	9	2	9	this
-chess.csv:50	2k5/8/8/1q2K1n1/8/8/8/8 w - - 0 1	w	-2	-10	-2	-10	other
-chess.csv:51	8/2B5/2k5/8/2K5/3n4/8/8 w - - 0 1	w	0	0	0	0	this
-chess.csv:52	K7/8/4B3/5k2/8/8/8/2n5 b - - 0 1	b	0	0	0	0	other
-chess.csv:53	8/8/3b4/6K1/8/8/1Q6/1k6 b - - 0 1	b	0	0	0	0	other
-chess.csv:54	8/4k3/8/7P/5K2/2b5/8/8 w - - 0 1	w	0	0	0	0	this
-chess.csv:55	7Q/8/4k3/6K1/n7/8/8/8 w - - 0 1	w	2	3	2	3	this
-chess.csv:56	8/k3p3/b7/8/8/K7/8/8 b - - 0 1	b	2	1	2	1	this
-chess.csv:57	8/8/3p1k2/8/8/6K1/8/4n3 w - - 0 1	w	-2	-4	-2	-4	other
-chess.csv:58	4b3/4n3/8/8/2k5/8/3K4/8 w - - 0 1	w	-2	-47	-2	-47	this
-chess.csv:59	5Q2/8/8/2k5/8/8/2K5/6B1 b - - 0 1	b	-2	-8	-2	-8	other
-chess.csv:60	8/7p/8/8/8/bk6/8/1K6 w - - 0 1	w	-2	-2	-2	-2	other
-chess.csv:61	6Q1/8/1K6/8/1p5k/8/8/8 b - - 0 1	b	-2	-4	-2	-4	other
-chess.csv:62	8/6K1/8/8/4Q3/7p/1k6/8 b - - 0 1	b	-2	-4	-2	-4	other
-chess.csv:63	8/8/1k6/8/8/5q2/n7/5K2 w - - 0 1	w	-2	-8	-2	-8	other
-chess.csv:64	8/6P1/p7/8/8/8/8/1K1k4 w - - 0 1	w	2	1	2	1	both
-chess.csv:65	8/5K2/3k1r2/8/8/8/2Q5/8 w - - 0 1	w	2	1	2	1	this
-chess.csv:66	8/5p2/6k1/K7/8/8/8/8 w - - 0 1	w	-2	-2	-2	-2	other
-chess.csv:67	6k1/1n6/1B6/8/8/8/8/2K5 w - - 0 1	w	0	0	0	0	this
-chess.csv:68	7k/1R6/8/8/8/8/4r3/K7 w - - 0 1	w	0	0	0	0	both
-chess.csv:69	8/6k1/8/8/3K4/b7/1Q6/8 w - - 0 1	w	2	1	2	1	this
-chess.csv:70	K5n1/8/8/7n/k7/8/8/8 w - - 0 1	w	0	0	0	0	other
-chess.csv:71	8/8/2K5/k7/1q6/5r2/8/8 w - - 0 1	w	-2	-4	-2	-4	other
-chess.csv:72	7N/8/8/7P/8/1K6/8/5k2 w - - 0 1	w	2	1	2	1	this
-chess.csv:73	3K4/4n3/2k5/8/b7/8/8/8 w - - 0 1	w	0	0	0	0	this
-chess.csv:74	4b3/6k1/8/8/8/8/7b/4K3 b - - 0 1	b	2	28	2	28	other
-chess.csv:75	8/5k2/1K6/8/8/6n1/8/2B5 w - - 0 1	w	0	0	0	0	this
-chess.csv:76	4Kn2/2R5/8/8/8/3k4/8/8 b - - 0 1	b	0	0	0	0	this
-chess.csv:77	8/k7/8/3q4/8/7Q/2K5/8 b - - 0 1	b	0	0	0	0	both
-chess.csv:78	4K3/8/8/8/1Q6/3b4/7k/8 b - - 0 1	b	-2	-18	-2	-18	other
-chess.csv:79	8/8/8/3Kn3/8/8/4k3/N7 b - - 0 1	b	0	0	0	0	both
-chess.csv:80	2kn4/8/K7/8/4R3/8/8/8 b - - 0 1	b	0	0	0	0	this
-chess.csv:81	8/2k5/8/8/8/4Qr2/6K1/8 b - - 0 1	b	2	1	2	1	other
-chess.csv:82	4r3/8/8/2K5/8/8/3P4/k7 w - - 0 1	w	0	0	0	0	other
-chess.csv:83	5K2/1Pk5/4b3/8/8/8/8/8 b - - 0 1	b	0	0	0	0	other
-chess.csv:84	8/4K3/5r2/8/8/8/6k1/7b w - - 0 1	w	0	0	0	0	other
-chess.csv:85	8/8/Q1q5/8/8/2k5/4K3/8 w - - 0 1	w	2	1	2	1	both
-chess.csv:86	6q1/8/6K1/4R3/1k6/8/8/8 w - - 0 1	w	-2	-46	-2	-46	other
-chess.csv:87	8/3K4/8/8/1k6/1B4P1/8/8 w - - 0 1	w	2	1	2	1	this
-chess.csv:88	1n6/8/8/3k4/8/1K2n3/8/8 w - - 0 1	w	0	0	0	0	other
-chess.csv:89	2b5/3K4/4R3/3k4/8/8/8/8 w - - 0 1	w	0	0	0	0	other
-chess.csv:90	8/8/8/8/4k3/2q5/3K4/6r1 w - - 0 1	w	-2	-2	-2	-2	other
-chess.csv:91	8/8/3K4/3n4/8/3k4/8/4n3 b - - 0 1	b	0	0	0	0	this
-chess.csv:92	5K2/8/8/8/8/8/N7/4k2n b - - 0 1	b	0	0	0	0	both
-chess.csv:93	8/8/6K1/8/p7/5R2/6k1/8 w - - 0 1	w	2	3	2	3	this
-chess.csv:94	7N/q7/8/7K/1k6/8/8/8 w - - 0 1	w	-2	-20	-2	-20	other
-chess.csv:95	8/2k5/p7/3K2P1/8/8/8/8 b - - 0 1	b	0	0	0	0	both
-chess.csv:96	1bB5/8/1k6/8/8/8/6K1/8 b - - 0 1	b	0	0	0	0	both
-chess.csv:97	8/8/3Q4/8/8/8/q7/4k1K1 b - - 0 1	b	0	0	0	0	both
-chess.csv:98	8/1K6/1R6/8/8/8/2k5/5B2 w - - 0 1	w	2	15	2	15	this
-chess.csv:99	8/4p3/8/3n4/6K1/8/8/6k1 w - - 0 1	w	-2	-4	-2	-4	other
-chess.csv:100	8/8/8/2K5/5kp1/8/8/8 b - - 0 1	b	2	1	2	1	this
-chess.csv:101	8/3K4/5k2/8/1N6/4n3/8/8 b - - 0 1	b	0	0	0	0	both
-chess.csv:102	8/8/8/3k2P1/8/8/3q4/K7 b - - 0 1	b	2	1	2	1	this
-chess.csv:103	6B1/8/8/1n6/8/5k2/8/1K6 w - - 0 1	w	0	0	0	0	this
-chess.csv:104	8/8/1n5B/8/8/8/6K1/2k5 b - - 0 1	b	0	0	0	0	other
-chess.csv:105	3K1b2/2R5/8/8/8/1k6/8/8 w - - 0 1	w	0	0	0	0	other
-chess.csv:106	7K/8/8/8/4k3/1N6/3n4/8 b - - 0 1	b	0	0	0	0	both
-chess.csv:107	6r1/8/5K2/8/8/8/8/1k1n4 b - - 0 1	b	2	21	2	21	this
-chess.csv:108	8/8/4K3/k7/4q3/8/6p1/8 w - - 0 1	w	-2	-2	-2	-2	other
-chess.csv:109	7B/8/8/7B/8/3k4/8/6K1 b - - 0 1	b	-2	-33	-2	-33	this
-chess.csv:110	8/8/8/3r4/2K5/8/2k3n1/8 w - - 0 1	w	0	0	0	0	other
-chess.csv:111	8/8/q1P5/8/5k2/8/8/6K1 b - - 0 1	b	2	1	2	1	this
-chess.csv:112	7B/2k5/8/8/6p1/8/8/1K6 w - - 0 1	w	0	0	0	0	other
-chess.csv:113	5k2/8/4K3/8/3r1B2/8/8/8 b - - 0 1	b	2	1	2	1	other
-chess.csv:114	8/8/8/8/4k3/8/8/1R2R1K1 b - - 0 1	b	-2	-8	-2	-8	other
-chess.csv:115	k7/7K/8/p7/6n1/8/8/8 w - - 0 1	w	-2	-2	-2	-2	other
-chess.csv:116	8/4p2K/3B4/7k/8/8/8/8 b - - 0 1	b	2	1	2	1	this
-chess.csv:117	7K/6p1/8/8/k1R5/8/8/8 b - - 0 1	b	-2	-4	-2	-4	other
-chess.csv:118	8/7n/8/N1K5/6k1/8/8/8 w - - 0 1	w	0	0	0	0	both
-chess.csv:119	8/8/5k2/8/2K5/3N4/2B5/8 w - - 0 1	w	2	48	2	48	other
-chess.csv:120	8/7r/8/1k4K1/8/8/8/3B4 w - - 0 1	w	0	0	0	0	this
-chess.csv:121	8/8/4K3/8/8/1k6/8/4RN2 b - - 0 1	b	-2	-16	-2	-16	other
-chess.csv:122	8/5q2/8/2K5/8/8/k7/1R6 w - - 0 1	w	-2	-54	-2	-54	other
-chess.csv:123	8/8/8/5Q2/6K1/1k6/7p/8 w - - 0 1	w	2	3	2	3	this
-chess.csv:124	2K5/8/8/kr6/8/8/8/4b3 b - - 0 1	b	2	11	2	11	this
-chess.csv:125	8/8/8/N2K1k2/P7/8/8/8 b - - 0 1	b	-2	-4	-2	-4	other
-chess.csv:126	8/8/8/8/4P3/6k1/5N2/4K3 w - - 0 1	w	2	1	2	1	this
-chess.csv:127	8/6N1/8/8/7k/8/p7/4K3 b - - 0 1	b	2	1	2	1	this
-chess.csv:128	8/3p4/5p2/2K5/8/8/8/2k5 b - - 0 1	b	2	1	2	1	this
-chess.csv:129	8/8/2q1k3/8/5K2/8/3r4/8 w - - 0 1	w	-2	-6	-2	-6	other
-chess.csv:130	3Kb3/7k/8/8/8/8/4Q3/8 b - - 0 1	b	-2	-10	-2	-10	other
-chess.csv:131	8/8/8/3p4/7b/8/6K1/3k4 b - - 0 1	b	2	1	2	1	this
-chess.csv:132	8/4K3/2P5/4k3/7B/8/8/8 w - - 0 1	w	2	1	2	1	this
-chess.csv:133	8/7k/8/4KP2/8/8/1p6/8 w - - 0 1	w	-2	-1	-2	-1	both
-chess.csv:134	8/8/8/8/7K/p4k2/8/1r6 w - - 0 1	w	-2	-2	-2	-2	other
-chess.csv:135	2K1N3/8/8/8/8/7p/4k3/8 b - - 0 1	b	2	1	2	1	this
-chess.csv:136	8/k7/8/5N2/8/4K3/3r4/8 w - - 0 1	w	0	0	0	0	this
-chess.csv:137	1k6/1R3P2/8/8/8/8/8/6K1 b - - 0 1	b	-2	-2	-2	-2	other
-chess.csv:138	8/5k2/8/6n1/7r/7K/8/8 w - - 0 1	w	0	0	0	0	other
-chess.csv:139	8/6K1/6R1/6R1/7k/8/8/8 w - - 0 1	w	2	1	2	1	this
-chess.csv:140	5b2/8/2kq4/4K3/8/8/8/8 w - - 0 1	w	-2	-10	-2	-10	other
-chess.csv:141	8/2K5/8/8/8/4k2N/8/6n1 w - - 0 1	w	0	0	0	0	both
-chess.csv:142	1k6/4P3/8/5QK1/8/8/8/8 b - - 0 1	b	-2	-2	-2	-2	other
-chess.csv:143	8/8/2r5/8/k7/3K4/6r1/8 w - - 0 1	w	-2	-6	-2	-6	other
-chess.csv:144	6N1/8/8/2k5/7N/1K6/8/8 b - - 0 1	b	0	0	0	0	other
-chess.csv:145	8/2k5/8/8/2n5/8/8/K5q1 w - - 0 1	w	-2	-4	-2	-4	other
-chess.csv:146	8/3k4/8/8/8/4q3/3K4/7r w - - 0 1	w	-2	-2	-2	-2	other
-chess.csv:147	8/4K3/8/2B1k3/8/8/7P/8 b - - 0 1	b	-2	-2	-2	-2	other
-chess.csv:148	8/8/r7/8/7k/8/2K5/5N2 b - - 0 1	b	0	0	0	0	other
-chess.csv:149	8/8/8/2k5/8/2b5/8/K2R4 w - - 0 1	w	0	0	0	0	other
-chess.csv:150	5k2/5P2/8/8/8/8/4B3/1K6 b - - 0 1	b	0	0	0	0	other
-chess.csv:151	8/2q5/8/8/1k6/7K/8/7B w - - 0 1	w	-2	-14	-2	-14	other
-chess.csv:152	2b4q/4K3/8/5k2/8/8/8/8 b - - 0 1	b	2	3	2	3	this
-chess.csv:153	8/8/8/1K6/8/7Q/8/3kb3 w - - 0 1	w	2	7	2	7	this
-chess.csv:154	8/7k/K7/6r1/8/5R2/8/8 w - - 0 1	w	0	0	0	0	both
-chess.csv:155	8/8/1b6/8/8/8/1k4QK/8 b - - 0 1	b	-2	-18	-2	-18	other
-chess.csv:156	q7/8/8/2b2k2/8/3K4/8/8 b - - 0 1	b	2	5	2	5	this
-chess.csv:157	7k/5K2/6q1/8/8/8/8/2Q5 w - - 0 1	w	2	1	2	1	both
-chess.csv:158	1B6/8/8/1Q6/8/k7/8/7K b - - 0 1	b	-2	-6	-2	-6	other
-chess.csv:159	6R1/8/5b2/5K2/8/8/8/1k6 b - - 0 1	b	0	0	0	0	this
-chess.csv:160	8/8/8/1N1Q4/2K5/6k1/8/8 w - - 0 1	w	2	9	2	9	this
-chess.csv:161	2k5/8/4N3/2K5/8/1b6/8/8 b - - 0 1	b	0	0	0	0	this
-chess.csv:162	8/8/2Q5/8/8/1b6/7K/1k6 w - - 0 1	w	2	15	2	15	this
-chess.csv:163	8/8/2N5/3k4/8/1K6/2b5/8 w - - 0 1	w	0	0	0	0	other
-chess.csv:164	8/8/8/3k4/6p1/8/P7/2K5 b - - 0 1	b	2	1	2	1	both
-chess.csv:165	8/8/3P1K1p/1k6/8/8/8/8 b - - 0 1	b	-2	-3	-2	-3	both
-chess.csv:166	8/8/6k1/2r5/6K1/8/N7/8 w - - 0 1	w	0	0	0	0	this
-chess.csv:167	5R2/1K6/8/4N3/8/8/8/1k6 w - - 0 1	w	2	13	2	13	this
-chess.csv:168	8/8/8/2R5/1K6/8/5k2/8 w - - 0 1	w	2	21	2	21	this
-chess.csv:169	3K4/8/8/8/8/8/2k2b1N/8 b - - 0 1	b	0	0	0	0	this
-chess.csv:170	8/8/8/3q4/8/5k1P/7K/8 w - - 0 1	w	-2	-4	-2	-4	other
-chess.csv:171	4k3/2b5/2N5/8/4K3/8/8/8 b - - 0 1	b	0	0	0	0	this
-chess.csv:172	R7/8/6R1/8/7k/1K6/8/8 b - - 0 1	b	-2	-2	-2	-2	other
-chess.csv:173	K7/3q4/5R2/5k2/8/8/8/8 b - - 0 1	b	2	1	2	1	this
-chess.csv:174	2k1b3/1q6/8/8/8/8/K7/8 w - - 0 1	w	-2	-6	-2	-6	other
-chess.csv:175	8/8/1Pk5/8/8/4b3/8/7K b - - 0 1	b	0	0	0	0	other
-chess.csv:176	4k3/8/8/8/8/4b3/1K6/n7 b - - 0 1	b	2	56	2	56	other
-chess.csv:177	2B5/8/1K6/r7/5k2/8/8/8 w - - 0 1	w	0	0	0	0	this
-chess.csv:178	7K/8/8/N3k3/7P/8/8/8 b - - 0 1	b	0	0	0	0	other
-chess.csv:179	8/1K6/1b6/8/8/4n3/2k5/8 b - - 0 1	b	2	52	2	52	other
-chess.csv:180	K7/8/8/3R4/8/8/7B/7k b - - 0 1	b	-2	-16	-2	-16	other
-chess.csv:181	1K6/8/6B1/8/8/8/5B2/k7 b - - 0 1	b	-2	-27	-2	-27	this
-chess.csv:182	8/1KP5/8/8/8/2N1k3/8/8 w - - 0 1	w	2	1	2	1	this
-chess.csv:183	8/8/8/8/5r2/8/3N2k1/3K4 w - - 0 1	w	0	0	0	0	this
-chess.csv:184	7R/8/8/8/B6k/8/8/K7 b - - 0 1	b	-2	-22	-2	-22	other
-chess.csv:185	5N2/8/8/6K1/1k6/8/3n4/8 w - - 0 1	w	0	0	0	0	both
-chess.csv:186	1K6/8/8/8/5k2/1Q6/8/5b2 b - - 0 1	b	-2	-22	-2	-22	other
-chess.csv:187	1r6/5k2/1n6/8/8/K7/8/8 w - - 0 1	w	-2	-16	-2	-16	other
-chess.csv:188	8/8/6K1/8/4n3/4p1k1/8/8 b - - 0 1	b	2	1	2	1	this
-chess.csv:189	8/7k/8/8/3K4/pQ6/8/8 w - - 0 1	w	2	1	2	1	this
-chess.csv:190	8/8/5N2/6K1/8/3kN3/8/8 w - - 0 1	w	0	0	0	0	this
-chess.csv:191	1k4b1/8/1r2K3/8/8/8/8/8 w - - 0 1	w	-2	-18	-2	-18	other
-chess.csv:192	8/8/2kb4/8/8/7Q/8/7K b - - 0 1	b	-2	-22	-2	-22	other
-chess.csv:193	6n1/8/8/8/4r3/8/k4K2/8 w - - 0 1	w	-2	-18	-2	-18	other
-chess.csv:194	K7/8/b3N3/7k/8/8/8/8 w - - 0 1	w	0	0	0	0	other
-chess.csv:195	8/3k4/8/8/8/8/4P3/3K4 w - - 0 1	w	0	0	0	0	this
-chess.csv:196	8/8/3k4/8/8/6KN/3N4/8 b - - 0 1	b	0	0	0	0	other
-chess.csv:197	8/6k1/8/8/8/3Q4/8/4K2N b - - 0 1	b	-2	-12	-2	-12	other
-chess.csv:198	B3K2B/8/8/8/8/8/4k3/8 b - - 0 1	b	-2	-33	-2	-33	this
-chess.csv:199	6k1/8/8/8/8/4n3/8/K7 b - - 0 1	b	0	0	0	0	this
-chess.csv:200	8/2k5/8/1K6/4n3/8/7n/8 w - - 0 1	w	0	0	0	0	other
-chess.csv:201	1R6/3k4/8/8/8/1K6/8/2q5 b - - 0 1	b	2	3	2	3	this
+id	fen	side	wdl	dtz	published-wdl	published-dtz	dtz-table	dtz-probe
+endgame.epd:1	8/2K5/8/8/8/8/3p4/1k2N3 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:2	8/8/1n6/8/7K/8/3k4/1Q6 w - - 0 1	w	2	1	2	1	this	none
+endgame.epd:3	8/4r3/8/K7/4R3/8/8/5k2 w - - 0 1	w	2	1	2	1	both	none
+endgame.epd:4	2K5/8/8/8/6P1/8/2n5/1k6 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:5	8/1K6/4q3/8/8/6p1/8/2k5 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+endgame.epd:6	8/8/R2k4/8/8/K7/8/4r3 b - - 0 1	b	0	0	0	0	both	none
+endgame.epd:7	8/8/8/8/8/1K2B3/b6k/8 w - - 0 1	w	0	0	0	0	both	none
+endgame.epd:8	R7/8/6k1/8/8/8/2K4r/8 w - - 0 1	w	0	0	0	0	both	none
+endgame.epd:9	q7/k2K4/5B2/8/8/8/8/8 b - - 0 1	b	2	19	2	19	this	table
+endgame.epd:10	3B4/K7/8/k3N3/8/8/8/8 b - - 0 1	b	-2	-53	-2	-53	this	table
+endgame.epd:11	4k3/8/8/8/8/8/P2Kp3/8 b - - 0 1	b	0	0	0	0	both	none
+endgame.epd:12	8/6k1/4K3/6B1/8/8/5N2/8 w - - 0 1	w	2	20	2	20	other	one-ply
+endgame.epd:13	8/8/3K4/5P2/Q7/8/1k6/8 w - - 0 1	w	2	1	2	1	this	none
+endgame.epd:14	8/8/8/8/5k2/3Kb3/8/1N6 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:15	2K5/8/2P5/8/4k3/8/3r4/8 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:16	8/8/8/3R1p2/8/1k6/3K4/8 b - - 0 1	b	-2	-2	-2	-2	other	one-ply
+endgame.epd:17	8/8/K4k2/7q/8/8/7Q/8 b - - 0 1	b	2	1	2	1	both	none
+endgame.epd:18	K2R4/8/8/8/2n5/8/8/6k1 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:19	n7/8/8/8/1K6/6k1/2r5/8 w - - 0 1	w	-2	-18	-2	-18	other	one-ply
+endgame.epd:20	K7/8/5r2/8/3k4/5p2/8/8 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+endgame.epd:21	8/8/K7/5k2/3R4/8/7b/8 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:22	8/Q7/8/1K6/2B5/1k6/8/8 b - - 0 1	b	-2	-8	-2	-8	other	one-ply
+endgame.epd:23	8/3r4/7K/5R2/8/8/8/5k2 b - - 0 1	b	0	0	0	0	both	none
+endgame.epd:24	8/8/k5N1/8/8/5p2/8/1K6 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:25	8/8/8/8/7r/6q1/2K5/6k1 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+endgame.epd:26	1r4k1/8/8/p7/8/8/8/K7 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:27	8/4K3/8/2k5/8/8/8/5Q1N b - - 0 1	b	-2	-12	-2	-12	other	one-ply
+endgame.epd:28	8/8/2r5/6bk/8/8/6K1/8 b - - 0 1	b	2	9	2	9	this	table
+endgame.epd:29	4n3/8/7b/8/8/7K/8/7k w - - 0 1	w	-2	-51	-2	-51	this	table
+endgame.epd:30	8/8/1k6/3K4/1b5r/8/8/8 w - - 0 1	w	-2	-16	-2	-16	other	one-ply
+endgame.epd:31	3k4/3rq3/8/1K6/8/8/8/8 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+endgame.epd:32	8/1p3K2/4R3/8/8/5k2/8/8 w - - 0 1	w	2	3	2	3	this	table
+endgame.epd:33	3R4/3K4/8/8/k7/8/n7/8 b - - 0 1	b	0	0	0	0	this	none
+endgame.epd:34	8/8/1B6/4K3/8/6B1/4k3/8 b - - 0 1	b	0	0	0	0	this	none
+endgame.epd:35	8/8/1k6/8/2R2R2/8/6K1/8 w - - 0 1	w	2	5	2	5	this	table
+endgame.epd:36	4K3/8/8/7B/8/4R3/2k5/8 b - - 0 1	b	-2	-20	-2	-20	other	one-ply
+endgame.epd:37	5r1K/8/8/8/8/6n1/7k/8 w - - 0 1	w	-2	-14	-2	-14	other	one-ply
+endgame.epd:38	8/4P3/1k2K3/8/8/8/8/6R1 b - - 0 1	b	-2	-2	-2	-2	other	one-ply
+endgame.epd:39	1n6/4Q3/8/k1K5/8/8/8/8 b - - 0 1	b	-2	-14	-2	-14	other	one-ply
+endgame.epd:40	8/8/8/4Kp2/2k5/8/8/7B w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:41	7R/8/8/8/8/N1k5/8/5K2 w - - 0 1	w	2	11	2	11	this	table
+endgame.epd:42	K7/5N2/8/8/3p4/8/k7/8 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:43	K7/3n4/6r1/8/8/4k3/8/8 w - - 0 1	w	-2	-12	-2	-12	other	one-ply
+endgame.epd:44	2q5/8/8/8/6N1/8/4K3/k7 w - - 0 1	w	-2	-30	-2	-30	other	one-ply
+endgame.epd:45	8/8/8/7K/7r/7N/8/4k3 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:46	8/8/8/1B6/5K2/3n4/8/5k2 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:47	8/8/8/8/8/1q3k2/8/2R4K w - - 0 1	w	-2	-8	-2	-8	other	one-ply
+endgame.epd:48	4QK2/8/5k2/8/8/8/b7/8 w - - 0 1	w	2	9	2	9	this	table
+endgame.epd:49	2k5/8/8/1q2K1n1/8/8/8/8 w - - 0 1	w	-2	-10	-2	-10	other	one-ply
+endgame.epd:50	8/2B5/2k5/8/2K5/3n4/8/8 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:51	K7/8/4B3/5k2/8/8/8/2n5 b - - 0 1	b	0	0	0	0	other	none
+endgame.epd:52	8/8/3b4/6K1/8/8/1Q6/1k6 b - - 0 1	b	0	0	0	0	other	none
+endgame.epd:53	8/4k3/8/7P/5K2/2b5/8/8 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:54	7Q/8/4k3/6K1/n7/8/8/8 w - - 0 1	w	2	3	2	3	this	table
+endgame.epd:55	8/k3p3/b7/8/8/K7/8/8 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:56	8/8/3p1k2/8/8/6K1/8/4n3 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+endgame.epd:57	4b3/4n3/8/8/2k5/8/3K4/8 w - - 0 1	w	-2	-47	-2	-47	this	table
+endgame.epd:58	5Q2/8/8/2k5/8/8/2K5/6B1 b - - 0 1	b	-2	-8	-2	-8	other	one-ply
+endgame.epd:59	8/7p/8/8/8/bk6/8/1K6 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+endgame.epd:60	6Q1/8/1K6/8/1p5k/8/8/8 b - - 0 1	b	-2	-4	-2	-4	other	one-ply
+endgame.epd:61	8/6K1/8/8/4Q3/7p/1k6/8 b - - 0 1	b	-2	-4	-2	-4	other	one-ply
+endgame.epd:62	8/8/1k6/8/8/5q2/n7/5K2 w - - 0 1	w	-2	-8	-2	-8	other	one-ply
+endgame.epd:63	8/6P1/p7/8/8/8/8/1K1k4 w - - 0 1	w	2	1	2	1	both	none
+endgame.epd:64	8/5K2/3k1r2/8/8/8/2Q5/8 w - - 0 1	w	2	1	2	1	this	none
+endgame.epd:65	8/5p2/6k1/K7/8/8/8/8 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+endgame.epd:66	6k1/1n6/1B6/8/8/8/8/2K5 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:67	7k/1R6/8/8/8/8/4r3/K7 w - - 0 1	w	0	0	0	0	both	none
+endgame.epd:68	8/6k1/8/8/3K4/b7/1Q6/8 w - - 0 1	w	2	1	2	1	this	none
+endgame.epd:69	K5n1/8/8/7n/k7/8/8/8 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:70	8/8/2K5/k7/1q6/5r2/8/8 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+endgame.epd:71	7N/8/8/7P/8/1K6/8/5k2 w - - 0 1	w	2	1	2	1	this	none
+endgame.epd:72	3K4/4n3/2k5/8/b7/8/8/8 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:73	4b3/6k1/8/8/8/8/7b/4K3 b - - 0 1	b	2	28	2	28	other	one-ply
+endgame.epd:74	8/5k2/1K6/8/8/6n1/8/2B5 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:75	4Kn2/2R5/8/8/8/3k4/8/8 b - - 0 1	b	0	0	0	0	this	none
+endgame.epd:76	8/k7/8/3q4/8/7Q/2K5/8 b - - 0 1	b	0	0	0	0	both	none
+endgame.epd:77	4K3/8/8/8/1Q6/3b4/7k/8 b - - 0 1	b	-2	-18	-2	-18	other	one-ply
+endgame.epd:78	8/8/8/3Kn3/8/8/4k3/N7 b - - 0 1	b	0	0	0	0	both	none
+endgame.epd:79	2kn4/8/K7/8/4R3/8/8/8 b - - 0 1	b	0	0	0	0	this	none
+endgame.epd:80	8/2k5/8/8/8/4Qr2/6K1/8 b - - 0 1	b	2	1	2	1	other	none
+endgame.epd:81	4r3/8/8/2K5/8/8/3P4/k7 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:82	5K2/1Pk5/4b3/8/8/8/8/8 b - - 0 1	b	0	0	0	0	other	none
+endgame.epd:83	8/4K3/5r2/8/8/8/6k1/7b w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:84	8/8/Q1q5/8/8/2k5/4K3/8 w - - 0 1	w	2	1	2	1	both	none
+endgame.epd:85	6q1/8/6K1/4R3/1k6/8/8/8 w - - 0 1	w	-2	-46	-2	-46	other	one-ply
+endgame.epd:86	8/3K4/8/8/1k6/1B4P1/8/8 w - - 0 1	w	2	1	2	1	this	none
+endgame.epd:87	1n6/8/8/3k4/8/1K2n3/8/8 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:88	2b5/3K4/4R3/3k4/8/8/8/8 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:89	8/8/8/8/4k3/2q5/3K4/6r1 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+endgame.epd:90	8/8/3K4/3n4/8/3k4/8/4n3 b - - 0 1	b	0	0	0	0	this	none
+endgame.epd:91	5K2/8/8/8/8/8/N7/4k2n b - - 0 1	b	0	0	0	0	both	none
+endgame.epd:92	8/8/6K1/8/p7/5R2/6k1/8 w - - 0 1	w	2	3	2	3	this	table
+endgame.epd:93	7N/q7/8/7K/1k6/8/8/8 w - - 0 1	w	-2	-20	-2	-20	other	one-ply
+endgame.epd:94	8/2k5/p7/3K2P1/8/8/8/8 b - - 0 1	b	0	0	0	0	both	none
+endgame.epd:95	1bB5/8/1k6/8/8/8/6K1/8 b - - 0 1	b	0	0	0	0	both	none
+endgame.epd:96	8/8/3Q4/8/8/8/q7/4k1K1 b - - 0 1	b	0	0	0	0	both	none
+endgame.epd:97	8/1K6/1R6/8/8/8/2k5/5B2 w - - 0 1	w	2	15	2	15	this	table
+endgame.epd:98	8/4p3/8/3n4/6K1/8/8/6k1 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+endgame.epd:99	8/8/8/2K5/5kp1/8/8/8 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:100	8/3K4/5k2/8/1N6/4n3/8/8 b - - 0 1	b	0	0	0	0	both	none
+endgame.epd:101	8/8/8/3k2P1/8/8/3q4/K7 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:102	6B1/8/8/1n6/8/5k2/8/1K6 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:103	8/8/1n5B/8/8/8/6K1/2k5 b - - 0 1	b	0	0	0	0	other	none
+endgame.epd:104	3K1b2/2R5/8/8/8/1k6/8/8 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:105	7K/8/8/8/4k3/1N6/3n4/8 b - - 0 1	b	0	0	0	0	both	none
+endgame.epd:106	6r1/8/5K2/8/8/8/8/1k1n4 b - - 0 1	b	2	21	2	21	this	table
+endgame.epd:107	8/8/4K3/k7/4q3/8/6p1/8 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+endgame.epd:108	7B/8/8/7B/8/3k4/8/6K1 b - - 0 1	b	-2	-33	-2	-33	this	table
+endgame.epd:109	8/8/8/3r4/2K5/8/2k3n1/8 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:110	8/8/q1P5/8/5k2/8/8/6K1 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:111	7B/2k5/8/8/6p1/8/8/1K6 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:112	5k2/8/4K3/8/3r1B2/8/8/8 b - - 0 1	b	2	1	2	1	other	none
+endgame.epd:113	8/8/8/8/4k3/8/8/1R2R1K1 b - - 0 1	b	-2	-8	-2	-8	other	one-ply
+endgame.epd:114	k7/7K/8/p7/6n1/8/8/8 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+endgame.epd:115	8/4p2K/3B4/7k/8/8/8/8 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:116	7K/6p1/8/8/k1R5/8/8/8 b - - 0 1	b	-2	-4	-2	-4	other	one-ply
+endgame.epd:117	8/7n/8/N1K5/6k1/8/8/8 w - - 0 1	w	0	0	0	0	both	none
+endgame.epd:118	8/8/5k2/8/2K5/3N4/2B5/8 w - - 0 1	w	2	48	2	48	other	one-ply
+endgame.epd:119	8/7r/8/1k4K1/8/8/8/3B4 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:120	8/8/4K3/8/8/1k6/8/4RN2 b - - 0 1	b	-2	-16	-2	-16	other	one-ply
+endgame.epd:121	8/5q2/8/2K5/8/8/k7/1R6 w - - 0 1	w	-2	-54	-2	-54	other	one-ply
+endgame.epd:122	8/8/8/5Q2/6K1/1k6/7p/8 w - - 0 1	w	2	3	2	3	this	table
+endgame.epd:123	2K5/8/8/kr6/8/8/8/4b3 b - - 0 1	b	2	11	2	11	this	table
+endgame.epd:124	8/8/8/N2K1k2/P7/8/8/8 b - - 0 1	b	-2	-4	-2	-4	other	one-ply
+endgame.epd:125	8/8/8/8/4P3/6k1/5N2/4K3 w - - 0 1	w	2	1	2	1	this	none
+endgame.epd:126	8/6N1/8/8/7k/8/p7/4K3 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:127	8/3p4/5p2/2K5/8/8/8/2k5 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:128	8/8/2q1k3/8/5K2/8/3r4/8 w - - 0 1	w	-2	-6	-2	-6	other	one-ply
+endgame.epd:129	3Kb3/7k/8/8/8/8/4Q3/8 b - - 0 1	b	-2	-10	-2	-10	other	one-ply
+endgame.epd:130	8/8/8/3p4/7b/8/6K1/3k4 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:131	8/4K3/2P5/4k3/7B/8/8/8 w - - 0 1	w	2	1	2	1	this	none
+endgame.epd:132	8/7k/8/4KP2/8/8/1p6/8 w - - 0 1	w	-2	-1	-2	-1	both	table
+endgame.epd:133	8/8/8/8/7K/p4k2/8/1r6 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+endgame.epd:134	2K1N3/8/8/8/8/7p/4k3/8 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:135	8/k7/8/5N2/8/4K3/3r4/8 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:136	1k6/1R3P2/8/8/8/8/8/6K1 b - - 0 1	b	-2	-2	-2	-2	other	one-ply
+endgame.epd:137	8/5k2/8/6n1/7r/7K/8/8 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:138	8/6K1/6R1/6R1/7k/8/8/8 w - - 0 1	w	2	1	2	1	this	table
+endgame.epd:139	5b2/8/2kq4/4K3/8/8/8/8 w - - 0 1	w	-2	-10	-2	-10	other	one-ply
+endgame.epd:140	8/2K5/8/8/8/4k2N/8/6n1 w - - 0 1	w	0	0	0	0	both	none
+endgame.epd:141	1k6/4P3/8/5QK1/8/8/8/8 b - - 0 1	b	-2	-2	-2	-2	other	one-ply
+endgame.epd:142	8/8/2r5/8/k7/3K4/6r1/8 w - - 0 1	w	-2	-6	-2	-6	other	one-ply
+endgame.epd:143	6N1/8/8/2k5/7N/1K6/8/8 b - - 0 1	b	0	0	0	0	other	none
+endgame.epd:144	8/2k5/8/8/2n5/8/8/K5q1 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+endgame.epd:145	8/3k4/8/8/8/4q3/3K4/7r w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+endgame.epd:146	8/4K3/8/2B1k3/8/8/7P/8 b - - 0 1	b	-2	-2	-2	-2	other	one-ply
+endgame.epd:147	8/8/r7/8/7k/8/2K5/5N2 b - - 0 1	b	0	0	0	0	other	none
+endgame.epd:148	8/8/8/2k5/8/2b5/8/K2R4 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:149	5k2/5P2/8/8/8/8/4B3/1K6 b - - 0 1	b	0	0	0	0	other	none
+endgame.epd:150	8/2q5/8/8/1k6/7K/8/7B w - - 0 1	w	-2	-14	-2	-14	other	one-ply
+endgame.epd:151	2b4q/4K3/8/5k2/8/8/8/8 b - - 0 1	b	2	3	2	3	this	table
+endgame.epd:152	8/8/8/1K6/8/7Q/8/3kb3 w - - 0 1	w	2	7	2	7	this	table
+endgame.epd:153	8/7k/K7/6r1/8/5R2/8/8 w - - 0 1	w	0	0	0	0	both	none
+endgame.epd:154	8/8/1b6/8/8/8/1k4QK/8 b - - 0 1	b	-2	-18	-2	-18	other	one-ply
+endgame.epd:155	q7/8/8/2b2k2/8/3K4/8/8 b - - 0 1	b	2	5	2	5	this	table
+endgame.epd:156	7k/5K2/6q1/8/8/8/8/2Q5 w - - 0 1	w	2	1	2	1	both	none
+endgame.epd:157	1B6/8/8/1Q6/8/k7/8/7K b - - 0 1	b	-2	-6	-2	-6	other	one-ply
+endgame.epd:158	6R1/8/5b2/5K2/8/8/8/1k6 b - - 0 1	b	0	0	0	0	this	none
+endgame.epd:159	8/8/8/1N1Q4/2K5/6k1/8/8 w - - 0 1	w	2	9	2	9	this	table
+endgame.epd:160	2k5/8/4N3/2K5/8/1b6/8/8 b - - 0 1	b	0	0	0	0	this	none
+endgame.epd:161	8/8/2Q5/8/8/1b6/7K/1k6 w - - 0 1	w	2	15	2	15	this	table
+endgame.epd:162	8/8/2N5/3k4/8/1K6/2b5/8 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:163	8/8/8/3k4/6p1/8/P7/2K5 b - - 0 1	b	2	1	2	1	both	none
+endgame.epd:164	8/8/3P1K1p/1k6/8/8/8/8 b - - 0 1	b	-2	-3	-2	-3	both	table
+endgame.epd:165	8/8/6k1/2r5/6K1/8/N7/8 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:166	5R2/1K6/8/4N3/8/8/8/1k6 w - - 0 1	w	2	13	2	13	this	table
+endgame.epd:167	8/8/8/2R5/1K6/8/5k2/8 w - - 0 1	w	2	21	2	21	this	table
+endgame.epd:168	3K4/8/8/8/8/8/2k2b1N/8 b - - 0 1	b	0	0	0	0	this	none
+endgame.epd:169	8/8/8/3q4/8/5k1P/7K/8 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+endgame.epd:170	4k3/2b5/2N5/8/4K3/8/8/8 b - - 0 1	b	0	0	0	0	this	none
+endgame.epd:171	R7/8/6R1/8/7k/1K6/8/8 b - - 0 1	b	-2	-2	-2	-2	other	one-ply
+endgame.epd:172	K7/3q4/5R2/5k2/8/8/8/8 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:173	2k1b3/1q6/8/8/8/8/K7/8 w - - 0 1	w	-2	-6	-2	-6	other	one-ply
+endgame.epd:174	8/8/1Pk5/8/8/4b3/8/7K b - - 0 1	b	0	0	0	0	other	none
+endgame.epd:175	4k3/8/8/8/8/4b3/1K6/n7 b - - 0 1	b	2	56	2	56	other	one-ply
+endgame.epd:176	2B5/8/1K6/r7/5k2/8/8/8 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:177	7K/8/8/N3k3/7P/8/8/8 b - - 0 1	b	0	0	0	0	other	none
+endgame.epd:178	8/1K6/1b6/8/8/4n3/2k5/8 b - - 0 1	b	2	52	2	52	other	one-ply
+endgame.epd:179	K7/8/8/3R4/8/8/7B/7k b - - 0 1	b	-2	-16	-2	-16	other	one-ply
+endgame.epd:180	1K6/8/6B1/8/8/8/5B2/k7 b - - 0 1	b	-2	-27	-2	-27	this	table
+endgame.epd:181	8/1KP5/8/8/8/2N1k3/8/8 w - - 0 1	w	2	1	2	1	this	none
+endgame.epd:182	8/8/8/8/5r2/8/3N2k1/3K4 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:183	7R/8/8/8/B6k/8/8/K7 b - - 0 1	b	-2	-22	-2	-22	other	one-ply
+endgame.epd:184	5N2/8/8/6K1/1k6/8/3n4/8 w - - 0 1	w	0	0	0	0	both	none
+endgame.epd:185	1K6/8/8/8/5k2/1Q6/8/5b2 b - - 0 1	b	-2	-22	-2	-22	other	one-ply
+endgame.epd:186	1r6/5k2/1n6/8/8/K7/8/8 w - - 0 1	w	-2	-16	-2	-16	other	one-ply
+endgame.epd:187	8/8/6K1/8/4n3/4p1k1/8/8 b - - 0 1	b	2	1	2	1	this	none
+endgame.epd:188	8/7k/8/8/3K4/pQ6/8/8 w - - 0 1	w	2	1	2	1	this	none
+endgame.epd:189	8/8/5N2/6K1/8/3kN3/8/8 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:190	1k4b1/8/1r2K3/8/8/8/8/8 w - - 0 1	w	-2	-18	-2	-18	other	one-ply
+endgame.epd:191	8/8/2kb4/8/8/7Q/8/7K b - - 0 1	b	-2	-22	-2	-22	other	one-ply
+endgame.epd:192	6n1/8/8/8/4r3/8/k4K2/8 w - - 0 1	w	-2	-18	-2	-18	other	one-ply
+endgame.epd:193	K7/8/b3N3/7k/8/8/8/8 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:194	8/3k4/8/8/8/8/4P3/3K4 w - - 0 1	w	0	0	0	0	this	none
+endgame.epd:195	8/8/3k4/8/8/6KN/3N4/8 b - - 0 1	b	0	0	0	0	other	none
+endgame.epd:196	8/6k1/8/8/8/3Q4/8/4K2N b - - 0 1	b	-2	-12	-2	-12	other	one-ply
+endgame.epd:197	B3K2B/8/8/8/8/8/4k3/8 b - - 0 1	b	-2	-33	-2	-33	this	table
+endgame.epd:198	6k1/8/8/8/8/4n3/8/K7 b - - 0 1	b	0	0	0	0	this	none
+endgame.epd:199	8/2k5/8/1K6/4n3/8/7n/8 w - - 0 1	w	0	0	0	0	other	none
+endgame.epd:200	1R6/3k4/8/8/8/1K6/8/2q5 b - - 0 1	b	2	3	2	3	this	table
+chess.csv:2	8/2K5/8/8/8/8/3p4/1k2N3 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:3	8/8/1n6/8/7K/8/3k4/1Q6 w - - 0 1	w	2	1	2	1	this	none
+chess.csv:4	8/4r3/8/K7/4R3/8/8/5k2 w - - 0 1	w	2	1	2	1	both	none
+chess.csv:5	2K5/8/8/8/6P1/8/2n5/1k6 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:6	8/1K6/4q3/8/8/6p1/8/2k5 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+chess.csv:7	8/8/R2k4/8/8/K7/8/4r3 b - - 0 1	b	0	0	0	0	both	none
+chess.csv:8	8/8/8/8/8/1K2B3/b6k/8 w - - 0 1	w	0	0	0	0	both	none
+chess.csv:9	R7/8/6k1/8/8/8/2K4r/8 w - - 0 1	w	0	0	0	0	both	none
+chess.csv:10	q7/k2K4/5B2/8/8/8/8/8 b - - 0 1	b	2	19	2	19	this	table
+chess.csv:11	3B4/K7/8/k3N3/8/8/8/8 b - - 0 1	b	-2	-53	-2	-53	this	table
+chess.csv:12	4k3/8/8/8/8/8/P2Kp3/8 b - - 0 1	b	0	0	0	0	both	none
+chess.csv:13	8/6k1/4K3/6B1/8/8/5N2/8 w - - 0 1	w	2	20	2	20	other	one-ply
+chess.csv:14	8/8/3K4/5P2/Q7/8/1k6/8 w - - 0 1	w	2	1	2	1	this	none
+chess.csv:15	8/8/8/8/5k2/3Kb3/8/1N6 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:16	2K5/8/2P5/8/4k3/8/3r4/8 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:17	8/8/8/3R1p2/8/1k6/3K4/8 b - - 0 1	b	-2	-2	-2	-2	other	one-ply
+chess.csv:18	8/8/K4k2/7q/8/8/7Q/8 b - - 0 1	b	2	1	2	1	both	none
+chess.csv:19	K2R4/8/8/8/2n5/8/8/6k1 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:20	n7/8/8/8/1K6/6k1/2r5/8 w - - 0 1	w	-2	-18	-2	-18	other	one-ply
+chess.csv:21	K7/8/5r2/8/3k4/5p2/8/8 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+chess.csv:22	8/8/K7/5k2/3R4/8/7b/8 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:23	8/Q7/8/1K6/2B5/1k6/8/8 b - - 0 1	b	-2	-8	-2	-8	other	one-ply
+chess.csv:24	8/3r4/7K/5R2/8/8/8/5k2 b - - 0 1	b	0	0	0	0	both	none
+chess.csv:25	8/8/k5N1/8/8/5p2/8/1K6 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:26	8/8/8/8/7r/6q1/2K5/6k1 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+chess.csv:27	1r4k1/8/8/p7/8/8/8/K7 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:28	8/4K3/8/2k5/8/8/8/5Q1N b - - 0 1	b	-2	-12	-2	-12	other	one-ply
+chess.csv:29	8/8/2r5/6bk/8/8/6K1/8 b - - 0 1	b	2	9	2	9	this	table
+chess.csv:30	4n3/8/7b/8/8/7K/8/7k w - - 0 1	w	-2	-51	-2	-51	this	table
+chess.csv:31	8/8/1k6/3K4/1b5r/8/8/8 w - - 0 1	w	-2	-16	-2	-16	other	one-ply
+chess.csv:32	3k4/3rq3/8/1K6/8/8/8/8 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+chess.csv:33	8/1p3K2/4R3/8/8/5k2/8/8 w - - 0 1	w	2	3	2	3	this	table
+chess.csv:34	3R4/3K4/8/8/k7/8/n7/8 b - - 0 1	b	0	0	0	0	this	none
+chess.csv:35	8/8/1B6/4K3/8/6B1/4k3/8 b - - 0 1	b	0	0	0	0	this	none
+chess.csv:36	8/8/1k6/8/2R2R2/8/6K1/8 w - - 0 1	w	2	5	2	5	this	table
+chess.csv:37	4K3/8/8/7B/8/4R3/2k5/8 b - - 0 1	b	-2	-20	-2	-20	other	one-ply
+chess.csv:38	5r1K/8/8/8/8/6n1/7k/8 w - - 0 1	w	-2	-14	-2	-14	other	one-ply
+chess.csv:39	8/4P3/1k2K3/8/8/8/8/6R1 b - - 0 1	b	-2	-2	-2	-2	other	one-ply
+chess.csv:40	1n6/4Q3/8/k1K5/8/8/8/8 b - - 0 1	b	-2	-14	-2	-14	other	one-ply
+chess.csv:41	8/8/8/4Kp2/2k5/8/8/7B w - - 0 1	w	0	0	0	0	other	none
+chess.csv:42	7R/8/8/8/8/N1k5/8/5K2 w - - 0 1	w	2	11	2	11	this	table
+chess.csv:43	K7/5N2/8/8/3p4/8/k7/8 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:44	K7/3n4/6r1/8/8/4k3/8/8 w - - 0 1	w	-2	-12	-2	-12	other	one-ply
+chess.csv:45	2q5/8/8/8/6N1/8/4K3/k7 w - - 0 1	w	-2	-30	-2	-30	other	one-ply
+chess.csv:46	8/8/8/7K/7r/7N/8/4k3 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:47	8/8/8/1B6/5K2/3n4/8/5k2 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:48	8/8/8/8/8/1q3k2/8/2R4K w - - 0 1	w	-2	-8	-2	-8	other	one-ply
+chess.csv:49	4QK2/8/5k2/8/8/8/b7/8 w - - 0 1	w	2	9	2	9	this	table
+chess.csv:50	2k5/8/8/1q2K1n1/8/8/8/8 w - - 0 1	w	-2	-10	-2	-10	other	one-ply
+chess.csv:51	8/2B5/2k5/8/2K5/3n4/8/8 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:52	K7/8/4B3/5k2/8/8/8/2n5 b - - 0 1	b	0	0	0	0	other	none
+chess.csv:53	8/8/3b4/6K1/8/8/1Q6/1k6 b - - 0 1	b	0	0	0	0	other	none
+chess.csv:54	8/4k3/8/7P/5K2/2b5/8/8 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:55	7Q/8/4k3/6K1/n7/8/8/8 w - - 0 1	w	2	3	2	3	this	table
+chess.csv:56	8/k3p3/b7/8/8/K7/8/8 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:57	8/8/3p1k2/8/8/6K1/8/4n3 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+chess.csv:58	4b3/4n3/8/8/2k5/8/3K4/8 w - - 0 1	w	-2	-47	-2	-47	this	table
+chess.csv:59	5Q2/8/8/2k5/8/8/2K5/6B1 b - - 0 1	b	-2	-8	-2	-8	other	one-ply
+chess.csv:60	8/7p/8/8/8/bk6/8/1K6 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+chess.csv:61	6Q1/8/1K6/8/1p5k/8/8/8 b - - 0 1	b	-2	-4	-2	-4	other	one-ply
+chess.csv:62	8/6K1/8/8/4Q3/7p/1k6/8 b - - 0 1	b	-2	-4	-2	-4	other	one-ply
+chess.csv:63	8/8/1k6/8/8/5q2/n7/5K2 w - - 0 1	w	-2	-8	-2	-8	other	one-ply
+chess.csv:64	8/6P1/p7/8/8/8/8/1K1k4 w - - 0 1	w	2	1	2	1	both	none
+chess.csv:65	8/5K2/3k1r2/8/8/8/2Q5/8 w - - 0 1	w	2	1	2	1	this	none
+chess.csv:66	8/5p2/6k1/K7/8/8/8/8 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+chess.csv:67	6k1/1n6/1B6/8/8/8/8/2K5 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:68	7k/1R6/8/8/8/8/4r3/K7 w - - 0 1	w	0	0	0	0	both	none
+chess.csv:69	8/6k1/8/8/3K4/b7/1Q6/8 w - - 0 1	w	2	1	2	1	this	none
+chess.csv:70	K5n1/8/8/7n/k7/8/8/8 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:71	8/8/2K5/k7/1q6/5r2/8/8 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+chess.csv:72	7N/8/8/7P/8/1K6/8/5k2 w - - 0 1	w	2	1	2	1	this	none
+chess.csv:73	3K4/4n3/2k5/8/b7/8/8/8 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:74	4b3/6k1/8/8/8/8/7b/4K3 b - - 0 1	b	2	28	2	28	other	one-ply
+chess.csv:75	8/5k2/1K6/8/8/6n1/8/2B5 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:76	4Kn2/2R5/8/8/8/3k4/8/8 b - - 0 1	b	0	0	0	0	this	none
+chess.csv:77	8/k7/8/3q4/8/7Q/2K5/8 b - - 0 1	b	0	0	0	0	both	none
+chess.csv:78	4K3/8/8/8/1Q6/3b4/7k/8 b - - 0 1	b	-2	-18	-2	-18	other	one-ply
+chess.csv:79	8/8/8/3Kn3/8/8/4k3/N7 b - - 0 1	b	0	0	0	0	both	none
+chess.csv:80	2kn4/8/K7/8/4R3/8/8/8 b - - 0 1	b	0	0	0	0	this	none
+chess.csv:81	8/2k5/8/8/8/4Qr2/6K1/8 b - - 0 1	b	2	1	2	1	other	none
+chess.csv:82	4r3/8/8/2K5/8/8/3P4/k7 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:83	5K2/1Pk5/4b3/8/8/8/8/8 b - - 0 1	b	0	0	0	0	other	none
+chess.csv:84	8/4K3/5r2/8/8/8/6k1/7b w - - 0 1	w	0	0	0	0	other	none
+chess.csv:85	8/8/Q1q5/8/8/2k5/4K3/8 w - - 0 1	w	2	1	2	1	both	none
+chess.csv:86	6q1/8/6K1/4R3/1k6/8/8/8 w - - 0 1	w	-2	-46	-2	-46	other	one-ply
+chess.csv:87	8/3K4/8/8/1k6/1B4P1/8/8 w - - 0 1	w	2	1	2	1	this	none
+chess.csv:88	1n6/8/8/3k4/8/1K2n3/8/8 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:89	2b5/3K4/4R3/3k4/8/8/8/8 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:90	8/8/8/8/4k3/2q5/3K4/6r1 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+chess.csv:91	8/8/3K4/3n4/8/3k4/8/4n3 b - - 0 1	b	0	0	0	0	this	none
+chess.csv:92	5K2/8/8/8/8/8/N7/4k2n b - - 0 1	b	0	0	0	0	both	none
+chess.csv:93	8/8/6K1/8/p7/5R2/6k1/8 w - - 0 1	w	2	3	2	3	this	table
+chess.csv:94	7N/q7/8/7K/1k6/8/8/8 w - - 0 1	w	-2	-20	-2	-20	other	one-ply
+chess.csv:95	8/2k5/p7/3K2P1/8/8/8/8 b - - 0 1	b	0	0	0	0	both	none
+chess.csv:96	1bB5/8/1k6/8/8/8/6K1/8 b - - 0 1	b	0	0	0	0	both	none
+chess.csv:97	8/8/3Q4/8/8/8/q7/4k1K1 b - - 0 1	b	0	0	0	0	both	none
+chess.csv:98	8/1K6/1R6/8/8/8/2k5/5B2 w - - 0 1	w	2	15	2	15	this	table
+chess.csv:99	8/4p3/8/3n4/6K1/8/8/6k1 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+chess.csv:100	8/8/8/2K5/5kp1/8/8/8 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:101	8/3K4/5k2/8/1N6/4n3/8/8 b - - 0 1	b	0	0	0	0	both	none
+chess.csv:102	8/8/8/3k2P1/8/8/3q4/K7 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:103	6B1/8/8/1n6/8/5k2/8/1K6 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:104	8/8/1n5B/8/8/8/6K1/2k5 b - - 0 1	b	0	0	0	0	other	none
+chess.csv:105	3K1b2/2R5/8/8/8/1k6/8/8 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:106	7K/8/8/8/4k3/1N6/3n4/8 b - - 0 1	b	0	0	0	0	both	none
+chess.csv:107	6r1/8/5K2/8/8/8/8/1k1n4 b - - 0 1	b	2	21	2	21	this	table
+chess.csv:108	8/8/4K3/k7/4q3/8/6p1/8 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+chess.csv:109	7B/8/8/7B/8/3k4/8/6K1 b - - 0 1	b	-2	-33	-2	-33	this	table
+chess.csv:110	8/8/8/3r4/2K5/8/2k3n1/8 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:111	8/8/q1P5/8/5k2/8/8/6K1 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:112	7B/2k5/8/8/6p1/8/8/1K6 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:113	5k2/8/4K3/8/3r1B2/8/8/8 b - - 0 1	b	2	1	2	1	other	none
+chess.csv:114	8/8/8/8/4k3/8/8/1R2R1K1 b - - 0 1	b	-2	-8	-2	-8	other	one-ply
+chess.csv:115	k7/7K/8/p7/6n1/8/8/8 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+chess.csv:116	8/4p2K/3B4/7k/8/8/8/8 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:117	7K/6p1/8/8/k1R5/8/8/8 b - - 0 1	b	-2	-4	-2	-4	other	one-ply
+chess.csv:118	8/7n/8/N1K5/6k1/8/8/8 w - - 0 1	w	0	0	0	0	both	none
+chess.csv:119	8/8/5k2/8/2K5/3N4/2B5/8 w - - 0 1	w	2	48	2	48	other	one-ply
+chess.csv:120	8/7r/8/1k4K1/8/8/8/3B4 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:121	8/8/4K3/8/8/1k6/8/4RN2 b - - 0 1	b	-2	-16	-2	-16	other	one-ply
+chess.csv:122	8/5q2/8/2K5/8/8/k7/1R6 w - - 0 1	w	-2	-54	-2	-54	other	one-ply
+chess.csv:123	8/8/8/5Q2/6K1/1k6/7p/8 w - - 0 1	w	2	3	2	3	this	table
+chess.csv:124	2K5/8/8/kr6/8/8/8/4b3 b - - 0 1	b	2	11	2	11	this	table
+chess.csv:125	8/8/8/N2K1k2/P7/8/8/8 b - - 0 1	b	-2	-4	-2	-4	other	one-ply
+chess.csv:126	8/8/8/8/4P3/6k1/5N2/4K3 w - - 0 1	w	2	1	2	1	this	none
+chess.csv:127	8/6N1/8/8/7k/8/p7/4K3 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:128	8/3p4/5p2/2K5/8/8/8/2k5 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:129	8/8/2q1k3/8/5K2/8/3r4/8 w - - 0 1	w	-2	-6	-2	-6	other	one-ply
+chess.csv:130	3Kb3/7k/8/8/8/8/4Q3/8 b - - 0 1	b	-2	-10	-2	-10	other	one-ply
+chess.csv:131	8/8/8/3p4/7b/8/6K1/3k4 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:132	8/4K3/2P5/4k3/7B/8/8/8 w - - 0 1	w	2	1	2	1	this	none
+chess.csv:133	8/7k/8/4KP2/8/8/1p6/8 w - - 0 1	w	-2	-1	-2	-1	both	table
+chess.csv:134	8/8/8/8/7K/p4k2/8/1r6 w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+chess.csv:135	2K1N3/8/8/8/8/7p/4k3/8 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:136	8/k7/8/5N2/8/4K3/3r4/8 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:137	1k6/1R3P2/8/8/8/8/8/6K1 b - - 0 1	b	-2	-2	-2	-2	other	one-ply
+chess.csv:138	8/5k2/8/6n1/7r/7K/8/8 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:139	8/6K1/6R1/6R1/7k/8/8/8 w - - 0 1	w	2	1	2	1	this	table
+chess.csv:140	5b2/8/2kq4/4K3/8/8/8/8 w - - 0 1	w	-2	-10	-2	-10	other	one-ply
+chess.csv:141	8/2K5/8/8/8/4k2N/8/6n1 w - - 0 1	w	0	0	0	0	both	none
+chess.csv:142	1k6/4P3/8/5QK1/8/8/8/8 b - - 0 1	b	-2	-2	-2	-2	other	one-ply
+chess.csv:143	8/8/2r5/8/k7/3K4/6r1/8 w - - 0 1	w	-2	-6	-2	-6	other	one-ply
+chess.csv:144	6N1/8/8/2k5/7N/1K6/8/8 b - - 0 1	b	0	0	0	0	other	none
+chess.csv:145	8/2k5/8/8/2n5/8/8/K5q1 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+chess.csv:146	8/3k4/8/8/8/4q3/3K4/7r w - - 0 1	w	-2	-2	-2	-2	other	one-ply
+chess.csv:147	8/4K3/8/2B1k3/8/8/7P/8 b - - 0 1	b	-2	-2	-2	-2	other	one-ply
+chess.csv:148	8/8/r7/8/7k/8/2K5/5N2 b - - 0 1	b	0	0	0	0	other	none
+chess.csv:149	8/8/8/2k5/8/2b5/8/K2R4 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:150	5k2/5P2/8/8/8/8/4B3/1K6 b - - 0 1	b	0	0	0	0	other	none
+chess.csv:151	8/2q5/8/8/1k6/7K/8/7B w - - 0 1	w	-2	-14	-2	-14	other	one-ply
+chess.csv:152	2b4q/4K3/8/5k2/8/8/8/8 b - - 0 1	b	2	3	2	3	this	table
+chess.csv:153	8/8/8/1K6/8/7Q/8/3kb3 w - - 0 1	w	2	7	2	7	this	table
+chess.csv:154	8/7k/K7/6r1/8/5R2/8/8 w - - 0 1	w	0	0	0	0	both	none
+chess.csv:155	8/8/1b6/8/8/8/1k4QK/8 b - - 0 1	b	-2	-18	-2	-18	other	one-ply
+chess.csv:156	q7/8/8/2b2k2/8/3K4/8/8 b - - 0 1	b	2	5	2	5	this	table
+chess.csv:157	7k/5K2/6q1/8/8/8/8/2Q5 w - - 0 1	w	2	1	2	1	both	none
+chess.csv:158	1B6/8/8/1Q6/8/k7/8/7K b - - 0 1	b	-2	-6	-2	-6	other	one-ply
+chess.csv:159	6R1/8/5b2/5K2/8/8/8/1k6 b - - 0 1	b	0	0	0	0	this	none
+chess.csv:160	8/8/8/1N1Q4/2K5/6k1/8/8 w - - 0 1	w	2	9	2	9	this	table
+chess.csv:161	2k5/8/4N3/2K5/8/1b6/8/8 b - - 0 1	b	0	0	0	0	this	none
+chess.csv:162	8/8/2Q5/8/8/1b6/7K/1k6 w - - 0 1	w	2	15	2	15	this	table
+chess.csv:163	8/8/2N5/3k4/8/1K6/2b5/8 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:164	8/8/8/3k4/6p1/8/P7/2K5 b - - 0 1	b	2	1	2	1	both	none
+chess.csv:165	8/8/3P1K1p/1k6/8/8/8/8 b - - 0 1	b	-2	-3	-2	-3	both	table
+chess.csv:166	8/8/6k1/2r5/6K1/8/N7/8 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:167	5R2/1K6/8/4N3/8/8/8/1k6 w - - 0 1	w	2	13	2	13	this	table
+chess.csv:168	8/8/8/2R5/1K6/8/5k2/8 w - - 0 1	w	2	21	2	21	this	table
+chess.csv:169	3K4/8/8/8/8/8/2k2b1N/8 b - - 0 1	b	0	0	0	0	this	none
+chess.csv:170	8/8/8/3q4/8/5k1P/7K/8 w - - 0 1	w	-2	-4	-2	-4	other	one-ply
+chess.csv:171	4k3/2b5/2N5/8/4K3/8/8/8 b - - 0 1	b	0	0	0	0	this	none
+chess.csv:172	R7/8/6R1/8/7k/1K6/8/8 b - - 0 1	b	-2	-2	-2	-2	other	one-ply
+chess.csv:173	K7/3q4/5R2/5k2/8/8/8/8 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:174	2k1b3/1q6/8/8/8/8/K7/8 w - - 0 1	w	-2	-6	-2	-6	other	one-ply
+chess.csv:175	8/8/1Pk5/8/8/4b3/8/7K b - - 0 1	b	0	0	0	0	other	none
+chess.csv:176	4k3/8/8/8/8/4b3/1K6/n7 b - - 0 1	b	2	56	2	56	other	one-ply
+chess.csv:177	2B5/8/1K6/r7/5k2/8/8/8 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:178	7K/8/8/N3k3/7P/8/8/8 b - - 0 1	b	0	0	0	0	other	none
+chess.csv:179	8/1K6/1b6/8/8/4n3/2k5/8 b - - 0 1	b	2	52	2	52	other	one-ply
+chess.csv:180	K7/8/8/3R4/8/8/7B/7k b - - 0 1	b	-2	-16	-2	-16	other	one-ply
+chess.csv:181	1K6/8/6B1/8/8/8/5B2/k7 b - - 0 1	b	-2	-27	-2	-27	this	table
+chess.csv:182	8/1KP5/8/8/8/2N1k3/8/8 w - - 0 1	w	2	1	2	1	this	none
+chess.csv:183	8/8/8/8/5r2/8/3N2k1/3K4 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:184	7R/8/8/8/B6k/8/8/K7 b - - 0 1	b	-2	-22	-2	-22	other	one-ply
+chess.csv:185	5N2/8/8/6K1/1k6/8/3n4/8 w - - 0 1	w	0	0	0	0	both	none
+chess.csv:186	1K6/8/8/8/5k2/1Q6/8/5b2 b - - 0 1	b	-2	-22	-2	-22	other	one-ply
+chess.csv:187	1r6/5k2/1n6/8/8/K7/8/8 w - - 0 1	w	-2	-16	-2	-16	other	one-ply
+chess.csv:188	8/8/6K1/8/4n3/4p1k1/8/8 b - - 0 1	b	2	1	2	1	this	none
+chess.csv:189	8/7k/8/8/3K4/pQ6/8/8 w - - 0 1	w	2	1	2	1	this	none
+chess.csv:190	8/8/5N2/6K1/8/3kN3/8/8 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:191	1k4b1/8/1r2K3/8/8/8/8/8 w - - 0 1	w	-2	-18	-2	-18	other	one-ply
+chess.csv:192	8/8/2kb4/8/8/7Q/8/7K b - - 0 1	b	-2	-22	-2	-22	other	one-ply
+chess.csv:193	6n1/8/8/8/4r3/8/k4K2/8 w - - 0 1	w	-2	-18	-2	-18	other	one-ply
+chess.csv:194	K7/8/b3N3/7k/8/8/8/8 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:195	8/3k4/8/8/8/8/4P3/3K4 w - - 0 1	w	0	0	0	0	this	none
+chess.csv:196	8/8/3k4/8/8/6KN/3N4/8 b - - 0 1	b	0	0	0	0	other	none
+chess.csv:197	8/6k1/8/8/8/3Q4/8/4K2N b - - 0 1	b	-2	-12	-2	-12	other	one-ply
+chess.csv:198	B3K2B/8/8/8/8/8/4k3/8 b - - 0 1	b	-2	-33	-2	-33	this	table
+chess.csv:199	6k1/8/8/8/8/4n3/8/K7 b - - 0 1	b	0	0	0	0	this	none
+chess.csv:200	8/2k5/8/1K6/4n3/8/7n/8 w - - 0 1	w	0	0	0	0	other	none
+chess.csv:201	1R6/3k4/8/8/8/1K6/8/2q5 b - - 0 1	b	2	3	2	3	this	table

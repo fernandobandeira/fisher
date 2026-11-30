@@ -1,9 +1,21 @@
 # Written by fisher-wkh.1 on 2026-11-30 with syzygy.py broken, from
 # test-data/syzygy/KRvKN.rtbw (sha256 a8cde902b010bf6c8763c97d19b5430b422e74db9cb8e9d5e67fa07373c13c5b, 100048 bytes).
-# Position probed: 8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1; intact WDL -2 (python-chess).
-# The WDL probe of that position reads compressed block 240, bytes
-# 63232 to 63295 of the table.
-case	bytes	sha256	change	python-chess	shakmaty-syzygy
-truncated	63231	c9574a267947862814d19961103cb1aee6de556742218e5b444059125328765c	the first 63231 bytes only	OSError: invalid file size: ensure 'test-data/syzygy/broken/truncated/KRvKN.rtbw' is a valid syzygy tablebase file	exit 1: Error: Custom { kind: InvalidData, error: "unexpected file size" }
-bad-magic	100048	b5f227fed8f1ae147979ba1895e69c31e6983d738f56bb57286081bab7ba28df	byte 0 XOR 0xFF	OSError: invalid magic header: ensure 'test-data/syzygy/broken/bad-magic/KRvKN.rtbw' is a valid syzygy tablebase file	error failed to probe wdl table KRvKN: invalid magic header bytes: [8e, e8, 23, 5d]
-flipped-byte	100048	322d9d2cc3f191f0696768452578e1b6dab9aaee164a79b6805b890d1d09b5cc	byte 63232 XOR 0xFF, the first byte of block 240	0	0
+# test-data/syzygy/KRvKN.rtbz (sha256 c0df57d0b066cdd7be5bdf9b14745f6ead1fd8e9fba2b77fe0f3cb56ebef7ae0, 93200 bytes).
+# Position probed: 8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1; intact WDL -2 and DTZ -1,
+# from both witnesses with the intact tables alone. Its WDL probe reads
+# block 240 of the WDL table (bytes 63232 to 63295), and its DTZ probe
+# block 112 of the DTZ table (bytes 34304 to 34559). Each directory holds one
+# broken table and the other table of the pair intact. See README.md.
+case	file	bytes	sha256	change	probe	intact	python-chess	shakmaty-syzygy	required
+wdl-truncated	KRvKN.rtbw	63231	c9574a267947862814d19961103cb1aee6de556742218e5b444059125328765c	the first 63231 bytes only	wdl	-2	OSError: invalid file size: ensure 'test-data/syzygy/broken/wdl-truncated/KRvKN.rtbw' is a valid syzygy tablebase file	exit 1: Error: Custom { kind: InvalidData, error: "unexpected file size" }	error
+wdl-truncated	KRvKN.rtbw	63231	c9574a267947862814d19961103cb1aee6de556742218e5b444059125328765c	the first 63231 bytes only	dtz	-1	OSError: invalid file size: ensure 'test-data/syzygy/broken/wdl-truncated/KRvKN.rtbw' is a valid syzygy tablebase file	exit 1: Error: Custom { kind: InvalidData, error: "unexpected file size" }	error
+wdl-bad-magic	KRvKN.rtbw	100048	b5f227fed8f1ae147979ba1895e69c31e6983d738f56bb57286081bab7ba28df	byte 0 XOR 0xFF	wdl	-2	OSError: invalid magic header: ensure 'test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw' is a valid syzygy tablebase file	error failed to probe wdl table KRvKN: invalid magic header bytes: [8e, e8, 23, 5d]	error
+wdl-bad-magic	KRvKN.rtbw	100048	b5f227fed8f1ae147979ba1895e69c31e6983d738f56bb57286081bab7ba28df	byte 0 XOR 0xFF	dtz	-1	OSError: invalid magic header: ensure 'test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw' is a valid syzygy tablebase file	error failed to probe wdl table KRvKN: invalid magic header bytes: [8e, e8, 23, 5d]	error
+wdl-flipped-byte	KRvKN.rtbw	100048	322d9d2cc3f191f0696768452578e1b6dab9aaee164a79b6805b890d1d09b5cc	byte 63232 XOR 0xFF, the first byte of block 240	wdl	-2	0	0	not detected (D135)
+wdl-flipped-byte	KRvKN.rtbw	100048	322d9d2cc3f191f0696768452578e1b6dab9aaee164a79b6805b890d1d09b5cc	byte 63232 XOR 0xFF, the first byte of block 240	dtz	-1	0	0	not detected (D135)
+dtz-truncated	KRvKN.rtbz	34303	548045d6cc96bcccdd22399b7a6614e2eee26311913eef2afc7b5f839a0ed1b2	the first 34303 bytes only	wdl	-2	-2	exit 1: Error: Custom { kind: InvalidData, error: "unexpected file size" }	-2 or error
+dtz-truncated	KRvKN.rtbz	34303	548045d6cc96bcccdd22399b7a6614e2eee26311913eef2afc7b5f839a0ed1b2	the first 34303 bytes only	dtz	-1	OSError: invalid file size: ensure 'test-data/syzygy/broken/dtz-truncated/KRvKN.rtbz' is a valid syzygy tablebase file	exit 1: Error: Custom { kind: InvalidData, error: "unexpected file size" }	error
+dtz-bad-magic	KRvKN.rtbz	93200	9ab2cce40f55a2194459035228d52930a08178d04c92696618ab7417e308200d	byte 0 XOR 0xFF	wdl	-2	-2	-2	-2 or error
+dtz-bad-magic	KRvKN.rtbz	93200	9ab2cce40f55a2194459035228d52930a08178d04c92696618ab7417e308200d	byte 0 XOR 0xFF	dtz	-1	OSError: invalid magic header: ensure 'test-data/syzygy/broken/dtz-bad-magic/KRvKN.rtbz' is a valid syzygy tablebase file	error failed to probe dtz table KRvKN: invalid magic header bytes: [28, 66, c, a5]	error
+dtz-flipped-byte	KRvKN.rtbz	93200	56ac4fb2afb055df1b56a374e8ddd9f38aad5fab41d6dcbcfb850b7a3ef220ce	byte 34304 XOR 0xFF, the first byte of block 112	wdl	-2	-2	-2	-2
+dtz-flipped-byte	KRvKN.rtbz	93200	56ac4fb2afb055df1b56a374e8ddd9f38aad5fab41d6dcbcfb850b7a3ef220ce	byte 34304 XOR 0xFF, the first byte of block 112	dtz	-1	-15	-15	not detected (D135)

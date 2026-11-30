@@ -565,16 +565,21 @@ from the `go`.
 
 fisher-01c.1 staged the [verdicts, positions and sessions for the draws by rule](draws/README.md)
 on 2026-11-29 for fisher-01c.3, fisher-01c.4 and fisher-01c.5, under
-fisher-r6y D119, D120 and D123. No test reads them until those slices. They
-hold python-chess 1.11.2's third occurrence, fifty-move rule, checkmate and
+fisher-r6y D119, D120 and D123. They hold python-chess 1.11.2's third occurrence, fifty-move rule, checkmate and
 insufficient material for every position of 12 games, six of them fisher's
 games from Actions run 45876884742. Seventeen chosen positions give
 shakmaty 0.30.3's and python-chess's insufficient material, with the
-verdict of FIDE Laws article 5.2.2. Four sessions give the root before
-26...Qb1 of opening 4 with its moves (a2b1 scores `cp 0` and is not chosen)
-and from its FEN alone (every score as at 2e40154), a halfmove clock of 99,
-and a capture into insufficient material. A plain minimax with the draws
-gives every score.
+verdict of FIDE Laws article 5.2.2. fisher-01c.5 activated four sessions:
+
+- [Opening 4 with moves](uci/draws/opening-4-moves.uci) scores a2b1 at `cp 0`
+  and chooses a different move.
+- [Opening 4 from FEN](uci/draws/opening-4-fen.uci) keeps the scores from
+  2e40154.
+- [Fifty-move rule](uci/draws/fifty-moves.uci) starts at a halfmove clock of 99.
+- [Insufficient material](uci/draws/insufficient-material.uci) reaches a draw
+  by capture.
+
+Plain minimax with the draw rules gives every score.
 
 ## FEN pilot decisions
 

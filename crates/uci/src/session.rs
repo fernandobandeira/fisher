@@ -86,7 +86,7 @@ pub fn search_nodes_at_depth(
     search: impl FnOnce(&mut Game, SearchRequest, &mut dyn FnMut(SearchReport)),
 ) -> u64 {
     let parameters = parse_go(command_tokens(&format!("depth {depth}")));
-    let request = search_request(position, &parameters, DEFAULT_MULTIPV);
+    let request = search_request(position, Arc::default(), &parameters, DEFAULT_MULTIPV);
     let mut nodes = 0;
     search(&mut Game::default(), request, &mut |report| {
         if let SearchReport::FinishedDepth(finished) = report {
@@ -218,6 +218,7 @@ impl Hold {
 
 struct Session {
     position: Position,
+    earlier: Arc<[Position]>,
     requested_variations: NonZeroU8,
     ponder: bool,
     active: Active,
@@ -231,6 +232,7 @@ impl Session {
     fn new(events: mpsc::Receiver<Event>, requests: mpsc::Sender<Work>) -> Self {
         Self {
             position: Position::starting(),
+            earlier: Arc::default(),
             requested_variations: DEFAULT_MULTIPV,
             ponder: DEFAULT_PONDER,
             active: Active::Idle,
@@ -382,8 +384,9 @@ impl Session {
             .map_err(|cause| cause.to_string())
             .and_then(setup_position)
         {
-            Ok(next) => {
-                self.position = next;
+            Ok((position, earlier)) => {
+                self.position = position;
+                self.earlier = earlier;
                 Ok(())
             }
             Err(cause) => send(
@@ -400,7 +403,12 @@ impl Session {
                 &Response::InfoString("go rejected: waiting for stop"),
             );
         }
-        let request = search_request(self.position, parameters, self.requested_variations);
+        let request = search_request(
+            self.position,
+            Arc::clone(&self.earlier),
+            parameters,
+            self.requested_variations,
+        );
         self.active = Active::Searching {
             interrupt: Arc::clone(&request.interrupt),
             hold: Hold {
@@ -486,12 +494,14 @@ impl Session {
 
 fn search_request(
     position: Position,
+    earlier: Arc<[Position]>,
     parameters: &GoParameters,
     requested_variations: NonZeroU8,
 ) -> SearchRequest {
     // TODO(fisher-7vo): Obey searchmoves and mate.
     SearchRequest {
         position,
+        earlier,
         requested_variations,
         limits: Limits {
             depth: parameters.depth,
@@ -568,11 +578,12 @@ fn nodes_per_second(nodes: u64, time_ms: u64) -> u64 {
     u64::try_from(rate).unwrap_or(u64::MAX)
 }
 
-fn setup_position(command: PositionCommand) -> Result<Position, String> {
+fn setup_position(command: PositionCommand) -> Result<(Position, Arc<[Position]>), String> {
     let mut position = match command.source {
         PositionSource::Startpos => Position::starting(),
         PositionSource::Fen(fen) => parse_uci_fen(fen)?,
     };
+    let mut earlier = Vec::with_capacity(command.moves.len());
     for uci_move in command.moves {
         let UciMove::Normal {
             from,
@@ -582,12 +593,13 @@ fn setup_position(command: PositionCommand) -> Result<Position, String> {
         else {
             return Err("null move in position move list".to_owned());
         };
+        earlier.push(position);
         position = position
             .legal_move(from, to, promotion)
             .ok_or_else(|| format!("illegal UCI move {uci_move}"))?
             .play();
     }
-    Ok(position)
+    Ok((position, earlier.into()))
 }
 
 fn parse_uci_fen(mut fen: String) -> Result<Position, String> {

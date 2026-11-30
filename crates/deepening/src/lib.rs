@@ -66,6 +66,8 @@ pub struct Limits {
 #[derive(Debug)]
 pub struct SearchRequest {
     pub position: Position,
+    /// The earlier positions of the game, oldest first, excluding the root.
+    pub earlier: Arc<[Position]>,
     pub limits: Limits,
     pub requested_variations: NonZeroU8,
     pub interrupt: Arc<AtomicBool>,
@@ -309,7 +311,7 @@ fn run_search<const NODES_BETWEEN_READINGS: u64>(
         };
         let Some(result) = minimax_variations_until_interrupted(
             &request.position,
-            &[],
+            &request.earlier,
             depth,
             request.requested_variations,
             &mut memory,

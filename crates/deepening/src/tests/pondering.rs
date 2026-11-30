@@ -48,6 +48,7 @@ fn run_schedule_reading_every<const NODES_BETWEEN_READINGS: u64>(
 ) {
     let request = SearchRequest {
         position: Position::starting(),
+        earlier: Arc::default(),
         requested_variations: NonZeroU8::MIN,
         limits,
         interrupt: Arc::new(AtomicBool::new(false)),

@@ -191,8 +191,14 @@ fn stored_then_asked(
             RefCell::new(TranspositionTable::with_entries(1));
     }
     TABLE.with_borrow_mut(|table| {
-        table.remember(0, None, (stored_ply, stored_remaining), (returned, given));
-        table.probe(0, (ply, remaining), window).1
+        table.remember(
+            0,
+            None,
+            (stored_ply, stored_remaining),
+            0,
+            (returned, given),
+        );
+        table.probe(0, (ply, remaining), 0, window).1
     })
 }
 

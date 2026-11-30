@@ -76,11 +76,8 @@ fn a_quiet_cutoff_fills_only_the_killer_slot_at_its_ply() {
     let moves = position.legal_moves();
     let reply = find_move(&moves, "h8h7");
     let mut killers = [KillerMoves::default(); 3];
-    let mut progress = SearchProgress {
-        nodes: 0,
-        killers: &mut killers,
-        table: &mut crate::TranspositionTable::with_entries(0),
-    };
+    let mut table = crate::TranspositionTable::with_entries(0);
+    let mut progress = SearchProgress::new(&[], &position, &mut killers, &mut table);
     let Ok(score) = search(
         &position,
         1,

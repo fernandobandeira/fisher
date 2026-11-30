@@ -51,7 +51,7 @@ fn found_after_storing(entries: usize, hashes: &[u64]) -> Result<usize, String> 
     let [movement, ..] = moves()?;
     let mut table = TranspositionTable::with_entries(entries);
     for &hash in hashes {
-        table.remember(hash, Some(movement), (0, 1), (0, (-1, 1)));
+        table.remember(hash, Some(movement), (0, 1), 0, (0, (-1, 1)));
     }
     Ok(hashes
         .iter()
@@ -106,7 +106,7 @@ fn four_positions_fit_in_one_cluster() -> TestResult {
     let hashes = spread_hashes(4, 1);
     let mut table = TranspositionTable::with_entries(4);
     for ((&hash, &movement), depth) in hashes.iter().zip(&keys).zip(1..) {
-        table.remember(hash, Some(movement), (0, depth), (0, (-1, 1)));
+        table.remember(hash, Some(movement), (0, depth), 0, (0, (-1, 1)));
     }
     for ((&hash, &movement), depth) in hashes.iter().zip(&keys).zip(1..) {
         let entry = table.entry(hash);
@@ -136,9 +136,9 @@ fn storing_a_position_again_replaces_its_own_entry() -> TestResult {
     let [first, second, third, _] = moves()?;
     let [a, b, ..] = four_hashes(2);
     let mut table = TranspositionTable::with_entries(4);
-    table.remember(a, Some(first), (0, 2), (0, (-1, 1)));
-    table.remember(b, Some(second), (0, 1), (0, (-1, 1)));
-    table.remember(a, Some(third), (0, 3), (0, (-1, 1)));
+    table.remember(a, Some(first), (0, 2), 0, (0, (-1, 1)));
+    table.remember(b, Some(second), (0, 1), 0, (0, (-1, 1)));
+    table.remember(a, Some(third), (0, 3), 0, (0, (-1, 1)));
     assert!(stored(&table, a) == Some((third, 3)));
     assert!(stored(&table, b) == Some((second, 1)));
     Ok(())
@@ -153,9 +153,9 @@ fn storing_a_position_again_in_a_full_cluster_keeps_the_others() -> TestResult {
     let [a, b, c, d] = four_hashes(2);
     let mut table = TranspositionTable::with_entries(4);
     for (hash, depth) in [(a, 1), (b, 3), (c, 2), (d, 4)] {
-        table.remember(hash, Some(first), (0, depth), (0, (-1, 1)));
+        table.remember(hash, Some(first), (0, depth), 0, (0, (-1, 1)));
     }
-    table.remember(b, Some(second), (0, 4), (0, (-1, 1)));
+    table.remember(b, Some(second), (0, 4), 0, (0, (-1, 1)));
     assert!(stored(&table, b) == Some((second, 4)));
     for (hash, depth) in [(a, 1), (c, 2), (d, 4)] {
         assert!(
@@ -174,10 +174,10 @@ fn a_full_cluster_throws_out_its_least_remaining_depth() -> TestResult {
     let hashes = spread_hashes(5, 3);
     let mut table = TranspositionTable::with_entries(4);
     for (&hash, depth) in hashes.iter().zip([3, 1, 2, 4]) {
-        table.remember(hash, Some(first), (0, depth), (0, (-1, 1)));
+        table.remember(hash, Some(first), (0, depth), 0, (0, (-1, 1)));
     }
     let newcomer = hashes.get(4).copied().ok_or("five hashes")?;
-    table.remember(newcomer, Some(second), (0, 2), (0, (-1, 1)));
+    table.remember(newcomer, Some(second), (0, 2), 0, (0, (-1, 1)));
 
     let found: Vec<_> = hashes
         .iter()
@@ -202,10 +202,10 @@ fn a_fail_low_never_takes_another_position_s_move() -> TestResult {
     let mut table = TranspositionTable::with_entries(4);
     let held = [(first, 3), (second, 1), (third, 2), (fourth, 4)];
     for (&hash, &(movement, depth)) in hashes.iter().zip(&held) {
-        table.remember(hash, Some(movement), (0, depth), (0, (-1, 1)));
+        table.remember(hash, Some(movement), (0, depth), 0, (0, (-1, 1)));
     }
     let newcomer = hashes.get(4).copied().ok_or("five hashes")?;
-    table.remember(newcomer, None, (0, 2), (0, (0, 1)));
+    table.remember(newcomer, None, (0, 2), 0, (0, (0, 1)));
 
     let new_entry = table.entry(newcomer).ok_or("the fail low left no entry")?;
     assert!(
@@ -288,3 +288,37 @@ fn eight_positions_fill_both_clusters_of_eight_entries() -> TestResult {
 }
 
 mod per_go;
+
+/// D117: reaching the hundredth ply disables a score in either direction,
+/// even when the two positions have the same hash. The move can still order
+/// the search.
+#[test]
+fn the_fifty_move_rule_limits_table_scores_but_keeps_move_hints() -> TestResult {
+    let [movement, ..] = moves()?;
+    let hash = 17;
+    let depth = (1, 2);
+    let window = (0, 1);
+    let mut table = TranspositionTable::with_entries(1);
+
+    table.remember(hash, Some(movement), depth, 97, (1, window));
+    assert!(
+        table.probe(hash, depth, 97, window) == (Some(movement), Some(1)),
+        "a score just below the threshold is available"
+    );
+    assert!(
+        table.probe(hash, depth, 98, window) == (Some(movement), None),
+        "a probe at the threshold gives only a move hint"
+    );
+    assert!(
+        table.probe(hash, depth, u64::MAX, window) == (Some(movement), None),
+        "the largest halfmove clock gives only a move hint"
+    );
+
+    table.clear();
+    table.remember(hash, Some(movement), depth, 98, (0, window));
+    assert!(
+        table.probe(hash, depth, 97, window) == (Some(movement), None),
+        "a score found at the threshold is not stored"
+    );
+    Ok(())
+}

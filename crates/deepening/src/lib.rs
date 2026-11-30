@@ -261,6 +261,7 @@ fn run_search<const NODES_BETWEEN_READINGS: u64>(
         };
         let Some(result) = minimax_variations_until_interrupted(
             &request.position,
+            &[],
             depth,
             request.requested_variations,
             &mut memory,

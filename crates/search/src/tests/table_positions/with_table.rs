@@ -96,11 +96,8 @@ pub(super) fn search_node(
         .order
         .killers
         .resize(usize::from(ply + remaining), KillerMoves::default());
-    let mut progress = SearchProgress {
-        nodes: 0,
-        killers: &mut memory.order.killers,
-        table: &mut memory.table,
-    };
+    let mut progress =
+        SearchProgress::new(&[], position, &mut memory.order.killers, &mut memory.table);
     let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
     let score = crate::search(
         position,

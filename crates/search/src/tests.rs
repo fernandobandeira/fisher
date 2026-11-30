@@ -70,6 +70,7 @@ fn search_depth(
 ) -> Option<FinishedResult> {
     crate::minimax_variations_until_interrupted(
         position,
+        &[],
         depth,
         requested,
         &mut memory.order,

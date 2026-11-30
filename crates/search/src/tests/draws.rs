@@ -385,3 +385,61 @@ fn the_replay_accepts_a2b1_at_cp_0_only_with_the_earlier_positions() -> TestResu
     }
     Ok(())
 }
+
+#[test]
+fn search_draw_rules_match_the_staged_game_verdicts() -> TestResult {
+    let mut checked = 0;
+    for fields in data_lines(GAMES) {
+        let [id, fen, moves, ..] = fields[..] else {
+            return Err(format!("games.tsv: too few fields in {fields:?}").into());
+        };
+        let (mut earlier, last) = game_after(fen, moves)?;
+        earlier.push(last);
+        let verdicts = verdicts_of(id)?;
+        assert_eq!(earlier.len(), verdicts.len(), "positions of {id}");
+        for (ply, verdict) in verdicts.iter().enumerate() {
+            let (before, position) = earlier.split_at(ply);
+            let position = position.first().ok_or("missing position")?;
+            let case = format!("{id} at ply {ply}");
+            assert_eq!(position.to_fen(), verdict.fen, "FEN of {case}");
+            assert_eq!(search_answers(before, position), verdict.answers, "{case}");
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 309, "positions in verdicts.tsv");
+    Ok(())
+}
+
+fn search_answers(earlier: &[Position], position: &Position) -> [bool; 4] {
+    use crate::draws::{EarlierPositions, fifty_move_draw};
+
+    let prior = EarlierPositions::new(earlier, position);
+    let legal_move = !position.legal_moves().is_empty();
+    [
+        prior.is_third_occurrence(position),
+        fifty_move_draw(position) && legal_move,
+        !legal_move && position.is_in_check(),
+        position.is_insufficient_material(),
+    ]
+}
+
+#[test]
+fn rules_insufficient_material_matches_the_staged_shakmaty_verdicts() -> TestResult {
+    let mut checked = 0;
+    for fields in data_lines(INSUFFICIENT_MATERIAL) {
+        let [id, _, fen, _, shakmaty, _] = fields[..] else {
+            return Err(
+                format!("insufficient-material.tsv: expected 6 fields in {fields:?}").into(),
+            );
+        };
+        let position = Position::from_fen(fen)?;
+        assert_eq!(
+            position.is_insufficient_material().to_string(),
+            shakmaty,
+            "shakmaty's answer for {id}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 17, "rows in insufficient-material.tsv");
+    Ok(())
+}

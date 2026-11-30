@@ -27,7 +27,8 @@ use rules::{Move, Position};
 use super::super::{
     super::{
         comparison::{move_text, score_value},
-        plain_minimax::{PlainMinimax, plain_minimax},
+        draw_rules::drawn_by_rule,
+        plain_minimax::{PlainMinimax, chess_position, plain_minimax_after},
     },
     BOUND_AT_ALPHA, DEEPER_ENTRY, IS_MATED, LOSING_CAPTURE, LOSING_CAPTURE_AFTER,
     LOSING_CAPTURE_COLORS_SWAPPED, LOSING_CAPTURE_COLORS_SWAPPED_AFTER, MATES, MINOR_PIECES,
@@ -253,7 +254,7 @@ impl Plain {
     fn at(&mut self, position: &Position, remaining: u8) -> &PlainMinimax {
         self.0
             .entry((position.to_fen(), remaining))
-            .or_insert_with(|| plain_minimax(position, remaining))
+            .or_insert_with(|| plain_minimax_after(&[], position, remaining))
     }
 
     /// Plain minimax's score of each legal move of `position` searched to
@@ -279,7 +280,7 @@ impl Plain {
 /// search: each move is legal in the position it is played from, plain
 /// minimax scores each position it reaches as the score passed back to it,
 /// and it is as long as the remaining depth or ends where no legal move is
-/// left (D93).
+/// left (D93) or at a draw by rule (D119).
 fn check_variation(
     plain: &mut Plain,
     position: &Position,
@@ -288,6 +289,8 @@ fn check_variation(
     variation: &[Move],
 ) -> Result<(), String> {
     let mut reached = *position;
+    let mut played_positions = vec![chess_position(position)];
+    let mut drawn = false;
     for (played, &movement) in (1_u8..).zip(variation) {
         let left = remaining
             .checked_sub(played)
@@ -299,9 +302,21 @@ fn check_variation(
                 played - 1
             ));
         }
+        if drawn {
+            return Err(format!(
+                "the variation continues past a draw after {} plies",
+                played - 1
+            ));
+        }
         reached = movement.play();
+        played_positions.push(chess_position(&reached));
+        drawn = drawn_by_rule(&played_positions);
         let passed_back = if played % 2 == 0 { held } else { -held };
-        let actual = plain.held(&reached, (ply + played, left));
+        let actual = if drawn {
+            0
+        } else {
+            plain.held(&reached, (ply + played, left))
+        };
         if actual != passed_back {
             return Err(format!(
                 "after {played} plies of the variation plain minimax holds {actual}, not \
@@ -309,7 +324,7 @@ fn check_variation(
             ));
         }
     }
-    if variation.len() < usize::from(remaining) && !reached.legal_moves().is_empty() {
+    if variation.len() < usize::from(remaining) && !drawn && !reached.legal_moves().is_empty() {
         return Err(format!(
             "a variation of {} plies, not {remaining}",
             variation.len()

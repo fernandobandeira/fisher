@@ -63,7 +63,7 @@ fn next_go(table: &mut TranspositionTable) {
 /// The one call that stores `hash` with `movement` at `remaining` plies, as
 /// the search stores a finished position.
 fn store(table: &mut TranspositionTable, hash: u64, movement: MoveKey, remaining: u8) {
-    table.remember(hash, Some(movement), (0, remaining), (0, (-1, 1)));
+    table.remember(hash, Some(movement), (0, remaining), 0, (0, (-1, 1)));
 }
 
 /// The positions of one cluster in a table of four entries, and one more
@@ -287,14 +287,14 @@ fn an_entry_of_an_earlier_go_still_answers_at_its_remaining_depth() -> TestResul
         for go in 1..=3 {
             next_go(&mut table);
             for window in [(0, 1), (-1, 0)] {
-                let (found, cutoff) = table.probe(hash, (0, 2), window);
+                let (found, cutoff) = table.probe(hash, (0, 2), 0, window);
                 assert!(
                     found == Some(movement),
                     "go {go}, window {window:?}: the earlier go's move is gone"
                 );
                 assert_eq!(cutoff, Some(0), "go {go}, window {window:?}");
             }
-            let (found, cutoff) = table.probe(hash, (0, 3), (0, 1));
+            let (found, cutoff) = table.probe(hash, (0, 3), 0, (0, 1));
             assert!(found == Some(movement), "go {go}: deeper, the move is gone");
             assert_eq!(cutoff, None, "go {go}: a score at another remaining depth");
         }

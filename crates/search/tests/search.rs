@@ -309,6 +309,7 @@ fn search_variations(
     let interrupted: &mut dyn FnMut() -> bool = &mut interrupted;
     minimax_variations_until_interrupted(
         root,
+        &[],
         depth,
         requested,
         &mut MoveOrderMemory::default(),

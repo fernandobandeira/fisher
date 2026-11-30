@@ -85,7 +85,7 @@ fn held(table: &mut TranspositionTable, mib: usize) -> Result<usize, String> {
     let [movement, ..] = moves()?;
     let count = mib * MIB / size_of::<Option<Entry>>() * 16;
     for hash in spread(count, 7) {
-        table.remember(hash, Some(movement), (0, 1), (0, (-1, 1)));
+        table.remember(hash, Some(movement), (0, 1), 0, (0, (-1, 1)));
     }
     Ok(spread(count, 7)
         .filter(|&hash| table.entry(hash).is_some())

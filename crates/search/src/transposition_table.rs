@@ -1,6 +1,6 @@
 use std::mem::size_of;
 
-use crate::{CHECKMATE, move_order::MoveKey};
+use crate::{CHECKMATE, draws::FIFTY_MOVE_PLIES, move_order::MoveKey};
 
 const TABLE_BYTES: usize = 16 * 1024 * 1024;
 const ENTRIES_PER_CLUSTER: usize = 4;
@@ -13,7 +13,7 @@ pub(super) struct Entry {
     hash: u64,
     movement: Option<MoveKey>,
     pub(super) remaining_depth: u8,
-    score: StoredScore,
+    score: Option<StoredScore>,
     generation: u8,
 }
 
@@ -124,13 +124,16 @@ impl TranspositionTable {
         &self,
         hash: u64,
         (ply, remaining_depth): (u8, u8),
+        halfmove_clock: u64,
         window: (i32, i32),
     ) -> (Option<MoveKey>, Option<i32>) {
         let Some(entry) = self.entry(hash) else {
             return (None, None);
         };
-        let cutoff = if entry.remaining_depth == remaining_depth {
-            entry.score.cutoff_at(ply, window)
+        let cutoff = if entry.remaining_depth == remaining_depth
+            && score_can_be_reused(halfmove_clock, remaining_depth)
+        {
+            entry.score.and_then(|score| score.cutoff_at(ply, window))
         } else {
             None
         };
@@ -142,6 +145,7 @@ impl TranspositionTable {
         hash: u64,
         movement: Option<MoveKey>,
         (ply, remaining_depth): (u8, u8),
+        halfmove_clock: u64,
         (score, window): (i32, (i32, i32)),
     ) {
         let generation = self.generation;
@@ -163,7 +167,8 @@ impl TranspositionTable {
                 hash,
                 movement,
                 remaining_depth,
-                score: StoredScore::from_search(score, window, ply),
+                score: score_can_be_reused(halfmove_clock, remaining_depth)
+                    .then(|| StoredScore::from_search(score, window, ply)),
                 generation,
             });
         }
@@ -196,4 +201,10 @@ impl TranspositionTable {
         let tail = self.entries.split_at_mut(start).1;
         tail.split_at_mut(tail.len().min(ENTRIES_PER_CLUSTER)).0
     }
+}
+
+// The hash omits the halfmove clock. Keep a move hint even when the depth
+// can reach the fifty-move rule.
+fn score_can_be_reused(halfmove_clock: u64, remaining_depth: u8) -> bool {
+    halfmove_clock.saturating_add(u64::from(remaining_depth)) < FIFTY_MOVE_PLIES
 }

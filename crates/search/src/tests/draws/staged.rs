@@ -58,10 +58,9 @@ fn search_after(
     depth: u8,
     requested: NonZeroU8,
 ) -> Option<FinishedResult> {
-    // TODO(fisher-01c.4): pass `earlier` to the search as D118 adds it, then delete this line.
-    let _ = earlier;
     crate::minimax_variations_until_interrupted(
         position,
+        earlier,
         depth,
         requested,
         &mut MoveOrderMemory::default(),
@@ -460,7 +459,6 @@ fn root_drawn(earlier: &[Position], position: &Position) -> bool {
 }
 
 #[test]
-#[ignore = "fisher-01c.4 activates it: the search takes the earlier positions"]
 fn the_corpus_with_no_earlier_positions_and_a_table_of_no_entries() -> TestResult {
     visit_comparison_corpus(|position, depth| {
         compare_with_one_variation(&search_after, &[], position, depth)
@@ -468,7 +466,6 @@ fn the_corpus_with_no_earlier_positions_and_a_table_of_no_entries() -> TestResul
 }
 
 #[test]
-#[ignore = "fisher-01c.4 activates it: the search takes the earlier positions"]
 fn the_staged_root_scores_with_earlier_positions_and_a_table_of_no_entries() -> TestResult {
     let mut depths = 0;
     for staged in staged_depths()? {
@@ -480,7 +477,6 @@ fn the_staged_root_scores_with_earlier_positions_and_a_table_of_no_entries() -> 
 }
 
 #[test]
-#[ignore = "fisher-01c.4 activates it: the search takes the earlier positions"]
 fn the_roots_where_a_root_move_reaches_a_draw_by_rule() -> TestResult {
     for root in &ROOTS {
         compare_root(&search_after, root)?;

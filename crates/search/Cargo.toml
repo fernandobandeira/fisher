@@ -12,6 +12,7 @@ rules = { path = "../rules" }
 
 [dev-dependencies]
 shakmaty = "0.30.3"
+shakmaty-syzygy = "=0.28.1"
 
 [lints]
 workspace = true

@@ -2814,6 +2814,80 @@ fn rejects_nonzero_stalemate_score() -> io::Result<()> {
     Ok(())
 }
 
+// expectations/syzygy/search/uci/won-capture.uci: Kxe5 enters a position
+// the 3 and 4 piece tables hold (fisher-wkh.4). The runner reads no table:
+// the replay checks only that the variation ends where a table may be
+// probed, with a score of a table's form.
+const WON_CAPTURE: &str = "8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1";
+
+#[test]
+fn with_tables_a_variation_may_end_at_a_table_position() -> io::Result<()> {
+    let start = reference_position(format!("fen {WON_CAPTURE}").split_ascii_whitespace())
+        .map_err(io::Error::other)?
+        .chess;
+    for depth in 2..=4 {
+        for score in [19_999, -19_999, 0, 1, -1] {
+            principal_variation::verify_with_tables(4, &[], &start, depth, score, ["d4e5"])
+                .map_err(io::Error::other)?;
+        }
+        let wrong = principal_variation::verify_with_tables(4, &[], &start, depth, 400, ["d4e5"]);
+        assert_eq!(
+            wrong,
+            Err(format!(
+                "{WON_CAPTURE}: principal variation ends at a table position after 1 plies, \
+                 so the score is 0, 1, -1 or 19999 with either sign, not 400"
+            )),
+            "depth {depth}"
+        );
+        // Without tables, or with tables of 3 pieces, the variation is short.
+        for largest in [None, Some(3)] {
+            let short = largest.map_or_else(
+                || principal_variation::verify_after(&[], &start, depth, 19_999, ["d4e5"]),
+                |largest| {
+                    principal_variation::verify_with_tables(
+                        largest,
+                        &[],
+                        &start,
+                        depth,
+                        19_999,
+                        ["d4e5"],
+                    )
+                },
+            );
+            assert_eq!(
+                short,
+                Err(format!(
+                    "{WON_CAPTURE}: principal variation expected {depth} plies, got 1"
+                )),
+                "depth {depth}, tables up to {largest:?} pieces"
+            );
+        }
+    }
+    // At the horizon nothing is probed: material decides.
+    principal_variation::verify_with_tables(4, &[], &start, 1, 400, ["d4e5"])
+        .map_err(io::Error::other)?;
+    Ok(())
+}
+
+#[test]
+fn with_tables_a_quiet_move_or_a_castling_right_is_no_table_position() -> io::Result<()> {
+    // Rxh2 resets the clock and loses the castling right; Kf2 does not reset
+    // the clock; and after bxa2 White keeps the castling right.
+    for (root, variation, depth, ok) in [
+        ("4k3/8/8/8/8/8/7p/4K2R w K - 0 1", "h1h2", 2, true),
+        ("4k3/8/8/8/8/8/7p/4K2R w K - 0 1", "e1f2", 2, false),
+        ("4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1", "b3a2", 2, false),
+    ] {
+        let start = reference_position(format!("fen {root}").split_ascii_whitespace())
+            .map_err(io::Error::other)?
+            .chess;
+        let result =
+            principal_variation::verify_with_tables(4, &[], &start, depth, 19_999, [variation]);
+        assert_eq!(result.is_ok(), ok, "{root} {variation}: {result:?}");
+    }
+    Ok(())
+}
+
 // The root before 26...Qb1 of opening 4 (expectations/draws/README.md), with
 // the moves that reach it and from its FEN alone. With the moves, a2b1 makes
 // the third occurrence of its position.

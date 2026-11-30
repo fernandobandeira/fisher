@@ -1,6 +1,12 @@
 //! Replays a principal variation with shakmaty under D5 in fisher-r6y, with
 //! the draws by rule of D119 and D120. Whether a position is drawn is
 //! shakmaty's answer: no part of fisher decides it.
+//!
+//! `verify_with_tables` also accepts a variation that ends at a position the
+//! Syzygy tables may hold (fisher-r6y D128, fisher-wkh.4). The runner reads
+//! no table, so it checks only the form of the score there; the session's
+//! literal score, from the reference in the tests of `search`, is the
+//! expected value.
 
 use std::num::NonZeroU32;
 
@@ -12,6 +18,11 @@ use super::reference_move;
 /// `plies` away is `MATE_SCORE - plies`, signed for the root's side to move.
 /// It is greater than any material difference, even with promotions.
 pub(super) const MATE_SCORE: i32 = 100_000;
+
+/// A win the tables give at `ply` plies from the root scores
+/// `TABLE_WIN - ply`, as Stockfish 19 writes it (`TB_CP`, `src/uci.cpp` line
+/// 567 at `sf_19`).
+pub(super) const TABLE_WIN: i32 = 20_000;
 
 /// Checks `variation` from a position given alone, with no earlier positions.
 pub(super) fn verify(
@@ -35,6 +46,35 @@ pub(super) fn verify(
 /// - a shorter one ends in checkmate at the reported distance, or in stalemate
 ///   with a score of 0.
 pub(super) fn verify_after(
+    earlier: &[Chess],
+    start: &Chess,
+    depth: u8,
+    score: i32,
+    variation: impl IntoIterator<Item: AsRef<str>>,
+) -> Result<(), String> {
+    verify_under(None, earlier, start, depth, score, variation)
+}
+
+/// `verify_after` while tables of up to `largest` pieces are loaded. A
+/// variation may also end before the depth, at a position with no more
+/// pieces than `largest`, a halfmove clock of 0 and no castling right (D128's
+/// conditions for a probe). Its score is then a table's score at that ply: 0
+/// for a draw, 1 or -1 for a cursed win or a blessed loss, or
+/// `TABLE_WIN - ply` for a win or a loss, with either sign. A checkmate inside
+/// the depth still ends where the mate is.
+pub(super) fn verify_with_tables(
+    largest: usize,
+    earlier: &[Chess],
+    start: &Chess,
+    depth: u8,
+    score: i32,
+    variation: impl IntoIterator<Item: AsRef<str>>,
+) -> Result<(), String> {
+    verify_under(Some(largest), earlier, start, depth, score, variation)
+}
+
+fn verify_under(
+    largest: Option<usize>,
     earlier: &[Chess],
     start: &Chess,
     depth: u8,
@@ -68,6 +108,24 @@ pub(super) fn verify_after(
             Err(format!(
                 "{fen}: principal variation ends at a draw by rule after {ply} plies, \
                  so the score is 0, not {score}"
+            ))
+        };
+    }
+    let at_table = largest.is_some_and(|largest| {
+        ply > 0
+            && ply < depth
+            && position.board().occupied().count() <= largest
+            && position.halfmoves() == 0
+            && position.castles().castling_rights().is_empty()
+    });
+    if at_table && !is_mate(score) {
+        let win = TABLE_WIN - i32::from(ply);
+        return if [-1, 0, 1, win, -win].contains(&score) {
+            Ok(())
+        } else {
+            Err(format!(
+                "{fen}: principal variation ends at a table position after {ply} plies, \
+                 so the score is 0, 1, -1 or {win} with either sign, not {score}"
             ))
         };
     }

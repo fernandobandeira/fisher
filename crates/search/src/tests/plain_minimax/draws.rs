@@ -38,6 +38,13 @@
 //! previous occurrence exactly `ply` plies back is the root, so it does not
 //! count; `has_repeated` only asks whether any repetition occurred since the
 //! last capture or pawn move.
+//!
+//! `plain_minimax_with_tables` is the form with the Syzygy tables of D128 as
+//! well (fisher-wkh.4), probed through shakmaty-syzygy by `table_rules`. The
+//! walk is the same: at a position that is not a draw by rule and has at
+//! least one ply of remaining depth, it asks the table rule first. With no table
+//! loaded the rule never answers, so every score, variation and node count
+//! is `plain_minimax_after`'s.
 
 use std::{
     collections::HashMap,
@@ -53,7 +60,11 @@ use shakmaty::{
 use super::{CHECKMATE, PlainMinimax, mate_within_depth_or_centipawns, minimax, order};
 use crate::{
     Score, material,
-    tests::{draw_policy::drawn_by_rule_or_second_occurrence, draw_rules::drawn_by_rule},
+    tests::{
+        draw_policy::drawn_by_rule_or_second_occurrence,
+        draw_rules::drawn_by_rule,
+        table_rules::{Probe, TableRule, Tables, d128, tables},
+    },
 };
 
 /// Plain minimax with the draws by rule, given the earlier positions of the
@@ -91,13 +102,35 @@ pub(in crate::tests) fn plain_minimax_second_occurrence_inside(
     answer(Form::SecondOccurrenceAfter(root), earlier, position, depth)
 }
 
-/// Which draws a cached answer scores 0.
+/// Plain minimax with the draws by rule and the tables of `directories`
+/// under D128, given the earlier positions of the game. With a directory
+/// that holds no table it is `plain_minimax_after`.
+pub(in crate::tests) fn plain_minimax_with_tables(
+    directories: &'static [&'static str],
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> PlainMinimax {
+    answer(Form::Tables(directories), earlier, position, depth)
+}
+
+/// Which draws a cached answer scores 0, and which tables it probes.
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 enum Form {
     /// D119.
     ByRule,
     /// D119 and D121, with the root at this index of the game.
     SecondOccurrenceAfter(usize),
+    /// D119 and D128 with the tables of these directories.
+    Tables(&'static [&'static str]),
+}
+
+/// The tables a walk probes, and the rule that turns a position into a
+/// probe. The reference's rule is `d128`; a test may pass a broken one to
+/// see a check fail.
+pub(in crate::tests) struct TableSearch {
+    pub(in crate::tests) tables: Arc<Tables>,
+    pub(in crate::tests) rule: TableRule,
 }
 
 fn answer(form: Form, earlier: &[Position], position: &Position, depth: u8) -> PlainMinimax {
@@ -114,14 +147,31 @@ fn answer(form: Form, earlier: &[Position], position: &Position, depth: u8) -> P
     );
     answer
         .get_or_init(|| match form {
-            Form::ByRule => score_root_moves(&by_rule, earlier.len(), earlier, position, depth),
+            Form::ByRule => {
+                score_root_moves(&by_rule, earlier.len(), None, earlier, position, depth)
+            }
             Form::SecondOccurrenceAfter(root) => score_root_moves(
                 &drawn_by_rule_or_second_occurrence,
                 root,
+                None,
                 earlier,
                 position,
                 depth,
             ),
+            Form::Tables(directories) => {
+                let tables = TableSearch {
+                    tables: tables(directories),
+                    rule: d128,
+                };
+                score_root_moves(
+                    &by_rule,
+                    earlier.len(),
+                    Some(&tables),
+                    earlier,
+                    position,
+                    depth,
+                )
+            }
         })
         .clone()
 }
@@ -146,6 +196,7 @@ fn by_rule(game: &[Chess], _root: usize) -> bool {
 fn score_root_moves(
     rule: &Decide<'_>,
     root: usize,
+    tables: Option<&TableSearch>,
     earlier: &[Position],
     position: &Position,
     depth: u8,
@@ -154,6 +205,7 @@ fn score_root_moves(
     let nodes = visit_root_moves(
         rule,
         root,
+        tables,
         earlier,
         position,
         depth,
@@ -200,7 +252,20 @@ pub(in crate::tests) fn scored_variations_under(
     requested: usize,
 ) -> Vec<(Score, Vec<Move>)> {
     let rule = |game: &[Chess], _: usize| rule(game);
-    scored_variations(&rule, earlier, position, depth, requested)
+    scored_variations(&rule, None, earlier, position, depth, requested)
+}
+
+/// Every root move's score under D119 and D128 with `tables`, and the first
+/// variation in legal order that reaches it, best first, keeping the legal
+/// order among ties. At most `requested` of them.
+pub(in crate::tests) fn scored_variations_with_tables(
+    tables: &TableSearch,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+    requested: usize,
+) -> Vec<(Score, Vec<Move>)> {
+    scored_variations(&by_rule, Some(tables), earlier, position, depth, requested)
 }
 
 /// Decides whether the newest position of a game, never the root, scores 0,
@@ -218,7 +283,7 @@ pub(in crate::tests) fn scored_variations_under_policy(
     depth: u8,
     requested: usize,
 ) -> Vec<(Score, Vec<Move>)> {
-    scored_variations(&policy, earlier, position, depth, requested)
+    scored_variations(&policy, None, earlier, position, depth, requested)
 }
 
 /// How the walk decides a draw: the game so far and the index of the root.
@@ -226,6 +291,7 @@ type Decide<'a> = dyn Fn(&[Chess], usize) -> bool + 'a;
 
 fn scored_variations(
     rule: &Decide<'_>,
+    tables: Option<&TableSearch>,
     earlier: &[Position],
     position: &Position,
     depth: u8,
@@ -235,6 +301,7 @@ fn scored_variations(
     visit_root_moves(
         rule,
         earlier.len(),
+        tables,
         earlier,
         position,
         depth,
@@ -292,12 +359,14 @@ fn play(position: &Chess, movement: Move) -> Chess {
 
 /// The positions of the game up to the node in hand, as `draw_rules` sees
 /// them, the index of the root among them, every move played, counted by
-/// rule 7 of fisher-2aj, and the rule that decides a draw.
+/// rule 7 of fisher-2aj, the rule that decides a draw, and the tables, if
+/// any.
 struct Walk<'a> {
     game: Vec<Chess>,
     root: usize,
     nodes: u64,
     rule: &'a Decide<'a>,
+    tables: Option<&'a TableSearch>,
 }
 
 /// Plays every root move of `position`. `root` is the index in the game
@@ -305,6 +374,7 @@ struct Walk<'a> {
 fn visit_root_moves(
     rule: &Decide<'_>,
     root: usize,
+    tables: Option<&TableSearch>,
     earlier: &[Position],
     position: &Position,
     depth: u8,
@@ -322,6 +392,7 @@ fn visit_root_moves(
         root,
         nodes: 0,
         rule,
+        tables,
     };
     let mut variations: Vec<_> = (0..reply_depth).map(|_| Vec::new()).collect();
     for movement in position.legal_moves() {
@@ -365,6 +436,48 @@ fn search_with_draws(
 }
 
 fn search_moves(
+    position: &Position,
+    ply: u8,
+    walk: &mut Walk<'_>,
+    variations: &mut [Vec<Move>],
+) -> i32 {
+    let probe = walk.tables.and_then(|tables| {
+        let newest = walk
+            .game
+            .last()
+            .unwrap_or_else(|| unreachable!("the game holds the root"));
+        (tables.rule)(&tables.tables, newest, ply, variations.len())
+    });
+    if let Some(Probe::Exact(score)) = probe {
+        // A variation ends at a draw, a cursed win or a blessed loss.
+        if let Some(best_variation) = variations.first_mut() {
+            best_variation.clear();
+        }
+        return score;
+    }
+    let searched = search_moves_below(position, ply, walk, variations);
+    match probe {
+        // A bound that decides the score ends the variation at the table
+        // position; only a score beyond it, a checkmate, keeps its moves.
+        Some(Probe::Lower(bound)) if searched <= bound => {
+            if let Some(best_variation) = variations.first_mut() {
+                best_variation.clear();
+            }
+            bound
+        }
+        Some(Probe::Upper(bound)) if searched >= bound => {
+            if let Some(best_variation) = variations.first_mut() {
+                best_variation.clear();
+            }
+            bound
+        }
+        _ => searched,
+    }
+}
+
+/// The copy's `search` below a position that is no draw by rule and no
+/// exact table result.
+fn search_moves_below(
     position: &Position,
     ply: u8,
     walk: &mut Walk<'_>,

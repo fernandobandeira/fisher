@@ -13,14 +13,25 @@ the draws by rule the owner decided on 2026-11-29 (fisher-r6y D119 and
 D120), and reran the derivation of every search line. See
 [Derivation of the session lines](#derivation-of-the-session-lines).
 
-No test reads anything here yet. See [Activation](#activation).
+PR #213 activated these values for all five tickets (see
+[Activation](#activation)). Three row tests read every row of
+`commands.tsv` in place: `position_matches_staged_fen_pilot_commands`
+(fisher, `crates/uci/src/session/tests.rs`),
+`the_runner_matches_staged_fen_pilot_commands` (the runner,
+`crates/fisher/tests/transcripts.rs`) and
+`the_session_checker_matches_staged_fen_pilot_commands` (the session
+checker, `crates/uci/tests/session_rules.rs`). The two sessions moved
+unchanged to `expectations/uci/fen-pilot/` and are registered in
+`register_transcripts!` as `fen_pilot_field_counts`
+(`fen-pilot/field-counts`) and `fen_pilot_move_letter_case`
+(`fen-pilot/move-letter-case`).
 
 | File | What it holds |
 |---|---|
 | [`commands.tsv`](commands.tsv) | 83 `position` commands, each with the verdict it must get, the decision it follows, the source of the value and the position it must leave. The format is in the file's header. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every row, one fresh process each, under the row's id, and the script that produced them. |
-| [`field-counts.uci`](field-counts.uci) | A session for fisher-aii: FENs of two to seven fields, misspelled `moves`, a junk token before `moves`, and three rejections. |
-| [`move-letter-case.uci`](move-letter-case.uci) | A session for fisher-vue: uppercase and mixed-case moves, three illegal ones, and a lowercase `bestmove`. |
+| [`../uci/fen-pilot/field-counts.uci`](../uci/fen-pilot/field-counts.uci) | A session for fisher-aii: FENs of two to seven fields, misspelled `moves`, a junk token before `moves`, and three rejections. |
+| [`../uci/fen-pilot/move-letter-case.uci`](../uci/fen-pilot/move-letter-case.uci) | A session for fisher-vue: uppercase and mixed-case moves, three illegal ones, and a lowercase `bestmove`. |
 
 ## Sources
 
@@ -250,12 +261,16 @@ five-field FENs of `uci/whitespace/no-break-space-in-fen.uci` stay
 rejected for their en passant field, which fisher-aii does not touch.
 
 `expectations/README.md` describes the runner as setting up "a FEN of
-four, five or six fields". The activating pull request updates that text
-with the runner.
+four, five or six fields". PR #213 updated that text with the runner.
 
-**In crate tests: five cases.** They expect rejection where fisher-aii now
-requires acceptance. Changing them now would fail `scripts/check` before
-the implementation, so the replacements are staged as rows instead:
+**In crate tests: five cases.** They expected rejection where fisher-aii
+requires acceptance. Changing them before the implementation would have
+failed `scripts/check`, so the replacements were staged as rows. PR #213
+changed all five: the two cases of
+`position_fen_rejects_three_and_seven_fields` are read from their rows by
+`position_matches_staged_fen_pilot_commands`, and the other three tests
+accept their cases, citing the rows. The line numbers below are those of
+2026-11-28:
 
 | Test | Case | Replacement row |
 |---|---|---|
@@ -274,7 +289,9 @@ implementer's.
 
 ## Which rows each reader gets wrong today
 
-Measured on 2026-11-28 at `3ce2b9d` with throwaway tests, since deleted,
+This is the state before PR #213, whose three row tests now check every
+row for each reader. Measured on 2026-11-28 at `3ce2b9d` with throwaway
+tests, since deleted,
 that read every row: fisher through `parse_command` and `setup_position`
 in `crates/uci/src/session.rs`; the runner through `command_tokens`,
 `reference_command` and `reference_position`; the checker through
@@ -400,7 +417,7 @@ for session in sys.argv[1:]:
               "drawn: " + (" ".join(drawn) or "none"), sep="\t")
 ```
 
-Saved as `derive.py`, it runs from this directory as
+Saved as `derive.py`, it runs from `expectations/uci/fen-pilot/` as
 `python3 derive.py field-counts.uci move-letter-case.uci` with
 python-chess 1.11.2, and prints one line for each of the 26 searches: the
 session, the command that set the position, the node total, the score, the
@@ -489,7 +506,8 @@ the two `2^64` rows, which the decision rejects.
 
 ## Activation
 
-The implementing pull request activates everything for all five tickets.
+PR #213 did this activation for all five tickets. The list below is the
+record of what it required, as staged.
 
 - **Sessions.** Move `field-counts.uci` and `move-letter-case.uci`
   unchanged into `expectations/uci/fen-pilot/` and register them in

@@ -363,15 +363,49 @@ def position(command):
 
 def depth_one(command):
     board = position(command)
-    scores = {}
+    scores, drawn = {}, []
     for move in board.legal_moves:
         board.push(move)
-        scores[move.uci()] = (0 if draw_by_rule(board)
-                              else material(board, not board.turn))
+        if draw_by_rule(board):
+            scores[move.uci()] = 0
+            drawn.append(move.uci())
+        else:
+            scores[move.uci()] = material(board, not board.turn)
         board.pop()
     best = max(scores.values())
-    return len(scores), best, sorted(m for m, s in scores.items() if s == best)
+    return (len(scores), best,
+            sorted(m for m, s in scores.items() if s == best), sorted(drawn))
+
+def searches(session):
+    # Each go depth 1 with the command that set its position. A command
+    # answered by info string was rejected and leaves the earlier one.
+    lines = [l for l in open(session).read().splitlines()
+             if not l.startswith("#")]
+    command, kept = None, ""
+    for i, line in enumerate(lines):
+        if line.startswith("> position "):
+            if lines[i + 1].startswith("< info string"):
+                kept = " (kept after a rejected command)"
+            else:
+                command, kept = line[2:], ""
+        elif line == "> go depth 1":
+            yield command + kept, command
+
+import sys
+for session in sys.argv[1:]:
+    for label, command in searches(session):
+        nodes, score, best, drawn = depth_one(command)
+        print(session, label, f"nodes {nodes}", f"cp {score}",
+              best[0] if len(best) == 1 else f"{len(best)} tied",
+              "drawn: " + (" ".join(drawn) or "none"), sep="\t")
 ```
+
+Saved as `derive.py`, it runs from this directory as
+`python3 derive.py field-counts.uci move-letter-case.uci` with
+python-chess 1.11.2, and prints one line for each of the 26 searches: the
+session, the command that set the position, the node total, the score, the
+best move or the number tied, and the root moves drawn by rule. Its output
+is the table below and the staged lines of both sessions.
 
 | Command in the session | Nodes | Score | Best moves | Root moves drawn by rule |
 |---|---|---|---|---|
@@ -403,7 +437,8 @@ Two other searches meet a draw by rule without changing: after
 `4k3/8/8/8/8/8/8/4K3 w - - 0 1 7` every root move scored 0 by material
 already, and after `E1D2 E8D7` the underpromotions `a7a8n` and `a7a8b`
 fall from 300 to 0 below `a7a8q`'s 900. Neither of the other rules
-applies: no searched position has a halfmove clock above 2, and no
+applies: the halfmove clock is at most 2 at a root and 3 after a root
+move (after `E1D2 E8D7`, then any king move), far below 100; and no
 `position` command plays more than two moves, too few for any position to
 occur a third time. D121's second occurrence after the root cannot arise
 at depth 1 either.

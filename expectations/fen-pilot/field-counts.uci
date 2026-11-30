@@ -15,8 +15,10 @@
 # queen 900), except that a root move leaving a draw by rule scores 0
 # (fisher-r6y D119 and D120), enumerated with python-chess 1.11.2 over every
 # legal move. A literal principal variation and bestmove is the only move with
-# the best score. Each search reports something the search before it does
-# not, so a command rejected by mistake shows as the earlier position's report.
+# the best score. Each search after an accepted command reports something the
+# search before it does not, so a command rejected by mistake shows as the
+# earlier position's report. A search after a rejected command repeats the
+# search before it, which shows the rejected command kept the position.
 #
 # The earlier position, from rejected-position.uci: Black's only move is h8g8.
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1

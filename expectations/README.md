@@ -152,12 +152,12 @@ never check against the wrong position.
 
 - It splits each record into commands where `uci` ends a line: at CR, and
   at LF unless LF follows CR. It reads nothing after `quit`.
-- It sets a position up as `uci` does: `startpos`, or a FEN of four, five
-  or six fields with a halfmove clock of 0 and a fullmove number of 1
-  filled in, then the moves. It accepts exactly the FENs
-  `rules::Position::from_fen` accepts, and keeps the move counters as
-  fisher does, in 64 bits. A position fisher rejects leaves the position in
-  place.
+- It sets a position up as `uci` does: `startpos` or a FEN with at least
+  piece placement and side to move. Missing fields default to no castling
+  rights, no en passant square, a halfmove clock of 0 and a fullmove number
+  of 1. The runner ignores tokens after the sixth FEN field up to the exact
+  word `moves` and matches the moves ignoring ASCII letter case. It keeps
+  the move counters in 64 bits and retains the position after a rejection.
 - A search's position is known only when its `go` was sent while fisher
   was known to be idle: at the start, after the previous search's
   `bestmove` was read, or after `stop`, since fisher finishes a stopped

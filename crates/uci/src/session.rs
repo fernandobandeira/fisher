@@ -581,10 +581,10 @@ fn nodes_per_second(nodes: u64, time_ms: u64) -> u64 {
 fn setup_position(command: PositionCommand) -> Result<(Position, Arc<[Position]>), String> {
     let mut position = match command.source {
         PositionSource::Startpos => Position::starting(),
-        PositionSource::Fen(fen) => parse_uci_fen(fen)?,
+        PositionSource::Fen(fen) => parse_uci_fen(&fen)?,
     };
     let mut earlier = Vec::with_capacity(command.moves.len());
-    for uci_move in command.moves {
+    for (uci_move, token) in command.moves {
         let UciMove::Normal {
             from,
             to,
@@ -596,18 +596,23 @@ fn setup_position(command: PositionCommand) -> Result<(Position, Arc<[Position]>
         earlier.push(position);
         position = position
             .legal_move(from, to, promotion)
-            .ok_or_else(|| format!("illegal UCI move {uci_move}"))?
+            .ok_or_else(|| format!("illegal UCI move {token}"))?
             .play();
     }
     Ok((position, earlier.into()))
 }
 
-fn parse_uci_fen(mut fen: String) -> Result<Position, String> {
-    match command_tokens(&fen).count() {
-        4 => fen.push_str(" 0 1"),
-        5 => fen.push_str(" 1"),
-        _ => {}
-    }
+fn parse_uci_fen(fen: &str) -> Result<Position, String> {
+    let mut fields = command_tokens(fen);
+    let (Some(pieces), Some(color)) = (fields.next(), fields.next()) else {
+        return Err("invalid FEN: expected piece placement and side to move".to_owned());
+    };
+    // Stockfish reads only these six fields from the tokens before `moves`.
+    let castling = fields.next().unwrap_or("-");
+    let en_passant = fields.next().unwrap_or("-");
+    let halfmove = fields.next().unwrap_or("0");
+    let fullmove = fields.next().unwrap_or("1");
+    let fen = format!("{pieces} {color} {castling} {en_passant} {halfmove} {fullmove}");
     // UCI rejoins the fields with ASCII spaces. Keep any Unicode whitespace
     // inside its field by passing an invalid FEN character in its place.
     let fen = fen.replace(|ch: char| !ch.is_ascii() && ch.is_whitespace(), "\u{fffd}");

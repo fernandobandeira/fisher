@@ -35,7 +35,7 @@ fn answer_commands(
 ) -> io::Result<()> {
     let mut position = Position::starting();
     let mut held_move = None;
-    // TODO(fisher-2aj.5): isready, stop and quit wait here for a running search to finish.
+    // TODO(fisher-0.1): isready, stop and quit wait here for a running search to finish.
     for line in lines {
         match parse_command(&line?) {
             Input::Handled(Command::Uci) => {
@@ -72,7 +72,7 @@ fn answer_commands(
                 }
             }
             Input::Handled(Command::Go(parameters)) => {
-                // TODO(fisher-7vo): Obey the supplied search limits.
+                // TODO(fisher-0): Obey the supplied search limits.
                 // TODO(fisher-0): Wait for ponderhit when pondering.
                 const DEPTH: u8 = 4;
                 let started = now();

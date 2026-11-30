@@ -27,7 +27,7 @@ const INSUFFICIENT_MATERIAL: &str =
     include_str!("../../../../expectations/draws/insufficient-material.tsv");
 
 /// The data lines of a staged file, split at tabs.
-fn data_lines(text: &str) -> impl Iterator<Item = Vec<&str>> {
+pub(super) fn data_lines(text: &str) -> impl Iterator<Item = Vec<&str>> {
     text.lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(|line| line.split('\t').collect())

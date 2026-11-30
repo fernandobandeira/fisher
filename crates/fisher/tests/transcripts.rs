@@ -11,6 +11,7 @@ mod scripted_transcripts;
 use std::{
     collections::VecDeque,
     io::{self, BufRead, BufReader, Write},
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
         Mutex,
@@ -2810,6 +2811,180 @@ fn rejects_nonzero_stalemate_score() -> io::Result<()> {
             depth,
             &format!("principal variation expected {depth} plies, got 1"),
         );
+    }
+    Ok(())
+}
+
+// expectations/syzygy/search/: roots outside the tables whose root moves
+// enter positions the 3 and 4 piece tables hold (fisher-wkh.4). The replay
+// reads the committed tables through shakmaty-syzygy and requires the score
+// D128 gives the position where a variation ends.
+const WON_CAPTURE: &str = "8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1";
+const LOST_CAPTURE: &str = "8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1";
+
+fn syzygy_directory(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../test-data/syzygy")
+        .join(name)
+}
+
+fn chess_from_fen(fen: &str) -> io::Result<Chess> {
+    Ok(
+        reference_position(format!("fen {fen}").split_ascii_whitespace())
+            .map_err(io::Error::other)?
+            .chess,
+    )
+}
+
+#[test]
+fn with_tables_a_variation_may_end_at_a_table_position_with_its_score() -> io::Result<()> {
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    let empty = principal_variation::Tables::open([syzygy_directory("empty").as_path()])?;
+    for (fen, movement, score) in [
+        (WON_CAPTURE, "d4e5", 19_999),
+        (LOST_CAPTURE, "c5c6", -19_999),
+    ] {
+        let start = chess_from_fen(fen)?;
+        for depth in 2..=4 {
+            principal_variation::verify_with_tables(
+                &committed,
+                &[],
+                &start,
+                depth,
+                score,
+                [movement],
+            )
+            .map_err(io::Error::other)?;
+            // The other sign, the other table results and material.
+            for wrong in [-score, 0, 1, -1, 400] {
+                assert_eq!(
+                    principal_variation::verify_with_tables(
+                        &committed,
+                        &[],
+                        &start,
+                        depth,
+                        wrong,
+                        [movement]
+                    ),
+                    Err(format!(
+                        "{fen}: principal variation ends at a table position after 1 plies, \
+                         so the score is {score}, not {wrong}"
+                    )),
+                    "{fen} at depth {depth}"
+                );
+            }
+            // With no table loaded, the variation is short.
+            for short in [
+                principal_variation::verify_after(&[], &start, depth, score, [movement]),
+                principal_variation::verify_with_tables(
+                    &empty,
+                    &[],
+                    &start,
+                    depth,
+                    score,
+                    [movement],
+                ),
+            ] {
+                assert_eq!(
+                    short,
+                    Err(format!(
+                        "{fen}: principal variation expected {depth} plies, got 1"
+                    )),
+                    "{fen} at depth {depth}"
+                );
+            }
+        }
+    }
+    // At the horizon nothing is probed: material decides.
+    principal_variation::verify_with_tables(
+        &committed,
+        &[],
+        &chess_from_fen(WON_CAPTURE)?,
+        1,
+        400,
+        ["d4e5"],
+    )
+    .map_err(io::Error::other)?;
+    Ok(())
+}
+
+// Fisher-wkh.4's review: b6b7 checkmates and leaves 4 pieces after a
+// capture. The table says the mated side loses, but only mate 1 scores it.
+#[test]
+fn with_tables_a_variation_that_ends_in_checkmate_has_a_mate_score() -> io::Result<()> {
+    const ROOT: &str = "k7/1p6/1QK5/8/8/8/8/4N3 w - - 0 1";
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    let start = chess_from_fen(ROOT)?;
+    let mate_in_one = principal_variation::MATE_SCORE - 1;
+    principal_variation::verify_with_tables(&committed, &[], &start, 2, mate_in_one, ["b6b7"])
+        .map_err(io::Error::other)?;
+    for score in [19_999, -19_999, 0, 1, -1] {
+        assert_eq!(
+            principal_variation::verify_with_tables(&committed, &[], &start, 2, score, ["b6b7"]),
+            Err(format!(
+                "{ROOT}: principal variation expected 2 plies, got 1"
+            ))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn with_tables_a_quiet_move_or_a_castling_right_is_no_table_position() -> io::Result<()> {
+    // Rxh2 resets the clock and loses the castling right; Kf2 does not reset
+    // the clock; and after bxa2 White keeps the castling right.
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    for (root, variation, depth, ok) in [
+        ("4k3/8/8/8/8/8/7p/4K2R w K - 0 1", "h1h2", 2, true),
+        ("4k3/8/8/8/8/8/7p/4K2R w K - 0 1", "e1f2", 2, false),
+        ("4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1", "b3a2", 2, false),
+    ] {
+        let start = chess_from_fen(root)?;
+        let result = principal_variation::verify_with_tables(
+            &committed,
+            &[],
+            &start,
+            depth,
+            19_999,
+            [variation],
+        );
+        assert_eq!(result.is_ok(), ok, "{root} {variation}: {result:?}");
+    }
+    Ok(())
+}
+
+// D137: random-3:320 of expectations/syzygy/search/root-ranks.tsv, a won root
+// in the tables. With DTZ nothing below it is probed, so c6c5 needs its reply;
+// without DTZ the position after c6c5 is probed, a win for Black.
+#[test]
+fn with_tables_a_root_in_the_tables_probes_below_only_when_won_without_dtz() -> io::Result<()> {
+    const ROOT: &str = "8/8/2p5/8/8/8/k7/4K3 b - - 0 1";
+    let start = chess_from_fen(ROOT)?;
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    let wdl_only = principal_variation::Tables::wdl_only([syzygy_directory("").as_path()])?;
+    assert_eq!(
+        principal_variation::verify_with_tables(&committed, &[], &start, 2, 19_999, ["c6c5"]),
+        Err(format!(
+            "{ROOT}: principal variation expected 2 plies, got 1"
+        ))
+    );
+    principal_variation::verify_with_tables(&committed, &[], &start, 2, 100, ["c6c5", "e1d2"])
+        .map_err(io::Error::other)?;
+    principal_variation::verify_with_tables(&wdl_only, &[], &start, 2, 19_999, ["c6c5"])
+        .map_err(io::Error::other)?;
+    // random-3:924, a drawn root: with or without DTZ nothing below it is
+    // probed, so e5e6 scores its material after the reply, not the draw.
+    const DRAWN: &str = "8/7k/8/4P3/8/8/8/2K5 w - - 0 1";
+    let drawn = chess_from_fen(DRAWN)?;
+    for tables in [&committed, &wdl_only] {
+        assert_eq!(
+            principal_variation::verify_with_tables(tables, &[], &drawn, 2, 0, ["e5e6"]),
+            Err(format!(
+                "{DRAWN}: principal variation expected 2 plies, got 1"
+            ))
+        );
+        principal_variation::verify_with_tables(tables, &[], &drawn, 2, 100, ["e5e6", "h7g7"])
+            .map_err(io::Error::other)?;
     }
     Ok(())
 }

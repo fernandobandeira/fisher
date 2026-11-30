@@ -23,6 +23,7 @@ what each must give; and the sessions for the SyzygyPath option. The tables are 
 | [`probes.txt`](probes.txt) | What Stockfish 19 did with the same commands. |
 | [`syzygy.py`](syzygy.py) | The script that wrote every file above but the sessions, the probes and this README. |
 | [`shakmaty-probe/`](shakmaty-probe/) | A program outside fisher's workspace that probes the tables with shakmaty-syzygy. |
+| [`search/`](search/README.md) | fisher-wkh.4's expected values for the search with the tables: the reference of D128, the search sessions, the root ranks and the self-play. |
 
 ## The columns
 
@@ -282,7 +283,7 @@ passage it rests on.
 | [`tbhits.uci`](uci/tbhits.uci) | No `tbhits` without a path; `tbhits 0` after `nps` with one; none again after `<empty>`. |
 
 Sessions in which the search uses the tables, for scores and choices, are
-fisher-wkh.4's, not these.
+fisher-wkh.4's, in [`search/`](search/README.md#the-sessions).
 
 ### The texts fisher ends with
 
@@ -350,7 +351,8 @@ The rows of fisher-wkh's claims table this staging supplies:
 - **A flipped byte inside a compressed block.** D135: undetected. The two
   flipped copies record what the witnesses read, not what fisher must
   catch.
-- **Scores, choices and `tbhits` above 0.** fisher-wkh.4's.
+- **Scores, choices and `tbhits` above 0.** fisher-wkh.4's, in
+  [`search/`](search/README.md).
 - **The rounding of DTZ.** Both witnesses give the stored value; neither
   file says which rows are rounded.
 

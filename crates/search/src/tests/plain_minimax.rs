@@ -14,6 +14,8 @@
 //! `plain_minimax_second_occurrence` the form that also scores a second
 //! occurrence after the root (fisher-01c.6); see `draws`. `plain_minimax`
 //! stays as it was: the reference for a search that knows no draw by rule.
+//! `plain_minimax_with_tables` adds the Syzygy tables of D128
+//! (fisher-wkh.4); see `draws`.
 
 use std::{
     cmp::Reverse,
@@ -30,9 +32,10 @@ use crate::{Score, SearchResult, material};
 mod draws;
 
 pub(super) use draws::{
-    DrawPolicy, DrawRule, chess_position, plain_minimax_after, plain_minimax_second_occurrence,
-    plain_minimax_second_occurrence_inside, scored_variations_after, scored_variations_under,
-    scored_variations_under_policy,
+    DrawPolicy, DrawRule, TableSearch, chess_position, plain_minimax_after,
+    plain_minimax_second_occurrence, plain_minimax_second_occurrence_inside,
+    plain_minimax_with_tables, scored_variations_after, scored_variations_under,
+    scored_variations_under_policy, scored_variations_with_tables,
 };
 
 const CHECKMATE: i32 = 100_000;

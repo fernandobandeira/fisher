@@ -12,6 +12,7 @@ mod move_order_memory;
 mod plain_minimax;
 mod remembered_move;
 mod several_variations;
+mod syzygy;
 mod table_positions;
 mod tied_root_moves;
 mod transposition_table;
@@ -26,6 +27,8 @@ mod mate_in_two;
 mod perft;
 #[path = "tests/support/principal_variation.rs"]
 mod principal_variation;
+#[path = "tests/support/table_rules.rs"]
+mod table_rules;
 
 use std::num::NonZeroU8;
 

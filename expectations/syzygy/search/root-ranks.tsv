@@ -1,0 +1,111 @@
+# Roots inside the tables and the root moves of the best rank. Fields split
+# at tabs: id (the row of random-P.tsv, with @clock when the halfmove clock
+# was set), pieces, kind (the root's WDL), fen, wdl and dtz (both witnesses),
+# rank-dtz (whether root_probe ranks by DTZ: dtz_is_dtm), best-dtz (the root
+# moves of the best root_probe rank) and best-wdl (of the best
+# root_probe_wdl rank), in python-chess's legal order, space-separated.
+# Written by fisher-wkh.4 on 2026-11-30 with search.py on python-chess 1.11.2. and shakmaty-syzygy 0.28.1.
+id	pieces	kind	fen	wdl	dtz	rank-dtz	best-dtz	best-wdl
+random-3:295	3	won	7k/4R3/5K2/8/8/8/8/8 w - - 0 1	2	3	yes	f6g6	e7e8 e7f7 e7d7 e7c7 e7b7 e7a7 e7e6 e7e5 e7e4 e7e3 e7e2 e7e1 f6f7 f6g6 f6e6 f6g5 f6f5 f6e5
+random-3:320	3	won	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	2	1	no	a2b3 a2a3 a2b2 a2b1 a2a1 c6c5	a2b3 a2a3 a2b2 a2b1 a2a1 c6c5
+random-3:167	3	won	8/8/1K6/2P4k/8/8/8/8 w - - 0 1	2	1	no	b6c7 b6b7 b6a7 b6c6 b6a6 b6b5 b6a5 c5c6	b6c7 b6b7 b6a7 b6c6 b6a6 b6b5 b6a5 c5c6
+random-3:88	3	won	8/8/8/K7/2kp4/8/8/8 b - - 0 1	2	1	no	c4d5 c4c5 c4d3 c4c3 c4b3 d4d3	c4d5 c4c5 c4d3 c4c3 c4b3 d4d3
+random-3:588	3	won	8/6P1/k7/8/8/8/1K6/8 w - - 0 1	2	1	no	b2c3 b2b3 b2a3 b2c2 b2a2 b2c1 b2b1 b2a1 g7g8q g7g8r	b2c3 b2b3 b2a3 b2c2 b2a2 b2c1 b2b1 b2a1 g7g8q g7g8r
+random-3:353	3	won	5k2/8/8/8/1K6/8/2P5/8 w - - 0 1	2	1	no	b4c5 b4b5 b4a5 b4c4 b4a4 b4c3 b4b3 b4a3 c2c3 c2c4	b4c5 b4b5 b4a5 b4c4 b4a4 b4c3 b4b3 b4a3 c2c3 c2c4
+random-3:226	3	won	2K5/7r/8/8/8/8/2k5/8 b - - 0 1	2	15	yes	c2d3 c2c3 c2b3	h7h8 h7g7 h7f7 h7e7 h7a7 h7h6 h7h5 h7h4 h7h3 h7h2 h7h1 c2d3 c2c3 c2b3 c2d2 c2b2 c2d1 c2c1 c2b1
+random-3:991	3	won	8/8/8/5k2/8/7K/8/4R3 w - - 0 1	2	17	yes	h3g3	h3h4 h3g3 h3h2 h3g2 e1e8 e1e7 e1e3 e1e2 e1h1 e1g1 e1f1 e1d1 e1c1 e1b1 e1a1
+random-3:493	3	drawn	5k2/8/4K3/4p3/8/8/8/8 w - - 0 1	0	0	no	e6f5 e6e5 e6d5	e6f5 e6e5 e6d5
+random-3:480	3	drawn	2k5/8/8/5P2/8/8/8/4K3 b - - 0 1	0	0	no	c8d8 c8d7 c8c7	c8d8 c8d7 c8c7
+random-3:858	3	drawn	8/8/7k/8/8/2p5/8/1K6 b - - 0 1	0	0	no	h6h7 h6g7 h6g6 h6h5 h6g5 c3c2	h6h7 h6g7 h6g6 h6h5 h6g5 c3c2
+random-3:39	3	drawn	8/1k6/8/8/5p2/8/2K5/8 w - - 0 1	0	0	no	c2d3 c2c3 c2d2 c2d1 c2c1	c2d3 c2c3 c2d2 c2d1 c2c1
+random-3:447	3	drawn	8/5k2/7P/8/3K4/8/8/8 w - - 0 1	0	0	no	d4e5 d4d5 d4c5 d4e4 d4c4 d4e3 d4d3 d4c3 h6h7	d4e5 d4d5 d4c5 d4e4 d4c4 d4e3 d4d3 d4c3 h6h7
+random-3:924	3	drawn	8/7k/8/4P3/8/8/8/2K5 w - - 0 1	0	0	no	c1d2 c1c2 c1b2 c1d1 c1b1 e5e6	c1d2 c1c2 c1b2 c1d1 c1b1 e5e6
+random-3:238	3	drawn	8/8/8/6k1/2p5/8/8/1K6 b - - 0 1	0	0	no	g5h6 g5g6 g5f6 g5h5 g5f5 g5h4 g5g4 g5f4 c4c3	g5h6 g5g6 g5f6 g5h5 g5f5 g5h4 g5g4 g5f4 c4c3
+random-3:461	3	drawn	8/p7/8/8/4k3/8/K7/8 b - - 0 1	0	0	no	e4f5 e4e5 e4d5 e4f4 e4d4 e4f3 e4e3 e4d3 a7a6 a7a5	e4f5 e4e5 e4d5 e4f4 e4d4 e4f3 e4e3 e4d3 a7a6 a7a5
+random-3:175	3	lost	8/3q4/8/2K5/8/1k6/8/8 w - - 0 1	-2	-6	yes	c5b6	c5b6
+random-3:323	3	lost	8/8/2p5/8/8/1k6/8/5K2 w - - 0 1	-2	-2	no	f1g2 f1f2 f1e2 f1g1 f1e1	f1g2 f1f2 f1e2 f1g1 f1e1
+random-3:103	3	lost	2K5/8/7k/4P3/8/8/8/8 b - - 0 1	-2	-2	no	h6h7 h6g7 h6g6 h6h5 h6g5	h6h7 h6g7 h6g6 h6h5 h6g5
+random-3:895	3	lost	8/8/1k6/3K4/8/p7/8/8 w - - 0 1	-2	-2	no	d5e6 d5d6 d5e5 d5e4 d5d4 d5c4	d5e6 d5d6 d5e5 d5e4 d5d4 d5c4
+random-3:471	3	lost	8/8/8/1k5P/8/8/4K3/8 b - - 0 1	-2	-2	no	b5c6 b5b6 b5a6 b5c5 b5a5 b5c4 b5b4 b5a4	b5c6 b5b6 b5a6 b5c5 b5a5 b5c4 b5b4 b5a4
+random-3:227	3	lost	2K5/7r/8/8/8/1k6/8/8 w - - 0 1	-2	-14	yes	c8d8 c8b8	c8d8 c8b8
+random-3:556	3	lost	8/1K6/8/8/8/8/pk6/8 w - - 0 1	-2	-2	no	b7c8 b7b8 b7a8 b7c7 b7a7 b7c6 b7b6 b7a6	b7c8 b7b8 b7a8 b7c7 b7a7 b7c6 b7b6 b7a6
+random-3:632	3	lost	5K2/8/8/8/8/8/5k1p/8 w - - 0 1	-2	-2	no	f8g8 f8e8 f8g7 f8f7 f8e7	f8g8 f8e8 f8g7 f8f7 f8e7
+random-4:138	4	won	8/KPp5/8/8/7k/8/8/8 w - - 0 1	2	1	no	a7b8 a7a8 a7a6 b7b8q b7b8r	a7b8 a7a8 a7a6 b7b8q b7b8r
+random-4:136	4	won	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	2	1	no	c4b4	c4b4
+random-4:1134	4	won	5K2/8/8/8/Pp6/8/1k6/8 b - a3 0 1	2	1	no	b4a3	b4a3
+random-4:392	4	won	8/7P/8/1k6/8/4K1p1/8/8 w - - 0 1	2	1	no	e3f3 e3e2 h7h8q h7h8r	e3f3 e3e2 h7h8q h7h8r
+random-4:128	4	won	8/8/2k5/2P1r3/2K5/8/8/8 b - - 0 1	2	1	no	c6d7 c6c7 c6b7 e5e8 e5e7 e5e6 e5h5 e5g5 e5f5 e5d5 e5c5 e5e4 e5e3 e5e2 e5e1	c6d7 c6c7 c6b7 e5e8 e5e7 e5e6 e5h5 e5g5 e5f5 e5d5 e5c5 e5e4 e5e3 e5e2 e5e1
+random-4:724	4	won	8/8/8/8/1P3k2/p7/3K4/8 b - - 0 1	2	1	no	a3a2	a3a2
+random-4:612	4	won	8/8/8/4P3/4k3/8/2r5/7K b - - 0 1	2	1	no	e4f5 e4e5 e4d5 e4f4 e4d4 e4f3 e4e3 e4d3 c2c8 c2c7 c2c6 c2c5 c2c4 c2c3 c2f2 c2e2 c2d2 c2b2 c2a2 c2c1	e4f5 e4e5 e4d5 e4f4 e4d4 e4f3 e4e3 e4d3 c2c8 c2c7 c2c6 c2c5 c2c4 c2c3 c2f2 c2e2 c2d2 c2b2 c2a2 c2c1
+random-4:493	4	won	8/4P3/8/8/k2p4/8/4K3/8 w - - 0 1	2	1	no	e2f3 e2d3 e2f2 e2d2 e2f1 e2e1 e2d1 e7e8q e7e8r	e2f3 e2d3 e2f2 e2d2 e2f1 e2e1 e2d1 e7e8q e7e8r
+random-4:441	4	drawn	8/8/7Q/1K1qk3/8/8/8/8 w - - 0 1	0	0	no	b5b6 b5a6 b5b4 b5a4	b5b6 b5a6 b5b4 b5a4
+random-4:20	4	drawn	8/8/1K6/6P1/1k6/5p2/8/8 w - - 0 1	0	0	no	g5g6	g5g6
+random-4:927	4	drawn	8/8/k7/8/p7/P7/K7/8 b - - 0 1	0	0	no	a6b7 a6a7 a6b6 a6b5 a6a5	a6b7 a6a7 a6b6 a6b5 a6a5
+random-4:703	4	drawn	k7/2Q5/8/1q6/8/8/5K2/8 w - - 0 1	0	0	no	c7d8 c7c8 c7h7 c7g7 c7f7 c7e7 c7d6 c7f4 c7g3 c7c3 c7h2 c7c2 c7c1 f2g3 f2f3 f2e3 f2g2 f2g1 f2e1	c7d8 c7c8 c7h7 c7g7 c7f7 c7e7 c7d6 c7f4 c7g3 c7c3 c7h2 c7c2 c7c1 f2g3 f2f3 f2e3 f2g2 f2g1 f2e1
+random-4:522	4	drawn	8/8/8/8/2Bk4/8/5p2/2K5 w - - 0 1	0	0	no	c4a6 c4b5 c4e2 c4f1 c1d2 c1d1	c4a6 c4b5 c4e2 c4f1 c1d2 c1d1
+random-4:105	4	drawn	3K4/8/4N3/8/3p4/5k2/8/8 w - - 0 1	0	0	no	d8e8 d8c8 d8e7 d8d7 d8c7 e6c7 e6g5 e6c5 e6d4	d8e8 d8c8 d8e7 d8d7 d8c7 e6c7 e6g5 e6c5 e6d4
+random-4:1161	4	drawn	8/8/8/1k6/4Pp2/8/8/3K4 b - e3 0 1	0	0	no	b5c6 b5b6 b5c5 b5c4 b5b4 f4f3 f4e3	b5c6 b5b6 b5c5 b5c4 b5b4 f4f3 f4e3
+random-4:96	4	drawn	8/8/1k6/8/5p2/N7/4K3/8 w - - 0 1	0	0	no	a3b5 a3c4 a3c2 a3b1 e2f3 e2d3 e2f2 e2d2 e2f1 e2e1 e2d1	a3b5 a3c4 a3c2 a3b1 e2f3 e2d3 e2f2 e2d2 e2f1 e2e1 e2d1
+random-4:918	4	lost	8/8/8/3P4/8/8/1kp2K2/8 w - - 0 1	-2	-1	no	f2g3 f2f3 f2e3 f2g2 f2e2 f2g1 f2f1 f2e1 d5d6	f2g3 f2f3 f2e3 f2g2 f2e2 f2g1 f2f1 f2e1 d5d6
+random-4:917	4	lost	8/8/8/3P4/8/4K3/2p5/1k6 w - - 0 1	-2	-1	no	e3f4 e3e4 e3d4 e3f3 e3d3 e3f2 e3e2 e3d2 d5d6	e3f4 e3e4 e3d4 e3f3 e3d3 e3f2 e3e2 e3d2 d5d6
+random-4:167	4	lost	8/5K2/8/8/5p2/6k1/4Q3/8 b - - 0 1	-2	-4	no	g3h4 g3h3 f4f3	g3h4 g3h3 f4f3
+random-4:643	4	lost	4K3/8/8/8/6p1/5kP1/8/8 w - - 0 1	-2	-1	no	e8f8 e8d8 e8f7 e8e7 e8d7	e8f8 e8d8 e8f7 e8e7 e8d7
+random-4:114	4	lost	8/K7/8/P7/8/3k4/1p6/8 w - - 0 1	-2	-1	no	a7b8 a7a8 a7b7 a7b6 a7a6 a5a6	a7b8 a7a8 a7b7 a7b6 a7a6 a5a6
+random-4:688	4	lost	8/8/8/5P2/6rk/8/8/4K3 w - - 0 1	-2	-4	no	e1f2 e1e2 e1d2 e1f1 e1d1 f5f6	e1f2 e1e2 e1d2 e1f1 e1d1 f5f6
+random-4:396	4	lost	Q7/8/1k6/4B2K/8/8/8/8 b - - 0 1	-2	-8	no	b6c5 b6b5	b6c5 b6b5
+random-4:141	4	lost	4k3/KPp5/8/8/8/8/8/8 b - - 0 1	-2	-1	no	e8f8 e8d8 e8f7 e8e7 e8d7 c7c6 c7c5	e8f8 e8d8 e8f7 e8e7 e8d7 c7c6 c7c5
+random-5:659	5	won	8/4k3/3p4/Pr6/8/8/7K/8 b - - 0 1	2	1	no	e7f8 e7e8 e7d8 e7f7 e7d7 e7f6 e7e6 b5b8 b5b7 b5b6 b5h5 b5g5 b5f5 b5e5 b5d5 b5c5 b5a5 b5b4 b5b3 b5b2 b5b1 d6d5	e7f8 e7e8 e7d8 e7f7 e7d7 e7f6 e7e6 b5b8 b5b7 b5b6 b5h5 b5g5 b5f5 b5e5 b5d5 b5c5 b5a5 b5b4 b5b3 b5b2 b5b1 d6d5
+random-5:711	5	won	8/8/8/8/p7/P2K4/kP6/8 w - - 0 1	2	3	no	d3c4 d3c3 d3c2	d3c4 d3c3 d3c2
+random-5:224	5	won	8/5K2/3k4/1Pp5/6n1/8/8/8 b - - 0 1	2	1	no	d6d7 d6c7 d6e5 d6d5 g4h6 g4f6 g4e5 g4e3 g4h2 g4f2 c5c4	d6d7 d6c7 d6e5 d6d5 g4h6 g4f6 g4e5 g4e3 g4h2 g4f2 c5c4
+random-5:1196	5	won	8/5k2/8/Pp6/8/3K4/8/1n6 w - b6 0 1	2	1	no	a5a6 a5b6	a5a6 a5b6
+random-5:724	5	won	8/5k2/8/8/1p6/5K2/P1Q5/8 w - - 0 1	2	1	no	f3g4 f3f4 f3e4 f3g3 f3e3 f3g2 f3f2 f3e2 c2c8 c2h7 c2c7 c2c6 c2f5 c2c5 c2e4 c2c4 c2a4 c2d3 c2b3 c2h2 c2g2 c2f2 c2e2 c2d2 c2b2 c2d1 c2c1 c2b1 a2a3 a2a4	f3g4 f3f4 f3e4 f3g3 f3e3 f3g2 f3f2 f3e2 c2c8 c2h7 c2c7 c2c6 c2f5 c2c5 c2e4 c2c4 c2a4 c2d3 c2b3 c2h2 c2g2 c2f2 c2e2 c2d2 c2b2 c2d1 c2c1 c2b1 a2a3 a2a4
+random-5:267	5	won	6k1/3P4/2N5/8/2p5/8/8/2K5 w - - 0 1	2	1	no	c6d8 c6b8 c6e7 c6a7 c6e5 c6a5 c6d4 c6b4 c1d2 c1c2 c1b2 c1d1 c1b1 d7d8q d7d8r d7d8b	c6d8 c6b8 c6e7 c6a7 c6e5 c6a5 c6d4 c6b4 c1d2 c1c2 c1b2 c1d1 c1b1 d7d8q d7d8r d7d8b
+random-5:454	5	won	8/8/8/3kP3/3B4/8/5p2/3K4 w - - 0 1	2	3	no	d1e2	d1e2
+random-5:138	5	won	8/2K2P2/8/8/2k1p3/8/8/5r2 b - - 0 1	2	1	no	c4d5 c4c5 c4b5 c4d4 c4b4 c4d3 c4c3 c4b3 f1f7 f1f6 f1f5 f1f4 f1f3 f1f2 e4e3	c4d5 c4c5 c4b5 c4d4 c4b4 c4d3 c4c3 c4b3 f1f7 f1f6 f1f5 f1f4 f1f3 f1f2 e4e3
+random-5:1218	5	cursed	8/8/4n3/2n1Pk2/8/8/8/6K1 b - - 0 1	1	102	no	c5e4 c5a4	f5g6 f5g5 f5g4 f5f4 f5e4 c5d7 c5b7 c5a6 c5e4 c5a4 c5d3 c5b3
+random-5:1201	5	cursed	8/5k2/8/4PK2/8/1n6/8/5n2 b - - 0 1	1	138	no	b3d4	b3d4
+random-5:1212	5	cursed	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	1	140	no	d3f4	d3f4
+random-5:1221	5	cursed	8/8/4n3/4P3/4k3/8/3n2K1/8 b - - 0 1	1	102	no	e4e3	e6f4 e4f5 e4d5 e4f4 e4d4 e4e3 e4d3 d2c4 d2f3 d2b3 d2b1
+random-5:1203	5	cursed	8/5k2/4n3/4P3/7K/8/8/5n2 b - - 0 1	1	126	no	f7g6	f7g8 f7f8 f7e8 f7g7 f7e7 f7g6 f1e3 f1h2 f1d2
+random-5:1210	5	cursed	8/1n6/7k/4P3/4Kn2/8/8/8 b - - 0 1	1	146	no	f4e6	f4e6
+random-5:1206	5	cursed	8/8/4n2k/4P3/8/8/3n2K1/8 b - - 0 1	1	120	no	h6g5	h6h7 h6g7 h6g6 h6h5 h6g5 e6f4 d2e4 d2c4 d2b3 d2b1
+random-5:1213	5	cursed	8/8/7k/n3P3/5n2/8/8/3K4 b - - 0 1	1	128	no	f4e6	f4e6
+random-5:63	5	drawn	5K2/6p1/3k3p/7P/8/8/8/8 w - - 0 1	0	0	no	f8g8 f8g7 f8f7	f8g8 f8g7 f8f7
+random-5:1161	5	drawn	8/6k1/8/1p6/1pP5/3K4/8/8 b - c3 0 1	0	0	no	g7f8 g7f7 g7f6 b5c4 b4c3	g7f8 g7f7 g7f6 b5c4 b4c3
+random-5:1126	5	drawn	2k5/4B3/8/8/3Pp3/8/K7/8 b - d3 0 1	0	0	no	e4d3	e4d3
+random-5:215	5	drawn	8/8/k4pPK/8/8/8/4b3/8 w - - 0 1	0	0	no	g6g7	g6g7
+random-5:564	5	drawn	4K3/8/1k6/3P4/2p5/2p5/8/8 w - - 0 1	0	0	no	d5d6	d5d6
+random-5:129	5	drawn	8/8/8/B7/1p4k1/8/PK6/8 b - - 0 1	0	0	no	g4f5	g4f5
+random-5:848	5	drawn	8/8/8/n7/p7/6k1/1R6/2K5 b - - 0 1	0	0	no	a5c6 a5c4 a5b3 g3h4 g3g4 g3f4 g3h3 g3f3 a4a3	a5c6 a5c4 a5b3 g3h4 g3g4 g3f4 g3h3 g3f3 a4a3
+random-5:348	5	drawn	8/8/2k5/2N5/1p6/8/2PK4/8 b - - 0 1	0	0	no	c6c5	c6c5
+random-5:1229	5	blessed	8/8/4n1k1/4P3/6K1/8/3n4/8 w - - 0 1	-1	-123	no	g4h4	g4h4 g4h3 g4g3
+random-5:1234	5	blessed	8/1n6/7k/3KP3/5n2/8/8/8 w - - 0 1	-1	-147	no	d5e4	d5c6 d5e4 d5d4 d5c4
+random-5:1238	5	blessed	8/8/4n2k/2n1P3/8/8/8/5K2 w - - 0 1	-1	-125	no	f1g2 f1f2	f1g2 f1f2 f1e2 f1g1 f1e1
+random-5:1226	5	blessed	8/5k2/8/4PK2/3n4/8/8/5n2 w - - 0 1	-1	-137	no	f5g4 f5f4 f5e4	f5g5 f5g4 f5f4 f5e4
+random-5:1230	5	blessed	8/8/4n2k/4P3/8/6K1/3n4/8 w - - 0 1	-1	-127	no	g3f2	g3h4 g3g4 g3h3 g3h2 g3g2 g3f2
+random-5:1240	5	blessed	8/8/4n3/2n1Pk2/8/8/5K2/8 w - - 0 1	-1	-121	no	f2e3	f2g3 f2f3 f2e3 f2g2 f2e2 f2g1 f2f1 f2e1
+random-5:1242	5	blessed	8/8/4n3/4Pk2/8/8/3n1K2/8 w - - 0 1	-1	-125	no	f2e3 f2e2	f2g3 f2e3 f2g2 f2e2 f2g1 f2e1
+random-5:1247	5	blessed	8/8/4n3/4P3/4k3/8/1n3K2/8 w - - 0 1	-1	-115	no	f2g3 f2e2	f2g3 f2e2
+random-5:238	5	lost	8/8/8/3p4/3p4/3K4/k3P3/8 b - - 0 1	-2	-1	no	a2b3 a2a3 a2b2 a2b1 a2a1	a2b3 a2a3 a2b2 a2b1 a2a1
+random-5:855	5	lost	8/4p1k1/8/5P2/r7/8/8/5K2 w - - 0 1	-2	-2	no	f1g2 f1f2 f1e2 f1g1 f1e1 f5f6	f1g2 f1f2 f1e2 f1g1 f1e1 f5f6
+random-5:805	5	lost	8/8/3k2K1/8/6p1/6P1/5P2/8 b - - 0 1	-2	-4	no	d6e7 d6d7 d6c7 d6e6 d6c6 d6e5 d6d5 d6c5	d6e7 d6d7 d6c7 d6e6 d6c6 d6e5 d6d5 d6c5
+random-5:519	5	lost	8/8/8/8/5p2/7Q/1k2P3/4K3 b - - 0 1	-2	-2	no	b2c2 b2a2 b2c1 b2b1 b2a1 f4f3	b2c2 b2a2 b2c1 b2b1 b2a1 f4f3
+random-5:990	5	lost	8/8/3K2p1/7P/2k5/4r3/8/8 w - - 0 1	-2	-2	no	d6d7 d6c7 d6c6 h5g6 h5h6	d6d7 d6c7 d6c6 h5g6 h5h6
+random-5:279	5	lost	8/5k2/8/8/4p3/8/3P1KB1/8 b - - 0 1	-2	-2	no	f7g8 f7f8 f7e8 f7g7 f7e7 f7g6 f7f6 f7e6 e4e3	f7g8 f7f8 f7e8 f7g7 f7e7 f7g6 f7f6 f7e6 e4e3
+random-5:634	5	lost	8/8/8/8/6Pp/6P1/1k3K2/8 b - - 0 1	-2	-2	no	b2c3 b2b3 b2a3 b2c2 b2a2 b2c1 b2b1 b2a1 h4g3 h4h3	b2c3 b2b3 b2a3 b2c2 b2a2 b2c1 b2b1 b2a1 h4g3 h4h3
+random-5:291	5	lost	3R4/8/8/k4P2/8/8/8/6KN b - - 0 1	-2	-2	no	a5b6 a5a6 a5b5 a5b4 a5a4	a5b6 a5a6 a5b5 a5b4 a5a4
+chosen:1	4	won	8/8/8/4k3/8/8/8/KBN5 w - - 0 1	2	58	yes	c1d3 c1e2 a1b2	c1d3 c1b3 c1e2 c1a2 b1h7 b1g6 b1d3 b1c2 b1a2 a1b2 a1a2
+chosen:2	4	lost	8/8/8/4k3/8/8/8/KBN5 b - - 0 1	-2	-59	yes	e5f6 e5e6 e5d6 e5d5 e5f4 e5d4	e5f6 e5e6 e5d6 e5d5 e5f4 e5d4
+chosen:3	4	won	8/8/8/4k3/8/8/2B5/K1B5 w - - 0 1	2	32	yes	c1e3 a1b2 a1a2	c2h7 c2g6 c2a4 c2d3 c2b3 c2d1 c2b1 c1h6 c1g5 c1e3 c1a3 c1d2 c1b2 a1b2 a1a2 a1b1
+random-4:138@97	4	won	8/KPp5/8/8/7k/8/8/8 w - - 97 1	2	1	no	a7b8 a7a8 a7a6 b7b8q b7b8r	a7b8 a7a8 a7a6 b7b8q b7b8r
+random-4:136@97	4	won	8/8/8/6K1/1Nk5/4p3/8/8 b - - 97 1	2	1	no	c4b4	c4b4
+random-4:1134@97	4	won	5K2/8/8/8/Pp6/8/1k6/8 b - a3 97 1	2	1	no	b4a3	b4a3
+random-4:918@98	4	lost	8/8/8/3P4/8/8/1kp2K2/8 w - - 98 1	-2	-1	no	f2g3 f2f3 f2e3 f2g2 f2e2 f2g1 f2f1 f2e1	f2g3 f2f3 f2e3 f2g2 f2e2 f2g1 f2f1 f2e1 d5d6
+random-4:917@98	4	lost	8/8/8/3P4/8/4K3/2p5/1k6 w - - 98 1	-2	-1	no	e3f4 e3e4 e3d4 e3f3 e3d3 e3f2 e3e2 e3d2	e3f4 e3e4 e3d4 e3f3 e3d3 e3f2 e3e2 e3d2 d5d6
+random-4:167@92	4	lost	8/5K2/8/8/5p2/6k1/4Q3/8 b - - 92 1	-2	-4	no	g3h4 g3h3	g3h4 g3h3 f4f3
+random-5:659@97	5	won	8/4k3/3p4/Pr6/8/8/7K/8 b - - 97 1	2	1	no	b5a5 d6d5	e7f8 e7e8 e7d8 e7f7 e7d7 e7f6 e7e6 b5b8 b5b7 b5b6 b5h5 b5g5 b5f5 b5e5 b5d5 b5c5 b5a5 b5b4 b5b3 b5b2 b5b1 d6d5
+random-5:711@95	5	won	8/8/8/8/p7/P2K4/kP6/8 w - - 95 1	2	3	no	d3c4 d3c3 d3c2	d3c4 d3c3 d3c2
+random-5:224@97	5	won	8/5K2/3k4/1Pp5/6n1/8/8/8 b - - 97 1	2	1	no	c5c4	d6d7 d6c7 d6e5 d6d5 g4h6 g4f6 g4e5 g4e3 g4h2 g4f2 c5c4
+random-5:238@98	5	lost	8/8/8/3p4/3p4/3K4/k3P3/8 b - - 98 1	-2	-1	no	a2b3 a2a3 a2b2 a2b1 a2a1	a2b3 a2a3 a2b2 a2b1 a2a1
+random-5:855@96	5	lost	8/4p1k1/8/5P2/r7/8/8/5K2 w - - 96 1	-2	-2	no	f1g2 f1f2 f1e2 f1g1 f1e1	f1g2 f1f2 f1e2 f1g1 f1e1 f5f6
+random-5:805@92	5	lost	8/8/3k2K1/8/6p1/6P1/5P2/8 b - - 92 1	-2	-4	no	d6e7 d6d7 d6c7 d6e6 d6c6 d6e5 d6d5 d6c5	d6e7 d6d7 d6c7 d6e6 d6c6 d6e5 d6d5 d6c5

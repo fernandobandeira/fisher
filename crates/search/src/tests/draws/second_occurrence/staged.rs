@@ -66,6 +66,7 @@ fn verify(
     let earlier: Vec<Chess> = earlier.iter().map(chess_position).collect();
     principal_variation::verify_drawn_by(
         |game: &[Chess]| drawn_by_rule_or_second_occurrence(game, root_index),
+        |_, _| None,
         &earlier,
         &chess_position(root),
         depth,

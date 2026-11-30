@@ -28,12 +28,15 @@ use std::{error::Error, num::NonZeroU8};
 use rules::{Move, Position};
 use shakmaty::Chess;
 
-use super::{CHOSEN, Chosen, FORTRESS_BLACK_TO_MOVE, any_second_occurrence};
+use super::{
+    CHOSEN, COUNTING_BEFORE_THE_ROOT, Chosen, FORTRESS, PASSES, WITHOUT_THE_SECOND_OCCURRENCE,
+    any_second_occurrence, assert_errors, check_root_move,
+};
 use crate::{
     FinishedResult, Score, SearchResult,
     tests::{
         comparison::{assert_score_and_best_move, move_text, score_value, seen_from_root},
-        draw_policy::drawn_by_rule_or_second_occurrence,
+        draw_policy::{drawn_by_rule_or_second_occurrence, second_occurrence_after_root},
         draw_rules::drawn_by_rule,
         draws::{game_after, staged::search_after, uci_score},
         plain_minimax::{
@@ -76,7 +79,8 @@ fn verify(
 /// by rule or a second occurrence after the root, and otherwise by the
 /// reference over what is left of the depth, given every position before it,
 /// with the root where it was. Seen from the root, the score must equal the
-/// reported one.
+/// reported one. A position that scores 0 by rule or by the second
+/// occurrence ends the variation, with plies left or not.
 fn check_each_prefix(
     earlier: &[Position],
     root: &Position,
@@ -105,6 +109,13 @@ fn check_each_prefix(
             .checked_sub(ply)
             .ok_or_else(|| format!("{}: the variation exceeds depth {depth}", root.to_fen()))?;
         let reached = if drawn_by_rule_or_second_occurrence(&game, root_index) {
+            if usize::from(ply) < variation.len() {
+                return Err(format!(
+                    "{} at depth {depth}: after {text}, {ply} plies into the variation, \
+                     the position scores 0, but the variation goes on",
+                    root.to_fen()
+                ));
+            }
             Score::Centipawns(0)
         } else {
             plain_minimax_second_occurrence_inside(&before, root_index, &position, remaining).score
@@ -174,19 +185,13 @@ fn compare_chosen(search: &Search, chosen: &Chosen) -> Result<(), String> {
             .iter()
             .filter(|(_, moves)| moves.first() == Some(&root_move))
             .collect();
-        let [(score, _)] = starting[..] else {
+        let [(score, moves)] = starting[..] else {
             return Err(format!(
                 "{case}: {} variations start with {text}",
                 starting.len()
             ));
         };
-        let expected = chosen.expected(&text);
-        if uci_score(*score) != expected {
-            return Err(format!(
-                "{case}: {text} scores {}, not {expected}",
-                uci_score(*score)
-            ));
-        }
+        check_root_move(&case, &text, *score, moves, chosen.expected(&text))?;
     }
     for (score, moves) in &result.variations {
         verify(&earlier, &root, chosen.depth, *score, moves)?;
@@ -206,6 +211,18 @@ fn compare_with_one_variation(search: &Search, chosen: &Chosen) -> TestResult {
             .ok_or_else(|| format!("search did not finish for {case}"))?,
     );
     assert_score_and_best_move(&result, &expected, &case);
+    let best = result
+        .principal_variation
+        .first()
+        .ok_or_else(|| format!("{case}: no principal variation"))?;
+    let text = move_text(*best);
+    check_root_move(
+        &case,
+        &text,
+        result.score,
+        &result.principal_variation,
+        chosen.expected(&text),
+    )?;
     let root_moves = u64::try_from(expected.root_moves.len())?;
     assert!(
         (root_moves..=expected.nodes).contains(&result.nodes),
@@ -280,48 +297,26 @@ fn the_reference_passes_the_checks_of_the_chosen_roots() -> TestResult {
 }
 
 /// The search of fisher-01c.4, which knows the third occurrence only, fails
-/// at depth 5 in the fortress, as the ignored test does before fisher-01c.7.
+/// at depths 5 and 6 in the fortress, as the ignored test does before
+/// fisher-01c.7, and as the reference without the second occurrence does.
 #[test]
 fn a_search_without_the_second_occurrence_fails() {
     let third_only: DrawPolicy = |game, _| drawn_by_rule(game);
-    assert_eq!(
-        errors_of(&reference_under(third_only)),
-        [
-            "",
-            "the fortress, White to move at depth 5: h1g2 scores cp -200, not cp 0",
-            "",
-            "the fortress, Black to move at depth 5: a8b8 scores cp 200, not cp 0",
-            "",
-            "",
-            "",
-            "",
-            "",
-        ]
+    assert_errors(
+        &errors_of(&reference_under(third_only)),
+        &WITHOUT_THE_SECOND_OCCURRENCE,
     );
 }
 
 /// A search that counts a second occurrence before the root, or at it, fails
-/// the scores at the return to the root at ply 4 and after two returns at
-/// depth 1. Where its scores happen to be right, its variations end early,
-/// at a second occurrence that does not count, and fail the replay.
+/// as the reference that does: the scores at the return to the root at
+/// ply 4 and after two returns at depth 1, and elsewhere the lengths of its
+/// variations, which end early at a second occurrence that does not count.
 #[test]
 fn a_search_that_counts_a_second_occurrence_before_the_root_fails() {
-    let after_two_returns = "1k1b4/p1pPp3/P1P1P3/8/8/8/8/6K1 w - - 6 4";
-    let ends_early =
-        |depth| format!("{after_two_returns}: principal variation expected {depth} plies, got 1");
-    assert_eq!(
-        errors_of(&reference_under(any_second_occurrence)),
-        [
-            "the fortress, White to move at depth 4: h1g2 scores cp 0, not cp -200".to_owned(),
-            String::new(),
-            "the fortress, Black to move at depth 4: a8b8 scores cp 0, not cp 200".to_owned(),
-            format!("{FORTRESS_BLACK_TO_MOVE}: principal variation expected 5 plies, got 4"),
-            "the fortress after two returns at depth 1: g1h1 scores cp 0, not cp -200".to_owned(),
-            ends_early(2),
-            ends_early(3),
-            ends_early(4),
-            ends_early(5),
-        ]
+    assert_errors(
+        &errors_of(&reference_under(any_second_occurrence)),
+        &COUNTING_BEFORE_THE_ROOT,
     );
 }
 
@@ -357,6 +352,93 @@ fn a_search_that_scores_the_second_occurrence_by_material_fails_the_replay() -> 
     assert!(
         error.ends_with("ends at a draw by rule after 5 plies, so the score is 0, not -200"),
         "{error}"
+    );
+    Ok(())
+}
+
+/// D119, and D121 only at the horizon: a second occurrence after the root
+/// scores 0 at ply `DEPTH`, the depth searched, and is played through before
+/// it.
+fn second_occurrence_at_the_horizon<const DEPTH: usize>(game: &[Chess], root: usize) -> bool {
+    drawn_by_rule(game)
+        || (game.len() == root + 1 + DEPTH && second_occurrence_after_root(game, root))
+}
+
+/// A search that asks for the second occurrence only at the horizon, as a
+/// search might that checks it where it would evaluate a position.
+fn search_at_the_horizon_only(
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+    requested: NonZeroU8,
+) -> Option<FinishedResult> {
+    let policy: DrawPolicy = match depth {
+        1 => second_occurrence_at_the_horizon::<1>,
+        2 => second_occurrence_at_the_horizon::<2>,
+        3 => second_occurrence_at_the_horizon::<3>,
+        4 => second_occurrence_at_the_horizon::<4>,
+        5 => second_occurrence_at_the_horizon::<5>,
+        6 => second_occurrence_at_the_horizon::<6>,
+        _ => return None,
+    };
+    reference_under(policy)(earlier, position, depth, requested)
+}
+
+/// A search that scores a second occurrence after the root only at the
+/// horizon gives every chosen score, but in the fortress with White to move
+/// at depth 6 it plays through the second occurrence at ply 5 and ends at
+/// ply 6, on the second occurrence of the position after Black's first
+/// reply, at the horizon. The length catches it, and so would the prefixes
+/// (shown below).
+#[test]
+fn a_search_that_scores_the_second_occurrence_only_at_the_horizon_fails() {
+    assert_errors(
+        &errors_of(&search_at_the_horizon_only),
+        &[
+            PASSES,
+            PASSES,
+            &["the fortress, White to move at depth 6: * has a variation of 6 plies, not 5"],
+            PASSES,
+            PASSES,
+            PASSES,
+            PASSES,
+            PASSES,
+            PASSES,
+            PASSES,
+            PASSES,
+        ],
+    );
+}
+
+/// A variation that goes on after a second occurrence after the root fails
+/// the prefixes even when its score and its end are right: the position at
+/// ply 5 scores 0, so the variation ends there.
+#[test]
+fn a_variation_that_goes_on_after_the_second_occurrence_fails_the_prefixes() -> TestResult {
+    let (earlier, root) = game_after(FORTRESS, "-")?;
+    let variation: Vec<_> = ["h1g1", "a8b8", "g1h1", "b8a8", "h1g1", "a8b8"]
+        .into_iter()
+        .scan(root, |position, text| {
+            let movement = position
+                .legal_moves()
+                .into_iter()
+                .find(|&legal| move_text(legal) == text)?;
+            *position = movement.play();
+            Some(movement)
+        })
+        .collect();
+    assert_eq!(variation.len(), 6, "every move of the variation is legal");
+    let score = Score::Centipawns(0);
+    verify(&earlier, &root, 6, score, &variation)?;
+    let error = check_each_prefix(&earlier, &root, 6, score, &variation)
+        .err()
+        .unwrap_or_default();
+    assert_eq!(
+        error,
+        format!(
+            "{FORTRESS} at depth 6: after h1g1, 5 plies into the variation, \
+             the position scores 0, but the variation goes on"
+        )
     );
     Ok(())
 }

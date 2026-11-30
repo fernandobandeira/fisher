@@ -254,9 +254,7 @@ const STARTING: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
 /// roomy table and on one of four entries. Every finished depth of every
 /// `go` agrees with plain minimax: the number of variations, each root
 /// move's exact score at its place, and every variation replays and leads
-/// to its score (`check_variations`). At depth 5 after `a7a6` in the
-/// `IS_MATED` game, a second occurrence can score 0, so D117 compares that
-/// finished depth with a table of no entries.
+/// to its score (`check_variations`).
 #[test]
 fn a_game_that_comes_back_to_earlier_roots() -> TestResult {
     for (first, gos) in games() {
@@ -272,20 +270,7 @@ fn a_game_that_comes_back_to_earlier_roots() -> TestResult {
                     if finished.len() != usize::from(*depth) {
                         return Err(format!("go {number}: a depth did not finish").into());
                     }
-                    let without_table = (first == IS_MATED.root && moves.as_slice() == ["a7a6"])
-                        .then(|| {
-                            Game::with_table_entries(0)
-                                .deepen(&root, *depth, requested, || false)
-                                .into_iter()
-                                .nth(usize::from(*depth) - 1)
-                                .ok_or("depth 5 did not finish with a table of no entries")
-                        })
-                        .transpose()?;
                     for (each, result) in (1..).zip(&finished) {
-                        let (result, entries) = match &without_table {
-                            Some(result) if each == *depth => (result, 0),
-                            _ => (result, entries),
-                        };
                         let variations: Vec<_> = result
                             .variations
                             .iter()

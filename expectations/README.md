@@ -547,6 +547,27 @@ schedules for the time counted from the `go`. The values come from the
 UCI specification, Stockfish 19 and the plain minimax of
 `searchmoves/reference.py`, except where a decision differs from Stockfish.
 
+### Ponder option
+
+fisher-2ha.4 activated the [Ponder option sessions](uci/pondering/) and the
+successor of [`uci/multipv/handshake.uci`](uci/multipv/handshake.uci):
+the `Ponder` line before the `MultiPV` line, as Stockfish 19 orders them.
+
+## Draws by rule
+
+fisher-01c.1 staged the [verdicts, positions and sessions for the draws by rule](draws/README.md)
+on 2026-11-29 for fisher-01c.3, fisher-01c.4 and fisher-01c.5, under
+fisher-r6y D119, D120 and D123. No test reads them until those slices. They
+hold python-chess 1.11.2's third occurrence, fifty-move rule, checkmate and
+insufficient material for every position of 12 games, six of them fisher's
+games from Actions run 45876884742. Seventeen chosen positions give
+shakmaty 0.30.3's and python-chess's insufficient material, with the
+verdict of FIDE Laws article 5.2.2. Four sessions give the root before
+26...Qb1 of opening 4 with its moves (a2b1 scores `cp 0` and is not chosen)
+and from its FEN alone (every score as at 2e40154), a halfmove clock of 99,
+and a capture into insufficient material. A plain minimax with the draws
+gives every score.
+
 ## FEN pilot decisions
 
 fisher-cke.2 staged the [expected values for the five FEN pilot decisions](fen-pilot/README.md)

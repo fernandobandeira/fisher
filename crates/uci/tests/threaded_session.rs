@@ -1,3 +1,7 @@
+#[path = "staged/ponder_invariance.rs"]
+mod ponder_invariance;
+#[path = "staged/ponder_option.rs"]
+mod ponder_option;
 #[path = "support/session_rules.rs"]
 mod session_rules;
 

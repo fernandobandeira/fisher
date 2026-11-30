@@ -5,6 +5,7 @@
 
 mod captures;
 mod comparison;
+mod draws;
 mod game;
 mod killer_moves;
 mod move_order_memory;
@@ -15,6 +16,10 @@ mod table_positions;
 mod tied_root_moves;
 mod transposition_table;
 
+#[path = "tests/support/draw_policy.rs"]
+mod draw_policy;
+#[path = "tests/support/draw_rules.rs"]
+mod draw_rules;
 #[path = "tests/support/mate_in_two.rs"]
 mod mate_in_two;
 #[path = "tests/support/perft.rs"]

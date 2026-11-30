@@ -1,3 +1,5 @@
+#[path = "../src/tests/support/draw_rules.rs"]
+mod draw_rules;
 #[path = "../src/tests/support/mate_in_two.rs"]
 mod mate_in_two;
 #[path = "../src/tests/support/perft.rs"]

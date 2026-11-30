@@ -8,6 +8,12 @@
 //! constants of the exported search does not change them. They share the
 //! evaluation, `material`, with the exported search. `plain_minimax` is new:
 //! it plays each root move with the copied `search` to score every root move.
+//!
+//! `plain_minimax_after` is the form with the draws by rule, given the
+//! earlier positions of the game (fisher-01c.3), and
+//! `plain_minimax_second_occurrence` the form that also scores a second
+//! occurrence after the root (fisher-01c.6); see `draws`. `plain_minimax`
+//! stays as it was: the reference for a search that knows no draw by rule.
 
 use std::{
     cmp::Reverse,
@@ -20,6 +26,14 @@ use std::{
 use rules::{Move, Position};
 
 use crate::{Score, SearchResult, material};
+
+mod draws;
+
+pub(super) use draws::{
+    DrawPolicy, DrawRule, chess_position, plain_minimax_after, plain_minimax_second_occurrence,
+    plain_minimax_second_occurrence_inside, scored_variations_after, scored_variations_under,
+    scored_variations_under_policy,
+};
 
 const CHECKMATE: i32 = 100_000;
 

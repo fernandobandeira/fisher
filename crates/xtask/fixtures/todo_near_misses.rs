@@ -5,7 +5,7 @@ fn example() {
     let _ = r#"/* FIXME */"#;
     let _ = b"// TODO";
     let _ = '"';
-    // TODO(fisher-2ha): Handle ponderhit.
+    // TODO(fisher-0): Handle ponderhit.
     /* TODO(fisher-5sg.12): Add a fixture. */
     // TODOS, PREFIXTODO and TODO_COUNT are ordinary words here.
 }

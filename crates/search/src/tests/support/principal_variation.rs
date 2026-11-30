@@ -4,28 +4,61 @@
 
 use shakmaty::{Chess, EnPassantMode, Position as _, Role, fen::Fen, uci::UciMove};
 
+use super::draw_rules::drawn_by_rule;
+
 /// The magnitude of a score for checkmate at the root. A score for checkmate
 /// `plies` away is `MATE_SCORE - plies`, signed for the root's side to move.
 /// It is greater than any material difference, even with promotions.
 pub(super) const MATE_SCORE: i32 = 100_000;
 
-/// Checks that every move of `variation` is legal in turn, and that the
-/// variation supports `score`, from the side to move at `start`:
-///
-/// - a variation of `depth` plies ends where the material count equals the score;
-/// - a shorter one ends in checkmate at the reported distance, or in stalemate
-///   with a score of 0.
+/// Checks `variation` from a position given alone, with no earlier positions.
 pub(super) fn verify(
     start: &Chess,
     depth: u8,
     score: i32,
     variation: impl IntoIterator<Item: AsRef<str>>,
 ) -> Result<(), String> {
+    verify_after(&[], start, depth, score, variation)
+}
+
+/// Checks that every move of `variation` is legal in turn, and that the
+/// variation supports `score`, from the side to move at `start`. `earlier`
+/// holds the positions of the game before `start`, oldest first.
+///
+/// - a variation that ends at a draw by rule (fisher-r6y D119), at the depth
+///   or before it, has a score of 0;
+/// - any other variation of `depth` plies ends where the material count
+///   equals the score;
+/// - a shorter one ends in checkmate at the reported distance, or in stalemate
+///   with a score of 0.
+pub(super) fn verify_after(
+    earlier: &[Chess],
+    start: &Chess,
+    depth: u8,
+    score: i32,
+    variation: impl IntoIterator<Item: AsRef<str>>,
+) -> Result<(), String> {
+    verify_drawn_by(drawn_by_rule, earlier, start, depth, score, variation)
+}
+
+/// `verify_after` with the draws decided by `drawn_by`, which sees the
+/// positions of the game, oldest first.
+pub(super) fn verify_drawn_by(
+    drawn_by: impl Fn(&[Chess]) -> bool,
+    earlier: &[Chess],
+    start: &Chess,
+    depth: u8,
+    score: i32,
+    variation: impl IntoIterator<Item: AsRef<str>>,
+) -> Result<(), String> {
     let fen = Fen::from_position(start, EnPassantMode::Always);
+    let mut game: Vec<_> = earlier.iter().chain([start]).cloned().collect();
     let mut position = start.clone();
     let mut ply = 0;
+    let mut drawn = false;
     for movement in variation {
         let text = movement.as_ref();
+        // TODO(fisher-1ei): reject a variation that continues past a draw by rule.
         let legal = position
             .legal_moves()
             .into_iter()
@@ -38,8 +71,20 @@ pub(super) fn verify(
         if ply > depth {
             return Err(format!("{fen}: principal variation exceeds depth {depth}"));
         }
+        game.push(position.clone());
+        drawn = drawn_by(&game);
     }
 
+    if drawn {
+        return if score == 0 {
+            Ok(())
+        } else {
+            Err(format!(
+                "{fen}: principal variation ends at a draw by rule after {ply} plies, \
+                 so the score is 0, not {score}"
+            ))
+        };
+    }
     if is_mate(score) {
         let expected = MATE_SCORE - score.abs();
         if i32::from(ply) != expected {

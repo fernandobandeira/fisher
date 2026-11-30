@@ -73,7 +73,7 @@ fn answer_commands(
             }
             Input::Handled(Command::Go(parameters)) => {
                 // TODO(fisher-7vo): Obey the supplied search limits.
-                // TODO(fisher-2ha): Wait for ponderhit when pondering.
+                // TODO(fisher-0): Wait for ponderhit when pondering.
                 const DEPTH: u8 = 4;
                 let started = now();
                 let result = minimax(&position, DEPTH);

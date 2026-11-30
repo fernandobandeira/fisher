@@ -98,17 +98,17 @@ mod transcript_documents {
         path::{Path, PathBuf},
     };
 
-    use super::{Engine, HANG_TIMEOUT, run_transcript};
+    use super::{Engine, HANG_TIMEOUT, run_transcript, run_transcript_with_observer, search_info};
 
     // Each registration supplies both the test's session name and the coverage check.
     macro_rules! register_transcripts {
-        ($($play:ident { $($test:ident => $name:literal,)+ })+) => {
-            const PLAYED_TRANSCRIPTS: &[&str] = &[$($($name,)+)+];
+        ($($play:ident { $($test:ident => $name:literal $(and $other:literal)?,)+ })+) => {
+            const PLAYED_TRANSCRIPTS: &[&str] = &[$($($name, $($other,)?)+)+];
 
             $($(
                 #[test]
                 fn $test() -> io::Result<()> {
-                    $play($name)
+                    $play($name $(, $other)?)
                 }
             )+)+
         };
@@ -178,9 +178,15 @@ mod transcript_documents {
             pondering_no_ponder_move => "pondering/no-ponder-move",
             pondering_held_move => "pondering/held-move",
             pondering_multipv => "pondering/multipv",
+            ponder_option_values => "pondering/option-values",
+            ponder_option_line_after_value => "pondering/option-line-after-value",
+            ponder_option_during_search => "pondering/during-search",
         }
         compare_best_moves {
             equal_scores => "equal-scores",
+        }
+        compare_responses {
+            ponder_option_changes_nothing => "pondering/unchanged-true" and "pondering/unchanged-false",
         }
     }
 
@@ -299,8 +305,40 @@ mod transcript_documents {
     }
 
     fn collect_legal_best_moves(name: &str) -> io::Result<Vec<String>> {
-        let transcript = fs::read_to_string(transcript_directory().join(transcript_path(name)))?;
+        let transcript = read_transcript(name)?;
         run_transcript(name, &transcript, HANG_TIMEOUT, Engine::start)
+    }
+
+    fn read_transcript(name: &str) -> io::Result<String> {
+        fs::read_to_string(transcript_directory().join(transcript_path(name)))
+    }
+
+    fn compare_responses(first: &str, second: &str) -> io::Result<()> {
+        assert_eq!(
+            collect_responses(first)?,
+            collect_responses(second)?,
+            "{first} and {second} sent different responses"
+        );
+        Ok(())
+    }
+
+    fn collect_responses(name: &str) -> io::Result<Vec<String>> {
+        let transcript = read_transcript(name)?;
+        let mut responses = Vec::new();
+        run_transcript_with_observer(name, &transcript, HANG_TIMEOUT, Engine::start, |reply| {
+            let reply = search_info(reply).and_then(|info| info.full).map_or_else(
+                || reply.to_owned(),
+                |info| {
+                    reply.replacen(
+                        &format!(" nps {} time {} ", info.nps, info.time),
+                        " nps {nps} time {time} ",
+                        1,
+                    )
+                },
+            );
+            responses.push(reply);
+        })?;
+        Ok(responses)
     }
 }
 
@@ -310,8 +348,18 @@ fn run_transcript<I: TranscriptIo>(
     timeout: Duration,
     start: impl FnOnce() -> io::Result<I>,
 ) -> io::Result<Vec<String>> {
+    run_transcript_with_observer(name, transcript, timeout, start, |_| {})
+}
+
+fn run_transcript_with_observer<I: TranscriptIo>(
+    name: &str,
+    transcript: &str,
+    timeout: Duration,
+    start: impl FnOnce() -> io::Result<I>,
+    observe_reply: impl FnMut(&str),
+) -> io::Result<Vec<String>> {
     let records = load_transcript(name, transcript)?;
-    Session::new(start()?, timeout).play(name, records)
+    Session::new(start()?, timeout).play(name, records, observe_reply)
 }
 
 enum Delimiter<'a> {
@@ -466,6 +514,10 @@ struct Tracked {
     chess: Chess,
     halfmove: u64,
     fullmove: u64,
+    /// The positions the moves of the `position` command passed through,
+    /// oldest first, this one excluded: the earlier positions of fisher-r6y
+    /// D118, which the replay of a principal variation counts.
+    earlier: Vec<Chess>,
 }
 
 impl Tracked {
@@ -505,6 +557,7 @@ impl Tracked {
             chess,
             halfmove,
             fullmove,
+            earlier: Vec::new(),
         })
     }
 
@@ -557,6 +610,7 @@ fn reference_position<'a>(mut tokens: impl Iterator<Item = &'a str>) -> Result<T
         if mover == Some(Color::Black) {
             position.fullmove = position.fullmove.saturating_add(1);
         }
+        position.earlier.push(position.chess.clone());
         position.chess.play_unchecked(movement);
     }
     Ok(position)
@@ -1211,16 +1265,26 @@ impl<I: TranscriptIo> Session<I> {
         }
     }
 
-    fn play(&mut self, name: &str, records: Vec<(usize, Record<'_>)>) -> io::Result<Vec<String>> {
+    fn play(
+        &mut self,
+        name: &str,
+        records: Vec<(usize, Record<'_>)>,
+        mut observe_reply: impl FnMut(&str),
+    ) -> io::Result<Vec<String>> {
         for (index, record) in records {
-            self.play_record(record).map_err(|error| {
-                io::Error::new(error.kind(), format!("{name}.uci:{}: {error}", index + 1))
-            })?;
+            self.play_record(record, &mut observe_reply)
+                .map_err(|error| {
+                    io::Error::new(error.kind(), format!("{name}.uci:{}: {error}", index + 1))
+                })?;
         }
         Ok(std::mem::take(&mut self.legal_best_moves))
     }
 
-    fn play_record(&mut self, record: Record<'_>) -> io::Result<()> {
+    fn play_record(
+        &mut self,
+        record: Record<'_>,
+        observe_reply: &mut impl FnMut(&str),
+    ) -> io::Result<()> {
         match record {
             Record::Send(command) => {
                 self.io.send(&command)?;
@@ -1231,7 +1295,9 @@ impl<I: TranscriptIo> Session<I> {
                 self.io.close_input();
                 Ok(())
             }
-            Record::Observe(pattern, delimiter) => self.observe(pattern.as_ref(), delimiter),
+            Record::Observe(pattern, delimiter) => {
+                self.observe(pattern.as_ref(), delimiter, observe_reply)
+            }
         }
     }
 
@@ -1311,10 +1377,14 @@ impl<I: TranscriptIo> Session<I> {
         &mut self,
         pattern: Option<&SearchInfo<'_>>,
         delimiter: Delimiter<'_>,
+        observe_reply: &mut impl FnMut(&str),
     ) -> io::Result<()> {
         let deadline = self.io.now() + self.timeout;
         let actual = loop {
             let actual = self.io.read_reply(deadline)?;
+            if let Some(reply) = &actual {
+                observe_reply(reply);
+            }
             let info = actual.as_deref().and_then(search_info);
             if let Some(info) = &info {
                 verify_node_rate(info)?;
@@ -1451,11 +1521,18 @@ impl<I: TranscriptIo> Session<I> {
             return Ok(());
         };
         let score = reported_score(info.score, depth)?;
-        // Searched lines at depths 1 to 4 get the replay of D5.
+        // Searched lines at depths 1 to 4 get the replay of D5, which counts
+        // the positions the moves of the position command passed through.
         if checked {
             let position = self.search_position("a principal variation")?;
-            principal_variation::verify(&position.chess, depth, score, full.pv.split(' '))
-                .map_err(io::Error::other)?;
+            principal_variation::verify_after(
+                &position.earlier,
+                &position.chess,
+                depth,
+                score,
+                full.pv.split(' '),
+            )
+            .map_err(io::Error::other)?;
         }
         self.track_variation(depth, full, [info.nodes, full.time, full.nps], score)
     }
@@ -2534,6 +2611,93 @@ fn rejects_nonzero_stalemate_score() -> io::Result<()> {
             replay_line(root, depth, "cp 100", &variation),
             depth,
             &format!("principal variation expected {depth} plies, got 1"),
+        );
+    }
+    Ok(())
+}
+
+// The root before 26...Qb1 of opening 4 (expectations/draws/README.md), with
+// the moves that reach it and from its FEN alone. With the moves, a2b1 makes
+// the third occurrence of its position.
+const OPENING_4_MOVES: &str = "fen 1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22 \
+                               moves c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1";
+const OPENING_4_FEN: &str = "fen 1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26";
+
+#[test]
+fn accepts_a_variation_that_ends_at_a_third_occurrence_with_score_0() -> io::Result<()> {
+    for depth in 1..=4 {
+        replay_line(OPENING_4_MOVES, depth, "cp 0", &["a2b1"])?;
+        assert_replay_rejection(
+            replay_line(OPENING_4_MOVES, depth, "cp 1400", &["a2b1"]),
+            depth,
+            "principal variation ends at a draw by rule after 1 plies, so the score is 0, not 1400",
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn the_replay_sees_a_third_occurrence_only_with_the_moves_of_the_position_command() -> io::Result<()>
+{
+    // From the FEN alone, a2b1 leaves material of 1400 and no draw.
+    replay_line(OPENING_4_FEN, 1, "cp 1400", &["a2b1"])?;
+    assert_replay_rejection(
+        replay_line(OPENING_4_FEN, 1, "cp 0", &["a2b1"]),
+        1,
+        "principal variation ends with material 1400, not the score 0",
+    );
+    for depth in 2..=4 {
+        assert_replay_rejection(
+            replay_line(OPENING_4_FEN, depth, "cp 0", &["a2b1"]),
+            depth,
+            &format!("principal variation expected {depth} plies, got 1"),
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn accepts_a_variation_that_ends_at_a_halfmove_clock_of_100_with_score_0() -> io::Result<()> {
+    let root = "fen 8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80";
+    // The capture resets the halfmove clock: material decides.
+    replay_line(root, 1, "cp 1400", &["c1c2"])?;
+    for depth in 1..=3 {
+        replay_line(root, depth, "cp 0", &["c1b1"])?;
+        assert_replay_rejection(
+            replay_line(root, depth, "cp 900", &["c1b1"]),
+            depth,
+            "principal variation ends at a draw by rule after 1 plies, so the score is 0, not 900",
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_checkmate_at_a_halfmove_clock_of_100_stands() -> io::Result<()> {
+    // From expectations/draws/: the hundredth ply, Ra8, is checkmate.
+    let root = "fen 6k1/8/6K1/8/8/8/8/R7 w - - 99 71";
+    assert!(reference_line_end(root, &["a1a8"])?.is_checkmate());
+    for depth in 2..=4 {
+        replay_line(root, depth, "mate 1", &["a1a8"])?;
+        assert_replay_rejection(
+            replay_line(root, depth, "cp 0", &["a1a8"]),
+            depth,
+            &format!("principal variation expected {depth} plies, got 1"),
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn accepts_a_variation_that_ends_at_insufficient_material_with_score_0() -> io::Result<()> {
+    // Bxc3 leaves a king and bishop against a king.
+    let root = "fen 8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1";
+    for depth in 1..=2 {
+        replay_line(root, depth, "cp 0", &["d2c3"])?;
+        assert_replay_rejection(
+            replay_line(root, depth, "cp 300", &["d2c3"]),
+            depth,
+            "principal variation ends at a draw by rule after 1 plies, so the score is 0, not 300",
         );
     }
     Ok(())

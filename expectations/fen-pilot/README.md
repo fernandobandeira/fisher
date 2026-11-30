@@ -443,8 +443,10 @@ move (after `E1D2 E8D7`, then any king move), far below 100; and no
 occur a third time. D121's second occurrence after the root cannot arise
 at depth 1 either.
 
-Each search after an accepted command still reports something the search
-before it does not. The new `cp 0 nodes 5` differs in its score and node
+The first search in each session sets the expected output. Each of the 20
+later searches after an accepted command still reports something the
+search before it does not, and each of the 4 searches after a rejected
+command repeats it. The new `cp 0 nodes 5` differs in its score and node
 total from the `cp -900 nodes 3` before it (after `a7a8Q`) and after it
 (after `A7A8Q`). Four searches differ from the one before only in their
 literal principal variation and `bestmove`: `4k2r/8/8/8/8/8/8/4K2R b`

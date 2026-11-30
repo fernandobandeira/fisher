@@ -21,6 +21,7 @@ value, prints every position concerned and writes nothing.
 """
 
 import hashlib
+import os
 import random
 import shutil
 import subprocess
@@ -641,11 +642,18 @@ BROKEN_TABLE = "KRvKN"
 # read the KRvKN tables alone, and the DTZ table holds Black to move, so the
 # DTZ probe reads it at the root.
 BROKEN_FEN = "8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1"
-# The structural error each witness must give for each structural copy.
+# The structural error each witness gives, by its normal error path, for
+# each structural copy. python-chess raises OSError with this message.
+# shakmaty-probe checks the size when it adds the directory, and its main
+# returns the error: exit 1, with this line on stderr. It reads the magic
+# number only when a probe opens the table, and prints the error in place of
+# the value with exit 0. A signal, a panic, another exit code or another
+# exception type is not the structural error, whatever its text says.
 STRUCTURAL = {
-    "truncated": ("OSError: invalid file size", "unexpected file size"),
-    "bad-magic": ("OSError: invalid magic header", "invalid magic header bytes"),
+    "truncated": "invalid file size",
+    "bad-magic": "invalid magic header",
 }
+SHAKMATY_TRUNCATED = 'exit 1: Error: Custom { kind: InvalidData, error: "unexpected file size" }'
 COLUMNS_BROKEN = ("case\tfile\tbytes\tsha256\tchange\tprobe\tintact\tpython-chess\t"
                   "shakmaty-syzygy\trequired")
 
@@ -679,26 +687,43 @@ def block_of(tables, board, table_class, probe):
     return block, start, start + (1 << d.blocksize)
 
 
-def python_answers(directory, board):
-    """python-chess's WDL and DTZ of board with the tables of directory alone."""
+def python_answers(directory, board, shown=None):
+    """python-chess's WDL and DTZ of board with the tables of directory alone.
+
+    An exception is written as its type and message, with directory written
+    as shown. The type is the builtin's bare name, or the module and name of
+    any other class, so a subclass never passes for OSError.
+    """
     answers = []
     for probe in ("probe_wdl", "probe_dtz"):
         try:
             with chess.syzygy.open_tablebase(str(directory)) as copy:
                 answers.append(str(getattr(copy, probe)(board)))
         except Exception as error:  # noqa: BLE001  checked against STRUCTURAL below
-            answers.append(f"{type(error).__name__}: {error}".replace(str(ROOT) + "/", ""))
+            kind = type(error)
+            name = (kind.__name__ if kind.__module__ == "builtins"
+                    else f"{kind.__module__}.{kind.__qualname__}")
+            message = str(error)
+            if shown is not None:
+                message = message.replace(str(directory), shown)
+            answers.append(f"{name}: {message}")
     return answers
 
 
 def shakmaty_answers(probe, directory, fen):
-    """shakmaty-syzygy's WDL and DTZ of fen with the tables of directory alone."""
+    """shakmaty-syzygy's WDL and DTZ of fen with the tables of directory alone.
+
+    A run that does not exit 0 is written as `exit <code>: <stderr>`, where a
+    negative code is the signal that ended it.
+    """
     result = subprocess.run(
         [str(probe), str(directory)], input=fen + "\n", capture_output=True, text=True)
-    if result.returncode == 0:
-        _, wdl, dtz = result.stdout.strip().split("\t")
-        return [wdl, dtz]
+    fields = result.stdout.rstrip("\n").split("\t")
+    if result.returncode == 0 and len(fields) == 3 and fields[0] == fen:
+        return fields[1:]
     failure = f"exit {result.returncode}: {result.stderr.strip()}"
+    if result.returncode == 0:
+        failure += f" (stdout {result.stdout!r})"
     return [failure, failure]
 
 
@@ -718,21 +743,39 @@ def broken_copies(data, start):
     }
 
 
-def check_broken(case, kind, probe_name, intact, python, shakmaty):
-    """What fisher must give, or the reason the witnesses' answers are refused."""
+def structural_errors(case, kind, shown, content):
+    """The exact text of each witness's structural error for one copy.
+
+    shown is the copy's path as python_answers writes it, and content the
+    broken table's bytes.
+    """
+    python = (f"OSError: {STRUCTURAL[case]}: ensure {shown!r} is a valid "
+              "syzygy tablebase file")
+    if case == "truncated":
+        return python, SHAKMATY_TRUNCATED
+    magic = ", ".join(f"{byte:x}" for byte in content[:4])
+    return python, (f"error failed to probe {kind} table {BROKEN_TABLE}: "
+                    f"invalid magic header bytes: [{magic}]")
+
+
+def check_broken(case, kind, probe_name, intact, python, shakmaty, expected=None):
+    """What fisher must give, or the reason the witnesses' answers are refused.
+
+    expected is the pair structural_errors gives, for a structural copy. Each
+    witness must give exactly that error, or, on a probe that does not read
+    the broken table, the intact value; shakmaty-probe may also stop when it
+    adds a truncated table, but only with SHAKMATY_TRUNCATED.
+    """
     affected = (kind == "wdl" or probe_name == "dtz")
     if case in STRUCTURAL:
-        python_error, shakmaty_error = STRUCTURAL[case]
-        if shakmaty.startswith("exit "):
-            # shakmaty-syzygy checks the size when it adds the directory.
-            if case != "truncated" or shakmaty_error not in shakmaty:
-                return None, f"shakmaty-syzygy: {shakmaty}"
-        elif affected and shakmaty_error not in shakmaty:
-            return None, f"shakmaty-syzygy: {shakmaty}"
-        elif not affected and shakmaty != intact:
+        python_error, shakmaty_error = expected
+        if affected or shakmaty == SHAKMATY_TRUNCATED:
+            if shakmaty != shakmaty_error:
+                return None, f"shakmaty-syzygy: {shakmaty}, not {shakmaty_error}"
+        elif shakmaty != intact:
             return None, f"shakmaty-syzygy: {shakmaty}, intact {intact}"
-        if affected and not python.startswith(python_error):
-            return None, f"python-chess: {python}"
+        if affected and python != python_error:
+            return None, f"python-chess: {python}, not {python_error}"
         if not affected and python != intact:
             return None, f"python-chess: {python}, intact {intact}"
         return ("error" if affected else f"{intact} or error"), None
@@ -784,34 +827,46 @@ def broken(probe):
         "# broken table and the other table of the pair intact. See README.md.\n",
         COLUMNS_BROKEN + "\n",
     ]
-    if BROKEN.exists():
-        shutil.rmtree(BROKEN)
-    for kind, source in sources.items():
-        block, start, _ = blocks[kind]
-        for case, (content, change) in broken_copies(source.read_bytes(), start).items():
-            if case == "flipped-byte":
-                change += f", the first byte of block {block}"
-            directory = BROKEN / f"{kind}-{case}"
-            directory.mkdir(parents=True)
-            for other in sources.values():
-                shutil.copy(other, directory)
-            (directory / source.name).write_bytes(content)
-            python = python_answers(directory, board)
-            shakmaty = shakmaty_answers(probe, directory, BROKEN_FEN)
-            for index, probe_name in enumerate(("wdl", "dtz")):
-                required, problem = check_broken(
-                    case, kind, probe_name, intact[index], python[index], shakmaty[index])
-                if problem:
-                    problems.append(f"{kind}-{case} {probe_name}: {problem}")
-                    continue
-                lines.append(
-                    f"{kind}-{case}\t{source.name}\t{len(content)}\t"
-                    f"{hashlib.sha256(content).hexdigest()}\t{change}\t{probe_name}\t"
-                    f"{intact[index]}\t{python[index]}\t{shakmaty[index]}\t{required}\n")
-    if problems:
-        shutil.rmtree(BROKEN)
-        stop(problems)
-    (HERE / "broken.tsv").write_text("".join(lines))
+    # Every copy is made and probed in a staging directory beside BROKEN.
+    # BROKEN and broken.tsv are replaced only once every probe passes, so a
+    # failure leaves the committed files as they were.
+    with tempfile.TemporaryDirectory(prefix=".broken-", dir=COMMITTED) as staging:
+        staging = Path(staging)
+        shown = str(BROKEN.relative_to(ROOT))
+        for kind, source in sources.items():
+            block, start, _ = blocks[kind]
+            for case, (content, change) in broken_copies(source.read_bytes(), start).items():
+                if case == "flipped-byte":
+                    change += f", the first byte of block {block}"
+                directory = staging / "broken" / f"{kind}-{case}"
+                directory.mkdir(parents=True)
+                for other in sources.values():
+                    shutil.copy(other, directory)
+                (directory / source.name).write_bytes(content)
+                python = python_answers(directory, board, f"{shown}/{kind}-{case}")
+                shakmaty = shakmaty_answers(probe, directory, BROKEN_FEN)
+                expected = None
+                if case in STRUCTURAL:
+                    expected = structural_errors(
+                        case, kind, f"{shown}/{kind}-{case}/{source.name}", content)
+                for index, probe_name in enumerate(("wdl", "dtz")):
+                    required, problem = check_broken(
+                        case, kind, probe_name, intact[index], python[index],
+                        shakmaty[index], expected)
+                    if problem:
+                        problems.append(f"{kind}-{case} {probe_name}: {problem}")
+                        continue
+                    lines.append(
+                        f"{kind}-{case}\t{source.name}\t{len(content)}\t"
+                        f"{hashlib.sha256(content).hexdigest()}\t{change}\t{probe_name}\t"
+                        f"{intact[index]}\t{python[index]}\t{shakmaty[index]}\t{required}\n")
+        if problems:
+            stop(problems)
+        (staging / "broken.tsv").write_text("".join(lines))
+        if BROKEN.exists():
+            os.replace(BROKEN, staging / "old")
+        os.replace(staging / "broken", BROKEN)
+        os.replace(staging / "broken.tsv", HERE / "broken.tsv")
     print("".join(lines), end="")
 
 

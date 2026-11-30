@@ -240,11 +240,20 @@ the header. fisher verifies no checksum. So:
   claim to detect it.
 
 `syzygy.py broken` checks the intact pair with both witnesses first, then
-requires the expected structural error from each witness on each
-structural copy (python-chess `OSError: invalid file size` or
-`OSError: invalid magic header`; shakmaty-syzygy `unexpected file size` or
-`invalid magic header bytes`), and the same number from both on each
-flipped copy. Anything else stops it, and it writes nothing.
+requires each witness's exact structural error, from its normal error
+path, on each structural copy: python-chess raises `OSError` with
+`invalid file size` or `invalid magic header` and the copy's path;
+shakmaty-probe exits 1 with
+`Error: Custom { kind: InvalidData, error: "unexpected file size" }` when
+it adds a truncated table, and prints
+`failed to probe <wdl|dtz> table KRvKN: invalid magic header bytes: [...]`
+with the copy's first four bytes in place of the value for a bad magic
+number. Another exception type, another exit code, a signal or a panic is
+refused even when its text matches. It requires the same number from both
+witnesses on each flipped copy. It makes and probes every copy in a
+staging directory, and replaces `test-data/syzygy/broken/` and
+`broken.tsv` only once every probe passes, so anything else stops it and
+leaves the committed files as they were.
 
 ## The sessions
 

@@ -155,9 +155,13 @@ enum Active {
     Idle,
     Searching {
         interrupt: Arc<AtomicBool>,
-        infinite: bool,
+        hold: Hold,
     },
-    Held(UciMove, Option<UciMove>),
+    Held {
+        best_move: UciMove,
+        ponder_move: Option<UciMove>,
+        hold: Hold,
+    },
 }
 
 impl Active {
@@ -165,6 +169,17 @@ impl Active {
         if let Self::Searching { interrupt, .. } = self {
             interrupt.store(true, Ordering::Relaxed);
         }
+    }
+}
+
+struct Hold {
+    pondering: Arc<AtomicBool>,
+    infinite: bool,
+}
+
+impl Hold {
+    fn holds_move(&self) -> bool {
+        self.infinite || self.pondering.load(Ordering::Relaxed)
     }
 }
 
@@ -232,6 +247,7 @@ impl Session {
             Command::SetOption(option) => self.set_option(output, option),
             Command::Position(command) => self.position(output, command),
             Command::Go(parameters) => self.go(output, &parameters),
+            Command::PonderHit => self.ponderhit(output),
             Command::Stop | Command::Quit => self.release(output),
             Command::UciNewGame => self.requests.send(Work::NewGame).map_err(io::Error::other),
         }
@@ -302,7 +318,10 @@ impl Session {
         let request = search_request(self.position, parameters, self.requested_variations);
         self.active = Active::Searching {
             interrupt: Arc::clone(&request.interrupt),
-            infinite: parameters.infinite,
+            hold: Hold {
+                pondering: Arc::clone(&request.pondering),
+                infinite: parameters.infinite,
+            },
         };
         self.requests
             .send(Work::Search(Box::new(request)))
@@ -315,15 +334,34 @@ impl Session {
             SearchReport::BestMove(best_move, ponder_move) => {
                 let best_move = best_move.map_or(UciMove::Null, UciMove::from);
                 let ponder_move = ponder_move.map(|movement| UciMove::from(*movement));
-                if matches!(self.active, Active::Searching { infinite: true, .. }) {
-                    self.active = Active::Held(best_move, ponder_move);
+                let active = std::mem::replace(&mut self.active, Active::Idle);
+                if let Active::Searching { hold, .. } = active
+                    && hold.holds_move()
+                {
+                    self.active = Active::Held {
+                        best_move,
+                        ponder_move,
+                        hold,
+                    };
                     Ok(())
                 } else {
-                    self.active = Active::Idle;
                     send(output, &Response::BestMove(best_move, ponder_move))
                 }
             }
         }
+    }
+
+    fn ponderhit(&mut self, output: &mut dyn Write) -> io::Result<()> {
+        match &self.active {
+            Active::Idle => {}
+            Active::Searching { hold, .. } | Active::Held { hold, .. } => {
+                hold.pondering.store(false, Ordering::Relaxed);
+            }
+        }
+        if matches!(&self.active, Active::Held { hold, .. } if !hold.holds_move()) {
+            self.release_held_move(output)?;
+        }
+        Ok(())
     }
 
     fn quit(&mut self, output: &mut dyn Write) -> io::Result<()> {
@@ -345,8 +383,15 @@ impl Session {
                 event @ (Event::Line(_) | Event::EndOfInput(_)) => self.deferred.push_back(event),
             }
         }
-        if let Active::Held(best_move, ponder_move) =
-            std::mem::replace(&mut self.active, Active::Idle)
+        self.release_held_move(output)
+    }
+
+    fn release_held_move(&mut self, output: &mut dyn Write) -> io::Result<()> {
+        if let Active::Held {
+            best_move,
+            ponder_move,
+            ..
+        } = std::mem::replace(&mut self.active, Active::Idle)
         {
             send(output, &Response::BestMove(best_move, ponder_move))?;
         }
@@ -360,7 +405,6 @@ fn search_request(
     requested_variations: NonZeroU8,
 ) -> SearchRequest {
     // TODO(fisher-7vo): Obey searchmoves and mate.
-    // TODO(fisher-2ha): Wait for ponderhit when pondering.
     SearchRequest {
         position,
         requested_variations,
@@ -376,6 +420,7 @@ fn search_request(
             movestogo: parameters.movestogo,
         },
         interrupt: Arc::new(AtomicBool::new(false)),
+        pondering: Arc::new(AtomicBool::new(parameters.ponder)),
         started: Instant::now(),
     }
 }

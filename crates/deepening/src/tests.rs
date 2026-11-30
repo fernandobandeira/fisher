@@ -18,6 +18,7 @@ fn interrupt_inside_the_depth_discards_it() -> std::io::Result<()> {
             depth: Some(2),
             ..Limits::default()
         },
+        pondering: Arc::new(AtomicBool::new(false)),
         interrupt: Arc::clone(&interrupt),
         started: Instant::now(),
     };
@@ -80,6 +81,7 @@ fn reports_totals_from_the_start_of_go() -> std::io::Result<()> {
             infinite: true,
             ..Limits::default()
         },
+        pondering: Arc::new(AtomicBool::new(false)),
         interrupt: Arc::new(AtomicBool::new(false)),
         started,
     };
@@ -135,6 +137,7 @@ fn puzzle_keeps_the_last_finished_depth() -> Result<(), Box<dyn std::error::Erro
                 depth: Some(2),
                 ..Limits::default()
             },
+            pondering: Arc::new(AtomicBool::new(false)),
             interrupt: Arc::new(AtomicBool::new(false)),
             started: Instant::now(),
         };
@@ -220,6 +223,7 @@ fn infinite_search_reaches_the_production_depth_cap() -> Result<(), Box<dyn std:
             infinite: true,
             ..Limits::default()
         },
+        pondering: Arc::new(AtomicBool::new(false)),
         interrupt: Arc::new(AtomicBool::new(false)),
         started: Instant::now(),
     };
@@ -378,6 +382,7 @@ fn run_with_limits(position: Position, limits: Limits, depth_cap: u8) -> (u64, V
         requested_variations: std::num::NonZeroU8::MIN,
         position,
         limits,
+        pondering: Arc::new(AtomicBool::new(false)),
         interrupt: Arc::new(AtomicBool::new(false)),
         started: Instant::now(),
     };
@@ -425,3 +430,5 @@ fn principal_root_move(depth: &FinishedDepth) -> Option<Move> {
 
 mod clocks;
 mod movetime;
+
+mod pondering;

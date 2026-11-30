@@ -43,6 +43,7 @@ pub(super) enum Command {
     Position(Result<PositionCommand, PositionSyntaxError>),
     Go(GoParameters),
     Stop,
+    PonderHit,
     Quit,
 }
 
@@ -130,6 +131,7 @@ pub(super) fn parse_command(line: &str) -> Input {
             UCINEWGAME => return Input::Handled(Command::UciNewGame),
             POSITION => return Input::Handled(Command::Position(parse_position(tokens))),
             GO => return Input::Handled(Command::Go(parse_go(tokens))),
+            PONDERHIT => return Input::Handled(Command::PonderHit),
             STOP => return Input::Handled(Command::Stop),
             QUIT => return Input::Handled(Command::Quit),
             SETOPTION => return parse_setoption(tokens),
@@ -138,8 +140,7 @@ pub(super) fn parse_command(line: &str) -> Input {
             // Fisher ignores `debug on` and `debug off` without a response by decision.
             // UCI defines `debug` as valid and debug mode as off by default.
             // Stockfish 19 responds with `Unknown command`.
-            // TODO(fisher-2ha): Handle pondering and ponderhit.
-            DEBUG | PONDERHIT | REGISTER => return Input::Ignored,
+            DEBUG | REGISTER => return Input::Ignored,
             _ => {}
         }
     }

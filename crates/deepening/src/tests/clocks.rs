@@ -9,6 +9,7 @@ fn request(position: Position, limits: Limits) -> SearchRequest {
         requested_variations: std::num::NonZeroU8::MIN,
         position,
         limits,
+        pondering: Arc::new(AtomicBool::new(false)),
         interrupt: Arc::new(AtomicBool::new(false)),
         started: Instant::now(),
     }

@@ -28,7 +28,14 @@ fn keeps_the_ponder_setting_after_rejected_changes() -> io::Result<()> {
     assert!(session.ponder);
 
     // D46 and during-search.uci: a held move still waits for stop.
-    session.active = Active::Held(UciMove::Null, None);
+    session.active = Active::Held {
+        best_move: UciMove::Null,
+        ponder_move: None,
+        hold: Hold {
+            pondering: Arc::new(AtomicBool::new(false)),
+            infinite: true,
+        },
+    };
     set_ponder(&mut session, "setoption name Ponder value false")?;
     assert!(session.ponder);
     session.release(&mut io::sink())?;
@@ -112,6 +119,7 @@ fn assert_depth_request(
             movestogo: None,
         },
         requested_variations: NonZeroU8::MIN,
+        pondering: Arc::new(AtomicBool::new(false)),
         interrupt: Arc::new(AtomicBool::new(false)),
         started: before_go,
     };
@@ -120,6 +128,7 @@ fn assert_depth_request(
         limits,
         requested_variations,
         interrupt,
+        pondering,
         started,
     } = request;
     assert_eq!(*position, expected.position);
@@ -129,6 +138,7 @@ fn assert_depth_request(
         interrupt.load(Ordering::Relaxed),
         expected.interrupt.load(Ordering::Relaxed),
     );
+    assert!(!pondering.load(Ordering::Relaxed));
     assert!((expected.started..=Instant::now()).contains(started));
 }
 
@@ -341,7 +351,14 @@ fn reader_error_releases_a_held_move() -> io::Result<()> {
     let (sender, events) = mpsc::channel();
     let (requests, _work) = mpsc::channel();
     let mut session = Session::new(events, requests);
-    session.active = Active::Held(UciMove::Null, None);
+    session.active = Active::Held {
+        best_move: UciMove::Null,
+        ponder_move: None,
+        hold: Hold {
+            pondering: Arc::new(AtomicBool::new(false)),
+            infinite: true,
+        },
+    };
     let input = read_input(BufReader::new(BrokenRead), &sender);
     sender
         .send(Event::EndOfInput(input))

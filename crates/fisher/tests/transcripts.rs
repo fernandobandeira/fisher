@@ -367,10 +367,47 @@ mod transcript_documents {
         Ok(())
     }
 
+    #[test]
+    fn draws_opening_4_fen_replaces_earlier_positions() -> io::Result<()> {
+        let moves = read_transcript("draws/opening-4-moves")?;
+        let fen = read_transcript("draws/opening-4-fen")?;
+        let first = moves
+            .strip_suffix("> quit\n! exit\n")
+            .ok_or_else(|| io::Error::other("opening-4-moves must end with quit and exit"))?;
+        let (_, second) = fen
+            .split_once("\n> position ")
+            .ok_or_else(|| io::Error::other("opening-4-fen must set the position"))?;
+        let with_position_replaced = format!("{first}> position {second}");
+
+        let reused =
+            transcript_responses("draws/opening-4-replace-position", &with_position_replaced)?;
+        let fresh = transcript_responses("draws/opening-4-fen", &fen)?;
+        // The second search can use entries from the first search's table.
+        // Both staged sessions allow different node totals.
+        let without_nodes = |mut replies: Vec<String>| {
+            for reply in &mut replies {
+                if let Some(info) = search_info(reply) {
+                    *reply =
+                        reply.replacen(&format!(" nodes {} ", info.nodes), " nodes {nodes} ", 1);
+                }
+            }
+            replies
+        };
+        assert!(
+            without_nodes(reused).ends_with(&without_nodes(fresh)),
+            "the second search differs from a fresh process given the FEN alone"
+        );
+        Ok(())
+    }
+
     fn collect_responses(name: &str) -> io::Result<Vec<String>> {
         let transcript = read_transcript(name)?;
+        transcript_responses(name, &transcript)
+    }
+
+    fn transcript_responses(name: &str, transcript: &str) -> io::Result<Vec<String>> {
         let mut responses = Vec::new();
-        run_transcript_with_observer(name, &transcript, HANG_TIMEOUT, Engine::start, |reply| {
+        run_transcript_with_observer(name, transcript, HANG_TIMEOUT, Engine::start, |reply| {
             let reply = search_info(reply).and_then(|info| info.full).map_or_else(
                 || reply.to_owned(),
                 |info| {

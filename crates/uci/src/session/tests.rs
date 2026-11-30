@@ -208,8 +208,8 @@ fn position_fen_uses_stockfish_clock_defaults() -> Result<(), String> {
 #[test]
 fn position_matches_staged_fen_pilot_commands() -> Result<(), String> {
     let commands = include_str!("../../../../expectations/fen-pilot/commands.tsv");
-    // The earlier position in expectations/uci/rejected-position.uci.
-    let previous_fen = "7k/8/5K1Q/8/8/8/8/8 b - - 0 1";
+    // aii-three-fields-castling in expectations/fen-pilot/commands.tsv.
+    let previous_fen = "4k2r/8/8/8/8/8/8/4K2R w K - 0 1";
     let mut mismatches = Vec::new();
     for line in commands
         .lines()

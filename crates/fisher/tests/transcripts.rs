@@ -2120,8 +2120,8 @@ const FEN_PILOT_COMMANDS: &str = include_str!("../../../expectations/fen-pilot/c
 
 #[test]
 fn the_runner_matches_staged_fen_pilot_commands() -> Result<(), String> {
-    // The earlier position in expectations/uci/rejected-position.uci.
-    let previous_fen = "7k/8/5K1Q/8/8/8/8/8 b - - 0 1";
+    // aii-three-fields-castling in expectations/fen-pilot/commands.tsv.
+    let previous_fen = "4k2r/8/8/8/8/8/8/4K2R w K - 0 1";
     let setup = format!("position fen {previous_fen}");
     let mut mismatches = Vec::new();
     for line in FEN_PILOT_COMMANDS

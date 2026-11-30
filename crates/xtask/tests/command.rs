@@ -521,7 +521,7 @@ fn todos_accepts_a_python_encoding_declaration() -> io::Result<()> {
     let workspace = todo_workspace()?;
     fs::write(
         workspace.0.join("scripts/example.py"),
-        b"# coding: latin-1\n# TODO(fisher-0): \xff\n",
+        b"# coding: latin-1\n# TODO(fisher-0a): \xff\n",
     )?;
     accepts(&workspace.run("todos")?);
     Ok(())

@@ -44,11 +44,13 @@ pub(super) fn verify_after(
 
 /// `verify_after` with the Syzygy tables of fisher-r6y D128 (fisher-wkh.4):
 /// a variation may also end before the depth, with a remaining depth of at
-/// least one ply, at a position for which `table_score` gives the table's
-/// score `ply` plies from `start`, from the side to move there. Its score is
-/// then that one, from the side to move at `start`. A checkmate inside the
-/// depth still ends where the mate is. With no table, `table_score` gives
-/// `None` and this is `verify_after`.
+/// least one ply, at a position that is neither checkmate nor stalemate and
+/// for which `table_score` gives the table's score `ply` plies from `start`,
+/// from the side to move there. Its score is then exactly that one, signed for
+/// the side to move at `start`. A checkmate inside the depth still ends where
+/// the mate is, with a mate score. With no table, or when D137 turns probing
+/// off because `start` is in the tables (`table_rules::probes_inside`),
+/// `table_score` gives `None` and this is `verify_after`.
 pub(super) fn verify_with_tables(
     table_score: impl Fn(&Chess, u8) -> Option<i32>,
     earlier: &[Chess],
@@ -113,7 +115,9 @@ pub(super) fn verify_drawn_by(
             ))
         };
     }
-    if let Some(at_end) = (!is_mate(score) && ply > 0 && ply < depth)
+    // A checkmate or a stalemate ends the variation whatever a table says.
+    let terminal = position.is_checkmate() || position.is_stalemate();
+    if let Some(at_end) = (!terminal && ply > 0 && ply < depth)
         .then(|| table_score(&position, ply))
         .flatten()
     {

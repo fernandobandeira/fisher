@@ -605,8 +605,10 @@ twelve search sessions: six roots outside the tables, each with
 `SyzygyPath` and without, where a capture enters a win, a draw or a loss of
 the tables, or a castling right keeps a position out of them. The sessions
 without a path pass on fisher today. Stockfish 19's `rank_root_moves` ranks
-the root moves of 108 roots inside the tables, from results both witnesses
+the root moves of 103 roots inside the tables, from results both witnesses
 agree on, and `self-play.py` plays fisher against itself from 29 won roots.
+Both references follow D137: below a root the tables hold, nothing is
+probed unless DTZ is missing and the root is won.
 
 ## FEN pilot decisions
 

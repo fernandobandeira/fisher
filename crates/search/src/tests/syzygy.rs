@@ -20,7 +20,8 @@ use super::{
     },
     principal_variation,
     table_rules::{
-        COMMITTED, EMPTY, Probe, TABLE_WIN, TableRule, Tables, d128, probe_score, tables,
+        COMMITTED, EMPTY, Probe, TABLE_WIN, TableRule, Tables, d128, probe_score, probes_inside,
+        tables, wdl_tables,
     },
 };
 use crate::Score;
@@ -28,6 +29,7 @@ use crate::Score;
 type TestResult = Result<(), Box<dyn Error>>;
 
 const ROOT_SCORES: &str = include_str!("../../../../expectations/syzygy/search/root-scores.tsv");
+const ROOT_RANKS: &str = include_str!("../../../../expectations/syzygy/search/root-ranks.tsv");
 
 /// One finished depth of a session in `root-scores.tsv`.
 struct StagedDepth<'a> {
@@ -154,7 +156,7 @@ fn the_committed_tables_go_up_to_four_pieces_and_the_empty_directory_holds_none(
 #[test]
 fn the_reference_gives_every_staged_root_score() -> TestResult {
     let checked = check_root_scores(&under_rule(d128))?;
-    assert_eq!(checked, 674, "root moves in root-scores.tsv");
+    assert_eq!(checked, 688, "root moves in root-scores.tsv");
     Ok(())
 }
 
@@ -270,6 +272,181 @@ fn the_replay_rejects_a_table_position_with_another_score() -> TestResult {
         "8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1: principal variation expected 2 plies, got 1"
     );
     Ok(())
+}
+
+/// Fisher-wkh.4's review: `k7/1p6/1QK5/8/8/8/8/4N3 w`, where b6b7 checkmates
+/// and leaves 4 pieces after a capture. The table says the mated side
+/// loses, but the variation ends in checkmate: only mate 1 is its score.
+#[test]
+fn the_replay_rejects_a_table_score_for_a_variation_that_ends_in_checkmate() -> TestResult {
+    const ROOT: &str = "k7/1p6/1QK5/8/8/8/8/4N3 w - - 0 1";
+    let root = chess_position(&Position::from_fen(ROOT)?);
+    let committed = tables(COMMITTED);
+    let score_at = |position: &Chess, ply| committed.score_at(position, ply);
+    let mate_in_one = principal_variation::MATE_SCORE - 1;
+    principal_variation::verify_with_tables(score_at, &[], &root, 2, mate_in_one, ["b6b7"])?;
+    for score in [19_999, -19_999, 0, 1, -1] {
+        let wrong =
+            principal_variation::verify_with_tables(score_at, &[], &root, 2, score, ["b6b7"])
+                .map_or_else(|error| error, |()| String::new());
+        assert_eq!(
+            wrong,
+            format!("{ROOT}: principal variation expected 2 plies, got 1")
+        );
+    }
+    Ok(())
+}
+
+/// A table score with the sign of the other color: a win for the root's side
+/// to move after Kxe5, a loss after Kxc6.
+#[test]
+fn the_replay_rejects_a_table_score_of_the_other_sign() -> TestResult {
+    let committed = tables(COMMITTED);
+    let score_at = |position: &Chess, ply| committed.score_at(position, ply);
+    for (fen, movement, score) in [
+        ("8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1", "d4e5", 19_999),
+        ("8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1", "c5c6", -19_999),
+    ] {
+        let root = chess_position(&Position::from_fen(fen)?);
+        principal_variation::verify_with_tables(score_at, &[], &root, 2, score, [movement])?;
+        let reversed =
+            principal_variation::verify_with_tables(score_at, &[], &root, 2, -score, [movement])
+                .map_or_else(|error| error, |()| String::new());
+        assert_eq!(
+            reversed,
+            format!(
+                "{fen}: principal variation ends at a table position after 1 plies, \
+                 so the score is {score}, not {}",
+                -score
+            )
+        );
+    }
+    Ok(())
+}
+
+/// One root of `root-ranks.tsv`: id, pieces, kind and FEN.
+struct RankedRoot<'a> {
+    id: &'a str,
+    pieces: usize,
+    kind: &'a str,
+    fen: &'a str,
+}
+
+fn ranked_roots() -> Result<Vec<RankedRoot<'static>>, Box<dyn Error>> {
+    let mut lines = data_lines(ROOT_RANKS);
+    if lines
+        .next()
+        .as_deref()
+        .and_then(|fields| fields.first().copied())
+        != Some("id")
+    {
+        return Err("root-ranks.tsv: no header".into());
+    }
+    lines
+        .map(|fields| match fields[..] {
+            [id, pieces, kind, fen, ..] => Ok(RankedRoot {
+                id,
+                pieces: pieces.parse()?,
+                kind,
+                fen,
+            }),
+            _ => Err(format!("root-ranks.tsv: too few fields in {fields:?}").into()),
+        })
+        .collect()
+}
+
+#[test]
+fn root_ranks_holds_103_roots() -> TestResult {
+    let roots = ranked_roots()?;
+    assert_eq!(roots.len(), 103, "roots in root-ranks.tsv");
+    let committed = roots.iter().filter(|root| root.pieces <= 4).count();
+    assert_eq!(committed, 57, "roots of 3 and 4 pieces in root-ranks.tsv");
+    Ok(())
+}
+
+/// D137 with DTZ: every root of `root-ranks.tsv` that the committed tables
+/// hold scores as with no table, at depths 1 to 3: nothing below the root is
+/// probed. On random-3:320, c6c5 would score cp 19999 at depth 2 if the
+/// position after it were probed.
+#[test]
+fn with_dtz_a_root_in_the_tables_probes_nothing_below_it() -> TestResult {
+    let committed = TableSearch {
+        tables: tables(COMMITTED),
+        rule: d128,
+    };
+    let mut checked = 0;
+    for root in ranked_roots()?.iter().filter(|root| root.pieces <= 4) {
+        let position = Position::from_fen(root.fen)?;
+        assert!(
+            !probes_inside(&committed.tables, &[chess_position(&position)]),
+            "{}",
+            root.id
+        );
+        for depth in 1..=3 {
+            assert_eq!(
+                scored_variations_with_tables(&committed, &[], &position, depth, usize::MAX),
+                scored_variations_after(&[], &position, depth, usize::MAX),
+                "{} at depth {depth}",
+                root.id
+            );
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 57, "roots of 3 and 4 pieces");
+    let random_3_320 = Position::from_fen("8/8/2p5/8/8/8/k7/4K3 b - - 0 1")?;
+    assert_eq!(
+        root_move_score(&committed, &random_3_320, 2, "c6c5"),
+        Some("cp 100".to_owned())
+    );
+    Ok(())
+}
+
+/// D137 without DTZ: probing stays on below a won root, and is off below a
+/// drawn or lost one.
+#[test]
+fn without_dtz_only_a_won_root_probes_below_it() -> TestResult {
+    let wdl_only = TableSearch {
+        tables: wdl_tables(COMMITTED),
+        rule: d128,
+    };
+    let random_3_320 = Position::from_fen("8/8/2p5/8/8/8/k7/4K3 b - - 0 1")?;
+    assert_eq!(
+        root_move_score(&wdl_only, &random_3_320, 2, "c6c5"),
+        Some("cp 19999".to_owned())
+    );
+    let mut off = 0;
+    for root in ranked_roots()?.iter().filter(|root| root.pieces <= 4) {
+        let position = Position::from_fen(root.fen)?;
+        let probing = probes_inside(&wdl_only.tables, &[chess_position(&position)]);
+        if root.kind == "won" {
+            continue;
+        }
+        assert!(!probing, "{} ({})", root.id, root.kind);
+        assert_eq!(
+            scored_variations_with_tables(&wdl_only, &[], &position, 2, usize::MAX),
+            scored_variations_after(&[], &position, 2, usize::MAX),
+            "{} at depth 2",
+            root.id
+        );
+        off += 1;
+    }
+    assert!(off > 0, "no drawn or lost root");
+    Ok(())
+}
+
+/// The score of one root move, as UCI writes it.
+fn root_move_score(
+    search: &TableSearch,
+    position: &Position,
+    depth: u8,
+    root_move: &str,
+) -> Option<String> {
+    scored_variations_with_tables(search, &[], position, depth, usize::MAX)
+        .into_iter()
+        .find(|(_, moves)| {
+            moves.first().map(|&first| move_text(first)).as_deref() == Some(root_move)
+        })
+        .map(|(score, _)| uci_score(score))
 }
 
 // Each rule of D128, broken once, fails the check of the staged scores.

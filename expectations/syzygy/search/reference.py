@@ -34,14 +34,21 @@ The root is never probed and never scored as a draw. With no table loaded,
 step 3 never applies, and every score is that of
 expectations/draws/reference.py.
 
+When the root is itself in the tables, step 3 is turned off as Stockfish 19's
+Tablebases::rank_root_moves turns it off (src/syzygy/tbprobe.cpp lines 1904
+to 1960; fisher-r6y D137): when every root move's DTZ probe succeeds, or when
+DTZ is missing and the best root move does not win (a win or a cursed win).
+See probes_inside.
+
 Usage:
 
-    python3 -I reference.py '<fen>' <depth> [DIRECTORY...]
+    python3 -I reference.py [--wdl-only] '<fen>' <depth> [DIRECTORY...]
 
 For each depth from 1 to <depth> it prints every root move with its exact
 score, best first, and the principal variation of each root move when
 exactly one variation reaches its score ("{pv}" otherwise). With no
-directory, no table is loaded. It is a module too: search.py imports it.
+directory, no table is loaded. With --wdl-only, the DTZ files of the
+directories are not loaded. It is a module too: search.py imports it.
 """
 
 from pathlib import Path
@@ -67,12 +74,12 @@ TB = 20_000
 class Tables:
     """The tables of some directories, and the largest number of pieces."""
 
-    def __init__(self, directories):
+    def __init__(self, directories, dtz=True):
         self.largest = 0
         self.probes = 0
         self.tablebase = chess.syzygy.Tablebase()
         for directory in directories:
-            self.tablebase.add_directory(str(directory))
+            self.tablebase.add_directory(str(directory), load_dtz=dtz)
             for path in Path(directory).iterdir():
                 if path.suffix == ".rtbw":
                     self.largest = max(self.largest, len(path.stem) - 1)
@@ -92,6 +99,53 @@ class Tables:
 
 
 NO_TABLES = Tables([])
+
+
+def probes_inside(board, tables):
+    """D137: whether the search probes below the root `board`, as Stockfish
+    19's rank_root_moves decides (tbprobe.cpp lines 1904 to 1960).
+
+    A root with more pieces than the largest table or a castling right is not
+    in the tables (line 1932). Otherwise root_probe (lines 1790 to 1863) asks,
+    for each root move, the WDL after a capture or pawn move, nothing after a
+    draw by the fifty-move rule or repetition, and the DTZ after any other
+    move. If every probe succeeds, nothing is probed below (line 1954). If one
+    fails, root_probe_wdl (lines 1870 to 1902) asks the WDL after each move;
+    if those succeed, probing stays on only when the best is above a draw, a
+    win or a cursed win (tbScore VALUE_DRAW + 2, line 146)."""
+    if len(board.piece_map()) > tables.largest or board.castling_rights:
+        return True
+    moves = list(board.legal_moves)
+
+    def drawn(child):
+        return (child.halfmove_clock >= 100 and not child.is_checkmate()) or child.is_repetition(3)
+
+    def dtz_ok(move):
+        board.push(move)
+        try:
+            if board.halfmove_clock == 0:
+                tables.tablebase.probe_wdl(board)
+            elif not drawn(board):
+                tables.tablebase.probe_dtz(board)
+            return True
+        except chess.syzygy.MissingTableError:
+            return False
+        finally:
+            board.pop()
+
+    if all(dtz_ok(move) for move in moves):
+        return False
+    best = None
+    for move in moves:
+        board.push(move)
+        try:
+            wdl = 0 if drawn(board) else -tables.tablebase.probe_wdl(board)
+        except chess.syzygy.MissingTableError:
+            return True
+        finally:
+            board.pop()
+        best = wdl if best is None else max(best, wdl)
+    return best is not None and best > 0
 
 
 def material(board):
@@ -172,6 +226,8 @@ def uci_score(score):
 def root_scores(board, depth, tables=NO_TABLES):
     """Every root move at one depth: (score, move, unique variation or None),
     best first, keeping the legal order among equal scores."""
+    if not probes_inside(board, tables):
+        tables = NO_TABLES
     results = []
     for move in list(board.legal_moves):
         board.push(move)
@@ -184,12 +240,17 @@ def root_scores(board, depth, tables=NO_TABLES):
 
 
 def main():
-    fen, depth, directories = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
+    arguments = sys.argv[1:]
+    dtz = arguments[:1] != ["--wdl-only"]
+    if not dtz:
+        arguments = arguments[1:]
+    fen, depth, directories = arguments[0], int(arguments[1]), arguments[2:]
     board = chess.Board(fen)
-    tables = Tables(directories)
+    tables = Tables(directories, dtz)
     print(f"python-chess {chess.__version__}")
     print(f"root {board.fen()}")
-    print(f"tables {' '.join(directories) if directories else '(none)'}, up to {tables.largest} pieces")
+    print(f"tables {' '.join(directories) if directories else '(none)'}, up to {tables.largest} pieces"
+          f"{'' if dtz else ', WDL only'}; probing below the root: {probes_inside(board, tables)}")
     for d in range(1, depth + 1):
         print(f"depth {d}")
         for score, move, unique in root_scores(board, d, tables):

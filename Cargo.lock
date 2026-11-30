@@ -59,6 +59,7 @@ dependencies = [
  "bench",
  "deepening",
  "shakmaty",
+ "shakmaty-syzygy",
  "uci",
  "wait-timeout",
 ]

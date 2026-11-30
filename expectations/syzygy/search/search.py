@@ -40,17 +40,30 @@ SOURCE = (
     f"{chess.__version__}.\n"
 )
 
-# The search sessions: name, root FEN and depth.
+# The search sessions: name, root FEN, the depth of the session and the
+# depth of its rows in root-scores.tsv.
 ROOTS = [
-    ("won-capture", "8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1", 4),
-    ("won-capture-mate", "8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1", 4),
-    ("won-capture-castling", "4k3/8/8/8/8/8/7p/4K2R w K - 0 1", 4),
-    ("drawn-capture", "8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1", 4),
-    ("lost-capture", "8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1", 4),
-    # At depth 4 a remembered score could change the best score here.
-    ("castling-right-kept", "4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1", 3),
+    ("won-capture", "8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1", 4, 4),
+    ("won-capture-mate", "8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1", 4, 4),
+    ("won-capture-castling", "4k3/8/8/8/8/8/7p/4K2R w K - 0 1", 4, 4),
+    ("drawn-capture", "8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1", 4, 4),
+    ("lost-capture", "8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1", 4, 4),
+    # At depth 4 a remembered score could change the best score here, so the
+    # session stops at depth 3; root-scores.tsv has depth 4 for a search that
+    # remembers no score.
+    ("castling-right-kept", "4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1", 3, 4),
 ]
+
+# What each command writes, checked before anything is written: the root
+# moves of root-scores.tsv, the roots of root-ranks.tsv and of won-roots.tsv.
+ROOT_SCORE_ROWS = 688
+RANKED_ROOTS = 103
+WON_ROOTS = 29
 FOUND = "< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man)."
+# tbhits, totaled since go as nodes are (D130): a positive count where the
+# search must have probed a table, 0 where no position it can reach is probed.
+TBHITS_POSITIVE = "{tbhits}"
+TBHITS_NONE = "0"
 INFO = (
     "< info depth {d} multipv {k} score {s} nodes {{nodes}} nps {{nps}}"
     "{tbhits} time {{time}} pv {pv}"
@@ -117,8 +130,11 @@ WITH_TABLES = """
 Run from the repository root: SyzygyPath test-data/syzygy is the 3 and 4
 piece set of D131. The Found line is Stockfish's (D130, as in
 ../../uci/found-files.uci). tbhits is written while tables are loaded
-(D130), after nps, and counts probes the search makes, so it is {tbhits}:
-the runner accepts the same digits as {nodes} there.
+(D130), after nps, and totals the successful probes since go, as nodes
+does. It is 0 at a depth where no position the search can reach is probed,
+and {tbhits}, a positive count, from the depth where a root move enters a
+table position: the search visits every root move, and probes the position
+it reaches once a ply of depth remains below it.
 MultiPV 1: the best variation alone. Its score is literal at every depth,
 because no remembered score can change it (README.md, Remembered scores).
 The pv and bestmove are literal where one root move holds the best score
@@ -239,6 +255,34 @@ def root_intervals(board, depth, tables, mixed):
     return out
 
 
+def root_move_probed(board, tables):
+    """Whether some root move reaches a position that D128 probes once a ply
+    of depth remains below it, and that a loaded table holds: every search
+    visits each root move, so it probes that position from depth 2."""
+    for move in list(board.legal_moves):
+        board.push(move)
+        try:
+            counted = tables.probes
+            held = not reference.draw_by_rule(board) and tables.wdl(board) is not None
+            tables.probes = counted
+            if held:
+                return True
+        finally:
+            board.pop()
+    return False
+
+
+def tbhits_token(board, depth, tables, probes):
+    """The tbhits of a finished depth: TBHITS_POSITIVE where a probe must have
+    succeeded, TBHITS_NONE where the reference's whole tree to that depth
+    probes nothing (any search visits part of that tree)."""
+    if depth >= 2 and root_move_probed(board, tables):
+        return TBHITS_POSITIVE
+    if probes == 0:
+        return TBHITS_NONE
+    raise SystemExit(f"{board.fen()} at depth {depth}: tbhits is neither surely positive nor 0; nothing written")
+
+
 def comment(text):
     return "".join(f"# {line}\n" if line else "#\n" for line in text.strip("\n").split("\n"))
 
@@ -259,10 +303,10 @@ def command_sessions(tables_dir):
     text = []
     out = HERE / "uci"
     written = {}
-    for name, fen, depth in ROOTS:
+    for name, fen, depth, scored_depth in ROOTS:
         board = chess.Board(fen)
         multipv = board.legal_moves.count()
-        mixed, seen = mixed_keys(board, depth)
+        mixed, seen = mixed_keys(board, scored_depth)
         mixed_draw = sum(1 for v in seen.values() if len({d for d, _ in v}) > 1)
         assert mixed_draw == 0, (name, mixed_draw)
         for with_tables in (True, False):
@@ -271,7 +315,7 @@ def command_sessions(tables_dir):
             label = "test-data/syzygy" if with_tables else "-"
             text.append(f"session {session_name}\nroot {board.fen()}\ntables {label}")
             text.append(
-                f"legal root moves {multipv}; positions in the tree to depth {depth}: "
+                f"legal root moves {multipv}; positions in the tree to depth {scored_depth}: "
                 f"{len(seen)}; drawn on one path and not another: {mixed_draw}; "
                 f"probed on one path and not another: {len(mixed) if with_tables else 0}"
             )
@@ -284,13 +328,19 @@ def command_sessions(tables_dir):
                 session.append(FOUND)
             session.append(f"> position fen {fen}")
             session.append(f"> go depth {depth}")
-            tbhits = " tbhits {tbhits}" if with_tables else ""
             before = used.probes
             best = "{legal}"
-            for d in range(1, depth + 1):
+            for d in range(1, scored_depth + 1):
+                probes_before = used.probes
                 results = reference.root_scores(board, d, used)
+                probes = used.probes - probes_before
+                tbhits = (f" tbhits {tbhits_token(board, d, used, probes)}"
+                          if with_tables and d <= depth else "")
                 ranges = root_intervals(board, d, used, mixed if with_tables else set())
-                text.append(f"depth {d}")
+                text.append(f"depth {d}" + ("" if d <= depth else
+                            " (root-scores.tsv only: past the session's depth)")
+                            + (f"; probes {probes}" if with_tables else "")
+                            + (f"; tbhits {tbhits.split()[-1]}" if tbhits else ""))
                 slots = literal_slots(results)
                 for k, (score, pv, move) in enumerate(slots, 1):
                     low, high = ranges[move]
@@ -306,6 +356,8 @@ def command_sessions(tables_dir):
                         "\t".join([session_name, fen, label, str(d), move.uci(),
                                    reference.uci_score(score), full, robust])
                     )
+                if d > depth:
+                    continue
                 top_score, top_move, top_unique = results[0]
                 others = [ranges[m][1] for _, m, _ in results[1:]]
                 held = ranges[top_move] == (top_score, top_score) and all(h < top_score for h in others)
@@ -333,6 +385,9 @@ def command_sessions(tables_dir):
                 + COMMON
             )
             written[out / f"{session_name}.uci"] = comment(header) + "\n" + "\n".join(session) + "\n"
+    rows = sum(1 for line in scores if not line.startswith("#"))
+    if rows != ROOT_SCORE_ROWS:
+        raise SystemExit(f"root-scores.tsv would hold {rows} root moves, not {ROOT_SCORE_ROWS}; nothing written")
     out.mkdir(exist_ok=True)
     for path, content in written.items():
         path.write_text(content)
@@ -511,6 +566,8 @@ def command_ranks(probe, tables_dir, download):
         SOURCE.rstrip("\n") + " and shakmaty-syzygy 0.28.1.",
         "id\tpieces\tkind\tfen\twdl\tdtz\trank-dtz\tbest-dtz\tbest-wdl",
     ]
+    if len(roots + clocked) != RANKED_ROOTS:
+        raise SystemExit(f"root-ranks.tsv would hold {len(roots + clocked)} roots, not {RANKED_ROOTS}; nothing written")
     for rid, pieces, kind, fen in roots + clocked:
         board = chess.Board(fen)
         wdl, dtz = witnesses.ask([board])[0]
@@ -581,6 +638,9 @@ def command_won(probe, tables_dir, download):
             assert wdl == 2, record
             lines.append("\t".join([record["id"], str(pieces), record["fen"], str(dtz),
                                     "committed" if pieces <= 4 else "download"]))
+    won = sum(1 for line in lines if not line.startswith("#")) - 1
+    if won != WON_ROOTS:
+        raise SystemExit(f"won-roots.tsv would hold {won} roots, not {WON_ROOTS}; nothing written")
     (HERE / "won-roots.tsv").write_text("\n".join(lines) + "\n")
 
 

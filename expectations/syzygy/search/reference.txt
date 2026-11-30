@@ -5,7 +5,7 @@ session won-capture
 root 8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1
 tables test-data/syzygy
 legal root moves 14; positions in the tree to depth 4: 643; drawn on one path and not another: 0; probed on one path and not another: 23
-depth 1
+depth 1; probes 0; tbhits 0
      1 d4e5 cp 400 pv d4e5
      2 d4d5 cp 300 pv d4d5
      3 d4c5 cp 300 pv d4c5
@@ -20,7 +20,7 @@ depth 1
     12 f2d3 cp 300 pv f2d3
     13 f2h1 cp 300 pv f2h1
     14 f2d1 cp 300 pv f2d1
-depth 2
+depth 2; probes 1; tbhits {tbhits}
      1 d4e5 cp 19999 pv d4e5
      2 d4e3 cp 300 pv {pv}
      3 f2e4 cp 300 pv {pv}
@@ -35,7 +35,7 @@ depth 2
     12 d4c3 cp 0 pv d4c3 g3f2
     13 f2g4 cp 0 pv f2g4 g3g4
     14 f2h3 cp 0 pv f2h3 g3h3
-depth 3
+depth 3; probes 10; tbhits {tbhits}
      1 d4e5 cp 19999 pv d4e5
      2 f2g4 cp 400 pv {pv}
      3 f2h3 cp 400 pv {pv}
@@ -50,7 +50,7 @@ depth 3
     12 d4c4 cp 0 pv d4c4 g3f2
     13 d4d3 cp 0 pv d4d3 g3f2
     14 d4c3 cp 0 pv d4c3 g3f2
-depth 4
+depth 4; probes 63; tbhits {tbhits}
      1 d4e5 cp 19999 pv d4e5
      2 f2g4 cp 19997 pv {pv}
      3 f2h3 cp 19997 pv {pv} (a remembered score could give cp 300 to cp 19997)
@@ -137,7 +137,7 @@ session won-capture-mate
 root 8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1
 tables test-data/syzygy
 legal root moves 35; positions in the tree to depth 4: 2968; drawn on one path and not another: 0; probed on one path and not another: 38
-depth 1
+depth 1; probes 0; tbhits 0
      1 h5h7 cp 1000 pv h5h7
      2 f6f8 cp 900 pv f6f8
      3 f6f7 cp 900 pv f6f7
@@ -173,7 +173,7 @@ depth 1
     33 c4d3 cp 900 pv c4d3
     34 c4c3 cp 900 pv c4c3
     35 c4b3 cp 900 pv c4b3
-depth 2
+depth 2; probes 1; tbhits {tbhits}
      1 h5h7 cp 19999 pv h5h7
      2 f6f8 cp 900 pv {pv}
      3 f6f7 cp 900 pv {pv}
@@ -209,7 +209,7 @@ depth 2
     33 f6g6 cp 400 pv f6g6 h7g6
     34 f6b6 cp 400 pv f6b6 a7b6
     35 f6a6 cp 400 pv f6a6 a7a6
-depth 3
+depth 3; probes 4; tbhits {tbhits}
      1 h5h7 cp 19999 pv h5h7
      2 f6f8 cp 1000 pv {pv}
      3 f6f7 cp 1000 pv {pv}
@@ -245,7 +245,7 @@ depth 3
     33 h5c5 cp 900 pv {pv}
     34 h5b5 cp 900 pv {pv}
     35 h5a5 cp 900 pv {pv}
-depth 4
+depth 4; probes 155; tbhits {tbhits}
      1 h5h7 mate 2 pv {pv}
      2 f6f8 cp 19997 pv {pv}
      3 f6f7 cp 19997 pv {pv}
@@ -437,7 +437,7 @@ session won-capture-castling
 root 4k3/8/8/8/8/8/7p/4K2R w K - 0 1
 tables test-data/syzygy
 legal root moves 8; positions in the tree to depth 4: 488; drawn on one path and not another: 0; probed on one path and not another: 25
-depth 1
+depth 1; probes 0; tbhits 0
      1 h1h2 cp 500 pv h1h2
      2 h1g1 cp 400 pv h1g1
      3 h1f1 cp 400 pv h1f1
@@ -446,7 +446,7 @@ depth 1
      6 e1d2 cp 400 pv e1d2
      7 e1f1 cp 400 pv e1f1
      8 e1d1 cp 400 pv e1d1
-depth 2
+depth 2; probes 1; tbhits {tbhits}
      1 h1h2 cp 19999 pv h1h2
      2 e1f2 cp 400 pv {pv}
      3 e1e2 cp 400 pv {pv}
@@ -455,7 +455,7 @@ depth 2
      6 e1d1 cp 400 pv {pv}
      7 h1f1 cp -400 pv h1f1 h2h1q
      8 h1g1 cp -900 pv h1g1 h2g1q
-depth 3
+depth 3; probes 11; tbhits {tbhits}
      1 h1h2 cp 19999 pv h1h2
      2 e1f2 cp 500 pv {pv}
      3 e1e2 cp 500 pv {pv}
@@ -464,7 +464,7 @@ depth 3
      6 e1d1 cp 500 pv {pv}
      7 h1f1 cp 400 pv {pv}
      8 h1g1 cp -19998 pv {pv}
-depth 4
+depth 4; probes 44; tbhits {tbhits}
      1 h1h2 cp 19999 pv h1h2
      2 e1f2 cp 19997 pv {pv} (a remembered score could give cp 500 to cp 19997)
      3 e1e2 cp 19997 pv {pv} (a remembered score could give cp 500 to cp 19997)
@@ -521,7 +521,7 @@ session drawn-capture
 root 8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1
 tables test-data/syzygy
 legal root moves 17; positions in the tree to depth 4: 1253; drawn on one path and not another: 0; probed on one path and not another: 33
-depth 1
+depth 1; probes 0; tbhits 0
      1 d3e5 cp 600 pv d3e5
      2 h6h7 cp 500 pv h6h7
      3 h6g7 cp 500 pv h6g7
@@ -539,7 +539,7 @@ depth 1
     15 d3b2 cp 500 pv d3b2
     16 d3e1 cp 500 pv d3e1
     17 d3c1 cp 500 pv d3c1
-depth 2
+depth 2; probes 1; tbhits {tbhits}
      1 d3c5 cp 500 pv {pv}
      2 d3f4 cp 500 pv {pv}
      3 d3b4 cp 500 pv {pv}
@@ -557,7 +557,7 @@ depth 2
     15 d3f2 cp 200 pv d3f2 e2f2
     16 d3e1 cp 200 pv d3e1 e2e1
     17 d3e5 cp 0 pv d3e5
-depth 3
+depth 3; probes 12; tbhits {tbhits}
      1 d3c5 cp 500 pv {pv}
      2 d3f4 cp 500 pv {pv}
      3 d3b4 cp 500 pv {pv}
@@ -575,7 +575,7 @@ depth 3
     15 d3e5 cp 0 pv d3e5
     16 d3f2 cp 0 pv d3f2 e2f2
     17 d3e1 cp 0 pv d3e1 e2e1
-depth 4
+depth 4; probes 63; tbhits {tbhits}
      1 d3c5 cp 500 pv {pv}
      2 d3f4 cp 500 pv {pv}
      3 d3b4 cp 500 pv {pv}
@@ -677,25 +677,25 @@ session lost-capture
 root 8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1
 tables test-data/syzygy
 legal root moves 5; positions in the tree to depth 4: 395; drawn on one path and not another: 0; probed on one path and not another: 0
-depth 1
+depth 1; probes 0; tbhits 0
      1 c5c6 cp -200 pv c5c6
      2 c5d5 cp -700 pv c5d5
      3 c5b5 cp -700 pv c5b5
      4 c5d4 cp -700 pv c5d4
      5 c5b4 cp -700 pv c5b4
-depth 2
+depth 2; probes 1; tbhits {tbhits}
      1 c5d5 cp -700 pv {pv}
      2 c5b5 cp -700 pv {pv}
      3 c5d4 cp -700 pv {pv}
      4 c5b4 cp -700 pv {pv}
      5 c5c6 cp -19999 pv c5c6
-depth 3
+depth 3; probes 3; tbhits {tbhits}
      1 c5d5 cp -700 pv {pv}
      2 c5b5 cp -700 pv {pv}
      3 c5d4 cp -700 pv {pv}
      4 c5b4 cp -700 pv {pv}
      5 c5c6 cp -19999 pv c5c6
-depth 4
+depth 4; probes 35; tbhits {tbhits}
      1 c5d5 cp -1500 pv {pv}
      2 c5b5 cp -1500 pv {pv}
      3 c5d4 cp -1500 pv {pv}
@@ -736,7 +736,45 @@ probes 0
 session castling-right-kept
 root 4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1
 tables test-data/syzygy
-legal root moves 7; positions in the tree to depth 3: 129; drawn on one path and not another: 0; probed on one path and not another: 0
+legal root moves 7; positions in the tree to depth 4: 637; drawn on one path and not another: 0; probed on one path and not another: 66
+depth 1; probes 0; tbhits 0
+     1 b3a2 cp -400 pv b3a2
+     2 e8f8 cp -500 pv e8f8
+     3 e8d8 cp -500 pv e8d8
+     4 e8f7 cp -500 pv e8f7
+     5 e8e7 cp -500 pv e8e7
+     6 e8d7 cp -500 pv e8d7
+     7 b3b2 cp -500 pv b3b2
+depth 2; probes 0; tbhits 0
+     1 b3a2 cp -400 pv {pv}
+     2 b3b2 cp -500 pv {pv}
+     3 e8f8 cp -600 pv e8f8 a2b3
+     4 e8d8 cp -600 pv e8d8 a2b3
+     5 e8f7 cp -600 pv e8f7 a2b3
+     6 e8e7 cp -600 pv e8e7 a2b3
+     7 e8d7 cp -600 pv e8d7 a2b3
+depth 3; probes 0; tbhits 0
+     1 b3a2 cp -400 pv {pv}
+     2 b3b2 cp -500 pv {pv}
+     3 e8f8 cp -600 pv {pv}
+     4 e8d8 cp -600 pv {pv}
+     5 e8f7 cp -600 pv {pv}
+     6 e8e7 cp -600 pv {pv}
+     7 e8d7 cp -600 pv {pv}
+depth 4 (root-scores.tsv only: past the session's depth); probes 122
+     1 b3a2 cp -400 pv {pv} (a remembered score could give cp -19997 to cp -400)
+     2 b3b2 cp -500 pv {pv}
+     3 e8f8 cp -600 pv {pv}
+     4 e8d8 cp -600 pv {pv}
+     5 e8f7 cp -600 pv {pv}
+     6 e8e7 cp -600 pv {pv}
+     7 e8d7 cp -600 pv {pv}
+probes 122
+
+session castling-right-kept-no-path
+root 4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1
+tables -
+legal root moves 7; positions in the tree to depth 4: 637; drawn on one path and not another: 0; probed on one path and not another: 0
 depth 1
      1 b3a2 cp -400 pv b3a2
      2 e8f8 cp -500 pv e8f8
@@ -761,29 +799,7 @@ depth 3
      5 e8f7 cp -600 pv {pv}
      6 e8e7 cp -600 pv {pv}
      7 e8d7 cp -600 pv {pv}
-probes 0
-
-session castling-right-kept-no-path
-root 4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1
-tables -
-legal root moves 7; positions in the tree to depth 3: 129; drawn on one path and not another: 0; probed on one path and not another: 0
-depth 1
-     1 b3a2 cp -400 pv b3a2
-     2 e8f8 cp -500 pv e8f8
-     3 e8d8 cp -500 pv e8d8
-     4 e8f7 cp -500 pv e8f7
-     5 e8e7 cp -500 pv e8e7
-     6 e8d7 cp -500 pv e8d7
-     7 b3b2 cp -500 pv b3b2
-depth 2
-     1 b3a2 cp -400 pv {pv}
-     2 b3b2 cp -500 pv {pv}
-     3 e8f8 cp -600 pv e8f8 a2b3
-     4 e8d8 cp -600 pv e8d8 a2b3
-     5 e8f7 cp -600 pv e8f7 a2b3
-     6 e8e7 cp -600 pv e8e7 a2b3
-     7 e8d7 cp -600 pv e8d7 a2b3
-depth 3
+depth 4 (root-scores.tsv only: past the session's depth)
      1 b3a2 cp -400 pv {pv}
      2 b3b2 cp -500 pv {pv}
      3 e8f8 cp -600 pv {pv}

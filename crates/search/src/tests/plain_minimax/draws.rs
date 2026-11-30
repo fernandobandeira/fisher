@@ -44,7 +44,8 @@
 //! walk is the same: at a position that is not a draw by rule and has at
 //! least one ply of remaining depth, it asks the table rule first. With no table
 //! loaded the rule never answers, so every score, variation and node count
-//! is `plain_minimax_after`'s.
+//! is `plain_minimax_after`'s. When the root itself is in the tables,
+//! `probes_inside` decides whether the rule is asked at all (D137).
 
 use std::{
     collections::HashMap,
@@ -63,7 +64,7 @@ use crate::{
     tests::{
         draw_policy::drawn_by_rule_or_second_occurrence,
         draw_rules::drawn_by_rule,
-        table_rules::{Probe, TableRule, Tables, d128, tables},
+        table_rules::{Probe, TableRule, Tables, d128, probes_inside, tables},
     },
 };
 
@@ -383,12 +384,16 @@ fn visit_root_moves(
     let Some(reply_depth) = depth.checked_sub(1) else {
         return 0;
     };
+    let game: Vec<_> = earlier
+        .iter()
+        .chain([position])
+        .map(chess_position)
+        .collect();
+    // D137: with the root in the tables, nothing below it is probed unless
+    // DTZ is missing and the root is won.
+    let tables = tables.filter(|search| probes_inside(&search.tables, &game));
     let mut walk = Walk {
-        game: earlier
-            .iter()
-            .chain([position])
-            .map(chess_position)
-            .collect(),
+        game,
         root,
         nodes: 0,
         rule,

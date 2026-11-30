@@ -24,6 +24,10 @@ When a dependency's crate is in scope and the mutant's crate is outside it, reco
 
 Mutation builds use the `mutation` Cargo profile. It keeps the normal test assertions and the optimization of `rules` and `search` and omits debug information. Each hosted part runs four cargo-mutants workers in separate source copies.
 
+Local runs accept at most four jobs. With `CI=true`, the workflow controls the job count. Mutation and coverage take the same per-user lock at `/tmp/fisher-heavy-check-<uid>.lock` across worktrees and checkouts. A second run prints that it is waiting and starts its work after the first releases the lock.
+
+On macOS and Linux the mutation runner samples descendant RSS with `ps` every 100 ms. It sends SIGKILL to descendants over 2 GiB and to the largest descendant when the combined RSS exceeds half of physical RAM. These thresholds act on sampled RSS. Each kill is printed and recorded in `memory-kills.log` beside `mutants.out`. A kill before a successful baseline fails the run. After baseline, a killed test gives Cargo a failing test result and cargo-mutants records the outcome.
+
 The Check workflow saves separate compiler caches for check and coverage on pushes to `main`. Pull requests restore the base revision's cache or the most recent available cache for the job, and use it in read-only mode. The check job can restore its cache on all PRs. Coverage restores its cache when the prose pilot requires coverage, including PRs that skip mutation but still run coverage. Coverage collects fresh profile data in separate directories at repeatable paths.
 
 ## Push-to-green measure

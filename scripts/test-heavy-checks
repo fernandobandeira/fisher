@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Test the mutation watchdog, shared lock and shard reports with fixtures."""
+
+from contextlib import ExitStack, nullcontext, redirect_stderr, redirect_stdout
+from io import StringIO
+import json
+import os
+from pathlib import Path
+import runpy
+from selectors import DefaultSelector, EVENT_READ
+from shutil import copyfile
+import signal
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+SCRIPTS = Path(__file__).resolve().parent
+HANG_TIMEOUT = 8
+MIB = 1024 * 1024
+ALLOCATE = """
+import sys
+
+memory = [bytearray(b'x') * (8 * 1024 * 1024) for _ in range(int(sys.argv[1]))]
+print('ready', flush=True)
+sys.stdin.read()
+"""
+
+# Exercise both real entry points with their heavy operations replaced by a pipe.
+LOCK_WORK = """
+import runpy
+import subprocess
+import sys
+from pathlib import Path
+
+import heavy_check
+
+heavy_check.LOCK_PATH = Path(sys.argv[1]) / heavy_check.LOCK_PATH.relative_to('/tmp')
+script = sys.argv[2]
+main = runpy.run_path(script)['main']
+
+def work(*args):
+    print('started', flush=True)
+    sys.stdin.read()
+    return 0 if script == 'check-mutants' else []
+
+if script == 'check-mutants':
+    main.__globals__['check_mutants'] = work
+    sys.exit(main([]))
+else:
+    version = main.__globals__['VERSION']
+    subprocess.run = lambda *args, **kwargs: subprocess.CompletedProcess([], 0, f'cargo-llvm-cov {version}')
+    main.__globals__['self_test'] = work
+    sys.argv = [script, '--self-test']
+    sys.exit(main())
+"""
+
+
+def wait_for_line(pipe):
+    with DefaultSelector() as selector:
+        selector.register(pipe, EVENT_READ)
+        if not selector.select(HANG_TIMEOUT):
+            raise AssertionError("Fixture did not signal readiness")
+    return pipe.readline().decode().strip()
+
+
+def stop(child):
+    try:
+        child.communicate(timeout=HANG_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.communicate()
+
+
+def fake_lab(output, case):
+    """Write pinned cargo-mutants report shapes around real, bounded allocations."""
+    report = output / "mutants.out"
+    report.mkdir(exist_ok=True)
+    outcomes = report / "outcomes.json"
+    baseline = {"scenario": "Baseline", "summary": "Success"}
+    if case != "baseline":
+        outcomes.write_text(json.dumps({"outcomes": [baseline]}))
+    sizes = [6, 5] if case == "combined" else [9]
+    with ExitStack() as stack:
+        children = []
+        for size in sizes:
+            child = subprocess.Popen(
+                [sys.executable, "-c", ALLOCATE, str(size)],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            )
+            stack.callback(stop, child)
+            children.append(child)
+            if case == "combined":
+                assert wait_for_line(child.stdout) == "ready", "Allocator failed before reaching its fixture size"
+        largest, *others = children
+        largest.wait(timeout=HANG_TIMEOUT)
+        assert largest.returncode == -signal.SIGKILL, "Allocator did not receive SIGKILL"
+        assert all(child.poll() is None for child in others), "Watchdog killed a smaller allocator"
+        (output / "killed-pid").write_text(str(largest.pid))
+
+    mutant = {"name": "fixture mutant"}
+    (report / "change.diff").write_text("fixture diff\n")
+    (report / "mutants.json").write_text(json.dumps([{**mutant, "diff": "fixture diff\n"}]))
+    outcomes.write_text(json.dumps({
+        "end_time": "finished",
+        "outcomes": [baseline, {"scenario": {"Mutant": mutant}, "summary": "CaughtMutant",
+                                "diff_path": "change.diff"}],
+    }))
+
+
+class HeavyCheckTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.mutation = runpy.run_path(str(SCRIPTS / "check-mutants"))
+
+    def run_fixture(self, case):
+        run_mutants = self.mutation["run_mutants"]
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            if case == "baseline":
+                # A previous run's report must never authorize kills in this baseline.
+                stale = output / "mutants.out"
+                stale.mkdir()
+                (stale / "outcomes.json").write_text(json.dumps({
+                    "outcomes": [{"scenario": "Baseline", "summary": "Success"}],
+                }))
+            args = SimpleNamespace(output=output, shard="0/1", jobs=1, scope=())
+            command = [sys.executable, __file__, "--fixture-lab", str(output), case]
+            stderr = StringIO()
+            settings = {
+                "PROCESS_LIMIT_KIB": (96 if case == "combined" else 64) * 1024,
+                "total_limit_kib": lambda: (80 if case == "combined" else 256) * 1024,
+                "mutation_command": lambda *_: command,
+            }
+            with patch.dict(run_mutants.__globals__, settings), redirect_stderr(stderr), redirect_stdout(StringIO()):
+                if case == "baseline":
+                    with self.assertRaisesRegex(ValueError, "before baseline success"):
+                        run_mutants(args)
+                else:
+                    _, results = run_mutants(args)
+                    self.assertEqual(results[0][1], "caught")
+            log = (output / "memory-kills.log").read_text()
+            self.assertRegex(log, r"killed \S+ \(PID \d+, RSS \d+ KiB\) with SIGKILL")
+            self.assertIn(log.strip(), stderr.getvalue())
+            self.assertIn("combined limit 81920 KiB" if case == "combined" else
+                          "per-process limit 65536 KiB", log)
+            if case != "baseline":
+                self.assertIn(f"PID {(output / 'killed-pid').read_text()},", log)
+
+    def test_individual_kill(self):
+        self.run_fixture("individual")
+
+    def test_combined_kill(self):
+        self.run_fixture("combined")
+
+    def test_baseline_kill_fails(self):
+        self.run_fixture("baseline")
+
+    def test_measured_peak_has_headroom(self):
+        # Upper-round the highest unmutated /usr/bin/time -l result (357.1 MiB).
+        normal = self.mutation["Process"](1, 1, 358 * MIB // 1024, "normal test")
+        self.assertEqual(
+            self.mutation["over_memory_limit"](
+                [normal], self.mutation["PROCESS_LIMIT_KIB"], self.mutation["total_limit_kib"](),
+            ),
+            [],
+        )
+
+    def test_jobs_limit(self):
+        main = self.mutation["main"]
+        with patch.dict(main.__globals__, {
+            "heavy_check_lock": nullcontext,
+            "check_mutants": lambda args: args.jobs,
+        }), redirect_stderr(StringIO()) as stderr:
+            with patch.dict(os.environ, {"CI": "false"}):
+                with self.assertRaises(SystemExit) as error:
+                    main(["--jobs", "5"])
+                self.assertEqual(error.exception.code, 2)
+                self.assertIn("capped at 4 outside CI", stderr.getvalue())
+                self.assertEqual(main(["--jobs", "4"]), 4)
+            with patch.dict(os.environ, {"CI": "true"}):
+                self.assertEqual(main(["--jobs", "5"]), 5)
+
+    def test_total_limit_is_half_physical_ram(self):
+        total_limit = self.mutation["total_limit_kib"]
+        for platform, system in (
+            ("darwin", {"subprocess": SimpleNamespace(check_output=lambda _: b"8589934592\n")}),
+            ("linux", {"os": SimpleNamespace(sysconf={"SC_PHYS_PAGES": 2097152, "SC_PAGE_SIZE": 4096}.__getitem__)}),
+        ):
+            with self.subTest(platform=platform), patch.dict(total_limit.__globals__, {
+                "sys": SimpleNamespace(platform=platform), **system,
+            }):
+                self.assertEqual(total_limit(), 4 * 1024 * 1024)
+
+    def test_shared_lock(self):
+        for first, second in (("check-mutants", "check-coverage"), ("check-coverage", "check-mutants")):
+            with self.subTest(first=first), TemporaryDirectory() as temporary, ExitStack() as stack:
+                temporary = Path(temporary)
+                children = []
+                for index, script in enumerate((first, second)):
+                    directory = temporary / str(index)
+                    directory.mkdir()
+                    for name in (script, "heavy_check.py"):
+                        copyfile(SCRIPTS / name, directory / name)
+                    child = subprocess.Popen(
+                        [sys.executable, "-B", "-c", LOCK_WORK, str(temporary), script],
+                        cwd=directory, env={**os.environ, "TMPDIR": str(directory)},
+                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    )
+                    stack.callback(stop, child)
+                    children.append(child)
+                    message = wait_for_line(child.stdout)
+                    if index == 0:
+                        self.assertEqual(message, "started")
+                    else:
+                        self.assertIn("Waiting for the current Fisher mutation or coverage run", message)
+                holder, waiter = children
+                holder.communicate(timeout=HANG_TIMEOUT)
+                self.assertEqual(holder.returncode, 0)
+                output, _ = waiter.communicate(timeout=HANG_TIMEOUT)
+                self.assertEqual(waiter.returncode, 0, output)
+                self.assertEqual(output.decode().strip(), "started")
+
+    def test_part_reconciliation(self):
+        with redirect_stdout(StringIO()):
+            self.mutation["test_merge_parts"]()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--fixture-lab"]:
+        fake_lab(Path(sys.argv[2]), sys.argv[3])
+    else:
+        unittest.main()

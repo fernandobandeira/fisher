@@ -17,6 +17,9 @@ import sys
 from tempfile import TemporaryDirectory, TemporaryFile
 from unittest.mock import MagicMock, patch
 
+sys.dont_write_bytecode = True
+from heavy_check import heavy_check_lock
+
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "0.9.2"
 # Without incremental compilation, rustc compiles a small function only in the crates
@@ -581,21 +584,21 @@ def main():
     if version.returncode or version.stdout.strip() != f"cargo-llvm-cov {VERSION}":
         print(install, file=sys.stderr)
         return 1
-    if args.self_test:
-        # The self-test runs the pinned tool, so it needs the same installation as the check.
-        self_test()
-        return 0
-
     try:
-        problems = test_layout_problems(ROOT)
-        if problems:
-            print("\n".join(problems), file=sys.stderr)
-            return 1
-        floors = json.loads((ROOT / ".cargo/coverage-floors.json").read_text(), parse_float=Decimal)
-        packages = workspace_packages()
-        with artifact_directory(args.artifacts) as directories:
-            totals, uncovered = own_coverage(packages, ROOT, directories, coverage_report)
-            summaries, problems = compare(totals, floors, packages, directories, uncovered)
+        with heavy_check_lock():
+            if args.self_test:
+                # The fixtures run the pinned tool just like the workspace check.
+                self_test()
+                return 0
+            problems = test_layout_problems(ROOT)
+            if problems:
+                print("\n".join(problems), file=sys.stderr)
+                return 1
+            floors = json.loads((ROOT / ".cargo/coverage-floors.json").read_text(), parse_float=Decimal)
+            packages = workspace_packages()
+            with artifact_directory(args.artifacts) as directories:
+                totals, uncovered = own_coverage(packages, ROOT, directories, coverage_report)
+                summaries, problems = compare(totals, floors, packages, directories, uncovered)
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, InvalidOperation) as error:
         print(f"Could not check region coverage: {error}.", file=sys.stderr)
         return 1

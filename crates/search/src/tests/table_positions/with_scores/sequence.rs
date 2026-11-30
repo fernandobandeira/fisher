@@ -289,13 +289,13 @@ impl Plain {
 /// and it is as long as the remaining depth or ends where no legal move is
 /// left (D93).
 ///
-/// It may also end at a position that shakmaty's draw rules call drawn
-/// (`drawn_by_rule`, D119), at the remaining depth or before it, where the
-/// score passed back is 0. shakmaty plays the variation again from
-/// `position`, so it counts the halfmove clock and the occurrences itself,
-/// with no earlier positions. A move after a draw by rule must still be
-/// legal and within the remaining depth, and plain minimax is not asked
-/// about the positions it reaches.
+/// A position the variation reaches that shakmaty's draw rules call drawn
+/// (`drawn_by_rule`, D119) scores 0 instead, and the variation may end
+/// there, before the remaining depth. shakmaty plays the variation again
+/// from `position`, so it counts the halfmove clock and the occurrences
+/// itself, with no earlier positions. Whether a short variation may end is
+/// read from the last position it reaches, not from a draw it passed
+/// through on the way.
 fn check_variation(
     plain: &mut Plain,
     position: &Position,
@@ -305,8 +305,11 @@ fn check_variation(
 ) -> Result<(), String> {
     let mut reached = *position;
     let mut game = vec![chess_position(position)];
-    let mut drawn_after = None;
+    let mut ends_at_a_draw = false;
     for (played, &movement) in (1_u8..).zip(variation) {
+        // TODO(fisher-1ei): reject a move played after a draw by rule. Until
+        // then it is checked as any other move: legal, within the remaining
+        // depth, and scored at the position it reaches.
         let left = remaining
             .checked_sub(played)
             .ok_or_else(|| format!("a variation longer than {remaining} plies"))?;
@@ -319,19 +322,15 @@ fn check_variation(
         }
         game.push(play_in(&game, movement)?);
         reached = movement.play();
-        if drawn_after.is_some() {
-            // TODO(fisher-1ei): reject a variation that goes on past a draw by rule.
-            continue;
-        }
         let passed_back = if played % 2 == 0 { held } else { -held };
-        if drawn_by_rule(&game) {
+        ends_at_a_draw = drawn_by_rule(&game);
+        if ends_at_a_draw {
             if passed_back != 0 {
                 return Err(format!(
                     "after {played} plies the variation reaches a draw by rule, which scores \
                      0, not {passed_back}"
                 ));
             }
-            drawn_after = Some(played);
             continue;
         }
         let actual = plain.held(&reached, (ply + played, left));
@@ -342,7 +341,7 @@ fn check_variation(
             ));
         }
     }
-    if drawn_after.is_none()
+    if !ends_at_a_draw
         && variation.len() < usize::from(remaining)
         && !reached.legal_moves().is_empty()
     {
@@ -769,10 +768,11 @@ fn a_variation_that_reaches_a_draw_by_rule_scores_0_there() -> TestResult {
 /// Today a variation may go on past a draw by rule: the search does not
 /// know the draws before fisher-01c.4, and at seed 97, go 142 it plays on
 /// past a king against a king with a score of 0. Its moves are still
-/// checked for legality and length.
+/// checked for legality and length, and every position it reaches after
+/// the draw is still drawn, so each scores 0.
 #[test]
 fn a_variation_past_a_draw_by_rule_is_legal_and_within_the_depth() {
-    // TODO(fisher-1ei): a variation that goes on past a draw by rule is rejected.
+    // TODO(fisher-1ei): a move played after a draw by rule is rejected.
     assert_eq!(
         check_moves(TAKES_THE_KNIGHT, (1, 2), 0, &["h1f3", "e8d7"]),
         Ok(())
@@ -780,6 +780,29 @@ fn a_variation_past_a_draw_by_rule_is_legal_and_within_the_depth() {
     assert_eq!(
         check_moves(TAKES_THE_KNIGHT, (1, 1), 0, &["h1f3", "e8d7"]),
         Err("a variation longer than 1 plies".to_owned())
+    );
+}
+
+/// White's rook move brings the halfmove clock to 100, and Black's pawn
+/// move `b7b6` sets it back to 0: a rook against a pawn, not drawn.
+const CLOCK_SET_BACK: &str = "4k3/1p6/8/8/8/8/8/R3K3 w - - 99 80";
+
+/// As `CLOCK_SET_BACK` with a rook and a pawn on each side, so material is
+/// level and White has no capture once the clock is set back.
+const CLOCK_SET_BACK_LEVEL: &str = "4k1r1/1p6/8/8/8/8/7P/R3K3 w - - 99 80";
+
+/// After `a1a2 b7b6` the clock is 0 again, so plain minimax scores the
+/// position, and a variation may not stop there because it passed through
+/// a draw by rule: with level material it is too short.
+#[test]
+fn a_variation_that_passes_through_a_draw_by_rule_is_checked_after_it() {
+    assert_eq!(
+        check_moves(CLOCK_SET_BACK, (0, 3), 0, &["a1a2", "b7b6"]),
+        Err("after 2 plies of the variation plain minimax holds 400, not 0".to_owned())
+    );
+    assert_eq!(
+        check_moves(CLOCK_SET_BACK_LEVEL, (0, 3), 0, &["a1a2", "b7b6"]),
+        Err("a variation of 2 plies, not 3".to_owned())
     );
 }
 

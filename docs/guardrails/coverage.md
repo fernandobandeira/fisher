@@ -10,7 +10,11 @@ Cargo turns incremental compilation off when `CI` is set. The fault therefore ap
 
 With the flag, the function's own crate compiles it, and a test crate that calls it still compiles a copy of its own under a different name. No empty record shares a name with a function in the profile, and llvm-cov combines the copies by source location.
 
-The check carries the flag in `RUSTFLAGS`, after any flags the caller put there. Cargo reads compiler flags from one source only, so it would ignore flags set through `CARGO_BUILD_RUSTFLAGS`, `CARGO_TARGET_<triple>_RUSTFLAGS` or a `rustflags` key in a Cargo config file, and `CARGO_ENCODED_RUSTFLAGS` would replace the flag itself. The check stops with a message in each case and measures nothing. Passing the same flags in `RUSTFLAGS` keeps them.
+The check carries the flag in `CARGO_BUILD_RUSTFLAGS`, after any flags the caller put there. Cargo joins that variable with the `build.rustflags` key of every config file it reads, included files too, so those flags reach the compiler together with the flag. `RUSTFLAGS`, `CARGO_ENCODED_RUSTFLAGS`, `CARGO_TARGET_<triple>_RUSTFLAGS` and a target's `rustflags` key each make Cargo ignore `build.rustflags`, and the flag with it.
+
+The check does not work out which source Cargo will read. It asks Cargo to show each compiler command, and reads the flag back from them. It stops with a message when a crate in the report has no compiler command, or has one whose last `link-dead-code` setting is not on. A source that hides the flag therefore fails the check, and passes once it carries the flag itself. The compiler commands are left out of the check's own output.
+
+The self-test runs the pinned cargo-llvm-cov on a crate whose compiler flags come from an included config file, so it needs the same installation as the check.
 
 Coverage floors use the measured regions, rounded down to a half percentage point. The bench tests exercise a failed position write. The final total write and the final flush can also fail, but testing both would add two complete depth-5 benches to `scripts/check`.
 

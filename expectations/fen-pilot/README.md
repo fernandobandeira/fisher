@@ -268,9 +268,11 @@ requires acceptance. Changing them before the implementation would have
 failed `scripts/check`, so the replacements were staged as rows. PR #213
 changed all five: the two cases of
 `position_fen_rejects_three_and_seven_fields` are read from their rows by
-`position_matches_staged_fen_pilot_commands`, and the other three tests
-accept their cases, citing the rows. The line numbers below are those of
-2026-11-28:
+`position_matches_staged_fen_pilot_commands`, and the other three cases
+are accepted where they stand, citing their rows: two in
+`the_runner_sets_up_the_fens_fisher_accepts` and one in
+`fen_clocks_follow_the_engines_existing_decimal_rules`. The line numbers
+below are those of 2026-11-28:
 
 | Test | Case | Replacement row |
 |---|---|---|

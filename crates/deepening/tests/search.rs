@@ -28,6 +28,7 @@ fn reports_with_setting(
     requested_variations: NonZeroU8,
 ) -> Vec<SearchReport> {
     let request = SearchRequest {
+        earlier: Arc::default(),
         requested_variations,
         position,
         limits,
@@ -170,6 +171,7 @@ fn interrupt_before_the_root_of_a_stalemate() -> Result<(), Box<dyn Error>> {
 fn assert_interrupted_terminal_reports(fen: &str, score: Score) -> Result<(), Box<dyn Error>> {
     // Positions and scores from expectations/uci/terminal-positions.uci.
     let request = SearchRequest {
+        earlier: Arc::default(),
         requested_variations: std::num::NonZeroU8::MIN,
         position: Position::from_fen(fen)?,
         limits: Limits::default(),
@@ -200,6 +202,7 @@ fn assert_interrupted_terminal_reports(fen: &str, score: Score) -> Result<(), Bo
 fn infinite_search_reaches_past_the_default_depth() -> Result<(), Box<dyn Error>> {
     let interrupt = Arc::new(AtomicBool::new(false));
     let request = SearchRequest {
+        earlier: Arc::default(),
         requested_variations: std::num::NonZeroU8::MIN,
         position: Position::from_fen("7k/8/5K1Q/8/8/8/8/8 b - - 0 1")?,
         limits: Limits {

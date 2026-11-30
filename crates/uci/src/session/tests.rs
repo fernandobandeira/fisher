@@ -100,6 +100,7 @@ fn assert_depth_request(
 ) {
     let expected = SearchRequest {
         position,
+        earlier: Arc::default(),
         limits: Limits {
             depth: Some(depth),
             nodes: None,
@@ -117,12 +118,14 @@ fn assert_depth_request(
     };
     let SearchRequest {
         position,
+        earlier,
         limits,
         requested_variations,
         interrupt,
         started,
     } = request;
     assert_eq!(*position, expected.position);
+    assert_eq!(*earlier, expected.earlier);
     assert_eq!(*limits, expected.limits);
     assert_eq!(*requested_variations, expected.requested_variations);
     assert_eq!(
@@ -150,6 +153,24 @@ impl Write for CloseOutputAfterCapture {
 }
 
 #[test]
+fn setup_position_keeps_earlier_positions_in_move_order() -> Result<(), String> {
+    let command = "position startpos moves g1f3 g8f6";
+    let Input::Handled(Command::Position(Ok(command))) = parse_command(command) else {
+        return Err(format!("could not parse {command}"));
+    };
+    let (_, earlier) = setup_position(command)?;
+    let fens: Vec<_> = earlier.iter().map(Position::to_fen).collect();
+    assert_eq!(
+        fens,
+        [
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
+        ]
+    );
+    Ok(())
+}
+
+#[test]
 fn position_fen_uses_stockfish_clock_defaults() -> Result<(), String> {
     // Stockfish 19's FENs after g5g7, recorded in
     // expectations/uci-short-fen/README.md.
@@ -166,7 +187,8 @@ fn position_fen_uses_stockfish_clock_defaults() -> Result<(), String> {
         let Input::Handled(Command::Position(Ok(command))) = parse_command(command) else {
             return Err(format!("could not parse {command}"));
         };
-        assert_eq!(setup_position(command)?.to_fen(), expected);
+        let (position, _) = setup_position(command)?;
+        assert_eq!(position.to_fen(), expected);
     }
     Ok(())
 }

@@ -12,6 +12,7 @@ fn interrupt_inside_the_depth_discards_it() -> std::io::Result<()> {
     let (resume, may_resume) = mpsc::channel();
     let interrupt = Arc::new(AtomicBool::new(false));
     let request = SearchRequest {
+        earlier: Arc::default(),
         requested_variations: std::num::NonZeroU8::MIN,
         position: puzzle().map_err(io::Error::other)?,
         limits: Limits {
@@ -74,6 +75,7 @@ fn reports_totals_from_the_start_of_go() -> std::io::Result<()> {
 
     let started = Instant::now();
     let request = SearchRequest {
+        earlier: Arc::default(),
         requested_variations: std::num::NonZeroU8::MIN,
         position: Position::starting(),
         limits: Limits {
@@ -129,6 +131,7 @@ fn puzzle_keeps_the_last_finished_depth() -> Result<(), Box<dyn std::error::Erro
         [(Some(60), "g5g2", None), (None, "c5f2", Some("g2g3"))]
     {
         let request = SearchRequest {
+            earlier: Arc::default(),
             requested_variations: std::num::NonZeroU8::MIN,
             position: puzzle()?,
             limits: Limits {
@@ -214,6 +217,7 @@ fn infinite_search_reaches_the_production_depth_cap() -> Result<(), Box<dyn std:
     assert_eq!(after_move.legal_moves(), Vec::<Move>::new());
 
     let request = SearchRequest {
+        earlier: Arc::default(),
         requested_variations: std::num::NonZeroU8::MIN,
         position,
         limits: Limits {
@@ -375,6 +379,7 @@ fn zero_depth_reports_a_terminal_root() -> Result<(), rules::FenError> {
 
 fn run_with_limits(position: Position, limits: Limits, depth_cap: u8) -> (u64, Vec<SearchReport>) {
     let request = SearchRequest {
+        earlier: Arc::default(),
         requested_variations: std::num::NonZeroU8::MIN,
         position,
         limits,

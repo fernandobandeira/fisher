@@ -6,6 +6,7 @@ use super::*;
 
 fn timed_request(position: Position, millis: u64, infinite: bool) -> SearchRequest {
     SearchRequest {
+        earlier: Arc::default(),
         requested_variations: std::num::NonZeroU8::MIN,
         position,
         limits: Limits {

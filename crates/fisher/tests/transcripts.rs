@@ -116,6 +116,10 @@ mod transcript_documents {
 
     register_transcripts! {
         play_transcript {
+            draws_opening_4_moves => "draws/opening-4-moves",
+            draws_opening_4_fen => "draws/opening-4-fen",
+            draws_fifty_moves => "draws/fifty-moves",
+            draws_insufficient_material => "draws/insufficient-material",
             handshake => "multipv/handshake",
             multipv_settings => "multipv/settings",
             multipv_option_values => "multipv/option-values",

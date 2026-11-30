@@ -11,7 +11,7 @@
 //! variations. The recorded requests and the replies must equal those of
 //! the run with no setting.
 //!
-//! What is compared of each request: `position`, `limits` and
+//! What is compared of each request: `position`, `earlier`, `limits` and
 //! `requested_variations` directly; `started` by what it holds, whether it
 //! falls between sending the `go` and the search receiving the request (a
 //! deadline moved later or earlier fails it); `interrupt` by its value when
@@ -122,6 +122,7 @@ const CASES: &[&[&str]] = &[
 #[derive(PartialEq, Eq)]
 struct Received {
     position: Position,
+    earlier: Arc<[Position]>,
     limits: Limits,
     requested_variations: NonZeroU8,
     started_at_go: bool,
@@ -135,6 +136,7 @@ impl fmt::Debug for Received {
             .debug_struct("Received")
             .field("side_to_move", &self.position.side_to_move())
             .field("position_hash", &self.position.position_hash())
+            .field("earlier", &self.earlier)
             .field("limits", &self.limits)
             .field("requested_variations", &self.requested_variations)
             .field("started_at_go", &self.started_at_go)
@@ -227,6 +229,7 @@ fn scripted_search(
         let interrupted_at_receipt = interrupted(&request.interrupt);
         let SearchRequest {
             position,
+            earlier,
             limits,
             requested_variations,
             interrupt,
@@ -239,6 +242,7 @@ fn scripted_search(
                 .is_some_and(|sent| sent <= started && started <= received);
             recorder.requests.push(Received {
                 position,
+                earlier,
                 limits,
                 requested_variations,
                 started_at_go,

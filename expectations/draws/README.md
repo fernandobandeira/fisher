@@ -1,9 +1,9 @@
 # Expected values for the draws by rule
 
 Staged on 2026-11-29 by fisher-01c.1, by an author who implements none of
-fisher-01c.2, fisher-01c.4 or fisher-01c.5 (fisher-r6y D123). No test reads
-this directory yet. fisher-01c.3, fisher-01c.4 and fisher-01c.5 activate it;
-see [Activation](#activation).
+fisher-01c.2, fisher-01c.4 or fisher-01c.5 (fisher-r6y D123). The four sessions run from
+[`expectations/uci/draws/`](../uci/draws/) after fisher-01c.5. See
+[Activation](#activation).
 
 fisher-01c makes fisher know the draws of the laws of chess: a position at
 its third occurrence, a halfmove clock of 100 or more, and neither color
@@ -17,10 +17,10 @@ report.
 | [`games.tsv`](games.tsv) | 12 games: six fisher played in Actions run 45876884742 and six written for cases no recorded game reaches. Start FEN and moves. |
 | [`verdicts.tsv`](verdicts.tsv) | For every position of every game, 309 in all: python-chess's third occurrence, fifty-move rule, checkmate and insufficient material. |
 | [`insufficient-material.tsv`](insufficient-material.tsv) | 17 chosen positions: python-chess's and shakmaty's answer and the verdict of article 5.2.2. |
-| [`opening-4-moves.uci`](opening-4-moves.uci) | The root before 26...Qb1 of opening 4, reached with its moves: a2b1 scores `cp 0` at depths 1 to 4 and is not chosen. |
-| [`opening-4-fen.uci`](opening-4-fen.uci) | The same root from its FEN alone: every score as fisher gives it at 2e40154, the revision before. |
-| [`fifty-moves.uci`](fifty-moves.uci) | A halfmove clock of 99: every root move but the capture scores `cp 0`. |
-| [`insufficient-material.uci`](insufficient-material.uci) | A capture that leaves a king and bishop against a king scores `cp 0`, at the horizon too. |
+| [`opening-4-moves.uci`](../uci/draws/opening-4-moves.uci) | The root before 26...Qb1 of opening 4, reached with its moves: a2b1 scores `cp 0` at depths 1 to 4 and is not chosen. |
+| [`opening-4-fen.uci`](../uci/draws/opening-4-fen.uci) | The same root from its FEN alone: every score as fisher gives it at 2e40154, the revision before. |
+| [`fifty-moves.uci`](../uci/draws/fifty-moves.uci) | A halfmove clock of 99: every root move but the capture scores `cp 0`. |
+| [`insufficient-material.uci`](../uci/draws/insufficient-material.uci) | A capture that leaves a king and bishop against a king scores `cp 0`, at the horizon too. |
 | [`root-scores.tsv`](root-scores.tsv) | Every root move's exact score at every depth of the four sessions, for a search test given the earlier positions. |
 | [`reference.py`](reference.py) | The plain minimax with the draws of D119 that gives every score. |
 | [`reference.txt`](reference.txt) | Its output for the four sessions, with the two checks that make the scores safe for fisher's transposition table (below). |
@@ -306,8 +306,8 @@ values for:
    - Leave the rest of this directory here, and update the links in this
      README and in [`expectations/README.md`](../README.md).
 
-To produce every file again from this directory (about 20 seconds for the
-sessions):
+To regenerate the verdicts, scores and session drafts from this directory
+(about 20 seconds for the sessions):
 
 ```sh
 python3 -m venv /tmp/draws-venv && /tmp/draws-venv/bin/pip install chess==1.11.2
@@ -318,6 +318,9 @@ cargo build --manifest-path shakmaty-probe/Cargo.toml --target-dir /tmp/draws-pr
 /tmp/draws-venv/bin/python -I draws.py insufficient /tmp/draws-probe/debug/shakmaty-probe
 /tmp/draws-venv/bin/python -I draws.py sessions
 ```
+
+The generator writes session drafts here. Compare them with the active
+sessions in [`../uci/draws/`](../uci/draws/).
 
 If a staged value looks wrong, the implementer stops and says why. Nobody
 edits these files to make a test pass.

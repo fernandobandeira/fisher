@@ -125,6 +125,32 @@ fn after_ucinewgame_a_search_matches_a_fresh_process() -> io::Result<()> {
     Ok(())
 }
 
+#[test]
+fn repeating_the_position_command_after_ucinewgame_matches_a_fresh_process() -> io::Result<()> {
+    let transcript = include_str!("../../../../expectations/uci/draws/opening-4-moves.uci");
+    let position = transcript
+        .lines()
+        .filter_map(|line| line.strip_prefix("> "))
+        .find(|command| command.starts_with("position "))
+        .ok_or_else(|| io::Error::other("opening 4 has no position command"))?;
+    let commands = format!("{position}\n{GO}");
+
+    let mut fresh = Engine::start()?;
+    fresh.send(b"setoption name MultiPV value 36\n")?;
+    let expected = search(&mut fresh, &commands)?;
+    quit(fresh)?;
+
+    let mut engine = Engine::start()?;
+    engine.send(b"setoption name MultiPV value 36\n")?;
+    let first = search(&mut engine, &commands)?;
+    engine.send(b"ucinewgame\n")?;
+    let second = search(&mut engine, &commands)?;
+    quit(engine)?;
+    assert_eq!(first, expected);
+    assert_eq!(second, expected);
+    Ok(())
+}
+
 /// Without `ucinewgame`, the same `go` again reports the same score at every
 /// depth and place, and fewer nodes at its last depth: the table was kept
 /// (D83). Fails on the copy that clears the table, and nothing else, at

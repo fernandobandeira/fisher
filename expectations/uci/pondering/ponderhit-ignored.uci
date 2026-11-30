@@ -1,4 +1,4 @@
-# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../../pondering/README.md.
 # Claim: ponderhit when fisher is not pondering is ignored: fisher sends
 # nothing for it, and a search that is running is not changed
 # (fisher-8ie rule 12, D107).
@@ -9,12 +9,12 @@
 # Stockfish 19 sent nothing for ponderhit with no search, after a search,
 # or as "ponderhit isready", where it read no further than the first word;
 # go movetime 600 still answered after 600 ms, and go infinite held its
-# move until stop (probes.txt, ponderhit-idle, ponderhit-during-movetime,
+# move until stop (../../pondering/probes.txt, ponderhit-idle, ponderhit-during-movetime,
 # ponderhit-during-infinite and ponderhit-during-infinite-depth). Each
 # ponderhit is followed by isready, so any response to it comes before
 # readyok and fails the session (rule 4's observation, used for rule 12).
-# Scores and principal variations: ../searchmoves/reference.py through
-# ../second-moves.txt; node totals as in ../ponder-move/depths.uci.
+# Scores and principal variations: ../../searchmoves/reference.py through
+# ../../pondering/second-moves.txt; node totals as in depths.uci.
 # Searched info spelling: fisher-r6y D41.
 
 # No search.

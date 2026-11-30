@@ -1,16 +1,16 @@
-# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../../pondering/README.md.
 # Claim: quit while pondering and still deepening interrupts the
 # search, sends its bestmove and exits with nothing more (fisher-8ie
 # rule 9, applied to pondering unchanged; D11, D25).
 # Sources: rule 9, D11 and D25; Stockfish 19 did the same
-# (quit-while-pondering in probes.txt). The shape follows
+# (quit-while-pondering in ../../pondering/probes.txt). The shape follows
 # ../../uci/quit-while-deepening.uci.
 # movetime 1 gives no limit while pondering (D112), so the search
 # deepens until quit. The position has one legal move and is in
 # test-data/open-scores.txt, so the repeated record may leave the score
 # open; the move is h8g8 whichever depth finished last, with the ponder
-# move of that depth (../bestmove-record.md). Values as in
-# ../ponder-move/depths.uci. Searched info spelling: fisher-r6y D41.
+# move of that depth (../../pondering/bestmove-record.md). Values as in
+# depths.uci. Searched info spelling: fisher-r6y D41.
 
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 > go ponder movetime 1

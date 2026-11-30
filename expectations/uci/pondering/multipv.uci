@@ -1,13 +1,13 @@
-# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3. See ../README.md.
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3. See ../../pondering/README.md.
 # Claim: with MultiPV above 1 the ponder move comes from variation 1
 # (fisher-2ha.3, "The ponder move"; fisher-r6y D106 and D13).
 # Sources: April 2006 UCI specification, bestmove and setoption
 # (https://backscattering.de/chess/uci/#engine-bestmove). D12 and D13:
 # variation 1 is the best and bestmove is its first move, so its second
 # move is the ponder move. Stockfish 19 sent "bestmove b7b8q ponder b6c5"
-# with MultiPV 2 and 3 on this position (probes.txt, multipv).
-# Scores and principal variations: ../searchmoves/reference.py through
-# ../second-moves.txt. Variation 2 ties at every depth here, so it reads
+# with MultiPV 2 and 3 on this position (../../pondering/probes.txt, multipv).
+# Scores and principal variations: ../../searchmoves/reference.py through
+# ../../pondering/second-moves.txt. Variation 2 ties at every depth here, so it reads
 # {pv}; every second move that can stand in it differs from b6c5 (b6b7 at
 # depth 2; b6b5, c3b5, g5e6 or c3e4 at depth 3), so a ponder move taken
 # from variation 2 fails the literal record. A setting above 1 reads

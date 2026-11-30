@@ -1,4 +1,4 @@
-# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../../pondering/README.md.
 # Claim: after go ponder no bestmove comes before ponderhit or stop,
 # whatever limit the go carries (fisher-8ie rule 2 as amended), and
 # ponderhit then releases the held move at once (rule 11). This is the
@@ -13,10 +13,10 @@
 # and rule 11 (fisher-8ie, D107); D112: a limit of depth or nodes reached
 # while pondering ends the work and the move is held, and no limit of
 # time ends the search while pondering. Stockfish 19 held its move after
-# go ponder depth 3 and go ponder nodes 100 until ponderhit (probes.txt,
+# go ponder depth 3 and go ponder nodes 100 until ponderhit (../../pondering/probes.txt,
 # go-ponder-depth-ponderhit and go-ponder-nodes-ponderhit).
-# Scores and principal variations: ../searchmoves/reference.py through
-# ../second-moves.txt; node totals as in ../ponder-move/depths.uci. Each
+# Scores and principal variations: ../../searchmoves/reference.py through
+# ../../pondering/second-moves.txt; node totals as in depths.uci. Each
 # isready is sent after the last info line the limit allows, so readyok
 # must be the next line: the move is held (rule 6 and the shape of
 # ../../uci/go-infinite.uci). Searched info spelling: fisher-r6y D41.
@@ -94,7 +94,7 @@
 # finished depth follows (D11). The position has one legal move and is in
 # test-data/open-scores.txt, so the repeated records may leave the score
 # open; the bestmove record checks the ponder move against the last info
-# line (../bestmove-record.md). Values as in ../ponder-move/depths.uci.
+# line (../../pondering/bestmove-record.md). Values as in depths.uci.
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 > go ponder movetime 1
 < info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8

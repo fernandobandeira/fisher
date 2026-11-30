@@ -1,4 +1,4 @@
-# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3. See ../README.md.
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3. See ../../pondering/README.md.
 # Claim: no ponder move is sent when no depth finished, when the principal
 # variation has one move because the best move ends the game, or with 0000
 # (fisher-r6y D106). Each bestmove below must come without " ponder ".
@@ -9,9 +9,9 @@
 # no finished depth carries a variation. D51: an exhausted clock at a root
 # with legal moves answers at once without info. D41 and
 # ../../uci/terminal-positions.uci for the depth-0 lines and 0000.
-# Scores and variations: ../searchmoves/reference.py through
-# ../second-moves.txt. Stockfish 19 also sends no ponder move after a
-# mate in one or with no legal move (probes.txt, mate-in-one and
+# Scores and variations: ../../searchmoves/reference.py through
+# ../../pondering/second-moves.txt. Stockfish 19 also sends no ponder move after a
+# mate in one or with no legal move (../../pondering/probes.txt, mate-in-one and
 # terminal); after go nodes 0 it searches without a node limit until
 # stop, so that case follows D20 and not Stockfish.
 
@@ -29,7 +29,7 @@
 
 # The best move ends the game: mate in one. At depth 2 the variation is
 # g6g7 alone, because it ends in checkmate (fisher-r6y D5), so there is no
-# second move (second-moves.txt: "g6g7 mate 1: second moves none").
+# second move (../../pondering/second-moves.txt: "g6g7 mate 1: second moves none").
 > position fen 7k/8/5KQ1/8/8/8/8/8 w - - 0 1
 > go depth 2
 < info depth 1 multipv 1 score cp 900 nodes 23 nps {nps} time {time} pv {pv}

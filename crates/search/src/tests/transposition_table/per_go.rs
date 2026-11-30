@@ -266,6 +266,34 @@ fn a_position_stored_again_in_a_later_go_replaces_its_own_entry() -> TestResult 
     Ok(())
 }
 
+/// D117 keeps the matching score when a store reaches the fifty-move
+/// threshold. For D92 replacement, the refreshed entry belongs to this `go`.
+#[test]
+fn a_guarded_refresh_outlasts_an_earlier_go_s_entry() -> TestResult {
+    let [original, refreshed_move, ..] = moves()?;
+    let ([refreshed, older, third, fourth], newcomer) = five_hashes(18)?;
+    let mut table = TranspositionTable::with_entries(4);
+    next_go(&mut table);
+    for (hash, depth) in [(refreshed, 2), (older, 3), (third, 4), (fourth, 5)] {
+        store(&mut table, hash, original, depth);
+    }
+
+    next_go(&mut table);
+    table.remember(refreshed, Some(refreshed_move), (0, 2), 98, (0, (-1, 1)));
+    store(&mut table, newcomer, original, 2);
+
+    assert!(
+        stored(&table, refreshed) == Some((refreshed_move, 2)),
+        "the guarded refresh must survive replacement in the same go"
+    );
+    assert!(
+        table.entry(older).is_none(),
+        "the older entry must go first"
+    );
+    assert!(stored(&table, newcomer) == Some((original, 2)));
+    Ok(())
+}
+
 /// D93: an entry answers whatever `go` stored it. Stockfish 19 (edb0d9d)
 /// `src/tt.cpp` lines 270 to 279, `TranspositionTable::probe`: an entry is
 /// found by its key alone, whatever its generation, and returned at once,

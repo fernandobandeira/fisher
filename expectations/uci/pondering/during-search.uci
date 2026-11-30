@@ -1,4 +1,4 @@
-# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.4. See ../README.md.
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.4. See ../../pondering/README.md.
 # Claim: setoption name Ponder during a search is rejected as MultiPV is,
 # and changes nothing (fisher-r6y D46 and D110; fisher-2ha.4: "During a
 # search it is rejected as MultiPV is").
@@ -7,7 +7,7 @@
 # declared option during a search with "setoption rejected: waiting for
 # stop" and leaves the setting unchanged. Stockfish 19 instead waits for
 # the search to end before it applies the option, so under go infinite it
-# read nothing more, not even stop (probes.txt,
+# read nothing more, not even stop (../../pondering/probes.txt,
 # ponder-option-during-search); fisher keeps D46.
 # The shape follows ../../uci/multipv/setoption-during-search.uci. The
 # position has one legal move and is in test-data/open-scores.txt, so the

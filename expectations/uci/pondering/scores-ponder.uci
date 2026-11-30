@@ -1,19 +1,19 @@
-# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../../pondering/README.md.
 # Claim: pondering changes no score. This session sends each search of
 # scores-go.uci as go ponder depth N, then ponderhit once the limit holds
 # the move; fisher-2ha.5 adds a runner check that plays both in fresh
 # processes and requires the same info and bestmove lines apart from nps
-# and time (../README.md, Activation). Node totals that read {nodes}
+# and time (../../pondering/README.md, Activation). Node totals that read {nodes}
 # here must then agree as well.
 # Sources: the parent's claim on fisher-2ha ("go ponder depth N then
 # ponderhit reports other scores or variations than go depth N from the
 # same position in a fresh process"); rule 11 (fisher-8ie): ponderhit makes
 # the search the one its go would have been, with depth and nodes counted
 # from that go. Stockfish 19 gave the same bestmove and ponder move for go
-# ponder depth 3 with ponderhit and for go depth 3 (probes.txt,
+# ponder depth 3 with ponderhit and for go depth 3 (../../pondering/probes.txt,
 # go-ponder-depth-then-go-depth).
-# Scores and principal variations: ../searchmoves/reference.py through
-# ../second-moves.txt, as in ../ponder-move/depths.uci. The starting
+# Scores and principal variations: ../../searchmoves/reference.py through
+# ../../pondering/second-moves.txt, as in depths.uci. The starting
 # position's values are those of ../../uci/go-parameters.uci and
 # fisher-4yn.1. Searched info spelling: fisher-r6y D41.
 

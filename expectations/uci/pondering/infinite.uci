@@ -1,4 +1,4 @@
-# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../../pondering/README.md.
 # Claim: after go ponder infinite, ponderhit turns pondering into the
 # search its go would have been without ponder, which is go infinite, so
 # the move stays held until stop (fisher-8ie rule 11, D107).
@@ -7,10 +7,10 @@
 # stop command. Do not exit the search without being told so in this
 # mode!"; ponderhit (#gui-ponderhit). Rule 11: "With infinite the move
 # stays held until stop." Stockfish 19 sent nothing between ponderhit and
-# stop after go ponder infinite depth 2 (probes.txt,
+# stop after go ponder infinite depth 2 (../../pondering/probes.txt,
 # go-ponder-infinite-ponderhit-stop).
-# Scores and principal variations: ../searchmoves/reference.py through
-# ../second-moves.txt. The second position has one legal move and is in
+# Scores and principal variations: ../../searchmoves/reference.py through
+# ../../pondering/second-moves.txt. The second position has one legal move and is in
 # test-data/open-scores.txt, so the repeated records may leave the score
 # open, as ../../uci/go-infinite.uci does. Searched info spelling: D41.
 

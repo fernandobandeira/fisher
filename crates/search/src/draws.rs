@@ -17,15 +17,21 @@ impl EarlierPositions {
         Self(hashes.collect())
     }
 
-    pub(super) fn is_third_occurrence(&self, position: &Position) -> bool {
+    pub(super) fn is_repetition_draw(&self, position: &Position, ply: u8) -> bool {
         let hash = position.position_hash();
-        self.0
+        let mut distances = self
+            .0
             .iter()
             .rev()
             .take(clock_in_plies(position))
-            .filter(|&&earlier| earlier == hash)
-            .nth(1)
-            .is_some()
+            .zip(1..)
+            .filter_map(|(&earlier, distance)| (earlier == hash).then_some(distance));
+
+        // A match closer than ply lies strictly after the root. At the
+        // root or earlier, a second match is needed for threefold repetition.
+        distances
+            .next()
+            .is_some_and(|distance| distance < usize::from(ply) || distances.next().is_some())
     }
 
     pub(super) fn push(&mut self, position: &Position) {

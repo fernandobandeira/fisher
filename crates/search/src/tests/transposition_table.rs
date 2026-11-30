@@ -322,3 +322,19 @@ fn the_fifty_move_rule_limits_table_scores_but_keeps_move_hints() -> TestResult 
     );
     Ok(())
 }
+
+#[test]
+fn a_move_hint_without_a_score_keeps_the_matching_score_at_its_original_depth() -> TestResult {
+    let [first, latest, ..] = moves()?;
+    let hash = 17;
+    let window = (0, 1);
+    let mut table = TranspositionTable::with_entries(1);
+
+    table.remember(hash, Some(first), (1, 2), 97, (1, window));
+    table.remember(hash, Some(latest), (1, 3), 97, (0, window));
+
+    assert_eq!(table.probe(hash, (1, 2), 97, window).1, Some(1));
+    assert!(table.probe(hash, (1, 2), 98, window) == (Some(latest), None));
+    assert!(table.probe(hash, (1, 3), 96, window) == (Some(latest), None));
+    Ok(())
+}

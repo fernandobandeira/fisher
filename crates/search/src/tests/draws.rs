@@ -417,7 +417,7 @@ fn search_answers(earlier: &[Position], position: &Position) -> [bool; 4] {
     let legal_move = !position.legal_moves().is_empty();
     [
         prior.is_third_occurrence(position),
-        fifty_move_draw(position) && legal_move,
+        fifty_move_draw(position),
         !legal_move && position.is_in_check(),
         position.is_insufficient_material(),
     ]

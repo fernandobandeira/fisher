@@ -158,17 +158,27 @@ impl TranspositionTable {
                 Some(entry) => (2, entry.replacement_value(generation)),
             });
         if let Some(slot) = slot {
+            let matching = slot.filter(|entry| entry.hash == hash);
             // A fail-low proves an upper bound and leaves any matching move in place.
-            let movement = movement.or_else(|| {
-                slot.filter(|entry| entry.hash == hash)
-                    .and_then(Entry::movement)
-            });
+            let movement = movement.or_else(|| matching.and_then(Entry::movement));
+            let can_store_score = score_can_be_reused(halfmove_clock, remaining_depth);
+            if !can_store_score
+                && let Some(entry) = matching
+                && entry.score.is_some()
+            {
+                // The retained score still belongs to its original remaining depth.
+                *slot = Some(Entry {
+                    movement,
+                    generation,
+                    ..entry
+                });
+                return;
+            }
             *slot = Some(Entry {
                 hash,
                 movement,
                 remaining_depth,
-                score: score_can_be_reused(halfmove_clock, remaining_depth)
-                    .then(|| StoredScore::from_search(score, window, ply)),
+                score: can_store_score.then(|| StoredScore::from_search(score, window, ply)),
                 generation,
             });
         }

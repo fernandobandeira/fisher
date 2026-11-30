@@ -25,6 +25,19 @@
 //! material at the horizon, as a checkmate before it. Stockfish 19's
 //! `Position::is_draw` does the same (revision `edb0d9d`, as
 //! `expectations/draws/README.md` records).
+//!
+//! `plain_minimax_second_occurrence` is the form with D121 as well
+//! (fisher-01c.6): a position at its second occurrence also scores 0 when its
+//! earlier occurrence lies after the root. An earlier occurrence at the root
+//! or before it still needs the third. That is Stockfish's rule, read at
+//! `sf_19` (revision `edb0d9db6731067ec50ce619ff372b463bc4dd5d`):
+//! `Position::do_move` sets `StateInfo::repetition` to the distance in plies
+//! to the previous occurrence, negated when that one was itself a repetition,
+//! and `Position::is_draw(ply)` calls `is_repetition(ply)`, which is
+//! `st->repetition && st->repetition < ply`, with the root at ply 0. A
+//! previous occurrence exactly `ply` plies back is the root, so it does not
+//! count; `has_repeated` only asks whether any repetition occurred since the
+//! last capture or pawn move.
 
 use std::{
     collections::HashMap,
@@ -38,7 +51,10 @@ use shakmaty::{
 };
 
 use super::{CHECKMATE, PlainMinimax, mate_within_depth_or_centipawns, minimax, order};
-use crate::{Score, material, tests::draw_rules::drawn_by_rule};
+use crate::{
+    Score, material,
+    tests::{draw_policy::drawn_by_rule_or_second_occurrence, draw_rules::drawn_by_rule},
+};
 
 /// Plain minimax with the draws by rule, given the earlier positions of the
 /// game. With no earlier positions it is the reference for a position given
@@ -48,6 +64,43 @@ pub(in crate::tests) fn plain_minimax_after(
     position: &Position,
     depth: u8,
 ) -> PlainMinimax {
+    answer(Form::ByRule, earlier, position, depth)
+}
+
+/// `plain_minimax_after` that also scores 0 a position at its second
+/// occurrence when its earlier occurrence lies after the root (D121).
+pub(in crate::tests) fn plain_minimax_second_occurrence(
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> PlainMinimax {
+    plain_minimax_second_occurrence_inside(earlier, earlier.len(), position, depth)
+}
+
+/// `plain_minimax_second_occurrence` for a position inside the search of an
+/// earlier root: `earlier[root]` is that root, so only a second occurrence
+/// whose earlier occurrence lies after it scores 0. The position itself is
+/// still never scored as a draw. With `root` equal to `earlier.len()`, the
+/// position is the root.
+pub(in crate::tests) fn plain_minimax_second_occurrence_inside(
+    earlier: &[Position],
+    root: usize,
+    position: &Position,
+    depth: u8,
+) -> PlainMinimax {
+    answer(Form::SecondOccurrenceAfter(root), earlier, position, depth)
+}
+
+/// Which draws a cached answer scores 0.
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+enum Form {
+    /// D119.
+    ByRule,
+    /// D119 and D121, with the root at this index of the game.
+    SecondOccurrenceAfter(usize),
+}
+
+fn answer(form: Form, earlier: &[Position], position: &Position, depth: u8) -> PlainMinimax {
     // A comparison asks again for the positions along a principal variation.
     static ANSWERS: OnceLock<Mutex<HashMap<GameAtDepth, Arc<OnceLock<PlainMinimax>>>>> =
         OnceLock::new();
@@ -56,30 +109,51 @@ pub(in crate::tests) fn plain_minimax_after(
             .get_or_init(Mutex::default)
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .entry(GameAtDepth::new(earlier, position, depth))
+            .entry(GameAtDepth::new(form, earlier, position, depth))
             .or_default(),
     );
     answer
-        .get_or_init(|| score_root_moves(earlier, position, depth))
+        .get_or_init(|| match form {
+            Form::ByRule => score_root_moves(&by_rule, earlier.len(), earlier, position, depth),
+            Form::SecondOccurrenceAfter(root) => score_root_moves(
+                &drawn_by_rule_or_second_occurrence,
+                root,
+                earlier,
+                position,
+                depth,
+            ),
+        })
         .clone()
 }
 
-/// The FEN of every earlier position, of the root, and the depth. A FEN
-/// holds every field of a position, counters included.
+/// The draws decided, the FEN of every earlier position and of the root, and
+/// the depth. A FEN holds every field of a position, counters included.
 #[derive(Eq, Hash, PartialEq)]
-struct GameAtDepth(Vec<String>, u8);
+struct GameAtDepth(Form, Vec<String>, u8);
 
 impl GameAtDepth {
-    fn new(earlier: &[Position], position: &Position, depth: u8) -> Self {
+    fn new(form: Form, earlier: &[Position], position: &Position, depth: u8) -> Self {
         let fens = earlier.iter().chain([position]).map(Position::to_fen);
-        Self(fens.collect(), depth)
+        Self(form, fens.collect(), depth)
     }
 }
 
-fn score_root_moves(earlier: &[Position], position: &Position, depth: u8) -> PlainMinimax {
+/// D119, which does not ask where the root is.
+fn by_rule(game: &[Chess], _root: usize) -> bool {
+    drawn_by_rule(game)
+}
+
+fn score_root_moves(
+    rule: &Decide<'_>,
+    root: usize,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> PlainMinimax {
     let mut root_moves = Vec::new();
     let nodes = visit_root_moves(
-        drawn_by_rule,
+        rule,
+        root,
         earlier,
         position,
         depth,
@@ -125,9 +199,42 @@ pub(in crate::tests) fn scored_variations_under(
     depth: u8,
     requested: usize,
 ) -> Vec<(Score, Vec<Move>)> {
+    let rule = |game: &[Chess], _: usize| rule(game);
+    scored_variations(&rule, earlier, position, depth, requested)
+}
+
+/// Decides whether the newest position of a game, never the root, scores 0,
+/// given the index of the root in the game. The reference's policy is
+/// `drawn_by_rule_or_second_occurrence`; a test may pass a broken one to see
+/// a check fail.
+pub(in crate::tests) type DrawPolicy = fn(&[Chess], usize) -> bool;
+
+/// `scored_variations_after` with the draws decided by `policy`, which also
+/// learns where the root lies in the game.
+pub(in crate::tests) fn scored_variations_under_policy(
+    policy: DrawPolicy,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+    requested: usize,
+) -> Vec<(Score, Vec<Move>)> {
+    scored_variations(&policy, earlier, position, depth, requested)
+}
+
+/// How the walk decides a draw: the game so far and the index of the root.
+type Decide<'a> = dyn Fn(&[Chess], usize) -> bool + 'a;
+
+fn scored_variations(
+    rule: &Decide<'_>,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+    requested: usize,
+) -> Vec<(Score, Vec<Move>)> {
     let mut variations = Vec::new();
     visit_root_moves(
         rule,
+        earlier.len(),
         earlier,
         position,
         depth,
@@ -184,16 +291,20 @@ fn play(position: &Chess, movement: Move) -> Chess {
 }
 
 /// The positions of the game up to the node in hand, as `draw_rules` sees
-/// them, every move played, counted by rule 7 of fisher-2aj, and the rule
-/// that decides a draw.
-struct Walk {
+/// them, the index of the root among them, every move played, counted by
+/// rule 7 of fisher-2aj, and the rule that decides a draw.
+struct Walk<'a> {
     game: Vec<Chess>,
+    root: usize,
     nodes: u64,
-    rule: DrawRule,
+    rule: &'a Decide<'a>,
 }
 
+/// Plays every root move of `position`. `root` is the index in the game
+/// (`earlier`, then `position`) of the root that the draw rule sees.
 fn visit_root_moves(
-    rule: DrawRule,
+    rule: &Decide<'_>,
+    root: usize,
     earlier: &[Position],
     position: &Position,
     depth: u8,
@@ -208,6 +319,7 @@ fn visit_root_moves(
             .chain([position])
             .map(chess_position)
             .collect(),
+        root,
         nodes: 0,
         rule,
     };
@@ -231,7 +343,7 @@ fn visit_root_moves(
 fn search_with_draws(
     movement: &Move,
     ply: u8,
-    walk: &mut Walk,
+    walk: &mut Walk<'_>,
     variations: &mut [Vec<Move>],
 ) -> i32 {
     let before = walk
@@ -239,7 +351,7 @@ fn search_with_draws(
         .last()
         .unwrap_or_else(|| unreachable!("the game holds the root"));
     walk.game.push(play(before, *movement));
-    let score = if (walk.rule)(&walk.game) {
+    let score = if (walk.rule)(&walk.game, walk.root) {
         // A variation ends at a draw.
         if let Some(best_variation) = variations.first_mut() {
             best_variation.clear();
@@ -255,7 +367,7 @@ fn search_with_draws(
 fn search_moves(
     position: &Position,
     ply: u8,
-    walk: &mut Walk,
+    walk: &mut Walk<'_>,
     variations: &mut [Vec<Move>],
 ) -> i32 {
     let Some((best_variation, replies)) = variations.split_first_mut() else {

@@ -11,7 +11,7 @@ use shakmaty::{Chess, EnPassantMode, Position as _, Setup};
 /// of a position (the pieces on their squares, the side to move, the
 /// castling rights) with an en passant square only where an en passant
 /// capture is legal, and without the halfmove clock and fullmove number.
-fn sameness(position: &Chess) -> Setup {
+pub(super) fn sameness(position: &Chess) -> Setup {
     let mut setup = position.to_setup(EnPassantMode::Legal);
     setup.halfmoves = 0;
     setup.fullmoves = NonZeroU32::MIN;

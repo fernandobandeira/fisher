@@ -157,7 +157,7 @@ def configured_rustflags(environment):
     # Without its compiler wrapper, cargo-llvm-cov resolves them from every source Cargo reads.
     listing = subprocess.check_output(
         ["cargo", "llvm-cov", "show-env", "--no-rustc-wrapper"],
-        cwd=ROOT, env=environment, stderr=subprocess.DEVNULL, text=True,
+        cwd=ROOT, env=environment, text=True,
     )
     flags = [line for line in listing.splitlines() if "RUSTFLAGS=" in line]
     if not flags:

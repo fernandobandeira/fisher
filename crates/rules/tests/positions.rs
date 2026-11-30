@@ -180,26 +180,53 @@ fn compare_en_passant_square(position: &Position, reference: &Chess) {
 
 #[test]
 fn castling_rights_match_shakmaty() -> Result<(), Box<dyn std::error::Error>> {
-    compare_position_state_on_reference_games(|position, reference| {
-        let mut actual: Vec<_> = position
-            .castling_rights()
-            .map(|square| square.to_string())
-            .collect();
-        let mut expected: Vec<_> = reference
-            .castles()
-            .castling_rights()
+    // A rook, a promoting pawn, and a bishop each capture a rook that still
+    // has its castling right.
+    for (fen, uci) in [
+        ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "a1a8"),
+        ("r3k2r/6P1/8/8/8/8/8/R3K2R w KQkq - 0 1", "g7h8q"),
+        ("r3k3/8/8/8/8/8/6B1/4K3 w q - 0 1", "g2a8"),
+    ] {
+        let position = Position::from_fen(fen)?;
+        let reference = fen
+            .parse::<Fen>()?
+            .into_position::<Chess>(CastlingMode::Standard)?;
+        let movement = position
+            .legal_moves()
             .into_iter()
-            .map(|square| square.to_string())
-            .collect();
-        actual.sort_unstable();
-        expected.sort_unstable();
-        assert_eq!(
-            actual,
-            expected,
-            "{}",
-            Fen::from_position(reference, EnPassantMode::Always)
+            .find(|movement| uci_move(*movement) == uci)
+            .ok_or_else(|| format!("missing move {uci} at {fen}"))?;
+        let reference_move = uci.parse::<UciMove>()?.to_move(&reference)?;
+        compare_castling_rights(
+            &movement.play(),
+            &reference.play(reference_move)?,
+            format_args!("{fen} + {uci}"),
+        );
+    }
+
+    compare_position_state_on_reference_games(|position, reference| {
+        compare_castling_rights(
+            position,
+            reference,
+            format_args!("{}", Fen::from_position(reference, EnPassantMode::Always)),
         );
     })
+}
+
+fn compare_castling_rights(position: &Position, reference: &Chess, context: fmt::Arguments<'_>) {
+    let mut actual: Vec<_> = position
+        .castling_rights()
+        .map(|square| square.to_string())
+        .collect();
+    let mut expected: Vec<_> = reference
+        .castles()
+        .castling_rights()
+        .into_iter()
+        .map(|square| square.to_string())
+        .collect();
+    actual.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(actual, expected, "castling rights at {context}");
 }
 
 fn compare_position_state_on_reference_games(
@@ -579,12 +606,10 @@ fn compare_with_reference(reference: &Chess) -> Result<(), Box<dyn std::error::E
             .clone()
             .play(expected_move)
             .map_err(|error| format!("{error} at {fen} + {actual_uci}"))?;
+        let after_move = movement.play();
+        compare_castling_rights(&after_move, &next, format_args!("{fen} + {actual_uci}"));
         let expected_fen = Fen::from_position(&next, EnPassantMode::Always).to_string();
-        assert_eq!(
-            movement.play().to_fen(),
-            expected_fen,
-            "{fen} + {actual_uci}"
-        );
+        assert_eq!(after_move.to_fen(), expected_fen, "{fen} + {actual_uci}");
 
         assert_eq!(
             position.legal_move(movement.from(), movement.to(), movement.promotion()),

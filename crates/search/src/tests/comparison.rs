@@ -84,7 +84,11 @@ fn check_principal_variation(
     Ok(())
 }
 
-fn assert_score_and_best_move(result: &SearchResult, expected: &PlainMinimax, case: &str) {
+pub(super) fn assert_score_and_best_move(
+    result: &SearchResult,
+    expected: &PlainMinimax,
+    case: &str,
+) {
     assert_eq!(result.score, expected.score, "score of {case}");
     assert!(
         result.best_move.map_or_else(
@@ -137,7 +141,7 @@ pub(super) fn check_each_prefix(
 
 /// Turns a score from the side to move `ply` plies after the root into a score
 /// from the root's color, counting those plies in the distance to checkmate.
-fn seen_from_root(score: Score, ply: u8) -> Score {
+pub(super) fn seen_from_root(score: Score, ply: u8) -> Score {
     let same_color = ply.is_multiple_of(2);
     match score {
         Score::Centipawns(value) => Score::Centipawns(if same_color { value } else { -value }),

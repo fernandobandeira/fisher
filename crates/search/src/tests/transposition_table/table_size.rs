@@ -1,13 +1,5 @@
 #![cfg(test)]
-//! Staged by fisher-a2q.1.1: the size of a table built for a Hash value, for
-//! fisher-a2q.1.2 (D100, D101, D103). Nothing declares this module yet.
-//! fisher-a2q.1.2 activates it with `pub(super) mod table_size;` in
-//! `transposition_table.rs`, writes the body of the seam `table_of`, makes
-//! the field that holds the entries of `TranspositionTable` visible to the
-//! crate (`pub(super)`), and removes `the_production_table_fills_sixteen_mib`
-//! from that file: that check pins 699,050 entries for 16 MiB, a last
-//! cluster of two slots, and `the_default_table_is_a_table_of_sixteen_mib`
-//! here replaces it.
+//! The size of a table built for a Hash value (D100, D101, D103).
 //!
 //! The rule of the parent ticket: a table of N MiB holds N × 2^20 bytes
 //! divided by the size of an entry, rounded down to whole clusters, and
@@ -34,15 +26,9 @@ use super::{Entry, TranspositionTable, moves};
 
 type TestResult = Result<(), String>;
 
-/// The one seam: the constructor of D103, which fisher-a2q.1.2 names and may
-/// make return a `Result`: a table of `mib` MiB, empty, or `None` when its
-/// memory cannot be had. It must not panic for any `mib`. If the
-/// constructor takes a type narrower than `usize`, it cannot be asked for a
-/// size whose bytes overflow, and the owner must agree before
-/// `a_size_whose_bytes_do_not_fit_fails` is dropped.
+/// Calls the table constructor of D103.
 pub(in crate::tests) fn table_of(mib: usize) -> Option<TranspositionTable> {
-    // fisher-a2q.1.2 replaces this body with a call to its constructor.
-    TranspositionTable::of_mib(mib).ok()
+    TranspositionTable::of_mib(mib)
 }
 
 /// The bytes an allocation of entries holds, counted from the allocation

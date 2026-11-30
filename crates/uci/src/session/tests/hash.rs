@@ -1,9 +1,6 @@
 #![cfg(test)]
-//! Staged by fisher-a2q.1.1: what the session does with a Hash change, seen
-//! from the table's side, for fisher-a2q.1.2 (D101, D102, D105, D46).
-//! Nothing declares this module yet. fisher-a2q.1.2 activates it with
-//! `mod hash;` in `session/tests.rs` and writes the body of the one seam,
-//! `run_with_table`.
+//! What the session does with a Hash change, seen from the table's side
+//! (D101, D102, D105, D46).
 //!
 //! The binary cannot show these: a table change takes too little time to
 //! race `isready` reliably, and memory that cannot be had cannot be asked
@@ -97,7 +94,7 @@ impl ScriptedTable {
     }
 }
 
-/// The seam, written by fisher-a2q.1.2: runs the session of `run_session`
+/// Runs the session of `run_session`
 /// over `input` and `output`, with one difference. Its worker holds `table`
 /// in place of the table of its `deepening::Game`: an accepted Hash value
 /// calls `ScriptedTable::set_size` with the value sent, where the worker
@@ -115,8 +112,28 @@ fn run_with_table(
     table: ScriptedTable,
     search: impl FnMut(SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static,
 ) -> io::Result<()> {
-    // fisher-a2q.1.2 replaces this body.
-    super::run_session_with_table(input, output, "test", table, search)
+    struct Table(ScriptedTable);
+
+    impl super::WorkerTable for Table {
+        fn set_size(&mut self, mib: usize) -> bool {
+            self.0.set_size(mib)
+        }
+
+        fn empty(&mut self) {
+            self.0.empty();
+        }
+    }
+
+    let mut search = search;
+    super::run_session_with_table(
+        input,
+        output,
+        "test",
+        || Table(table),
+        move |_, request, report| {
+            search(request, report);
+        },
+    )
 }
 
 fn log<T>(changes: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

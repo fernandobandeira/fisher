@@ -2,9 +2,11 @@ use std::mem::size_of;
 
 use crate::{CHECKMATE, move_order::MoveKey};
 
-const TABLE_BYTES: usize = 16 * 1024 * 1024;
+const MIB: usize = 1 << 20;
 const ENTRIES_PER_CLUSTER: usize = 4;
-pub(super) const PRODUCTION_ENTRIES: usize = TABLE_BYTES / size_of::<Option<Entry>>();
+const CLUSTER_BYTES: usize = size_of::<[Option<Entry>; ENTRIES_PER_CLUSTER]>();
+const DEFAULT_BYTES: usize = 16 * MIB;
+const DEFAULT_CLUSTERS: usize = DEFAULT_BYTES / CLUSTER_BYTES;
 const GENERATION_MASK: u8 = 31;
 const AGE_WEIGHT: i32 = 8;
 
@@ -76,7 +78,7 @@ impl StoredScore {
 
 /// The entries remembered across searches of a game.
 pub struct TranspositionTable {
-    entries: Box<[Option<Entry>]>,
+    pub(super) entries: Box<[Option<Entry>]>,
     generation: u8,
 }
 
@@ -85,15 +87,40 @@ fn empty_entries(entries: usize) -> Vec<Option<Entry>> {
 }
 
 impl Default for TranspositionTable {
+    #[expect(
+        clippy::expect_used,
+        reason = "Default requires a table and its whole clusters fit within the fixed size"
+    )]
     fn default() -> Self {
-        Self {
-            entries: empty_entries(PRODUCTION_ENTRIES).into_boxed_slice(),
-            generation: 0,
-        }
+        Self::with_slots_within_bytes(DEFAULT_CLUSTERS * ENTRIES_PER_CLUSTER, DEFAULT_BYTES)
+            .expect("the default transposition table fits and can be allocated")
     }
 }
 
 impl TranspositionTable {
+    /// Creates an empty table of whole clusters within the size in MiB.
+    /// Returns `None` if the entries cannot fit within the size or the allocation is refused.
+    #[must_use]
+    pub fn of_mib(mib: usize) -> Option<Self> {
+        let bytes = mib.checked_mul(MIB)?;
+        let clusters = bytes / CLUSTER_BYTES;
+        let slots = clusters * ENTRIES_PER_CLUSTER;
+        Self::with_slots_within_bytes(slots, bytes)
+    }
+
+    pub(super) fn with_slots_within_bytes(slots: usize, bytes: usize) -> Option<Self> {
+        if slots > bytes / size_of::<Option<Entry>>() {
+            return None;
+        }
+        let mut entries = Vec::new();
+        entries.try_reserve_exact(slots).ok()?;
+        entries.resize(slots, None);
+        Some(Self {
+            entries: entries.into_boxed_slice(),
+            generation: 0,
+        })
+    }
+
     /// Discards all entries and resets their generation.
     pub fn clear(&mut self) {
         self.entries.fill(None);

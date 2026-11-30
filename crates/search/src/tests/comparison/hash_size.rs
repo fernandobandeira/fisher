@@ -1,11 +1,6 @@
 #![cfg(test)]
-//! Staged by fisher-a2q.1.1: the size of the table never changes a score
-//! (D16, D93), for fisher-a2q.1.2. Nothing declares this module yet.
-//! fisher-a2q.1.2 activates it with `mod hash_size;` in `comparison.rs`,
-//! together with `transposition_table/table_size.rs`, whose seam `table_of`
-//! builds the table. Run the ignored part as the other release-only
-//! comparisons are run, with `cargo test --release -p search -- --ignored`,
-//! and report its line.
+//! The size of the table never changes a score (D16, D93). Run the ignored
+//! comparison with `cargo test --release -p search -- --ignored`.
 //!
 //! A table of 1 MiB, the least Hash allows (D100), holds 43,688 entries,
 //! against 699,048 at the default. Only searches that store far more than
@@ -88,21 +83,33 @@ impl Game {
 /// The scores of one `go` at every finished depth, best first.
 type Scores = Vec<Vec<Score>>;
 
+/// Bound each depth so a broken cutoff cannot stall the test suite.
+const NODES_PER_DEPTH: u64 = 1_000_000;
+
 /// Deepens `root` to `depth` on `memory` after starting a new `go`, and
 /// returns every finished depth's scores.
 fn scores(memory: &mut MemoryWithTable, root: &Position, depth: u8) -> Result<Scores, String> {
     memory.next_go();
     (1..=depth)
         .map(|each| {
-            search_depth(root, each, NonZeroU8::MIN, memory, || false)
-                .map(|result| {
-                    result
-                        .variations
-                        .into_iter()
-                        .map(|(score, _)| score)
-                        .collect()
-                })
-                .ok_or_else(|| format!("{} at depth {each} did not finish", root.to_fen()))
+            let mut nodes = 0;
+            search_depth(root, each, NonZeroU8::MIN, memory, || {
+                nodes += 1;
+                nodes > NODES_PER_DEPTH
+            })
+            .map(|result| {
+                result
+                    .variations
+                    .into_iter()
+                    .map(|(score, _)| score)
+                    .collect()
+            })
+            .ok_or_else(|| {
+                format!(
+                    "{} at depth {each} did not finish within {NODES_PER_DEPTH} nodes",
+                    root.to_fen()
+                )
+            })
         })
         .collect()
 }

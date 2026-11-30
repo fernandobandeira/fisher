@@ -1,5 +1,7 @@
 #![cfg(test)]
 
+mod hash;
+
 use std::io::BufReader;
 
 use deepening::Score;

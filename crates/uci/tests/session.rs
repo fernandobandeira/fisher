@@ -1,6 +1,7 @@
 use std::{
-    io,
+    io::{self, BufRead, BufReader, Write},
     sync::{Arc, atomic::AtomicBool},
+    thread,
     time::Duration,
 };
 
@@ -93,6 +94,44 @@ fn session_output(
 }
 
 #[test]
+fn a_hash_change_sizes_the_real_workers_table() -> io::Result<()> {
+    let default = nodes_at_depth_six(b"isready\ngo depth 6\n")?;
+    let resized = nodes_at_depth_six(b"setoption name Hash value 1\nisready\ngo depth 6\n")?;
+    assert_ne!(resized, default);
+    Ok(())
+}
+
+fn nodes_at_depth_six(commands: &[u8]) -> io::Result<u64> {
+    let (input, mut gui) = io::pipe()?;
+    let (replies, output) = io::pipe()?;
+    let session = thread::spawn(move || uci::run_session(input, output, "test", deepening::search));
+
+    // Keep input open until bestmove so EOF cannot interrupt the search.
+    gui.write_all(commands)?;
+    let mut replies = BufReader::new(replies).lines();
+    assert_eq!(replies.next().transpose()?.as_deref(), Some("readyok"));
+    let mut nodes = None;
+    for reply in replies {
+        let reply = reply?;
+        if reply.starts_with("info depth 6 ") {
+            nodes = reply
+                .split_whitespace()
+                .skip_while(|&word| word != "nodes")
+                .nth(1)
+                .and_then(|count| count.parse().ok());
+        }
+        if reply.starts_with("bestmove ") {
+            break;
+        }
+    }
+    drop(gui);
+    session
+        .join()
+        .map_err(|_| io::Error::other("session thread died"))??;
+    nodes.ok_or_else(|| io::Error::other("search did not report nodes at depth 6"))
+}
+
+#[test]
 fn rejects_inconsistent_finished_depth_reports() {
     let movement = Position::starting()
         .legal_moves()
@@ -136,6 +175,7 @@ fn answers_the_handshake_and_quits_before_a_later_command() -> io::Result<()> {
         )?,
         concat!(
             "id name fisher test\nid author Fernando Bandeira\n",
+            "option name Hash type spin default 16 min 1 max 33554432\n",
             "option name Ponder type check default false\n",
             "option name MultiPV type spin default 1 min 1 max 255\n",
             "uciok\nreadyok\n",
@@ -311,11 +351,13 @@ fn reports_a_flush_failure_on_each_protocol_response() -> io::Result<()> {
     // and the searched and terminal responses are specified in expectations/uci.
     const COMMANDS: &[u8] = b"uci\nisready\nposition\n        position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\n        go infinite\nposition startpos\ngo\nstop\ngo depth\nquit\n";
     let successful = session_output(COMMANDS, finished_search)?;
-    // Two ID responses, two option declarations, uciok, readyok, the position diagnostic, four info lines,
-    // two rejected commands, the released move, and four info lines plus the finite bestmove.
-    assert_eq!(successful.lines().count(), 19);
+    // Two ID responses, three option declarations, uciok, readyok, the
+    // position diagnostic, four info lines, two rejected commands, the
+    // released move, then four info lines and the finite bestmove.
+    const RESPONSES: usize = 20;
+    assert_eq!(successful.lines().count(), RESPONSES);
 
-    for response in 0..19 {
+    for response in 0..RESPONSES {
         let error = uci::run_session(
             COMMANDS,
             FailOnFlush(Some(response)),

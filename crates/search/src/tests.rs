@@ -16,6 +16,8 @@ mod table_positions;
 mod tied_root_moves;
 mod transposition_table;
 
+#[path = "tests/support/draw_policy.rs"]
+mod draw_policy;
 #[path = "tests/support/draw_rules.rs"]
 mod draw_rules;
 #[path = "tests/support/mate_in_two.rs"]

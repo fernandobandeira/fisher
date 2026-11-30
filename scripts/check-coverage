@@ -3,8 +3,9 @@
 
 import argparse
 from collections import defaultdict
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr
 from decimal import Decimal, InvalidOperation
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -14,13 +15,17 @@ from shutil import rmtree
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "0.9.2"
-# rustc compiles a small function only in the crates that call it, and leaves an
-# empty record for it in its own crate. A test executable that never calls the
-# function holds only that record, and llvm-cov can then discard the counts another
-# executable recorded. Compile every function in its own crate so no record is empty.
+# Without incremental compilation, rustc compiles a small function only in the crates
+# that call it. In the function's own crate it leaves a record under the function's
+# name with hash 0 and no counters. A test executable that never calls the function
+# holds only that record, and llvm-cov can keep it and discard the counts another
+# executable recorded under the same name. With this flag the function's own crate
+# compiles it, and a calling crate compiles its copy under a different name. No empty
+# record then shares a name with a function in the profile.
 LINK_DEAD_CODE = "-Clink-dead-code"
 TEST_MODULE = re.compile(
     r"(?m)^\s*#\[\s*cfg\s*\(\s*test\s*\)\s*\]"
@@ -147,6 +152,33 @@ def coverage_report(package, directory):
     ))
 
 
+def configured_rustflags(environment):
+    # Cargo has no stable command that prints the compiler flags it would pass.
+    # Without its compiler wrapper, cargo-llvm-cov resolves them from every source Cargo reads.
+    listing = subprocess.check_output(
+        ["cargo", "llvm-cov", "show-env", "--no-rustc-wrapper"],
+        cwd=ROOT, env=environment, stderr=subprocess.DEVNULL, text=True,
+    )
+    flags = [line for line in listing.splitlines() if "RUSTFLAGS=" in line]
+    if not flags:
+        raise ValueError("cargo llvm-cov show-env printed no compiler flags")
+    return flags
+
+
+def rustflags_problem(caller):
+    """Say what to change when carrying the flag in RUSTFLAGS would change Cargo's other compiler flags."""
+    if "CARGO_ENCODED_RUSTFLAGS" in caller:
+        return (f"Unset CARGO_ENCODED_RUSTFLAGS. Cargo reads it in place of RUSTFLAGS, "
+                f"which carries {LINK_DEAD_CODE}.")
+    # Cargo reads compiler flags from one source only, and an empty RUSTFLAGS still counts.
+    only_rustflags = {**caller, "RUSTFLAGS": caller.get("RUSTFLAGS", "")}
+    if configured_rustflags(caller) != configured_rustflags(only_rustflags):
+        return (f"Pass in RUSTFLAGS the compiler flags Cargo reads from CARGO_BUILD_RUSTFLAGS, "
+                f"CARGO_TARGET_<triple>_RUSTFLAGS or a rustflags key in a Cargo config file. "
+                f"Cargo ignores those sources once RUSTFLAGS carries {LINK_DEAD_CODE}.")
+    return None
+
+
 def workspace_packages():
     metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd=ROOT
@@ -232,14 +264,13 @@ def self_test():
     packages = {"rules": "rules-package", "search": "search"}
     artifacts = root / "target" / "coverage"
     uncovered = {"rules": uncovered_regions(report, root, "rules")}
-    summaries, problems = compare(totals, floors, packages, artifacts, uncovered)
+    with patch.dict(os.environ, {"RUSTFLAGS": "--cfg caller"}):
+        summaries, problems = compare(totals, floors, packages, artifacts, uncovered)
     assert len(summaries) == 2
     assert len(problems) == 3 and problems[0].startswith("rules: 99.000%")
     assert "`env CARGO_LLVM_COV_TARGET_DIR=/work/target/coverage/rules " in problems[0]
     assert shlex.join(coverage_command("rules-package")) in problems[0]
-    flags = coverage_environment(artifacts)["RUSTFLAGS"]
-    assert flags.split()[-1] == LINK_DEAD_CODE
-    assert shlex.quote(f"RUSTFLAGS={flags}") in problems[0]
+    assert " 'RUSTFLAGS=--cfg caller -Clink-dead-code' cargo llvm-cov " in problems[0]
     assert "generic instantiations merged" in problems[1]
     assert problems[2] == "    crates/rules/src/fen.rs:10:1-10:10"
 
@@ -294,6 +325,64 @@ def self_test():
     assert "no usable regions" in compare({}, floors, packages, artifacts)[1][0]
     assert "add its floor" in compare(totals, floors, {**packages, "bench": "bench"}, artifacts)[1][0]
     assert "remove the stale floor" in compare(totals, floors, {"rules": "rules-package"}, artifacts)[1][0]
+    flags_self_test(artifacts / "rules")
+
+
+def flags_self_test(directory):
+    # The measuring build receives the caller's environment with the literal flag last.
+    def measuring_environment(caller):
+        with patch.dict(os.environ, caller, clear=True), \
+                patch.object(subprocess, "check_output", return_value="{}") as run:
+            assert coverage_report("rules-package", directory) == {}
+        (command,), options = run.call_args
+        assert command == coverage_command("rules-package") and options["cwd"] == ROOT
+        return options["env"]
+
+    directories = {"CARGO_LLVM_COV_TARGET_DIR": str(directory), "CARGO_LLVM_COV_BUILD_DIR": str(directory)}
+    assert measuring_environment({"HOME": "/home"}) == {
+        "HOME": "/home", **directories, "RUSTFLAGS": "-Clink-dead-code",
+    }
+    assert measuring_environment({"RUSTFLAGS": "--cfg caller"}) == {
+        **directories, "RUSTFLAGS": "--cfg caller -Clink-dead-code",
+    }
+
+    # Stands in for cargo-llvm-cov, with Cargo's order of compiler flag sources.
+    def show_env(command, cwd=None, env=None, **_):
+        assert command == ["cargo", "llvm-cov", "show-env", "--no-rustc-wrapper"], command
+        assert cwd == ROOT
+        sources = ("CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS")
+        flags = next((env[source].split() for source in sources if source in env), [])
+        flags = " ".join([*flags, "-C instrument-coverage"])
+        return f"LLVM_PROFILE_FILE=/work/%p.profraw\nRUSTFLAGS='{flags}'\n"
+
+    def problem(caller):
+        with patch.object(subprocess, "check_output", side_effect=show_env):
+            return rustflags_problem(caller)
+
+    unused = {"RUSTFLAGS": "--cfg caller", "CARGO_BUILD_RUSTFLAGS": "--cfg unused"}
+    assert problem({}) is None and problem({"RUSTFLAGS": "--cfg caller"}) is None
+    assert problem(unused) is None and problem({**unused, "RUSTFLAGS": ""}) is None
+    assert "CARGO_BUILD_RUSTFLAGS" in problem({"CARGO_BUILD_RUSTFLAGS": "-Clinker=/missing"})
+    with patch.object(subprocess, "check_output", return_value="LLVM_PROFILE_FILE=/work/%p.profraw\n"):
+        try:
+            rustflags_problem({})
+        except ValueError as error:
+            assert "printed no compiler flags" in str(error)
+        else:
+            raise AssertionError("coverage accepted a listing without compiler flags")
+
+    # Any command after a refusal fails the stand-in, so a refusal measures nothing.
+    def refusal(caller):
+        version = subprocess.CompletedProcess([], 0, stdout=f"cargo-llvm-cov {VERSION}\n")
+        message = StringIO()
+        with patch.dict(os.environ, caller, clear=True), patch.object(sys, "argv", ["check-coverage"]), \
+                patch.object(subprocess, "run", return_value=version), \
+                patch.object(subprocess, "check_output", side_effect=show_env), redirect_stderr(message):
+            assert main() == 1
+        return message.getvalue()
+
+    assert refusal({"CARGO_ENCODED_RUSTFLAGS": ""}).startswith("Unset CARGO_ENCODED_RUSTFLAGS. ")
+    assert refusal({"CARGO_BUILD_RUSTFLAGS": "-Clinker=/missing"}).startswith("Pass in RUSTFLAGS ")
 
 
 @contextmanager
@@ -334,9 +423,9 @@ def main():
         if version.returncode or version.stdout.strip() != f"cargo-llvm-cov {VERSION}":
             print(install, file=sys.stderr)
             return 1
-        if "CARGO_ENCODED_RUSTFLAGS" in os.environ:
-            print(f"Unset CARGO_ENCODED_RUSTFLAGS. Cargo reads it in place of RUSTFLAGS, "
-                  f"which carries {LINK_DEAD_CODE}.", file=sys.stderr)
+        conflict = rustflags_problem(os.environ)
+        if conflict:
+            print(conflict, file=sys.stderr)
             return 1
         problems = test_layout_problems(ROOT)
         if problems:

@@ -4,7 +4,13 @@ This page explains how coverage floors are set and which regions the tests leave
 
 Each crate has a separate report and floor. The check excludes dedicated test-only files. Source paths escaping `src/` and build scripts fail the layout check.
 
-The check compiles with `-C link-dead-code`. Without it, rustc compiles a small function only in the crates that call it and leaves an empty record in its own crate. A test executable that never calls the function holds only the empty record, and llvm-cov can keep it and discard the counts from the executable that did call it. Which functions lose their counts changes with the source and the checkout path. With the flag, rustc compiles every function in its own crate and each executable carries the same record.
+The check compiles with `-C link-dead-code`. Without incremental compilation, rustc compiles a small function only in the crates that call it. In the function's own crate it leaves a record under the function's name with hash 0 and no counters. A test executable that never calls the function holds only that empty record. When llvm-cov reads it first, it can keep it and discard the counts another executable recorded under the same name. Which functions lose their counts changes with the source and the checkout path.
+
+Cargo turns incremental compilation off when `CI` is set. The fault therefore appears in hosted runs and in local runs with `CI=true`, while a plain local run passes.
+
+With the flag, the function's own crate compiles it, and a test crate that calls it still compiles a copy of its own under a different name. No empty record shares a name with a function in the profile, and llvm-cov combines the copies by source location.
+
+The check carries the flag in `RUSTFLAGS`, after any flags the caller put there. Cargo reads compiler flags from one source only, so it would ignore flags set through `CARGO_BUILD_RUSTFLAGS`, `CARGO_TARGET_<triple>_RUSTFLAGS` or a `rustflags` key in a Cargo config file, and `CARGO_ENCODED_RUSTFLAGS` would replace the flag itself. The check stops with a message in each case and measures nothing. Passing the same flags in `RUSTFLAGS` keeps them.
 
 Coverage floors use the measured regions, rounded down to a half percentage point. The bench tests exercise a failed position write. The final total write and the final flush can also fail, but testing both would add two complete depth-5 benches to `scripts/check`.
 

@@ -353,16 +353,19 @@ fn rejects_illegal_and_wrong_length_variations() -> TestResult {
 
 #[test]
 fn rejects_an_exact_root_score_that_the_moves_do_not_support() -> TestResult {
-    // After Rxa7, ...Nxa7 leaves Black a knight up. ...Kg8 leaves White
-    // a rook against that knight instead, so it cannot explain cp -300.
-    let root = Position::from_fen("7k/q7/8/1n6/8/8/8/R6K w - - 0 1")?;
+    // After Rxa7, ...Nxa7 leaves Black a knight against a pawn. ...Kg8
+    // leaves White a rook and a pawn against that knight instead, so it
+    // cannot explain cp -200. The pawn keeps the recapture out of the draws
+    // by rule: a king and knight against a king is insufficient material
+    // (fisher-01c.3).
+    let root = Position::from_fen("7k/q7/8/1n6/8/8/7P/R6K w - - 0 1")?;
     let recapture = play(&root, ["a1a7", "b5a7"])?;
     let king_move = play(&root, ["a1a7", "h8g8"])?;
-    let score = Score::Centipawns(-300);
+    let score = Score::Centipawns(-200);
     check_variations(&root, 2, 1, &[(score, &recapture)])?;
     assert_rejected(
         check_variations(&root, 2, 1, &[(score, &king_move)]),
-        "ends with material 200, not the score -300",
+        "ends with material 300, not the score -200",
     )
 }
 

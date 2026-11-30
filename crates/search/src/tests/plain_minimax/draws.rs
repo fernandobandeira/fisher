@@ -1,0 +1,287 @@
+#![cfg(test)]
+//! Plain minimax with the draws by rule (fisher-01c.3, fisher-r6y D119 and
+//! D120), given the earlier positions of the game: the positions before the
+//! root, oldest first, the root excluded.
+//!
+//! It walks the tree of the copy above: fisher's legal moves in their order,
+//! and the same evaluation. Beside each position it keeps shakmaty's, which
+//! plays every move again and counts the halfmove clock from the root.
+//! `draw_rules` decides the draws on shakmaty's positions, so the reference
+//! shares no code with fisher's draws: not the position hash, and not the
+//! halfmove clock or insufficient material of `rules`. The earlier positions
+//! and the root enter shakmaty through their FEN.
+//!
+//! At every position but the root, before anything else:
+//!
+//! - a third occurrence, counting the earlier positions, the root and the
+//!   variation, scores 0;
+//! - a halfmove clock of 100 or more scores 0, unless the side to move is
+//!   checkmated;
+//! - insufficient material scores 0.
+//!
+//! All three apply at the horizon too, and a variation ends at a draw. The
+//! root is never scored as a draw; its root moves are. A checkmated position
+//! at a halfmove clock of 100 or more is scored as the copy scores it: by
+//! material at the horizon, as a checkmate before it. Stockfish 19's
+//! `Position::is_draw` does the same (revision `edb0d9d`, as
+//! `expectations/draws/README.md` records).
+
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock},
+};
+
+use rules::{Move, Position, Promotion};
+use shakmaty::{
+    CastlingMode, Chess, Position as _, PositionError, Role, Square as ChessSquare, fen::Fen,
+    uci::UciMove,
+};
+
+use super::{CHECKMATE, PlainMinimax, mate_within_depth_or_centipawns, minimax, order};
+use crate::{Score, material, tests::draw_rules::drawn_by_rule};
+
+/// Plain minimax with the draws by rule, given the earlier positions of the
+/// game. With no earlier positions it is the reference for a position given
+/// alone.
+pub(in crate::tests) fn plain_minimax_after(
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> PlainMinimax {
+    // A comparison asks again for the positions along a principal variation.
+    static ANSWERS: OnceLock<Mutex<HashMap<GameAtDepth, Arc<OnceLock<PlainMinimax>>>>> =
+        OnceLock::new();
+    let answer = Arc::clone(
+        ANSWERS
+            .get_or_init(Mutex::default)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(GameAtDepth::new(earlier, position, depth))
+            .or_default(),
+    );
+    answer
+        .get_or_init(|| score_root_moves(earlier, position, depth))
+        .clone()
+}
+
+/// The FEN of every earlier position, of the root, and the depth. A FEN
+/// holds every field of a position, counters included.
+#[derive(Eq, Hash, PartialEq)]
+struct GameAtDepth(Vec<String>, u8);
+
+impl GameAtDepth {
+    fn new(earlier: &[Position], position: &Position, depth: u8) -> Self {
+        let fens = earlier.iter().chain([position]).map(Position::to_fen);
+        Self(fens.collect(), depth)
+    }
+}
+
+fn score_root_moves(earlier: &[Position], position: &Position, depth: u8) -> PlainMinimax {
+    let mut root_moves = Vec::new();
+    let nodes = visit_root_moves(
+        drawn_by_rule,
+        earlier,
+        position,
+        depth,
+        |movement, score, _| {
+            root_moves.push((movement, score));
+        },
+    );
+    let best = root_moves
+        .iter()
+        .map(|&(_, score)| score)
+        .max_by_key(|&score| order(score));
+    PlainMinimax {
+        // The root is never a draw: at depth zero or a terminal root, the
+        // copy scores it.
+        score: best.unwrap_or_else(|| minimax(position, depth).score),
+        root_moves,
+        nodes,
+    }
+}
+
+/// Every root move's score and the first variation in legal order that
+/// reaches it, best first, keeping the legal order among ties. At most
+/// `requested` of them.
+pub(in crate::tests) fn scored_variations_after(
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+    requested: usize,
+) -> Vec<(Score, Vec<Move>)> {
+    scored_variations_under(drawn_by_rule, earlier, position, depth, requested)
+}
+
+/// Decides whether the newest position of a game, never the root, scores 0.
+/// The reference's rule is `drawn_by_rule`; a test may pass a broken one to
+/// see a check fail.
+pub(in crate::tests) type DrawRule = fn(&[Chess]) -> bool;
+
+/// `scored_variations_after` with the draws decided by `rule`.
+pub(in crate::tests) fn scored_variations_under(
+    rule: DrawRule,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+    requested: usize,
+) -> Vec<(Score, Vec<Move>)> {
+    let mut variations = Vec::new();
+    visit_root_moves(
+        rule,
+        earlier,
+        position,
+        depth,
+        |movement, score, replies| {
+            let mut moves = Vec::with_capacity(replies.len() + 1);
+            moves.push(movement);
+            moves.extend_from_slice(replies);
+            variations.push((score, moves));
+        },
+    );
+    variations.sort_by_key(|&(score, _)| std::cmp::Reverse(order(score)));
+    variations.truncate(requested);
+    variations
+}
+
+/// The position as shakmaty holds it, read from fisher's FEN. The runner of
+/// the transcripts accepts the same positions.
+pub(in crate::tests) fn chess_position(position: &Position) -> Chess {
+    let fen = position.to_fen();
+    fen.parse::<Fen>()
+        .map_err(|error| error.to_string())
+        .and_then(|fen| {
+            fen.into_position(CastlingMode::Standard)
+                .or_else(PositionError::ignore_too_much_material)
+                .or_else(PositionError::ignore_impossible_check)
+                .map_err(|error| error.to_string())
+        })
+        .unwrap_or_else(|error| unreachable!("shakmaty rejects fisher's FEN {fen}: {error}"))
+}
+
+/// Plays fisher's move in shakmaty's position.
+fn play(position: &Chess, movement: Move) -> Chess {
+    let square = |square: rules::Square| {
+        ChessSquare::from_ascii(square.to_string().as_bytes())
+            .unwrap_or_else(|error| unreachable!("square {square}: {error}"))
+    };
+    let promotion = movement.promotion().map(|promotion| match promotion {
+        Promotion::Knight => Role::Knight,
+        Promotion::Bishop => Role::Bishop,
+        Promotion::Rook => Role::Rook,
+        Promotion::Queen => Role::Queen,
+    });
+    let uci = UciMove::Normal {
+        from: square(movement.from()),
+        to: square(movement.to()),
+        promotion,
+    };
+    let legal = uci.to_move(position).unwrap_or_else(|error| {
+        unreachable!("shakmaty rejects fisher's legal move {uci}: {error}")
+    });
+    let mut after = position.clone();
+    after.play_unchecked(legal);
+    after
+}
+
+/// The positions of the game up to the node in hand, as `draw_rules` sees
+/// them, every move played, counted by rule 7 of fisher-2aj, and the rule
+/// that decides a draw.
+struct Walk {
+    game: Vec<Chess>,
+    nodes: u64,
+    rule: DrawRule,
+}
+
+fn visit_root_moves(
+    rule: DrawRule,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+    mut visit: impl FnMut(Move, Score, &[Move]),
+) -> u64 {
+    let Some(reply_depth) = depth.checked_sub(1) else {
+        return 0;
+    };
+    let mut walk = Walk {
+        game: earlier
+            .iter()
+            .chain([position])
+            .map(chess_position)
+            .collect(),
+        nodes: 0,
+        rule,
+    };
+    let mut variations: Vec<_> = (0..reply_depth).map(|_| Vec::new()).collect();
+    for movement in position.legal_moves() {
+        walk.nodes += 1;
+        let score = search_with_draws(&movement, 1, &mut walk, &mut variations);
+        let replies = variations.first().map_or(&[][..], Vec::as_slice);
+        visit(
+            movement,
+            mate_within_depth_or_centipawns(-score, depth),
+            replies,
+        );
+    }
+    walk.nodes
+}
+
+/// The copy's `search` for the position `movement` reaches, which is never
+/// the root, with the draws by rule checked first. The newest position of
+/// the walk's game is the one `movement` is played from.
+fn search_with_draws(
+    movement: &Move,
+    ply: u8,
+    walk: &mut Walk,
+    variations: &mut [Vec<Move>],
+) -> i32 {
+    let before = walk
+        .game
+        .last()
+        .unwrap_or_else(|| unreachable!("the game holds the root"));
+    walk.game.push(play(before, *movement));
+    let score = if (walk.rule)(&walk.game) {
+        // A variation ends at a draw.
+        if let Some(best_variation) = variations.first_mut() {
+            best_variation.clear();
+        }
+        0
+    } else {
+        search_moves(&movement.play(), ply, walk, variations)
+    };
+    walk.game.pop();
+    score
+}
+
+fn search_moves(
+    position: &Position,
+    ply: u8,
+    walk: &mut Walk,
+    variations: &mut [Vec<Move>],
+) -> i32 {
+    let Some((best_variation, replies)) = variations.split_first_mut() else {
+        return material(position);
+    };
+    best_variation.clear();
+    let mut best_score = i32::MIN;
+    for movement in position.legal_moves() {
+        walk.nodes += 1;
+        let score = -search_with_draws(&movement, ply + 1, walk, replies);
+        if score > best_score {
+            best_score = score;
+            best_variation.clear();
+            best_variation.push(movement);
+            if let Some(reply) = replies.first() {
+                best_variation.extend_from_slice(reply);
+            }
+        }
+    }
+    if best_variation.is_empty() {
+        if position.is_in_check() {
+            i32::from(ply) - CHECKMATE
+        } else {
+            0
+        }
+    } else {
+        best_score
+    }
+}

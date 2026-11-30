@@ -4,6 +4,9 @@ mod fen;
 mod legal_moves;
 mod position_hash;
 
+#[cfg(test)]
+mod tests;
+
 use position_hash::{WHITE_TO_MOVE, castling_key, en_passant_key, piece_key};
 
 pub use fen::FenError;
@@ -199,6 +202,35 @@ impl Position {
     #[must_use]
     pub fn side_to_move(&self) -> Color {
         self.side_to_move
+    }
+
+    /// Returns the number of plies since the last capture or pawn move.
+    #[must_use]
+    pub fn halfmove_clock(&self) -> u64 {
+        self.halfmove_clock
+    }
+
+    /// Whether neither color has the material to checkmate, as in shakmaty.
+    #[must_use]
+    pub fn is_insufficient_material(&self) -> bool {
+        let mut knights = 0;
+        let mut bishop_square_colors = 0;
+        for square in Square::all() {
+            match self.piece_at(square).map(Piece::kind) {
+                Some(PieceKind::Pawn | PieceKind::Rook | PieceKind::Queen) => return false,
+                Some(PieceKind::Knight) => knights += 1,
+                Some(PieceKind::Bishop) => {
+                    let square_color = (square.file.0 + square.rank.0) % 2;
+                    bishop_square_colors |= 1 << square_color;
+                }
+                Some(PieceKind::King) | None => {}
+            }
+        }
+
+        // Kings alone, kings with a single knight, or kings with bishops
+        // that all stand on squares of one color.
+        bishop_square_colors != 0b11
+            && (knights == 0 || (knights == 1 && bishop_square_colors == 0))
     }
 
     /// The position hash covers pieces on squares, the side to move, castling

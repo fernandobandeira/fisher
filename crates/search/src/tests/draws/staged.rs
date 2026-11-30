@@ -52,7 +52,7 @@ type Search = dyn Fn(&[Position], &Position, u8, NonZeroU8) -> Option<FinishedRe
 
 /// One finished depth of the exported search, given the earlier positions,
 /// with a table of no entries and fresh move order memory.
-fn search_after(
+pub(super) fn search_after(
     earlier: &[Position],
     position: &Position,
     depth: u8,

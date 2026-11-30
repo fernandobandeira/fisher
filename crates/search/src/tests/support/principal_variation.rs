@@ -38,6 +38,19 @@ pub(super) fn verify_after(
     score: i32,
     variation: impl IntoIterator<Item: AsRef<str>>,
 ) -> Result<(), String> {
+    verify_drawn_by(drawn_by_rule, earlier, start, depth, score, variation)
+}
+
+/// `verify_after` with the draws decided by `drawn_by`, which sees the
+/// positions of the game, oldest first.
+pub(super) fn verify_drawn_by(
+    drawn_by: impl Fn(&[Chess]) -> bool,
+    earlier: &[Chess],
+    start: &Chess,
+    depth: u8,
+    score: i32,
+    variation: impl IntoIterator<Item: AsRef<str>>,
+) -> Result<(), String> {
     let fen = Fen::from_position(start, EnPassantMode::Always);
     let mut game: Vec<_> = earlier.iter().chain([start]).cloned().collect();
     let mut position = start.clone();
@@ -59,7 +72,7 @@ pub(super) fn verify_after(
             return Err(format!("{fen}: principal variation exceeds depth {depth}"));
         }
         game.push(position.clone());
-        drawn = drawn_by_rule(&game);
+        drawn = drawn_by(&game);
     }
 
     if drawn {

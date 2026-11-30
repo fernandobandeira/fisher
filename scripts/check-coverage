@@ -31,6 +31,7 @@ LINK_DEAD_CODE = "-Clink-dead-code"
 # ignores both when RUSTFLAGS, CARGO_ENCODED_RUSTFLAGS or a target's rustflags are set.
 # The check therefore reads the flag back from each compiler command Cargo shows.
 FLAGS_VARIABLE = "CARGO_BUILD_RUSTFLAGS"
+FLAG_SOURCE = re.compile(r"(CARGO_ENCODED_|CARGO_BUILD_|CARGO_TARGET_.+_)?RUSTFLAGS")
 COMPILER_COMMAND = re.compile(r"\s*Running `(.+)`")
 COLOR = re.compile(r"\x1b\[[0-9;]*m")
 TEST_MODULE = re.compile(
@@ -191,11 +192,21 @@ def crate_directory(path, root):
 def flag_problem(report, compiled, root):
     """Name the crates in a report that Cargo has not shown it compiled with the flag."""
     flagged = defaultdict(list)
+    unread = defaultdict(set)
     for arguments in compiled:
+        # rustc replaces an argument that starts with @ with the lines of the file it names.
+        files = {argument for argument in arguments if argument.startswith("@")}
         for argument in arguments:
             crate = crate_directory(argument, root) if argument.endswith(".rs") else None
             if crate:
                 flagged[crate].append(links_dead_code(arguments))
+                if files:
+                    unread[crate] |= files
+    if unread:
+        files = sorted(set().union(*unread.values()))
+        return (f"Cargo compiled {', '.join(sorted(unread))} with {', '.join(files)}, and rustc takes more "
+                f"arguments from such a response file. The check does not read it, so it cannot tell whether "
+                f"{LINK_DEAD_CODE} stays on. Pass the file's arguments as compiler flags instead")
     measured = {
         crate_directory(source["filename"], root) for unit in report["data"] for source in unit["files"]
     } - {None}
@@ -420,6 +431,10 @@ def flags_self_test(directory):
     unmeasured = ["rustc", "--crate-name", "uci", "crates/uci/src/lib.rs"]
     assert flag_problem(report, [rules, search, unmeasured], root).startswith("Cargo compiled uci without ")
     assert flag_problem(report, [], root).startswith("Cargo compiled rules, search without ")
+    # A response file can turn the flag off after the command turns it on. Only a measured crate's matters.
+    assert flag_problem(report, [rules, search, [*dependency, "@/off.rsp"]], root) is None
+    unread = flag_problem(report, [[*rules, "@/off.rsp"], search, dependency], root)
+    assert unread.startswith("Cargo compiled rules with @/off.rsp, "), unread
 
     # Stands in for cargo-llvm-cov and for Cargo, which reads compiler flags from the first source set.
     calls = []
@@ -487,6 +502,7 @@ def tool_self_test():
             "#[test]\nfn doubles() {\n    assert_eq!(double(2), 4);\n}\n"
         ),
         ".cargo/config.toml": 'include = ["more.toml"]\n',
+        "off.rsp": "-Clink-dead-code=no\n",
         "rust-toolchain.toml": (ROOT / "rust-toolchain.toml").read_text(),
     }
 
@@ -497,8 +513,10 @@ def tool_self_test():
                 (workspace / name).parent.mkdir(parents=True, exist_ok=True)
                 (workspace / name).write_text(text)
             shown = StringIO()
+            # Each case sets every source of compiler flags itself, so none comes from the caller.
+            inherited = {name: value for name, value in os.environ.items() if not FLAG_SOURCE.fullmatch(name)}
             try:
-                with patch.dict(os.environ, dict(caller)), redirect_stderr(shown):
+                with patch.dict(os.environ, {**inherited, **dict(caller)}, clear=True), redirect_stderr(shown):
                     report = coverage_report("example", workspace / "target", workspace)
             except subprocess.CalledProcessError:
                 raise AssertionError(shown.getvalue()) from None
@@ -509,13 +527,18 @@ def tool_self_test():
     covered, count = measure(f"[build]\n{configured}")["example"]
     assert covered == count > 0
     # A target's flags and RUSTFLAGS each hide the flag, and the check then measures nothing.
-    for hidden in ((f"[target.'cfg(all())']\n{configured}", ()), ("", {"RUSTFLAGS": "--cfg configured"})):
+    # Nor does it measure when a response file, here one that turns the flag off, follows the flag.
+    for included, caller, refusal in (
+        (f"[target.'cfg(all())']\n{configured}", (), "Cargo compiled example without "),
+        ("", {"RUSTFLAGS": "--cfg configured"}, "Cargo compiled example without "),
+        ("", {"RUSTFLAGS": "--cfg configured -Clink-dead-code @off.rsp"}, "Cargo compiled example with @off.rsp, "),
+    ):
         try:
-            measure(*hidden)
+            measure(included, caller)
         except ValueError as error:
-            assert str(error).startswith("Cargo compiled example without "), error
+            assert str(error).startswith(refusal), error
         else:
-            raise AssertionError(f"coverage measured a build without the flag: {hidden}")
+            raise AssertionError(f"coverage measured a build without proof of the flag: {included, caller}")
     # The same source passes once it carries the flag itself.
     assert measure("", {"RUSTFLAGS": "--cfg configured -C link-dead-code"})["example"] == (covered, count)
 

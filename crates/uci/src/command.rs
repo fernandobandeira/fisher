@@ -66,7 +66,13 @@ pub(super) enum Input {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct PositionCommand {
     pub(super) source: PositionSource,
-    pub(super) moves: Vec<(UciMove, String)>,
+    pub(super) moves: Vec<PositionMove>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct PositionMove {
+    pub(super) movement: UciMove,
+    pub(super) token: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -200,7 +206,10 @@ fn parse_position<'a>(
         Some(MOVES) => tokens
             .map(|token| {
                 UciMove::parse(&token.to_ascii_lowercase())
-                    .map(|movement| (movement, token.to_owned()))
+                    .map(|movement| PositionMove {
+                        movement,
+                        token: token.to_owned(),
+                    })
                     .ok_or_else(|| {
                         PositionSyntaxError(PositionSyntaxCause::InvalidMove(token.to_owned()))
                     })

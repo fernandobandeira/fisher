@@ -2369,6 +2369,34 @@ fn two_variations(fen: &str, first: &[&str], second: &[&str]) -> Event<'static> 
     }))
 }
 
+#[test]
+fn rule_5_ponder_castling_uses_the_king_destination() {
+    // The position before either king castles in 3mg-startpos-both-kingside.
+    let fen = "rnbqk2r/pppp1ppp/5n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4";
+    let command = format!("position fen {fen}");
+    let moves = ["e1g1", "e8g8"];
+    let depth = two_variations(fen, &moves, &[]);
+    let movement = variation(fen, &moves).into_iter().next();
+    let info = Response("info depth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv e1g1 e8g8\n");
+    let record = |line| {
+        [
+            Command(&command),
+            GO,
+            depth.clone(),
+            Report(reported_best_move(movement)),
+            info.clone(),
+            Response(line),
+            QUIT,
+        ]
+    };
+    accepts(&record("bestmove e1g1 ponder e8g8\n"));
+    rejects(
+        5,
+        "ponder castling onto the rook",
+        &record("bestmove e1g1 ponder e8h8\n"),
+    );
+}
+
 // D106: a ponder move is the second move of variation 1 of the last
 // finished depth, legal after the move. Whether one must be sent is the
 // transcript runner's check (expectations/pondering/bestmove-record.md).

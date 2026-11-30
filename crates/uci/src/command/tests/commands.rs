@@ -146,8 +146,14 @@ fn parses_position_sources_and_ordered_moves() -> Result<(), &'static str> {
         Input::Handled(Command::Position(Ok(PositionCommand {
             source: PositionSource::Startpos,
             moves: vec![
-                (uci_move("e2", "e4")?, "e2e4".to_owned()),
-                (uci_move("e7", "e5")?, "e7e5".to_owned()),
+                PositionMove {
+                    movement: uci_move("e2", "e4")?,
+                    token: "e2e4".to_owned()
+                },
+                PositionMove {
+                    movement: uci_move("e7", "e5")?,
+                    token: "e7e5".to_owned()
+                },
             ],
         }))),
     );
@@ -156,7 +162,10 @@ fn parses_position_sources_and_ordered_moves() -> Result<(), &'static str> {
         parse_command(&format!("position fen {fen} moves d2d4")),
         Input::Handled(Command::Position(Ok(PositionCommand {
             source: PositionSource::Fen(fen.to_owned()),
-            moves: vec![(uci_move("d2", "d4")?, "d2d4".to_owned())],
+            moves: vec![PositionMove {
+                movement: uci_move("d2", "d4")?,
+                token: "d2d4".to_owned()
+            }],
         }))),
     );
     Ok(())

@@ -156,8 +156,10 @@ never check against the wrong position.
   piece placement and side to move. Missing fields default to no castling
   rights, no en passant square, a halfmove clock of 0 and a fullmove number
   of 1. The runner ignores tokens after the sixth FEN field up to the exact
-  word `moves` and matches the moves ignoring ASCII letter case. It keeps
-  the move counters in 64 bits and retains the position after a rejection.
+  word `moves` and matches the moves ignoring ASCII letter case. After
+  applying the UCI field defaults and castling aliases, it accepts exactly
+  the FENs `rules::Position::from_fen` accepts. It keeps the move counters
+  in 64 bits and retains the position after a rejection.
 - A search's position is known only when its `go` was sent while fisher
   was known to be idle: at the start, after the previous search's
   `bestmove` was read, or after `stop`, since fisher finishes a stopped

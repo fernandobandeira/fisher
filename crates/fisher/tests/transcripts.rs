@@ -2120,14 +2120,9 @@ const FEN_PILOT_COMMANDS: &str = include_str!("../../../expectations/fen-pilot/c
 
 #[test]
 fn the_runner_matches_staged_fen_pilot_commands() -> Result<(), String> {
-    let mut runner = Session::new(
-        FakeEngine {
-            replies: VecDeque::new(),
-            stdout: VecDeque::new(),
-            started: Instant::now(),
-        },
-        HANG_TIMEOUT,
-    );
+    // The earlier position in expectations/uci/rejected-position.uci.
+    let previous_fen = "7k/8/5K1Q/8/8/8/8/8 b - - 0 1";
+    let setup = format!("position fen {previous_fen}");
     let mut mismatches = Vec::new();
     for line in FEN_PILOT_COMMANDS
         .lines()
@@ -2141,19 +2136,36 @@ fn the_runner_matches_staged_fen_pilot_commands() -> Result<(), String> {
         let mut tokens = command_tokens(&command);
         assert_eq!(reference_command(&mut tokens), Some("position"), "{id}");
         let actual = reference_position(tokens).map(|position| position.fen());
-        let matches = match *verdict {
-            "accept" => actual.as_deref() == Ok(*fen),
+        match *verdict {
+            "accept" => {
+                if actual.as_deref() != Ok(*fen) {
+                    mismatches.push(format!("{id}: expected accept {fen}, got {actual:?}"));
+                }
+            }
             "reject" => {
-                runner.track_line(b"position startpos");
+                let mut runner = Session::new(
+                    FakeEngine {
+                        replies: VecDeque::new(),
+                        stdout: VecDeque::new(),
+                        started: Instant::now(),
+                    },
+                    HANG_TIMEOUT,
+                );
+                runner.track_line(setup.as_bytes());
+                assert_eq!(
+                    runner.position.as_ref().map(Tracked::fen).as_deref(),
+                    Some(previous_fen),
+                    "{id}: earlier position"
+                );
                 runner.track_line(command.as_bytes());
                 let retained = runner.position.as_ref().map(Tracked::fen);
-                assert_eq!(retained.as_deref(), Some(Tracked::STARTING), "{id}");
-                actual.is_err()
+                if actual.is_ok() || retained.as_deref() != Some(previous_fen) {
+                    mismatches.push(format!(
+                        "{id}: expected reject and retain {previous_fen}, got {actual:?} and {retained:?}"
+                    ));
+                }
             }
             _ => return Err(format!("unknown FEN pilot verdict: {line}")),
-        };
-        if !matches {
-            mismatches.push(format!("{id}: expected {verdict} {fen}, got {actual:?}"));
         }
     }
     assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));

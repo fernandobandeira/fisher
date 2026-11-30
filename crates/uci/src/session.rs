@@ -584,19 +584,19 @@ fn setup_position(command: PositionCommand) -> Result<(Position, Arc<[Position]>
         PositionSource::Fen(fen) => parse_uci_fen(&fen)?,
     };
     let mut earlier = Vec::with_capacity(command.moves.len());
-    for (uci_move, token) in command.moves {
+    for position_move in command.moves {
         let UciMove::Normal {
             from,
             to,
             promotion,
-        } = uci_move
+        } = position_move.movement
         else {
             return Err("null move in position move list".to_owned());
         };
         earlier.push(position);
         position = position
             .legal_move(from, to, promotion)
-            .ok_or_else(|| format!("illegal UCI move {token}"))?
+            .ok_or_else(|| format!("illegal UCI move {}", position_move.token))?
             .play();
     }
     Ok((position, earlier.into()))

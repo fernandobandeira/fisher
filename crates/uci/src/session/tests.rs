@@ -208,6 +208,8 @@ fn position_fen_uses_stockfish_clock_defaults() -> Result<(), String> {
 #[test]
 fn position_matches_staged_fen_pilot_commands() -> Result<(), String> {
     let commands = include_str!("../../../../expectations/fen-pilot/commands.tsv");
+    // The earlier position in expectations/uci/rejected-position.uci.
+    let previous_fen = "7k/8/5K1Q/8/8/8/8/8 b - - 0 1";
     let mut mismatches = Vec::new();
     for line in commands
         .lines()
@@ -224,8 +226,25 @@ fn position_matches_staged_fen_pilot_commands() -> Result<(), String> {
         let (_, events) = mpsc::channel();
         let (requests, _) = mpsc::channel();
         let mut session = Session::new(events, requests);
-        let previous_fen = session.position.to_fen();
         let mut output = Vec::new();
+        if *verdict == "reject" {
+            let setup = format!("position fen {previous_fen}");
+            let Input::Handled(Command::Position(setup)) = parse_command(&setup) else {
+                return Err("earlier position command was not read".to_owned());
+            };
+            session
+                .position(&mut output, setup)
+                .map_err(|error| error.to_string())?;
+            assert!(
+                output.is_empty(),
+                "{id}: earlier position rejected: {output:?}"
+            );
+            assert_eq!(
+                session.position.to_fen(),
+                previous_fen,
+                "{id}: earlier position"
+            );
+        }
         session
             .position(&mut output, command)
             .map_err(|error| error.to_string())?;
@@ -242,8 +261,13 @@ fn position_matches_staged_fen_pilot_commands() -> Result<(), String> {
             _ => return Err(format!("unknown FEN pilot verdict: {line}")),
         };
         if !matches {
+            let expected = if *verdict == "reject" {
+                previous_fen
+            } else {
+                fen
+            };
             mismatches.push(format!(
-                "{id}: expected {verdict} {fen}, got {output:?} and {}",
+                "{id}: expected {verdict} with position {expected}, got {output:?} and {}",
                 session.position.to_fen()
             ));
         }

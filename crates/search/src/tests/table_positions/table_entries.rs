@@ -69,7 +69,10 @@ fn entry_answers(
     at: (u8, u8),
     window: (i32, i32),
 ) -> Option<i32> {
-    memory.table.probe(position.position_hash(), at, window).1
+    memory
+        .table
+        .probe(position.position_hash(), at, 0, window)
+        .1
 }
 
 /// Searches `position` as a root to `depth` with `setting` variations and

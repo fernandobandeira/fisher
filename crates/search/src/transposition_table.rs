@@ -1,6 +1,6 @@
 use std::mem::size_of;
 
-use crate::{CHECKMATE, move_order::MoveKey};
+use crate::{CHECKMATE, draws::FIFTY_MOVE_PLIES, move_order::MoveKey};
 
 const MIB: usize = 1 << 20;
 const ENTRIES_PER_CLUSTER: usize = 4;
@@ -15,7 +15,7 @@ pub(super) struct Entry {
     hash: u64,
     movement: Option<MoveKey>,
     pub(super) remaining_depth: u8,
-    score: StoredScore,
+    score: Option<StoredScore>,
     generation: u8,
 }
 
@@ -151,13 +151,16 @@ impl TranspositionTable {
         &self,
         hash: u64,
         (ply, remaining_depth): (u8, u8),
+        halfmove_clock: u64,
         window: (i32, i32),
     ) -> (Option<MoveKey>, Option<i32>) {
         let Some(entry) = self.entry(hash) else {
             return (None, None);
         };
-        let cutoff = if entry.remaining_depth == remaining_depth {
-            entry.score.cutoff_at(ply, window)
+        let cutoff = if entry.remaining_depth == remaining_depth
+            && score_can_be_reused(halfmove_clock, remaining_depth)
+        {
+            entry.score.and_then(|score| score.cutoff_at(ply, window))
         } else {
             None
         };
@@ -169,6 +172,7 @@ impl TranspositionTable {
         hash: u64,
         movement: Option<MoveKey>,
         (ply, remaining_depth): (u8, u8),
+        halfmove_clock: u64,
         (score, window): (i32, (i32, i32)),
     ) {
         let generation = self.generation;
@@ -181,16 +185,27 @@ impl TranspositionTable {
                 Some(entry) => (2, entry.replacement_value(generation)),
             });
         if let Some(slot) = slot {
+            let matching = slot.filter(|entry| entry.hash == hash);
             // A fail-low proves an upper bound and leaves any matching move in place.
-            let movement = movement.or_else(|| {
-                slot.filter(|entry| entry.hash == hash)
-                    .and_then(Entry::movement)
-            });
+            let movement = movement.or_else(|| matching.and_then(Entry::movement));
+            let can_store_score = score_can_be_reused(halfmove_clock, remaining_depth);
+            if !can_store_score
+                && let Some(entry) = matching
+                && entry.score.is_some()
+            {
+                // The retained score still belongs to its original remaining depth.
+                *slot = Some(Entry {
+                    movement,
+                    generation,
+                    ..entry
+                });
+                return;
+            }
             *slot = Some(Entry {
                 hash,
                 movement,
                 remaining_depth,
-                score: StoredScore::from_search(score, window, ply),
+                score: can_store_score.then(|| StoredScore::from_search(score, window, ply)),
                 generation,
             });
         }
@@ -223,4 +238,10 @@ impl TranspositionTable {
         let tail = self.entries.split_at_mut(start).1;
         tail.split_at_mut(tail.len().min(ENTRIES_PER_CLUSTER)).0
     }
+}
+
+// The hash omits the halfmove clock. Keep a move hint even when the depth
+// can reach the fifty-move rule.
+fn score_can_be_reused(halfmove_clock: u64, remaining_depth: u8) -> bool {
+    halfmove_clock.saturating_add(u64::from(remaining_depth)) < FIFTY_MOVE_PLIES
 }

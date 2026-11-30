@@ -604,11 +604,8 @@ fn the_losing_capture_with_colors_swapped_scores_the_same() -> TestResult {
 /// `killer_moves.rs`.
 fn search_without_a_table(position: &Position, remaining: u8, window: (i32, i32)) -> i32 {
     let mut killers = vec![KillerMoves::default(); usize::from(remaining) + 1];
-    let mut progress = SearchProgress {
-        nodes: 0,
-        killers: &mut killers,
-        table: &mut crate::TranspositionTable::with_entries(0),
-    };
+    let mut table = crate::TranspositionTable::with_entries(0);
+    let mut progress = SearchProgress::new(&[], position, &mut killers, &mut table);
     let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
     let Ok(score) = crate::search(
         position,

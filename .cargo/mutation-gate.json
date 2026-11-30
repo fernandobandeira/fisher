@@ -9,7 +9,7 @@
         "+winning: score >= /* ~ changed by cargo-mutants ~ */ 0,"
       ],
       "proof": "The mate branch requires 100000 - abs(score) to fit in u8 and be no greater than depth. At score zero this difference is 100000, so the conversion fails and neither comparison is evaluated.",
-      "function_sha256": "333878be9a047c3ba7f0b7c9c0aa7087b5629070491dfa9522b7ef4d1b5714d1"
+      "function_sha256": "4889d2ec14a1b2220e44d727fd54cda2917a5041f63f5fc0b9fbc086b1aba43a"
     },
     {
       "file": "crates/search/src/lib.rs",
@@ -19,8 +19,8 @@
         "-.is_some_and(|order| tie_order(index, priority) < order)",
         "+.is_some_and(|order| tie_order(index, priority) <= /* ~ changed by cargo-mutants ~ */ order)"
       ],
-      "proof": "The stored order exists only while the table's move is the best reply and includes that move's legal index. The candidate index belongs to a move not yet searched. ordered_moves yields each legal index once, so the tuples have distinct indices and cannot compare equal. Therefore < and <= agree.",
-      "function_sha256": "54db787ac63106169ed0b422413f508641b7ed48950bdf6389d252ae6d3b29fa",
+      "proof": "The stored order exists only while the table's move is the best reply and includes that move's legal index. The candidate index belongs to a move not yet searched. ordered_moves yields each legal index once, so the tuples have distinct indices and cannot compare equal. A draw by rule only returns a score from search_move for the move being searched, and the earlier-positions stack and table guard live in other frames, so the loop still visits each index once. Therefore < and <= agree.",
+      "function_sha256": "1c0cb424b94aad53089a5645000af3671d26df6ab7b099c3be8af6b8e5c9e1fe",
       "dependencies": [
         {
           "file": "crates/search/src/move_order.rs",
@@ -30,12 +30,12 @@
         {
           "file": "crates/search/src/lib.rs",
           "function": "search",
-          "function_sha256": "5134cd2282c6f6859e0b19aaf212e291a9a72fc9120a7791f434c4061d928216"
+          "function_sha256": "0033ca91d33936dfa0f454233dff086768ed88793e0b98318552a083119c3605"
         },
         {
           "file": "crates/search/src/lib.rs",
           "function": "tie_order",
-          "function_sha256": "6f4dc9ad573356429aff184e6602d156a9cc4805e3bd1b76a93a6005e22f0813"
+          "function_sha256": "0e9c15891023c0adcd1d4f4f735bd2d723d63ba7cda84314e73b861cde4592dd"
         }
       ]
     }

@@ -2,8 +2,10 @@ use std::{cmp::Reverse, convert::Infallible, num::NonZeroU8};
 
 use rules::{Move, PieceKind, Position, Square};
 
+mod draws;
 mod move_order;
 mod transposition_table;
+use draws::{EarlierPositions, fifty_move_draw};
 use move_order::{KillerMoves, MoveKey, MovePriority, capture_priority, ordered_moves};
 pub use transposition_table::TranspositionTable;
 
@@ -72,8 +74,12 @@ pub fn minimax(position: &Position, depth: u8) -> SearchResult {
         depth,
         1,
         &[],
-        &mut vec![KillerMoves::default(); usize::from(depth)],
-        &mut TranspositionTable::with_entries(0),
+        &mut SearchProgress::new(
+            &[],
+            position,
+            &mut vec![KillerMoves::default(); usize::from(depth)],
+            &mut TranspositionTable::with_entries(0),
+        ),
         &mut || Ok::<(), Infallible>(()),
     );
     result.into()
@@ -91,6 +97,7 @@ fn minimax_until_interrupted(
 ) -> Option<SearchResult> {
     minimax_variations_until_interrupted(
         position,
+        &[],
         depth,
         NonZeroU8::MIN,
         &mut MoveOrderMemory::default(),
@@ -103,10 +110,12 @@ fn minimax_until_interrupted(
 /// Searches one depth for up to `requested` variations.
 /// At depth zero and at a root with no legal move, the result has no variations.
 /// Calls `interrupted` before each node and returns `None` on the first refusal.
+/// `earlier` holds the positions of the game, oldest first, excluding the root.
 /// Only a finished depth replaces the principal variation in memory.
 #[must_use]
 pub fn minimax_variations_until_interrupted(
     position: &Position,
+    earlier: &[Position],
     depth: u8,
     requested: NonZeroU8,
     memory: &mut MoveOrderMemory,
@@ -123,8 +132,7 @@ pub fn minimax_variations_until_interrupted(
         depth,
         usize::from(requested.get()),
         previous,
-        &mut memory.killers,
-        table,
+        &mut SearchProgress::new(earlier, position, &mut memory.killers, table),
         before_node,
     )
     .ok()?;
@@ -145,6 +153,25 @@ struct SearchProgress<'a> {
     nodes: u64,
     killers: &'a mut [KillerMoves],
     table: &'a mut TranspositionTable,
+    earlier: EarlierPositions,
+}
+
+impl<'a> SearchProgress<'a> {
+    fn new(
+        earlier: &[Position],
+        root: &Position,
+        killers: &'a mut [KillerMoves],
+        table: &'a mut TranspositionTable,
+    ) -> Self {
+        let mut earlier = EarlierPositions::new(earlier, root);
+        earlier.push(root);
+        Self {
+            nodes: 0,
+            killers,
+            table,
+            earlier,
+        }
+    }
 }
 
 impl RootVariation {
@@ -162,8 +189,7 @@ fn search_root_moves<E>(
     depth: u8,
     requested: usize,
     previous: &[Move],
-    killers: &mut [KillerMoves],
-    table: &mut TranspositionTable,
+    progress: &mut SearchProgress<'_>,
     before_node: &mut impl FnMut() -> Result<(), E>,
 ) -> Result<FinishedResult, E> {
     if depth == 0 {
@@ -179,11 +205,6 @@ fn search_root_moves<E>(
     let mut ranked: Vec<RootVariation> = Vec::with_capacity(count);
     // Reuse one buffer per ply across sibling searches.
     let mut replies: Vec<_> = (1..depth).map(|_| Vec::new()).collect();
-    let mut progress = SearchProgress {
-        nodes: 0,
-        killers,
-        table,
-    };
     let hash = position.position_hash();
     let mut previous_best = previous.first().map(MoveKey::from).and_then(|key| {
         moves
@@ -210,7 +231,7 @@ fn search_root_moves<E>(
             movement,
             1,
             (-i32::MAX, -alpha),
-            &mut progress,
+            progress,
             &mut replies,
             previous_reply.unwrap_or_default(),
             before_node,
@@ -240,6 +261,7 @@ fn search_root_moves<E>(
             hash,
             best.moves.first().map(MoveKey::from),
             (0, depth),
+            position.halfmove_clock(),
             (best.score, (-i32::MAX, i32::MAX)),
         );
     }
@@ -327,7 +349,12 @@ fn search<E>(
     best_variation.clear();
     let hash = position.position_hash();
     let remaining_depth = u8::try_from(1 + replies.len()).unwrap_or(u8::MAX);
-    let (table_move, cutoff) = progress.table.probe(hash, (ply, remaining_depth), window);
+    let (table_move, cutoff) = progress.table.probe(
+        hash,
+        (ply, remaining_depth),
+        position.halfmove_clock(),
+        window,
+    );
     // A score inside the window can put this variation in the result. The
     // probe only supplies cutoffs, so those variations come from the move loop.
     if let Some(score) = cutoff {
@@ -397,6 +424,7 @@ fn search<E>(
         hash,
         improved_move,
         (ply, remaining_depth),
+        position.halfmove_clock(),
         (best.score, window),
     );
     Ok(best.score)
@@ -453,15 +481,29 @@ fn search_move<E>(
 ) -> Result<i32, E> {
     before_node()?;
     progress.nodes += 1;
-    search(
-        &movement.play(),
+    let position = movement.play();
+    if progress.earlier.is_third_occurrence(&position)
+        || fifty_move_draw(&position)
+        || position.is_insufficient_material()
+    {
+        if let Some(variation) = replies.first_mut() {
+            variation.clear();
+        }
+        return Ok(0);
+    }
+
+    progress.earlier.push(&position);
+    let score = search(
+        &position,
         ply,
         bounds,
         progress,
         replies,
         previous,
         before_node,
-    )
+    );
+    progress.earlier.pop();
+    score
 }
 
 fn terminal_score(position: &Position, ply: u8) -> i32 {

@@ -63,7 +63,7 @@ fn next_go(table: &mut TranspositionTable) {
 /// The one call that stores `hash` with `movement` at `remaining` plies, as
 /// the search stores a finished position.
 fn store(table: &mut TranspositionTable, hash: u64, movement: MoveKey, remaining: u8) {
-    table.remember(hash, Some(movement), (0, remaining), (0, (-1, 1)));
+    table.remember(hash, Some(movement), (0, remaining), 0, (0, (-1, 1)));
 }
 
 /// The positions of one cluster in a table of four entries, and one more
@@ -266,6 +266,34 @@ fn a_position_stored_again_in_a_later_go_replaces_its_own_entry() -> TestResult 
     Ok(())
 }
 
+/// D117 keeps the matching score when a store reaches the fifty-move
+/// threshold. For D92 replacement, the refreshed entry belongs to this `go`.
+#[test]
+fn a_guarded_refresh_outlasts_an_earlier_go_s_entry() -> TestResult {
+    let [original, refreshed_move, ..] = moves()?;
+    let ([refreshed, older, third, fourth], newcomer) = five_hashes(18)?;
+    let mut table = TranspositionTable::with_entries(4);
+    next_go(&mut table);
+    for (hash, depth) in [(refreshed, 2), (older, 3), (third, 4), (fourth, 5)] {
+        store(&mut table, hash, original, depth);
+    }
+
+    next_go(&mut table);
+    table.remember(refreshed, Some(refreshed_move), (0, 2), 98, (0, (-1, 1)));
+    store(&mut table, newcomer, original, 2);
+
+    assert!(
+        stored(&table, refreshed) == Some((refreshed_move, 2)),
+        "the guarded refresh must survive replacement in the same go"
+    );
+    assert!(
+        table.entry(older).is_none(),
+        "the older entry must go first"
+    );
+    assert!(stored(&table, newcomer) == Some((original, 2)));
+    Ok(())
+}
+
 /// D93: an entry answers whatever `go` stored it. Stockfish 19 (edb0d9d)
 /// `src/tt.cpp` lines 270 to 279, `TranspositionTable::probe`: an entry is
 /// found by its key alone, whatever its generation, and returned at once,
@@ -287,14 +315,14 @@ fn an_entry_of_an_earlier_go_still_answers_at_its_remaining_depth() -> TestResul
         for go in 1..=3 {
             next_go(&mut table);
             for window in [(0, 1), (-1, 0)] {
-                let (found, cutoff) = table.probe(hash, (0, 2), window);
+                let (found, cutoff) = table.probe(hash, (0, 2), 0, window);
                 assert!(
                     found == Some(movement),
                     "go {go}, window {window:?}: the earlier go's move is gone"
                 );
                 assert_eq!(cutoff, Some(0), "go {go}, window {window:?}");
             }
-            let (found, cutoff) = table.probe(hash, (0, 3), (0, 1));
+            let (found, cutoff) = table.probe(hash, (0, 3), 0, (0, 1));
             assert!(found == Some(movement), "go {go}: deeper, the move is gone");
             assert_eq!(cutoff, None, "go {go}: a score at another remaining depth");
         }

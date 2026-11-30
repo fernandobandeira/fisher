@@ -51,7 +51,7 @@ fn killers_after_a_table_cutoff(
     let beta = at_ply(beta, PLY);
     let window = (beta - 1, beta);
     let hash = position.position_hash();
-    match memory.table.probe(hash, (PLY, remaining), window) {
+    match memory.table.probe(hash, (PLY, remaining), 0, window) {
         (Some(_), None) => {}
         (None, _) => return Err(format!("{}: no table move", position.to_fen())),
         (Some(_), Some(score)) => {

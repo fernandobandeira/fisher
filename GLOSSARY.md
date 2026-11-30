@@ -77,7 +77,7 @@ Said of a position in which one color has more pieces beyond the starting set th
 _Avoid_: too many pieces, too much material
 
 **Terminal position**:
-A position with no legal move: its side to move is checkmated or stalemated. A position drawn by the fifty-move rule or by repetition still has legal moves and is not one.
+A position with no legal move: its side to move is checkmated or stalemated. Repetition, the fifty-move rule and insufficient material can draw a position that still has a legal move.
 _Avoid_: final position, game over, end of the game
 
 **Reply**:
@@ -89,8 +89,24 @@ A move by White followed by a move by Black. The fullmove number starts at 1 and
 _Avoid_: turn, round
 
 **Halfmove clock**:
-The number of plies since the last capture or pawn move, used for the fifty-move rule. The name is the one FEN gives it.
+The number of plies since the last capture or pawn move, used for the fifty-move rule and to limit how far back repetition can look. The name is the one FEN gives it.
 _Avoid_: fifty-move counter, draw counter
+
+**Repetition**:
+The same position occurring again, with the same pieces on their squares, side to move, castling rights and legal en passant captures. The third occurrence is a draw.
+_Avoid_: threefold on its own
+
+**Fifty-move rule**:
+A draw after 100 plies without a pawn move or a capture. A checkmate on the hundredth ply stands.
+_Avoid_: move-count draw
+
+**Insufficient material**:
+Neither color has the material to checkmate. Fisher counts only the piece kinds and the square colors of bishops, as in king against king or king and bishop against king.
+_Avoid_: material draw, dead position on its own
+
+**Earlier positions**:
+The positions played through since the start of the game or the supplied FEN, oldest first and excluding the root. The search counts them together with the positions reached along the variation, including the root, when checking for repetition.
+_Avoid_: history, game history
 
 ### Search
 
@@ -119,7 +135,7 @@ The root move a search chooses, which fisher sends as `bestmove`. A held move is
 _Avoid_: chosen move, selected move, top move
 
 **Horizon**:
-The ply at which a search stops playing moves. A position there is scored as it stands, without asking whether it has a legal move.
+The ply at which a search stops playing moves. A position there is scored by material or as a draw by rule. The fifty-move rule checks for a legal move if the side to move is in check.
 _Avoid_: frontier, search edge, leaf depth
 
 **Remaining depth**:

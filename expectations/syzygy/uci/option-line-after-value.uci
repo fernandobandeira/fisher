@@ -1,0 +1,26 @@
+# Staged by fisher-wkh.1 on 2026-11-30 for fisher-a2q.7. See ../README.md.
+# Run from the repository root: every path here is relative to it.
+# Successor of uci/pondering/option-line-after-value.uci: the option lines
+# name the defaults, not the values set (D110), for Ponder and SyzygyPath.
+# The order of the lines is that of handshake.uci here. Stockfish 19 still
+# sends "default <empty>" for SyzygyPath after a value is set: operator<< in
+# ucioption.cpp writes defaultValue.
+# D130: an accepted SyzygyPath gets Stockfish's found-files line. The 35 WDL
+# and 35 DTZ tables of test-data/syzygy are the 3 and 4 piece set
+# (test-data/syzygy/README.md; ../probes.txt, path).
+
+> setoption name Ponder value true
+> setoption name SyzygyPath value test-data/syzygy
+< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+> uci
+< id name fisher {version}
+< id author Fernando Bandeira
+< option name Hash type spin default 16 min 1 max 33554432
+< option name Ponder type check default false
+< option name MultiPV type spin default 1 min 1 max 255
+< option name SyzygyPath type string default <empty>
+< uciok
+> isready
+< readyok
+> quit
+! exit

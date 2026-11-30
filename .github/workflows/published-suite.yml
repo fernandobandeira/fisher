@@ -10,7 +10,8 @@ permissions:
 jobs:
   published-suite:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # The first download of the Syzygy tables takes most of this; a cached run does not.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -18,4 +19,21 @@ jobs:
       - name: Install the pinned Rust toolchain
         timeout-minutes: 3
         run: scripts/install-rust-toolchain
+      # The 5-piece set and the 6 and 7 piece tables the published positions
+      # need (test-data/syzygy/README.md). The key changes with the list.
+      - name: Restore the Syzygy tables
+        id: syzygy-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/syzygy-download
+          key: syzygy-${{ hashFiles('test-data/syzygy/download.tsv') }}
+      - name: Fetch and verify the Syzygy tables
+        timeout-minutes: 30
+        run: python3 -I scripts/fetch-syzygy "$RUNNER_TEMP/syzygy-download"
+      - name: Save the Syzygy tables
+        if: steps.syzygy-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/syzygy-download
+          key: ${{ steps.syzygy-cache.outputs.cache-primary-key }}
       - run: scripts/check-published-suite

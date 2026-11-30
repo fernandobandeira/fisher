@@ -1,0 +1,16 @@
+# Staged by fisher-wkh.1 on 2026-11-30 for fisher-a2q.7. See ../README.md.
+# Run from the repository root: every path here is relative to it.
+# D129 (fisher-r6y, 2026-11-30): directories are separated by : (; on
+# Windows, which no session covers). Stockfish 19 splits the value at the
+# separator in Tablebases::init and counts each table found in any
+# directory; ../probes.txt, two-directories. "test-data/syzygy/five pieces"
+# holds one 5-piece table, KPPPvK, as WDL and DTZ, so the count is 36 and 36
+# and the largest table has 5 pieces. The directory name has a space in it:
+# the value runs to the end of the line.
+
+> setoption name SyzygyPath value test-data/syzygy:test-data/syzygy/five pieces
+< info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).
+> isready
+< readyok
+> quit
+! exit

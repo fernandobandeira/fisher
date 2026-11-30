@@ -1,0 +1,11 @@
+# Written by fisher-wkh.1 on 2026-11-30 with syzygy.py published, from
+# python-chess v1.11.2 data/endgame.epd (sha256 0c9c03315a05cdffb1cbbadc8e75f6501dcbd0c92f2751d901deb17e97030d83) and
+# shakmaty-syzygy 0.28.1 tests/chess.csv (sha256 86b310d9ba2fe0de0b47df1c534633b95ed5e17f5c8f2c767f6838b3e623cc57).
+# wdl and dtz: python-chess 1.11.2 (chess.syzygy) and shakmaty-syzygy 0.28.1 with shakmaty 0.30.3 (shakmaty-probe/), which agree on every row, and with the
+# published values. See README.md for the columns.
+id	fen	side	wdl	dtz	published-wdl	published-dtz	dtz-table
+chess.csv:202	6Q1/5NR1/8/8/1q6/2k5/8/2K5 b - - 0 1	b	2	2	2	2	other
+chess.csv:203	6Q1/5NR1/8/8/8/2k5/1q6/2K5 w - - 0 1	w	-2	-1	-2	-1	this
+chess.csv:204	6Q1/5NR1/8/8/8/2k5/1q6/3K4 b - - 0 1	b	2	1	2	1	other
+chess.csv:205	6Q1/5NR1/8/8/8/2k5/3q4/3K4 w - - 0 1	w	-2	-1	-2	-1	this
+chess.csv:211	7k/8/5K2/4Q3/3Q4/2Q5/1Q6/Q7 b - - 0 1	b	-2	-4	-2	-4	other

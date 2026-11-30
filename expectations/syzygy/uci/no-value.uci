@@ -1,0 +1,26 @@
+# Staged by fisher-wkh.1 on 2026-11-30 for fisher-a2q.7. See ../README.md.
+# Run from the repository root: every path here is relative to it.
+# A small point D129 leaves open, decided by fisher-wkh.1 as Stockfish 19
+# does it (the owner reads it at merge): a SyzygyPath with no value, or with
+# no value token, sets the empty string, which turns the tables off like
+# <empty>. Option::operator= in ucioption.cpp accepts an empty value for a
+# string option, and OptionsMap::setoption reads an empty value when no
+# token follows the name; ../probes.txt, no-value. This differs from Hash,
+# whose empty value ends fisher (D102), because an empty string is a
+# string option's value and not a malformed number.
+
+> setoption name SyzygyPath value test-data/syzygy
+< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+> setoption name SyzygyPath value
+> isready
+< readyok
+> setoption name SyzygyPath value test-data/syzygy
+< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+> setoption name SyzygyPath
+> isready
+< readyok
+> ucinewgame
+> isready
+< readyok
+> quit
+! exit

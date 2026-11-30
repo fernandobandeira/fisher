@@ -1,0 +1,16 @@
+# Staged by fisher-wkh.1 on 2026-11-30 for fisher-a2q.7. See ../README.md.
+# Run from the repository root: every path here is relative to it.
+# D130 (fisher-r6y, 2026-11-30): a SyzygyPath that names no directory ends
+# fisher as D101 and D102 do: one info string that says why, then a
+# non-zero exit status, and nothing after it (the ! fail record). Stockfish
+# 19 writes "Found 0 WDL and 0 DTZ tablebase files (up to 0-man)." and
+# carries on (../probes.txt, missing-directory); D130 rejects that.
+# The text is the one fisher-wkh.1 proposes; the owner reads it at merge.
+# test-data/syzygy/missing does not exist. Input stays open: fisher must
+# end by itself, not at the end of input.
+
+> isready
+< readyok
+> setoption name SyzygyPath value test-data/syzygy/missing
+< info string setoption failed: SyzygyPath test-data/syzygy/missing is not a directory; exiting
+! fail

@@ -1,0 +1,9 @@
+# Written by fisher-wkh.1 on 2026-11-30 with syzygy.py broken, from
+# test-data/syzygy/KRvKN.rtbw (sha256 a8cde902b010bf6c8763c97d19b5430b422e74db9cb8e9d5e67fa07373c13c5b, 100048 bytes).
+# Position probed: 8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1; intact WDL -2 (python-chess).
+# The WDL probe of that position reads compressed block 240, bytes
+# 63232 to 63295 of the table.
+case	bytes	sha256	change	python-chess	shakmaty-syzygy
+truncated	63231	c9574a267947862814d19961103cb1aee6de556742218e5b444059125328765c	the first 63231 bytes only	OSError: invalid file size: ensure 'test-data/syzygy/broken/truncated/KRvKN.rtbw' is a valid syzygy tablebase file	exit 1: Error: Custom { kind: InvalidData, error: "unexpected file size" }
+bad-magic	100048	b5f227fed8f1ae147979ba1895e69c31e6983d738f56bb57286081bab7ba28df	byte 0 XOR 0xFF	OSError: invalid magic header: ensure 'test-data/syzygy/broken/bad-magic/KRvKN.rtbw' is a valid syzygy tablebase file	error failed to probe wdl table KRvKN: invalid magic header bytes: [8e, e8, 23, 5d]
+flipped-byte	100048	322d9d2cc3f191f0696768452578e1b6dab9aaee164a79b6805b890d1d09b5cc	byte 63232 XOR 0xFF, the first byte of block 240	0	0

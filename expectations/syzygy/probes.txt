@@ -1,0 +1,133 @@
+# Stockfish 19 (sf_19, edb0d9d), /opt/homebrew/bin/stockfish, run by fisher-wkh.1
+# on 2026-11-30 from the repository root with the staged test-data/syzygy.
+# Each probe gives its input (\t marks a tab) and every line Stockfish
+# wrote, less its banner, the id and option lines, uciok and its NNUE
+# info strings.
+
+## uci
+input:
+  > uci
+  > quit
+output (the option lines):
+  < option name Debug Log File type string default <empty>
+  < option name NumaPolicy type string default auto
+  < option name Threads type spin default 1 min 1 max 1024
+  < option name Hash type spin default 16 min 1 max 33554432
+  < option name Clear Hash type button
+  < option name Ponder type check default false
+  < option name MultiPV type spin default 1 min 1 max 256
+  < option name Skill Level type spin default 20 min 0 max 20
+  < option name Move Overhead type spin default 10 min 0 max 5000
+  < option name nodestime type spin default 0 min 0 max 10000
+  < option name UCI_Chess960 type check default false
+  < option name UCI_LimitStrength type check default false
+  < option name UCI_Elo type spin default 1320 min 1320 max 3190
+  < option name UCI_ShowWDL type check default false
+  < option name SyzygyPath type string default <empty>
+  < option name SyzygyProbeDepth type spin default 1 min 1 max 100
+  < option name Syzygy50MoveRule type check default true
+  < option name SyzygyProbeLimit type spin default 7 min 0 max 7
+  < option name EvalFile type string default nn-1a298aa575a0.nnue
+
+## path
+input:
+  > setoption name SyzygyPath value test-data/syzygy
+  > isready
+  > ucinewgame
+  > isready
+  > quit
+output:
+  < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+  < readyok
+  < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+  < readyok
+
+## empty
+input:
+  > setoption name SyzygyPath value test-data/syzygy
+  > setoption name SyzygyPath value <empty>
+  > isready
+  > ucinewgame
+  > isready
+  > quit
+output:
+  < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+  < readyok
+  < readyok
+
+## no-value
+input:
+  > setoption name SyzygyPath value test-data/syzygy
+  > setoption name SyzygyPath value
+  > isready
+  > setoption name SyzygyPath value test-data/syzygy
+  > setoption name SyzygyPath
+  > isready
+  > ucinewgame
+  > isready
+  > quit
+output:
+  < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+  < readyok
+  < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+  < readyok
+  < readyok
+
+## two-directories
+input:
+  > setoption name SyzygyPath value test-data/syzygy:test-data/syzygy/five pieces
+  > isready
+  > quit
+output:
+  < info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).
+  < readyok
+
+## whitespace
+input:
+  > setoption name SyzygyPath value  \t test-data/syzygy:test-data/syzygy/five   \t pieces   
+  > isready
+  > quit
+output:
+  < info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).
+  < readyok
+
+## missing-directory
+input:
+  > setoption name SyzygyPath value test-data/syzygy/missing
+  > isready
+  > quit
+output:
+  < info string Found 0 WDL and 0 DTZ tablebase files (up to 0-man).
+  < readyok
+
+## empty-directory
+input:
+  > setoption name SyzygyPath value test-data/syzygy/empty
+  > isready
+  > quit
+output:
+  < info string Found 0 WDL and 0 DTZ tablebase files (up to 0-man).
+  < readyok
+
+## tbhits
+# Driven by a script that waits for each bestmove before the next command.
+# Stockfish writes tbhits in every searched line, with tables or without;
+# fisher writes it only while tables are loaded (D130).
+input:
+  > setoption name SyzygyPath value test-data/syzygy
+  > isready
+  > go depth 1
+  > setoption name SyzygyPath value <empty>
+  > go depth 1
+  > quit
+output:
+  < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+  < readyok
+  < info string Available processors: 0-17
+  < info string Using 1 thread
+  < info depth 1 seldepth 2 multipv 1 score cp 30 nodes 20 nps 3333 hashfull 0 tbhits 0 time 6 pv d2d4
+  < bestmove d2d4
+  < info string Available processors: 0-17
+  < info string Using 1 thread
+  < info depth 1 seldepth 2 multipv 1 score cp 30 nodes 20 nps 20000 hashfull 0 tbhits 0 time 1 pv d2d4
+  < bestmove d2d4

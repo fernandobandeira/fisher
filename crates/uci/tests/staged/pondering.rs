@@ -30,12 +30,15 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
+    thread,
     time::Instant,
 };
 
 use deepening::SearchReport;
 
-use super::{A, B, Report, Script, Session, Step, expect_depths, receive, wait_for_interrupt};
+use super::{
+    A, B, HANG_TIMEOUT, Report, Script, Session, Step, expect_depths, receive, wait_for_interrupt,
+};
 
 const TERMINAL: &str = "position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1";
 
@@ -278,7 +281,12 @@ fn stop_and_read_bestmove(session: &Session) -> io::Result<String> {
 // limits (Astra's copy: only for a nonzero depth) releases the fallback move
 // at once. Position A has one legal move, h8g8 (Black to move), which is
 // both the fallback and depth 1's move, and depth 1's variation has no
-// second move, so every release reads `bestmove h8g8` (D106).
+// second move, so every release reads `bestmove h8g8` (D106). Where the
+// worker is held after depth 1, the test resumes it only once the release
+// has reached the search's shared state: the interrupt set after `stop`,
+// the pondering field cleared after `ponderhit` (D112). The input reader
+// asks for the next line before the session has handled the last one, so
+// a worker resumed at once may finish depth 2 first.
 #[test]
 fn a_zero_depth_or_node_limit_holds_the_fallback_move_while_pondering() -> io::Result<()> {
     for go in ["go ponder depth 0", "go ponder nodes 0"] {
@@ -315,6 +323,10 @@ fn zero_limit_holds_the_move(
     let (resume, released) = mpsc::channel::<()>();
     let session = Session::start(move |game, request, report| {
         let mut first = Some(first_report.clone());
+        let shared = SharedState {
+            interrupt: Arc::clone(&request.interrupt),
+            pondering: Arc::clone(&request.pondering),
+        };
         deepening::search(game, request, &mut |event| {
             let kind = match &event {
                 SearchReport::BestMove(..) => FirstReport::FallbackMove,
@@ -322,7 +334,7 @@ fn zero_limit_holds_the_move(
             };
             report(event);
             if let Some(first) = first.take() {
-                assert!(first.send(kind).is_ok());
+                assert!(first.send((kind, shared.clone())).is_ok());
                 if kind == FirstReport::DepthOne {
                     assert!(receive(&released).is_ok());
                 }
@@ -331,7 +343,7 @@ fn zero_limit_holds_the_move(
     });
     session.command(A)?;
     session.command(go)?;
-    let first = receive(&reported)?;
+    let (first, shared) = receive(&reported)?;
     if first == FirstReport::DepthOne {
         assert!(session.reply()?.starts_with("info depth 1 "), "{go}");
     }
@@ -344,12 +356,42 @@ fn zero_limit_holds_the_move(
     assert_eq!(first, expected, "{go}: the worker's first report");
     session.command(release)?;
     if first == FirstReport::DepthOne {
+        shared.wait_for_release(go, release);
         resume.send(()).map_err(io::Error::other)?;
     }
     assert_eq!(session.reply()?, "bestmove h8g8\n", "{go}, {release}");
     session.command("quit")?;
     assert_eq!(session.finish()?, Vec::<String>::new());
     Ok(())
+}
+
+/// The fields of a search's request that the session changes while the
+/// search runs.
+#[derive(Clone)]
+struct SharedState {
+    interrupt: Arc<AtomicBool>,
+    pondering: Arc<AtomicBool>,
+}
+
+impl SharedState {
+    /// Waits, at most the hang timeout, until the session has handled
+    /// `release`: the interrupt set after `stop`, the pondering field
+    /// cleared after `ponderhit`.
+    fn wait_for_release(&self, go: &str, release: &str) {
+        let (field, wanted, effect) = match release {
+            "stop" => (&self.interrupt, true, "set the interrupt"),
+            "ponderhit" => (&self.pondering, false, "cleared the pondering field"),
+            _ => unreachable!("a release is stop or ponderhit, not {release}"),
+        };
+        let deadline = Instant::now() + HANG_TIMEOUT;
+        while field.load(Ordering::Relaxed) != wanted {
+            assert!(
+                Instant::now() < deadline,
+                "{go}, {release}: the session never {effect} within {HANG_TIMEOUT:?}"
+            );
+            thread::yield_now();
+        }
+    }
 }
 
 // Added on 2026-11-29 by the stager of PR #198, after review (decision 2).

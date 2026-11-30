@@ -1,0 +1,682 @@
+# Every root move's exact score from reference.py, for the search test of
+# fisher-wkh.5. Fields split at tabs: session, root FEN, tables
+# (test-data/syzygy, or - for none), depth, root move, score as UCI writes
+# it, the principal variation when exactly one reaches the score ({pv}
+# otherwise), and robust: yes when no remembered score can change the
+# score, no when a position below is probed on one path and not on
+# another (README.md, Remembered scores).
+# Written by fisher-wkh.4 on 2026-11-30 with search.py on python-chess 1.11.2.
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	d4e5	cp 400	d4e5	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	d4d5	cp 300	d4d5	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	d4c5	cp 300	d4c5	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	d4e4	cp 300	d4e4	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	d4c4	cp 300	d4c4	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	d4e3	cp 300	d4e3	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	d4d3	cp 300	d4d3	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	d4c3	cp 300	d4c3	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	f2g4	cp 300	f2g4	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	f2e4	cp 300	f2e4	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	f2h3	cp 300	f2h3	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	f2d3	cp 300	f2d3	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	f2h1	cp 300	f2h1	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	f2d1	cp 300	f2d1	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	d4e5	cp 19999	d4e5	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	d4e3	cp 300	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	f2e4	cp 300	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	f2d3	cp 300	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	f2h1	cp 300	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	f2d1	cp 300	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	d4d5	cp 0	d4d5 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	d4c5	cp 0	d4c5 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	d4e4	cp 0	d4e4 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	d4c4	cp 0	d4c4 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	d4d3	cp 0	d4d3 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	d4c3	cp 0	d4c3 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	f2g4	cp 0	f2g4 g3g4	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	2	f2h3	cp 0	f2h3 g3h3	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	d4e5	cp 19999	d4e5	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	f2g4	cp 400	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	f2h3	cp 400	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	f2d3	cp 400	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	d4e3	cp 300	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	f2e4	cp 300	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	f2h1	cp 300	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	f2d1	cp 300	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	d4d5	cp 0	d4d5 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	d4c5	cp 0	d4c5 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	d4e4	cp 0	d4e4 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	d4c4	cp 0	d4c4 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	d4d3	cp 0	d4d3 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	3	d4c3	cp 0	d4c3 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	d4e5	cp 19999	d4e5	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	f2g4	cp 19997	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	f2h3	cp 19997	{pv}	no
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	f2d3	cp 19997	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	d4e3	cp 300	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	f2e4	cp 300	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	f2h1	cp 300	{pv}	no
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	f2d1	cp 300	{pv}	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	d4d5	cp 0	d4d5 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	d4c5	cp 0	d4c5 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	d4e4	cp 0	d4e4 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	d4c4	cp 0	d4c4 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	d4d3	cp 0	d4d3 g3f2	yes
+won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	4	d4c3	cp 0	d4c3 g3f2	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	d4e5	cp 400	d4e5	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	d4d5	cp 300	d4d5	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	d4c5	cp 300	d4c5	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	d4e4	cp 300	d4e4	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	d4c4	cp 300	d4c4	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	d4e3	cp 300	d4e3	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	d4d3	cp 300	d4d3	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	d4c3	cp 300	d4c3	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	f2g4	cp 300	f2g4	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	f2e4	cp 300	f2e4	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	f2h3	cp 300	f2h3	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	f2d3	cp 300	f2d3	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	f2h1	cp 300	f2h1	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	1	f2d1	cp 300	f2d1	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	d4e3	cp 300	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	f2e4	cp 300	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	f2d3	cp 300	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	f2h1	cp 300	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	f2d1	cp 300	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	d4e5	cp 100	d4e5 g3f2	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	d4d5	cp 0	d4d5 g3f2	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	d4c5	cp 0	d4c5 g3f2	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	d4e4	cp 0	d4e4 g3f2	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	d4c4	cp 0	d4c4 g3f2	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	d4d3	cp 0	d4d3 g3f2	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	d4c3	cp 0	d4c3 g3f2	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	f2g4	cp 0	f2g4 g3g4	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	2	f2h3	cp 0	f2h3 g3h3	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	f2d3	cp 400	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	d4e3	cp 300	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	f2e4	cp 300	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	f2h1	cp 300	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	f2d1	cp 300	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	d4e5	cp 100	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	d4d5	cp 100	d4d5 g3f2 d5e5	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	d4e4	cp 100	d4e4 g3f2 e4e5	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	f2g4	cp 100	f2g4 g3g4 d4e5	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	f2h3	cp 100	f2h3 g3h3 d4e5	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	d4c5	cp 0	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	d4c4	cp 0	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	d4d3	cp 0	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	3	d4c3	cp 0	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	f2d3	cp 400	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	d4e3	cp 300	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	f2e4	cp 300	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	f2d1	cp 300	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	d4e5	cp 100	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	d4d5	cp 100	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	d4e4	cp 100	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	f2g4	cp 100	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	f2h3	cp 100	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	f2h1	cp 100	f2h1 g3g2 d4e5 g2h1	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	d4c5	cp 0	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	d4c4	cp 0	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	d4d3	cp 0	{pv}	yes
+won-capture-no-path	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	-	4	d4c3	cp 0	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	h5h7	cp 1000	h5h7	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6f8	cp 900	f6f8	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6f7	cp 900	f6f7	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6h6	cp 900	f6h6	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6g6	cp 900	f6g6	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6e6	cp 900	f6e6	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6d6	cp 900	f6d6	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6c6	cp 900	f6c6	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6b6	cp 900	f6b6	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6a6	cp 900	f6a6	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6f5	cp 900	f6f5	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6f4	cp 900	f6f4	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6f3	cp 900	f6f3	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6f2	cp 900	f6f2	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	f6f1	cp 900	f6f1	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	h5h6	cp 900	h5h6	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	h5g5	cp 900	h5g5	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	h5f5	cp 900	h5f5	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	h5e5	cp 900	h5e5	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	h5d5	cp 900	h5d5	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	h5c5	cp 900	h5c5	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	h5b5	cp 900	h5b5	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	h5a5	cp 900	h5a5	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	h5h4	cp 900	h5h4	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	h5h3	cp 900	h5h3	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	h5h2	cp 900	h5h2	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	h5h1	cp 900	h5h1	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	c4d5	cp 900	c4d5	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	c4c5	cp 900	c4c5	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	c4b5	cp 900	c4b5	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	c4d4	cp 900	c4d4	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	c4b4	cp 900	c4b4	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	c4d3	cp 900	c4d3	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	c4c3	cp 900	c4c3	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	1	c4b3	cp 900	c4b3	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	h5h7	cp 19999	h5h7	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6f8	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6f7	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6h6	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6e6	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6d6	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6c6	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6f5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6f4	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6f3	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6f2	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6f1	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	h5h6	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	h5g5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	h5f5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	h5e5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	h5d5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	h5c5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	h5b5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	h5a5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	h5h4	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	h5h3	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	h5h2	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	h5h1	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	c4d5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	c4c5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	c4b5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	c4d4	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	c4b4	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	c4d3	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	c4c3	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	c4b3	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6g6	cp 400	f6g6 h7g6	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6b6	cp 400	f6b6 a7b6	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	2	f6a6	cp 400	f6a6 a7a6	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	h5h7	cp 19999	h5h7	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6f8	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6f7	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6h6	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6g6	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6e6	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6d6	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6c6	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6b6	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6a6	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6f5	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6f4	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6f3	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6f2	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	f6f1	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	h5h6	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	h5h4	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	h5h3	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	h5h2	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	h5h1	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	c4d5	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	c4c5	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	c4b5	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	c4d4	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	c4b4	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	c4d3	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	c4c3	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	c4b3	cp 1000	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	h5g5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	h5f5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	h5e5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	h5d5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	h5c5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	h5b5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	3	h5a5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	h5h7	mate 2	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6f8	cp 19997	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6f7	cp 19997	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6h6	cp 19997	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6g6	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6e6	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6d6	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6c6	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6b6	cp 19997	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6a6	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6f5	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6f4	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6f3	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6f2	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	f6f1	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	h5h6	cp 19997	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	h5b5	cp 19997	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	h5h4	cp 19997	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	h5h3	cp 19997	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	h5h2	cp 19997	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	h5h1	cp 19997	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	c4d5	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	c4c5	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	c4b5	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	c4d4	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	c4b4	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	c4d3	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	c4c3	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	c4b3	cp 19997	{pv}	no
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	h5g5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	h5f5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	h5e5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	h5d5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	h5c5	cp 900	{pv}	yes
+won-capture-mate	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	test-data/syzygy	4	h5a5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	h5h7	cp 1000	h5h7	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6f8	cp 900	f6f8	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6f7	cp 900	f6f7	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6h6	cp 900	f6h6	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6g6	cp 900	f6g6	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6e6	cp 900	f6e6	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6d6	cp 900	f6d6	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6c6	cp 900	f6c6	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6b6	cp 900	f6b6	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6a6	cp 900	f6a6	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6f5	cp 900	f6f5	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6f4	cp 900	f6f4	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6f3	cp 900	f6f3	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6f2	cp 900	f6f2	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	f6f1	cp 900	f6f1	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	h5h6	cp 900	h5h6	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	h5g5	cp 900	h5g5	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	h5f5	cp 900	h5f5	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	h5e5	cp 900	h5e5	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	h5d5	cp 900	h5d5	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	h5c5	cp 900	h5c5	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	h5b5	cp 900	h5b5	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	h5a5	cp 900	h5a5	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	h5h4	cp 900	h5h4	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	h5h3	cp 900	h5h3	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	h5h2	cp 900	h5h2	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	h5h1	cp 900	h5h1	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	c4d5	cp 900	c4d5	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	c4c5	cp 900	c4c5	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	c4b5	cp 900	c4b5	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	c4d4	cp 900	c4d4	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	c4b4	cp 900	c4b4	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	c4d3	cp 900	c4d3	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	c4c3	cp 900	c4c3	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	1	c4b3	cp 900	c4b3	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	h5h7	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6f8	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6f7	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6h6	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6e6	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6d6	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6c6	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6f5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6f4	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6f3	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6f2	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6f1	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	h5h6	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	h5g5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	h5f5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	h5e5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	h5d5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	h5c5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	h5b5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	h5a5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	h5h4	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	h5h3	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	h5h2	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	h5h1	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	c4d5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	c4c5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	c4b5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	c4d4	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	c4b4	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	c4d3	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	c4c3	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	c4b3	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6g6	cp 400	f6g6 h7g6	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6b6	cp 400	f6b6 a7b6	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	2	f6a6	cp 400	f6a6 a7a6	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6f8	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6f7	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6h6	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6e6	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6d6	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6c6	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6f5	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6f4	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6f3	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6f2	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6f1	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	h5h7	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	h5h6	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	h5h4	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	h5h3	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	h5h2	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	h5h1	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	c4d5	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	c4c5	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	c4b5	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	c4d4	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	c4b4	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	c4d3	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	c4c3	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	c4b3	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	h5g5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	h5f5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	h5e5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	h5d5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	h5c5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	h5b5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	h5a5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6b6	cp 500	f6b6 a7b6 h5h7	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6a6	cp 500	f6a6 a7a6 h5h7	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	3	f6g6	cp 400	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	h5h7	mate 2	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6f8	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6f7	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6h6	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6e6	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6d6	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6f5	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6f4	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6f3	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6f2	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6f1	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	h5h6	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	h5b5	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	h5h4	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	h5h3	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	h5h2	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	h5h1	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	c4d5	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	c4c5	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	c4b5	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	c4d4	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	c4b4	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	c4d3	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	c4c3	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	c4b3	cp 1000	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6c6	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	h5g5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	h5f5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	h5e5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	h5d5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	h5c5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	h5a5	cp 900	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6b6	cp 500	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6a6	cp 500	{pv}	yes
+won-capture-mate-no-path	8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1	-	4	f6g6	cp 400	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	1	h1h2	cp 500	h1h2	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	1	h1g1	cp 400	h1g1	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	1	h1f1	cp 400	h1f1	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	1	e1f2	cp 400	e1f2	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	1	e1e2	cp 400	e1e2	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	1	e1d2	cp 400	e1d2	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	1	e1f1	cp 400	e1f1	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	1	e1d1	cp 400	e1d1	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	2	h1h2	cp 19999	h1h2	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	2	e1f2	cp 400	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	2	e1e2	cp 400	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	2	e1d2	cp 400	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	2	e1f1	cp 400	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	2	e1d1	cp 400	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	2	h1f1	cp -400	h1f1 h2h1q	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	2	h1g1	cp -900	h1g1 h2g1q	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	3	h1h2	cp 19999	h1h2	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	3	e1f2	cp 500	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	3	e1e2	cp 500	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	3	e1d2	cp 500	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	3	e1f1	cp 500	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	3	e1d1	cp 500	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	3	h1f1	cp 400	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	3	h1g1	cp -19998	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	4	h1h2	cp 19999	h1h2	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	4	e1f2	cp 19997	{pv}	no
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	4	e1e2	cp 19997	{pv}	no
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	4	e1d2	cp 19997	{pv}	no
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	4	e1f1	cp 19997	{pv}	no
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	4	e1d1	cp 19997	{pv}	no
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	4	h1f1	cp 400	{pv}	yes
+won-capture-castling	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	4	h1g1	cp -19998	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	1	h1h2	cp 500	h1h2	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	1	h1g1	cp 400	h1g1	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	1	h1f1	cp 400	h1f1	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	1	e1f2	cp 400	e1f2	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	1	e1e2	cp 400	e1e2	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	1	e1d2	cp 400	e1d2	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	1	e1f1	cp 400	e1f1	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	1	e1d1	cp 400	e1d1	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	2	h1h2	cp 500	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	2	e1f2	cp 400	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	2	e1e2	cp 400	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	2	e1d2	cp 400	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	2	e1f1	cp 400	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	2	e1d1	cp 400	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	2	h1f1	cp -400	h1f1 h2h1q	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	2	h1g1	cp -900	h1g1 h2g1q	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	3	h1h2	cp 500	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	3	e1f2	cp 500	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	3	e1e2	cp 500	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	3	e1d2	cp 500	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	3	e1f1	cp 500	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	3	e1d1	cp 500	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	3	h1f1	cp 400	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	3	h1g1	cp -900	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	4	h1h2	cp 500	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	4	e1f2	cp 500	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	4	e1e2	cp 500	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	4	e1d2	cp 500	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	4	e1f1	cp 500	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	4	e1d1	cp 500	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	4	h1f1	cp 400	{pv}	yes
+won-capture-castling-no-path	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	-	4	h1g1	cp -900	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	d3e5	cp 600	d3e5	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	h6h7	cp 500	h6h7	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	h6g7	cp 500	h6g7	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	h6g6	cp 500	h6g6	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	h6h5	cp 500	h6h5	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	h6g5	cp 500	h6g5	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	a5b7	cp 500	a5b7	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	a5c6	cp 500	a5c6	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	a5c4	cp 500	a5c4	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	a5b3	cp 500	a5b3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	d3c5	cp 500	d3c5	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	d3f4	cp 500	d3f4	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	d3b4	cp 500	d3b4	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	d3f2	cp 500	d3f2	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	d3b2	cp 500	d3b2	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	d3e1	cp 500	d3e1	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	1	d3c1	cp 500	d3c1	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	d3c5	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	d3f4	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	d3b4	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	d3b2	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	d3c1	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	h6h7	cp 200	h6h7 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	h6g7	cp 200	h6g7 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	h6g6	cp 200	h6g6 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	h6h5	cp 200	h6h5 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	h6g5	cp 200	h6g5 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	a5b7	cp 200	a5b7 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	a5c6	cp 200	a5c6 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	a5c4	cp 200	a5c4 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	a5b3	cp 200	a5b3 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	d3f2	cp 200	d3f2 e2f2	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	d3e1	cp 200	d3e1 e2e1	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	2	d3e5	cp 0	d3e5	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	d3c5	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	d3f4	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	d3b4	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	d3b2	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	d3c1	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	h6h7	cp 0	h6h7 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	h6g7	cp 0	h6g7 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	h6g6	cp 0	h6g6 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	h6h5	cp 0	h6h5 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	h6g5	cp 0	h6g5 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	a5b7	cp 0	a5b7 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	a5c6	cp 0	a5c6 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	a5c4	cp 0	a5c4 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	a5b3	cp 0	a5b3 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	d3e5	cp 0	d3e5	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	d3f2	cp 0	d3f2 e2f2	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	3	d3e1	cp 0	d3e1 e2e1	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	d3c5	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	d3f4	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	d3b4	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	d3b2	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	d3c1	cp 500	{pv}	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	h6h7	cp 0	h6h7 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	h6g7	cp 0	h6g7 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	h6g6	cp 0	h6g6 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	h6h5	cp 0	h6h5 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	h6g5	cp 0	h6g5 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	a5b7	cp 0	a5b7 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	a5c6	cp 0	a5c6 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	a5c4	cp 0	a5c4 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	a5b3	cp 0	a5b3 e2d3	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	d3e5	cp 0	d3e5	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	d3f2	cp 0	d3f2 e2f2	yes
+drawn-capture	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	test-data/syzygy	4	d3e1	cp 0	d3e1 e2e1	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	d3e5	cp 600	d3e5	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	h6h7	cp 500	h6h7	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	h6g7	cp 500	h6g7	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	h6g6	cp 500	h6g6	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	h6h5	cp 500	h6h5	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	h6g5	cp 500	h6g5	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	a5b7	cp 500	a5b7	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	a5c6	cp 500	a5c6	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	a5c4	cp 500	a5c4	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	a5b3	cp 500	a5b3	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	d3c5	cp 500	d3c5	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	d3f4	cp 500	d3f4	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	d3b4	cp 500	d3b4	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	d3f2	cp 500	d3f2	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	d3b2	cp 500	d3b2	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	d3e1	cp 500	d3e1	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	1	d3c1	cp 500	d3c1	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	d3e5	cp 600	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	d3c5	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	d3f4	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	d3b4	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	d3b2	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	d3c1	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	h6h7	cp 200	h6h7 e2d3	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	h6g7	cp 200	h6g7 e2d3	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	h6g6	cp 200	h6g6 e2d3	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	h6h5	cp 200	h6h5 e2d3	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	h6g5	cp 200	h6g5 e2d3	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	a5b7	cp 200	a5b7 e2d3	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	a5c6	cp 200	a5c6 e2d3	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	a5c4	cp 200	a5c4 e2d3	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	a5b3	cp 200	a5b3 e2d3	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	d3f2	cp 200	d3f2 e2f2	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	2	d3e1	cp 200	d3e1 e2e1	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	d3e5	cp 600	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	d3c5	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	d3f4	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	d3b4	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	d3b2	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	d3c1	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	h6h7	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	h6g7	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	h6g6	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	h6h5	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	h6g5	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	a5b7	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	a5c6	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	a5c4	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	a5b3	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	d3f2	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	3	d3e1	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	d3e5	cp 600	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	d3c5	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	d3f4	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	d3b4	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	d3b2	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	d3c1	cp 500	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	h6h7	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	h6g7	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	h6g6	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	h6h5	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	h6g5	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	a5b7	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	a5c6	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	a5c4	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	a5b3	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	d3f2	cp 200	{pv}	yes
+drawn-capture-no-path	8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1	-	4	d3e1	cp 200	{pv}	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	1	c5c6	cp -200	c5c6	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	1	c5d5	cp -700	c5d5	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	1	c5b5	cp -700	c5b5	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	1	c5d4	cp -700	c5d4	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	1	c5b4	cp -700	c5b4	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	2	c5d5	cp -700	{pv}	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	2	c5b5	cp -700	{pv}	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	2	c5d4	cp -700	{pv}	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	2	c5b4	cp -700	{pv}	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	2	c5c6	cp -19999	c5c6	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	3	c5d5	cp -700	{pv}	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	3	c5b5	cp -700	{pv}	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	3	c5d4	cp -700	{pv}	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	3	c5b4	cp -700	{pv}	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	3	c5c6	cp -19999	c5c6	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	4	c5d5	cp -1500	{pv}	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	4	c5b5	cp -1500	{pv}	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	4	c5d4	cp -1500	{pv}	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	4	c5b4	cp -1500	{pv}	yes
+lost-capture	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	test-data/syzygy	4	c5c6	cp -19999	c5c6	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	1	c5c6	cp -200	c5c6	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	1	c5d5	cp -700	c5d5	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	1	c5b5	cp -700	c5b5	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	1	c5d4	cp -700	c5d4	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	1	c5b4	cp -700	c5b4	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	2	c5c6	cp -200	{pv}	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	2	c5d5	cp -700	{pv}	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	2	c5b5	cp -700	{pv}	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	2	c5d4	cp -700	{pv}	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	2	c5b4	cp -700	{pv}	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	3	c5c6	cp -200	{pv}	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	3	c5d5	cp -700	{pv}	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	3	c5b5	cp -700	{pv}	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	3	c5d4	cp -700	{pv}	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	3	c5b4	cp -700	{pv}	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	4	c5c6	cp -1000	{pv}	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	4	c5d5	cp -1000	c5d5 a6a7 d5c6 a7a8q	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	4	c5b5	cp -1000	c5b5 a6a7 b5c6 a7a8q	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	4	c5d4	cp -1500	{pv}	yes
+lost-capture-no-path	8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1	-	4	c5b4	cp -1500	{pv}	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	1	b3a2	cp -400	b3a2	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	1	e8f8	cp -500	e8f8	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	1	e8d8	cp -500	e8d8	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	1	e8f7	cp -500	e8f7	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	1	e8e7	cp -500	e8e7	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	1	e8d7	cp -500	e8d7	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	1	b3b2	cp -500	b3b2	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	2	b3a2	cp -400	{pv}	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	2	b3b2	cp -500	{pv}	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	2	e8f8	cp -600	e8f8 a2b3	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	2	e8d8	cp -600	e8d8 a2b3	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	2	e8f7	cp -600	e8f7 a2b3	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	2	e8e7	cp -600	e8e7 a2b3	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	2	e8d7	cp -600	e8d7 a2b3	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	3	b3a2	cp -400	{pv}	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	3	b3b2	cp -500	{pv}	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	3	e8f8	cp -600	{pv}	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	3	e8d8	cp -600	{pv}	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	3	e8f7	cp -600	{pv}	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	3	e8e7	cp -600	{pv}	yes
+castling-right-kept	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	test-data/syzygy	3	e8d7	cp -600	{pv}	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	1	b3a2	cp -400	b3a2	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	1	e8f8	cp -500	e8f8	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	1	e8d8	cp -500	e8d8	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	1	e8f7	cp -500	e8f7	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	1	e8e7	cp -500	e8e7	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	1	e8d7	cp -500	e8d7	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	1	b3b2	cp -500	b3b2	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	2	b3a2	cp -400	{pv}	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	2	b3b2	cp -500	{pv}	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	2	e8f8	cp -600	e8f8 a2b3	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	2	e8d8	cp -600	e8d8 a2b3	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	2	e8f7	cp -600	e8f7 a2b3	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	2	e8e7	cp -600	e8e7 a2b3	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	2	e8d7	cp -600	e8d7 a2b3	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	3	b3a2	cp -400	{pv}	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	3	b3b2	cp -500	{pv}	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	3	e8f8	cp -600	{pv}	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	3	e8d8	cp -600	{pv}	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	3	e8f7	cp -600	{pv}	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	3	e8e7	cp -600	{pv}	yes
+castling-right-kept-no-path	4k3/8/8/8/8/1p6/P7/4K2R b K - 0 1	-	3	e8d7	cp -600	{pv}	yes

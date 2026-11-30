@@ -1,0 +1,37 @@
+# Staged by fisher-wkh.4 on 2026-11-30 for fisher-wkh.5 and fisher-a2q.7.
+#
+# Black to move, two knights against a pawn. d3e5 (Nxe5) wins the pawn and
+# leaves two knights against a king: by material the best move (cp 600), but a
+# draw in the table, so D128 scores it cp 0 from depth 2 and the variation
+# ends there. With the tables, the moves that keep White's pawn on the board,
+# 5 pieces and outside the tables, score by material.
+#
+# Run from the repository root: SyzygyPath test-data/syzygy is the 3 and 4
+# piece set of D131. The Found line is Stockfish's (D130, as in
+# ../../uci/found-files.uci). tbhits is written while tables are loaded
+# (D130), after nps, and counts probes the search makes, so it is {tbhits}:
+# the runner accepts the same digits as {nodes} there.
+# MultiPV 1: the best variation alone. Its score is literal at every depth,
+# because no remembered score can change it (README.md, Remembered scores).
+# The pv and bestmove are literal where one root move holds the best score
+# whatever is remembered and one variation reaches it, and {pv} and {legal}
+# otherwise. {nodes} at every depth: they depend on cutoffs.
+#
+# Scores: reference.py, plain minimax with the draws of D119 and the tables of
+# D128 probed by python-chess 1.11.2, and its output in reference.txt. The
+# reference in the tests of search, probing by shakmaty-syzygy 0.28.1, gives
+# every score of root-scores.tsv.
+# Produced by search.py sessions; do not edit by hand.
+
+> setoption name MultiPV value 1
+> setoption name SyzygyPath value test-data/syzygy
+< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+> position fen 8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1
+> go depth 4
+< info depth 1 multipv 1 score cp 600 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d3e5
+< info depth 2 multipv 1 score cp 500 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 500 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 4 multipv 1 score cp 500 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< bestmove {legal}
+> quit
+! exit

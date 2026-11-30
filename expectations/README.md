@@ -597,6 +597,17 @@ follow Stockfish 19, except where D130 and D136 end fisher on a directory
 that is missing, alone or among others, or on directories that hold no
 table, and keep `tbhits` out of every line while no table is loaded. The owner reads the two exit texts at merge.
 
+fisher-wkh.4 staged the [expected values of the search with the tables](syzygy/search/README.md)
+on 2026-11-30 for fisher-wkh.5, fisher-wkh.6 and fisher-a2q.7, under D128.
+Plain minimax with the draws and the tables, written twice (on python-chess
+and, in the tests of `search`, on shakmaty-syzygy), gives every score of
+twelve search sessions: six roots outside the tables, each with
+`SyzygyPath` and without, where a capture enters a win, a draw or a loss of
+the tables, or a castling right keeps a position out of them. The sessions
+without a path pass on fisher today. Stockfish 19's `rank_root_moves` ranks
+the root moves of 108 roots inside the tables, from results both witnesses
+agree on, and `self-play.py` plays fisher against itself from 29 won roots.
+
 ## FEN pilot decisions
 
 fisher-cke.2 staged the [expected values for the five FEN pilot decisions](fen-pilot/README.md)

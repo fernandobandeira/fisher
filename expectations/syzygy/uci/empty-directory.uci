@@ -1,0 +1,14 @@
+# Staged by fisher-wkh.1 on 2026-11-30 for fisher-a2q.7. See ../README.md.
+# Run from the repository root: every path here is relative to it.
+# D130 (fisher-r6y, 2026-11-30): a SyzygyPath whose directories hold no
+# table ends fisher with one info string, then a non-zero exit status, and
+# nothing after it. Stockfish 19 writes "Found 0 WDL and 0 DTZ tablebase
+# files (up to 0-man)." and carries on (../probes.txt, empty-directory).
+# The text is the one fisher-wkh.1 proposes; the owner reads it at merge.
+# test-data/syzygy/empty holds a README.md and no table. Input stays open.
+
+> isready
+< readyok
+> setoption name SyzygyPath value test-data/syzygy/empty
+< info string setoption failed: SyzygyPath test-data/syzygy/empty holds no table; exiting
+! fail

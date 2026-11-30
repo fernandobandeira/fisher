@@ -1,0 +1,18 @@
+# Staged by fisher-wkh.1 on 2026-11-30 for fisher-a2q.7. See ../README.md.
+# Run from the repository root: every path here is relative to it.
+# D129 (fisher-r6y, 2026-11-30): the value runs to the end of the line, with
+# runs of whitespace collapsed as Stockfish does. Stockfish 19's
+# OptionsMap::setoption reads the value token by token and joins the tokens
+# with one space, so leading and trailing whitespace go and an inner run of
+# spaces and tabs becomes one space; ../probes.txt, whitespace. The value
+# below names "test-data/syzygy/five pieces" only after that collapse: kept
+# as sent, its second directory does not exist. Tab separates tokens as in
+# uci/whitespace/README.md; \t in a send is a tab, and the three trailing
+# spaces are written \x20 so that no editor strips them.
+
+> setoption name SyzygyPath value  \t test-data/syzygy:test-data/syzygy/five   \t pieces\x20\x20\x20
+< info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).
+> isready
+< readyok
+> quit
+! exit

@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Fetch the Syzygy tables that fisher does not commit, and verify each one.
+
+Usage: python3 -I scripts/fetch-syzygy DIRECTORY
+
+Reads test-data/syzygy/download.tsv: the 5-piece set and the 6 and 7 piece
+tables the published positions need, each with its size and its published
+sha256. Every table is downloaded from tablebase.lichess.ovh into DIRECTORY
+and checked against both before it takes its final name. A table already in
+DIRECTORY with the right size and sha256 is kept, so a cached directory costs
+one read of each table. Any table that fails its check is removed and the
+script exits with status 1. Written by fisher-wkh.1 on 2026-11-30; see
+test-data/syzygy/README.md.
+"""
+
+import hashlib
+import os
+from pathlib import Path
+import sys
+import time
+import urllib.request
+
+
+ROOT = Path(__file__).resolve().parent.parent
+MANIFEST = ROOT / "test-data" / "syzygy" / "download.tsv"
+SERVER = "https://tablebase.lichess.ovh/tables/standard/"
+CHUNK = 1 << 20
+ATTEMPTS = 3
+
+
+def read_manifest():
+    tables = []
+    for line in MANIFEST.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        name, size, sha256, location = line.split("\t")
+        if not location.endswith("/" + name):
+            raise SystemExit(f"{MANIFEST}: {name} has the location {location}")
+        tables.append((name, int(size), sha256, location))
+    return tables
+
+
+def digest(path):
+    hasher = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(CHUNK), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def matches(path, size, sha256):
+    return path.is_file() and path.stat().st_size == size and digest(path) == sha256
+
+
+def download(location, target):
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(SERVER + location, timeout=60) as response:
+                with target.open("wb") as stream:
+                    for chunk in iter(lambda: response.read(CHUNK), b""):
+                        stream.write(chunk)
+            return
+        except OSError as error:
+            if attempt == ATTEMPTS:
+                raise
+            print(f"{location}: {error}; trying again", flush=True)
+            time.sleep(5 * attempt)
+
+
+def main(arguments):
+    if len(arguments) != 1:
+        print(__doc__.strip().splitlines()[2], file=sys.stderr)
+        return 2
+    directory = Path(arguments[0])
+    directory.mkdir(parents=True, exist_ok=True)
+    tables = read_manifest()
+    total = sum(size for _, size, _, _ in tables)
+    print(f"{len(tables)} tables, {total} bytes, into {directory}", flush=True)
+    failed = []
+    for name, size, sha256, location in tables:
+        path = directory / name
+        if matches(path, size, sha256):
+            continue
+        partial = directory / (name + ".partial")
+        print(f"downloading {location} ({size} bytes)", flush=True)
+        try:
+            download(location, partial)
+        except OSError as error:
+            partial.unlink(missing_ok=True)
+            print(f"{name}: download failed: {error}", file=sys.stderr)
+            failed.append(name)
+            continue
+        if matches(partial, size, sha256):
+            os.replace(partial, path)
+        else:
+            partial.unlink(missing_ok=True)
+            path.unlink(missing_ok=True)
+            print(f"{name}: does not match its published size and sha256", file=sys.stderr)
+            failed.append(name)
+    if failed:
+        print(f"{len(failed)} tables failed: {' '.join(failed)}", file=sys.stderr)
+        return 1
+    print(f"all {len(tables)} tables match their published sha256", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

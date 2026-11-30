@@ -250,6 +250,36 @@ A move the book lists for a position, together with a weight that says how stron
 **Out of book**:
 Said of a position for which the book lists no book move.
 
+### Tablebases
+
+**Tablebase**:
+The Syzygy tables fisher reads from the directories `SyzygyPath` names. One table covers every position of one set of pieces with no castling right, such as a king and rook against a king, for either color to move. Its WDL table gives each position's result with best play (win, cursed win, draw, blessed loss or loss) and its DTZ table gives the DTZ. A position is in the tablebase when the table for its pieces was found.
+_Avoid_: endgame tablebase, EGTB, endgame database, oracle, tablebase (for one table)
+
+**Win**:
+A result a WDL table gives: the side to move can force checkmate before the fifty-move rule lets the other color claim a draw, counted from a halfmove clock of 0. Like every table result, it is said from the side to move's point of view.
+_Avoid_: won position or winning (for a score), mate (a win is not a mate distance)
+
+**Cursed win**:
+A result a WDL table gives: the side to move can force checkmate, but not before the fifty-move rule lets the other color claim a draw, counted from a halfmove clock of 0. Its DTZ is above 100. The search scores it as a draw a little better than 0.
+_Avoid_: win (on its own), frustrated win, fifty-move win
+
+**Draw**:
+A game that neither color wins. As a result a WDL table gives, neither color can force checkmate. A draw by rule is something else: a third occurrence, the fifty-move rule or insufficient material ends the game whatever best play would give.
+_Avoid_: dead draw, tie, drawn ending
+
+**Blessed loss**:
+A result a WDL table gives: the other color can force checkmate, but not before the fifty-move rule lets the side to move claim a draw, counted from a halfmove clock of 0. Its DTZ is below -100. The search scores it as a draw a little worse than 0.
+_Avoid_: loss (on its own), saved loss, lucky draw
+
+**Loss**:
+A result a WDL table gives: the other color can force checkmate before the fifty-move rule lets the side to move claim a draw, counted from a halfmove clock of 0. A checkmated side to move has a loss.
+_Avoid_: lost position or losing (for a score)
+
+**DTZ**:
+Distance to zeroing, the value a DTZ table gives (the tables' DTZ50'' measure), signed for the side to move. It counts the plies to the next capture or pawn move, which sets the halfmove clock to 0, or to checkmate, when the color that wins plays to keep its result under the fifty-move rule and the other color resists. A checkmate ends the count as a capture or pawn move does: a side to move that can checkmate at once has 1, and a checkmated side to move has -1. A win has 1 to 100 and a loss -1 to -100. A cursed win has more than 100: the next capture or pawn move comes after that many plies, or after that many less 100 when the fifty-move rule decides the result only in a later phase, after that capture or pawn move. A blessed loss has the same below -100. A draw has 0. Rounding: some tables store the count in whole moves, so a DTZ of n or -n can mean n + 1 plies; they never round in a phase where one ply would change the result under the fifty-move rule. A DTZ table may store only one side to move; a probe for the other side then plays each move and probes the positions after it.
+_Avoid_: DTM or distance to mate (which Syzygy tables do not hold), depth to zero, distance to conversion
+
 ### The protocol
 
 **UCI**:

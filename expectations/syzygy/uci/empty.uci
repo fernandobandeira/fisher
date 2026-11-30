@@ -1,0 +1,22 @@
+# Staged by fisher-wkh.1 on 2026-11-30 for fisher-a2q.7. See ../README.md.
+# Run from the repository root: every path here is relative to it.
+# D129 (fisher-r6y, 2026-11-30): <empty> turns the tables off. Stockfish 19
+# stores <empty> as the empty string (Option::operator= in ucioption.cpp),
+# and Tablebases::init returns before its found-files line when no directory
+# is named; ../probes.txt, empty. Nothing is written for it, and nothing at
+# ucinewgame while the tables are off. A path set again afterwards loads.
+
+> setoption name SyzygyPath value test-data/syzygy
+< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+> setoption name SyzygyPath value <empty>
+> isready
+< readyok
+> ucinewgame
+> isready
+< readyok
+> setoption name SyzygyPath value test-data/syzygy
+< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+> isready
+< readyok
+> quit
+! exit

@@ -1,0 +1,14 @@
+# Not a member of fisher's workspace: the empty [workspace] table makes this
+# probe its own root. shakmaty-syzygy is GPL-3.0-or-later and is a witness
+# (fisher-r6y D126, D131); fisher's build never sees it. See ../README.md.
+[package]
+name = "shakmaty-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+shakmaty = "=0.30.3"
+shakmaty-syzygy = "=0.28.1"
+
+[workspace]

@@ -482,7 +482,7 @@ fn search_move<E>(
     before_node()?;
     progress.nodes += 1;
     let position = movement.play();
-    if progress.earlier.is_third_occurrence(&position)
+    if progress.earlier.is_repetition_draw(&position, ply)
         || fifty_move_draw(&position)
         || position.is_insufficient_material()
     {

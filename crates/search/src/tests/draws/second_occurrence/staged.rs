@@ -277,7 +277,6 @@ fn errors_of(search: &Search) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "fisher-01c.7 activates it: the search scores a second occurrence after the root"]
 fn the_chosen_roots_with_earlier_positions_and_a_table_of_no_entries() -> TestResult {
     for chosen in &CHOSEN {
         compare_chosen(&search_after, chosen)?;

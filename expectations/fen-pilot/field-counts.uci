@@ -12,10 +12,14 @@
 # depth 1 is the number of legal moves at the root (expectations/README.md),
 # which is Stockfish's go perft 1 count. The score is material under
 # fisher-2aj rules 2 and 3 (pawn 100, knight 300, bishop 300, rook 500,
-# queen 900), enumerated with python-chess 1.11.2 over every legal move. A
-# literal principal variation and bestmove is the only move with the best
-# score. Each search reports something the search before it does not, so a
-# command rejected by mistake shows as the earlier position's report.
+# queen 900), except that a root move leaving a draw by rule scores 0
+# (fisher-r6y D119 and D120), enumerated with python-chess 1.11.2 over every
+# legal move. A literal principal variation and bestmove is the only move with
+# the best score. The first search sets the expected output. Each later search
+# after an accepted command reports something the search before it does not,
+# so a command rejected by mistake shows as the earlier position's report. A
+# search after a rejected command repeats the search before it, which shows
+# the rejected command kept the position.
 #
 # The earlier position, from rejected-position.uci: Black's only move is h8g8.
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
@@ -95,6 +99,7 @@
 < info depth 1 multipv 1 score cp -500 nodes 5 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # commands.tsv aii-seven-fields-kings, the minimized input of the fuzzing pilot.
+# Every root move leaves king against king, insufficient material: 0.
 > position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1 7
 > go depth 1
 < info depth 1 multipv 1 score cp 0 nodes 5 nps {nps} time {time} pv {pv}

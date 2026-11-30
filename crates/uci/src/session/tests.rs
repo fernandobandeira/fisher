@@ -206,18 +206,95 @@ fn position_fen_uses_stockfish_clock_defaults() -> Result<(), String> {
 }
 
 #[test]
-fn position_fen_rejects_three_and_seven_fields() {
-    // The rules parser rejected both forms before short FEN support.
-    for fen in [
-        "7k/8/5K2/6Q1/8/8/8/8 w -",
-        "7k/8/5K2/6Q1/8/8/8/8 w - - 0 1 extra",
-    ] {
-        let result = setup_position(PositionCommand {
-            source: PositionSource::Fen(fen.to_owned()),
-            moves: Vec::new(),
-        });
-        assert!(result.is_err(), "{fen}");
+fn position_matches_staged_fen_pilot_commands() -> Result<(), String> {
+    let commands = include_str!("../../../../expectations/fen-pilot/commands.tsv");
+    // aii-three-fields-castling in expectations/fen-pilot/commands.tsv.
+    let previous_fen = "4k2r/8/8/8/8/8/8/4K2R w K - 0 1";
+    let mut mismatches = Vec::new();
+    for line in commands
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    {
+        let fields: Vec<_> = line.split('\t').collect();
+        let [id, _ticket, verdict, _source, command, fen] = fields.as_slice() else {
+            return Err(format!("malformed FEN pilot command: {line}"));
+        };
+        let command = command.replace("\\t", "\t");
+        let Input::Handled(Command::Position(command)) = parse_command(&command) else {
+            return Err(format!("{id}: not read as a position command"));
+        };
+        let (_, events) = mpsc::channel();
+        let (requests, _) = mpsc::channel();
+        let mut session = Session::new(events, requests);
+        let mut output = Vec::new();
+        if *verdict == "reject" {
+            let setup = format!("position fen {previous_fen}");
+            let Input::Handled(Command::Position(setup)) = parse_command(&setup) else {
+                return Err("earlier position command was not read".to_owned());
+            };
+            session
+                .position(&mut output, setup)
+                .map_err(|error| error.to_string())?;
+            assert!(
+                output.is_empty(),
+                "{id}: earlier position rejected: {output:?}"
+            );
+            assert_eq!(
+                session.position.to_fen(),
+                previous_fen,
+                "{id}: earlier position"
+            );
+        }
+        session
+            .position(&mut output, command)
+            .map_err(|error| error.to_string())?;
+        let output = String::from_utf8(output).map_err(|error| error.to_string())?;
+        // The former three- and seven-field rejections are now acceptances:
+        // aii-three-fields-test-board and aii-seven-fields-extra.
+        let matches = match *verdict {
+            "accept" => output.is_empty() && fen_with_legal_en_passant(&session.position)? == *fen,
+            "reject" => {
+                output.starts_with("info string position rejected: ")
+                    && output.lines().count() == 1
+                    && session.position.to_fen() == previous_fen
+            }
+            _ => return Err(format!("unknown FEN pilot verdict: {line}")),
+        };
+        if !matches {
+            let expected = if *verdict == "reject" {
+                previous_fen
+            } else {
+                fen
+            };
+            mismatches.push(format!(
+                "{id}: expected {verdict} with position {expected}, got {output:?} and {}",
+                session.position.to_fen()
+            ));
+        }
     }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+    Ok(())
+}
+
+fn fen_with_legal_en_passant(position: &Position) -> Result<String, String> {
+    let fen = position.to_fen();
+    let mut fields: Vec<_> = fen.split(' ').collect();
+    let [_, _, _, en_passant, _, _] = fields.as_mut_slice() else {
+        return Err(format!("expected six FEN fields: {fen}"));
+    };
+    if let Some(square) = rules::Square::parse(en_passant) {
+        // Only an en passant capture can move a pawn diagonally to this empty square.
+        if !position.legal_moves().into_iter().any(|movement| {
+            movement.to() == square
+                && movement.from().to_string().as_bytes().first() != en_passant.as_bytes().first()
+                && position
+                    .piece_at(movement.from())
+                    .is_some_and(|piece| piece.kind() == rules::PieceKind::Pawn)
+        }) {
+            *en_passant = "-";
+        }
+    }
+    Ok(fields.join(" "))
 }
 
 #[test]
@@ -242,7 +319,7 @@ fn position_fen_keeps_other_castling_fields_strict() {
         ("4k3/8/8/8/8/8/8/4K1R1 w", "H", "K, Q, k, q"),
     ] {
         let fen = format!("{placement_and_color} {field} - 0 1");
-        let result = parse_uci_fen(fen.clone());
+        let result = parse_uci_fen(&fen);
         assert!(
             matches!(&result, Err(error) if error.contains(diagnostic)),
             "{fen}: expected {diagnostic:?}, got {result:?}"

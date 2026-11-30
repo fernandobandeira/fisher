@@ -122,6 +122,8 @@ mod transcript_documents {
             draws_opening_4_fen => "draws/opening-4-fen",
             draws_fifty_moves => "draws/fifty-moves",
             draws_insufficient_material => "draws/insufficient-material",
+            fen_pilot_field_counts => "fen-pilot/field-counts",
+            fen_pilot_move_letter_case => "fen-pilot/move-letter-case",
             handshake => "multipv/handshake",
             hash_accepted_values => "hash/accepted-values",
             hash_during_search => "hash/during-search",
@@ -652,23 +654,25 @@ impl Tracked {
     }
 }
 
-/// Sets up a position the way `uci` does: `startpos`, or a FEN of four, five
-/// or six fields, where a missing halfmove clock is 0 and a missing fullmove
-/// number is 1, followed by optional moves.
+/// Sets up a starting position or a FEN with at least placement and side to
+/// move. A FEN takes defaults for missing fields and ignores fields after the
+/// sixth. The exact word `moves` starts the optional move list.
 fn reference_position<'a>(mut tokens: impl Iterator<Item = &'a str>) -> Result<Tracked, String> {
     let mut tokens = tokens.by_ref().peekable();
     let mut position = match tokens.next() {
         Some("startpos") => Tracked::from_fen(Tracked::STARTING)?,
         Some("fen") => {
-            let mut fields = Vec::new();
-            while let Some(field) = tokens.next_if(|&token| token != "moves") {
-                fields.push(field);
+            let mut fields: Vec<_> =
+                std::iter::from_fn(|| tokens.next_if(|&token| token != "moves"))
+                    .take(6)
+                    .collect();
+            if fields.len() < 2 {
+                return Err("expected piece placement and side to move".to_owned());
             }
-            Tracked::from_fen(&match fields.len() {
-                4 => format!("{} 0 1", fields.join(" ")),
-                5 => format!("{} 1", fields.join(" ")),
-                _ => fields.join(" "),
-            })?
+            // Consume any remaining FEN tokens up to the move list.
+            while tokens.next_if(|&token| token != "moves").is_some() {}
+            fields.extend(["-", "-", "0", "1"].into_iter().skip(fields.len() - 2));
+            Tracked::from_fen(&fields.join(" "))?
         }
         _ => return Err("expected startpos or fen".to_owned()),
     };
@@ -679,7 +683,7 @@ fn reference_position<'a>(mut tokens: impl Iterator<Item = &'a str>) -> Result<T
     }
     // The counters change as `rules` changes them.
     for token in tokens {
-        let movement = reference_move(&position.chess, token)
+        let movement = reference_move(&position.chess, &token.to_ascii_lowercase())
             .ok_or_else(|| format!("illegal move {token}"))?;
         position.halfmove = if movement.is_zeroing() {
             0
@@ -2068,8 +2072,9 @@ fn the_runner_sets_up_the_fens_fisher_accepts() {
         (format!("{board} w KKK - 0 1"), false),
         (format!("{board} w HAha - 0 1"), false),
         (format!("{board} W KQkq - 0 1"), false),
-        (format!("{board} w KQkq - 0 1 +3+3"), false),
-        (format!("{board} w KQkq"), false),
+        // aii-seven-fields-plus-signs and aii-three-fields-startpos-board.
+        (format!("{board} w KQkq - 0 1 +3+3"), true),
+        (format!("{board} w KQkq"), true),
         (format!("{board} w KQkq e3 0 1"), false),
         (
             "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBN~ w Qkq - 0 1".to_owned(),
@@ -2108,6 +2113,62 @@ fn the_runner_matches_staged_fen_verdicts() -> Result<(), String> {
         };
         assert_eq!(Tracked::from_fen(fen).is_ok(), expected, "{id}: {fen}");
     }
+    Ok(())
+}
+
+const FEN_PILOT_COMMANDS: &str = include_str!("../../../expectations/fen-pilot/commands.tsv");
+
+#[test]
+fn the_runner_matches_staged_fen_pilot_commands() -> Result<(), String> {
+    // aii-three-fields-castling in expectations/fen-pilot/commands.tsv.
+    let previous_fen = "4k2r/8/8/8/8/8/8/4K2R w K - 0 1";
+    let setup = format!("position fen {previous_fen}");
+    let mut mismatches = Vec::new();
+    for line in FEN_PILOT_COMMANDS
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    {
+        let fields: Vec<_> = line.split('\t').collect();
+        let [id, _ticket, verdict, _source, command, fen] = fields.as_slice() else {
+            return Err(format!("malformed FEN pilot command: {line}"));
+        };
+        let command = command.replace("\\t", "\t");
+        let mut tokens = command_tokens(&command);
+        assert_eq!(reference_command(&mut tokens), Some("position"), "{id}");
+        let actual = reference_position(tokens).map(|position| position.fen());
+        match *verdict {
+            "accept" => {
+                if actual.as_deref() != Ok(*fen) {
+                    mismatches.push(format!("{id}: expected accept {fen}, got {actual:?}"));
+                }
+            }
+            "reject" => {
+                let mut runner = Session::new(
+                    FakeEngine {
+                        replies: VecDeque::new(),
+                        stdout: VecDeque::new(),
+                        started: Instant::now(),
+                    },
+                    HANG_TIMEOUT,
+                );
+                runner.track_line(setup.as_bytes());
+                assert_eq!(
+                    runner.position.as_ref().map(Tracked::fen).as_deref(),
+                    Some(previous_fen),
+                    "{id}: earlier position"
+                );
+                runner.track_line(command.as_bytes());
+                let retained = runner.position.as_ref().map(Tracked::fen);
+                if actual.is_ok() || retained.as_deref() != Some(previous_fen) {
+                    mismatches.push(format!(
+                        "{id}: expected reject and retain {previous_fen}, got {actual:?} and {retained:?}"
+                    ));
+                }
+            }
+            _ => return Err(format!("unknown FEN pilot verdict: {line}")),
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
     Ok(())
 }
 
@@ -2198,9 +2259,9 @@ fn the_runner_keeps_the_position_after_a_joined_en_passant_field() {
             Some(Tracked::STARTING),
             "{fen:?}"
         );
-        assert_eq!(
-            check_fen_text(fen),
-            Err("FEN must have six fields"),
+        assert!(
+            reference_position(command_tokens(&format!("fen {fen}")))
+                .is_err_and(|error| error.ends_with("invalid en passant square")),
             "{fen:?}"
         );
     }
@@ -2415,14 +2476,23 @@ fn nothing_after_quit_is_read() {
 }
 
 #[test]
-fn move_counters_keep_fisher_s_range() {
-    // fisher keeps both counters as u64; shakmaty would write 4294967295.
-    let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 4294967296";
-    let position = reference_position(command_tokens(&format!("fen {fen}")));
-    assert_eq!(position.map(|position| position.fen()), Ok(fen.to_owned()));
+fn move_counters_keep_fisher_s_range() -> Result<(), String> {
+    let fields: Vec<_> = FEN_PILOT_COMMANDS
+        .lines()
+        .find(|line| line.starts_with("ec3-fullmove-2-32\t"))
+        .ok_or("missing ec3-fullmove-2-32")?
+        .split('\t')
+        .collect();
+    let [_, _, "accept", _, command, fen] = fields.as_slice() else {
+        return Err("malformed ec3-fullmove-2-32".to_owned());
+    };
+    let mut tokens = command_tokens(command);
+    assert_eq!(reference_command(&mut tokens), Some("position"));
+    let position = reference_position(tokens)?;
+    assert_eq!(position.fen(), *fen);
     let error = rejection(run_against_fake(
         &format!(
-            "> position fen {fen}\n> go depth 4\n< info depth 4 score {{score}} nodes {{nodes}}\n\
+            "> {command}\n> go depth 4\n< info depth 4 score {{score}} nodes {{nodes}}\n\
              < bestmove e2e4\n! exit\n"
         ),
         vec![
@@ -2430,7 +2500,12 @@ fn move_counters_keep_fisher_s_range() {
             vec!["info depth 4 score cp 0 nodes 99", "bestmove e2e4"],
         ],
     ));
-    assert!(error.contains("- 0 4294967296 is not compared"), "{error}");
+    let fields: Vec<_> = fen.split(' ').skip(3).collect();
+    assert!(
+        error.contains(&format!("{} is not compared", fields.join(" "))),
+        "{error}"
+    );
+    Ok(())
 }
 
 #[test]

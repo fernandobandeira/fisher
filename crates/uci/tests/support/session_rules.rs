@@ -55,7 +55,7 @@ use std::{
 
 use deepening::{FinishedDepth, Score, SearchReport};
 use shakmaty::{
-    Board, CastlingMode, Chess, Color, Position as _, PositionError, fen::Fen, uci::UciMove,
+    Board, CastlingMode, Chess, Color, Move, Position as _, PositionError, fen::Fen, uci::UciMove,
 };
 
 pub(super) const HANG_TIMEOUT: Duration = Duration::from_secs(30);
@@ -780,7 +780,7 @@ fn payload(text: &str, prefix: &str) -> bool {
         .is_some_and(|value| !value.trim().is_empty())
 }
 
-fn command_tokens(text: &str) -> impl Iterator<Item = &str> {
+pub(super) fn command_tokens(text: &str) -> impl Iterator<Item = &str> {
     text.split(|ch: char| ch.is_ascii_whitespace() || ch == '\x0b')
         .filter(|token| !token.is_empty())
 }
@@ -985,7 +985,7 @@ fn bestmove_words(text: &str) -> Option<(&str, Option<&str>)> {
     }
 }
 
-fn position<'a>(words: impl Iterator<Item = &'a str>) -> Option<Chess> {
+pub(super) fn position<'a>(words: impl Iterator<Item = &'a str>) -> Option<Chess> {
     let mut words = words.peekable();
     let mut position = match words.next()? {
         "startpos" => Chess::default(),
@@ -995,7 +995,7 @@ fn position<'a>(words: impl Iterator<Item = &'a str>) -> Option<Chess> {
     match words.next() {
         Some("moves") => {
             for text in words {
-                let movement = text.parse::<UciMove>().ok()?.to_move(&position).ok()?;
+                let movement = standard_move(&position, &text.to_ascii_lowercase())?;
                 position.play_unchecked(movement);
             }
         }
@@ -1009,23 +1009,20 @@ fn fen_position<'a>(
     words: &mut std::iter::Peekable<impl Iterator<Item = &'a str>>,
 ) -> Option<Chess> {
     let fields: Vec<_> = std::iter::from_fn(|| words.next_if(|&word| word != "moves")).collect();
-    let [pieces, color, castling, en_passant, clocks @ ..] = fields.as_slice() else {
+    let [pieces, color, rest @ ..] = fields.as_slice() else {
         return None;
     };
-    // Shakmaty's FEN reader also accepts placement extensions for variants.
-    if !is_standard_placement(pieces) {
+    let castling = rest.first().copied().unwrap_or("-");
+    let en_passant = rest.get(1).copied().unwrap_or("-");
+    // Shakmaty accepts placement extensions and underscores as separators.
+    if !is_standard_placement(pieces) || !matches!(*color, "w" | "b") || en_passant.contains('_') {
         return None;
     }
-    match clocks {
-        [] => {}
-        [halfmove] => {
-            fen_decimal(halfmove)?;
-        }
-        [halfmove, fullmove] => {
-            fen_decimal(halfmove)?;
-            std::num::NonZeroU64::new(fen_decimal(fullmove)?)?;
-        }
-        _ => return None,
+    if let Some(halfmove) = rest.get(2) {
+        fen_decimal(halfmove)?;
+    }
+    if let Some(fullmove) = rest.get(3) {
+        std::num::NonZeroU64::new(fen_decimal(fullmove)?)?;
     }
     // The counters can exceed Chess's range. Pass only the first four fields.
     // Standard castling mode checks the king and rook home squares.
@@ -1099,11 +1096,7 @@ fn fen_decimal(text: &str) -> Option<u64> {
 
 // A ponder move is a legal move in the position after the bestmove's move.
 fn legal_after(position: &Chess, text: &str, ponder: &str) -> bool {
-    let Some(movement) = text
-        .parse::<UciMove>()
-        .ok()
-        .and_then(|movement| movement.to_move(position).ok())
-    else {
+    let Some(movement) = standard_move(position, text) else {
         return false;
     };
     let mut after = position.clone();
@@ -1115,9 +1108,15 @@ fn legal(position: &Chess, text: &str) -> bool {
     if text == "0000" {
         position.legal_moves().is_empty()
     } else {
-        text.parse::<UciMove>()
-            .is_ok_and(|movement| movement.to_move(position).is_ok())
+        standard_move(position, text).is_some()
     }
+}
+
+fn standard_move(position: &Chess, text: &str) -> Option<Move> {
+    let uci_move = text.parse::<UciMove>().ok()?;
+    let movement = uci_move.to_move(position).ok()?;
+    // Shakmaty also parses castling as the king moving onto its rook.
+    (UciMove::from_standard(movement) == uci_move).then_some(movement)
 }
 
 fn movement(movement: &rules::Move) -> String {

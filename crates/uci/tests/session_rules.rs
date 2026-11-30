@@ -11,6 +11,7 @@ use deepening::{FinishedDepth, Score, SearchReport};
 use session_rules::{
     Event, Event::*, PONDER_MOVE_REQUIRED, PONDER_OPTION_DECLARED, check, scripted_input,
 };
+use shakmaty::{EnPassantMode, fen::Fen};
 
 const A: &str = "7k/8/5K1Q/8/8/8/8/8 b - - 0 1";
 const B: &str = "7k/8/5K2/6Q1/8/8/8/8 b - - 0 1";
@@ -327,6 +328,66 @@ fn rule_5_bestmove_is_legal_in_the_accepted_position() {
             QUIT,
         ],
     );
+}
+
+fn check_castling_bestmove(id: &str) -> Result<(), String> {
+    let command = |id: &str| {
+        FEN_PILOT_COMMANDS
+            .lines()
+            .find_map(|line| {
+                let mut fields = line.split('\t');
+                (fields.next()? == id).then(|| fields.nth(3)).flatten()
+            })
+            .and_then(|command| command.split_once(" moves "))
+            .ok_or_else(|| format!("missing castling command for {id}"))
+    };
+    let (position, standard) = command(id)?;
+    let (_, onto_rook) = command(&format!("{id}-onto-rook"))?;
+    let fen = position
+        .strip_prefix("position fen ")
+        .ok_or("expected position fen")?;
+    let root = rules::Position::from_fen(fen).map_err(|error| error.to_string())?;
+    let movement = root
+        .legal_moves()
+        .into_iter()
+        .find(|movement| format!("{}{}", movement.from(), movement.to()) == standard)
+        .ok_or_else(|| format!("{id}: no legal move {standard}"))?;
+    let report = Report(reported_best_move(Some(movement)));
+    let valid = format!("bestmove {standard}\n");
+    let invalid = format!("bestmove {onto_rook}\n");
+    accepts(&[
+        Command(position),
+        GO,
+        report.clone(),
+        Response(&valid),
+        QUIT,
+    ]);
+    rejects(
+        5,
+        id,
+        &[Command(position), GO, report, Response(&invalid), QUIT],
+    );
+    Ok(())
+}
+
+#[test]
+fn rule_5_white_kingside_bestmove_uses_the_king_destination() -> Result<(), String> {
+    check_castling_bestmove("3mg-white-kingside")
+}
+
+#[test]
+fn rule_5_white_queenside_bestmove_uses_the_king_destination() -> Result<(), String> {
+    check_castling_bestmove("3mg-white-queenside")
+}
+
+#[test]
+fn rule_5_black_kingside_bestmove_uses_the_king_destination() -> Result<(), String> {
+    check_castling_bestmove("3mg-black-kingside")
+}
+
+#[test]
+fn rule_5_black_queenside_bestmove_uses_the_king_destination() -> Result<(), String> {
+    check_castling_bestmove("3mg-black-queenside")
 }
 
 #[test]
@@ -867,6 +928,53 @@ fn the_session_checker_matches_staged_fen_verdicts() -> Result<(), String> {
     Ok(())
 }
 
+const FEN_PILOT_COMMANDS: &str = include_str!("../../../expectations/fen-pilot/commands.tsv");
+
+#[test]
+fn the_session_checker_matches_staged_fen_pilot_commands() -> Result<(), String> {
+    let mut mismatches = Vec::new();
+    for line in FEN_PILOT_COMMANDS
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    {
+        let fields: Vec<_> = line.split('\t').collect();
+        let [id, _ticket, verdict, _source, command, fen] = fields.as_slice() else {
+            return Err(format!("malformed FEN pilot command: {line}"));
+        };
+        let command = command.replace("\\t", "\t");
+        let result = match *verdict {
+            "accept" => check(&[Command(&command), READY, READY_OK, QUIT]),
+            "reject" => check(&[
+                POSITION_A,
+                Command(&command),
+                READY,
+                Response("info string position rejected: invalid position\n"),
+                READY_OK,
+                GO,
+                best_move_report(A),
+                MOVE_A,
+                QUIT,
+            ]),
+            _ => return Err(format!("unknown FEN pilot verdict: {line}")),
+        };
+        let expected =
+            (*verdict == "accept").then(|| fen.split(' ').take(4).collect::<Vec<_>>().join(" "));
+        let mut words = session_rules::command_tokens(&command);
+        assert_eq!(words.next(), Some("position"), "{id}");
+        let actual = session_rules::position(words).map(|position| {
+            let fen = Fen::from_position(&position, EnPassantMode::Legal).to_string();
+            fen.split(' ').take(4).collect::<Vec<_>>().join(" ")
+        });
+        if result.is_err() || actual != expected {
+            mismatches.push(format!(
+                "{id}: expected {verdict} {expected:?}, got {result:?} and {actual:?}"
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+    Ok(())
+}
+
 fn check_fen_board_rejection(fen: &str) {
     let command = format!("position fen {fen}");
     accepts(&[
@@ -1165,7 +1273,7 @@ fn fen_clocks_follow_the_engines_existing_decimal_rules() -> io::Result<()> {
         (" 18446744073709551616 1", false),
         (" 0 18446744073709551616", false),
         (" 0 0", false),
-        (" 0 1 extra", false),
+        (" 0 1 extra", true), // aii-seven-fields-extra
     ] {
         let command = format!("position fen {fen}{clocks}");
         let input = format!("{command}\nisready\nquit\n").into_bytes();
@@ -2259,6 +2367,34 @@ fn two_variations(fen: &str, first: &[&str], second: &[&str]) -> Event<'static> 
         terminal_score: None,
         variations,
     }))
+}
+
+#[test]
+fn rule_5_ponder_castling_uses_the_king_destination() {
+    // The position before either king castles in 3mg-startpos-both-kingside.
+    let fen = "rnbqk2r/pppp1ppp/5n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4";
+    let command = format!("position fen {fen}");
+    let moves = ["e1g1", "e8g8"];
+    let depth = two_variations(fen, &moves, &[]);
+    let movement = variation(fen, &moves).into_iter().next();
+    let info = Response("info depth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv e1g1 e8g8\n");
+    let record = |line| {
+        [
+            Command(&command),
+            GO,
+            depth.clone(),
+            Report(reported_best_move(movement)),
+            info.clone(),
+            Response(line),
+            QUIT,
+        ]
+    };
+    accepts(&record("bestmove e1g1 ponder e8g8\n"));
+    rejects(
+        5,
+        "ponder castling onto the rook",
+        &record("bestmove e1g1 ponder e8h8\n"),
+    );
 }
 
 // D106: a ponder move is the second move of variation 1 of the last

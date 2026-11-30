@@ -25,7 +25,7 @@ here came from running fisher.
 A schedule cannot be a transcript: the transcript grammar fixes the order
 of lines, not when a reading of the clock observes a deadline, and
 [`../README.md`](../README.md#uci-transcripts) forbids waiting a fixed time
-to show that nothing was sent. The sessions in [`go-ponder/`](go-ponder/)
+to show that nothing was sent. The sessions in [`../uci/pondering/`](../uci/pondering/)
 cover what order can show: no `bestmove` before `ponderhit`, the time limit
 not applied while pondering (`go ponder movetime 1 depth 2`), and a
 `ponderhit` that finds the time passed answering without more depths.
@@ -86,7 +86,7 @@ the schedules that reach depth 3 name no total for it.
 ## The Ponder option and the clock (fisher-2ha.4)
 
 Added on 2026-11-29 by fisher-2ha.1 after review, for fisher-2ha.4. The
-sessions `ponder-option/unchanged-true.uci` and `unchanged-false.uci`
+sessions `../uci/pondering/unchanged-true.uci` and `unchanged-false.uci`
 compare two runs, but their only clock is `wtime 0`, which gives no time
 at all, so they cannot see a change to the time for the move. Stockfish
 adds a quarter to its time for the move when `Ponder` is true; D110 says

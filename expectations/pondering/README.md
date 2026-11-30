@@ -125,12 +125,12 @@ holds it.
 
 | Case | Stockfish 19 | fisher | Source |
 |---|---|---|---|
-| `go ponder` on a position with no legal move | `info depth 0 ...` and `bestmove (none)` at once | The depth-0 line at once, `0000` held until `ponderhit` or `stop` (`go-ponder/terminal.uci`) | D107, rule 2 |
+| `go ponder` on a position with no legal move | `info depth 0 ...` and `bestmove (none)` at once | The depth-0 line at once, `0000` held until `ponderhit` or `stop` (`../uci/pondering/terminal.uci`) | D107, rule 2 |
 | The ponder move after depth 1 | Taken from its table: `bestmove c5b5 ponder b6b5` | None (`../uci/pondering/depths.uci`) | D106 |
-| `setoption name Ponder value maybe` | Nothing | An `info string` naming `Ponder` (`ponder-option/option-values.uci`) | D110 |
+| `setoption name Ponder value maybe` | Nothing | An `info string` naming `Ponder` (`../uci/pondering/option-values.uci`) | D110 |
 | `setoption name Ponder value TRUE` | Refused silently | Accepted as true | The specification, `setoption` |
 | `setoption` during a search | Waits for the search to end, so under `go infinite` it read nothing more, not even `stop` | Rejected with `setoption rejected: waiting for stop` | D46 |
-| `position` and `go` during pondering | Waits for the search to end, so under `go ponder` it read nothing more | Rejected with one `info string` each (`go-ponder/rejected.uci`) | Rule 8, D23 |
+| `position` and `go` during pondering | Waits for the search to end, so under `go ponder` it read nothing more | Rejected with one `info string` each (`../uci/pondering/rejected.uci`) | Rule 8, D23 |
 | `go nodes 0` | No node limit | The first legal move at once, no ponder move | D20 |
 | Time for the move with `Ponder` true | A quarter more | Unchanged ([`schedules.md`](schedules.md#the-ponder-option-and-the-clock-fisher-2ha4)) | D110 |
 
@@ -164,7 +164,7 @@ active sessions already use: a depth-1 total is the number of legal moves,
 a depth-2 total below a root with one legal move is exact (owner decision on
 PR #74), and every other total reads `{nodes}` (fisher-4yn.1). python-chess
 1.11.2 gives 29 legal moves after e2e4 e7e5 and 30 after e2e4 c7c5, none a
-capture, for `go-ponder/wrong-guess.uci`.
+capture, for `../uci/pondering/wrong-guess.uci`.
 
 ## Coverage
 
@@ -172,16 +172,16 @@ Each rule and each claim of fisher-2ha, and what would catch it broken.
 
 | Rule or claim | Sessions | Checker | Schedules |
 |---|---|---|---|
-| Rule 2 as amended: no `bestmove` after `go ponder` before `ponderhit` or `stop`, whatever the limit, and with no legal move | `go-ponder/limit-held`, `terminal`, `go-parameters-case.txt`, `scores-ponder`, `quit-*`, `end-of-input-*` | Rule 2 (`rule_2_go_ponder_holds_its_move`; the model's `PonderLimitReleases`); staged `holds_the_move_when_a_limit_is_reached_while_pondering`, `a_position_with_no_legal_move_holds_0000_while_pondering` and the four-step sequences | The depth-limit schedule |
-| Rule 11: `ponderhit` makes the search its `go`'s, counted from the `go`; at once if a limit holds; held under `infinite` | `go-ponder/limit-held` (expired `movetime` and clock), `infinite`, `terminal`, `scores-ponder` | Rule 11 (`rule_11_ponderhit_makes_the_search_its_go`, `ponderhit_does_not_cut_a_finite_search_short`; the model's `PonderhitReleasesPonderInfinite`); staged `ponderhit_leaves_go_ponder_infinite_held_until_stop`, `ponderhit_during_a_finite_ponder_search_does_not_cut_it_short` | All seven, and the release measurement for 250 ms |
-| Rule 12: `ponderhit` when not pondering is ignored | `go-ponder/ponderhit-ignored`, `ignored-commands.uci`, `limit-held` (twice) | Rule 12 (`rule_12_ponderhit_without_pondering_changes_nothing`, `ponderhit_does_not_cut_a_finite_search_short`; the model's `PonderhitReleasesInfinite` and `IdlePonderhitRepeats`); staged `ponderhit_during_go_infinite_changes_nothing`, `ponderhit_during_a_finite_real_search_does_not_interrupt_it` | |
-| Rules 1, 3, 8 and 9 during pondering | `go-ponder/wrong-guess`, `rejected`, `quit-*`, `end-of-input-*` | `rules_1_3_8_and_9_apply_to_pondering`; staged `stop_during_pondering_...`, `position_go_and_setoption_are_rejected_...`, `quit_and_end_of_input_...` | |
+| Rule 2 as amended: no `bestmove` after `go ponder` before `ponderhit` or `stop`, whatever the limit, and with no legal move | `../uci/pondering/limit-held`, `terminal`, `go-parameters-case.txt`, `scores-ponder`, `quit-*`, `end-of-input-*` | Rule 2 (`rule_2_go_ponder_holds_its_move`; the model's `PonderLimitReleases`); staged `holds_the_move_when_a_limit_is_reached_while_pondering`, `a_position_with_no_legal_move_holds_0000_while_pondering` and the four-step sequences | The depth-limit schedule |
+| Rule 11: `ponderhit` makes the search its `go`'s, counted from the `go`; at once if a limit holds; held under `infinite` | `../uci/pondering/limit-held` (expired `movetime` and clock), `infinite`, `terminal`, `scores-ponder` | Rule 11 (`rule_11_ponderhit_makes_the_search_its_go`, `ponderhit_does_not_cut_a_finite_search_short`; the model's `PonderhitReleasesPonderInfinite`); staged `ponderhit_leaves_go_ponder_infinite_held_until_stop`, `ponderhit_during_a_finite_ponder_search_does_not_cut_it_short` | All seven, and the release measurement for 250 ms |
+| Rule 12: `ponderhit` when not pondering is ignored | `../uci/pondering/ponderhit-ignored`, `../uci/ignored-commands.uci`, `limit-held` (twice) | Rule 12 (`rule_12_ponderhit_without_pondering_changes_nothing`, `ponderhit_does_not_cut_a_finite_search_short`; the model's `PonderhitReleasesInfinite` and `IdlePonderhitRepeats`); staged `ponderhit_during_go_infinite_changes_nothing`, `ponderhit_during_a_finite_real_search_does_not_interrupt_it` | |
+| Rules 1, 3, 8 and 9 during pondering | `../uci/pondering/wrong-guess`, `rejected`, `quit-*`, `end-of-input-*` | `rules_1_3_8_and_9_apply_to_pondering`; staged `stop_during_pondering_...`, `position_go_and_setoption_are_rejected_...`, `quit_and_end_of_input_...` | |
 | Every `bestmove` names the ponder move exactly when variation 1 of the last finished depth has a second move, and it is that move | `../uci/pondering/*`, and every active session through the record | `a_ponder_move_is_the_second_move_of_variation_one`: a ponder move sent must be legal and right now; from fisher-2ha.3 on (`PONDER_MOVE_REQUIRED`) one must be sent | |
-| fisher declares `Ponder`, and setting it changes nothing | `ponder-option/*` | `the_ponder_option_is_declared_and_its_values_read` and `the_real_reply_to_uci_agrees_with_the_session_checker`, with the staged verdicts from fisher-2ha.4 on (`PONDER_OPTION_DECLARED`); `ponder_changes_no_request_and_no_reply` (`staged/ponder_invariance.rs`) over 40 command sequences | The clock case for `Ponder` true, staged as `staged/ponder_option.rs` |
-| A `stop` during pondering gets one `bestmove`, and the `position` and `go` that follow are accepted | `go-ponder/wrong-guess` | `rules_1_3_8_and_9_apply_to_pondering`; staged `stop_during_pondering_...` | |
+| fisher declares `Ponder`, and setting it changes nothing | `../uci/multipv/handshake.uci`, the option sessions of `../uci/pondering/` (`option-values`, `option-line-after-value`, `during-search`, `unchanged-*`); fisher-a2q.1.2 moved the two `-with-hash` files over `handshake` and `option-line-after-value` | `the_ponder_option_is_declared_and_its_values_read` and `the_real_reply_to_uci_agrees_with_the_session_checker`, with the staged verdicts from fisher-2ha.4 on (`PONDER_OPTION_DECLARED`); `ponder_changes_no_request_and_no_reply` (`staged/ponder_invariance.rs`) over 40 command sequences | The clock case for `Ponder` true, staged as `staged/ponder_option.rs` |
+| A `stop` during pondering gets one `bestmove`, and the `position` and `go` that follow are accepted | `../uci/pondering/wrong-guess` | `rules_1_3_8_and_9_apply_to_pondering`; staged `stop_during_pondering_...` | |
 | `ponderhit` when not pondering is ignored | as rule 12 | as rule 12 | |
 | No order of commands and reports releases a move early or twice | | The model with `go ponder`, `go ponder infinite` and `ponderhit` (`model_records_with_pondering_obey_session_rules`); staged `checks_every_sequence_with_pondering_up_to_four_steps` | |
-| Pondering changes no score | `go-ponder/scores-go` and `scores-ponder`, compared by a runner check fisher-2ha.5 adds | | |
+| Pondering changes no score | `../uci/pondering/scores-go` and `scores-ponder`, compared by a runner check fisher-2ha.5 adds | | |
 | fisher survives games with pondering on | None here | None here | None here: fisher-2ha.2 stages the script of D109 |
 
 One claim of the parent has no check staged here: games with pondering on.
@@ -343,16 +343,16 @@ fisher-8sw.
 
 | Copy | Fails |
 |---|---|
-| Releases the move when a limit is reached while pondering (D108) | `go-ponder/limit-held.uci` at the first `readyok`; staged `holds_the_move_...` and the sequences (rule 2) |
-| `ponderhit` releases a move held under `go infinite` | `go-ponder/ponderhit-ignored.uci`; `rule_12_...` and the model (rule 12) |
-| `ponderhit` releases a move held under `go ponder infinite` | `go-ponder/infinite.uci`, `terminal.uci`; staged `ponderhit_leaves_go_ponder_infinite_held_until_stop` (rule 11) |
+| Releases the move when a limit is reached while pondering (D108) | `../uci/pondering/limit-held.uci` at the first `readyok`; staged `holds_the_move_...` and the sequences (rule 2) |
+| `ponderhit` releases a move held under `go infinite` | `../uci/pondering/ponderhit-ignored.uci`; `rule_12_...` and the model (rule 12) |
+| `ponderhit` releases a move held under `go ponder infinite` | `../uci/pondering/infinite.uci`, `terminal.uci`; staged `ponderhit_leaves_go_ponder_infinite_held_until_stop` (rule 11) |
 | `ponderhit` acts as `stop`: it sets the interrupt of a finite ponder search before its limit | Staged `ponderhit_during_a_finite_ponder_search_does_not_cut_it_short` (`go ponder depth 3`, held after depth 1; the copy sends `bestmove h8g8` where `info depth 2` is due); the checker's rule 11 (`ponderhit_does_not_cut_a_finite_search_short`, at depth 4 and at the cap: `go ponder depth 256` ends at depth 255; `ponderhit_is_judged_by_the_limits_that_can_end_a_search`, at depth 5 beside words that end nothing). No session: a transcript cannot hold a search before its limit, and every staged `ponderhit` under `go ponder` arrives after a limit was reached, after the time passed, or under `infinite` |
 | `ponderhit` acts as `stop` only when the `go` has a time limit (`movetime` or a clock) | Staged `ponderhit_during_a_ponder_search_with_movetime_does_not_cut_it_short` (`go ponder movetime 60000`) and `..._on_the_clock_...` (`go ponder wtime 600000 btime 600000`): held after depth 1, then `ponderhit`, `isready` and `readyok`; the copy has set the interrupt (and, read on, sends `bestmove h8g8` where `info depth 2` is due). Not the checker: under a time limit it cannot tell that release from expiry. This copy passes the depth case above |
-| `ponderhit` with no pondering interrupts a finite search | Staged `ponderhit_during_a_finite_real_search_does_not_interrupt_it`, which holds `go depth 2` before it starts and requires both depths after `ponderhit`; the checker's rule 12 (`ponderhit_does_not_cut_a_finite_search_short`). `go-ponder/ponderhit-ignored.uci` sends `ponderhit` during `go depth 4` on a position with one legal move, but that search most likely finishes before the `ponderhit` arrives, so the session does not catch this copy |
+| `ponderhit` with no pondering interrupts a finite search | Staged `ponderhit_during_a_finite_real_search_does_not_interrupt_it`, which holds `go depth 2` before it starts and requires both depths after `ponderhit`; the checker's rule 12 (`ponderhit_does_not_cut_a_finite_search_short`). `../uci/pondering/ponderhit-ignored.uci` sends `ponderhit` during `go depth 4` on a position with one legal move, but that search most likely finishes before the `ponderhit` arrives, so the session does not catch this copy |
 | `ponderhit` restarts the time for the move | The first, second, fifth and seventh schedules |
 | `ponderhit` restarts the count of nodes | The sixth schedule (`go ponder nodes 30`: the copy enters node 31) |
-| Applies a time limit while pondering | `go-ponder/limit-held.uci` (`go ponder movetime 1 depth 2` loses its depths) |
-| Answers `bestmove 0000` at once after `go ponder` on a position with no legal move, as Stockfish 19 does | `go-ponder/terminal.uci`; staged `a_position_with_no_legal_move_holds_0000_while_pondering` |
+| Applies a time limit while pondering | `../uci/pondering/limit-held.uci` (`go ponder movetime 1 depth 2` loses its depths) |
+| Answers `bestmove 0000` at once after `go ponder` on a position with no legal move, as Stockfish 19 does | `../uci/pondering/terminal.uci`; staged `a_position_with_no_legal_move_holds_0000_while_pondering` |
 | With `Ponder` true: a quarter added to `wtime` only when the `go` has `winc` (fisher-2ha.4) | `ponder_changes_no_request_and_no_reply` (`go wtime 60000 btime 50000 winc 1000 binc 2000`: the search receives `wtime` 75 s). Passes `staged/ponder_option.rs` |
 | With `Ponder` true: a quarter added to `btime` (fisher-2ha.4) | The same check (`go wtime 60000 btime 60000`: `btime` 75 s). Passes `staged/ponder_option.rs` |
 | With `Ponder` true: a quarter added to `movetime` (fisher-2ha.4) | The same check (`go movetime 1000`: 1.25 s). Passes `staged/ponder_option.rs` |
@@ -384,6 +384,15 @@ interrupt's value when the search receives each request, and fails the
 tenth and eleventh rows.
 
 ## Activation
+
+Activation is complete as of `5a38695`: fisher-2ha.3, fisher-2ha.4 and
+fisher-2ha.5 had moved their files by `826f12a`, and fisher-a2q.1.2
+activated the two `-with-hash` files as [The Hash option](#the-hash-option)
+says. The rest of this README names each moved file by its current path.
+The steps below are kept as they were run, so they name the staging paths
+the files were moved from. What stays here is
+`go-ponder/go-parameters-case.txt`, whose lines step 2 of fisher-2ha.5
+copied into `../uci/go-parameters.uci`.
 
 The expected values are not edited at activation. Each step that moves a
 file is a pure rename; a step that changes `expectations/README.md` adds or
@@ -501,6 +510,7 @@ has no `Ponder` line and would fail a correct fisher; and
 `ponder-option/option-line-after-value-with-hash.uci` replaces
 `expectations/uci/pondering/option-line-after-value.uci`. Both are pure
 renames. The session checker needs no change for `Hash` in either order.
+fisher-2ha.4 landed first, and fisher-a2q.1.2 made both moves in `5a38695`.
 
 ### fisher-2ha.5: go ponder and ponderhit
 
@@ -582,7 +592,7 @@ Made on 2026-11-29 and then removed. None supplied a value.
   move and send no `go ponder`: `no-ponder-move`, the two `unchanged`
   sessions and the `ignored-commands` successor. With the ` ponder P` part
   removed from their bestmove records, `../uci/pondering/*` and
-  `go-ponder/ponderhit-ignored` passed whole: fisher's search agrees with
+  `../uci/pondering/ponderhit-ignored` passed whole: fisher's search agrees with
   the reference on every score, principal variation and node total there.
 - **The fixtures.** With the runner of `cce5740`, the successor of
   `repeated-searched-info.json` failed only its two changed cases, and 6 of

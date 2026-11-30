@@ -1,4 +1,4 @@
-# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../README.md.
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../../pondering/README.md.
 # Claim: position, go and setoption during pondering are rejected with
 # one info string each and change nothing; after the bestmove the earlier
 # position and setting are still current (fisher-8ie rule 8, applied to
@@ -7,11 +7,11 @@
 # for every search); D46 for setoption. The specification does not settle
 # it. Stockfish 19 does not reject: it waits for the search to end before
 # it applies position, and so under go ponder it read nothing more, not
-# even stop (probes.txt, position-go-while-pondering); fisher keeps
+# even stop (../../pondering/probes.txt, position-go-while-pondering); fisher keeps
 # rule 8. The diagnostics are those of ../../uci/go-infinite.uci and
 # ../../uci/multipv/setoption-during-search.uci.
-# Scores and principal variations: ../searchmoves/reference.py through
-# ../second-moves.txt. Searched info spelling: fisher-r6y D41.
+# Scores and principal variations: ../../searchmoves/reference.py through
+# ../../pondering/second-moves.txt. Searched info spelling: fisher-r6y D41.
 
 > position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
 > go ponder depth 2

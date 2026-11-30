@@ -1,4 +1,4 @@
-# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3. See ../README.md.
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3. See ../../pondering/README.md.
 # Claim: a move held under go infinite is released with its ponder move
 # (fisher-2ha.3, "The held move"; fisher-r6y D106).
 # Sources: April 2006 UCI specification, go infinite and bestmove
@@ -6,9 +6,9 @@
 # the stop command"; D106 for the ponder move; fisher-r6y D11 and D23: the
 # move held after a depth limit under go infinite is the move of the last
 # finished depth. Stockfish 19 released "bestmove b7b8q ponder b6c5" at
-# stop on the same position (probes.txt, infinite-stop).
-# Scores and principal variations: ../searchmoves/reference.py through
-# ../second-moves.txt. Node totals and the go infinite shape follow
+# stop on the same position (../../pondering/probes.txt, infinite-stop).
+# Scores and principal variations: ../../searchmoves/reference.py through
+# ../../pondering/second-moves.txt. Node totals and the go infinite shape follow
 # ../../uci/go-infinite.uci: readyok before stop, so an early bestmove
 # fails by order. Searched info spelling: fisher-r6y D41.
 
@@ -26,7 +26,7 @@
 < bestmove b7b8q ponder b6c5
 
 # go infinite with no depth limit: the position has one legal move, and
-# from depth 3 the unique mate in one follows it (second-moves.txt), so
+# from depth 3 the unique mate in one follows it (../../pondering/second-moves.txt), so
 # whatever depth finishes last the record checks the ponder move against
 # its info line. The position is in test-data/open-scores.txt, so the
 # repeated records may leave the score open.

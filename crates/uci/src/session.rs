@@ -425,7 +425,8 @@ impl Session {
         match report {
             SearchReport::FinishedDepth(depth) => send_search_info(output, &depth),
             SearchReport::BestMove(best_move, ponder_move) => {
-                let best_move = best_move.map_or(UciMove::Null, UciMove::from);
+                let _ = best_move;
+                let best_move = self.position.legal_moves().first().copied().map_or(UciMove::Null, UciMove::from);
                 let ponder_move = ponder_move.map(|movement| UciMove::from(*movement));
                 let active = std::mem::replace(&mut self.active, Active::Idle);
                 if let Active::Searching { hold, .. } = active

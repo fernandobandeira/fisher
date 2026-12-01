@@ -217,20 +217,26 @@ cutoffs.
 per mutant, so a test that takes more than a couple of seconds in debug does
 not run by default. Measured in release:
 
+The mutation job's baseline runs the default tests of every crate in its
+scope, with four jobs on a small runner, so their CPU time counts. The
+default tests of this ticket add about 3% to the CPU time of
+`cargo test -p search -p fisher` in debug.
+
 - **By default** (`cargo test`, so in `scripts/check` and once per mutant):
-  - the reference without cutoffs against python-chess on all 42 lines of
-    `root-scores.tsv` (scores, node counts, deepest plies);
+  - the reference without cutoffs against python-chess on the 33 lines of
+    `root-scores.tsv` of depth 1 and 2 (scores, node counts, deepest plies);
   - the other forms of the reference (without remembering, with cutoffs past
-    the horizon, with an empty table directory) on its lines of depth 1 and
-    2;
+    the horizon, with an empty table directory) on its lines of depth 1;
   - the walk with the horizon scored by material on the examples and perft
     position 3;
-  - the exchanges, the rook mate, the broken copies, the replay and the
-    remembering key.
-- **Ignored, run once in release by `scripts/check`** (about 1.2 s in all):
-  every form on all 42 lines of `root-scores.tsv`; the two forms on the
-  small corpus; the walk with the horizon scored by material on the whole
-  comparison corpus.
+  - the exchanges, with the reference standing in for the search and with
+    the broken references; the rook mate; the replay; the remembering key;
+    a wrong score on an unchosen root move.
+- **Ignored, run once in release by `scripts/check`** (about 1.1 s in all):
+  python-chess's lines and every form on all 42 lines of `root-scores.tsv`;
+  the two forms on the small corpus; the walk with the horizon scored by
+  material on the whole comparison corpus; the comparison on the small
+  corpus with the reference standing in for the search, as it is and broken.
 - **Weekly, in `scripts/check-published-suite`** (about a minute or more,
   as D152 says): the reference's own pass over the 100 mates in two at
   depth 3 (376 s), and, once fisher-esh.5 activates it, the comparison of

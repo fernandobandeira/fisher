@@ -126,7 +126,9 @@ of milliseconds of at least 1 with no leading zero. The principal
 variation contains one to D UCI moves separated by single spaces, where D
 is the depth. Once fisher-esh.5 turns on `SEARCH_LOOKS_PAST_THE_HORIZON`
 in the runner, it may hold more than D moves, and a mate distance may
-exceed the depth (D143); see [past-the-horizon](past-the-horizon/README.md). Each move contains two squares
+exceed the depth (D143); see [past-the-horizon](past-the-horizon/README.md).
+Once fisher-esh.6 turns on `SEARCH_SENDS_SELDEPTH`, `seldepth N` follows
+`depth D` (see [the staged allowance](past-the-horizon/seldepth/README.md)). Each move contains two squares
 and an optional lowercase promotion suffix. The move pattern excludes
 `0000`. Digits in every allowance are ASCII. The runner checks the nodes
 per second from the reported nodes and time. At depths 1 to 4 it also
@@ -626,6 +628,20 @@ lines read for D142 are in the README. Without cutoffs the reference is too
 slow for positions with many pieces, so by D152 it judges a small corpus,
 and the same reference with cutoffs past the horizon only judges the whole
 corpus; the README holds the timings.
+
+fisher-esh.3 staged the successors of the 40 sessions of `uci/` whose
+literal score, node total, principal variation or `bestmove` changes once the
+search looks past the horizon (D145), in
+[`past-the-horizon/uci/`](past-the-horizon/uci/) at the same paths, for
+fisher-esh.5 to move over the active ones, and a session with a mate found
+only past the horizon (D143). A node total stays exact only where no position
+at the horizon has a capture, a promotion to a queen or a check: the 59 of
+D38 goes, and the blocked pawns `4k3/8/8/p7/P7/8/8/4K3 w`, 5 and 19 nodes,
+take its place. The pondering sessions move to a position whose best move
+and ponder move stay unique past the horizon. It also staged the
+[`seldepth` allowance](past-the-horizon/seldepth/README.md) for fisher-esh.6.
+The [past-the-horizon README](past-the-horizon/README.md#restaged-sessions-fisher-esh3)
+lists every changed value, old and new.
 
 ## FEN pilot decisions
 

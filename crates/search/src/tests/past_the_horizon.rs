@@ -32,6 +32,8 @@
 
 mod exchanges;
 mod mates;
+mod moved;
+mod print;
 mod replay;
 mod staged;
 mod witness;

@@ -10,6 +10,16 @@ only where every principal variation of the best root move shares it. Usage:
 
     python3 -I second-moves.py '<fen>' <depth> [<depth>...]
 
+The switch --past-the-horizon, added by fisher-esh.3 on 2026-12-01 by an
+author who implements none of fisher-esh.5, turns on the same switch of
+reference.py (fisher-r6y D141 to D143, D151 and the draws by rule of D119):
+
+    python3 -I second-moves.py --past-the-horizon '<fen>' <depth> [<depth>...]
+
+A reply then reaches the root move's score when the reference past the
+horizon scores the position after it the same. Without the switch the output
+is what it was before.
+
 For each depth it prints each root move with its exact score, best first,
 and the set of replies that reach that score below it. A root move whose
 score ends the game at once (a reply set of "none") has a principal
@@ -53,9 +63,13 @@ def replies_reaching(board, depth):
 
 
 def main():
-    fen = sys.argv[1]
+    arguments = sys.argv[1:]
+    if arguments and arguments[0] == "--past-the-horizon":
+        reference.PAST_THE_HORIZON = True
+        arguments = arguments[1:]
+    fen = arguments[0]
     print(f"fen {fen}")
-    for depth in map(int, sys.argv[2:]):
+    for depth in map(int, arguments[1:]):
         board = chess.Board(fen)
         rows = replies_reaching(board, depth)
         best = rows[0][0]

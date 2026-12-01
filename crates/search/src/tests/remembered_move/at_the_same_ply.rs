@@ -20,10 +20,10 @@ use crate::tests::{
 // gives White +700. Replaying the move stored after Rb4 puts the rook back
 // on b4, where it cannot take the knight, and wrongly cuts off Ra4+.
 // White's king on c5 blocks Rc8, and the pawn on d7 prevents Nd7.
-const ROOT: &str = "kn6/3p4/8/2K5/2R5/6B1/8/8 w - - 0 1";
-const FIRST_ROOT_MOVE: &str = "c4b4";
-const SECOND_ROOT_MOVE: &str = "c4a4";
-const SHARED_REPLY: &str = "b8a6";
+pub(in crate::tests) const ROOT: &str = "kn6/3p4/8/2K5/2R5/6B1/8/8 w - - 0 1";
+pub(in crate::tests) const FIRST_ROOT_MOVE: &str = "c4b4";
+pub(in crate::tests) const SECOND_ROOT_MOVE: &str = "c4a4";
+pub(in crate::tests) const SHARED_REPLY: &str = "b8a6";
 
 type TestResult = Result<(), Box<dyn Error>>;
 

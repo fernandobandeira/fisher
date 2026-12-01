@@ -1,0 +1,64 @@
+# Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/. The search now looks past the
+# horizon (fisher-r6y D141 to D143); a node total stays exact only where no
+# position at the horizon has a capture, a promotion to a queen or a check
+# (D145). expectations/past-the-horizon/README.md lists each changed value,
+# old and new, and its source.
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../../pondering/README.md.
+# Claim: position, go and setoption during pondering are rejected with
+# one info string each and change nothing; after the bestmove the earlier
+# position and setting are still current (fisher-8ie rule 8, applied to
+# pondering unchanged; fisher-r6y D23 and D46).
+# Sources: rule 8 and its owner decisions (fisher-l7f.9, D23: it holds
+# for every search); D46 for setoption. The specification does not settle
+# it. Stockfish 19 does not reject: it waits for the search to end before
+# it applies position, and so under go ponder it read nothing more, not
+# even stop (../../pondering/probes.txt, position-go-while-pondering); fisher keeps
+# rule 8. The diagnostics are those of ../../uci/go-infinite.uci and
+# ../../uci/multipv/setoption-during-search.uci.
+# Scores and principal variations: ../../searchmoves/reference.py through
+# ../../pondering/second-moves.txt. Searched info spelling: fisher-r6y D41.
+# fisher-esh.3, 2026-12-01: past the horizon (fisher-r6y D141, D142) the
+# promotion position 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w no longer has one best
+# move: c5b5 ties b7b8q at cp 600 at depths 1 to 4, and its depth-1 total is
+# no longer the number of legal moves (D145). Its place is taken by
+# 3R1b2/3P3k/8/6n1/8/8/8/2K5 w, where Rxf8 is the only best move at depths 1
+# to 4 (cp 300, 500, 500, 600), g5e6 the only reply that reaches its score at
+# depths 2 to 4, no other root move's reply at depths 2 and 3 is g5e6, and no
+# capture or check follows any root move, so depth 1 enters its 10 legal moves
+# (expectations/pondering/second-moves.txt, --past-the-horizon). The Stockfish
+# probes cited below were made on the earlier position; they fix the protocol,
+# not the moves.
+
+> position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1
+> go ponder depth 2
+< info depth 1 multipv 1 score cp 300 nodes 10 nps {nps} time {time} pv d8f8
+< info depth 2 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv d8f8 g5e6 d7d8q e6d8 f8d8
+> position startpos
+< info string {message:position rejected: waiting for stop}
+> go depth 1
+< info string {message:go rejected: waiting for stop}
+> go ponder depth 1
+< info string {message:go rejected: waiting for stop}
+> setoption name MultiPV value 2
+< info string {message:setoption rejected: waiting for stop}
+> isready
+< readyok
+> ponderhit
+< bestmove d8f8 ponder g5e6
+# The position and MultiPV 1 are unchanged: one variation, from d8f8.
+> go depth 1
+< info depth 1 multipv 1 score cp 300 nodes 10 nps {nps} time {time} pv d8f8
+< bestmove d8f8
+
+# go ponder is rejected during another search as any go is.
+> go infinite depth 1
+< info depth 1 multipv 1 score cp 300 nodes 10 nps {nps} time {time} pv d8f8
+> go ponder
+< info string {message:go rejected: waiting for stop}
+> isready
+< readyok
+> stop
+< bestmove d8f8
+> quit
+! exit

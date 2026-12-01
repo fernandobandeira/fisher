@@ -165,3 +165,123 @@ depth 2: best mate 1
     f6f5 cp 0: second moves none
     f6e5 cp 0: second moves none
 
+
+# Added by fisher-esh.3 on 2026-12-01 with the switch --past-the-horizon
+# (fisher-r6y D141 to D143): the position that replaces the promotion position
+# in the restaged pondering sessions (../past-the-horizon/README.md), and the
+# mate past the horizon of ../past-the-horizon/uci/mate-past-the-horizon.uci.
+
+$ python3 -I second-moves.py --past-the-horizon '3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1' 1 2 3 4
+fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1
+depth 1: best cp 300
+  * d8f8 cp 300: second moves none
+    d8e8 cp 0: second moves none
+    d8c8 cp 0: second moves none
+    d8b8 cp 0: second moves none
+    d8a8 cp 0: second moves none
+    c1d2 cp 0: second moves none
+    c1c2 cp 0: second moves none
+    c1b2 cp 0: second moves none
+    c1d1 cp 0: second moves none
+    c1b1 cp 0: second moves none
+depth 2: best cp 500
+  * d8f8 cp 500: second moves g5e6
+    d8a8 cp 200: second moves f8e7
+    d8e8 cp 0: second moves f8a3
+    d8c8 cp 0: second moves f8a3
+    d8b8 cp 0: second moves f8a3
+    c1d2 cp 0: second moves f8a3 f8b4 f8c5 f8d6 f8e7 f8g7 f8h6 g5e4 g5f3
+    c1c2 cp 0: second moves f8a3 f8b4 f8c5 f8d6 f8e7 f8g7 f8h6
+    c1b2 cp 0: second moves f8b4 f8c5 f8d6 f8e7 f8g7 f8h6
+    c1d1 cp 0: second moves f8a3 f8b4 f8c5 f8d6 f8e7 f8g7 f8h6
+    c1b1 cp 0: second moves f8a3 f8b4 f8c5 f8d6 f8e7 f8g7 f8h6
+depth 3: best cp 500
+  * d8f8 cp 500: second moves g5e6
+    d8a8 cp 200: second moves f8e7
+    d8e8 cp 0: second moves f8a3
+    d8c8 cp 0: second moves f8a3
+    d8b8 cp 0: second moves f8a3
+    c1d2 cp 0: second moves f8b4 f8e7 g5e4 g5f3
+    c1c2 cp 0: second moves f8e7
+    c1b2 cp 0: second moves f8e7 f8g7
+    c1d1 cp 0: second moves f8e7
+    c1b1 cp 0: second moves f8e7
+depth 4: best cp 600
+  * d8f8 cp 600: second moves g5e6
+    d8e8 cp 200: second moves f8a3
+    d8c8 cp 200: second moves f8a3 f8e7
+    d8b8 cp 200: second moves f8a3 f8e7
+    d8a8 cp 200: second moves f8e7
+    c1c2 cp 200: second moves f8e7
+    c1d1 cp 200: second moves f8e7
+    c1b1 cp 200: second moves f8e7
+    c1d2 cp 0: second moves f8b4 f8e7 g5e4 g5f3
+    c1b2 cp 0: second moves f8e7 f8g7
+
+$ python3 -I second-moves.py --past-the-horizon 'q6k/8/4Q1K1/p2p4/8/8/1p6/B7 w - - 0 1' 1 2
+fen q6k/8/4Q1K1/p2p4/8/8/1p6/B7 w - - 0 1
+depth 1: best mate 2
+  * a1b2 mate 2: second moves none
+    e6f6 cp 100: second moves none
+    e6e5 cp 100: second moves none
+    e6h3 cp 100: second moves none
+    e6e1 cp -200: second moves none
+    e6d5 cp -700: second moves none
+    e6c8 cp -800: second moves none
+    g6f7 cp -1100: second moves none
+    g6h6 cp -1100: second moves none
+    g6f6 cp -1100: second moves none
+    g6h5 cp -1100: second moves none
+    g6g5 cp -1100: second moves none
+    g6f5 cp -1100: second moves none
+    e6f7 cp -1100: second moves none
+    e6e7 cp -1100: second moves none
+    e6d7 cp -1100: second moves none
+    e6d6 cp -1100: second moves none
+    e6b6 cp -1100: second moves none
+    e6f5 cp -1100: second moves none
+    e6g4 cp -1100: second moves none
+    e6e4 cp -1100: second moves none
+    e6e3 cp -1100: second moves none
+    e6e2 cp -1100: second moves none
+    e6g8 cp -2000: second moves none
+    e6e8 cp -2000: second moves none
+    e6c6 cp -2000: second moves none
+    e6a6 cp -2000: second moves none
+depth 2: best mate 2
+  * a1b2 mate 2: second moves d5d4
+    e6f6 cp 100: second moves h8g8
+    e6e5 cp 100: second moves h8g8
+    e6h3 cp 100: second moves h8g8
+    e6e1 cp -200: second moves a8a6 b2a1b b2a1n b2a1q b2a1r
+    e6c8 cp -800: second moves a8c8
+    e6d5 cp -1000: second moves a8a6
+    g6f7 cp -1100: second moves a8g8 b2a1q
+    g6h6 cp -1100: second moves b2a1q
+    g6f6 cp -1100: second moves a8d8 b2a1q
+    g6h5 cp -1100: second moves b2a1q
+    g6g5 cp -1100: second moves a8d8 b2a1q
+    g6f5 cp -1100: second moves b2a1q
+    e6f7 cp -1100: second moves a8c6 b2a1q
+    e6e7 cp -1100: second moves a8a6 a8c6 a8g8 b2a1q
+    e6d7 cp -1100: second moves a8g8 b2a1q
+    e6d6 cp -1100: second moves a8g8 b2a1q
+    e6b6 cp -1100: second moves a8e8 a8g8 b2a1q
+    e6f5 cp -1100: second moves a8c6 a8g8 b2a1q
+    e6g4 cp -1100: second moves a8a6 a8c6 a8e8 a8g8 b2a1q
+    e6e4 cp -1100: second moves a8c6 a8g8 b2a1q
+    e6e3 cp -1100: second moves a8a6 a8c6 a8g8 b2a1q
+    e6e2 cp -1100: second moves a8c6 a8g8 b2a1q
+    e6g8 cp -2000: second moves a8g8
+    e6e8 cp -2000: second moves a8e8
+    e6c6 cp -2000: second moves a8c6
+    e6a6 cp -2000: second moves a8a6
+
+$ python3 -I second-moves.py --past-the-horizon '7k/8/5K1Q/8/8/8/8/8 b - - 0 1' 2 3 4
+fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+depth 2: best mate -1
+  * h8g8 mate -1: second moves h6g7
+depth 3: best mate -1
+  * h8g8 mate -1: second moves h6g7
+depth 4: best mate -1
+  * h8g8 mate -1: second moves h6g7

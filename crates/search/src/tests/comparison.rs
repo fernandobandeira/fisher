@@ -193,7 +193,7 @@ fn visit_at_depths(
 
 /// Every position of a walk of twelve plies from the starting position, each
 /// move picked by a seeded generator from fisher's own legal moves.
-fn seeded_walk(mut seed: u64) -> Result<Vec<Position>, Box<dyn Error>> {
+pub(super) fn seeded_walk(mut seed: u64) -> Result<Vec<Position>, Box<dyn Error>> {
     let mut position = Position::starting();
     let mut walk = Vec::new();
     for _ in 0..12 {

@@ -195,9 +195,19 @@ gain test settles strength.
 
 The first row is `main` at `99f76ba` (fisher-dlc). It solved 649 of 1,000.
 The first run took 2.8 s on an Apple M5 Max, and a second
-invocation gave the same count and IDs. A deliberately broken build that
-sent the first legal move solved 60. A broken build that chose its move by
-the clock failed the repeat on 757 puzzles.
+invocation gave the same count and IDs. Two deliberately broken builds
+qualify the script. Each is one commit on `99f76ba`, kept reachable by a
+lightweight tag and never merged:
+
+| Tag | Commit | What it sends | Result |
+|---|---|---|---|
+| `puzzles-qualification/first-legal-move` | `7d4c266f1f3135f46890d46fa25d05f9ccc22b14` | The first legal move of the position | 60 of 1,000 |
+| `puzzles-qualification/clock-move` | `e3a1b6e24cb072ccd1b649c7bc238d1118a29fc6` | A legal move chosen by the clock | Stopped: `bestmove` changed on 757 puzzles |
+
+```sh
+git fetch origin 'refs/tags/puzzles-qualification/*:refs/tags/puzzles-qualification/*'
+strength/puzzles puzzles-qualification/first-legal-move
+```
 
 ## Taking a measurement
 

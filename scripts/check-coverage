@@ -17,6 +17,9 @@ import sys
 from tempfile import TemporaryDirectory, TemporaryFile
 from unittest.mock import MagicMock, patch
 
+sys.dont_write_bytecode = True
+from heavy_check import check_output, heavy_check_lock, run, workload
+
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "0.9.2"
 # Without incremental compilation, rustc compiles a small function only in the crates
@@ -149,6 +152,8 @@ def coverage_environment(directory):
     return {
         "CARGO_LLVM_COV_TARGET_DIR": str(directory),
         "CARGO_LLVM_COV_BUILD_DIR": str(directory),
+        "CARGO_TARGET_DIR": str(directory),
+        "CARGO_BUILD_BUILD_DIR": str(directory),
         FLAGS_VARIABLE: " ".join([*os.environ.get(FLAGS_VARIABLE, "").split(), LINK_DEAD_CODE]),
     }
 
@@ -225,8 +230,8 @@ def coverage_report(package, directory, root=ROOT):
     environment = {**os.environ, **coverage_environment(directory)}
     compiled = []
     with TemporaryFile() as output:
-        with subprocess.Popen(
-            command, cwd=root, env=environment, stdout=output, stderr=subprocess.PIPE,
+        with workload(
+            command, targets=(directory.resolve(),), cwd=root, env=environment, stdout=output, stderr=subprocess.PIPE,
             text=True, errors="replace",
         ) as process:
             for line in process.stderr:
@@ -246,7 +251,7 @@ def coverage_report(package, directory, root=ROOT):
 
 
 def workspace_packages():
-    metadata = json.loads(subprocess.check_output(
+    metadata = json.loads(check_output(
         ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], cwd=ROOT
     ))
     members = set(metadata["workspace_members"])
@@ -465,11 +470,17 @@ def flags_self_test(directory):
         return calls[-1]
 
     # The measuring build receives the caller's environment with the literal flag last.
-    directories = {"CARGO_LLVM_COV_TARGET_DIR": str(directory), "CARGO_LLVM_COV_BUILD_DIR": str(directory)}
+    directories = dict.fromkeys(
+        ("CARGO_LLVM_COV_TARGET_DIR", "CARGO_LLVM_COV_BUILD_DIR", "CARGO_TARGET_DIR", "CARGO_BUILD_BUILD_DIR"),
+        str(directory),
+    )
     assert measured({"HOME": "/home"}) == (ROOT, {
         "HOME": "/home", **directories, "CARGO_BUILD_RUSTFLAGS": "-Clink-dead-code",
     })
-    assert measured({"CARGO_BUILD_RUSTFLAGS": "--cfg caller"}) == (ROOT, {
+    assert measured({
+        "CARGO_BUILD_RUSTFLAGS": "--cfg caller",
+        **dict.fromkeys(directories, "/caller/target"),
+    }) == (ROOT, {
         **directories, "CARGO_BUILD_RUSTFLAGS": "--cfg caller -Clink-dead-code",
     })
     assert measured({"RUSTFLAGS": "-Clink-dead-code"})[1]["RUSTFLAGS"] == "-Clink-dead-code"
@@ -480,7 +491,7 @@ def flags_self_test(directory):
         message = StringIO()
         with patch.dict(os.environ, caller, clear=True), patch.object(sys, "argv", ["check-coverage"]), \
                 patch.dict(globals(), {"workspace_packages": lambda: {"rules": "rules-package"}}), \
-                patch.object(subprocess, "run", return_value=version), \
+                patch.dict(globals(), {"run": lambda *args, **kwargs: version}), \
                 patch.object(subprocess, "Popen", side_effect=tool), redirect_stderr(message):
             assert main() == 1
         return message.getvalue().splitlines()[-1]
@@ -515,11 +526,15 @@ def tool_self_test():
             shown = StringIO()
             # Each case sets every source of compiler flags itself, so none comes from the caller.
             inherited = {name: value for name, value in os.environ.items() if not FLAG_SOURCE.fullmatch(name)}
+            shared_target, shared_build = workspace / "shared-target", workspace / "shared-build"
+            inherited.update(CARGO_TARGET_DIR=str(shared_target), CARGO_BUILD_BUILD_DIR=str(shared_build))
             try:
                 with patch.dict(os.environ, {**inherited, **dict(caller)}, clear=True), redirect_stderr(shown):
                     report = coverage_report("example", workspace / "target", workspace)
             except subprocess.CalledProcessError:
                 raise AssertionError(shown.getvalue()) from None
+            finally:
+                assert not shared_target.exists() and not shared_build.exists()
             return region_counts(report, workspace)
 
     configured = 'rustflags = ["--cfg", "configured"]\n'
@@ -572,7 +587,7 @@ def main():
         "and LLVM tools with `rustup component add llvm-tools`."
     )
     try:
-        version = subprocess.run(
+        version = run(
             ["cargo", "llvm-cov", "--version"], cwd=ROOT, capture_output=True, text=True
         )
     except OSError as error:
@@ -581,12 +596,11 @@ def main():
     if version.returncode or version.stdout.strip() != f"cargo-llvm-cov {VERSION}":
         print(install, file=sys.stderr)
         return 1
-    if args.self_test:
-        # The self-test runs the pinned tool, so it needs the same installation as the check.
-        self_test()
-        return 0
-
     try:
+        if args.self_test:
+            # The fixtures run the pinned tool just like the workspace check.
+            self_test()
+            return 0
         problems = test_layout_problems(ROOT)
         if problems:
             print("\n".join(problems), file=sys.stderr)
@@ -607,5 +621,14 @@ def main():
     return int(bool(problems))
 
 
+def entry_point():
+    try:
+        with heavy_check_lock():
+            return main()
+    except OSError as error:
+        print(f"Could not lock region coverage: {error}.", file=sys.stderr)
+        return 1
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(entry_point())

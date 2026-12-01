@@ -1,0 +1,172 @@
+"""Keep the mutation workload guarded until its processes exit."""
+
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+
+from heavy_check import STOP_SIGNALS, drain
+from process_memory import WorkloadProcesses
+
+
+MEMORY_POLL_SECONDS = 0.1
+
+
+def over_memory_limit(processes, process_limit, total_limit):
+    oversized = [(process, "per-process", process_limit) for process in processes
+                 if process.memory_kib > process_limit]
+    if sum(process.memory_kib for process in processes) > total_limit:
+        largest = max(processes, key=lambda process: process.memory_kib)
+        if largest.memory_kib <= process_limit:
+            oversized.append((largest, "combined", total_limit))
+    return oversized
+
+
+def baseline_succeeded(report, previous_report):
+    try:
+        with report.open() as stream:
+            stat = os.fstat(stream.fileno())
+            if (stat.st_dev, stat.st_ino) == previous_report:
+                return False
+            outcomes = json.load(stream)["outcomes"]
+    except (FileNotFoundError, json.JSONDecodeError):
+        # The runner rotates old output and rewrites this file as scenarios finish.
+        return False
+    return any(item["scenario"] == "Baseline" and item["summary"] == "Success"
+               for item in outcomes)
+
+
+def is_test_binary(executable, logs):
+    # Cargo writes artifact records before it launches the test harness.
+    # Scenario logs can contain diagnostics and test output alongside JSON.
+    if not executable:
+        return False
+    for path in logs.glob("*.log"):
+        with path.open(errors="replace") as stream:
+            for line in stream:
+                if not line.startswith("{"):
+                    continue
+                try:
+                    artifact = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if (artifact.get("reason") == "compiler-artifact"
+                        and artifact.get("executable") == executable
+                        and artifact["profile"]["test"] is True):
+                    return True
+    return False
+
+
+def enforce_limits(processes, limits, report, previous_report, log):
+    combined = sum(process.memory_kib for process in processes)
+    for process, cap, limit in over_memory_limit(processes, *limits):
+        executable = process.executable
+        try:
+            os.kill(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            continue
+        name = Path(executable).name or "unknown executable"
+        message = (
+            f"Mutation watchdog killed {name} (PID {process.pid}, "
+            f"memory {process.memory_kib} KiB) with SIGKILL. "
+            f"{cap} limit {limit} KiB, combined memory {combined} KiB."
+        )
+        print(message, file=sys.stderr, flush=True)
+        with log.open("a") as stream:
+            print(message, file=stream)
+        if not baseline_succeeded(report, previous_report):
+            raise ValueError(f"Mutation watchdog killed a process before baseline success. See {log}.")
+        if not is_test_binary(executable, report.parent / "log"):
+            raise ValueError(f"Mutation watchdog killed a non-test process. See {log}.")
+
+
+def watch(command, output, limits, owner, lock_fd):
+    stop_signal = None
+
+    def interrupted(signum, _frame):
+        nonlocal stop_signal
+        stop_signal = signum
+
+    for signum in STOP_SIGNALS:
+        signal.signal(signum, interrupted)
+    sampler = WorkloadProcesses()
+    report = output / "mutants.out/outcomes.json"
+    try:
+        stat = report.stat()
+        previous_report = (stat.st_dev, stat.st_ino)
+    except FileNotFoundError:
+        previous_report = None
+    log = output / "memory-kills.log"
+    log.unlink(missing_ok=True)
+
+    def check_owner():
+        if stop_signal is not None:
+            raise InterruptedError(f"Mutation watchdog interrupted by signal {stop_signal}.")
+        if os.getppid() != owner:
+            raise InterruptedError("Mutation watchdog lost its wrapper.")
+
+    with TemporaryDirectory(prefix="fisher-mutation-") as temporary:
+        copies = Path(temporary).resolve()
+
+        def targets():
+            return [directory / "target" for directory in copies.iterdir() if directory.is_dir()]
+
+        check_owner()
+        # Cargo runs from each source copy. Override both paths so caller
+        # configuration cannot put executables outside the private copies.
+        child = subprocess.Popen(
+            command, start_new_session=True, pass_fds=(lock_fd,),
+            env={**os.environ, "TMPDIR": str(copies), "CARGO_TARGET_DIR": "target",
+                 "CARGO_BUILD_BUILD_DIR": "target"},
+        )
+        try:
+            while child.poll() is None:
+                started = monotonic()
+                check_owner()
+                processes = list(sampler.sample(child.pid, targets()))
+                enforce_limits(processes, limits, report, previous_report, log)
+                sleep(max(0, started + MEMORY_POLL_SECONDS - monotonic()))
+        finally:
+            drain(child, sampler, targets)
+        return child.wait()
+
+
+def supervise(command, cwd, output, process_limit, total_limit, lock_fd):
+    # The supervisor retains a copy of the locked open file description even if
+    # the wrapper is SIGKILLed, and passes it to cargo-mutants.
+    supervisor = None
+    stop_signal = None
+
+    def forward(signum, _frame):
+        nonlocal stop_signal
+        stop_signal = signum
+        if supervisor is not None:
+            supervisor.send_signal(signum)
+
+    handlers = {signum: signal.signal(signum, forward) for signum in STOP_SIGNALS}
+    try:
+        supervisor = subprocess.Popen(
+            [sys.executable, "-B", __file__, str(os.getpid()), str(lock_fd), str(output),
+             str(process_limit), str(total_limit), *command],
+            cwd=cwd, start_new_session=True, pass_fds=(lock_fd,),
+        )
+        if stop_signal is not None:
+            supervisor.send_signal(stop_signal)
+        return supervisor.wait()
+    finally:
+        for signum, handler in handlers.items():
+            signal.signal(signum, handler)
+
+
+if __name__ == "__main__":
+    owner, lock_fd, output, per_process, total, *command = sys.argv[1:]
+    try:
+        status = watch(command, Path(output), (int(per_process), int(total)), int(owner), int(lock_fd))
+    except (OSError, ValueError, KeyError) as error:
+        print(error, file=sys.stderr)
+        status = 1
+    sys.exit(status if status >= 0 else 128 - status)

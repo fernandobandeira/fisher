@@ -3,10 +3,11 @@
 
 import argparse
 from collections import Counter, defaultdict
-from contextlib import ExitStack, redirect_stderr, redirect_stdout
+from contextlib import ExitStack, nullcontext, redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import StringIO
 import json
+import os
 import re
 from pathlib import Path, PurePosixPath
 import subprocess
@@ -14,10 +15,16 @@ import sys
 from tempfile import TemporaryDirectory, mkdtemp
 from unittest.mock import patch
 
+sys.dont_write_bytecode = True
+from heavy_check import check_output, heavy_check_lock, run
+from mutation_watchdog import supervise
+
 ROOT = Path(__file__).resolve().parent.parent
 BINDINGS_MANIFEST = ROOT / "scripts/mutation-bindings/Cargo.toml"
 CONFIG = ".cargo/mutation-gate.json"
 VERSION = "27.1.0"
+LOCAL_JOBS = 4
+PROCESS_LIMIT_KIB = 2 * 1024 * 1024
 OUTCOMES = {
     "CaughtMutant": "caught",
     "Unviable": "unviable",
@@ -96,12 +103,13 @@ def file_bindings(files):
     files = sorted(files)
     if not files:
         return {}
-    items = json.loads(subprocess.check_output(
-        ["cargo", "run", "--quiet", "--locked", "--manifest-path", str(BINDINGS_MANIFEST),
-         "--target-dir", str(BINDINGS_MANIFEST.parents[2] / "target/mutation-bindings"),
-         "--", *(str(ROOT / file) for file in files)],
-        cwd=BINDINGS_MANIFEST.parent,
-    ))
+    with TemporaryDirectory(prefix="fisher-mutation-bindings-") as target:
+        items = json.loads(check_output(
+            ["cargo", "run", "--quiet", "--locked", "--manifest-path", str(BINDINGS_MANIFEST),
+             "--", *(str(ROOT / file) for file in files)],
+            cwd=BINDINGS_MANIFEST.parent,
+            env={**os.environ, "CARGO_TARGET_DIR": target, "CARGO_BUILD_BUILD_DIR": target},
+        ))
     if len(items) != len(files):
         raise ValueError("Could not read module bindings for every reviewed proof file.")
     return dict(zip(files, items))
@@ -271,7 +279,8 @@ def test_shard_notice():
         stderr = StringIO()
         with ExitStack() as stack:
             stack.enter_context(patch(__name__ + ".check_version"))
-            stack.enter_context(patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 2)))
+            stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
+            stack.enter_context(patch(__name__ + ".supervise", return_value=2))
             stack.enter_context(redirect_stdout(StringIO()))
             stack.enter_context(redirect_stderr(stderr))
             status = main(args)
@@ -312,10 +321,10 @@ def test_proof_dependencies():
         (root / support_file).write_text(original)
         registry = root / CONFIG
         registry.parent.mkdir()
-        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
+        run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
 
         with patch(__name__ + ".ROOT", root):
-            mutants = json.loads(subprocess.check_output(
+            mutants = json.loads(check_output(
                 [*mutation_command(1, ("search",)), "--list", "--json", "--diff",
                  "--file", mutant_file], cwd=root,
             ))
@@ -381,7 +390,7 @@ def test_proof_dependencies():
 
             def add_edge(section):
                 manifest.write_text(original_manifest + f'\n[{section}]\nsupport = {{ path = "../support" }}\n')
-                subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
+                run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
 
             for edge in (None, "dev-dependencies", "build-dependencies"):
                 if edge is not None:
@@ -490,7 +499,7 @@ def self_test():
 
 
 def check_version():
-    version = subprocess.run(["cargo", "mutants", "--version"], cwd=ROOT, capture_output=True, text=True)
+    version = run(["cargo", "mutants", "--version"], cwd=ROOT, capture_output=True, text=True)
     if version.returncode or version.stdout.strip() != f"cargo-mutants {VERSION}":
         raise ValueError(f"Install cargo-mutants with `cargo install cargo-mutants --version {VERSION} --locked`.")
 
@@ -510,7 +519,7 @@ def proof_function_spans(functions):
         return {}
     files = sorted({file for file, _ in functions})
     selection = [argument for file in files for argument in ("--file", file)]
-    mutants = json.loads(subprocess.check_output(
+    mutants = json.loads(check_output(
         [*mutation_command(1), "--list", "--json", *selection], cwd=ROOT,
     ))
     spans = defaultdict(list)
@@ -554,16 +563,28 @@ def stale_proofs(reviewed, dependency_scope_entries, bindings):
     return problems
 
 
-def run_mutants(args):
+def total_limit_kib():
+    if sys.platform == "darwin":
+        memory = int(check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"]))
+    else:
+        memory = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    if memory <= 0:
+        raise ValueError("Could not determine physical memory for the mutation watchdog.")
+    return memory // 2048
+
+
+def run_mutants(args, lock_fd):
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     if args.shard is None:
         output = Path(mkdtemp(prefix="run-", dir=output))
     print(f"Mutation reports: {output}", flush=True)
     command = [*mutation_command(args.jobs, args.scope), "--output", str(output)]
+    # Preserve each source copy until the watchdog has drained its executables.
+    command.extend(["--leak-dirs", "--cargo-arg=--message-format=json"])
     if args.shard is not None:
         command.extend(["--shard", args.shard, "--sharding", "round-robin"])
-    status = subprocess.run(command, cwd=ROOT).returncode
+    status = supervise(command, ROOT, output, PROCESS_LIMIT_KIB, total_limit_kib(), lock_fd)
     if status not in {0, 2, 3}:
         raise ValueError(
             f"cargo-mutants exited {status}. Fix the error above and rerun scripts/check-mutants."
@@ -639,7 +660,7 @@ def scoped_entries(reviewed, scope, metadata):
 def check_results(results, log_directory, scope=()):
     config = json.loads((ROOT / CONFIG).read_text())
     reviewed = reviewed_entries(config["equivalent"])
-    metadata = json.loads(subprocess.check_output(
+    metadata = json.loads(check_output(
         ["cargo", "metadata", "--locked", "--format-version", "1", "--all-features"], cwd=ROOT,
     ))
     scoped, dependency_scope_entries = scoped_entries(reviewed, scope, metadata)
@@ -660,9 +681,31 @@ def check_results(results, log_directory, scope=()):
     return int(bool(problems))
 
 
+def check_mutants(args, lock_fd):
+    check_version()
+    print(f"Mutation scope: {', '.join(args.scope) or 'whole workspace'}", flush=True)
+    if args.merge is not None:
+        expected = json.loads(check_output(
+            [*mutation_command(args.jobs, args.scope), "--list", "--json"], cwd=ROOT,
+        ))
+        if not expected and not args.scope:
+            raise ValueError("The whole-workspace mutant list is empty.")
+        results = merge_parts(args.merge, args.parts, expected, args.scope)
+        return check_results(results, "the mutation-part artifacts under log/", args.scope)
+    report, results = run_mutants(args, lock_fd)
+    if args.shard is not None:
+        print(
+            "This part of the mutation check gives no verdict. "
+            "Run scripts/check-mutants without arguments for a verdict.",
+            file=sys.stderr,
+        )
+        return 0
+    return check_results(results, report / "log")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--jobs", type=int, default=LOCAL_JOBS)
     parser.add_argument("--output", type=Path, default=ROOT / "target/mutation")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--self-test", action="store_true")
@@ -671,6 +714,10 @@ def main(argv=None):
     parser.add_argument("--parts", type=int, help="Number of parts expected by --merge")
     parser.add_argument("--scope", default="full", help="full or comma-separated workspace package names")
     args = parser.parse_args(argv)
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+    if args.jobs > LOCAL_JOBS and os.environ.get("CI") != "true":
+        parser.error(f"--jobs is capped at {LOCAL_JOBS} outside CI to limit memory use")
     if (args.merge is not None) != (args.parts is not None) or (args.parts is not None and args.parts < 1):
         parser.error("--merge requires a positive --parts, and --parts requires --merge")
     if args.scope == "full":
@@ -681,29 +728,12 @@ def main(argv=None):
                 or any(name.lower() in {"full", "none"} or not re.fullmatch(r"[a-zA-Z0-9_-]+", name)
                        for name in args.scope)):
             parser.error("--scope requires distinct workspace package names and --shard or --merge")
-    if args.self_test:
-        self_test()
-        return 0
     try:
-        check_version()
-        print(f"Mutation scope: {', '.join(args.scope) or 'whole workspace'}", flush=True)
-        if args.merge is not None:
-            expected = json.loads(subprocess.check_output(
-                [*mutation_command(args.jobs, args.scope), "--list", "--json"], cwd=ROOT,
-            ))
-            if not expected and not args.scope:
-                raise ValueError("The whole-workspace mutant list is empty.")
-            results = merge_parts(args.merge, args.parts, expected, args.scope)
-            return check_results(results, "the mutation-part artifacts under log/", args.scope)
-        report, results = run_mutants(args)
-        if args.shard is not None:
-            print(
-                "This part of the mutation check gives no verdict. "
-                "Run scripts/check-mutants without arguments for a verdict.",
-                file=sys.stderr,
-            )
+        if args.self_test:
+            self_test()
             return 0
-        return check_results(results, report / "log")
+        with heavy_check_lock() as lock_fd:
+            return check_mutants(args, lock_fd)
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
         print(f"Could not check mutants: {error}", file=sys.stderr)
         return 1

@@ -24,6 +24,12 @@ When a dependency's crate is in scope and the mutant's crate is outside it, reco
 
 Mutation builds use the `mutation` Cargo profile. It keeps the normal test assertions and the optimization of `rules` and `search` and omits debug information. Each hosted part runs four cargo-mutants workers in separate source copies.
 
+Local runs accept at most four jobs. With `CI=true`, the workflow controls the job count. Mutation and coverage take the same per-user lock at `/tmp/fisher-heavy-check-<uid>.lock` across worktrees and checkouts. A second run prints that it is waiting and starts its work after the first releases the lock.
+
+The mutation watchdog samples executables in the private target directory of each cargo-mutants source copy. The runner sets both Cargo's target and build directories to that copy's `target`. It also samples descendants such as Cargo and rustc that run from the toolchain. Target executables remain covered when they detach. The watchdog samples every 100 ms using physical footprint on macOS and resident memory plus swap on Linux. It sends SIGKILL to processes over 2 GiB and to the largest process when combined memory exceeds half of physical RAM. Each kill is printed and recorded in `memory-kills.log` beside `mutants.out`. A kill counts as a test failure only after a successful baseline and when Cargo's artifact records identify the executable as a test.
+
+Children inherit the lock. On SIGHUP or SIGTERM the wrapper drains the active workload. The mutation supervisor also drains the workload if the wrapper is SIGKILLed. If the coverage wrapper is SIGKILLed, its workload retains the lock until it exits.
+
 The Check workflow saves separate compiler caches for check and coverage on pushes to `main`. Pull requests restore the base revision's cache or the most recent available cache for the job, and use it in read-only mode. The check job can restore its cache on all PRs. Coverage restores its cache when the prose pilot requires coverage, including PRs that skip mutation but still run coverage. Coverage collects fresh profile data in separate directories at repeatable paths.
 
 ## Push-to-green measure

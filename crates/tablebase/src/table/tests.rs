@@ -3,8 +3,9 @@
 use std::{
     fs,
     io::ErrorKind,
-    sync::{Barrier, atomic::Ordering},
+    sync::{Barrier, Mutex, atomic::Ordering, mpsc},
     thread,
+    time::Duration,
 };
 
 use rules::Position;
@@ -15,6 +16,7 @@ use crate::{Tablebase, Wdl, pairs::BLOCK_BUFFER_REQUESTS};
 const TABLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy/");
 const WDL: &[u8] = include_bytes!("../../../../test-data/syzygy/KRvKN.rtbw");
 const POSITION: &str = "8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1";
+const TEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -180,7 +182,7 @@ fn checkout_waits_when_every_handle_is_leased() -> TestResult {
     let (_, lease) = a.load(handles, Kind::Wdl)?;
     thread::scope(|scope| {
         let next = scope.spawn(|| b.load(handles, Kind::Wdl));
-        let waited = notification.recv_timeout(std::time::Duration::from_secs(5));
+        let waited = notification.recv_timeout(TEST_TIMEOUT);
         drop(lease);
         waited?;
         let (_, next) = next
@@ -194,6 +196,99 @@ fn checkout_waits_when_every_handle_is_leased() -> TestResult {
     })?;
     assert_eq!(handles.opens.load(Ordering::Relaxed), 2);
     Ok(())
+}
+
+#[test]
+fn warm_probe_finishes_while_another_file_is_opening() -> TestResult {
+    let warm = entry("KRvKN")?;
+    let cold = entry("KQvK")?;
+    let mut handles = Handles::with_limit(2);
+    let (opening, resume) = pause_open(&mut handles, &cold.path);
+    let position = Position::from_fen(POSITION)?;
+    let board = Board::new(&position);
+    let probe = || warm.probe(&handles, &board, position.side_to_move(), Kind::Wdl, 0);
+    assert_eq!(probe()?, Some(-2));
+
+    thread::scope(|scope| {
+        let cold = scope.spawn(|| cold.load(&handles, Kind::Wdl).map(drop));
+        opening.recv_timeout(TEST_TIMEOUT)?;
+        let (finished, result) = mpsc::channel();
+        scope.spawn(move || drop(finished.send(probe())));
+        let warm_result = result.recv_timeout(TEST_TIMEOUT);
+        resume.send(())?;
+        assert_eq!(warm_result??, Some(-2));
+        cold.join()
+            .map_err(|_| std::io::Error::other("cold open panicked"))??;
+        Ok(())
+    })
+}
+
+#[test]
+fn an_open_in_flight_uses_capacity_and_failure_releases_it() -> TestResult {
+    with_table_directory("reservation", |folder| {
+        let mut handles = Handles::with_limit(1);
+        let missing = folder.join("KQvK.rtbw");
+        let (opening, resume) = pause_open(&mut handles, &missing);
+        let (waiting, notification) = mpsc::channel();
+        handles.waiting = Some(waiting);
+        let other = entry("KRvK")?;
+
+        thread::scope(|scope| {
+            let failed = scope.spawn(|| handles.checkout(&missing).map(drop));
+            opening.recv_timeout(TEST_TIMEOUT)?;
+            let next = scope.spawn(|| other.load(&handles, Kind::Wdl).map(drop));
+            let waited = notification.recv_timeout(TEST_TIMEOUT);
+            resume.send(())?;
+            waited?;
+            let error = failed
+                .join()
+                .map_err(|_| std::io::Error::other("cold open panicked"))?
+                .err()
+                .ok_or("opened a missing file")?;
+            assert_eq!(error.kind(), ErrorKind::NotFound);
+            next.join()
+                .map_err(|_| std::io::Error::other("waiting probe panicked"))??;
+            Ok(())
+        })
+    })
+}
+
+#[test]
+fn checkout_reports_an_unavailable_cache_when_nobody_can_release_a_slot() -> TestResult {
+    let mut handles = Handles::with_limit(0);
+    let (waiting, notification) = mpsc::channel();
+    handles.waiting = Some(waiting);
+    drop(notification);
+    let table = entry("KRvK")?;
+    let error = handles
+        .checkout(&table.path)
+        .err()
+        .ok_or("checked out a handle without capacity")?;
+    assert_eq!(error.kind(), ErrorKind::InvalidData);
+    assert_eq!(error.to_string(), "has unavailable table cache state");
+    Ok(())
+}
+
+fn pause_open(
+    handles: &mut Handles,
+    path: &std::path::Path,
+) -> (mpsc::Receiver<()>, mpsc::Sender<()>) {
+    let (opening, notification) = mpsc::channel();
+    let (resume, resumed) = mpsc::channel();
+    let resumed = Mutex::new(resumed);
+    let path = path.to_owned();
+    handles.before_open = Some(Box::new(move |opening_path| {
+        if opening_path == path {
+            opening.send(()).map_err(std::io::Error::other)?;
+            resumed
+                .lock()
+                .map_err(crate::handles::lock_error)?
+                .recv_timeout(TEST_TIMEOUT * 3)
+                .map_err(std::io::Error::other)?;
+        }
+        Ok(())
+    }));
+    (notification, resume)
 }
 
 #[test]

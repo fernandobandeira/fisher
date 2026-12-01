@@ -92,7 +92,7 @@ fn malformed_layouts_with_valid_size_and_magic() -> Result<(), Box<dyn std::erro
         (18, &[65][..], "has invalid compressed pairs"),
         (48, &[0; 2][..], "has invalid compressed pairs"),
         (48, &[0, 16][..], "has invalid compressed pairs"),
-        (50, &[0, 0, 0][..], "has invalid compressed pairs"),
+        (50, &[0, 0, 0][..], "has a cycle in compressed pairs"),
         (50, &[0xff, 0x0f, 0][..], "has invalid compressed pairs"),
     ] {
         let mut table = WDL.to_vec();

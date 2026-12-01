@@ -29,12 +29,14 @@ struct Code {
 struct Symbol {
     first: u16,
     second: u16,
+    // None is unvisited. Zero marks a visit whose children are still being counted.
     leaves: Option<u16>,
 }
 
-// Largest compressed block shift in the 2026-12-01 HTTP Range scan of
-// all 2,732 files under 6-wdl/, 6-dtz/, and 7/ at
-// https://tablebase.lichess.ovh/tables/standard/.
+// The standard generator uses a maximum shift of 6 for WDL and 10 for DTZ.
+// https://github.com/syzygy1/tb/blob/0bb8aeee525f364bb750f96df312a1a7c9b54398/src/tbgen.c#L1080-L1108
+// https://github.com/syzygy1/tb/blob/0bb8aeee525f364bb750f96df312a1a7c9b54398/src/tbgenp.c#L1156-L1158
+// Reproduce the Lichess header scan with scripts/scan-tablebase-block-shifts.
 const MAX_BLOCK_SHIFT: u8 = 10;
 const MAX_BLOCK_BYTES: usize = 1 << MAX_BLOCK_SHIFT;
 
@@ -300,16 +302,19 @@ fn read_symbols(reader: &mut Reader) -> Result<Vec<Symbol>> {
     Ok(symbols)
 }
 
-// A stored symbol expands to at most 256 literals. The depth bound also
-// rejects cycles before they can grow the stack beyond that limit.
+// A stored symbol expands to at most 256 literals. Mark the active visit
+// before counting children so cycle detection is independent of depth.
 fn count_leaves(symbols: &mut [Symbol], index: usize, depth: u16) -> Result<u16> {
     if depth >= 256 {
         return Err(bad_code());
     }
-    let symbol = symbols.get(index).ok_or_else(bad_code)?;
-    if let Some(leaves) = symbol.leaves {
-        return Ok(leaves);
+    let symbol = symbols.get_mut(index).ok_or_else(bad_code)?;
+    match symbol.leaves {
+        Some(0) => return Err(invalid("has a cycle in compressed pairs")),
+        Some(leaves) => return Ok(leaves),
+        None => {}
     }
+    symbol.leaves = Some(0);
     let leaves = if symbol.second == LEAF {
         1
     } else {

@@ -78,20 +78,38 @@ pub(super) fn read_exact_at(file: &File, bytes: &mut [u8], offset: u64) -> Resul
 }
 
 #[cfg(windows)]
-pub(super) fn read_exact_at(file: &File, mut bytes: &mut [u8], mut offset: u64) -> Result<()> {
+pub(super) fn read_exact_at(file: &File, bytes: &mut [u8], offset: u64) -> Result<()> {
     use std::os::windows::fs::FileExt;
+    read_exact_with(bytes, offset, |bytes, offset| file.seek_read(bytes, offset))
+}
+
+#[cfg(any(windows, test))]
+fn read_exact_with(
+    mut bytes: &mut [u8],
+    mut offset: u64,
+    mut read: impl FnMut(&mut [u8], u64) -> Result<usize>,
+) -> Result<()> {
     while !bytes.is_empty() {
-        match file.seek_read(bytes, offset) {
-            Ok(0) => return Err(ErrorKind::UnexpectedEof.into()),
-            Ok(count) => {
-                bytes = bytes
-                    .get_mut(count..)
-                    .ok_or_else(|| invalid("short positioned read"))?;
-                offset += u64::try_from(count).map_err(io::Error::other)?;
-            }
-            Err(error) if error.kind() == ErrorKind::Interrupted => {}
-            Err(error) => return Err(error),
-        }
+        let count = retry_interrupted(|| read(bytes, offset))?;
+        let count = std::num::NonZeroUsize::new(count).ok_or(ErrorKind::UnexpectedEof)?;
+        bytes = bytes
+            .get_mut(count.get()..)
+            .ok_or_else(|| invalid("short positioned read"))?;
+        offset += u64::try_from(count.get()).map_err(io::Error::other)?;
     }
     Ok(())
 }
+
+#[cfg(any(windows, test))]
+fn retry_interrupted(mut read: impl FnMut() -> Result<usize>) -> Result<usize> {
+    const MAX_RETRIES: usize = 16;
+    for _ in 0..MAX_RETRIES {
+        match read() {
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            result => return result,
+        }
+    }
+    read()
+}
+
+mod tests;

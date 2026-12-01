@@ -103,7 +103,8 @@ fn errors(search: &Search) -> Result<Vec<String>, Box<dyn Error>> {
 }
 
 #[test]
-#[ignore = "run in release mode in the weekly published suite: about seven minutes (D152)"]
+#[ignore = "run in release mode in the weekly published suite: 385 s here, 702 s on the \
+            Ubuntu runner (D152)"]
 fn the_reference_finds_every_published_mate_in_two_at_depth_three() -> TestResult {
     let errors = errors(&standing_in(Draws::ByRule, Horizon::LookPastWithCutoffs))?;
     assert_eq!(errors.len(), 100);

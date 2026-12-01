@@ -1,0 +1,414 @@
+# Output of ../searchmoves/reference.py for the staged exchanges of
+# exchanges.tsv, run by fisher-esh.2 on 2026-12-01 with python-chess 1.11.2
+# under Python 3.9.6, from the directory expectations/searchmoves. Each
+# position is run twice: without the switch, plain minimax that stops at the
+# horizon (what fisher's search finds today), and with --past-the-horizon,
+# the rule of fisher-r6y D141 and D142 with the draws of D119. See README.md.
+
+$ python3 -I reference.py '7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1' 1
+fen 7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1
+legal root moves 20; eligible 20
+depth 1: best cp 800 by ['d1d5']; exhaustive nodes 20
+    d1d5 cp 800
+    h1h2 cp 700
+    h1g2 cp 700
+    h1g1 cp 700
+    d1h5 cp 700
+    d1g4 cp 700
+    d1d4 cp 700
+    d1a4 cp 700
+    d1f3 cp 700
+    d1d3 cp 700
+    d1b3 cp 700
+    d1e2 cp 700
+    d1d2 cp 700
+    d1c2 cp 700
+    d1g1 cp 700
+    d1f1 cp 700
+    d1e1 cp 700
+    d1c1 cp 700
+    d1b1 cp 700
+    d1a1 cp 700
+    principal variations reaching the best: ['d1d5']
+
+$ python3 -I reference.py --past-the-horizon '7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1' 1
+fen 7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1
+legal root moves 20; eligible 20
+depth 1: best cp 700 by ['h1h2', 'h1g2', 'h1g1', 'd1h5', 'd1g4', 'd1d4', 'd1a4', 'd1f3', 'd1d3', 'd1b3', 'd1e2', 'd1d2', 'd1c2', 'd1g1', 'd1f1', 'd1e1', 'd1c1', 'd1b1', 'd1a1']; exhaustive nodes 55; deepest ply 5
+    h1h2 cp 700
+    h1g2 cp 700
+    h1g1 cp 700
+    d1h5 cp 700
+    d1g4 cp 700
+    d1d4 cp 700
+    d1a4 cp 700
+    d1f3 cp 700
+    d1d3 cp 700
+    d1b3 cp 700
+    d1e2 cp 700
+    d1d2 cp 700
+    d1c2 cp 700
+    d1g1 cp 700
+    d1f1 cp 700
+    d1e1 cp 700
+    d1c1 cp 700
+    d1b1 cp 700
+    d1a1 cp 700
+    d1d5 cp -100
+    principal variations reaching the best: ['h1h2', 'h1g2', 'h1g1', 'd1h5 h8g8'] (and more)
+
+$ python3 -I reference.py '4r2k/8/8/3pP3/5P2/8/4N3/6K1 w - d6 0 1' 1
+fen 4r2k/8/8/3pP3/5P2/8/4N3/6K1 w - d6 0 1
+legal root moves 12; eligible 12
+depth 1: best cp 0 by ['e5d6']; exhaustive nodes 12
+    e5d6 cp 0
+    e2d4 cp -100
+    e2g3 cp -100
+    e2c3 cp -100
+    e2c1 cp -100
+    g1h2 cp -100
+    g1g2 cp -100
+    g1f2 cp -100
+    g1h1 cp -100
+    g1f1 cp -100
+    e5e6 cp -100
+    f4f5 cp -100
+    principal variations reaching the best: ['e5d6']
+
+$ python3 -I reference.py --past-the-horizon '4r2k/8/8/3pP3/5P2/8/4N3/6K1 w - d6 0 1' 1
+fen 4r2k/8/8/3pP3/5P2/8/4N3/6K1 w - d6 0 1
+legal root moves 12; eligible 12
+depth 1: best cp -100 by ['e2d4', 'e2g3', 'e2c3', 'e2c1', 'g1h2', 'g1g2', 'g1f2', 'g1h1', 'g1f1']; exhaustive nodes 35; deepest ply 4
+    e2d4 cp -100
+    e2g3 cp -100
+    e2c3 cp -100
+    e2c1 cp -100
+    g1h2 cp -100
+    g1g2 cp -100
+    g1f2 cp -100
+    g1h1 cp -100
+    g1f1 cp -100
+    e5e6 cp -200
+    f4f5 cp -200
+    e5d6 cp -300
+    principal variations reaching the best: ['e2d4', 'e2g3', 'e2c3', 'e2c1'] (and more)
+
+$ python3 -I reference.py '7k/6p1/5n2/2p5/4N3/3P4/8/6K1 w - - 0 1' 1
+fen 7k/6p1/5n2/2p5/4N3/3P4/8/6K1 w - - 0 1
+legal root moves 14; eligible 14
+depth 1: best cp 200 by ['e4f6']; exhaustive nodes 14
+    e4f6 cp 200
+    e4c5 cp 0
+    e4d6 cp -100
+    e4g5 cp -100
+    e4g3 cp -100
+    e4c3 cp -100
+    e4f2 cp -100
+    e4d2 cp -100
+    g1h2 cp -100
+    g1g2 cp -100
+    g1f2 cp -100
+    g1h1 cp -100
+    g1f1 cp -100
+    d3d4 cp -100
+    principal variations reaching the best: ['e4f6']
+
+$ python3 -I reference.py --past-the-horizon '7k/6p1/5n2/2p5/4N3/3P4/8/6K1 w - - 0 1' 1
+fen 7k/6p1/5n2/2p5/4N3/3P4/8/6K1 w - - 0 1
+legal root moves 14; eligible 14
+depth 1: best cp 0 by ['e4c5']; exhaustive nodes 38; deepest ply 4
+    e4c5 cp 0
+    e4f6 cp -100
+    e4d6 cp -100
+    e4g5 cp -100
+    e4g3 cp -100
+    e4c3 cp -100
+    e4f2 cp -100
+    e4d2 cp -100
+    g1h2 cp -100
+    g1g2 cp -100
+    g1f2 cp -100
+    g1h1 cp -100
+    g1f1 cp -100
+    d3d4 cp -400
+    principal variations reaching the best: ['e4c5']
+
+$ python3 -I reference.py 'r5k1/8/8/3p2p1/7n/8/8/1K5Q w - - 0 1' 1
+fen r5k1/8/8/3p2p1/7n/8/8/1K5Q w - - 0 1
+legal root moves 15; eligible 15
+depth 1: best cp 200 by ['h1h4']; exhaustive nodes 15
+    h1h4 cp 200
+    h1d5 cp 0
+    h1e4 cp -100
+    h1h3 cp -100
+    h1f3 cp -100
+    h1h2 cp -100
+    h1g2 cp -100
+    h1g1 cp -100
+    h1f1 cp -100
+    h1e1 cp -100
+    h1d1 cp -100
+    h1c1 cp -100
+    b1c2 cp -100
+    b1b2 cp -100
+    b1c1 cp -100
+    principal variations reaching the best: ['h1h4']
+
+$ python3 -I reference.py --past-the-horizon 'r5k1/8/8/3p2p1/7n/8/8/1K5Q w - - 0 1' 1
+fen r5k1/8/8/3p2p1/7n/8/8/1K5Q w - - 0 1
+legal root moves 15; eligible 15
+depth 1: best cp 500 by ['h1d5']; exhaustive nodes 54; deepest ply 6
+    h1d5 cp 500
+    h1h3 cp -100
+    h1h2 cp -100
+    h1g1 cp -100
+    h1f1 cp -100
+    h1e1 cp -100
+    h1d1 cp -100
+    h1c1 cp -100
+    b1c2 cp -100
+    b1b2 cp -100
+    b1c1 cp -100
+    h1h4 cp -700
+    h1e4 cp -1000
+    h1f3 cp -1000
+    h1g2 cp -1000
+    principal variations reaching the best: ['h1d5 g8h8 d5a8 h8h7', 'h1d5 g8h8 d5a8 h8g7', 'h1d5 g8f8 d5a8 f8g7', 'h1d5 g8f8 d5a8 f8f7'] (and more)
+
+$ python3 -I reference.py '7r/1P6/8/2p5/8/3N4/6K1/k7 w - - 0 1' 1
+fen 7r/1P6/8/2p5/8/3N4/6K1/k7 w - - 0 1
+legal root moves 17; eligible 17
+depth 1: best cp 600 by ['b7b8q']; exhaustive nodes 17
+    b7b8q cp 600
+    b7b8r cp 200
+    b7b8b cp 0
+    b7b8n cp 0
+    d3c5 cp -100
+    d3e5 cp -200
+    d3f4 cp -200
+    d3b4 cp -200
+    d3f2 cp -200
+    d3b2 cp -200
+    d3e1 cp -200
+    d3c1 cp -200
+    g2g3 cp -200
+    g2f3 cp -200
+    g2f2 cp -200
+    g2g1 cp -200
+    g2f1 cp -200
+    principal variations reaching the best: ['b7b8q']
+
+$ python3 -I reference.py --past-the-horizon '7r/1P6/8/2p5/8/3N4/6K1/k7 w - - 0 1' 1
+fen 7r/1P6/8/2p5/8/3N4/6K1/k7 w - - 0 1
+legal root moves 17; eligible 17
+depth 1: best cp -100 by ['d3c5']; exhaustive nodes 51; deepest ply 6
+    d3c5 cp -100
+    d3e5 cp -200
+    d3f4 cp -200
+    d3f2 cp -200
+    d3e1 cp -200
+    d3c1 cp -200
+    g2g3 cp -200
+    g2f3 cp -200
+    g2f2 cp -200
+    g2g1 cp -200
+    g2f1 cp -200
+    b7b8q cp -200
+    b7b8r cp -200
+    b7b8b cp -200
+    b7b8n cp -200
+    d3b4 cp -500
+    d3b2 cp -500
+    principal variations reaching the best: ['d3c5']
+
+$ python3 -I reference.py '1k1r4/8/7p/3n4/3R4/3R4/8/2B3K1 w - - 0 1' 2
+fen 1k1r4/8/7p/3n4/3R4/3R4/8/2B3K1 w - - 0 1
+legal root moves 29; eligible 29
+depth 1: best cp 700 by ['d4d5']; exhaustive nodes 29
+    d4d5 cp 700
+    c1h6 cp 500
+    d4h4 cp 400
+    d4g4 cp 400
+    d4f4 cp 400
+    d4e4 cp 400
+    d4c4 cp 400
+    d4b4 cp 400
+    d4a4 cp 400
+    d3h3 cp 400
+    d3g3 cp 400
+    d3f3 cp 400
+    d3e3 cp 400
+    d3c3 cp 400
+    d3b3 cp 400
+    d3a3 cp 400
+    d3d2 cp 400
+    d3d1 cp 400
+    g1h2 cp 400
+    g1g2 cp 400
+    g1f2 cp 400
+    g1h1 cp 400
+    g1f1 cp 400
+    c1g5 cp 400
+    c1f4 cp 400
+    c1e3 cp 400
+    c1a3 cp 400
+    c1d2 cp 400
+    c1b2 cp 400
+    principal variations reaching the best: ['d4d5']
+depth 2: best cp 500 by ['c1h6']; exhaustive nodes 579
+    c1h6 cp 500
+    d4h4 cp 400
+    d4g4 cp 400
+    d4e4 cp 400
+    d4c4 cp 400
+    d4a4 cp 400
+    d3h3 cp 400
+    d3g3 cp 400
+    d3f3 cp 400
+    d3b3 cp 400
+    d3a3 cp 400
+    d3d2 cp 400
+    d3d1 cp 400
+    g1h2 cp 400
+    g1g2 cp 400
+    g1f2 cp 400
+    g1h1 cp 400
+    g1f1 cp 400
+    c1a3 cp 400
+    c1d2 cp 400
+    c1b2 cp 400
+    d4d5 cp 200
+    c1g5 cp 100
+    c1f4 cp 100
+    c1e3 cp 100
+    d4f4 cp -100
+    d4b4 cp -100
+    d3e3 cp -100
+    d3c3 cp -100
+    principal variations reaching the best: ['c1h6 d8h8', 'c1h6 d8g8', 'c1h6 d8f8', 'c1h6 d8e8'] (and more)
+
+$ python3 -I reference.py --past-the-horizon '1k1r4/8/7p/3n4/3R4/3R4/8/2B3K1 w - - 0 1' 2
+fen 1k1r4/8/7p/3n4/3R4/3R4/8/2B3K1 w - - 0 1
+legal root moves 29; eligible 29
+depth 1: best cp 700 by ['d4d5']; exhaustive nodes 533; deepest ply 8
+    d4d5 cp 700
+    c1f4 cp 600
+    d3b3 cp 500
+    c1h6 cp 500
+    d4h4 cp 400
+    d4g4 cp 400
+    d4f4 cp 400
+    d4e4 cp 400
+    d4c4 cp 400
+    d4b4 cp 400
+    d4a4 cp 400
+    d3h3 cp 400
+    d3g3 cp 400
+    d3f3 cp 400
+    d3e3 cp 400
+    d3c3 cp 400
+    d3a3 cp 400
+    d3d2 cp 400
+    d3d1 cp 400
+    g1h2 cp 400
+    g1g2 cp 400
+    g1f2 cp 400
+    g1h1 cp 400
+    g1f1 cp 400
+    c1g5 cp 400
+    c1e3 cp 400
+    c1a3 cp 400
+    c1d2 cp 400
+    c1b2 cp 400
+    principal variations reaching the best: ['d4d5']
+depth 2: best cp 700 by ['d4d5']; exhaustive nodes 9566; deepest ply 11
+    d4d5 cp 700
+    c1f4 cp 600
+    d3b3 cp 500
+    g1h2 cp 500
+    g1h1 cp 500
+    c1h6 cp 500
+    d4h4 cp 400
+    d4g4 cp 400
+    d4e4 cp 400
+    d4c4 cp 400
+    d4b4 cp 400
+    d4a4 cp 400
+    d3h3 cp 400
+    d3g3 cp 400
+    d3f3 cp 400
+    d3a3 cp 400
+    d3d2 cp 400
+    d3d1 cp 400
+    g1g2 cp 400
+    g1f2 cp 400
+    g1f1 cp 400
+    c1g5 cp 400
+    c1e3 cp 400
+    c1a3 cp 400
+    c1d2 cp 400
+    c1b2 cp 400
+    d4f4 cp 300
+    d3e3 cp 200
+    d3c3 cp 0
+    principal variations reaching the best: ['d4d5 d8h8', 'd4d5 d8g8 g1h2', 'd4d5 d8g8 g1f2', 'd4d5 d8g8 g1h1'] (and more)
+
+$ python3 -I reference.py 'k7/8/1p6/1Q6/8/8/8/7K w - - 0 1' 1
+fen k7/8/1p6/1Q6/8/8/8/7K w - - 0 1
+legal root moves 24; eligible 24
+depth 1: best cp 900 by ['b5b6']; exhaustive nodes 24
+    b5b6 cp 900
+    b5e8 cp 800
+    b5d7 cp 800
+    b5c6 cp 800
+    b5a6 cp 800
+    b5h5 cp 800
+    b5g5 cp 800
+    b5f5 cp 800
+    b5e5 cp 800
+    b5d5 cp 800
+    b5c5 cp 800
+    b5a5 cp 800
+    b5c4 cp 800
+    b5b4 cp 800
+    b5a4 cp 800
+    b5d3 cp 800
+    b5b3 cp 800
+    b5e2 cp 800
+    b5b2 cp 800
+    b5f1 cp 800
+    b5b1 cp 800
+    h1h2 cp 800
+    h1g2 cp 800
+    h1g1 cp 800
+    principal variations reaching the best: ['b5b6']
+
+$ python3 -I reference.py --past-the-horizon 'k7/8/1p6/1Q6/8/8/8/7K w - - 0 1' 1
+fen k7/8/1p6/1Q6/8/8/8/7K w - - 0 1
+legal root moves 24; eligible 24
+depth 1: best cp 900 by ['b5a6']; exhaustive nodes 53; deepest ply 4
+    b5a6 cp 900
+    b5e8 cp 800
+    b5d7 cp 800
+    b5c6 cp 800
+    b5h5 cp 800
+    b5g5 cp 800
+    b5f5 cp 800
+    b5e5 cp 800
+    b5d5 cp 800
+    b5c4 cp 800
+    b5b4 cp 800
+    b5a4 cp 800
+    b5d3 cp 800
+    b5b3 cp 800
+    b5e2 cp 800
+    b5b2 cp 800
+    b5f1 cp 800
+    b5b1 cp 800
+    h1h2 cp 800
+    h1g2 cp 800
+    h1g1 cp 800
+    b5b6 cp 0
+    b5c5 cp -100
+    b5a5 cp -100
+    principal variations reaching the best: ['b5a6 a8b8 a6b6 b8c8', 'b5a6 a8b8 a6b6 b8a8']

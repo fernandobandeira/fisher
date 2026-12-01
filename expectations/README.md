@@ -610,6 +610,20 @@ agree on, and `self-play.py` plays fisher against itself from 29 won roots.
 Both references follow D137: below a root the tables hold, nothing is
 probed unless DTZ is missing and the root is won.
 
+## Looking past the horizon
+
+fisher-esh.2 staged the [reference, exchanges and checks for looking past the horizon](past-the-horizon/README.md)
+on 2026-12-01 for fisher-esh.5, under fisher-r6y D140 to D143, D147 and
+D151. Seven exchanges where fisher's search today makes a capture or
+promotion that is taken back past the horizon carry a score counted by
+hand, which python-chess's reference confirms. The plain minimax in the
+tests of `search` looks past the horizon by the same rule, and gives every
+root score, node count and deepest ply of 40 positions as python-chess
+does. The published mates in two are checked at depth 3. The Stockfish 19
+lines read for D142 are in the README. Without cutoffs the reference is too
+slow for positions with many pieces; the README holds the timings and the
+choice that is the owner's (D140).
+
 ## FEN pilot decisions
 
 fisher-cke.2 staged the [expected values for the five FEN pilot decisions](fen-pilot/README.md)

@@ -17,7 +17,7 @@ files hold the sessions that the stop must pass and the values they expect.
 | [`go-infinite-mate.uci`](go-infinite-mate.uci) | `go infinite mate 1`: the mate stops the deepening at depth 2, and the move is held until `stop`. |
 | [`interrupted-depth.uci`](interrupted-depth.uci) | `go mate 1 nodes 38`: the node limit interrupts depth 2 after its mating root move was scored; the move of depth 1 is kept. |
 | [`go-parameters-mate.txt`](go-parameters-mate.txt) | Not a session. The block that replaces the ignored `go mate 1` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): `go mate 1 depth 5` from the starting position. |
-| [`reference.txt`](reference.txt) | The plain-minimax reference: its script, its output for every position here, and how the positions were found. |
+| [`reference.txt`](reference.txt) | The plain-minimax reference: its script, its output for every position here, and how the positions were found. fisher-esh.2 added the switch `--past-the-horizon` to `minimax.py` for fisher-esh.3 ([`../past-the-horizon/`](../past-the-horizon/README.md)); without it the output is unchanged. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for each case, one fresh process each, and the script that ran them. |
 
 The sessions use the record format of [`expectations/README.md`](../README.md#uci-transcripts)

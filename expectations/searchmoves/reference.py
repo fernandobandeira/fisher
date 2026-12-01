@@ -11,6 +11,28 @@ For each depth from 1 to <depth> it prints every eligible root move with its
 exact score, the best score, the root moves that reach it, the principal
 variations that reach it (at most four, then "(and more)" when there are
 four or more), and the exhaustive node count (rule 7, nothing pruned).
+
+The switch --past-the-horizon, added by fisher-esh.2 on 2026-12-01 by an
+author who implements none of fisher-esh.5, replaces rule 3 with the rule of
+fisher-r6y D141 and D142, and adds the draws by rule of D119:
+
+    python3 -I reference.py --past-the-horizon '<fen>' <depth> [listed moves...]
+
+- A position at the horizon or past it with no legal move is checkmate (in
+  check) or stalemate (0).
+- Not in check, the side to move takes the best of standing pat on its
+  material and every capture (en passant included) and promotion to a
+  queen. In check it takes the best of every legal move and may not stand
+  pat. Moves that give check are not tried for that reason alone.
+- Every position but the root scores 0 at a third occurrence, a halfmove
+  clock of 100 or more without checkmate, or insufficient material, before
+  anything else, inside the depth and past it.
+- Every move played is a node, past the horizon too. A tie keeps the first
+  move in legal order; standing pat keeps a tie with every move. A
+  checkmate past the horizon is a mate score at its distance. "deepest ply"
+  is the deepest ply any move reached.
+
+Without the switch the output is what it was before, byte for byte.
 """
 
 import sys
@@ -38,8 +60,60 @@ def material(board):
     return total
 
 
+PAST_THE_HORIZON = False
+DEEPEST = [0]
+
+
+def drawn_by_rule(board):
+    """D119 at a position other than the root."""
+    return (
+        board.is_repetition(3)
+        or (board.halfmove_clock >= 100 and not board.is_checkmate())
+        or board.is_insufficient_material()
+    )
+
+
+def in_capture_group(board, move):
+    """A capture, en passant included, or a promotion to a queen."""
+    return board.is_capture(move) or move.promotion == chess.QUEEN
+
+
+def past_the_horizon(board, ply):
+    """D141 and D142. Returns (score, principal variations, nodes)."""
+    moves = list(board.legal_moves)
+    if not moves:
+        return (-(MATE - ply) if board.is_check() else 0), [[]], 0
+    in_check = board.is_check()
+    if in_check:
+        best, pvs = None, []
+    else:
+        best, pvs = material(board), [[]]
+        moves = [move for move in moves if in_capture_group(board, move)]
+    nodes = 0
+    for move in moves:
+        board.push(move)
+        DEEPEST[0] = max(DEEPEST[0], ply + 1)
+        if drawn_by_rule(board):
+            score, child_pvs, child_nodes = 0, [[]], 0
+        else:
+            score, child_pvs, child_nodes = past_the_horizon(board, ply + 1)
+        board.pop()
+        score = -score
+        nodes += 1 + child_nodes
+        if best is None or score > best:
+            best = score
+            pvs = []
+        if score == best and pvs != [[]] and len(pvs) < PV_CAP:
+            pvs.extend([[move] + pv for pv in child_pvs][: PV_CAP - len(pvs)])
+    return best, pvs, nodes
+
+
 def negamax(board, remaining, ply):
     """Rules 2 to 5. Returns (score, principal variations, nodes)."""
+    if PAST_THE_HORIZON and ply > 0 and drawn_by_rule(board):
+        return 0, [[]], 0
+    if PAST_THE_HORIZON and remaining == 0:
+        return past_the_horizon(board, ply)
     if remaining == 0:
         # Rule 3: the horizon is scored by material, legal moves unasked.
         return material(board), [[]], 0
@@ -52,6 +126,7 @@ def negamax(board, remaining, ply):
     nodes = 0
     for move in moves:
         board.push(move)
+        DEEPEST[0] = max(DEEPEST[0], ply + 1)
         score, child_pvs, child_nodes = negamax(board, remaining - 1, ply + 1)
         board.pop()
         score = -score
@@ -91,19 +166,26 @@ def root(board, depth, eligible):
 
 
 def main():
-    fen, depth = sys.argv[1], int(sys.argv[2])
+    global PAST_THE_HORIZON
+    arguments = sys.argv[1:]
+    if arguments and arguments[0] == "--past-the-horizon":
+        PAST_THE_HORIZON = True
+        arguments = arguments[1:]
+    fen, depth = arguments[0], int(arguments[1])
     board = chess.Board(fen)
     legal = list(board.legal_moves)
-    listed = [chess.Move.from_uci(text) for text in sys.argv[3:]]
+    listed = [chess.Move.from_uci(text) for text in arguments[2:]]
     eligible = {move for move in listed if move in legal}
     print(f"fen {board.fen()}")
     print(f"legal root moves {len(legal)}; eligible {len(eligible) or len(legal)}")
     for d in range(1, depth + 1):
+        DEEPEST[0] = 0
         results, nodes = root(board, d, eligible)
         best = max(score for score, _, _ in results)
         best_moves = [m.uci() for s, m, _ in results if s == best]
         best_pvs = [pv for s, _, pvs in results if s == best for pv in pvs]
-        print(f"depth {d}: best {uci_score(best)} by {best_moves}; exhaustive nodes {nodes}")
+        deepest = f"; deepest ply {DEEPEST[0]}" if PAST_THE_HORIZON else ""
+        print(f"depth {d}: best {uci_score(best)} by {best_moves}; exhaustive nodes {nodes}{deepest}")
         for score, move, _ in sorted(results, key=lambda r: -r[0]):
             print(f"    {move.uci()} {uci_score(score)}")
         shown = [" ".join(m.uci() for m in pv) for pv in best_pvs[:PV_CAP]]

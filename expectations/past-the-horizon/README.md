@@ -239,11 +239,25 @@ default tests of this ticket add about 3% to the CPU time of
   corpus with the reference standing in for the search, as it is and broken.
 - **Weekly, in `scripts/check-published-suite`** (about a minute or more,
   as D152 says): the reference's own pass over the 100 mates in two at
-  depth 3 (376 s), and, once fisher-esh.5 activates it, the comparison of
-  the search on the whole corpus. With the reference standing in for the
-  search, that comparison took 126 s in release without perft positions 2, 4
-  and 6 at depth 3, one case 44 s. `scripts/check` keeps the comparison on
-  the small corpus.
+  depth 3, and, once fisher-esh.5 activates it, the comparison of the search
+  on the whole corpus. With the reference standing in for the search, that
+  comparison took 126 s in release without perft positions 2, 4 and 6 at
+  depth 3, one case 44 s. `scripts/check` keeps the comparison on the small
+  corpus.
+
+The pass over the 100 mates already uses the form with cutoffs past the
+horizon, as D152 asks for every case outside the small corpus; nothing in it
+needs the form without cutoffs. It takes 385 s in release here and 702 s on
+the weekly Ubuntu runner (run 46688274911), 34 s at most for one mate, and
+only 46 of the 100 take less than a second each. Its cost is the form itself:
+inside the depth it plays every move, so that every root move's score is
+exact, and each of the thousands of positions at the horizon starts a search
+with no bound. Two speedups that keep every score and node count were tried
+and dropped: matching fisher's moves to shakmaty's once per position, and
+remembering the exact score at each position on the horizon; the first made
+it slower, the second saved nothing. Running it in well under a minute would
+need cutoffs inside the depth as well, which is another reference than
+D152's, so the pass stays weekly.
 
 If a weekly case does not finish within the workflow's time limit, its depth
 goes to the owner.

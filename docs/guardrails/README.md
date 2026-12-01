@@ -22,6 +22,7 @@ The `main gates` ruleset requires the Actions `check`, `mutation`, `coverage`, a
 | Guardrail | What it stops | Where enforced | When |
 |---|---|---|---|
 | CI | Missing shared check results | [Check workflow](../../.github/workflows/check.yml) | All PRs, pushes to `main`, weekly |
+| Syzygy cursed results | A cursed win or blessed loss differs from the committed WDL or DTZ witness | [KNNvKP witness test](../../crates/tablebase/tests/syzygy.rs) in the Check workflow, using the [cached tables](../../test-data/syzygy/README.md#the-download) | All PRs |
 | Pre-commit hook | Committing after a failed local check | [Pre-commit hook](../../.githooks/pre-commit) | Every commit with the hooks installed |
 | Claude Code stop hook | Ending a turn with unchecked changes | [Stop hook](../../.claude/hooks/stop-check) | End of a dirty Claude Code turn |
 

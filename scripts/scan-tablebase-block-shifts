@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Report the largest compressed block shift in the Lichess standard tables."""
+
+import re
+import struct
+import sys
+from urllib.request import Request, urlopen
+
+
+ROOT = "https://tablebase.lichess.ovh/tables/standard/"
+DIRECTORIES = ("3-4-5-wdl/", "3-4-5-dtz/", "6-wdl/", "6-dtz/", "7/")
+MAGIC = {".rtbw": bytes.fromhex("71 e8 23 5d"), ".rtbz": bytes.fromhex("d7 66 0c a5")}
+USER_AGENT = "Mozilla/5.0"
+
+
+def tables(root, directory):
+    with urlopen(Request(root + directory, headers={"User-Agent": USER_AGENT}), timeout=30) as response:
+        links = set(re.findall(r'href="([^"]+)"', response.read().decode("ascii")))
+    entries = sorted(link for link in links if re.fullmatch(
+        r"[A-Za-z0-9_-]+/|K[QRBNP]*vK[QRBNP]*\.rtb[wz]", link
+    ))
+    if not entries:
+        raise ValueError(f"{directory} has no table entries")
+    for entry in entries:
+        path = directory + entry
+        if entry.endswith("/"):
+            yield from tables(root, path)
+        else:
+            yield path
+
+
+def prefix(url, length):
+    headers = {"User-Agent": USER_AGENT, "Range": f"bytes=0-{length - 1}"}
+    with urlopen(Request(url, headers=headers), timeout=30) as response:
+        content_range = re.fullmatch(r"bytes 0-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
+        if response.status != 206 or not content_range:
+            raise ValueError("expected a partial response beginning at byte zero")
+        end, total = map(int, content_range.groups())
+        if end + 1 != min(length, total) or total == 0:
+            raise ValueError("unexpected response range")
+        data = response.read(length + 1)
+        if len(data) != end + 1:
+            raise ValueError("incomplete response range")
+        return data
+
+
+def largest_shift(data, path):
+    suffix = path[-5:]
+    if data[:4] != MAGIC[suffix]:
+        raise ValueError("incorrect magic number")
+    (flags,) = struct.unpack_from("B", data, 4)
+    name = path.rsplit("/", 1)[-1][:-5]
+    left, right = name.split("v")
+    files = 4 if flags & 2 else 1
+    sides = 2 if suffix == ".rtbw" and flags & 1 else 1
+    # Piece order, a second order if both sides have pawns, then the pieces.
+    offset = 5 + files * (1 + ("P" in left and "P" in right) + (flags >> 4))
+    offset += offset % 2
+
+    maximum = 0
+    for _ in range(files * sides):
+        pairs_flags, shift = struct.unpack_from("BB", data, offset)
+        if pairs_flags & 128:
+            offset += 2
+            continue
+        maximum = max(maximum, shift)
+        high, low = struct.unpack_from("BB", data, offset + 8)
+        if not 1 <= low <= high <= 64:
+            raise ValueError("invalid compressed code lengths")
+        offset += 10 + 2 * (high - low + 1)
+        (symbols,) = struct.unpack_from("<H", data, offset)
+        if not 1 <= symbols <= 4095:
+            raise ValueError("invalid compressed symbol count")
+        offset += 2 + 3 * symbols + symbols % 2
+    return maximum
+
+
+def scan_table(root, path):
+    data = prefix(root + path, 8192)
+    try:
+        return largest_shift(data, path)
+    except struct.error:
+        # At most eight pairs headers, each with at most 64 code offsets and
+        # 4095 three-byte symbols, plus the fixed headers and alignment.
+        return largest_shift(prefix(root + path, 100_000), path)
+
+
+def scan(root):
+    total = 0
+    maximum = 0
+    for directory in DIRECTORIES:
+        count = 0
+        directory_maximum = 0
+        for path in tables(root, directory):
+            try:
+                shift = scan_table(root, path)
+            except (OSError, ValueError, struct.error) as error:
+                raise ValueError(f"{path}: {error}") from error
+            count += 1
+            directory_maximum = max(directory_maximum, shift)
+        print(f"{directory} {count} files, largest block shift {directory_maximum}", flush=True)
+        total += count
+        maximum = max(maximum, directory_maximum)
+    print(f"{total} files, largest block shift {maximum}")
+
+
+if __name__ == "__main__":
+    try:
+        scan(ROOT)
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))

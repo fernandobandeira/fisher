@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Exercise the scan against tiny directory listings and table prefixes."""
+
+from contextlib import redirect_stdout
+import io
+from pathlib import Path
+import runpy
+import unittest
+from unittest.mock import patch
+
+
+SCAN = runpy.run_path(Path(__file__).with_name("scan-tablebase-block-shifts"))
+
+
+class Response(io.BytesIO):
+    def __init__(self, body, status=200, headers=None):
+        super().__init__(body)
+        self.status = status
+        self.headers = headers or {}
+
+
+def compressed(shift):
+    # One code length, one symbol, and one byte of alignment.
+    return bytes([0, shift, 1, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 240, 255, 0])
+
+
+class ScanTests(unittest.TestCase):
+    def test_scan_reports_the_largest_shift_across_all_pairs(self):
+        root = "https://example.test/"
+        wdl = bytes.fromhex("71 e8 23 5d 31") + bytes(5) + bytes([128, 99]) + compressed(6)
+        dtz = bytes.fromhex("d7 66 0c a5 42") + bytes(25) + bytes([128, 0]) * 3 + compressed(10)
+        directories = {"6-wdl/": "KQvK.rtbw", "7/": "sub/", "7/sub/": "KPvKP.rtbz"}
+        files = {"6-wdl/KQvK.rtbw": wdl, "7/sub/KPvKP.rtbz": dtz}
+        requests = []
+
+        def fetch(request, *, timeout):
+            path = request.full_url.removeprefix(root)
+            requests.append(path)
+            self.assertEqual(request.get_header("User-agent"), "Mozilla/5.0")
+            self.assertGreater(timeout, 0)
+            if path in directories:
+                self.assertIsNone(request.get_header("Range"))
+                return Response(f'<a href="../">..</a><a href="{directories[path]}">file</a>'.encode())
+            self.assertEqual(request.get_header("Range"), "bytes=0-8191")
+            data = files[path]
+            size = len(data)
+            return Response(data, 206, {"Content-Range": f"bytes 0-{size - 1}/{size}"})
+
+        scan = SCAN["scan"]
+        output = io.StringIO()
+        with patch.dict(scan.__globals__, DIRECTORIES=("6-wdl/", "7/"), urlopen=fetch):
+            with redirect_stdout(output):
+                scan(root)
+        self.assertEqual(requests, ["6-wdl/", "6-wdl/KQvK.rtbw", "7/", "7/sub/", "7/sub/KPvKP.rtbz"])
+        self.assertEqual(output.getvalue().splitlines(), [
+            "6-wdl/ 1 files, largest block shift 6",
+            "7/ 1 files, largest block shift 10",
+            "2 files, largest block shift 10",
+        ])
+
+    def test_scan_rejects_a_full_file_response(self):
+        prefix = SCAN["prefix"]
+        with patch.dict(prefix.__globals__, urlopen=lambda *_args, **_kwargs: Response(b"table")):
+            with self.assertRaisesRegex(ValueError, "expected a partial response"):
+                prefix("https://example.test/KQvK.rtbw", 8192)
+
+
+if __name__ == "__main__":
+    unittest.main()

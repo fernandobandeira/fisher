@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Fetch the Syzygy tables that fisher does not commit, and verify each one.
 
-Usage: python3 -I scripts/fetch-syzygy DIRECTORY
+Usage: python3 -I scripts/fetch-syzygy DIRECTORY [TABLE ...]
 
 Reads test-data/syzygy/download.tsv: the 5-piece set and the 6 and 7 piece
 tables the published positions need, each with its size and its published
-sha256. Every table is downloaded from tablebase.lichess.ovh into DIRECTORY
+sha256. Optional table filenames select a subset of the manifest.
+Every selected table is downloaded from tablebase.lichess.ovh into DIRECTORY
 and checked against both before it takes its final name. A table already in
 DIRECTORY with the right size and sha256 is kept, so a cached directory costs
 one read of each table. Any table that fails its check is removed and the
@@ -68,12 +69,19 @@ def download(location, target):
 
 
 def main(arguments):
-    if len(arguments) != 1:
+    if not arguments:
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
     directory = Path(arguments[0])
-    directory.mkdir(parents=True, exist_ok=True)
     tables = read_manifest()
+    selected = set(arguments[1:])
+    if selected:
+        unknown = selected - {name for name, _, _, _ in tables}
+        if unknown:
+            print(f"unknown Syzygy tables: {' '.join(sorted(unknown))}", file=sys.stderr)
+            return 2
+        tables = [table for table in tables if table[0] in selected]
+    directory.mkdir(parents=True, exist_ok=True)
     total = sum(size for _, size, _, _ in tables)
     print(f"{len(tables)} tables, {total} bytes, into {directory}", flush=True)
     failed = []

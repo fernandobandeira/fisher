@@ -139,11 +139,11 @@ The ply at which a search stops trying every legal move. A position there with n
 _Avoid_: frontier, search edge, leaf depth
 
 **Quiescence search**:
-The search fisher makes past the horizon, before it trusts a score. When the side to move is not in check, it may stand pat or try the moves in the group of captures and promotions to a queen, so a quiet move is not tried even when it gives check. When the side to move is in check, it tries every legal move.
+The search fisher makes past the horizon, before it trusts a score. When the side to move is not in check, it may stand pat or try the moves in the group of captures and promotions to a queen, so a quiet move is not tried even when it gives check. When the side to move is in check, it tries every legal move. As at the horizon, a position with no legal move is scored as a checkmate if the side to move is in check, and as a stalemate otherwise.
 _Avoid_: qsearch, quiescent search, capture search, tactical search
 
 **Standing pat**:
-In quiescence search, the side to move keeping the score by material the position has as it stands, instead of making a move. Only a side to move that is not in check may stand pat, and the position then scores at least that much.
+In quiescence search, the side to move keeping the score by material the position has as it stands, instead of making a move. Only a side to move that is not in check and has a legal move may stand pat, and the position then scores at least that much.
 _Avoid_: stand-pat score, null move, passing, static evaluation
 
 **Remaining depth**:
@@ -235,7 +235,7 @@ A depth at which every node was searched. Only a finished depth has a score and 
 _Avoid_: completed depth, complete depth, iteration
 
 **Selective depth**:
-The deepest ply a finished depth reached, past the horizon included. UCI calls it `seldepth`. The depth counts only the plies in which the search tries every legal move, so the selective depth is usually greater. It is smaller when no variation reaches the horizon, as when every root move leads to a terminal position.
+The deepest ply a finished depth reached, past the horizon included. UCI calls it `seldepth`. The depth is the distance from the root to the horizon; the selective depth is how far the search went. It is greater than the depth when quiescence search plays a move past the horizon. It is below the depth when every variation from the root ends before the horizon, in a checkmate, a stalemate or a draw by rule.
 _Avoid_: maximum depth, max depth, extended depth, quiescence depth
 
 **Limit**:

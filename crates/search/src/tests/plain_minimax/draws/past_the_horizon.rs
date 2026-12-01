@@ -126,18 +126,6 @@ pub(in crate::tests) struct PastTheHorizon {
     pub(in crate::tests) selective_depth: u8,
 }
 
-impl PastTheHorizon {
-    /// The variation of the chosen root move: the principal variation.
-    pub(in crate::tests) fn principal_variation(&self) -> &[Move] {
-        self.minimax
-            .root_moves
-            .iter()
-            .position(|&(_, score)| score == self.minimax.score)
-            .and_then(|index| self.variations.get(index))
-            .map_or(&[], Vec::as_slice)
-    }
-}
-
 /// Which draws the walk scores 0, and which tables it probes.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(in crate::tests) enum Rules {

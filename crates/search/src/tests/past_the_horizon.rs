@@ -25,9 +25,10 @@
 //! By D152, the reference without cutoffs judges the small corpus, and the
 //! reference with cutoffs past the horizon only judges the whole corpus at
 //! today's depths. The mutation job runs this crate's tests once per mutant,
-//! so a test that takes more than a couple of seconds runs in release in the
-//! weekly published suite instead, and `scripts/check` keeps a smaller
-//! corpus for its claim.
+//! so a test that takes more than a couple of seconds in debug is ignored:
+//! `scripts/check` runs those under about a minute once in release, and the
+//! weekly published suite the rest. By default a smaller corpus keeps each
+//! claim.
 
 mod exchanges;
 mod mates;
@@ -48,26 +49,42 @@ use super::{
     plain_minimax::{Horizon, PastTheHorizon, Rules, chess_position, past_the_horizon_answer},
     principal_variation,
 };
-use crate::{MoveOrderMemory, Score, SearchResult, TranspositionTable};
+use crate::{FinishedResult, MoveOrderMemory, Score, SearchResult, TranspositionTable};
 
-/// A search as the staged checks call it: the earlier positions, the root
-/// and the depth.
-type Search = dyn Fn(&[Position], &Position, u8) -> Option<SearchResult>;
+/// A search as the staged checks call it: the earlier positions, the root,
+/// the depth and the number of variations requested.
+type Search = dyn Fn(&[Position], &Position, u8, NonZeroU8) -> Option<FinishedResult>;
 
 /// One finished depth of the search that `search` exports, given the
 /// earlier positions, with a table of no entries and fresh move order
-/// memory.
-fn exported(earlier: &[Position], position: &Position, depth: u8) -> Option<SearchResult> {
+/// memory. Its variations are best first, each with its exact score.
+fn exported(
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+    requested: NonZeroU8,
+) -> Option<FinishedResult> {
     crate::minimax_variations_until_interrupted(
         position,
         earlier,
         depth,
-        NonZeroU8::MIN,
+        requested,
         &mut MoveOrderMemory::default(),
         &mut TranspositionTable::with_entries(0),
         || false,
     )
-    .map(SearchResult::from)
+}
+
+/// One finished depth of `search` with one variation, as UCI asks for it by
+/// default: the score, the chosen root move, the nodes and the principal
+/// variation.
+fn one_variation(
+    search: &Search,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> Option<SearchResult> {
+    search(earlier, position, depth, NonZeroU8::MIN).map(SearchResult::from)
 }
 
 /// The draws the reference scores 0 at every position but the root.
@@ -114,30 +131,41 @@ fn reference(
     )
 }
 
-/// The reference standing in for the search: its score, chosen root move,
-/// principal variation and node count.
+/// The reference standing in for the search: its root moves' variations,
+/// best first, the legal order kept among equals, at most `requested` of
+/// them, and its node count.
 fn standing_in(
     draws: Draws,
     horizon: Horizon,
-) -> impl Fn(&[Position], &Position, u8) -> Option<SearchResult> + Copy {
-    move |earlier, position, depth| {
+) -> impl Fn(&[Position], &Position, u8, NonZeroU8) -> Option<FinishedResult> + Copy {
+    move |earlier, position, depth, requested| {
         let answer = reference(draws, horizon, earlier, position, depth);
-        Some(SearchResult {
-            best_move: answer.minimax.chosen_root_move(),
+        let mut variations: Vec<(Score, Vec<Move>)> = answer
+            .minimax
+            .root_moves
+            .iter()
+            .map(|&(_, score)| score)
+            .zip(answer.variations.iter().cloned())
+            .collect();
+        variations.sort_by_key(|&(score, _)| std::cmp::Reverse(score_value(score)));
+        variations.truncate(usize::from(requested.get()));
+        Some(FinishedResult {
             score: answer.minimax.score,
             nodes: answer.minimax.nodes,
-            principal_variation: answer.principal_variation().to_vec(),
+            variations,
         })
     }
 }
 
 /// Checks one finished depth of `search` against the reference under
-/// `horizon`: the score, a chosen root move among the reference's best, no
-/// chosen move at a root with no legal move, a node count of at least the
-/// number of root moves, the replay of the principal variation past the
-/// horizon, and the score of every prefix of it. Against the reference
-/// without cutoffs, the node count is also at most the reference's count,
-/// which plays every move.
+/// `horizon`. With one variation: the score, a chosen root move among the
+/// reference's best, no chosen move at a root with no legal move, a node
+/// count of at least the number of root moves, the replay of the principal
+/// variation past the horizon, and the score of every prefix of it. Against
+/// the reference without cutoffs, the node count is also at most the
+/// reference's count, which plays every move. With a variation for every
+/// root move: each root move's score is the reference's (D152), and each
+/// variation replays past the horizon.
 fn compare(
     search: &Search,
     draws: Draws,
@@ -152,8 +180,8 @@ fn compare(
         earlier.len()
     );
     let expected = reference(draws, horizon, earlier, position, depth);
-    let result =
-        search(earlier, position, depth).ok_or_else(|| format!("{case}: no finished depth"))?;
+    let result = one_variation(search, earlier, position, depth)
+        .ok_or_else(|| format!("{case}: no finished depth"))?;
     if result.score != expected.minimax.score {
         return Err(format!(
             "{case}: the search scores {}, the reference {}",
@@ -195,7 +223,75 @@ fn compare(
         depth,
         result.score,
         &result.principal_variation,
-    )
+    )?;
+    check_every_root_move(search, draws, &case, &expected, earlier, position, depth)
+}
+
+/// Asks `search` for a variation per root move, and checks that each root
+/// move comes once, with the reference's score, and that each variation
+/// replays past the horizon.
+fn check_every_root_move(
+    search: &Search,
+    draws: Draws,
+    case: &str,
+    expected: &PastTheHorizon,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> Result<(), String> {
+    let count = expected.minimax.root_moves.len();
+    let Some(requested) = NonZeroU8::new(u8::try_from(count).unwrap_or(u8::MAX)) else {
+        return Ok(());
+    };
+    let all = search(earlier, position, depth, requested)
+        .ok_or_else(|| format!("{case}: no finished depth with {count} variations"))?;
+    if all.variations.len() != count {
+        return Err(format!(
+            "{case}: {} variations, not one for each of the {count} root moves",
+            all.variations.len()
+        ));
+    }
+    let root = earlier.len();
+    let game: Vec<Chess> = earlier.iter().map(chess_position).collect();
+    let mut seen = Vec::with_capacity(count);
+    for (score, moves) in &all.variations {
+        let root_move = moves
+            .first()
+            .copied()
+            .ok_or_else(|| format!("{case}: an empty variation"))?;
+        if seen.contains(&root_move) {
+            return Err(format!(
+                "{case}: {} has two variations",
+                move_text(root_move)
+            ));
+        }
+        seen.push(root_move);
+        let reference_score = expected
+            .minimax
+            .root_moves
+            .iter()
+            .find(|&&(movement, _)| movement == root_move)
+            .map(|&(_, score)| score)
+            .ok_or_else(|| format!("{case}: {} is no root move", move_text(root_move)))?;
+        if *score != reference_score {
+            return Err(format!(
+                "{case}: the search scores {} {}, the reference {}",
+                move_text(root_move),
+                uci_score(*score),
+                uci_score(reference_score)
+            ));
+        }
+        principal_variation::verify_past_the_horizon_drawn_by(
+            |game: &[Chess]| draws.drawn(game, root),
+            |_, _| None,
+            &game,
+            &chess_position(position),
+            depth,
+            score_value(*score),
+            moves.iter().copied().map(move_text),
+        )?;
+    }
+    Ok(())
 }
 
 /// The chosen root move is one the reference scores best, or none at a root

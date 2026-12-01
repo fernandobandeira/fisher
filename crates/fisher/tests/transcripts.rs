@@ -1098,14 +1098,41 @@ fn reported_score(text: &str, depth: u8) -> io::Result<i32> {
         return Err(io::Error::other("mate 0 at a searched depth"));
     }
     let plies = 2 * mate.abs() - i32::from(mate > 0);
+    if plies > i32::from(u8::MAX) {
+        return Err(io::Error::other(format!(
+            "mate {mate} is {plies} plies, more than a mate distance holds"
+        )));
+    }
     // Past the horizon a checkmate may lie beyond the depth (D143); the
-    // replay then requires the variation to reach it.
+    // variation must then reach it (`verify_mate_reached`).
     if plies > i32::from(depth) && !looks_past_the_horizon() {
         return Err(io::Error::other(format!(
             "mate {mate} exceeds the search depth {depth}"
         )));
     }
     Ok(mate.signum() * (principal_variation::MATE_SCORE - plies))
+}
+
+/// A mate score is as many plies as its principal variation has moves: the
+/// variation runs to the checkmate (D143). The runner asks it above
+/// `REPLAY_DEPTH`, where the board is not replayed; below, the replay of D5
+/// asks more.
+fn verify_mate_reached(score: &str, pv: &str) -> io::Result<()> {
+    let Some(mate) = score
+        .strip_prefix("mate ")
+        .and_then(|mate| mate.parse::<i32>().ok())
+    else {
+        return Ok(());
+    };
+    let plies = 2 * mate.abs() - i32::from(mate > 0);
+    let moves = pv.split(' ').count();
+    if usize::try_from(plies).ok() == Some(moves) {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!(
+            "mate {mate} is {plies} plies, but the principal variation has {moves} moves"
+        )))
+    }
 }
 
 /// A `{score}` at depths 1 to `REPLAY_DEPTH` must come from a position
@@ -1660,6 +1687,9 @@ impl<I: TranscriptIo> Session<I> {
             return Ok(());
         };
         let score = reported_score(info.score, depth)?;
+        if !checked {
+            verify_mate_reached(info.score, full.pv)?;
+        }
         // Searched lines at depths 1 to 4 get the replay of D5, which counts
         // the positions the moves of the position command passed through.
         if checked {
@@ -3238,6 +3268,33 @@ mod past_the_horizon {
             )
         })?;
         Ok(())
+    }
+
+    /// Above the depth the runner replays, a mate score must still fit
+    /// fisher's count of plies and be reached by its variation: `e2e4`
+    /// from the starting position reaches no checkmate (the review of pull
+    /// request #223).
+    #[test]
+    fn the_runner_rejects_a_mate_its_variation_cannot_reach() {
+        for (score, expected) in [
+            (
+                "mate 32767",
+                "mate 32767 is 65533 plies, more than a mate distance holds",
+            ),
+            (
+                "mate 3",
+                "mate 3 is 5 plies, but the principal variation has 1 moves",
+            ),
+            (
+                "mate -2",
+                "mate -2 is 4 plies, but the principal variation has 1 moves",
+            ),
+        ] {
+            let error = super::rejection(super::with_horizon(true, || {
+                super::replay_line("startpos", 5, score, &["e2e4"])
+            }));
+            assert!(error.contains(expected), "{score}: {error}");
+        }
     }
 
     /// The clock reaches 100 on Qd4: a draw by rule. Bxd4 would then leave

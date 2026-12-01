@@ -47,7 +47,7 @@ fn staged_roots_to(most: u8) -> Result<Vec<(Position, u8)>, Box<dyn Error>> {
 }
 
 #[test]
-#[ignore = "run in release mode in the weekly published suite: about three seconds"]
+#[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn every_form_of_the_reference_agrees_on_every_line_of_root_scores() -> TestResult {
     let roots = staged_roots()?;
     remembering_changes_nothing_on(&roots);
@@ -175,7 +175,7 @@ fn scored_by_material_at_the_horizon_the_walk_is_the_form_before() -> TestResult
 }
 
 #[test]
-#[ignore = "run in release mode in the weekly published suite: about four seconds"]
+#[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn scored_by_material_at_the_horizon_the_walk_is_the_form_before_on_the_corpus() -> TestResult {
     visit_comparison_corpus(|position, depth| {
         the_form_before(position, depth);

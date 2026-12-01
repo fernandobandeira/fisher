@@ -28,10 +28,13 @@ use std::error::Error;
 use rules::Position;
 
 use super::{Draws, Search, compare, exported, reference, standing_in};
-use crate::tests::{
-    comparison::{EXAMPLES, visit_comparison_corpus},
-    draws::{game_after, second_occurrence::CHOSEN, staged::ROOTS},
-    plain_minimax::{Breakage, Horizon},
+use crate::{
+    Score,
+    tests::{
+        comparison::{EXAMPLES, move_text, visit_comparison_corpus},
+        draws::{game_after, second_occurrence::CHOSEN, staged::ROOTS},
+        plain_minimax::{Breakage, Horizon},
+    },
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -168,18 +171,18 @@ fn every_broken_reference_fails_the_comparison_on_the_small_corpus() -> TestResu
 
 /// For each broken reference of `Breakage::ALL`, the first case it fails.
 const BROKEN: [&str; 4] = [
-    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 earlier positions at depth 1: \
-     the search scores cp 400, the reference cp 100",
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
+     depth 2: the search scores b1c3 cp -200, the reference cp 0",
     "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1: principal variation ends in check after 1 plies, \
      where the side to move may not stand pat",
-    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 earlier positions at depth 3: \
-     the search chooses e2e3, not one of b4f4",
+    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 earlier positions at depth 1: \
+     the search scores g2g4 cp 0, the reference cp -100",
     "7k/n7/6r1/8/8/8/8/RNBQ3K w - - 0 1 at depth 3: after g6c6, 2 plies into the variation, \
      the reference scores mate 2, not cp 1500",
 ];
 
 #[test]
-#[ignore = "run in release mode in the weekly published suite: about two seconds"]
+#[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same() -> TestResult {
     for case in small_corpus()? {
         let description = format!(
@@ -240,4 +243,39 @@ fn the_search_passes_the_comparison_on_the_corpus_with_cutoffs_past_the_horizon(
         )
         .map_err(Into::into)
     })
+}
+
+/// The reference standing in for the search, with the score of d1d5, a root
+/// move it does not choose, changed to `cp -9999` (the review of pull request
+/// #223). The comparison under either form of the reference sees it.
+#[test]
+fn a_wrong_score_for_an_unchosen_root_move_fails() -> TestResult {
+    const QUEEN: &str = "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1";
+    let honest = standing_in(Draws::ByRule, Horizon::LookPast);
+    let wrong = move |earlier: &[Position], position: &Position, depth, requested| {
+        honest(earlier, position, depth, requested).map(|mut result| {
+            for (score, moves) in &mut result.variations {
+                if moves.first().copied().map(move_text).as_deref() == Some("d1d5") {
+                    *score = Score::Centipawns(-9999);
+                }
+            }
+            result
+        })
+    };
+    let position = Position::from_fen(QUEEN)?;
+    for horizon in [Horizon::LookPast, Horizon::LookPastWithCutoffs] {
+        assert_eq!(
+            compare(&honest, Draws::ByRule, horizon, &[], &position, 1),
+            Ok(())
+        );
+        assert_eq!(
+            compare(&wrong, Draws::ByRule, horizon, &[], &position, 1),
+            Err(format!(
+                "{QUEEN} after 0 earlier positions at depth 1: \
+                 the search scores d1d5 cp -9999, the reference cp -100"
+            )),
+            "{horizon:?}"
+        );
+    }
+    Ok(())
 }

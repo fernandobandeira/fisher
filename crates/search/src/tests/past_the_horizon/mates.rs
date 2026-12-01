@@ -8,7 +8,7 @@ use std::error::Error;
 
 use rules::Position;
 
-use super::{Search, exported, standing_in};
+use super::{Search, exported, one_variation, standing_in};
 use crate::{
     Score,
     tests::{
@@ -32,7 +32,8 @@ const MATE_IN_TWO: Score = Score::Mate {
 /// At depth 3 the search chooses `published` and scores `mate 2`.
 fn check_mate(search: &Search, id: &str, fen: &str, published: &str) -> Result<(), String> {
     let position = Position::from_fen(fen).map_err(|error| error.to_string())?;
-    let result = search(&[], &position, 3).ok_or_else(|| format!("{id}: no finished depth"))?;
+    let result = one_variation(search, &[], &position, 3)
+        .ok_or_else(|| format!("{id}: no finished depth"))?;
     let chosen = result.best_move.map(move_text).unwrap_or_default();
     if result.score != MATE_IN_TWO || chosen != published {
         return Err(format!(

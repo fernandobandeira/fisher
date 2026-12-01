@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory, mkdtemp
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
-from heavy_check import heavy_check_lock
+from heavy_check import check_output, heavy_check_lock, run
 from mutation_watchdog import supervise
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -103,7 +103,7 @@ def file_bindings(files):
     files = sorted(files)
     if not files:
         return {}
-    items = json.loads(subprocess.check_output(
+    items = json.loads(check_output(
         ["cargo", "run", "--quiet", "--locked", "--manifest-path", str(BINDINGS_MANIFEST),
          "--target-dir", str(BINDINGS_MANIFEST.parents[2] / "target/mutation-bindings"),
          "--", *(str(ROOT / file) for file in files)],
@@ -320,10 +320,10 @@ def test_proof_dependencies():
         (root / support_file).write_text(original)
         registry = root / CONFIG
         registry.parent.mkdir()
-        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
+        run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
 
         with patch(__name__ + ".ROOT", root):
-            mutants = json.loads(subprocess.check_output(
+            mutants = json.loads(check_output(
                 [*mutation_command(1, ("search",)), "--list", "--json", "--diff",
                  "--file", mutant_file], cwd=root,
             ))
@@ -389,7 +389,7 @@ def test_proof_dependencies():
 
             def add_edge(section):
                 manifest.write_text(original_manifest + f'\n[{section}]\nsupport = {{ path = "../support" }}\n')
-                subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
+                run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
 
             for edge in (None, "dev-dependencies", "build-dependencies"):
                 if edge is not None:
@@ -498,7 +498,7 @@ def self_test():
 
 
 def check_version():
-    version = subprocess.run(["cargo", "mutants", "--version"], cwd=ROOT, capture_output=True, text=True)
+    version = run(["cargo", "mutants", "--version"], cwd=ROOT, capture_output=True, text=True)
     if version.returncode or version.stdout.strip() != f"cargo-mutants {VERSION}":
         raise ValueError(f"Install cargo-mutants with `cargo install cargo-mutants --version {VERSION} --locked`.")
 
@@ -518,7 +518,7 @@ def proof_function_spans(functions):
         return {}
     files = sorted({file for file, _ in functions})
     selection = [argument for file in files for argument in ("--file", file)]
-    mutants = json.loads(subprocess.check_output(
+    mutants = json.loads(check_output(
         [*mutation_command(1), "--list", "--json", *selection], cwd=ROOT,
     ))
     spans = defaultdict(list)
@@ -564,7 +564,7 @@ def stale_proofs(reviewed, dependency_scope_entries, bindings):
 
 def total_limit_kib():
     if sys.platform == "darwin":
-        memory = int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"]))
+        memory = int(check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"]))
     else:
         memory = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
     if memory <= 0:
@@ -579,6 +579,12 @@ def run_mutants(args, lock_fd):
         output = Path(mkdtemp(prefix="run-", dir=output))
     print(f"Mutation reports: {output}", flush=True)
     command = [*mutation_command(args.jobs, args.scope), "--output", str(output)]
+    # Preserve each source copy until the watchdog has drained its executables.
+    # An absolute override still works from the temporary source copies.
+    target = os.environ.get("CARGO_TARGET_DIR")
+    target = (ROOT / target).resolve() if target else "target"
+    command.extend(["--leak-dirs", f"--cargo-arg=--target-dir={target}",
+                    "--cargo-arg=--message-format=json"])
     if args.shard is not None:
         command.extend(["--shard", args.shard, "--sharding", "round-robin"])
     status = supervise(command, ROOT, output, PROCESS_LIMIT_KIB, total_limit_kib(), lock_fd)
@@ -657,7 +663,7 @@ def scoped_entries(reviewed, scope, metadata):
 def check_results(results, log_directory, scope=()):
     config = json.loads((ROOT / CONFIG).read_text())
     reviewed = reviewed_entries(config["equivalent"])
-    metadata = json.loads(subprocess.check_output(
+    metadata = json.loads(check_output(
         ["cargo", "metadata", "--locked", "--format-version", "1", "--all-features"], cwd=ROOT,
     ))
     scoped, dependency_scope_entries = scoped_entries(reviewed, scope, metadata)
@@ -682,7 +688,7 @@ def check_mutants(args, lock_fd):
     check_version()
     print(f"Mutation scope: {', '.join(args.scope) or 'whole workspace'}", flush=True)
     if args.merge is not None:
-        expected = json.loads(subprocess.check_output(
+        expected = json.loads(check_output(
             [*mutation_command(args.jobs, args.scope), "--list", "--json"], cwd=ROOT,
         ))
         if not expected and not args.scope:

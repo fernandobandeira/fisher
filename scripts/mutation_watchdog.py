@@ -1,19 +1,19 @@
-"""Keep the mutation workload guarded until every process in its session exits."""
+"""Keep the mutation workload guarded until its processes exit."""
 
 import json
 import os
 from pathlib import Path
-import re
 import signal
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
-from process_memory import SessionProcesses
+from heavy_check import STOP_SIGNALS, drain
+from process_memory import WorkloadProcesses
 
 
 MEMORY_POLL_SECONDS = 0.1
-STOP_SIGNALS = (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)
 
 
 def over_memory_limit(processes, process_limit, total_limit):
@@ -40,18 +40,31 @@ def baseline_succeeded(report, previous_report):
                for item in outcomes)
 
 
-def is_test_binary(executable):
-    # Cargo puts its unit and integration test executables in the profile's deps
-    # directory. Build scripts use build/, and tools run outside the profile.
-    path = Path(executable)
-    return (path.parent.name == "deps" and path.parent.parent.name == "mutation"
-            and re.fullmatch(r"[\w-]+-[0-9a-f]{16}", path.name) is not None)
+def is_test_binary(executable, logs):
+    # Cargo writes artifact records before it launches the test harness.
+    # Scenario logs can contain diagnostics and test output alongside JSON.
+    if not executable:
+        return False
+    for path in logs.glob("*.log"):
+        with path.open(errors="replace") as stream:
+            for line in stream:
+                if not line.startswith("{"):
+                    continue
+                try:
+                    artifact = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if (artifact.get("reason") == "compiler-artifact"
+                        and artifact.get("executable") == executable
+                        and artifact["profile"]["test"] is True):
+                    return True
+    return False
 
 
-def enforce_limits(processes, sampler, limits, report, previous_report, log):
+def enforce_limits(processes, limits, report, previous_report, log):
     combined = sum(process.memory_kib for process in processes)
     for process, cap, limit in over_memory_limit(processes, *limits):
-        executable = sampler.platform.executable(process.pid)
+        executable = process.executable
         try:
             os.kill(process.pid, signal.SIGKILL)
         except ProcessLookupError:
@@ -67,28 +80,20 @@ def enforce_limits(processes, sampler, limits, report, previous_report, log):
             print(message, file=stream)
         if not baseline_succeeded(report, previous_report):
             raise ValueError(f"Mutation watchdog killed a process before baseline success. See {log}.")
-        if not is_test_binary(executable):
+        if not is_test_binary(executable, report.parent / "log"):
             raise ValueError(f"Mutation watchdog killed a non-test process. See {log}.")
 
 
-def drain(child, sampler):
-    # Cargo-mutants creates a new process group for each Cargo invocation.
-    # Re-scan the session after each kill to catch workers forked during cleanup.
-    groups = {child.pid} if child.poll() is None else {
-        group for _, group in sampler.members(child.pid)
-    }
-    while groups:
-        for group in groups:
-            try:
-                os.killpg(group, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-        child.poll()
-        sleep(MEMORY_POLL_SECONDS)
-        groups = {group for _, group in sampler.members(child.pid)}
+def target_directories(checkout, copies):
+    # Each cargo-mutants source copy has its own Cargo target directory by default.
+    targets = [(checkout / "target").resolve()]
+    if override := os.environ.get("CARGO_TARGET_DIR"):
+        targets.append((checkout / override).resolve())
+    targets.extend(directory / "target" for directory in copies.iterdir() if directory.is_dir())
+    return targets
 
 
-def watch(command, output, limits, owner):
+def watch(command, output, limits, owner, lock_fd):
     stop_signal = None
 
     def interrupted(signum, _frame):
@@ -97,7 +102,7 @@ def watch(command, output, limits, owner):
 
     for signum in STOP_SIGNALS:
         signal.signal(signum, interrupted)
-    sampler = SessionProcesses()
+    sampler = WorkloadProcesses()
     report = output / "mutants.out/outcomes.json"
     try:
         stat = report.stat()
@@ -113,23 +118,33 @@ def watch(command, output, limits, owner):
         if os.getppid() != owner:
             raise InterruptedError("Mutation watchdog lost its wrapper.")
 
-    check_owner()
-    child = subprocess.Popen(command, start_new_session=True)
-    try:
-        while child.poll() is None:
-            started = monotonic()
-            check_owner()
-            processes = list(sampler.sample(child.pid))
-            enforce_limits(processes, sampler, limits, report, previous_report, log)
-            sleep(max(0, started + MEMORY_POLL_SECONDS - monotonic()))
-    finally:
-        drain(child, sampler)
-    return child.wait()
+    checkout = Path.cwd()
+    with TemporaryDirectory(prefix="fisher-mutation-") as temporary:
+        copies = Path(temporary).resolve()
+
+        def targets():
+            return target_directories(checkout, copies)
+
+        check_owner()
+        child = subprocess.Popen(
+            command, start_new_session=True, pass_fds=(lock_fd,),
+            env={**os.environ, "TMPDIR": str(copies)},
+        )
+        try:
+            while child.poll() is None:
+                started = monotonic()
+                check_owner()
+                processes = list(sampler.sample(child.pid, targets()))
+                enforce_limits(processes, limits, report, previous_report, log)
+                sleep(max(0, started + MEMORY_POLL_SECONDS - monotonic()))
+        finally:
+            drain(child, sampler, targets)
+        return child.wait()
 
 
 def supervise(command, cwd, output, process_limit, total_limit, lock_fd):
     # The supervisor retains a copy of the locked open file description even if
-    # the wrapper is SIGKILLed. Tools and cache daemons do not inherit it.
+    # the wrapper is SIGKILLed, and passes it to cargo-mutants.
     supervisor = None
     stop_signal = None
 
@@ -142,7 +157,7 @@ def supervise(command, cwd, output, process_limit, total_limit, lock_fd):
     handlers = {signum: signal.signal(signum, forward) for signum in STOP_SIGNALS}
     try:
         supervisor = subprocess.Popen(
-            [sys.executable, "-B", __file__, str(os.getpid()), str(output),
+            [sys.executable, "-B", __file__, str(os.getpid()), str(lock_fd), str(output),
              str(process_limit), str(total_limit), *command],
             cwd=cwd, start_new_session=True, pass_fds=(lock_fd,),
         )
@@ -155,9 +170,9 @@ def supervise(command, cwd, output, process_limit, total_limit, lock_fd):
 
 
 if __name__ == "__main__":
-    owner, output, per_process, total, *command = sys.argv[1:]
+    owner, lock_fd, output, per_process, total, *command = sys.argv[1:]
     try:
-        status = watch(command, Path(output), (int(per_process), int(total)), int(owner))
+        status = watch(command, Path(output), (int(per_process), int(total)), int(owner), int(lock_fd))
     except (OSError, ValueError, KeyError) as error:
         print(error, file=sys.stderr)
         status = 1

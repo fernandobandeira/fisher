@@ -23,7 +23,7 @@ from unittest.mock import patch
 sys.dont_write_bytecode = True
 import heavy_check
 import mutation_watchdog
-from process_memory import DarwinProcesses, LinuxProcesses, Process, RusageInfoV0, SessionProcesses
+from process_memory import DarwinProcesses, LinuxProcesses, Process, RusageInfoV0, WorkloadProcesses
 
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -36,6 +36,7 @@ ALLOCATOR_SOURCE = """
 
 int main(int argc, char **argv) {
     if (argc != 4) return 2;
+    if (getenv("FIXTURE_DETACH") && setsid() < 0) return 2;
     usleep(atoi(argv[2]) * 1000);
     size_t size = atoi(argv[1]) * 1024 * 1024;
     volatile char *memory = malloc(size);
@@ -66,7 +67,7 @@ sys.argv = ['check-coverage', '--self-test']
 
 # Run the self-test through the command entry. Only its separate tool
 # integration test needs the pinned Cargo subcommand installed.
-with patch.object(subprocess, 'run', return_value=version), \
+with patch.dict(entry.__globals__, {'run': lambda *args, **kwargs: version}), \
         patch.dict(entry.__globals__, {'tool_self_test': lambda: None}):
     sys.exit(entry())
 """
@@ -95,10 +96,38 @@ if script == 'check-mutants':
     sys.exit(main([]))
 else:
     version = main.__globals__['VERSION']
-    subprocess.run = lambda *args, **kwargs: subprocess.CompletedProcess([], 0, f'cargo-llvm-cov {version}')
+    main.__globals__['run'] = lambda *args, **kwargs: subprocess.CompletedProcess([], 0, f'cargo-llvm-cov {version}')
     main.__globals__['self_test'] = work
     sys.argv = [script, '--self-test']
     sys.exit(module['entry_point']())
+"""
+
+
+COVERAGE_CARGO = """
+import json
+import os
+from pathlib import Path
+import sys
+from shutil import copyfile
+
+if '--version' in sys.argv:
+    print('cargo-llvm-cov 0.9.2')
+elif sys.argv[1] == 'metadata':
+    manifest = str(Path.cwd() / 'crates/fixture/Cargo.toml')
+    print(json.dumps({'workspace_members': ['fixture'],
+                      'packages': [{'id': 'fixture', 'name': 'fixture', 'manifest_path': manifest}]}))
+else:
+    worker = Path(os.environ['CARGO_LLVM_COV_TARGET_DIR']) / 'sleeper'
+    worker.parent.mkdir()
+    copyfile(os.environ['FIXTURE_ALLOCATOR'], worker)
+    worker.chmod(0o700)
+    pid = os.fork()
+    if pid == 0:
+        os.dup2(2, 1)
+        print(os.getpid(), flush=True)
+        os.environ['FIXTURE_DETACH'] = '1'
+        os.execv(worker, [str(worker), '1', '0', '2'])
+    os.waitpid(pid, 0)
 """
 
 
@@ -120,7 +149,7 @@ def stop(child):
 
 def alive(pid):
     try:
-        return SessionProcesses().platform.alive(pid)
+        return WorkloadProcesses().platform.live_parent(pid) is not None
     except (FileNotFoundError, ProcessLookupError):
         return False
 
@@ -134,11 +163,23 @@ def fake_lab(output, case):
     if case not in {"baseline", "cleanup"}:
         outcomes.write_text(json.dumps({"outcomes": [baseline]}))
 
-    test_binary = output / "mutation/deps/fixture-0123456789abcdef"
+    test_binary = output / "target/mutation/deps/fixture-0123456789abcdef"
+    if case in {"detached", "signal"}:
+        # Imitate a cargo-mutants source copy in the supervisor's private TMPDIR.
+        copied = Path(os.environ["TMPDIR"]) / "fixture-source/target" / test_binary.relative_to(output / "target")
+        copied.parent.mkdir(parents=True)
+        copyfile(test_binary, copied)
+        copied.chmod(0o700)
+        test_binary = copied
+    logs = report / "log"
+    logs.mkdir()
+    (logs / "scenario.log").write_text(json.dumps({
+        "reason": "compiler-artifact", "profile": {"test": True}, "executable": str(test_binary),
+    }) + "\n")
     compiler = output / "rustc"
     if case == "reparent":
         # Put the worker in a separate group and exit its launcher before it
-        # allocates. Only the session links it to this lab at the time it grows.
+        # allocates. The target directory still identifies its executable.
         launcher = (
             "import os, subprocess, sys; "
             "print(subprocess.Popen(sys.argv[1:], stdout=subprocess.DEVNULL, preexec_fn=os.setpgrp).pid, flush=True)"
@@ -158,9 +199,13 @@ def fake_lab(output, case):
 
     with ExitStack() as stack:
         def start(executable, size, lifetime, delay=0):
+            detached = case in {"signal", "detached"}
+            environment = dict(os.environ)
+            if detached:
+                environment["FIXTURE_DETACH"] = "1"
             child = subprocess.Popen(
                 [executable, str(size), str(delay), str(lifetime)],
-                stdout=subprocess.PIPE, preexec_fn=os.setpgrp,
+                stdout=subprocess.PIPE, env=environment, preexec_fn=None if detached else os.setpgrp,
             )
             stack.callback(stop, child)
             return child
@@ -174,8 +219,14 @@ def fake_lab(output, case):
                 other.wait(timeout=HANG_TIMEOUT)
                 return
 
+        executable = test_binary
+        if case == "compiler":
+            executable = compiler
+        if case == "non-test":
+            executable = (output / "non-test").read_text()
+            (logs / "scenario.log").write_text((output / "build.json").read_text())
         victim = start(
-            compiler if case == "compiler" else test_binary,
+            executable,
             48 if case == "combined" else 72, 3,
         )
         (output / "victim").write_text(str(victim.pid))
@@ -184,7 +235,7 @@ def fake_lab(output, case):
         if case == "combined":
             assert other.poll() is None, "Watchdog killed a smaller allocator"
             other.terminate()
-        if case == "compiler":
+        if case in {"compiler", "non-test"}:
             # A runner can interpret an interrupted build as an unviable mutant.
             mutant = {"name": "fixture mutant"}
             (report / "change.diff").write_text("fixture diff\n")
@@ -197,8 +248,8 @@ def fake_lab(output, case):
 
 
 def prepare_lab(output, allocator):
-    test_binary = output / "mutation/deps/fixture-0123456789abcdef"
-    test_binary.parent.mkdir(parents=True)
+    test_binary = output / "target/mutation/deps/fixture-0123456789abcdef"
+    test_binary.parent.mkdir(parents=True, exist_ok=True)
     for binary in (output / "rustc", test_binary):
         copyfile(allocator, binary)
         binary.chmod(0o700)
@@ -219,7 +270,9 @@ class HeavyCheckTests(unittest.TestCase):
 
     def run_fixture(self, case, error=None):
         with TemporaryDirectory() as temporary:
-            output = Path(temporary)
+            output = Path(temporary).resolve()
+            if case == "non-test":
+                self.build_non_test(output)
             command = [*prepare_lab(output, self.allocator), case]
             if case == "baseline":
                 # A previous report must never authorize a kill in this baseline.
@@ -247,7 +300,7 @@ class HeavyCheckTests(unittest.TestCase):
             self.assertIn(log.strip(), result.stderr)
             self.assertIn("combined limit 81920 KiB" if case == "combined" else
                           "per-process limit 65536 KiB", log)
-            if case in {"individual", "combined", "reparent"}:
+            if case in {"individual", "combined", "reparent", "detached", "non-test"}:
                 self.assertIn(f"PID {(output / 'victim').read_text()},", log)
             if case == "cleanup":
                 self.assertFalse(alive(int((output / "other").read_text())))
@@ -265,6 +318,35 @@ class HeavyCheckTests(unittest.TestCase):
     def test_reparented_worker(self):
         self.run_fixture("reparent")
 
+    def test_detached_worker(self):
+        self.run_fixture("detached")
+
+    def build_non_test(self, output):
+        (output / "Cargo.toml").write_text(
+            '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2024"\n'
+            '[profile.mutation]\ninherits = "dev"\n'
+        )
+        (output / "src").mkdir()
+        (output / "src/main.rs").write_text(
+            "fn main() {\n"
+            "    let mut data = vec![0_u8; 72 * 1024 * 1024];\n"
+            "    for byte in data.iter_mut().step_by(4096) { *byte = 1; }\n"
+            "    std::hint::black_box(&data);\n"
+            "    std::thread::sleep(std::time::Duration::from_secs(3));\n"
+            "}\n"
+        )
+        messages = subprocess.check_output(
+            ["cargo", "build", "--offline", "--profile", "mutation", "--message-format=json",
+             "--target-dir", str(output / "target")],
+            cwd=output, text=True, timeout=HANG_TIMEOUT,
+        )
+        (output / "build.json").write_text(messages)
+        (binary,) = (output / "target/mutation/deps").glob("fixture-????????????????")
+        (output / "non-test").write_text(str(binary))
+
+    def test_killed_cargo_non_test_fails(self):
+        self.run_fixture("non-test", "killed a non-test process")
+
     def test_killed_compiler_fails(self):
         self.run_fixture("compiler", "killed a non-test process")
 
@@ -273,7 +355,7 @@ class HeavyCheckTests(unittest.TestCase):
 
     def test_measured_peak_has_headroom(self):
         # Upper-rounded maximum sampled unmutated physical footprint in MiB.
-        normal = Process(1, 1, 293 * MIB // 1024)
+        normal = Process(1, "fixture", 293 * MIB // 1024)
         self.assertEqual(
             mutation_watchdog.over_memory_limit(
                 [normal], self.mutation["PROCESS_LIMIT_KIB"], self.mutation["total_limit_kib"](),
@@ -292,7 +374,7 @@ class HeavyCheckTests(unittest.TestCase):
     def test_wrapper_signals(self):
         for sig in (signal.SIGKILL, signal.SIGHUP, signal.SIGTERM):
             with self.subTest(signal=sig), TemporaryDirectory() as temporary, ExitStack() as stack:
-                output = Path(temporary)
+                output = Path(temporary).resolve()
                 command = [*prepare_lab(output, self.allocator), "signal"]
                 wrapper = subprocess.Popen(
                     [sys.executable, __file__, "--fixture-watch", temporary, "65536", "262144", *command],
@@ -322,6 +404,56 @@ class HeavyCheckTests(unittest.TestCase):
                         finally:
                             os.close(fd)
 
+    def test_coverage_wrapper_signals(self):
+        for sig in (signal.SIGHUP, signal.SIGKILL):
+            with self.subTest(signal=sig), TemporaryDirectory() as temporary, ExitStack() as stack:
+                root = Path(temporary).resolve()
+                scripts = root / "scripts"
+                scripts.mkdir()
+                for name in ("check-coverage", "heavy_check.py", "process_memory.py"):
+                    copyfile(SCRIPTS / name, scripts / name)
+                (root / ".cargo").mkdir()
+                (root / ".cargo/coverage-floors.json").write_text("{}")
+                cargo = root / "cargo"
+                cargo.write_text(f"#!{sys.executable}\n{COVERAGE_CARGO}")
+                cargo.chmod(0o700)
+                lock = root / "lock"
+                wrapper = subprocess.Popen(
+                    [sys.executable, "-B", "-c",
+                     "import runpy, sys; from pathlib import Path; import heavy_check; "
+                     "heavy_check.LOCK_PATH = Path(sys.argv.pop(1)); "
+                     "runpy.run_path('check-coverage', run_name='__main__')",
+                     str(lock), "--artifacts", str(root / "artifacts")],
+                    cwd=scripts, stderr=subprocess.PIPE, bufsize=0,
+                    env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}",
+                         "FIXTURE_ALLOCATOR": str(self.allocator)},
+                )
+                stack.callback(stop, wrapper)
+                pid = int(wait_for_line(wrapper.stderr))
+                self.assertEqual(wait_for_line(wrapper.stderr), "ready")
+
+                wrapper.send_signal(sig)
+                wrapper.wait(timeout=HANG_TIMEOUT)
+                self.assertEqual(wrapper.returncode, -sig if sig == signal.SIGKILL else 1)
+                fd = os.open(lock, os.O_RDWR)
+                stack.callback(os.close, fd)
+                if sig == signal.SIGKILL:
+                    self.assertTrue(alive(pid), "Bounded sleeper exited before the lock probe")
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    deadline = monotonic() + HANG_TIMEOUT
+                    while alive(pid) and monotonic() < deadline:
+                        sleep(0.025)
+                self.assertFalse(alive(pid), "Coverage sleeper is still running")
+                deadline = monotonic() + HANG_TIMEOUT
+                while True:
+                    try:
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        self.assertLess(monotonic(), deadline, "Coverage lock survived the workload")
+                        sleep(0.025)
+
     def test_linux_counts_swap(self):
         with TemporaryDirectory() as temporary:
             proc = Path(temporary)
@@ -348,10 +480,10 @@ class HeavyCheckTests(unittest.TestCase):
                 patch.object(mutation_watchdog, "monotonic", side_effect=[1.00, 1.04]), \
                 patch.object(mutation_watchdog, "sleep") as pause, \
                 patch.object(mutation_watchdog, "drain"), \
-                patch.object(mutation_watchdog, "SessionProcesses"), \
+                patch.object(mutation_watchdog, "WorkloadProcesses"), \
                 patch.object(mutation_watchdog.subprocess, "Popen", return_value=child), \
                 patch.object(mutation_watchdog.signal, "signal"):
-            self.assertEqual(mutation_watchdog.watch([], Path(temporary), (1, 2), os.getppid()), 0)
+            self.assertEqual(mutation_watchdog.watch([], Path(temporary), (1, 2), os.getppid(), 3), 0)
             self.assertAlmostEqual(pause.call_args.args[0], 0.06)
 
     def test_jobs_limit(self):
@@ -372,7 +504,7 @@ class HeavyCheckTests(unittest.TestCase):
     def test_total_limit_is_half_physical_ram(self):
         total_limit = self.mutation["total_limit_kib"]
         for platform, system in (
-            ("darwin", {"subprocess": SimpleNamespace(check_output=lambda _: b"8589934592\n")}),
+            ("darwin", {"check_output": lambda _: b"8589934592\n"}),
             ("linux", {"os": SimpleNamespace(sysconf={"SC_PHYS_PAGES": 2097152, "SC_PAGE_SIZE": 4096}.__getitem__)}),
         ):
             with self.subTest(platform=platform), patch.dict(total_limit.__globals__, {
@@ -421,10 +553,11 @@ if __name__ == "__main__":
         temporary, per_process, total, *command = sys.argv[2:]
         output = Path(temporary)
         with patch.object(heavy_check, "LOCK_PATH", output / "lock"), heavy_check.heavy_check_lock() as lock_fd:
-            if command[-1] == "compiler":
+            if command[-1] in {"compiler", "non-test"}:
                 run_mutants = runpy.run_path(str(SCRIPTS / "check-mutants"))["run_mutants"]
                 args = SimpleNamespace(output=output, shard="0/1", jobs=1, scope=())
                 with patch.dict(run_mutants.__globals__, {
+                    "ROOT": output,
                     "PROCESS_LIMIT_KIB": int(per_process),
                     "total_limit_kib": lambda: int(total),
                     "mutation_command": lambda *_: command,
@@ -436,7 +569,7 @@ if __name__ == "__main__":
                     assert results[0][1] == "unviable"
                     sys.exit(0)
             sys.exit(mutation_watchdog.supervise(
-                command, SCRIPTS.parent, output, int(per_process), int(total), lock_fd,
+                command, output, output, int(per_process), int(total), lock_fd,
             ))
     else:
         unittest.main()

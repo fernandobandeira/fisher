@@ -1,4 +1,4 @@
-"""Sample the live processes in a workload's session on macOS and Linux."""
+"""Sample the live processes in a workload on macOS and Linux."""
 
 import ctypes
 import errno
@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 class Process(NamedTuple):
     pid: int
-    group: int
+    executable: str
     memory_kib: int
 
 
@@ -50,14 +50,16 @@ class DarwinProcesses:
             size = used
         raise OSError("libproc could not list mutation workload processes")
 
-    def alive(self, pid):
+    def live_parent(self, pid):
         # PROC_PIDT_SHORTBSDINFO. The fourth uint32_t is pbsi_status.
         info = (ctypes.c_uint32 * 32)()
         size = self.libproc.proc_pidinfo(pid, 13, 0, info, ctypes.sizeof(info))
         if size >= 4 * ctypes.sizeof(ctypes.c_uint32):
-            return info[3] != 5  # SZOMB
+            return info[1] if info[3] != 5 else None  # SZOMB
         if ctypes.get_errno() in (errno.ESRCH, errno.ENOENT):
-            return False
+            return None
+        if ctypes.get_errno() == errno.EPERM:
+            return None
         raise OSError(f"libproc could not read process state for PID {pid}")
 
     def memory_kib(self, pid):
@@ -85,8 +87,10 @@ class LinuxProcesses:
     def status(self, pid):
         return dict(line.split(":", 1) for line in (self.proc / str(pid) / "status").read_text(errors="surrogateescape").splitlines())
 
-    def alive(self, pid):
-        return self.status(pid)["State"].split()[0] not in {"Z", "X"}
+    def live_parent(self, pid):
+        status = self.status(pid)
+        if status["State"].split()[0] not in {"Z", "X"}:
+            return int(status["PPid"])
 
     def memory_kib(self, pid):
         status = self.status(pid)
@@ -94,32 +98,47 @@ class LinuxProcesses:
 
     def executable(self, pid):
         try:
-            return os.readlink(self.proc / str(pid) / "exe")
-        except FileNotFoundError:
+            return os.readlink(self.proc / str(pid) / "exe").removesuffix(" (deleted)")
+        except (FileNotFoundError, PermissionError):
             return ""
 
 
-class SessionProcesses:
+class WorkloadProcesses:
     def __init__(self):
         if sys.platform == "darwin":
             self.platform = DarwinProcesses()
         elif sys.platform == "linux":
             self.platform = LinuxProcesses()
         else:
-            raise ValueError(f"Mutation memory sampling is unavailable on {sys.platform}")
+            raise ValueError(f"Workload sampling is unavailable on {sys.platform}")
 
-    def members(self, session):
+    def members(self, root_pid, targets):
+        if root_pid is None and not targets:
+            return
+        parents = {}
         for pid in self.platform.pids():
             try:
-                if os.getsid(pid) == session and self.platform.alive(pid):
-                    yield pid, os.getpgid(pid)
-            except (FileNotFoundError, ProcessLookupError):
-                # A process can exit between listing and either query.
+                parent = self.platform.live_parent(pid)
+            except (FileNotFoundError, ProcessLookupError, PermissionError):
                 continue
+            if parent is not None:
+                parents[pid] = parent
 
-    def sample(self, session):
-        for pid, group in self.members(session):
+        for pid in parents:
+            executable = self.platform.executable(pid)
+            if executable and any(target in Path(executable).parents for target in targets):
+                yield pid, executable
+                continue
+            # Cargo, rustc and other tools can run outside the target directory.
+            ancestor = pid
+            while ancestor and ancestor != root_pid:
+                ancestor = parents.get(ancestor)
+            if root_pid is not None and ancestor == root_pid:
+                yield pid, executable
+
+    def sample(self, root_pid, targets):
+        for pid, executable in self.members(root_pid, targets):
             try:
-                yield Process(pid, group, self.platform.memory_kib(pid))
+                yield Process(pid, executable, self.platform.memory_kib(pid))
             except (FileNotFoundError, ProcessLookupError):
                 continue

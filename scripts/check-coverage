@@ -152,6 +152,8 @@ def coverage_environment(directory):
     return {
         "CARGO_LLVM_COV_TARGET_DIR": str(directory),
         "CARGO_LLVM_COV_BUILD_DIR": str(directory),
+        "CARGO_TARGET_DIR": str(directory),
+        "CARGO_BUILD_BUILD_DIR": str(directory),
         FLAGS_VARIABLE: " ".join([*os.environ.get(FLAGS_VARIABLE, "").split(), LINK_DEAD_CODE]),
     }
 
@@ -468,11 +470,17 @@ def flags_self_test(directory):
         return calls[-1]
 
     # The measuring build receives the caller's environment with the literal flag last.
-    directories = {"CARGO_LLVM_COV_TARGET_DIR": str(directory), "CARGO_LLVM_COV_BUILD_DIR": str(directory)}
+    directories = dict.fromkeys(
+        ("CARGO_LLVM_COV_TARGET_DIR", "CARGO_LLVM_COV_BUILD_DIR", "CARGO_TARGET_DIR", "CARGO_BUILD_BUILD_DIR"),
+        str(directory),
+    )
     assert measured({"HOME": "/home"}) == (ROOT, {
         "HOME": "/home", **directories, "CARGO_BUILD_RUSTFLAGS": "-Clink-dead-code",
     })
-    assert measured({"CARGO_BUILD_RUSTFLAGS": "--cfg caller"}) == (ROOT, {
+    assert measured({
+        "CARGO_BUILD_RUSTFLAGS": "--cfg caller",
+        **dict.fromkeys(directories, "/caller/target"),
+    }) == (ROOT, {
         **directories, "CARGO_BUILD_RUSTFLAGS": "--cfg caller -Clink-dead-code",
     })
     assert measured({"RUSTFLAGS": "-Clink-dead-code"})[1]["RUSTFLAGS"] == "-Clink-dead-code"
@@ -518,11 +526,15 @@ def tool_self_test():
             shown = StringIO()
             # Each case sets every source of compiler flags itself, so none comes from the caller.
             inherited = {name: value for name, value in os.environ.items() if not FLAG_SOURCE.fullmatch(name)}
+            shared_target, shared_build = workspace / "shared-target", workspace / "shared-build"
+            inherited.update(CARGO_TARGET_DIR=str(shared_target), CARGO_BUILD_BUILD_DIR=str(shared_build))
             try:
                 with patch.dict(os.environ, {**inherited, **dict(caller)}, clear=True), redirect_stderr(shown):
                     report = coverage_report("example", workspace / "target", workspace)
             except subprocess.CalledProcessError:
                 raise AssertionError(shown.getvalue()) from None
+            finally:
+                assert not shared_target.exists() and not shared_build.exists()
             return region_counts(report, workspace)
 
     configured = 'rustflags = ["--cfg", "configured"]\n'

@@ -84,15 +84,6 @@ def enforce_limits(processes, limits, report, previous_report, log):
             raise ValueError(f"Mutation watchdog killed a non-test process. See {log}.")
 
 
-def target_directories(checkout, copies):
-    # Each cargo-mutants source copy has its own Cargo target directory by default.
-    targets = [(checkout / "target").resolve()]
-    if override := os.environ.get("CARGO_TARGET_DIR"):
-        targets.append((checkout / override).resolve())
-    targets.extend(directory / "target" for directory in copies.iterdir() if directory.is_dir())
-    return targets
-
-
 def watch(command, output, limits, owner, lock_fd):
     stop_signal = None
 
@@ -118,17 +109,19 @@ def watch(command, output, limits, owner, lock_fd):
         if os.getppid() != owner:
             raise InterruptedError("Mutation watchdog lost its wrapper.")
 
-    checkout = Path.cwd()
     with TemporaryDirectory(prefix="fisher-mutation-") as temporary:
         copies = Path(temporary).resolve()
 
         def targets():
-            return target_directories(checkout, copies)
+            return [directory / "target" for directory in copies.iterdir() if directory.is_dir()]
 
         check_owner()
+        # Cargo runs from each source copy. Override both paths so caller
+        # configuration cannot put executables outside the private copies.
         child = subprocess.Popen(
             command, start_new_session=True, pass_fds=(lock_fd,),
-            env={**os.environ, "TMPDIR": str(copies)},
+            env={**os.environ, "TMPDIR": str(copies), "CARGO_TARGET_DIR": "target",
+                 "CARGO_BUILD_BUILD_DIR": "target"},
         )
         try:
             while child.poll() is None:

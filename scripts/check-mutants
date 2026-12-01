@@ -103,12 +103,13 @@ def file_bindings(files):
     files = sorted(files)
     if not files:
         return {}
-    items = json.loads(check_output(
-        ["cargo", "run", "--quiet", "--locked", "--manifest-path", str(BINDINGS_MANIFEST),
-         "--target-dir", str(BINDINGS_MANIFEST.parents[2] / "target/mutation-bindings"),
-         "--", *(str(ROOT / file) for file in files)],
-        cwd=BINDINGS_MANIFEST.parent,
-    ))
+    with TemporaryDirectory(prefix="fisher-mutation-bindings-") as target:
+        items = json.loads(check_output(
+            ["cargo", "run", "--quiet", "--locked", "--manifest-path", str(BINDINGS_MANIFEST),
+             "--", *(str(ROOT / file) for file in files)],
+            cwd=BINDINGS_MANIFEST.parent,
+            env={**os.environ, "CARGO_TARGET_DIR": target, "CARGO_BUILD_BUILD_DIR": target},
+        ))
     if len(items) != len(files):
         raise ValueError("Could not read module bindings for every reviewed proof file.")
     return dict(zip(files, items))
@@ -580,11 +581,7 @@ def run_mutants(args, lock_fd):
     print(f"Mutation reports: {output}", flush=True)
     command = [*mutation_command(args.jobs, args.scope), "--output", str(output)]
     # Preserve each source copy until the watchdog has drained its executables.
-    # An absolute override still works from the temporary source copies.
-    target = os.environ.get("CARGO_TARGET_DIR")
-    target = (ROOT / target).resolve() if target else "target"
-    command.extend(["--leak-dirs", f"--cargo-arg=--target-dir={target}",
-                    "--cargo-arg=--message-format=json"])
+    command.extend(["--leak-dirs", "--cargo-arg=--message-format=json"])
     if args.shard is not None:
         command.extend(["--shard", args.shard, "--sharding", "round-robin"])
     status = supervise(command, ROOT, output, PROCESS_LIMIT_KIB, total_limit_kib(), lock_fd)

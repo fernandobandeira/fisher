@@ -164,13 +164,40 @@ def fake_lab(output, case):
         outcomes.write_text(json.dumps({"outcomes": [baseline]}))
 
     test_binary = output / "target/mutation/deps/fixture-0123456789abcdef"
-    if case in {"detached", "signal"}:
-        # Imitate a cargo-mutants source copy in the supervisor's private TMPDIR.
-        copied = Path(os.environ["TMPDIR"]) / "fixture-source/target" / test_binary.relative_to(output / "target")
-        copied.parent.mkdir(parents=True)
-        copyfile(test_binary, copied)
-        copied.chmod(0o700)
-        test_binary = copied
+    if case == "success":
+        # Stand in for Cargo in a source copy, with command-line target selection
+        # taking precedence over the inherited environment.
+        source = Path(os.environ["TMPDIR"]) / "fixture-source"
+        source.mkdir()
+        target = next(
+            (argument.split("=", 2)[2] for argument in sys.argv[4:]
+             if argument.startswith("--cargo-arg=--target-dir=")),
+            os.environ.get("CARGO_TARGET_DIR", "target"),
+        )
+        sleeper = source / target / "debug/detached-sleeper"
+        sleeper.parent.mkdir(parents=True, exist_ok=True)
+        copyfile(test_binary, sleeper)
+        sleeper.chmod(0o700)
+        child = subprocess.Popen(
+            [sleeper, "1", "0", "6"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env={**os.environ, "FIXTURE_DETACH": "1"},
+        )
+        assert wait_for_line(child.stdout) == "ready"
+        child.stdout.close()
+        (output / "victim").write_text(str(child.pid))
+        (output / "build-paths.json").write_text(json.dumps([
+            str(source), str(sleeper), os.environ.get("CARGO_TARGET_DIR"),
+            os.environ.get("CARGO_BUILD_BUILD_DIR"),
+        ]))
+        (report / "mutants.json").write_text("[]")
+        outcomes.write_text(json.dumps({"end_time": "finished", "outcomes": [baseline]}))
+        return
+    # Imitate a cargo-mutants source copy in the supervisor's private TMPDIR.
+    copied = Path(os.environ["TMPDIR"]) / "fixture-source/target" / test_binary.relative_to(output / "target")
+    copied.parent.mkdir(parents=True)
+    copyfile(test_binary, copied)
+    copied.chmod(0o700)
+    test_binary = copied
     logs = report / "log"
     logs.mkdir()
     (logs / "scenario.log").write_text(json.dumps({
@@ -321,6 +348,48 @@ class HeavyCheckTests(unittest.TestCase):
     def test_detached_worker(self):
         self.run_fixture("detached")
 
+    def check_unrelated_sleeper(self, *, configured):
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary).resolve()
+            environment = dict(os.environ)
+            environment.pop("CARGO_TARGET_DIR", None)
+            target = output / ("shared-target" if configured else "target")
+            if configured:
+                environment["CARGO_TARGET_DIR"] = str(target)
+            environment["CARGO_BUILD_BUILD_DIR"] = str(output / "shared-build")
+            environment.pop("FIXTURE_DETACH", None)
+            sleeper = target / "debug/unrelated-sleeper"
+            sleeper.parent.mkdir(parents=True)
+            copyfile(self.allocator, sleeper)
+            sleeper.chmod(0o700)
+            with subprocess.Popen([sleeper, "1", "0", "6"], stdout=subprocess.PIPE,
+                                  env=environment) as unrelated:
+                try:
+                    self.assertEqual(wait_for_line(unrelated.stdout), "ready")
+                    result = subprocess.run(
+                        [sys.executable, __file__, "--fixture-watch", temporary, "65536", "262144",
+                         *prepare_lab(output, self.allocator), "success"],
+                        capture_output=True, text=True, timeout=HANG_TIMEOUT, env=environment,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIsNone(unrelated.poll(), f"Cleanup killed {sleeper}")
+                    self.assertFalse(alive(int((output / "victim").read_text())),
+                                     "Detached private sleeper survived cleanup")
+                    source, worker, cargo_target, build_dir = json.loads(
+                        (output / "build-paths.json").read_text()
+                    )
+                    self.assertEqual(Path(worker), Path(source) / "target/debug/detached-sleeper")
+                    self.assertEqual((cargo_target, build_dir), ("target", "target"))
+                finally:
+                    if unrelated.poll() is None:
+                        unrelated.terminate()
+
+    def test_checkout_target_survives_cleanup(self):
+        self.check_unrelated_sleeper(configured=False)
+
+    def test_configured_target_survives_cleanup(self):
+        self.check_unrelated_sleeper(configured=True)
+
     def build_non_test(self, output):
         (output / "Cargo.toml").write_text(
             '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2024"\n'
@@ -335,11 +404,17 @@ class HeavyCheckTests(unittest.TestCase):
             "    std::thread::sleep(std::time::Duration::from_secs(3));\n"
             "}\n"
         )
-        messages = subprocess.check_output(
-            ["cargo", "build", "--offline", "--profile", "mutation", "--message-format=json",
-             "--target-dir", str(output / "target")],
-            cwd=output, text=True, timeout=HANG_TIMEOUT,
+        (output / ".cargo").mkdir()
+        (output / ".cargo/config.toml").write_text(
+            '[build]\ntarget-dir = "shared-target"\nbuild-dir = "shared-build"\n'
         )
+        messages = subprocess.check_output(
+            ["cargo", "build", "--offline", "--profile", "mutation", "--message-format=json"],
+            cwd=output, text=True, timeout=HANG_TIMEOUT,
+            env={**os.environ, "CARGO_TARGET_DIR": "target", "CARGO_BUILD_BUILD_DIR": "target"},
+        )
+        self.assertFalse((output / "shared-target").exists())
+        self.assertFalse((output / "shared-build").exists())
         (output / "build.json").write_text(messages)
         (binary,) = (output / "target/mutation/deps").glob("fixture-????????????????")
         (output / "non-test").write_text(str(binary))
@@ -553,9 +628,11 @@ if __name__ == "__main__":
         temporary, per_process, total, *command = sys.argv[2:]
         output = Path(temporary)
         with patch.object(heavy_check, "LOCK_PATH", output / "lock"), heavy_check.heavy_check_lock() as lock_fd:
-            if command[-1] in {"compiler", "non-test"}:
+            if command[-1] in {"compiler", "non-test", "success"}:
+                case = command[-1]
                 run_mutants = runpy.run_path(str(SCRIPTS / "check-mutants"))["run_mutants"]
-                args = SimpleNamespace(output=output, shard="0/1", jobs=1, scope=())
+                args = SimpleNamespace(output=output, shard="0/1", jobs=1,
+                                       scope=("fixture",) if case == "success" else ())
                 with patch.dict(run_mutants.__globals__, {
                     "ROOT": output,
                     "PROCESS_LIMIT_KIB": int(per_process),
@@ -566,7 +643,10 @@ if __name__ == "__main__":
                         _, results = run_mutants(args, lock_fd)
                     except ValueError as error:
                         sys.exit(str(error))
-                    assert results[0][1] == "unviable"
+                    if case == "success":
+                        assert results == []
+                    else:
+                        assert results[0][1] == "unviable"
                     sys.exit(0)
             sys.exit(mutation_watchdog.supervise(
                 command, output, output, int(per_process), int(total), lock_fd,

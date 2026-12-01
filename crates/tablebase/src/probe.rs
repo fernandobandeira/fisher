@@ -412,10 +412,10 @@ fn is_pawn_move(position: &Position, movement: Move) -> bool {
 }
 
 fn base_dtz(wdl: i32) -> i32 {
-    if wdl.abs() == 1 {
-        101 * wdl
-    } else {
-        wdl.signum()
+    match wdl {
+        -1 => -101,
+        1 => 101,
+        _ => wdl.signum(),
     }
 }
 

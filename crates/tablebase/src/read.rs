@@ -1,3 +1,7 @@
+#[cfg(unix)]
+use std::os::unix::fs::FileExt;
+#[cfg(windows)]
+use std::os::windows::fs::FileExt;
 use std::{
     fs::File,
     io::{self, ErrorKind, Result},
@@ -71,16 +75,15 @@ pub(super) fn read_at<const N: usize>(file: &File, offset: u64) -> Result<[u8; N
     Ok(bytes)
 }
 
-#[cfg(unix)]
 pub(super) fn read_exact_at(file: &File, bytes: &mut [u8], offset: u64) -> Result<()> {
-    use std::os::unix::fs::FileExt;
-    file.read_exact_at(bytes, offset)
-}
-
-#[cfg(windows)]
-pub(super) fn read_exact_at(file: &File, bytes: &mut [u8], offset: u64) -> Result<()> {
-    use std::os::windows::fs::FileExt;
-    read_exact_with(bytes, offset, |bytes, offset| file.seek_read(bytes, offset))
+    #[cfg(unix)]
+    {
+        file.read_exact_at(bytes, offset)
+    }
+    #[cfg(windows)]
+    {
+        read_exact_with(bytes, offset, |bytes, offset| file.seek_read(bytes, offset))
+    }
 }
 
 #[cfg(any(windows, test))]

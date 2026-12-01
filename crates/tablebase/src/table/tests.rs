@@ -447,17 +447,13 @@ fn reserved_wdl_literal_is_rejected_before_capture_resolution() -> TestResult {
 fn cursed_wdl_uses_the_third_and_fourth_dtz_maps_in_whole_moves() -> TestResult {
     with_table_directory("cursed-maps", |folder| {
         let path = folder.join("KRvKN.rtbz");
-        // Fathom's byte maps are win, loss, cursed win, blessed loss.
-        // Entry one in the latter maps gives 7 or 11 whole moves.
-        let bytes = [0, 0, 2, 4, 7, 2, 5, 11];
+        // Fathom maps win, loss, cursed win, and blessed loss in that order.
+        // At index one the last two maps store 7 and 11 whole moves in bytes,
+        // or 263 and 267 in little-endian words.
+        let bytes = [0, 0, 2, 4, 7, 2, 5, 11, 0x34, 0x12, 7, 1, 0x56, 0x34, 11, 1];
         fs::write(&path, bytes)?;
         let file = fs::File::open(path)?;
-        let map = |offset| super::Map {
-            offset,
-            length: 2,
-            wide: false,
-        };
-        let subtable = super::Subtable {
+        let mut subtable = super::Subtable {
             encoding: crate::encoding::Encoding::new(
                 Material::from_name("KRvKN").ok_or("invalid test material")?,
                 0,
@@ -467,10 +463,22 @@ fn cursed_wdl_uses_the_third_and_fourth_dtz_maps_in_whole_moves() -> TestResult 
             )?,
             pairs: crate::pairs::Pairs::Constant(0),
             flags: 0x0e,
-            maps: Some([map(0), map(0), map(3), map(6)]),
+            maps: None,
         };
-        assert_eq!(subtable.dtz(&file, 1, 1)?, 14);
-        assert_eq!(subtable.dtz(&file, 1, -1)?, 22);
+        for (wide, cursed, blessed, expected) in
+            [(false, 3, 6, (14, 22)), (true, 8, 12, (526, 534))]
+        {
+            let map = |offset| super::Map {
+                offset,
+                length: 2,
+                wide,
+            };
+            subtable.maps = Some([map(0), map(0), map(cursed), map(blessed)]);
+            assert_eq!(
+                (subtable.dtz(&file, 1, 1)?, subtable.dtz(&file, 1, -1)?),
+                expected
+            );
+        }
         Ok(())
     })
 }

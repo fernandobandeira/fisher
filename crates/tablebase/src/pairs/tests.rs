@@ -154,22 +154,20 @@ fn block_references_can_use_the_full_four_byte_range() -> TestResult {
 
 #[test]
 fn section_sizes_are_checked_before_reading_code_offsets() -> TestResult {
-    let mut bytes = vec![0; 14];
-    // Four six-byte index entries, two two-byte lengths, and two eight-byte
-    // blocks need 44 bytes. Only 42 remain after the geometry header.
-    bytes.extend([1, 0, 2, 0, 0, 0, 1, 1]);
+    // Three six-byte index entries, four two-byte lengths, and four
+    // eight-byte blocks need 58 bytes. Only 56 remain after the geometry.
+    let mut bytes = vec![1, 0, 4, 0, 0, 0, 1, 1];
     bytes.resize(80, 0);
     with_bytes("sections", &bytes, |file| {
         let mut reader = Reader::new(file)?;
-        reader.skip(14)?;
-        let error = Compressed::read(&mut reader, 8, 3)
+        let error = Compressed::read(&mut reader, 6, 3)
             .err()
             .ok_or("accepted sections larger than the file")?;
         assert_eq!(
             error.to_string(),
             "has compressed sections larger than the table"
         );
-        assert_eq!(reader.skip(0)?, 22);
+        assert_eq!(reader.skip(0)?, 8);
         Ok(())
     })
 }
@@ -261,19 +259,24 @@ fn symbol_records_and_padding_are_checked_and_counted() -> TestResult {
 
 #[test]
 fn truncated_symbols_fail_before_reading_any_record() -> TestResult {
-    let mut bytes = vec![0; 52];
-    bytes.extend([4, 0]);
-    bytes.resize(80, 0);
-    with_bytes("short-symbols", &bytes, |file| {
-        let mut reader = Reader::new(file)?;
-        reader.skip(52)?;
-        let error = super::read_symbols(&mut reader)
-            .err()
-            .ok_or("accepted truncated symbols")?;
-        assert_eq!(error.kind(), ErrorKind::InvalidData);
-        assert_eq!(reader.skip(0)?, 54);
-        Ok(())
-    })
+    // Three records need ten bytes including padding. Four records
+    // need twelve. Neither fits in the eight or ten bytes left here.
+    for (start, count) in [(54, 3), (52, 4)] {
+        let mut bytes = vec![0; start];
+        bytes.extend([count, 0]);
+        bytes.resize(80, 0);
+        with_bytes("short-symbols", &bytes, |file| {
+            let mut reader = Reader::new(file)?;
+            reader.skip(u64::try_from(start)?)?;
+            let error = super::read_symbols(&mut reader)
+                .err()
+                .ok_or("accepted truncated symbols")?;
+            assert_eq!(error.kind(), ErrorKind::InvalidData);
+            assert_eq!(reader.skip(0)?, u64::try_from(start + 2)?);
+            Ok(())
+        })?;
+    }
+    Ok(())
 }
 
 #[test]

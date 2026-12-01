@@ -9,6 +9,7 @@ mod draws;
 mod game;
 mod killer_moves;
 mod move_order_memory;
+mod past_the_horizon;
 mod plain_minimax;
 mod remembered_move;
 mod several_variations;

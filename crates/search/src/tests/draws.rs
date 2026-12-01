@@ -352,8 +352,8 @@ fn insufficient_material_is_shakmaty_s_answer_on_the_chosen_positions() -> TestR
     Ok(())
 }
 
-mod second_occurrence;
-mod staged;
+pub(in crate::tests) mod second_occurrence;
+pub(in crate::tests) mod staged;
 
 /// The replay of D5 in the tests of `search` sees the third occurrence after
 /// a2b1 only with the earlier positions.

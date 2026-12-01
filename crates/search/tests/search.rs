@@ -424,3 +424,15 @@ fn a_finished_root_can_have_no_variations() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn the_replay_past_the_horizon_accepts_a_capture_taken_back() -> TestResult {
+    // fisher-esh.2: Qxd5 cxd5 leaves no queen and one black pawn. The tests
+    // inside the crate hold the other cases.
+    let start: Chess = "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1"
+        .parse::<Fen>()?
+        .into_position(CastlingMode::Standard)?;
+    principal_variation::verify_past_the_horizon(&[], &start, 1, -100, ["d1d5", "c6d5"])?;
+    assert!(principal_variation::verify_after(&[], &start, 1, -100, ["d1d5", "c6d5"]).is_err());
+    Ok(())
+}

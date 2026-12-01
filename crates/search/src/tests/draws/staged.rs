@@ -256,12 +256,12 @@ fn check_best_first(case: &str, result: &FinishedResult) -> Result<(), String> {
 
 /// A root, given by a FEN and the moves of the position command, whose root
 /// moves reach a draw by rule, and the scores D119 gives them at one depth.
-struct Root {
-    name: &'static str,
-    fen: &'static str,
+pub(in crate::tests) struct Root {
+    pub(in crate::tests) name: &'static str,
+    pub(in crate::tests) fen: &'static str,
     /// The moves from `fen` to the root, `-` for none.
-    moves: &'static str,
-    depth: u8,
+    pub(in crate::tests) moves: &'static str,
+    pub(in crate::tests) depth: u8,
     /// The only root move that reaches the root's score, and that score.
     best: (&'static str, &'static str),
     /// Other root moves and their scores.
@@ -273,7 +273,7 @@ struct Root {
 
 /// The roots that D119's exceptions reach. Each score was worked out by hand
 /// from the laws; the reference agrees (`the_reference_passes_the_checks_of_the_roots`).
-const ROOTS: [Root; 6] = [
+pub(in crate::tests) const ROOTS: [Root; 6] = [
     // Ra8 is checkmate on the hundredth ply. The checkmate stands (articles
     // 5.1.1 and 9.3): mate in 1 move. Every other move reaches a halfmove
     // clock of 100 without checkmate: 0.

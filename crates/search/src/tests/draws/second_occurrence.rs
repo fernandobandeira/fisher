@@ -87,12 +87,12 @@ impl Expected {
 /// A root, given by a FEN and the moves of the position command, and what
 /// every root move gives at one depth, worked out by hand from D119 and
 /// D121.
-pub(super) struct Chosen {
-    pub(super) name: &'static str,
-    pub(super) fen: &'static str,
+pub(in crate::tests) struct Chosen {
+    pub(in crate::tests) name: &'static str,
+    pub(in crate::tests) fen: &'static str,
     /// The moves from `fen` to the root, `-` for none.
-    pub(super) moves: &'static str,
-    pub(super) depth: u8,
+    pub(in crate::tests) moves: &'static str,
+    pub(in crate::tests) depth: u8,
     /// Root moves that do not give `rest`, and what they give.
     pub(super) named: &'static [(&'static str, Expected)],
     /// What every other root move gives.
@@ -121,7 +121,7 @@ const fn all(score: &'static str, plies: &'static [u8]) -> Expected {
 /// of the fortress is h1 a8 White. A position at ply `n` can equal one at
 /// ply `n - 4` or earlier, and only when the kings stand on the same squares
 /// with the same color to move.
-pub(super) const CHOSEN: [Chosen; 11] = [
+pub(in crate::tests) const CHOSEN: [Chosen; 11] = [
     // White's king steps from h1 and back at ply 3, and Black's forced moves
     // bring the root back at ply 4. That is the root's second occurrence,
     // and the earlier occurrence is the root itself: it does not count, and

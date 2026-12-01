@@ -26,7 +26,7 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`tied-list-order.uci`](tied-list-order.uci) | Two tied eligible root moves listed in both orders. It can fail only with the runner assertions in [Activation](#activation). |
 | [`go-parameters-case.txt`](go-parameters-case.txt) | The successor of the ignored `searchmoves` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): one eligible root move, d2d4. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every Stockfish-order session, one fresh process per probe. |
-| [`reference.py`](reference.py) | The plain minimax restricted at the root that gives the scores and principal variations. |
+| [`reference.py`](reference.py) | The plain minimax restricted at the root that gives the scores and principal variations. fisher-esh.2 added the switch `--past-the-horizon` for fisher-esh.3 ([`../past-the-horizon/`](../past-the-horizon/README.md)); without it the output is unchanged. |
 | [`reference.txt`](reference.txt) | Its output for every position, depth and list of moves used here. |
 
 Every `.uci` file uses fisher's transcript format and allowances

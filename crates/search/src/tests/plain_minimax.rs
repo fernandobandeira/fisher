@@ -16,6 +16,11 @@
 //! stays as it was: the reference for a search that knows no draw by rule.
 //! `plain_minimax_with_tables` adds the Syzygy tables of D128
 //! (fisher-wkh.4); see `draws`.
+//!
+//! `past_the_horizon_*` look past the horizon instead of scoring it by
+//! material (fisher-esh.2, D140 to D143 and D151), with the draws and, if
+//! asked, the tables; see `draws::past_the_horizon`. The forms above stay as
+//! they were, for the search that stops at the horizon.
 
 use std::{
     cmp::Reverse,
@@ -32,10 +37,11 @@ use crate::{Score, SearchResult, material};
 mod draws;
 
 pub(super) use draws::{
-    DrawPolicy, DrawRule, TableSearch, chess_position, plain_minimax_after,
-    plain_minimax_second_occurrence, plain_minimax_second_occurrence_inside,
-    plain_minimax_with_tables, scored_variations_after, scored_variations_under,
-    scored_variations_under_policy, scored_variations_with_tables,
+    Breakage, DrawPolicy, DrawRule, Horizon, PastTheHorizon, Rules, TableSearch, chess_position,
+    past_the_horizon_after, past_the_horizon_answer, past_the_horizon_remembering_nothing,
+    past_the_horizon_with_tables, plain_minimax_after, plain_minimax_second_occurrence,
+    plain_minimax_second_occurrence_inside, plain_minimax_with_tables, scored_variations_after,
+    scored_variations_under, scored_variations_under_policy, scored_variations_with_tables,
 };
 
 const CHECKMATE: i32 = 100_000;

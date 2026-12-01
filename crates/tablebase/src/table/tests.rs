@@ -254,6 +254,35 @@ fn an_open_in_flight_uses_capacity_and_failure_releases_it() -> TestResult {
 }
 
 #[test]
+fn concurrent_checkouts_of_one_path_share_the_handle() -> TestResult {
+    let table = entry("KRvK")?;
+    let mut handles = Handles::with_limit(2);
+    let (opening, resume) = pause_open(&mut handles, &table.path);
+    let (waiting, notification) = mpsc::channel();
+    handles.waiting = Some(waiting);
+    let checkout = || handles.checkout(&table.path).map(drop);
+
+    thread::scope(|scope| {
+        let first = scope.spawn(checkout);
+        opening.recv_timeout(TEST_TIMEOUT)?;
+        let second = scope.spawn(checkout);
+        let waited = notification.recv_timeout(TEST_TIMEOUT);
+        // Release the opener before checking whether the waiter blocked.
+        resume.send(())?;
+        waited?;
+        first
+            .join()
+            .map_err(|_| std::io::Error::other("first checkout panicked"))??;
+        second
+            .join()
+            .map_err(|_| std::io::Error::other("second checkout panicked"))??;
+        Ok::<_, Box<dyn std::error::Error>>(())
+    })?;
+    assert_eq!(handles.opens.load(Ordering::Relaxed), 1);
+    Ok(())
+}
+
+#[test]
 fn checkout_reports_an_unavailable_cache_when_nobody_can_release_a_slot() -> TestResult {
     let mut handles = Handles::with_limit(0);
     let (waiting, notification) = mpsc::channel();

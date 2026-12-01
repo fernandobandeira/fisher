@@ -60,36 +60,42 @@ fn check_probes(tables: &Tablebase, data: &str, fallback: bool) -> TestResult {
         if (mode == "one-ply") != fallback {
             return Ok(());
         }
-        let id = fixture.get("id")?;
-        let fen = fixture.get("fen")?;
-        let position = Position::from_fen(fen)?;
-        let wdl = match fixture.get("wdl")? {
-            "-2" => Wdl::Loss,
-            "-1" => Wdl::BlessedLoss,
-            "0" => Wdl::Draw,
-            "1" => Wdl::CursedWin,
-            "2" => Wdl::Win,
-            value => return Err(format!("unknown staged WDL {value}").into()),
-        };
-        let dtz = fixture.get("dtz")?.parse()?;
-        assert_eq!(
-            tables
-                .probe_wdl(&position)
-                .map_err(|error| format!("{id} WDL, {fen}: {error}"))?,
-            Some(wdl),
-            "{id}, {fen}"
-        );
-        assert_eq!(
-            tables
-                .probe_dtz(&position)
-                .map_err(|error| format!("{id} DTZ, {fen}: {error}"))?,
-            Some(dtz),
-            "{id} via {mode}, {fen}"
-        );
+        check_probe(tables, &fixture)?;
         checked += 1;
         Ok(())
     })?;
     assert!(checked > 0, "no rows selected for fallback={fallback}");
+    Ok(())
+}
+
+fn check_probe(tables: &Tablebase, fixture: &Fixture<'_, '_>) -> TestResult {
+    let id = fixture.get("id")?;
+    let fen = fixture.get("fen")?;
+    let position = Position::from_fen(fen)?;
+    let wdl = match fixture.get("wdl")? {
+        "-2" => Wdl::Loss,
+        "-1" => Wdl::BlessedLoss,
+        "0" => Wdl::Draw,
+        "1" => Wdl::CursedWin,
+        "2" => Wdl::Win,
+        value => return Err(format!("unknown staged WDL {value}").into()),
+    };
+    let mode = fixture.get("dtz-probe")?;
+    let dtz = fixture.get("dtz")?.parse()?;
+    assert_eq!(
+        tables
+            .probe_wdl(&position)
+            .map_err(|error| format!("{id} WDL, {fen}: {error}"))?,
+        Some(wdl),
+        "{id}, {fen}"
+    );
+    assert_eq!(
+        tables
+            .probe_dtz(&position)
+            .map_err(|error| format!("{id} DTZ, {fen}: {error}"))?,
+        Some(dtz),
+        "{id} via {mode}, {fen}"
+    );
     Ok(())
 }
 
@@ -125,6 +131,26 @@ fn staged_five_six_and_seven_piece_results() -> TestResult {
         check_probes(&tables, data, false)?;
         check_probes(&tables, data, true)?;
     }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the KNNvKP tables downloaded by scripts/fetch-syzygy"]
+fn staged_cursed_wins_and_blessed_losses() -> TestResult {
+    let download = env::var_os("FISHER_SYZYGY_DOWNLOAD")
+        .ok_or("set FISHER_SYZYGY_DOWNLOAD to the directory holding the KNNvKP pair")?;
+    let tables = Tablebase::open(&[Path::new(TABLES), Path::new(&download)])?;
+    let (mut wins, mut losses) = (0, 0);
+    check_fixtures(RANDOM_FIVE, |fixture| {
+        match fixture.get("kind")? {
+            // random-5.tsv stages both of these groups from KNNvKP.
+            "cursed-win" => wins += 1,
+            "blessed-loss" => losses += 1,
+            _ => return Ok(()),
+        }
+        check_probe(&tables, &fixture)
+    })?;
+    assert_eq!((wins, losses), (25, 25));
     Ok(())
 }
 

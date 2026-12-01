@@ -418,3 +418,5 @@ fn base_dtz(wdl: i32) -> i32 {
         wdl.signum()
     }
 }
+
+mod tests;

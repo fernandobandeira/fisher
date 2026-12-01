@@ -69,6 +69,14 @@ the table and exits with status 1. The weekly
 runs it with an Actions cache keyed on `download.tsv`; `scripts/check` does
 not.
 
+The [Check workflow](../../.github/workflows/check.yml) probes the 25 cursed
+wins and 25 blessed losses staged in `expectations/syzygy/random-5.tsv` on
+every pull request. It caches only `KNNvKP.rtbw` and `KNNvKP.rtbz`
+(24,060,576 bytes total), with a key derived from their two manifest rows.
+On a cache miss it runs
+`scripts/fetch-syzygy DIRECTORY KNNvKP.rtbw KNNvKP.rtbz`. A failed download
+or integrity check fails the job.
+
 `download.tsv` lists 224 tables, 1,558,987,264 bytes (1.45 GiB):
 
 - The 5-piece set: 110 WDL and 110 DTZ tables, 979,611,840 bytes

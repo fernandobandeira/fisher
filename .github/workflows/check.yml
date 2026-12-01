@@ -98,6 +98,34 @@ jobs:
       - run: scripts/check
         env:
           FISHER_ADVISORY_DB_REFRESH_RESULT: ${{ steps.advisory-refresh.outcome }}
+      - name: Key the KNNvKP cache from its manifest rows
+        if: github.event_name == 'pull_request'
+        id: cursed-tables-key
+        run: |
+          rows=$(grep -E '^KNNvKP\.rtb[wz][[:space:]]' test-data/syzygy/download.tsv)
+          hash=$(printf '%s\n' "$rows" | sha256sum)
+          echo "key=syzygy-KNNvKP-${hash%% *}" >> "$GITHUB_OUTPUT"
+      - name: Restore the KNNvKP tables
+        if: github.event_name == 'pull_request'
+        id: cursed-tables-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/syzygy-KNNvKP
+          key: ${{ steps.cursed-tables-key.outputs.key }}
+      - name: Fetch and verify the KNNvKP tables
+        if: github.event_name == 'pull_request' && steps.cursed-tables-cache.outputs.cache-hit != 'true'
+        run: python3 -I scripts/fetch-syzygy "$RUNNER_TEMP/syzygy-KNNvKP" KNNvKP.rtbw KNNvKP.rtbz
+      - name: Test Syzygy cursed wins and blessed losses
+        if: github.event_name == 'pull_request'
+        env:
+          FISHER_SYZYGY_DOWNLOAD: ${{ runner.temp }}/syzygy-KNNvKP
+        run: cargo test --locked -p tablebase --test syzygy staged_cursed_wins_and_blessed_losses -- --exact --ignored
+      - name: Save the KNNvKP tables
+        if: github.event_name == 'pull_request' && steps.cursed-tables-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/syzygy-KNNvKP
+          key: ${{ steps.cursed-tables-key.outputs.key }}
       - &report-build-cache
         name: Report compiler cache use
         if: steps.sccache.outcome == 'success'

@@ -1,5 +1,5 @@
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     fs::{File, Metadata},
     io::{self, Result},
     path::{Path, PathBuf},
@@ -11,8 +11,11 @@ use crate::read::invalid;
 
 const MAX_OPEN_FILES: usize = 128;
 
-// A slot without a handle reserves capacity while its file is opening.
-type Slots = VecDeque<(PathBuf, Option<Arc<OpenFile>>)>;
+#[derive(Default)]
+struct Slots {
+    ready: VecDeque<(PathBuf, Arc<OpenFile>)>,
+    opening: HashSet<PathBuf>,
+}
 
 #[cfg(test)]
 type OpenGate = Box<dyn Fn(&Path) -> Result<()> + Send + Sync>;
@@ -55,22 +58,22 @@ impl Handles {
     pub(super) fn checkout(&self, path: &Path) -> Result<Lease<'_>> {
         let mut files = self.files.lock().map_err(lock_error)?;
         loop {
-            if let Some(index) = files.iter().position(|(name, _)| name == path) {
-                let entry = files.get(index).ok_or_else(lock_error_value)?;
-                if let Some(handle) = &entry.1 {
-                    let handle = Arc::clone(handle);
-                    let entry = files.remove(index).ok_or_else(lock_error_value)?;
-                    files.push_back(entry);
-                    return Ok(Lease::new(self, handle));
-                }
-            } else if self.reserve(&mut files, path) {
+            if let Some(index) = files.ready.iter().position(|(name, _)| name == path) {
+                let entry = files.ready.remove(index).ok_or_else(lock_error_value)?;
+                let handle = Arc::clone(&entry.1);
+                files.ready.push_back(entry);
+                return Ok(Lease::new(self, handle));
+            }
+            if self.reserve(&mut files, path) {
                 break;
             }
             // Only a checkout in flight or an outstanding lease can make
             // progress once no slot is available.
-            if !files
-                .iter()
-                .any(|(_, file)| file.as_ref().is_none_or(|file| Arc::strong_count(file) > 1))
+            if files.opening.is_empty()
+                && !files
+                    .ready
+                    .iter()
+                    .any(|(_, file)| Arc::strong_count(file) > 1)
             {
                 return Err(lock_error_value());
             }
@@ -88,29 +91,29 @@ impl Handles {
             self,
         );
         let mut files = self.files.lock().map_err(lock_error)?;
-        let (name, _) = files
-            .iter()
-            .position(|(name, _)| name == path)
-            .and_then(|index| files.remove(index))
-            .ok_or_else(lock_error_value)?;
+        let name = files.opening.take(path);
         self.released.notify_all();
+        let name = name.ok_or_else(lock_error_value)?;
         let handle = Arc::new(opened?);
-        files.push_back((name, Some(Arc::clone(&handle))));
+        files.ready.push_back((name, Arc::clone(&handle)));
         Ok(Lease::new(self, handle))
     }
 
     fn reserve(&self, files: &mut Slots, path: &Path) -> bool {
-        if files.len() == self.limit {
-            let Some(idle) = files.iter().position(|(_, file)| {
-                file.as_ref()
-                    .is_some_and(|file| Arc::strong_count(file) == 1)
-            }) else {
+        if files.opening.contains(path) {
+            return false;
+        }
+        if files.ready.len() + files.opening.len() == self.limit {
+            let Some(idle) = files
+                .ready
+                .iter()
+                .position(|(_, file)| Arc::strong_count(file) == 1)
+            else {
                 return false;
             };
-            files.remove(idle);
+            files.ready.remove(idle);
         }
-        files.push_back((path.to_owned(), None));
-        true
+        files.opening.insert(path.to_owned())
     }
 
     fn open(path: &Path, #[cfg(test)] handles: &Self) -> Result<OpenFile> {
@@ -194,9 +197,7 @@ impl Drop for Lease<'_> {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(handle) = self.handle.take() {
             if self.discard && Arc::strong_count(&handle) == 2 {
-                files.retain(|(_, file)| {
-                    file.as_ref().is_none_or(|file| !Arc::ptr_eq(file, &handle))
-                });
+                files.ready.retain(|(_, file)| !Arc::ptr_eq(file, &handle));
             }
             drop(handle);
         }

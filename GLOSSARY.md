@@ -135,8 +135,16 @@ The root move a search chooses, which fisher sends as `bestmove`. A held move is
 _Avoid_: chosen move, selected move, top move
 
 **Horizon**:
-The ply at which a search stops playing moves. A position there is scored by material or as a draw by rule. The fifty-move rule checks for a legal move if the side to move is in check.
+The ply at which a search stops trying every legal move. A position there with no legal move is scored as a checkmate or a stalemate, and any other position by quiescence search. A draw by rule still applies there and past it.
 _Avoid_: frontier, search edge, leaf depth
+
+**Quiescence search**:
+The search fisher makes past the horizon, before it trusts a score. When the side to move is not in check, it may stand pat or try the moves in the group of captures and promotions to a queen, so a quiet move is not tried even when it gives check. When the side to move is in check, it tries every legal move. As at the horizon, a position with no legal move is scored as a checkmate if the side to move is in check, and as a stalemate otherwise.
+_Avoid_: qsearch, quiescent search, capture search, tactical search
+
+**Standing pat**:
+In quiescence search, the side to move keeping the score by material the position has as it stands, instead of making a move. Only a side to move that is not in check and has a legal move may stand pat, and the position then scores at least that much.
+_Avoid_: stand-pat score, null move, passing, static evaluation
 
 **Remaining depth**:
 The number of plies left between a position and the horizon. At the root it is the depth in hand, and it falls by one with each ply the search plays.
@@ -225,6 +233,10 @@ _Avoid_: progressive deepening, incremental search
 **Finished depth**:
 A depth at which every node was searched. Only a finished depth has a score and a principal variation.
 _Avoid_: completed depth, complete depth, iteration
+
+**Selective depth**:
+The deepest ply a finished depth reached, past the horizon included. UCI calls it `seldepth`. The depth is the distance from the root to the horizon; the selective depth is how far the search went. It is greater than the depth when quiescence search plays a move past the horizon. It is below the depth when every variation from the root ends before the horizon, in a checkmate, a stalemate or a draw by rule.
+_Avoid_: maximum depth, max depth, extended depth, quiescence depth
 
 **Limit**:
 What the GUI's `go` allows a search: a depth, a number of nodes, a time for the move, or the clocks.

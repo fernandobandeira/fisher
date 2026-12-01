@@ -416,6 +416,26 @@ The records retain the order of the first 100 puzzles tagged `mateIn2`
 in the export. In each position, exactly one legal move forces checkmate
 within three plies, and no legal move gives checkmate in one ply.
 
+## Published tactical puzzles
+
+fisher-esh.4 staged [`tactical-puzzles.tsv`](tactical-puzzles.tsv) under
+owner decision D139. It has the same three tab-separated fields as
+`mate-in-two.tsv`, except that the third field is the published second move:
+the first move of the solution, after the opponent's first move.
+
+The rows are the first 1,000 puzzles in the export's order whose themes
+include none of `mate` and `mateIn1` to `mateIn5`. There is no other filter.
+They come from the same export as `mate-in-two.tsv`, whose SHA-256 still
+matched when it was taken again on 2026-12-01.
+[`tactical-puzzles.py`](tactical-puzzles.py) writes the file again from the
+export, with python-chess 1.11.2 as pinned in
+[`strength/series-requirements.txt`](../strength/series-requirements.txt) and
+`zstd` on the path. The same rule for the position and the move reproduces
+all 100 rows of `mate-in-two.tsv` from that export.
+
+[`strength/puzzles`](../strength/puzzles) counts how many of them a revision
+solves. See [Tactical puzzles](../strength/README.md#tactical-puzzles-d139).
+
 ## Movetime transcripts
 
 The active [`go-movetime.uci`](uci/go-movetime.uci) uses the

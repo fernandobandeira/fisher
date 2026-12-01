@@ -55,7 +55,8 @@
 # reply above (cp 0, an open variation) is also the starting position's, so
 # a parser that dropped the move list would pass it. Playing one more mixed-
 # case move tells them apart: after e4 d5 E4D5 Black's d8d5 retakes, the only
-# move that keeps the material level (cp 0; every other root move cp -100),
+# move that keeps the material level (cp 0; of the other 27 root moves, 22
+# score cp -100, one cp -200 and four cp -300, so each at most cp -100),
 # and nothing takes the queen past the horizon, so its variation is d8d5
 # alone (the reference in the tests of search, cutoffs past the horizon). A
 # parser that dropped the move list answers White's move from the start,

@@ -37,8 +37,8 @@ const ROOT_SCORES: &str =
     include_str!("../../../../../expectations/past-the-horizon/root-scores.tsv");
 
 /// The position and depth of every line of `root-scores.tsv` at a depth of
-/// at most `most`: the lines of `scripts/check`, where the mutation job runs
-/// every test once per mutant.
+/// at most `most`: the lines of the default tests, which the mutation job
+/// runs once per mutant.
 fn staged_roots_to(most: u8) -> Result<Vec<(Position, u8)>, Box<dyn Error>> {
     Ok(staged_roots()?
         .into_iter()
@@ -49,6 +49,7 @@ fn staged_roots_to(most: u8) -> Result<Vec<(Position, u8)>, Box<dyn Error>> {
 #[test]
 #[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn every_form_of_the_reference_agrees_on_every_line_of_root_scores() -> TestResult {
+    assert_eq!(python_chess_lines_to(u8::MAX)?, 42);
     let roots = staged_roots()?;
     remembering_changes_nothing_on(&roots);
     with_cutoffs_past_the_horizon_every_root_move_scores_the_same_on(&roots)?;
@@ -68,6 +69,16 @@ fn staged_roots() -> Result<Vec<(Position, u8)>, Box<dyn Error>> {
 
 #[test]
 fn the_reference_gives_every_score_node_count_and_deepest_ply_of_python_chess() -> TestResult {
+    // The lines of depth 3 run once in release, in
+    // `every_form_of_the_reference_agrees_on_every_line_of_root_scores`.
+    assert_eq!(python_chess_lines_to(2)?, 33);
+    Ok(())
+}
+
+/// The lines of `root-scores.tsv` at a depth of at most `most`, each checked
+/// against the reference: the root's score, the node count, the deepest ply
+/// and every root move's score. How many lines that was.
+fn python_chess_lines_to(most: u8) -> Result<usize, Box<dyn Error>> {
     let mut lines = 0;
     for fields in data_lines(ROOT_SCORES) {
         let [name, fen, depth, score, nodes, deepest, moves @ ..] = fields.as_slice() else {
@@ -76,6 +87,9 @@ fn the_reference_gives_every_score_node_count_and_deepest_ply_of_python_chess() 
         // A root with no legal move leaves an empty field.
         let moves: Vec<_> = moves.iter().filter(|text| !text.is_empty()).collect();
         let depth: u8 = depth.parse()?;
+        if depth > most {
+            continue;
+        }
         let case = format!("{name}, {fen} at depth {depth}");
         let answer = past_the_horizon_after(&[], &Position::from_fen(fen)?, depth);
         // A root with no legal move has no root move: this tells checkmate
@@ -110,8 +124,7 @@ fn the_reference_gives_every_score_node_count_and_deepest_ply_of_python_chess() 
         }
         lines += 1;
     }
-    assert_eq!(lines, 42);
-    Ok(())
+    Ok(lines)
 }
 
 /// The score, root moves, node count, variations and selective depth.
@@ -131,7 +144,7 @@ fn same(left: &PastTheHorizon, right: &PastTheHorizon, case: &str) {
 
 #[test]
 fn remembering_changes_nothing() -> TestResult {
-    remembering_changes_nothing_on(&staged_roots_to(2)?);
+    remembering_changes_nothing_on(&staged_roots_to(1)?);
     Ok(())
 }
 
@@ -268,7 +281,7 @@ fn scored_by_material_at_the_horizon_the_walk_is_the_form_before_with_the_tables
 
 #[test]
 fn with_cutoffs_past_the_horizon_every_root_move_scores_the_same() -> TestResult {
-    with_cutoffs_past_the_horizon_every_root_move_scores_the_same_on(&staged_roots_to(2)?)
+    with_cutoffs_past_the_horizon_every_root_move_scores_the_same_on(&staged_roots_to(1)?)
 }
 
 fn with_cutoffs_past_the_horizon_every_root_move_scores_the_same_on(
@@ -317,7 +330,7 @@ fn with_cutoffs_past_the_horizon_every_root_move_scores_the_same_on(
 
 #[test]
 fn with_no_table_the_tables_form_is_the_form_with_the_draws() -> TestResult {
-    with_no_table_the_tables_form_is_the_form_with_the_draws_on(&staged_roots_to(2)?);
+    with_no_table_the_tables_form_is_the_form_with_the_draws_on(&staged_roots_to(1)?);
     Ok(())
 }
 

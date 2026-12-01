@@ -140,6 +140,7 @@ fn first_error_standing_in(horizon: Horizon) -> Result<Option<String>, Box<dyn E
 }
 
 #[test]
+#[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn the_reference_passes_the_comparison_on_the_small_corpus() -> TestResult {
     assert_eq!(first_error_standing_in(Horizon::LookPast)?, None);
     Ok(())
@@ -159,6 +160,7 @@ const STOPPING: &str = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1: principal var
                         ends in check after 1 plies, where the side to move may not stand pat";
 
 #[test]
+#[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn every_broken_reference_fails_the_comparison_on_the_small_corpus() -> TestResult {
     let failures = Breakage::ALL
         .into_iter()

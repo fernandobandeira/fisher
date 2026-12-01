@@ -206,28 +206,38 @@ second occurrence.
 horizon only (`Horizon::LookPastWithCutoffs`) judges the whole comparison
 corpus at today's depths: each position at the horizon is searched with no
 bound, with the captures ordered by the piece they take, so every root
-move's score is still exact. The comparison checks the score and the chosen
-root move, and keeps the number of root moves as the lower bound on nodes;
-only the upper bound needs the reference without cutoffs. On the small
-corpus the two forms give the same scores
-(`with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same`,
-and on the 42 lines of `root-scores.tsv`).
+move's score is still exact. The comparison asks the search once for one
+variation, for the score, the chosen root move, the nodes and the principal
+variation, and once for a variation per root move, and requires every root
+move's score to be the reference's. It keeps the number of root moves as the
+lower bound on nodes; only the upper bound needs the reference without
+cutoffs.
 
-A case that takes about a minute or more in release runs in the weekly
-published suite (`scripts/check-published-suite`), as D152 says. The
-mutation job also runs the tests of `search` once per mutant, so any test
-of this ticket that takes more than a couple of seconds runs there too, and
-`scripts/check` keeps a smaller corpus for the same claim. With the
-reference standing in for the search, the whole corpus took 126 s in release
-without perft positions 2, 4 and 6 at depth 3, one case 44 s. Weekly:
+**Where each check runs.** The mutation job runs the tests of `search` once
+per mutant, so a test that takes more than a couple of seconds in debug does
+not run by default. Measured in release:
 
-- the reference's own pass over the 100 mates in two at depth 3;
-- the two forms of the reference on the small corpus (`scripts/check` keeps
-  them on the 42 lines of `root-scores.tsv`);
-- the walk with the horizon scored by material against the forms before, on
-  the whole corpus (`scripts/check` keeps the examples and perft position 3);
-- once fisher-esh.5 activates it, the comparison of the search on the whole
-  corpus (`scripts/check` keeps the small corpus).
+- **By default** (`cargo test`, so in `scripts/check` and once per mutant):
+  - the reference without cutoffs against python-chess on all 42 lines of
+    `root-scores.tsv` (scores, node counts, deepest plies);
+  - the other forms of the reference (without remembering, with cutoffs past
+    the horizon, with an empty table directory) on its lines of depth 1 and
+    2;
+  - the walk with the horizon scored by material on the examples and perft
+    position 3;
+  - the exchanges, the rook mate, the broken copies, the replay and the
+    remembering key.
+- **Ignored, run once in release by `scripts/check`** (about 1.2 s in all):
+  every form on all 42 lines of `root-scores.tsv`; the two forms on the
+  small corpus; the walk with the horizon scored by material on the whole
+  comparison corpus.
+- **Weekly, in `scripts/check-published-suite`** (about a minute or more,
+  as D152 says): the reference's own pass over the 100 mates in two at
+  depth 3 (376 s), and, once fisher-esh.5 activates it, the comparison of
+  the search on the whole corpus. With the reference standing in for the
+  search, that comparison took 126 s in release without perft positions 2, 4
+  and 6 at depth 3, one case 44 s. `scripts/check` keeps the comparison on
+  the small corpus.
 
 If a weekly case does not finish within the workflow's time limit, its depth
 goes to the owner.

@@ -1,0 +1,688 @@
+#![cfg(test)]
+//! Plain minimax that looks past the horizon (fisher-esh.2, fisher-r6y D140
+//! to D143), written by an agent that implements none of fisher-esh.5.
+//!
+//! It walks the same tree as the draws walk above: fisher's legal moves in
+//! their order, the same evaluation, and shakmaty's position beside each of
+//! fisher's to decide the draws by rule (D119), the second occurrence (D121)
+//! and the Syzygy tables (D128). Inside the depth nothing changes. Only the
+//! horizon does:
+//!
+//! - A position at the horizon with no legal move is a checkmate or a
+//!   stalemate (D141).
+//! - Otherwise, not in check, the side to move takes the best of standing
+//!   pat on its material score and every move of the Capture group:
+//!   shakmaty's captures, en passant included, and every promotion to a
+//!   queen. In check it takes the best of every legal move, and may not stand
+//!   pat. The same holds at every position past the horizon, until the side
+//!   to move stands pat, is checkmated or stalemated, or reaches a draw by
+//!   rule (D142).
+//! - A move that gives check and is not in the Capture group is not tried,
+//!   as Stockfish 19 does not try it (`expectations/past-the-horizon/README.md`
+//!   records the lines read).
+//! - Past the horizon no table is probed (D128 asks for a ply of depth) and
+//!   no depth limit applies: captures and promotions run out.
+//! - Nothing is cut off. Every move played counts as a node (D38).
+//!
+//! A tie keeps the first variation in legal order, and standing pat keeps a
+//! tie with every move, as Stockfish's `qsearch` replaces its best value only
+//! with a greater one. A checkmate found past the horizon is a mate score
+//! whatever its distance (D143). The selective depth is the deepest ply any
+//! move of the walk reached.
+//!
+//! Past the horizon the walk remembers each position it has scored, so that a
+//! position reached again by captures in another order is not walked again.
+//! What it remembers is everything the score below depends on: the position
+//! with its counters, and every position of the game since the last capture
+//! or pawn move, the only ones it can repeat, with whether each lies after
+//! the root (D121). It adds the remembered node count and selective depth as
+//! if it had walked the moves again, and a mate distance is remembered from
+//! the position, so the result is the walk's without remembering, which
+//! `remembering_changes_nothing` checks. Without it the capture trees of the
+//! corpus take hours (perft position 2 at depth 1 did not finish its first
+//! root move in six minutes).
+//!
+//! With `Horizon::Material` the walk scores the horizon by material without
+//! asking for legal moves, as the forms above do; `walk_witness` in the tests
+//! of `past_the_horizon` checks that it then gives their every score, root
+//! move and node count.
+
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock},
+};
+
+use rules::{Move, Position};
+use shakmaty::{Chess, Position as _, Role, Setup, uci::UciMove};
+
+use super::{
+    super::{CHECKMATE, PlainMinimax, order},
+    Decide, TableSearch, by_rule, chess_position, play,
+};
+use crate::{
+    Score, material,
+    tests::{
+        comparison::move_text,
+        draw_policy::drawn_by_rule_or_second_occurrence,
+        draw_rules::sameness,
+        table_rules::{Probe, d128, probes_inside, tables},
+    },
+};
+
+/// What the walk does at the horizon.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(in crate::tests) enum Horizon {
+    /// Scores the position by material, as fisher-2aj's rule 3 did.
+    Material,
+    /// Looks past it by D141 and D142.
+    LookPast,
+    /// Looks past it by a broken rule, so that a test can see a check fail.
+    Broken(Breakage),
+    /// Looks past it by D141 and D142 with cutoffs past the horizon only,
+    /// each position at the horizon searched with no bound: the same score,
+    /// with fewer moves played. Proposed to the owner (D140) for positions
+    /// where `LookPast` takes too long; see the README.
+    LookPastWithCutoffs,
+}
+
+/// A way to break the rule past the horizon.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(in crate::tests) enum Breakage {
+    /// Not in check, the side to move makes a move of the Capture group
+    /// when it has one, instead of choosing between them and standing pat.
+    NoStandingPat,
+    /// In check, the side to move may stand pat as well.
+    StandingPatInCheck,
+    /// Not in check, the side to move stands pat and tries nothing.
+    CapturesNotTried,
+    /// A checkmate at the horizon or past it is scored by material.
+    MateAsMaterial,
+}
+
+impl Breakage {
+    /// Every breakage.
+    pub(in crate::tests) const ALL: [Self; 4] = [
+        Self::NoStandingPat,
+        Self::StandingPatInCheck,
+        Self::CapturesNotTried,
+        Self::MateAsMaterial,
+    ];
+}
+
+/// What plain minimax that looks past the horizon finds at the root for one
+/// depth.
+#[derive(Clone)]
+pub(in crate::tests) struct PastTheHorizon {
+    /// The score, every root move in legal order with its score, and every
+    /// move played. A mate distance may exceed the depth.
+    pub(in crate::tests) minimax: PlainMinimax,
+    /// The variation of each root move, in the order of `root_moves`: the
+    /// first in legal order that reaches its score. It may run past the
+    /// depth, to a checkmate, a stalemate, a draw by rule, or the position
+    /// whose material is the score.
+    pub(in crate::tests) variations: Vec<Vec<Move>>,
+    /// The deepest ply any move reached, past the horizon included. A search
+    /// with cutoffs over the same moves reaches no deeper.
+    pub(in crate::tests) selective_depth: u8,
+}
+
+impl PastTheHorizon {
+    /// The variation of the chosen root move: the principal variation.
+    pub(in crate::tests) fn principal_variation(&self) -> &[Move] {
+        self.minimax
+            .root_moves
+            .iter()
+            .position(|&(_, score)| score == self.minimax.score)
+            .and_then(|index| self.variations.get(index))
+            .map_or(&[], Vec::as_slice)
+    }
+}
+
+/// Which draws the walk scores 0, and which tables it probes.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(in crate::tests) enum Rules {
+    /// D119.
+    ByRule,
+    /// D119 and D121, with the root at this index of the game.
+    SecondOccurrenceAfter(usize),
+    /// D119 and D128 with the tables of these directories.
+    Tables(&'static [&'static str]),
+}
+
+/// Plain minimax that looks past the horizon, with the draws by rule, given
+/// the earlier positions of the game. With no earlier positions it is the
+/// reference for a position given alone.
+pub(in crate::tests) fn past_the_horizon_after(
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> PastTheHorizon {
+    answer(Rules::ByRule, Horizon::LookPast, earlier, position, depth)
+}
+
+/// `past_the_horizon_after` with the tables of `directories` under D128,
+/// probed inside the depth only.
+pub(in crate::tests) fn past_the_horizon_with_tables(
+    directories: &'static [&'static str],
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> PastTheHorizon {
+    answer(
+        Rules::Tables(directories),
+        Horizon::LookPast,
+        earlier,
+        position,
+        depth,
+    )
+}
+
+/// The walk under `rules` with the horizon `horizon`, cached for the test
+/// process.
+pub(in crate::tests) fn answer(
+    rules: Rules,
+    horizon: Horizon,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> PastTheHorizon {
+    static ANSWERS: OnceLock<Mutex<HashMap<Key, Arc<OnceLock<PastTheHorizon>>>>> = OnceLock::new();
+    let fens = earlier.iter().chain([position]).map(Position::to_fen);
+    let key = Key(rules, horizon, fens.collect(), depth);
+    let answer = Arc::clone(
+        ANSWERS
+            .get_or_init(Mutex::default)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(key)
+            .or_default(),
+    );
+    answer
+        .get_or_init(|| match rules {
+            Rules::ByRule => walk_root(
+                &by_rule,
+                earlier.len(),
+                None,
+                horizon,
+                earlier,
+                position,
+                depth,
+            ),
+            Rules::SecondOccurrenceAfter(root) => walk_root(
+                &drawn_by_rule_or_second_occurrence,
+                root,
+                None,
+                horizon,
+                earlier,
+                position,
+                depth,
+            ),
+            Rules::Tables(directories) => {
+                let search = TableSearch {
+                    tables: tables(directories),
+                    rule: d128,
+                };
+                walk_root(
+                    &by_rule,
+                    earlier.len(),
+                    Some(&search),
+                    horizon,
+                    earlier,
+                    position,
+                    depth,
+                )
+            }
+        })
+        .clone()
+}
+
+/// The rules, the horizon, the FEN of every earlier position and of the
+/// root, and the depth.
+#[derive(Eq, Hash, PartialEq)]
+struct Key(Rules, Horizon, Vec<String>, u8);
+
+/// The walk with the draws by rule that remembers nothing past the horizon:
+/// the witness that remembering changes no result.
+pub(in crate::tests) fn past_the_horizon_remembering_nothing(
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> PastTheHorizon {
+    let mut walk = Walk::new(
+        &by_rule,
+        earlier.len(),
+        None,
+        Horizon::LookPast,
+        earlier,
+        position,
+    );
+    walk.remembered = None;
+    walk.root_moves(position, depth)
+}
+
+/// The positions of the game up to the node in hand, as shakmaty holds them,
+/// the index of the root among them, every move played, the deepest ply
+/// reached, the rules, and what the walk remembers past the horizon.
+struct Walk<'a> {
+    game: Vec<Chess>,
+    root: usize,
+    nodes: u64,
+    deepest: u8,
+    rule: &'a Decide<'a>,
+    tables: Option<&'a TableSearch>,
+    horizon: Horizon,
+    remembered: Option<HashMap<Since, Scored>>,
+}
+
+/// A position past the horizon with everything its score depends on: its
+/// FEN, counters included, and each position of the game since the last
+/// capture or pawn move, oldest first, as `sameness` sees it, with whether it
+/// lies after the root.
+#[derive(Eq, Hash, PartialEq)]
+struct Since(String, Vec<(Setup, bool)>);
+
+/// What the walk found below a position past the horizon: its score with a
+/// mate distance counted from that position, its variation, the moves
+/// played below it, and the deepest ply reached below it, counted from it.
+struct Scored {
+    score: i32,
+    variation: Vec<Move>,
+    nodes: u64,
+    depth: u8,
+}
+
+fn walk_root(
+    rule: &Decide<'_>,
+    root: usize,
+    tables: Option<&TableSearch>,
+    horizon: Horizon,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> PastTheHorizon {
+    Walk::new(rule, root, tables, horizon, earlier, position).root_moves(position, depth)
+}
+
+/// A score from the root's color: a mate distance when a checkmate was
+/// found, at any depth, and centipawns otherwise.
+fn score_from_root(score: i32) -> Score {
+    match u8::try_from(CHECKMATE - score.abs()) {
+        Ok(plies) => Score::Mate {
+            plies,
+            winning: score > 0,
+        },
+        Err(_) => Score::Centipawns(score),
+    }
+}
+
+/// The score of a position with no legal move, `ply` plies from the root.
+fn no_legal_move(position: &Position, ply: u8) -> i32 {
+    if position.is_in_check() {
+        i32::from(ply) - CHECKMATE
+    } else {
+        0
+    }
+}
+
+impl<'a> Walk<'a> {
+    fn new(
+        rule: &'a Decide<'a>,
+        root: usize,
+        tables: Option<&'a TableSearch>,
+        horizon: Horizon,
+        earlier: &[Position],
+        position: &Position,
+    ) -> Self {
+        let game: Vec<_> = earlier
+            .iter()
+            .chain([position])
+            .map(chess_position)
+            .collect();
+        // D137: with the root in the tables, nothing below it is probed unless
+        // DTZ is missing and the root is won.
+        let tables = tables.filter(|search| probes_inside(&search.tables, &game));
+        Self {
+            game,
+            root,
+            nodes: 0,
+            deepest: 0,
+            rule,
+            tables,
+            horizon,
+            remembered: Some(HashMap::new()),
+        }
+    }
+
+    /// Every root move of `position`, the newest of the game, to `depth`.
+    fn root_moves(mut self, position: &Position, depth: u8) -> PastTheHorizon {
+        let mut root_moves = Vec::new();
+        let mut variations = Vec::new();
+        if let Some(remaining) = depth.checked_sub(1) {
+            for movement in position.legal_moves() {
+                let (score, replies) =
+                    self.play(movement, 1, |walk, after| walk.search(after, 1, remaining));
+                root_moves.push((movement, score_from_root(-score)));
+                variations.push([movement].into_iter().chain(replies).collect());
+            }
+        }
+        let best = root_moves
+            .iter()
+            .map(|&(_, score)| score)
+            .max_by_key(|&score| order(score));
+        // The root is never a draw. At depth zero the horizon rule scores it;
+        // at a root with no legal move, the checkmate or stalemate does.
+        let score = best.unwrap_or_else(|| {
+            let at_root = if depth == 0 {
+                self.horizon(position, 0).0
+            } else {
+                no_legal_move(position, 0)
+            };
+            score_from_root(at_root)
+        });
+        PastTheHorizon {
+            minimax: PlainMinimax {
+                score,
+                root_moves,
+                nodes: self.nodes,
+            },
+            variations,
+            selective_depth: self.deepest,
+        }
+    }
+
+    /// Plays `movement` from the newest position, a node at `ply`, and scores
+    /// the position reached for its side to move: 0 at a draw by rule, which
+    /// ends the variation, and `below` otherwise.
+    fn play(
+        &mut self,
+        movement: Move,
+        ply: u8,
+        below: impl FnOnce(&mut Self, &Position) -> (i32, Vec<Move>),
+    ) -> (i32, Vec<Move>) {
+        self.nodes += 1;
+        self.deepest = self.deepest.max(ply);
+        let before = self
+            .game
+            .last()
+            .unwrap_or_else(|| unreachable!("the game holds the root"));
+        let after = play(before, movement);
+        self.game.push(after);
+        let scored = if (self.rule)(&self.game, self.root) {
+            (0, Vec::new())
+        } else {
+            below(self, &movement.play())
+        };
+        self.game.pop();
+        scored
+    }
+
+    /// The newest position, never the root and never a draw by rule, `ply`
+    /// plies from the root with `remaining` plies of depth.
+    fn search(&mut self, position: &Position, ply: u8, remaining: u8) -> (i32, Vec<Move>) {
+        if remaining == 0 {
+            return self.horizon(position, ply);
+        }
+        let probe = self.tables.and_then(|tables| {
+            let newest = self
+                .game
+                .last()
+                .unwrap_or_else(|| unreachable!("the game holds the root"));
+            (tables.rule)(&tables.tables, newest, ply, usize::from(remaining))
+        });
+        if let Some(Probe::Exact(score)) = probe {
+            return (score, Vec::new());
+        }
+        let searched = self.best_of(position, ply, position.legal_moves(), |walk, after| {
+            walk.search(after, ply + 1, remaining - 1)
+        });
+        match probe {
+            // A bound that decides the score ends the variation at the table
+            // position; only a score beyond it, a checkmate, keeps its moves.
+            Some(Probe::Lower(bound)) if searched.0 <= bound => (bound, Vec::new()),
+            Some(Probe::Upper(bound)) if searched.0 >= bound => (bound, Vec::new()),
+            _ => searched,
+        }
+    }
+
+    /// The newest position at the horizon or past it, `ply` plies from the
+    /// root.
+    fn horizon(&mut self, position: &Position, ply: u8) -> (i32, Vec<Move>) {
+        match self.horizon {
+            Horizon::Material => (material(position), Vec::new()),
+            Horizon::LookPast | Horizon::Broken(_) => self.look_past(position, ply),
+            Horizon::LookPastWithCutoffs => {
+                self.look_past_within(position, ply, -CHECKMATE, CHECKMATE)
+            }
+        }
+    }
+
+    /// D141 and D142 at the newest position with the bounds `alpha` and
+    /// `beta`: the score when it lies strictly between them, and otherwise a
+    /// score no better than `alpha` or no worse than `beta`. With no bound,
+    /// the score itself.
+    fn look_past_within(
+        &mut self,
+        position: &Position,
+        ply: u8,
+        alpha: i32,
+        beta: i32,
+    ) -> (i32, Vec<Move>) {
+        let legal = position.legal_moves();
+        if legal.is_empty() {
+            return (no_legal_move(position, ply), Vec::new());
+        }
+        let newest = self
+            .game
+            .last()
+            .unwrap_or_else(|| unreachable!("the game holds the root"));
+        let (mut best, mut moves) = if newest.is_check() {
+            ((None, Vec::new()), legal)
+        } else {
+            let captures = legal
+                .into_iter()
+                .filter(|&movement| in_capture_group(newest, movement))
+                .collect();
+            ((Some(material(position)), Vec::new()), captures)
+        };
+        // The order changes no score, only how many moves are played.
+        moves.sort_by_key(|&movement| std::cmp::Reverse(promise(newest, movement)));
+        for movement in moves {
+            let bound = best.0.map_or(alpha, |best| best.max(alpha));
+            if best.0.is_some_and(|best| best >= beta) {
+                break;
+            }
+            let (score, replies) = self.play(movement, ply + 1, |walk, after| {
+                walk.look_past_within(after, ply + 1, -beta, -bound)
+            });
+            let score = -score;
+            if best.0.is_none_or(|best| score > best) {
+                best = (Some(score), [movement].into_iter().chain(replies).collect());
+            }
+        }
+        let (score, variation) = best;
+        (
+            score.unwrap_or_else(|| unreachable!("in check with a legal move, one was played")),
+            variation,
+        )
+    }
+
+    /// The newest position at the horizon or past it, from what the walk
+    /// remembers or walked now.
+    fn look_past(&mut self, position: &Position, ply: u8) -> (i32, Vec<Move>) {
+        let Some(since) = self.remembered.is_some().then(|| self.since(position)) else {
+            return self.look_past_below(position, ply);
+        };
+        if let Some(scored) = self
+            .remembered
+            .as_ref()
+            .and_then(|remembered| remembered.get(&since))
+        {
+            self.nodes += scored.nodes;
+            self.deepest = self.deepest.max(ply.saturating_add(scored.depth));
+            return (from_node(scored.score, ply), scored.variation.clone());
+        }
+        let (nodes, deepest) = (self.nodes, self.deepest);
+        self.deepest = ply;
+        let (score, variation) = self.look_past_below(position, ply);
+        let scored = Scored {
+            score: to_node(score, ply),
+            variation: variation.clone(),
+            nodes: self.nodes - nodes,
+            depth: self.deepest - ply,
+        };
+        self.deepest = self.deepest.max(deepest);
+        if let Some(remembered) = self.remembered.as_mut() {
+            remembered.insert(since, scored);
+        }
+        (score, variation)
+    }
+
+    /// What the score of the newest position past the horizon depends on.
+    fn since(&self, position: &Position) -> Since {
+        let newest = self
+            .game
+            .last()
+            .unwrap_or_else(|| unreachable!("the game holds the root"));
+        let newest_index = self.game.len() - 1;
+        let first =
+            newest_index.saturating_sub(usize::try_from(newest.halfmoves()).unwrap_or(usize::MAX));
+        let window = self
+            .game
+            .iter()
+            .enumerate()
+            .take(newest_index)
+            .skip(first)
+            .map(|(index, earlier)| (sameness(earlier), index > self.root))
+            .collect();
+        Since(position.to_fen(), window)
+    }
+
+    /// D141 and D142 at the newest position, or the broken rule.
+    fn look_past_below(&mut self, position: &Position, ply: u8) -> (i32, Vec<Move>) {
+        let legal = position.legal_moves();
+        let newest = self
+            .game
+            .last()
+            .unwrap_or_else(|| unreachable!("the game holds the root"));
+        let in_check = newest.is_check();
+        let standing_pat = material(position);
+        if legal.is_empty() {
+            return if in_check && self.horizon == Horizon::Broken(Breakage::MateAsMaterial) {
+                (standing_pat, Vec::new())
+            } else {
+                (no_legal_move(position, ply), Vec::new())
+            };
+        }
+        let below = |walk: &mut Self, after: &Position| walk.look_past(after, ply + 1);
+        if in_check {
+            let best = self.best_of(position, ply, legal, below);
+            return if self.horizon == Horizon::Broken(Breakage::StandingPatInCheck)
+                && standing_pat >= best.0
+            {
+                (standing_pat, Vec::new())
+            } else {
+                best
+            };
+        }
+        if self.horizon == Horizon::Broken(Breakage::CapturesNotTried) {
+            return (standing_pat, Vec::new());
+        }
+        let captures: Vec<_> = legal
+            .into_iter()
+            .filter(|&movement| in_capture_group(newest, movement))
+            .collect();
+        if captures.is_empty() {
+            return (standing_pat, Vec::new());
+        }
+        let best = self.best_of(position, ply, captures, below);
+        if best.0 > standing_pat || self.horizon == Horizon::Broken(Breakage::NoStandingPat) {
+            best
+        } else {
+            (standing_pat, Vec::new())
+        }
+    }
+
+    /// The best of `moves` from the newest position for its side to move,
+    /// the first in their order among equals, each reply scored by `below`.
+    /// With no move at all, the checkmate or stalemate score: a caller that
+    /// filters moves handles an empty list itself.
+    fn best_of(
+        &mut self,
+        position: &Position,
+        ply: u8,
+        moves: Vec<Move>,
+        mut below: impl FnMut(&mut Self, &Position) -> (i32, Vec<Move>),
+    ) -> (i32, Vec<Move>) {
+        if moves.is_empty() {
+            return (no_legal_move(position, ply), Vec::new());
+        }
+        let mut best: Option<(i32, Vec<Move>)> = None;
+        for movement in moves {
+            let (score, replies) = self.play(movement, ply + 1, &mut below);
+            let score = -score;
+            if best.as_ref().is_none_or(|&(best, _)| score > best) {
+                best = Some((score, [movement].into_iter().chain(replies).collect()));
+            }
+        }
+        best.unwrap_or_else(|| unreachable!("at least one move was played"))
+    }
+}
+
+/// How promising a move looks for the order of `look_past_within`: the
+/// value it takes, then the least valuable piece taking it.
+fn promise(position: &Chess, movement: Move) -> (i32, i32) {
+    let value = |role: Option<Role>| match role {
+        Some(Role::Pawn) => 100,
+        Some(Role::Knight | Role::Bishop) => 300,
+        Some(Role::Rook) => 500,
+        Some(Role::Queen) => 900,
+        Some(Role::King) | None => 0,
+    };
+    let legal = chess_move(position, movement);
+    let taken = if legal.is_en_passant() {
+        100
+    } else {
+        value(legal.capture())
+    };
+    (taken + value(legal.promotion()), -value(Some(legal.role())))
+}
+
+/// A score from the side to move `ply` plies from the root, with a mate
+/// distance counted from that position instead of from the root.
+fn to_node(score: i32, ply: u8) -> i32 {
+    if is_mate(score) {
+        score + score.signum() * i32::from(ply)
+    } else {
+        score
+    }
+}
+
+/// The inverse of `to_node`.
+fn from_node(score: i32, ply: u8) -> i32 {
+    if is_mate(score) {
+        score - score.signum() * i32::from(ply)
+    } else {
+        score
+    }
+}
+
+/// A score that a checkmate decides: within `u8::MAX` plies of `CHECKMATE`.
+fn is_mate(score: i32) -> bool {
+    CHECKMATE - score.abs() <= i32::from(u8::MAX)
+}
+
+/// Whether `movement`, legal in `position`, is in the Capture group as
+/// shakmaty sees it: it takes a piece, en passant included, or promotes to a
+/// queen.
+fn in_capture_group(position: &Chess, movement: Move) -> bool {
+    let legal = chess_move(position, movement);
+    legal.is_capture() || legal.promotion() == Some(Role::Queen)
+}
+
+/// Fisher's legal move as shakmaty's.
+fn chess_move(position: &Chess, movement: Move) -> shakmaty::Move {
+    let uci = UciMove::from_ascii(move_text(movement).as_bytes())
+        .unwrap_or_else(|error| unreachable!("fisher's move text is UCI: {error}"));
+    uci.to_move(position)
+        .unwrap_or_else(|error| unreachable!("shakmaty rejects fisher's legal move {uci}: {error}"))
+}

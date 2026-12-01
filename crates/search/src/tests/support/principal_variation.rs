@@ -2,8 +2,12 @@
 //! Replays a principal variation with shakmaty and checks the property of D5
 //! in fisher-r6y, with the draws by rule of D119 and, given tables, the
 //! table positions of D128. It uses no part of fisher.
+//!
+//! The forms named `..._past_the_horizon` replay a variation of a search
+//! that looks past the horizon (fisher-esh.2, D141 to D143); the others
+//! replay one that stops at it.
 
-use shakmaty::{Chess, EnPassantMode, Position as _, Role, fen::Fen, uci::UciMove};
+use shakmaty::{Chess, EnPassantMode, Move, Position as _, Role, fen::Fen, uci::UciMove};
 
 use super::draw_rules::drawn_by_rule;
 
@@ -81,6 +85,94 @@ pub(super) fn verify_drawn_by(
     score: i32,
     variation: impl IntoIterator<Item: AsRef<str>>,
 ) -> Result<(), String> {
+    replay(
+        Horizon::Stops,
+        drawn_by,
+        table_score,
+        earlier,
+        start,
+        depth,
+        score,
+        variation,
+    )
+}
+
+/// `verify_drawn_by` for a search that looks past the horizon (D141 to
+/// D143). The variation may run past the depth:
+///
+/// - each move played from a position at the depth or past it is in the
+///   Capture group (a capture, en passant included, or a promotion to a
+///   queen), unless that position is in check;
+/// - a checkmate ends it at the reported mate distance, at the depth or past
+///   it too, and a stalemate with a score of 0;
+/// - any other variation of `depth` plies or more ends at a position whose
+///   side to move is not in check, since a side in check may not stand pat,
+///   where the material count equals the score.
+///
+/// A draw by rule and a table position end it as in `verify_drawn_by`.
+pub(super) fn verify_past_the_horizon_drawn_by(
+    drawn_by: impl Fn(&[Chess]) -> bool,
+    table_score: impl Fn(&Chess, u8) -> Option<i32>,
+    earlier: &[Chess],
+    start: &Chess,
+    depth: u8,
+    score: i32,
+    variation: impl IntoIterator<Item: AsRef<str>>,
+) -> Result<(), String> {
+    replay(
+        Horizon::LookedPast,
+        drawn_by,
+        table_score,
+        earlier,
+        start,
+        depth,
+        score,
+        variation,
+    )
+}
+
+/// `verify_past_the_horizon_drawn_by` with the draws by rule of D119 and no
+/// table.
+pub(super) fn verify_past_the_horizon(
+    earlier: &[Chess],
+    start: &Chess,
+    depth: u8,
+    score: i32,
+    variation: impl IntoIterator<Item: AsRef<str>>,
+) -> Result<(), String> {
+    verify_past_the_horizon_drawn_by(
+        drawn_by_rule,
+        |_, _| None,
+        earlier,
+        start,
+        depth,
+        score,
+        variation,
+    )
+}
+
+/// Whether the search that gave the variation stops at the horizon or looks
+/// past it.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Horizon {
+    Stops,
+    LookedPast,
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the replay's public forms each fix some of these"
+)]
+fn replay(
+    horizon: Horizon,
+    drawn_by: impl Fn(&[Chess]) -> bool,
+    table_score: impl Fn(&Chess, u8) -> Option<i32>,
+    earlier: &[Chess],
+    start: &Chess,
+    depth: u8,
+    score: i32,
+    variation: impl IntoIterator<Item: AsRef<str>>,
+) -> Result<(), String> {
     let fen = Fen::from_position(start, EnPassantMode::Always);
     let mut game: Vec<_> = earlier.iter().chain([start]).cloned().collect();
     let mut position = start.clone();
@@ -96,11 +188,11 @@ pub(super) fn verify_drawn_by(
             .ok_or_else(|| {
                 format!("{fen}: illegal principal variation move {text} after {ply} plies")
             })?;
+        if ply >= depth {
+            past_the_horizon_move(horizon, &fen, &position, legal, ply, depth)?;
+        }
         position.play_unchecked(legal);
         ply += 1;
-        if ply > depth {
-            return Err(format!("{fen}: principal variation exceeds depth {depth}"));
-        }
         game.push(position.clone());
         drawn = drawn_by(&game);
     }
@@ -135,6 +227,20 @@ pub(super) fn verify_drawn_by(
             ))
         };
     }
+    verify_end(horizon, &fen, &position, ply, depth, score)
+}
+
+/// The end of a variation that is no draw by rule and no table position:
+/// a checkmate at the reported distance, a stalemate with a score of 0, or
+/// the position whose material is the score.
+fn verify_end(
+    horizon: Horizon,
+    fen: &Fen,
+    position: &Chess,
+    ply: u8,
+    depth: u8,
+    score: i32,
+) -> Result<(), String> {
     if is_mate(score) {
         let expected = MATE_SCORE - score.abs();
         if i32::from(ply) != expected {
@@ -142,7 +248,8 @@ pub(super) fn verify_drawn_by(
                 "{fen}: principal variation expected {expected} plies, got {ply}"
             ));
         }
-        if ply == depth || !position.is_checkmate() || (score < 0) != ply.is_multiple_of(2) {
+        let at_the_horizon = ply == depth && horizon == Horizon::Stops;
+        if at_the_horizon || !position.is_checkmate() || (score < 0) != ply.is_multiple_of(2) {
             return Err(format!(
                 "{fen}: principal variation does not end in the reported mate"
             ));
@@ -153,8 +260,27 @@ pub(super) fn verify_drawn_by(
                 "{fen}: principal variation expected {depth} plies, got {ply}"
             ));
         }
+    } else if position.is_stalemate() && horizon == Horizon::LookedPast {
+        if score != 0 {
+            return Err(format!(
+                "{fen}: principal variation ends in stalemate after {ply} plies, \
+                 so the score is 0, not {score}"
+            ));
+        }
     } else {
-        let at_end = material(&position);
+        if position.is_checkmate() && horizon == Horizon::LookedPast {
+            return Err(format!(
+                "{fen}: principal variation ends in checkmate after {ply} plies, \
+                 so the score is a mate, not {score}"
+            ));
+        }
+        if position.is_check() && horizon == Horizon::LookedPast {
+            return Err(format!(
+                "{fen}: principal variation ends in check after {ply} plies, \
+                 where the side to move may not stand pat"
+            ));
+        }
+        let at_end = material(position);
         let from_start = if ply.is_multiple_of(2) {
             at_end
         } else {
@@ -167,6 +293,32 @@ pub(super) fn verify_drawn_by(
         }
     }
     Ok(())
+}
+
+/// A move played from `position`, `ply` plies from the start, at the depth
+/// or past it: none when the search stops at the horizon, and a move of the
+/// Capture group, or any move in check, when it looks past it.
+fn past_the_horizon_move(
+    horizon: Horizon,
+    fen: &Fen,
+    position: &Chess,
+    legal: Move,
+    ply: u8,
+    depth: u8,
+) -> Result<(), String> {
+    if horizon == Horizon::Stops {
+        return Err(format!("{fen}: principal variation exceeds depth {depth}"));
+    }
+    let capture_group = legal.is_capture() || legal.promotion() == Some(Role::Queen);
+    if capture_group || position.is_check() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{fen}: principal variation plays {} after {ply} plies, past the horizon, \
+             which is neither a capture nor a promotion to a queen, out of check",
+            UciMove::from_standard(legal)
+        ))
+    }
 }
 
 fn is_mate(score: i32) -> bool {

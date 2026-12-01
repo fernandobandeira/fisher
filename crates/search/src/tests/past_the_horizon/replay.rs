@@ -1,0 +1,107 @@
+#![cfg(test)]
+//! The replay of D5 for a variation that runs past the horizon (D141 to
+//! D143), on variations reasoned by hand from the staged exchanges. The same
+//! cases run on the copy in the tests of `fisher`.
+
+use shakmaty::{CastlingMode, Chess, fen::Fen};
+
+use crate::tests::principal_variation::{
+    MATE_SCORE, verify, verify_after, verify_past_the_horizon,
+};
+
+fn chess(fen: &str) -> Result<Chess, String> {
+    fen.parse::<Fen>()
+        .map_err(|error| error.to_string())?
+        .into_position(CastlingMode::Standard)
+        .map_err(|error| error.to_string())
+}
+
+/// The queen takes a defended pawn: 7k/8/2p5/3p4/8/8/8/3Q3K w.
+const QUEEN: &str = "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1";
+/// The capture that gives check: r5k1/8/8/3p2p1/7n/8/8/1K5Q w.
+const CHECK: &str = "r5k1/8/8/3p2p1/7n/8/8/1K5Q w - - 0 1";
+/// The capture that stalemates: k7/8/1p6/1Q6/8/8/8/7K w.
+const STALEMATE: &str = "k7/8/1p6/1Q6/8/8/8/7K w - - 0 1";
+/// The rook mate in two: d3c4, a5a4 forced, f6a6.
+const ROOK_MATE: &str = "8/8/5R2/k7/8/3K4/8/8 w - - 0 1";
+
+#[test]
+fn a_capture_taken_back_past_the_depth_ends_where_the_material_is_the_score() -> Result<(), String>
+{
+    // Qxd5 cxd5: no queen, one black pawn left.
+    verify_past_the_horizon(&[], &chess(QUEEN)?, 1, -100, ["d1d5", "c6d5"])?;
+    assert_eq!(
+        verify_past_the_horizon(&[], &chess(QUEEN)?, 1, 800, ["d1d5", "c6d5"]),
+        Err(format!(
+            "{QUEEN}: principal variation ends with material -100, not the score 800"
+        ))
+    );
+    // A search that stops at the horizon may not run past it.
+    assert_eq!(
+        verify_after(&[], &chess(QUEEN)?, 1, -100, ["d1d5", "c6d5"]),
+        Err(format!("{QUEEN}: principal variation exceeds depth 1"))
+    );
+    Ok(())
+}
+
+#[test]
+fn past_the_depth_a_quiet_move_out_of_check_is_rejected() -> Result<(), String> {
+    assert_eq!(
+        verify_past_the_horizon(&[], &chess(QUEEN)?, 1, 700, ["d1d2", "h8g8"]),
+        Err(format!(
+            "{QUEEN}: principal variation plays h8g8 after 1 plies, past the horizon, \
+             which is neither a capture nor a promotion to a queen, out of check"
+        ))
+    );
+    Ok(())
+}
+
+#[test]
+fn past_the_depth_a_side_in_check_plays_any_move_and_may_not_stand_pat() -> Result<(), String> {
+    // Qxd5+ Kh7 Qxa8: the king's move is quiet, and in check.
+    verify_past_the_horizon(&[], &chess(CHECK)?, 1, 500, ["h1d5", "g8h7", "d5a8"])?;
+    assert_eq!(
+        verify_past_the_horizon(&[], &chess(CHECK)?, 1, 0, ["h1d5"]),
+        Err(format!(
+            "{CHECK}: principal variation ends in check after 1 plies, \
+             where the side to move may not stand pat"
+        ))
+    );
+    Ok(())
+}
+
+#[test]
+fn past_the_depth_a_stalemate_scores_0() -> Result<(), String> {
+    verify_past_the_horizon(&[], &chess(STALEMATE)?, 1, 0, ["b5b6"])?;
+    assert_eq!(
+        verify_past_the_horizon(&[], &chess(STALEMATE)?, 1, 900, ["b5b6"]),
+        Err(format!(
+            "{STALEMATE}: principal variation ends in stalemate after 1 plies, \
+             so the score is 0, not 900"
+        ))
+    );
+    // Stopping at the horizon, the stalemate is scored by material.
+    verify_after(&[], &chess(STALEMATE)?, 1, 900, ["b5b6"])?;
+    Ok(())
+}
+
+#[test]
+fn a_checkmate_at_the_horizon_is_a_mate_score() -> Result<(), String> {
+    let mate = MATE_SCORE - 3;
+    let line = ["d3c4", "a5a4", "f6a6"];
+    verify_past_the_horizon(&[], &chess(ROOK_MATE)?, 3, mate, line)?;
+    assert_eq!(
+        verify(&chess(ROOK_MATE)?, 3, mate, line),
+        Err(format!(
+            "{ROOK_MATE}: principal variation does not end in the reported mate"
+        ))
+    );
+    assert_eq!(
+        verify_past_the_horizon(&[], &chess(ROOK_MATE)?, 3, 500, line),
+        Err(format!(
+            "{ROOK_MATE}: principal variation ends in checkmate after 3 plies, \
+             so the score is a mate, not 500"
+        ))
+    );
+    Ok(())
+}

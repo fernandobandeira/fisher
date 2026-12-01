@@ -828,6 +828,12 @@ fn reply_matches(expected: &str, actual: &str) -> bool {
 /// in `uci-runner/` expects.
 const REPLAY_DEPTH: u8 = 4;
 
+/// Whether fisher's search looks past the horizon (fisher-esh). fisher-esh.5
+/// sets it when its search does: the replay of D5 then accepts a variation
+/// that runs past the depth under fisher-r6y D141 to D143 and D151
+/// (`principal_variation::verify_past_the_horizon_after`).
+const SEARCH_LOOKS_PAST_THE_HORIZON: bool = false;
+
 /// The positions where a transcript leaves the score open. The tests of
 /// `search` compare each of them with plain minimax at depths 1 to 4.
 const OPEN_SCORES: &str = include_str!("../../../test-data/open-scores.txt");
@@ -1629,7 +1635,12 @@ impl<I: TranscriptIo> Session<I> {
         // the positions the moves of the position command passed through.
         if checked {
             let position = self.search_position("a principal variation")?;
-            principal_variation::verify_after(
+            let replay = if SEARCH_LOOKS_PAST_THE_HORIZON {
+                principal_variation::verify_past_the_horizon_after
+            } else {
+                principal_variation::verify_after
+            };
+            replay(
                 &position.earlier,
                 &position.chess,
                 depth,
@@ -3074,4 +3085,115 @@ fn accepts_a_variation_that_ends_at_insufficient_material_with_score_0() -> io::
         );
     }
     Ok(())
+}
+
+// The replay of D5 for a variation that runs past the horizon (fisher-esh.2,
+// D141 to D143 and D151), on variations reasoned by hand from the staged
+// exchanges of expectations/past-the-horizon/. The same cases run on the copy
+// in the tests of `search`.
+mod past_the_horizon {
+    use std::io;
+
+    use super::{chess_from_fen, principal_variation};
+
+    /// The queen takes a defended pawn.
+    const QUEEN: &str = "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1";
+    /// The capture that gives check.
+    const CHECK: &str = "r5k1/8/8/3p2p1/7n/8/8/1K5Q w - - 0 1";
+    /// The capture that stalemates.
+    const STALEMATE: &str = "k7/8/1p6/1Q6/8/8/8/7K w - - 0 1";
+    /// The rook mate in two: d3c4, a5a4 forced, f6a6.
+    const ROOK_MATE: &str = "8/8/5R2/k7/8/3K4/8/8 w - - 0 1";
+
+    fn replay(fen: &str, depth: u8, score: i32, line: &[&str]) -> io::Result<Result<(), String>> {
+        Ok(principal_variation::verify_past_the_horizon_after(
+            &[],
+            &chess_from_fen(fen)?,
+            depth,
+            score,
+            line,
+        ))
+    }
+
+    #[test]
+    fn a_capture_taken_back_past_the_depth_ends_where_the_material_is_the_score() -> io::Result<()>
+    {
+        assert_eq!(replay(QUEEN, 1, -100, &["d1d5", "c6d5"])?, Ok(()));
+        assert_eq!(
+            replay(QUEEN, 1, 800, &["d1d5", "c6d5"])?,
+            Err(format!(
+                "{QUEEN}: principal variation ends with material -100, not the score 800"
+            ))
+        );
+        assert_eq!(
+            principal_variation::verify_after(
+                &[],
+                &chess_from_fen(QUEEN)?,
+                1,
+                -100,
+                ["d1d5", "c6d5"]
+            ),
+            Err(format!("{QUEEN}: principal variation exceeds depth 1"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn past_the_depth_a_quiet_move_out_of_check_is_rejected() -> io::Result<()> {
+        assert_eq!(
+            replay(QUEEN, 1, 700, &["d1d2", "h8g8"])?,
+            Err(format!(
+                "{QUEEN}: principal variation plays h8g8 after 1 plies, past the horizon, \
+                 which is neither a capture nor a promotion to a queen, out of check"
+            ))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn past_the_depth_a_side_in_check_plays_any_move_and_may_not_stand_pat() -> io::Result<()> {
+        assert_eq!(replay(CHECK, 1, 500, &["h1d5", "g8h7", "d5a8"])?, Ok(()));
+        assert_eq!(
+            replay(CHECK, 1, 0, &["h1d5"])?,
+            Err(format!(
+                "{CHECK}: principal variation ends in check after 1 plies, \
+                 where the side to move may not stand pat"
+            ))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn past_the_depth_a_stalemate_scores_0() -> io::Result<()> {
+        assert_eq!(replay(STALEMATE, 1, 0, &["b5b6"])?, Ok(()));
+        assert_eq!(
+            replay(STALEMATE, 1, 900, &["b5b6"])?,
+            Err(format!(
+                "{STALEMATE}: principal variation ends in stalemate after 1 plies, \
+                 so the score is 0, not 900"
+            ))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_checkmate_at_the_horizon_is_a_mate_score() -> io::Result<()> {
+        let mate = principal_variation::MATE_SCORE - 3;
+        let line = ["d3c4", "a5a4", "f6a6"];
+        assert_eq!(replay(ROOK_MATE, 3, mate, &line)?, Ok(()));
+        assert_eq!(
+            principal_variation::verify(&chess_from_fen(ROOK_MATE)?, 3, mate, line),
+            Err(format!(
+                "{ROOK_MATE}: principal variation does not end in the reported mate"
+            ))
+        );
+        assert_eq!(
+            replay(ROOK_MATE, 3, 500, &line)?,
+            Err(format!(
+                "{ROOK_MATE}: principal variation ends in checkmate after 3 plies, \
+                 so the score is a mate, not 500"
+            ))
+        );
+        Ok(())
+    }
 }

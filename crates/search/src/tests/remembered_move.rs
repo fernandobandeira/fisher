@@ -7,15 +7,15 @@ use shakmaty::{CastlingMode, Chess, EnPassantMode, Position as _, fen::Fen, uci:
 
 use super::comparison::move_text;
 
-mod at_the_same_ply;
+pub(super) mod at_the_same_ply;
 mod from_previous_root;
 
 // D68, reasoned by hand from the rules and material. In each position White's
 // rook can take the undefended queen on a7. The knight on g6 in the second
 // position remains on the board after Rxa7, changing the material at depth 1.
-const FIRST: &str = "7k/q7/8/8/8/8/8/R6K w - - 0 1";
-const SECOND: &str = "7k/q7/6n1/8/8/8/8/R6K w - - 0 1";
-const SHARED_MOVE: &str = "a1a7";
+pub(super) const FIRST: &str = "7k/q7/8/8/8/8/8/R6K w - - 0 1";
+pub(super) const SECOND: &str = "7k/q7/6n1/8/8/8/8/R6K w - - 0 1";
+pub(super) const SHARED_MOVE: &str = "a1a7";
 
 #[test]
 fn the_same_origin_destination_and_promotion_lead_to_different_positions()

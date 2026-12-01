@@ -11,12 +11,26 @@ The tests of `search` read this directory now, to check the reference
 search are ignored until fisher-esh.5 activates them; see
 [Activation](#activation).
 
+fisher-esh.3 added, on 2026-12-01, by an author who implements none of
+fisher-esh.5 or fisher-esh.6 (D140, D144, D145, D152): the sessions of
+`../uci/` whose literal values change once the search looks past the
+horizon, restaged in [`uci/`](uci/); a session with a mate found only past
+the horizon; the comparisons of the tests of `search` moved to this
+reference; and, in [`seldepth/`](seldepth/README.md), the `seldepth`
+allowance that fisher-esh.6 activates. See
+[Restaged sessions](#restaged-sessions-fisher-esh3) and
+[Moved comparisons](#moved-comparisons-fisher-esh3).
+
 | File | What it holds |
 |---|---|
 | [`exchanges.tsv`](exchanges.tsv) | Seven positions where fisher's search today chooses a capture or promotion that is taken back past the horizon, with the score counted by hand and every root move that reaches it. |
 | [`reference.txt`](reference.txt) | python-chess's reference on the seven, stopping at the horizon and looking past it. |
 | [`root-scores.py`](root-scores.py) | Writes `root-scores.tsv` from python-chess's reference. |
 | [`root-scores.tsv`](root-scores.tsv) | The root's score, every root move's score, the node count and the deepest ply, for 42 positions and depths, past the horizon. The reference in Rust must give each. A root with no legal move scores `mate -0` (checkmated) or `cp 0` (stalemated). |
+| [`uci/`](uci/) | fisher-esh.3: 40 successors of sessions in `../uci/`, at the same paths, and [`mate-past-the-horizon.uci`](uci/mate-past-the-horizon.uci). |
+| [`sessions.py`](sessions.py) | fisher-esh.3: finds the literal searched values of a session that change past the horizon, and writes the successor. |
+| [`tied-root-moves.txt`](tied-root-moves.txt) | fisher-esh.3: the two D73 positions of `../../test-data/tied-root-moves.txt`, the first replaced, for the moved tie checks. |
+| [`seldepth/`](seldepth/README.md) | fisher-esh.3: the `seldepth` allowance, Stockfish 19's probes and a session, for fisher-esh.6. |
 
 ## The rule
 
@@ -262,6 +276,501 @@ D152's, so the pass stays weekly.
 If a weekly case does not finish within the workflow's time limit, its depth
 goes to the owner.
 
+## Restaged sessions (fisher-esh.3)
+
+**How they were found.** [`sessions.py`](sessions.py) plays every session of
+`../uci/` the way the transcript runner follows positions, and for each
+searched record with a literal score, node total or principal variation, and
+each literal `bestmove`, compares two forms of the plain minimax of
+`../searchmoves/reference.py`, both with the draws by rule: the horizon
+scored by material, as today's search does, and `--past-the-horizon`. Where
+its own position tracking disagreed with a session (a rejected `position`, an
+unknown token before `position`, a position sent while pondering), the
+session's position was settled by hand. Positions with many pieces are too
+slow for the reference without cutoffs (D152); for them `sessions.py --rust`
+asks the reference in the tests of `search` with cutoffs past the horizon,
+whose every root move's score is exact (`past_the_horizon::print`). That
+covers `draws/opening-4-*.uci`, `go-parameters.uci`, `equal-scores.uci`,
+`multipv/retained-setting.uci`, `fen-pilot/move-letter-case.uci`,
+`pondering/scores-*.uci`, `pondering/unchanged-*.uci`, `startpos.uci`,
+`position-moves.uci` and `rejected-position.uci`; the only changed values
+there are at small positions, except the two `opening-4` sessions and the
+position after 1.e4 d5.
+
+**What stays literal.**
+
+- A node total stays exact only where no position at the horizon of any
+  depth up to it has a capture, a promotion to a queen, a check or no legal
+  move (D145); otherwise it reads `{nodes}`.
+- A principal variation stays literal only where one variation reaches the
+  score, and, with several variations, where no other root move has that
+  score. A `bestmove` stays literal only where one root move has the best
+  score, and its ponder move only where every variation of it has the same
+  second move.
+- Every searched record keeps its depth and the spelling of D41.
+
+**What replaces the 59 of D38.** Past the horizon a position two plies from
+the start can have a capture (1.e4 d5, then exd5), so the starting
+position's depth-2 total of 59, and the 79 since the `go`, depend on the
+order of moves. The same derivation holds where nothing can be captured or
+give check within two plies: `4k3/8/8/p7/P7/8/8/4K3 w - - 0 1`, kings far
+apart and the pawns blocked. Depth 1 plays the 5 king moves. Depth 2 plays
+the first root move and its 5 replies (6 nodes), then each of the other 4
+root moves and one reply, which already scores cp 0 and cuts off (2 nodes
+each): 14, whatever the order of moves, and nothing is tried past the
+horizon. The total since the `go` is 5 + 14 = 19. reference.py
+`--past-the-horizon` plays 5 and 30 nodes without cutoffs, deepest ply 1
+and 2. Today's search also reports 5 and 19 there (`startpos-depth-2.uci`
+passes on today's search). So:
+
+- `startpos-depth-2.uci` reads `{nodes}` at the starting position's depth 2,
+  and gains the blocked pawns with 5 and 19;
+- `go-nodes.uci` moves its boundary cases from 78 and 79 at the starting
+  position to 18 and 19 at the blocked pawns;
+- `go-depth.uci`'s limit beside depth 1 becomes 497, the total through depth
+  2 of the reference that plays every move (20 + 477), by Knuth and Moore's
+  argument that `go-nodes.uci` already uses;
+- the depth-5 bound of the forced position in `go-nodes.uci` becomes 3276
+  (1 + 32 + 52 + 990 + 2201), from 3138.
+
+**New positions.**
+
+- **Pondering.** Past the horizon the promotion position
+  `8/1P6/1k6/2R3n1/5K2/2n5/8/8 w` of the pondering sessions has two best
+  moves, c5b5 and b7b8q, at cp 600 at every depth from 1 to 4, and its depth-1
+  total is no longer its 21 legal moves. Its place is taken by
+  `3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`, found by a seeded search over small
+  positions and checked with `../pondering/second-moves.py --past-the-horizon`
+  ([`../pondering/second-moves.txt`](../pondering/second-moves.txt)): d8f8
+  is the only best move at depths 1 to 4 (cp 300, 500, 500, 600); g5e6 is
+  the only reply that reaches its score at depths 2 to 4, and no reply of
+  another root move at depths 2 and 3 is g5e6, which `pondering/multipv.uci`
+  needs; no root move allows a capture or gives check, so depth 1 enters its
+  10 legal moves, which `go ponder nodes 10` uses. The variation of depth 2
+  is `d8f8 g5e6 d7d8q e6d8 f8d8`, past the depth, and the only one.
+- **Tied root moves.** Past the horizon the first D73 position of
+  `../../test-data/tied-root-moves.txt` ties at depth 1 already, so the
+  depth-1 choice stays first at depth 2.
+  [`tied-root-moves.txt`](tied-root-moves.txt) replaces it and keeps the
+  second; the moved tie checks read it, and
+  `the_tied_positions_tie_past_the_horizon` checks both against the
+  reference on every commit. Run against the old file, it fails:
+  `assertion left != right failed: B7/8/4p3/3p4/2P5/8/8/K6k w - - 0 1`.
+
+**A mate found only past the horizon (D143).**
+[`uci/mate-past-the-horizon.uci`](uci/mate-past-the-horizon.uci):
+`q6k/8/4Q1K1/p2p4/8/8/1p6/B7 w - - 0 1` at depth 1 reports `score mate 2`
+with `pv a1b2 d5d4 b2d4`, a checkmate two plies past the horizon, and
+`bestmove a1b2 ponder d5d4`. reference.py `--past-the-horizon`: mate 2 by
+a1b2 alone, one variation, 837 nodes, deepest ply 13. Stockfish 19 at depth
+1 sends the same score and variation
+([`seldepth/probes.txt`](seldepth/probes.txt)). Today's search sends `cp 100`
+with `pv a1b2`.
+
+**On today's search.** Played against fisher at `f5ba00a` with the runner's
+`SEARCH_LOOKS_PAST_THE_HORIZON` on, every successor loads, and 36 of the 41
+fail at a changed value or at the replay of a variation that stops in
+check. The five that pass changed only a literal total to `{nodes}`
+(`castling-letters/*.uci`, `pondering/wrong-guess.uci`), or add only the
+blocked pawns, which today's search meets (`startpos-depth-2.uci`).
+
+### Every changed session, old and new
+
+Records are shortened: `d2 mpv1 mate -1 n {nodes} pv {pv}` stands for
+`< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}`.
+Comments changed with the values; each successor starts with a note naming
+this README.
+
+##### `draws/opening-4-fen.uci` and `draws/opening-4-moves.uci`
+
+MultiPV 36, every root move at depths 1 to 4 (the reference in the tests of
+`search`, cutoffs past the horizon only, every root move's score exact):
+
+| | Depth 1 | Depth 2 | Depth 3 | Depth 4 |
+|---|---|---|---|---|
+| FEN, before | 1500, 35×1400 | 35×1300, 600 | 2×1600, 5×1500, 25×1400, 3×1300, 600 | 34×1300, 1200, 600 |
+| FEN, after | 28×1400, 7×1300, 600 | the same | the same | the same |
+| Moves, before | 1500, 34×1400, 0 | 34×1300, 600, 0 | 1600, 5×1500, 25×1400, 3×1300, 600, 0 | 33×1300, 1200, 600, 0 |
+| Moves, after | 28×1400, 6×1300, 600, 0 | the same | the same | the same |
+
+a2b1 is among the 1300s from the FEN, and alone at cp 0 with the moves (the
+third occurrence), with its literal variation `a2b1`. The literal `pv a2d2`
+at depth 1 goes (28 moves tie at cp 1400); `pv a2d2 f3d2` at depth 2 stays.
+`bestmove` stays `{legal}`.
+
+##### `castling-letters/kingside-h.uci`
+
+- `d1 mpv1 cp 500 n 15 pv {pv}` → `d1 mpv1 cp 500 n {nodes} pv {pv}`
+
+##### `castling-letters/kingside-k.uci`
+
+- `d1 mpv1 cp 500 n 15 pv {pv}` → `d1 mpv1 cp 500 n {nodes} pv {pv}`
+
+##### `castling-letters/kingside-kk.uci`
+
+- `d1 mpv1 cp 500 n 15 pv {pv}` → `d1 mpv1 cp 500 n {nodes} pv {pv}`
+
+##### `draws/insufficient-material.uci`
+
+- `d1 mpv5 cp 200 n {nodes} pv {pv}` → `d1 mpv5 cp 0 n {nodes} pv {pv}`
+- `d1 mpv6 cp 200 n {nodes} pv {pv}` → `d1 mpv6 cp 0 n {nodes} pv {pv}`
+- `d1 mpv7 cp 200 n {nodes} pv {pv}` → `d1 mpv7 cp 0 n {nodes} pv {pv}`
+- `d1 mpv8 cp 200 n {nodes} pv {pv}` → `d1 mpv8 cp -100 n {nodes} pv {pv}`
+- `d1 mpv9 cp 200 n {nodes} pv {pv}` → `d1 mpv9 cp -100 n {nodes} pv {pv}`
+- `d1 mpv10 cp 0 n {nodes} pv d2c3` → `d1 mpv10 cp -100 n {nodes} pv {pv}`
+- `d2 mpv5 cp 0 n {nodes} pv d2c3` → `d2 mpv5 cp 0 n {nodes} pv {pv}`
+- `d2 mpv6 cp -100 n {nodes} pv {pv}` → `d2 mpv6 cp 0 n {nodes} pv {pv}`
+- `d2 mpv7 cp -100 n {nodes} pv {pv}` → `d2 mpv7 cp 0 n {nodes} pv {pv}`
+
+##### `fen-pilot/field-counts.uci`
+
+- `d1 mpv1 cp 500 n 14 pv h1h8` → `d1 mpv1 cp 500 n {nodes} pv {pv}`
+- `d1 mpv1 cp 500 n 14 pv h8h1` → `d1 mpv1 cp 500 n {nodes} pv {pv}`
+- `d1 mpv1 cp 500 n 15 pv h1h8` → `d1 mpv1 cp 500 n {nodes} pv {pv}` (2×)
+- `d1 mpv1 cp 0 n 12 pv {pv}` → `d1 mpv1 cp 0 n {nodes} pv {pv}`
+- `d1 mpv1 cp 500 n 15 pv {pv}` → `d1 mpv1 cp 500 n {nodes} pv {pv}`
+
+##### `fen-pilot/move-letter-case.uci`
+
+- `d1 mpv1 cp 0 n 20 pv {pv}` → `d1 mpv1 cp 0 n {nodes} pv {pv}`
+- `d1 mpv1 cp 100 n 31 pv e4d5` → `d1 mpv1 cp 0 n {nodes} pv {pv}`
+- `bestmove e4d5` → `bestmove {legal}`
+- added after it: `position startpos moves e2E4 D7d5 E4D5`, `go depth 1`, `d1 mpv1 cp 0 n {nodes} pv d8d5`, `bestmove d8d5` (the review of pull request #225: the reply after e4 d5 is also the starting position's, so this one tells a parser that dropped the moves apart)
+
+##### `go-depth.uci`
+
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+- `d2 mpv1 cp 0 n 79 pv {pv}` → `d2 mpv1 cp 0 n {nodes} pv {pv}`
+- `go depth 1 nodes 79` → `go depth 1 nodes 497`
+- `go nodes 79 depth 1` → `go nodes 497 depth 1`
+
+##### `go-infinite.uci`
+
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}` (4×)
+- `d2 mpv1 cp -900 n 27 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}` (2×)
+
+##### `go-nodes.uci`
+
+- `(none)` → `position fen 4k3/8/8/p7/P7/8/8/4K3 w - - 0 1`
+- `go nodes 78` → `go nodes 18`
+- `d1 mpv1 cp 0 n 20 pv {pv}` → `d1 mpv1 cp 0 n 5 pv {pv}` (2×)
+- `go nodes 79` → `go nodes 19`
+- `d2 mpv1 cp 0 n 79 pv {pv}` → `d2 mpv1 cp 0 n 19 pv {pv}`
+- `go nodes 3138` → `go nodes 3276`
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `go-parameters.uci`
+
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+- `d2 mpv1 cp -900 n 27 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}` (3×)
+
+##### `halfmove-clock.uci`
+
+- `d2 mpv1 cp -900 n 27 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `mate-in-one.uci`
+
+- `d1 mpv1 cp 900 n 23 pv {pv}` → `d1 mpv1 mate 1 n {nodes} pv {pv}`
+
+##### `multipv/finished-depths.uci`
+
+- `d1 mpv1 cp 900 n {nodes} pv {pv}` → `d1 mpv1 mate 1 n {nodes} pv {pv}`
+
+##### `multipv/retained-setting.uci`
+
+- `d1 mpv1 cp 100 n {nodes} pv e4d5` → `d1 mpv1 cp 0 n {nodes} pv {pv}`
+- `bestmove e4d5` → `bestmove {legal}`
+
+##### `new-game.uci`
+
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `pondering/depths.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 800 n 21 pv b7b8q` → `d1 mpv1 cp 300 n 10 pv d8f8` (4×)
+- `bestmove b7b8q` → `bestmove d8f8`
+- `d2 mpv1 cp 300 n {nodes} pv b7b8q b6c5` → `d2 mpv1 cp 500 n {nodes} pv d8f8 g5e6 d7d8q e6d8 f8d8` (3×)
+- `bestmove b7b8q ponder b6c5` → `bestmove d8f8 ponder g5e6` (3×)
+- `d3 mpv1 cp 600 n {nodes} pv b7b8q b6c5 f4g5` → `d3 mpv1 cp 500 n {nodes} pv {pv}` (2×)
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}` (3×)
+- `bestmove h8g8` → `bestmove h8g8 ponder h6g7`
+- `d2 mpv1 cp 0 n 79 pv {pv}` → `d2 mpv1 cp 0 n {nodes} pv {pv}`
+
+##### `pondering/end-of-input-while-deepening.uci`
+
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `pondering/end-of-input-while-held.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 800 n 21 pv b7b8q` → `d1 mpv1 cp 300 n 10 pv d8f8`
+- `d2 mpv1 cp 300 n {nodes} pv b7b8q b6c5` → `d2 mpv1 cp 500 n {nodes} pv d8f8 g5e6 d7d8q e6d8 f8d8`
+- `d3 mpv1 cp 600 n {nodes} pv b7b8q b6c5 f4g5` → `d3 mpv1 cp 500 n {nodes} pv {pv}`
+- `bestmove b7b8q ponder b6c5` → `bestmove d8f8 ponder g5e6`
+
+##### `pondering/held-move.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 800 n 21 pv b7b8q` → `d1 mpv1 cp 300 n 10 pv d8f8`
+- `d2 mpv1 cp 300 n {nodes} pv b7b8q b6c5` → `d2 mpv1 cp 500 n {nodes} pv d8f8 g5e6 d7d8q e6d8 f8d8`
+- `d3 mpv1 cp 600 n {nodes} pv b7b8q b6c5 f4g5` → `d3 mpv1 cp 500 n {nodes} pv {pv}`
+- `bestmove b7b8q ponder b6c5` → `bestmove d8f8 ponder g5e6`
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `pondering/infinite.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 800 n 21 pv b7b8q` → `d1 mpv1 cp 300 n 10 pv d8f8`
+- `d2 mpv1 cp 300 n {nodes} pv b7b8q b6c5` → `d2 mpv1 cp 500 n {nodes} pv d8f8 g5e6 d7d8q e6d8 f8d8`
+- `bestmove b7b8q ponder b6c5` → `bestmove d8f8 ponder g5e6`
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `pondering/limit-held.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 800 n 21 pv b7b8q` → `d1 mpv1 cp 300 n 10 pv d8f8` (5×)
+- `d2 mpv1 cp 300 n {nodes} pv b7b8q b6c5` → `d2 mpv1 cp 500 n {nodes} pv d8f8 g5e6 d7d8q e6d8 f8d8` (4×)
+- `bestmove b7b8q ponder b6c5` → `bestmove d8f8 ponder g5e6` (4×)
+- `go ponder nodes 21` → `go ponder nodes 10`
+- `bestmove b7b8q` → `bestmove d8f8`
+- `d3 mpv1 cp 600 n {nodes} pv b7b8q b6c5 f4g5` → `d3 mpv1 cp 500 n {nodes} pv {pv}`
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `pondering/multipv.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 800 n {nodes} pv b7b8q` → `d1 mpv1 cp 300 n {nodes} pv d8f8` (2×)
+- `d1 mpv2 cp 400 n {nodes} pv b7b8r` → `d1 mpv2 cp 0 n {nodes} pv {pv}` (2×)
+- `d2 mpv1 cp 300 n {nodes} pv b7b8q b6c5` → `d2 mpv1 cp 500 n {nodes} pv d8f8 g5e6 d7d8q e6d8 f8d8` (2×)
+- `d3 mpv1 cp 600 n {nodes} pv b7b8q b6c5 f4g5` → `d3 mpv1 cp 500 n {nodes} pv {pv}`
+- `d3 mpv2 cp 300 n {nodes} pv {pv}` → `d3 mpv2 cp 200 n {nodes} pv {pv}`
+- `bestmove b7b8q ponder b6c5` → `bestmove d8f8 ponder g5e6` (2×)
+- `d1 mpv3 cp 300 n {nodes} pv {pv}` → `d1 mpv3 cp 0 n {nodes} pv {pv}`
+- `d2 mpv3 cp 200 n {nodes} pv {pv}` → `d2 mpv3 cp 0 n {nodes} pv {pv}`
+
+##### `pondering/no-ponder-move.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 900 n 23 pv {pv}` → `d1 mpv1 mate 1 n {nodes} pv {pv}`
+
+##### `pondering/option-values.uci`
+
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `pondering/ponderhit-ignored.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 800 n 21 pv b7b8q` → `d1 mpv1 cp 300 n 10 pv d8f8` (2×)
+- `d2 mpv1 cp 300 n {nodes} pv b7b8q b6c5` → `d2 mpv1 cp 500 n {nodes} pv d8f8 g5e6 d7d8q e6d8 f8d8` (2×)
+- `bestmove b7b8q ponder b6c5` → `bestmove d8f8 ponder g5e6` (2×)
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `pondering/quit-while-deepening.uci`
+
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `pondering/quit-while-held.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 800 n 21 pv b7b8q` → `d1 mpv1 cp 300 n 10 pv d8f8`
+- `d2 mpv1 cp 300 n {nodes} pv b7b8q b6c5` → `d2 mpv1 cp 500 n {nodes} pv d8f8 g5e6 d7d8q e6d8 f8d8`
+- `d3 mpv1 cp 600 n {nodes} pv b7b8q b6c5 f4g5` → `d3 mpv1 cp 500 n {nodes} pv {pv}`
+- `bestmove b7b8q ponder b6c5` → `bestmove d8f8 ponder g5e6`
+
+##### `pondering/rejected.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 800 n 21 pv b7b8q` → `d1 mpv1 cp 300 n 10 pv d8f8` (3×)
+- `d2 mpv1 cp 300 n {nodes} pv b7b8q b6c5` → `d2 mpv1 cp 500 n {nodes} pv d8f8 g5e6 d7d8q e6d8 f8d8`
+- `bestmove b7b8q ponder b6c5` → `bestmove d8f8 ponder g5e6`
+- `bestmove b7b8q` → `bestmove d8f8` (2×)
+
+##### `pondering/scores-go.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 800 n 21 pv b7b8q` → `d1 mpv1 cp 300 n 10 pv d8f8`
+- `d2 mpv1 cp 300 n {nodes} pv b7b8q b6c5` → `d2 mpv1 cp 500 n {nodes} pv {pv}`
+- `d3 mpv1 cp 600 n {nodes} pv b7b8q b6c5 f4g5` → `d3 mpv1 cp 500 n {nodes} pv {pv}`
+- `bestmove b7b8q ponder b6c5` → `bestmove d8f8 ponder g5e6`
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+- `d2 mpv1 cp 0 n 79 pv {pv}` → `d2 mpv1 cp 0 n {nodes} pv {pv}`
+
+##### `pondering/scores-ponder.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 800 n 21 pv b7b8q` → `d1 mpv1 cp 300 n 10 pv d8f8`
+- `d2 mpv1 cp 300 n {nodes} pv b7b8q b6c5` → `d2 mpv1 cp 500 n {nodes} pv {pv}`
+- `d3 mpv1 cp 600 n {nodes} pv b7b8q b6c5 f4g5` → `d3 mpv1 cp 500 n {nodes} pv {pv}`
+- `bestmove b7b8q ponder b6c5` → `bestmove d8f8 ponder g5e6`
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+- `d2 mpv1 cp 0 n 79 pv {pv}` → `d2 mpv1 cp 0 n {nodes} pv {pv}`
+
+##### `pondering/unchanged-false.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 800 n 21 pv b7b8q` → `d1 mpv1 cp 300 n 10 pv d8f8` (2×)
+- `d2 mpv1 cp 300 n {nodes} pv b7b8q b6c5` → `d2 mpv1 cp 500 n {nodes} pv {pv}` (3×)
+- `d3 mpv1 cp 600 n {nodes} pv b7b8q b6c5 f4g5` → `d3 mpv1 cp 500 n {nodes} pv {pv}`
+- `bestmove b7b8q` → `bestmove d8f8` (3×)
+- `d1 mpv1 cp 800 n {nodes} pv b7b8q` → `d1 mpv1 cp 300 n {nodes} pv {pv}`
+- `d1 mpv2 cp 400 n {nodes} pv b7b8r` → `d1 mpv2 cp 0 n {nodes} pv {pv}`
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `pondering/unchanged-true.uci`
+
+- `position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` → `position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1`
+- `d1 mpv1 cp 800 n 21 pv b7b8q` → `d1 mpv1 cp 300 n 10 pv d8f8` (2×)
+- `d2 mpv1 cp 300 n {nodes} pv b7b8q b6c5` → `d2 mpv1 cp 500 n {nodes} pv {pv}` (3×)
+- `d3 mpv1 cp 600 n {nodes} pv b7b8q b6c5 f4g5` → `d3 mpv1 cp 500 n {nodes} pv {pv}`
+- `bestmove b7b8q` → `bestmove d8f8` (3×)
+- `d1 mpv1 cp 800 n {nodes} pv b7b8q` → `d1 mpv1 cp 300 n {nodes} pv {pv}`
+- `d1 mpv2 cp 400 n {nodes} pv b7b8r` → `d1 mpv2 cp 0 n {nodes} pv {pv}`
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `pondering/wrong-guess.uci`
+
+- `d1 mpv1 cp 0 n 29 pv {pv}` → `d1 mpv1 cp 0 n {nodes} pv {pv}`
+- `d1 mpv1 cp 0 n 30 pv {pv}` → `d1 mpv1 cp 0 n {nodes} pv {pv}`
+
+##### `position-moves.uci`
+
+- `d1 mpv1 {score} n 30 pv {pv}` → `d1 mpv1 {score} n {nodes} pv {pv}`
+- `d2 mpv1 cp -2500 n 66 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+- `d2 mpv1 {score} n 42 pv {pv}` → `d2 mpv1 {score} n {nodes} pv {pv}`
+- `d2 mpv1 cp -1700 n 41 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+- `d2 mpv1 cp 0 n {nodes} pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+- `d2 mpv1 cp -900 n 27 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `rejected-position-opposite-check.uci`
+
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+##### `rejected-position.uci`
+
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}` (7×)
+
+##### `startpos-depth-2.uci`
+
+- `d2 mpv1 cp 0 n 79 pv {pv}` → `d2 mpv1 cp 0 n {nodes} pv {pv} / bestmove {legal} / ucinewgame / position fen 4k3/8/8/p7/P7/8/8/4K3 w - - 0 1 / go depth 2 / d1 mpv1 cp 0 n 5 pv {pv} / d2 mpv1 cp 0 n 19 pv {pv}`
+
+##### `stop-position-go.uci`
+
+- `d2 mpv1 cp -900 n 23 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}` (3×)
+- `d2 mpv1 cp -900 n 27 pv {pv}` → `d2 mpv1 mate -1 n {nodes} pv {pv}`
+
+## Moved comparisons (fisher-esh.3)
+
+By D71 the tests of `search` judge the exported search against plain
+minimax; by D152 the reference without cutoffs judges the small corpus, and
+the reference with cutoffs past the horizon the whole corpus at today's
+depths. Each comparison that judged against the reference that stops at the
+horizon has a successor in `crates/search/src/tests/past_the_horizon/moved.rs`,
+ignored until fisher-esh.5, which then deletes the old one:
+
+| Before | After | Where it runs after fisher-esh.5 |
+|---|---|---|
+| `comparison.rs`: perft positions at depths 1–3, seeded walks at 1–2, examples, open scores, mate `000Zo` at 4, 10 mates on the horizon | `every_moved_check_passes_on_the_small_corpus` (no cutoffs) and `every_moved_check_passes_on_the_corpus_with_cutoffs_past_the_horizon`, which replaces the whole-corpus test of `staged.rs` | small corpus by default; whole corpus weekly, see below |
+| `comparison.rs`: `prefix_check_rejects_a_variation_through_a_worse_reply` | the prefix check past the horizon is shown failing by `every_broken_reference_fails_the_comparison_on_the_small_corpus` (fisher-esh.2: "after g6c6, 2 plies into the variation, the reference scores mate 2, not cp 1500") | as fisher-esh.2 set |
+| `comparison.rs`: perft positions at 4–5, walk endpoints at 4, all 100 mates at 4, carried move order memory | `every_moved_check_passes_on_the_deeper_cases_with_cutoffs_past_the_horizon` | the owner's decision (below) |
+| `comparison/hash_size.rs`, `comparison/kept_table.rs`: the deeper games on 1 MiB and on a kept table | `deeper_games_on_kept_tables_keep_the_reference_s_scores` | the owner's decision (below) |
+| `several_variations.rs`: `search_passes_the_comparison_corpus` (settings 2, 3, 255) | part of `check_case` in the two corpus tests above | as above |
+| `move_order_memory.rs`: `carried_memory_keeps_the_full_minimax_ranking`, `carried_memory_keeps_the_minimax_score_and_an_equal_best_move` | part of `check_case` | as above |
+| `move_order_memory.rs`: `ties_keep_the_previous_best_then_follow_legal_order` | `ties_keep_the_previous_best_then_follow_legal_order_past_the_horizon`, on [`tied-root-moves.txt`](tied-root-moves.txt) | by default |
+| `move_order_memory.rs`: `a_previous_best_loses_priority_when_it_is_no_longer_equal_best` | `a_previous_best_loses_priority_when_it_is_no_longer_equal_best_past_the_horizon` on `5n2/8/8/8/1K6/4b3/2k2B2/4R3 b`, and `a_previous_best_loses_priority_in_the_reference_s_ranking` (now): past the horizon its old position has f8h6 alone best at both depths | by default |
+| `tied_root_moves.rs` | `the_tied_positions_tie_past_the_horizon` | by default, now |
+| `remembered_move/at_the_same_ply.rs`, `remembered_move/from_previous_root.rs` | `a_remembered_reply_keeps_the_reference_s_result`, `the_remembered_move_keeps_the_reference_s_result_from_the_position_in_hand` | by default |
+| `draws/staged.rs`, `draws/second_occurrence/staged.rs` (their roots and checks) | every root of both is in the small corpus of `staged.rs`, after its earlier positions and with its draws; `compare` now also checks that a variation per root move comes best first, that the result's score is the first variation's, and every prefix of every variation, and `check_case` asks settings 2, 3 and 255 there too | by default, as fisher-esh.2 set |
+| `draws/staged.rs`: the staged root scores of `../draws/` (`compare_staged_depth`); `table_positions/`; the Syzygy comparisons | fisher-qd7, which blocks fisher-esh.5 | — |
+
+`check_case` makes, at one root and depth, every check those comparisons
+made: `compare` of fisher-esh.2 (score, chosen move, node bound, replay and
+prefixes, every root move's score, and, after the review of pull request
+#225, the order of the variations, the result's score against the first
+variation's and the prefixes of every variation, with the root's earlier
+positions); at settings 2, 3 and 255 the count, distinct root moves with the
+reference's scores ranked best first, the result's score the first
+variation's, each variation's replay and prefixes, and the first variation
+equal to setting 1, with the earlier positions too. For a root given alone
+it also checks `minimax` and `minimax_until_interrupted` equal to one
+variation, and, with memory carried from depth 1, the exact ranking with
+D73's ties, an empty variation failing, and at setting 1 the score of the
+result and of its first variation, before the conversion to `SearchResult`
+drops the second, an equal-best move and the prefixes. The published mates
+check the move the search actually chose in those results, and in each
+result of the games on kept tables. One process computes each reference
+answer once for all of them.
+
+Shown failing on broken copies (by default):
+`variations_out_of_order_fail_on_a_root_with_history` in `staged.rs`
+(variations listed worst first, and a result score that is not the first
+variation's, on a draw root after its earlier positions; without the new
+checks it fails with "reversed variations passed"), and
+`an_empty_variation_or_a_wrong_first_score_fails` (an empty carried
+variation, and a wrong first-variation score that `check_single` passes).
+
+Run with `--ignored` in release on fisher at `f5ba00a`, every moved check
+fails on today's search, except
+`the_remembered_move_keeps_the_reference_s_result_from_the_position_in_hand`,
+whose position has nothing to try past the horizon at depth 1, so today's
+search already meets it:
+
+- small corpus: `8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1: principal
+  variation ends in check after 1 plies, where the side to move may not
+  stand pat`;
+- whole corpus: `r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w
+  KQkq - 0 1 after 0 earlier positions at depth 1: the search scores cp 300,
+  the reference cp 0`;
+- remembered reply: `the first variation scores Centipawns(700), the
+  reference Centipawns(400)`;
+- a previous best losing priority: `5n2/8/8/8/1K6/4b3/2k2B2/4R3 b - - 0 1
+  at depth 1, setting 2: ranking [("e3f2", Centipawns(100)), ("c2d3",
+  Centipawns(-200))], the reference [("e3f2", Centipawns(100)), ("e3d2",
+  Centipawns(0))]`;
+- ties: the variations of `2B1k3/8/1p6/8/6pP/8/7K/8 w` differ from the
+  reference's.
+
+Not moved here: `table_positions/` (the positions of
+the transposition-table checks were chosen by properties of the reference
+that stops at the horizon, and `with_table.rs` and `with_scores.rs` judge
+against it), the integration tests in `crates/search/tests/search.rs`
+(hand-reasoned values such as 59 nodes), the tests of `deepening` (59 and 79
+nodes), and the Syzygy sessions and values staged for fisher-wkh.5 and
+fisher-wkh.6, and the staged root scores of `../draws/`. They are outside
+what this slice may change, or need new positions chosen against the
+reference past the horizon. fisher-qd7 owns them, and blocks fisher-esh.5.
+
+### How long the moved comparisons take
+
+The reference with cutoffs past the horizon, alone, in release, one case per
+process, on an 18-core Apple arm64 machine (several cases ran at once); the
+weekly runner took 1.8 times as long as this machine on fisher-esh.2's mates:
+
+| Case | Depth | Time |
+|---|---|---|
+| Starting position | 4 | 1.0 s |
+| Perft position 2 | 3 | 1052 s |
+| Perft position 2 | 4 | over 1200 s, stopped |
+| Perft position 3 | 4 | 0.4 s |
+| Perft position 4 | 3 | 64 s |
+| Perft position 4 | 4 | over 1200 s, stopped |
+| Perft position 5 | 4 | 980 s |
+| Perft position 6 | 3 | 116 s |
+| Perft position 6 | 4 | over 1200 s, stopped |
+| Seeded walk endpoints 1, 2, 3 | 4 | 40 s, 21 s, 592 s |
+| First nine published mates | 4 | 13, 418, 8, 59, 145, 9, 10, … s |
+| Any perft position | 5 | not run: depth 4 already over 20 minutes |
+
+fisher-esh.2 measured the rest of the whole corpus at today's depths at 126 s
+with the reference standing in, without perft positions 2, 4 and 6 at depth
+3. With them the whole corpus takes about 1,360 s here, about 41 minutes on
+the runner, before the 25 minutes the published suite already takes. The
+deeper cases take hours. So neither fits the weekly suite's 40 minutes, and
+none is in `scripts/check-published-suite`. The owner chose (D153) a third
+form of the reference, with cutoffs inside the depth too, to judge the deep
+weekly comparisons: fisher-esh.7, after this slice.
+
 ## Reproducing
 
     python3 -m venv venv && venv/bin/pip install chess==1.11.2
@@ -279,6 +788,16 @@ Without the switch, both print what they printed before: the 14 commands of
 [`../searchmoves/reference.txt`](../searchmoves/reference.txt) and the five
 small positions of `../go-mate/reference.txt` were run again and match byte
 for byte.
+
+fisher-esh.3's sessions:
+
+    cd ../uci
+    ../past-the-horizon/venv/bin/python -I ../past-the-horizon/sessions.py ../searchmoves --write=<dir> <session.uci>...
+
+`sessions.py` says how to ask the reference in the tests of `search` with
+`--rust`. `../pondering/second-moves.py` gained the same `--past-the-horizon`
+switch; without it, it prints what it printed before (the promotion position
+of `../pondering/second-moves.txt` was run again and matches).
 
 ## Activation
 
@@ -298,6 +817,19 @@ exchanges fail with today's moves (above), the small corpus fails at perft
 position 3 at depth 1, whose variation ends in check, and every mate in two
 fails at depth 3.
 
-The other comparisons of the tests of `search` still use the reference that
-stops at the horizon, and fail once the search looks past it. Moving them to
-`past_the_horizon_*` is fisher-esh.3's (D152).
+fisher-esh.3 moved the other comparisons of the tests of `search`
+([Moved comparisons](#moved-comparisons-fisher-esh3)). fisher-esh.5 also:
+
+1. moves every file of [`uci/`](uci/) over its namesake in `../uci/`, moves
+   `uci/mate-past-the-horizon.uci` into `../uci/` and registers it in
+   `register_transcripts!`;
+2. deletes the comparisons the table above names as "Before", and the
+   `#[ignore = "fisher-esh.5 ..."]` of `moved.rs`; the corpus test there
+   keeps an ignore that says to run it in release mode and replaces
+   `the_search_passes_the_comparison_on_the_corpus_with_cutoffs_past_the_horizon`
+   of `staged.rs`; where the whole-corpus and deeper tests run waits for the
+   owner (above);
+3. updates `../pondering/README.md` and `../README.md` where they cite the
+   promotion position, the 59 and 79, and the 3138.
+
+`seldepth/` waits for fisher-esh.6.

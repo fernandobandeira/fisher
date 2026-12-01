@@ -857,6 +857,33 @@ fn with_horizon<T>(looks_past: bool, run: impl FnOnce() -> T) -> T {
     result
 }
 
+/// Whether fisher sends `seldepth` (fisher-esh.6). fisher-esh.6 sets it when
+/// its info line does: every full-spelling searched line must then carry
+/// `seldepth N` right after `depth D`, as Stockfish 19 sends it
+/// (`expectations/past-the-horizon/seldepth/`). A record may state N, or
+/// leave the slot out, which reads as `seldepth {seldepth}`.
+const SEARCH_SENDS_SELDEPTH: bool = false;
+
+thread_local! {
+    /// What the runner expects on this thread: `SEARCH_SENDS_SELDEPTH`,
+    /// unless a test of the runner asks for the other with `with_seldepth`.
+    static SENDS_SELDEPTH: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(SEARCH_SENDS_SELDEPTH) };
+}
+
+/// Whether the runner expects `seldepth` in every full-spelling searched line.
+fn sends_seldepth() -> bool {
+    SENDS_SELDEPTH.with(std::cell::Cell::get)
+}
+
+/// Runs `run` with the runner expecting `seldepth`, or not, on this thread.
+fn with_seldepth<T>(sends: bool, run: impl FnOnce() -> T) -> T {
+    let before = SENDS_SELDEPTH.with(|cell| cell.replace(sends));
+    let result = run();
+    SENDS_SELDEPTH.with(|cell| cell.set(before));
+    result
+}
+
 /// The positions where a transcript leaves the score open. The tests of
 /// `search` compare each of them with plain minimax at depths 1 to 4.
 const OPEN_SCORES: &str = include_str!("../../../test-data/open-scores.txt");
@@ -949,6 +976,88 @@ fn info_allowance_matches_the_documented_grammar() {
     })
 }
 
+/// The `seldepth` slot staged for fisher-esh.6
+/// (`expectations/past-the-horizon/seldepth/README.md`).
+#[test]
+fn seldepth_follows_depth_once_fisher_sends_it() {
+    let line = |rest: &str| {
+        format!("info depth 3 {rest} score cp 0 nodes 20 nps 20000 time 1 pv b1a3 b8a6")
+    };
+    let implicit =
+        "info depth 3 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}";
+    let explicit = "info depth 3 seldepth {seldepth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}";
+    let literal = "info depth 3 seldepth 5 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}";
+    with_seldepth(true, || {
+        let cases = [
+            ("seldepth 5 multipv 1", [true, true, true]),
+            // Below the depth when every line ends before it (D151), but
+            // never below the principal variation's length.
+            ("seldepth 2 multipv 1", [true, true, false]),
+            ("seldepth 1 multipv 1", [false, false, false]),
+            ("seldepth 12 multipv 1", [true, true, false]),
+            ("multipv 1", [false, false, false]),
+            ("multipv 1 seldepth 5", [false, false, false]),
+            ("seldepth 0 multipv 1", [false, false, false]),
+            ("seldepth 05 multipv 1", [false, false, false]),
+            ("seldepth -5 multipv 1", [false, false, false]),
+            ("seldepth {seldepth} multipv 1", [false, false, false]),
+        ];
+        for (rest, verdicts) in cases {
+            let actual = line(rest);
+            for (expected, verdict) in [implicit, explicit, literal].into_iter().zip(verdicts) {
+                assert_eq!(
+                    search_info_matches(expected, &actual),
+                    verdict,
+                    "{expected:?} against {actual:?}"
+                );
+            }
+        }
+        assert!(search_info("info depth 3 seldepth 0 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}").is_some_and(|info| !info.valid(true)));
+        assert!(
+            search_info(
+                "info depth 3 seldepth 1 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv b1a3 b8a6"
+            )
+            .is_some_and(|info| !info.valid(true))
+        );
+    });
+    with_seldepth(false, || {
+        assert!(search_info_matches(implicit, &line("multipv 1")));
+        assert!(!search_info_matches(
+            implicit,
+            &line("seldepth 5 multipv 1")
+        ));
+        assert!(search_info(literal).is_some_and(|info| !info.valid(true)));
+    });
+}
+
+/// A session that states `seldepth` loads only once fisher sends it.
+#[test]
+fn a_record_with_seldepth_loads_only_once_fisher_sends_it() -> io::Result<()> {
+    let record =
+        "info depth 1 seldepth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv e2e4";
+    let info = "info depth 1 seldepth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4";
+    let transcript =
+        format!("> position startpos\n> go depth 1\n< {record}\n< bestmove e2e4\n! exit\n");
+    let replies = || vec![vec![], vec![info, "bestmove e2e4"]];
+    with_seldepth(true, || run_against_fake(&transcript, replies()))?;
+    let error = with_seldepth(false, || {
+        rejection(run_against_fake(&transcript, replies()))
+    });
+    assert_eq!(
+        error,
+        format!("fake.uci:3: expected {record:?}, got {info:?}")
+    );
+    let missing = "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4";
+    let error = with_seldepth(true, || {
+        rejection(run_against_fake(
+            &transcript,
+            vec![vec![], vec![missing, "bestmove e2e4"]],
+        ))
+    });
+    assert!(error.contains(missing), "{error}");
+    Ok(())
+}
+
 struct SearchInfo<'a> {
     depth: &'a str,
     score: &'a str,
@@ -957,6 +1066,8 @@ struct SearchInfo<'a> {
 }
 
 struct FullSearchInfo<'a> {
+    /// The `seldepth` slot right after `depth`, when the line has one.
+    seldepth: Option<&'a str>,
     multipv: u8,
     time: &'a str,
     nps: &'a str,
@@ -967,6 +1078,10 @@ fn search_info(text: &str) -> Option<SearchInfo<'_>> {
     let (depth, rest) = text.strip_prefix("info depth ")?.split_once(" score ")?;
     let (score, rest) = rest.split_once(" nodes ")?;
     let (depth, nodes, full) = if let Some((depth, multipv)) = depth.split_once(" multipv ") {
+        let (depth, seldepth) = match depth.split_once(" seldepth ") {
+            Some((depth, seldepth)) => (depth, Some(seldepth)),
+            None => (depth, None),
+        };
         let multipv = positive_decimal(multipv).then(|| multipv.parse().ok())??;
         let (nodes, rest) = rest.split_once(" nps ")?;
         let (nps, rest) = rest.split_once(" time ")?;
@@ -975,6 +1090,7 @@ fn search_info(text: &str) -> Option<SearchInfo<'_>> {
             depth,
             nodes,
             Some(FullSearchInfo {
+                seldepth,
                 multipv,
                 time,
                 nps,
@@ -1017,7 +1133,8 @@ impl SearchInfo<'_> {
             && (slot(self.score, "{score}") || score_matches(self.score))
             && (slot(self.nodes, "{nodes}") || nonnegative_decimal(self.nodes))
             && self.full.as_ref().is_none_or(|full| {
-                (slot(full.time, "{time}") || positive_decimal(full.time))
+                full.seldepth_valid(pattern)
+                    && (slot(full.time, "{time}") || positive_decimal(full.time))
                     && (slot(full.nps, "{nps}") || nonnegative_decimal(full.nps))
                     && (slot(full.pv, "{pv}")
                         || (full.pv.split(' ').all(uci_move_matches)
@@ -1036,13 +1153,37 @@ impl SearchInfo<'_> {
             && match (&self.full, &actual.full) {
                 (None, None) => true,
                 (Some(expected), Some(actual)) => {
-                    expected.multipv == actual.multipv
+                    expected.seldepth.is_none_or(|seldepth| {
+                        slot(seldepth, "{seldepth}", actual.seldepth.unwrap_or_default())
+                    }) && expected.multipv == actual.multipv
                         && slot(expected.time, "{time}", actual.time)
                         && slot(expected.nps, "{nps}", actual.nps)
                         && slot(expected.pv, "{pv}", actual.pv)
                 }
                 _ => false,
             }
+    }
+}
+
+impl FullSearchInfo<'_> {
+    /// The `seldepth` slot (fisher-esh.6): present only once fisher sends it,
+    /// then in every line fisher sends. A record may leave it out, which reads
+    /// as `{seldepth}`. N is a positive decimal, and the deepest ply a finished
+    /// depth reached is at least the length of the principal variation it
+    /// played; it may be below the depth (fisher-r6y D151).
+    fn seldepth_valid(&self, pattern: bool) -> bool {
+        match self.seldepth {
+            None => pattern || !sends_seldepth(),
+            Some(_) if !sends_seldepth() => false,
+            Some("{seldepth}") => pattern,
+            Some(seldepth) => {
+                positive_decimal(seldepth)
+                    && (self.pv == "{pv}"
+                        || seldepth
+                            .parse::<usize>()
+                            .is_ok_and(|seldepth| seldepth >= self.pv.split(' ').count()))
+            }
+        }
     }
 }
 

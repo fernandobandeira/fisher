@@ -30,7 +30,7 @@
         {
           "file": "crates/search/src/lib.rs",
           "function": "search",
-          "function_sha256": "55a25b42205a18ee50b43b0aaa04414873b33201d27d605f1be9f560422f90ec"
+          "function_sha256": "4b15b0222f39971f8636cc2f0ac557581efc5a7bb1bf1b6d04f22512ea0f0caf"
         },
         {
           "file": "crates/search/src/lib.rs",

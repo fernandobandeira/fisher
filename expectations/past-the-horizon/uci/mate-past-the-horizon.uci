@@ -1,0 +1,37 @@
+# Staged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this file
+# into expectations/uci/ and registers it in crates/fisher/tests/transcripts.rs.
+# Claim (fisher-r6y D143): a checkmate found only past the horizon is reported
+# as mate N, with a principal variation that runs to the checkmate.
+# Sources: the plain minimax of expectations/searchmoves/reference.py run with
+# --past-the-horizon on python-chess 1.11.2, and Stockfish 19 (sf_19, edb0d9d),
+# probed in expectations/past-the-horizon/seldepth/probes.txt
+# (mate-past-the-horizon-depth-3). The UCI
+# specification (April 2006) spells the score mate N in moves.
+#
+# White to move: bishop a1, queen e6, king g6; Black: king h8, queen a8, pawns
+# a5, d5 and b2. At depth 1 the horizon is one ply away. a1b2 takes
+# the pawn with check along the long diagonal. At the horizon Black is in
+# check, so every reply is tried (D142); the only one is d5d4, which blocks.
+# Past the horizon White is not in check and tries its captures: b2d4 takes
+# the pawn with check, and Black has no legal move. That checkmate is three
+# plies from the root, two past the horizon: mate 2 (D143). No other root move
+# reaches a mate at depth 1; the next best, e6f6, e6e5 and e6h3, give cp 100.
+# reference.py --past-the-horizon: best mate 2 by a1b2 alone, one principal
+# variation, a1b2 d5d4 b2d4, 837 nodes without cutoffs, deepest ply 13.
+# Stockfish 19 at depth 1: score mate 2, pv a1b2 d5d4 b2d4.
+# The search that stops at the horizon scores a1b2 and e6d5 at cp 100 here,
+# so this session fails until fisher-esh.5.
+# The node total reads {nodes}: positions at the horizon are in check (D145).
+# D106: the ponder move is the variation's second move, d5d4. It is the only
+# one: at the horizon Black is in check and d5d4 is its only legal move, and
+# reference.py --past-the-horizon prints a single variation reaching mate 2,
+# a1b2 d5d4 b2d4. expectations/pondering/second-moves.py --past-the-horizon
+# lists second moves only from depth 2, where the reply lies inside the depth:
+# at depth 2 it prints "a1b2 mate 2: second moves d5d4", and at depth 1 "second
+# moves none" (expectations/pondering/second-moves.txt).
+> position fen q6k/8/4Q1K1/p2p4/8/8/1p6/B7 w - - 0 1
+> go depth 1
+< info depth 1 multipv 1 score mate 2 nodes {nodes} nps {nps} time {time} pv a1b2 d5d4 b2d4
+< bestmove a1b2 ponder d5d4
+> quit
+! exit

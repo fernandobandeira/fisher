@@ -23,7 +23,7 @@
 //!   whole comparison runs in the weekly published suite. `scripts/check`
 //!   keeps the small corpus.
 
-use std::error::Error;
+use std::{error::Error, num::NonZeroU8};
 
 use rules::Position;
 
@@ -40,15 +40,15 @@ use crate::{
 type TestResult = Result<(), Box<dyn Error>>;
 
 /// A root after its earlier positions, the draws that apply, and a depth.
-struct Case {
-    earlier: Vec<Position>,
-    position: Position,
-    draws: Draws,
-    depth: u8,
+pub(super) struct Case {
+    pub(super) earlier: Vec<Position>,
+    pub(super) position: Position,
+    pub(super) draws: Draws,
+    pub(super) depth: u8,
 }
 
 /// The cases where the reference without cutoffs finishes in every build.
-fn small_corpus() -> Result<Vec<Case>, Box<dyn Error>> {
+pub(super) fn small_corpus() -> Result<Vec<Case>, Box<dyn Error>> {
     let mut cases = Vec::new();
     let mut alone = |fen: &str, depths: &[u8]| -> TestResult {
         let position = Position::from_fen(fen)?;
@@ -279,5 +279,71 @@ fn a_wrong_score_for_an_unchosen_root_move_fails() -> TestResult {
             "{horizon:?}"
         );
     }
+    Ok(())
+}
+
+/// The review of pull request #225: on a root given after earlier positions,
+/// a search whose variations each carry the reference's score fails when it
+/// lists them worst first, or when its result's score is not the first
+/// variation's, as `check_best_first` of the draw comparisons failed before.
+#[test]
+fn variations_out_of_order_fail_on_a_root_with_history() -> TestResult {
+    let case = small_corpus()?
+        .into_iter()
+        .find(|case| {
+            !case.earlier.is_empty() && {
+                let answer = reference(
+                    case.draws,
+                    Horizon::LookPast,
+                    &case.earlier,
+                    &case.position,
+                    case.depth,
+                );
+                let first = answer.minimax.root_moves.first().map(|&(_, score)| score);
+                answer
+                    .minimax
+                    .root_moves
+                    .iter()
+                    .any(|&(_, score)| Some(score) != first)
+            }
+        })
+        .ok_or("no root with history and two scores")?;
+    let honest = standing_in(case.draws, Horizon::LookPast);
+    let check = |search: &Search| {
+        compare(
+            search,
+            case.draws,
+            Horizon::LookPast,
+            &case.earlier,
+            &case.position,
+            case.depth,
+        )
+    };
+    assert_eq!(check(&honest), Ok(()));
+    let reversed = move |earlier: &[Position], position: &Position, depth, requested: NonZeroU8| {
+        honest(earlier, position, depth, requested).map(|mut result| {
+            if requested.get() > 1 {
+                result.variations.reverse();
+            }
+            result
+        })
+    };
+    let error = check(&reversed).err().ok_or("reversed variations passed")?;
+    assert!(error.contains(" comes before "), "{error}");
+    let other_score =
+        move |earlier: &[Position], position: &Position, depth, requested: NonZeroU8| {
+            honest(earlier, position, depth, requested).map(|mut result| {
+                if requested.get() > 1
+                    && let Some((worst, _)) = result.variations.last()
+                {
+                    result.score = *worst;
+                }
+                result
+            })
+        };
+    let error = check(&other_score)
+        .err()
+        .ok_or("a wrong result score passed")?;
+    assert!(error.contains("but the first variation scores"), "{error}");
     Ok(())
 }

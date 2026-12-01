@@ -193,6 +193,15 @@ impl Tablebase {
     }
 
     fn wdl(&self, position: &Position, board: &Board) -> Result<Option<WdlProbe>> {
+        self.wdl_with_moves(position, board, || position.legal_moves())
+    }
+
+    fn wdl_with_moves(
+        &self,
+        position: &Position,
+        board: &Board,
+        moves: impl FnOnce() -> Vec<Move>,
+    ) -> Result<Option<WdlProbe>> {
         if board.material.total() == 2 {
             return Ok(Some(WdlProbe {
                 value: 0,
@@ -204,7 +213,7 @@ impl Tablebase {
             return Ok(None);
         };
 
-        let moves = position.legal_moves();
+        let moves = moves();
         let ep = position.en_passant_square();
         let mut captures = -3;
         let mut en_passant = None;
@@ -244,7 +253,17 @@ impl Tablebase {
 
     // A capture reduces the piece count and cannot create a new en passant
     // right. Alpha-beta avoids probing captures that cannot improve the result.
-    fn capture_wdl(&self, position: &Position, mut alpha: i32, beta: i32) -> Result<Option<i32>> {
+    fn capture_wdl(&self, position: &Position, alpha: i32, beta: i32) -> Result<Option<i32>> {
+        self.capture_wdl_with_moves(position, alpha, beta, || position.legal_moves())
+    }
+
+    fn capture_wdl_with_moves(
+        &self,
+        position: &Position,
+        mut alpha: i32,
+        beta: i32,
+        moves: impl FnOnce() -> Vec<Move>,
+    ) -> Result<Option<i32>> {
         let board = Board::new(position);
         if board.material.total() == 2 {
             return Ok(Some(0));
@@ -252,8 +271,7 @@ impl Tablebase {
         let Some(entry) = self.wdl.get(&board.material.key()) else {
             return Ok(None);
         };
-        for movement in position
-            .legal_moves()
+        for movement in moves()
             .into_iter()
             .filter(|&movement| is_capture(position, movement))
         {

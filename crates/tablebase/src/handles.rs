@@ -93,19 +93,17 @@ impl Handles {
             }
         }
         drop(files);
+        let reservation = Reservation {
+            cache: self,
+            path: Some(path),
+        };
 
         let opened = Self::open(
             path,
             #[cfg(test)]
             self,
-        );
-        let mut files = self.files.lock().map_err(lock_error)?;
-        let name = files.opening.take(path);
-        self.released.notify_all();
-        let name = name.ok_or_else(lock_error_value)?;
-        let handle = Arc::new(opened?);
-        files.ready.push_back((name, Arc::clone(&handle)));
-        Ok(Lease::new(self, handle))
+        )?;
+        reservation.publish(opened)
     }
 
     fn reserve(&self, files: &mut Slots, path: &Path) -> bool {
@@ -142,6 +140,38 @@ impl Handles {
     #[cfg(test)]
     pub(super) fn with_limit(limit: usize) -> Self {
         Self::new(limit)
+    }
+}
+
+struct Reservation<'cache, 'path> {
+    cache: &'cache Handles,
+    path: Option<&'path Path>,
+}
+
+impl<'cache> Reservation<'cache, '_> {
+    fn publish(mut self, opened: OpenFile) -> Result<Lease<'cache>> {
+        let mut files = self.cache.files.lock().map_err(lock_error)?;
+        let path = self.path.take().ok_or_else(lock_error_value)?;
+        let name = files.opening.take(path);
+        self.cache.released.notify_all();
+        let name = name.ok_or_else(lock_error_value)?;
+        let handle = Arc::new(opened);
+        files.ready.push_back((name, Arc::clone(&handle)));
+        Ok(Lease::new(self.cache, handle))
+    }
+}
+
+impl Drop for Reservation<'_, '_> {
+    fn drop(&mut self) {
+        if let Some(path) = self.path {
+            let mut files = self
+                .cache
+                .files
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            files.opening.remove(path);
+            self.cache.released.notify_all();
+        }
     }
 }
 

@@ -10,6 +10,7 @@ mod pairs;
 mod probe;
 mod read;
 mod table;
+mod tests;
 
 pub use probe::{Tablebase, Wdl};
 

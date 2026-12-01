@@ -3,6 +3,7 @@
 use std::{fs::File, io::ErrorKind};
 
 use super::{Code, Compressed, Reader, read_codes};
+use crate::tests::TempDirectory;
 
 const WDL: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -121,14 +122,11 @@ fn check_block_search(path: &std::path::Path) -> Result<(), Box<dyn std::error::
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn with_bytes(name: &str, bytes: &[u8], check: impl FnOnce(&File) -> TestResult) -> TestResult {
-    let path = std::env::temp_dir().join(format!("fisher-pairs-{name}-{}", std::process::id()));
+    let folder = TempDirectory::new(name)?;
+    let path = folder.path().join("table");
     std::fs::write(&path, bytes)?;
-    let result = {
-        let file = File::open(&path)?;
-        check(&file)
-    };
-    std::fs::remove_file(path)?;
-    result
+    let file = File::open(path)?;
+    check(&file)
 }
 
 #[test]
@@ -282,35 +280,46 @@ fn truncated_symbols_fail_before_reading_any_record() -> TestResult {
 #[test]
 fn symbol_depth_is_bounded_on_either_child() -> TestResult {
     for reverse in [false, true] {
-        let mut symbols = (1..=256)
-            .map(|next| {
-                let (first, second) = if reverse { (257, next) } else { (next, 257) };
-                super::Symbol {
-                    first,
-                    second,
-                    leaves: None,
-                }
-            })
-            .collect::<Vec<_>>();
-        // At depth 256 the guard must fire before looking up the cycle.
-        symbols.extend([
-            super::Symbol {
-                first: 0,
-                second: 257,
-                leaves: None,
-            },
-            super::Symbol {
-                first: 0,
-                second: super::LEAF,
-                leaves: None,
-            },
-        ]);
-        let error = super::count_leaves(&mut symbols, 0, 0)
-            .err()
-            .ok_or("accepted an excessively deep symbol")?;
-        assert_eq!(error.to_string(), "has a compressed symbol deeper than 255");
+        // Fathom c9c6fef, src/tbprobe.c struct PairsData and calc_symLen:
+        // an unsigned byte holds the literal count minus one. A chain
+        // of depth 255 expands to 256 literals, while 256 needs 257.
+        assert_eq!(
+            super::count_leaves(&mut symbol_chain(255, reverse), 0, 0)?,
+            256
+        );
+        // Starting the same chain one level down isolates the depth guard
+        // from the limit on the number of literals.
+        for (length, depth) in [(255, 1), (256, 0)] {
+            let error = super::count_leaves(&mut symbol_chain(length, reverse), 0, depth)
+                .err()
+                .ok_or("accepted an excessively deep symbol")?;
+            assert_eq!(error.kind(), ErrorKind::InvalidData);
+        }
     }
     Ok(())
+}
+
+fn symbol_chain(length: u16, reverse: bool) -> Vec<super::Symbol> {
+    let mut symbols: Vec<_> = (1..=length)
+        .map(|next| {
+            let (first, second) = if reverse {
+                (length, next)
+            } else {
+                (next, length)
+            };
+            super::Symbol {
+                first,
+                second,
+                leaves: None,
+            }
+        })
+        .collect();
+    symbols.push(super::Symbol {
+        first: 0,
+        second: super::LEAF,
+        leaves: None,
+    });
+    symbols
 }
 
 #[test]

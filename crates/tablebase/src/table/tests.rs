@@ -3,14 +3,19 @@
 use std::{
     fs,
     io::ErrorKind,
-    sync::{Mutex, atomic::Ordering, mpsc},
+    panic::resume_unwind,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
 };
 
 use rules::Position;
 
 use super::{Board, Entry, Handles, Kind, Material};
-use crate::{TEST_TIMEOUT, Tablebase, Wdl, pairs::BLOCK_BUFFER_REQUESTS};
+use crate::{TEST_TIMEOUT, Tablebase, Wdl, pairs::BLOCK_BUFFER_REQUESTS, tests::TempDirectory};
 
 const TABLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy/");
 const WDL: &[u8] = include_bytes!("../../../../test-data/syzygy/KRvKN.rtbw");
@@ -140,11 +145,8 @@ fn with_table_directory(
     name: &str,
     check: impl FnOnce(&std::path::Path) -> TestResult,
 ) -> TestResult {
-    let folder = std::env::temp_dir().join(format!("fisher-table-{name}-{}", std::process::id()));
-    fs::create_dir(&folder)?;
-    let result = check(&folder);
-    fs::remove_dir_all(folder)?;
-    result
+    let folder = TempDirectory::new(name)?;
+    check(folder.path())
 }
 
 fn check_block_buffer(folder: &std::path::Path) -> TestResult {
@@ -308,6 +310,45 @@ fn concurrent_checkouts_of_one_path_share_the_handle() -> TestResult {
     })?;
     assert_eq!(handles.opens.load(Ordering::Relaxed), 1);
     Ok(())
+}
+
+#[test]
+fn panicking_open_wakes_checkout_of_the_same_path() -> TestResult {
+    let table = entry("KRvK")?;
+    let mut handles = Handles::with_limit(1);
+    let (opening, opened) = mpsc::channel();
+    let (resume, resumed) = mpsc::channel();
+    let (waiting, notification) = mpsc::channel();
+    let first = AtomicBool::new(true);
+    let resumed = Mutex::new(resumed);
+    handles.waiting = Some(waiting);
+    handles.before_open = Some(Box::new(move |_| {
+        if first.swap(false, Ordering::Relaxed) {
+            opening.send(()).map_err(std::io::Error::other)?;
+            resumed
+                .lock()
+                .map_err(crate::handles::lock_error)?
+                .recv_timeout(TEST_TIMEOUT * 3)
+                .map_err(std::io::Error::other)?;
+            resume_unwind(Box::new("panic in open hook"));
+        }
+        Ok(())
+    }));
+    let checkout = || handles.checkout(&table.path).map(drop);
+
+    thread::scope(|scope| {
+        let opener = scope.spawn(checkout);
+        opened.recv_timeout(TEST_TIMEOUT)?;
+        let waiter = scope.spawn(checkout);
+        let waited = notification.recv_timeout(TEST_TIMEOUT);
+        resume.send(())?;
+        waited?;
+        assert!(opener.join().is_err());
+        waiter
+            .join()
+            .map_err(|_| std::io::Error::other("waiting checkout panicked"))??;
+        Ok(())
+    })
 }
 
 #[test]

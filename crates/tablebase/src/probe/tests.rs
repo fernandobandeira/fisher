@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 use super::{Position, Tablebase, Wdl, is_capture, resolve_wdl};
+use crate::tests::TempDirectory;
 
 const TABLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy");
 
@@ -95,11 +96,8 @@ fn en_passant_resolution_distinguishes_stalemate_improvement_and_ties() {
 }
 
 fn with_tables(name: &str, check: impl FnOnce(&std::path::Path) -> TestResult) -> TestResult {
-    let folder = std::env::temp_dir().join(format!("fisher-probe-{name}-{}", std::process::id()));
-    std::fs::create_dir(&folder)?;
-    let result = check(&folder);
-    std::fs::remove_dir_all(folder)?;
-    result
+    let folder = TempDirectory::new(name)?;
+    check(folder.path())
 }
 
 fn write_constant_wdl(
@@ -144,9 +142,31 @@ fn capture_windows_cut_off_without_reading_unneeded_tables() -> TestResult {
         // draws (KBvK), so Black already exceeds the updated beta of -1.
         std::fs::write(folder.join("KQvKB.rtbw"), [0; 80])?;
         let tables = Tablebase::open(&[folder, std::path::Path::new(TABLES)])?;
-        assert_eq!(tables.probe_wdl(&position)?, Some(Wdl::CursedWin));
-        assert_eq!(tables.capture_wdl(&position, -2, 1)?, Some(1));
-        assert_eq!(tables.capture_wdl(&position, -2, 2)?, Some(1));
+        let moves = position.legal_moves();
+        let capture = |target| {
+            moves
+                .iter()
+                .copied()
+                .find(|&movement| {
+                    is_capture(&position, movement) && movement.to().to_string() == target
+                })
+                .ok_or("expected queen capture")
+        };
+        let ordered = [capture("c4")?, capture("d5")?];
+        let result = tables
+            .wdl_with_moves(&position, &super::Board::new(&position), || {
+                ordered.to_vec()
+            })?
+            .ok_or("missing WDL")?;
+        assert_eq!(result.value, 1);
+        assert_eq!(
+            tables.capture_wdl_with_moves(&position, -2, 1, || ordered.to_vec())?,
+            Some(1)
+        );
+        assert_eq!(
+            tables.capture_wdl_with_moves(&position, -2, 2, || ordered.to_vec())?,
+            Some(1)
+        );
         Ok(())
     })
 }
@@ -199,31 +219,28 @@ fn other_side_dtz_gives_one_only_to_checkmate() -> TestResult {
     with_tables("mate", |folder| {
         write_constant_wdl(folder, "KQvK", &[6, 14, 5], [4, 0])?;
         let position = Position::from_fen("7k/4Q3/5K2/8/8/8/8/8 w - - 0 1")?;
-        for distance in [0, 1] {
-            // DTZ stores Black's side. The second map uses the stored plies.
-            let mut bytes = vec![0xd7, 0x66, 0x0c, 0xa5, 0x31, 0, 6, 14, 5, 0];
-            bytes.extend([0x8b, 0, 1, 0, 1, distance, 1, 0, 1, 0]);
-            bytes.resize(80, 0);
-            std::fs::write(folder.join("KQvK.rtbz"), bytes)?;
-            let tables = Tablebase::open(&[folder])?;
-            let board = super::Board::new(&position);
-            let entry = tables.dtz.get(&board.material.key()).ok_or("missing DTZ")?;
-            for (target, expected) in [
-                ("g7", if distance == 0 { 1 } else { 3 }),
-                ("f7", 2 + i32::from(distance)),
-                ("e8", 2 + i32::from(distance)),
-            ] {
-                let movement = position
-                    .legal_moves()
-                    .into_iter()
-                    .find(|movement| movement.to().to_string() == target)
-                    .ok_or("expected queen move")?;
-                assert_eq!(
-                    tables.dtz_other_side(&position, &[movement], entry, 1)?,
-                    Some(expected),
-                    "{target}, {distance}"
-                );
-            }
+        // Black's stored DTZ of -1 is held constant to exercise each
+        // checkmate condition with the same child score.
+        let mut bytes = vec![0xd7, 0x66, 0x0c, 0xa5, 0x31, 0, 6, 14, 5, 0];
+        bytes.extend([0x8b, 0, 1, 0, 1, 0, 1, 0, 1, 0]);
+        bytes.resize(80, 0);
+        std::fs::write(folder.join("KQvK.rtbz"), bytes)?;
+        let tables = Tablebase::open(&[folder])?;
+        let board = super::Board::new(&position);
+        let entry = tables.dtz.get(&board.material.key()).ok_or("missing DTZ")?;
+        // Fathom c9c6fef, src/tbprobe.c probe_dtz, run with these tables
+        // and each move in isolation: Qg7 mates, Qf7 stalemates, Qe8 checks.
+        for (target, expected) in [("g7", 1), ("f7", 2), ("e8", 2)] {
+            let movement = position
+                .legal_moves()
+                .into_iter()
+                .find(|movement| movement.to().to_string() == target)
+                .ok_or("expected queen move")?;
+            assert_eq!(
+                tables.dtz_other_side(&position, &[movement], entry, 1)?,
+                Some(expected),
+                "{target}"
+            );
         }
         Ok(())
     })

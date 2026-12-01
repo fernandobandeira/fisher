@@ -63,19 +63,20 @@ that `scripts/fetch-syzygy` checks. See
 [`scripts/fetch-syzygy DIRECTORY`](../../scripts/fetch-syzygy) fetches
 every table [`download.tsv`](download.tsv) lists into `DIRECTORY` and checks
 each against its published size and sha256 before giving it its final name.
-A table already there with the right sha256 is kept. Any mismatch removes
-the table and exits with status 1. The weekly
-[published suite workflow](../../.github/workflows/published-suite.yml)
+A table already there with the right size and sha256 is kept. The script
+replaces a missing or invalid table with a verified download. A downloaded
+file that fails verification is removed and the script exits with status 1.
+The weekly [published suite workflow](../../.github/workflows/published-suite.yml)
 runs it with an Actions cache keyed on `download.tsv`; `scripts/check` does
 not.
 
 The [Check workflow](../../.github/workflows/check.yml) probes the 25 cursed
 wins and 25 blessed losses staged in `expectations/syzygy/random-5.tsv` on
-every pull request. It caches only `KNNvKP.rtbw` and `KNNvKP.rtbz`
-(24,060,576 bytes total), with a key derived from their two manifest rows.
-On a cache miss it runs
-`scripts/fetch-syzygy DIRECTORY KNNvKP.rtbw KNNvKP.rtbz`. A failed download
-or integrity check fails the job.
+every run. Pushes to `main` publish the cache for `KNNvKP.rtbw` and
+`KNNvKP.rtbz` (24,060,576 bytes total), with a key derived from their two
+manifest rows. Every run calls
+`scripts/fetch-syzygy DIRECTORY KNNvKP.rtbw KNNvKP.rtbz` to verify both files.
+The job fails if the script cannot supply a verified pair.
 
 `download.tsv` lists 224 tables, 1,558,987,264 bytes (1.45 GiB):
 

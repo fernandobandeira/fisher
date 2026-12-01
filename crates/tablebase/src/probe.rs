@@ -206,7 +206,9 @@ impl Tablebase {
 
         let moves = position.legal_moves();
         let ep = position.en_passant_square();
-        let (mut captures, mut en_passant) = (-3, -3);
+        let mut captures = -3;
+        let mut en_passant = None;
+        let mut en_passant_moves = 0;
         for &movement in &moves {
             if !is_capture(position, movement) {
                 continue;
@@ -222,18 +224,21 @@ impl Tablebase {
                     zeroing: true,
                 }));
             }
-            let best = if ep == Some(movement.to()) {
-                &mut en_passant
+            if ep == Some(movement.to()) {
+                en_passant_moves += 1;
+                en_passant = Some(en_passant.map_or(value, |best: i32| best.max(value)));
             } else {
-                &mut captures
-            };
-            *best = (*best).max(value);
+                captures = captures.max(value);
+            }
         }
         let table = entry
             .probe(&self.handles, board, position.side_to_move(), Kind::Wdl, 0)?
             .ok_or_else(|| invalid("WDL is missing the side to move"))?;
         Ok(Some(resolve_wdl(
-            captures, en_passant, table, position, &moves,
+            captures,
+            en_passant,
+            table,
+            en_passant_moves == moves.len(),
         )))
     }
 
@@ -311,7 +316,7 @@ impl Tablebase {
         moves: &[Move],
         value: i32,
     ) -> Result<Option<bool>> {
-        if value > 0 {
+        if value.is_positive() {
             for &movement in moves {
                 if is_pawn_move(position, movement) && !is_capture(position, movement) {
                     let child = movement.play();
@@ -334,7 +339,8 @@ impl Tablebase {
         entry: &Entry,
         base: i32,
     ) -> Result<Option<i32>> {
-        let mut best = if base > 0 { None } else { Some(base) };
+        let winning = base.is_positive();
+        let mut best = if winning { None } else { Some(base) };
         for &movement in moves {
             if is_pawn_move(position, movement) || is_capture(position, movement) {
                 continue;
@@ -347,7 +353,7 @@ impl Tablebase {
             if next == 1 && child.is_in_check() && child.legal_moves().is_empty() {
                 return Ok(Some(1));
             }
-            if base < 0 || next > 0 {
+            if !winning || next > 0 {
                 let distance = next + base.signum();
                 best = Some(best.map_or(distance, |old| old.min(distance)));
             }
@@ -375,25 +381,19 @@ struct WdlProbe {
     zeroing: bool,
 }
 
-fn resolve_wdl(
-    captures: i32,
-    ep: i32,
-    table: i32,
-    position: &Position,
-    moves: &[Move],
-) -> WdlProbe {
-    let must_take_ep = ep > -3
-        && table == 0
-        && moves.iter().all(|&movement| {
-            Some(movement.to()) == position.en_passant_square() && is_pawn_move(position, movement)
-        });
-    if ep > captures && (ep > table || must_take_ep) {
-        return WdlProbe {
-            value: ep,
-            zeroing: true,
-        };
+fn resolve_wdl(captures: i32, ep: Option<i32>, table: i32, only_en_passant: bool) -> WdlProbe {
+    let mut capture = captures;
+    if let Some(ep) = ep {
+        // When en passant is the only move, the table without that right
+        // stores stalemate. Otherwise it takes priority only as a better move.
+        if (table == 0 && only_en_passant) || (ep > captures && ep > table) {
+            return WdlProbe {
+                value: ep,
+                zeroing: true,
+            };
+        }
+        capture = capture.max(ep);
     }
-    let capture = captures.max(ep);
     WdlProbe {
         value: table.max(capture),
         zeroing: capture >= table && capture > 0,

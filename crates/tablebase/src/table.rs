@@ -46,7 +46,7 @@ pub(super) struct Entry {
     #[cfg(test)]
     parses: std::sync::atomic::AtomicUsize,
     #[cfg(test)]
-    before_first_open: Option<std::sync::Barrier>,
+    before_first_open: Option<Box<dyn Fn() -> Result<()> + Send + Sync>>,
 }
 
 impl Entry {
@@ -115,7 +115,7 @@ impl Entry {
         }
         #[cfg(test)]
         if let Some(gate) = &self.before_first_open {
-            gate.wait();
+            gate()?;
         }
         let _initializing = self.initializing.lock().map_err(lock_error)?;
         let mut lease = handles.checkout(&self.path)?;

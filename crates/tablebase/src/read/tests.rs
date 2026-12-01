@@ -67,3 +67,19 @@ fn eof_and_other_errors_end_the_read_immediately() {
         assert_eq!(attempts, 1);
     }
 }
+
+#[test]
+fn positioned_read_returns_the_stored_bytes_and_rejects_eof()
+-> Result<(), Box<dyn std::error::Error>> {
+    // KRvKN WDL magic, documented in the Fathom reader.
+    let file = std::fs::File::open(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../test-data/syzygy/KRvKN.rtbw"
+    ))?;
+    assert_eq!(super::read_at::<4>(&file, 0)?, [0x71, 0xe8, 0x23, 0x5d]);
+    let error = super::read_at::<1>(&file, file.metadata()?.len())
+        .err()
+        .ok_or("read past the end of a table")?;
+    assert_eq!(error.kind(), ErrorKind::UnexpectedEof);
+    Ok(())
+}

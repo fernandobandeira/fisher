@@ -289,8 +289,8 @@ fn read_symbols(reader: &mut Reader) -> Result<Vec<Symbol>> {
         .map(|_| {
             let [a, b, c] = reader.take()?;
             Ok(Symbol {
-                first: u16::from(a) | (u16::from(b & 15) << 8),
-                second: u16::from(b >> 4) | (u16::from(c) << 4),
+                first: u16::from_le_bytes([a, b & 15]),
+                second: u16::from_le_bytes([b, c]) >> 4,
                 leaves: None,
             })
         })
@@ -306,7 +306,7 @@ fn read_symbols(reader: &mut Reader) -> Result<Vec<Symbol>> {
 // before counting children so cycle detection is independent of depth.
 fn count_leaves(symbols: &mut [Symbol], index: usize, depth: u16) -> Result<u16> {
     if depth >= 256 {
-        return Err(bad_code());
+        return Err(invalid("has a compressed symbol deeper than 255"));
     }
     let symbol = symbols.get_mut(index).ok_or_else(bad_code)?;
     match symbol.leaves {
@@ -339,7 +339,8 @@ fn code_window(bytes: &[u8], bit: usize) -> u64 {
     }
     let shift = bit % 8;
     let next = u64::from(stream.next().unwrap_or_default());
-    (u64::from_be_bytes(word) << shift) | ((next << shift) >> 8)
+    // The shifted word leaves the low bits clear for the ninth byte.
+    (u64::from_be_bytes(word) << shift) + ((next << shift) >> 8)
 }
 
 fn bad_block() -> std::io::Error {

@@ -117,3 +117,201 @@ fn check_block_search(path: &std::path::Path) -> Result<(), Box<dyn std::error::
     assert_eq!(error.kind(), ErrorKind::InvalidData);
     Ok(())
 }
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+fn with_bytes(name: &str, bytes: &[u8], check: impl FnOnce(&File) -> TestResult) -> TestResult {
+    let path = std::env::temp_dir().join(format!("fisher-pairs-{name}-{}", std::process::id()));
+    std::fs::write(&path, bytes)?;
+    let result = {
+        let file = File::open(&path)?;
+        check(&file)
+    };
+    std::fs::remove_file(path)?;
+    result
+}
+
+#[test]
+fn block_references_can_use_the_full_four_byte_range() -> TestResult {
+    for (extra, message) in [
+        (0, "has compressed sections larger than the table"),
+        (1, "has an invalid compressed block index"),
+    ] {
+        let mut bytes = vec![1, extra];
+        bytes.extend(u32::MAX.to_le_bytes());
+        bytes.extend([1, 1]);
+        bytes.resize(80, 0);
+        with_bytes("block-reference", &bytes, |file| {
+            let error = Compressed::read(&mut Reader::new(file)?, 8, 3)
+                .err()
+                .ok_or("accepted more blocks than the file holds")?;
+            assert_eq!(error.to_string(), message);
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+#[test]
+fn section_sizes_are_checked_before_reading_code_offsets() -> TestResult {
+    let mut bytes = vec![0; 14];
+    // Four six-byte index entries, two two-byte lengths, and two eight-byte
+    // blocks need 44 bytes. Only 42 remain after the geometry header.
+    bytes.extend([1, 0, 2, 0, 0, 0, 1, 1]);
+    bytes.resize(80, 0);
+    with_bytes("sections", &bytes, |file| {
+        let mut reader = Reader::new(file)?;
+        reader.skip(14)?;
+        let error = Compressed::read(&mut reader, 8, 3)
+            .err()
+            .ok_or("accepted sections larger than the file")?;
+        assert_eq!(
+            error.to_string(),
+            "has compressed sections larger than the table"
+        );
+        assert_eq!(reader.skip(0)?, 22);
+        Ok(())
+    })
+}
+
+#[test]
+fn the_largest_supported_block_can_be_decoded() -> TestResult {
+    let bytes = [0; 64 + 1024];
+    with_bytes("largest-block", &bytes, |file| {
+        let pairs = Compressed {
+            stride: 2,
+            block_bytes: 1024,
+            index_entries: 1,
+            blocks: 1,
+            real_blocks: 1,
+            index_start: 0,
+            lengths_start: 6,
+            data_start: 64,
+            codes: vec![Code {
+                length: 1,
+                base: 0,
+                first_symbol: 0,
+            }],
+            symbols: vec![super::Symbol {
+                first: 4,
+                second: super::LEAF,
+                leaves: Some(1),
+            }],
+        };
+        assert_eq!(pairs.value(file, 1)?, 4);
+        Ok(())
+    })
+}
+
+#[test]
+fn code_lengths_validate_both_endpoints_and_preflight_the_offsets() -> TestResult {
+    with_bytes("code-length", &[0; 80], |file| {
+        let mut reader = Reader::new(file)?;
+        for (min, max) in [(0, 1), (2, 1), (63, 65)] {
+            let error = read_codes(&mut reader, min, max)
+                .err()
+                .ok_or("accepted invalid code lengths")?;
+            assert_eq!(error.kind(), ErrorKind::InvalidData);
+            assert_eq!(reader.skip(0)?, 0);
+        }
+        assert_eq!(read_codes(&mut reader, 64, 64)?.len(), 1);
+        reader.skip(58)?;
+        // Only two offsets fit. Reject three before reading the first.
+        let error = read_codes(&mut reader, 1, 3)
+            .err()
+            .ok_or("accepted incomplete code offsets")?;
+        assert_eq!(error.kind(), ErrorKind::InvalidData);
+        assert_eq!(reader.skip(0)?, 60);
+        Ok(())
+    })
+}
+
+#[test]
+fn symbol_records_and_padding_are_checked_and_counted() -> TestResult {
+    for count in [3u8, 4] {
+        let mut bytes = vec![count, 0];
+        // A two-literal branch followed by its two leaves. The second leaf
+        // uses both bytes of the 12-bit value.
+        bytes.extend([1, 0x20, 0, 4, 0xf0, 0xff, 0x34, 0xf2, 0xff]);
+        if count == 4 {
+            bytes.extend([8, 0xf0, 0xff]);
+        }
+        let offset = 64 - bytes.len().next_multiple_of(2);
+        bytes.splice(..0, std::iter::repeat_n(0, offset));
+        bytes.resize(80, 0);
+        with_bytes("symbols", &bytes, |file| {
+            let mut reader = Reader::new(file)?;
+            reader.skip(u64::try_from(offset)?)?;
+            let symbols = super::read_symbols(&mut reader)?;
+            let summary: Vec<_> = symbols
+                .iter()
+                .map(|symbol| (symbol.first, symbol.second, symbol.leaves))
+                .collect();
+            let mut expected = vec![(1, 2, Some(2)), (4, 4095, Some(1)), (0x234, 4095, Some(1))];
+            if count == 4 {
+                expected.push((8, 4095, Some(1)));
+            }
+            assert_eq!(summary, expected);
+            assert_eq!(reader.skip(0)?, 64);
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+#[test]
+fn truncated_symbols_fail_before_reading_any_record() -> TestResult {
+    let mut bytes = vec![0; 52];
+    bytes.extend([4, 0]);
+    bytes.resize(80, 0);
+    with_bytes("short-symbols", &bytes, |file| {
+        let mut reader = Reader::new(file)?;
+        reader.skip(52)?;
+        let error = super::read_symbols(&mut reader)
+            .err()
+            .ok_or("accepted truncated symbols")?;
+        assert_eq!(error.kind(), ErrorKind::InvalidData);
+        assert_eq!(reader.skip(0)?, 54);
+        Ok(())
+    })
+}
+
+#[test]
+fn symbol_depth_is_bounded_on_either_child() -> TestResult {
+    for reverse in [false, true] {
+        let mut symbols = (1..=256)
+            .map(|next| {
+                let (first, second) = if reverse { (257, next) } else { (next, 257) };
+                super::Symbol {
+                    first,
+                    second,
+                    leaves: None,
+                }
+            })
+            .collect::<Vec<_>>();
+        // At depth 256 the guard must fire before looking up the cycle.
+        symbols.extend([
+            super::Symbol {
+                first: 0,
+                second: 257,
+                leaves: None,
+            },
+            super::Symbol {
+                first: 0,
+                second: super::LEAF,
+                leaves: None,
+            },
+        ]);
+        let error = super::count_leaves(&mut symbols, 0, 0)
+            .err()
+            .ok_or("accepted an excessively deep symbol")?;
+        assert_eq!(error.to_string(), "has a compressed symbol deeper than 255");
+    }
+    Ok(())
+}
+
+#[test]
+fn unaligned_code_window_consumes_bits_from_the_ninth_byte() {
+    let bytes = [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0xa0];
+    assert_eq!(super::code_window(&bytes, 4), 0x2345_6789_abcd_ef0a);
+}

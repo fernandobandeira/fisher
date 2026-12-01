@@ -47,7 +47,7 @@ fn en_passant_does_not_supersede_an_equal_capture() -> TestResult {
     assert_eq!(en_passant, [Some(Wdl::Draw)]);
     // Fathom's WDL probe gives priority to en passant only if it beats the
     // ordinary capture. A tie here leaves the zeroing flag clear.
-    let result = resolve_wdl(0, 0, -2, &position, &moves);
+    let result = resolve_wdl(0, Some(0), -2, false);
     assert_eq!(result.value, 0);
     assert!(!result.zeroing);
     Ok(())
@@ -59,8 +59,208 @@ fn optional_losing_en_passant_does_not_displace_a_draw() -> TestResult {
     // a losing en passant score to exercise the forced-capture condition.
     let position = Position::from_fen("8/8/6k1/8/2pP4/8/8/5K2 b - d3 0 1")?;
     let moves = position.legal_moves();
-    let result = resolve_wdl(-3, -2, 0, &position, &moves);
+    assert!(
+        moves
+            .iter()
+            .any(|&movement| !is_capture(&position, movement))
+    );
+    let result = resolve_wdl(-3, Some(-2), 0, false);
     assert_eq!(result.value, 0);
     assert!(!result.zeroing);
     Ok(())
+}
+
+#[test]
+fn en_passant_resolution_distinguishes_stalemate_improvement_and_ties() {
+    // Fathom's probe gives the best capture priority only when it improves
+    // the result, except after a stalemate without the en passant right.
+    for (captures, ep, table, only_ep, expected) in [
+        (-3, Some(-2), 0, true, (-2, true)),
+        (-3, Some(-2), -1, true, (-1, false)),
+        (-3, Some(-1), -2, false, (-1, true)),
+        (-3, Some(0), 0, false, (0, false)),
+        (-3, None, 0, true, (0, false)),
+        (1, None, 1, false, (1, true)),
+        (-1, None, -2, false, (-1, false)),
+        (1, None, 2, false, (2, false)),
+        (0, None, -1, false, (0, false)),
+    ] {
+        let result = resolve_wdl(captures, ep, table, only_ep);
+        assert_eq!(
+            (result.value, result.zeroing),
+            expected,
+            "{captures}, {ep:?}, {table}"
+        );
+    }
+}
+
+fn with_tables(name: &str, check: impl FnOnce(&std::path::Path) -> TestResult) -> TestResult {
+    let folder = std::env::temp_dir().join(format!("fisher-probe-{name}-{}", std::process::id()));
+    std::fs::create_dir(&folder)?;
+    let result = check(&folder);
+    std::fs::remove_dir_all(folder)?;
+    result
+}
+
+fn write_constant_wdl(
+    folder: &std::path::Path,
+    name: &str,
+    pieces: &[u8],
+    values: [u8; 2],
+) -> std::io::Result<()> {
+    let flags = u8::try_from(pieces.len()).map_err(std::io::Error::other)? << 4 | 1;
+    let mut bytes = vec![0x71, 0xe8, 0x23, 0x5d, flags, 0];
+    bytes.extend(pieces.iter().map(|piece| piece | (piece << 4)));
+    bytes.resize(bytes.len().next_multiple_of(2), 0);
+    bytes.extend([0x80, values[0], 0x80, values[1]]);
+    bytes.resize(80, 0);
+    std::fs::write(folder.join(format!("{name}.rtbw")), bytes)
+}
+
+#[test]
+fn ordinary_drawing_capture_stays_distinct_from_en_passant() -> TestResult {
+    with_tables("drawing-capture", |folder| {
+        write_constant_wdl(folder, "KQvKBN", &[6, 14, 5, 10, 11], [0, 4])?;
+        write_constant_wdl(folder, "KQvKB", &[6, 14, 5, 11], [0, 2])?;
+        write_constant_wdl(folder, "KQvKN", &[6, 14, 5, 10], [0, 2])?;
+        let tables = Tablebase::open(&[folder, std::path::Path::new(TABLES)])?;
+        let position = Position::from_fen("8/8/4k3/3n4/2bQ4/8/8/K7 w - - 0 1")?;
+        let result = tables
+            .wdl(&position, &super::Board::new(&position))?
+            .ok_or("missing WDL")?;
+        assert_eq!(result.value, 0);
+        assert!(!result.zeroing);
+        Ok(())
+    })
+}
+
+#[test]
+fn capture_windows_cut_off_without_reading_unneeded_tables() -> TestResult {
+    with_tables("capture-window", |folder| {
+        let position = Position::from_fen("8/8/4k3/3n4/2bQ4/8/8/K7 w - - 0 1")?;
+        write_constant_wdl(folder, "KQvKBN", &[6, 14, 5, 10, 11], [2, 2])?;
+        write_constant_wdl(folder, "KQvKN", &[6, 14, 5, 10], [3, 1])?;
+        // Qxc4 wins under the fixture's WDL. After Qxd5, ...Kxd5
+        // draws (KBvK), so Black already exceeds the updated beta of -1.
+        std::fs::write(folder.join("KQvKB.rtbw"), [0; 80])?;
+        let tables = Tablebase::open(&[folder, std::path::Path::new(TABLES)])?;
+        assert_eq!(tables.probe_wdl(&position)?, Some(Wdl::CursedWin));
+        assert_eq!(tables.capture_wdl(&position, -2, 1)?, Some(1));
+        assert_eq!(tables.capture_wdl(&position, -2, 2)?, Some(1));
+        Ok(())
+    })
+}
+
+#[test]
+fn recapture_window_negates_and_exchanges_both_bounds() -> TestResult {
+    let position = Position::from_fen("8/8/4k3/3n4/3Q4/8/8/K7 w - - 0 1")?;
+    // Qxd5+ Kxd5 leaves bare kings, so the draw must not exceed a child
+    // beta of 2 or inherit a positive child alpha.
+    with_tables("recapture-window", |folder| {
+        write_constant_wdl(folder, "KQvKN", &[6, 14, 5, 10], [0, 4])?;
+        write_constant_wdl(folder, "KQvK", &[6, 14, 5], [4, 0])?;
+        let tables = Tablebase::open(&[folder])?;
+        assert_eq!(tables.capture_wdl(&position, -2, 2)?, Some(0));
+
+        std::fs::write(folder.join("KQvK.rtbw"), [0; 80])?;
+        let tables = Tablebase::open(&[folder, std::path::Path::new(TABLES)])?;
+        let error = tables
+            .capture_wdl(&position, -2, 2)
+            .err()
+            .ok_or("incorrect recapture cutoff")?;
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+        assert!(
+            error
+                .to_string()
+                .ends_with("KQvK.rtbw has a bad magic number")
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn dtz_base_and_wdl_cover_all_five_outcomes() -> TestResult {
+    // Fathom's WdlToDtz order, including the 100-ply offset for cursed results.
+    for (value, outcome, distance) in [
+        (-2, Wdl::Loss, -1),
+        (-1, Wdl::BlessedLoss, -101),
+        (0, Wdl::Draw, 0),
+        (1, Wdl::CursedWin, 101),
+        (2, Wdl::Win, 1),
+    ] {
+        assert_eq!(Wdl::from_value(value)?, outcome);
+        assert_eq!(super::base_dtz(value), distance);
+    }
+    Ok(())
+}
+
+#[test]
+fn other_side_dtz_gives_one_only_to_checkmate() -> TestResult {
+    with_tables("mate", |folder| {
+        write_constant_wdl(folder, "KQvK", &[6, 14, 5], [4, 0])?;
+        let position = Position::from_fen("7k/4Q3/5K2/8/8/8/8/8 w - - 0 1")?;
+        for distance in [0, 1] {
+            // DTZ stores Black's side. The second map uses the stored plies.
+            let mut bytes = vec![0xd7, 0x66, 0x0c, 0xa5, 0x31, 0, 6, 14, 5, 0];
+            bytes.extend([0x8b, 0, 1, 0, 1, distance, 1, 0, 1, 0]);
+            bytes.resize(80, 0);
+            std::fs::write(folder.join("KQvK.rtbz"), bytes)?;
+            let tables = Tablebase::open(&[folder])?;
+            let board = super::Board::new(&position);
+            let entry = tables.dtz.get(&board.material.key()).ok_or("missing DTZ")?;
+            for (target, expected) in [
+                ("g7", if distance == 0 { 1 } else { 3 }),
+                ("f7", 2 + i32::from(distance)),
+                ("e8", 2 + i32::from(distance)),
+            ] {
+                let movement = position
+                    .legal_moves()
+                    .into_iter()
+                    .find(|movement| movement.to().to_string() == target)
+                    .ok_or("expected queen move")?;
+                assert_eq!(
+                    tables.dtz_other_side(&position, &[movement], entry, 1)?,
+                    Some(expected),
+                    "{target}, {distance}"
+                );
+            }
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn losing_en_passant_overrides_the_draw_only_if_it_is_the_only_move() -> TestResult {
+    with_tables("forced-ep", |folder| {
+        // Fathom lays out four leading pawn files, each with two sides to
+        // move. Both materials have a second pawn group, ordered second.
+        for (name, pieces, values) in [
+            ("KPvKBPP", &[1u8, 9, 9, 6, 14, 11][..], [2, 2]),
+            ("KPvKBP", &[1u8, 9, 6, 14, 11][..], [0, 4]),
+        ] {
+            let flags = u8::try_from(pieces.len())? << 4 | 3;
+            let mut bytes = vec![0x71, 0xe8, 0x23, 0x5d, flags];
+            for _ in 0..4 {
+                bytes.extend([0, 0x11]);
+                bytes.extend(pieces.iter().map(|piece| piece | (piece << 4)));
+            }
+            bytes.resize(bytes.len().next_multiple_of(2), 0);
+            for _ in 0..4 {
+                bytes.extend([0x80, values[0], 0x80, values[1]]);
+            }
+            bytes.resize(80, 0);
+            std::fs::write(folder.join(format!("{name}.rtbw")), bytes)?;
+        }
+        let tables = Tablebase::open(&[folder])?;
+        // ...d5 gives White an en passant move. Bb3 also covers a2,
+        // leaving no king move. From b5 it leaves a2 available.
+        for (fen, expected) in [
+            ("8/8/4p3/3pP3/8/1b6/2k5/K7 w - d6 0 1", Wdl::Loss),
+            ("8/8/4p3/1b1pP3/8/8/2k5/K7 w - d6 0 1", Wdl::Draw),
+        ] {
+            let position = Position::from_fen(fen)?;
+            assert_eq!(tables.probe_wdl(&position)?, Some(expected), "{fen}");
+        }
+        Ok(())
+    })
 }

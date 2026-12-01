@@ -3,20 +3,18 @@
 use std::{
     fs,
     io::ErrorKind,
-    sync::{Barrier, Mutex, atomic::Ordering, mpsc},
+    sync::{Mutex, atomic::Ordering, mpsc},
     thread,
-    time::Duration,
 };
 
 use rules::Position;
 
 use super::{Board, Entry, Handles, Kind, Material};
-use crate::{Tablebase, Wdl, pairs::BLOCK_BUFFER_REQUESTS};
+use crate::{TEST_TIMEOUT, Tablebase, Wdl, pairs::BLOCK_BUFFER_REQUESTS};
 
 const TABLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy/");
 const WDL: &[u8] = include_bytes!("../../../../test-data/syzygy/KRvKN.rtbw");
 const POSITION: &str = "8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1";
-const TEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -31,7 +29,17 @@ fn entry(name: &str) -> Result<Entry, Box<dyn std::error::Error>> {
 #[test]
 fn two_cold_probes_open_and_parse_once() -> TestResult {
     let mut entry = entry("KRvKN")?;
-    entry.before_first_open = Some(Barrier::new(2));
+    let (arriving, arrived) = mpsc::channel();
+    let (resume, resumed) = mpsc::channel();
+    let resumed = Mutex::new(resumed);
+    entry.before_first_open = Some(Box::new(move || {
+        arriving.send(()).map_err(std::io::Error::other)?;
+        resumed
+            .lock()
+            .map_err(crate::handles::lock_error)?
+            .recv_timeout(TEST_TIMEOUT)
+            .map_err(std::io::Error::other)
+    }));
     let handles = Handles::with_limit(1);
     let position = Position::from_fen(POSITION)?;
     let board = Board::new(&position);
@@ -39,6 +47,14 @@ fn two_cold_probes_open_and_parse_once() -> TestResult {
         let probe = || entry.probe(&handles, &board, position.side_to_move(), Kind::Wdl, 0);
         let first = scope.spawn(probe);
         let second = scope.spawn(probe);
+        for _ in 0..2 {
+            arrived
+                .recv_timeout(TEST_TIMEOUT)
+                .map_err(std::io::Error::other)?;
+        }
+        for _ in 0..2 {
+            resume.send(()).map_err(std::io::Error::other)?;
+        }
         assert_eq!(
             first
                 .join()
@@ -194,6 +210,18 @@ fn checkout_waits_when_every_handle_is_leased() -> TestResult {
         );
         Ok::<_, Box<dyn std::error::Error>>(())
     })?;
+    assert_eq!(handles.opens.load(Ordering::Relaxed), 2);
+    Ok(())
+}
+
+#[test]
+fn dropping_a_discarded_lease_removes_the_handle() -> TestResult {
+    let handles = Handles::with_limit(1);
+    let table = entry("KRvK")?;
+    let mut lease = handles.checkout(&table.path)?;
+    lease.discard();
+    drop(lease);
+    let _next = handles.checkout(&table.path)?;
     assert_eq!(handles.opens.load(Ordering::Relaxed), 2);
     Ok(())
 }
@@ -381,6 +409,68 @@ fn a_cached_block_truncated_before_read_does_not_request_a_buffer() -> TestResul
                 .ends_with("has an invalid compressed block index")
         );
         assert_eq!(BLOCK_BUFFER_REQUESTS.get(), 0);
+        Ok(())
+    })
+}
+
+#[test]
+fn reserved_wdl_literal_is_rejected_before_capture_resolution() -> TestResult {
+    with_table_directory("wdl-literal", |folder| {
+        let path = folder.join("KQvK.rtbw");
+        // Fathom uses literals 0 through 4 for the five WDL values.
+        let mut bytes = vec![0x71, 0xe8, 0x23, 0x5d, 0x31, 0, 0x66, 0xee, 0x55, 0];
+        bytes.extend([0x80, 5, 0x80, 0]);
+        bytes.resize(80, 0);
+        fs::write(&path, bytes)?;
+        let entry = Entry::new(
+            path,
+            Material::from_name("KQvK").ok_or("invalid test material")?,
+        );
+        let position = Position::from_fen("7k/8/8/8/8/8/5Q2/K7 w - - 0 1")?;
+        let error = entry
+            .probe(
+                &Handles::with_limit(1),
+                &Board::new(&position),
+                position.side_to_move(),
+                Kind::Wdl,
+                0,
+            )
+            .err()
+            .ok_or("accepted a reserved WDL literal")?;
+        assert_eq!(error.kind(), ErrorKind::InvalidData);
+        assert!(error.to_string().ends_with("has an invalid WDL value"));
+        Ok(())
+    })
+}
+
+#[test]
+fn cursed_wdl_uses_the_third_and_fourth_dtz_maps_in_whole_moves() -> TestResult {
+    with_table_directory("cursed-maps", |folder| {
+        let path = folder.join("KRvKN.rtbz");
+        // Fathom's byte maps are win, loss, cursed win, blessed loss.
+        // Entry one in the latter maps gives 7 or 11 whole moves.
+        let bytes = [0, 0, 2, 4, 7, 2, 5, 11];
+        fs::write(&path, bytes)?;
+        let file = fs::File::open(path)?;
+        let map = |offset| super::Map {
+            offset,
+            length: 2,
+            wide: false,
+        };
+        let subtable = super::Subtable {
+            encoding: crate::encoding::Encoding::new(
+                Material::from_name("KRvKN").ok_or("invalid test material")?,
+                0,
+                0,
+                15,
+                vec![6, 14, 4, 10],
+            )?,
+            pairs: crate::pairs::Pairs::Constant(0),
+            flags: 0x0e,
+            maps: Some([map(0), map(0), map(3), map(6)]),
+        };
+        assert_eq!(subtable.dtz(&file, 1, 1)?, 14);
+        assert_eq!(subtable.dtz(&file, 1, -1)?, 22);
         Ok(())
     })
 }

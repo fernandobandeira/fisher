@@ -12,3 +12,6 @@ mod read;
 mod table;
 
 pub use probe::{Tablebase, Wdl};
+
+#[cfg(test)]
+const TEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);

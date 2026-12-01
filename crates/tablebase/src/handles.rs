@@ -69,19 +69,28 @@ impl Handles {
             }
             // Only a checkout in flight or an outstanding lease can make
             // progress once no slot is available.
-            if files.opening.is_empty()
-                && !files
-                    .ready
-                    .iter()
-                    .any(|(_, file)| Arc::strong_count(file) > 1)
-            {
+            if self.limit == 0 {
                 return Err(lock_error_value());
             }
             #[cfg(test)]
             if let Some(waiting) = &self.waiting {
                 waiting.send(()).map_err(io::Error::other)?;
             }
-            files = self.released.wait(files).map_err(lock_error)?;
+            #[cfg(not(test))]
+            {
+                files = self.released.wait(files).map_err(lock_error)?;
+            }
+            #[cfg(test)]
+            {
+                let (guard, result) = self
+                    .released
+                    .wait_timeout(files, crate::TEST_TIMEOUT)
+                    .map_err(lock_error)?;
+                if result.timed_out() {
+                    return Err(io::Error::other("timed out waiting for a table cache slot"));
+                }
+                files = guard;
+            }
         }
         drop(files);
 

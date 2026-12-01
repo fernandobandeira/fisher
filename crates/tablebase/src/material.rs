@@ -49,10 +49,12 @@ impl Material {
     pub(super) fn pawn_counts(self) -> (usize, usize) {
         let white = self.count(WHITE_PAWN);
         let black = self.count(BLACK_PAWN);
-        if black != 0 && (white == 0 || black < white) {
+        if white == 0 {
             (black, white)
-        } else {
+        } else if black == 0 {
             (white, black)
+        } else {
+            (white.min(black), white.max(black))
         }
     }
 

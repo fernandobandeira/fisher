@@ -290,8 +290,9 @@ gains a line in `scripts/check-published-suite`. fisher-esh.5 also sets
 `crates/fisher/tests/transcripts.rs`: the transcript runner then accepts a
 principal variation and a mate distance past the depth, and replays the
 variation by D141 to D143 and D151. The runner's own tests of the grammar of
-a search that stops at the horizon keep that grammar; two tests run the new
-one now. Nothing else there changes. With the switch on and today's search,
+a search that stops at the horizon keep that grammar; three tests run the
+new one now: a variation past the depth under the `{pv}` allowance, a mate
+past the depth, and a mate its variation cannot reach. Nothing else there changes. With the switch on and today's search,
 21 session transcripts fail: their sessions are fisher-esh.3's to restage. Run with `--ignored` on fisher at `99f76ba`, the
 exchanges fail with today's moves (above), the small corpus fails at perft
 position 3 at depth 1, whose variation ends in check, and every mate in two

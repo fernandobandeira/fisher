@@ -620,8 +620,8 @@ D151. Seven exchanges where fisher's search today makes a capture or
 promotion that is taken back past the horizon carry a score counted by
 hand, which python-chess's reference confirms. The plain minimax in the
 tests of `search` looks past the horizon by the same rule, and gives every
-root score, node count and deepest ply of 40 positions as python-chess
-does. The published mates in two are checked at depth 3. The Stockfish 19
+root score, node count and deepest ply of 42 lines (17 positions at one
+or more depths) as python-chess does. The published mates in two are checked at depth 3. The Stockfish 19
 lines read for D142 are in the README. Without cutoffs the reference is too
 slow for positions with many pieces, so by D152 it judges a small corpus,
 and the same reference with cutoffs past the horizon only judges the whole

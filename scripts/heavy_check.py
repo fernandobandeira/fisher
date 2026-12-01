@@ -21,7 +21,7 @@ def heavy_check_lock():
             print(f"Waiting for the current Fisher mutation or coverage run ({LOCK_PATH}).",
                   file=sys.stderr, flush=True)
             fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
+        yield fd
     finally:
         # Keep the inode in place so that every waiter locks the same file.
         os.close(fd)

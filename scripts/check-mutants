@@ -10,16 +10,14 @@ import json
 import os
 import re
 from pathlib import Path, PurePosixPath
-import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory, mkdtemp
-from time import sleep
-from typing import NamedTuple
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 from heavy_check import heavy_check_lock
+from mutation_watchdog import supervise
 
 ROOT = Path(__file__).resolve().parent.parent
 BINDINGS_MANIFEST = ROOT / "scripts/mutation-bindings/Cargo.toml"
@@ -27,7 +25,6 @@ CONFIG = ".cargo/mutation-gate.json"
 VERSION = "27.1.0"
 LOCAL_JOBS = 4
 PROCESS_LIMIT_KIB = 2 * 1024 * 1024
-MEMORY_POLL_SECONDS = 0.1
 OUTCOMES = {
     "CaughtMutant": "caught",
     "Unviable": "unviable",
@@ -282,7 +279,7 @@ def test_shard_notice():
         with ExitStack() as stack:
             stack.enter_context(patch(__name__ + ".check_version"))
             stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
-            stack.enter_context(patch(__name__ + ".watch_mutation", return_value=2))
+            stack.enter_context(patch(__name__ + ".supervise", return_value=2))
             stack.enter_context(redirect_stdout(StringIO()))
             stack.enter_context(redirect_stderr(stderr))
             status = main(args)
@@ -565,29 +562,6 @@ def stale_proofs(reviewed, dependency_scope_entries, bindings):
     return problems
 
 
-class Process(NamedTuple):
-    pid: int
-    group: int
-    rss: int
-    name: str
-
-
-def process_tree():
-    tree = defaultdict(list)
-    listing = subprocess.check_output(["ps", "-A", "-o", "pid=,ppid=,pgid=,rss=,comm="], text=True)
-    for line in listing.splitlines():
-        pid, parent, group, rss, name = line.split(None, 4)
-        tree[int(parent)].append(Process(int(pid), int(group), int(rss), name))
-    return tree
-
-
-def descendants(tree, pid):
-    children = list(tree.get(pid, ()))
-    for child in children:
-        children.extend(tree.get(child.pid, ()))
-    return children
-
-
 def total_limit_kib():
     if sys.platform == "darwin":
         memory = int(subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"]))
@@ -598,96 +572,7 @@ def total_limit_kib():
     return memory // 2048
 
 
-def over_memory_limit(processes, process_limit, total_limit):
-    oversized = [(process, "per-process", process_limit) for process in processes
-                 if process.rss > process_limit]
-    if sum(process.rss for process in processes) > total_limit:
-        largest = max(processes, key=lambda process: process.rss)
-        if largest.rss <= process_limit:
-            oversized.append((largest, "combined", total_limit))
-    return oversized
-
-
-def kill(pid):
-    try:
-        os.kill(pid, signal.SIGKILL)
-    except ProcessLookupError:
-        return False
-    return True
-
-
-def baseline_succeeded(report, previous_report):
-    try:
-        with report.open() as stream:
-            stat = os.fstat(stream.fileno())
-            if (stat.st_dev, stat.st_ino) == previous_report:
-                return False
-            outcomes = json.load(stream)["outcomes"]
-    except (FileNotFoundError, json.JSONDecodeError):
-        # The runner rotates old output and rewrites this file as scenarios finish.
-        return False
-    return any(item["scenario"] == "Baseline" and item["summary"] == "Success"
-               for item in outcomes)
-
-
-def watch_mutation(command, output):
-    process_limit, total_limit = PROCESS_LIMIT_KIB, total_limit_kib()
-    report = output / "mutants.out/outcomes.json"
-    previous_report = None
-    if report.exists():
-        stat = report.stat()
-        previous_report = (stat.st_dev, stat.st_ino)
-    log = output / "memory-kills.log"
-    log.unlink(missing_ok=True)
-
-    def interrupted(signum, _frame):
-        raise InterruptedError(f"Mutation watchdog interrupted by signal {signum}.")
-
-    previous_handler = signal.signal(signal.SIGTERM, interrupted)
-    try:
-        with subprocess.Popen(command, cwd=ROOT, start_new_session=True) as child:
-            groups = {child.pid}
-            baseline_passed = False
-            try:
-                while child.poll() is None:
-                    tree = process_tree()
-                    processes = descendants(tree, child.pid)
-                    groups = {child.pid, *(process.group for process in processes)}
-                    baseline_passed = baseline_passed or baseline_succeeded(report, previous_report)
-                    victims = over_memory_limit(processes, process_limit, total_limit)
-                    for process, cap, limit in victims:
-                        if not kill(process.pid):
-                            continue
-                        stopped = [item for item in descendants(tree, process.pid) if kill(item.pid)]
-                        message = (
-                            f"Mutation watchdog killed {Path(process.name).name} (PID {process.pid}, "
-                            f"RSS {process.rss} KiB) with SIGKILL. "
-                            f"{cap} limit {limit} KiB, combined RSS "
-                            f"{sum(item.rss for item in processes)} KiB."
-                        )
-                        if stopped:
-                            message += " Also killed descendant PIDs " + ", ".join(str(item.pid) for item in stopped) + "."
-                        print(message, file=sys.stderr, flush=True)
-                        with log.open("a") as stream:
-                            print(message, file=stream)
-                        if not baseline_passed:
-                            raise ValueError(f"Mutation watchdog killed a process before baseline success. See {log}.")
-                    sleep(MEMORY_POLL_SECONDS)
-            except BaseException:
-                # Cargo-mutants starts Cargo in separate process groups. Kill all
-                # observed groups before releasing the machine lock on failure.
-                for group in groups:
-                    try:
-                        os.killpg(group, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                raise
-            return child.returncode
-    finally:
-        signal.signal(signal.SIGTERM, previous_handler)
-
-
-def run_mutants(args):
+def run_mutants(args, lock_fd):
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     if args.shard is None:
@@ -696,7 +581,7 @@ def run_mutants(args):
     command = [*mutation_command(args.jobs, args.scope), "--output", str(output)]
     if args.shard is not None:
         command.extend(["--shard", args.shard, "--sharding", "round-robin"])
-    status = watch_mutation(command, output)
+    status = supervise(command, ROOT, output, PROCESS_LIMIT_KIB, total_limit_kib(), lock_fd)
     if status not in {0, 2, 3}:
         raise ValueError(
             f"cargo-mutants exited {status}. Fix the error above and rerun scripts/check-mutants."
@@ -793,7 +678,7 @@ def check_results(results, log_directory, scope=()):
     return int(bool(problems))
 
 
-def check_mutants(args):
+def check_mutants(args, lock_fd):
     check_version()
     print(f"Mutation scope: {', '.join(args.scope) or 'whole workspace'}", flush=True)
     if args.merge is not None:
@@ -804,7 +689,7 @@ def check_mutants(args):
             raise ValueError("The whole-workspace mutant list is empty.")
         results = merge_parts(args.merge, args.parts, expected, args.scope)
         return check_results(results, "the mutation-part artifacts under log/", args.scope)
-    report, results = run_mutants(args)
+    report, results = run_mutants(args, lock_fd)
     if args.shard is not None:
         print(
             "This part of the mutation check gives no verdict. "
@@ -841,11 +726,11 @@ def main(argv=None):
                        for name in args.scope)):
             parser.error("--scope requires distinct workspace package names and --shard or --merge")
     try:
-        with heavy_check_lock():
-            if args.self_test:
-                self_test()
-                return 0
-            return check_mutants(args)
+        if args.self_test:
+            self_test()
+            return 0
+        with heavy_check_lock() as lock_fd:
+            return check_mutants(args, lock_fd)
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
         print(f"Could not check mutants: {error}", file=sys.stderr)
         return 1

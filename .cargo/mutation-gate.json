@@ -9,7 +9,7 @@
         "+winning: score >= /* ~ changed by cargo-mutants ~ */ 0,"
       ],
       "proof": "The mate branch requires 100000 - abs(score) to fit in u8 and be no greater than depth. At score zero this difference is 100000, so the conversion fails and neither comparison is evaluated.",
-      "function_sha256": "cfcd984f8957dcb84eee8ae532b223f5fe2342e3f315a0784c0115fab727180e"
+      "function_sha256": "bc27ccff2f75231b7a1218e77e131db35c4c7698c87107378bd3794df0eb57bf"
     },
     {
       "file": "crates/search/src/lib.rs",
@@ -20,7 +20,7 @@
         "+.is_some_and(|order| tie_order(index, priority) <= /* ~ changed by cargo-mutants ~ */ order)"
       ],
       "proof": "At each call to wins_tie, any stored order comes from an earlier best reply using the transposition table's move and includes its legal index. The candidate index belongs to a move the current loop has not searched. ordered_moves assigns an index to each legal move, sorts those entries and yields each distinct index once. The loop consumes each index at most once, stopping on a cutoff or error. An early score from a child, including a draw by rule or a tablebase probe, finishes the search of the current move within the same iteration. An exact or cutting tablebase probe can also return before the node's own loop starts. A non-cutting lower bound initializes no stored order and an upper bound caps the score after the loop. Neither affects which indices the loop consumes. The candidate and stored tuples therefore cannot compare equal, so < and <= agree.",
-      "function_sha256": "f092e456f641a46e486f87a869974893ea3a0412176ade4978866a55f65c0706",
+      "function_sha256": "75fc5ed39aa6b09dad3d02a27dc9e87197d13897b7f1800e69ba662dbb5ebe70",
       "dependencies": [
         {
           "file": "crates/search/src/move_order.rs",
@@ -30,12 +30,12 @@
         {
           "file": "crates/search/src/lib.rs",
           "function": "search",
-          "function_sha256": "77a4374fc9eb3c45173422f264134df5a5bcffd25942b56c2f31346c2fafa93a"
+          "function_sha256": "55a25b42205a18ee50b43b0aaa04414873b33201d27d605f1be9f560422f90ec"
         },
         {
           "file": "crates/search/src/lib.rs",
           "function": "tie_order",
-          "function_sha256": "1b030f37333dabc4f724a10220f8123cbfd7a05dcf7140d4d0eb8385397231dc"
+          "function_sha256": "dc1cdcb52f7c5d3f2168b1afe3484961e36f0b431cf86bb3e8312017a837ef18"
         }
       ]
     }

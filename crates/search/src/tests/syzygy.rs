@@ -799,6 +799,26 @@ fn tablebase_bounds_are_recalled_at_the_new_ply_and_keep_their_kind() {
 }
 
 #[test]
+fn a_tablebase_bound_ends_the_search_at_its_window_edge() {
+    use crate::syzygy::Probe as TablebaseProbe;
+    use tablebase::Wdl;
+
+    // D128's bounds at ply three are +/- 19997. A win cuts at beta and
+    // a loss cuts at alpha. Moving that edge one centipawn out keeps it.
+    for (wdl, window, ends_search) in [
+        (Wdl::Win, (0, 19_997), true),
+        (Wdl::Win, (0, 19_998), false),
+        (Wdl::Loss, (-19_997, 0), true),
+        (Wdl::Loss, (-19_998, 0), false),
+    ] {
+        assert_eq!(
+            TablebaseProbe::from_wdl(wdl, 3).ends_search(window),
+            ends_search
+        );
+    }
+}
+
+#[test]
 fn exact_tablebase_scores_keep_their_value_across_plies() {
     use crate::syzygy::Probe as TablebaseProbe;
     use tablebase::Wdl;

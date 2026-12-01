@@ -11,6 +11,7 @@ ALLOWED = {
     "fisher": {"bench", "deepening", "uci"},
     "bench": {"deepening", "rules", "uci"},
     "search": {"rules"},
+    "tablebase": {"rules"},
     "uci": {"deepening", "rules"},
     "deepening": {"rules", "search"},
     "rules": set(),
@@ -53,11 +54,12 @@ def violations(metadata):
             platform = f" for {dependency['target']}" if dependency["target"] else ""
             declaration = f"{kind} dependency{alias}{platform}"
 
-            # Shakmaty supplies independent expected values in tests.
-            if dependency["name"] == "shakmaty" and kind != "dev":
+            # These libraries supply independent expected values in tests.
+            dependency_name = dependency["name"]
+            if dependency_name in {"shakmaty", "shakmaty-syzygy"} and kind != "dev":
                 problems.append(
-                    f"{name} -> shakmaty ({declaration}) is forbidden. "
-                    "Declare shakmaty as a development dependency for tests."
+                    f"{name} -> {dependency_name} ({declaration}) is forbidden. "
+                    f"Declare {dependency_name} as a development dependency for tests."
                 )
 
             path = dependency.get("path")
@@ -94,9 +96,10 @@ def self_test():
     bench = dict(rules, name="bench", path="/workspace/crates/bench")
     deepening = dict(rules, name="deepening", path="/workspace/crates/deepening")
     shakmaty = dict(name="shakmaty", kind="dev", rename=None, target=None)
+    syzygy = dict(shakmaty, name="shakmaty-syzygy", rename="syzygy-witness")
     metadata = {
         "workspace_root": "/workspace",
-        "workspace_members": ["fisher", "uci", "rules", "xtask", "search", "bench", "deepening"],
+        "workspace_members": ["fisher", "uci", "rules", "xtask", "search", "bench", "deepening", "tablebase"],
         "packages": [
             package("fisher", [
                 bench, deepening, uci, shakmaty
@@ -107,6 +110,7 @@ def self_test():
             package("search", [rules, shakmaty]),
             package("bench", [deepening, rules, uci]),
             package("deepening", [rules, search]),
+            package("tablebase", [rules, syzygy]),
         ],
     }
     if problems := violations(metadata):
@@ -125,6 +129,11 @@ def self_test():
     ]
     metadata["packages"][4]["dependencies"].append(uci)
     metadata["packages"][5]["dependencies"].append(search)
+    metadata["packages"][7]["dependencies"].extend([
+        search,
+        dict(syzygy, kind=None, rename=None),
+        dict(syzygy, kind="build", target="cfg(unix)"),
+    ])
     metadata["packages"][1]["targets"][0]["src_path"] = "/workspace/crates/uci/unchecked.rs"
     expected = [
         "bench -> search (normal dependency) is forbidden.",
@@ -134,6 +143,9 @@ def self_test():
         "fisher -> rules (normal dependency) is forbidden.",
         "fisher -> search (normal dependency) is forbidden.",
         "uci -> search (normal dependency) is forbidden.",
+        "tablebase -> search (normal dependency) is forbidden.",
+        "tablebase -> shakmaty-syzygy (normal dependency) is forbidden.",
+        "tablebase -> shakmaty-syzygy (build dependency as syzygy-witness for cfg(unix)) is forbidden.",
         "search -> uci (normal dependency) is forbidden.",
         "uci: keep the library entry point",
         "new-crate: register its allowed workspace dependencies",

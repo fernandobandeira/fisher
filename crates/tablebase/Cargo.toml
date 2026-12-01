@@ -1,0 +1,14 @@
+[package]
+name = "tablebase"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+rules = { path = "../rules" }
+
+[lints]
+workspace = true

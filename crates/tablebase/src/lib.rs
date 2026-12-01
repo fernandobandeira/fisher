@@ -1,0 +1,13 @@
+//! Syzygy WDL and DTZ probes for standard chess.
+//!
+//! The format and probe algorithms follow Fathom and Pyrrhic. Their MIT
+//! notices are in LICENSE-Fathom and LICENSE-Pyrrhic in this crate.
+
+mod encoding;
+mod material;
+mod pairs;
+mod probe;
+mod read;
+mod table;
+
+pub use probe::Tablebase;

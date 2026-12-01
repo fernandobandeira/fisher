@@ -7,6 +7,12 @@ use super::*;
 type TestResult = Result<(), Box<dyn Error>>;
 
 const DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy");
+const COMMITTED_COUNTS: TablebaseCounts = TablebaseCounts {
+    wdl_count: 35,
+    dtz_count: 35,
+    largest_piece_count: 4,
+};
+
 const EMPTY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy/empty");
 const WON_CAPTURE: &str =
     include_str!("../../../../expectations/syzygy/search/uci/won-capture.uci");
@@ -51,7 +57,10 @@ fn staged_request(staged: &str) -> Result<SearchRequest, Box<dyn Error>> {
 fn tablebase_search_reports_match_the_six_staged_sessions() -> TestResult {
     for staged in SESSIONS {
         let mut game = Game::default();
-        assert_eq!(game.set_tablebase_directories(&[DIRECTORY])?, (35, 35, 4));
+        assert_eq!(
+            game.set_tablebase_directories(&[DIRECTORY])?,
+            COMMITTED_COUNTS
+        );
         let request = staged_request(staged)?;
         let mut actual = Vec::new();
         try_search(&mut game, &request, &mut |report, hits| {
@@ -147,7 +156,10 @@ fn catalog_replacement_preserves_the_current_tables_on_error_and_clears_scores_o
 -> TestResult {
     let request = staged_request(WON_CAPTURE)?;
     let mut game = Game::default();
-    assert_eq!(game.set_tablebase_directories(&[DIRECTORY])?, (35, 35, 4));
+    assert_eq!(
+        game.set_tablebase_directories(&[DIRECTORY])?,
+        COMMITTED_COUNTS
+    );
     assert!(game.set_tablebase_directories(&[EMPTY]).is_err());
     game.new_game();
 
@@ -158,7 +170,14 @@ fn catalog_replacement_preserves_the_current_tables_on_error_and_clears_scores_o
     assert!(with_tables.last().is_some_and(|(_, hits)| *hits > 0));
 
     let disabled: &[&str] = &[];
-    assert_eq!(game.set_tablebase_directories(disabled)?, (0, 0, 0));
+    assert_eq!(
+        game.set_tablebase_directories(disabled)?,
+        TablebaseCounts {
+            wdl_count: 0,
+            dtz_count: 0,
+            largest_piece_count: 0,
+        }
+    );
     let without_tables = |game: &mut Game| -> io::Result<Vec<_>> {
         let mut result = Vec::new();
         try_search(game, &request, &mut |mut report, hits| {

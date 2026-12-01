@@ -15,6 +15,17 @@ use tablebase::Tablebase;
 
 pub use search::Score;
 
+/// The counts reported after setting the tablebase directories.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct TablebaseCounts {
+    /// The number of WDL tables found.
+    pub wdl_count: usize,
+    /// The number of DTZ tables found.
+    pub dtz_count: usize,
+    /// The largest piece count of any table found.
+    pub largest_piece_count: usize,
+}
+
 /// The transposition table and tablebase kept from one go to the next.
 #[derive(Default)]
 pub struct Game {
@@ -47,8 +58,8 @@ impl Game {
     }
 
     /// Replaces the tablebase catalog with tables from directories in order.
-    /// Returns (WDL count, DTZ count, largest piece count).
-    /// An empty slice disables the tablebase and returns (0, 0, 0).
+    /// Returns the WDL count, DTZ count and largest piece count.
+    /// An empty slice disables the tablebase and returns zero in each field.
     ///
     /// # Errors
     ///
@@ -57,19 +68,19 @@ impl Game {
     pub fn set_tablebase_directories(
         &mut self,
         directories: &[impl AsRef<Path>],
-    ) -> io::Result<(usize, usize, usize)> {
+    ) -> io::Result<TablebaseCounts> {
         let tablebase = if directories.is_empty() {
             None
         } else {
             Some(Tablebase::open(directories)?)
         };
-        let found = tablebase.as_ref().map_or((0, 0, 0), |catalog| {
-            (
-                catalog.wdl_count(),
-                catalog.dtz_count(),
-                catalog.largest_piece_count(),
-            )
-        });
+        let found = tablebase
+            .as_ref()
+            .map_or_else(TablebaseCounts::default, |catalog| TablebaseCounts {
+                wdl_count: catalog.wdl_count(),
+                dtz_count: catalog.dtz_count(),
+                largest_piece_count: catalog.largest_piece_count(),
+            });
         self.tablebase = tablebase;
         self.table.clear();
         Ok(found)

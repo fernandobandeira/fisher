@@ -16,7 +16,7 @@ use tablebase::Tablebase;
 pub use search::Score;
 
 /// The counts reported after setting the tablebase directories.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct TablebaseCounts {
     /// The number of WDL tables found.
     pub wdl_count: usize,
@@ -75,13 +75,19 @@ impl Game {
         } else {
             Some(Tablebase::open(directories)?)
         };
-        let found = tablebase
-            .as_ref()
-            .map_or_else(TablebaseCounts::default, |catalog| TablebaseCounts {
+        let found = if let Some(catalog) = &tablebase {
+            TablebaseCounts {
                 wdl_count: catalog.wdl_count(),
                 dtz_count: catalog.dtz_count(),
                 largest_piece_count: catalog.largest_piece_count(),
-            });
+            }
+        } else {
+            TablebaseCounts {
+                wdl_count: 0,
+                dtz_count: 0,
+                largest_piece_count: 0,
+            }
+        };
         self.tablebase = tablebase;
         self.table.clear();
         Ok(found)
@@ -161,7 +167,7 @@ pub enum SearchReport {
 /// `try_search` to receive the I/O error and tablebase hit counts.
 #[expect(
     clippy::needless_pass_by_value,
-    reason = "The session gives ownership of the request to the search callback"
+    reason = "The worker owns the request throughout the search"
 )]
 pub fn search(game: &mut Game, request: SearchRequest, report: &mut dyn FnMut(SearchReport)) {
     drop(try_search(game, &request, &mut |event, _| report(event)));

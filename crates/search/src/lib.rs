@@ -148,7 +148,7 @@ fn minimax_variations_until_interrupted(
 
 #[derive(Debug)]
 enum DepthError {
-    Stopped,
+    Interrupted,
     Tablebase(io::Error),
 }
 
@@ -169,7 +169,11 @@ pub fn minimax_variations_with_tablebase(
     (table, tables): (&mut TranspositionTable, Option<&Tablebase>),
     interrupted: &mut dyn FnMut() -> bool,
 ) -> io::Result<(Option<FinishedResult>, u64)> {
-    let before_node = &mut || (!interrupted()).then_some(()).ok_or(DepthError::Stopped);
+    let before_node = &mut || {
+        (!interrupted())
+            .then_some(())
+            .ok_or(DepthError::Interrupted)
+    };
     let previous = &memory.principal_variation;
     memory
         .killers
@@ -197,7 +201,7 @@ pub fn minimax_variations_with_tablebase(
         before_node,
     ) {
         Ok(result) => result,
-        Err(DepthError::Stopped) => return Ok((None, progress.tablebase_hits)),
+        Err(DepthError::Interrupted) => return Ok((None, progress.tablebase_hits)),
         Err(DepthError::Tablebase(error)) => return Err(error),
     };
     let hits = progress.tablebase_hits;

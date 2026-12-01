@@ -936,7 +936,12 @@ impl WdlDirectory {
         let [committed] = COMMITTED else {
             return Err("expected one committed table directory".into());
         };
-        let path = std::env::temp_dir().join(format!("fisher-search-wdl-{}", std::process::id()));
+        let created = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
+        let path = std::env::temp_dir().join(format!(
+            "fisher-search-wdl-{}-{}",
+            std::process::id(),
+            created.as_nanos()
+        ));
         std::fs::create_dir(&path)?;
         let directory = Self(path);
         for entry in std::fs::read_dir(committed)? {

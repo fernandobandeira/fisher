@@ -109,7 +109,7 @@ pub(super) fn search_node(
         &mut || {
             (!interrupted())
                 .then_some(())
-                .ok_or(crate::DepthError::Stopped)
+                .ok_or(crate::DepthError::Interrupted)
         },
     )
     .ok()?;

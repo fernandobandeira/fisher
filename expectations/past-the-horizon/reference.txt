@@ -4,6 +4,8 @@
 # position is run twice: without the switch, plain minimax that stops at the
 # horizon (what fisher's search finds today), and with --past-the-horizon,
 # the rule of fisher-r6y D141 and D142 with the draws of D119. See README.md.
+# The last run, restricted to h1g1, shows the root move's own ply counted in
+# the deepest ply (added after the review of pull request #223).
 
 $ python3 -I reference.py '7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1' 1
 fen 7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1
@@ -412,3 +414,10 @@ depth 1: best cp 900 by ['b5a6']; exhaustive nodes 53; deepest ply 4
     b5c5 cp -100
     b5a5 cp -100
     principal variations reaching the best: ['b5a6 a8b8 a6b6 b8c8', 'b5a6 a8b8 a6b6 b8a8']
+
+$ python3 -I reference.py --past-the-horizon '7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1' 1 h1g1
+fen 7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1
+legal root moves 20; eligible 1
+depth 1: best cp 700 by ['h1g1']; exhaustive nodes 1; deepest ply 1
+    h1g1 cp 700
+    principal variations reaching the best: ['h1g1']

@@ -4,8 +4,9 @@ Written for fisher-esh.2 on 2026-12-01 by an author who implements none of
 fisher-esh.5. It runs ../searchmoves/reference.py with --past-the-horizon
 (plain minimax with the rule of fisher-r6y D141 and D142 and the draws of
 D119, on python-chess 1.11.2) over the positions below, and writes, for each
-position and depth, the exhaustive node count, the deepest ply reached, and
-every root move with its score in UCI form. The tests of search read it to
+position and depth, the root's score, the exhaustive node count, the deepest
+ply reached, and every root move with its score in UCI form. A root with no
+legal move scores its checkmate (`mate -0`) or stalemate (`cp 0`). The tests of search read it to
 check the reference written in Rust, which shares no code with this one.
 
     python3 -m venv venv && venv/bin/pip install chess==1.11.2
@@ -38,23 +39,30 @@ POSITIONS = [
     ("perft position 3", "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", [1, 2, 3]),
     ("rook mate in two", "8/8/5R2/k7/8/3K4/8/8 w - - 0 1", [1, 2, 3]),
     ("two captures", "3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1", [1]),
+    # No move past the horizon: the deepest ply is the root move's.
+    ("a quiet position", "k7/p7/8/8/8/8/P7/K7 w - - 0 1", [1, 2]),
 ]
 
 
 def main():
     reference.PAST_THE_HORIZON = True
     print("# Written by root-scores.py from ../searchmoves/reference.py --past-the-horizon,")
-    print("# python-chess 1.11.2. Fields: name, FEN, depth, exhaustive nodes, deepest ply,")
-    print("# then every root move and its score, in python-chess's order, as 'move score'.")
+    print("# python-chess 1.11.2. Fields: name, FEN, depth, the root's score, exhaustive")
+    print("# nodes, deepest ply, then every root move and its score, in python-chess's")
+    print("# order, as 'move score'.")
     for name, fen, depths in POSITIONS:
         board = chess.Board(fen)
         for depth in depths:
             reference.DEEPEST[0] = 0
             results, nodes = reference.root(board, depth, set())
+            if results:
+                best = max(score for score, _, _ in results)
+            else:
+                best = -reference.MATE if board.is_check() else 0
             moves = "\t".join(f"{move.uci()} {reference.uci_score(score)}"
                               for score, move, _ in results)
-            print(f"{name}\t{board.fen()}\t{depth}\t{nodes}\t{reference.DEEPEST[0]}\t{moves}",
-                  flush=True)
+            print(f"{name}\t{board.fen()}\t{depth}\t{reference.uci_score(best)}\t{nodes}"
+                  f"\t{reference.DEEPEST[0]}\t{moves}", flush=True)
 
 
 if __name__ == "__main__":

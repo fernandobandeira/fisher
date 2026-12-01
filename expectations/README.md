@@ -124,7 +124,9 @@ The depth in the expected line is a literal; `{depth}` belongs to the
 repeated record alone. `multipv` is the literal 1. Time is a whole number
 of milliseconds of at least 1 with no leading zero. The principal
 variation contains one to D UCI moves separated by single spaces, where D
-is the depth. Each move contains two squares
+is the depth. Once fisher-esh.5 turns on `SEARCH_LOOKS_PAST_THE_HORIZON`
+in the runner, it may hold more than D moves, and a mate distance may
+exceed the depth (D143); see [past-the-horizon](past-the-horizon/README.md). Each move contains two squares
 and an optional lowercase promotion suffix. The move pattern excludes
 `0000`. Digits in every allowance are ASCII. The runner checks the nodes
 per second from the reported nodes and time. At depths 1 to 4 it also
@@ -621,8 +623,9 @@ tests of `search` looks past the horizon by the same rule, and gives every
 root score, node count and deepest ply of 40 positions as python-chess
 does. The published mates in two are checked at depth 3. The Stockfish 19
 lines read for D142 are in the README. Without cutoffs the reference is too
-slow for positions with many pieces; the README holds the timings and the
-choice that is the owner's (D140).
+slow for positions with many pieces, so by D152 it judges a small corpus,
+and the same reference with cutoffs past the horizon only judges the whole
+corpus; the README holds the timings.
 
 ## FEN pilot decisions
 

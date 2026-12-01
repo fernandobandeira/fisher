@@ -16,7 +16,7 @@ search are ignored until fisher-esh.5 activates them; see
 | [`exchanges.tsv`](exchanges.tsv) | Seven positions where fisher's search today chooses a capture or promotion that is taken back past the horizon, with the score counted by hand and every root move that reaches it. |
 | [`reference.txt`](reference.txt) | python-chess's reference on the seven, stopping at the horizon and looking past it. |
 | [`root-scores.py`](root-scores.py) | Writes `root-scores.tsv` from python-chess's reference. |
-| [`root-scores.tsv`](root-scores.tsv) | Every root move's score, the node count and the deepest ply, for 40 positions and depths, past the horizon. The reference in Rust must give each. |
+| [`root-scores.tsv`](root-scores.tsv) | The root's score, every root move's score, the node count and the deepest ply, for 42 positions and depths, past the horizon. The reference in Rust must give each. A root with no legal move scores `mate -0` (checkmated) or `cp 0` (stalemated). |
 
 ## The rule
 
@@ -99,9 +99,11 @@ Stockfish 19 sends
     info depth 3 seldepth 2 multipv 1 score mate 1 nodes 74 nps 74000 hashfull 0 tbhits 0 time 1 pv b6b7
 
 for a mate in one (D151). No check here asks that it reach the depth. The
-reference's selective depth is the deepest ply any move reached, so it is 1
-there; how fisher counts it against Stockfish's `ply + 1` is fisher-esh.6's
-to settle.
+reference's selective depth is the deepest ply any move of its walk reached,
+on every line, not only the principal variation: on that position at depth 3
+it is 4 (`root-scores.tsv`, "mate in one"). Stockfish counts only the nodes
+it searches as principal-variation nodes, and adds one. How fisher counts it
+is fisher-esh.6's to settle.
 
 ## The exchanges
 
@@ -118,8 +120,10 @@ check run on it fails with exactly these moves.
 2. **En passant opens a file.** `4r2k/8/8/3pP3/5P2/8/4N3/6K1 w - d6`, depth 1.
    White 300 + 100 + 100, Black 500 + 100: -100. Today e5d6 (en passant) at
    `cp 0`. Past it, exd6 empties e5, and Re8xe2 takes the knight, which
-   nothing takes back: -300. Any other move keeps e5 blocked; Rxe5 would lose
-   the rook to fxe5, so Black stands pat: `cp -100`, nine root moves. No
+   nothing takes back: -300. e5e6 lets Rxe6 take the pawn, and f4f5 leaves
+   e5 to Rxe5: -200 each. Every other move keeps e5 blocked and defended;
+   Rxe5 would lose the rook to fxe5, so Black stands pat: `cp -100`, nine
+   root moves. No
    capture can be taken back by en passant, which only answers a pawn's
    two-square move; here en passant is the capture at the last ply, and its
    cost lies past it.
@@ -185,7 +189,11 @@ Apple arm64 machine, one case per process:
 
 Remembering positions already scored past the horizon (D140 allows it: it
 changes no score and no node count, `remembering_changes_nothing`) is what
-makes the small positions fast; it does not save the large ones.
+makes the small positions fast; it does not save the large ones. What it
+remembers holds the position and the reversible moves since the last
+capture or pawn move, with the root's place among them
+(`what_is_remembered_holds_the_reversible_moves_and_the_root`, which fails
+if that history is left out).
 
 So the reference without cutoffs judges a small corpus: the staged
 exchanges, the examples of the comparison corpus at depths 1 to 3, perft
@@ -194,24 +202,35 @@ small positions of the open scores at depths 1 to 3, the six roots of
 `draws::staged` after their earlier positions, and the eleven roots of the
 second occurrence.
 
-**For the owner (D140).** The rest of the comparison corpus, and the check
-that the reference finds all 100 mates in two, need a choice:
+**The owner's decision (D152).** The same reference with cutoffs past the
+horizon only (`Horizon::LookPastWithCutoffs`) judges the whole comparison
+corpus at today's depths: each position at the horizon is searched with no
+bound, with the captures ordered by the piece they take, so every root
+move's score is still exact. The comparison checks the score and the chosen
+root move, and keeps the number of root moves as the lower bound on nodes;
+only the upper bound needs the reference without cutoffs. On the small
+corpus the two forms give the same scores
+(`with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same`,
+and on the 42 lines of `root-scores.tsv`).
 
-- **Recommended:** accept the same reference with cutoffs past the horizon
-  only (`Horizon::LookPastWithCutoffs`): each position at the horizon is
-  searched with no bound, with the captures ordered by the piece they take,
-  so every root move's score is still exact. It gives the same scores as the
-  reference without cutoffs wherever both finish
-  (`with_cutoffs_past_the_horizon_every_root_move_scores_the_same`), but
-  not an exhaustive node count, so the comparison drops the node bound there.
-  It runs in release only; perft positions 2 and 6 at depth 3 take over a
-  minute each.
-- Or keep only the small corpus, and leave the middle-game positions and the
-  reference's own pass over the mates out of the comparison. The search's
-  check on the mates needs no reference and stays.
+A case that takes about a minute or more in release runs in the weekly
+published suite (`scripts/check-published-suite`), as D152 says. The
+mutation job also runs the tests of `search` once per mutant, so any test
+of this ticket that takes more than a couple of seconds runs there too, and
+`scripts/check` keeps a smaller corpus for the same claim. With the
+reference standing in for the search, the whole corpus took 126 s in release
+without perft positions 2, 4 and 6 at depth 3, one case 44 s. Weekly:
 
-Both tests that depend on the choice are ignored with the reason
-`the owner's decision (D140)`.
+- the reference's own pass over the 100 mates in two at depth 3;
+- the two forms of the reference on the small corpus (`scripts/check` keeps
+  them on the 42 lines of `root-scores.tsv`);
+- the walk with the horizon scored by material against the forms before, on
+  the whole corpus (`scripts/check` keeps the examples and perft position 3);
+- once fisher-esh.5 activates it, the comparison of the search on the whole
+  corpus (`scripts/check` keeps the small corpus).
+
+If a weekly case does not finish within the workflow's time limit, its depth
+goes to the owner.
 
 ## Reproducing
 
@@ -221,7 +240,9 @@ Both tests that depend on the choice are ignored with the reason
     cd ../past-the-horizon
     venv/bin/python -I root-scores.py ../searchmoves > root-scores.tsv
 
-`reference.txt` lists each command it ran. The go-mate reference gained the
+`reference.txt` lists each command it ran. The last one, restricted to
+h1g1, shows the root move's ply counted in the deepest ply: before the
+review of pull request #223 the script reported 0 there. The go-mate reference gained the
 same switch (`minimax.py --past-the-horizon`, in
 [`../go-mate/reference.txt`](../go-mate/reference.txt)) for fisher-esh.3.
 Without the switch, both print what they printed before: the 14 commands of
@@ -232,15 +253,20 @@ for byte.
 ## Activation
 
 fisher-esh.5 deletes each `#[ignore = "fisher-esh.5 ..."]` in
-`crates/search/src/tests/past_the_horizon/`, and sets
-`SEARCH_LOOKS_PAST_THE_HORIZON` to `true` in `crates/fisher/tests/transcripts.rs`,
-so that the transcript runner replays a variation past the depth. Nothing
-else there changes. Run with `--ignored` on fisher at `99f76ba`, the
+`crates/search/src/tests/past_the_horizon/`. The comparison on the whole
+corpus instead keeps an ignore that says to run it in release mode, and
+gains a line in `scripts/check-published-suite`. fisher-esh.5 also sets
+`SEARCH_LOOKS_PAST_THE_HORIZON` to `true` in
+`crates/fisher/tests/transcripts.rs`: the transcript runner then accepts a
+principal variation and a mate distance past the depth, and replays the
+variation by D141 to D143 and D151. The runner's own tests of the grammar of
+a search that stops at the horizon keep that grammar; two tests run the new
+one now. Nothing else there changes. With the switch on and today's search,
+21 session transcripts fail: their sessions are fisher-esh.3's to restage. Run with `--ignored` on fisher at `99f76ba`, the
 exchanges fail with today's moves (above), the small corpus fails at perft
 position 3 at depth 1, whose variation ends in check, and every mate in two
 fails at depth 3.
 
 The other comparisons of the tests of `search` still use the reference that
 stops at the horizon, and fail once the search looks past it. Moving them to
-`past_the_horizon_*` is a change to the checks, so it is fisher-esh.3's, or
-the owner's to give to fisher-esh.5.
+`past_the_horizon_*` is fisher-esh.3's (D152).

@@ -30,7 +30,8 @@ fisher-r6y D141 and D142, and adds the draws by rule of D119:
 - Every move played is a node, past the horizon too. A tie keeps the first
   move in legal order; standing pat keeps a tie with every move. A
   checkmate past the horizon is a mate score at its distance. "deepest ply"
-  is the deepest ply any move reached.
+  is the deepest ply any move reached, the root move's ply 1 included.
+- A root with no legal move prints its checkmate or stalemate score.
 
 Without the switch the output is what it was before, byte for byte.
 """
@@ -158,6 +159,7 @@ def root(board, depth, eligible):
         if eligible and move not in eligible:
             continue
         board.push(move)
+        DEEPEST[0] = max(DEEPEST[0], 1)
         score, pvs, child_nodes = negamax(board, depth - 1, 1)
         board.pop()
         nodes += 1 + child_nodes
@@ -181,6 +183,11 @@ def main():
     for d in range(1, depth + 1):
         DEEPEST[0] = 0
         results, nodes = root(board, d, eligible)
+        if not results:
+            # A root with no legal move: checkmate or stalemate, at ply 0.
+            terminal = -MATE if board.is_check() else 0
+            print(f"depth {d}: no legal move; score {uci_score(terminal)}; exhaustive nodes 0")
+            continue
         best = max(score for score, _, _ in results)
         best_moves = [m.uci() for s, m, _ in results if s == best]
         best_pvs = [pv for s, _, pvs in results if s == best for pv in pvs]

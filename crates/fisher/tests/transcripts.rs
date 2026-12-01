@@ -828,6 +828,35 @@ fn reply_matches(expected: &str, actual: &str) -> bool {
 /// in `uci-runner/` expects.
 const REPLAY_DEPTH: u8 = 4;
 
+/// Whether fisher's search looks past the horizon (fisher-esh). fisher-esh.5
+/// sets it when its search does: the replay of D5 then accepts a variation
+/// that runs past the depth under fisher-r6y D141 to D143 and D151
+/// (`principal_variation::verify_past_the_horizon_after`).
+const SEARCH_LOOKS_PAST_THE_HORIZON: bool = false;
+
+thread_local! {
+    /// What the runner expects on this thread: `SEARCH_LOOKS_PAST_THE_HORIZON`,
+    /// unless a test of the runner asks for the other with `with_horizon`.
+    static LOOKS_PAST_THE_HORIZON: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(SEARCH_LOOKS_PAST_THE_HORIZON) };
+}
+
+/// Whether the runner expects a search that looks past the horizon: a
+/// principal variation and a mate distance may then exceed the depth, and
+/// the replay of D5 follows D141 to D143 and D151.
+fn looks_past_the_horizon() -> bool {
+    LOOKS_PAST_THE_HORIZON.with(std::cell::Cell::get)
+}
+
+/// Runs `run` with the runner expecting a search that looks past the
+/// horizon, or not, on this thread.
+fn with_horizon<T>(looks_past: bool, run: impl FnOnce() -> T) -> T {
+    let before = LOOKS_PAST_THE_HORIZON.with(|cell| cell.replace(looks_past));
+    let result = run();
+    LOOKS_PAST_THE_HORIZON.with(|cell| cell.set(before));
+    result
+}
+
 /// The positions where a transcript leaves the score open. The tests of
 /// `search` compare each of them with plain minimax at depths 1 to 4.
 const OPEN_SCORES: &str = include_str!("../../../test-data/open-scores.txt");
@@ -877,44 +906,47 @@ fn single_replies_keep_allowances_to_literal_depths() {
 
 #[test]
 fn info_allowance_matches_the_documented_grammar() {
-    let expected =
-        "info depth 4 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}";
-    // The allowance pattern in expectations/README.md sets these results.
-    let cases = [
-        ("cp 0 nodes 0 nps 0 time 1 pv a7a8q", true),
-        (
-            "cp 100 nodes 197281 nps 197281000 time 1 pv b1a3 b8a6",
-            true,
-        ),
-        ("cp -100 nodes 20 nps 20000 time 1 pv b1a3", true),
-        ("mate 2 nodes 20 nps 20000 time 1 pv b1a3", true),
-        (
-            "mate -2 nodes 20 nps 20000 time 1 pv b1a3 b8a6 g1f3 g8f6",
-            true,
-        ),
-        ("cp 0 nodes 020 nps 20000 time 1 pv b1a3", false),
-        ("cp +-100 nodes 20 nps 20000 time 1 pv b1a3", false),
-        ("mate 0 nodes 20 nps 20000 time 1 pv b1a3", false),
-        ("cp 0 nodes 20 nps 20000 time 01 pv b1a3", false),
-        ("cp 0 nodes 1 nps 020 time 50 pv b1a3", false),
-        ("cp 0 nodes 0 nps 00 time 1 pv a7a8q", false),
-        ("cp 0 nodes 20 nps -1 time 1 pv b1a3", false),
-        ("cp 0 nodes 20 nps 20000 time 1 pv 0000", false),
-        ("cp 0 nodes 20 nps 20000 time 1 pv a7a8K", false),
-        ("cp 0 nodes 0 nps 0 time 1 pv a7a8k", false),
-        ("cp 0 nodes 0 nps 0 time 1 pv a7a8p", false),
-        ("cp 0 nodes 20 nps 20000 time 1 pv b1a3 ", false),
-        ("cp 0 nodes 20 nps 20000 time 1 pv b1a3  b8a6", false),
-        (
-            "cp 0 nodes 20 nps 20000 time 1 pv b1a3 b8a6 g1f3 g8f6 a2a3",
-            false,
-        ),
-    ];
+    // The grammar of a search that stops at the horizon (fisher-esh.2).
+    with_horizon(false, || {
+        let expected =
+            "info depth 4 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}";
+        // The allowance pattern in expectations/README.md sets these results.
+        let cases = [
+            ("cp 0 nodes 0 nps 0 time 1 pv a7a8q", true),
+            (
+                "cp 100 nodes 197281 nps 197281000 time 1 pv b1a3 b8a6",
+                true,
+            ),
+            ("cp -100 nodes 20 nps 20000 time 1 pv b1a3", true),
+            ("mate 2 nodes 20 nps 20000 time 1 pv b1a3", true),
+            (
+                "mate -2 nodes 20 nps 20000 time 1 pv b1a3 b8a6 g1f3 g8f6",
+                true,
+            ),
+            ("cp 0 nodes 020 nps 20000 time 1 pv b1a3", false),
+            ("cp +-100 nodes 20 nps 20000 time 1 pv b1a3", false),
+            ("mate 0 nodes 20 nps 20000 time 1 pv b1a3", false),
+            ("cp 0 nodes 20 nps 20000 time 01 pv b1a3", false),
+            ("cp 0 nodes 1 nps 020 time 50 pv b1a3", false),
+            ("cp 0 nodes 0 nps 00 time 1 pv a7a8q", false),
+            ("cp 0 nodes 20 nps -1 time 1 pv b1a3", false),
+            ("cp 0 nodes 20 nps 20000 time 1 pv 0000", false),
+            ("cp 0 nodes 20 nps 20000 time 1 pv a7a8K", false),
+            ("cp 0 nodes 0 nps 0 time 1 pv a7a8k", false),
+            ("cp 0 nodes 0 nps 0 time 1 pv a7a8p", false),
+            ("cp 0 nodes 20 nps 20000 time 1 pv b1a3 ", false),
+            ("cp 0 nodes 20 nps 20000 time 1 pv b1a3  b8a6", false),
+            (
+                "cp 0 nodes 20 nps 20000 time 1 pv b1a3 b8a6 g1f3 g8f6 a2a3",
+                false,
+            ),
+        ];
 
-    for (suffix, matches) in cases {
-        let actual = format!("info depth 4 multipv 1 score {suffix}");
-        assert_eq!(search_info_matches(expected, &actual), matches, "{actual}");
-    }
+        for (suffix, matches) in cases {
+            let actual = format!("info depth 4 multipv 1 score {suffix}");
+            assert_eq!(search_info_matches(expected, &actual), matches, "{actual}");
+        }
+    })
 }
 
 struct SearchInfo<'a> {
@@ -989,8 +1021,9 @@ impl SearchInfo<'_> {
                     && (slot(full.nps, "{nps}") || nonnegative_decimal(full.nps))
                     && (slot(full.pv, "{pv}")
                         || (full.pv.split(' ').all(uci_move_matches)
-                            && full.pv.split(' ').count()
-                                <= self.depth.parse().unwrap_or(usize::MAX)))
+                            && (looks_past_the_horizon()
+                                || full.pv.split(' ').count()
+                                    <= self.depth.parse().unwrap_or(usize::MAX))))
             })
     }
 
@@ -1065,12 +1098,41 @@ fn reported_score(text: &str, depth: u8) -> io::Result<i32> {
         return Err(io::Error::other("mate 0 at a searched depth"));
     }
     let plies = 2 * mate.abs() - i32::from(mate > 0);
-    if plies > i32::from(depth) {
+    if plies > i32::from(u8::MAX) {
+        return Err(io::Error::other(format!(
+            "mate {mate} is {plies} plies, more than a mate distance holds"
+        )));
+    }
+    // Past the horizon a checkmate may lie beyond the depth (D143); the
+    // variation must then reach it (`verify_mate_reached`).
+    if plies > i32::from(depth) && !looks_past_the_horizon() {
         return Err(io::Error::other(format!(
             "mate {mate} exceeds the search depth {depth}"
         )));
     }
     Ok(mate.signum() * (principal_variation::MATE_SCORE - plies))
+}
+
+/// A mate score is as many plies as its principal variation has moves: the
+/// variation runs to the checkmate (D143). The runner asks it above
+/// `REPLAY_DEPTH`, where the board is not replayed; below, the replay of D5
+/// asks more.
+fn verify_mate_reached(score: &str, pv: &str) -> io::Result<()> {
+    let Some(mate) = score
+        .strip_prefix("mate ")
+        .and_then(|mate| mate.parse::<i32>().ok())
+    else {
+        return Ok(());
+    };
+    let plies = 2 * mate.abs() - i32::from(mate > 0);
+    let moves = pv.split(' ').count();
+    if usize::try_from(plies).ok() == Some(moves) {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!(
+            "mate {mate} is {plies} plies, but the principal variation has {moves} moves"
+        )))
+    }
 }
 
 /// A `{score}` at depths 1 to `REPLAY_DEPTH` must come from a position
@@ -1625,11 +1687,19 @@ impl<I: TranscriptIo> Session<I> {
             return Ok(());
         };
         let score = reported_score(info.score, depth)?;
+        if !checked {
+            verify_mate_reached(info.score, full.pv)?;
+        }
         // Searched lines at depths 1 to 4 get the replay of D5, which counts
         // the positions the moves of the position command passed through.
         if checked {
             let position = self.search_position("a principal variation")?;
-            principal_variation::verify_after(
+            let replay = if looks_past_the_horizon() {
+                principal_variation::verify_past_the_horizon_after
+            } else {
+                principal_variation::verify_after
+            };
+            replay(
                 &position.earlier,
                 &position.chess,
                 depth,
@@ -2661,26 +2731,29 @@ fn rejects_short_nonterminal_variations() -> io::Result<()> {
 
 #[test]
 fn rejects_variations_longer_than_the_depth() -> io::Result<()> {
-    let mut variation = Vec::new();
-    for movement in QUIET_VARIATION.into_iter().chain(["f1b5"]) {
-        variation.push(movement);
-        let length = variation.len();
-        reference_line_end("startpos", &variation)?;
-        if length > 1 {
-            let depth = length - 1;
-            // A literal response reaches replay even when its length would
-            // disqualify it from the searched info allowance.
-            assert_replay_rejection(
-                replay_line("startpos", depth, "cp 0", &variation),
-                depth,
-                &format!("principal variation exceeds depth {depth}"),
-            );
+    // The replay of a search that stops at the horizon (fisher-esh.2).
+    with_horizon(false, || {
+        let mut variation = Vec::new();
+        for movement in QUIET_VARIATION.into_iter().chain(["f1b5"]) {
+            variation.push(movement);
+            let length = variation.len();
+            reference_line_end("startpos", &variation)?;
+            if length > 1 {
+                let depth = length - 1;
+                // A literal response reaches replay even when its length would
+                // disqualify it from the searched info allowance.
+                assert_replay_rejection(
+                    replay_line("startpos", depth, "cp 0", &variation),
+                    depth,
+                    &format!("principal variation exceeds depth {depth}"),
+                );
+            }
+            if length <= usize::from(REPLAY_DEPTH) {
+                replay_startpos_line(&variation, 0)?;
+            }
         }
-        if length <= usize::from(REPLAY_DEPTH) {
-            replay_startpos_line(&variation, 0)?;
-        }
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 #[test]
@@ -3074,4 +3147,193 @@ fn accepts_a_variation_that_ends_at_insufficient_material_with_score_0() -> io::
         );
     }
     Ok(())
+}
+
+// The replay of D5 for a variation that runs past the horizon (fisher-esh.2,
+// D141 to D143 and D151), on variations reasoned by hand from the staged
+// exchanges of expectations/past-the-horizon/. The same cases run on the copy
+// in the tests of `search`.
+mod past_the_horizon {
+    use std::io;
+
+    use super::{chess_from_fen, principal_variation};
+
+    /// The queen takes a defended pawn.
+    const QUEEN: &str = "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1";
+    /// The capture that gives check.
+    const CHECK: &str = "r5k1/8/8/3p2p1/7n/8/8/1K5Q w - - 0 1";
+    /// The capture that stalemates.
+    const STALEMATE: &str = "k7/8/1p6/1Q6/8/8/8/7K w - - 0 1";
+    /// The rook mate in two: d3c4, a5a4 forced, f6a6.
+    const ROOK_MATE: &str = "8/8/5R2/k7/8/3K4/8/8 w - - 0 1";
+
+    fn replay(fen: &str, depth: u8, score: i32, line: &[&str]) -> io::Result<Result<(), String>> {
+        Ok(principal_variation::verify_past_the_horizon_after(
+            &[],
+            &chess_from_fen(fen)?,
+            depth,
+            score,
+            line,
+        ))
+    }
+
+    #[test]
+    fn a_capture_taken_back_past_the_depth_ends_where_the_material_is_the_score() -> io::Result<()>
+    {
+        assert_eq!(replay(QUEEN, 1, -100, &["d1d5", "c6d5"])?, Ok(()));
+        assert_eq!(
+            replay(QUEEN, 1, 800, &["d1d5", "c6d5"])?,
+            Err(format!(
+                "{QUEEN}: principal variation ends with material -100, not the score 800"
+            ))
+        );
+        assert_eq!(
+            principal_variation::verify_after(
+                &[],
+                &chess_from_fen(QUEEN)?,
+                1,
+                -100,
+                ["d1d5", "c6d5"]
+            ),
+            Err(format!("{QUEEN}: principal variation exceeds depth 1"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn past_the_depth_a_quiet_move_out_of_check_is_rejected() -> io::Result<()> {
+        assert_eq!(
+            replay(QUEEN, 1, 700, &["d1d2", "h8g8"])?,
+            Err(format!(
+                "{QUEEN}: principal variation plays h8g8 after 1 plies, past the horizon, \
+                 which is neither a capture nor a promotion to a queen, out of check"
+            ))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn past_the_depth_a_side_in_check_plays_any_move_and_may_not_stand_pat() -> io::Result<()> {
+        assert_eq!(replay(CHECK, 1, 500, &["h1d5", "g8h7", "d5a8"])?, Ok(()));
+        assert_eq!(
+            replay(CHECK, 1, 0, &["h1d5"])?,
+            Err(format!(
+                "{CHECK}: principal variation ends in check after 1 plies, \
+                 where the side to move may not stand pat"
+            ))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn past_the_depth_a_stalemate_scores_0() -> io::Result<()> {
+        assert_eq!(replay(STALEMATE, 1, 0, &["b5b6"])?, Ok(()));
+        assert_eq!(
+            replay(STALEMATE, 1, 900, &["b5b6"])?,
+            Err(format!(
+                "{STALEMATE}: principal variation ends in stalemate after 1 plies, \
+                 so the score is 0, not 900"
+            ))
+        );
+        Ok(())
+    }
+
+    /// A depth-1 line whose principal variation runs a ply past the depth
+    /// passes the `{pv}` allowance and the replay.
+    #[test]
+    fn the_runner_accepts_a_variation_past_the_depth_under_the_pv_allowance() -> io::Result<()> {
+        let info = "info depth 1 multipv 1 score cp -100 nodes 2 nps 2000 time 1 pv d1d5 c6d5";
+        let bestmove = "bestmove d1d5 ponder c6d5";
+        let transcript = format!(
+            "> position fen {QUEEN}\n> go depth 1\n\
+             < info depth 1 multipv 1 score cp -100 nodes {{nodes}} nps {{nps}} time {{time}} pv {{pv}}\n\
+             < {bestmove}\n! exit\n"
+        );
+        super::with_horizon(true, || {
+            super::run_against_fake(&transcript, vec![vec![], vec![info, bestmove]])
+        })?;
+        Ok(())
+    }
+
+    /// Black is mated a ply past the depth: Ka1, Qxa2. Both Python
+    /// references give depth 1, `mate -1`, `pv b1a1 c2a2`.
+    #[test]
+    fn the_runner_accepts_a_mate_past_the_depth() -> io::Result<()> {
+        super::with_horizon(true, || {
+            super::replay_line(
+                "fen 8/8/8/8/8/1K6/p1Q5/1k6 b - - 0 1",
+                1,
+                "mate -1",
+                &["b1a1", "c2a2"],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// Above the depth the runner replays, a mate score must still fit
+    /// fisher's count of plies and be reached by its variation: `e2e4`
+    /// from the starting position reaches no checkmate (the review of pull
+    /// request #223).
+    #[test]
+    fn the_runner_rejects_a_mate_its_variation_cannot_reach() {
+        for (score, expected) in [
+            (
+                "mate 32767",
+                "mate 32767 is 65533 plies, more than a mate distance holds",
+            ),
+            (
+                "mate 3",
+                "mate 3 is 5 plies, but the principal variation has 1 moves",
+            ),
+            (
+                "mate -2",
+                "mate -2 is 4 plies, but the principal variation has 1 moves",
+            ),
+        ] {
+            let error = super::rejection(super::with_horizon(true, || {
+                super::replay_line("startpos", 5, score, &["e2e4"])
+            }));
+            assert!(error.contains(expected), "{score}: {error}");
+        }
+    }
+
+    /// The clock reaches 100 on Qd4: a draw by rule. Bxd4 would then leave
+    /// insufficient material, which also scores 0.
+    const FIFTY: &str = "7k/6b1/8/8/8/8/8/K2Q4 w - - 99 1";
+
+    #[test]
+    fn a_variation_stops_at_a_draw_by_rule() -> io::Result<()> {
+        assert_eq!(replay(FIFTY, 1, 0, &["d1d4"])?, Ok(()));
+        let expected = Err(format!(
+            "{FIFTY}: principal variation continues after a draw by rule after 1 plies"
+        ));
+        assert_eq!(replay(FIFTY, 1, 0, &["d1d4", "g7d4"])?, expected);
+        // A search that stops at the horizon may still go on (fisher-1ei).
+        assert_eq!(
+            principal_variation::verify_after(&[], &chess_from_fen(FIFTY)?, 2, 0, ["d1d4", "g7d4"]),
+            Ok(())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_checkmate_at_the_horizon_is_a_mate_score() -> io::Result<()> {
+        let mate = principal_variation::MATE_SCORE - 3;
+        let line = ["d3c4", "a5a4", "f6a6"];
+        assert_eq!(replay(ROOK_MATE, 3, mate, &line)?, Ok(()));
+        assert_eq!(
+            principal_variation::verify(&chess_from_fen(ROOK_MATE)?, 3, mate, line),
+            Err(format!(
+                "{ROOK_MATE}: principal variation does not end in the reported mate"
+            ))
+        );
+        assert_eq!(
+            replay(ROOK_MATE, 3, 500, &line)?,
+            Err(format!(
+                "{ROOK_MATE}: principal variation ends in checkmate after 3 plies, \
+                 so the score is a mate, not 500"
+            ))
+        );
+        Ok(())
+    }
 }

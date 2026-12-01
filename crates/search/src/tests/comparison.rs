@@ -210,7 +210,7 @@ fn seeded_walk(mut seed: u64) -> Result<Vec<Position>, Box<dyn Error>> {
 }
 
 /// The positions of the examples reasoned by hand in `tests/search.rs`.
-const EXAMPLES: [&str; 8] = [
+pub(super) const EXAMPLES: [&str; 8] = [
     // A free capture.
     "7k/q7/8/8/8/8/8/R6K w - - 0 1",
     // A free capture with a reply that captures nothing.

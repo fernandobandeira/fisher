@@ -22,8 +22,13 @@
 # The search that stops at the horizon scores a1b2 and e6d5 at cp 100 here,
 # so this session fails until fisher-esh.5.
 # The node total reads {nodes}: positions at the horizon are in check (D145).
-# D106 and expectations/pondering/second-moves.py --past-the-horizon: d5d4 is the
-# only reply that reaches mate 2, so the ponder move is literal.
+# D106: the ponder move is the variation's second move, d5d4. It is the only
+# one: at the horizon Black is in check and d5d4 is its only legal move, and
+# reference.py --past-the-horizon prints a single variation reaching mate 2,
+# a1b2 d5d4 b2d4. expectations/pondering/second-moves.py --past-the-horizon
+# lists second moves only from depth 2, where the reply lies inside the depth:
+# at depth 2 it prints "a1b2 mate 2: second moves d5d4", and at depth 1 "second
+# moves none" (expectations/pondering/second-moves.txt).
 > position fen q6k/8/4Q1K1/p2p4/8/8/1p6/B7 w - - 0 1
 > go depth 1
 < info depth 1 multipv 1 score mate 2 nodes {nodes} nps {nps} time {time} pv a1b2 d5d4 b2d4

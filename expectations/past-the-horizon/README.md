@@ -435,6 +435,7 @@ at depth 1 goes (28 moves tie at cp 1400); `pv a2d2 f3d2` at depth 2 stays.
 - `d1 mpv1 cp 0 n 20 pv {pv}` → `d1 mpv1 cp 0 n {nodes} pv {pv}`
 - `d1 mpv1 cp 100 n 31 pv e4d5` → `d1 mpv1 cp 0 n {nodes} pv {pv}`
 - `bestmove e4d5` → `bestmove {legal}`
+- added after it: `position startpos moves e2E4 D7d5 E4D5`, `go depth 1`, `d1 mpv1 cp 0 n {nodes} pv d8d5`, `bestmove d8d5` (the review of pull request #225: the reply after e4 d5 is also the starting position's, so this one tells a parser that dropped the moves apart)
 
 ##### `go-depth.uci`
 
@@ -677,19 +678,37 @@ ignored until fisher-esh.5, which then deletes the old one:
 | `several_variations.rs`: `search_passes_the_comparison_corpus` (settings 2, 3, 255) | part of `check_case` in the two corpus tests above | as above |
 | `move_order_memory.rs`: `carried_memory_keeps_the_full_minimax_ranking`, `carried_memory_keeps_the_minimax_score_and_an_equal_best_move` | part of `check_case` | as above |
 | `move_order_memory.rs`: `ties_keep_the_previous_best_then_follow_legal_order` | `ties_keep_the_previous_best_then_follow_legal_order_past_the_horizon`, on [`tied-root-moves.txt`](tied-root-moves.txt) | by default |
+| `move_order_memory.rs`: `a_previous_best_loses_priority_when_it_is_no_longer_equal_best` | `a_previous_best_loses_priority_when_it_is_no_longer_equal_best_past_the_horizon` on `5n2/8/8/8/1K6/4b3/2k2B2/4R3 b`, and `a_previous_best_loses_priority_in_the_reference_s_ranking` (now): past the horizon its old position has f8h6 alone best at both depths | by default |
 | `tied_root_moves.rs` | `the_tied_positions_tie_past_the_horizon` | by default, now |
 | `remembered_move/at_the_same_ply.rs`, `remembered_move/from_previous_root.rs` | `a_remembered_reply_keeps_the_reference_s_result`, `the_remembered_move_keeps_the_reference_s_result_from_the_position_in_hand` | by default |
-| `draws/staged.rs`, `draws/second_occurrence/staged.rs` (their roots) | the small corpus of `staged.rs` (fisher-esh.2) holds every root of both, with their draws | as fisher-esh.2 set |
+| `draws/staged.rs`, `draws/second_occurrence/staged.rs` (their roots and checks) | every root of both is in the small corpus of `staged.rs`, after its earlier positions and with its draws; `compare` now also checks that a variation per root move comes best first, that the result's score is the first variation's, and every prefix of every variation, and `check_case` asks settings 2, 3 and 255 there too | by default, as fisher-esh.2 set |
+| `draws/staged.rs`: the staged root scores of `../draws/` (`compare_staged_depth`); `table_positions/`; the Syzygy comparisons | fisher-qd7, which blocks fisher-esh.5 | — |
 
 `check_case` makes, at one root and depth, every check those comparisons
 made: `compare` of fisher-esh.2 (score, chosen move, node bound, replay and
-prefixes, every root move's score); `minimax` and `minimax_until_interrupted`
-equal to one variation; at settings 2, 3 and 255 the count, distinct root
-moves with the reference's scores ranked best first, each variation's replay
-and prefixes, and the first variation equal to setting 1; and, with memory
-carried from depth 1, the exact ranking with D73's ties and, at setting 1,
-the score, an equal-best move and the prefixes. One process computes each
-reference answer once for all of them.
+prefixes, every root move's score, and, after the review of pull request
+#225, the order of the variations, the result's score against the first
+variation's and the prefixes of every variation, with the root's earlier
+positions); at settings 2, 3 and 255 the count, distinct root moves with the
+reference's scores ranked best first, the result's score the first
+variation's, each variation's replay and prefixes, and the first variation
+equal to setting 1, with the earlier positions too. For a root given alone
+it also checks `minimax` and `minimax_until_interrupted` equal to one
+variation, and, with memory carried from depth 1, the exact ranking with
+D73's ties, an empty variation failing, and at setting 1 the score of the
+result and of its first variation, before the conversion to `SearchResult`
+drops the second, an equal-best move and the prefixes. The published mates
+check the move the search actually chose in those results, and in each
+result of the games on kept tables. One process computes each reference
+answer once for all of them.
+
+Shown failing on broken copies (by default):
+`variations_out_of_order_fail_on_a_root_with_history` in `staged.rs`
+(variations listed worst first, and a result score that is not the first
+variation's, on a draw root after its earlier positions; without the new
+checks it fails with "reversed variations passed"), and
+`an_empty_variation_or_a_wrong_first_score_fails` (an empty carried
+variation, and a wrong first-variation score that `check_single` passes).
 
 Run with `--ignored` in release on fisher at `f5ba00a`, every moved check
 fails on today's search, except
@@ -703,19 +722,24 @@ search already meets it:
 - whole corpus: `r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w
   KQkq - 0 1 after 0 earlier positions at depth 1: the search scores cp 300,
   the reference cp 0`;
-- remembered reply: `the search scores Centipawns(700), the reference
-  Centipawns(400)`;
+- remembered reply: `the first variation scores Centipawns(700), the
+  reference Centipawns(400)`;
+- a previous best losing priority: `5n2/8/8/8/1K6/4b3/2k2B2/4R3 b - - 0 1
+  at depth 1, setting 2: ranking [("e3f2", Centipawns(100)), ("c2d3",
+  Centipawns(-200))], the reference [("e3f2", Centipawns(100)), ("e3d2",
+  Centipawns(0))]`;
 - ties: the variations of `2B1k3/8/1p6/8/6pP/8/7K/8 w` differ from the
   reference's.
 
-Not moved here, and named for the owner: `table_positions/` (the positions of
+Not moved here: `table_positions/` (the positions of
 the transposition-table checks were chosen by properties of the reference
 that stops at the horizon, and `with_table.rs` and `with_scores.rs` judge
 against it), the integration tests in `crates/search/tests/search.rs`
 (hand-reasoned values such as 59 nodes), the tests of `deepening` (59 and 79
 nodes), and the Syzygy sessions and values staged for fisher-wkh.5 and
-fisher-wkh.6. They are outside what this slice may change, or need new
-positions chosen against the reference past the horizon: fisher-qd7.
+fisher-wkh.6, and the staged root scores of `../draws/`. They are outside
+what this slice may change, or need new positions chosen against the
+reference past the horizon. fisher-qd7 owns them, and blocks fisher-esh.5.
 
 ### How long the moved comparisons take
 
@@ -743,9 +767,9 @@ with the reference standing in, without perft positions 2, 4 and 6 at depth
 3. With them the whole corpus takes about 1,360 s here, about 41 minutes on
 the runner, before the 25 minutes the published suite already takes. The
 deeper cases take hours. So neither fits the weekly suite's 40 minutes, and
-none is in `scripts/check-published-suite`: by D152 their depths go to the
-owner, with the options of parallel jobs, a longer limit, or another
-reference (cutoffs inside the depth as well).
+none is in `scripts/check-published-suite`. The owner chose (D153) a third
+form of the reference, with cutoffs inside the depth too, to judge the deep
+weekly comparisons: fisher-esh.7, after this slice.
 
 ## Reproducing
 

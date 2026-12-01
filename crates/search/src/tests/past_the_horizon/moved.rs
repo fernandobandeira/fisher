@@ -39,11 +39,13 @@
 
 use std::{cmp::Reverse, error::Error, num::NonZeroU8};
 
-use rules::Position;
+use rules::{Move, Position};
 
-use super::{Draws, check_each_prefix, compare, exported, reference, staged::small_corpus};
+use super::{
+    Draws, check_each_prefix, compare, exported, reference, staged::small_corpus, standing_in,
+};
 use crate::{
-    FinishedResult, SearchResult, minimax, minimax_until_interrupted,
+    FinishedResult, Score, SearchResult, minimax, minimax_until_interrupted,
     tests::{
         MemoryWithTable,
         comparison::{move_text, score_value, visit_comparison_corpus},
@@ -66,19 +68,46 @@ fn root_moves(horizon: Horizon, position: &Position, depth: u8) -> PlainMinimax 
     reference(Draws::ByRule, horizon, &[], position, depth).minimax
 }
 
-/// Every moved check at one root and depth (the module's comment lists them).
-fn check_case(horizon: Horizon, position: &Position, depth: u8) -> Result<(), String> {
-    compare(&exported, Draws::ByRule, horizon, &[], position, depth)?;
-    check_exported_forms(position, depth)?;
+/// The root moves the search chose in the checks that `assert_published_mate_move`
+/// of `comparison.rs` looked at: with one variation from fresh memory, and at
+/// setting 1 with the memory carried from depth 1.
+struct Chosen {
+    single: Option<Move>,
+    carried: Option<Move>,
+}
+
+/// Every moved check at one root, given after `earlier` under `draws`, and
+/// depth (the module's comment lists them). `minimax`,
+/// `minimax_until_interrupted` and the carried memory take no earlier
+/// positions, so a root with history gets `compare` and the settings only.
+fn check_case(
+    horizon: Horizon,
+    draws: Draws,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> Result<Option<Chosen>, String> {
+    compare(&exported, draws, horizon, earlier, position, depth)?;
     for setting in SETTINGS {
-        check_setting(horizon, position, depth, setting)?;
+        check_setting(horizon, draws, earlier, position, depth, setting)?;
     }
-    check_carried_memory(horizon, position, depth)
+    if !earlier.is_empty() {
+        return Ok(None);
+    }
+    let single = check_exported_forms(position, depth)?;
+    let carried = check_carried_memory(horizon, position, depth)?;
+    Ok(Some(Chosen { single, carried }))
+}
+
+/// `check_case` for a root given alone, with the draws by rule.
+fn check_alone(horizon: Horizon, position: &Position, depth: u8) -> Result<Chosen, String> {
+    check_case(horizon, Draws::ByRule, &[], position, depth)?
+        .ok_or_else(|| "no result for a root given alone".to_owned())
 }
 
 /// `minimax` and `minimax_until_interrupted` give the result of one
-/// variation of the search the comparison judged.
-fn check_exported_forms(position: &Position, depth: u8) -> Result<(), String> {
+/// variation of the search the comparison judged. Returns its chosen move.
+fn check_exported_forms(position: &Position, depth: u8) -> Result<Option<Move>, String> {
     let case = format!("{} at depth {depth}", position.to_fen());
     let one = exported(&[], position, depth, NonZeroU8::MIN)
         .map(SearchResult::from)
@@ -92,23 +121,30 @@ fn check_exported_forms(position: &Position, depth: u8) -> Result<(), String> {
             "{case}: the search that can be interrupted differs"
         ));
     }
-    Ok(())
+    Ok(plain.best_move)
 }
 
-/// `several_variations.rs` at one setting, from fresh memory.
+/// `several_variations.rs` at one setting, from fresh memory, after the
+/// root's earlier positions.
 fn check_setting(
     horizon: Horizon,
+    draws: Draws,
+    earlier: &[Position],
     position: &Position,
     depth: u8,
     setting: u8,
 ) -> Result<(), String> {
-    let case = format!("{} at depth {depth}, setting {setting}", position.to_fen());
+    let case = format!(
+        "{} after {} earlier positions at depth {depth}, setting {setting}",
+        position.to_fen(),
+        earlier.len()
+    );
     let requested = NonZeroU8::new(setting).ok_or("a setting of 0")?;
-    let result = exported(&[], position, depth, requested)
+    let result = exported(earlier, position, depth, requested)
         .ok_or_else(|| format!("{case}: no finished depth"))?;
-    check_variations(horizon, position, depth, setting, &result)
+    check_variations(horizon, draws, earlier, position, depth, setting, &result)
         .map_err(|error| format!("{case}: {error}"))?;
-    let single = exported(&[], position, depth, NonZeroU8::MIN)
+    let single = exported(earlier, position, depth, NonZeroU8::MIN)
         .ok_or_else(|| format!("{case}: no finished depth at setting 1"))?;
     if result.variations.first() != single.variations.first() {
         return Err(format!(
@@ -119,21 +155,32 @@ fn check_setting(
 }
 
 /// The variations of one finished depth against the reference: the count,
-/// distinct root moves with the reference's scores, ranked best first, each
-/// replaying past the horizon with the score of every prefix.
+/// distinct root moves with the reference's scores, ranked best first, the
+/// result's score the first variation's, each replaying past the horizon
+/// with the score of every prefix, after the root's earlier positions.
 fn check_variations(
     horizon: Horizon,
+    draws: Draws,
+    earlier: &[Position],
     position: &Position,
     depth: u8,
     setting: u8,
     result: &FinishedResult,
 ) -> Result<(), String> {
-    let expected = root_moves(horizon, position, depth);
+    let expected = reference(draws, horizon, earlier, position, depth).minimax;
     let count = usize::from(setting).min(expected.root_moves.len());
     if result.variations.len() != count {
         return Err(format!(
             "expected {count} variations, got {}",
             result.variations.len()
+        ));
+    }
+    if let Some(&(first, _)) = result.variations.first()
+        && first != result.score
+    {
+        return Err(format!(
+            "the score is {:?}, but the first variation scores {first:?}",
+            result.score
         ));
     }
     let mut ranked: Vec<_> = expected
@@ -142,6 +189,8 @@ fn check_variations(
         .map(|&(_, score)| score)
         .collect();
     ranked.sort_by_key(|&score| Reverse(score_value(score)));
+    let root = earlier.len();
+    let game: Vec<_> = earlier.iter().map(chess_position).collect();
     let mut seen = Vec::with_capacity(count);
     for (number, ((score, moves), ranked)) in (1..).zip(result.variations.iter().zip(ranked)) {
         let root_move = *moves
@@ -168,57 +217,83 @@ fn check_variations(
                 "variation {number}: expected score {ranked:?} at this rank, got {score:?}"
             ));
         }
-        principal_variation::verify_past_the_horizon(
-            &[],
+        principal_variation::verify_past_the_horizon_drawn_by(
+            |game: &[shakmaty::Chess]| draws.drawn(game, root),
+            |_, _| None,
+            &game,
             &chess_position(position),
             depth,
             score_value(*score),
             moves.iter().copied().map(move_text),
         )
         .map_err(|error| format!("variation {number}: {error}"))?;
-        check_each_prefix(Draws::ByRule, horizon, &[], position, depth, *score, moves)
+        check_each_prefix(draws, horizon, earlier, position, depth, *score, moves)
             .map_err(|error| format!("variation {number}: {error}"))?;
     }
     Ok(())
 }
 
-/// `move_order_memory.rs`: one memory per setting, carried from depth 1 to
-/// `depth`, gives the reference's exact ranking at every depth, ties kept by
-/// the previous best and then legal order; at setting 1, the last depth has
-/// the reference's score, an equal-best root move and every prefix.
-fn check_carried_memory(horizon: Horizon, position: &Position, depth: u8) -> Result<(), String> {
-    let mut memories = SETTINGS.map(|_| MemoryWithTable::default());
-    let mut single = MemoryWithTable::default();
+/// The ranking a memory carried through depths `1..=last` must give at each
+/// depth, ties kept by the previous best and then legal order (D48, D73).
+fn carried_rankings(horizon: Horizon, position: &Position, last: u8) -> Vec<Vec<(Move, Score)>> {
     let mut previous_best = None;
-    for each in 1..=depth {
-        let case = |setting| format!("{} at depth {each}, setting {setting}", position.to_fen());
-        let expected = root_moves(horizon, position, each);
-        let mut ranked = expected.root_moves.clone();
-        // The stable sort keeps the reference's legal order within a tie.
-        ranked.sort_by_key(|&(movement, score)| {
-            (
-                Reverse(score_value(score)),
-                score != expected.score || Some(movement) != previous_best,
-            )
-        });
-        previous_best = ranked.first().map(|&(movement, _)| movement);
-        for (setting, memory) in SETTINGS.into_iter().zip(&mut memories) {
-            let requested = NonZeroU8::new(setting).ok_or("a setting of 0")?;
-            let result = search_depth(position, each, requested, memory, || false)
-                .ok_or_else(|| format!("{}: did not finish", case(setting)))?;
+    (1..=last)
+        .map(|each| {
+            let expected = root_moves(horizon, position, each);
+            let mut ranked = expected.root_moves.clone();
+            // The stable sort keeps the reference's legal order within a tie.
+            ranked.sort_by_key(|&(movement, score)| {
+                (
+                    Reverse(score_value(score)),
+                    score != expected.score || Some(movement) != previous_best,
+                )
+            });
+            previous_best = ranked.first().map(|&(movement, _)| movement);
+            ranked
+        })
+        .collect()
+}
+
+/// The root move and score of each variation; an empty variation is an
+/// error, as `move_order_memory.rs` made it.
+fn ranking_of(result: &FinishedResult) -> Result<Vec<(String, Score)>, String> {
+    result
+        .variations
+        .iter()
+        .enumerate()
+        .map(|(index, (score, moves))| {
+            moves
+                .first()
+                .map(|&root| (move_text(root), *score))
+                .ok_or_else(|| format!("variation {} has no root move", index + 1))
+        })
+        .collect()
+}
+
+/// `move_order_memory.rs`: at each setting, one memory carried from depth 1
+/// to `last` gives the reference's exact ranking at every depth.
+fn check_carried_rankings(
+    horizon: Horizon,
+    position: &Position,
+    last: u8,
+    settings: &[u8],
+) -> Result<(), String> {
+    let rankings = carried_rankings(horizon, position, last);
+    for &setting in settings {
+        let requested = NonZeroU8::new(setting).ok_or("a setting of 0")?;
+        let mut memory = MemoryWithTable::default();
+        for (each, ranked) in (1..=last).zip(&rankings) {
+            let case = format!("{} at depth {each}, setting {setting}", position.to_fen());
+            let result = search_depth(position, each, requested, &mut memory, || false)
+                .ok_or_else(|| format!("{case}: did not finish"))?;
+            let expected = root_moves(horizon, position, each);
             if result.score != expected.score {
                 return Err(format!(
-                    "{}: the search scores {:?}, the reference {:?}",
-                    case(setting),
-                    result.score,
-                    expected.score
+                    "{case}: the search scores {:?}, the reference {:?}",
+                    result.score, expected.score
                 ));
             }
-            let actual: Vec<_> = result
-                .variations
-                .iter()
-                .filter_map(|(score, moves)| moves.first().map(|&root| (move_text(root), *score)))
-                .collect();
+            let actual = ranking_of(&result).map_err(|error| format!("{case}: {error}"))?;
             let wanted: Vec<_> = ranked
                 .iter()
                 .take(usize::from(setting))
@@ -226,18 +301,59 @@ fn check_carried_memory(horizon: Horizon, position: &Position, depth: u8) -> Res
                 .collect();
             if actual != wanted {
                 return Err(format!(
-                    "{}: ranking {actual:?}, the reference {wanted:?}",
-                    case(setting)
+                    "{case}: ranking {actual:?}, the reference {wanted:?}"
                 ));
             }
         }
-        let result = search_depth(position, each, NonZeroU8::MIN, &mut single, || false)
-            .map(SearchResult::from)
-            .ok_or_else(|| format!("{}: did not finish", case(1)))?;
-        check_single(horizon, position, each, &result, &expected)
-            .map_err(|error| format!("{} with carried memory: {error}", case(1)))?;
     }
     Ok(())
+}
+
+/// `move_order_memory.rs`: the carried rankings at settings 2, 3 and 255,
+/// and at setting 1 with memory carried from depth 1, the reference's score,
+/// an equal-best root move and every prefix at each depth. Returns the move
+/// chosen at the last depth.
+fn check_carried_memory(
+    horizon: Horizon,
+    position: &Position,
+    depth: u8,
+) -> Result<Option<Move>, String> {
+    check_carried_rankings(horizon, position, depth, &SETTINGS)?;
+    let mut single = MemoryWithTable::default();
+    let mut chosen = None;
+    for each in 1..=depth {
+        let case = format!("{} at depth {each}, setting 1", position.to_fen());
+        let result = search_depth(position, each, NonZeroU8::MIN, &mut single, || false)
+            .ok_or_else(|| format!("{case}: did not finish"))?;
+        let expected = root_moves(horizon, position, each);
+        chosen = check_finished(horizon, position, each, &result, &expected)
+            .map_err(|error| format!("{case} with carried memory: {error}"))?;
+    }
+    Ok(chosen)
+}
+
+/// A finished depth with one variation against the reference: the result's
+/// score and its first variation's score, checked before the conversion to
+/// `SearchResult` drops the second, then `check_single`. Returns the chosen
+/// root move.
+fn check_finished(
+    horizon: Horizon,
+    position: &Position,
+    depth: u8,
+    result: &FinishedResult,
+    expected: &PlainMinimax,
+) -> Result<Option<Move>, String> {
+    if let Some(&(first, _)) = result.variations.first()
+        && first != expected.score
+    {
+        return Err(format!(
+            "the first variation scores {first:?}, the reference {:?}",
+            expected.score
+        ));
+    }
+    let result = SearchResult::from(result.clone());
+    check_single(horizon, position, depth, &result, expected)?;
+    Ok(result.best_move)
 }
 
 /// One variation against the reference: its score, an equal-best root move
@@ -281,15 +397,32 @@ fn check_single(
     )
 }
 
-/// The small corpus of `staged.rs` given alone, judged by the reference
-/// without cutoffs, node bound included.
+/// The published move is what the search chose, in each result looked at.
+fn assert_published_move(chosen: &[Option<Move>], record: &mate_in_two::Record) {
+    for &movement in chosen {
+        assert_eq!(
+            movement.map(move_text).as_deref(),
+            Some(record.published_move),
+            "{}",
+            record.id
+        );
+    }
+}
+
+/// The small corpus of `staged.rs`, the roots of the draw comparisons after
+/// their earlier positions included, judged by the reference without
+/// cutoffs, node bound included.
 #[test]
 #[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn every_moved_check_passes_on_the_small_corpus() -> TestResult {
     for case in small_corpus()? {
-        if case.earlier.is_empty() {
-            check_case(Horizon::LookPast, &case.position, case.depth)?;
-        }
+        check_case(
+            Horizon::LookPast,
+            case.draws,
+            &case.earlier,
+            &case.position,
+            case.depth,
+        )?;
     }
     Ok(())
 }
@@ -303,7 +436,9 @@ fn every_moved_check_passes_on_the_small_corpus() -> TestResult {
             run in release mode"]
 fn every_moved_check_passes_on_the_corpus_with_cutoffs_past_the_horizon() -> TestResult {
     visit_comparison_corpus(|position, depth| {
-        check_case(Horizon::LookPastWithCutoffs, position, depth).map_err(Into::into)
+        check_alone(Horizon::LookPastWithCutoffs, position, depth)
+            .map(drop)
+            .map_err(Into::into)
     })
 }
 
@@ -319,22 +454,16 @@ fn every_moved_check_passes_on_the_deeper_cases_with_cutoffs_past_the_horizon() 
     for record in records()? {
         let position = Position::from_fen(record.fen)?;
         for depth in 4..=5 {
-            check_case(horizon, &position, depth)?;
+            check_alone(horizon, &position, depth)?;
         }
     }
     for last in walk_endpoints()? {
-        check_case(horizon, &last, 4)?;
+        check_alone(horizon, &last, 4)?;
     }
     for record in mate_in_two::records()? {
         let position = Position::from_fen(record.fen)?;
-        check_case(horizon, &position, 4)?;
-        let chosen = minimax(&position, 4).best_move.map(move_text);
-        assert_eq!(
-            chosen.as_deref(),
-            Some(record.published_move),
-            "{}",
-            record.id
-        );
+        let chosen = check_alone(horizon, &position, 4)?;
+        assert_published_move(&[chosen.single, chosen.carried], &record);
     }
     Ok(())
 }
@@ -407,26 +536,23 @@ fn play_on_kept_tables(game: &[(Position, u8)], mates: &[mate_in_two::Record]) -
         if deepened.len() != usize::from(*depth) {
             return Err(format!("{}: a depth did not finish", root.to_fen()).into());
         }
+        let mut chosen = Vec::new();
         for (each, kept_result) in (1..=*depth).zip(deepened) {
             let small = search_depth(root, each, NonZeroU8::MIN, &mut one_mib, || false)
-                .map(SearchResult::from)
                 .ok_or_else(|| format!("{}: depth {each} did not finish", root.to_fen()))?;
             let expected = root_moves(Horizon::LookPastWithCutoffs, root, each);
-            for (name, result) in [("1 MiB", small), ("a kept table", kept_result.into())] {
-                check_single(Horizon::LookPastWithCutoffs, root, each, &result, &expected)
-                    .map_err(|error| {
-                        format!("{} at depth {each} on {name}: {error}", root.to_fen())
-                    })?;
+            chosen.clear();
+            for (name, result) in [("1 MiB", small), ("a kept table", kept_result)] {
+                let movement =
+                    check_finished(Horizon::LookPastWithCutoffs, root, each, &result, &expected)
+                        .map_err(|error| {
+                            format!("{} at depth {each} on {name}: {error}", root.to_fen())
+                        })?;
+                chosen.push(movement);
             }
         }
         if let Some(record) = mates.iter().find(|record| record.fen == root.to_fen()) {
-            let chosen = minimax(root, *depth).best_move.map(move_text);
-            assert_eq!(
-                chosen.as_deref(),
-                Some(record.published_move),
-                "{}",
-                record.id
-            );
+            assert_published_move(&chosen, record);
         }
     }
     Ok(())
@@ -499,7 +625,15 @@ fn ties_keep_the_previous_best_then_follow_legal_order_past_the_horizon() -> Tes
         search_depth(&root, 1, setting, &mut memory, || false).ok_or("depth 1 did not finish")?;
         let result = search_depth(&root, 2, setting, &mut memory, || false)
             .ok_or("depth 2 did not finish")?;
-        check_variations(Horizon::LookPast, &root, 2, setting.get(), &result)?;
+        check_variations(
+            Horizon::LookPast,
+            Draws::ByRule,
+            &[],
+            &root,
+            2,
+            setting.get(),
+            &result,
+        )?;
         let actual: Vec<_> = result
             .variations
             .iter()
@@ -548,9 +682,8 @@ fn a_remembered_reply_keeps_the_reference_s_result() -> TestResult {
         let expected = root_moves(Horizon::LookPast, &root, depth);
         for memory in [&mut MemoryWithTable::default(), &mut carried] {
             let result = search_depth(&root, depth, NonZeroU8::MIN, memory, || false)
-                .map(SearchResult::from)
                 .ok_or("search did not finish")?;
-            check_single(Horizon::LookPast, &root, depth, &result, &expected)?;
+            check_finished(Horizon::LookPast, &root, depth, &result, &expected)?;
         }
     }
     Ok(())
@@ -577,9 +710,98 @@ fn the_remembered_move_keeps_the_reference_s_result_from_the_position_in_hand() 
         Some(SHARED_MOVE)
     );
     let result = search_depth(&second, 1, NonZeroU8::MIN, &mut remembered, || false)
-        .map(SearchResult::from)
         .ok_or("second search did not finish")?;
     let expected = root_moves(Horizon::LookPast, &second, 1);
-    check_single(Horizon::LookPast, &second, 1, &result, &expected)?;
+    check_finished(Horizon::LookPast, &second, 1, &result, &expected)?;
+    Ok(())
+}
+
+/// `move_order_memory.rs`'s `a_previous_best_loses_priority_when_it_is_no_longer_equal_best`
+/// past the horizon. Its position, `4kb2/8/7B/8/8/N7/8/R3K3 b`, no longer
+/// shows the rule: past the horizon f8h6 is the only best move at depths 1
+/// and 2. Chosen against the reference (`print`, and reference.py
+/// `--past-the-horizon`): Black's e3f2 is the only best move at depth 1 (cp
+/// 100); at depth 2 e3d2 overtakes it alone (cp 0), and e3c1 comes before
+/// e3f2 in legal order at their tied cp -200. So at setting 2 the ranking is
+/// e3d2 then e3c1; a memory that kept e3f2's priority would give e3d2 then
+/// e3f2.
+const LOSES_PRIORITY: &str = "5n2/8/8/8/1K6/4b3/2k2B2/4R3 b - - 0 1";
+
+/// The reference gives `LOSES_PRIORITY` the ranking above, and a ranking that
+/// kept the previous best's priority in its tie differs from it.
+#[test]
+fn a_previous_best_loses_priority_in_the_reference_s_ranking() -> TestResult {
+    let position = Position::from_fen(LOSES_PRIORITY)?;
+    let rankings = carried_rankings(Horizon::LookPast, &position, 2);
+    let top = |ranked: &[(Move, Score)], count: usize| -> Vec<String> {
+        ranked
+            .iter()
+            .take(count)
+            .map(|&(movement, _)| move_text(movement))
+            .collect()
+    };
+    let [first, second] = &rankings[..] else {
+        return Err("expected two depths".into());
+    };
+    assert_eq!(top(first, 2), ["e3f2", "e3d2"]);
+    assert_eq!(top(second, 3), ["e3d2", "e3c1", "e3f2"]);
+    let kept_priority: Vec<_> = {
+        let mut ranked = second.clone();
+        ranked.sort_by_key(|&(movement, score)| {
+            (Reverse(score_value(score)), move_text(movement) != "e3f2")
+        });
+        top(&ranked, 2)
+    };
+    assert_eq!(kept_priority, ["e3d2", "e3f2"]);
+    assert_ne!(kept_priority, top(second, 2));
+    Ok(())
+}
+
+/// The search ranks `LOSES_PRIORITY` as the reference does with carried
+/// memory at setting 2.
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn a_previous_best_loses_priority_when_it_is_no_longer_equal_best_past_the_horizon() -> TestResult {
+    let position = Position::from_fen(LOSES_PRIORITY)?;
+    check_carried_rankings(Horizon::LookPast, &position, 2, &[2])?;
+    Ok(())
+}
+
+/// Broken copies for the review of pull request #225: an empty variation in
+/// a carried ranking is an error, not a variation left out; a first
+/// variation whose score differs from the reference's fails `check_finished`
+/// though `SearchResult`, which drops that score, would pass `check_single`.
+#[test]
+fn an_empty_variation_or_a_wrong_first_score_fails() -> TestResult {
+    let position = Position::from_fen(crate::tests::remembered_move::FIRST)?;
+    let honest = standing_in(Draws::ByRule, Horizon::LookPast);
+    let result = honest(&[], &position, 1, NonZeroU8::MIN).ok_or("no finished depth")?;
+    let expected = root_moves(Horizon::LookPast, &position, 1);
+    assert!(ranking_of(&result).is_ok());
+    assert!(check_finished(Horizon::LookPast, &position, 1, &result, &expected).is_ok());
+
+    let mut empty = result.clone();
+    empty.variations.push((result.score, Vec::new()));
+    assert_eq!(
+        ranking_of(&empty),
+        Err("variation 2 has no root move".to_owned())
+    );
+
+    let mut wrong = result;
+    if let Some((score, _)) = wrong.variations.first_mut() {
+        *score = Score::Centipawns(-9999);
+    }
+    let converted = SearchResult::from(wrong.clone());
+    assert_eq!(
+        check_single(Horizon::LookPast, &position, 1, &converted, &expected),
+        Ok(())
+    );
+    let error = check_finished(Horizon::LookPast, &position, 1, &wrong, &expected)
+        .err()
+        .ok_or("a wrong first score passed")?;
+    assert!(
+        error.starts_with("the first variation scores Centipawns(-9999)"),
+        "{error}"
+    );
     Ok(())
 }

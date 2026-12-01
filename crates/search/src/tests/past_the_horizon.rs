@@ -226,15 +226,25 @@ fn compare(
         result.score,
         &result.principal_variation,
     )?;
-    check_every_root_move(search, draws, &case, &expected, earlier, position, depth)
+    check_every_root_move(
+        search, draws, horizon, &case, &expected, earlier, position, depth,
+    )
 }
 
 /// Asks `search` for a variation per root move, and checks that each root
-/// move comes once, with the reference's score, and that each variation
-/// replays past the horizon.
+/// move comes once, with the reference's score; that the variations are best
+/// first and the result's score is the first variation's; and that each
+/// variation replays past the horizon, with the reference's score after each
+/// of its prefixes (the checks of `draws::staged` and
+/// `draws::second_occurrence::staged`, with the root's earlier positions).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the case, its reference and its history, as `compare` holds them"
+)]
 fn check_every_root_move(
     search: &Search,
     draws: Draws,
+    horizon: Horizon,
     case: &str,
     expected: &PastTheHorizon,
     earlier: &[Position],
@@ -292,8 +302,37 @@ fn check_every_root_move(
             score_value(*score),
             moves.iter().copied().map(move_text),
         )?;
+        check_each_prefix(draws, horizon, earlier, position, depth, *score, moves)?;
     }
-    Ok(())
+    check_best_first(case, &all)
+}
+
+/// The variations are best first, ties in any order, and the result's score
+/// is the first variation's. Matching each variation to its root move does
+/// not see the order.
+fn check_best_first(case: &str, result: &FinishedResult) -> Result<(), String> {
+    let first_move = |moves: &[Move]| moves.first().copied().map(move_text).unwrap_or_default();
+    for pair in result.variations.windows(2) {
+        if let [(above, above_moves), (below, below_moves)] = pair
+            && score_value(*above) < score_value(*below)
+        {
+            return Err(format!(
+                "{case}: {} at {} comes before {} at {}",
+                first_move(above_moves),
+                uci_score(*above),
+                first_move(below_moves),
+                uci_score(*below)
+            ));
+        }
+    }
+    match result.variations.first() {
+        Some(&(first, _)) if first != result.score => Err(format!(
+            "{case}: the score is {}, but the first variation scores {}",
+            uci_score(result.score),
+            uci_score(first)
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// The chosen root move is one the reference scores best, or none at a root

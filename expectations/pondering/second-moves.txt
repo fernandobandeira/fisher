@@ -218,6 +218,10 @@ depth 4: best cp 600
     c1d2 cp 0: second moves f8b4 f8e7 g5e4 g5f3
     c1b2 cp 0: second moves f8e7 f8g7
 
+# The mate past the horizon. The script lists second moves only from depth 2:
+# at depth 1 the reply lies past the horizon, so a1b2 shows "second moves none"
+# there although its variation, a1b2 d5d4 b2d4, has the forced second move
+# d5d4 (reference.py --past-the-horizon). Depth 2 shows d5d4.
 $ python3 -I second-moves.py --past-the-horizon 'q6k/8/4Q1K1/p2p4/8/8/1p6/B7 w - - 0 1' 1 2
 fen q6k/8/4Q1K1/p2p4/8/8/1p6/B7 w - - 0 1
 depth 1: best mate 2

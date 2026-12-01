@@ -9,7 +9,7 @@
         "+winning: score >= /* ~ changed by cargo-mutants ~ */ 0,"
       ],
       "proof": "The mate branch requires 100000 - abs(score) to fit in u8 and be no greater than depth. At score zero this difference is 100000, so the conversion fails and neither comparison is evaluated.",
-      "function_sha256": "4889d2ec14a1b2220e44d727fd54cda2917a5041f63f5fc0b9fbc086b1aba43a"
+      "function_sha256": "cfcd984f8957dcb84eee8ae532b223f5fe2342e3f315a0784c0115fab727180e"
     },
     {
       "file": "crates/search/src/lib.rs",
@@ -19,8 +19,8 @@
         "-.is_some_and(|order| tie_order(index, priority) < order)",
         "+.is_some_and(|order| tie_order(index, priority) <= /* ~ changed by cargo-mutants ~ */ order)"
       ],
-      "proof": "The stored order exists only while the table's move is the best reply and includes that move's legal index. The candidate index belongs to a move not yet searched. ordered_moves yields each legal index once, so the tuples have distinct indices and cannot compare equal. A draw by rule only returns a score from search_move for the move being searched, and the earlier-positions stack and table guard live in other frames, so the loop still visits each index once. Therefore < and <= agree.",
-      "function_sha256": "1c0cb424b94aad53089a5645000af3671d26df6ab7b099c3be8af6b8e5c9e1fe",
+      "proof": "At each call to wins_tie, any stored order comes from an earlier best reply using the transposition table's move and includes its legal index. The candidate index belongs to a move the current loop has not searched. ordered_moves assigns an index to each legal move, sorts those entries and yields each distinct index once. The loop consumes each index at most once, stopping on a cutoff or error. An early score from a child, including a draw by rule or a tablebase probe, finishes the search of the current move within the same iteration. An exact or cutting tablebase probe can also return before the node's own loop starts. A non-cutting lower bound initializes no stored order and an upper bound caps the score after the loop. Neither affects which indices the loop consumes. The candidate and stored tuples therefore cannot compare equal, so < and <= agree.",
+      "function_sha256": "f092e456f641a46e486f87a869974893ea3a0412176ade4978866a55f65c0706",
       "dependencies": [
         {
           "file": "crates/search/src/move_order.rs",
@@ -30,12 +30,12 @@
         {
           "file": "crates/search/src/lib.rs",
           "function": "search",
-          "function_sha256": "0033ca91d33936dfa0f454233dff086768ed88793e0b98318552a083119c3605"
+          "function_sha256": "77a4374fc9eb3c45173422f264134df5a5bcffd25942b56c2f31346c2fafa93a"
         },
         {
           "file": "crates/search/src/lib.rs",
           "function": "tie_order",
-          "function_sha256": "0e9c15891023c0adcd1d4f4f735bd2d723d63ba7cda84314e73b861cde4592dd"
+          "function_sha256": "1b030f37333dabc4f724a10220f8123cbfd7a05dcf7140d4d0eb8385397231dc"
         }
       ]
     }

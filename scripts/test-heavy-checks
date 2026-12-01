@@ -4,6 +4,7 @@
 from contextlib import ExitStack, contextmanager, nullcontext, redirect_stderr, redirect_stdout
 import fcntl
 import ctypes
+import errno
 from io import StringIO
 import json
 import os
@@ -562,6 +563,30 @@ class HeavyCheckTests(unittest.TestCase):
             (proc / "123").mkdir()
             (proc / "123/status").write_text("VmRSS:\t100 kB\nVmSwap:\t250 kB\n")
             self.assertEqual(LinuxProcesses(proc).memory_kib(123), 350)
+
+    def test_linux_sample_skips_process_that_exits_during_executable_read(self):
+        with TemporaryDirectory() as temporary:
+            proc = Path(temporary)
+            target = proc / "target"
+            for pid in (123, 124):
+                entry = proc / str(pid)
+                entry.mkdir()
+                (entry / "status").write_text("State:\tS\nPPid:\t1\nVmRSS:\t100 kB\n")
+                (entry / "exe").symlink_to(target / str(pid))
+
+            readlink = os.readlink
+
+            def read_executable(path):
+                if path == proc / "123/exe":
+                    (path.parent / "status").unlink()
+                    raise ProcessLookupError(errno.ESRCH, os.strerror(errno.ESRCH), str(path))
+                return readlink(path)
+
+            sampler = WorkloadProcesses.__new__(WorkloadProcesses)
+            sampler.platform = LinuxProcesses(proc)
+            with patch.object(os, "readlink", side_effect=read_executable):
+                self.assertEqual(list(sampler.sample(1, [target])),
+                                 [Process(124, str(target / "124"), 100)])
 
     def test_darwin_counts_footprint(self):
         def rusage(_pid, flavor, buffer):

@@ -99,7 +99,7 @@ class LinuxProcesses:
     def executable(self, pid):
         try:
             return os.readlink(self.proc / str(pid) / "exe").removesuffix(" (deleted)")
-        except (FileNotFoundError, PermissionError):
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
             return ""
 
 

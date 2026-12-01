@@ -10,10 +10,10 @@ import sys
 ALLOWED = {
     "fisher": {"bench", "deepening", "uci"},
     "bench": {"deepening", "rules", "uci"},
-    "search": {"rules"},
+    "search": {"rules", "tablebase"},
     "tablebase": {"rules"},
     "uci": {"deepening", "rules"},
-    "deepening": {"rules", "search"},
+    "deepening": {"rules", "search", "tablebase"},
     "rules": set(),
     "xtask": set(),
 }
@@ -95,6 +95,7 @@ def self_test():
     search = dict(rules, name="search", path="/workspace/crates/search")
     bench = dict(rules, name="bench", path="/workspace/crates/bench")
     deepening = dict(rules, name="deepening", path="/workspace/crates/deepening")
+    tablebase = dict(rules, name="tablebase", path="/workspace/crates/tablebase")
     shakmaty = dict(name="shakmaty", kind="dev", rename=None, target=None)
     syzygy = dict(shakmaty, name="shakmaty-syzygy", rename="syzygy-witness")
     metadata = {
@@ -107,9 +108,9 @@ def self_test():
             package("uci", [deepening, dict(rules, kind="dev", rename="chess", target="cfg(unix)")]),
             package("rules", [dict(uci, path="/other/crates/uci"), shakmaty]),
             package("xtask", []),
-            package("search", [rules, shakmaty]),
+            package("search", [rules, shakmaty, tablebase]),
             package("bench", [deepening, rules, uci]),
-            package("deepening", [rules, search]),
+            package("deepening", [rules, search, tablebase]),
             package("tablebase", [rules, syzygy]),
         ],
     }

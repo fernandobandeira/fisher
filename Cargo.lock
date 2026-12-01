@@ -50,6 +50,7 @@ version = "0.1.0"
 dependencies = [
  "rules",
  "search",
+ "tablebase",
 ]
 
 [[package]]
@@ -158,6 +159,7 @@ dependencies = [
  "rules",
  "shakmaty",
  "shakmaty-syzygy",
+ "tablebase",
 ]
 
 [[package]]

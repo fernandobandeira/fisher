@@ -3,10 +3,10 @@
 //! minimax with the draws and the tables of fisher-r6y D128, probing through
 //! shakmaty-syzygy, gives every root score that `expectations/syzygy/search/`
 //! staged from python-chess's reference. Each rule of D128 is seen to fail
-//! the check once, broken. Nothing here runs the search that `search`
-//! exports; fisher-wkh.5 compares it with this reference.
+//! the check once, broken. The exported search is checked against the same
+//! staged values and its variations are replayed through the witness.
 
-use std::error::Error;
+use std::{error::Error, num::NonZeroU8};
 
 use rules::{Move, Position};
 use shakmaty::{Bitboard, CastlingMode, Chess, EnPassantMode, FromSetup as _, Position as _};
@@ -24,7 +24,10 @@ use super::{
         replay_scores, tables, wdl_tables,
     },
 };
-use crate::Score;
+use crate::{
+    FinishedResult, MoveOrderMemory, Score, TranspositionTable, minimax_variations_with_tablebase,
+};
+use tablebase::Tablebase;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -37,8 +40,8 @@ struct StagedDepth<'a> {
     fen: &'a str,
     with_tables: bool,
     depth: u8,
-    /// Root move, score as UCI writes it, and the principal variation or `{pv}`.
-    root_moves: Vec<(&'a str, &'a str, &'a str)>,
+    /// Root move, UCI score, principal variation or `{pv}`, and whether its score is robust.
+    root_moves: Vec<(&'a str, &'a str, &'a str, bool)>,
 }
 
 fn staged_depths() -> Result<Vec<StagedDepth<'static>>, Box<dyn Error>> {
@@ -52,7 +55,7 @@ fn staged_depths() -> Result<Vec<StagedDepth<'static>>, Box<dyn Error>> {
             root_move,
             score,
             variation,
-            _robust,
+            robust,
         ] = fields[..]
         else {
             return Err(format!("root-scores.tsv: expected 8 fields in {fields:?}").into());
@@ -71,7 +74,8 @@ fn staged_depths() -> Result<Vec<StagedDepth<'static>>, Box<dyn Error>> {
             });
         }
         if let Some(last) = depths.last_mut() {
-            last.root_moves.push((root_move, score, variation));
+            last.root_moves
+                .push((root_move, score, variation, robust == "yes"));
         }
     }
     Ok(depths)
@@ -96,7 +100,7 @@ fn check_root_scores(reference: &Reference) -> Result<usize, Box<dyn Error>> {
             )
             .into());
         }
-        for &(root_move, score, variation) in &staged.root_moves {
+        for &(root_move, score, variation, _) in &staged.root_moves {
             let (actual_score, moves) = variations
                 .iter()
                 .find(|(_, moves)| {
@@ -216,7 +220,7 @@ fn every_staged_variation_replays() -> TestResult {
             &empty
         };
         let table_score = replay_scores(used, std::slice::from_ref(&root));
-        for &(root_move, score, variation) in &staged.root_moves {
+        for &(root_move, score, variation, _) in &staged.root_moves {
             if variation == "{pv}" {
                 continue;
             }
@@ -609,5 +613,298 @@ fn the_staged_scores_read_back() -> TestResult {
         2 - principal_variation::MATE_SCORE
     );
     assert_eq!(score_value(Score::Centipawns(-19_999)), -19_999);
+    Ok(())
+}
+
+fn search_all(
+    position: &Position,
+    depth: u8,
+    memory: &mut MoveOrderMemory,
+    table: &mut TranspositionTable,
+    tables: Option<&Tablebase>,
+) -> Result<(FinishedResult, u64), Box<dyn Error>> {
+    minimax_variations_with_tablebase(
+        position,
+        &[],
+        depth,
+        NonZeroU8::MAX,
+        memory,
+        (table, tables),
+        || false,
+    )?
+    .ok_or_else(|| "search was interrupted".into())
+}
+
+#[test]
+fn the_search_gives_all_344_staged_scores_without_remembered_entries() -> TestResult {
+    check_staged_search(0, 344)
+}
+
+#[test]
+fn the_search_gives_the_318_robust_scores_with_remembered_entries() -> TestResult {
+    check_staged_search(1 << 16, 318)
+}
+
+fn check_staged_search(entries: usize, expected: usize) -> TestResult {
+    let actual_tables = Tablebase::open(COMMITTED)?;
+    let witness = tables(COMMITTED);
+    let mut checked = 0;
+    let mut memory = MoveOrderMemory::default();
+    let mut table = TranspositionTable::with_entries(entries);
+    for staged in staged_depths()?
+        .into_iter()
+        .filter(|depth| depth.with_tables)
+    {
+        if staged.depth == 1 {
+            memory = MoveOrderMemory::default();
+            table.clear();
+        }
+        let root = Position::from_fen(staged.fen)?;
+        let (result, _) = search_all(
+            &root,
+            staged.depth,
+            &mut memory,
+            &mut table,
+            Some(&actual_tables),
+        )?;
+        assert_eq!(result.variations.len(), staged.root_moves.len());
+        checked += check_staged_variations(&staged, &root, &witness, &result, entries != 0)?;
+    }
+    assert_eq!(checked, expected);
+    Ok(())
+}
+
+fn check_staged_variations(
+    staged: &StagedDepth<'_>,
+    root: &Position,
+    witness: &Tables,
+    result: &FinishedResult,
+    robust_only: bool,
+) -> Result<usize, Box<dyn Error>> {
+    let chess = chess_position(root);
+    let score_at = replay_scores(witness, std::slice::from_ref(&chess));
+    let mut checked = 0;
+    for &(root_move, score, variation, robust) in &staged.root_moves {
+        if robust_only && !robust {
+            continue;
+        }
+        let case = format!("{} {root_move} at depth {}", staged.session, staged.depth);
+        let (actual, moves) = result
+            .variations
+            .iter()
+            .find(|(_, moves)| {
+                moves
+                    .first()
+                    .is_some_and(|&movement| move_text(movement) == root_move)
+            })
+            .ok_or_else(|| format!("{case}: no variation"))?;
+        assert_eq!(uci_score(*actual), score, "{case}");
+        let moves: Vec<_> = moves.iter().copied().map(move_text).collect();
+        if variation != "{pv}" {
+            assert_eq!(moves.join(" "), variation, "{case}");
+        }
+        principal_variation::verify_with_tables(
+            &score_at,
+            &[],
+            &chess,
+            staged.depth,
+            score_value(*actual),
+            &moves,
+        )
+        .map_err(|error| format!("{case}: {error}"))?;
+        checked += 1;
+    }
+    Ok(checked)
+}
+
+#[test]
+fn below_the_staged_table_roots_the_search_follows_d137() -> TestResult {
+    let actual_tables = Tablebase::open(COMMITTED)?;
+    let reference = TableSearch {
+        tables: tables(COMMITTED),
+        rule: d128,
+    };
+    let mut checked = 0;
+    for root in ranked_roots()?.into_iter().filter(|root| root.pieces <= 4) {
+        let position = Position::from_fen(root.fen)?;
+        for depth in 1..=3 {
+            let (result, hits) = search_all(
+                &position,
+                depth,
+                &mut MoveOrderMemory::default(),
+                &mut TranspositionTable::with_entries(0),
+                Some(&actual_tables),
+            )?;
+            let expected =
+                scored_variations_with_tables(&reference, &[], &position, depth, usize::MAX);
+            assert_same_root_scores(&result.variations, &expected, root.id, depth);
+            assert_eq!(hits, 0, "{} at depth {depth}", root.id);
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 57);
+    Ok(())
+}
+
+fn assert_same_root_scores(
+    actual: &[(Score, Vec<Move>)],
+    expected: &[(Score, Vec<Move>)],
+    case: &str,
+    depth: u8,
+) {
+    fn by_root_move(variations: &[(Score, Vec<Move>)]) -> Vec<(String, Score)> {
+        let mut scores: Vec<_> = variations
+            .iter()
+            .filter_map(|(score, moves)| Some((move_text(*moves.first()?), *score)))
+            .collect();
+        scores.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        scores
+    }
+    assert_eq!(
+        by_root_move(actual),
+        by_root_move(expected),
+        "{case} at depth {depth}"
+    );
+}
+
+#[test]
+fn tablebase_bounds_are_recalled_at_the_new_ply_and_keep_their_kind() {
+    use crate::syzygy::Probe as TablebaseProbe;
+    use tablebase::Wdl;
+
+    let mut table = TranspositionTable::with_entries(4);
+    // The same table win or loss is one ply farther from the new root.
+    // Stockfish 19 search.cpp stores depth plus six with no new move.
+    table.remember_probe(1, (3, 2), TablebaseProbe::from_wdl(Wdl::Win, 3));
+    assert_eq!(table.entry(1).map(|entry| entry.remaining_depth), Some(8));
+    assert!(
+        table
+            .entry(1)
+            .and_then(crate::transposition_table::Entry::movement)
+            .is_none()
+    );
+    for (depth, clock, beta, expected) in [
+        (8, 0, 19_996, Some(19_996)),
+        (8, 0, 19_997, None),
+        (9, 0, 19_996, None),
+        (8, 1, 19_996, None),
+    ] {
+        assert_eq!(table.probe(1, (4, depth), clock, (0, beta)).1, expected);
+    }
+
+    table.remember_probe(1, (3, 250), TablebaseProbe::from_wdl(Wdl::Loss, 3));
+    assert_eq!(table.entry(1).map(|entry| entry.remaining_depth), Some(254));
+    assert_eq!(table.probe(1, (4, 8), 0, (-19_996, 0)).1, Some(-19_996));
+    assert_eq!(table.probe(1, (4, 8), 0, (-19_997, 0)).1, None);
+}
+
+#[test]
+fn exact_tablebase_scores_keep_their_value_across_plies() {
+    use crate::syzygy::Probe as TablebaseProbe;
+    use tablebase::Wdl;
+
+    let mut table = TranspositionTable::with_entries(4);
+    for (wdl, score) in [(Wdl::CursedWin, 1), (Wdl::Draw, 0), (Wdl::BlessedLoss, -1)] {
+        let probe = TablebaseProbe::from_wdl(wdl, 3);
+        assert!(probe.ends_search((-2, 2)));
+        table.remember_probe(1, (3, 2), probe);
+        assert_eq!(table.probe(1, (4, 1), 0, (score, 2)).1, Some(score));
+        assert_eq!(table.probe(1, (4, 1), 0, (-2, score)).1, Some(score));
+    }
+}
+
+#[test]
+fn the_search_compares_with_the_table_reference_on_published_perft_roots() -> TestResult {
+    use super::perft::records;
+
+    let actual_tables = Tablebase::open(COMMITTED)?;
+    let reference = TableSearch {
+        tables: tables(COMMITTED),
+        rule: d128,
+    };
+    for record in records()? {
+        let position = Position::from_fen(record.fen)?;
+        for depth in 1..=3 {
+            let (result, _) = search_all(
+                &position,
+                depth,
+                &mut MoveOrderMemory::default(),
+                &mut TranspositionTable::with_entries(0),
+                Some(&actual_tables),
+            )?;
+            let expected =
+                scored_variations_with_tables(&reference, &[], &position, depth, usize::MAX);
+            assert_same_root_scores(&result.variations, &expected, record.fen, depth);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_lazily_opened_corrupt_wdl_ends_the_depth_with_its_error() -> TestResult {
+    // Rxb3 enters KRvKN by capturing Black's pawn at a halfmove clock of zero.
+    const BAD_WDL: &[&str] = &[concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../test-data/syzygy/broken/wdl-bad-magic"
+    )];
+    let tables = Tablebase::open(BAD_WDL)?;
+    let position = Position::from_fen("4k3/8/8/8/8/Rp6/1n6/4K3 w - - 0 1")?;
+    let result = minimax_variations_with_tablebase(
+        &position,
+        &[],
+        2,
+        NonZeroU8::MAX,
+        &mut MoveOrderMemory::default(),
+        (&mut TranspositionTable::with_entries(0), Some(&tables)),
+        || false,
+    );
+    let error = result.expect_err("a corrupt WDL must be reported");
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+    assert!(error.to_string().contains("KRvKN.rtbw"));
+    Ok(())
+}
+
+#[test]
+fn with_only_wdl_the_search_probes_below_a_won_table_root() -> TestResult {
+    use std::{fs, path::PathBuf};
+
+    struct WdlDirectory(PathBuf);
+    impl Drop for WdlDirectory {
+        fn drop(&mut self) {
+            drop(fs::remove_dir_all(&self.0));
+        }
+    }
+
+    let path = std::env::temp_dir().join(format!("fisher-search-wdl-{}", std::process::id()));
+    fs::create_dir(&path)?;
+    let directory = WdlDirectory(path);
+    let [committed] = COMMITTED else {
+        return Err("expected one committed table directory".into());
+    };
+    fs::copy(
+        std::path::Path::new(committed).join("KPvK.rtbw"),
+        directory.0.join("KPvK.rtbw"),
+    )?;
+    let actual_tables = Tablebase::open(&[&directory.0])?;
+    let reference = TableSearch {
+        tables: wdl_tables(COMMITTED),
+        rule: d128,
+    };
+    for (root, should_probe) in [
+        ("8/8/2p5/8/8/8/k7/4K3 b - - 0 1", true),
+        ("8/7k/8/4P3/8/8/8/2K5 w - - 0 1", false),
+    ] {
+        let position = Position::from_fen(root)?;
+        let (result, hits) = search_all(
+            &position,
+            2,
+            &mut MoveOrderMemory::default(),
+            &mut TranspositionTable::with_entries(0),
+            Some(&actual_tables),
+        )?;
+        let expected = scored_variations_with_tables(&reference, &[], &position, 2, usize::MAX);
+        assert_same_root_scores(&result.variations, &expected, root, 2);
+        assert_eq!(hits > 0, should_probe, "{root}");
+    }
     Ok(())
 }

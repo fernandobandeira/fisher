@@ -9,6 +9,7 @@ doctest = false
 
 [dependencies]
 rules = { path = "../rules" }
+tablebase = { path = "../tablebase" }
 
 [dev-dependencies]
 shakmaty = "0.30.3"

@@ -216,34 +216,37 @@ fn dtz_base_and_wdl_cover_all_five_outcomes() -> TestResult {
 
 #[test]
 fn other_side_dtz_gives_one_only_to_checkmate() -> TestResult {
-    with_tables("mate", |folder| {
-        write_constant_wdl(folder, "KQvK", &[6, 14, 5], [4, 0])?;
-        let position = Position::from_fen("7k/4Q3/5K2/8/8/8/8/8 w - - 0 1")?;
-        // Black's stored DTZ of -1 is held constant to exercise each
-        // checkmate condition with the same child score.
-        let mut bytes = vec![0xd7, 0x66, 0x0c, 0xa5, 0x31, 0, 6, 14, 5, 0];
-        bytes.extend([0x8b, 0, 1, 0, 1, 0, 1, 0, 1, 0]);
-        bytes.resize(80, 0);
-        std::fs::write(folder.join("KQvK.rtbz"), bytes)?;
-        let tables = Tablebase::open(&[folder])?;
-        let board = super::Board::new(&position);
-        let entry = tables.dtz.get(&board.material.key()).ok_or("missing DTZ")?;
-        // Fathom c9c6fef, src/tbprobe.c probe_dtz, run with these tables
-        // and each move in isolation: Qg7 mates, Qf7 stalemates, Qe8 checks.
-        for (target, expected) in [("g7", 1), ("f7", 2), ("e8", 2)] {
-            let movement = position
-                .legal_moves()
-                .into_iter()
-                .find(|movement| movement.to().to_string() == target)
-                .ok_or("expected queen move")?;
-            assert_eq!(
-                tables.dtz_other_side(&position, &[movement], entry, 1)?,
-                Some(expected),
-                "{target}"
-            );
-        }
-        Ok(())
-    })
+    let position = Position::from_fen("7k/4Q3/5K2/8/8/8/8/8 w - - 0 1")?;
+    // Fathom c9c6fef0dddc05d2e242c183acf5833149ab676d, src/tbprobe.c probe_dtz.
+    // Black's DTZ is -1 minus the mapped plies. For each move in isolation,
+    // the loop negates that DTZ and adds one, except that Qg7's checkmate
+    // keeps the value 1 when the child DTZ is -1. Qf7 stalemates and Qe8 checks.
+    for (plies, expected) in [(0, [1, 2, 2]), (1, [3, 3, 3])] {
+        with_tables("mate", |folder| {
+            write_constant_wdl(folder, "KQvK", &[6, 14, 5], [4, 0])?;
+            let mut bytes = vec![0xd7, 0x66, 0x0c, 0xa5, 0x31, 0, 6, 14, 5, 0];
+            bytes.extend([0x8b, 0, 1, 0, 1, plies, 1, 0, 1, 0]);
+            bytes.resize(80, 0);
+            std::fs::write(folder.join("KQvK.rtbz"), bytes)?;
+            let tables = Tablebase::open(&[folder])?;
+            let board = super::Board::new(&position);
+            let entry = tables.dtz.get(&board.material.key()).ok_or("missing DTZ")?;
+            for (target, expected) in ["g7", "f7", "e8"].into_iter().zip(expected) {
+                let movement = position
+                    .legal_moves()
+                    .into_iter()
+                    .find(|movement| movement.to().to_string() == target)
+                    .ok_or("expected queen move")?;
+                assert_eq!(
+                    tables.dtz_other_side(&position, &[movement], entry, 1)?,
+                    Some(expected),
+                    "{target}, mapped plies {plies}"
+                );
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
 }
 
 #[test]

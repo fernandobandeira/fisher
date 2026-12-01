@@ -100,9 +100,9 @@ reference_past_the_horizon() {
         printf '%s\n' "$output"
         return 1
     }
-    # A misspelt name runs nothing and passes: require all five to run.
-    if printf '%s\n' "$output" | grep -q '^test result:' &&
-        ! printf '%s\n' "$output" | grep -Eq '^test result: ok\. 5 passed; 0 failed;'; then
+    # A misspelt name runs nothing and passes, and a run that ends early
+    # prints no summary: require the summary of all five passing.
+    if ! printf '%s\n' "$output" | grep -Eq '^test result: ok\. 5 passed; 0 failed;'; then
         printf '%s\nExpected exactly five ignored tests to run and pass.\n' "$output"
         return 1
     fi

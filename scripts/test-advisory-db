@@ -96,6 +96,10 @@ case "$*" in
             touch "$FIXTURE_DB/untracked"
         fi
         ;;
+    # scripts/check requires this summary from its release run of five
+    # ignored tests of the reference past the horizon.
+    "test --locked --release -p search --lib -- --exact --ignored "*)
+        echo "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 221 filtered out; finished in 0.00s" ;;
     fmt\ *|clippy\ *|test\ *|xtask\ *|"fetch --locked") ;;
     "deny --locked --offline check -D warnings advisories sources") ;;
     *) echo "Unexpected cargo call: $*" >&2; exit 1 ;;

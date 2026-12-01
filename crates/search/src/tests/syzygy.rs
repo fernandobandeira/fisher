@@ -865,48 +865,72 @@ fn a_lazily_opened_corrupt_wdl_ends_the_depth_with_its_error() -> TestResult {
 }
 
 #[test]
-fn with_only_wdl_the_search_probes_below_a_won_table_root() -> TestResult {
-    use std::{fs, path::PathBuf};
-
-    struct WdlDirectory(PathBuf);
-    impl Drop for WdlDirectory {
-        fn drop(&mut self) {
-            drop(fs::remove_dir_all(&self.0));
-        }
-    }
-
-    let path = std::env::temp_dir().join(format!("fisher-search-wdl-{}", std::process::id()));
-    fs::create_dir(&path)?;
-    let directory = WdlDirectory(path);
-    let [committed] = COMMITTED else {
-        return Err("expected one committed table directory".into());
-    };
-    fs::copy(
-        std::path::Path::new(committed).join("KPvK.rtbw"),
-        directory.0.join("KPvK.rtbw"),
-    )?;
+fn wdl_only_keeps_probing_for_a_win_when_dtz_is_needed() -> TestResult {
+    let directory = WdlDirectory::copy_committed()?;
     let actual_tables = Tablebase::open(&[&directory.0])?;
     let reference = TableSearch {
         tables: wdl_tables(COMMITTED),
         rule: d128,
     };
-    for (root, should_probe) in [
+    for (fen, should_probe) in [
+        // random-3:320 needs DTZ on winning quiet moves.
         ("8/8/2p5/8/8/8/k7/4K3 b - - 0 1", true),
         ("8/7k/8/4P3/8/8/8/2K5 w - - 0 1", false),
+        // random-3:493 can draw, but some quiet moves lose and need DTZ.
+        ("5k2/8/4K3/4p3/8/8/8/8 w - - 0 1", false),
+        // random-4:136 wins by a capture. Every quiet move draws, so
+        // the witness can rank all the moves without reading a DTZ file.
+        ("8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1", false),
     ] {
-        let position = Position::from_fen(root)?;
-        let (result, hits) = search_all(
-            &position,
-            2,
-            &mut MoveOrderMemory::default(),
-            &mut TranspositionTable::with_entries(0),
-            Some(&actual_tables),
-        )?;
+        let position = Position::from_fen(fen)?;
+        let mut earlier = crate::draws::EarlierPositions::new(&[], &position);
+        earlier.push(&position);
+        assert_eq!(
+            crate::syzygy::probes_inside(&actual_tables, &position, &earlier)?,
+            should_probe,
+            "{fen}"
+        );
+        assert_eq!(
+            probes_inside(&reference.tables, &[chess_position(&position)]),
+            should_probe,
+            "{fen}"
+        );
+        let (result, hits) = search_once_with_tables(&position, 2, &actual_tables)?;
         let expected = scored_variations_with_tables(&reference, &[], &position, 2, usize::MAX);
-        assert_same_root_scores(&result.variations, &expected, root, 2);
-        assert_eq!(hits > 0, should_probe, "{root}");
+        assert_same_root_scores(&result.variations, &expected, fen, 2);
+        assert_eq!(hits > 0, should_probe, "{fen}");
     }
     Ok(())
+}
+
+struct WdlDirectory(std::path::PathBuf);
+
+impl WdlDirectory {
+    fn copy_committed() -> Result<Self, Box<dyn Error>> {
+        let [committed] = COMMITTED else {
+            return Err("expected one committed table directory".into());
+        };
+        let path = std::env::temp_dir().join(format!("fisher-search-wdl-{}", std::process::id()));
+        std::fs::create_dir(&path)?;
+        let directory = Self(path);
+        for entry in std::fs::read_dir(committed)? {
+            let entry = entry?;
+            let input = entry.path();
+            if input
+                .extension()
+                .is_some_and(|extension| extension == "rtbw")
+            {
+                std::fs::copy(input, directory.0.join(entry.file_name()))?;
+            }
+        }
+        Ok(directory)
+    }
+}
+
+impl Drop for WdlDirectory {
+    fn drop(&mut self) {
+        drop(std::fs::remove_dir_all(&self.0));
+    }
 }
 
 const CORRUPT_WDL: &str = concat!(

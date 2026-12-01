@@ -623,16 +623,16 @@ fn search_all(
     table: &mut TranspositionTable,
     tables: Option<&Tablebase>,
 ) -> Result<(FinishedResult, u64), Box<dyn Error>> {
-    minimax_variations_with_tablebase(
+    let (result, hits) = minimax_variations_with_tablebase(
         position,
         &[],
         depth,
         NonZeroU8::MAX,
         memory,
         (table, tables),
-        || false,
-    )?
-    .ok_or_else(|| "search was interrupted".into())
+        &mut || false,
+    )?;
+    Ok((result.ok_or("search was interrupted")?, hits))
 }
 
 #[test]
@@ -876,7 +876,7 @@ fn a_lazily_opened_corrupt_wdl_ends_the_depth_with_its_error() -> TestResult {
         NonZeroU8::MAX,
         &mut MoveOrderMemory::default(),
         (&mut TranspositionTable::with_entries(0), Some(&tables)),
-        || false,
+        &mut || false,
     );
     let error = result.expect_err("a corrupt WDL must be reported");
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
@@ -901,6 +901,9 @@ fn wdl_only_keeps_probing_for_a_win_when_dtz_is_needed() -> TestResult {
         // random-4:136 wins by a capture. Every quiet move draws, so
         // the witness can rank all the moves without reading a DTZ file.
         ("8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1", false),
+        // Each quiet reply either draws or has an immediate capture.
+        ("4k3/7Q/8/8/8/8/8/1K5r w - - 0 1", false),
+        ("1K6/8/8/5p2/4P3/6k1/8/8 w - - 0 1", false),
     ] {
         let position = Position::from_fen(fen)?;
         let mut earlier = crate::draws::EarlierPositions::new(&[], &position);
@@ -1030,4 +1033,37 @@ fn search_once_with_tables(
         &mut TranspositionTable::with_entries(0),
         Some(tables),
     )
+}
+
+#[test]
+fn an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound() -> TestResult {
+    let tables = Tablebase::open(COMMITTED)?;
+    // The review's queen-against-rook position is a WDL win. It can take the
+    // rook, but no move mates in one. D128 scores the win at ply one as 19999.
+    let position = Position::from_fen("4k3/7Q/8/8/8/8/8/1K5r w - - 0 1")?;
+    let mut table = TranspositionTable::with_entries(4);
+    let mut killers = [crate::KillerMoves::default(); 2];
+    let mut progress = crate::SearchProgress::new(&[], &position, &mut killers, &mut table);
+    progress.tablebase = Some(&tables);
+    let mut variation = [Vec::new()];
+    let value = crate::search(
+        &position,
+        1,
+        (-i32::MAX, i32::MAX),
+        &mut progress,
+        &mut variation,
+        &[],
+        &mut || Ok(()),
+    )
+    .map_err(|error| format!("uninterrupted table position: {error:?}"))?;
+    assert_eq!(value, 19_999);
+    assert_eq!(variation, [Vec::<Move>::new()]);
+    // Stockfish 19 search.cpp step 24 writes an upper bound when bestMove is unset.
+    let hash = position.position_hash();
+    assert_eq!(table.probe(hash, (1, 1), 0, (0, value)).1, None);
+    assert_eq!(
+        table.probe(hash, (1, 1), 0, (value, i32::MAX)).1,
+        Some(value)
+    );
+    Ok(())
 }

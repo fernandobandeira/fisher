@@ -229,8 +229,6 @@ fn other_side_dtz_gives_one_only_to_checkmate() -> TestResult {
             bytes.resize(80, 0);
             std::fs::write(folder.join("KQvK.rtbz"), bytes)?;
             let tables = Tablebase::open(&[folder])?;
-            let board = super::Board::new(&position);
-            let entry = tables.dtz.get(&board.material.key()).ok_or("missing DTZ")?;
             for (target, expected) in ["g7", "f7", "e8"].into_iter().zip(expected) {
                 let movement = position
                     .legal_moves()
@@ -238,7 +236,7 @@ fn other_side_dtz_gives_one_only_to_checkmate() -> TestResult {
                     .find(|movement| movement.to().to_string() == target)
                     .ok_or("expected queen move")?;
                 assert_eq!(
-                    tables.dtz_other_side(&position, &[movement], entry, 1)?,
+                    tables.dtz_other_side(&position, &[movement], 1)?,
                     Some(expected),
                     "{target}, mapped plies {plies}"
                 );

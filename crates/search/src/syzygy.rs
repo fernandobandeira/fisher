@@ -39,7 +39,7 @@ impl Probe {
 }
 
 pub(super) fn probe(tables: &Tablebase, position: &Position, ply: u8) -> io::Result<Option<Probe>> {
-    if position.halfmove_clock() != 0 {
+    if position.halfmove_clock() != 0 || exceeds_table_size(tables, position) {
         return Ok(None);
     }
     // The reader also checks the piece count and castling rights.
@@ -55,12 +55,7 @@ pub(super) fn probes_inside(
     root: &Position,
     earlier: &EarlierPositions,
 ) -> io::Result<bool> {
-    if root.castling_rights().next().is_some()
-        || Square::all()
-            .filter(|&square| root.piece_at(square).is_some())
-            .count()
-            > tables.largest_piece_count()
-    {
+    if root.castling_rights().next().is_some() || exceeds_table_size(tables, root) {
         return Ok(true);
     }
 
@@ -80,4 +75,11 @@ pub(super) fn probes_inside(
         }
     }
     Ok(!dtz_available && winning)
+}
+
+fn exceeds_table_size(tables: &Tablebase, position: &Position) -> bool {
+    Square::all()
+        .filter(|&square| position.piece_at(square).is_some())
+        .nth(tables.largest_piece_count())
+        .is_some()
 }

@@ -242,7 +242,7 @@ fn catalog_counts_only_dtz_with_wdl() -> Result<(), Box<dyn std::error::Error>> 
     };
     assert_eq!(error.kind(), ErrorKind::NotFound);
     // Fathom constant pairs encode a draw. This six-piece fixture exercises
-    // discovery and missing DTZ without downloading a real six-piece table.
+    // discovery and a draw from WDL without downloading a real six-piece table.
     let mut wdl = [0; 80];
     wdl.get_mut(..16)
         .ok_or("short WDL fixture")?
@@ -261,7 +261,7 @@ fn catalog_counts_only_dtz_with_wdl() -> Result<(), Box<dyn std::error::Error>> 
     );
     let position = Position::from_fen("7k/8/8/8/8/8/NNNN4/K7 b - - 0 1")?;
     assert_eq!(tables.probe_wdl(&position)?, Some(Wdl::Draw));
-    assert_eq!(tables.probe_dtz(&position)?, None);
+    assert_eq!(tables.probe_dtz(&position)?, Some(0));
     Ok(())
 }
 
@@ -360,5 +360,33 @@ fn a_capture_requiring_uncataloged_material_has_no_result() -> Result<(), Box<dy
     let position = Position::from_fen("8/8/8/3R4/8/4nK1k/8/8 b - - 0 1")?;
     assert_eq!(tables.probe_wdl(&position)?, None);
     assert_eq!(tables.probe_dtz(&position)?, None);
+    Ok(())
+}
+
+#[test]
+fn wdl_only_answers_dtz_when_the_result_needs_no_dtz_file() -> Result<(), Box<dyn std::error::Error>>
+{
+    let folder = Folder::new()?;
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data/syzygy");
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        if entry.path().extension().is_some_and(|ext| ext == "rtbw") {
+            fs::copy(entry.path(), folder.0.join(entry.file_name()))?;
+        }
+    }
+    let tables = folder.open()?;
+    // python-chess 1.11.2 get_dtz with only the committed WDL files.
+    for (fen, expected) in [
+        ("4k3/7Q/8/8/8/8/2K5/7r b - - 1 1", Some(1)), // h1h7
+        ("8/8/2p5/8/8/8/k7/4K3 b - - 0 1", Some(1)),  // c6c5
+        ("8/7k/8/4P3/8/8/8/2K5 w - - 0 1", Some(0)),
+        (POSITION, None),
+    ] {
+        assert_eq!(
+            tables.probe_dtz(&Position::from_fen(fen)?)?,
+            expected,
+            "{fen}"
+        );
+    }
     Ok(())
 }

@@ -13,7 +13,7 @@ use perft::check_perft;
 use rules::Position;
 use search::{
     FinishedResult, MoveOrderMemory, Score, SearchResult, TranspositionTable, minimax,
-    minimax_variations_until_interrupted,
+    minimax_variations_with_tablebase,
 };
 use shakmaty::{CastlingMode, Chess, Position as _, fen::Fen};
 
@@ -307,15 +307,17 @@ fn search_variations(
 ) -> Option<FinishedResult> {
     // Exercise all outcomes of one search instantiation for LLVM region coverage.
     let interrupted: &mut dyn FnMut() -> bool = &mut interrupted;
-    minimax_variations_until_interrupted(
+    minimax_variations_with_tablebase(
         root,
         &[],
         depth,
         requested,
         &mut MoveOrderMemory::default(),
-        &mut TranspositionTable::default(),
+        (&mut TranspositionTable::default(), None),
         interrupted,
     )
+    .ok()
+    .and_then(|(result, _)| result)
 }
 
 #[test]

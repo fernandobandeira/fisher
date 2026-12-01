@@ -122,7 +122,8 @@ impl Tablebase {
     /// Probes signed DTZ for the side to move, with the halfmove clock taken
     /// as zero and the rounding stored in the tables. A draw is zero, and
     /// cursed wins and blessed losses carry the Syzygy 100-ply offset.
-    /// Castling rights or an uncataloged material or DTZ file yield `Ok(None)`.
+    /// Castling rights or a missing table needed for the probe yield `Ok(None)`.
+    /// A draw or a result settled by a zeroing move can use WDL alone.
     ///
     /// # Errors
     ///
@@ -136,10 +137,7 @@ impl Tablebase {
         if board.material.total() == 2 {
             return Ok(Some(0));
         }
-        let Some(entry) = self.dtz.get(&board.material.key()) else {
-            return Ok(None);
-        };
-        self.dtz(position, &board, entry, true)
+        self.dtz(position, &board, true)
     }
 
     fn supports(&self, position: &Position, board: &Board) -> bool {
@@ -290,13 +288,7 @@ impl Tablebase {
         Ok(Some(alpha.max(table)))
     }
 
-    fn dtz(
-        &self,
-        position: &Position,
-        board: &Board,
-        entry: &Entry,
-        may_fallback: bool,
-    ) -> Result<Option<i32>> {
+    fn dtz(&self, position: &Position, board: &Board, may_fallback: bool) -> Result<Option<i32>> {
         let Some(wdl) = self.wdl(position, board)? else {
             return Ok(None);
         };
@@ -311,6 +303,9 @@ impl Tablebase {
         if can_win {
             return Ok(Some(base));
         }
+        let Some(entry) = self.dtz.get(&board.material.key()) else {
+            return Ok(None);
+        };
         if let Some(distance) = entry.probe(
             &self.handles,
             board,
@@ -325,7 +320,7 @@ impl Tablebase {
         if !may_fallback {
             return Err(invalid("DTZ is missing the side to move after one ply"));
         }
-        self.dtz_other_side(position, &moves, entry, base)
+        self.dtz_other_side(position, &moves, base)
     }
 
     fn can_win_with_pawn(
@@ -354,7 +349,6 @@ impl Tablebase {
         &self,
         position: &Position,
         moves: &[Move],
-        entry: &Entry,
         base: i32,
     ) -> Result<Option<i32>> {
         let winning = base.is_positive();
@@ -364,7 +358,7 @@ impl Tablebase {
                 continue;
             }
             let child = movement.play();
-            let Some(next) = self.dtz(&child, &Board::new(&child), entry, false)? else {
+            let Some(next) = self.dtz(&child, &Board::new(&child), false)? else {
                 return Ok(None);
             };
             let next = -next;

@@ -60,6 +60,7 @@ impl Game {
     /// Replaces the tablebase catalog with tables from directories in order.
     /// Returns the WDL count, DTZ count and largest piece count.
     /// An empty slice disables the tablebase and returns zero in each field.
+    /// A successful call clears the transposition table.
     ///
     /// # Errors
     ///
@@ -156,19 +157,14 @@ pub enum SearchReport {
 /// If interrupted or limited before depth 1 finishes, the move is the first
 /// legal move. A zero depth, node or time limit permits no searched depth.
 /// A terminal root reports depth 0 then `BestMove(None, None)`, even if interrupted.
-///
-/// # Panics
-///
-/// Panics if a table needed for the search cannot be read. Call
-/// `try_search` to handle that error when a tablebase is configured.
+/// If a table read fails, reporting ends without a best move. Call
+/// `try_search` to receive the I/O error and tablebase hit counts.
 #[expect(
-    clippy::expect_used,
     clippy::needless_pass_by_value,
-    reason = "the legacy search callback owns its request and cannot return an I/O error"
+    reason = "The session gives ownership of the request to the search callback"
 )]
 pub fn search(game: &mut Game, request: SearchRequest, report: &mut dyn FnMut(SearchReport)) {
-    try_search(game, &request, &mut |event, _| report(event))
-        .expect("cannot probe the configured tablebase");
+    drop(try_search(game, &request, &mut |event, _| report(event)));
 }
 
 /// Searches the game and reports the cumulative successful in-tree probes
@@ -407,19 +403,20 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
         let Some(started) = limits.start_depth(&elapsed, last_depth_duration) else {
             break;
         };
-        let Some((result, hits)) = minimax_variations_with_tablebase(
+        let (result, hits) = minimax_variations_with_tablebase(
             &request.position,
             &request.earlier,
             depth,
             request.requested_variations,
             &mut memory,
             (&mut game.table, game.tablebase.as_ref()),
-            || {
+            &mut || {
                 before_node();
                 limits.stop_before_node::<NODES_BETWEEN_READINGS>(&elapsed)
             },
-        )?
-        else {
+        )?;
+        tablebase_hits += hits;
+        let Some(result) = result else {
             break;
         };
         let Some((_, [root_move, replies @ ..])) = result
@@ -433,7 +430,6 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
         ponder_move = replies.first().copied();
         let finished = elapsed();
         last_depth_duration = Some(finished.saturating_sub(started));
-        tablebase_hits += hits;
         report(
             SearchReport::FinishedDepth(FinishedDepth {
                 depth,

@@ -219,3 +219,46 @@ fn an_empty_directory_leaves_the_bench_at_240735_nodes() -> TestResult {
     assert_eq!(total, 240_735);
     Ok(())
 }
+
+#[test]
+fn an_interrupted_depth_counts_its_successful_tablebase_probe() -> TestResult {
+    let mut game = Game::default();
+    game.set_tablebase_directories(&[DIRECTORY])?;
+    let mut request = staged_request(WON_CAPTURE)?;
+    // The staged depth-one variation starts with d4e5 and has zero hits.
+    // At depth two the remembered move is tried first and probes WDL.
+    // Allow only that position before the node limit interrupts the depth.
+    request.limits.depth = Some(2);
+    request.limits.nodes = Some(u64::try_from(request.position.legal_moves().len())? + 1);
+    let mut reports = Vec::new();
+    try_search(&mut game, &request, &mut |report, hits| {
+        reports.push((report, hits));
+    })?;
+    let [
+        (SearchReport::FinishedDepth(depth), first_hits),
+        (SearchReport::BestMove(..), last_hits),
+    ] = reports.as_slice()
+    else {
+        return Err("expected only a finished depth one and the best move".into());
+    };
+    assert_eq!(depth.depth, 1);
+    assert_eq!(*first_hits, 0);
+    assert_eq!(*last_hits, 1);
+    Ok(())
+}
+
+#[test]
+fn a_failed_table_read_ends_the_legacy_report_stream_without_a_best_move() -> TestResult {
+    let corrupt = std::path::Path::new(DIRECTORY).join("broken/wdl-bad-magic");
+    let mut game = Game::default();
+    game.set_tablebase_directories(&[corrupt])?;
+    // Rxb3 enters KRvKN, whose staged WDL header is corrupted.
+    let request = request("4k3/8/8/8/8/Rp6/1n6/4K3 w - - 0 1", 2)?;
+    let mut reports = Vec::new();
+    search(&mut game, request, &mut |report| reports.push(report));
+    let [SearchReport::FinishedDepth(depth)] = reports.as_slice() else {
+        return Err("a table read error must stop the stream before BestMove".into());
+    };
+    assert_eq!(depth.depth, 1);
+    Ok(())
+}

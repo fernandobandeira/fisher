@@ -6,7 +6,7 @@ use std::{
 };
 
 use rules::Position;
-use tablebase::Tablebase;
+use tablebase::{Tablebase, Wdl};
 
 const WDL: &[u8] = include_bytes!("../../../test-data/syzygy/KRvKN.rtbw");
 const POSITION: &str = "8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1";
@@ -46,21 +46,16 @@ fn opening_a_catalog_does_not_open_its_tables() -> Result<(), Box<dyn std::error
     let position = Position::from_fen(POSITION)?;
     let error = tablebase
         .probe_wdl(&position)
-        .expect_err("removed table was still readable");
+        .err()
+        .ok_or("removed table was still readable")?;
     assert_eq!(error.kind(), ErrorKind::NotFound);
     assert!(
         error.to_string().ends_with("KRvKN.rtbw is missing"),
         "{error}"
     );
     fs::write(path, WDL)?;
-    assert_eq!(tablebase.probe_wdl(&position)?, Some(-2));
-    assert_eq!(
-        tablebase
-            .probe_dtz(&position)
-            .expect_err("absent DTZ table was read")
-            .kind(),
-        ErrorKind::NotFound
-    );
+    assert_eq!(tablebase.probe_wdl(&position)?, Some(Wdl::Loss));
+    assert_eq!(tablebase.probe_dtz(&position)?, None);
     Ok(())
 }
 
@@ -125,23 +120,6 @@ fn malformed_layouts_with_valid_size_and_magic() -> Result<(), Box<dyn std::erro
         &longer,
         "has the wrong size for its layout",
     )?;
-    Ok(())
-}
-
-#[test]
-fn block_larger_than_its_file_is_rejected() -> Result<(), Box<dyn std::error::Error>> {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/oversized-block");
-    let tables = Tablebase::open(&[directory])?;
-    let position = Position::from_fen(POSITION)?;
-    let error = tables
-        .probe_wdl(&position)
-        .expect_err("a header that describes more than the file holds returned WDL");
-    assert_eq!(error.kind(), ErrorKind::InvalidData);
-    assert!(
-        error
-            .to_string()
-            .ends_with("has compressed sections larger than the table")
-    );
     Ok(())
 }
 
@@ -216,7 +194,10 @@ fn catalog_ignores_other_entries_and_uses_the_first_directory()
         ),
         (1, 1, 4)
     );
-    assert_eq!(tables.probe_wdl(&Position::from_fen(POSITION)?)?, Some(-2));
+    assert_eq!(
+        tables.probe_wdl(&Position::from_fen(POSITION)?)?,
+        Some(Wdl::Loss)
+    );
     Ok(())
 }
 
@@ -237,7 +218,7 @@ fn king_pair_encoding_requires_kings_first() -> Result<(), Box<dyn std::error::E
         bytes.resize(80, 0);
         if valid {
             fs::write(&path, bytes)?;
-            assert_eq!(folder.open()?.probe_wdl(&position)?, Some(0));
+            assert_eq!(folder.open()?.probe_wdl(&position)?, Some(Wdl::Draw));
         } else {
             check_invalid(
                 &folder,
@@ -248,5 +229,136 @@ fn king_pair_encoding_requires_kings_first() -> Result<(), Box<dyn std::error::E
             )?;
         }
     }
+    Ok(())
+}
+
+#[test]
+fn catalog_counts_only_dtz_with_wdl() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = Folder::new()?;
+    let dtz = include_bytes!("../../../test-data/syzygy/KRvKN.rtbz");
+    fs::write(folder.0.join("KQQQQQvK.rtbz"), dtz)?;
+    let Err(error) = folder.open() else {
+        return Err("opened a catalog with no WDL files".into());
+    };
+    assert_eq!(error.kind(), ErrorKind::NotFound);
+    // Fathom constant pairs encode a draw. This six-piece fixture exercises
+    // discovery and missing DTZ without downloading a real six-piece table.
+    let mut wdl = [0; 80];
+    wdl.get_mut(..16)
+        .ok_or("short WDL fixture")?
+        .copy_from_slice(&[
+            0x71, 0xe8, 0x23, 0x5d, 0x61, 0, 0x66, 0xee, 0x22, 0x22, 0x22, 0x22, 0x80, 2, 0x80, 2,
+        ]);
+    fs::write(folder.0.join("KNNNNvK.rtbw"), wdl)?;
+    let tables = folder.open()?;
+    assert_eq!(
+        (
+            tables.wdl_count(),
+            tables.dtz_count(),
+            tables.largest_piece_count()
+        ),
+        (1, 0, 6)
+    );
+    let position = Position::from_fen("7k/8/8/8/8/8/NNNN4/K7 b - - 0 1")?;
+    assert_eq!(tables.probe_wdl(&position)?, Some(Wdl::Draw));
+    assert_eq!(tables.probe_dtz(&position)?, None);
+    Ok(())
+}
+
+#[test]
+fn a_removed_dtz_file_is_an_error() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = Folder::new()?;
+    fs::write(folder.0.join("KRvKN.rtbw"), WDL)?;
+    let path = folder.0.join("KRvKN.rtbz");
+    fs::write(
+        &path,
+        include_bytes!("../../../test-data/syzygy/KRvKN.rtbz"),
+    )?;
+    let tables = folder.open()?;
+    fs::remove_file(&path)?;
+    let error = tables
+        .probe_dtz(&Position::from_fen(POSITION)?)
+        .err()
+        .ok_or("a cataloged DTZ file disappeared")?;
+    assert_eq!(error.kind(), ErrorKind::NotFound);
+    assert_eq!(error.to_string(), format!("{} is missing", path.display()));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_cataloged_file_is_an_error() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = Folder::new()?;
+    let path = folder.0.join("KRvKN.rtbw");
+    fs::write(&path, WDL)?;
+    let tables = folder.open()?;
+    fs::remove_file(&path)?;
+    // A link loop makes open fail even when tests run with elevated permissions.
+    std::os::unix::fs::symlink("KRvKN.rtbw", &path)?;
+    let error = tables
+        .probe_wdl(&Position::from_fen(POSITION)?)
+        .err()
+        .ok_or("an unreadable WDL file returned a result")?;
+    assert!(
+        error
+            .to_string()
+            .starts_with(&format!("{} could not be read", path.display()))
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn catalog_errors_name_the_broken_symlink() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = Folder::new()?;
+    let path = folder.0.join("KRvK.rtbw");
+    std::os::unix::fs::symlink("missing", &path)?;
+    let Err(error) = folder.open() else {
+        return Err("accepted a broken table symlink".into());
+    };
+    assert_eq!(error.kind(), ErrorKind::NotFound);
+    assert!(
+        error.to_string().contains(&*path.to_string_lossy()),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_failed_parse_can_retry_with_a_replacement_file() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = Folder::new()?;
+    let path = folder.0.join("KRvKN.rtbw");
+    let broken = include_bytes!("../../../test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw");
+    fs::write(&path, broken)?;
+    let tables = folder.open()?;
+    let position = Position::from_fen(POSITION)?;
+    assert_eq!(
+        tables
+            .probe_wdl(&position)
+            .err()
+            .ok_or("bad magic was accepted")?
+            .kind(),
+        ErrorKind::InvalidData
+    );
+    fs::remove_file(&path)?;
+    fs::write(&path, WDL)?;
+    assert_eq!(tables.probe_wdl(&position)?, Some(Wdl::Loss));
+    Ok(())
+}
+
+#[test]
+fn a_capture_requiring_uncataloged_material_has_no_result() -> Result<(), Box<dyn std::error::Error>>
+{
+    let folder = Folder::new()?;
+    fs::write(folder.0.join("KRvKN.rtbw"), WDL)?;
+    fs::write(
+        folder.0.join("KRvKN.rtbz"),
+        include_bytes!("../../../test-data/syzygy/KRvKN.rtbz"),
+    )?;
+    let tables = folder.open()?;
+    // Black can capture the rook on d5, which requires the absent KNvK WDL.
+    let position = Position::from_fen("8/8/8/3R4/8/4nK1k/8/8 b - - 0 1")?;
+    assert_eq!(tables.probe_wdl(&position)?, None);
+    assert_eq!(tables.probe_dtz(&position)?, None);
     Ok(())
 }

@@ -7,15 +7,15 @@ pub(super) fn invalid(message: &'static str) -> io::Error {
     io::Error::new(ErrorKind::InvalidData, message)
 }
 
-pub(super) struct Reader {
-    pub(super) file: File,
+pub(super) struct Reader<'a> {
+    file: &'a File,
     // All ranges exclude the 16-byte checksum trailer.
     end: u64,
     offset: u64,
 }
 
-impl Reader {
-    pub(super) fn new(file: File) -> Result<Self> {
+impl<'a> Reader<'a> {
+    pub(super) fn new(file: &'a File) -> Result<Self> {
         let size = file.metadata()?.len();
         if size % 64 != 16 || size < 80 {
             return Err(invalid("has the wrong size"));
@@ -61,7 +61,7 @@ impl Reader {
 
     pub(super) fn take<const N: usize>(&mut self) -> Result<[u8; N]> {
         let offset = self.skip(u64::try_from(N).map_err(io::Error::other)?)?;
-        read_at(&self.file, offset)
+        read_at(self.file, offset)
     }
 }
 

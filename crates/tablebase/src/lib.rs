@@ -4,10 +4,11 @@
 //! notices are in LICENSE-Fathom and LICENSE-Pyrrhic in this crate.
 
 mod encoding;
+mod handles;
 mod material;
 mod pairs;
 mod probe;
 mod read;
 mod table;
 
-pub use probe::Tablebase;
+pub use probe::{Tablebase, Wdl};

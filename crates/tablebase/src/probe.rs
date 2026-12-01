@@ -8,16 +8,46 @@ use std::{
 use rules::{Move, PieceKind, Position};
 
 use crate::{
+    handles::Handles,
     material::{Board, Material},
     read::invalid,
     table::{Entry, Kind},
 };
+
+/// WDL from the side to move, ordered from loss to win.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Wdl {
+    /// The other side can force checkmate within the fifty-move rule.
+    Loss,
+    /// The other side can force checkmate, but the fifty-move rule gives a draw.
+    BlessedLoss,
+    /// Neither side can force checkmate.
+    Draw,
+    /// The side to move can force checkmate, but the fifty-move rule gives a draw.
+    CursedWin,
+    /// The side to move can force checkmate within the fifty-move rule.
+    Win,
+}
+
+impl Wdl {
+    fn from_value(value: i32) -> Result<Self> {
+        match value {
+            -2 => Ok(Self::Loss),
+            -1 => Ok(Self::BlessedLoss),
+            0 => Ok(Self::Draw),
+            1 => Ok(Self::CursedWin),
+            2 => Ok(Self::Win),
+            _ => Err(invalid("has an invalid WDL value")),
+        }
+    }
+}
 
 /// A catalog of standard Syzygy tables for up to seven pieces.
 pub struct Tablebase {
     wdl: HashMap<Material, Entry>,
     dtz: HashMap<Material, Entry>,
     largest: usize,
+    handles: Handles,
 }
 
 impl Tablebase {
@@ -32,9 +62,10 @@ impl Tablebase {
             wdl: HashMap::new(),
             dtz: HashMap::new(),
             largest: 0,
+            handles: Handles::default(),
         };
         for directory in directories {
-            tables.add_directory(directory.as_ref())?;
+            tables.add_directory(directory.as_ref(), Kind::Wdl)?;
         }
         if tables.largest == 0 {
             let paths = directories
@@ -46,6 +77,9 @@ impl Tablebase {
                 ErrorKind::NotFound,
                 format!("SyzygyPath {paths} holds no table"),
             ));
+        }
+        for directory in directories {
+            tables.add_directory(directory.as_ref(), Kind::Dtz)?;
         }
         Ok(tables)
     }
@@ -69,41 +103,50 @@ impl Tablebase {
     }
 
     /// Probes WDL for the side to move, with the halfmove clock taken as zero.
-    /// From -2 through 2, the values are loss, blessed loss, draw, cursed win
-    /// and win. Castling rights or too many pieces yield `Ok(None)`.
+    /// Castling rights or an uncataloged material yield `Ok(None)`.
     ///
     /// # Errors
     ///
-    /// Returns an error if a required table is missing, unreadable or malformed.
-    pub fn probe_wdl(&self, position: &Position) -> Result<Option<i32>> {
+    /// Returns an error if a cataloged file needed for the probe disappears,
+    /// is unreadable or is malformed.
+    pub fn probe_wdl(&self, position: &Position) -> Result<Option<Wdl>> {
         let board = Board::new(position);
         if !self.supports(position, &board) {
             return Ok(None);
         }
-        self.wdl(position, &board).map(|result| Some(result.value))
+        self.wdl(position, &board)?
+            .map(|result| Wdl::from_value(result.value))
+            .transpose()
     }
 
     /// Probes signed DTZ for the side to move, with the halfmove clock taken
     /// as zero and the rounding stored in the tables. A draw is zero, and
     /// cursed wins and blessed losses carry the Syzygy 100-ply offset.
-    /// Castling rights or too many pieces yield `Ok(None)`.
+    /// Castling rights or an uncataloged material or DTZ file yield `Ok(None)`.
     ///
     /// # Errors
     ///
-    /// Returns an error if a required table is missing, unreadable or malformed.
+    /// Returns an error if a cataloged file needed for the probe disappears,
+    /// is unreadable or is malformed.
     pub fn probe_dtz(&self, position: &Position) -> Result<Option<i32>> {
         let board = Board::new(position);
         if !self.supports(position, &board) {
             return Ok(None);
         }
-        self.dtz(position, &board, true).map(Some)
+        if board.material.total() == 2 {
+            return Ok(Some(0));
+        }
+        let Some(entry) = self.dtz.get(&board.material.key()) else {
+            return Ok(None);
+        };
+        self.dtz(position, &board, entry, true)
     }
 
     fn supports(&self, position: &Position, board: &Board) -> bool {
         position.castling_rights().next().is_none() && board.material.total() <= self.largest
     }
 
-    fn add_directory(&mut self, directory: &Path) -> Result<()> {
+    fn add_directory(&mut self, directory: &Path, kind: Kind) -> Result<()> {
         let entries = fs::read_dir(directory).map_err(|error| {
             let reason = if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) {
                 "is not a directory".to_owned()
@@ -115,20 +158,31 @@ impl Tablebase {
                 format!("SyzygyPath {} {reason}", directory.display()),
             )
         })?;
-        let mut paths = entries
-            .map(|entry| entry.map(|entry| entry.path()))
-            .collect::<Result<Vec<_>>>()?;
-        paths.sort_unstable();
-        for path in paths {
-            let Some((kind, material)) = table_name(&path) else {
+        let mut paths = Vec::new();
+        for entry in entries {
+            let path = entry
+                .map_err(|error| catalog_error(directory, &error))?
+                .path();
+            let Some((file_kind, material)) = table_name(&path) else {
                 continue;
             };
-            if !fs::metadata(&path)?.is_file() {
+            if kind == file_kind && (kind == Kind::Wdl || self.wdl.contains_key(&material.key())) {
+                paths.push((path, material));
+            }
+        }
+        paths.sort_unstable();
+        for (path, material) in paths {
+            if !fs::metadata(&path)
+                .map_err(|error| catalog_error(&path, &error))?
+                .is_file()
+            {
                 continue;
             }
-            self.largest = self.largest.max(material.total());
             let catalog = match kind {
-                Kind::Wdl => &mut self.wdl,
+                Kind::Wdl => {
+                    self.largest = self.largest.max(material.total());
+                    &mut self.wdl
+                }
                 Kind::Dtz => &mut self.dtz,
             };
             catalog
@@ -138,36 +192,17 @@ impl Tablebase {
         Ok(())
     }
 
-    fn lookup(
-        &self,
-        position: &Position,
-        board: &Board,
-        kind: Kind,
-        wdl: i32,
-    ) -> Result<Option<i32>> {
-        let (tables, extension) = match kind {
-            Kind::Wdl => (&self.wdl, "rtbw"),
-            Kind::Dtz => (&self.dtz, "rtbz"),
-        };
-        let entry = tables.get(&board.material.key()).ok_or_else(|| {
-            io::Error::new(
-                ErrorKind::NotFound,
-                format!(
-                    "table for {} ({extension}) is missing",
-                    board.material.name()
-                ),
-            )
-        })?;
-        entry.probe(board, position.side_to_move(), kind, wdl)
-    }
-
-    fn wdl(&self, position: &Position, board: &Board) -> Result<Wdl> {
+    fn wdl(&self, position: &Position, board: &Board) -> Result<Option<WdlProbe>> {
         if board.material.total() == 2 {
-            return Ok(Wdl {
+            return Ok(Some(WdlProbe {
                 value: 0,
                 zeroing: false,
-            });
+            }));
         }
+
+        let Some(entry) = self.wdl.get(&board.material.key()) else {
+            return Ok(None);
+        };
 
         let moves = position.legal_moves();
         let ep = position.en_passant_square();
@@ -177,12 +212,15 @@ impl Tablebase {
                 continue;
             }
             let child = movement.play();
-            let value = -self.capture_wdl(&child, -2, -captures)?;
+            let Some(value) = self.capture_wdl(&child, -2, -captures)? else {
+                return Ok(None);
+            };
+            let value = -value;
             if value == 2 {
-                return Ok(Wdl {
+                return Ok(Some(WdlProbe {
                     value,
                     zeroing: true,
-                });
+                }));
             }
             let best = if ep == Some(movement.to()) {
                 &mut en_passant
@@ -191,89 +229,139 @@ impl Tablebase {
             };
             *best = (*best).max(value);
         }
-        let table = self
-            .lookup(position, board, Kind::Wdl, 0)?
+        let table = entry
+            .probe(&self.handles, board, position.side_to_move(), Kind::Wdl, 0)?
             .ok_or_else(|| invalid("WDL is missing the side to move"))?;
-        Ok(resolve_wdl(captures, en_passant, table, position, &moves))
+        Ok(Some(resolve_wdl(
+            captures, en_passant, table, position, &moves,
+        )))
     }
 
     // A capture reduces the piece count and cannot create a new en passant
     // right. Alpha-beta avoids probing captures that cannot improve the result.
-    fn capture_wdl(&self, position: &Position, mut alpha: i32, beta: i32) -> Result<i32> {
+    fn capture_wdl(&self, position: &Position, mut alpha: i32, beta: i32) -> Result<Option<i32>> {
         let board = Board::new(position);
         if board.material.total() == 2 {
-            return Ok(0);
+            return Ok(Some(0));
         }
+        let Some(entry) = self.wdl.get(&board.material.key()) else {
+            return Ok(None);
+        };
         for movement in position
             .legal_moves()
             .into_iter()
             .filter(|&movement| is_capture(position, movement))
         {
-            let value = -self.capture_wdl(&movement.play(), -beta, -alpha)?;
+            let Some(value) = self.capture_wdl(&movement.play(), -beta, -alpha)? else {
+                return Ok(None);
+            };
+            let value = -value;
             if value >= beta {
-                return Ok(value);
+                return Ok(Some(value));
             }
             alpha = alpha.max(value);
         }
-        let table = self
-            .lookup(position, &board, Kind::Wdl, 0)?
+        let table = entry
+            .probe(&self.handles, &board, position.side_to_move(), Kind::Wdl, 0)?
             .ok_or_else(|| invalid("WDL is missing the side to move"))?;
-        Ok(alpha.max(table))
+        Ok(Some(alpha.max(table)))
     }
 
-    fn dtz(&self, position: &Position, board: &Board, may_fallback: bool) -> Result<i32> {
-        let wdl = self.wdl(position, board)?;
+    fn dtz(
+        &self,
+        position: &Position,
+        board: &Board,
+        entry: &Entry,
+        may_fallback: bool,
+    ) -> Result<Option<i32>> {
+        let Some(wdl) = self.wdl(position, board)? else {
+            return Ok(None);
+        };
         let base = base_dtz(wdl.value);
         if wdl.value == 0 || wdl.zeroing {
-            return Ok(base);
+            return Ok(Some(base));
         }
         let moves = position.legal_moves();
-        if self.can_win_with_pawn(position, &moves, wdl.value)? {
-            return Ok(base);
+        let Some(can_win) = self.can_win_with_pawn(position, &moves, wdl.value)? else {
+            return Ok(None);
+        };
+        if can_win {
+            return Ok(Some(base));
         }
-        if let Some(distance) = self.lookup(position, board, Kind::Dtz, wdl.value)? {
-            return Ok(base + wdl.value.signum() * distance);
+        if let Some(distance) = entry.probe(
+            &self.handles,
+            board,
+            position.side_to_move(),
+            Kind::Dtz,
+            wdl.value,
+        )? {
+            return Ok(Some(base + wdl.value.signum() * distance));
         }
         // Quiet non-pawn moves preserve the material and the leading pawn
         // file, so the child is on the side stored in the same DTZ subtable.
         if !may_fallback {
             return Err(invalid("DTZ is missing the side to move after one ply"));
         }
-        self.dtz_other_side(position, &moves, base)
+        self.dtz_other_side(position, &moves, entry, base)
     }
 
-    fn can_win_with_pawn(&self, position: &Position, moves: &[Move], value: i32) -> Result<bool> {
+    fn can_win_with_pawn(
+        &self,
+        position: &Position,
+        moves: &[Move],
+        value: i32,
+    ) -> Result<Option<bool>> {
         if value > 0 {
             for &movement in moves {
                 if is_pawn_move(position, movement) && !is_capture(position, movement) {
                     let child = movement.play();
-                    if -self.wdl(&child, &Board::new(&child))?.value == value {
-                        return Ok(true);
+                    let Some(wdl) = self.wdl(&child, &Board::new(&child))? else {
+                        return Ok(None);
+                    };
+                    if -wdl.value == value {
+                        return Ok(Some(true));
                     }
                 }
             }
         }
-        Ok(false)
+        Ok(Some(false))
     }
 
-    fn dtz_other_side(&self, position: &Position, moves: &[Move], base: i32) -> Result<i32> {
+    fn dtz_other_side(
+        &self,
+        position: &Position,
+        moves: &[Move],
+        entry: &Entry,
+        base: i32,
+    ) -> Result<Option<i32>> {
         let mut best = if base > 0 { None } else { Some(base) };
         for &movement in moves {
             if is_pawn_move(position, movement) || is_capture(position, movement) {
                 continue;
             }
             let child = movement.play();
-            let next = -self.dtz(&child, &Board::new(&child), false)?;
+            let Some(next) = self.dtz(&child, &Board::new(&child), entry, false)? else {
+                return Ok(None);
+            };
+            let next = -next;
             if next == 1 && child.is_in_check() && child.legal_moves().is_empty() {
-                return Ok(1);
+                return Ok(Some(1));
             }
             if base < 0 || next > 0 {
                 let distance = next + base.signum();
                 best = Some(best.map_or(distance, |old| old.min(distance)));
             }
         }
-        best.ok_or_else(|| invalid("DTZ has no winning continuation"))
+        best.map(Some)
+            .ok_or_else(|| invalid("DTZ has no winning continuation"))
     }
+}
+
+fn catalog_error(path: &Path, error: &io::Error) -> io::Error {
+    io::Error::new(
+        error.kind(),
+        format!("{} could not be read ({error})", path.display()),
+    )
 }
 
 fn table_name(path: &Path) -> Option<(Kind, Material)> {
@@ -282,25 +370,31 @@ fn table_name(path: &Path) -> Option<(Kind, Material)> {
     Some((kind, material))
 }
 
-struct Wdl {
+struct WdlProbe {
     value: i32,
     zeroing: bool,
 }
 
-fn resolve_wdl(captures: i32, ep: i32, table: i32, position: &Position, moves: &[Move]) -> Wdl {
+fn resolve_wdl(
+    captures: i32,
+    ep: i32,
+    table: i32,
+    position: &Position,
+    moves: &[Move],
+) -> WdlProbe {
     let must_take_ep = ep > -3
         && table == 0
         && moves.iter().all(|&movement| {
             Some(movement.to()) == position.en_passant_square() && is_pawn_move(position, movement)
         });
     if ep > captures && (ep > table || must_take_ep) {
-        return Wdl {
+        return WdlProbe {
             value: ep,
             zeroing: true,
         };
     }
     let capture = captures.max(ep);
-    Wdl {
+    WdlProbe {
         value: table.max(capture),
         zeroing: capture >= table && capture > 0,
     }

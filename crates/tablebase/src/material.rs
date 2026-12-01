@@ -21,6 +21,9 @@ impl Material {
     }
 
     pub(super) fn from_name(name: &str) -> Option<Self> {
+        if !(4..=MAX_PIECES + 1).contains(&name.len()) {
+            return None;
+        }
         let (white, black) = name.split_once('v')?;
         let white = side_codes(white, 0)?;
         let black = side_codes(black, COLOR_BIT)?;
@@ -30,20 +33,6 @@ impl Material {
             && material.count(WHITE_KING) == 1
             && material.count(BLACK_KING) == 1)
             .then_some(material)
-    }
-
-    pub(super) fn name(self) -> String {
-        [0, COLOR_BIT]
-            .map(|color| {
-                (1..=6)
-                    .rev()
-                    .zip("KQRBNP".chars())
-                    .flat_map(|(code, letter)| {
-                        std::iter::repeat_n(letter, self.count(color + code))
-                    })
-                    .collect::<String>()
-            })
-            .join("v")
     }
 
     pub(super) fn count(self, code: u8) -> usize {
@@ -129,15 +118,10 @@ impl Board {
 
     pub(super) fn squares(&self, code: u8, flip: bool, mirror: u64) -> impl Iterator<Item = u64> {
         let code = code ^ if flip { COLOR_BIT } else { 0 };
-        let mut occupied = self.squares.get(usize::from(code)).copied().unwrap_or(0);
-        std::iter::from_fn(move || {
-            if occupied == 0 {
-                return None;
-            }
-            let square = u64::from(occupied.trailing_zeros()) ^ mirror;
-            occupied &= occupied - 1;
-            Some(square)
-        })
+        let occupied = self.squares.get(usize::from(code)).copied().unwrap_or(0);
+        (0..64)
+            .filter(move |&square| occupied & (1 << square) != 0)
+            .map(move |square| square ^ mirror)
     }
 }
 
@@ -158,3 +142,6 @@ fn piece_code(kind: PieceKind) -> usize {
         PieceKind::King => 6,
     }
 }
+
+#[cfg(test)]
+mod tests;

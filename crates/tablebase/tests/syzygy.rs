@@ -1,11 +1,12 @@
 use std::{
+    collections::BTreeSet,
     env,
     io::ErrorKind,
     path::{Path, PathBuf},
 };
 
 use rules::Position;
-use tablebase::Tablebase;
+use tablebase::{Tablebase, Wdl};
 
 const TABLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy");
 const BROKEN_FEN: &str = "8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1";
@@ -20,13 +21,13 @@ const BROKEN: &str = include_str!("../../../expectations/syzygy/broken.tsv");
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-struct Fixture<'a> {
-    header: &'a [&'a str],
-    line: &'a str,
+struct Fixture<'header, 'data> {
+    header: &'header [&'data str],
+    line: &'data str,
 }
 
-impl<'a> Fixture<'a> {
-    fn get(&self, name: &str) -> Result<&'a str, String> {
+impl<'data> Fixture<'_, 'data> {
+    fn get(&self, name: &str) -> Result<&'data str, String> {
         self.header
             .iter()
             .position(|&field| field == name)
@@ -35,7 +36,10 @@ impl<'a> Fixture<'a> {
     }
 }
 
-fn check_fixtures(data: &str, mut check: impl FnMut(Fixture<'_>) -> TestResult) -> TestResult {
+fn check_fixtures<'data>(
+    data: &'data str,
+    mut check: impl FnMut(Fixture<'_, 'data>) -> TestResult,
+) -> TestResult {
     let mut lines = data
         .lines()
         .filter(|line| !line.starts_with('#') && !line.is_empty());
@@ -59,7 +63,15 @@ fn check_probes(tables: &Tablebase, data: &str, fallback: bool) -> TestResult {
         let id = fixture.get("id")?;
         let fen = fixture.get("fen")?;
         let position = Position::from_fen(fen)?;
-        let (wdl, dtz) = (fixture.get("wdl")?.parse()?, fixture.get("dtz")?.parse()?);
+        let wdl = match fixture.get("wdl")? {
+            "-2" => Wdl::Loss,
+            "-1" => Wdl::BlessedLoss,
+            "0" => Wdl::Draw,
+            "1" => Wdl::CursedWin,
+            "2" => Wdl::Win,
+            value => return Err(format!("unknown staged WDL {value}").into()),
+        };
+        let dtz = fixture.get("dtz")?.parse()?;
         assert_eq!(
             tables
                 .probe_wdl(&position)
@@ -119,42 +131,89 @@ fn staged_five_six_and_seven_piece_results() -> TestResult {
 #[test]
 fn structural_errors_in_staged_tables() -> TestResult {
     let position = Position::from_fen(BROKEN_FEN)?;
+    let mut checked = BTreeSet::new();
+    let mut exceptions = BTreeSet::new();
     check_fixtures(BROKEN, |fixture| {
         let case = fixture.get("case")?;
-        let broken = Path::new(TABLES).join("broken").join(case);
-        let tables = Tablebase::open(&[broken])?;
         let probe = fixture.get("probe")?;
         let required = fixture.get("required")?;
         if required == "not detected (D135)" {
+            assert!(exceptions.insert((case, probe)));
             return Ok(());
         }
-        let actual = match probe {
-            "wdl" => tables.probe_wdl(&position),
-            "dtz" => tables.probe_dtz(&position),
-            _ => return Err(format!("unknown probe {probe}").into()),
-        };
-        match required {
-            "error" => {
-                let error = actual.expect_err("structurally broken table returned a result");
-                assert_eq!(
-                    error.kind(),
-                    ErrorKind::InvalidData,
-                    "{case} {probe}: {error}"
-                );
+        let broken = Path::new(TABLES).join("broken").join(case);
+        let tables = Tablebase::open(&[broken])?;
+        match (probe, required) {
+            ("wdl", "error") => assert_table_error(
+                tables.probe_wdl(&position),
+                case,
+                probe,
+                fixture.get("file")?,
+            )?,
+            ("dtz", "error") => assert_table_error(
+                tables.probe_dtz(&position),
+                case,
+                probe,
+                fixture.get("file")?,
+            )?,
+            ("wdl", "-2 or error") => {
+                let actual = tables.probe_wdl(&position);
                 assert!(
-                    error.to_string().contains(fixture.get("file")?),
-                    "{case} {probe}: {error}"
+                    actual.is_err() || actual.is_ok_and(|wdl| wdl == Some(Wdl::Loss)),
+                    "{case} {probe}"
                 );
             }
-            "-2 or error" => assert!(
-                actual.is_err() || actual.is_ok_and(|wdl| wdl == Some(-2)),
+            ("wdl", "-2") => assert_eq!(
+                tables.probe_wdl(&position)?,
+                Some(Wdl::Loss),
                 "{case} {probe}"
             ),
-            "-2" => assert_eq!(actual?, Some(-2), "{case} {probe}"),
-            value => return Err(format!("unknown requirement {value}").into()),
+            _ => return Err(format!("unknown requirement {case} {probe} {required}").into()),
         }
+        assert!(checked.insert((case, probe)));
         Ok(())
-    })
+    })?;
+    assert_eq!(
+        checked,
+        BTreeSet::from([
+            ("wdl-truncated", "wdl"),
+            ("wdl-truncated", "dtz"),
+            ("wdl-bad-magic", "wdl"),
+            ("wdl-bad-magic", "dtz"),
+            ("dtz-truncated", "wdl"),
+            ("dtz-truncated", "dtz"),
+            ("dtz-bad-magic", "wdl"),
+            ("dtz-bad-magic", "dtz"),
+            ("dtz-flipped-byte", "wdl"),
+        ])
+    );
+    assert_eq!(
+        exceptions,
+        BTreeSet::from([
+            ("wdl-flipped-byte", "wdl"),
+            ("wdl-flipped-byte", "dtz"),
+            ("dtz-flipped-byte", "dtz"),
+        ])
+    );
+    Ok(())
+}
+
+fn assert_table_error<T>(
+    actual: std::io::Result<Option<T>>,
+    case: &str,
+    probe: &str,
+    file: &str,
+) -> TestResult {
+    let error = actual
+        .err()
+        .ok_or("structurally broken table returned a result")?;
+    assert_eq!(
+        error.kind(),
+        ErrorKind::InvalidData,
+        "{case} {probe}: {error}"
+    );
+    assert!(error.to_string().contains(file), "{case} {probe}: {error}");
+    Ok(())
 }
 
 #[test]
@@ -220,16 +279,22 @@ fn unsupported_positions() -> TestResult {
 }
 
 #[test]
-fn missing_material_is_an_error() -> TestResult {
+fn uncataloged_material_has_no_result() -> TestResult {
     let tables = Tablebase::open(&[Path::new(TABLES).join("broken/wdl-bad-magic")])?;
-    let missing_material = Position::from_fen("7k/8/8/8/8/8/4Q3/4K3 w - - 0 1")?;
-    for result in [
-        tables.probe_wdl(&missing_material),
-        tables.probe_dtz(&missing_material),
-    ] {
-        let error = result.expect_err("missing material returned a result");
-        assert_eq!(error.kind(), ErrorKind::NotFound);
-        assert_eq!(error.to_string(), "table for KQvK (rtbw) is missing");
-    }
+    let position = Position::from_fen("7k/8/8/8/8/8/4Q3/4K3 w - - 0 1")?;
+    assert_eq!(tables.probe_wdl(&position)?, None);
+    assert_eq!(tables.probe_dtz(&position)?, None);
     Ok(())
+}
+
+#[test]
+fn wdl_is_ordered_for_the_side_to_move() {
+    let outcomes = [
+        Wdl::Loss,
+        Wdl::BlessedLoss,
+        Wdl::Draw,
+        Wdl::CursedWin,
+        Wdl::Win,
+    ];
+    assert!(outcomes.windows(2).all(|pair| pair.first() < pair.last()));
 }

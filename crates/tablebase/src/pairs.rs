@@ -32,7 +32,10 @@ struct Symbol {
     leaves: Option<u16>,
 }
 
-const MAX_BLOCK_SHIFT: u8 = 16;
+// Largest compressed block shift in the 2026-12-01 HTTP Range scan of
+// all 2,732 files under 6-wdl/, 6-dtz/, and 7/ at
+// https://tablebase.lichess.ovh/tables/standard/.
+const MAX_BLOCK_SHIFT: u8 = 10;
 const MAX_BLOCK_BYTES: usize = 1 << MAX_BLOCK_SHIFT;
 
 impl Pairs {
@@ -126,8 +129,14 @@ impl Compressed {
         if size > MAX_BLOCK_BYTES {
             return Err(bad_block());
         }
+        let offset = self.data_start + block * self.block_bytes;
+        if offset + self.block_bytes > file.metadata()?.len() {
+            return Err(bad_block());
+        }
+        #[cfg(test)]
+        BLOCK_BUFFER_REQUESTS.with(|requests| requests.set(requests.get() + 1));
         let mut bytes = vec![0; size];
-        read_exact_at(file, &mut bytes, self.data_start + block * self.block_bytes)?;
+        read_exact_at(file, &mut bytes, offset)?;
         self.decode(&bytes, literal)
     }
 
@@ -137,33 +146,39 @@ impl Compressed {
             return Err(bad_block());
         }
         let [a, b, c, d, e, f] = read_at(file, self.index_start + 6 * entry)?;
-        let mut block = u64::from(u32::from_le_bytes([a, b, c, d]));
-        if block >= self.blocks {
+        let indexed_block = u64::from(u32::from_le_bytes([a, b, c, d]));
+        if indexed_block >= self.blocks {
             return Err(bad_block());
         }
         let relative = i64::try_from((index % self.stride) + u64::from(u16::from_le_bytes([e, f])))
             .map_err(std::io::Error::other)?;
         let mut literal =
             relative - i64::try_from(self.stride / 2).map_err(std::io::Error::other)?;
-        while literal < 0 {
-            block = block.checked_sub(1).ok_or_else(bad_block)?;
-            literal += self.block_length(file, block)?;
-        }
-        loop {
-            let length = self.block_length(file, block)?;
-            if literal < length {
+        let mut block = indexed_block;
+        for previous in (0..indexed_block).rev() {
+            if literal >= 0 {
                 break;
             }
-            literal -= length;
-            block += 1;
+            block = previous;
+            literal += self.block_length(file, block)?;
         }
-        if block >= self.real_blocks {
+        if literal < 0 {
             return Err(bad_block());
         }
-        Ok((
-            block,
-            u32::try_from(literal).map_err(std::io::Error::other)?,
-        ))
+        for candidate in block..self.blocks {
+            let length = self.block_length(file, candidate)?;
+            if literal < length {
+                if candidate >= self.real_blocks {
+                    return Err(bad_block());
+                }
+                return Ok((
+                    candidate,
+                    u32::try_from(literal).map_err(std::io::Error::other)?,
+                ));
+            }
+            literal -= length;
+        }
+        Err(bad_block())
     }
 
     fn block_length(&self, file: &File, block: u64) -> Result<i64> {
@@ -178,7 +193,7 @@ impl Compressed {
 
     fn decode(&self, bytes: &[u8], mut literal: u32) -> Result<u16> {
         let mut bit = 0;
-        loop {
+        for _ in 0..bytes.len() * 8 {
             let window = code_window(bytes, bit);
             let code = self
                 .codes
@@ -198,6 +213,7 @@ impl Compressed {
             }
             literal -= leaves;
         }
+        Err(bad_code())
     }
 
     fn leaves(&self, symbol: usize) -> Result<u32> {
@@ -209,7 +225,7 @@ impl Compressed {
     }
 
     fn descend(&self, mut index: usize, mut literal: u32) -> Result<u16> {
-        loop {
+        for _ in 0..self.symbols.len() {
             let symbol = self.symbols.get(index).ok_or_else(bad_code)?;
             if symbol.second == LEAF {
                 return Ok(symbol.first);
@@ -223,6 +239,7 @@ impl Compressed {
                 index = usize::from(symbol.second);
             }
         }
+        Err(bad_code())
     }
 }
 
@@ -326,6 +343,11 @@ fn bad_block() -> std::io::Error {
 
 fn bad_code() -> std::io::Error {
     invalid("has invalid compressed pairs")
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static BLOCK_BUFFER_REQUESTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 mod tests;

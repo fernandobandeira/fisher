@@ -2,13 +2,14 @@ use std::{
     fs::File,
     io::{self, Result},
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{Mutex, OnceLock},
 };
 
 use rules::Color;
 
 use crate::{
     encoding::Encoding,
+    handles::{Handles, Identity, Lease, OpenFile, lock_error},
     material::{Board, Material},
     pairs::Pairs,
     read::{Reader, invalid, read_at},
@@ -41,6 +42,11 @@ pub(super) struct Entry {
     path: PathBuf,
     material: Material,
     table: OnceLock<Table>,
+    initializing: Mutex<()>,
+    #[cfg(test)]
+    parses: std::sync::atomic::AtomicUsize,
+    #[cfg(test)]
+    before_first_open: Option<std::sync::Barrier>,
 }
 
 impl Entry {
@@ -49,33 +55,40 @@ impl Entry {
             path,
             material,
             table: OnceLock::new(),
+            initializing: Mutex::new(()),
+            #[cfg(test)]
+            parses: std::sync::atomic::AtomicUsize::new(0),
+            #[cfg(test)]
+            before_first_open: None,
         }
     }
 
     pub(super) fn probe(
         &self,
+        handles: &Handles,
         board: &Board,
         side_to_move: Color,
         kind: Kind,
         wdl: i32,
     ) -> Result<Option<i32>> {
-        self.probe_inner(board, side_to_move, kind, wdl)
+        self.probe_inner(handles, board, side_to_move, kind, wdl)
             .map_err(|error| table_error(&self.path, &error))
     }
 
     fn probe_inner(
         &self,
+        handles: &Handles,
         board: &Board,
         side_to_move: Color,
         kind: Kind,
         wdl: i32,
     ) -> Result<Option<i32>> {
-        let table = if let Some(table) = self.table.get() {
-            table
-        } else {
-            let opened = Table::open(&self.path, self.material, kind)?;
-            self.table.get_or_init(|| opened)
-        };
+        let (table, mut lease) = self.load(handles, kind)?;
+        let handle = lease.handle()?;
+        if table.identity != handle.identity {
+            lease.discard();
+            return Err(invalid("has changed since its first probe"));
+        }
         let symmetric = self.material == self.material.swapped();
         let flip = if symmetric {
             side_to_move == Color::Black
@@ -84,6 +97,7 @@ impl Entry {
         };
         let black = !symmetric && ((side_to_move == Color::Black) != flip);
         table.probe(
+            &handle.file,
             board,
             kind,
             wdl,
@@ -93,6 +107,32 @@ impl Entry {
                 black,
             },
         )
+    }
+
+    fn load<'a>(&self, handles: &'a Handles, kind: Kind) -> Result<(&Table, Lease<'a>)> {
+        if let Some(table) = self.table.get() {
+            return Ok((table, handles.checkout(&self.path)?));
+        }
+        #[cfg(test)]
+        if let Some(gate) = &self.before_first_open {
+            gate.wait();
+        }
+        let _initializing = self.initializing.lock().map_err(lock_error)?;
+        let mut lease = handles.checkout(&self.path)?;
+        if let Some(table) = self.table.get() {
+            return Ok((table, lease));
+        }
+        #[cfg(test)]
+        self.parses
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
+        match Table::open(lease.handle()?, self.material, kind) {
+            Ok(table) => Ok((self.table.get_or_init(|| table), lease)),
+            Err(error) => {
+                lease.discard();
+                Err(error)
+            }
+        }
     }
 }
 
@@ -104,7 +144,7 @@ struct Orientation {
 }
 
 struct Table {
-    file: File,
+    identity: Identity,
     subtables: Vec<Subtable>,
     split: bool,
     pawns: bool,
@@ -118,8 +158,8 @@ struct Subtable {
 }
 
 impl Table {
-    fn open(path: &Path, material: Material, kind: Kind) -> Result<Self> {
-        let mut reader = Reader::new(File::open(path)?)?;
+    fn open(handle: &OpenFile, material: Material, kind: Kind) -> Result<Self> {
+        let mut reader = Reader::new(&handle.file)?;
         if reader.take::<4>()? != kind.magic() {
             return Err(invalid("has a bad magic number"));
         }
@@ -138,14 +178,21 @@ impl Table {
         let mut subtables = read_subtables(&mut reader, encodings, kind)?;
         place_subtables(&mut reader, &mut subtables)?;
         Ok(Self {
-            file: reader.file,
+            identity: handle.identity,
             subtables,
             split,
             pawns,
         })
     }
 
-    fn probe(&self, board: &Board, kind: Kind, wdl: i32, side: Orientation) -> Result<Option<i32>> {
+    fn probe(
+        &self,
+        file: &File,
+        board: &Board,
+        kind: Kind,
+        wdl: i32,
+        side: Orientation,
+    ) -> Result<Option<i32>> {
         let subtable = self.subtable(board, side)?;
         if kind == Kind::Dtz && !side.symmetric && (subtable.flags & 1 != 0) != side.black {
             return Ok(None);
@@ -154,11 +201,11 @@ impl Table {
         if index >= subtable.encoding.size {
             return Err(invalid("has an invalid position index"));
         }
-        let value = subtable.pairs.value(&self.file, index)?;
+        let value = subtable.pairs.value(file, index)?;
         match kind {
             Kind::Wdl if value <= 4 => Ok(Some(i32::from(value) - 2)),
             Kind::Wdl => Err(invalid("has an invalid WDL value")),
-            Kind::Dtz => subtable.dtz(&self.file, value, wdl).map(Some),
+            Kind::Dtz => subtable.dtz(file, value, wdl).map(Some),
         }
     }
 
@@ -335,3 +382,6 @@ fn table_error(path: &Path, error: &io::Error) -> io::Error {
     };
     io::Error::new(error.kind(), format!("{} {reason}", path.display()))
 }
+
+#[cfg(test)]
+mod tests;

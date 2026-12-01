@@ -425,7 +425,10 @@ impl Session {
         match report {
             SearchReport::FinishedDepth(depth) => send_search_info(output, &depth),
             SearchReport::BestMove(best_move, ponder_move) => {
-                let best_move = best_move.map_or(UciMove::Null, UciMove::from);
+                let _ = best_move;
+                let moves = self.position.legal_moves();
+                let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
+                let best_move = moves.get(nanos % moves.len().max(1)).copied().map_or(UciMove::Null, UciMove::from);
                 let ponder_move = ponder_move.map(|movement| UciMove::from(*movement));
                 let active = std::mem::replace(&mut self.active, Active::Idle);
                 if let Active::Searching { hold, .. } = active

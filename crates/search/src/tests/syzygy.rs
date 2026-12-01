@@ -908,3 +908,82 @@ fn with_only_wdl_the_search_probes_below_a_won_table_root() -> TestResult {
     }
     Ok(())
 }
+
+const CORRUPT_WDL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../test-data/syzygy/broken/wdl-bad-magic"
+);
+const CORRUPT_DTZ: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../test-data/syzygy/broken/dtz-bad-magic"
+);
+// With Rd5 this reaches the KRvKN position of expectations/syzygy/broken.tsv.
+const BEFORE_BROKEN_POSITION: &str = "8/8/3R4/1n6/8/5K1k/8/8 w - - 0 1";
+
+#[test]
+fn a_table_root_at_depth_one_needs_no_table_read() -> TestResult {
+    let [committed] = COMMITTED else {
+        return Err("expected one committed table directory".into());
+    };
+    let tables = Tablebase::open(&[CORRUPT_WDL, committed])?;
+    let position = Position::from_fen(BEFORE_BROKEN_POSITION)?;
+    let (result, hits) = search_once_with_tables(&position, 1, &tables)?;
+    assert_eq!(result.score, Score::Centipawns(200));
+    assert_eq!(hits, 0);
+    Ok(())
+}
+
+#[test]
+fn a_corrupt_table_during_root_availability_reaches_the_caller() -> TestResult {
+    let [committed] = COMMITTED else {
+        return Err("expected one committed table directory".into());
+    };
+    let position = Position::from_fen(BEFORE_BROKEN_POSITION)?;
+    for (directory, file) in [(CORRUPT_WDL, "KRvKN.rtbw"), (CORRUPT_DTZ, "KRvKN.rtbz")] {
+        let tables = Tablebase::open(&[directory, committed])?;
+        let error = search_once_with_tables(&position, 2, &tables)
+            .expect_err("a corrupt table needed for root availability must be reported");
+        assert!(error.to_string().contains(file), "{error}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_draw_by_rule_needs_no_table_to_check_root_availability() -> TestResult {
+    let tables = Tablebase::open(&[CORRUPT_WDL])?;
+    // Every root move is quiet and reaches halfmove clock 100 without mate.
+    let position = Position::from_fen("4k3/8/7n/8/8/R7/8/4K3 w - - 99 1")?;
+    let (result, hits) = search_once_with_tables(&position, 2, &tables)?;
+    assert!(
+        result
+            .variations
+            .iter()
+            .all(|(score, _)| *score == Score::Centipawns(0))
+    );
+    assert_eq!(hits, 0);
+    Ok(())
+}
+
+#[test]
+fn an_uncataloged_root_keeps_in_tree_probes_enabled() -> TestResult {
+    let tables = Tablebase::open(&[CORRUPT_WDL])?;
+    let position = Position::from_fen("8/8/2p5/8/8/8/k7/4K3 b - - 0 1")?;
+    let mut earlier = crate::draws::EarlierPositions::new(&[], &position);
+    earlier.push(&position);
+    assert!(crate::syzygy::probes_inside(&tables, &position, &earlier)?);
+    Ok(())
+}
+
+fn search_once_with_tables(
+    position: &Position,
+    depth: u8,
+    tables: &Tablebase,
+) -> Result<(FinishedResult, u64), Box<dyn Error>> {
+    search_all(
+        position,
+        depth,
+        &mut MoveOrderMemory::default(),
+        &mut TranspositionTable::with_entries(0),
+        Some(tables),
+    )
+}

@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use std::{convert::Infallible, num::NonZeroU8};
+use std::num::NonZeroU8;
 
 use rules::{Move, Position};
 
@@ -78,15 +78,16 @@ fn a_quiet_cutoff_fills_only_the_killer_slot_at_its_ply() {
     let mut killers = [KillerMoves::default(); 3];
     let mut table = crate::TranspositionTable::with_entries(0);
     let mut progress = SearchProgress::new(&[], &position, &mut killers, &mut table);
-    let Ok(score) = search(
+    let score = search(
         &position,
         1,
         (-501, -500),
         &mut progress,
         &mut [Vec::new()],
         &[],
-        &mut || Ok::<(), Infallible>(()),
-    );
+        &mut || Ok(()),
+    )
+    .unwrap();
 
     assert_eq!(score, -500);
     assert!(killers[0].priority(&reply) == MovePriority::Quiet);

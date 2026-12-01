@@ -22,7 +22,7 @@ mod table_move_cutoff;
 mod with_scores;
 mod with_table;
 
-use std::{cmp::Reverse, convert::Infallible, error::Error, num::NonZeroU8};
+use std::{cmp::Reverse, error::Error, num::NonZeroU8};
 
 use rules::{Move, PieceKind, Position};
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Position as _, fen::Fen, zobrist::Zobrist64};
@@ -607,16 +607,16 @@ fn search_without_a_table(position: &Position, remaining: u8, window: (i32, i32)
     let mut table = crate::TranspositionTable::with_entries(0);
     let mut progress = SearchProgress::new(&[], position, &mut killers, &mut table);
     let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
-    let Ok(score) = crate::search(
+    crate::search(
         position,
         1,
         window,
         &mut progress,
         &mut variations,
         &[],
-        &mut || Ok::<(), Infallible>(()),
-    );
-    score
+        &mut || Ok(()),
+    )
+    .unwrap()
 }
 
 /// The positions the sequences of searches in `with_scores` lean on to

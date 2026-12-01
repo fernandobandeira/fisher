@@ -1,4 +1,4 @@
-use std::{cmp::Reverse, convert::Infallible, io, num::NonZeroU8};
+use std::{cmp::Reverse, io, num::NonZeroU8};
 
 use rules::{Move, PieceKind, Position, Square};
 use tablebase::Tablebase;
@@ -70,9 +70,14 @@ pub struct MoveOrderMemory {
 /// Searches to the given depth in plies with alpha-beta pruning.
 /// At depth zero the result has no best move, even if legal moves exist.
 /// The score is from the root's side to move, and nodes exclude the root.
+#[expect(
+    clippy::expect_used,
+    clippy::missing_panics_doc,
+    reason = "minimax has no tablebase and its callback always permits the search"
+)]
 #[must_use]
 pub fn minimax(position: &Position, depth: u8) -> SearchResult {
-    let Ok(result) = search_root_moves(
+    search_root_moves(
         position,
         depth,
         1,
@@ -83,9 +88,10 @@ pub fn minimax(position: &Position, depth: u8) -> SearchResult {
             &mut vec![KillerMoves::default(); usize::from(depth)],
             &mut TranspositionTable::with_entries(0),
         ),
-        &mut || Ok::<(), Infallible>(()),
-    );
-    result.into()
+        &mut || Ok(()),
+    )
+    .expect("an uninterrupted search without a tablebase always finishes")
+    .into()
 }
 
 /// Searches one depth, calling `interrupted` before playing the move that reaches each node.
@@ -139,7 +145,8 @@ pub fn minimax_variations_until_interrupted(
     .map(|(result, _)| result)
 }
 
-enum DepthInterrupted {
+#[derive(Debug)]
+enum DepthError {
     Stopped,
     Tablebase(io::Error),
 }
@@ -159,11 +166,27 @@ pub fn minimax_variations_with_tablebase(
     (table, tables): (&mut TranspositionTable, Option<&Tablebase>),
     mut interrupted: impl FnMut() -> bool,
 ) -> io::Result<Option<(FinishedResult, u64)>> {
-    let before_node = &mut || {
-        (!interrupted())
-            .then_some(())
-            .ok_or(DepthInterrupted::Stopped)
-    };
+    search_variations(
+        position,
+        earlier,
+        depth,
+        requested,
+        memory,
+        (table, tables),
+        &mut interrupted,
+    )
+}
+
+fn search_variations(
+    position: &Position,
+    earlier: &[Position],
+    depth: u8,
+    requested: NonZeroU8,
+    memory: &mut MoveOrderMemory,
+    (table, tables): (&mut TranspositionTable, Option<&Tablebase>),
+    interrupted: &mut dyn FnMut() -> bool,
+) -> io::Result<Option<(FinishedResult, u64)>> {
+    let before_node = &mut || (!interrupted()).then_some(()).ok_or(DepthError::Stopped);
     let previous = &memory.principal_variation;
     memory
         .killers
@@ -173,7 +196,7 @@ pub fn minimax_variations_with_tablebase(
         && depth > 1
         && syzygy::probes_inside(tables, position, &progress.earlier)?
     {
-        progress.tablebase = Some((tables, DepthInterrupted::Tablebase));
+        progress.tablebase = Some(tables);
     }
     let result = match search_root_moves(
         position,
@@ -184,8 +207,8 @@ pub fn minimax_variations_with_tablebase(
         before_node,
     ) {
         Ok(result) => result,
-        Err(DepthInterrupted::Stopped) => return Ok(None),
-        Err(DepthInterrupted::Tablebase(error)) => return Err(error),
+        Err(DepthError::Stopped) => return Ok(None),
+        Err(DepthError::Tablebase(error)) => return Err(error),
     };
     let hits = progress.tablebase_hits;
     memory.principal_variation.clear();
@@ -201,18 +224,16 @@ struct RootVariation {
     moves: Vec<Move>,
 }
 
-type TablebaseProbe<'a, E> = (&'a Tablebase, fn(io::Error) -> E);
-
-struct SearchProgress<'a, E> {
+struct SearchProgress<'a> {
     nodes: u64,
     killers: &'a mut [KillerMoves],
     table: &'a mut TranspositionTable,
     earlier: EarlierPositions,
-    tablebase: Option<TablebaseProbe<'a, E>>,
+    tablebase: Option<&'a Tablebase>,
     tablebase_hits: u64,
 }
 
-impl<'a, E> SearchProgress<'a, E> {
+impl<'a> SearchProgress<'a> {
     fn new(
         earlier: &[Position],
         root: &Position,
@@ -235,11 +256,11 @@ impl<'a, E> SearchProgress<'a, E> {
         &mut self,
         position: &Position,
         ply: u8,
-    ) -> Result<Option<syzygy::Probe>, E> {
-        let Some((tables, on_error)) = self.tablebase else {
+    ) -> Result<Option<syzygy::Probe>, DepthError> {
+        let Some(tables) = self.tablebase else {
             return Ok(None);
         };
-        let probe = syzygy::probe(tables, position, ply).map_err(on_error)?;
+        let probe = syzygy::probe(tables, position, ply).map_err(DepthError::Tablebase)?;
         self.tablebase_hits += u64::from(probe.is_some());
         Ok(probe)
     }
@@ -255,14 +276,14 @@ impl RootVariation {
     }
 }
 
-fn search_root_moves<E>(
+fn search_root_moves(
     position: &Position,
     depth: u8,
     requested: usize,
     previous: &[Move],
-    progress: &mut SearchProgress<'_, E>,
-    before_node: &mut impl FnMut() -> Result<(), E>,
-) -> Result<FinishedResult, E> {
+    progress: &mut SearchProgress<'_>,
+    before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+) -> Result<FinishedResult, DepthError> {
     if depth == 0 {
         return Ok(FinishedResult {
             score: Score::Centipawns(material(position)),
@@ -405,15 +426,15 @@ fn mate_within_depth_or_centipawns(score: i32, depth: u8) -> Score {
     }
 }
 
-fn search<E>(
+fn search(
     position: &Position,
     ply: u8,
     window @ (_, beta): (i32, i32),
-    progress: &mut SearchProgress<'_, E>,
+    progress: &mut SearchProgress<'_>,
     variations: &mut [Vec<Move>],
     previous: &[Move],
-    before_node: &mut impl FnMut() -> Result<(), E>,
-) -> Result<i32, E> {
+    before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+) -> Result<i32, DepthError> {
     let Some((best_variation, replies)) = variations.split_first_mut() else {
         return Ok(material(position));
     };
@@ -556,15 +577,15 @@ fn remember_cutoff(killers: Option<&mut KillerMoves>, movement: &Move, priority:
     }
 }
 
-fn search_move<E>(
+fn search_move(
     movement: Move,
     ply: u8,
     bounds: (i32, i32),
-    progress: &mut SearchProgress<'_, E>,
+    progress: &mut SearchProgress<'_>,
     replies: &mut [Vec<Move>],
     previous: &[Move],
-    before_node: &mut impl FnMut() -> Result<(), E>,
-) -> Result<i32, E> {
+    before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+) -> Result<i32, DepthError> {
     before_node()?;
     progress.nodes += 1;
     let position = movement.play();

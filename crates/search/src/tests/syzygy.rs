@@ -898,6 +898,9 @@ fn wdl_only_keeps_probing_for_a_win_when_dtz_is_needed() -> TestResult {
         ("8/7k/8/4P3/8/8/8/2K5 w - - 0 1", false),
         // random-3:493 can draw, but some quiet moves lose and need DTZ.
         ("5k2/8/4K3/4p3/8/8/8/8 w - - 0 1", false),
+        // random-3:241 can draw, but after a2b1 the winning reply needs DTZ
+        // even after the WDL-only shortcuts.
+        ("8/8/8/8/1kp5/8/K7/8 w - - 0 1", false),
         // random-4:136 wins by a capture. Every quiet move draws, so
         // the witness can rank all the moves without reading a DTZ file.
         ("8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1", false),
@@ -1065,5 +1068,23 @@ fn an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound() -> TestRe
         table.probe(hash, (1, 1), 0, (value, i32::MAX)).1,
         Some(value)
     );
+    Ok(())
+}
+
+#[test]
+fn a_root_above_the_piece_limit_still_probes_after_a_forced_capture() -> TestResult {
+    let actual_tables = Tablebase::open(COMMITTED)?;
+    let root = Position::from_fen("R6k/6Q1/8/5K2/p7/8/8/8 b - - 0 1")?;
+    // The WDL-only witness gives White a win after Black's only move, Kxg7.
+    // The five-piece root is outside the catalog even though its reply is in it.
+    let reference = TableSearch {
+        tables: tables(COMMITTED),
+        rule: d128,
+    };
+    let (result, hits) = search_once_with_tables(&root, 2, &actual_tables)?;
+    let expected = scored_variations_with_tables(&reference, &[], &root, 2, usize::MAX);
+    assert_same_root_scores(&result.variations, &expected, "five-piece root", 2);
+    assert_eq!(result.score, Score::Centipawns(-19_999));
+    assert_eq!(hits, 1);
     Ok(())
 }

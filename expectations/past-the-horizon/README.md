@@ -715,7 +715,7 @@ against it), the integration tests in `crates/search/tests/search.rs`
 (hand-reasoned values such as 59 nodes), the tests of `deepening` (59 and 79
 nodes), and the Syzygy sessions and values staged for fisher-wkh.5 and
 fisher-wkh.6. They are outside what this slice may change, or need new
-positions chosen against the reference past the horizon.
+positions chosen against the reference past the horizon: fisher-qd7.
 
 ### How long the moved comparisons take
 

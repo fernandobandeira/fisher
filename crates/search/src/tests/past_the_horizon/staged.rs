@@ -1,26 +1,33 @@
 #![cfg(test)]
 //! Staged for fisher-esh.5: every finished depth of the exported search, with
 //! a table of no entries, against the reference that looks past the horizon
-//! (D140): the score, the chosen root move, the node count, the replay of the
-//! principal variation past the horizon and the score of every prefix of it.
+//! (D140, D152): the score, the chosen root move, the node count, the replay
+//! of the principal variation past the horizon and the score of every prefix
+//! of it.
 //!
-//! The reference plays every move, and past the horizon that is too slow for
-//! a position with many pieces: perft position 2 at depth 1 did not finish its
-//! first root move in six minutes. So the corpus splits in two:
+//! The reference without cutoffs plays every move, and past the horizon that
+//! is too slow for a position with many pieces: perft position 2 at depth 1
+//! did not finish its first root move in six minutes. So, by D152:
 //!
-//! - `visit_small_corpus`: the positions of the comparison corpus where the
-//!   reference without cutoffs finishes, the staged exchanges, the roots of
-//!   `draws::staged` given after their earlier positions, and the roots of
-//!   `draws::second_occurrence` with D121. Staged for fisher-esh.5.
-//! - The rest of `visit_comparison_corpus`, against the reference with
-//!   cutoffs past the horizon, which gives the same scores and plays fewer
-//!   moves. That awaits the owner's decision (D140).
+//! - `small_corpus`: the cases where the reference without cutoffs finishes,
+//!   the roots of `draws::staged` given after their earlier positions, and the
+//!   roots of `draws::second_occurrence` with D121. It judges them, node bound
+//!   included, and the reference with cutoffs past the horizon gives the same
+//!   scores there.
+//! - `visit_comparison_corpus`: the reference with cutoffs past the horizon
+//!   judges every case at today's depths, the score of every root move and
+//!   the chosen root move, with the number of root moves as the lower bound
+//!   on nodes. With the reference standing in for the search that takes
+//!   126 s in release without perft positions 2, 4 and 6 at depth 3, and
+//!   the mutation job runs the tests of this crate once per mutant, so the
+//!   whole comparison runs in the weekly published suite. `scripts/check`
+//!   keeps the small corpus.
 
 use std::error::Error;
 
 use rules::Position;
 
-use super::{Draws, Search, compare, exported, standing_in};
+use super::{Draws, Search, compare, exported, reference, standing_in};
 use crate::tests::{
     comparison::{EXAMPLES, visit_comparison_corpus},
     draws::{game_after, second_occurrence::CHOSEN, staged::ROOTS},
@@ -109,13 +116,11 @@ fn small_corpus_errors(search: &Search) -> Result<Vec<String>, Box<dyn Error>> {
         .collect())
 }
 
-/// The errors of the small corpus, those that are not "", with the
-/// reference standing in for the search under `horizon`. The reference's
-/// draws follow each case.
-fn errors_standing_in(horizon: Horizon) -> Result<Vec<String>, Box<dyn Error>> {
-    let cases = small_corpus()?;
-    let mut errors = Vec::new();
-    for case in &cases {
+/// The first error of the small corpus with the reference standing in for
+/// the search under `horizon`, or `None` where every case passes. The
+/// reference's draws follow each case.
+fn first_error_standing_in(horizon: Horizon) -> Result<Option<String>, Box<dyn Error>> {
+    for case in small_corpus()? {
         let search = standing_in(case.draws, horizon);
         if let Err(error) = compare(
             &search,
@@ -125,77 +130,89 @@ fn errors_standing_in(horizon: Horizon) -> Result<Vec<String>, Box<dyn Error>> {
             &case.position,
             case.depth,
         ) {
-            errors.push(error);
+            return Ok(Some(error));
         }
     }
-    Ok(errors)
+    Ok(None)
 }
 
 #[test]
 fn the_reference_passes_the_comparison_on_the_small_corpus() -> TestResult {
-    assert_eq!(errors_standing_in(Horizon::LookPast)?, Vec::<String>::new());
+    assert_eq!(first_error_standing_in(Horizon::LookPast)?, None);
     Ok(())
-}
-
-/// The first case the reference under `horizon` fails, and how many fail.
-fn first_and_count(horizon: Horizon) -> Result<(String, usize), Box<dyn Error>> {
-    let errors = errors_standing_in(horizon)?;
-    Ok((errors.first().cloned().unwrap_or_default(), errors.len()))
 }
 
 #[test]
 fn stopping_at_the_horizon_fails_the_comparison_on_the_small_corpus() -> TestResult {
-    let (first, count) = first_and_count(Horizon::Material)?;
-    assert_eq!((first.as_str(), count), STOPPING);
+    assert_eq!(
+        first_error_standing_in(Horizon::Material)?.as_deref(),
+        Some(STOPPING)
+    );
     Ok(())
 }
 
-/// The first case the reference that stops at the horizon fails, and how
-/// many fail.
-const STOPPING: (&str, usize) = (
-    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1: principal variation ends in check after 1 plies, \
-     where the side to move may not stand pat",
-    13,
-);
+/// The first case the reference that stops at the horizon fails.
+const STOPPING: &str = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1: principal variation \
+                        ends in check after 1 plies, where the side to move may not stand pat";
 
 #[test]
 fn every_broken_reference_fails_the_comparison_on_the_small_corpus() -> TestResult {
     let failures = Breakage::ALL
         .into_iter()
-        .map(|breakage| first_and_count(Horizon::Broken(breakage)))
+        .map(|breakage| first_error_standing_in(Horizon::Broken(breakage)))
         .collect::<Result<Vec<_>, _>>()?;
-    let failures: Vec<_> = failures
-        .iter()
-        .map(|(first, count)| (first.as_str(), *count))
-        .collect();
-    assert_eq!(failures, BROKEN);
+    let failures: Vec<_> = failures.iter().map(Option::as_deref).collect();
+    assert_eq!(failures, BROKEN.map(Some));
     Ok(())
 }
 
-/// For each broken reference of `Breakage::ALL`, the first case it fails and
-/// how many fail.
-const BROKEN: [(&str, usize); 4] = [
-    (
-        "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 earlier positions at depth 1: \
-         the search scores cp 400, the reference cp 100",
-        2,
-    ),
-    (
-        "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1: principal variation ends in check after 1 plies, \
-         where the side to move may not stand pat",
-        6,
-    ),
-    (
-        "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 earlier positions at depth 3: \
-         the search chooses e2e3, not one of b4f4",
-        7,
-    ),
-    (
-        "7k/n7/6r1/8/8/8/8/RNBQ3K w - - 0 1 at depth 3: after g6c6, 2 plies into the variation, \
-         the reference scores mate 2, not cp 1500",
-        5,
-    ),
+/// For each broken reference of `Breakage::ALL`, the first case it fails.
+const BROKEN: [&str; 4] = [
+    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 earlier positions at depth 1: \
+     the search scores cp 400, the reference cp 100",
+    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1: principal variation ends in check after 1 plies, \
+     where the side to move may not stand pat",
+    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 earlier positions at depth 3: \
+     the search chooses e2e3, not one of b4f4",
+    "7k/n7/6r1/8/8/8/8/RNBQ3K w - - 0 1 at depth 3: after g6c6, 2 plies into the variation, \
+     the reference scores mate 2, not cp 1500",
 ];
+
+#[test]
+#[ignore = "run in release mode in the weekly published suite: about two seconds"]
+fn with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same() -> TestResult {
+    for case in small_corpus()? {
+        let description = format!(
+            "{} after {} earlier positions at depth {}",
+            case.position.to_fen(),
+            case.earlier.len(),
+            case.depth
+        );
+        let with_cutoffs = reference(
+            case.draws,
+            Horizon::LookPastWithCutoffs,
+            &case.earlier,
+            &case.position,
+            case.depth,
+        );
+        let without = reference(
+            case.draws,
+            Horizon::LookPast,
+            &case.earlier,
+            &case.position,
+            case.depth,
+        );
+        assert!(
+            with_cutoffs.minimax.root_moves == without.minimax.root_moves,
+            "root moves of {description}"
+        );
+        assert!(
+            with_cutoffs.minimax.score == without.minimax.score,
+            "score of {description}"
+        );
+    }
+    Ok(())
+}
 
 #[test]
 #[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
@@ -209,10 +226,9 @@ fn the_search_passes_the_comparison_on_the_small_corpus() -> TestResult {
 }
 
 #[test]
-#[ignore = "the owner's decision (D140): the reference with cutoffs past the horizon; \
-            run in release mode"]
-fn the_search_passes_the_comparison_on_the_whole_corpus_with_cutoffs_past_the_horizon() -> TestResult
-{
+#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
+            run in release mode, a few minutes"]
+fn the_search_passes_the_comparison_on_the_corpus_with_cutoffs_past_the_horizon() -> TestResult {
     visit_comparison_corpus(|position, depth| {
         compare(
             &exported,

@@ -686,3 +686,32 @@ fn chess_move(position: &Chess, movement: Move) -> shakmaty::Move {
     uci.to_move(position)
         .unwrap_or_else(|error| unreachable!("shakmaty rejects fisher's legal move {uci}: {error}"))
 }
+
+/// What the walk remembers for a position past the horizon, after the moves
+/// `moves` from `fen`, with the root `back` positions before the newest.
+fn remembered(fen: &str, moves: &str, back: usize) -> Result<Since, Box<dyn std::error::Error>> {
+    let (earlier, position) = crate::tests::draws::game_after(fen, moves)?;
+    let root = earlier
+        .len()
+        .checked_sub(back)
+        .ok_or("too few earlier positions")?;
+    let walk = Walk::new(&by_rule, root, None, Horizon::LookPast, &earlier, &position);
+    Ok(walk.since(&position))
+}
+
+/// The same position after other reversible moves could repeat other
+/// positions, and with the root elsewhere a second occurrence after it
+/// (D121) could be another: neither may share what the walk remembered.
+/// A key without the game since the last capture or pawn move fails here.
+#[test]
+fn what_is_remembered_holds_the_reversible_moves_and_the_root()
+-> Result<(), Box<dyn std::error::Error>> {
+    const START: &str = "7k/8/8/8/8/8/8/K2R4 w - - 0 1";
+    let by_a2 = remembered(START, "a1a2 h8h7 a2b2 h7g7", 0)?;
+    let by_b1 = remembered(START, "a1b1 h8g8 b1b2 g8g7", 0)?;
+    assert!(by_a2.0 == by_b1.0, "the same position, counters included");
+    assert!(by_a2 != by_b1, "other reversible moves");
+    let root_earlier = remembered(START, "a1a2 h8h7 a2b2 h7g7", 2)?;
+    assert!(by_a2 != root_earlier, "the root elsewhere in the game");
+    Ok(())
+}

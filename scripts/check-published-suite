@@ -39,3 +39,7 @@ check 'Plain minimax comparison on the last position of each seeded walk' -p sea
 check 'Plain minimax comparison on all 100 published mates' -p search --lib tests::comparison::all_published_mates_in_two_at_depth_four
 check 'Plain minimax comparison with carried move order memory' -p search --lib tests::comparison::carried_move_order_memory_keeps_plain_minimax_scores
 check 'Plain minimax four-ply node counts' -p search --lib tests::plain_minimax::node_count_matches_published_perft_at_four_plies
+check 'The reference past the horizon on all 100 published mates at depth three' -p search --lib tests::past_the_horizon::mates::the_reference_finds_every_published_mate_in_two_at_depth_three
+check 'The reference past the horizon with and without cutoffs on the small corpus' -p search --lib tests::past_the_horizon::staged::with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same
+check 'The reference past the horizon scored by material on the comparison corpus' -p search --lib tests::past_the_horizon::witness::scored_by_material_at_the_horizon_the_walk_is_the_form_before_on_the_corpus
+check 'Every form of the reference past the horizon on every line of root-scores.tsv' -p search --lib tests::past_the_horizon::witness::every_form_of_the_reference_agrees_on_every_line_of_root_scores

@@ -14,15 +14,20 @@
 //! - `replay`: the replay of D5 for a variation that runs past the depth.
 //!
 //! Every test that runs the exported search is ignored until fisher-esh.5
-//! activates it: delete each `#[ignore = "fisher-esh.5 ..."]`. Nothing else
-//! changes. The tests that are not ignored run each check with the
-//! reference standing in for the search, once as it is, where the check
-//! passes, and once with each `Breakage`, where the checks fail as the tests
-//! say.
+//! activates it: delete each `#[ignore = "fisher-esh.5 ..."]`, except that
+//! `the_search_passes_the_comparison_on_the_corpus_with_cutoffs_past_the_horizon`
+//! keeps an ignore that says to run it in release mode and gains a line in
+//! `scripts/check-published-suite`. Nothing else changes. The tests that are
+//! not ignored run each check with the reference standing in for the
+//! search, once as it is, where the check passes, and once with each
+//! `Breakage`, where the checks fail as the tests say.
 //!
-//! A test ignored with `"the owner's decision (D140) ..."` uses the reference
-//! with cutoffs past the horizon, which the owner has not accepted: the
-//! reference without cutoffs takes hours on those positions. See the README.
+//! By D152, the reference without cutoffs judges the small corpus, and the
+//! reference with cutoffs past the horizon only judges the whole corpus at
+//! today's depths. The mutation job runs this crate's tests once per mutant,
+//! so a test that takes more than a couple of seconds runs in release in the
+//! weekly published suite instead, and `scripts/check` keeps a smaller
+//! corpus for its claim.
 
 mod exchanges;
 mod mates;
@@ -128,10 +133,11 @@ fn standing_in(
 
 /// Checks one finished depth of `search` against the reference under
 /// `horizon`: the score, a chosen root move among the reference's best, no
-/// chosen move at a root with no legal move, the replay of the principal
-/// variation past the horizon, and the score of every prefix of it. Against
-/// the reference without cutoffs, the node count lies between the number of
-/// root moves and the reference's count, which plays every move.
+/// chosen move at a root with no legal move, a node count of at least the
+/// number of root moves, the replay of the principal variation past the
+/// horizon, and the score of every prefix of it. Against the reference
+/// without cutoffs, the node count is also at most the reference's count,
+/// which plays every move.
 fn compare(
     search: &Search,
     draws: Draws,
@@ -156,13 +162,18 @@ fn compare(
         ));
     }
     check_chosen_move(&case, &result, &expected)?;
+    // Every root move is played. Only the reference without cutoffs plays
+    // every move below, so only its count bounds the search's from above.
     let root_moves = u64::try_from(expected.minimax.root_moves.len()).unwrap_or(u64::MAX);
-    if horizon == Horizon::LookPast
-        && !(root_moves..=expected.minimax.nodes).contains(&result.nodes)
-    {
+    let most = if horizon == Horizon::LookPast {
+        expected.minimax.nodes
+    } else {
+        u64::MAX
+    };
+    if !(root_moves..=most).contains(&result.nodes) {
         return Err(format!(
-            "{case}: {} nodes is outside {root_moves} to {}",
-            result.nodes, expected.minimax.nodes
+            "{case}: {} nodes is outside {root_moves} to {most}",
+            result.nodes
         ));
     }
     let root = earlier.len();

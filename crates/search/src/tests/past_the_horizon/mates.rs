@@ -102,8 +102,7 @@ fn errors(search: &Search) -> Result<Vec<String>, Box<dyn Error>> {
 }
 
 #[test]
-#[ignore = "the owner's decision (D140): the reference with cutoffs past the horizon; \
-            run in release mode, about six minutes"]
+#[ignore = "run in release mode in the weekly published suite: about seven minutes (D152)"]
 fn the_reference_finds_every_published_mate_in_two_at_depth_three() -> TestResult {
     let errors = errors(&standing_in(Draws::ByRule, Horizon::LookPastWithCutoffs))?;
     assert_eq!(errors.len(), 100);
@@ -112,7 +111,7 @@ fn the_reference_finds_every_published_mate_in_two_at_depth_three() -> TestResul
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: run in release mode"]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_search_finds_every_published_mate_in_two_at_depth_three() -> TestResult {
     let errors = errors(&exported)?;
     assert_eq!(errors.len(), 100);

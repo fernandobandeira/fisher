@@ -105,3 +105,23 @@ fn a_checkmate_at_the_horizon_is_a_mate_score() -> Result<(), String> {
     );
     Ok(())
 }
+
+/// The clock reaches 100 on Qd4: a draw by rule. Bxd4 would then leave
+/// insufficient material, which also scores 0.
+const FIFTY: &str = "7k/6b1/8/8/8/8/8/K2Q4 w - - 99 1";
+
+#[test]
+fn a_variation_stops_at_a_draw_by_rule() -> Result<(), String> {
+    verify_past_the_horizon(&[], &chess(FIFTY)?, 1, 0, ["d1d4"])?;
+    verify_after(&[], &chess(FIFTY)?, 1, 0, ["d1d4"])?;
+    let expected = Err(format!(
+        "{FIFTY}: principal variation continues after a draw by rule after 1 plies"
+    ));
+    assert_eq!(
+        verify_past_the_horizon(&[], &chess(FIFTY)?, 1, 0, ["d1d4", "g7d4"]),
+        expected
+    );
+    // A search that stops at the horizon may still go on (fisher-1ei).
+    verify_after(&[], &chess(FIFTY)?, 2, 0, ["d1d4", "g7d4"])?;
+    Ok(())
+}

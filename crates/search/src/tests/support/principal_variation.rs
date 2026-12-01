@@ -180,7 +180,14 @@ fn replay(
     let mut drawn = false;
     for movement in variation {
         let text = movement.as_ref();
-        // TODO(fisher-1ei): reject a variation that continues past a draw by rule.
+        // A draw by rule ends the variation, as it ends the walk.
+        // TODO(fisher-1ei): reject it for a search that stops at the horizon
+        // too, once the tests whose stand-in knows no draw are moved.
+        if drawn && horizon == Horizon::LookedPast {
+            return Err(format!(
+                "{fen}: principal variation continues after a draw by rule after {ply} plies"
+            ));
+        }
         let legal = position
             .legal_moves()
             .into_iter()

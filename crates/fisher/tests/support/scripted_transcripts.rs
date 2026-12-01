@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{Ending, TranscriptIo, exit_timeout, read_timeout, run_transcript};
+use super::{Ending, TranscriptIo, exit_timeout, read_timeout, run_transcript, with_horizon};
 
 // The reviewed fixtures use five seconds on the controlled clock.
 const SCRIPTED_TIMEOUT: Duration = Duration::from_secs(5);
@@ -40,7 +40,9 @@ with open(sys.argv[1], encoding="utf-8") as source:
 
 #[test]
 fn repeated_searched_info_fixtures() -> io::Result<()> {
-    run_fixtures("repeated-searched-info.json")
+    // The fixtures hold the grammar of a search that stops at the horizon
+    // (fisher-esh.2).
+    with_horizon(false, || run_fixtures("repeated-searched-info.json"))
 }
 
 #[test]

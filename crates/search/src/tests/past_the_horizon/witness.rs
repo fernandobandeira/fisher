@@ -36,6 +36,26 @@ type TestResult = Result<(), Box<dyn Error>>;
 const ROOT_SCORES: &str =
     include_str!("../../../../../expectations/past-the-horizon/root-scores.tsv");
 
+/// The position and depth of every line of `root-scores.tsv` at a depth of
+/// at most `most`: the lines of `scripts/check`, where the mutation job runs
+/// every test once per mutant.
+fn staged_roots_to(most: u8) -> Result<Vec<(Position, u8)>, Box<dyn Error>> {
+    Ok(staged_roots()?
+        .into_iter()
+        .filter(|&(_, depth)| depth <= most)
+        .collect())
+}
+
+#[test]
+#[ignore = "run in release mode in the weekly published suite: about three seconds"]
+fn every_form_of_the_reference_agrees_on_every_line_of_root_scores() -> TestResult {
+    let roots = staged_roots()?;
+    remembering_changes_nothing_on(&roots);
+    with_cutoffs_past_the_horizon_every_root_move_scores_the_same_on(&roots)?;
+    with_no_table_the_tables_form_is_the_form_with_the_draws_on(&roots);
+    Ok(())
+}
+
 /// The position and depth of every line of `root-scores.tsv`.
 fn staged_roots() -> Result<Vec<(Position, u8)>, Box<dyn Error>> {
     data_lines(ROOT_SCORES)
@@ -50,7 +70,7 @@ fn staged_roots() -> Result<Vec<(Position, u8)>, Box<dyn Error>> {
 fn the_reference_gives_every_score_node_count_and_deepest_ply_of_python_chess() -> TestResult {
     let mut lines = 0;
     for fields in data_lines(ROOT_SCORES) {
-        let [name, fen, depth, nodes, deepest, moves @ ..] = fields.as_slice() else {
+        let [name, fen, depth, score, nodes, deepest, moves @ ..] = fields.as_slice() else {
             return Err("root-scores.tsv: a short line".into());
         };
         // A root with no legal move leaves an empty field.
@@ -58,6 +78,9 @@ fn the_reference_gives_every_score_node_count_and_deepest_ply_of_python_chess() 
         let depth: u8 = depth.parse()?;
         let case = format!("{name}, {fen} at depth {depth}");
         let answer = past_the_horizon_after(&[], &Position::from_fen(fen)?, depth);
+        // A root with no legal move has no root move: this tells checkmate
+        // from stalemate.
+        assert_eq!(uci_score(answer.minimax.score), *score, "score of {case}");
         assert_eq!(
             answer.minimax.nodes,
             nodes.parse::<u64>()?,
@@ -87,7 +110,7 @@ fn the_reference_gives_every_score_node_count_and_deepest_ply_of_python_chess() 
         }
         lines += 1;
     }
-    assert_eq!(lines, 40);
+    assert_eq!(lines, 42);
     Ok(())
 }
 
@@ -108,28 +131,54 @@ fn same(left: &PastTheHorizon, right: &PastTheHorizon, case: &str) {
 
 #[test]
 fn remembering_changes_nothing() -> TestResult {
-    for (position, depth) in staged_roots()? {
+    remembering_changes_nothing_on(&staged_roots_to(2)?);
+    Ok(())
+}
+
+fn remembering_changes_nothing_on(roots: &[(Position, u8)]) {
+    for &(position, depth) in roots {
         same(
             &past_the_horizon_after(&[], &position, depth),
             &past_the_horizon_remembering_nothing(&[], &position, depth),
             &format!("{} at depth {depth}", position.to_fen()),
         );
     }
+}
+
+/// The walk with the horizon scored by material gives the score, root moves
+/// and node count of `plain_minimax_after`.
+fn the_form_before(position: &Position, depth: u8) {
+    let case = format!("{} at depth {depth}", position.to_fen());
+    let walk = past_the_horizon_answer(Rules::ByRule, Horizon::Material, &[], position, depth);
+    let before = plain_minimax_after(&[], position, depth);
+    assert!(walk.minimax.score == before.score, "score of {case}");
+    assert!(
+        walk.minimax.root_moves == before.root_moves,
+        "root moves of {case}"
+    );
+    assert_eq!(walk.minimax.nodes, before.nodes, "nodes of {case}");
+}
+
+#[test]
+fn scored_by_material_at_the_horizon_the_walk_is_the_form_before() -> TestResult {
+    // Perft position 3 and the examples of the comparison corpus.
+    for fen in EXAMPLES
+        .into_iter()
+        .chain(["8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1"])
+    {
+        let position = Position::from_fen(fen)?;
+        for depth in 1..=3 {
+            the_form_before(&position, depth);
+        }
+    }
     Ok(())
 }
 
 #[test]
+#[ignore = "run in release mode in the weekly published suite: about four seconds"]
 fn scored_by_material_at_the_horizon_the_walk_is_the_form_before_on_the_corpus() -> TestResult {
     visit_comparison_corpus(|position, depth| {
-        let case = format!("{} at depth {depth}", position.to_fen());
-        let walk = past_the_horizon_answer(Rules::ByRule, Horizon::Material, &[], position, depth);
-        let before = plain_minimax_after(&[], position, depth);
-        assert!(walk.minimax.score == before.score, "score of {case}");
-        assert!(
-            walk.minimax.root_moves == before.root_moves,
-            "root moves of {case}"
-        );
-        assert_eq!(walk.minimax.nodes, before.nodes, "nodes of {case}");
+        the_form_before(position, depth);
         Ok(())
     })
 }
@@ -219,7 +268,13 @@ fn scored_by_material_at_the_horizon_the_walk_is_the_form_before_with_the_tables
 
 #[test]
 fn with_cutoffs_past_the_horizon_every_root_move_scores_the_same() -> TestResult {
-    for (position, depth) in staged_roots()? {
+    with_cutoffs_past_the_horizon_every_root_move_scores_the_same_on(&staged_roots_to(2)?)
+}
+
+fn with_cutoffs_past_the_horizon_every_root_move_scores_the_same_on(
+    roots: &[(Position, u8)],
+) -> TestResult {
+    for &(position, depth) in roots {
         let case = format!("{} at depth {depth}", position.to_fen());
         let with_cutoffs = past_the_horizon_answer(
             Rules::ByRule,
@@ -262,14 +317,18 @@ fn with_cutoffs_past_the_horizon_every_root_move_scores_the_same() -> TestResult
 
 #[test]
 fn with_no_table_the_tables_form_is_the_form_with_the_draws() -> TestResult {
-    for (position, depth) in staged_roots()? {
+    with_no_table_the_tables_form_is_the_form_with_the_draws_on(&staged_roots_to(2)?);
+    Ok(())
+}
+
+fn with_no_table_the_tables_form_is_the_form_with_the_draws_on(roots: &[(Position, u8)]) {
+    for &(position, depth) in roots {
         same(
             &past_the_horizon_with_tables(EMPTY, &[], &position, depth),
             &reference(Draws::ByRule, Horizon::LookPast, &[], &position, depth),
             &format!("{} at depth {depth}", position.to_fen()),
         );
     }
-    Ok(())
 }
 
 #[test]

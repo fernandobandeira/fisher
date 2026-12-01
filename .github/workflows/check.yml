@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  MUTATION_PARTS: '12'
+  MUTATION_PARTS: '16'
 
 jobs:
   # GitHub evaluates the latest Check suite for this workflow. An edit
@@ -201,11 +201,11 @@ jobs:
       ${{ !cancelled() &&
         !(needs.classify.result == 'success' && needs.classify.outputs.mutation-scope == 'none') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 15 }}
+    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 20 }}
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

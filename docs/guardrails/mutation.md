@@ -12,7 +12,7 @@ The workflow uses the same trusted-base and exact test-merge checks as the [pros
 
 A full run is required for `Cargo.lock`, either Rust toolchain file, any `Cargo.toml`, `.cargo/`, `expectations/`, `test-data/`, `GLOSSARY.md`, the mutation runner, the mutation classifier, the Check workflow and any path the classifier cannot place. This includes directories under `crates/` without a matching workspace package. An inconclusive classification, missing base classifier, retarget or stack layer also runs the full workspace. Pushes to `main`, the weekly schedule and local `scripts/check-mutants` without arguments always run the whole workspace.
 
-Twelve round-robin parts upload their reports. The required `mutation` job checks that successful reports contain every mutant from the unsplit list for the selected scope exactly once. It reconciles surviving mutants against the reviewed equivalents in that scope. Full runs, including the weekly recheck, reconcile the entire registry.
+Sixteen round-robin parts upload their reports. The required `mutation` job checks that successful reports contain every mutant from the unsplit list for the selected scope exactly once. It reconciles surviving mutants against the reviewed equivalents in that scope. Full runs, including the weekly recheck, reconcile the entire registry.
 
 An equivalent in [the registry](../../.cargo/mutation-gate.json) can list `dependencies` as records with `file`, `function`, and `function_sha256`. Use the repository-relative file and the function name reported by cargo-mutants. Each digest covers the exact source in that function's span, including the body, and the file's module-level `use` items and `mod` declarations. This includes declaration attributes and the bindings in inline modules. Reconciliation fails if it cannot read or parse a reviewed file. A changed dependency or one whose span cannot be located uniquely fails the gate, including on scoped runs. Entries without `dependencies` use their enclosing function's digest.
 
@@ -34,7 +34,7 @@ The Check workflow saves separate compiler caches for check and coverage on push
 
 ## Push-to-green measure
 
-Measure push-to-green from the last push or branch update until all required checks first pass for that head, including runner queues and report reconciliation. Record the slowest mutation part separately. About 10 minutes for that part leaves headroom before its 15-minute job limit.
+Measure push-to-green from the last push or branch update until all required checks first pass for that head, including runner queues and report reconciliation. Record the slowest mutation part separately. Aim for about 10 minutes for that part. The job limit is 20 minutes on pull requests and pushes to `main`, and 60 minutes on the weekly schedule.
 
 Run `scripts/mutation-timing --pr <number>` for the current PR head or `scripts/mutation-timing --run <id>` for a particular Check run. The script starts at GitHub's recorded branch activity for the ref and head. It labels the workflow creation timestamp as a fallback when branch activity is unavailable. Once the checks first pass for that head, later runs from edits or retargets leave its push-to-green time intact. PRs into `main` require `check`, `mutation`, `coverage` and `guard-change`. Layers targeting another branch require the first three for this measure. A pending result exits with status 3. The script also reports the slowest completed part and wall time from Check run creation to the mutation verdict for the selected run.
 
@@ -46,7 +46,7 @@ A change to tests or to a cutoff can leave a mutant alive on an untouched line. 
 
 Use the push-to-green measure to find where time goes, and try scaling the number of parts to the scope (fisher-5gt) before narrowing to the diff. Revisit search-only diff scoping if either condition still holds:
 
-- A search PR cannot keep its slowest mutation part under about 10 minutes with twelve parts.
+- A search PR cannot keep its slowest mutation part under about 10 minutes with sixteen parts.
 - The median wall time of the last five full mutation runs on `main` exceeds 20 minutes, measured from each Check run's creation through the required `mutation` job's completion.
 
 Keep full mutation on `main` and in the weekly run.

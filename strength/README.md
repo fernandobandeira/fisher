@@ -21,6 +21,8 @@ claims of strength. Both run separately from `scripts/check`. See
 | `ordering-sample.tsv` | 300 positions from real play and the finished depths used to judge move order under D64. |
 | `ordering` | Draws the sample, compares two revisions, and calibrates the time threshold. |
 | `ordering-threshold.tsv` | The time threshold and its runner, CPU model, date and run link. A header alone means calibration is pending. |
+| `puzzles` | Counts the tactical puzzles of D139 a revision solves at `go depth 4`. |
+| `puzzle-records.tsv` | One row per measured revision: commit, count, date and the puzzle file's SHA-256. |
 
 ## Measuring move order (D64)
 
@@ -159,6 +161,53 @@ Fetch that commit from GitHub if the checkout lacks it. Replay with CPython
 records its one-based game number in the joined JSONL and its ply after the
 opening. The first row is from the first third, the next from the middle
 third, the next from the last third, and the rotation repeats.
+
+## Tactical puzzles (D139)
+
+[`expectations/tactical-puzzles.tsv`](../expectations/tactical-puzzles.tsv)
+holds 1,000 published Lichess puzzles with no mate theme. Run
+`strength/puzzles <revision>` from a checkout that contains the file, with
+Python 3.9 or newer and Cargo. The script builds the revision in release and
+plays every puzzle in one fresh process. For each puzzle it sends
+`ucinewgame`, waits for `readyok`, then sends `position fen` and
+`go depth 4`. A puzzle is solved when `bestmove` is exactly the published
+move.
+
+The script plays the puzzles twice, each time in a new process. It stops
+with an error if any `bestmove` differs between the two runs. Otherwise it
+prints the count, the time for the first run, a row for
+`puzzle-records.tsv` and the IDs of the solved puzzles. The count needs no
+hosted runner, because a depth limit makes it the same on every machine.
+
+`puzzle-records.tsv` is a record, not a gate. Add a row for a revision whose
+pull request makes a claim about the count, as fisher-esh does under D139,
+and compare only rows with the same puzzle file SHA-256. At a fixed depth a
+revision that searches past the horizon visits more nodes, so a higher
+count shows that it reads tactics better, not that it plays stronger. The
+gain test settles strength.
+
+| Field | Meaning |
+|---|---|
+| `commit` | The commit of fisher that was measured. |
+| `count` | Puzzles solved at `go depth 4`, out of 1,000. |
+| `date` | The day of the measurement. |
+| `puzzles_sha256` | The SHA-256 of `expectations/tactical-puzzles.tsv` that was measured. |
+
+The first row is `main` at `99f76ba` (fisher-dlc). It solved 649 of 1,000.
+The first run took 2.8 s on an Apple M5 Max, and a second
+invocation gave the same count and IDs. Two deliberately broken builds
+qualify the script. Each is one commit on `99f76ba`, kept reachable by a
+lightweight tag and never merged:
+
+| Tag | Commit | What it sends | Result |
+|---|---|---|---|
+| `puzzles-qualification/first-legal-move` | `7d4c266f1f3135f46890d46fa25d05f9ccc22b14` | The first legal move of the position | 60 of 1,000 |
+| `puzzles-qualification/clock-move` | `e3a1b6e24cb072ccd1b649c7bc238d1118a29fc6` | A legal move chosen by the clock | Stopped: `bestmove` changed on 757 puzzles |
+
+```sh
+git fetch origin 'refs/tags/puzzles-qualification/*:refs/tags/puzzles-qualification/*'
+strength/puzzles puzzles-qualification/first-legal-move
+```
 
 ## Taking a measurement
 

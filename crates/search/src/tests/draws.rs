@@ -230,14 +230,15 @@ fn the_reference_past_the_horizon_gives_the_staged_root_scores_of_small_roots() 
     Ok(())
 }
 
-/// The same for the two openings, with the reference with cutoffs past the
-/// horizon only, which wrote them: about 20 s in release, at depth 4 of a
-/// board with queens and rooks.
+/// The same for the two openings, with the third form (D153). The form with
+/// cutoffs past the horizon only wrote them and gives every row too (about
+/// 20 s in release); the third form takes 0.25 s in release, and too long
+/// in debug for every mutant.
 #[test]
-#[ignore = "run in release mode: the reference past the horizon to depth 4 of the openings"]
+#[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn the_reference_past_the_horizon_gives_the_staged_root_scores_of_the_openings() -> TestResult {
     let checked = check_staged_root_scores(
-        &past_the_horizon_variations(Horizon::LookPastWithCutoffs),
+        &past_the_horizon_variations(Horizon::LookPastWithCutoffsInside),
         staged_depths_past_the_horizon(true)?,
     )?;
     assert_eq!(checked, 288, "root moves of the openings");

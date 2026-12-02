@@ -251,8 +251,9 @@ fn puzzle_keeps_the_last_finished_depth() -> Result<(), Box<dyn std::error::Erro
 /// there. Depth 1 finishes at node 15; the 20th node asked falls inside
 /// depth 2, which plays at least its 15 root moves. Depth 2's total lies
 /// between 15 + 15 and 15 + 647, the moves the reference without cutoffs
-/// plays (D145); its variation starts with d8d3 and its second move is the
-/// ponder move.
+/// plays (D145); its variation starts with d8d3, and its second move, which
+/// is the ponder move, is one of the four replies the reference scores
+/// best after d8d3 (cp -100 for White): a4b2, a4b6, a4c5 and g5f7.
 #[test]
 #[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_fork_keeps_the_last_finished_depth_past_the_horizon()
@@ -276,9 +277,19 @@ fn the_fork_keeps_the_last_finished_depth_past_the_horizon()
         return Err(format!("unexpected reports: {reports:?}").into());
     };
     assert_fork_depth_one(first)?;
+    assert_eq!((checks, entered), (second.nodes, second.nodes));
+    assert_fork_depth_two(second, *best_move, ponder_move.as_deref())
+}
+
+/// The fork's depth 2 past the horizon, and the `bestmove` and ponder move
+/// sent from it.
+fn assert_fork_depth_two(
+    second: &FinishedDepth,
+    best_move: Option<Move>,
+    ponder_move: Option<&Move>,
+) -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(second.depth, 2);
     assert!((15 + 15..=15 + 647).contains(&second.nodes), "{second:?}");
-    assert_eq!((checks, entered), (second.nodes, second.nodes));
     let [(score, moves)] = second.variations.as_slice() else {
         return Err("expected one variation".into());
     };
@@ -287,8 +298,16 @@ fn the_fork_keeps_the_last_finished_depth_past_the_horizon()
         moves.first().copied().map(move_name).as_deref(),
         Some("d8d3")
     );
-    assert_eq!(*best_move, moves.first().copied());
-    assert_eq!(ponder_move.as_deref(), moves.get(1));
+    assert_eq!(best_move, moves.first().copied());
+    let reply = moves
+        .get(1)
+        .ok_or("depth 2's variation has no second move")?;
+    assert!(
+        ["a4b2", "a4b6", "a4c5", "g5f7"].contains(&move_name(*reply).as_str()),
+        "{}",
+        move_name(*reply)
+    );
+    assert_eq!(ponder_move, Some(reply));
     Ok(())
 }
 

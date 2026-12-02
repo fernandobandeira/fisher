@@ -548,15 +548,16 @@ fn the_staged_root_scores_past_the_horizon_with_earlier_positions() -> TestResul
     Ok(())
 }
 
-/// The two openings, judged by the reference with cutoffs past the horizon
-/// only (D152); the replay of every variation's prefixes at depth 4 asks it
-/// many times, so it runs in release.
+/// The two openings, judged by the third form (D153); the replay of every
+/// variation's prefixes at depth 4 asks it many times, so it runs in
+/// release.
 #[test]
-#[ignore = "fisher-esh.5 activates it, in release mode: the openings to depth 4"]
+#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
+            run in release mode"]
 fn the_staged_root_scores_of_the_openings_past_the_horizon() -> TestResult {
     let mut depths = 0;
     for staged in staged_depths_past_the_horizon(true)? {
-        compare_staged_depth_past_the_horizon(&staged, Horizon::LookPastWithCutoffs)?;
+        compare_staged_depth_past_the_horizon(&staged, Horizon::LookPastWithCutoffsInside)?;
         depths += 1;
     }
     assert_eq!(depths, 8, "finished depths of the openings");

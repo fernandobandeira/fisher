@@ -26,13 +26,24 @@ type TestResult = Result<(), Box<dyn Error>>;
 /// "What replaces the 59 of D38").
 const BLOCKED_PAWNS: &str = "4k3/8/8/p7/P7/8/8/4K3 w - - 0 1";
 
-/// Each published position at depth 1 scores every legal move, one
-/// variation each, and plays at least that many nodes. Past the horizon
-/// (fisher-esh.5) a total also counts the moves played past it (D144), so
-/// the published count stays exact only where nothing is tried there, as
-/// at the starting position (`equal_scores_keep_the_first_legal_move`).
+fn search_nodes(fen: &str, depth: u8) -> Result<u64, Box<dyn Error>> {
+    Ok(minimax(&Position::from_fen(fen)?, depth).nodes)
+}
+
 #[test]
 fn depth_one_counts_each_legal_move_from_the_published_positions() -> TestResult {
+    check_perft(1, search_nodes)
+}
+
+/// The same once the search looks past the horizon (fisher-esh.5): each
+/// published position at depth 1 scores every legal move, one variation
+/// each, and plays at least that many nodes. A total there also counts the
+/// moves played past the horizon (D144), so the published count stays exact
+/// only where nothing is tried there, as at the starting position
+/// (`equal_scores_keep_the_first_legal_move`).
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn depth_one_searches_each_legal_move_past_the_horizon() -> TestResult {
     check_perft(1, |fen, depth| {
         let position = Position::from_fen(fen)?;
         let every = search_variations(&position, depth, NonZeroU8::MAX, || false)

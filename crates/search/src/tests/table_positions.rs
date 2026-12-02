@@ -62,10 +62,12 @@ pub(super) enum Reference {
     /// Plain minimax that looks past the horizon (fisher-esh.2), with the
     /// draws by rule and no cutoffs: the search of fisher-esh.5.
     PastTheHorizon,
-    /// The same with cutoffs past the horizon only, whose every root move's
-    /// score is exact (D152), for a full board, where the form without
-    /// cutoffs does not finish. It uses the positions of `PastTheHorizon`.
-    PastTheHorizonWithCutoffs,
+    /// The third form (fisher-esh.7, D153): cutoffs inside the depth and
+    /// past the horizon, each root move searched with a full window, so
+    /// every root move's score is exact. It judges the whole corpus at
+    /// today's depths and the full boards, where the form without cutoffs
+    /// does not finish. It uses the positions of `PastTheHorizon`.
+    PastTheHorizonWithCutoffsInside,
 }
 
 impl Reference {
@@ -89,7 +91,7 @@ impl Reference {
         match self {
             Self::AtTheHorizon => None,
             Self::PastTheHorizon => Some(Horizon::LookPast),
-            Self::PastTheHorizonWithCutoffs => Some(Horizon::LookPastWithCutoffs),
+            Self::PastTheHorizonWithCutoffsInside => Some(Horizon::LookPastWithCutoffsInside),
         }
     }
 
@@ -206,18 +208,20 @@ impl Reference {
         Ok(())
     }
 
-    /// Visits the roots and depths the corpus checks of the table use: at
-    /// the horizon the corpus of fisher-4yn; past it the roots given alone
-    /// of the small corpus of fisher-esh.2 (D152), since the reference
-    /// without cutoffs does not finish the larger positions of the whole
-    /// corpus.
+    /// Visits the roots and depths the corpus checks of the table use: the
+    /// corpus of fisher-4yn at today's depths at the horizon and with the
+    /// third form past it (D153); with the reference without cutoffs, the
+    /// roots given alone of the small corpus of fisher-esh.2 (D152), since it
+    /// does not finish the larger positions of the whole corpus.
     pub(super) fn visit_corpus(
         self,
         mut visit: impl FnMut(&Position, u8) -> TestResult,
     ) -> TestResult {
         match self {
-            Self::AtTheHorizon => comparison::visit_comparison_corpus(visit),
-            Self::PastTheHorizon | Self::PastTheHorizonWithCutoffs => {
+            Self::AtTheHorizon | Self::PastTheHorizonWithCutoffsInside => {
+                comparison::visit_comparison_corpus(visit)
+            }
+            Self::PastTheHorizon => {
                 for case in small_corpus()? {
                     if case.earlier.is_empty() {
                         visit(&case.position, case.depth)?;
@@ -232,7 +236,9 @@ impl Reference {
     pub(super) const fn deeper_entry(self) -> DeeperEntry {
         match self {
             Self::AtTheHorizon => DEEPER_ENTRY,
-            Self::PastTheHorizon | Self::PastTheHorizonWithCutoffs => DEEPER_ENTRY_PAST_THE_HORIZON,
+            Self::PastTheHorizon | Self::PastTheHorizonWithCutoffsInside => {
+                DEEPER_ENTRY_PAST_THE_HORIZON
+            }
         }
     }
 
@@ -240,7 +246,7 @@ impl Reference {
     pub(super) const fn mates(self) -> MateAtTwoPlies {
         match self {
             Self::AtTheHorizon => MATES,
-            Self::PastTheHorizon | Self::PastTheHorizonWithCutoffs => MATES_PAST_THE_HORIZON,
+            Self::PastTheHorizon | Self::PastTheHorizonWithCutoffsInside => MATES_PAST_THE_HORIZON,
         }
     }
 
@@ -248,7 +254,9 @@ impl Reference {
     pub(super) const fn is_mated(self) -> MateAtTwoPlies {
         match self {
             Self::AtTheHorizon => IS_MATED,
-            Self::PastTheHorizon | Self::PastTheHorizonWithCutoffs => IS_MATED_PAST_THE_HORIZON,
+            Self::PastTheHorizon | Self::PastTheHorizonWithCutoffsInside => {
+                IS_MATED_PAST_THE_HORIZON
+            }
         }
     }
 
@@ -256,7 +264,9 @@ impl Reference {
     pub(super) const fn interrupted(self) -> Interrupted {
         match self {
             Self::AtTheHorizon => INTERRUPTED,
-            Self::PastTheHorizon | Self::PastTheHorizonWithCutoffs => INTERRUPTED_PAST_THE_HORIZON,
+            Self::PastTheHorizon | Self::PastTheHorizonWithCutoffsInside => {
+                INTERRUPTED_PAST_THE_HORIZON
+            }
         }
     }
 
@@ -267,7 +277,7 @@ impl Reference {
     pub(super) const fn plies_to_see_a_mate(self, plies: u8) -> u8 {
         match self {
             Self::AtTheHorizon => plies + 1,
-            Self::PastTheHorizon | Self::PastTheHorizonWithCutoffs => plies,
+            Self::PastTheHorizon | Self::PastTheHorizonWithCutoffsInside => plies,
         }
     }
 }
@@ -1327,17 +1337,18 @@ fn after_c2c3_an_earlier_quiet_move_ties_the_previous_variation_s_move() -> Test
     check_the_tie_after_c2c3(&after, &plain_minimax(&after, 3))
 }
 
-/// The same past the horizon, with the reference with cutoffs past the
-/// horizon only, whose every root move's score is exact (D152): b4a6 and
-/// b4c6 tie at cp 0 with d7d5, and b4a6 comes first. It takes about 2 s in
-/// release and too long in debug for every commit, so it runs when asked.
+/// The same past the horizon, with the third form (D153), whose every root
+/// move's score is exact: b4a6 and b4c6 tie at cp 0 with d7d5, and b4a6
+/// comes first. The form with cutoffs past the horizon only gives the same
+/// (2.2 s in release); the third form takes 0.05 s in release, and too long
+/// in debug for every mutant.
 #[test]
-#[ignore = "run in release mode: the reference past the horizon at depth 3 of a full board"]
+#[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn after_c2c3_an_earlier_quiet_move_ties_the_previous_variation_s_move_past_the_horizon()
 -> TestResult {
     let root = Position::from_fen(TIE_AFTER_THE_PREVIOUS_VARIATION)?;
     let after = play_all(&root, &KEPT_PREFIX[..1])?;
-    let found = Reference::PastTheHorizonWithCutoffs.minimax(&after, 3);
+    let found = Reference::PastTheHorizonWithCutoffsInside.minimax(&after, 3);
     check_the_tie_after_c2c3(&after, &found)
 }
 

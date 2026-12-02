@@ -280,7 +280,7 @@ impl Plain {
             .entry((position.to_fen(), remaining))
             .or_insert_with(|| match reference {
                 Reference::AtTheHorizon => plain_minimax_after(&[], position, remaining),
-                Reference::PastTheHorizon | Reference::PastTheHorizonWithCutoffs => {
+                Reference::PastTheHorizon | Reference::PastTheHorizonWithCutoffsInside => {
                     reference.minimax(position, remaining)
                 }
             })

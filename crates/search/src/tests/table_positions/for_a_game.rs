@@ -296,14 +296,18 @@ fn a_game_that_comes_back_to_earlier_roots_past_the_horizon() -> TestResult {
     )
 }
 
-/// The game of knights out and back past the horizon. The reference with
-/// cutoffs past the horizon takes about 1 s in release for the starting
-/// position at depth 4 alone (expectations/past-the-horizon/README.md),
-/// and every variation's prefixes are scored too.
+/// The game of knights out and back past the horizon, judged by the third
+/// form (D153): the starting position to depth 4 at every setting, with
+/// every variation's prefixes scored, is too much for the reference without
+/// cutoffs.
 #[test]
-#[ignore = "fisher-esh.5 activates it, in release mode: the starting position to depth 4"]
+#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
+            run in release mode"]
 fn the_knights_game_comes_back_to_earlier_roots_past_the_horizon() -> TestResult {
-    check_games(Reference::PastTheHorizonWithCutoffs, vec![knights_game()])
+    check_games(
+        Reference::PastTheHorizonWithCutoffsInside,
+        vec![knights_game()],
+    )
 }
 
 fn check_games(reference: Reference, games: Vec<(&'static str, Vec<Go>)>) -> TestResult {

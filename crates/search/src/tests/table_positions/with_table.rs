@@ -425,24 +425,25 @@ fn the_corpus_from_an_empty_table() -> TestResult {
     check_the_transposed_position(Reference::AtTheHorizon)
 }
 
-/// Past the horizon, the corpus of `Reference::visit_corpus`. `TRANSPOSED`
-/// is judged on its own, below.
+/// Past the horizon, the small corpus of `Reference::visit_corpus`, judged
+/// by the reference without cutoffs.
 #[test]
 #[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_corpus_from_an_empty_table_past_the_horizon() -> TestResult {
     check_the_corpus_from_an_empty_table(Reference::PastTheHorizon)
 }
 
-/// `TRANSPOSED` past the horizon. The reference without cutoffs does not
-/// finish depth 4 of a board this full in a test's time; the reference with
-/// cutoffs past the horizon only, whose every root move's score is exact
-/// (D152), takes about 5 s in release. The search of fisher-esh.5 may send
-/// the variation another way, and then the position stops showing the D68
-/// copy: run the sample again, as `TRANSPOSED` says.
+/// The whole corpus at today's depths and `TRANSPOSED`, judged by the third
+/// form (D153), as the test at the horizon judges them. The search of
+/// fisher-esh.5 may send `TRANSPOSED`'s variation another way, and then the
+/// position stops showing the D68 copy: run the sample again, as
+/// `TRANSPOSED` says.
 #[test]
-#[ignore = "fisher-esh.5 activates it, in release mode: about 5 s of the reference in release"]
-fn the_transposed_position_from_an_empty_table_past_the_horizon() -> TestResult {
-    check_the_transposed_position(Reference::PastTheHorizon)
+#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
+            run in release mode"]
+fn the_corpus_from_an_empty_table_on_the_whole_corpus_past_the_horizon() -> TestResult {
+    check_the_corpus_from_an_empty_table(Reference::PastTheHorizonWithCutoffsInside)?;
+    check_the_transposed_position(Reference::PastTheHorizonWithCutoffsInside)
 }
 
 fn check_the_corpus_from_an_empty_table(reference: Reference) -> TestResult {
@@ -453,11 +454,6 @@ fn check_the_corpus_from_an_empty_table(reference: Reference) -> TestResult {
 
 fn check_the_transposed_position(reference: Reference) -> TestResult {
     let root = Position::from_fen(TRANSPOSED.fen)?;
-    let reference = if reference == Reference::AtTheHorizon {
-        reference
-    } else {
-        Reference::PastTheHorizonWithCutoffs
-    };
     deepen_and_check(
         reference,
         &root,
@@ -484,16 +480,23 @@ fn the_corpus_from_a_table_filled_two_plies_before_past_the_horizon() -> TestRes
     check_the_corpus_filled_two_plies_before(Reference::PastTheHorizon)
 }
 
+#[test]
+#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
+            run in release mode"]
+fn the_corpus_from_a_table_filled_two_plies_before_on_the_whole_corpus_past_the_horizon()
+-> TestResult {
+    check_the_corpus_filled_two_plies_before(Reference::PastTheHorizonWithCutoffsInside)
+}
+
 /// Past the horizon the roots two plies after the corpus's are judged by
-/// the reference with cutoffs past the horizon only, whose every root
-/// move's score is exact (D152): the form without cutoffs plays every
-/// capture sequence of positions it was not chosen for, and did not finish
-/// one of them in nine minutes in release.
+/// the third form (D153), whose every root move's score is exact: the form
+/// without cutoffs plays every capture sequence of positions it was not
+/// chosen for, and did not finish one of them in nine minutes in release.
 fn check_the_corpus_filled_two_plies_before(reference: Reference) -> TestResult {
     let judge = if reference == Reference::AtTheHorizon {
         reference
     } else {
-        Reference::PastTheHorizonWithCutoffs
+        Reference::PastTheHorizonWithCutoffsInside
     };
     reference.visit_corpus(|earlier, depth| {
         let Some(root) = two_plies_after(earlier) else {
@@ -520,6 +523,14 @@ fn the_corpus_from_a_table_a_deeper_search_filled() -> TestResult {
 #[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_corpus_from_a_table_a_deeper_search_filled_past_the_horizon() -> TestResult {
     check_the_corpus_a_deeper_search_filled(Reference::PastTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
+            run in release mode"]
+fn the_corpus_from_a_table_a_deeper_search_filled_on_the_whole_corpus_past_the_horizon()
+-> TestResult {
+    check_the_corpus_a_deeper_search_filled(Reference::PastTheHorizonWithCutoffsInside)
 }
 
 fn check_the_corpus_a_deeper_search_filled(reference: Reference) -> TestResult {
@@ -564,6 +575,13 @@ fn the_corpus_from_a_small_table() -> TestResult {
 #[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_corpus_from_a_small_table_past_the_horizon() -> TestResult {
     check_the_corpus_from_a_small_table(Reference::PastTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
+            run in release mode"]
+fn the_corpus_from_a_small_table_on_the_whole_corpus_past_the_horizon() -> TestResult {
+    check_the_corpus_from_a_small_table(Reference::PastTheHorizonWithCutoffsInside)
 }
 
 fn check_the_corpus_from_a_small_table(reference: Reference) -> TestResult {
@@ -634,6 +652,13 @@ fn the_corpus_after_an_interrupted_search_past_the_horizon() -> TestResult {
     check_the_corpus_after_an_interrupted_search(Reference::PastTheHorizon)
 }
 
+#[test]
+#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
+            run in release mode"]
+fn the_corpus_after_an_interrupted_search_on_the_whole_corpus_past_the_horizon() -> TestResult {
+    check_the_corpus_after_an_interrupted_search(Reference::PastTheHorizonWithCutoffsInside)
+}
+
 fn check_the_corpus_after_an_interrupted_search(reference: Reference) -> TestResult {
     reference.visit_corpus(|root, depth| {
         let mut memory = memory(ROOMY);
@@ -699,6 +724,13 @@ fn every_reported_variation_with_a_table() -> TestResult {
 #[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn every_reported_variation_with_a_table_past_the_horizon() -> TestResult {
     check_every_reported_variation(Reference::PastTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
+            run in release mode"]
+fn every_reported_variation_with_a_table_on_the_whole_corpus_past_the_horizon() -> TestResult {
+    check_every_reported_variation(Reference::PastTheHorizonWithCutoffsInside)
 }
 
 fn check_every_reported_variation(reference: Reference) -> TestResult {
@@ -915,4 +947,69 @@ fn check_two_positions_in_one_slot(reference: Reference) -> TestResult {
 
 fn case(root: &Position, depth: u8, table: &str) -> String {
     format!("{} at depth {depth} from {table}", root.to_fen())
+}
+
+/// The cases of the six checks on the whole corpus above with the reference
+/// standing in for the search: every root of the corpus at today's depths,
+/// each root two plies after it, and `TRANSPOSED`, each depth checked as
+/// `check_against_the_reference` checks a search's, and the last depth at
+/// settings 2, 3 and 255 as `check_every_reported_variation` does. It times
+/// the reference's share of those checks, which ask it the same questions,
+/// in the weekly published suite until fisher-esh.5 activates them; they
+/// run the search with a table, so the reference cannot stand in for it
+/// there.
+#[test]
+#[ignore = "run in release mode by the weekly published suite (D153)"]
+fn the_reference_standing_in_passes_the_table_checks_on_the_whole_corpus() -> TestResult {
+    let reference = Reference::PastTheHorizonWithCutoffsInside;
+    reference.visit_corpus(|root, depth| {
+        check_standing_in(reference, root, depth)?;
+        match two_plies_after(root) {
+            Some(after) => check_standing_in(reference, &after, depth),
+            None => Ok(()),
+        }
+    })?;
+    check_standing_in(
+        reference,
+        &Position::from_fen(TRANSPOSED.fen)?,
+        TRANSPOSED.depth,
+    )
+}
+
+/// The reference's own answer at `setting` as a finished depth.
+fn standing_in(reference: Reference, root: &Position, depth: u8, setting: u8) -> FinishedResult {
+    let found = reference.minimax(root, depth);
+    FinishedResult {
+        score: found.score,
+        nodes: found.nodes,
+        variations: reference.variations(root, depth, setting),
+    }
+}
+
+fn check_standing_in(reference: Reference, root: &Position, depth: u8) -> TestResult {
+    for each in 1..=depth {
+        let single = standing_in(reference, root, each, 1);
+        let case = case(root, each, "the reference standing in");
+        check_against_the_reference(reference, root, each, &single, &case)?;
+        if each < depth {
+            continue;
+        }
+        let single = single
+            .variations
+            .first()
+            .map(|(score, moves)| (*score, moves.as_slice()));
+        for setting in [2, 3, 255] {
+            let result = standing_in(reference, root, each, setting);
+            let variations: Vec<_> = result
+                .variations
+                .iter()
+                .map(|(score, moves)| (*score, moves.as_slice()))
+                .collect();
+            reference
+                .check_variations(root, each, setting, &variations)
+                .and_then(|()| check_first_variation(&variations, single))
+                .map_err(|error| format!("{case}, setting {setting}: {error}"))?;
+        }
+    }
+    Ok(())
 }

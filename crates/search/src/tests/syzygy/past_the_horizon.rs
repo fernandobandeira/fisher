@@ -1,0 +1,351 @@
+#![cfg(test)]
+//! Staged by fisher-esh.8 for fisher-esh.5, by an author who implements none
+//! of fisher-esh.5: the Syzygy checks of the exported search, judged by the
+//! reference that looks past the horizon with the tables (D128, D137, D141
+//! to D143, D151), where no table is probed (D142).
+//!
+//! The checks of `super` that run the exported search take their values from
+//! the reference that stops at the horizon, or count every node as a root
+//! move. Each that fails once the search looks past the horizon has a
+//! successor here, named as it is with `_past_the_horizon` added, ignored
+//! until fisher-esh.5, which deletes the check it replaces.
+//! `expectations/past-the-horizon/README.md` ("The Syzygy values") lists
+//! each, with its old and new values. The rest hold either way; the `kept_`
+//! tests check the values they assert against the reference past the
+//! horizon.
+//!
+//! The staged root scores past the horizon,
+//! `expectations/past-the-horizon/syzygy/root-scores.tsv`, come from
+//! python-chess's `reference.py --past-the-horizon`; the reference in the
+//! tests of `search` gives every one
+//! (`the_reference_past_the_horizon_gives_every_staged_root_score`).
+//!
+//! `no_position_at_the_horizon_or_past_it_is_probed` runs now: the search
+//! with the committed tables gives at depth 1 what it gives with none, and
+//! counts no successful probe, on roots whose root moves reach table
+//! positions at the horizon and one capture past it.
+
+use super::*;
+
+const PAST_ROOT_SCORES: &str =
+    include_str!("../../../../../expectations/past-the-horizon/syzygy/root-scores.tsv");
+
+/// The reference that looks past the horizon, without cutoffs, with the
+/// committed tables or none, every root move in legal order with its
+/// variation.
+fn past_the_horizon(with_tables: bool, position: &Position, depth: u8) -> Vec<(Score, Vec<Move>)> {
+    past_the_horizon_under(Horizon::LookPast, with_tables, position, depth)
+}
+
+/// `past_the_horizon` with the walk `horizon`.
+fn past_the_horizon_under(
+    horizon: Horizon,
+    with_tables: bool,
+    position: &Position,
+    depth: u8,
+) -> Vec<(Score, Vec<Move>)> {
+    let rules = if with_tables {
+        Rules::Tables(COMMITTED)
+    } else {
+        Rules::ByRule
+    };
+    let answer = past_the_horizon_answer(rules, horizon, &[], position, depth);
+    answer
+        .minimax
+        .root_moves
+        .iter()
+        .map(|&(_, score)| score)
+        .zip(answer.variations)
+        .collect()
+}
+
+/// python-chess's reference, without cutoffs, wrote every row; the third
+/// form (D153) gives each, literal variations included. It takes 0.3 s in
+/// debug, where the form without cutoffs takes 2.2 s.
+#[test]
+fn the_reference_past_the_horizon_gives_every_staged_root_score() -> TestResult {
+    let third_form = |with_tables, position: &Position, depth| {
+        past_the_horizon_under(
+            Horizon::LookPastWithCutoffsInside,
+            with_tables,
+            position,
+            depth,
+        )
+    };
+    let checked = check_root_scores_in(PAST_ROOT_SCORES, &third_form)?;
+    assert_eq!(
+        checked, 688,
+        "root moves in the root scores past the horizon"
+    );
+    Ok(())
+}
+
+/// Every literal variation of the root scores past the horizon replays
+/// under D5 as a search that looks past the horizon gives it, where D137 lets
+/// the search probe below the root.
+#[test]
+fn every_staged_variation_replays_past_the_horizon() -> TestResult {
+    let committed = tables(COMMITTED);
+    let empty = tables(EMPTY);
+    let mut replayed = 0;
+    let mut past_the_depth = 0;
+    for staged in staged_depths_in(PAST_ROOT_SCORES)? {
+        let root = chess_position(&Position::from_fen(staged.fen)?);
+        let used: &Tables = if staged.with_tables {
+            &committed
+        } else {
+            &empty
+        };
+        let table_score = replay_scores(used, std::slice::from_ref(&root));
+        for &(root_move, score, variation, _) in &staged.root_moves {
+            if variation == "{pv}" {
+                continue;
+            }
+            principal_variation::verify_past_the_horizon_drawn_by(
+                drawn_by_rule,
+                &table_score,
+                &[],
+                &root,
+                staged.depth,
+                staged_value(score)?,
+                variation.split(' '),
+            )
+            .map_err(|error| format!("{} {root_move}: {error}", staged.session))?;
+            replayed += 1;
+            past_the_depth += usize::from(variation.split(' ').count() > usize::from(staged.depth));
+        }
+    }
+    assert!(replayed > 0, "no literal variation");
+    assert!(
+        past_the_depth > 0,
+        "no literal variation runs past the depth"
+    );
+    Ok(())
+}
+
+/// D128 probes a position only with a ply of depth below it, and D142 never
+/// past the horizon. At depth 1 every position below a root outside the
+/// tables is at the horizon or past it, so the committed tables change
+/// nothing there: the search gives the result it gives with no table loaded
+/// and counts no successful probe. Every root move is asked for, so each is
+/// searched with no bound and so is the position it reaches.
+///
+/// Each root has a line to a position the committed tables hold, which a
+/// search that probed there would count: for the five roots of
+/// `expectations/syzygy/search/`, a root move that reaches it at the horizon;
+/// for the six-piece root, a capture past the horizon from the position the
+/// root move reaches, after which the search must try every capture.
+#[test]
+fn no_position_at_the_horizon_or_past_it_is_probed() -> TestResult {
+    const ROOTS: [(&str, &str); 6] = [
+        ("8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1", "d4e5"),
+        ("8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1", "h5h7"),
+        ("4k3/8/8/8/8/8/7p/4K2R w K - 0 1", "h1h2"),
+        ("8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1", "d3e5"),
+        ("8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1", "c5c6"),
+        ("4r1k1/8/8/4p3/3P4/8/8/3R2K1 w - - 0 1", "d4e5 e8e5"),
+    ];
+    let actual_tables = Tablebase::open(COMMITTED)?;
+    let witness = tables(COMMITTED);
+    for (fen, line) in ROOTS {
+        let root = Position::from_fen(fen)?;
+        let mut reached = chess_position(&root);
+        for text in line.split(' ') {
+            let movement = text.parse::<shakmaty::uci::UciMove>()?.to_move(&reached)?;
+            reached.play_unchecked(movement);
+        }
+        assert!(
+            witness.may_probe(&reached) && witness.wdl(&reached).is_some(),
+            "{fen}: the committed tables do not hold the position after {line}"
+        );
+        assert!(
+            probes_inside(&witness, &[chess_position(&root)]),
+            "{fen} is in the tables"
+        );
+        let (with_tables, hits) = search_all(
+            &root,
+            1,
+            &mut MoveOrderMemory::default(),
+            &mut TranspositionTable::with_entries(0),
+            Some(&actual_tables),
+        )?;
+        let (without, _) = search_all(
+            &root,
+            1,
+            &mut MoveOrderMemory::default(),
+            &mut TranspositionTable::with_entries(0),
+            None,
+        )?;
+        assert_eq!(hits, 0, "{fen}: successful probes at depth 1");
+        assert_eq!(with_tables, without, "{fen} at depth 1");
+    }
+    Ok(())
+}
+
+// The `kept_` tests: the values that checks of `super` running the exported
+// search assert, where they hold either way, given by the reference past the
+// horizon. Each names the check it covers.
+
+/// `a_checkmate_at_the_fifty_move_limit_keeps_its_mate_score`: Qg7 mates,
+/// and every other root move reaches a draw by the fifty-move rule.
+#[test]
+fn kept_checkmate_at_the_fifty_move_limit() -> TestResult {
+    let fifty = Position::from_fen("7k/8/5KQ1/8/8/8/8/8 w - - 99 1")?;
+    for (score, moves) in past_the_horizon(true, &fifty, 1) {
+        let movement = moves.first().map(|&first| move_text(first));
+        let expected = if movement.as_deref() == Some("g6g7") {
+            Score::Mate {
+                plies: 1,
+                winning: true,
+            }
+        } else {
+            Score::Centipawns(0)
+        };
+        assert_eq!(score, expected, "{movement:?}");
+    }
+    Ok(())
+}
+
+/// `a_repeated_won_root_prefers_the_pawn_move_that_resets_the_clock`: after
+/// c6c5 White has no capture and is not in check, so the search plays no
+/// move past the horizon and depth 1 has one node.
+#[test]
+fn kept_repeated_won_root() -> TestResult {
+    let after_c6c5 = Position::from_fen("8/8/8/2p5/8/8/k7/4K3 w - - 0 1")?;
+    assert_eq!(past_the_horizon_after(&[], &after_c6c5, 0).minimax.nodes, 0);
+    Ok(())
+}
+
+/// `a_lower_rank_with_more_material_keeps_the_remembered_best_move`: Qh5 has
+/// the best score of any root move, so of any of its rank too, and the
+/// remembered move keeps its place.
+#[test]
+fn kept_lower_rank_with_more_material() -> TestResult {
+    let queen = Position::from_fen("2kr4/8/8/3Q4/8/8/6K1/8 w - - 0 1")?;
+    let scores = past_the_horizon(true, &queen, 1);
+    let best = scores.iter().map(|&(score, _)| score_value(score)).max();
+    let qh5 = scores
+        .iter()
+        .find(|(_, moves)| moves.first().map(|&first| move_text(first)).as_deref() == Some("d5h5"))
+        .map(|&(score, _)| score_value(score));
+    assert_eq!(qh5, best, "Qh5 at depth 1");
+    Ok(())
+}
+
+/// `an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound`: no
+/// move searched below the won table position reaches 19999, so the bound
+/// decides the score and ends the variation.
+#[test]
+fn kept_unbeaten_table_win() -> TestResult {
+    let won = Position::from_fen("4k3/7Q/8/8/8/8/8/1K5r w - - 0 1")?;
+    let searched = past_the_horizon(false, &won, 1)
+        .iter()
+        .map(|&(score, _)| score_value(score))
+        .max();
+    assert_eq!(
+        searched,
+        Some(900),
+        "best searched score below the table win"
+    );
+    Ok(())
+}
+
+/// `a_root_above_the_piece_limit_still_probes_after_a_forced_capture`: both
+/// references give Kxg7 the table loss at ply 1.
+#[test]
+fn kept_root_above_the_piece_limit() -> TestResult {
+    let five = Position::from_fen("R6k/6Q1/8/5K2/p7/8/8/8 b - - 0 1")?;
+    let past: Vec<_> = past_the_horizon(true, &five, 2)
+        .into_iter()
+        .map(|(score, moves)| (score, moves.into_iter().take(1).collect()))
+        .collect();
+    let reference = TableSearch {
+        tables: tables(COMMITTED),
+        rule: d128,
+    };
+    let at = scored_variations_with_tables(&reference, &[], &five, 2, usize::MAX);
+    assert_same_root_scores(&past, &at, "five-piece root", 2);
+    assert_eq!(
+        past.first().map(|&(score, _)| score),
+        Some(Score::Centipawns(-19_999))
+    );
+    Ok(())
+}
+
+/// `depth_zero_neither_ranks_nor_reads_the_tables`: White has no capture and
+/// is not in check, so standing pat gives the material, cp 200, and no move
+/// is played.
+#[test]
+fn kept_depth_zero() -> TestResult {
+    let zero = Position::from_fen(BEFORE_BROKEN_POSITION)?;
+    let at_zero = past_the_horizon_with_tables(COMMITTED, &[], &zero, 0);
+    assert_eq!(at_zero.minimax.score, Score::Centipawns(200));
+    assert_eq!(at_zero.minimax.nodes, 0);
+    Ok(())
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn the_search_uses_the_staged_ranks_with_and_without_dtz_past_the_horizon() -> TestResult {
+    check_staged_ranks(COMMITTED, 3..=4, Searched::LooksPastTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it in place of the_search_ranks_the_staged_five_piece_roots \
+            in scripts/check-published-suite; requires the full Syzygy set downloaded by \
+            scripts/fetch-syzygy"]
+fn the_search_ranks_the_staged_five_piece_roots_past_the_horizon() -> TestResult {
+    let download = syzygy_download()?;
+    let [committed] = COMMITTED else {
+        return Err("expected one committed table directory".into());
+    };
+    check_staged_ranks(
+        &[Path::new(committed), download.as_path()],
+        5..=5,
+        Searched::LooksPastTheHorizon,
+    )
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn the_search_gives_all_344_staged_scores_without_remembered_entries_past_the_horizon() -> TestResult
+{
+    check_staged_search(PAST_ROOT_SCORES, Searched::LooksPastTheHorizon, 0, 344)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn the_search_gives_the_318_robust_scores_with_remembered_entries_past_the_horizon() -> TestResult {
+    check_staged_search(
+        PAST_ROOT_SCORES,
+        Searched::LooksPastTheHorizon,
+        1 << 16,
+        318,
+    )
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn below_the_staged_table_roots_the_search_follows_d137_past_the_horizon() -> TestResult {
+    check_below_the_staged_table_roots(Searched::LooksPastTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn wdl_only_keeps_probing_for_a_win_when_dtz_is_needed_past_the_horizon() -> TestResult {
+    check_wdl_only_probing(Searched::LooksPastTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it, and runs it in release mode in the release step of \
+            scripts/check: the reference takes 11 s here in debug"]
+fn the_search_compares_with_the_table_reference_on_published_perft_roots_past_the_horizon()
+-> TestResult {
+    check_published_perft_roots(Searched::LooksPastTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn multipv_fills_the_requested_lines_in_tablebase_rank_order_past_the_horizon() -> TestResult {
+    check_multipv_rank_order(Searched::LooksPastTheHorizon)
+}

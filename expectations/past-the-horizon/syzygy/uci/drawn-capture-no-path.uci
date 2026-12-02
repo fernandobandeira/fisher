@@ -1,7 +1,6 @@
-# Restaged by fisher-esh.8 on 2026-12-02 for fisher-esh.5. Once fisher-esh.5
-# has landed, this file takes the place of its namesake in
-# expectations/syzygy/search/uci/ wherever the sessions are read or
-# registered (fisher-a2q.7). The search then looks past the horizon
+# Restaged by fisher-esh.8 on 2026-12-02 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/syzygy/search/, where the
+# transcript runner plays it. The search then looks past the horizon
 # (fisher-r6y D141 to D143, D151), where no table is probed (D142) and nothing
 # is remembered.
 # expectations/past-the-horizon/README.md lists each changed value, old and

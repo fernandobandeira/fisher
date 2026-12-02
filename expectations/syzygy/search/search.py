@@ -18,9 +18,12 @@ fills, PROBE the shakmaty-probe binary of ../shakmaty-probe/.
   reference.txt, from reference.py with the tables of TABLES and with none.
   With --past-the-horizon (fisher-esh.8, 2026-12-02, by an author who
   implements none of fisher-esh.5), the same from reference.py
-  --past-the-horizon, written to ../../past-the-horizon/syzygy/ for
+  --past-the-horizon, written to past-the-horizon/ beside this script, for
   fisher-esh.5: the search that looks past the horizon (fisher-r6y D141 to
-  D143, D151), where nothing is probed or remembered (D142).
+  D143, D151), where nothing is probed or remembered (D142). A session
+  whose records equal those of uci/ beside this script, which sessions
+  writes, is left out, so run sessions first. README.md says how to compare
+  both with ../../past-the-horizon/syzygy/.
 - ranks: root-moves.tsv and root-ranks.tsv, the root moves of table roots
   ranked by Stockfish 19's root_probe and root_probe_wdl, from the results
   both witnesses agree on.
@@ -162,10 +165,9 @@ variation reaches it. {nodes} at every depth, as for MultiPV above 1.
 
 # fisher-esh.8: the comments of the sessions --past-the-horizon writes.
 PAST_PREFACE = """
-Restaged by fisher-esh.8 on 2026-12-02 for fisher-esh.5. Once fisher-esh.5
-has landed, this file takes the place of its namesake in
-expectations/syzygy/search/uci/ wherever the sessions are read or
-registered (fisher-a2q.7). The search then looks past the horizon
+Restaged by fisher-esh.8 on 2026-12-02 for fisher-esh.5, which moves this
+file over its namesake in expectations/uci/syzygy/search/, where the
+transcript runner plays it. The search then looks past the horizon
 (fisher-r6y D141 to D143, D151), where no table is probed (D142) and nothing
 is remembered.
 expectations/past-the-horizon/README.md lists each changed value, old and
@@ -424,7 +426,7 @@ def comment(text):
 
 
 # Where --past-the-horizon writes, and what it says about itself.
-PAST = HERE.parent.parent / "past-the-horizon" / "syzygy"
+PAST = HERE / "past-the-horizon"
 PAST_SOURCE = (
     "# Written by fisher-esh.8 on 2026-12-02 with search.py sessions "
     f"--past-the-horizon on python-chess {chess.__version__}.\n"
@@ -533,7 +535,7 @@ def command_sessions(tables_dir, past=False):
                     PAST_PREFACE.format(name=f"{session_name}.uci")
                     + PAST_HEADERS[name]
                     + (WITH_TABLES if with_tables else PAST_WITHOUT_TABLES)
-                    .replace("../../uci/found-files.uci", "../../../uci/found-files.uci")
+                    .replace("../../uci/found-files.uci", "../../../uci/syzygy/found-files.uci")
                     .replace("(README.md,", "(../../../syzygy/search/README.md,")
                     + PAST_COMMON
                 )
@@ -545,7 +547,10 @@ def command_sessions(tables_dir, past=False):
                     + COMMON
                 )
             content = comment(header) + "\n" + "\n".join(session) + "\n"
-            if past and records(content) == records((HERE / "uci" / f"{session_name}.uci").read_text()):
+            at_the_horizon = HERE / "uci" / f"{session_name}.uci"
+            if past and not at_the_horizon.exists():
+                raise SystemExit(f"{at_the_horizon} is missing: run sessions first; nothing written")
+            if past and records(content) == records(at_the_horizon.read_text()):
                 # Every record holds whether the search stops at the horizon
                 # or looks past it: the session stays as it is.
                 text.append(f"(uci/{session_name}.uci holds past the horizon: not written)\n")

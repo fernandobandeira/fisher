@@ -1,24 +1,16 @@
-# Staged by fisher-2ha.1 on 2026-11-29 as
-# expectations/pondering/ponder-option/handshake-with-hash.uci, revised that
-# day after review, and moved here by fisher-a2q.1.2 over the handshake
-# fisher-2ha.4 had moved here: the reply to uci when fisher declares Hash
-# and Ponder. It takes the place of the Hash-only handshake staged in pull
-# request #189, now expectations/hash/handshake.uci and unused. See
-# expectations/pondering/README.md, Activation, and
-# expectations/hash/README.md, Activation.
+# Staged by fisher-wkh.1 on 2026-11-30 for fisher-a2q.7. See ../README.md.
+# Run from the repository root: every path here is relative to it.
+# Successor of uci/multipv/handshake.uci: the reply to uci once fisher
+# declares SyzygyPath.
 # The April 2006 UCI uci/id/option/uciok passages give the response order.
-# The fisher-l7f owner decisions (2026-11-22) supply the id name,
-# the {version} placeholder and the id author.
-# D12 (fisher-r6y, 2026-11-24) gives the MultiPV spin option, its default
-# and bounds.
-# D100 of the Hash decisions (fisher-r6y, 2026-11-29) gives the Hash line as
-# Stockfish 19 sends it.
-# D110 (fisher-r6y, 2026-11-29) declares Ponder as Stockfish 19 spells it.
-# Stockfish 19 lists Hash, then Ponder, then MultiPV
-# (expectations/pondering/probes.txt, uci; run again on 2026-11-29 with
-# /opt/homebrew/bin/stockfish after expectations/hash/probes.txt, The
-# handshake). Its Threads, Clear Hash and other options are not fisher's
-# and are left out.
+# The fisher-l7f owner decisions (2026-11-22) supply the id name, the
+# {version} placeholder and the id author. D100 gives the Hash line, D110 the
+# Ponder line and D12 the MultiPV line (fisher-r6y).
+# D129 (fisher-r6y, 2026-11-30): option name SyzygyPath type string default
+# <empty>, after MultiPV. Stockfish 19 (sf_19, edb0d9d) declares it in
+# Engine::Engine after MultiPV and UCI_ShowWDL, and writes an empty string
+# default as <empty> (operator<< in ucioption.cpp); ../probes.txt, uci.
+# Stockfish's other options are not fisher's and are left out.
 
 > uci
 < id name fisher {version}
@@ -26,6 +18,7 @@
 < option name Hash type spin default 16 min 1 max 33554432
 < option name Ponder type check default false
 < option name MultiPV type spin default 1 min 1 max 255
+< option name SyzygyPath type string default <empty>
 < uciok
 > isready
 < readyok

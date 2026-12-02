@@ -316,6 +316,7 @@ enum CommandResponse {
     HashOption,
     PonderOption,
     MultiPvOption,
+    SyzygyPathOption,
     UciOk,
 }
 
@@ -582,6 +583,9 @@ impl<'a> Session<'a> {
             ("option name MultiPV type spin default 1 min 1 max 255", _) => {
                 CommandResponse::MultiPvOption
             }
+            ("option name SyzygyPath type string default <empty>", _) => {
+                CommandResponse::SyzygyPathOption
+            }
             ("uciok", _) => CommandResponse::UciOk,
             (_, Some(text)) if payload(text, "name ") => CommandResponse::IdName,
             (_, Some(text)) if payload(text, "author ") => CommandResponse::IdAuthor,
@@ -688,6 +692,7 @@ impl<'a> Session<'a> {
                 | CommandResponse::HashOption
                 | CommandResponse::PonderOption
                 | CommandResponse::MultiPvOption
+                | CommandResponse::SyzygyPathOption
                 | CommandResponse::UciOk => 10,
             };
             return Err((rule, "bestmove preceded an outstanding command response"));
@@ -772,7 +777,11 @@ fn uci_responses() -> impl Iterator<Item = CommandResponse> {
     ]
     .into_iter()
     .chain(PONDER_OPTION_DECLARED.then_some(CommandResponse::PonderOption))
-    .chain([CommandResponse::MultiPvOption, CommandResponse::UciOk])
+    .chain([
+        CommandResponse::MultiPvOption,
+        CommandResponse::SyzygyPathOption,
+        CommandResponse::UciOk,
+    ])
 }
 
 fn payload(text: &str, prefix: &str) -> bool {

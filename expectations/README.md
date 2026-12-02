@@ -255,7 +255,7 @@ scripted fixtures also use a short spelling. The spelling in the record
 selects the grammar for every match.
 
 ```text
-info depth D multipv 1 score S nodes N nps R time T pv P
+info depth D multipv 1 score S nodes N nps R [tbhits H] time T pv P
 info depth D score S nodes N
 ```
 
@@ -271,7 +271,8 @@ that is not 1000 times the nodes divided by the time, rounded down).
 Match the entire line, excluding its ending, with single ASCII spaces.
 Each slot accepts its corresponding allowance or a literal of the same
 form. A literal requires an exact text match. Transcript authors supply
-no regular expressions.
+no regular expressions. The brackets mark the optional `tbhits` field.
+If the record omits it, the output must omit it too.
 
 | Slot | Allowance | Form of literal and text matched by the allowance |
 |---|---|---|
@@ -280,6 +281,7 @@ no regular expressions.
 | N | `{nodes}` | Nonnegative ASCII decimal, `0\|[1-9][0-9]*`. |
 | T | `{time}` | Positive ASCII decimal, `[1-9][0-9]*`. |
 | R | `{nps}` | Same decimal form as N. |
+| H | `{tbhits}` | A literal uses the same form as N. The allowance matches a positive ASCII decimal. |
 | P | `{pv}` | One or more UCI moves separated by single spaces, each spelled `[a-h][1-8][a-h][1-8][qrbn]?`. |
 
 Under fisher-r6y D5, the principal variation is as long as the depth
@@ -611,7 +613,7 @@ Plain minimax with the draw rules gives every score.
 
 fisher-wkh.1 staged the [table results, broken copies and SyzygyPath sessions](syzygy/README.md)
 on 2026-11-30 for fisher-wkh.3, fisher-wkh.4 and fisher-a2q.7, under
-fisher-r6y D127 to D131, D135 and D136. No test reads them until those slices. Every WDL
+fisher-r6y D127 to D131, D135 and D136. Every WDL
 and DTZ is python-chess 1.11.2's and shakmaty-syzygy 0.28.1's, which agree
 on every staged position: the two published suites, split by piece count,
 and at least 1,000 random positions each with 3, 4 and 5 pieces, each
@@ -628,7 +630,7 @@ and, in the tests of `search`, on shakmaty-syzygy), gives every score of
 twelve search sessions: six roots outside the tables, each with
 `SyzygyPath` and without, where a capture enters a win, a draw or a loss of
 the tables, or a castling right keeps a position out of them. The sessions
-without a path pass on fisher today. Stockfish 19's `rank_root_moves` ranks
+with and without a path run through the transcript runner. Stockfish 19's `rank_root_moves` ranks
 the root moves of 103 roots inside the tables, from results both witnesses
 agree on, and `self-play.py` plays fisher against itself from 29 won roots.
 Both references follow D137: below a root the tables hold, nothing is

@@ -46,7 +46,7 @@ probed at the horizon or past it. See
 | [`seldepth/`](seldepth/README.md) | fisher-esh.3: the `seldepth` allowance, Stockfish 19's probes and a session, for fisher-esh.6. |
 | [`draws-root-scores.tsv`](draws-root-scores.tsv) | fisher-qd7: `../draws/root-scores.tsv` past the horizon, every root move of its 13 finished depths. |
 | [`draws-root-scores.py`](draws-root-scores.py) | fisher-qd7: writes `draws-root-scores.tsv`. |
-| [`syzygy/`](syzygy/) | fisher-esh.8: `../syzygy/search/root-scores.tsv` past the horizon, `reference.py --past-the-horizon`'s output, and the successors of the 9 sessions of `../syzygy/search/uci/` whose records change, at the same names. |
+| [`syzygy/`](syzygy/) | fisher-esh.8: `../syzygy/search/root-scores.tsv` past the horizon, `reference.py --past-the-horizon`'s output, and the successors of the 9 sessions of `../uci/syzygy/search/` whose records change, at the same names. |
 
 ## The rule
 
@@ -1187,10 +1187,13 @@ check it replaces. The bench check of `deepening`'s Syzygy tests, pinned at
   becomes the rule of D141, D142 and D151 as `../searchmoves/reference.py
   --past-the-horizon` applies it, and the tables are probed inside the depth
   only, as before (D128, D142). Without the switch it prints what it printed
-  before: `search.py sessions` was run again and wrote every file of
-  `../syzygy/search/` byte for byte. Without tables it gives the scores of
+  before: `search.py sessions`, run again in a staging directory as
+  `../syzygy/search/README.md` says, wrote `root-scores.tsv`,
+  `reference.txt` and the sessions of `../uci/syzygy/search/` byte for
+  byte. Without tables it gives the scores of
   `../searchmoves/reference.py --past-the-horizon` (won-capture at depths 1
-  and 2, checked by hand). `search.py sessions --past-the-horizon` wrote
+  and 2, checked by hand). `search.py sessions --past-the-horizon`, in the
+  same staging directory, wrote
   [`syzygy/root-scores.tsv`](syzygy/root-scores.tsv),
   [`syzygy/reference.txt`](syzygy/reference.txt) and
   [`syzygy/uci/`](syzygy/uci/), with the same checks as before: 688 rows,
@@ -1434,10 +1437,11 @@ fisher-esh.3's sessions:
 switch; without it, it prints what it printed before (the promotion position
 of `../pondering/second-moves.txt` was run again and matches).
 
-fisher-esh.8's Syzygy values, from `../syzygy/search/`, with the virtual
-environment above:
+fisher-esh.8's Syzygy values: `../syzygy/search/README.md` ("Producing
+the files again") runs `search.py sessions` and then `sessions
+--past-the-horizon` in a staging directory and compares the second with
+[`syzygy/`](syzygy/). One root, from `../syzygy/search/`:
 
-    ../../past-the-horizon/venv/bin/python -I search.py sessions --past-the-horizon ../../../test-data/syzygy
     ../../past-the-horizon/venv/bin/python -I reference.py --past-the-horizon '<fen>' <depth> ../../../test-data/syzygy
 
 ## Activation
@@ -1498,8 +1502,9 @@ fisher-esh.3 moved the other comparisons of the tests of `search`
    `scripts/check-published-suite`. The files of [`syzygy/`](syzygy/) stay
    where they are: the checks of the reference that stops at the horizon
    keep reading `../syzygy/search/root-scores.tsv`, and `search.py sessions`
-   still writes it. Once fisher-esh.5 has landed, each session of
-   [`syzygy/uci/`](syzygy/uci/) takes the place of its namesake wherever the
-   Syzygy sessions are read or registered (fisher-a2q.7).
+   still writes it. It moves each session of [`syzygy/uci/`](syzygy/uci/)
+   over its namesake in `../uci/syzygy/search/`, where the transcript runner
+   plays it (fisher-a2q.7), and points `deepening`'s session successor at
+   them.
 
 `seldepth/` waits for fisher-esh.6.

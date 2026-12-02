@@ -212,6 +212,30 @@ mod transcript_documents {
             ponder_option_values => "pondering/option-values",
             ponder_option_line_after_value => "pondering/option-line-after-value",
             ponder_option_during_search => "pondering/during-search",
+            syzygy_during_search => "syzygy/during-search",
+            syzygy_empty => "syzygy/empty",
+            syzygy_empty_directory => "syzygy/empty-directory",
+            syzygy_found_files => "syzygy/found-files",
+            syzygy_missing_directory => "syzygy/missing-directory",
+            syzygy_no_value => "syzygy/no-value",
+            syzygy_search_castling_right_kept => "syzygy/search/castling-right-kept",
+            syzygy_search_castling_right_kept_no_path => "syzygy/search/castling-right-kept-no-path",
+            syzygy_search_drawn_capture => "syzygy/search/drawn-capture",
+            syzygy_search_drawn_capture_no_path => "syzygy/search/drawn-capture-no-path",
+            syzygy_search_lost_capture => "syzygy/search/lost-capture",
+            syzygy_search_lost_capture_no_path => "syzygy/search/lost-capture-no-path",
+            syzygy_search_won_capture => "syzygy/search/won-capture",
+            syzygy_search_won_capture_castling => "syzygy/search/won-capture-castling",
+            syzygy_search_won_capture_castling_no_path => "syzygy/search/won-capture-castling-no-path",
+            syzygy_search_won_capture_mate => "syzygy/search/won-capture-mate",
+            syzygy_search_won_capture_mate_no_path => "syzygy/search/won-capture-mate-no-path",
+            syzygy_search_won_capture_no_path => "syzygy/search/won-capture-no-path",
+            syzygy_tbhits => "syzygy/tbhits",
+        }
+        play_colon_separated_transcript {
+            syzygy_one_missing_directory => "syzygy/one-missing-directory",
+            syzygy_two_directories => "syzygy/two-directories",
+            syzygy_whitespace => "syzygy/whitespace",
         }
         compare_best_moves {
             equal_scores => "equal-scores",
@@ -336,6 +360,14 @@ mod transcript_documents {
 
     fn play_transcript(name: &str) -> io::Result<()> {
         collect_legal_best_moves(name).map(drop)
+    }
+
+    fn play_colon_separated_transcript(name: &str) -> io::Result<()> {
+        // These records send literal colon-separated paths. Windows uses semicolons.
+        if cfg!(windows) {
+            return Ok(());
+        }
+        play_transcript(name)
     }
 
     fn collect_legal_best_moves(name: &str) -> io::Result<Vec<String>> {
@@ -1071,6 +1103,7 @@ struct FullSearchInfo<'a> {
     multipv: u8,
     time: &'a str,
     nps: &'a str,
+    tbhits: Option<&'a str>,
     pv: &'a str,
 }
 
@@ -1085,6 +1118,10 @@ fn search_info(text: &str) -> Option<SearchInfo<'_>> {
         let multipv = positive_decimal(multipv).then(|| multipv.parse().ok())??;
         let (nodes, rest) = rest.split_once(" nps ")?;
         let (nps, rest) = rest.split_once(" time ")?;
+        let (nps, tbhits) = match nps.split_once(" tbhits ") {
+            Some((nps, hits)) => (nps, Some(hits)),
+            None => (nps, None),
+        };
         let (time, pv) = rest.split_once(" pv ")?;
         (
             depth,
@@ -1094,6 +1131,7 @@ fn search_info(text: &str) -> Option<SearchInfo<'_>> {
                 multipv,
                 time,
                 nps,
+                tbhits,
                 pv,
             }),
         )
@@ -1136,6 +1174,9 @@ impl SearchInfo<'_> {
                 full.seldepth_valid(pattern)
                     && (slot(full.time, "{time}") || positive_decimal(full.time))
                     && (slot(full.nps, "{nps}") || nonnegative_decimal(full.nps))
+                    && full
+                        .tbhits
+                        .is_none_or(|hits| slot(hits, "{tbhits}") || nonnegative_decimal(hits))
                     && (slot(full.pv, "{pv}")
                         || (full.pv.split(' ').all(uci_move_matches)
                             && (looks_past_the_horizon()
@@ -1158,6 +1199,10 @@ impl SearchInfo<'_> {
                     }) && expected.multipv == actual.multipv
                         && slot(expected.time, "{time}", actual.time)
                         && slot(expected.nps, "{nps}", actual.nps)
+                        && match (expected.tbhits, actual.tbhits) {
+                            (Some("{tbhits}"), Some(hits)) => positive_decimal(hits),
+                            (expected, actual) => expected == actual,
+                        }
                         && slot(expected.pv, "{pv}", actual.pv)
                 }
                 _ => false,
@@ -1357,7 +1402,7 @@ impl Engine {
 
     fn start_with_args(args: &[&str]) -> io::Result<Self> {
         let mut command = Command::new(env!("CARGO_BIN_EXE_fisher"));
-        command.args(args);
+        command.args(args).current_dir(repository_root());
         Self::spawn(&mut command)
     }
 
@@ -1393,6 +1438,10 @@ impl Engine {
             output,
         })
     }
+}
+
+fn repository_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 impl TranscriptIo for Engine {
@@ -1470,6 +1519,7 @@ struct Session<I> {
     timeout: Duration,
     /// fisher's position, or `None` when the runner cannot know it.
     position: Option<Tracked>,
+    tablebase_path: Option<String>,
     /// Each search whose `bestmove` the runner has not read, oldest first.
     /// Each one was certainly started, so each gets exactly one `bestmove`.
     searches: VecDeque<Search>,
@@ -1488,6 +1538,8 @@ struct Session<I> {
 
 struct Search {
     position: Option<Tracked>,
+    tablebase_path: Option<String>,
+    tables: Option<principal_variation::Tables>,
     infinite: bool,
     pondering: bool,
     /// `stop` was sent: fisher finishes this search before it reads on.
@@ -1499,7 +1551,11 @@ impl Search {
         self.infinite || self.pondering
     }
 
-    fn new<'a>(position: Option<Tracked>, tokens: impl Iterator<Item = &'a str>) -> Self {
+    fn new<'a>(
+        position: Option<Tracked>,
+        tablebase_path: Option<String>,
+        tokens: impl Iterator<Item = &'a str>,
+    ) -> Self {
         let mut infinite = false;
         let mut pondering = false;
         for token in tokens {
@@ -1508,10 +1564,29 @@ impl Search {
         }
         Self {
             position,
+            tablebase_path,
+            tables: None,
             infinite,
             pondering,
             stopped: false,
         }
+    }
+
+    fn tables(&mut self) -> io::Result<Option<&principal_variation::Tables>> {
+        if self.tables.is_none()
+            && let Some(path) = &self.tablebase_path
+        {
+            let separator = if cfg!(windows) { ';' } else { ':' };
+            let directories: Vec<_> = path
+                .split(separator)
+                .filter(|directory| !directory.is_empty())
+                .map(|directory| repository_root().join(directory))
+                .collect();
+            self.tables = Some(principal_variation::Tables::open(
+                directories.iter().map(PathBuf::as_path),
+            )?);
+        }
+        Ok(self.tables.as_ref())
     }
 }
 
@@ -1568,6 +1643,7 @@ impl<I: TranscriptIo> Session<I> {
             io,
             timeout,
             position: Tracked::from_fen(Tracked::STARTING).ok(),
+            tablebase_path: None,
             searches: VecDeque::new(),
             lost: false,
             quit: false,
@@ -1651,9 +1727,12 @@ impl<I: TranscriptIo> Session<I> {
                 }
             }
             Some("go") if maybe_running => self.lost = true,
-            Some("go") => self
-                .searches
-                .push_back(Search::new(self.position.clone(), tokens)),
+            Some("go") => self.searches.push_back(Search::new(
+                self.position.clone(),
+                self.tablebase_path.clone(),
+                tokens,
+            )),
+            Some("setoption") => self.track_tablebase_option(tokens, maybe_running),
             Some(command @ ("ponderhit" | "stop")) => {
                 if let Some(search) = self.searches.back_mut() {
                     search.pondering &= command != "ponderhit";
@@ -1662,6 +1741,27 @@ impl<I: TranscriptIo> Session<I> {
             }
             Some("quit") => self.quit = true,
             _ => {}
+        }
+    }
+
+    fn track_tablebase_option<'a>(
+        &mut self,
+        tokens: impl Iterator<Item = &'a str>,
+        maybe_running: bool,
+    ) {
+        if maybe_running {
+            return;
+        }
+        let fields: Vec<_> = tokens.collect();
+        let [_, name, option @ ..] = fields.as_slice() else {
+            return;
+        };
+        if name.eq_ignore_ascii_case("SyzygyPath") {
+            match option {
+                [] | ["value"] | ["value", "<empty>"] => self.tablebase_path = None,
+                ["value", directories @ ..] => self.tablebase_path = Some(directories.join(" ")),
+                _ => {}
+            }
         }
     }
 
@@ -1835,19 +1935,35 @@ impl<I: TranscriptIo> Session<I> {
         // the positions the moves of the position command passed through.
         if checked {
             let position = self.search_position("a principal variation")?;
-            let replay = if looks_past_the_horizon() {
-                principal_variation::verify_past_the_horizon_after
+            let search = self
+                .searches
+                .front_mut()
+                .ok_or_else(|| io::Error::other("no search to replay"))?;
+            if let Some(tables) = search.tables()? {
+                principal_variation::verify_with_tables(
+                    tables,
+                    &position.earlier,
+                    &position.chess,
+                    depth,
+                    score,
+                    full.pv.split(' '),
+                )
+                .map_err(io::Error::other)?;
             } else {
-                principal_variation::verify_after
-            };
-            replay(
-                &position.earlier,
-                &position.chess,
-                depth,
-                score,
-                full.pv.split(' '),
-            )
-            .map_err(io::Error::other)?;
+                let replay = if looks_past_the_horizon() {
+                    principal_variation::verify_past_the_horizon_after
+                } else {
+                    principal_variation::verify_after
+                };
+                replay(
+                    &position.earlier,
+                    &position.chess,
+                    depth,
+                    score,
+                    full.pv.split(' '),
+                )
+                .map_err(io::Error::other)?;
+            }
         }
         self.track_variation(depth, full, [info.nodes, full.time, full.nps], score)
     }

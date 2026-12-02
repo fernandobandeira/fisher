@@ -95,13 +95,25 @@ impl Session {
         let reports = Arc::clone(&record);
         let (done, result) = mpsc::channel();
         thread::spawn(move || {
-            let search =
-                move |game: &mut deepening::Game, request, report: &mut dyn FnMut(SearchReport)| {
-                    search(game, request, &mut |event| {
-                        recorded(&reports).push(Recorded::Report(event.clone()));
-                        report(event);
-                    });
+            // Adapt the scripted reports from fixtures that do not load tables.
+            let search = move |game: &mut deepening::Game,
+                               request: &SearchRequest,
+                               report: &mut dyn FnMut(SearchReport, u64)| {
+                let request = SearchRequest {
+                    position: request.position,
+                    earlier: Arc::clone(&request.earlier),
+                    limits: request.limits.clone(),
+                    requested_variations: request.requested_variations,
+                    interrupt: Arc::clone(&request.interrupt),
+                    pondering: Arc::clone(&request.pondering),
+                    started: request.started,
                 };
+                search(game, request, &mut |event| {
+                    recorded(&reports).push(Recorded::Report(event.clone()));
+                    report(event, 0);
+                });
+                Ok(())
+            };
             drop(done.send(uci::run_session(input, output, "test", search)));
         });
         Self {

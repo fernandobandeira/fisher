@@ -1,9 +1,8 @@
 # Expected values for the Syzygy tablebases
 
 Staged on 2026-11-30 by fisher-wkh.1, by an author who implements none of
-fisher-wkh's other slices (fisher-r6y D134). No test reads these files until
-fisher-wkh.3 (the reader), fisher-wkh.4 (the reference) and fisher-a2q.7
-(the option) take them up. See [Activation](#activation).
+fisher-wkh's other slices (fisher-r6y D134). fisher-wkh.3 checks the reader, fisher-wkh.4 supplies the reference,
+and fisher-a2q.7 plays the UCI sessions. See [Activation](#activation).
 
 fisher-wkh makes fisher read the Syzygy tables. These files hold what two
 independent readers say the tables give, over the published suites and
@@ -19,7 +18,7 @@ what each must give; and the sessions for the SyzygyPath option. The tables are 
 | [`random-3.tsv`](random-3.tsv), [`random-4.tsv`](random-4.tsv), [`random-5.tsv`](random-5.tsv) | Random positions with 3, 4 and 5 pieces, each reached by a game of legal moves, with their WDL and DTZ: 1,100, 1,200 and 1,250. |
 | [`random-games.tsv`](random-games.tsv) | The games the random positions come from, as UCI moves from the starting position. |
 | [`broken.tsv`](broken.tsv) | The six broken copies of `KRvKN.rtbw` and `KRvKN.rtbz` in `test-data/syzygy/broken/`, what each witness gives on them, and what fisher must give. |
-| [`uci/`](uci/) | Twelve SyzygyPath sessions. See [The sessions](#the-sessions). |
+| [`uci/syzygy/`](../uci/syzygy/) | Ten SyzygyPath sessions. The two handshake sessions are linked under [The sessions](#the-sessions). |
 | [`probes.txt`](probes.txt) | What Stockfish 19 did with the same commands. |
 | [`syzygy.py`](syzygy.py) | The script that wrote every file above but the sessions, the probes and this README. |
 | [`shakmaty-probe/`](shakmaty-probe/) | A program outside fisher's workspace that probes the tables with shakmaty-syzygy. |
@@ -260,8 +259,9 @@ leaves the committed files as they were.
 
 The sessions use the record format of
 [`expectations/README.md`](../README.md#uci-transcripts), and run with the
-repository root as fisher's working directory: every path in them is
-relative to it. The sources are fisher-r6y D129 and D130 and Stockfish 19 at
+repository root as fisher's working directory. Paths sent to fisher are
+relative to the repository root. Header paths are relative to where the
+records were staged. The sources are fisher-r6y D129 and D130 and Stockfish 19 at
 `sf_19` (`edb0d9d`), read on 2026-11-30 (`src/engine.cpp`,
 `src/ucioption.cpp`, `src/uci.cpp`, `src/syzygy/tbprobe.cpp`) and run the
 same day ([`probes.txt`](probes.txt)). Each session's header names the
@@ -269,18 +269,18 @@ passage it rests on.
 
 | Session | What it covers |
 |---|---|
-| [`handshake.uci`](uci/handshake.uci) | Successor of `uci/multipv/handshake.uci`: `option name SyzygyPath type string default <empty>` after MultiPV. |
-| [`option-line-after-value.uci`](uci/option-line-after-value.uci) | Successor of `uci/pondering/option-line-after-value.uci`: after a path is set, the line still names the default. |
-| [`found-files.uci`](uci/found-files.uci) | `test-data/syzygy` gives `Found 35 WDL and 35 DTZ tablebase files (up to 4-man).`, again after `ucinewgame`, and again on the same value. |
-| [`empty.uci`](uci/empty.uci) | `<empty>` turns the tables off and prints nothing, nor at `ucinewgame`. |
-| [`no-value.uci`](uci/no-value.uci) | An empty value, or no `value` token, does the same, as in Stockfish: after each, `ucinewgame` writes no Found line before `readyok`, so an engine that ignored the command fails. |
-| [`two-directories.uci`](uci/two-directories.uci) | `test-data/syzygy:test-data/syzygy/five pieces` gives 36 and 36, up to 5-man. |
-| [`whitespace.uci`](uci/whitespace.uci) | Leading, trailing and inner runs of spaces and tabs collapse as Stockfish's do; the second directory is found only after the collapse. |
-| [`missing-directory.uci`](uci/missing-directory.uci) | A directory that does not exist ends fisher (D130). |
-| [`one-missing-directory.uci`](uci/one-missing-directory.uci) | `test-data/syzygy:test-data/syzygy/missing` ends fisher with the same text, naming the missing directory, although the first one holds tables (D136). |
-| [`empty-directory.uci`](uci/empty-directory.uci) | A directory with no table ends fisher (D130). |
-| [`during-search.uci`](uci/during-search.uci) | SyzygyPath during `go infinite` is rejected under D46, for a good path and a missing one, and no table is loaded after `stop`. |
-| [`tbhits.uci`](uci/tbhits.uci) | No `tbhits` without a path; `tbhits 0` after `nps` with one; none again after `<empty>`. |
+| [`handshake.uci`](../uci/multipv/handshake.uci) | Active handshake: `option name SyzygyPath type string default <empty>` after MultiPV. |
+| [`option-line-after-value.uci`](../uci/pondering/option-line-after-value.uci) | Successor of `uci/pondering/option-line-after-value.uci`: after a path is set, the line still names the default. |
+| [`found-files.uci`](../uci/syzygy/found-files.uci) | `test-data/syzygy` gives `Found 35 WDL and 35 DTZ tablebase files (up to 4-man).`, again after `ucinewgame`, and again on the same value. |
+| [`empty.uci`](../uci/syzygy/empty.uci) | `<empty>` turns the tables off and prints nothing, nor at `ucinewgame`. |
+| [`no-value.uci`](../uci/syzygy/no-value.uci) | An empty value, or no `value` token, does the same, as in Stockfish: after each, `ucinewgame` writes no Found line before `readyok`, so an engine that ignored the command fails. |
+| [`two-directories.uci`](../uci/syzygy/two-directories.uci) | `test-data/syzygy:test-data/syzygy/five pieces` gives 36 and 36, up to 5-man. |
+| [`whitespace.uci`](../uci/syzygy/whitespace.uci) | Leading, trailing and inner runs of spaces and tabs collapse as Stockfish's do; the second directory is found only after the collapse. |
+| [`missing-directory.uci`](../uci/syzygy/missing-directory.uci) | A directory that does not exist ends fisher (D130). |
+| [`one-missing-directory.uci`](../uci/syzygy/one-missing-directory.uci) | `test-data/syzygy:test-data/syzygy/missing` ends fisher with the same text, naming the missing directory, although the first one holds tables (D136). |
+| [`empty-directory.uci`](../uci/syzygy/empty-directory.uci) | A directory with no table ends fisher (D130). |
+| [`during-search.uci`](../uci/syzygy/during-search.uci) | SyzygyPath during `go infinite` is rejected under D46, for a good path and a missing one, and no table is loaded after `stop`. |
+| [`tbhits.uci`](../uci/syzygy/tbhits.uci) | No `tbhits` without a path; `tbhits 0` after `nps` with one; none again after `<empty>`. |
 
 Sessions in which the search uses the tables, for scores and choices, are
 fisher-wkh.4's, in [`search/`](search/README.md#the-sessions).
@@ -340,7 +340,7 @@ The rows of fisher-wkh's claims table this staging supplies:
 | The same holds for 6 and 7 pieces at the published positions | A result differs at one of them | The published suites | `published-6-7.tsv`; tables from `scripts/fetch-syzygy` |
 | A missing, truncated or structurally corrupt file is reported, never read as a result (D135: a bad magic number, or a size or layout that does not match the header) | A probe on a truncated or bad-magic copy returns a result, or panics | Invariant | `test-data/syzygy/broken/` (four structural copies), `broken.tsv`; `missing-directory.uci`, `one-missing-directory.uci`, `empty-directory.uci` |
 | A byte flipped inside a compressed block is not detected (D135) | — (a recorded limit, not a check) | Both witnesses: WDL 0 for -2, DTZ -15 for -1 | `broken/wdl-flipped-byte/`, `broken/dtz-flipped-byte/`, `broken.tsv` |
-| fisher speaks SyzygyPath as D129 and D130 say | A staged session differs | Stockfish 19's source and D130 | `uci/`, `probes.txt` |
+| fisher speaks SyzygyPath as D129 and D130 say | A staged session differs | Stockfish 19's source and D130 | [The active sessions](#the-sessions), `probes.txt` |
 
 ## What the staging does not pin
 
@@ -382,21 +382,11 @@ The rows of fisher-wkh's claims table this staging supplies:
    - Check that `test-data/syzygy` holds 35 WDL and 35 DTZ tables up to 4
      pieces, and `test-data/syzygy:test-data/syzygy/five pieces` 36 and 36
      up to 5.
-2. **fisher-a2q.7, the option.**
-   - Move the twelve sessions unchanged into `expectations/uci/syzygy/`,
-     except `handshake.uci` and `option-line-after-value.uci`, which replace
-     `uci/multipv/handshake.uci` and `uci/pondering/option-line-after-value.uci`.
-     Register the others as `syzygy/<name>`.
-   - Start fisher with the repository root as its working directory for
-     these sessions; today the runner inherits `crates/fisher`.
-   - Give the searched spelling an optional `tbhits N` slot between `nps`
-     and `time` (`tbhits.uci`), in the runner and in the allowance pattern
-     of [`expectations/README.md`](../README.md#searched-moves).
-   - Add the SyzygyPath line to the session checker,
-     `crates/uci/tests/support/session_rules.rs` (a protected path), and to
-     the literal handshake tests in `crates/uci/tests/session.rs`.
-   - Leave the rest of this directory here, and update the links in this
-     README and in [`expectations/README.md`](../README.md).
+2. **fisher-a2q.7, the option.** Plays the twelve sessions unchanged from
+   the repository root. The handshake and option default sessions replace
+   their predecessors in `expectations/uci/multipv/` and
+   `expectations/uci/pondering/`. See [The sessions](#the-sessions) and the
+   [searched info grammar](../README.md#searched-moves).
 
 ## Producing the files again
 

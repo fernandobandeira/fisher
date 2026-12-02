@@ -56,7 +56,11 @@ fn uci_response(hash: bool) -> Vec<Event<'static>> {
     ];
     response.extend(hash.then_some(HASH_OPTION));
     response.extend(PONDER_OPTION_DECLARED.then_some(PONDER_OPTION));
-    response.extend([MULTIPV_OPTION, Response("uciok\n")]);
+    response.extend([
+        MULTIPV_OPTION,
+        Response("option name SyzygyPath type string default <empty>\n"),
+        Response("uciok\n"),
+    ]);
     response
 }
 
@@ -1025,7 +1029,8 @@ fn kingside_castling_spellings_agree_with_the_session_checker() -> io::Result<()
                 "test",
                 move |_, request, send| {
                     assert_eq!(request.position.to_fen(), expected_fen, "{searched}");
-                    send(reported_best_move(Some(movement)));
+                    send(reported_best_move(Some(movement)), 0);
+                    Ok(())
                 },
             )?;
             let text = std::str::from_utf8(&output).map_err(io::Error::other)?;
@@ -1121,7 +1126,8 @@ fn check_rejected_castling_fen(fen: &str, expected_diagnostic: Option<&str>) -> 
             "test",
             move |_, request, send| {
                 assert_eq!(request.position.to_fen(), A);
-                send(reported_best_move(Some(movement)));
+                send(reported_best_move(Some(movement)), 0);
+                Ok(())
             },
         )?;
         let text = std::str::from_utf8(&output).map_err(io::Error::other)?;
@@ -1278,7 +1284,12 @@ fn fen_clocks_follow_the_engines_existing_decimal_rules() -> io::Result<()> {
         let command = format!("position fen {fen}{clocks}");
         let input = format!("{command}\nisready\nquit\n").into_bytes();
         let mut output = Vec::new();
-        uci::run_session(io::Cursor::new(input), &mut output, "test", |_, _, _| {})?;
+        uci::run_session(
+            io::Cursor::new(input),
+            &mut output,
+            "test",
+            |_, _, _| Ok(()),
+        )?;
         let output = String::from_utf8(output).map_err(io::Error::other)?;
         assert_eq!(output == "readyok\n", accepted, "{command}: {output:?}");
         if accepted {
@@ -2669,7 +2680,7 @@ fn the_real_reply_to_uci_agrees_with_the_session_checker() -> io::Result<()> {
         io::Cursor::new(commands.map(|command| format!("{command}\n")).concat()),
         &mut output,
         "test",
-        |_, _, _| {},
+        |_, _, _| Ok(()),
     )?;
     let text = std::str::from_utf8(&output).map_err(io::Error::other)?;
     let mut record: Vec<_> = commands.into_iter().map(Command).collect();
@@ -2715,10 +2726,11 @@ fn scripted_input_drives_the_session_entry() -> io::Result<()> {
                 .recv_timeout(session_rules::HANG_TIMEOUT)
                 .unwrap();
             commands.send_line("isready").unwrap();
-            report(SearchReport::FinishedDepth(depth.clone()));
+            report(SearchReport::FinishedDepth(depth.clone()), 0);
             commands.send_line("stop").unwrap();
-            report(reported_best_move(best_move));
+            report(reported_best_move(best_move), 0);
             commands.send_line("quit").unwrap();
+            Ok(())
         })?;
         feeder.join().unwrap()
     })?;

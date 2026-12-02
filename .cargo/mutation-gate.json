@@ -77,6 +77,11 @@
         },
         {
           "file": "crates/tablebase/src/material.rs",
+          "function": "Board::new",
+          "function_sha256": "e17eb07eae3d86867f482708831b9a7e0918fbf6f4b0ca23d8e7f4aba456bcb0"
+        },
+        {
+          "file": "crates/tablebase/src/material.rs",
           "function": "Material::total",
           "function_sha256": "25436f3f5abd711cada75fa7a0cf74efc7e6340e4249ea7c715d57c859f9bbca"
         },

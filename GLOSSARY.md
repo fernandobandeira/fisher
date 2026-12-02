@@ -269,7 +269,7 @@ The Syzygy tables fisher reads from the directories `SyzygyPath` names. One tabl
 _Avoid_: endgame tablebase, EGTB, endgame database, oracle, tablebase (for one table)
 
 **Tablebase rank**:
-The order of root moves by their table result, using DTZ or WDL when DTZ is unavailable. It decides which root moves the search tries.
+A root move's standing by its table result, using DTZ or WDL when DTZ is unavailable. The search tries the moves of the best tablebase rank first, and MultiPV reports the ranks in order.
 
 **Win**:
 A result a WDL table gives: the side to move can force checkmate before the fifty-move rule lets the other color claim a draw, counted from a halfmove clock of 0. Like every table result, it is said from the side to move's point of view.

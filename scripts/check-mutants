@@ -99,20 +99,24 @@ def source_digest(file, span, bindings):
     return function_digest((ROOT / file).read_bytes().decode("utf-8"), span, bindings[file])
 
 
-def file_bindings(files):
+def parsed_proof_sources(files, *options):
     files = sorted(files)
     if not files:
         return {}
     with TemporaryDirectory(prefix="fisher-mutation-bindings-") as target:
         items = json.loads(check_output(
             ["cargo", "run", "--quiet", "--locked", "--manifest-path", str(BINDINGS_MANIFEST),
-             "--", *(str(ROOT / file) for file in files)],
+             "--", *options, *(str(ROOT / file) for file in files)],
             cwd=BINDINGS_MANIFEST.parent,
             env={**os.environ, "CARGO_TARGET_DIR": target, "CARGO_BUILD_BUILD_DIR": target},
         ))
     if len(items) != len(files):
-        raise ValueError("Could not read module bindings for every reviewed proof file.")
+        raise ValueError("Could not read every reviewed proof file.")
     return dict(zip(files, items))
+
+
+def file_bindings(files):
+    return parsed_proof_sources(files)
 
 
 def reconcile(results, reviewed, log_directory="mutants.out/log", *, stale_proofs=None):
@@ -443,6 +447,28 @@ mod inline {
             }
 
 
+def test_constructor_proof():
+    with TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        file = "material.rs"
+        source = root / file
+        constructor = "fn new() -> Self { Self(0) }"
+        code = f"use std::fmt;\nstruct Board(u8);\nimpl Board {{ {constructor} }}\n"
+        source.write_text(code, encoding="utf-8")
+        bindings = {file: ["use std::fmt;"]}
+        entry = {
+            "dependencies": [{
+                "file": file,
+                "function": "Board::new",
+                "function_sha256": proof_digest(constructor, bindings[file]),
+            }],
+        }
+        with patch(__name__ + ".ROOT", root), patch(__name__ + ".proof_function_spans", return_value={}):
+            assert not stale_proofs({"mutant": entry}, {}, bindings)
+            source.write_text(code.replace("Self(0)", "Self(1)"), encoding="utf-8")
+            assert "Board::new in material.rs changed" in stale_proofs({"mutant": entry}, {}, bindings)["mutant"][0]
+
+
 def self_test():
     source = "fn score(score: i32) -> bool {\n    score != 0 && score > 0\n}"
     span = {"start": {"line": 1, "column": 1}, "end": {"line": 3, "column": 2}}
@@ -496,6 +522,7 @@ def self_test():
     test_shard_notice()
     test_proof_dependencies()
     test_file_bindings()
+    test_constructor_proof()
 
 
 def check_version():
@@ -543,18 +570,28 @@ def stale_proofs(reviewed, dependency_scope_entries, bindings):
         # No mutant from this crate ran. Check the enclosing function's
         # digest alongside the dependencies, without requiring an outcome.
         functions[identity] = [entry, *entry["dependencies"]]
-    spans = proof_function_spans({function_key(item) for items in functions.values() for item in items})
+    keys = {function_key(item) for items in functions.values() for item in items}
+    spans = proof_function_spans(keys)
+    # Cargo-mutants skips constructors named new. Read inherent methods
+    # from their parsed source when the mutant list has no span for them.
+    methods = parsed_proof_sources(
+        {file for file, name in keys if "::" in name and not spans.get((file, name))},
+        "--inherent-methods",
+    )
     problems = defaultdict(list)
     for identity, items in functions.items():
         for item in items:
             file, function = function_key(item)
             candidates = spans.get((file, function), [])
+            method_sources = methods.get(file, {}).get(function, []) if not candidates else []
             prefix = f"Reviewed mutant {identity} has a stale proof"
-            if len(candidates) != 1:
-                reason = "could not locate" if not candidates else "found multiple definitions of"
+            count = len(candidates) + len(method_sources)
+            if count != 1:
+                reason = "could not locate" if count == 0 else "found multiple definitions of"
                 problems[identity].append(f"{prefix}: {reason} {function} in {file}. Review {CONFIG}.")
                 continue
-            digest = source_digest(file, candidates[0], bindings)
+            digest = (source_digest(file, candidates[0], bindings) if candidates
+                      else proof_digest(method_sources[0], bindings[file]))
             if digest != item["function_sha256"]:
                 problems[identity].append(
                     f"{prefix}: {function} in {file} changed (function or file imports). Review its proof in {CONFIG} "

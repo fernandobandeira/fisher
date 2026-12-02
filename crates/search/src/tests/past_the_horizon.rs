@@ -30,6 +30,7 @@
 //! weekly published suite the rest. By default a smaller corpus keeps each
 //! claim.
 
+mod cutoffs_inside;
 mod exchanges;
 mod mates;
 mod moved;

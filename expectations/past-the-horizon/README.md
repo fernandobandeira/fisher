@@ -1290,14 +1290,12 @@ D142 forbids a probe past the horizon (Stockfish 19's `qsearch` does not
 probe either). The comparison that fails if a position past the horizon
 probes the tables lands here, not in fisher-esh.5: it holds for today's
 search and must hold for fisher-esh.5's, so it runs now, on every commit.
-fisher-esh.5 cannot pass `scripts/check` with a quiescence search that
-reads a table at a position of these lines, or at any other position it
-enters at depth 1 on these roots.
 
 `no_position_at_the_horizon_or_past_it_is_probed` (`syzygy/past_the_horizon.rs`)
-runs the search at depth 1, where every position below a root outside the
-tables is at the horizon or past it. It makes two observations, each against
-the search with no table loaded:
+runs the search on roots outside the tables at depths where no position
+inside the depth meets D128's conditions. There, every position the tables
+could hold is at the horizon or past it. It makes two observations, each
+against the search with no table loaded:
 
 - **Successful probes.** With the committed tables the result is the same
   and the search counts no successful probe.
@@ -1309,37 +1307,78 @@ the search with no table loaded:
   search exports no count of probe attempts, and none was added: that would
   be code outside the tests.
 
-What it does not see: a probe the reader refuses before reading a file,
-because the position has more pieces than the largest table or a castling
-right, or because `syzygy::probe` sees a halfmove clock other than 0; and a
-probe that reads a file but swallows the reader's error as well as its
-result. None of these can change the result or the count.
+**The bounds it covers.** A search sees a probe only at a position it
+enters, under the bound it enters with. So each root is searched at each of
+its depths alone, twice (from the reviews of pull request #232):
 
-It sees a probe only at a position the search enters, under the bound it
-enters with. So each root is searched twice. With every root move asked
-for, each root move and the position it reaches are searched with no bound,
-and every move tried from that position is entered. With one variation, as
-UCI asks by default, every root move after the first is searched with the
-best score so far as its bound, so the position it reaches is entered with
-a finite bound (from the review of pull request #232). The roots and the
-table position each line reaches:
+- with every root move asked for, so each root move is searched with no
+  bound;
+- with one variation, as UCI asks by default, so every root move after the
+  first is searched with the best score so far as its bound.
 
-| Root | Line | Ply of the table position |
+A position at the horizon is then entered with these bounds:
+
+| Depth, variations | Lower bound | Upper bound |
 |---|---|---|
-| the five of `../syzygy/search/` | d4e5, h5h7, h1h2, d3e5, c5c6 | 1, the horizon |
-| `4r1k1/8/8/4p3/3P4/8/8/3R2K1 w` | d4e5 e8e5 | 2 |
-| `5k2/7K/5q2/2p3Q1/3r4/8/8/8 b` | f6g7 g5g7 f8e8 g7d4 | 4 |
-| `7k/8/3p4/8/3R1p2/8/8/K7 w` | d4d6, and d4f4 | 1, the horizon; with one variation the capture searched second enters with a finite bound |
+| 1, every root move | none | none |
+| 1, one | none | none, then finite |
+| 2, every root move | none | none, then finite |
+| 2, one | none or finite | none or finite, and both finite below a root move after the first and a reply after the first |
+| 3, either | as at depth 2, one ply further down | as at depth 2, one ply further down |
 
-The last root was found by a seeded search over random positions, from the
-review of pull request #232. f6g7 checks and leaves White one legal move,
-Qxg7+. That move checks and leaves Black one legal move, Ke8. So each of
-those positions is searched with no bound, and so is the position after Ke8,
-where every capture is tried. Qxd4 then reaches king and queen against king
-and pawn, four pieces, at ply 4. Every earlier position has five pieces or
-more. The test checks each line: the root is outside the tables, nothing
-before the end has four pieces, the forced positions have one legal move,
-and the committed tables hold the end.
+Six broken copies of the search fail it. Each probes at the position at
+the horizon only when its lower bound is finite, only when its upper bound
+is finite, or only when both are, and each gate is tried with the result
+used and with it dropped. See [Seen failing](#seen-failing-1).
+
+**The roots,** with a line from each to a position the committed tables
+hold, its ply, and the depths searched. The test checks each line: the
+root is outside the tables, nothing before the end of the line has four
+pieces, the forced positions have one legal move, the committed tables hold
+the end, and no position inside the deepest depth meets D128's conditions.
+
+| Root | Line | Ply | Depths |
+|---|---|---|---|
+| the five of `../syzygy/search/` | d4e5, h5h7, h1h2, d3e5, c5c6 | 1 | 1 |
+| `4r1k1/8/8/4p3/3P4/8/8/3R2K1 w` | d4e5 e8e5 | 2 | 1, 2 |
+| `5k2/7K/5q2/2p3Q1/3r4/8/8/8 b` | f6g7 g5g7 f8e8 g7d4 | 4 | 1 to 3 |
+| `7k/8/3p4/8/3R1p2/8/8/K7 w` | d4d6, and d4f4 | 1 | 1 |
+| `8/Kr6/6k1/8/8/6P1/2p5/1R6 w` | a7b7 c2b1q | 2 | 1, 2 |
+| `8/4Pk2/5bR1/8/6p1/8/8/6K1 b` | f7e7 g6g4 | 2 | 1, 2 |
+
+- The five roots of `../syzygy/search/` reach a table position at ply 1, so
+  at depth 2 that position has a ply of depth below it, and D128 probes it.
+  They run at depth 1 only.
+- The `5k2/7K/...` root came from a seeded search over random positions.
+  f6g7 checks and leaves White one legal move, Qxg7+. That move checks and
+  leaves Black one legal move, Ke8. With every root move asked for, each of
+  those positions is searched with no bound, and so is the position after
+  Ke8, where every capture is tried. Qxd4 then reaches king and queen
+  against king and pawn, four pieces, at ply 4. No position within two plies
+  of the root has four pieces, so it is the one root searched at depth 3.
+- `7k/8/3p4/...` came from the second review: with one variation the rook
+  capture searched second enters the table position with a finite upper
+  bound.
+- `8/Kr6/...` came from the third review: at depth 2 with one variation the
+  position after Kxb7 cxb1=Q is entered with a finite lower bound.
+- `8/4Pk2/...` came from a seeded search over 3,000 random six-piece roots
+  with at least three two-capture lines to four pieces. It is the only root
+  of the eleven where the copy that probes only with both bounds finite
+  fails, at depth 2 with one variation.
+
+**What it does not see.**
+
+- A probe the reader refuses before reading a file: the position has more
+  pieces than the largest table or a castling right, or `syzygy::probe`
+  sees a halfmove clock other than 0. Also a probe that reads a file but
+  swallows the reader's error as well as its result. None of these can
+  change the result or the count.
+- A probe at a position the search does not enter on these roots at these
+  depths. That includes a probe gated on a ply deeper than these lines reach
+  (past ply 4), on a depth above 3, or on a bound these roots never give at
+  a table position. Below the position at the horizon the bounds come from
+  the search's own order of moves, so which of them a given root reaches is
+  not pinned.
 
 Other checks also fail on a search that probes there. Depth 1 of every
 session reads `tbhits 0`. `deepening`'s
@@ -1390,19 +1429,27 @@ search, pass with the exact root moves too: the 5-piece one with the tables
 above.
 
 `no_position_at_the_horizon_or_past_it_is_probed` passes on today's search.
-It was seen failing on six broken copies outside the checkout, each with
-that quiescence search probing the tables. The last two passed the check
-as it stood before the review of pull request #232 asked for the runs with
-one variation:
+It was seen failing on ten broken copies outside the checkout, each with
+that quiescence search probing the tables. The first six probe only at the
+position at the horizon, gated by its bounds; each passed the check as it
+stood before the third review of pull request #232, which asked for depth 2
+and depth 3. The test stops at the first failure. Searching each root to
+the end, the roots that fail each gated copy are listed too.
 
-| Where the broken copy probes | First failure |
-|---|---|
-| At every position it searches | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1 at depth 1, 255 variations asked: successful probes`, 10, not 0 |
-| Only below the position at the horizon | the same root, 9, not 0 |
-| Only four-piece positions at ply 4 | `5k2/7K/5q2/2p3Q1/3r4/8/8/8 b - - 0 1`, 35, not 0; the six roots before it pass |
-| At every position with a halfmove clock of 0, reading the table but counting and using nothing | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1 at depth 1, 255 variations asked: a table was read: ... KPvK.rtbw has a bad magic number`; the committed tables alone pass |
-| At the position at the horizon, only when it enters with a finite bound | `7k/8/3p4/8/3R1p2/8/8/K7 w - - 0 1 at depth 1, 1 variations asked: successful probes`, 1, not 0; every other root and every run with all root moves asked pass |
-| The same, reading the table but counting and using nothing | the same root and run: `a table was read: ... KRvKP.rtbw has a bad magic number`; the committed tables alone pass |
+| Where the broken copy probes | First failure | Roots that fail it |
+|---|---|---|
+| Lower bound finite, result used | `5k2/7K/5q2/2p3Q1/3r4/8/8/8 b - - 0 1 at depth 3, 255 variations asked: successful probes`, 2 | that root at depth 3, every root move; `8/Kr6/...` and `8/4Pk2/...` at depth 2, one variation |
+| Lower bound finite, result dropped | the same: `a table was read: ... KQRvK.rtbw has a bad magic number` | the same three |
+| Upper bound finite, result used | the same root at depth 3, one variation: 11 | that root; `7k/8/3p4/...` at depth 1, one variation; `8/Kr6/...` and `8/4Pk2/...` at depth 2 |
+| Upper bound finite, result dropped | the same: `KRPvK.rtbw has a bad magic number` | the same four |
+| Both finite, result used | `8/4Pk2/5bR1/8/6p1/8/8/6K1 b - - 0 1 at depth 2, 1 variations asked: successful probes`, 1 | that root alone |
+| Both finite, result dropped | the same: `KRvKB.rtbw has a bad magic number` | that root alone |
+| At every position it searches | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1 at depth 1, 255 variations asked: successful probes`, 10 | |
+| Only below the position at the horizon | the same root, 9 | |
+| Only four-piece positions at ply 4 | `4r1k1/8/8/4p3/3P4/8/8/3R2K1 w - - 0 1 at depth 2, 255 variations asked: successful probes`, 1 | |
+| At every position with a halfmove clock of 0, reading the table but counting and using nothing | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1 at depth 1, 255 variations asked: a table was read: ... KPvK.rtbw has a bad magic number` | |
+
+With the committed tables alone, each copy that drops its result passes.
 
 On the copy that probes everywhere, `deepening`'s session successor and its
 corrupt-table check fail too.

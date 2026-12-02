@@ -9,7 +9,7 @@ use deepening::Score;
 
 use super::*;
 
-const HANG_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const HANG_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[test]
 fn keeps_the_ponder_setting_after_rejected_changes() -> io::Result<()> {

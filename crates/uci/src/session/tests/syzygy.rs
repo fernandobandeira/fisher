@@ -5,7 +5,8 @@ use std::path::Path;
 use super::*;
 
 const DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy");
-const FOUND: &str = "info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).\n";
+pub(super) const FOUND: &str =
+    "info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).\n";
 const SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
 
 #[test]
@@ -80,32 +81,33 @@ fn ranked_root_hits_reach_the_gui() -> io::Result<()> {
     Ok(())
 }
 
-struct WaitForReply(mpsc::Receiver<()>);
+struct WaitForReply {
+    reply: Option<mpsc::Receiver<()>>,
+    then_read: io::Cursor<&'static [u8]>,
+}
 
 impl Read for WaitForReply {
-    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
-        self.0
-            .recv_timeout(HANG_TIMEOUT)
-            .map_err(io::Error::other)?;
-        Ok(0)
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if let Some(reply) = self.reply.take() {
+            reply.recv_timeout(HANG_TIMEOUT).map_err(io::Error::other)?;
+        }
+        self.then_read.read(buffer)
     }
 }
 
-struct FinishAfterReply {
-    prefix: &'static [u8],
+struct ObserveReplies<F> {
     bytes: Vec<u8>,
-    finished: mpsc::Sender<()>,
+    on_reply: F,
 }
 
-impl Write for FinishAfterReply {
+impl<F: FnMut(&[u8]) -> io::Result<()>> Write for ObserveReplies<F> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.bytes.write(bytes)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        let last = self.bytes.rsplit(|&byte| byte == b'\n').nth(1);
-        if last.is_some_and(|line| line.starts_with(self.prefix)) {
-            self.finished.send(()).map_err(io::Error::other)?;
+        if let Some(line) = self.bytes.rsplit(|&byte| byte == b'\n').nth(1) {
+            (self.on_reply)(line)?;
         }
         Ok(())
     }
@@ -113,14 +115,69 @@ impl Write for FinishAfterReply {
 
 fn run_until_reply(commands: String, prefix: &'static [u8]) -> (io::Result<()>, Vec<u8>) {
     let (finished, reply) = mpsc::channel();
-    let input = io::Cursor::new(commands).chain(WaitForReply(reply));
-    let mut output = FinishAfterReply {
-        prefix,
+    let input = io::Cursor::new(commands).chain(WaitForReply {
+        reply: Some(reply),
+        then_read: io::Cursor::new(b""),
+    });
+    let mut output = ObserveReplies {
         bytes: Vec::new(),
-        finished,
+        on_reply: |line: &[u8]| {
+            if line.starts_with(prefix) {
+                finished.send(()).map_err(io::Error::other)?;
+            }
+            Ok(())
+        },
     };
     let result = run_session(input, &mut output, "test", deepening::try_search);
     (result, output.bytes)
+}
+
+#[test]
+fn natural_bestmove_precedes_the_owed_found_report() -> io::Result<()> {
+    // D91 and Stockfish 19 edb0d9d order the reset report after the search.
+    // Keep the search running until isready is answered, then finish it
+    // without a stop, and send another isready after the reset report.
+    let commands = format!(
+        "setoption name SyzygyPath value {DIRECTORY}\n\
+         position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\ngo depth 1\n\
+         ucinewgame\nisready\n"
+    );
+    let (ready, readyok) = mpsc::channel();
+    let (reset, reported_reset) = mpsc::channel();
+    let input = io::Cursor::new(commands).chain(WaitForReply {
+        reply: Some(reported_reset),
+        then_read: io::Cursor::new(b"isready\nquit\n"),
+    });
+    let mut first_ready = Some(ready);
+    let mut output = ObserveReplies {
+        bytes: Vec::new(),
+        on_reply: |line: &[u8]| {
+            if line == b"readyok"
+                && let Some(ready) = first_ready.take()
+            {
+                ready.send(()).map_err(io::Error::other)?;
+            }
+            if line == FOUND.trim_end().as_bytes() && first_ready.is_none() {
+                reset.send(()).map_err(io::Error::other)?;
+            }
+            Ok(())
+        },
+    };
+
+    run_session(input, &mut output, "test", move |_, request, report| {
+        readyok
+            .recv_timeout(HANG_TIMEOUT)
+            .map_err(io::Error::other)?;
+        let movement = request.position.legal_moves().into_iter().next();
+        report(SearchReport::BestMove(movement, None), 0);
+        Ok(())
+    })?;
+
+    assert_eq!(
+        output.bytes,
+        format!("{FOUND}readyok\nbestmove h8g8\n{FOUND}readyok\n").as_bytes()
+    );
+    Ok(())
 }
 
 #[test]

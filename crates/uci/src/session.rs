@@ -293,7 +293,7 @@ impl Session {
     }
 
     fn receive(&self) -> io::Result<Event> {
-        self.events.recv().map_err(io::Error::other)
+        receive_message(&self.events)
     }
 
     fn next_event(&mut self) -> io::Result<Event> {
@@ -340,7 +340,7 @@ impl Session {
 
     fn wait_for_emptying(&mut self) -> io::Result<()> {
         if let Some(emptying) = self.emptying.take() {
-            emptying.recv().map_err(io::Error::other)?;
+            receive_message(&emptying)?;
         }
         Ok(())
     }
@@ -379,7 +379,7 @@ impl Session {
             .map_err(io::Error::other)?;
         // Process the next command only after the worker has installed the
         // table or refused it. That includes isready and pipelined commands.
-        if resized.recv().map_err(io::Error::other)? {
+        if receive_message(&resized)? {
             return Ok(());
         }
         send(
@@ -428,7 +428,7 @@ impl Session {
         self.requests
             .send(Work::SetTablebaseDirectories(directories, done))
             .map_err(io::Error::other)?;
-        match loaded.recv().map_err(io::Error::other)? {
+        match receive_message(&loaded)? {
             Ok(counts) => self.tablebase = (counts.wdl_count != 0).then_some(counts),
             Err(error) => {
                 send(
@@ -584,6 +584,16 @@ impl Session {
         }
         self.report_completed_resets(output)
     }
+}
+
+fn receive_message<T>(receiver: &mpsc::Receiver<T>) -> io::Result<T> {
+    // A broken unit-test session can lose a worker report while the worker
+    // still holds its sender. Bound the wait so the test surfaces the error.
+    #[cfg(test)]
+    let message = receiver.recv_timeout(tests::HANG_TIMEOUT);
+    #[cfg(not(test))]
+    let message = receiver.recv();
+    message.map_err(io::Error::other)
 }
 
 fn tablebase_directories(path: &str) -> Vec<String> {

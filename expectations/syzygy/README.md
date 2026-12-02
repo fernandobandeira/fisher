@@ -269,7 +269,7 @@ passage it rests on.
 
 | Session | What it covers |
 |---|---|
-| [`handshake.uci`](../uci/multipv/handshake.uci) | Successor of `uci/multipv/handshake.uci`: `option name SyzygyPath type string default <empty>` after MultiPV. |
+| [`handshake.uci`](../uci/multipv/handshake.uci) | Active handshake: `option name SyzygyPath type string default <empty>` after MultiPV. |
 | [`option-line-after-value.uci`](../uci/pondering/option-line-after-value.uci) | Successor of `uci/pondering/option-line-after-value.uci`: after a path is set, the line still names the default. |
 | [`found-files.uci`](../uci/syzygy/found-files.uci) | `test-data/syzygy` gives `Found 35 WDL and 35 DTZ tablebase files (up to 4-man).`, again after `ucinewgame`, and again on the same value. |
 | [`empty.uci`](../uci/syzygy/empty.uci) | `<empty>` turns the tables off and prints nothing, nor at `ucinewgame`. |

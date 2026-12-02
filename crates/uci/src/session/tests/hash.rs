@@ -21,6 +21,8 @@ use std::{
 
 use deepening::{SearchReport, SearchRequest};
 
+use super::HANG_TIMEOUT;
+
 /// What fisher sends before it ends on a value it cannot honour (D102).
 const BAD_VALUE: &str =
     "info string setoption failed: Hash requires an integer from 1 to 33554432; exiting";
@@ -41,8 +43,6 @@ const REJECTED: &str = "info string setoption rejected: waiting for stop";
 /// after a fixed delay does too unless every `isready` takes longer than
 /// this.
 const WITHHELD: Duration = Duration::from_secs(1);
-
-const HANG_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// A change the worker made to its table, logged when it ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,8 +119,11 @@ fn run_with_table(
             self.0.set_size(mib)
         }
 
-        fn set_directories(&mut self, _: &[String]) -> io::Result<deepening::TablebaseCounts> {
-            Err(io::ErrorKind::Unsupported.into())
+        fn set_directories(
+            &mut self,
+            directories: &[String],
+        ) -> io::Result<deepening::TablebaseCounts> {
+            deepening::Game::default().set_tablebase_directories(directories)
         }
 
         fn empty(&mut self) {
@@ -450,6 +453,73 @@ fn isready_during_a_search_is_answered_at_once() -> io::Result<()> {
     assert!(run.result.is_ok(), "{:?}", run.result);
     assert_eq!(run.changes, [Change::Emptied]);
     assert_eq!(run.lines.first(), Some(&("readyok".to_owned(), 0)));
+    Ok(())
+}
+
+#[test]
+fn a_game_reset_without_tables_leaves_the_command_loop_responsive() -> io::Result<()> {
+    // D91 and D105: an unloaded reset has nothing to report. The command
+    // loop can answer uci before the worker finishes, and isready waits.
+    let session = Running::with_held_changes()?;
+    session.send("ucinewgame\nuci\n")?;
+    assert_eq!(session.begun(), Some(Change::Emptied));
+    assert_eq!(
+        session.next_line(HANG_TIMEOUT).as_deref(),
+        Some("id name fisher test")
+    );
+    session.release()?;
+    let run = session.finish();
+    assert!(run.result.is_ok(), "{:?}", run.result);
+    Ok(())
+}
+
+fn held_search_with_tablebase() -> io::Result<Running> {
+    const TABLES: &str = concat!(
+        "setoption name SyzygyPath value ",
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../test-data/syzygy\n"
+    );
+    let found = super::syzygy::FOUND.trim_end();
+    let session = Running::with_held_changes()?;
+    session.send(TABLES)?;
+    assert_eq!(session.next_line(HANG_TIMEOUT).as_deref(), Some(found));
+    session
+        .send("position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\ngo infinite\nucinewgame\nisready\n")?;
+    assert_eq!(session.next_line(HANG_TIMEOUT).as_deref(), Some("readyok"));
+    Ok(session)
+}
+
+#[test]
+fn found_waits_for_the_held_game_reset() -> io::Result<()> {
+    // D91 and Stockfish 19 edb0d9d, Engine::search_clear: report the
+    // loaded tables after the search output and after the reset finishes.
+    let found = super::syzygy::FOUND.trim_end();
+    let session = held_search_with_tablebase()?;
+    session.send("stop\n")?;
+    assert_eq!(
+        session.next_line(HANG_TIMEOUT).as_deref(),
+        Some("bestmove h8g8")
+    );
+    assert_eq!(session.begun(), Some(Change::Emptied));
+    assert_eq!(
+        session.next_line(WITHHELD),
+        None,
+        "Found before reset acknowledgment"
+    );
+    session.release()?;
+    assert_eq!(session.next_line(HANG_TIMEOUT).as_deref(), Some(found));
+    let run = session.finish();
+    assert!(run.result.is_ok(), "{:?}", run.result);
+    assert_eq!(run.changes, [Change::Emptied]);
+    assert_eq!(
+        run.lines,
+        [
+            (found.to_owned(), 0),
+            ("readyok".to_owned(), 0),
+            ("bestmove h8g8".to_owned(), 0),
+            (found.to_owned(), 1),
+        ]
+    );
     Ok(())
 }
 

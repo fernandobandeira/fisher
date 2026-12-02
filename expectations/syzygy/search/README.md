@@ -337,6 +337,8 @@ staging=$(mktemp -d)
 cp search.py reference.py "$staging/"
 /tmp/syzygy-venv/bin/python -I "$staging/search.py" sessions "$PWD/../../../test-data/syzygy"
 diff -r "$staging/uci" ../../uci/syzygy/search
+cmp "$staging/root-scores.tsv" root-scores.tsv
+cmp "$staging/reference.txt" reference.txt
 ```
 
 The runs of `stockfish.txt`, from the repository root:

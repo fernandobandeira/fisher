@@ -1241,9 +1241,11 @@ impl WdlDirectory {
             for entry in std::fs::read_dir(source)? {
                 let entry = entry?;
                 let input = entry.path();
+                // A table name has one letter per piece and the separator v.
                 if input
                     .extension()
                     .is_some_and(|extension| extension == "rtbw")
+                    && input.file_stem().is_some_and(|stem| stem.len() <= 6)
                 {
                     std::fs::copy(input, directory.0.join(entry.file_name()))?;
                 }

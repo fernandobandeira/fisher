@@ -1,12 +1,15 @@
-use std::{cmp::Reverse, convert::Infallible, num::NonZeroU8};
+use std::{cmp::Reverse, io, num::NonZeroU8};
 
 use rules::{Move, PieceKind, Position, Square};
+use tablebase::Tablebase;
 
 mod draws;
 mod move_order;
+mod syzygy;
 mod transposition_table;
 use draws::{EarlierPositions, fifty_move_draw};
 use move_order::{KillerMoves, MoveKey, MovePriority, capture_priority, ordered_moves};
+use transposition_table::Bound;
 pub use transposition_table::TranspositionTable;
 
 const CHECKMATE: i32 = 100_000;
@@ -57,19 +60,25 @@ impl From<FinishedResult> for SearchResult {
     }
 }
 
-/// What search remembers for move order across finished depths of one go.
+/// What search remembers across depths of one go for the same root and tables.
 #[derive(Default)]
 pub struct MoveOrderMemory {
     principal_variation: Vec<Move>,
     killers: Vec<KillerMoves>,
+    probes_inside: Option<bool>,
 }
 
 /// Searches to the given depth in plies with alpha-beta pruning.
 /// At depth zero the result has no best move, even if legal moves exist.
 /// The score is from the root's side to move, and nodes exclude the root.
+#[expect(
+    clippy::expect_used,
+    clippy::missing_panics_doc,
+    reason = "minimax has no tablebase and its callback always permits the search"
+)]
 #[must_use]
 pub fn minimax(position: &Position, depth: u8) -> SearchResult {
-    let Ok(result) = search_root_moves(
+    search_root_moves(
         position,
         depth,
         1,
@@ -80,9 +89,10 @@ pub fn minimax(position: &Position, depth: u8) -> SearchResult {
             &mut vec![KillerMoves::default(); usize::from(depth)],
             &mut TranspositionTable::with_entries(0),
         ),
-        &mut || Ok::<(), Infallible>(()),
-    );
-    result.into()
+        &mut || Ok(()),
+    )
+    .expect("an uninterrupted search without a tablebase always finishes")
+    .into()
 }
 
 /// Searches one depth, calling `interrupted` before playing the move that reaches each node.
@@ -112,8 +122,9 @@ fn minimax_until_interrupted(
 /// Calls `interrupted` before each node and returns `None` on the first refusal.
 /// `earlier` holds the positions of the game, oldest first, excluding the root.
 /// Only a finished depth replaces the principal variation in memory.
+#[cfg(test)]
 #[must_use]
-pub fn minimax_variations_until_interrupted(
+fn minimax_variations_until_interrupted(
     position: &Position,
     earlier: &[Position],
     depth: u8,
@@ -122,25 +133,83 @@ pub fn minimax_variations_until_interrupted(
     table: &mut TranspositionTable,
     mut interrupted: impl FnMut() -> bool,
 ) -> Option<FinishedResult> {
-    let before_node = &mut || (!interrupted()).then_some(()).ok_or(());
+    minimax_variations_with_tablebase(
+        position,
+        earlier,
+        depth,
+        requested,
+        memory,
+        (table, None),
+        &mut interrupted,
+    )
+    .ok()
+    .and_then(|(result, _)| result)
+}
+
+#[derive(Debug)]
+enum DepthError {
+    Interrupted,
+    Tablebase(io::Error),
+}
+
+/// Searches one depth with an optional tablebase and returns its successful probe count.
+/// An interrupted depth returns no result and still reports its successful probes.
+/// Reuse `memory` for successive depths of the same go, including its tablebase decision.
+/// Only a finished depth replaces its principal variation.
+///
+/// # Errors
+///
+/// Returns an I/O error if a table needed for the search cannot be read.
+pub fn minimax_variations_with_tablebase(
+    position: &Position,
+    earlier: &[Position],
+    depth: u8,
+    requested: NonZeroU8,
+    memory: &mut MoveOrderMemory,
+    (table, tables): (&mut TranspositionTable, Option<&Tablebase>),
+    interrupted: &mut dyn FnMut() -> bool,
+) -> io::Result<(Option<FinishedResult>, u64)> {
+    let before_node = &mut || {
+        (!interrupted())
+            .then_some(())
+            .ok_or(DepthError::Interrupted)
+    };
     let previous = &memory.principal_variation;
     memory
         .killers
         .resize(usize::from(depth), KillerMoves::default());
-    let result = search_root_moves(
+    let mut progress = SearchProgress::new(earlier, position, &mut memory.killers, table);
+    if let Some(tables) = tables
+        && depth > 1
+    {
+        let probes_inside = match memory.probes_inside {
+            Some(probes_inside) => probes_inside,
+            None => {
+                let probes_inside = syzygy::probes_inside(tables, position, &progress.earlier)?;
+                memory.probes_inside = Some(probes_inside);
+                probes_inside
+            }
+        };
+        progress.tablebase = probes_inside.then_some(tables);
+    }
+    let result = match search_root_moves(
         position,
         depth,
         usize::from(requested.get()),
         previous,
-        &mut SearchProgress::new(earlier, position, &mut memory.killers, table),
+        &mut progress,
         before_node,
-    )
-    .ok()?;
+    ) {
+        Ok(result) => result,
+        Err(DepthError::Interrupted) => return Ok((None, progress.tablebase_hits)),
+        Err(DepthError::Tablebase(error)) => return Err(error),
+    };
+    let hits = progress.tablebase_hits;
     memory.principal_variation.clear();
     if let Some((_, moves)) = result.variations.first() {
         memory.principal_variation.extend_from_slice(moves);
     }
-    Some(result)
+    Ok((Some(result), hits))
 }
 
 struct RootVariation {
@@ -154,6 +223,8 @@ struct SearchProgress<'a> {
     killers: &'a mut [KillerMoves],
     table: &'a mut TranspositionTable,
     earlier: EarlierPositions,
+    tablebase: Option<&'a Tablebase>,
+    tablebase_hits: u64,
 }
 
 impl<'a> SearchProgress<'a> {
@@ -170,7 +241,22 @@ impl<'a> SearchProgress<'a> {
             killers,
             table,
             earlier,
+            tablebase: None,
+            tablebase_hits: 0,
         }
+    }
+
+    fn probe_tablebase(
+        &mut self,
+        position: &Position,
+        ply: u8,
+    ) -> Result<Option<syzygy::Probe>, DepthError> {
+        let Some(tables) = self.tablebase else {
+            return Ok(None);
+        };
+        let probe = syzygy::probe(tables, position, ply).map_err(DepthError::Tablebase)?;
+        self.tablebase_hits += u64::from(probe.is_some());
+        Ok(probe)
     }
 }
 
@@ -184,14 +270,14 @@ impl RootVariation {
     }
 }
 
-fn search_root_moves<E>(
+fn search_root_moves(
     position: &Position,
     depth: u8,
     requested: usize,
     previous: &[Move],
     progress: &mut SearchProgress<'_>,
-    before_node: &mut impl FnMut() -> Result<(), E>,
-) -> Result<FinishedResult, E> {
+    before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+) -> Result<FinishedResult, DepthError> {
     if depth == 0 {
         return Ok(FinishedResult {
             score: Score::Centipawns(material(position)),
@@ -334,15 +420,15 @@ fn mate_within_depth_or_centipawns(score: i32, depth: u8) -> Score {
     }
 }
 
-fn search<E>(
+fn search(
     position: &Position,
     ply: u8,
-    window @ (alpha, beta): (i32, i32),
+    window @ (_, beta): (i32, i32),
     progress: &mut SearchProgress<'_>,
     variations: &mut [Vec<Move>],
     previous: &[Move],
-    before_node: &mut impl FnMut() -> Result<(), E>,
-) -> Result<i32, E> {
+    before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+) -> Result<i32, DepthError> {
     let Some((best_variation, replies)) = variations.split_first_mut() else {
         return Ok(material(position));
     };
@@ -365,8 +451,19 @@ fn search<E>(
         return Ok(terminal_score(position, ply));
     }
 
+    let probe = progress.probe_tablebase(position, ply)?;
+    if let Some(probe) = probe.filter(|probe| probe.ends_search(window)) {
+        progress
+            .table
+            .remember_probe(hash, (ply, remaining_depth), probe);
+        return Ok(probe.value);
+    }
+    let lower = probe.filter(|probe| probe.bound == Bound::Lower);
+    let upper = probe.filter(|probe| probe.bound == Bound::Upper);
+    let alpha = lower.map_or(window.0, |probe| window.0.max(probe.value));
+
     let mut best = BestReply {
-        score: -i32::MAX,
+        score: lower.map_or(-i32::MAX, |probe| probe.value),
         killer_index: None,
         table_order: None,
     };
@@ -420,12 +517,17 @@ fn search<E>(
             best_variation.extend_from_slice(replies.first().map_or(&[], Vec::as_slice));
         }
     }
+    if let Some(probe) = upper.filter(|probe| best.score >= probe.value) {
+        best.score = probe.value;
+        best_variation.clear();
+    }
     progress.table.remember(
         hash,
         improved_move,
         (ply, remaining_depth),
         position.halfmove_clock(),
-        (best.score, window),
+        // A table win raised alpha. If no move beat it, remember an upper bound.
+        (best.score, (alpha, beta)),
     );
     Ok(best.score)
 }
@@ -470,15 +572,15 @@ fn remember_cutoff(killers: Option<&mut KillerMoves>, movement: &Move, priority:
     }
 }
 
-fn search_move<E>(
+fn search_move(
     movement: Move,
     ply: u8,
     bounds: (i32, i32),
     progress: &mut SearchProgress<'_>,
     replies: &mut [Vec<Move>],
     previous: &[Move],
-    before_node: &mut impl FnMut() -> Result<(), E>,
-) -> Result<i32, E> {
+    before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+) -> Result<i32, DepthError> {
     before_node()?;
     progress.nodes += 1;
     let position = movement.play();

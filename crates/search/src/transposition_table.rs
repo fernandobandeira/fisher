@@ -1,6 +1,11 @@
 use std::mem::size_of;
 
-use crate::{CHECKMATE, draws::FIFTY_MOVE_PLIES, move_order::MoveKey};
+use crate::{
+    CHECKMATE,
+    draws::FIFTY_MOVE_PLIES,
+    move_order::MoveKey,
+    syzygy::{Probe, TABLEBASE_WIN},
+};
 
 const MIB: usize = 1 << 20;
 const ENTRIES_PER_CLUSTER: usize = 4;
@@ -31,7 +36,7 @@ impl Entry {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Bound {
+pub(super) enum Bound {
     Upper,
     Lower,
     Exact,
@@ -41,6 +46,7 @@ enum Bound {
 struct StoredScore {
     value: i32,
     bound: Bound,
+    from_probe: bool,
 }
 
 impl StoredScore {
@@ -53,13 +59,14 @@ impl StoredScore {
             Bound::Exact
         };
         Self {
-            value: Self::shift_mate(value, i32::from(ply)),
+            value: Self::shift_distance(value, i32::from(ply)),
             bound,
+            from_probe: false,
         }
     }
 
     fn cutoff_at(self, ply: u8, (alpha, beta): (i32, i32)) -> Option<i32> {
-        let value = Self::shift_mate(self.value, -i32::from(ply));
+        let value = Self::shift_distance(self.value, -i32::from(ply));
         match self.bound {
             Bound::Upper => (value <= alpha).then_some(value),
             Bound::Lower => (value >= beta).then_some(value),
@@ -67,8 +74,11 @@ impl StoredScore {
         }
     }
 
-    fn shift_mate(value: i32, plies: i32) -> i32 {
-        if value.abs() >= CHECKMATE - i32::from(u8::MAX) {
+    fn shift_distance(value: i32, plies: i32) -> i32 {
+        let magnitude = value.abs();
+        if magnitude >= CHECKMATE - i32::from(u8::MAX)
+            || (TABLEBASE_WIN - i32::from(u8::MAX)..=TABLEBASE_WIN).contains(&magnitude)
+        {
             value + value.signum() * plies
         } else {
             value
@@ -157,13 +167,17 @@ impl TranspositionTable {
         let Some(entry) = self.entry(hash) else {
             return (None, None);
         };
-        let cutoff = if entry.remaining_depth == remaining_depth
-            && score_can_be_reused(halfmove_clock, remaining_depth)
-        {
-            entry.score.and_then(|score| score.cutoff_at(ply, window))
-        } else {
-            None
-        };
+        let cutoff = entry
+            .score
+            .filter(|score| {
+                if score.from_probe {
+                    halfmove_clock == 0 && entry.remaining_depth >= remaining_depth
+                } else {
+                    entry.remaining_depth == remaining_depth
+                        && score_can_be_reused(halfmove_clock, remaining_depth)
+                }
+            })
+            .and_then(|score| score.cutoff_at(ply, window));
         (entry.movement(), cutoff)
     }
 
@@ -174,6 +188,31 @@ impl TranspositionTable {
         (ply, remaining_depth): (u8, u8),
         halfmove_clock: u64,
         (score, window): (i32, (i32, i32)),
+    ) {
+        let stored = score_can_be_reused(halfmove_clock, remaining_depth)
+            .then(|| StoredScore::from_search(score, window, ply));
+        self.store(hash, movement, remaining_depth, stored);
+    }
+
+    pub(super) fn remember_probe(&mut self, hash: u64, (ply, depth): (u8, u8), probe: Probe) {
+        self.store(
+            hash,
+            None,
+            depth.saturating_add(6).min(u8::MAX - 1),
+            Some(StoredScore {
+                value: StoredScore::shift_distance(probe.value, i32::from(ply)),
+                bound: probe.bound,
+                from_probe: true,
+            }),
+        );
+    }
+
+    fn store(
+        &mut self,
+        hash: u64,
+        movement: Option<MoveKey>,
+        remaining_depth: u8,
+        score: Option<StoredScore>,
     ) {
         let generation = self.generation;
         let slot = self
@@ -188,8 +227,7 @@ impl TranspositionTable {
             let matching = slot.filter(|entry| entry.hash == hash);
             // A fail-low proves an upper bound and leaves any matching move in place.
             let movement = movement.or_else(|| matching.and_then(Entry::movement));
-            let can_store_score = score_can_be_reused(halfmove_clock, remaining_depth);
-            if !can_store_score
+            if score.is_none()
                 && let Some(entry) = matching
                 && entry.score.is_some()
             {
@@ -205,7 +243,7 @@ impl TranspositionTable {
                 hash,
                 movement,
                 remaining_depth,
-                score: can_store_score.then(|| StoredScore::from_search(score, window, ply)),
+                score,
                 generation,
             });
         }

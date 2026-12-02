@@ -106,7 +106,11 @@ pub(super) fn search_node(
         &mut progress,
         &mut variations,
         &[],
-        &mut || (!interrupted()).then_some(()).ok_or(()),
+        &mut || {
+            (!interrupted())
+                .then_some(())
+                .ok_or(crate::DepthError::Interrupted)
+        },
     )
     .ok()?;
     Some(NodeResult {

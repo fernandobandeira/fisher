@@ -1,5 +1,7 @@
 use std::{
+    io,
     num::NonZeroU8,
+    path::Path,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -8,14 +10,27 @@ use std::{
 };
 
 use rules::{Color, Move, Position};
-use search::{MoveOrderMemory, TranspositionTable, minimax_variations_until_interrupted};
+use search::{MoveOrderMemory, TranspositionTable, minimax_variations_with_tablebase};
+use tablebase::Tablebase;
 
 pub use search::Score;
 
-/// The transposition table kept from one go to the next in a game.
+/// The counts reported after setting the tablebase directories.
+#[derive(Debug, PartialEq, Eq)]
+pub struct TablebaseCounts {
+    /// The number of WDL tables found.
+    pub wdl_count: usize,
+    /// The number of DTZ tables found.
+    pub dtz_count: usize,
+    /// The largest piece count of any table found.
+    pub largest_piece_count: usize,
+}
+
+/// The transposition table and tablebase kept from one go to the next.
 #[derive(Default)]
 pub struct Game {
     table: TranspositionTable,
+    tablebase: Option<Tablebase>,
 }
 
 #[cfg(not(test))]
@@ -40,6 +55,42 @@ impl Game {
         };
         self.table = table;
         true
+    }
+
+    /// Replaces the tablebase catalog with tables from directories in order.
+    /// Returns the WDL count, DTZ count and largest piece count.
+    /// An empty slice disables the tablebase and returns zero in each field.
+    /// A successful call clears the transposition table.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error and keeps the current catalog if a directory
+    /// cannot be read or a nonempty list provides no WDL tables.
+    pub fn set_tablebase_directories(
+        &mut self,
+        directories: &[impl AsRef<Path>],
+    ) -> io::Result<TablebaseCounts> {
+        let tablebase = if directories.is_empty() {
+            None
+        } else {
+            Some(Tablebase::open(directories)?)
+        };
+        let found = if let Some(catalog) = &tablebase {
+            TablebaseCounts {
+                wdl_count: catalog.wdl_count(),
+                dtz_count: catalog.dtz_count(),
+                largest_piece_count: catalog.largest_piece_count(),
+            }
+        } else {
+            TablebaseCounts {
+                wdl_count: 0,
+                dtz_count: 0,
+                largest_piece_count: 0,
+            }
+        };
+        self.tablebase = tablebase;
+        self.table.clear();
+        Ok(found)
     }
 
     /// Starts a game with an empty transposition table.
@@ -112,12 +163,36 @@ pub enum SearchReport {
 /// If interrupted or limited before depth 1 finishes, the move is the first
 /// legal move. A zero depth, node or time limit permits no searched depth.
 /// A terminal root reports depth 0 then `BestMove(None, None)`, even if interrupted.
+/// If a table read fails, reporting ends without a best move. Call
+/// `try_search` to receive the I/O error and tablebase hit counts.
 #[expect(
     clippy::needless_pass_by_value,
     reason = "The worker owns the request throughout the search"
 )]
 pub fn search(game: &mut Game, request: SearchRequest, report: &mut dyn FnMut(SearchReport)) {
-    search_with_elapsed_time(game, &request, report, &Instant::now, &mut || {}, u8::MAX);
+    drop(try_search(game, &request, &mut |event, _| report(event)));
+}
+
+/// Searches the game and reports the cumulative successful in-tree probes
+/// alongside each report. An I/O error ends the search at the failing probe.
+///
+/// # Errors
+///
+/// Returns an I/O error if a table needed for the search cannot be read.
+pub fn try_search(
+    game: &mut Game,
+    request: &SearchRequest,
+    report: &mut dyn FnMut(SearchReport, u64),
+) -> io::Result<()> {
+    try_run_search::<{ SearchLimits::NODES_BETWEEN_READINGS }>(
+        game,
+        request,
+        report,
+        &Instant::now,
+        &mut || {},
+        SearchLimits::new(request, u8::MAX),
+    )?;
+    Ok(())
 }
 
 struct SearchLimits<'a> {
@@ -260,6 +335,7 @@ impl<'a> SearchLimits<'a> {
     }
 }
 
+#[cfg(test)]
 fn search_with_elapsed_time(
     game: &mut Game,
     request: &SearchRequest,
@@ -278,26 +354,49 @@ fn search_with_elapsed_time(
     )
 }
 
+#[cfg(test)]
 fn run_search<const NODES_BETWEEN_READINGS: u64>(
     game: &mut Game,
     request: &SearchRequest,
     report: &mut dyn FnMut(SearchReport),
     now: &dyn Fn() -> Instant,
     before_node: &mut dyn FnMut(),
-    mut limits: SearchLimits<'_>,
+    limits: SearchLimits<'_>,
 ) -> u64 {
+    try_run_search::<NODES_BETWEEN_READINGS>(
+        game,
+        request,
+        &mut |event, _| report(event),
+        now,
+        before_node,
+        limits,
+    )
+    .unwrap()
+}
+
+fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
+    game: &mut Game,
+    request: &SearchRequest,
+    report: &mut dyn FnMut(SearchReport, u64),
+    now: &dyn Fn() -> Instant,
+    before_node: &mut dyn FnMut(),
+    mut limits: SearchLimits<'_>,
+) -> io::Result<u64> {
     game.table.next_go();
     let Some(fallback) = request.position.legal_moves().into_iter().next() else {
         let result = search::minimax(&request.position, 1);
-        report(SearchReport::FinishedDepth(FinishedDepth {
-            depth: 0,
-            nodes: result.nodes,
-            elapsed: Duration::ZERO,
-            terminal_score: Some(result.score),
-            variations: Vec::new(),
-        }));
-        report(SearchReport::BestMove(None, None));
-        return 0;
+        report(
+            SearchReport::FinishedDepth(FinishedDepth {
+                depth: 0,
+                nodes: result.nodes,
+                elapsed: Duration::ZERO,
+                terminal_score: Some(result.score),
+                variations: Vec::new(),
+            }),
+            0,
+        );
+        report(SearchReport::BestMove(None, None), 0);
+        return Ok(0);
     };
 
     let elapsed = || now().duration_since(request.started);
@@ -305,22 +404,25 @@ fn run_search<const NODES_BETWEEN_READINGS: u64>(
     let mut ponder_move = None;
     let mut last_depth_duration = None;
     let mut memory = MoveOrderMemory::default();
+    let mut tablebase_hits = 0;
     for depth in 1..=limits.depth_limit {
         let Some(started) = limits.start_depth(&elapsed, last_depth_duration) else {
             break;
         };
-        let Some(result) = minimax_variations_until_interrupted(
+        let (result, hits) = minimax_variations_with_tablebase(
             &request.position,
             &request.earlier,
             depth,
             request.requested_variations,
             &mut memory,
-            &mut game.table,
-            || {
+            (&mut game.table, game.tablebase.as_ref()),
+            &mut || {
                 before_node();
                 limits.stop_before_node::<NODES_BETWEEN_READINGS>(&elapsed)
             },
-        ) else {
+        )?;
+        tablebase_hits += hits;
+        let Some(result) = result else {
             break;
         };
         let Some((_, [root_move, replies @ ..])) = result
@@ -334,19 +436,22 @@ fn run_search<const NODES_BETWEEN_READINGS: u64>(
         ponder_move = replies.first().copied();
         let finished = elapsed();
         last_depth_duration = Some(finished.saturating_sub(started));
-        report(SearchReport::FinishedDepth(FinishedDepth {
-            depth,
-            nodes: limits.nodes,
-            elapsed: finished,
-            terminal_score: None,
-            variations: result.variations,
-        }));
+        report(
+            SearchReport::FinishedDepth(FinishedDepth {
+                depth,
+                nodes: limits.nodes,
+                elapsed: finished,
+                terminal_score: None,
+                variations: result.variations,
+            }),
+            tablebase_hits,
+        );
     }
-    report(SearchReport::BestMove(
-        Some(best_move),
-        ponder_move.map(Box::new),
-    ));
-    limits.nodes
+    report(
+        SearchReport::BestMove(Some(best_move), ponder_move.map(Box::new)),
+        tablebase_hits,
+    );
+    Ok(limits.nodes)
 }
 
 #[cfg(test)]

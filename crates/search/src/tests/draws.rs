@@ -13,7 +13,10 @@ use shakmaty::{CastlingMode, Chess, EnPassantMode, Position as _, fen::Fen, uci:
 use super::{
     comparison::{move_text, visit_comparison_corpus},
     draw_rules::{drawn_by_rule, fifty_move_rule, insufficient_material, third_occurrence},
-    plain_minimax::{chess_position, plain_minimax, plain_minimax_after, scored_variations_after},
+    plain_minimax::{
+        Horizon, Rules, chess_position, past_the_horizon_answer, plain_minimax,
+        plain_minimax_after, scored_variations_after,
+    },
     principal_variation,
 };
 use crate::Score;
@@ -21,6 +24,9 @@ use crate::Score;
 type TestResult = Result<(), Box<dyn Error>>;
 
 const ROOT_SCORES: &str = include_str!("../../../../expectations/draws/root-scores.tsv");
+/// `ROOT_SCORES` past the horizon (fisher-qd7), in the same fields.
+pub(super) const ROOT_SCORES_PAST_THE_HORIZON: &str =
+    include_str!("../../../../expectations/past-the-horizon/draws-root-scores.tsv");
 const GAMES: &str = include_str!("../../../../expectations/draws/games.tsv");
 const VERDICTS: &str = include_str!("../../../../expectations/draws/verdicts.tsv");
 const INSUFFICIENT_MATERIAL: &str =
@@ -81,8 +87,15 @@ pub(super) struct StagedDepth<'a> {
 
 /// Every finished depth of `root-scores.tsv`, in its order.
 pub(super) fn staged_depths() -> Result<Vec<StagedDepth<'static>>, Box<dyn Error>> {
+    staged_depths_of(ROOT_SCORES)
+}
+
+/// Every finished depth of a file in the fields of `root-scores.tsv`.
+pub(super) fn staged_depths_of(
+    text: &'static str,
+) -> Result<Vec<StagedDepth<'static>>, Box<dyn Error>> {
     let mut depths: Vec<StagedDepth<'static>> = Vec::new();
-    for fields in data_lines(ROOT_SCORES) {
+    for fields in data_lines(text) {
         let [session, fen, moves, depth, root_move, score, variation] = fields[..] else {
             return Err(format!("root-scores.tsv: expected 7 fields in {fields:?}").into());
         };
@@ -111,8 +124,16 @@ type Reference = dyn Fn(&[Position], &Position, u8) -> Vec<(Score, Vec<Move>)>;
 /// Checks a reference against every root move of `root-scores.tsv`. Returns
 /// the number of root moves checked, or the first disagreement.
 fn check_root_scores(reference: &Reference) -> Result<usize, Box<dyn Error>> {
+    check_staged_root_scores(reference, staged_depths()?)
+}
+
+/// `check_root_scores` for the finished depths `staged`.
+fn check_staged_root_scores(
+    reference: &Reference,
+    staged: Vec<StagedDepth<'static>>,
+) -> Result<usize, Box<dyn Error>> {
     let mut checked = 0;
-    for staged in staged_depths()? {
+    for staged in staged {
         let (earlier, root) = game_after(staged.fen, staged.moves)?;
         let variations = reference(&earlier, &root, staged.depth);
         let case = format!("{} at depth {}", staged.session, staged.depth);
@@ -163,6 +184,64 @@ fn every_variation(
 fn the_reference_gives_every_staged_root_score() -> TestResult {
     let checked = check_root_scores(&every_variation)?;
     assert_eq!(checked, 374, "root moves in root-scores.tsv");
+    Ok(())
+}
+
+/// The reference past the horizon with the draws by rule, given the earlier
+/// positions, under `horizon`: every root move's variation, best first.
+fn past_the_horizon_variations(
+    horizon: Horizon,
+) -> impl Fn(&[Position], &Position, u8) -> Vec<(Score, Vec<Move>)> {
+    move |earlier, position, depth| {
+        let answer = past_the_horizon_answer(Rules::ByRule, horizon, earlier, position, depth);
+        answer
+            .minimax
+            .root_moves
+            .iter()
+            .map(|&(_, score)| score)
+            .zip(answer.variations)
+            .collect()
+    }
+}
+
+/// The finished depths of `draws-root-scores.tsv` whose root has at most
+/// eight pieces, which the reference without cutoffs scores, or the others,
+/// the two openings, for which it uses cutoffs past the horizon only (D152).
+pub(super) fn staged_depths_past_the_horizon(
+    openings: bool,
+) -> Result<Vec<StagedDepth<'static>>, Box<dyn Error>> {
+    Ok(staged_depths_of(ROOT_SCORES_PAST_THE_HORIZON)?
+        .into_iter()
+        .filter(|staged| staged.session.starts_with("opening-") == openings)
+        .collect())
+}
+
+/// fisher-qd7: the reference past the horizon gives every root move's score
+/// and literal variation of `draws-root-scores.tsv` whose root is small,
+/// which reference.py `--past-the-horizon` wrote. The rows are those of
+/// `root-scores.tsv`, past the horizon.
+#[test]
+fn the_reference_past_the_horizon_gives_the_staged_root_scores_of_small_roots() -> TestResult {
+    let checked = check_staged_root_scores(
+        &past_the_horizon_variations(Horizon::LookPast),
+        staged_depths_past_the_horizon(false)?,
+    )?;
+    assert_eq!(checked, 86, "root moves of the small roots");
+    Ok(())
+}
+
+/// The same for the two openings, with the third form (D153). The form with
+/// cutoffs past the horizon only wrote them and gives every row too (about
+/// 20 s in release); the third form takes 0.25 s in release, and too long
+/// in debug for every mutant.
+#[test]
+#[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
+fn the_reference_past_the_horizon_gives_the_staged_root_scores_of_the_openings() -> TestResult {
+    let checked = check_staged_root_scores(
+        &past_the_horizon_variations(Horizon::LookPastWithCutoffsInside),
+        staged_depths_past_the_horizon(true)?,
+    )?;
+    assert_eq!(checked, 288, "root moves of the openings");
     Ok(())
 }
 

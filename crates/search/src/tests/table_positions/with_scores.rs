@@ -75,8 +75,7 @@ mod sequence;
 use rules::{Move, Position};
 
 use super::{
-    super::plain_minimax::plain_minimax,
-    BOUND_AT_ALPHA, DEEPER_ENTRY, INTERRUPTED, IS_MATED, LOSING_CAPTURE, MATES, MateAtTwoPlies,
+    BOUND_AT_ALPHA, LOSING_CAPTURE, MateAtTwoPlies, Reference,
     with_table::{
         FULL_WINDOW, NodeResult, PLY, ROOMY, at_ply, check_exact, has_entry, interrupt, memory,
         search_node, search_to_the_end,
@@ -248,10 +247,29 @@ fn check_may_not_end(
     }
 }
 
-/// Plain minimax's score of `position` to `remaining` plies, as the search
+/// The reference's score of `position` to `remaining` plies, as the search
 /// holds it `ply` plies below the root.
-fn plain_at_ply(position: &Position, (ply, remaining): (u8, u8)) -> i32 {
-    at_ply(plain_minimax(position, remaining).score, ply)
+fn plain_at_ply(reference: Reference, position: &Position, (ply, remaining): (u8, u8)) -> i32 {
+    at_ply(reference.minimax(position, remaining).score, ply)
+}
+
+/// Each check below runs at the horizon now and past it once fisher-esh.5
+/// activates its successor (fisher-qd7), with the positions of the
+/// `Reference`.
+macro_rules! at_and_past_the_horizon {
+    ($(#[$attribute:meta])* fn $name:ident / $past:ident => $check:ident;) => {
+        $(#[$attribute])*
+        #[test]
+        fn $name() -> TestResult {
+            $check(Reference::AtTheHorizon)
+        }
+
+        #[test]
+        #[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+        fn $past() -> TestResult {
+            $check(Reference::PastTheHorizon)
+        }
+    };
 }
 
 /// An entry of one remaining depth does not answer another (D93). Plain
@@ -269,13 +287,13 @@ fn plain_at_ply(position: &Position, (ply, remaining): (u8, u8)) -> i32 {
 ///
 /// fisher-cba.7: the copy that uses a score from an entry of a greater
 /// remaining depth.
-#[test]
-fn a_deeper_entry_does_not_answer_a_lesser_remaining_depth() -> TestResult {
-    let position = Position::from_fen(DEEPER_ENTRY.fen)?;
-    let deep = (PLY, DEEPER_ENTRY.deeper);
-    let shallow = (PLY, DEEPER_ENTRY.shallower);
-    let deep_score = plain_at_ply(&position, deep);
-    let shallow_score = plain_at_ply(&position, shallow);
+fn check_a_deeper_entry(reference: Reference) -> TestResult {
+    let entry = reference.deeper_entry();
+    let position = Position::from_fen(entry.fen)?;
+    let deep = (PLY, entry.deeper);
+    let shallow = (PLY, entry.shallower);
+    let deep_score = plain_at_ply(reference, &position, deep);
+    let shallow_score = plain_at_ply(reference, &position, shallow);
 
     let at_alpha = (deep_score, i32::MAX);
     let at_beta = (-i32::MAX, deep_score);
@@ -290,7 +308,7 @@ fn a_deeper_entry_does_not_answer_a_lesser_remaining_depth() -> TestResult {
             score: deep_score,
             kind,
             ply: PLY,
-            remaining: DEEPER_ENTRY.deeper,
+            remaining: entry.deeper,
         };
         check_may_end(stored, deep, window, deep_score, &case)?;
         check_may_not_end(stored, shallow, window, &case)?;
@@ -300,17 +318,29 @@ fn a_deeper_entry_does_not_answer_a_lesser_remaining_depth() -> TestResult {
             score: shallow_score,
             kind: Kind::Exact,
             ply: PLY,
-            remaining: DEEPER_ENTRY.shallower,
+            remaining: entry.shallower,
         };
         check_may_not_end(stored, deep, window, "Exact at the lesser remaining depth")?;
     }
 
     let mut memory = memory(ROOMY);
     let filled = search_to_the_end(&mut memory, &position, deep, FULL_WINDOW)?;
-    check_exact(&position, deep, &filled, "the deeper search")?;
+    check_exact(reference, &position, deep, &filled, "the deeper search")?;
     let lesser = search_to_the_end(&mut memory, &position, shallow, at_alpha)?;
-    check_exact(&position, shallow, &lesser, "the lesser remaining depth")?;
+    check_exact(
+        reference,
+        &position,
+        shallow,
+        &lesser,
+        "the lesser remaining depth",
+    )?;
     Ok(())
+}
+
+at_and_past_the_horizon! {
+    fn a_deeper_entry_does_not_answer_a_lesser_remaining_depth
+        / a_deeper_entry_does_not_answer_a_lesser_remaining_depth_past_the_horizon
+        => check_a_deeper_entry;
 }
 
 /// A mate found for one position at one ply is restored for the ply in
@@ -330,14 +360,13 @@ fn a_deeper_entry_does_not_answer_a_lesser_remaining_depth() -> TestResult {
 ///
 /// fisher-cba.7: the copy that stores a mate distance from the root, also
 /// the one that does so only for a bound.
-#[test]
-fn a_mate_is_restored_for_the_ply_in_hand() -> TestResult {
+fn check_a_mate_restored(reference: Reference) -> TestResult {
     for MateAtTwoPlies {
         root,
         fast,
         first_depth,
         ..
-    } in [MATES, IS_MATED]
+    } in [reference.mates(), reference.is_mated()]
     {
         let root = Position::from_fen(root)?;
         let position = fast.iter().try_fold(root, |position, text| {
@@ -351,12 +380,12 @@ fn a_mate_is_restored_for_the_ply_in_hand() -> TestResult {
             );
             let stored_at = (stored_ply, remaining);
             let asked = (asked_ply, remaining);
-            let mate = plain_at_ply(&position, asked);
+            let mate = plain_at_ply(reference, &position, asked);
 
             for kind in [Kind::Exact, Kind::LowerBound, Kind::UpperBound] {
                 let case = format!("{case}, {kind:?}");
                 let stored = Stored {
-                    score: plain_at_ply(&position, stored_at),
+                    score: plain_at_ply(reference, &position, stored_at),
                     kind,
                     ply: stored_ply,
                     remaining,
@@ -373,12 +402,18 @@ fn a_mate_is_restored_for_the_ply_in_hand() -> TestResult {
 
             let mut memory = memory(ROOMY);
             let filled = search_to_the_end(&mut memory, &position, stored_at, FULL_WINDOW)?;
-            check_exact(&position, stored_at, &filled, &case)?;
+            check_exact(reference, &position, stored_at, &filled, &case)?;
             let inside = search_to_the_end(&mut memory, &position, asked, (mate - 1, mate + 1))?;
-            check_exact(&position, asked, &inside, &case)?;
+            check_exact(reference, &position, asked, &inside, &case)?;
         }
     }
     Ok(())
+}
+
+at_and_past_the_horizon! {
+    fn a_mate_is_restored_for_the_ply_in_hand
+        / a_mate_is_restored_for_the_ply_in_hand_past_the_horizon
+        => check_a_mate_restored;
 }
 
 /// A bound stored at the edge of a window, asked for with that edge moved
@@ -399,11 +434,10 @@ fn a_mate_is_restored_for_the_ply_in_hand() -> TestResult {
 ///
 /// fisher-cba.7: the copy that uses a bound stored at alpha when the alpha
 /// in hand is one lower.
-#[test]
-fn a_bound_at_alpha_does_not_answer_alpha_minus_one() -> TestResult {
+fn check_a_bound_at_alpha(reference: Reference) -> TestResult {
     let position = Position::from_fen(BOUND_AT_ALPHA.fen)?;
     let at = (PLY, BOUND_AT_ALPHA.remaining);
-    let score = plain_at_ply(&position, at);
+    let score = plain_at_ply(reference, &position, at);
     for (kind, stored_window, asked_window, other_edge) in [
         (
             Kind::UpperBound,
@@ -440,9 +474,21 @@ fn a_bound_at_alpha_does_not_answer_alpha_minus_one() -> TestResult {
             return Err(format!("{case}: the first search gave {}", filled.score).into());
         }
         let moved = search_to_the_end(&mut memory, &position, at, asked_window)?;
-        check_exact(&position, at, &moved, &format!("{case}, asked one further"))?;
+        check_exact(
+            reference,
+            &position,
+            at,
+            &moved,
+            &format!("{case}, asked one further"),
+        )?;
     }
     Ok(())
+}
+
+at_and_past_the_horizon! {
+    fn a_bound_at_alpha_does_not_answer_alpha_minus_one
+        / a_bound_at_alpha_does_not_answer_alpha_minus_one_past_the_horizon
+        => check_a_bound_at_alpha;
 }
 
 /// `with_table::an_interrupted_search_leaves_no_entry_for_its_position` for
@@ -454,11 +500,11 @@ fn a_bound_at_alpha_does_not_answer_alpha_minus_one() -> TestResult {
 /// searched to the end with the same window, and its score lies where plain
 /// minimax's allows. fisher-cba.7: the copy that stores an entry for an
 /// interrupted search, of whatever kind.
-#[test]
-fn an_interrupted_position_gets_no_entry() -> TestResult {
-    let position = Position::from_fen(INTERRUPTED.fen)?;
-    let at = (PLY, INTERRUPTED.remaining);
-    let score = plain_at_ply(&position, at);
+fn check_an_interrupted_position(reference: Reference) -> TestResult {
+    let interrupted = reference.interrupted();
+    let position = Position::from_fen(interrupted.fen)?;
+    let at = (PLY, interrupted.remaining);
+    let score = plain_at_ply(reference, &position, at);
     for (window, case) in [
         (FULL_WINDOW, "the full window"),
         ((score, i32::MAX), "alpha at plain minimax's score"),
@@ -471,7 +517,7 @@ fn an_interrupted_position_gets_no_entry() -> TestResult {
         }
         let after = search_to_the_end(&mut memory, &position, at, window)?;
         if window == FULL_WINDOW {
-            check_exact(&position, at, &after, case)?;
+            check_exact(reference, &position, at, &after, case)?;
         } else {
             let on_its_side = if window.0 == score {
                 after.score <= score
@@ -484,6 +530,12 @@ fn an_interrupted_position_gets_no_entry() -> TestResult {
         }
     }
     Ok(())
+}
+
+at_and_past_the_horizon! {
+    fn an_interrupted_position_gets_no_entry
+        / an_interrupted_position_gets_no_entry_past_the_horizon
+        => check_an_interrupted_position;
 }
 
 /// Where a check searches a position below the root: the ply, and the
@@ -511,6 +563,7 @@ fn beside(score: i32) -> [(i32, i32); 2] {
 /// outside the window is a bound, so it may stop short of `plain`, but it
 /// never passes it.
 fn check_on_its_side(
+    reference: Reference,
     position: &Position,
     (at, plain): (At, i32),
     window: (i32, i32),
@@ -523,13 +576,14 @@ fn check_on_its_side(
     } else if plain <= alpha {
         plain..=alpha
     } else {
-        return check_exact(position, at, result, case);
+        return check_exact(reference, position, at, result, case);
     };
     if allowed.contains(&result.score) {
         Ok(())
     } else {
         Err(format!(
-            "{case}: {} at {at:?} with {window:?} gave {}, and plain minimax {plain}, so not within {allowed:?}",
+            "{case}: {} at {at:?} with {window:?} gave {}, and the reference {plain}, so not \
+             within {allowed:?}",
             position.to_fen(),
             result.score
         ))
@@ -546,10 +600,11 @@ struct Fill {
 
 /// Three positions with a score in centipawns, and each mating position at
 /// the two plies it is reached at, for both signs.
-fn fills() -> Result<Vec<Fill>, Box<dyn std::error::Error>> {
+fn fills(reference: Reference) -> Result<Vec<Fill>, Box<dyn std::error::Error>> {
     let mut fills = Vec::new();
+    let entry = reference.deeper_entry();
     for (fen, remaining) in [
-        (DEEPER_ENTRY.fen, DEEPER_ENTRY.deeper),
+        (entry.fen, entry.deeper),
         (BOUND_AT_ALPHA.fen, BOUND_AT_ALPHA.remaining),
         (LOSING_CAPTURE.fen, LOSING_CAPTURE.remaining),
     ] {
@@ -564,7 +619,7 @@ fn fills() -> Result<Vec<Fill>, Box<dyn std::error::Error>> {
         fast,
         first_depth,
         ..
-    } in [MATES, IS_MATED]
+    } in [reference.mates(), reference.is_mated()]
     {
         let root = Position::from_fen(root)?;
         let position = fast.iter().try_fold(root, |position, text| {
@@ -592,7 +647,12 @@ fn fills() -> Result<Vec<Fill>, Box<dyn std::error::Error>> {
 /// is stored. Then, for each such bound, a window with its edge at that
 /// bound, so that a search that ends exactly at the edge of its window is
 /// filled too. Each fill is checked (`check_on_its_side`).
-fn fill_windows(position: &Position, at: At, plain: i32) -> Result<Vec<(i32, i32)>, String> {
+fn fill_windows(
+    reference: Reference,
+    position: &Position,
+    at: At,
+    plain: i32,
+) -> Result<Vec<(i32, i32)>, String> {
     let mut windows = vec![(plain - 1, plain + 1), FULL_WINDOW];
     for gap in [0, 1, 100, 500] {
         windows.push((plain - gap - 1, plain - gap));
@@ -602,6 +662,7 @@ fn fill_windows(position: &Position, at: At, plain: i32) -> Result<Vec<(i32, i32
     for &window in &windows {
         let filled = search_to_the_end(&mut memory(ROOMY), position, at, window)?;
         check_on_its_side(
+            reference,
             position,
             (at, plain),
             window,
@@ -618,6 +679,7 @@ fn fill_windows(position: &Position, at: At, plain: i32) -> Result<Vec<(i32, i32
     for &window in &at_the_bound {
         let filled = search_to_the_end(&mut memory(ROOMY), position, at, window)?;
         check_on_its_side(
+            reference,
             position,
             (at, plain),
             window,
@@ -636,7 +698,12 @@ fn fill_windows(position: &Position, at: At, plain: i32) -> Result<Vec<(i32, i32
 /// each position one legal move after it, at the next ply, to the remaining
 /// depth the fill searched it to and one more. Each comes with plain
 /// minimax's score there.
-fn asked(position: &Position, (ply, remaining): At, plies: [u8; 2]) -> Vec<(Position, At, i32)> {
+fn asked(
+    reference: Reference,
+    position: &Position,
+    (ply, remaining): At,
+    plies: [u8; 2],
+) -> Vec<(Position, At, i32)> {
     let mut asked = Vec::new();
     for asked_ply in plies {
         for asked_remaining in remaining.saturating_sub(1).max(1)..=remaining + 1 {
@@ -651,7 +718,7 @@ fn asked(position: &Position, (ply, remaining): At, plies: [u8; 2]) -> Vec<(Posi
     asked
         .into_iter()
         .map(|(position, at)| {
-            let plain = plain_at_ply(&position, at);
+            let plain = plain_at_ply(reference, &position, at);
             (position, at, plain)
         })
         .collect()
@@ -672,17 +739,16 @@ fn asked(position: &Position, (ply, remaining): At, plies: [u8; 2]) -> Vec<(Posi
 /// an empty table; `sequence.rs` adds fills on tables never emptied.
 /// fisher-cba.7: the copies of clauses 2 and 4 in the list at the top of
 /// this module.
-#[test]
-fn a_filled_table_says_only_what_is_true() -> TestResult {
+fn check_a_filled_table(reference: Reference) -> TestResult {
     for Fill {
         position,
         at,
         asked_at_plies,
-    } in fills()?
+    } in fills(reference)?
     {
-        let plain = plain_at_ply(&position, at);
-        let asked = asked(&position, at, asked_at_plies);
-        for fill in fill_windows(&position, at, plain)? {
+        let plain = plain_at_ply(reference, &position, at);
+        let asked = asked(reference, &position, at, asked_at_plies);
+        for fill in fill_windows(reference, &position, at, plain)? {
             for (target, target_at, target_plain) in &asked {
                 for window in beside(*target_plain) {
                     // The fill again, from an empty table, so that no other
@@ -691,12 +757,25 @@ fn a_filled_table_says_only_what_is_true() -> TestResult {
                     search_to_the_end(&mut memory, &position, at, fill)?;
                     let result = search_to_the_end(&mut memory, target, *target_at, window)?;
                     let case = format!("{} filled at {at:?} with {fill:?}", position.to_fen());
-                    check_on_its_side(target, (*target_at, *target_plain), window, &result, &case)?;
+                    check_on_its_side(
+                        reference,
+                        target,
+                        (*target_at, *target_plain),
+                        window,
+                        &result,
+                        &case,
+                    )?;
                 }
             }
         }
     }
     Ok(())
+}
+
+at_and_past_the_horizon! {
+    fn a_filled_table_says_only_what_is_true
+        / a_filled_table_says_only_what_is_true_past_the_horizon
+        => check_a_filled_table;
 }
 
 /// `an_interrupted_position_gets_no_entry` below the position whose search
@@ -714,16 +793,15 @@ fn a_filled_table_says_only_what_is_true() -> TestResult {
 /// finished search below left is true, so it passes. fisher-cba.7: the copy
 /// that stores, for a position whose search was interrupted below the first
 /// one, what that search had found.
-#[test]
-fn an_interrupted_search_leaves_nothing_false_below_it() -> TestResult {
+fn check_nothing_false_below(reference: Reference) -> TestResult {
     let position = Position::from_fen(LOSING_CAPTURE.fen)?;
     let at = (PLY, LOSING_CAPTURE.remaining);
-    let plain = plain_at_ply(&position, at);
+    let plain = plain_at_ply(reference, &position, at);
     let mut asked = vec![(position, at, plain)];
     for movement in position.legal_moves() {
         let below = movement.play();
         let below_at = (PLY + 1, LOSING_CAPTURE.remaining - 1);
-        asked.push((below, below_at, plain_at_ply(&below, below_at)));
+        asked.push((below, below_at, plain_at_ply(reference, &below, below_at)));
     }
     // Whether the search is interrupted when it is refused its move number
     // `refused`, with what it leaves in `memory`.
@@ -746,10 +824,23 @@ fn an_interrupted_search_leaves_nothing_false_below_it() -> TestResult {
                     let mut memory = memory(ROOMY);
                     interrupted(&mut memory, interrupted_window, refused);
                     let result = search_to_the_end(&mut memory, target, *target_at, window)?;
-                    check_on_its_side(target, (*target_at, *target_plain), window, &result, &case)?;
+                    check_on_its_side(
+                        reference,
+                        target,
+                        (*target_at, *target_plain),
+                        window,
+                        &result,
+                        &case,
+                    )?;
                 }
             }
         }
     }
     Ok(())
+}
+
+at_and_past_the_horizon! {
+    fn an_interrupted_search_leaves_nothing_false_below_it
+        / an_interrupted_search_leaves_nothing_false_below_it_past_the_horizon
+        => check_nothing_false_below;
 }

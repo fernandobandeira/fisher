@@ -87,7 +87,7 @@ check Clippy 'cargo clippy --locked --workspace --all-targets --all-features -- 
 check Tests 'cargo test --locked --workspace' cargo test --locked --workspace
 
 # Checks of the reference that looks past the horizon that take about a
-# second each (fisher-r6y D152, D153). They are ignored so that the mutation
+# second each (fisher-r6y D152, D153; fisher-qd7 adds the last two). They are ignored so that the mutation
 # job does not run them once per mutant; they run here once, in release.
 reference_past_the_horizon_tests='tests::past_the_horizon::witness::every_form_of_the_reference_agrees_on_every_line_of_root_scores
 tests::past_the_horizon::staged::with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same
@@ -95,7 +95,9 @@ tests::past_the_horizon::witness::scored_by_material_at_the_horizon_the_walk_is_
 tests::past_the_horizon::staged::the_reference_passes_the_comparison_on_the_small_corpus
 tests::past_the_horizon::staged::every_broken_reference_fails_the_comparison_on_the_small_corpus
 tests::past_the_horizon::cutoffs_inside::with_cutoffs_inside_the_reference_scores_the_small_corpus_the_same
-tests::past_the_horizon::cutoffs_inside::every_broken_cutoff_fails_against_each_slower_form'
+tests::past_the_horizon::cutoffs_inside::every_broken_cutoff_fails_against_each_slower_form
+tests::table_positions::after_c2c3_an_earlier_quiet_move_ties_the_previous_variation_s_move_past_the_horizon
+tests::draws::the_reference_past_the_horizon_gives_the_staged_root_scores_of_the_openings'
 reference_past_the_horizon() {
     output=$(cargo test --locked --release -p search --lib -- --exact --ignored \
         $reference_past_the_horizon_tests 2>&1) || {
@@ -103,14 +105,14 @@ reference_past_the_horizon() {
         return 1
     }
     # A misspelt name runs nothing and passes, and a run that ends early
-    # prints no summary: require the summary of all seven passing.
-    if ! printf '%s\n' "$output" | grep -Eq '^test result: ok\. 7 passed; 0 failed;'; then
-        printf '%s\nExpected exactly seven ignored tests to run and pass.\n' "$output"
+    # prints no summary: require the summary of all nine passing.
+    if ! printf '%s\n' "$output" | grep -Eq '^test result: ok\. 9 passed; 0 failed;'; then
+        printf '%s\nExpected exactly nine ignored tests to run and pass.\n' "$output"
         return 1
     fi
 }
 check 'Reference past the horizon in release' \
-    'cargo test --locked --release -p search --lib -- --exact --ignored <the seven tests named in scripts/check>' \
+    'cargo test --locked --release -p search --lib -- --exact --ignored <the nine tests named in scripts/check>' \
     reference_past_the_horizon
 check Glossary 'cargo xtask glossary' cargo xtask glossary
 check 'Crate interfaces' 'cargo xtask interfaces' cargo xtask interfaces

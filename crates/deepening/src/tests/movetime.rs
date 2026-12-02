@@ -81,16 +81,20 @@ fn eleven_milliseconds_allows_a_node_at_zero_elapsed() {
     );
 }
 
+/// On the fork of `fork`, whose depth 1 plays its 15 legal moves whether the
+/// search stops at the horizon or looks past it (fisher-qd7). The clock is
+/// read every 20 nodes and at each finished depth; node 20 falls inside
+/// depth 2.
 #[test]
 fn expiry_or_interrupt_inside_depth_two_keeps_the_puzzle_move()
 -> Result<(), Box<dyn std::error::Error>> {
     for interrupt_first in [false, true] {
-        let request = timed_request(puzzle()?, 50, false);
+        let request = timed_request(fork()?, 50, false);
         let elapsed = Cell::new(39);
         let checks = Cell::new(0);
         let readings = RefCell::new(Vec::new());
         let mut reports = Vec::new();
-        let entered = run_search::<60>(
+        let entered = run_search::<20>(
             &mut crate::Game::default(),
             &request,
             &mut |event| reports.push(event),
@@ -100,7 +104,7 @@ fn expiry_or_interrupt_inside_depth_two_keeps_the_puzzle_move()
             },
             &mut || {
                 checks.set(checks.get() + 1);
-                if checks.get() == 60 {
+                if checks.get() == 20 {
                     if interrupt_first {
                         request.interrupt.store(true, Ordering::Relaxed);
                     } else {
@@ -110,12 +114,12 @@ fn expiry_or_interrupt_inside_depth_two_keeps_the_puzzle_move()
             },
             SearchLimits::new(&request, 3),
         );
-        assert_eq!(checks.get(), 60);
-        assert_eq!(entered, 59);
+        assert_eq!(checks.get(), 20);
+        assert_eq!(entered, 19);
         let expected_readings = if interrupt_first {
-            &[0, 30, 30][..]
+            &[0, 15, 15][..]
         } else {
-            &[0, 30, 30, 60][..]
+            &[0, 15, 15, 20][..]
         };
         assert_eq!(readings.into_inner(), expected_readings);
         let [
@@ -125,20 +129,24 @@ fn expiry_or_interrupt_inside_depth_two_keeps_the_puzzle_move()
         else {
             return Err(format!("unexpected reports: {reports:?}").into());
         };
-        assert_puzzle_depths(std::slice::from_ref(depth), 1)?;
+        assert_fork_depth_one(depth)?;
         assert_eq!(first.elapsed, Duration::from_millis(39));
-        assert_eq!(move_text(*best_move).as_deref(), Some("g5g2"));
+        assert_eq!(move_text(*best_move).as_deref(), Some("b5a4"));
     }
     Ok(())
 }
 
+/// On the blocked pawns (`blocked_pawns`), whose depth 2 ends at node 19
+/// whether the search stops at the horizon or looks past it; node 21 is the
+/// second of depth 3 (fisher-qd7).
 #[test]
 fn expiry_inside_depth_three_keeps_the_second_variation() -> std::io::Result<()> {
-    let request = timed_request(Position::starting(), 50, false);
+    let position = blocked_pawns(Color::White);
+    let request = timed_request(position, 50, false);
     let elapsed = Cell::new(2);
     let mut reports = Vec::new();
     let mut checks = 0;
-    let entered = run_search::<81>(
+    let entered = run_search::<21>(
         &mut crate::Game::default(),
         &request,
         &mut |event| {
@@ -148,14 +156,14 @@ fn expiry_inside_depth_three_keeps_the_second_variation() -> std::io::Result<()>
         &|| request.started + Duration::from_millis(elapsed.get()),
         &mut || {
             checks += 1;
-            if checks == 81 {
+            if checks == 21 {
                 elapsed.set(40);
             }
         },
         SearchLimits::new(&request, 3),
     );
-    assert_eq!(checks, 81);
-    assert_eq!(entered, 80);
+    assert_eq!(checks, 21);
+    assert_eq!(entered, 20);
     let [
         SearchReport::FinishedDepth(first),
         SearchReport::FinishedDepth(second),
@@ -166,8 +174,8 @@ fn expiry_inside_depth_three_keeps_the_second_variation() -> std::io::Result<()>
             "unexpected reports: {reports:?}"
         )));
     };
-    assert_starting_depth(first, 1, 20, 2);
-    assert_starting_depth(second, 2, 79, 5);
+    assert_depth(position, first, (1, 5, 2));
+    assert_depth(position, second, (2, 19, 5));
     assert_eq!(principal_root_move(second), *best_move);
     Ok(())
 }
@@ -181,8 +189,9 @@ fn expiry_after_a_root_move_does_not_report_an_unfinished_depth() -> std::io::Re
     let mut checks = 0;
 
     // Published starting-position perft gives 20 moves. After the 20
-    // depth-1 nodes, the first root move and its 20 replies use 21 more.
-    // Expire before the next root move, with only part of depth 2 searched.
+    // depth-1 nodes, the first root move and its 20 replies use at least 21
+    // more, and more once the search looks past the horizon (fisher-qd7).
+    // Expire inside depth 2, with only part of it searched.
     let entered = run_search::<42>(
         &mut crate::Game::default(),
         &request,
@@ -246,6 +255,13 @@ fn largest_movetime_survives_thirty_nine_milliseconds() -> std::io::Result<()> {
 }
 
 fn assert_starting_depth(report: &FinishedDepth, depth: u8, nodes: u64, millis: u64) {
+    assert_depth(Position::starting(), report, (depth, nodes, millis));
+}
+
+/// A finished depth of `root` that scores 0, with a variation of `depth`
+/// legal moves: at the starting position at depth 1, and at the blocked
+/// pawns at depths 1 and 2, nothing is played past the horizon.
+fn assert_depth(root: Position, report: &FinishedDepth, (depth, nodes, millis): (u8, u64, u64)) {
     assert_eq!(report.depth, depth);
     assert_eq!(report.nodes, nodes);
     assert_eq!(report.elapsed, Duration::from_millis(millis));
@@ -254,7 +270,7 @@ fn assert_starting_depth(report: &FinishedDepth, depth: u8, nodes: u64, millis: 
     };
     assert_eq!(*score, Score::Centipawns(0));
     assert_eq!(moves.len(), usize::from(depth));
-    let mut position = Position::starting();
+    let mut position = root;
     for movement in moves {
         assert!(
             position
@@ -268,7 +284,7 @@ fn assert_starting_depth(report: &FinishedDepth, depth: u8, nodes: u64, millis: 
 
 #[test]
 fn reads_elapsed_time_at_depth_boundaries_and_every_1024_nodes() {
-    let request = timed_request(Position::starting(), 50, false);
+    let request = timed_request(blocked_pawns(Color::White), 50, false);
     let checks = Cell::new(0);
     let readings = RefCell::new(Vec::new());
     let mut finished_depths = Vec::new();
@@ -290,7 +306,7 @@ fn reads_elapsed_time_at_depth_boundaries_and_every_1024_nodes() {
     );
     assert_eq!(checks.get(), 2048);
     assert_eq!(entered, 2047);
-    assert!(finished_depths.starts_with(&[20, 79]));
+    assert!(finished_depths.starts_with(&BLOCKED_PAWNS_TOTALS));
     let mut expected = vec![0, 1024, 2048];
     for nodes in finished_depths {
         expected.extend([nodes, nodes]);
@@ -377,19 +393,23 @@ fn assert_expired_terminal_root(fen: &str, score: Score) -> Result<(), rules::Fe
     Ok(())
 }
 
+/// The third case reads the clock at the second node of depth 3, on the
+/// blocked pawns (`blocked_pawns`), whose depth 2 ends at node 19 whether
+/// the search stops at the horizon or looks past it; on the starting
+/// position it read it at node 81 (fisher-qd7).
 #[test]
 fn counts_entries_until_nodes_or_movetime_refuses_entry() {
-    for (node_limit, initial_elapsed, expiry_check, expected_entries) in [
-        (19, 39, None, 19),
-        (19, 40, None, 0),
-        (1308, 39, Some(81), 80),
+    for (position, node_limit, initial_elapsed, expiry_check, expected_entries) in [
+        (Position::starting(), 19, 39, None, 19),
+        (Position::starting(), 19, 40, None, 0),
+        (blocked_pawns(Color::White), 1308, 39, Some(21), 20),
     ] {
-        let mut request = timed_request(Position::starting(), 50, false);
+        let mut request = timed_request(position, 50, false);
         request.limits.nodes = Some(node_limit);
         let elapsed = Cell::new(initial_elapsed);
         let mut reports = Vec::new();
         let mut checks = 0;
-        let entered = run_search::<81>(
+        let entered = run_search::<21>(
             &mut crate::Game::default(),
             &request,
             &mut |event| reports.push(event),
@@ -404,7 +424,7 @@ fn counts_entries_until_nodes_or_movetime_refuses_entry() {
         );
         assert_eq!(entered, expected_entries);
         let totals: &[u64] = if expiry_check.is_some() {
-            &[20, 79]
+            &BLOCKED_PAWNS_TOTALS
         } else {
             &[]
         };

@@ -40,15 +40,15 @@ use crate::{
 type TestResult = Result<(), Box<dyn Error>>;
 
 /// A root after its earlier positions, the draws that apply, and a depth.
-pub(super) struct Case {
-    pub(super) earlier: Vec<Position>,
-    pub(super) position: Position,
-    pub(super) draws: Draws,
-    pub(super) depth: u8,
+pub(in crate::tests) struct Case {
+    pub(in crate::tests) earlier: Vec<Position>,
+    pub(in crate::tests) position: Position,
+    pub(in crate::tests) draws: Draws,
+    pub(in crate::tests) depth: u8,
 }
 
 /// The cases where the reference without cutoffs finishes in every build.
-pub(super) fn small_corpus() -> Result<Vec<Case>, Box<dyn Error>> {
+pub(in crate::tests) fn small_corpus() -> Result<Vec<Case>, Box<dyn Error>> {
     let mut cases = Vec::new();
     let mut alone = |fen: &str, depths: &[u8]| -> TestResult {
         let position = Position::from_fen(fen)?;

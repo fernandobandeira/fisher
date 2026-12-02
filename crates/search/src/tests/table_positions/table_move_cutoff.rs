@@ -6,19 +6,21 @@
 //! the move came from the table does not matter. Stockfish does the same at
 //! edb0d9d: `update_all_stats` in src/search.cpp updates its quiet-move
 //! records for a quiet best move, table move or not, and not for a capture.
-//! The window edges come from plain minimax.
+//! The window edges come from plain minimax, and for the successors of
+//! fisher-qd7 from the reference past the horizon (`Reference`), with the
+//! scores `DeeperEntry` records for each.
 
 use rules::{Move, Position};
 
 use super::{
-    DEEPER_ENTRY, is_quiet,
+    Reference, is_quiet,
     with_table::{FULL_WINDOW, PLY, ROOMY, at_ply, memory, search_to_the_end},
 };
 use crate::tests::MemoryWithTable;
 use crate::{
     Score,
     move_order::{KillerMoves, MoveKey},
-    tests::{comparison::move_text, plain_minimax::plain_minimax},
+    tests::comparison::move_text,
     transposition_table::Entry,
 };
 
@@ -84,11 +86,23 @@ fn killers_after_a_table_cutoff(
 /// Plain minimax: every best move to two plies is quiet and scores +300 to
 /// one ply. So with beta at +300 the remembered quiet move, tried first,
 /// causes the cutoff at one ply, and becomes the latest killer move there.
+/// Past the horizon the same with `DEEPER_ENTRY_PAST_THE_HORIZON` and +100.
 #[test]
 fn a_quiet_table_move_that_causes_a_cutoff_becomes_a_killer_move() -> TestResult {
-    let position = Position::from_fen(DEEPER_ENTRY.fen)?;
-    let deeper = plain_minimax(&position, DEEPER_ENTRY.deeper);
-    let shallower = plain_minimax(&position, DEEPER_ENTRY.shallower);
+    check_a_quiet_table_move(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn a_quiet_table_move_that_causes_a_cutoff_becomes_a_killer_move_past_the_horizon() -> TestResult {
+    check_a_quiet_table_move(Reference::PastTheHorizon)
+}
+
+fn check_a_quiet_table_move(reference: Reference) -> TestResult {
+    let entry = reference.deeper_entry();
+    let position = Position::from_fen(entry.fen)?;
+    let deeper = reference.minimax(&position, entry.deeper);
+    let shallower = reference.minimax(&position, entry.shallower);
     let best: Vec<Move> = deeper
         .root_moves
         .iter()
@@ -100,15 +114,15 @@ fn a_quiet_table_move_that_causes_a_cutoff_becomes_a_killer_move() -> TestResult
         assert!(
             shallower
                 .root_moves
-                .contains(&(movement, Score::Centipawns(300)))
+                .contains(&(movement, entry.quiet_at_shallower))
         );
     }
 
     let cutoff = killers_after_a_table_cutoff(
         &position,
-        DEEPER_ENTRY.deeper,
-        DEEPER_ENTRY.shallower,
-        Score::Centipawns(300),
+        entry.deeper,
+        entry.shallower,
+        entry.quiet_at_shallower,
     )?;
     let [killer] = cutoff.killers.as_slice() else {
         return Err(format!("killer moves {:?}", cutoff.killers.len()).into());
@@ -128,35 +142,49 @@ fn a_quiet_table_move_that_causes_a_cutoff_becomes_a_killer_move() -> TestResult
 /// search (D93), so its capture is played first and reaches beta: it causes
 /// the cutoff, and the entry then holds it. A capture is not a quiet move,
 /// so no killer move is remembered. fisher-cba.4: the copy that remembers
-/// every table move that causes a cutoff as a killer move.
+/// every table move that causes a cutoff as a killer move. Past the horizon
+/// the same with `DEEPER_ENTRY_PAST_THE_HORIZON`: Rxd4 alone scores +200 to
+/// one ply and 0 to two, where Ne2+ forks the king and the rook.
 #[test]
 fn a_table_move_that_captures_does_not_become_a_killer_move() -> TestResult {
-    let position = Position::from_fen(DEEPER_ENTRY.fen)?;
-    let shallower = plain_minimax(&position, DEEPER_ENTRY.shallower);
-    let deeper = plain_minimax(&position, DEEPER_ENTRY.deeper);
+    check_a_capturing_table_move(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn a_table_move_that_captures_does_not_become_a_killer_move_past_the_horizon() -> TestResult {
+    check_a_capturing_table_move(Reference::PastTheHorizon)
+}
+
+fn check_a_capturing_table_move(reference: Reference) -> TestResult {
+    let entry = reference.deeper_entry();
+    let position = Position::from_fen(entry.fen)?;
+    let shallower = reference.minimax(&position, entry.shallower);
+    let deeper = reference.minimax(&position, entry.deeper);
     let best: Vec<Move> = shallower
         .root_moves
         .iter()
-        .filter(|&&(_, score)| score == Score::Centipawns(400))
+        .filter(|&&(_, score)| score == entry.shallower_score)
         .map(|&(movement, _)| movement)
         .collect();
     let [capture] = best.as_slice() else {
-        return Err(format!("{} moves score +400", best.len()).into());
+        return Err(format!("{} moves score {:?}", best.len(), entry.shallower_score).into());
     };
     assert!(!is_quiet(&position, *capture));
     assert!(
         deeper
             .root_moves
-            .contains(&(*capture, Score::Centipawns(-100))),
-        "{} does not score -100 to two plies",
-        move_text(*capture)
+            .contains(&(*capture, entry.capture_at_deeper)),
+        "{} does not score {:?} to two plies",
+        move_text(*capture),
+        entry.capture_at_deeper
     );
 
     let cutoff = killers_after_a_table_cutoff(
         &position,
-        DEEPER_ENTRY.shallower,
-        DEEPER_ENTRY.deeper,
-        Score::Centipawns(-100),
+        entry.shallower,
+        entry.deeper,
+        entry.capture_at_deeper,
     )?;
     assert!(
         cutoff.entry_move == Some(MoveKey::from(capture)),

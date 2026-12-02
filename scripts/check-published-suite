@@ -1,20 +1,20 @@
 #!/bin/sh
 set -eu
 
-# The weekly workflow runs the three parts in parallel jobs, each well within
-# its time limit: `published` needs the Syzygy download; `deep` and
-# `deep-perft`, the comparisons judged by the reference with cutoffs inside
-# the depth (fisher-r6y D153), do not. With no argument all three run, one
-# after the other.
+# The weekly workflow runs the four parts in parallel jobs, each well within
+# its time limit: `published` needs the Syzygy download; `deep`,
+# `deep-perft` and `deep-table`, the comparisons judged by the reference
+# with cutoffs inside the depth (fisher-r6y D153), do not. With no argument
+# all four run, one after the other.
 if [ "$#" -gt 1 ]; then
-    printf 'Usage: %s [published|deep|deep-perft]\n' "$0" >&2
+    printf 'Usage: %s [published|deep|deep-perft|deep-table]\n' "$0" >&2
     exit 2
 fi
 part=${1:-all}
 case $part in
-    all | published | deep | deep-perft) ;;
+    all | published | deep | deep-perft | deep-table) ;;
     *)
-        printf 'Usage: %s [published|deep|deep-perft]\n' "$0" >&2
+        printf 'Usage: %s [published|deep|deep-perft|deep-table]\n' "$0" >&2
         exit 2
         ;;
 esac
@@ -76,4 +76,8 @@ fi
 
 if runs deep-perft; then
     check 'The moved comparisons on the six perft positions, the reference standing in' -p search --lib tests::past_the_horizon::moved::the_reference_standing_in_passes_the_perft_positions_at_depths_four_and_five
+fi
+
+if runs deep-table; then
+    check 'The checks of the transposition table on the whole corpus, the reference standing in' -p search --lib tests::table_positions::with_table::the_reference_standing_in_passes_the_table_checks_on_the_whole_corpus
 fi

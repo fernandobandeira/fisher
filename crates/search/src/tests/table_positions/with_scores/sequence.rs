@@ -21,6 +21,11 @@
 //!
 //! Seams: `memory`, `search_node` and `at_ply` of `with_table.rs`,
 //! `search_depth`, and `next_go` here.
+//!
+//! Each sequence has a successor for fisher-esh.5 (fisher-qd7), judged by
+//! the reference past the horizon (`Reference`), with the same seed and the
+//! positions that reference names; there a variation is checked by
+//! `Reference::check_each_prefix`, which knows the draws by rule too.
 
 use std::{cmp::Reverse, collections::HashMap, num::NonZeroU8};
 
@@ -33,10 +38,9 @@ use super::super::{
         draw_rules::drawn_by_rule,
         plain_minimax::{PlainMinimax, chess_position, plain_minimax_after},
     },
-    BOUND_AT_ALPHA, DEEPER_ENTRY, IS_MATED, LOSING_CAPTURE, LOSING_CAPTURE_AFTER,
-    LOSING_CAPTURE_COLORS_SWAPPED, LOSING_CAPTURE_COLORS_SWAPPED_AFTER, MATES, MINOR_PIECES,
-    MateAtTwoPlies, play,
-    with_table::{FULL_WINDOW, ROOMY, at_ply, memory, search_node},
+    BOUND_AT_ALPHA, LOSING_CAPTURE, LOSING_CAPTURE_AFTER, LOSING_CAPTURE_COLORS_SWAPPED,
+    LOSING_CAPTURE_COLORS_SWAPPED_AFTER, MINOR_PIECES, MateAtTwoPlies, Reference, play,
+    with_table::{FULL_WINDOW, ROOMY, at_ply, memory, search_node, seen_from_the_node},
 };
 use crate::tests::{MemoryWithTable, search_depth};
 use crate::{FinishedResult, Score};
@@ -181,7 +185,7 @@ struct Place {
 /// The two mates, the losing captures and the minor pieces are each in the
 /// list three times, so each is drawn three times as often as the deeper
 /// entry or the two captures.
-fn groups() -> Result<Vec<Vec<Place>>, String> {
+fn groups(reference: Reference) -> Result<Vec<Vec<Place>>, String> {
     let mut groups = Vec::new();
     for MateAtTwoPlies {
         root,
@@ -189,7 +193,7 @@ fn groups() -> Result<Vec<Vec<Place>>, String> {
         slow,
         first_depth,
         ..
-    } in [MATES, IS_MATED]
+    } in [reference.mates(), reference.is_mated()]
     {
         let root = Position::from_fen(root).map_err(|error| error.to_string())?;
         let mut group = vec![Place {
@@ -208,7 +212,7 @@ fn groups() -> Result<Vec<Vec<Place>>, String> {
         }
         groups.extend([group.clone(), group.clone(), group]);
     }
-    for fen in [DEEPER_ENTRY.fen, BOUND_AT_ALPHA.fen] {
+    for fen in [reference.deeper_entry().fen, BOUND_AT_ALPHA.fen] {
         let position = Position::from_fen(fen).map_err(|error| error.to_string())?;
         groups.push(vec![Place {
             position,
@@ -250,18 +254,36 @@ fn draw_place(draws: &mut Draws, groups: &[Vec<Place>]) -> Result<Place, String>
 }
 
 /// Plain minimax with the draws by rule and no earlier positions, each
-/// position and depth searched once. A search here is given no earlier
-/// positions either, and no sequence searches deep enough for a repetition
-/// within it: a third occurrence needs at least eight plies, and the deepest
-/// search is five.
-#[derive(Default)]
-struct Plain(HashMap<(String, u8), PlainMinimax>);
+/// position and depth searched once: at the horizon `plain_minimax_after`,
+/// and past it the reference of `Reference::PastTheHorizon`. A search here
+/// is given no earlier positions either, and no sequence searches deep
+/// enough for a repetition within it: a third occurrence needs at least
+/// eight plies, and the deepest search is five. Past the horizon only
+/// captures and promotions are played, and a capture or a pawn move ends
+/// any repetition.
+struct Plain(Reference, HashMap<(String, u8), PlainMinimax>);
+
+impl Default for Plain {
+    fn default() -> Self {
+        Self(Reference::AtTheHorizon, HashMap::new())
+    }
+}
 
 impl Plain {
+    fn new(reference: Reference) -> Self {
+        Self(reference, HashMap::new())
+    }
+
     fn at(&mut self, position: &Position, remaining: u8) -> &PlainMinimax {
-        self.0
+        let reference = self.0;
+        self.1
             .entry((position.to_fen(), remaining))
-            .or_insert_with(|| plain_minimax_after(&[], position, remaining))
+            .or_insert_with(|| match reference {
+                Reference::AtTheHorizon => plain_minimax_after(&[], position, remaining),
+                Reference::PastTheHorizon | Reference::PastTheHorizonWithCutoffsInside => {
+                    reference.minimax(position, remaining)
+                }
+            })
     }
 
     /// Plain minimax's score of each legal move of `position` searched to
@@ -303,6 +325,14 @@ fn check_variation(
     held: i32,
     variation: &[Move],
 ) -> Result<(), String> {
+    if plain.0 != Reference::AtTheHorizon {
+        return plain.0.check_each_prefix(
+            position,
+            remaining,
+            seen_from_the_node(held, ply),
+            variation,
+        );
+    }
     let mut reached = *position;
     let mut game = vec![chess_position(position)];
     let mut ends_at_a_draw = false;
@@ -539,8 +569,18 @@ fn visit(
 /// per clause of D93, listed at the top of `with_scores.rs`.
 #[test]
 fn a_seeded_sequence_of_searches_below_the_root() -> TestResult {
-    let groups = groups()?;
-    let mut plain = Plain::default();
+    check_the_sequence_below_the_root(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn a_seeded_sequence_of_searches_below_the_root_past_the_horizon() -> TestResult {
+    check_the_sequence_below_the_root(Reference::PastTheHorizon)
+}
+
+fn check_the_sequence_below_the_root(reference: Reference) -> TestResult {
+    let groups = groups(reference)?;
+    let mut plain = Plain::new(reference);
     for entries in TABLE_SIZES {
         let mut draws = Draws(SEED);
         let mut memory = memory(entries);
@@ -664,8 +704,18 @@ fn draw_root(
 /// as a node.
 #[test]
 fn a_seeded_sequence_of_gos_at_the_root() -> TestResult {
-    let groups = groups()?;
-    let mut plain = Plain::default();
+    check_the_sequence_of_gos(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn a_seeded_sequence_of_gos_at_the_root_past_the_horizon() -> TestResult {
+    check_the_sequence_of_gos(Reference::PastTheHorizon)
+}
+
+fn check_the_sequence_of_gos(reference: Reference) -> TestResult {
+    let groups = groups(reference)?;
+    let mut plain = Plain::new(reference);
     for entries in TABLE_SIZES {
         let mut draws = Draws(SEED);
         let mut memory = memory(entries);

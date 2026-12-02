@@ -37,6 +37,8 @@ See [The reference with cutoffs inside the depth](#the-reference-with-cutoffs-in
 | [`sessions.py`](sessions.py) | fisher-esh.3: finds the literal searched values of a session that change past the horizon, and writes the successor. |
 | [`tied-root-moves.txt`](tied-root-moves.txt) | fisher-esh.3: the two D73 positions of `../../test-data/tied-root-moves.txt`, the first replaced, for the moved tie checks. |
 | [`seldepth/`](seldepth/README.md) | fisher-esh.3: the `seldepth` allowance, Stockfish 19's probes and a session, for fisher-esh.6. |
+| [`draws-root-scores.tsv`](draws-root-scores.tsv) | fisher-qd7: `../draws/root-scores.tsv` past the horizon, every root move of its 13 finished depths. |
+| [`draws-root-scores.py`](draws-root-scores.py) | fisher-qd7: writes `draws-root-scores.tsv`. |
 
 ## The rule
 
@@ -688,7 +690,8 @@ ignored until fisher-esh.5, which then deletes the old one:
 | `tied_root_moves.rs` | `the_tied_positions_tie_past_the_horizon` | by default, now |
 | `remembered_move/at_the_same_ply.rs`, `remembered_move/from_previous_root.rs` | `a_remembered_reply_keeps_the_reference_s_result`, `the_remembered_move_keeps_the_reference_s_result_from_the_position_in_hand` | by default |
 | `draws/staged.rs`, `draws/second_occurrence/staged.rs` (their roots and checks) | every root of both is in the small corpus of `staged.rs`, after its earlier positions and with its draws; `compare` now also checks that a variation per root move comes best first, that the result's score is the first variation's, and every prefix of every variation, and `check_case` asks settings 2, 3 and 255 there too | by default, as fisher-esh.2 set |
-| `draws/staged.rs`: the staged root scores of `../draws/` (`compare_staged_depth`); `table_positions/`; the Syzygy comparisons | fisher-qd7, which blocks fisher-esh.5 | — |
+| `draws/staged.rs`: the staged root scores of `../draws/` (`compare_staged_depth`); `table_positions/` | fisher-qd7 (below) | — |
+| the Syzygy comparisons | fisher-esh.8, after fisher-wkh.5 and fisher-wkh.6 | — |
 
 `check_case` makes, at one root and depth, every check those comparisons
 made: `compare` of fisher-esh.2 (score, chosen move, node bound, replay and
@@ -745,7 +748,9 @@ against it), the integration tests in `crates/search/tests/search.rs`
 nodes), and the Syzygy sessions and values staged for fisher-wkh.5 and
 fisher-wkh.6, and the staged root scores of `../draws/`. They are outside
 what this slice may change, or need new positions chosen against the
-reference past the horizon. fisher-qd7 owns them, and blocks fisher-esh.5.
+reference past the horizon. fisher-qd7 restaged all but the Syzygy ones
+([Restaged tests](#restaged-tests-outside-fisher-esh3-fisher-qd7)); the
+Syzygy ones moved to fisher-esh.8.
 
 ### How long the moved comparisons take
 
@@ -851,9 +856,10 @@ answers. They run weekly now: it shows the checks accept an honest
 search, and it times the reference's share of the comparisons until
 fisher-esh.5 activates them.
 
-**Not folded in here:** the comparisons fisher-qd7 moves for
-`table_positions`. They are not on `main` yet; whichever of fisher-esh.7
-and fisher-qd7 lands second folds them into the third form where they fit.
+**Folded in by fisher-qd7:** the checks of `table_positions` on the whole
+corpus are judged by the third form too, with their stand-in in the weekly
+part `deep-table`
+([`table_positions/`](#table_positions) under fisher-qd7).
 
 ### How long the third form takes
 
@@ -909,6 +915,248 @@ test takes the place of its stand-in in the same part: the reference's share
 stays as measured here, and the search's own time is added to it. That
 share is unknown until the search looks past the horizon. If a part then
 passes its limit, it is split again; no depth is lowered.
+
+## Restaged tests outside fisher-esh.3 (fisher-qd7)
+
+Restaged on 2026-12-01 by fisher-qd7, by an author who implements none of
+fisher-esh.5 (D140, D145, D152): the tests outside fisher-esh.3's paths
+whose values or positions assumed a search that stops at the horizon. Each
+now either holds whether the search stops at the horizon or looks past it,
+or has a successor judged past the horizon, ignored until fisher-esh.5,
+which deletes the test it replaces. Every new value came from the reference
+past the horizon (`print`, with `PRINT_WITHOUT_CUTOFFS` unless the case says
+cutoffs, and reference.py `--past-the-horizon`), from a hand count that
+holds either way, or from published counts; none came from fisher's search.
+
+### Two positions for node counts and depths
+
+- **The blocked pawns**, `4k3/8/8/p7/P7/8/8/4K3` with either side to move,
+  replace the starting position wherever a test needs the total of depth 2
+  or later (fisher-esh.3 used them for `go-nodes.uci`, above). No capture,
+  promotion or check is possible within five plies, so nothing is tried past
+  the horizon there: depth 1 plays 5 moves and depth 2 14 more, whatever the
+  order of moves (19 since the `go`), and plain minimax plays 5, 30, 200,
+  1356 and 9244 moves at depths 1 to 5, with and without looking past the
+  horizon, deepest ply equal to the depth. The starting position's nodes 20,
+  79, 80 and 81 of the schedules are their 5, 19, 20 and 21.
+- **The fork**, `3r3k/6p1/8/1p4N1/N7/3P4/8/7K b - - 0 1`, replaces the
+  puzzle of `deepening`'s tests (`5r1k/pp4pp/5p2/1BbQp1r1/7K/7P/1PP3P1/3R3R
+  b`), which past the horizon scores mate 2 by c5f2 already at depth 1 with
+  229 nodes (cutoffs), so its depths 1 and 2 no longer choose different
+  moves. Found by hand against the reference. After any Black move White
+  has no capture and is not in check, so depth 1 plays its 15 legal moves
+  either way: b5a4 alone best, cp 300, variation b5a4. Past the horizon
+  depth 2 answers b5a4 with Ng5f7+, which forks the king and the rook: d8d3
+  alone best, cp 100, 647 moves without cutoffs. Today's search keeps b5a4
+  at depth 2.
+
+### Values that hold either way
+
+| Test | Before | After |
+|---|---|---|
+| `search.rs` `starting_position_depth_two_counts_only_moves_played` | starting position, 59 | `depth_two_counts_only_moves_played`: blocked pawns, 14 |
+| `search.rs` `checks_for_an_interrupt_before_each_node` | starting position, 59 nodes, interrupts at 1, 2, 22, 59 | blocked pawns, 14 nodes, at 1, 2, 7, 14 |
+| `search.rs` `tied_root_moves_keep_legal_order_across_the_last_requested_place` | `7k/q7/8/8/8/8/8/R6K w`: a1a7 500, a1a2 and a1a3 -400 | `7k/n7/8/8/8/8/8/R6K w`: a1a7 500, a1a2 and a1a3 200; 15 nodes both ways. Past the horizon the queen takes a rook left on the a-file: a1a2 scores -900 |
+| `deepening` `reports_totals_from_the_start_of_go` | starting position, 20 and 79 | blocked pawns, 5 and 19 |
+| `deepening` `node_limit_counts_entries_even_when_a_depth_is_interrupted` | limits 0, 19, 20, 21, 78, 79 | 0, 4, 5, 6, 18, 19 on the blocked pawns |
+| `deepening` `depth_is_clamped_before_narrowing`, `the_first_limit_reached_ends_search` | 79, [20, 79]; limits (1, 79), (2, 20) | 19, [5, 19]; (1, 19), (2, 5) |
+| `deepening` clocks: `missing_clock_keeps_the_default_or_explicit_depth`, `the_other_colors_clock_does_not_limit_white`, `a_request_without_any_limits_finishes_the_default_depth` | starting position: 20, 79, 80..=9762, up to 216,365 more | blocked pawns: 5, 19, 24..=219, then 5 to 1356 more |
+| `deepening` `the_other_colors_clock_does_not_limit_black` | `7k/8/5K1Q/8/8/8/8/8 b`: cp -900 at depth 2, mate -1 after | blocked pawns, Black to move: past the horizon Qg7 is already checkmate at depth 2 there (D141) |
+| `deepening` `forecasts_with_the_duration_of_the_last_depth`, `longer_second_depth_refuses_depth_three`, `shorter_second_depth_admits_depth_three` | readings at 20, 79, 81; 80, 79, 80 entered | at 5, 19, 21; 20, 19, 20 |
+| `deepening` `running_out_of_search_time_inside_depth_two_keeps_the_puzzle_move` | puzzle: readings at 30 and 60, 59 entered, g5g2 | fork: at 15 and 20, 19 entered, b5a4 |
+| `deepening` `expiry_or_interrupt_inside_depth_two_keeps_the_puzzle_move` | puzzle: every 60 nodes, readings 0, 30, 30, 60, g5g2 | fork: every 20, readings 0, 15, 15, 20, b5a4 |
+| `deepening` `expiry_inside_depth_three_keeps_the_second_variation` | every 81, 80 entered, 20 and 79 | blocked pawns: every 21, 20 entered, 5 and 19 |
+| `deepening` `reads_elapsed_time_at_depth_boundaries_and_every_1024_nodes`, `counts_entries_until_nodes_or_movetime_refuses_entry` | starts with 20, 79; expiry at 81 | blocked pawns: 5, 19; expiry at 21 |
+| `deepening` pondering: `ponderhit_keeps_the_clock_from_go_after_expiry`, `depth_limit_ends_the_work_while_pondering`, `ponderhit_keeps_movetime_from_go_after_expiry` | schedules at 20, 79, 80, 81 | blocked pawns at 5, 19, 20, 21 |
+| `deepening/tests/game.rs` `the_variation_of_an_earlier_go_does_not_break_ties` | after 1.e4 e5 2.Nf3: a7a6 at cp 0 | `8/8/8/3K4/4N3/k3p3/6B1/8 b`: a3b2 at cp -500 |
+| `uci/tests/staged/pondering.rs` | a comment citing 59 and 79 | the comment; `nodes 30` falls inside depth 2 either way |
+
+The last but one: past the horizon Nxe5 is seen at depth 1 after 2.Nf3, so
+a7a6 scores -100 and d7d6 is the first equal-best move at depths 1, 2 and 3
+(cp 0, cutoffs), and the earlier `go` could send the first move itself. The
+new position was found by a seeded search against both forms of
+reference.py and checked with `print`: no Black capture or check, and after
+no Black move can White take, so every move scores -500 to depth 1 either
+way and a3b2 is first in fisher's legal order; to depth 3 e3e2 alone is
+best, +300, both ways.
+
+Unchanged because they hold either way: the depth-1 tests at the starting
+position (20 nodes), the nodes and clock readings inside depth 2 (21 to 30),
+the interrupts inside the puzzle's depth 1 (15 and 14 nodes), the mate in one
+and the free capture of `search.rs`, the first ten mates in two at depth 4,
+and the starting position's equal scores at depths 1 and 2 (every root move
+cp 0 past the horizon too, 477 nodes without cutoffs).
+
+### Successors judged past the horizon
+
+Each is ignored until fisher-esh.5, which deletes the test in the second
+column.
+
+| Successor | Replaces | Expected |
+|---|---|---|
+| `search.rs` `stalemate_on_the_horizon_scores_0_past_it` | `stalemate_is_avoided_before_the_horizon_and_scored_as_material_on_it` | depths 1 and 2: cp 900 by b5a6 alone (the seventh exchange) |
+| `search.rs` `quiet_move_beats_a_capture_taken_back_past_the_horizon` | `quiet_move_beats_a_capture_that_allows_a_recapture` | depth 1 cp 700, not d1d5 (the first exchange); depth 2 cp 800 by d1c2 or d1c1, which win the pawn on c6 past the horizon |
+| `search.rs` `free_knight_capture_keeps_the_remaining_material_past_the_horizon` | `free_knight_capture_keeps_the_remaining_material_after_a_reply` | cp 1500, the variation replayed past the horizon |
+| `search.rs` `depth_one_searches_each_legal_move_past_the_horizon` | `depth_one_counts_each_legal_move_from_the_published_positions`, which stays exact until then (depth-1 nodes = published D1 count) | one variation per root move = published D1 count, and at least that many nodes (D144) |
+| `deepening/tests/search.rs` `reports_the_finished_depth_before_the_best_move_past_the_horizon`, `explicit_limits_can_search_beyond_four_plies_past_the_horizon` | the same tests without `_past_the_horizon`, which keep the totals of `../uci-depth-and-nodes/` until then (1, 23, 24..=75, 25..=857, 26..=3138; `nodes 3138`) | the forced position `7k/8/5K1Q/8/8/8/8/8 b`: 1, 23..=33, 24..=85, 25..=1075, 26..=3276; `nodes 3276`. The reference without cutoffs plays 1, 32, 52, 990 and 2201 moves at depths 1 to 5 (as for `go-nodes.uci` above) |
+| `deepening` `the_fork_keeps_the_last_finished_depth_past_the_horizon` | `puzzle_keeps_the_last_finished_depth` | the fork; depth 1 as above; interrupted at node 20: 19 entered, b5a4 with no ponder move; finished: depth 2 between 30 and 662 nodes, cp 100, variation from d8d3, and a second move, the ponder move, that is one of the four replies the reference scores best after d8d3 (a4b2, a4b6, a4c5, g5f7, cp -100 for White) |
+| `draws/staged.rs` `the_staged_root_scores_past_the_horizon_with_earlier_positions`, `the_staged_root_scores_of_the_openings_past_the_horizon` | `the_staged_root_scores_with_earlier_positions_and_a_table_of_no_entries` | `draws-root-scores.tsv` (below), and `past_the_horizon::compare` at each depth |
+| `table_positions/`: every check that runs the search, with `_past_the_horizon` added to its name, and the six corpus checks also `..._on_the_whole_corpus_past_the_horizon` | the same test without it | the reference past the horizon (below) |
+
+`draws/staged.rs`'s other two comparisons (the corpus with no earlier
+positions, and `ROOTS`) were moved by fisher-esh.3: the corpus checks of
+`moved.rs` with the draws by rule, and the roots in the small corpus.
+fisher-esh.5 deletes them too.
+
+### The staged root scores of `../draws/`
+
+[`draws-root-scores.tsv`](draws-root-scores.tsv) holds every root move of
+the 13 finished depths of `../draws/root-scores.tsv` past the horizon, in
+its fields: 374 root moves. [`draws-root-scores.py`](draws-root-scores.py)
+wrote it. The roots of `fifty-moves` and `insufficient-material` come from
+reference.py `--past-the-horizon` with the earlier positions, which plays
+every move, and `print` without cutoffs gives the same scores at every
+depth; a variation is literal where exactly one reaches its score. The two
+openings come from `print` with cutoffs past the horizon (D152), as
+fisher-esh.3 took them for `draws/opening-4-*.uci`, and agree with its
+counts: from the FEN 28 root moves at cp 1400, 7 at cp 1300 and one at cp
+600 at every depth; with the moves 28, 6 and one, and a2b1 at cp 0, the
+third occurrence, its variation a2b1 alone. What changes past the horizon:
+in `insufficient-material` Bxc3 reaches king and bishop against king, and
+Ke2 and Kd1, after which Black takes the bishop and the king takes the pawn,
+king against king: cp 0, both draws by rule; Bf4, Kf2 and Kf1 lose the
+bishop, cp -100. The openings' 1500, 1600 and 1200 go.
+
+`the_reference_past_the_horizon_gives_the_staged_root_scores_of_small_roots`
+checks the small roots on every commit (86 root moves);
+`the_reference_past_the_horizon_gives_the_staged_root_scores_of_the_openings`
+checks the 288 of the openings with the third form (D153), which gives
+every row the form with cutoffs past the horizon wrote: 0.25 s in release,
+in the release step of `scripts/check` (20 s with the form that wrote
+them).
+
+### `table_positions/`
+
+Every check there is judged by a `Reference`: `AtTheHorizon`, plain minimax
+as before, or `PastTheHorizon`, the reference without cutoffs with the draws
+by rule. The checks of positions now run both. Each check that runs the
+search has a successor named `..._past_the_horizon`, ignored until
+fisher-esh.5, that runs the same body with `Reference::PastTheHorizon` and
+its positions; the corpus checks there visit the roots given alone of the
+small corpus of `staged.rs` (D152). The six corpus checks (from an empty
+table with `TRANSPOSED`, filled two plies before, filled by a deeper
+search, from a small table, after an interrupted search, and every
+reported variation) also keep the whole corpus at today's depths with the
+same table setups, judged by the third form
+(`Reference::PastTheHorizonWithCutoffsInside`, D153), in successors named
+`..._on_the_whole_corpus_past_the_horizon` (the review of pull request
+#230: a stale bound that a search two plies earlier leaves on a seeded walk
+escapes the small corpus). Where a property failed past the horizon, the
+positions changed:
+
+- **`DEEPER_ENTRY`** (`4k3/8/2p5/3p4/8/8/8/3RK3 w`): past the horizon Rxd5
+  cxd5 is seen with one ply left, so it scores +300 to one ply and to two.
+  `DEEPER_ENTRY_PAST_THE_HORIZON` is `7k/8/8/8/3p1n2/8/8/3R2K1 w`, chosen by
+  hand: Rxd4 alone scores +200 to one ply and every other move but Rd3 +100;
+  to two plies Black answers Rxd4 with Ne2+, a quiet check that forks the
+  king and the rook (not tried past the horizon, D142), and after the rook
+  is taken king and knight against king is a draw by rule: 0. The best moves
+  to two plies, +100, are the quiet rook and king moves after which Black has
+  no capture and no check. `DeeperEntry` now records the four scores each
+  check needs (300, 400, 300, -100 before; 100, 200, 100, 0 past the
+  horizon).
+- **`MATES` and `IS_MATED`** keep their positions; past the horizon the
+  mates are seen one ply earlier (D141), so their first depths are 3 and 4,
+  not 4 and 5. At the first depth plus 2 the reference gives the same mates
+  as before (mate 2 and mate 3 for the fast and slow root moves; mate -3 for
+  a7a6 and mate -2 for a7a5). `each_mate_is_reached_at_two_plies` now also
+  checks that one ply less does not see the mate.
+- **`INTERRUPTED`** (perft position 2) keeps its property, but the reference
+  without cutoffs does not finish it. `INTERRUPTED_PAST_THE_HORIZON` is
+  `2K2k2/4q3/1b6/5B2/8/2R5/3r4/Q7 w`, found by a seeded search over two
+  kings, queens, rooks and bishops: 39 legal moves, none a check, each
+  leaving at least 19 replies; cp 0 to two plies, 13,039 nodes.
+- **`for_a_game.rs`'s `INTERRUPTED_GO`** plays up to 270 moves to depth 1
+  past the horizon, so the 21st move asked can fall inside depth 1. Its
+  successor uses the fork, whose depth 1 plays 15 and whose best move
+  changes at depth 2 (`the_interrupted_go_past_the_horizon_finishes_depth_one_first`
+  checks both now).
+- **`TRANSPOSED`**, the knights' game from the starting position, the roots
+  two plies after the corpus's, and the tie after c2c3 are judged by the
+  third form: the form without cutoffs did not finish one of the two-ply
+  roots in nine minutes. The tie after c2c3 holds past the horizon (b4a6,
+  b4c6 and d7d5 at cp 0, b4a6 first) with the form with cutoffs past the
+  horizon (2.2 s in release) and with the third form (0.05 s), which the
+  release step of `scripts/check` runs.
+
+Unchanged and checked past the horizon now: `TWO_CAPTURES` ties at depth 1
+(d1d5, h3g5) and at depth 3 across the second place (h3g5 at 800, four
+moves at 700), the free queen's tie of quiet moves below the root, the
+shared slot, the same hash, the bound position's variation of three plies,
+and the losing capture and its colors swapped to depth 4.
+
+Not checkable before fisher-esh.5: whether its search still returns bounds
+away from the score at `MINOR_PIECES` and the losing captures
+(`the_sequence_positions_return_bounds_away_from_their_scores_past_the_horizon`),
+whether it still reaches `TRANSPOSED`'s transposition, whether depth 3 at
+`TIE_AFTER_THE_PREVIOUS_VARIATION` still begins c2c3 b4c6, and whether
+`FIRST_VARIATION_SAMPLE` still shows a difference. Each test says what to do
+if not.
+
+### Seen failing
+
+Run with `--ignored` in release on fisher at `87a0d00` with these changes,
+36 of the 47 successors that run the search fail on today's search: every
+one of `with_table.rs` but one, on the small corpus and on the whole corpus,
+both sequences, the deeper entry, the mates, the interrupted positions, the
+earlier roots and games, the staged root scores of `../draws/`, the
+stalemate and the recapture of `search.rs`, and the fork of `deepening`.
+These 11 pass, because on their positions today's search already gives what
+they ask:
+
+- `a_remembered_move_is_played_from_the_position_in_hand` (the free queen:
+  nothing past the horizon changes Rxa7),
+  `a_fail_low_keeps_the_move_of_an_existing_entry`,
+  `a_table_move_that_captures_does_not_become_a_killer_move` (beta at 0,
+  which the capture reaches either way),
+  `a_finished_root_stores_its_best_score_at_two_variations` (only two
+  different scores are asked), `a_bound_at_alpha_does_not_answer_alpha_minus_one`
+  and `an_interrupted_search_leaves_nothing_false_below_it` (`TWO_CAPTURES`
+  and `LOSING_CAPTURE` score the same either way at their depths), and
+  `the_sequence_positions_return_bounds_away_from_their_scores`: each runs
+  the same body as the test it replaces, which fisher-cba.4, fisher-cba.7
+  and fisher-cba.8 showed failing on their broken copies; only the
+  reference and the positions differ. The review of pull request #230 saw
+  each fail on a broken copy outside the checkout.
+- `free_knight_capture_keeps_the_remaining_material_past_the_horizon`: the
+  same score either way.
+- `depth_one_searches_each_legal_move_past_the_horizon` and the two forced
+  position successors of `deepening/tests/search.rs`: their bounds are
+  wider than today's exact counts, which the tests they replace keep until
+  fisher-esh.5.
+
+### Where the slow ones run
+
+- **The release step of `scripts/check`**, now: the tie after c2c3
+  (0.05 s) and the staged root scores of the openings (0.25 s), both with
+  the third form.
+- **The weekly part `deep-table`** (`scripts/check-published-suite
+  deep-table`), now: `the_reference_standing_in_passes_the_table_checks_on_the_whole_corpus`,
+  the cases of the six whole-corpus checks with the reference standing in
+  for the search, which times the reference's share of them: 119 s in
+  release on the machine above, 275 s on the weekly runner, where the
+  part took 4.9 minutes from start to end, toolchain and build included (run
+  46883473171 on this branch; there `published`, `deep` and `deep-perft`
+  took 13.5, 15.4 and 17.8 minutes).
+  The table checks run the search with a table, so the reference cannot
+  stand in inside them.
+- **Once fisher-esh.5 activates them**, the six whole-corpus checks, the
+  knights' game and the staged root scores of the openings keep an ignore
+  that says to run them in release mode and take the stand-in's place in
+  `deep-table`. Each asks the reference at most what the stand-in asks, and
+  each check runs in its own process, so the part may take up to the
+  stand-in's time for each of them, with the search's own time added; if it
+  then passes its 40 minutes, it is split again, as for the other parts.
 
 ## Reproducing
 
@@ -972,6 +1220,17 @@ fisher-esh.3 moved the other comparisons of the tests of `search`
    `the_search_passes_the_comparison_on_the_corpus_with_cutoffs_past_the_horizon`
    of `staged.rs`; the games on kept tables stay a test run by hand;
 3. updates `../pondering/README.md` and `../README.md` where they cite the
-   promotion position, the 59 and 79, and the 3138.
+   promotion position, the 59 and 79, and the 3138;
+4. for fisher-qd7 ([Restaged tests](#restaged-tests-outside-fisher-esh3-fisher-qd7)):
+   deletes the tests the successors replace, in `crates/search/tests/search.rs`,
+   `crates/deepening/src/tests.rs`, `draws/staged.rs` (its three comparisons
+   with the search) and `table_positions/` (each check run at the horizon
+   whose successor runs it past it, with the `Reference::AtTheHorizon` arms
+   and constants that only they use), and deletes each `#[ignore =
+   "fisher-esh.5 ..."]` there; the successors whose ignore says to run them
+   in release mode keep it and replace the stand-in of `deep-table`
+   ([Where the slow ones run](#where-the-slow-ones-run)). The checks of
+   positions run both references until then, and keep the one past the
+   horizon.
 
 `seldepth/` waits for fisher-esh.6.

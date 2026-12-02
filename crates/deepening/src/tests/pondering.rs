@@ -27,6 +27,31 @@ fn run_schedule(
     attempted_next_node: bool,
 ) {
     run_schedule_reading_every::<1>(
+        Position::starting(),
+        limits,
+        readings,
+        depths,
+        final_millis,
+        total_nodes,
+        attempted_next_node,
+    );
+}
+
+/// As `run_schedule`, on the blocked pawns (`blocked_pawns`), for the
+/// schedules that read the clock at the end of depth 2 or inside depth 3:
+/// the starting position's nodes 20, 79, 80 and 81 are their 5, 19, 20 and
+/// 21, whether the search stops at the horizon or looks past it
+/// (fisher-qd7).
+fn run_blocked_pawns_schedule(
+    limits: Limits,
+    readings: &[Reading],
+    depths: &[(u8, u64, Option<u64>)],
+    final_millis: u64,
+    total_nodes: Option<u64>,
+    attempted_next_node: bool,
+) {
+    run_schedule_reading_every::<1>(
+        blocked_pawns(Color::White),
         limits,
         readings,
         depths,
@@ -39,6 +64,7 @@ fn run_schedule(
 /// As `run_schedule`, with the clock read every `NODES_BETWEEN_READINGS`
 /// nodes outside the first node after `ponderhit`.
 fn run_schedule_reading_every<const NODES_BETWEEN_READINGS: u64>(
+    position: Position,
     limits: Limits,
     readings: &[Reading],
     depths: &[(u8, u64, Option<u64>)],
@@ -47,7 +73,7 @@ fn run_schedule_reading_every<const NODES_BETWEEN_READINGS: u64>(
     attempted_next_node: bool,
 ) {
     let request = SearchRequest {
-        position: Position::starting(),
+        position,
         earlier: Arc::default(),
         requested_variations: NonZeroU8::MIN,
         limits,
@@ -167,12 +193,12 @@ fn ponderhit_keeps_the_clock_from_go_before_expiry() {
 
 #[test]
 fn ponderhit_keeps_the_clock_from_go_after_expiry() {
-    run_schedule(
+    run_blocked_pawns_schedule(
         white_clock(1500),
-        &[node(20, 5), node(79, 30), hit_at_node(81, 1000)],
-        &[(1, 5, Some(20)), (2, 30, Some(79))],
+        &[node(5, 5), node(19, 30), hit_at_node(21, 1000)],
+        &[(1, 5, Some(5)), (2, 30, Some(19))],
         1000,
-        Some(80),
+        Some(20),
         true,
     );
 }
@@ -198,15 +224,15 @@ fn ponderhit_between_depths_applies_the_depth_growth_factor() {
 
 #[test]
 fn depth_limit_ends_the_work_while_pondering() {
-    run_schedule(
+    run_blocked_pawns_schedule(
         Limits {
             depth: Some(2),
             ..white_clock(1500)
         },
-        &[node(20, 5), node(79, 10)],
-        &[(1, 5, Some(20)), (2, 10, Some(79))],
+        &[node(5, 5), node(19, 10)],
+        &[(1, 5, Some(5)), (2, 10, Some(19))],
         10,
-        Some(79),
+        Some(19),
         false,
     );
 }
@@ -243,22 +269,22 @@ fn ponderhit_keeps_the_node_count_from_go() {
 
 #[test]
 fn ponderhit_keeps_movetime_from_go_after_expiry() {
-    run_schedule(
+    run_blocked_pawns_schedule(
         Limits {
             movetime: Some(Duration::from_millis(50)),
             ..Limits::default()
         },
         &[
-            node(20, 5),
-            node(79, 10),
-            node(80, 300),
+            node(5, 5),
+            node(19, 10),
+            node(20, 300),
             Reading {
                 at: At::BeforeNodeAfterDepth(3, 2),
                 millis: 1000,
                 hit: true,
             },
         ],
-        &[(1, 5, Some(20)), (2, 10, Some(79)), (3, 300, None)],
+        &[(1, 5, Some(5)), (2, 10, Some(19)), (3, 300, None)],
         1000,
         None,
         true,
@@ -282,6 +308,7 @@ fn ponderhit_keeps_movetime_from_go_after_expiry() {
 #[test]
 fn ponderhit_reads_the_clock_at_the_next_node_between_readings() {
     run_schedule_reading_every::<4>(
+        Position::starting(),
         Limits {
             movetime: Some(Duration::from_millis(50)),
             ..Limits::default()
@@ -300,7 +327,7 @@ fn ponderhit_reads_the_clock_at_the_next_node_between_readings() {
 // which is discarded (D11), so the depth-1 move is returned with 30 nodes
 // (the sixth schedule of schedules.md, without its `ponderhit`). A copy that
 // checks the node limit only between depths while pondering finishes depth 2
-// at 79 nodes.
+// at 79 nodes, or past the horizon at more (fisher-qd7).
 #[test]
 fn node_limit_inside_a_depth_ends_the_work_while_pondering() {
     run_schedule(

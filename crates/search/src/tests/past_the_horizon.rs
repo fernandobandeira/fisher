@@ -36,7 +36,7 @@ mod mates;
 mod moved;
 mod print;
 mod replay;
-mod staged;
+pub(super) mod staged;
 mod witness;
 
 use std::num::NonZeroU8;
@@ -61,7 +61,7 @@ type Search = dyn Fn(&[Position], &Position, u8, NonZeroU8) -> Option<FinishedRe
 /// One finished depth of the search that `search` exports, given the
 /// earlier positions, with a table of no entries and fresh move order
 /// memory. Its variations are best first, each with its exact score.
-fn exported(
+pub(super) fn exported(
     earlier: &[Position],
     position: &Position,
     depth: u8,
@@ -92,7 +92,7 @@ fn one_variation(
 
 /// The draws the reference scores 0 at every position but the root.
 #[derive(Clone, Copy)]
-enum Draws {
+pub(super) enum Draws {
     /// D119.
     ByRule,
     /// D119 and D121.
@@ -169,7 +169,7 @@ fn standing_in(
 /// reference's count, which plays every move. With a variation for every
 /// root move: each root move's score is the reference's (D152), and each
 /// variation replays past the horizon.
-fn compare(
+pub(super) fn compare(
     search: &Search,
     draws: Draws,
     horizon: Horizon,
@@ -370,7 +370,7 @@ fn check_chosen_move(
 /// and otherwise by the reference over what is left of the depth, none past
 /// the horizon, given every position before it. Seen from the root, the
 /// score must equal the reported one.
-fn check_each_prefix(
+pub(super) fn check_each_prefix(
     draws: Draws,
     horizon: Horizon,
     earlier: &[Position],

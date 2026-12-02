@@ -395,14 +395,17 @@ impl SharedState {
 }
 
 // Added on 2026-11-29 by the stager of PR #198, after review (decision 2).
-// From the starting position depth 1 enters 20 nodes and depth 2 59 more
-// (fisher-4yn), so `nodes 30` falls inside depth 2. A node limit reached
-// while pondering ends the work (D112), counted from the go (rule 11;
-// schedules.md, the sixth schedule): depth 2 is discarded (D11) and the
+// From the starting position depth 1 enters 20 nodes, nothing is tried past
+// the horizon there (fisher-r6y D145), and depth 2 at least 21 more: the
+// first root move and its 20 replies. That is 59 more when the search stops
+// at the horizon (fisher-4yn), and more once it looks past it (D144). So
+// `nodes 30` falls inside depth 2 either way (fisher-qd7). A node limit
+// reached while pondering ends the work (D112), counted from the go (rule
+// 11; schedules.md, the sixth schedule): depth 2 is discarded (D11) and the
 // depth-1 move is held until `ponderhit` (rule 2), then sent at once with
 // no ponder move, since depth 1's variation has one move (D106). A copy that
 // checks the node limit only between depths while pondering finishes depth
-// 2 at 79 nodes.
+// 2, at 79 nodes when the search stops at the horizon.
 #[test]
 fn a_node_limit_inside_a_depth_ends_the_search_while_pondering() -> io::Result<()> {
     let (reports, worker_reports) = mpsc::channel();

@@ -35,18 +35,17 @@
 //! the earlier root's entry before one of its own shallower depths replaces
 //! it depends on the order the search tries moves, so it is not the check
 //! of those copies; on that throwaway copy it passed on both.
+//!
+//! Each check has a successor judged by the reference past the horizon for
+//! fisher-esh.5 (fisher-qd7, `Reference`), with that reference's positions.
 
 use std::num::NonZeroU8;
 
 use rules::Position;
 
 use super::{
-    super::{
-        game::Game,
-        plain_minimax::{plain_minimax, scored_variations},
-        several_variations::check_variations,
-    },
-    DEEPER_ENTRY, IS_MATED, MATES, MateAtTwoPlies, TWO_CAPTURES, play, play_all,
+    super::game::Game,
+    MateAtTwoPlies, Reference, TWO_CAPTURES, play, play_all,
     with_table::{ROOMY, at_ply, search_node},
 };
 use crate::Score;
@@ -72,12 +71,13 @@ struct EarlierRoot {
 ///   along their fast paths, where the side to move mates in one ply and is
 ///   mated in two, each to the two depths that see the mate. For the copy
 ///   that stores the root as if it were one ply below itself.
-fn earlier_roots() -> Result<Vec<EarlierRoot>, String> {
+fn earlier_roots(reference: Reference) -> Result<Vec<EarlierRoot>, String> {
     let mut roots = Vec::new();
-    for (fen, depth) in [(DEEPER_ENTRY.fen, 1), (TWO_CAPTURES, 3)] {
+    for (fen, depth) in [(reference.deeper_entry().fen, 1), (TWO_CAPTURES, 3)] {
         let position = Position::from_fen(fen).map_err(|error| error.to_string())?;
         for setting in [2, 255] {
-            let ranked: Vec<Score> = scored_variations(&position, depth, setting)
+            let ranked: Vec<Score> = reference
+                .variations(&position, depth, setting)
                 .into_iter()
                 .map(|(score, _)| score)
                 .collect();
@@ -86,7 +86,7 @@ fn earlier_roots() -> Result<Vec<EarlierRoot>, String> {
             };
             if ranked.len() < 2 || first == last {
                 return Err(format!(
-                    "{fen} to depth {depth} at setting {setting}: plain minimax ranks \
+                    "{fen} to depth {depth} at setting {setting}: the reference ranks \
                      {first:?} first and {last:?} last"
                 ));
             }
@@ -99,20 +99,21 @@ fn earlier_roots() -> Result<Vec<EarlierRoot>, String> {
     }
     for MateAtTwoPlies {
         root, fast, mate, ..
-    } in [MATES, IS_MATED]
+    } in [reference.mates(), reference.is_mated()]
     {
         let root = Position::from_fen(root).map_err(|error| error.to_string())?;
         let position = play_all(&root, &fast)?;
         let Score::Mate { plies, .. } = mate else {
             return Err(format!("{}: not a mate", root.to_fen()));
         };
-        // A position at the horizon is scored as it stands, so a mate in
-        // `plies` plies is seen from one ply deeper.
-        for depth in plies + 1..=plies + 2 {
-            let found = plain_minimax(&position, depth).score;
+        // At the horizon a position is scored as it stands, so a mate in
+        // `plies` plies is seen from one ply deeper; past it, from `plies`.
+        let first = reference.plies_to_see_a_mate(plies);
+        for depth in first..=first + 1 {
+            let found = reference.minimax(&position, depth).score;
             if found != mate {
                 return Err(format!(
-                    "{} to depth {depth}: plain minimax scores {found:?}, not {mate:?}",
+                    "{} to depth {depth}: the reference scores {found:?}, not {mate:?}",
                     position.to_fen()
                 ));
             }
@@ -150,13 +151,23 @@ fn earlier_roots() -> Result<Vec<EarlierRoot>, String> {
 /// earlier `go`'s score, which searched on and passed before.
 #[test]
 fn an_earlier_root_answers_a_later_search_with_its_score() -> TestResult {
+    check_an_earlier_root(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn an_earlier_root_answers_a_later_search_with_its_score_past_the_horizon() -> TestResult {
+    check_an_earlier_root(Reference::PastTheHorizon)
+}
+
+fn check_an_earlier_root(reference: Reference) -> TestResult {
     for EarlierRoot {
         position,
         depth,
         setting,
-    } in earlier_roots()?
+    } in earlier_roots(reference)?
     {
-        let plain = plain_minimax(&position, depth).score;
+        let plain = reference.minimax(&position, depth).score;
         for ply in 1..=4 {
             let held = at_ply(plain, ply);
             for window in [(held - 1, held), (held, held + 1)] {
@@ -179,7 +190,7 @@ fn an_earlier_root_answers_a_later_search_with_its_score() -> TestResult {
                 })?;
                 assert_eq!(
                     result.score, held,
-                    "{case}: plain minimax holds {plain:?} there"
+                    "{case}: the reference holds {plain:?} there"
                 );
             }
         }
@@ -207,7 +218,14 @@ struct Go {
 ///   Ng8): `go`s after one, two and three plies to depths 3, 2 and 1, then
 ///   after four to depth 4. That root has the first position's hash, so
 ///   it reaches each earlier root again at the ply it was played at.
-fn games() -> Vec<(&'static str, Vec<Go>)> {
+fn games(reference: Reference) -> Vec<(&'static str, Vec<Go>)> {
+    let mut games = mate_games(reference);
+    games.push(knights_game());
+    games
+}
+
+/// The games from `MATES`'s and `IS_MATED`'s roots of `reference`.
+fn mate_games(reference: Reference) -> Vec<(&'static str, Vec<Go>)> {
     let mut games = Vec::new();
     for MateAtTwoPlies {
         root,
@@ -215,7 +233,7 @@ fn games() -> Vec<(&'static str, Vec<Go>)> {
         slow,
         first_depth,
         ..
-    } in [MATES, IS_MATED]
+    } in [reference.mates(), reference.is_mated()]
     {
         let last = first_depth + 1;
         let mut gos = Vec::new();
@@ -236,6 +254,11 @@ fn games() -> Vec<(&'static str, Vec<Go>)> {
         }
         games.push((root, gos));
     }
+    games
+}
+
+/// The game from the starting position, the knights out and back.
+fn knights_game() -> (&'static str, Vec<Go>) {
     let knights = ["g1f3", "g8f6", "f3g1", "f6g8"];
     let gos = [(1, 3), (2, 2), (3, 1), (4, 4)]
         .into_iter()
@@ -244,8 +267,7 @@ fn games() -> Vec<(&'static str, Vec<Go>)> {
             depth,
         })
         .collect();
-    games.push((STARTING, gos));
-    games
+    (STARTING, gos)
 }
 
 const STARTING: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -257,7 +279,39 @@ const STARTING: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
 /// to its score (`check_variations`).
 #[test]
 fn a_game_that_comes_back_to_earlier_roots() -> TestResult {
-    for (first, gos) in games() {
+    check_games(Reference::AtTheHorizon, games(Reference::AtTheHorizon))
+}
+
+/// The games from the mates' roots past the horizon. The game of knights
+/// out and back deepens the starting position to depth 4, where the
+/// reference past the horizon without cutoffs does not finish in a test's
+/// time; it is judged below with the reference with cutoffs past the
+/// horizon only (D152).
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn a_game_that_comes_back_to_earlier_roots_past_the_horizon() -> TestResult {
+    check_games(
+        Reference::PastTheHorizon,
+        mate_games(Reference::PastTheHorizon),
+    )
+}
+
+/// The game of knights out and back past the horizon, judged by the third
+/// form (D153): the starting position to depth 4 at every setting, with
+/// every variation's prefixes scored, is too much for the reference without
+/// cutoffs.
+#[test]
+#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
+            run in release mode"]
+fn the_knights_game_comes_back_to_earlier_roots_past_the_horizon() -> TestResult {
+    check_games(
+        Reference::PastTheHorizonWithCutoffsInside,
+        vec![knights_game()],
+    )
+}
+
+fn check_games(reference: Reference, games: Vec<(&'static str, Vec<Go>)>) -> TestResult {
+    for (first, gos) in games {
         let start = Position::from_fen(first)?;
         for setting in [1, 255] {
             for entries in [ROOMY, 4] {
@@ -276,7 +330,7 @@ fn a_game_that_comes_back_to_earlier_roots() -> TestResult {
                             .iter()
                             .map(|(score, moves)| (*score, moves.as_slice()))
                             .collect();
-                        let found = plain_minimax(&root, each).score;
+                        let found = reference.minimax(&root, each).score;
                         let case = format!(
                             "{} entries, setting {setting}, go {number}: {} at depth {each}",
                             entries,
@@ -284,12 +338,13 @@ fn a_game_that_comes_back_to_earlier_roots() -> TestResult {
                         );
                         if result.score != found {
                             return Err(format!(
-                                "{case}: score {:?}, plain minimax {found:?}",
+                                "{case}: score {:?}, the reference {found:?}",
                                 result.score
                             )
                             .into());
                         }
-                        check_variations(&root, each, setting, &variations)
+                        reference
+                            .check_variations(&root, each, setting, &variations)
                             .map_err(|error| format!("{case}: {error}"))?;
                     }
                 }
@@ -325,8 +380,49 @@ fn the_knights_come_back_to_the_first_root() -> TestResult {
 /// minimax gives -100 (at ply 1 with the window (-101, -100), the first case).
 #[test]
 fn an_interrupted_go_leaves_no_score_for_a_later_go() -> TestResult {
-    let position = Position::from_fen(INTERRUPTED_GO)?;
-    let plain = plain_minimax(&position, 2).score;
+    check_an_interrupted_go(Reference::AtTheHorizon, INTERRUPTED_GO)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn an_interrupted_go_leaves_no_score_for_a_later_go_past_the_horizon() -> TestResult {
+    check_an_interrupted_go(Reference::PastTheHorizon, INTERRUPTED_GO_PAST_THE_HORIZON)
+}
+
+/// What `INTERRUPTED_GO_PAST_THE_HORIZON` needs, now: the reference past
+/// the horizon plays at most 20 moves to depth 1, which bounds the moves any
+/// search plays there, so depth 1 finishes before the 21st; and the best
+/// move to depth 1 is not the best move to depth 2, so a root that stored
+/// its best so far after trying the previous best first would store a score
+/// the reference does not give.
+#[test]
+fn the_interrupted_go_past_the_horizon_finishes_depth_one_first() -> TestResult {
+    let position = Position::from_fen(INTERRUPTED_GO_PAST_THE_HORIZON)?;
+    let reference = Reference::PastTheHorizon;
+    let first = reference.minimax(&position, 1);
+    assert!(first.nodes <= 20, "{} moves to depth 1", first.nodes);
+    let second = reference.minimax(&position, 2);
+    let best = |found: &crate::tests::plain_minimax::PlainMinimax| -> Vec<_> {
+        found
+            .root_moves
+            .iter()
+            .filter(|&&(_, score)| score == found.score)
+            .map(|&(movement, _)| movement)
+            .collect()
+    };
+    let (best_first, best_second) = (best(&first), best(&second));
+    assert!(
+        best_first
+            .iter()
+            .all(|movement| !best_second.contains(movement)),
+        "a best move to depth 1 is also best to depth 2"
+    );
+    Ok(())
+}
+
+fn check_an_interrupted_go(reference: Reference, fen: &str) -> TestResult {
+    let position = Position::from_fen(fen)?;
+    let plain = reference.minimax(&position, 2).score;
     for ply in 1..=4 {
         let held = at_ply(plain, ply);
         for window in [(held - 1, held), (held, held + 1), (held - 1, held + 1)] {
@@ -350,7 +446,7 @@ fn an_interrupted_go_leaves_no_score_for_a_later_go() -> TestResult {
                 .ok_or_else(|| format!("{case}: the later search did not finish"))?;
             assert_eq!(
                 result.score, held,
-                "{case}: plain minimax holds {plain:?} there"
+                "{case}: the reference holds {plain:?} there"
             );
         }
     }
@@ -361,3 +457,14 @@ fn an_interrupted_go_leaves_no_score_for_a_later_go() -> TestResult {
 /// first it tries, so a root that stored its best so far when interrupted
 /// would store a score plain minimax does not give.
 const INTERRUPTED_GO: &str = "8/2p5/3p4/KP5r/1R3p1k/4P3/6P1/8 b - - 0 1";
+
+/// `INTERRUPTED_GO` past the horizon, where its depth 1 plays up to 270
+/// moves (the reference without cutoffs), so the 21st move asked can fall
+/// inside depth 1. Chosen by the check author of fisher-qd7 against the
+/// reference past the horizon: Black to move, no capture and no check for
+/// White after any root move, so depth 1 plays its 15 root moves and
+/// nothing past the horizon; b5a4 is the only best move to depth 1 (cp 300)
+/// and d8d3 the only best move to depth 2 (cp 100), since Ng5f7+ forks the
+/// king and the rook after b5a4. The same position stands in for the
+/// puzzle of `deepening`'s tests past the horizon.
+const INTERRUPTED_GO_PAST_THE_HORIZON: &str = "3r3k/6p1/8/1p4N1/N7/3P4/8/7K b - - 0 1";

@@ -133,9 +133,20 @@ fn reports_terminal_positions_without_searching_a_depth() -> Result<(), Box<dyn 
 
 #[test]
 fn reports_the_finished_depth_before_the_best_move() -> Result<(), Box<dyn Error>> {
-    // The node bounds are from expectations/uci-depth-and-nodes/README.md.
+    check_the_finished_depth_before_the_best_move(&AT_THE_HORIZON)
+}
+
+/// The same once the search looks past the horizon, with its bounds.
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn reports_the_finished_depth_before_the_best_move_past_the_horizon() -> Result<(), Box<dyn Error>>
+{
+    check_the_finished_depth_before_the_best_move(&PAST_THE_HORIZON)
+}
+
+fn check_the_finished_depth_before_the_best_move(bounds: &Bounds) -> Result<(), Box<dyn Error>> {
     let reports = reports_for("7k/8/5K1Q/8/8/8/8/8 b - - 0 1")?;
-    let (depths, best_move) = forced_move_reports(&reports)?;
+    let (depths, best_move) = forced_move_reports(&reports, bounds)?;
     assert_eq!(depths.len(), 4);
     let report = depths.last().ok_or("missing last finished depth")?;
     let [(score, moves)] = report.variations.as_slice() else {
@@ -234,6 +245,17 @@ fn infinite_search_reaches_past_the_default_depth() -> Result<(), Box<dyn Error>
 
 #[test]
 fn explicit_limits_can_search_beyond_four_plies() -> Result<(), Box<dyn Error>> {
+    check_explicit_limits(&AT_THE_HORIZON)
+}
+
+/// The same once the search looks past the horizon, with its bounds.
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn explicit_limits_can_search_beyond_four_plies_past_the_horizon() -> Result<(), Box<dyn Error>> {
+    check_explicit_limits(&PAST_THE_HORIZON)
+}
+
+fn check_explicit_limits(bounds: &Bounds) -> Result<(), Box<dyn Error>> {
     let position = Position::from_fen("7k/8/5K1Q/8/8/8/8/8 b - - 0 1")?;
     let reports = reports_with_limits(
         position,
@@ -242,34 +264,52 @@ fn explicit_limits_can_search_beyond_four_plies() -> Result<(), Box<dyn Error>> 
             ..Limits::default()
         },
     );
-    let (depths, _) = forced_move_reports(&reports)?;
+    let (depths, _) = forced_move_reports(&reports, bounds)?;
     assert_eq!(depths.len(), 5);
 
+    let most = *bounds.last().map_or(&0, |bound| bound.end());
     let reports = reports_with_limits(
         position,
         Limits {
-            nodes: Some(3138),
+            nodes: Some(most),
             ..Limits::default()
         },
     );
-    let (depths, _) = forced_move_reports(&reports)?;
+    let (depths, _) = forced_move_reports(&reports, bounds)?;
     assert!(depths.len() >= 5);
     for depth in depths {
-        assert!(depth.nodes <= 3138);
+        assert!(depth.nodes <= most);
     }
     Ok(())
 }
 
-fn forced_move_reports(
-    reports: &[SearchReport],
-) -> Result<(Vec<&FinishedDepth>, &rules::Move), Box<dyn Error>> {
+/// The bounds on the forced position's totals since the `go` at depths 1 to
+/// 5: at least one more node each depth, and at most every move plain
+/// minimax plays.
+type Bounds = [std::ops::RangeInclusive<u64>; 5];
+
+/// From expectations/uci-depth-and-nodes/README.md, for the search that
+/// stops at the horizon.
+const AT_THE_HORIZON: Bounds = [1..=1, 23..=23, 24..=75, 25..=857, 26..=3138];
+
+/// Once the search looks past the horizon (fisher-qd7): depth 2 also tries
+/// Black's replies to the queen's checks, and the reference without cutoffs
+/// plays 1, 32, 52, 990 and 2201 moves at depths 1 to 5
+/// (expectations/past-the-horizon/README.md, as go-nodes.uci's 3276), so the
+/// totals are at most 1, 33, 85, 1075 and 3276. Depth 1 plays the one legal
+/// move, after which White has no capture and is not in check, so its 1 is
+/// exact either way; depth 2 plays at least that move and White's 21 replies.
+const PAST_THE_HORIZON: Bounds = [1..=1, 23..=33, 24..=85, 25..=1075, 26..=3276];
+
+fn forced_move_reports<'a>(
+    reports: &'a [SearchReport],
+    bounds: &Bounds,
+) -> Result<(Vec<&'a FinishedDepth>, &'a rules::Move), Box<dyn Error>> {
     let Some((SearchReport::BestMove(Some(best_move), ..), depths)) = reports.split_last() else {
         return Err(format!("unexpected reports: {reports:?}").into());
     };
     assert_eq!(format!("{}{}", best_move.from(), best_move.to()), "h8g8");
 
-    // Node totals from expectations/uci-depth-and-nodes/README.md.
-    let bounds = [1..=1, 23..=23, 24..=75, 25..=857, 26..=3138];
     let mut previous_nodes = 0;
     let mut finished = Vec::new();
     for (index, report) in depths.iter().enumerate() {

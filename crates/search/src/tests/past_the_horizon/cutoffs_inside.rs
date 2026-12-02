@@ -25,7 +25,9 @@
 //!
 //! The small corpus takes seconds in release and runs once in `scripts/check`;
 //! the comparison corpus takes minutes and runs in the weekly published
-//! suite. By default a smaller corpus keeps each claim.
+//! suite. By default a smaller corpus keeps each claim, and the committed
+//! Syzygy tables pin the third form's probes inside the depth (D128) to the
+//! form with no cutoffs on the roots of `witness.rs`.
 
 use std::error::Error;
 
@@ -37,8 +39,9 @@ use crate::tests::{
     comparison::{move_text, score_value, visit_comparison_corpus},
     draws::uci_score,
     perft::records,
-    plain_minimax::{CutoffBreakage, Horizon, chess_position},
+    plain_minimax::{CutoffBreakage, Horizon, Rules, chess_position, past_the_horizon_answer},
     principal_variation,
+    table_rules::COMMITTED,
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -190,6 +193,32 @@ fn with_cutoffs_inside_the_reference_scores_small_roots_the_same() -> TestResult
                 &position,
                 depth,
             )?;
+        }
+    }
+    Ok(())
+}
+
+/// With the committed tables of D128, probed inside the depth only, the
+/// third form gives every root move the score of the form with no cutoffs, on
+/// the roots whose root moves enter the tables.
+#[test]
+fn with_cutoffs_inside_and_the_tables_every_root_move_scores_the_same() -> TestResult {
+    for fen in super::witness::TABLE_ROOTS {
+        let position = Position::from_fen(fen)?;
+        for depth in 1..=3 {
+            let answer = |horizon| {
+                past_the_horizon_answer(Rules::Tables(COMMITTED), horizon, &[], &position, depth)
+            };
+            let fast = answer(Horizon::LookPastWithCutoffsInside);
+            let slow = answer(Horizon::LookPast);
+            assert!(
+                fast.minimax.root_moves == slow.minimax.root_moves,
+                "{fen} at depth {depth}"
+            );
+            assert!(
+                fast.minimax.score == slow.minimax.score,
+                "{fen} at depth {depth}"
+            );
         }
     }
     Ok(())

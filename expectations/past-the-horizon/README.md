@@ -806,7 +806,9 @@ count.
   perft position 2 at depth 3, which that form takes 1052 s to finish
   (weekly, `with_cutoffs_inside_the_reference_scores_the_corpus_as_with_cutoffs_past_the_horizon`).
 - By default: the lines of `root-scores.tsv` of depth 1, the examples and
-  the starting position at depth 2, against both.
+  the starting position at depth 2, against both; and, with the committed
+  Syzygy tables, the two table roots of `witness.rs` at depths 1 to 3
+  against the form with no cutoffs.
 
 **Shown failing on broken copies** (`every_broken_cutoff_fails_against_each_slower_form`,
 `scripts/check`), each against each slower form, with the first case it
@@ -871,11 +873,11 @@ on the weekly Ubuntu runner:
 
 | Test | Here | Runner |
 |---|---|---|
-| The third form against the form with cutoffs past the horizon on the comparison corpus | 247 s | RUNNER_PIN |
-| The moved checks on the whole corpus, the reference standing in | 67 s | RUNNER_CORPUS |
-| The moved checks on the six perft positions at depths 4 and 5, the reference standing in | 440 s | RUNNER_PERFT |
-| The moved checks on the three walk endpoints at depth 4, the reference standing in | 5 s | RUNNER_WALKS |
-| The moved checks on the 100 published mates at depth 4, the reference standing in | 234 s | RUNNER_MATES |
+| The third form against the form with cutoffs past the horizon on the comparison corpus | 247 s | 558 s |
+| The moved checks on the whole corpus, the reference standing in | 67 s | 149 s |
+| The moved checks on the six perft positions at depths 4 and 5, the reference standing in | 440 s | 827 s |
+| The moved checks on the three walk endpoints at depth 4, the reference standing in | 5 s | 12 s |
+| The moved checks on the 100 published mates at depth 4, the reference standing in | 234 s | 565 s |
 
 Together they would pass the 40 minutes of one job on the runner, beside the
 published suite's own steps (the reference's pass over the 100 mates at
@@ -883,7 +885,12 @@ depth 3 alone took 891 s in run 46735345709). So the weekly workflow runs
 three jobs in parallel, each with its own 40 minutes:
 `scripts/check-published-suite published` (today's steps, with the Syzygy
 download), `deep` (the pin, the corpus, the walk endpoints and the mates)
-and `deep-perft` (the perft positions). RUNNER_JOBS
+and `deep-perft` (the perft positions). In run 46775530544 on this branch
+the three jobs took 19.6, 22.0 and 14.3 minutes from start to end, toolchain
+and build included; the runner took 1.9 to 2.4 times as long as the machine
+above on each test. With these cases active, the old comparisons of
+`published` go (163 s here), and the four stand-ins give way to the exported
+tests.
 
 Once fisher-esh.5 activates the comparisons of the search, each exported
 test takes the place of its stand-in in the same part: the reference's share

@@ -261,7 +261,7 @@ fn scored_by_material_at_the_horizon_the_walk_is_the_form_before_with_the_second
 
 /// Roots outside the tables whose root moves enter positions the committed
 /// 3 and 4 piece tables hold (`expectations/syzygy/search/`).
-const TABLE_ROOTS: [&str; 2] = [
+pub(super) const TABLE_ROOTS: [&str; 2] = [
     "8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1",
     "8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1",
 ];

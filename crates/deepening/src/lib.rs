@@ -138,8 +138,8 @@ pub struct FinishedDepth {
     pub elapsed: Duration,
     /// The root score at depth 0. A searched depth has no terminal score.
     pub terminal_score: Option<Score>,
-    /// Reported scores and their variations, best first. Tablebase rank takes
-    /// precedence over search score. Empty only at depth 0.
+    /// Reported scores and their variations, best first by tablebase rank when
+    /// available, then by search score. Empty only at depth 0.
     pub variations: Vec<(Score, Vec<Move>)>,
 }
 
@@ -151,8 +151,8 @@ pub struct FinishedDepth {
 pub enum SearchReport {
     FinishedDepth(FinishedDepth),
     /// The move to send as `bestmove`: the best move of the last finished
-    /// depth. If no depth finished, use the first move of the best tablebase
-    /// rank or, without a rank, the first legal move. `None` only at a terminal root.
+    /// depth. If no depth finished, use the first move of the best tablebase rank
+    /// when available, or the first legal move. `None` only at a terminal root.
     /// The second move is the ponder move from variation 1 of that depth,
     /// when it has one.
     /// The ponder move is boxed to keep the report smaller than two moves.

@@ -8,8 +8,9 @@
 //! - With the horizon scored by material, the walk gives every score, root
 //!   move, node count and variation of the forms that stop at the horizon:
 //!   the rules inside the depth are theirs.
-//! - The form with cutoffs past the horizon gives the same score to every
-//!   root move.
+//! - The form with cutoffs past the horizon, and the form with cutoffs
+//!   inside the depth too, give the same score to every root move
+//!   (`cutoffs_inside.rs` pins the second on the corpora).
 //! - With the tables of D128, nothing is probed past the horizon.
 
 use std::{collections::HashMap, error::Error};
@@ -39,7 +40,7 @@ const ROOT_SCORES: &str =
 /// The position and depth of every line of `root-scores.tsv` at a depth of
 /// at most `most`: the lines of the default tests, which the mutation job
 /// runs once per mutant.
-fn staged_roots_to(most: u8) -> Result<Vec<(Position, u8)>, Box<dyn Error>> {
+pub(super) fn staged_roots_to(most: u8) -> Result<Vec<(Position, u8)>, Box<dyn Error>> {
     Ok(staged_roots()?
         .into_iter()
         .filter(|&(_, depth)| depth <= most)
@@ -54,6 +55,16 @@ fn every_form_of_the_reference_agrees_on_every_line_of_root_scores() -> TestResu
     remembering_changes_nothing_on(&roots);
     with_cutoffs_past_the_horizon_every_root_move_scores_the_same_on(&roots)?;
     with_no_table_the_tables_form_is_the_form_with_the_draws_on(&roots);
+    for (position, depth) in roots {
+        super::cutoffs_inside::pin(
+            Horizon::LookPast,
+            Horizon::LookPastWithCutoffsInside,
+            Draws::ByRule,
+            &[],
+            &position,
+            depth,
+        )?;
+    }
     Ok(())
 }
 
@@ -250,7 +261,7 @@ fn scored_by_material_at_the_horizon_the_walk_is_the_form_before_with_the_second
 
 /// Roots outside the tables whose root moves enter positions the committed
 /// 3 and 4 piece tables hold (`expectations/syzygy/search/`).
-const TABLE_ROOTS: [&str; 2] = [
+pub(super) const TABLE_ROOTS: [&str; 2] = [
     "8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1",
     "8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1",
 ];

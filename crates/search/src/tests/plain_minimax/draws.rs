@@ -61,7 +61,7 @@ use shakmaty::{
 mod past_the_horizon;
 
 pub(in crate::tests) use past_the_horizon::{
-    Breakage, Horizon, PastTheHorizon, Rules, answer as past_the_horizon_answer,
+    Breakage, CutoffBreakage, Horizon, PastTheHorizon, Rules, answer as past_the_horizon_answer,
     past_the_horizon_after, past_the_horizon_remembering_nothing, past_the_horizon_with_tables,
 };
 

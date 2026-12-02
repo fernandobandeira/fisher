@@ -46,13 +46,26 @@
 //! asking for legal moves, as the forms above do; `walk_witness` in the tests
 //! of `past_the_horizon` checks that it then gives their every score, root
 //! move and node count.
+//!
+//! Two forms give the same score to every root move with fewer moves played,
+//! and remember nothing. `Horizon::LookPastWithCutoffs` (D152) has cutoffs
+//! past the horizon only, and searches each position at the horizon with no
+//! bound. `Horizon::LookPastWithCutoffsInside` (D153) has cutoffs inside the
+//! depth as well: each root move is searched with no bound, so its score is
+//! exact, and below it every position is searched by alpha-beta with the
+//! bounds its parent passes, past the horizon included. Inside the depth it
+//! tries the moves of the Capture group first, most promising first, then the
+//! quiet moves that caused a cutoff at the same ply, matched by their squares
+//! and promotion in whatever position, then the rest in legal order. Order changes no score, only which variation is kept among equal
+//! ones and how many moves are played. The witnesses pin both forms to
+//! `Horizon::LookPast` where it finishes, and the third to the second.
 
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, OnceLock},
 };
 
-use rules::{Move, Position};
+use rules::{Move, Position, Promotion, Square};
 use shakmaty::{Chess, Position as _, Role, Setup, uci::UciMove};
 
 use super::{
@@ -83,6 +96,33 @@ pub(in crate::tests) enum Horizon {
     /// with fewer moves played. Proposed to the owner (D140) for positions
     /// where `LookPast` takes too long; see the README.
     LookPastWithCutoffs,
+    /// Looks past it by D141 and D142 with cutoffs inside the depth as well
+    /// as past the horizon (D153), each root move searched with no bound:
+    /// the same score for every root move, with fewer moves played still.
+    LookPastWithCutoffsInside,
+    /// `LookPastWithCutoffsInside` with a broken cutoff, so that a test can
+    /// see a check fail.
+    BrokenCutoffs(CutoffBreakage),
+}
+
+/// A way to break the cutoffs of `Horizon::LookPastWithCutoffsInside`.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(in crate::tests) enum CutoffBreakage {
+    /// Each root move after the first is searched with the best root score
+    /// so far as its lower bound, as a search that wants only the best root
+    /// move would: a root move that cannot beat it gets a bound, not its
+    /// score.
+    RootMovesBounded,
+    /// Past the horizon, when standing pat alone reaches the upper bound, the
+    /// side to move neither stops there nor keeps it: it takes the best move
+    /// of the Capture group, and stands pat only when it has none.
+    StandingPatDroppedAtACutoff,
+}
+
+impl CutoffBreakage {
+    /// Every breakage of the cutoffs.
+    pub(in crate::tests) const ALL: [Self; 2] =
+        [Self::RootMovesBounded, Self::StandingPatDroppedAtACutoff];
 }
 
 /// A way to break the rule past the horizon.
@@ -250,7 +290,9 @@ pub(in crate::tests) fn past_the_horizon_remembering_nothing(
 
 /// The positions of the game up to the node in hand, as shakmaty holds them,
 /// the index of the root among them, every move played, the deepest ply
-/// reached, the rules, and what the walk remembers past the horizon.
+/// reached, the rules, what the walk remembers past the horizon, and, for
+/// the form with cutoffs inside the depth, the squares and promotion of the
+/// quiet moves that caused a cutoff at each ply.
 struct Walk<'a> {
     game: Vec<Chess>,
     root: usize,
@@ -260,6 +302,17 @@ struct Walk<'a> {
     tables: Option<&'a TableSearch>,
     horizon: Horizon,
     remembered: Option<HashMap<Since, Scored>>,
+    cutoff_moves: Vec<[Option<Squares>; 2]>,
+}
+
+/// A move as the walk remembers it across positions: its squares and
+/// promotion, without the position it reaches, so that a quiet move that
+/// caused a cutoff after one reply is tried first after another.
+type Squares = (Square, Square, Option<Promotion>);
+
+/// The squares and promotion of `movement`.
+fn squares(movement: Move) -> Squares {
+    (movement.from(), movement.to(), movement.promotion())
 }
 
 /// A position past the horizon with everything its score depends on: its
@@ -338,7 +391,16 @@ impl<'a> Walk<'a> {
             tables,
             horizon,
             remembered: Some(HashMap::new()),
+            cutoff_moves: Vec::new(),
         }
+    }
+
+    /// Whether this walk has cutoffs inside the depth (D153).
+    const fn cuts_off_inside(&self) -> bool {
+        matches!(
+            self.horizon,
+            Horizon::LookPastWithCutoffsInside | Horizon::BrokenCutoffs(_)
+        )
     }
 
     /// Every root move of `position`, the newest of the game, to `depth`.
@@ -346,9 +408,20 @@ impl<'a> Walk<'a> {
         let mut root_moves = Vec::new();
         let mut variations = Vec::new();
         if let Some(remaining) = depth.checked_sub(1) {
+            // Each root move is searched with no bound. Only the broken copy
+            // raises the lower bound to the best root score so far.
+            let mut lower = -CHECKMATE;
             for movement in position.legal_moves() {
-                let (score, replies) =
-                    self.play(movement, 1, |walk, after| walk.search(after, 1, remaining));
+                let (score, replies) = self.play(movement, 1, |walk, after| {
+                    if walk.cuts_off_inside() {
+                        walk.search_within(after, 1, remaining, -CHECKMATE, -lower)
+                    } else {
+                        walk.search(after, 1, remaining)
+                    }
+                });
+                if self.horizon == Horizon::BrokenCutoffs(CutoffBreakage::RootMovesBounded) {
+                    lower = lower.max(-score);
+                }
                 root_moves.push((movement, score_from_root(-score)));
                 variations.push([movement].into_iter().chain(replies).collect());
             }
@@ -438,9 +511,138 @@ impl<'a> Walk<'a> {
         match self.horizon {
             Horizon::Material => (material(position), Vec::new()),
             Horizon::LookPast | Horizon::Broken(_) => self.look_past(position, ply),
-            Horizon::LookPastWithCutoffs => {
+            Horizon::LookPastWithCutoffs
+            | Horizon::LookPastWithCutoffsInside
+            | Horizon::BrokenCutoffs(_) => {
                 self.look_past_within(position, ply, -CHECKMATE, CHECKMATE)
             }
+        }
+    }
+
+    /// The newest position, never the root and never a draw by rule, `ply`
+    /// plies from the root with `remaining` plies of depth, by alpha-beta with
+    /// the bounds `alpha` and `beta` (D153): the score when it lies strictly
+    /// between them, and otherwise a score no better than `alpha` or no worse
+    /// than `beta`. A table result is the bound or score of `search`, narrowed
+    /// to the bounds.
+    fn search_within(
+        &mut self,
+        position: &Position,
+        ply: u8,
+        remaining: u8,
+        alpha: i32,
+        beta: i32,
+    ) -> (i32, Vec<Move>) {
+        if remaining == 0 {
+            return self.look_past_within(position, ply, alpha, beta);
+        }
+        let probe = self.tables.and_then(|tables| {
+            let newest = self
+                .game
+                .last()
+                .unwrap_or_else(|| unreachable!("the game holds the root"));
+            (tables.rule)(&tables.tables, newest, ply, usize::from(remaining))
+        });
+        // `search` takes the greater of the searched score and a lower bound,
+        // and the lesser of it and an upper bound.
+        let (alpha, beta) = match probe {
+            Some(Probe::Exact(score)) => return (score, Vec::new()),
+            Some(Probe::Lower(bound)) if bound >= beta => return (bound, Vec::new()),
+            Some(Probe::Upper(bound)) if bound <= alpha => return (bound, Vec::new()),
+            Some(Probe::Lower(bound)) => (alpha.max(bound), beta),
+            Some(Probe::Upper(bound)) => (alpha, beta.min(bound)),
+            None => (alpha, beta),
+        };
+        let searched = self.best_within(position, ply, remaining, alpha, beta);
+        match probe {
+            Some(Probe::Lower(bound)) if searched.0 <= bound => (bound, Vec::new()),
+            Some(Probe::Upper(bound)) if searched.0 >= bound => (bound, Vec::new()),
+            _ => searched,
+        }
+    }
+
+    /// The best legal move of the newest position inside the depth, by
+    /// alpha-beta with the bounds `alpha` and `beta`, the moves tried in the
+    /// order of `order_inside`. With no legal move, the checkmate or
+    /// stalemate score.
+    fn best_within(
+        &mut self,
+        position: &Position,
+        ply: u8,
+        remaining: u8,
+        alpha: i32,
+        beta: i32,
+    ) -> (i32, Vec<Move>) {
+        let moves = self.order_inside(position.legal_moves(), ply);
+        let mut best: Option<(i32, Vec<Move>)> = None;
+        for (movement, quiet) in moves {
+            let lower = best.as_ref().map_or(alpha, |&(best, _)| best.max(alpha));
+            if lower >= beta {
+                break;
+            }
+            let (score, replies) = self.play(movement, ply + 1, |walk, after| {
+                walk.search_within(after, ply + 1, remaining - 1, -beta, -lower)
+            });
+            let score = -score;
+            if best.as_ref().is_none_or(|&(best, _)| score > best) {
+                best = Some((score, [movement].into_iter().chain(replies).collect()));
+            }
+            if quiet && score >= beta {
+                self.remember_cutoff(movement, ply);
+            }
+        }
+        best.unwrap_or_else(|| (no_legal_move(position, ply), Vec::new()))
+    }
+
+    /// The legal moves of the newest position in the order `best_within`
+    /// tries them, each with whether it is quiet: the Capture group first,
+    /// most promising first, then the quiet moves that caused a cutoff at
+    /// `ply`, then the rest in legal order.
+    fn order_inside(&self, legal: Vec<Move>, ply: u8) -> Vec<(Move, bool)> {
+        let newest = self
+            .game
+            .last()
+            .unwrap_or_else(|| unreachable!("the game holds the root"));
+        let cutoff_moves = self
+            .cutoff_moves
+            .get(usize::from(ply))
+            .copied()
+            .unwrap_or_default();
+        let mut ordered: Vec<_> = legal
+            .into_iter()
+            .map(|movement| {
+                let rank = if in_capture_group(newest, movement) {
+                    let (taken, taker) = promise(newest, movement);
+                    (0, -taken, -taker)
+                } else if let Some(place) = cutoff_moves
+                    .iter()
+                    .position(|&remembered| remembered == Some(squares(movement)))
+                {
+                    (1, i32::try_from(place).unwrap_or(i32::MAX), 0)
+                } else {
+                    (2, 0, 0)
+                };
+                (rank, movement)
+            })
+            .collect();
+        ordered.sort_by_key(|&(rank, _)| rank);
+        ordered
+            .into_iter()
+            .map(|((group, _, _), movement)| (movement, group != 0))
+            .collect()
+    }
+
+    /// Remembers a quiet move that caused a cutoff at `ply`, newest first.
+    fn remember_cutoff(&mut self, movement: Move, ply: u8) {
+        let index = usize::from(ply);
+        if self.cutoff_moves.len() <= index {
+            self.cutoff_moves.resize(index + 1, [None; 2]);
+        }
+        let remembered = Some(squares(movement));
+        if let Some(slots) = self.cutoff_moves.get_mut(index)
+            && slots[0] != remembered
+        {
+            *slots = [remembered, slots[0]];
         }
     }
 
@@ -466,11 +668,16 @@ impl<'a> Walk<'a> {
         let (mut best, mut moves) = if newest.is_check() {
             ((None, Vec::new()), legal)
         } else {
-            let captures = legal
+            let captures: Vec<_> = legal
                 .into_iter()
                 .filter(|&movement| in_capture_group(newest, movement))
                 .collect();
-            ((Some(material(position)), Vec::new()), captures)
+            let standing_pat = material(position);
+            let dropped = self.horizon
+                == Horizon::BrokenCutoffs(CutoffBreakage::StandingPatDroppedAtACutoff)
+                && standing_pat >= beta
+                && !captures.is_empty();
+            (((!dropped).then_some(standing_pat), Vec::new()), captures)
         };
         // The order changes no score, only how many moves are played.
         moves.sort_by_key(|&movement| std::cmp::Reverse(promise(newest, movement)));

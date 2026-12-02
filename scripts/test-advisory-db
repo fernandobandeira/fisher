@@ -96,11 +96,14 @@ case "$*" in
             touch "$FIXTURE_DB/untracked"
         fi
         ;;
-    # scripts/check requires this summary from its release run of five
+    # scripts/check requires this summary from its release run of seven
     # ignored tests of the reference past the horizon: exactly that call,
-    # with exactly those five names. Any other test call prints nothing.
-    "test --locked --release -p search --lib -- --exact --ignored tests::past_the_horizon::witness::every_form_of_the_reference_agrees_on_every_line_of_root_scores tests::past_the_horizon::staged::with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same tests::past_the_horizon::witness::scored_by_material_at_the_horizon_the_walk_is_the_form_before_on_the_corpus tests::past_the_horizon::staged::the_reference_passes_the_comparison_on_the_small_corpus tests::past_the_horizon::staged::every_broken_reference_fails_the_comparison_on_the_small_corpus")
-        echo "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 221 filtered out; finished in 0.00s" ;;
+    # with exactly those seven names as seven arguments, as libtest needs
+    # them. Any other test call prints nothing.
+    "test --locked --release -p search --lib -- --exact --ignored tests::past_the_horizon::witness::every_form_of_the_reference_agrees_on_every_line_of_root_scores tests::past_the_horizon::staged::with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same tests::past_the_horizon::witness::scored_by_material_at_the_horizon_the_walk_is_the_form_before_on_the_corpus tests::past_the_horizon::staged::the_reference_passes_the_comparison_on_the_small_corpus tests::past_the_horizon::staged::every_broken_reference_fails_the_comparison_on_the_small_corpus tests::past_the_horizon::cutoffs_inside::with_cutoffs_inside_the_reference_scores_the_small_corpus_the_same tests::past_the_horizon::cutoffs_inside::every_broken_cutoff_fails_against_each_slower_form")
+        if [ "$#" -eq 16 ]; then
+            echo "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 239 filtered out; finished in 0.00s"
+        fi ;;
     fmt\ *|clippy\ *|test\ *|xtask\ *|"fetch --locked") ;;
     "deny --locked --offline check -D warnings advisories sources") ;;
     *) echo "Unexpected cargo call: $*" >&2; exit 1 ;;

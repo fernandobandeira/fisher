@@ -9,7 +9,7 @@ This page explains what each check can show about the engine.
 - **Bench signature.** A refactor has a stable observation the owner can check.
 - **Strength record.** The owner can trace an improvement claim to a match.
 
-The first ten published mates run in `scripts/check`. The weekly published suite runs in release mode and checks deep perft counts, all 100 published mates, plain minimax's four-ply node counts against sums of published perft counts, and that the plain minimax that looks past the horizon finds all 100 published mates at depth 3. Run [`scripts/check-published-suite`](../../scripts/check-published-suite) to repeat the suite locally.
+The first ten published mates run in `scripts/check`. The weekly published suite runs in release mode and checks deep perft counts, all 100 published mates, plain minimax's four-ply node counts against sums of published perft counts, and that the plain minimax that looks past the horizon finds all 100 published mates at depth 3. Two parallel jobs check its form with cutoffs inside the depth against its form with cutoffs past the horizon, and run the comparisons moved to it with it standing in for the search. Run [`scripts/check-published-suite`](../../scripts/check-published-suite) to repeat the suite locally.
 
 Alpha-beta pruning retired the production search's exhaustive four-ply node-count comparison.
 

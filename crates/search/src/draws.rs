@@ -34,6 +34,11 @@ impl EarlierPositions {
             .is_some_and(|distance| distance < usize::from(ply) || distances.next().is_some())
     }
 
+    pub(super) fn has_repeated(&self) -> bool {
+        let mut seen = std::collections::HashSet::with_capacity(self.0.len());
+        self.0.iter().any(|hash| !seen.insert(hash))
+    }
+
     pub(super) fn push(&mut self, position: &Position) {
         self.0.push(position.position_hash());
     }

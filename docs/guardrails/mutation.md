@@ -18,6 +18,8 @@ An equivalent in [the registry](../../.cargo/mutation-gate.json) can list `depen
 
 Each listed function must belong to the mutant's crate or to a workspace crate reachable through normal edges in Cargo's resolved dependency graph. Development and build edges give the mutation classifier a wider test scope and cannot make a crate eligible as a proof dependency.
 
+A dependency can instead specify `file` and `file_sha256` to pin an entire file. The gate hashes the exact bytes and rejects a missing, unreadable or changed file.
+
 The digest covers the listed functions and the imports in their files. Trait implementations selected by type, macro definitions elsewhere, and name resolution through other files can affect a proof without changing that digest. Review those assumptions when assessing whether equivalence still holds.
 
 When a dependency's crate is in scope and the mutant's crate is outside it, reconciliation checks the enclosing function and all listed dependencies using the current source. Only mutants in scope need an outcome from the shards.

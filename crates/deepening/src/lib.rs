@@ -138,7 +138,8 @@ pub struct FinishedDepth {
     pub elapsed: Duration,
     /// The root score at depth 0. A searched depth has no terminal score.
     pub terminal_score: Option<Score>,
-    /// Exact scores and their variations, best first. Empty only at depth 0.
+    /// Reported scores and their variations, best first by tablebase rank when
+    /// available, then by search score. Empty only at depth 0.
     pub variations: Vec<(Score, Vec<Move>)>,
 }
 
@@ -150,8 +151,8 @@ pub struct FinishedDepth {
 pub enum SearchReport {
     FinishedDepth(FinishedDepth),
     /// The move to send as `bestmove`: the best move of the last finished
-    /// depth, or the first legal move when no depth finished. `None` only when
-    /// the root has no legal move.
+    /// depth. If no depth finished, use the first move of the best tablebase rank
+    /// when available, or the first legal move. `None` only at a terminal root.
     /// The second move is the ponder move from variation 1 of that depth,
     /// when it has one.
     /// The ponder move is boxed to keep the report smaller than two moves.
@@ -160,8 +161,9 @@ pub enum SearchReport {
 
 /// Reports each finished depth, then `BestMove` with the best move and its
 /// ponder move, when available.
-/// If interrupted or limited before depth 1 finishes, the move is the first
-/// legal move. A zero depth, node or time limit permits no searched depth.
+/// If interrupted or limited before depth 1 finishes, report the fallback
+/// described by `SearchReport::BestMove`. A zero depth, node or time limit
+/// permits no searched depth.
 /// A terminal root reports depth 0 then `BestMove(None, None)`, even if interrupted.
 /// If a table read fails, reporting ends without a best move. Call
 /// `try_search` to receive the I/O error and tablebase hit counts.
@@ -173,8 +175,9 @@ pub fn search(game: &mut Game, request: SearchRequest, report: &mut dyn FnMut(Se
     drop(try_search(game, &request, &mut |event, _| report(event)));
 }
 
-/// Searches the game and reports the cumulative successful in-tree probes
-/// alongside each report. An I/O error ends the search at the failing probe.
+/// Searches the game and reports the cumulative tablebase hits alongside each
+/// report. The first searched depth includes one hit per root move if the root
+/// was ranked. An I/O error ends the search at the failing probe.
 ///
 /// # Errors
 ///
@@ -400,11 +403,15 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
     };
 
     let elapsed = || now().duration_since(request.started);
-    let mut best_move = fallback;
+    let mut memory = MoveOrderMemory::default();
+    let ranked = if let Some(tables) = &game.tablebase {
+        memory.prepare_tablebase(&request.position, &request.earlier, tables)?
+    } else {
+        None
+    };
+    let (mut best_move, mut tablebase_hits) = ranked.unwrap_or((fallback, 0));
     let mut ponder_move = None;
     let mut last_depth_duration = None;
-    let mut memory = MoveOrderMemory::default();
-    let mut tablebase_hits = 0;
     for depth in 1..=limits.depth_limit {
         let Some(started) = limits.start_depth(&elapsed, last_depth_duration) else {
             break;

@@ -262,3 +262,59 @@ fn a_failed_table_read_ends_the_legacy_report_stream_without_a_best_move() -> Te
     assert_eq!(depth.depth, 1);
     Ok(())
 }
+
+#[test]
+fn stopping_before_a_depth_finishes_keeps_the_ranked_move_and_hits() -> TestResult {
+    // random-3:295 in root-ranks.tsv. Only f6g6 has the best DTZ rank.
+    // The staged root has twenty legal moves in root-moves.tsv.
+    let mut game = Game::default();
+    game.set_tablebase_directories(&[DIRECTORY])?;
+    for before_depth in [true, false] {
+        let request = request("7k/4R3/5K2/8/8/8/8/8 w - - 0 1", 4)?;
+        request.interrupt.store(before_depth, Ordering::Relaxed);
+        let mut reports = Vec::new();
+        let nodes = try_run_search::<{ SearchLimits::NODES_BETWEEN_READINGS }>(
+            &mut game,
+            &request,
+            &mut |report, hits| reports.push((report, hits)),
+            &Instant::now,
+            &mut || request.interrupt.store(true, Ordering::Relaxed),
+            SearchLimits::new(&request, 4),
+        )?;
+        let [(SearchReport::BestMove(Some(movement), None), hits)] = reports.as_slice() else {
+            return Err("expected the fallback best move without a finished depth".into());
+        };
+        assert_eq!(nodes, 0);
+        assert_eq!(uci_move(*movement), "f6g6");
+        assert_eq!(*hits, 20, "interrupted before depth: {before_depth}");
+    }
+    Ok(())
+}
+
+#[test]
+fn ranked_root_hits_are_counted_once_across_finished_depths() -> TestResult {
+    // random-3:295 ranks twenty moves by DTZ, so D137 disables probes below the root.
+    let mut game = Game::default();
+    game.set_tablebase_directories(&[DIRECTORY])?;
+    let request = request("7k/4R3/5K2/8/8/8/8/8 w - - 0 1", 2)?;
+    let mut hits_by_report = Vec::new();
+    try_search(&mut game, &request, &mut |_, hits| {
+        hits_by_report.push(hits)
+    })?;
+    assert_eq!(hits_by_report, [20, 20, 20]);
+    Ok(())
+}
+
+#[test]
+fn a_failed_root_rank_reports_the_table_read_error_before_the_search() -> TestResult {
+    let corrupt = std::path::Path::new(DIRECTORY).join("broken/wdl-bad-magic");
+    let mut game = Game::default();
+    game.set_tablebase_directories(&[corrupt.as_path(), std::path::Path::new(DIRECTORY)])?;
+    let request = request("8/8/3R4/1n6/8/5K1k/8/8 w - - 0 1", 1)?;
+    let mut reports = Vec::new();
+    let error = try_search(&mut game, &request, &mut |report, _| reports.push(report))
+        .expect_err("ranking depends on the corrupt KRvKN WDL file");
+    assert!(error.to_string().contains("KRvKN.rtbw"), "{error}");
+    assert_eq!(reports.as_slice(), &[]);
+    Ok(())
+}

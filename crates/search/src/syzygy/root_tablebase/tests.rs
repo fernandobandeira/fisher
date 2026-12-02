@@ -1,0 +1,63 @@
+#![cfg(test)]
+
+use super::*;
+
+const COMMITTED: &[&str] = &[concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../test-data/syzygy"
+)];
+
+#[test]
+fn zeroing_moves_and_wdl_ranks_reverse_the_childs_result() {
+    // Fathom and Pyrrhic give these WDL ranks and DTZ offsets. D128
+    // fixes the scores at a draw, a cursed win and a blessed loss.
+    for (child, dtz, rank, score) in [
+        (Wdl::Win, -1, -262_144, -20_000),
+        (Wdl::CursedWin, -101, -262_043, -1),
+        (Wdl::Draw, 0, 0, 0),
+        (Wdl::BlessedLoss, 101, 262_043, 1),
+        (Wdl::Loss, 1, 262_144, 20_000),
+    ] {
+        assert_eq!(dtz_from_wdl(child), dtz);
+        let actual = rank_wdl(child);
+        assert_eq!((actual.order, actual.score), (rank, score));
+    }
+}
+
+#[test]
+fn near_the_fifty_move_limit_the_score_uses_dtz_and_the_clock() {
+    // random-4:918@98, d5d6 and f2g3, are both losses.
+    // Stockfish 19 reports cp -20000 even for f2g3, which lands on 100.
+    for (dtz, clock, rank, score) in [
+        (-1, 98, -131_072 + 99, -20_000),
+        (-2, 98, -131_072 + 100, -20_000),
+        // random-5:659@97 e7f8 lands on 100 on the winning side.
+        (3, 97, 130_972, 20_000),
+        // The DTZ ranks for these two moves from random-5:1221 are staged
+        // in root-moves.tsv. D128 gives a cursed win one centipawn.
+        (122, 0, 130_950, 1),
+        // random-5:1229 g4h4 is a blessed loss.
+        (-123, 0, -130_949, -1),
+    ] {
+        let actual = rank_dtz(dtz, clock, false, false);
+        assert_eq!((actual.order, actual.score), (rank, score));
+    }
+}
+
+#[test]
+fn a_quiet_checkmate_has_dtz_one() -> Result<(), Box<dyn std::error::Error>> {
+    let tables = Tablebase::open(COMMITTED)?;
+    // python-chess gives -1 for the checkmated side after Qg7.
+    let checkmate = Position::from_fen("7k/6Q1/5K2/8/8/8/8/8 b - - 1 1")?;
+    assert_eq!(dtz_from_root(&tables, &checkmate)?, Some(1));
+    Ok(())
+}
+
+#[test]
+fn a_quiet_non_mate_counts_the_extra_ply_in_dtz() -> Result<(), Box<dyn std::error::Error>> {
+    let tables = Tablebase::open(COMMITTED)?;
+    // After a7b8 in random-4:138, root-moves.tsv gives child DTZ -1 and root DTZ 2.
+    let child = Position::from_fen("1K6/1Pp5/8/8/7k/8/8/8 b - - 1 1")?;
+    assert_eq!(dtz_from_root(&tables, &child)?, Some(2));
+    Ok(())
+}

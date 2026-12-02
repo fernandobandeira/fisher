@@ -32,6 +32,10 @@ on:
         description: Score a replay from the original opponent's side
         type: boolean
         default: false
+      syzygy:
+        description: Give both engines the 3–5-piece Syzygy tables
+        type: boolean
+        default: false
 
 concurrency:
   group: clocked-sprt
@@ -72,9 +76,30 @@ jobs:
           PREVIOUS_RUN: ${{ inputs.previous_run }}
           REPLAY_RUN: ${{ inputs.replay_run }}
           OPPONENT_VIEW: ${{ inputs.opponent_view }}
+          SYZYGY: ${{ inputs.syzygy && hashFiles('test-data/syzygy/download.tsv', 'test-data/syzygy/SHA256SUMS') || '' }}
         run: |
+          source="$RUNNER_TEMP/earlier/sprt-record"
+          if [[ -n "$PREVIOUS_RUN" || -n "$REPLAY_RUN" ]]; then
+            earlier_syzygy=$(jq -r '.syzygy // ""' "$source/plan.json")
+            if [[ -n "$REPLAY_RUN" ]]; then
+              SYZYGY="$earlier_syzygy"
+            elif [[ "$SYZYGY" != "$earlier_syzygy" ]]; then
+              echo "Continuation requires the same Syzygy tables as the previous range." >&2
+              exit 1
+            fi
+          fi
           scripts/hosted-sprt plan -- "$MEASURED" "$OPPONENT" "$TEST" "$FIRST" "$PAIRS" \
-            "$PREVIOUS_RUN" "$REPLAY_RUN" "$OPPONENT_VIEW" "$RUNNER_TEMP/earlier/sprt-record" >> "$GITHUB_OUTPUT"
+            "$PREVIOUS_RUN" "$REPLAY_RUN" "$OPPONENT_VIEW" "$source" | {
+              while IFS= read -r line; do
+                if [[ -n "$SYZYGY" && "$line" == plan=* ]]; then
+                  plan=$(jq -ce --arg syzygy "$SYZYGY" '. + {syzygy: $syzygy}' <<< "${line#plan=}")
+                  printf 'plan=%s\n' "$plan"
+                else
+                  printf '%s\n' "$line"
+                fi
+              done
+            } >> "$GITHUB_OUTPUT"
+        shell: bash
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: inputs.previous_run != '' || inputs.replay_run != ''
         with:
@@ -96,7 +121,7 @@ jobs:
     needs: plan
     if: fromJSON(needs.plan.outputs.plan).replay == false
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: ${{ fromJSON(needs.plan.outputs.plan).syzygy && 120 || 90 }}
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -125,6 +150,28 @@ jobs:
             rustup toolchain install "$channel" --profile minimal --no-self-update
           done
           printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+      - name: Restore the 3–5-piece Syzygy tables
+        if: fromJSON(needs.plan.outputs.plan).syzygy
+        id: syzygy-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/syzygy-5
+          key: syzygy-5-${{ fromJSON(needs.plan.outputs.plan).syzygy }}
+      - name: Fetch and verify the 3–5-piece Syzygy tables
+        if: fromJSON(needs.plan.outputs.plan).syzygy
+        timeout-minutes: 30
+        run: |
+          mapfile -t tables < <(awk -F '\t' '$4 ~ /^3-4-5-(wdl|dtz)\// {print $1}' test-data/syzygy/download.tsv)
+          test "${#tables[@]}" -gt 0
+          python3 -I scripts/fetch-syzygy "$RUNNER_TEMP/syzygy-5" "${tables[@]}"
+          printf 'FISHER_SPRT_SYZYGY_PATH=%s:%s\n' "$GITHUB_WORKSPACE/test-data/syzygy" "$RUNNER_TEMP/syzygy-5" >> "$GITHUB_ENV"
+        shell: bash
+      - name: Save the 3–5-piece Syzygy tables
+        if: fromJSON(needs.plan.outputs.plan).syzygy && matrix.first == fromJSON(needs.plan.outputs.plan).first && steps.syzygy-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/syzygy-5
+          key: ${{ steps.syzygy-cache.outputs.cache-primary-key }}
       - name: Play range
         timeout-minutes: 75
         env:

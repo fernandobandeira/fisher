@@ -1144,7 +1144,10 @@ they ask:
   deep-table`), now: `the_reference_standing_in_passes_the_table_checks_on_the_whole_corpus`,
   the cases of the six whole-corpus checks with the reference standing in
   for the search, which times the reference's share of them: 119 s in
-  release on the machine above; RUNNER on the weekly runner (run RUN).
+  release on the machine above, 275 s on the weekly runner, where the
+  part took 4.9 minutes from start to end, toolchain and build included (run
+  46883473171 on this branch; there `published`, `deep` and `deep-perft`
+  took 13.5, 15.4 and 17.8 minutes).
   The table checks run the search with a table, so the reference cannot
   stand in inside them.
 - **Once fisher-esh.5 activates them**, the six whole-corpus checks, the

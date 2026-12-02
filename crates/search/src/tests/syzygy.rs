@@ -501,6 +501,14 @@ fn assert_staged_move_ranks(
     earlier.push(position);
     let ranked =
         crate::syzygy::rank_moves(tables, position, &earlier)?.ok_or("root did not rank")?;
+    // The WDL-only witness selects the fallback column. In particular,
+    // random-5:1218 needs DTZ for f5g6 and has a cursed win by WDL.
+    assert_eq!(
+        ranked.probes_inside,
+        !dtz && matches!(root.kind, "won" | "cursed"),
+        "{}: in-tree probing",
+        root.id
+    );
     let moves = position.legal_moves();
     assert_eq!(ranked.ranks.len(), moves.len(), "{}", root.id);
     for (movement, rank) in moves.into_iter().zip(&ranked.ranks) {

@@ -1338,6 +1338,46 @@ fn a_repeated_won_root_prefers_the_pawn_move_that_resets_the_clock() -> TestResu
 }
 
 #[test]
+fn a_root_move_creating_the_third_occurrence_ranks_as_a_draw() -> TestResult {
+    let mut root = Position::from_fen("8/8/2p5/8/8/8/k7/4K3 b - - 0 1")?;
+    let mut prior = Vec::new();
+    for text in ["a2a1", "e1d1", "a1a2", "d1e1", "a2a1", "e1d1", "a1a2"] {
+        prior.push(root);
+        root = root
+            .legal_moves()
+            .into_iter()
+            .find(|&movement| move_text(movement) == text)
+            .ok_or("illegal repetition cycle")?
+            .play();
+    }
+    let repeating_move = root
+        .legal_moves()
+        .iter()
+        .position(|&movement| move_text(movement) == "d1e1")
+        .ok_or("missing d1e1")?;
+    let mut earlier = crate::draws::EarlierPositions::new(&prior, &root);
+    earlier.push(&root);
+    // python-chess 1.11.2 confirms that d1e1 creates the third occurrence.
+    // The child is otherwise a table win for Black, and d1d2 needs DTZ.
+    let wdl_only = WdlDirectory::copy_committed()?;
+    let mut ranks = Vec::new();
+    for tables in [
+        Tablebase::open(COMMITTED)?,
+        Tablebase::open(&[&wdl_only.0])?,
+    ] {
+        let ranked = crate::syzygy::rank_moves(&tables, &root, &earlier)?
+            .ok_or("expected the root to rank")?;
+        let rank = ranked
+            .ranks
+            .get(repeating_move)
+            .ok_or("missing rank for d1e1")?;
+        ranks.push((rank.order, rank.score));
+    }
+    assert_eq!(ranks, [(0, 0), (0, 0)]);
+    Ok(())
+}
+
+#[test]
 fn a_terminal_table_root_has_no_ranked_move() -> TestResult {
     let tables = Tablebase::open(COMMITTED)?;
     let root = Position::from_fen("7k/6Q1/5K2/8/8/8/8/8 b - - 0 1")?;

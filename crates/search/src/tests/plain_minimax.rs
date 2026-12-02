@@ -37,11 +37,12 @@ use crate::{Score, SearchResult, material};
 mod draws;
 
 pub(super) use draws::{
-    Breakage, DrawPolicy, DrawRule, Horizon, PastTheHorizon, Rules, TableSearch, chess_position,
-    past_the_horizon_after, past_the_horizon_answer, past_the_horizon_remembering_nothing,
-    past_the_horizon_with_tables, plain_minimax_after, plain_minimax_second_occurrence,
-    plain_minimax_second_occurrence_inside, plain_minimax_with_tables, scored_variations_after,
-    scored_variations_under, scored_variations_under_policy, scored_variations_with_tables,
+    Breakage, CutoffBreakage, DrawPolicy, DrawRule, Horizon, PastTheHorizon, Rules, TableSearch,
+    chess_position, past_the_horizon_after, past_the_horizon_answer,
+    past_the_horizon_remembering_nothing, past_the_horizon_with_tables, plain_minimax_after,
+    plain_minimax_second_occurrence, plain_minimax_second_occurrence_inside,
+    plain_minimax_with_tables, scored_variations_after, scored_variations_under,
+    scored_variations_under_policy, scored_variations_with_tables,
 };
 
 const CHECKMATE: i32 = 100_000;

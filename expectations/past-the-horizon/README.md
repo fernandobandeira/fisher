@@ -21,6 +21,12 @@ allowance that fisher-esh.6 activates. See
 [Restaged sessions](#restaged-sessions-fisher-esh3) and
 [Moved comparisons](#moved-comparisons-fisher-esh3).
 
+fisher-esh.7 added, on 2026-12-01, by an author who implements none of
+fisher-esh.5 (D153): a third form of the reference, with cutoffs inside the
+depth as well as past the horizon, pinned to the two slower forms wherever
+they finish, and the deep weekly comparisons judged by it at today's depths.
+See [The reference with cutoffs inside the depth](#the-reference-with-cutoffs-inside-the-depth-fisher-esh7).
+
 | File | What it holds |
 |---|---|
 | [`exchanges.tsv`](exchanges.tsv) | Seven positions where fisher's search today chooses a capture or promotion that is taken back past the horizon, with the score counted by hand and every root move that reaches it. |
@@ -671,10 +677,10 @@ ignored until fisher-esh.5, which then deletes the old one:
 
 | Before | After | Where it runs after fisher-esh.5 |
 |---|---|---|
-| `comparison.rs`: perft positions at depths 1–3, seeded walks at 1–2, examples, open scores, mate `000Zo` at 4, 10 mates on the horizon | `every_moved_check_passes_on_the_small_corpus` (no cutoffs) and `every_moved_check_passes_on_the_corpus_with_cutoffs_past_the_horizon`, which replaces the whole-corpus test of `staged.rs` | small corpus by default; whole corpus weekly, see below |
+| `comparison.rs`: perft positions at depths 1–3, seeded walks at 1–2, examples, open scores, mate `000Zo` at 4, 10 mates on the horizon | `every_moved_check_passes_on_the_small_corpus` (no cutoffs) and `every_moved_check_passes_on_the_corpus_with_cutoffs_inside` (fisher-esh.7: judged by the third form), which replaces the whole-corpus test of `staged.rs` | small corpus by default; whole corpus weekly |
 | `comparison.rs`: `prefix_check_rejects_a_variation_through_a_worse_reply` | the prefix check past the horizon is shown failing by `every_broken_reference_fails_the_comparison_on_the_small_corpus` (fisher-esh.2: "after g6c6, 2 plies into the variation, the reference scores mate 2, not cp 1500") | as fisher-esh.2 set |
-| `comparison.rs`: perft positions at 4–5, walk endpoints at 4, all 100 mates at 4, carried move order memory | `every_moved_check_passes_on_the_deeper_cases_with_cutoffs_past_the_horizon` | the owner's decision (below) |
-| `comparison/hash_size.rs`, `comparison/kept_table.rs`: the deeper games on 1 MiB and on a kept table | `deeper_games_on_kept_tables_keep_the_reference_s_scores` | the owner's decision (below) |
+| `comparison.rs`: `perft_positions_at_depths_four_and_five`, `last_position_of_each_seeded_walk_at_depth_four`, `all_published_mates_in_two_at_depth_four`, and `carried_move_order_memory_keeps_plain_minimax_scores` on the same cases | fisher-esh.7, judged by the third form: `every_moved_check_passes_on_the_perft_positions_at_depths_four_and_five`, `every_moved_check_passes_on_the_last_position_of_each_seeded_walk_at_depth_four`, `every_moved_check_passes_on_all_published_mates_at_depth_four`; `check_case` carries the memory on each | weekly |
+| `comparison/hash_size.rs`, `comparison/kept_table.rs`: the deeper games on 1 MiB and on a kept table | `deeper_games_on_kept_tables_keep_the_reference_s_scores` (fisher-esh.7: judged by the third form) | by hand in release, as before; neither is in the weekly suite today |
 | `several_variations.rs`: `search_passes_the_comparison_corpus` (settings 2, 3, 255) | part of `check_case` in the two corpus tests above | as above |
 | `move_order_memory.rs`: `carried_memory_keeps_the_full_minimax_ranking`, `carried_memory_keeps_the_minimax_score_and_an_equal_best_move` | part of `check_case` | as above |
 | `move_order_memory.rs`: `ties_keep_the_previous_best_then_follow_legal_order` | `ties_keep_the_previous_best_then_follow_legal_order_past_the_horizon`, on [`tied-root-moves.txt`](tied-root-moves.txt) | by default |
@@ -769,7 +775,121 @@ the runner, before the 25 minutes the published suite already takes. The
 deeper cases take hours. So neither fits the weekly suite's 40 minutes, and
 none is in `scripts/check-published-suite`. The owner chose (D153) a third
 form of the reference, with cutoffs inside the depth too, to judge the deep
-weekly comparisons: fisher-esh.7, after this slice.
+weekly comparisons: fisher-esh.7, after this slice. Its timings follow.
+
+## The reference with cutoffs inside the depth (fisher-esh.7)
+
+By D153, `Horizon::LookPastWithCutoffsInside` has alpha-beta cutoffs inside
+the depth as well as past the horizon
+(`crates/search/src/tests/plain_minimax/draws/past_the_horizon.rs`). Each
+root move is searched with no bound, so its score is exact; below it each
+position gets the bounds its parent passes, and past the horizon it is the
+search of D152's form, with those bounds. The rules past the horizon, the
+draws by rule and the tables are the other forms' (D141 to D143, D151,
+D128). Inside the depth it tries the moves of the Capture group first, most
+promising first, then quiet moves that caused a cutoff at the same ply, then
+the rest in legal order. Order changes no score; it changes which variation
+is kept among equal ones, so the moved checks replay each variation and the
+score after each of its prefixes rather than compare variations.
+
+**Pinned to the slower forms** (`past_the_horizon/cutoffs_inside.rs`): at
+every case, the root's score and every root move's score in legal order are
+the slower form's, each root move's variation replays past the horizon to its
+score, and against the form with no cutoffs the node count is at most its
+count.
+
+- Against the form with no cutoffs: the small corpus of `staged.rs`, each
+  root after its earlier positions and with its draws, and every line of
+  `root-scores.tsv`. Once in release by `scripts/check`.
+- Against the form with cutoffs past the horizon: the same small corpus
+  (`scripts/check`), and the whole comparison corpus at today's depths but
+  perft position 2 at depth 3, which that form takes 1052 s to finish
+  (weekly, `with_cutoffs_inside_the_reference_scores_the_corpus_as_with_cutoffs_past_the_horizon`).
+- By default: the lines of `root-scores.tsv` of depth 1, the examples and
+  the starting position at depth 2, against both.
+
+**Shown failing on broken copies** (`every_broken_cutoff_fails_against_each_slower_form`,
+`scripts/check`), each against each slower form, with the first case it
+fails:
+
+| Broken copy | Against the form with no cutoffs (small corpus) | Against the form with cutoffs past the horizon (comparison corpus) |
+|---|---|---|
+| Each root move after the first searched with the best root score so far as its lower bound | perft position 3 at depth 1: g2g3 scores cp 0, the slower form cp -100 | perft position 2 at depth 1: e1d1 scores cp -200, the slower form cp -300 |
+| Past the horizon, when standing pat reaches the upper bound, standing pat dropped for the best capture | the starting position at depth 2: b1c3 scores cp -200, the slower form cp 0 | the same |
+
+**The deep weekly comparisons** use it at today's depths (see
+[Moved comparisons](#moved-comparisons-fisher-esh3)). Run with `--ignored`
+in release on today's search, each fails:
+
+- whole corpus: `r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w
+  KQkq - 0 1 after 0 earlier positions at depth 1: the search scores cp 300,
+  the reference cp 0`;
+- perft positions: `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+  after 0 earlier positions at depth 5: the search scores cp 100, the
+  reference cp 0`;
+- walk endpoints: `rnbqkb1r/1pppp2p/p5p1/1N5n/4p2N/8/PPPPKPPP/R1BQ1B1R w kq
+  - 2 7 after 0 earlier positions at depth 4: the search scores cp -300, the
+  reference cp -100`;
+- published mates: `4r3/1k6/pp3P2/1b5p/3R1p2/P1R2P2/1P4PP/6K1 b - - 0 35 at
+  depth 1, setting 2: ranking [("b5a4", Centipawns(-400)), ("b5c4",
+  Centipawns(-400))], the reference [("e8e2", Centipawns(-400)), ("e8e1",
+  Centipawns(-400))]`;
+- games on kept tables: `rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq
+  e3 0 1 at depth 4 on 1 MiB: the first variation scores Centipawns(-100), the
+  reference Centipawns(0)`.
+
+With the reference standing in for the search
+(the four tests `the_reference_standing_in_passes_*` of `moved.rs`), every
+check of the corpus and the deep cases passes on the reference's own
+answers. They run weekly now: it shows the checks accept an honest
+search, and it times the reference's share of the comparisons until
+fisher-esh.5 activates them.
+
+**Not folded in here:** the comparisons fisher-qd7 moves for
+`table_positions`. They are not on `main` yet; whichever of fisher-esh.7
+and fisher-qd7 lands second folds them into the third form where they fit.
+
+### How long the third form takes
+
+The third form alone, in release, one case per process, on the machine
+above (`print.rs` with `PRINT_CUTOFFS_INSIDE`):
+
+| Case | Depth 4 | Depth 5 |
+|---|---|---|
+| Starting position | under 0.1 s, 11,390 nodes | 0.1 s, 45,087 nodes |
+| Perft position 2 | 1.8 s, 321,599 nodes | 26.3 s, 5,081,224 nodes |
+| Perft position 3 | under 0.1 s | 0.1 s |
+| Perft position 4 | 0.2 s | 1.3 s |
+| Perft position 5 | 0.5 s | 1.3 s |
+| Perft position 6 | 0.9 s | 12.6 s |
+
+Perft position 2 at depth 3, which took the form with cutoffs past the
+horizon 1052 s, takes it under 2 s (211,526 nodes).
+
+The weekly tests, in release, on the machine above (several at once), and
+on the weekly Ubuntu runner:
+
+| Test | Here | Runner |
+|---|---|---|
+| The third form against the form with cutoffs past the horizon on the comparison corpus | 247 s | RUNNER_PIN |
+| The moved checks on the whole corpus, the reference standing in | 67 s | RUNNER_CORPUS |
+| The moved checks on the six perft positions at depths 4 and 5, the reference standing in | 440 s | RUNNER_PERFT |
+| The moved checks on the three walk endpoints at depth 4, the reference standing in | 5 s | RUNNER_WALKS |
+| The moved checks on the 100 published mates at depth 4, the reference standing in | 234 s | RUNNER_MATES |
+
+Together they would pass the 40 minutes of one job on the runner, beside the
+published suite's own steps (the reference's pass over the 100 mates at
+depth 3 alone took 891 s in run 46735345709). So the weekly workflow runs
+three jobs in parallel, each with its own 40 minutes:
+`scripts/check-published-suite published` (today's steps, with the Syzygy
+download), `deep` (the pin, the corpus, the walk endpoints and the mates)
+and `deep-perft` (the perft positions). RUNNER_JOBS
+
+Once fisher-esh.5 activates the comparisons of the search, each exported
+test takes the place of its stand-in in the same part: the reference's share
+stays as measured here, and the search's own time is added to it. That
+share is unknown until the search looks past the horizon. If a part then
+passes its limit, it is split again; no depth is lowered.
 
 ## Reproducing
 
@@ -824,11 +944,14 @@ fisher-esh.3 moved the other comparisons of the tests of `search`
    `uci/mate-past-the-horizon.uci` into `../uci/` and registers it in
    `register_transcripts!`;
 2. deletes the comparisons the table above names as "Before", and the
-   `#[ignore = "fisher-esh.5 ..."]` of `moved.rs`; the corpus test there
-   keeps an ignore that says to run it in release mode and replaces
+   `#[ignore = "fisher-esh.5 ..."]` of `moved.rs`; the corpus test and the
+   three deep tests there (fisher-esh.7) keep an ignore that says to run them
+   in release mode, and `scripts/check-published-suite` runs them in place
+   of the steps that run the four `the_reference_standing_in_passes_*`, as
+   [How long the third form takes](#how-long-the-third-form-takes) lays out;
+   the corpus test replaces
    `the_search_passes_the_comparison_on_the_corpus_with_cutoffs_past_the_horizon`
-   of `staged.rs`; where the whole-corpus and deeper tests run waits for the
-   owner (above);
+   of `staged.rs`; the games on kept tables stay a test run by hand;
 3. updates `../pondering/README.md` and `../README.md` where they cite the
    promotion position, the 59 and 79, and the 3138.
 

@@ -24,7 +24,7 @@ Set `CARGO_NET_OFFLINE=true` to check with a usable snapshot and cached Cargo de
 
 CI runs the local checks, mutation and coverage on pull requests, pushes to `main`, and weekly. The weekly run requires a successful RustSec refresh. CI also checks commit messages for `Guard-Change:` on pull requests and pushes to `main`.
 
-A separate weekly workflow runs the approved deep perft, all 100 published mates, comparisons against plain minimax, one plain-minimax four-ply node-count test, and the plain minimax that looks past the horizon on all 100 published mates at depth 3. Run `scripts/check-published-suite` locally to run the same suite.
+A separate weekly workflow runs the approved deep perft, all 100 published mates, comparisons against plain minimax, one plain-minimax four-ply node-count test, the plain minimax that looks past the horizon on all 100 published mates at depth 3, and, in two parallel jobs, its form with cutoffs inside the depth against its slower form and the comparisons moved to it. Run `scripts/check-published-suite` locally to run the same suite.
 
 ## Start work
 

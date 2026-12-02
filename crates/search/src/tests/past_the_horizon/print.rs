@@ -20,9 +20,10 @@ use crate::tests::{
 
 /// `PRINT_FEN`, `PRINT_MOVES` (the moves after it, or `-`) and `PRINT_DEPTHS`
 /// (depths separated by spaces) name the root and the depths. With
-/// `PRINT_MATERIAL` set the horizon is scored by material, and with
-/// `PRINT_WITHOUT_CUTOFFS` the reference plays every move past it; otherwise
-/// it has cutoffs past the horizon only (D152). For each depth it prints the
+/// `PRINT_MATERIAL` set the horizon is scored by material, with
+/// `PRINT_WITHOUT_CUTOFFS` the reference plays every move past it, and with
+/// `PRINT_CUTOFFS_INSIDE` it has cutoffs inside the depth too (D153);
+/// otherwise it has cutoffs past the horizon only (D152). For each depth it prints the
 /// score, the node count and the deepest ply, then every root move best
 /// first, ties in legal order, with its score and variation, each line
 /// starting with PRINT.
@@ -35,6 +36,8 @@ fn the_reference_for_a_root() -> Result<(), Box<dyn Error>> {
         Horizon::Material
     } else if env::var_os("PRINT_WITHOUT_CUTOFFS").is_some() {
         Horizon::LookPast
+    } else if env::var_os("PRINT_CUTOFFS_INSIDE").is_some() {
+        Horizon::LookPastWithCutoffsInside
     } else {
         Horizon::LookPastWithCutoffs
     };

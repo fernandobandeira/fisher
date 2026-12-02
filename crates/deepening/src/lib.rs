@@ -404,16 +404,14 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
 
     let elapsed = || now().duration_since(request.started);
     let mut memory = MoveOrderMemory::default();
-    let mut best_move = if let Some(tables) = &game.tablebase {
-        memory
-            .prepare_tablebase(&request.position, &request.earlier, tables)?
-            .unwrap_or(fallback)
+    let ranked = if let Some(tables) = &game.tablebase {
+        memory.prepare_tablebase(&request.position, &request.earlier, tables)?
     } else {
-        fallback
+        None
     };
+    let (mut best_move, mut tablebase_hits) = ranked.unwrap_or((fallback, 0));
     let mut ponder_move = None;
     let mut last_depth_duration = None;
-    let mut tablebase_hits = 0;
     for depth in 1..=limits.depth_limit {
         let Some(started) = limits.start_depth(&elapsed, last_depth_duration) else {
             break;

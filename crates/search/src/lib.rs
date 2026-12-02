@@ -67,7 +67,6 @@ pub struct MoveOrderMemory {
     principal_variation: Vec<Move>,
     killers: Vec<KillerMoves>,
     root_tablebase: RootTablebase,
-    root_hits: u64,
 }
 
 #[derive(Default)]
@@ -80,7 +79,8 @@ enum RootTablebase {
 
 impl MoveOrderMemory {
     /// Ranks the root moves once for a go and returns a best-ranked fallback
-    /// for use when the search cannot finish its first depth.
+    /// for use when the search cannot finish its first depth. The count is one
+    /// hit per ranked move on the call that ranks them, and zero on later calls.
     /// Reuse this memory only for the same root, earlier positions and tables.
     ///
     /// # Errors
@@ -91,20 +91,21 @@ impl MoveOrderMemory {
         root: &Position,
         earlier: &[Position],
         tables: &Tablebase,
-    ) -> io::Result<Option<Move>> {
+    ) -> io::Result<Option<(Move, u64)>> {
+        let mut hits = 0;
         if matches!(self.root_tablebase, RootTablebase::Unprobed) {
             let mut earlier = EarlierPositions::new(earlier, root);
             earlier.push(root);
             self.root_tablebase = if let Some(ranked) = syzygy::rank_moves(tables, root, &earlier)?
             {
-                self.root_hits = u64::try_from(ranked.ranks.len()).unwrap_or(u64::MAX);
+                hits = u64::try_from(ranked.ranks.len()).unwrap_or(u64::MAX);
                 RootTablebase::Ranked(ranked)
             } else {
                 RootTablebase::Unavailable
             };
         }
         Ok(match &self.root_tablebase {
-            RootTablebase::Ranked(ranked) => Some(ranked.best),
+            RootTablebase::Ranked(ranked) => Some((ranked.best, hits)),
             RootTablebase::Unprobed | RootTablebase::Unavailable => None,
         })
     }
@@ -195,7 +196,7 @@ enum DepthError {
 }
 
 /// Searches one depth with an optional tablebase and returns its successful probe count.
-/// If the root was ranked, the first searched depth includes one hit per root move.
+/// If this call ranks the root, it includes one hit per ranked move.
 /// An interrupted depth returns no result and still reports its successful probes.
 /// Reuse `memory` for successive depths of the same go, including its tablebase decision.
 /// Only a finished depth replaces its principal variation.
@@ -217,11 +218,15 @@ pub fn minimax_variations_with_tablebase(
             .then_some(())
             .ok_or(DepthError::Interrupted)
     };
-    if let Some(tables) = tables
+    let root_hits = if let Some(tables) = tables
         && depth != 0
     {
-        memory.prepare_tablebase(position, earlier, tables)?;
-    }
+        memory
+            .prepare_tablebase(position, earlier, tables)?
+            .map_or(0, |(_, hits)| hits)
+    } else {
+        0
+    };
     let previous = &memory.principal_variation;
     memory
         .killers
@@ -235,9 +240,7 @@ pub fn minimax_variations_with_tablebase(
     } else {
         progress.tablebase = tables;
     }
-    if depth != 0 {
-        progress.tablebase_hits = std::mem::take(&mut memory.root_hits);
-    }
+    progress.tablebase_hits = root_hits;
     let result = match search_root_moves(
         position,
         depth,

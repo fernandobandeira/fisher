@@ -9,7 +9,7 @@ fn main() -> ExitCode {
             io::stdin(),
             output,
             env!("CARGO_PKG_VERSION"),
-            deepening::search,
+            deepening::try_search,
         ),
         Err(error) => Err(error),
     };

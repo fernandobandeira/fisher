@@ -3,8 +3,7 @@
 Staged on 2026-11-30 by fisher-wkh.4, by an author who implements none of
 fisher-wkh.5 or fisher-wkh.6 (fisher-r6y D134), for fisher-wkh.5 (the
 search scores a table position inside the tree), fisher-wkh.6 (fisher ranks
-its root moves by the tables) and fisher-a2q.7 (the SyzygyPath option). No
-test of fisher's own search reads them yet. See [Activation](#activation).
+its root moves by the tables) and fisher-a2q.7 (the SyzygyPath option). See [Activation](#activation).
 
 The tables are the 3 and 4 piece set of
 [`test-data/syzygy/`](../../../test-data/syzygy/README.md), and for 5 pieces
@@ -17,7 +16,7 @@ Every table result here comes from the two witnesses of D131, python-chess
 | [`reference.py`](reference.py) | Plain minimax with the draws by rule (D119) and the tables (D128 and D137), probing through python-chess. |
 | [`root-scores.tsv`](root-scores.tsv) | Every root move's score at every depth of the twelve sessions, with and without the tables, from `reference.py`, and castling-right-kept at depth 4 as well, one depth past its sessions: 688 root moves, 344 of them with the tables. |
 | [`reference.txt`](reference.txt) | `reference.py`'s output for every session, with the checks of [Remembered scores](#remembered-scores). |
-| [`uci/`](uci/) | Twelve search sessions: six roots, each with `SyzygyPath` `test-data/syzygy` and with no path. |
+| [`uci/syzygy/search/`](../../uci/syzygy/search/) | Twelve search sessions: six roots, each with `SyzygyPath` `test-data/syzygy` and with no path. |
 | [`root-ranks.tsv`](root-ranks.tsv) | 103 roots inside the tables, 3 to 5 pieces, each kind of result, and the root moves of the best DTZ rank and of the best WDL rank. |
 | [`root-moves.tsv`](root-moves.tsv) | Every root move of those roots: the WDL and DTZ after it, and its two ranks. |
 | [`won-roots.tsv`](won-roots.tsv) | 29 won roots for the self-play. |
@@ -92,6 +91,8 @@ lost-capture root.
 
 ## The sessions
 
+Header paths are relative to where the records were staged.
+
 Each root is outside the tables: 5 pieces with tables of up to 4, or 4
 pieces with a castling right. The session with `SyzygyPath` and the one
 without differ only where D128 says they should.
@@ -108,7 +109,7 @@ without differ only where D128 says they should.
 Each session sends `setoption name MultiPV`, then for the table form
 `setoption name SyzygyPath value test-data/syzygy` and expects Stockfish's
 `info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).`
-(D130, as in [`../uci/found-files.uci`](../uci/found-files.uci)), then
+(D130, as in [`found-files.uci`](../../uci/syzygy/found-files.uci)), then
 `position fen` and `go depth`, and reads every finished depth and
 `bestmove`. They run with the repository root as fisher's working
 directory.
@@ -266,11 +267,11 @@ The rows of fisher-wkh's claims table this staging supplies:
 
 | Claim | Proved wrong by | Expected value from | Files |
 |---|---|---|---|
-| Every finished depth with a table of the root's tree scores as plain minimax with the tables (D128) | With the committed tables, a session's score, variation or `bestmove` differs, or the search's root scores differ from the robust rows of `root-scores.tsv` | The reference, written by an agent that does not implement it, twice: `reference.py` on python-chess, and the reference in the tests of `search` on shakmaty-syzygy | `uci/*.uci` without `-no-path`, `root-scores.tsv` |
+| Every finished depth with a table of the root's tree scores as plain minimax with the tables (D128) | With the committed tables, a session's score, variation or `bestmove` differs, or the search's root scores differ from the robust rows of `root-scores.tsv` | The reference, written by an agent that does not implement it, twice: `reference.py` on python-chess, and the reference in the tests of `search` on shakmaty-syzygy | `uci/syzygy/search/*.uci` without `-no-path`, `root-scores.tsv` |
 | Below a root in the tables, fisher probes only as D137 says | With the committed tables, a root of `root-ranks.tsv` with 3 or 4 pieces where the search's root scores differ from `plain_minimax_with_tables` | Stockfish 19's `rank_root_moves`, in both references | `root-ranks.tsv` |
 | The root moves fisher searches in a table root are those of Stockfish's best rank | The root moves differ from `best-dtz` with DTZ files, or `best-wdl` without | Stockfish 19's `rank_root_moves`, applied to both witnesses' results | `root-ranks.tsv`, `root-moves.tsv` |
 | From a won table position, fisher wins before the fifty-move rule ends the game | In games fisher plays against itself from `won-roots.tsv`, one ends without checkmate, or after a claim was open to the other color | python-chess judges each game | `won-roots.tsv`, `self-play.py` |
-| With no path set, nothing changes | A session without `SyzygyPath` differs | The revision before: fisher at `0c6d163` passes all six | `uci/*-no-path.uci` |
+| With no path set, nothing changes | A session without `SyzygyPath` differs | The revision before: fisher at `0c6d163` passes all six | `uci/syzygy/search/*-no-path.uci` |
 
 ## What the staging does not pin
 
@@ -309,16 +310,11 @@ The rows of fisher-wkh's claims table this staging supplies:
    test of the weekly published suite. Run `self-play.py` on fisher with
    `test-data/syzygy:DIRECTORY` and a depth or node limit chosen before the
    run, and record the output in the claims table.
-3. **fisher-a2q.7, the option.** Move `uci/` into
-   `expectations/uci/syzygy/search/` and register each session. Give the
-   runner the `tbhits` slot, where `{tbhits}` accepts a decimal count above
-   0 and a literal must match, and open the tables of the path a session
-   set with `principal_variation::Tables::open`, so that the replay of D5
-   uses `principal_variation::verify_with_tables` in
-   `crates/fisher/tests/support/principal_variation.rs` while tables are
-   loaded. It reads the tables through shakmaty-syzygy, a development
-   dependency of `fisher`, and requires the exact score D128 gives where a
-   variation ends. The `-no-path` sessions can be registered at any time.
+3. **fisher-a2q.7, the option.** Plays all twelve
+   [search sessions](../../uci/syzygy/search/) from the repository root.
+   For each session that sets the path, the runner loads the same directories
+   through shakmaty-syzygy and uses the independent table results to check
+   where the principal variation ends under D5 and D128.
 
 ## Producing the files again
 
@@ -327,11 +323,22 @@ download of [`../README.md`](../README.md#producing-the-files-again):
 
 ```sh
 P=/tmp/syzygy-probe/release/shakmaty-probe
-/tmp/syzygy-venv/bin/python -I search.py sessions ../../../test-data/syzygy
 /tmp/syzygy-venv/bin/python -I search.py ranks $P ../../../test-data/syzygy /tmp/syzygy-download
 /tmp/syzygy-venv/bin/python -I search.py won $P ../../../test-data/syzygy /tmp/syzygy-download
 /tmp/syzygy-venv/bin/python -I reference.py '8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1' 4 ../../../test-data/syzygy
 /tmp/syzygy-venv/bin/python -I reference.py --wdl-only '8/8/2p5/8/8/8/k7/4K3 b - - 0 1' 2 ../../../test-data/syzygy
+```
+
+From this directory, regenerate the sessions into a scratch staging
+directory and compare them byte for byte with the active fixtures:
+
+```sh
+staging=$(mktemp -d)
+cp search.py reference.py "$staging/"
+/tmp/syzygy-venv/bin/python -I "$staging/search.py" sessions "$PWD/../../../test-data/syzygy"
+diff -r "$staging/uci" ../../uci/syzygy/search
+cmp "$staging/root-scores.tsv" root-scores.tsv
+cmp "$staging/reference.txt" reference.txt
 ```
 
 The runs of `stockfish.txt`, from the repository root:

@@ -18,6 +18,7 @@ pub(super) const HASH: &str = "Hash";
 pub(super) const MAX_HASH_MIB: usize = 33_554_432;
 pub(super) const MULTIPV: &str = "MultiPV";
 pub(super) const PONDER_OPTION: &str = "Ponder";
+pub(super) const SYZYGY_PATH: &str = "SyzygyPath";
 
 const STARTPOS: &str = "startpos";
 const FEN: &str = "fen";
@@ -49,11 +50,12 @@ pub(super) enum Command {
     Quit,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub(super) enum OptionValue {
     Hash(Option<usize>),
     MultiPv(Option<NonZeroU8>),
     Ponder(Option<bool>),
+    SyzygyPath(String),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -145,7 +147,7 @@ pub(super) fn parse_command(line: &str) -> Input {
             QUIT => return Input::Handled(Command::Quit),
             SETOPTION => return parse_setoption(tokens),
             // TODO(fisher-a2q): Declare and accept Clear Hash, Threads, Move Overhead,
-            // OwnBook, UCI_ShowWDL, UCI_LimitStrength with UCI_Elo, and SyzygyPath.
+            // OwnBook, UCI_ShowWDL, and UCI_LimitStrength with UCI_Elo.
             // Fisher ignores `debug on` and `debug off` without a response by decision.
             // UCI defines `debug` as valid and debug mode as off by default.
             // Stockfish 19 responds with `Unknown command`.
@@ -162,12 +164,18 @@ fn parse_setoption<'a>(tokens: impl Iterator<Item = &'a str>) -> Input {
     let Some(name) = tokens.next() else {
         return Input::Ignored;
     };
-    let value = match tokens.next() {
-        Some("value") => tokens.next().filter(|_| tokens.next().is_none()),
-        None => None,
+    if let Some(marker) = tokens.next()
         // The name runs up to the value marker. The supported options have one-word names.
-        Some(_) => return Input::Ignored,
-    };
+        && marker != "value"
+    {
+        return Input::Ignored;
+    }
+    if name.eq_ignore_ascii_case(SYZYGY_PATH) {
+        return Input::Handled(Command::SetOption(OptionValue::SyzygyPath(
+            tokens.collect::<Vec<_>>().join(" "),
+        )));
+    }
+    let value = tokens.next().filter(|_| tokens.next().is_none());
     let option = if name.eq_ignore_ascii_case(HASH) {
         let mib = value
             .and_then(|value| value.parse().ok())

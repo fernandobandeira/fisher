@@ -28,8 +28,8 @@ fn session_reports_the_scripted_search() -> io::Result<()> {
                     }
                 );
                 // D20. This root has exactly one legal move, as in go-infinite.uci.
-                report(SearchReport::BestMove(request.position.legal_moves().into_iter().next(), None));
-                return;
+                report(SearchReport::BestMove(request.position.legal_moves().into_iter().next(), None), 0);
+                return Ok(());
             }
 
             assert_eq!(
@@ -54,15 +54,16 @@ fn session_reports_the_scripted_search() -> io::Result<()> {
                 elapsed: Duration::from_millis(2),
                 terminal_score: None,
                 variations: vec![(Score::Centipawns(17), vec![best_move])],
-            }));
+            }), 0);
             report(SearchReport::FinishedDepth(FinishedDepth {
                 depth: 2,
                 nodes: 440,
                 elapsed: Duration::from_millis(4),
                 terminal_score: None,
                 variations: vec![(Score::Centipawns(-6), vec![best_move, reply])],
-            }));
-            report(SearchReport::BestMove(Some(best_move), None));
+            }), 0);
+            report(SearchReport::BestMove(Some(best_move), None), 0);
+            Ok(())
         },
     )?;
 
@@ -84,7 +85,11 @@ fn legal_move(position: &Position, from: &str, to: &str) -> Option<Move> {
 
 fn session_output(
     input: impl AsRef<[u8]> + Send + 'static,
-    search: impl FnMut(&mut deepening::Game, deepening::SearchRequest, &mut dyn FnMut(SearchReport))
+    search: impl FnMut(
+        &mut deepening::Game,
+        &deepening::SearchRequest,
+        &mut dyn FnMut(SearchReport, u64),
+    ) -> io::Result<()>
     + Send
     + 'static,
 ) -> io::Result<String> {
@@ -104,7 +109,8 @@ fn a_hash_change_sizes_the_real_workers_table() -> io::Result<()> {
 fn nodes_at_depth_six(commands: &[u8]) -> io::Result<u64> {
     let (input, mut gui) = io::pipe()?;
     let (replies, output) = io::pipe()?;
-    let session = thread::spawn(move || uci::run_session(input, output, "test", deepening::search));
+    let session =
+        thread::spawn(move || uci::run_session(input, output, "test", deepening::try_search));
 
     // Keep input open until bestmove so EOF cannot interrupt the search.
     gui.write_all(commands)?;
@@ -148,17 +154,21 @@ fn rejects_inconsistent_finished_depth_reports() {
         (0, terminal, valid_variation),
     ] {
         let result = session_output(b"go depth 1\nquit\n", move |_, request, report| {
-            report(SearchReport::FinishedDepth(FinishedDepth {
-                depth,
-                nodes: 20,
-                elapsed: Duration::from_millis(1),
-                terminal_score,
-                variations: variations.clone(),
-            }));
-            report(SearchReport::BestMove(
-                request.position.legal_moves().into_iter().next(),
-                None,
-            ));
+            report(
+                SearchReport::FinishedDepth(FinishedDepth {
+                    depth,
+                    nodes: 20,
+                    elapsed: Duration::from_millis(1),
+                    terminal_score,
+                    variations: variations.clone(),
+                }),
+                0,
+            );
+            report(
+                SearchReport::BestMove(request.position.legal_moves().into_iter().next(), None),
+                0,
+            );
+            Ok(())
         });
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidData);
     }
@@ -171,13 +181,14 @@ fn answers_the_handshake_and_quits_before_a_later_command() -> io::Result<()> {
     assert_eq!(
         session_output(
             b"ucinewgame\nunknown\nuci\r\nisready\rquit\nisready\n",
-            |_, _, _| {}
+            |_, _, _| Ok(())
         )?,
         concat!(
             "id name fisher test\nid author Fernando Bandeira\n",
             "option name Hash type spin default 16 min 1 max 33554432\n",
             "option name Ponder type check default false\n",
             "option name MultiPV type spin default 1 min 1 max 255\n",
+            "option name SyzygyPath type string default <empty>\n",
             "uciok\nreadyok\n",
         )
     );
@@ -193,7 +204,8 @@ fn waits_for_stop_before_accepting_another_go_or_position() -> io::Result<()> {
         move |_, request, report| {
             assert!(!searched);
             searched = true;
-            report(SearchReport::BestMove(legal_move(&request.position, "h8", "g8"), None));
+            report(SearchReport::BestMove(legal_move(&request.position, "h8", "g8"), None), 0);
+            Ok(())
         },
     )?;
     let responses: Vec<_> = output.lines().collect();
@@ -218,7 +230,8 @@ fn rejected_positions_leave_the_last_accepted_position_in_place() -> io::Result<
         b"position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\n          position fen 7k/8/5K1Q/8/8/8/8/7 b - - 0 1\n          position startpos moves e2e4 e7e5 e4e6\n          position startpos moves e2e4 e7e9\n          position fen\nposition\nposition startpos e2e4\n          position startpos moves e2e4 0000\ngo\n",
         |_, request, report| {
             assert_eq!(request.position.to_fen(), "7k/8/5K1Q/8/8/8/8/8 b - - 0 1");
-            report(SearchReport::BestMove(legal_move(&request.position, "h8", "g8"), None));
+            report(SearchReport::BestMove(legal_move(&request.position, "h8", "g8"), None), 0);
+            Ok(())
         },
     )?;
     let mut responses = output.lines();
@@ -263,10 +276,11 @@ fn no_break_space_in_fen_keeps_the_full_position() -> io::Result<()> {
                 PREVIOUS,
                 "search must receive the full previous position"
             );
-            report(SearchReport::BestMove(
-                legal_move(&request.position, "h8", "g8"),
-                None,
-            ));
+            report(
+                SearchReport::BestMove(legal_move(&request.position, "h8", "g8"), None),
+                0,
+            );
+            Ok(())
         })?;
         let mut responses = output.lines();
         assert!(
@@ -304,12 +318,22 @@ fn terminal_search_reports_omit_search_statistics_and_a_move() -> io::Result<()>
 // responsible for holding the move from an infinite go.
 fn finished_search(
     game: &mut deepening::Game,
-    mut request: deepening::SearchRequest,
-    report: &mut dyn FnMut(SearchReport),
-) {
-    request.interrupt = Arc::new(AtomicBool::new(false));
-    request.limits.infinite = false;
-    deepening::search(game, request, report);
+    request: &deepening::SearchRequest,
+    report: &mut dyn FnMut(SearchReport, u64),
+) -> io::Result<()> {
+    let request = deepening::SearchRequest {
+        position: request.position,
+        earlier: Arc::clone(&request.earlier),
+        limits: Limits {
+            infinite: false,
+            ..request.limits.clone()
+        },
+        requested_variations: request.requested_variations,
+        interrupt: Arc::new(AtomicBool::new(false)),
+        pondering: Arc::clone(&request.pondering),
+        started: request.started,
+    };
+    deepening::try_search(game, &request, report)
 }
 
 #[test]
@@ -323,7 +347,8 @@ fn reports_the_read_error_from_the_gui() {
     let input = io::Read::chain(&b"go infinite\n"[..], BrokenInput);
     let mut output = Vec::new();
     let error = uci::run_session(input, &mut output, "test", |_, _, report| {
-        report(SearchReport::BestMove(None, None));
+        report(SearchReport::BestMove(None, None), 0);
+        Ok(())
     })
     .unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
@@ -351,10 +376,10 @@ fn reports_a_flush_failure_on_each_protocol_response() -> io::Result<()> {
     // and the searched and terminal responses are specified in expectations/uci.
     const COMMANDS: &[u8] = b"uci\nisready\nposition\n        position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\n        go infinite\nposition startpos\ngo\nstop\ngo depth\nquit\n";
     let successful = session_output(COMMANDS, finished_search)?;
-    // Two ID responses, three option declarations, uciok, readyok, the
+    // Two ID responses, four option declarations, uciok, readyok, the
     // position diagnostic, four info lines, two rejected commands, the
     // released move, then four info lines and the finite bestmove.
-    const RESPONSES: usize = 20;
+    const RESPONSES: usize = 21;
     assert_eq!(successful.lines().count(), RESPONSES);
 
     for response in 0..RESPONSES {
@@ -393,7 +418,7 @@ fn returns_the_writer_error() {
         &b"position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1\ngo\n"[..],
         ClosedOutput,
         "test",
-        deepening::search,
+        deepening::try_search,
     )
     .unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);

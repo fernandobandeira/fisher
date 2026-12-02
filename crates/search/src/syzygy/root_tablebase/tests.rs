@@ -2,6 +2,11 @@
 
 use super::*;
 
+const COMMITTED: &[&str] = &[concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../test-data/syzygy"
+)];
+
 #[test]
 fn zeroing_moves_and_wdl_ranks_reverse_the_childs_result() {
     // Fathom and Pyrrhic give these WDL ranks and DTZ offsets. D128
@@ -41,14 +46,18 @@ fn near_the_fifty_move_limit_the_score_uses_dtz_and_the_clock() {
 
 #[test]
 fn a_quiet_checkmate_has_dtz_one() -> Result<(), Box<dyn std::error::Error>> {
-    const COMMITTED: &[&str] = &[concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../test-data/syzygy"
-    )];
-
     let tables = Tablebase::open(COMMITTED)?;
     // python-chess gives -1 for the checkmated side after Qg7.
     let checkmate = Position::from_fen("7k/6Q1/5K2/8/8/8/8/8 b - - 1 1")?;
     assert_eq!(dtz_from_root(&tables, &checkmate)?, Some(1));
+    Ok(())
+}
+
+#[test]
+fn a_quiet_non_mate_counts_the_extra_ply_in_dtz() -> Result<(), Box<dyn std::error::Error>> {
+    let tables = Tablebase::open(COMMITTED)?;
+    // After a7b8 in random-4:138, root-moves.tsv gives child DTZ -1 and root DTZ 2.
+    let child = Position::from_fen("1K6/1Pp5/8/8/7k/8/8/8 b - - 1 1")?;
+    assert_eq!(dtz_from_root(&tables, &child)?, Some(2));
     Ok(())
 }

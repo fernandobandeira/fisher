@@ -1315,16 +1315,21 @@ right, or because `syzygy::probe` sees a halfmove clock other than 0; and a
 probe that reads a file but swallows the reader's error as well as its
 result. None of these can change the result or the count.
 
-It sees a probe only at a position the search enters. Every root move is
-asked for, so each root move, and the position it reaches, is searched with
-no bound, and every move tried from that position is entered. The roots and
-the table position each line reaches:
+It sees a probe only at a position the search enters, under the bound it
+enters with. So each root is searched twice. With every root move asked
+for, each root move and the position it reaches are searched with no bound,
+and every move tried from that position is entered. With one variation, as
+UCI asks by default, every root move after the first is searched with the
+best score so far as its bound, so the position it reaches is entered with
+a finite bound (from the review of pull request #232). The roots and the
+table position each line reaches:
 
 | Root | Line | Ply of the table position |
 |---|---|---|
 | the five of `../syzygy/search/` | d4e5, h5h7, h1h2, d3e5, c5c6 | 1, the horizon |
 | `4r1k1/8/8/4p3/3P4/8/8/3R2K1 w` | d4e5 e8e5 | 2 |
 | `5k2/7K/5q2/2p3Q1/3r4/8/8/8 b` | f6g7 g5g7 f8e8 g7d4 | 4 |
+| `7k/8/3p4/8/3R1p2/8/8/K7 w` | d4d6, and d4f4 | 1, the horizon; with one variation the capture searched second enters with a finite bound |
 
 The last root was found by a seeded search over random positions, from the
 review of pull request #232. f6g7 checks and leaves White one legal move,
@@ -1385,15 +1390,19 @@ search, pass with the exact root moves too: the 5-piece one with the tables
 above.
 
 `no_position_at_the_horizon_or_past_it_is_probed` passes on today's search.
-It was seen failing on four broken copies outside the checkout, each with
-that quiescence search probing the tables:
+It was seen failing on six broken copies outside the checkout, each with
+that quiescence search probing the tables. The last two passed the check
+as it stood before the review of pull request #232 asked for the runs with
+one variation:
 
 | Where the broken copy probes | First failure |
 |---|---|
-| At every position it searches | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1: successful probes at depth 1`, 10, not 0 |
+| At every position it searches | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1 at depth 1, 255 variations asked: successful probes`, 10, not 0 |
 | Only below the position at the horizon | the same root, 9, not 0 |
 | Only four-piece positions at ply 4 | `5k2/7K/5q2/2p3Q1/3r4/8/8/8 b - - 0 1`, 35, not 0; the six roots before it pass |
-| At every position with a halfmove clock of 0, reading the table but counting and using nothing | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1: a table was read at depth 1: ... KPvK.rtbw has a bad magic number`; the committed tables alone pass |
+| At every position with a halfmove clock of 0, reading the table but counting and using nothing | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1 at depth 1, 255 variations asked: a table was read: ... KPvK.rtbw has a bad magic number`; the committed tables alone pass |
+| At the position at the horizon, only when it enters with a finite bound | `7k/8/3p4/8/3R1p2/8/8/K7 w - - 0 1 at depth 1, 1 variations asked: successful probes`, 1, not 0; every other root and every run with all root moves asked pass |
+| The same, reading the table but counting and using nothing | the same root and run: `a table was read: ... KRvKP.rtbw has a bad magic number`; the committed tables alone pass |
 
 On the copy that probes everywhere, `deepening`'s session successor and its
 corrupt-table check fail too.

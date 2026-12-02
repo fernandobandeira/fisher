@@ -24,7 +24,7 @@
 //! the search gives what it gives with no table loaded, with the committed
 //! tables and no successful probe, and with every table file corrupt and no
 //! table read, on roots whose lines reach table positions at plies 1, 2 and
-//! 4.
+//! 4, with every root move asked for and with one variation.
 
 use super::*;
 
@@ -142,9 +142,16 @@ fn every_staged_variation_replays_past_the_horizon() -> TestResult {
 /// either.
 ///
 /// Each root has a line to a position the committed tables hold that any
-/// search looking past the horizon enters (`PROBE_ROOTS`). Every root move is
-/// asked for, so each is searched with no bound, and so is the position it
-/// reaches; that position's children are entered whatever it scores.
+/// search looking past the horizon enters (`PROBE_ROOTS`). Each root is
+/// searched twice:
+///
+/// - with every root move asked for, so each is searched with no bound, and
+///   so is the position it reaches; that position's children are entered
+///   whatever it scores;
+/// - with one variation, as UCI asks by default (from the review of pull
+///   request #232): every root move after the first is searched with the
+///   best score so far as its bound, so the position it reaches is entered
+///   with a finite bound, and a probe made only then is seen too.
 #[test]
 fn no_position_at_the_horizon_or_past_it_is_probed() -> TestResult {
     let actual_tables = Tablebase::open(COMMITTED)?;
@@ -153,13 +160,16 @@ fn no_position_at_the_horizon_or_past_it_is_probed() -> TestResult {
     for (fen, line) in PROBE_ROOTS {
         check_probe_root(fen, line)?;
         let root = Position::from_fen(fen)?;
-        let (without, _) = search_once(&root, None)?;
-        let (with_tables, hits) = search_once(&root, Some(&actual_tables))?;
-        assert_eq!(hits, 0, "{fen}: successful probes at depth 1");
-        assert_eq!(with_tables, without, "{fen} at depth 1");
-        let (with_corrupt, _) = search_once(&root, Some(&corrupt_tables))
-            .map_err(|error| format!("{fen}: a table was read at depth 1: {error}"))?;
-        assert_eq!(with_corrupt, without, "{fen} at depth 1, corrupt tables");
+        for requested in [NonZeroU8::MAX, NonZeroU8::MIN] {
+            let case = format!("{fen} at depth 1, {requested} variations asked");
+            let (without, _) = search_once(&root, requested, None)?;
+            let (with_tables, hits) = search_once(&root, requested, Some(&actual_tables))?;
+            assert_eq!(hits, 0, "{case}: successful probes");
+            assert_eq!(with_tables, without, "{case}");
+            let (with_corrupt, _) = search_once(&root, requested, Some(&corrupt_tables))
+                .map_err(|error| format!("{case}: a table was read: {error}"))?;
+            assert_eq!(with_corrupt, without, "{case}, corrupt tables");
+        }
     }
     Ok(())
 }
@@ -177,7 +187,11 @@ fn no_position_at_the_horizon_or_past_it_is_probed() -> TestResult {
 ///   Ke8. Each of those positions is searched with no bound, so every
 ///   capture after Ke8 is tried, and Qxd4 reaches king and queen against
 ///   king and pawn at ply 4. Every earlier position has five pieces or more.
-const PROBE_ROOTS: [(&str, &str); 7] = [
+/// - A five-piece root from the review of pull request #232: both rook
+///   captures reach king and rook against king and pawn at the horizon. With
+///   one variation the capture searched second reaches it with a finite
+///   bound, whichever it is.
+const PROBE_ROOTS: [(&str, &str); 9] = [
     ("8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1", "d4e5"),
     ("8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1", "h5h7"),
     ("4k3/8/8/8/8/8/7p/4K2R w K - 0 1", "h1h2"),
@@ -188,6 +202,8 @@ const PROBE_ROOTS: [(&str, &str); 7] = [
         "5k2/7K/5q2/2p3Q1/3r4/8/8/8 b - - 0 1",
         "f6g7 g5g7 f8e8 g7d4",
     ),
+    ("7k/8/3p4/8/3R1p2/8/8/K7 w - - 0 1", "d4d6"),
+    ("7k/8/3p4/8/3R1p2/8/8/K7 w - - 0 1", "d4f4"),
 ];
 
 /// The root is outside the tables, every position on the line before its
@@ -225,19 +241,23 @@ fn check_probe_root(fen: &str, line: &str) -> TestResult {
     Ok(())
 }
 
-/// Depth 1 with every root move asked for, a table of no entries and fresh
+/// Depth 1 with `requested` variations, a table of no entries and fresh
 /// memory.
 fn search_once(
     root: &Position,
+    requested: NonZeroU8,
     tables: Option<&Tablebase>,
 ) -> Result<(FinishedResult, u64), Box<dyn Error>> {
-    search_all(
+    let (result, hits) = minimax_variations_with_tablebase(
         root,
+        &[],
         1,
+        requested,
         &mut MoveOrderMemory::default(),
-        &mut TranspositionTable::with_entries(0),
-        tables,
-    )
+        (&mut TranspositionTable::with_entries(0), tables),
+        &mut || false,
+    )?;
+    Ok((result.ok_or("search was interrupted")?, hits))
 }
 
 /// The names of the committed set, every file replaced by a copy of

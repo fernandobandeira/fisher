@@ -67,6 +67,8 @@ pub struct MoveOrderMemory {
     principal_variation: Vec<Move>,
     killers: Vec<KillerMoves>,
     root_tablebase: RootTablebase,
+    #[cfg(test)]
+    raw_root_scores: Vec<(Move, i32)>,
 }
 
 #[derive(Default)]
@@ -254,6 +256,10 @@ pub fn minimax_variations_with_tablebase(
         Err(DepthError::Tablebase(error)) => return Err(error),
     };
     let hits = progress.tablebase_hits;
+    #[cfg(test)]
+    {
+        memory.raw_root_scores = progress.raw_root_scores;
+    }
     memory.principal_variation.clear();
     if let Some((_, moves)) = result.variations.first() {
         memory.principal_variation.extend_from_slice(moves);
@@ -276,6 +282,8 @@ struct SearchProgress<'a> {
     tablebase: Option<&'a Tablebase>,
     root_ranks: Option<&'a [syzygy::Rank]>,
     tablebase_hits: u64,
+    #[cfg(test)]
+    raw_root_scores: Vec<(Move, i32)>,
 }
 
 impl<'a> SearchProgress<'a> {
@@ -295,6 +303,8 @@ impl<'a> SearchProgress<'a> {
             tablebase: None,
             root_ranks: None,
             tablebase_hits: 0,
+            #[cfg(test)]
+            raw_root_scores: Vec::new(),
         }
     }
 
@@ -398,6 +408,10 @@ fn search_root_moves(
             previous_reply.unwrap_or_default(),
             before_node,
         )?;
+        #[cfg(test)]
+        progress.raw_root_scores.push((movement, score));
+        // At depth one the search may score only by material at the horizon.
+        // Keep mate in one when assigning a table score to the other moves.
         let score = if ranks.is_some() && depth == 1 && syzygy::is_checkmate(&movement.play()) {
             CHECKMATE - 1
         } else {

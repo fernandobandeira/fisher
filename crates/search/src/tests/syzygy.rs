@@ -434,13 +434,7 @@ fn check_staged_ranks(
     let wdl = Tablebase::open(&[&wdl_directory.0])?;
     let mut wdl_witness = shakmaty_syzygy::Tablebase::<Chess>::new();
     wdl_witness.add_directory(&wdl_directory.0)?;
-    let mut move_ranks = BTreeMap::new();
-    for fields in data_lines(ROOT_MOVES).skip(1) {
-        let [root, movement, _, _, _, _, dtz, wdl] = fields.as_slice() else {
-            return Err(format!("invalid root move record {fields:?}").into());
-        };
-        move_ranks.insert((*root, *movement), (dtz.parse()?, wdl.parse()?));
-    }
+    let move_ranks = staged_move_ranks()?;
     for root in ranked_roots()?
         .iter()
         .filter(|root| pieces.contains(&root.pieces))
@@ -465,30 +459,67 @@ fn check_staged_ranks(
         };
         assert_only_best_rank(root, &wdl, best)?;
         assert_staged_move_ranks(&wdl, root, &position, &move_ranks, dtz_from_wdl)?;
-        let (result, hits) = search_once_with_tables(&position, 1, &dtz)?;
-        let mut ranks = Vec::new();
-        for (_, variation) in &result.variations {
-            let movement = move_text(*variation.first().ok_or("missing root move")?);
-            ranks.push(
-                move_ranks
-                    .get(&(root.id, movement.as_str()))
-                    .ok_or("missing staged rank")?
-                    .0,
-            );
-        }
-        assert!(ranks.is_sorted_by(|a, b| a >= b), "{}", root.id);
-        assert_eq!(
-            result.variations.len(),
-            position.legal_moves().len(),
-            "{}",
-            root.id
-        );
-        assert_eq!(hits, u64::try_from(result.variations.len())?, "{}", root.id);
+        assert_staged_table_scores(&dtz, root, &position, &move_ranks, true)?;
+        assert_staged_table_scores(&wdl, root, &position, &move_ranks, dtz_from_wdl)?;
     }
     Ok(())
 }
 
-type StagedMoveRanks<'a> = BTreeMap<(&'a str, &'a str), (i32, i32)>;
+#[derive(Clone, Copy)]
+struct StagedMoveRank {
+    child_wdl: i32,
+    dtz: i32,
+    dtz_order: i32,
+    wdl_order: i32,
+}
+
+impl StagedMoveRank {
+    fn order(self, by_dtz: bool) -> i32 {
+        if by_dtz {
+            self.dtz_order
+        } else {
+            self.wdl_order
+        }
+    }
+
+    fn table_score(self, clock: i32, by_dtz: bool) -> Score {
+        // D154 applies the score scale to the independently staged results.
+        let score = if by_dtz {
+            let decisive = self.dtz.abs() + clock <= 100;
+            self.dtz.signum() * if decisive { 20_000 } else { 1 }
+        } else if self.wdl_order == 0 {
+            0
+        } else {
+            match -self.child_wdl {
+                2 => 20_000,
+                -2 => -20_000,
+                value => value,
+            }
+        };
+        Score::Centipawns(score)
+    }
+}
+
+type StagedMoveRanks<'a> = BTreeMap<(&'a str, &'a str), StagedMoveRank>;
+
+fn staged_move_ranks() -> Result<StagedMoveRanks<'static>, Box<dyn Error>> {
+    let mut ranks = BTreeMap::new();
+    for fields in data_lines(ROOT_MOVES).skip(1) {
+        let [root, movement, _, child_wdl, _, dtz, dtz_order, wdl_order] = fields.as_slice() else {
+            return Err(format!("invalid root move record {fields:?}").into());
+        };
+        ranks.insert(
+            (*root, *movement),
+            StagedMoveRank {
+                child_wdl: child_wdl.parse()?,
+                dtz: dtz.parse()?,
+                dtz_order: dtz_order.parse()?,
+                wdl_order: wdl_order.parse()?,
+            },
+        );
+    }
+    Ok(ranks)
+}
 
 fn assert_staged_move_ranks(
     tables: &Tablebase,
@@ -513,16 +544,61 @@ fn assert_staged_move_ranks(
     assert_eq!(ranked.ranks.len(), moves.len(), "{}", root.id);
     for (movement, rank) in moves.into_iter().zip(&ranked.ranks) {
         let movement = move_text(movement);
-        let (dtz_rank, wdl_rank) = staged
+        let expected = staged
             .get(&(root.id, movement.as_str()))
             .ok_or("missing staged rank")?;
+        assert_eq!(rank.order, expected.order(dtz), "{} {movement}", root.id);
+    }
+    Ok(())
+}
+
+fn assert_staged_table_scores(
+    tables: &Tablebase,
+    root: &RankedRoot<'_>,
+    position: &Position,
+    staged: &StagedMoveRanks<'_>,
+    by_dtz: bool,
+) -> TestResult {
+    let (result, hits) = search_once_with_tables(position, 1, tables)?;
+    let chess = chess_position(position);
+    let clock = i32::try_from(chess.halfmoves().min(100))?;
+    let mut ranks = Vec::new();
+    for (score, moves) in &result.variations {
+        let [movement] = moves.as_slice() else {
+            return Err(format!("{}: a depth-one variation needs one move", root.id).into());
+        };
+        let movement = move_text(*movement);
+        let expected = staged
+            .get(&(root.id, movement.as_str()))
+            .ok_or("missing staged rank")?;
+        ranks.push(expected.order(by_dtz));
+        let mut child = chess.clone();
+        let chess_move = movement
+            .parse::<shakmaty::uci::UciMove>()?
+            .to_move(&child)?;
+        child.play_unchecked(chess_move);
+        let expected_score = if child.is_checkmate() {
+            Score::Mate {
+                plies: 1,
+                winning: true,
+            }
+        } else {
+            expected.table_score(clock, by_dtz)
+        };
         assert_eq!(
-            rank.order,
-            if dtz { *dtz_rank } else { *wdl_rank },
-            "{} {movement}",
+            *score, expected_score,
+            "{} {movement} (DTZ: {by_dtz})",
             root.id
         );
     }
+    assert!(ranks.is_sorted_by(|a, b| a >= b), "{}", root.id);
+    assert_eq!(
+        result.variations.len(),
+        position.legal_moves().len(),
+        "{}",
+        root.id
+    );
+    assert_eq!(hits, u64::try_from(result.variations.len())?, "{}", root.id);
     Ok(())
 }
 
@@ -883,16 +959,13 @@ fn below_the_staged_table_roots_the_search_follows_d137() -> TestResult {
     for root in ranked_roots()?.iter().filter(|root| root.pieces <= 4) {
         let position = Position::from_fen(root.fen)?;
         let mut memory = MoveOrderMemory::default();
-        let mut table = TranspositionTable::with_entries(0);
+        let best = root.best_dtz;
         let root_hits = u64::try_from(position.legal_moves().len())?;
         for depth in 1..=3 {
-            let (_, hits) = search_all(
-                &position,
-                depth,
-                &mut memory,
-                &mut table,
-                Some(&actual_tables),
-            )?;
+            let hits =
+                search_best_tablebase_rank(&position, depth, &mut memory, &actual_tables, best)?;
+            let reference = plain_minimax_with_tables(COMMITTED, &[], &position, depth);
+            assert_raw_root_scores(&memory, reference.root_moves, best, root.id);
             assert_eq!(
                 hits,
                 if depth == 1 { root_hits } else { 0 },
@@ -902,6 +975,54 @@ fn below_the_staged_table_roots_the_search_follows_d137() -> TestResult {
         }
     }
     Ok(())
+}
+
+fn search_best_tablebase_rank(
+    position: &Position,
+    depth: u8,
+    memory: &mut MoveOrderMemory,
+    tables: &Tablebase,
+    best: &str,
+) -> Result<u64, Box<dyn Error>> {
+    // Leave space for every root move of the best rank, so their scores are
+    // exact. The next rank is outside the search.
+    let requested = NonZeroU8::new(u8::try_from(best.split_ascii_whitespace().count())?)
+        .ok_or("missing best rank")?;
+    let (result, hits) = minimax_variations_with_tablebase(
+        position,
+        &[],
+        depth,
+        requested,
+        memory,
+        (&mut TranspositionTable::with_entries(0), Some(tables)),
+        &mut || false,
+    )?;
+    result.ok_or("search was interrupted")?;
+    Ok(hits)
+}
+
+fn assert_raw_root_scores(
+    memory: &MoveOrderMemory,
+    reference: impl IntoIterator<Item = (Move, Score)>,
+    best: &str,
+    case: &str,
+) {
+    let expected: BTreeMap<_, _> = reference
+        .into_iter()
+        .map(|(movement, score)| (move_text(movement), score_value(score)))
+        .filter(|(movement, _)| best.split_ascii_whitespace().any(|best| best == movement))
+        .collect();
+    assert_eq!(
+        expected.len(),
+        best.split_ascii_whitespace().count(),
+        "{case}"
+    );
+    let actual: BTreeMap<_, _> = memory
+        .raw_root_scores
+        .iter()
+        .map(|&(movement, score)| (move_text(movement), score))
+        .collect();
+    assert_eq!(actual, expected, "{case}");
 }
 
 fn assert_same_root_scores(
@@ -1050,21 +1171,28 @@ fn wdl_only_keeps_probing_for_a_win_when_dtz_is_needed() -> TestResult {
         tables: wdl_tables(COMMITTED),
         rule: d128,
     };
-    for (fen, should_probe) in [
+    // The best sets come from the staged roots where available and a
+    // python-chess 1.11.2 WDL-only probe for the other three.
+    for (fen, should_probe, best) in [
         // random-3:320 needs DTZ on winning quiet moves.
-        ("8/8/2p5/8/8/8/k7/4K3 b - - 0 1", true),
-        ("8/7k/8/4P3/8/8/8/2K5 w - - 0 1", false),
-        // random-3:493 can draw, but some quiet moves lose and need DTZ.
-        ("5k2/8/4K3/4p3/8/8/8/8 w - - 0 1", false),
-        // random-3:241 can draw, but after a2b1 the winning reply needs DTZ
-        // even after the WDL-only shortcuts.
-        ("8/8/8/8/1kp5/8/K7/8 w - - 0 1", false),
-        // random-4:136 wins by a capture. Every quiet move draws, so
-        // the witness can rank all the moves without reading a DTZ file.
-        ("8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1", false),
-        // Each quiet reply either draws or has an immediate capture.
-        ("4k3/7Q/8/8/8/8/8/1K5r w - - 0 1", false),
-        ("1K6/8/8/5p2/4P3/6k1/8/8 w - - 0 1", false),
+        (
+            "8/8/2p5/8/8/8/k7/4K3 b - - 0 1",
+            true,
+            "a2b3 a2a3 a2b2 a2b1 a2a1 c6c5",
+        ),
+        (
+            "8/7k/8/4P3/8/8/8/2K5 w - - 0 1",
+            false,
+            "c1d2 c1c2 c1b2 c1d1 c1b1 e5e6",
+        ),
+        ("5k2/8/4K3/4p3/8/8/8/8 w - - 0 1", false, "e6f5 e6e5 e6d5"),
+        // After a2b1 the reply needs DTZ even with the WDL-only shortcuts.
+        ("8/8/8/8/1kp5/8/K7/8 w - - 0 1", false, "a2b2"),
+        // random-4:136 wins by a capture. Quiet moves draw and need no DTZ file.
+        ("8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1", false, "c4b4"),
+        // Each quiet reply draws or has an immediate capture.
+        ("4k3/7Q/8/8/8/8/8/1K5r w - - 0 1", false, "h7h1"),
+        ("1K6/8/8/5p2/4P3/6k1/8/8 w - - 0 1", false, "e4f5"),
     ] {
         let position = Position::from_fen(fen)?;
         let mut earlier = crate::draws::EarlierPositions::new(&[], &position);
@@ -1081,7 +1209,12 @@ fn wdl_only_keeps_probing_for_a_win_when_dtz_is_needed() -> TestResult {
             should_probe,
             "{fen}"
         );
-        let (_, hits) = search_once_with_tables(&position, 2, &actual_tables)?;
+        let mut memory = MoveOrderMemory::default();
+        let hits = search_best_tablebase_rank(&position, 2, &mut memory, &actual_tables, best)?;
+        let expected = scored_variations_with_tables(&reference, &[], &position, 2, usize::MAX)
+            .into_iter()
+            .filter_map(|(score, moves)| moves.first().map(|&movement| (movement, score)));
+        assert_raw_root_scores(&memory, expected, best, fen);
         let root_hits = u64::try_from(position.legal_moves().len())?;
         assert_eq!(hits > root_hits, should_probe, "{fen}");
     }

@@ -6,6 +6,10 @@ set -eu
 # `deep-perft`, the comparisons judged by the reference with cutoffs inside
 # the depth (fisher-r6y D153), do not. With no argument all three run, one
 # after the other.
+if [ "$#" -gt 1 ]; then
+    printf 'Usage: %s [published|deep|deep-perft]\n' "$0" >&2
+    exit 2
+fi
 part=${1:-all}
 case $part in
     all | published | deep | deep-perft) ;;

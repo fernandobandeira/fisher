@@ -15,8 +15,9 @@
 //!   holds the timings).
 //!
 //! At each case the root's score and every root move's score are the slower
-//! form's, the root moves come in the same legal order, and each root move's
-//! variation replays past the horizon to its score. Against the form with no
+//! form's, the root moves come in the same legal order, and there is one
+//! variation per root move, which starts with it and replays past the horizon
+//! to its score. Against the form with no
 //! cutoffs, which plays every move, the node count is also at most its count.
 //!
 //! Each pin is shown failing on two broken copies (`CutoffBreakage`): a root
@@ -35,6 +36,7 @@ use rules::Position;
 use shakmaty::Chess;
 
 use super::{Draws, reference, staged::small_corpus};
+use crate::tests::plain_minimax::PastTheHorizon;
 use crate::tests::{
     comparison::{move_text, score_value, visit_comparison_corpus},
     draws::uci_score,
@@ -66,6 +68,24 @@ pub(super) fn pin(
     );
     let fast = reference(draws, third, earlier, position, depth);
     let slow = reference(draws, slower, earlier, position, depth);
+    pin_answers(&case, slower, &fast, &slow, draws, earlier, position, depth)
+}
+
+/// `pin` on the two answers for the case `case`.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the case, both answers and the root with its history, as `pin` holds them"
+)]
+fn pin_answers(
+    case: &str,
+    slower: Horizon,
+    fast: &PastTheHorizon,
+    slow: &PastTheHorizon,
+    draws: Draws,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> Result<(), String> {
     if fast.minimax.root_moves.len() != slow.minimax.root_moves.len() {
         return Err(format!(
             "{case}: {} root moves, {slower:?} has {}",
@@ -105,9 +125,26 @@ pub(super) fn pin(
             fast.minimax.nodes, slow.minimax.nodes
         ));
     }
+    if fast.variations.len() != fast.minimax.root_moves.len() {
+        return Err(format!(
+            "{case}: {} variations for {} root moves",
+            fast.variations.len(),
+            fast.minimax.root_moves.len()
+        ));
+    }
     let root = earlier.len();
     let game: Vec<Chess> = earlier.iter().map(chess_position).collect();
-    for (&(_, score), variation) in fast.minimax.root_moves.iter().zip(&fast.variations) {
+    for (&(movement, score), variation) in fast.minimax.root_moves.iter().zip(&fast.variations) {
+        if variation.first() != Some(&movement) {
+            return Err(format!(
+                "{case}: the variation of {} starts with {}",
+                move_text(movement),
+                variation
+                    .first()
+                    .copied()
+                    .map_or_else(|| "nothing".to_owned(), move_text)
+            ));
+        }
         principal_variation::verify_past_the_horizon_drawn_by(
             |game: &[Chess]| draws.drawn(game, root),
             |_, _| None,
@@ -221,6 +258,62 @@ fn with_cutoffs_inside_and_the_tables_every_root_move_scores_the_same() -> TestR
             );
         }
     }
+    Ok(())
+}
+
+/// The review of pull request #228: each variation must start with its own
+/// root move and none may be missing. Two variations swapped between tied
+/// root moves replay to the same scores, and a dropped last variation leaves
+/// nothing to replay, so without those checks both passed.
+#[test]
+fn swapped_or_missing_variations_fail_the_pin() -> TestResult {
+    // A free capture: at depth 1 the king moves tie at cp 0 behind the
+    // capture.
+    let position = Position::from_fen("7k/q7/8/8/8/8/8/R6K w - - 0 1")?;
+    let slow = reference(Draws::ByRule, Horizon::LookPast, &[], &position, 1);
+    let fast = reference(
+        Draws::ByRule,
+        Horizon::LookPastWithCutoffsInside,
+        &[],
+        &position,
+        1,
+    );
+    let check = |fast: &PastTheHorizon| {
+        pin_answers(
+            "case",
+            Horizon::LookPast,
+            fast,
+            &slow,
+            Draws::ByRule,
+            &[],
+            &position,
+            1,
+        )
+    };
+    assert_eq!(check(&fast), Ok(()));
+    let scores: Vec<_> = fast
+        .minimax
+        .root_moves
+        .iter()
+        .map(|&(_, score)| score)
+        .collect();
+    let tied = (1..scores.len())
+        .find(|&index| scores.get(index) == scores.get(index - 1))
+        .ok_or("no two tied root moves in a row")?;
+    let mut swapped = fast.clone();
+    swapped.variations.swap(tied - 1, tied);
+    let error = check(&swapped).err().ok_or("swapped variations passed")?;
+    assert!(error.contains("starts with"), "{error}");
+    let mut missing = fast;
+    missing.variations.pop();
+    assert_eq!(
+        check(&missing),
+        Err(format!(
+            "case: {} variations for {} root moves",
+            missing.variations.len(),
+            missing.minimax.root_moves.len()
+        ))
+    );
     Ok(())
 }
 

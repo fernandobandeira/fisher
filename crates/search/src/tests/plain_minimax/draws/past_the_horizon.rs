@@ -55,8 +55,8 @@
 //! exact, and below it every position is searched by alpha-beta with the
 //! bounds its parent passes, past the horizon included. Inside the depth it
 //! tries the moves of the Capture group first, most promising first, then the
-//! quiet moves that caused a cutoff at the same ply, then the rest in legal
-//! order. Order changes no score, only which variation is kept among equal
+//! quiet moves that caused a cutoff at the same ply, matched by their squares
+//! and promotion in whatever position, then the rest in legal order. Order changes no score, only which variation is kept among equal
 //! ones and how many moves are played. The witnesses pin both forms to
 //! `Horizon::LookPast` where it finishes, and the third to the second.
 
@@ -65,7 +65,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 
-use rules::{Move, Position};
+use rules::{Move, Position, Promotion, Square};
 use shakmaty::{Chess, Position as _, Role, Setup, uci::UciMove};
 
 use super::{
@@ -291,8 +291,8 @@ pub(in crate::tests) fn past_the_horizon_remembering_nothing(
 /// The positions of the game up to the node in hand, as shakmaty holds them,
 /// the index of the root among them, every move played, the deepest ply
 /// reached, the rules, what the walk remembers past the horizon, and, for
-/// the form with cutoffs inside the depth, the quiet moves that caused a
-/// cutoff at each ply.
+/// the form with cutoffs inside the depth, the squares and promotion of the
+/// quiet moves that caused a cutoff at each ply.
 struct Walk<'a> {
     game: Vec<Chess>,
     root: usize,
@@ -302,7 +302,17 @@ struct Walk<'a> {
     tables: Option<&'a TableSearch>,
     horizon: Horizon,
     remembered: Option<HashMap<Since, Scored>>,
-    cutoff_moves: Vec<[Option<Move>; 2]>,
+    cutoff_moves: Vec<[Option<Squares>; 2]>,
+}
+
+/// A move as the walk remembers it across positions: its squares and
+/// promotion, without the position it reaches, so that a quiet move that
+/// caused a cutoff after one reply is tried first after another.
+type Squares = (Square, Square, Option<Promotion>);
+
+/// The squares and promotion of `movement`.
+fn squares(movement: Move) -> Squares {
+    (movement.from(), movement.to(), movement.promotion())
 }
 
 /// A position past the horizon with everything its score depends on: its
@@ -606,7 +616,7 @@ impl<'a> Walk<'a> {
                     (0, -taken, -taker)
                 } else if let Some(place) = cutoff_moves
                     .iter()
-                    .position(|&remembered| remembered == Some(movement))
+                    .position(|&remembered| remembered == Some(squares(movement)))
                 {
                     (1, i32::try_from(place).unwrap_or(i32::MAX), 0)
                 } else {
@@ -628,10 +638,11 @@ impl<'a> Walk<'a> {
         if self.cutoff_moves.len() <= index {
             self.cutoff_moves.resize(index + 1, [None; 2]);
         }
+        let remembered = Some(squares(movement));
         if let Some(slots) = self.cutoff_moves.get_mut(index)
-            && slots[0] != Some(movement)
+            && slots[0] != remembered
         {
-            *slots = [Some(movement), slots[0]];
+            *slots = [remembered, slots[0]];
         }
     }
 

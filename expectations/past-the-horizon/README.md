@@ -787,16 +787,20 @@ position gets the bounds its parent passes, and past the horizon it is the
 search of D152's form, with those bounds. The rules past the horizon, the
 draws by rule and the tables are the other forms' (D141 to D143, D151,
 D128). Inside the depth it tries the moves of the Capture group first, most
-promising first, then quiet moves that caused a cutoff at the same ply, then
-the rest in legal order. Order changes no score; it changes which variation
+promising first, then quiet moves that caused a cutoff at the same ply
+(matched by their squares and promotion, not by the position they reach),
+then the rest in legal order. Order changes no score; it changes which variation
 is kept among equal ones, so the moved checks replay each variation and the
 score after each of its prefixes rather than compare variations.
 
 **Pinned to the slower forms** (`past_the_horizon/cutoffs_inside.rs`): at
 every case, the root's score and every root move's score in legal order are
-the slower form's, each root move's variation replays past the horizon to its
-score, and against the form with no cutoffs the node count is at most its
-count.
+the slower form's, there is one variation per root move and each starts with
+its root move and replays past the horizon to its score, and against the form
+with no cutoffs the node count is at most its count. Without the first two of
+those, variations swapped between tied root moves or a missing last variation
+passed (`swapped_or_missing_variations_fail_the_pin`, from the review of pull
+request #228).
 
 - Against the form with no cutoffs: the small corpus of `staged.rs`, each
   root after its earlier positions and with its draws, and every line of
@@ -858,15 +862,23 @@ above (`print.rs` with `PRINT_CUTOFFS_INSIDE`):
 
 | Case | Depth 4 | Depth 5 |
 |---|---|---|
-| Starting position | under 0.1 s, 11,390 nodes | 0.1 s, 45,087 nodes |
-| Perft position 2 | 1.8 s, 321,599 nodes | 26.3 s, 5,081,224 nodes |
+| Starting position | under 0.1 s, 11,222 nodes | 0.1 s, 41,467 nodes |
+| Perft position 2 | 1.8 s, 321,604 nodes | 25.4 s, 4,863,791 nodes |
 | Perft position 3 | under 0.1 s | 0.1 s |
 | Perft position 4 | 0.2 s | 1.3 s |
 | Perft position 5 | 0.5 s | 1.3 s |
-| Perft position 6 | 0.9 s | 12.6 s |
+| Perft position 6 | 0.9 s | 11.7 s |
 
 Perft position 2 at depth 3, which took the form with cutoffs past the
-horizon 1052 s, takes it under 2 s (211,526 nodes).
+horizon 1052 s, takes it under 2 s (211,531 nodes).
+
+These are after the review of pull request #228, which matched the quiet
+moves that caused a cutoff by their squares instead of by the position they
+reach. That changed no score; on perft positions 2 and 6 at depth 5 it
+played 4% and 8% fewer moves. The weekly times below were measured before
+it. Run again locally after it, all five at once, each took 3% to 16%
+longer than below, the pin included, though its slower form does not use
+those moves: the machine was busier, so the runner was not measured again.
 
 The weekly tests, in release, on the machine above (several at once), and
 on the weekly Ubuntu runner:

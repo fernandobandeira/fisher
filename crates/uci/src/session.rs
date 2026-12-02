@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use deepening::{FinishedDepth, Game, Limits, SearchReport, SearchRequest};
+use deepening::{FinishedDepth, Game, Limits, SearchReport, SearchRequest, TablebaseCounts};
 use rules::Position;
 
 use crate::{
@@ -27,7 +27,8 @@ use crate::{
 ///
 /// The reader and search thread send events into one ordered stream. Only the
 /// command handler writes output. Each search must send one `SearchReport::BestMove`
-/// after its last finished depth and return.
+/// after its last finished depth and return. The callback supplies no tablebase
+/// hits or read errors. Use [`run_engine_session`] for the engine's search.
 ///
 /// # Errors
 ///
@@ -40,9 +41,38 @@ pub fn run_session(
     input: impl Read + Send + 'static,
     output: impl Write,
     version: &str,
-    search: impl FnMut(&mut Game, SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static,
+    mut search: impl FnMut(&mut Game, SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static,
 ) -> io::Result<()> {
-    run_session_with_table(input, output, version, Game::default, search)
+    run_session_with_table(
+        input,
+        output,
+        version,
+        Game::default,
+        move |game, request, report| {
+            search(game, request, &mut |event| report(event, 0));
+            Ok(())
+        },
+    )
+}
+
+/// Runs a UCI session with deepening's search and its tablebase reports.
+///
+/// # Errors
+///
+/// Returns the session errors of [`run_session`]. A tablebase directory or
+/// probe error also ends the session after reporting its reason on UCI output.
+pub fn run_engine_session(
+    input: impl Read + Send + 'static,
+    output: impl Write,
+    version: &str,
+) -> io::Result<()> {
+    run_session_with_table(
+        input,
+        output,
+        version,
+        Game::default,
+        |game, request, report| deepening::try_search(game, &request, report),
+    )
 }
 
 fn run_session_with_table<T: WorkerTable>(
@@ -50,7 +80,9 @@ fn run_session_with_table<T: WorkerTable>(
     mut output: impl Write,
     version: &str,
     make_table: impl FnOnce() -> T + Send + 'static,
-    search: impl FnMut(&mut T, SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static,
+    search: impl FnMut(&mut T, SearchRequest, &mut dyn FnMut(SearchReport, u64)) -> io::Result<()>
+    + Send
+    + 'static,
 ) -> io::Result<()> {
     let (sender, events) = mpsc::channel();
     let reader = sender.clone();
@@ -99,7 +131,8 @@ pub fn search_nodes_at_depth(
 enum Event {
     Line(String),
     EndOfInput(io::Result<()>),
-    Report(SearchReport),
+    Report(SearchReport, u64),
+    TablebaseError(io::Error),
     Error(io::Error),
 }
 
@@ -107,11 +140,13 @@ enum Work {
     Search(Box<SearchRequest>),
     NewGame(mpsc::Sender<()>),
     SetTableSize(usize, mpsc::Sender<bool>),
+    SetTablebaseDirectories(Vec<String>, mpsc::Sender<io::Result<TablebaseCounts>>),
 }
 
 trait WorkerTable {
     fn set_size(&mut self, mib: usize) -> bool;
     fn empty(&mut self);
+    fn set_directories(&mut self, directories: &[String]) -> io::Result<TablebaseCounts>;
 }
 
 impl WorkerTable for Game {
@@ -122,13 +157,17 @@ impl WorkerTable for Game {
     fn empty(&mut self) {
         self.new_game();
     }
+
+    fn set_directories(&mut self, directories: &[String]) -> io::Result<TablebaseCounts> {
+        self.set_tablebase_directories(directories)
+    }
 }
 
 fn run_searches<T: WorkerTable>(
     work: mpsc::Receiver<Work>,
     events: &mpsc::Sender<Event>,
     mut table: T,
-    mut search: impl FnMut(&mut T, SearchRequest, &mut dyn FnMut(SearchReport)),
+    mut search: impl FnMut(&mut T, SearchRequest, &mut dyn FnMut(SearchReport, u64)) -> io::Result<()>,
 ) -> io::Result<()> {
     for command in work {
         let request = match command {
@@ -142,15 +181,22 @@ fn run_searches<T: WorkerTable>(
                 let _sent = done.send(table.set_size(mib));
                 continue;
             }
+            Work::SetTablebaseDirectories(directories, done) => {
+                drop(done.send(table.set_directories(&directories)));
+                continue;
+            }
         };
         let mut progress = SearchProgress::Running;
-        panic::catch_unwind(AssertUnwindSafe(|| {
-            search(&mut table, request, &mut |report| {
-                progress.send(report, events)
-            });
+        let searched = panic::catch_unwind(AssertUnwindSafe(|| {
+            search(&mut table, request, &mut |report, hits| {
+                progress.send(report, hits, events);
+            })
         }))
         .map_err(|_| io::Error::other("search thread died"))?;
-        progress.finish()?;
+        match searched {
+            Ok(()) => progress.finish()?,
+            Err(error) => drop(events.send(Event::TablebaseError(error))),
+        }
     }
     Ok(())
 }
@@ -162,7 +208,7 @@ enum SearchProgress {
 }
 
 impl SearchProgress {
-    fn send(&mut self, report: SearchReport, events: &mpsc::Sender<Event>) {
+    fn send(&mut self, report: SearchReport, hits: u64, events: &mpsc::Sender<Event>) {
         if !matches!(self, Self::Running) {
             *self = Self::ReportedAfterBestMove;
             return;
@@ -170,7 +216,7 @@ impl SearchProgress {
         if matches!(report, SearchReport::BestMove(..)) {
             *self = Self::BestMoveReported;
         }
-        drop(events.send(Event::Report(report)));
+        drop(events.send(Event::Report(report, hits)));
     }
 
     fn finish(self) -> io::Result<()> {
@@ -221,6 +267,7 @@ struct Session {
     earlier: Arc<[Position]>,
     requested_variations: NonZeroU8,
     ponder: bool,
+    tablebase: Option<TablebaseCounts>,
     active: Active,
     deferred: VecDeque<Event>,
     emptying: Option<mpsc::Receiver<()>>,
@@ -235,6 +282,7 @@ impl Session {
             earlier: Arc::default(),
             requested_variations: DEFAULT_MULTIPV,
             ponder: DEFAULT_PONDER,
+            tablebase: None,
             active: Active::Idle,
             deferred: VecDeque::new(),
             emptying: None,
@@ -252,7 +300,8 @@ impl Session {
                     Input::Ignored | Input::Unknown => {}
                 },
                 Event::EndOfInput(result) => return self.release(output).and(result),
-                Event::Report(report) => self.report(output, report)?,
+                Event::Report(report, hits) => self.report(output, report, hits)?,
+                Event::TablebaseError(error) => return tablebase_failure(output, error),
                 Event::Error(error) => return Err(error),
             }
         }
@@ -279,6 +328,7 @@ impl Session {
                 send(output, &Response::HashOption)?;
                 send(output, &Response::PonderOption)?;
                 send(output, &Response::MultiPvOption)?;
+                send(output, &Response::SyzygyPathOption)?;
                 send(output, &Response::UciOk)
             }
             Command::IsReady => self.ready(output),
@@ -287,11 +337,11 @@ impl Session {
             Command::Go(parameters) => self.go(output, &parameters),
             Command::PonderHit => self.ponderhit(output),
             Command::Stop | Command::Quit => self.release(output),
-            Command::UciNewGame => self.new_game(),
+            Command::UciNewGame => self.new_game(output),
         }
     }
 
-    fn new_game(&mut self) -> io::Result<()> {
+    fn new_game(&mut self, output: &mut dyn Write) -> io::Result<()> {
         let (done, emptying) = mpsc::channel();
         self.requests
             .send(Work::NewGame(done))
@@ -299,7 +349,7 @@ impl Session {
         // The worker takes requests in order. The last emptying completes
         // after every earlier one.
         self.emptying = Some(emptying);
-        Ok(())
+        self.report_tablebase(output)
     }
 
     fn ready(&mut self, output: &mut dyn Write) -> io::Result<()> {
@@ -348,6 +398,7 @@ impl Session {
         }
         match option {
             OptionValue::Hash(mib) => return self.set_table_size(output, mib),
+            OptionValue::SyzygyPath(path) => return self.set_tablebase(output, &path),
             OptionValue::MultiPv(Some(value)) => self.requested_variations = value,
             // D110 keeps the GUI's setting without changing the search.
             OptionValue::Ponder(Some(value)) => self.ponder = value,
@@ -365,6 +416,38 @@ impl Session {
                     &Response::InfoString("setoption rejected: Ponder requires true or false"),
                 );
             }
+        }
+        Ok(())
+    }
+
+    fn set_tablebase(&mut self, output: &mut dyn Write, path: &str) -> io::Result<()> {
+        let directories = tablebase_directories(path);
+        let (done, loaded) = mpsc::channel();
+        self.requests
+            .send(Work::SetTablebaseDirectories(directories, done))
+            .map_err(io::Error::other)?;
+        match loaded.recv().map_err(io::Error::other)? {
+            Ok(counts) => self.tablebase = (counts.wdl_count != 0).then_some(counts),
+            Err(error) => {
+                send(
+                    output,
+                    &Response::InfoString(&format!("setoption failed: {error}; exiting")),
+                )?;
+                return Err(error);
+            }
+        }
+        self.report_tablebase(output)
+    }
+
+    fn report_tablebase(&self, output: &mut dyn Write) -> io::Result<()> {
+        if let Some(found) = &self.tablebase {
+            send(
+                output,
+                &Response::InfoString(&format!(
+                    "Found {} WDL and {} DTZ tablebase files (up to {}-man).",
+                    found.wdl_count, found.dtz_count, found.largest_piece_count,
+                )),
+            )?;
         }
         Ok(())
     }
@@ -421,9 +504,16 @@ impl Session {
             .map_err(io::Error::other)
     }
 
-    fn report(&mut self, output: &mut dyn Write, report: SearchReport) -> io::Result<()> {
+    fn report(
+        &mut self,
+        output: &mut dyn Write,
+        report: SearchReport,
+        hits: u64,
+    ) -> io::Result<()> {
         match report {
-            SearchReport::FinishedDepth(depth) => send_search_info(output, &depth),
+            SearchReport::FinishedDepth(depth) => {
+                send_search_info(output, &depth, self.tablebase.as_ref().map(|_| hits))
+            }
             SearchReport::BestMove(best_move, ponder_move) => {
                 let best_move = best_move.map_or(UciMove::Null, UciMove::from);
                 let ponder_move = ponder_move.map(|movement| UciMove::from(*movement));
@@ -471,7 +561,8 @@ impl Session {
         self.active.interrupt();
         while matches!(self.active, Active::Searching { .. }) {
             match self.receive()? {
-                Event::Report(report) => self.report(output, report)?,
+                Event::Report(report, hits) => self.report(output, report, hits)?,
+                Event::TablebaseError(error) => return tablebase_failure(output, error),
                 Event::Error(error) => return Err(error),
                 event @ (Event::Line(_) | Event::EndOfInput(_)) => self.deferred.push_back(event),
             }
@@ -490,6 +581,22 @@ impl Session {
         }
         Ok(())
     }
+}
+
+fn tablebase_directories(path: &str) -> Vec<String> {
+    if matches!(path, "" | "<empty>") {
+        return Vec::new();
+    }
+    let separator = if cfg!(windows) { ';' } else { ':' };
+    path.split(separator).map(str::to_owned).collect()
+}
+
+fn tablebase_failure(output: &mut dyn Write, error: io::Error) -> io::Result<()> {
+    send(
+        output,
+        &Response::InfoString(&format!("tablebase failed: {error}; exiting")),
+    )?;
+    Err(error)
 }
 
 fn search_request(
@@ -522,7 +629,11 @@ fn search_request(
 
 /// Terminal positions report `info depth 0 score mate 0` for checkmate
 /// or `info depth 0 score cp 0` for stalemate.
-fn send_search_info(output: &mut dyn Write, result: &FinishedDepth) -> io::Result<()> {
+fn send_search_info(
+    output: &mut dyn Write,
+    result: &FinishedDepth,
+    tbhits: Option<u64>,
+) -> io::Result<()> {
     if result.depth == 0 {
         let score = result
             .terminal_score
@@ -539,6 +650,7 @@ fn send_search_info(output: &mut dyn Write, result: &FinishedDepth) -> io::Resul
                 nodes: None,
                 time_ms: None,
                 nps: None,
+                tbhits: None,
                 pv: &[],
             },
         );
@@ -566,6 +678,7 @@ fn send_search_info(output: &mut dyn Write, result: &FinishedDepth) -> io::Resul
                 nodes: Some(result.nodes),
                 time_ms: Some(time_ms),
                 nps: Some(nps),
+                tbhits,
                 pv: &pv,
             },
         )?;

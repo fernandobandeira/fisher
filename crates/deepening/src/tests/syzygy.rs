@@ -15,14 +15,14 @@ const COMMITTED_COUNTS: TablebaseCounts = TablebaseCounts {
 
 const EMPTY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy/empty");
 const WON_CAPTURE: &str =
-    include_str!("../../../../expectations/syzygy/search/uci/won-capture.uci");
+    include_str!("../../../../expectations/uci/syzygy/search/won-capture.uci");
 const SESSIONS: [&str; 6] = [
     WON_CAPTURE,
-    include_str!("../../../../expectations/syzygy/search/uci/won-capture-mate.uci"),
-    include_str!("../../../../expectations/syzygy/search/uci/won-capture-castling.uci"),
-    include_str!("../../../../expectations/syzygy/search/uci/drawn-capture.uci"),
-    include_str!("../../../../expectations/syzygy/search/uci/lost-capture.uci"),
-    include_str!("../../../../expectations/syzygy/search/uci/castling-right-kept.uci"),
+    include_str!("../../../../expectations/uci/syzygy/search/won-capture-mate.uci"),
+    include_str!("../../../../expectations/uci/syzygy/search/won-capture-castling.uci"),
+    include_str!("../../../../expectations/uci/syzygy/search/drawn-capture.uci"),
+    include_str!("../../../../expectations/uci/syzygy/search/lost-capture.uci"),
+    include_str!("../../../../expectations/uci/syzygy/search/castling-right-kept.uci"),
 ];
 
 fn request(fen: &str, depth: u64) -> Result<SearchRequest, rules::FenError> {

@@ -5,7 +5,7 @@ use rules::{Move, Promotion, Square};
 mod command;
 mod session;
 
-pub use session::{run_session, search_nodes_at_depth};
+pub use session::{run_engine_session, run_session, search_nodes_at_depth};
 
 const DEFAULT_MULTIPV: NonZeroU8 = NonZeroU8::MIN;
 const DEFAULT_PONDER: bool = false;
@@ -17,12 +17,13 @@ enum Response<'a> {
     HashOption,
     PonderOption,
     MultiPvOption,
+    SyzygyPathOption,
     UciOk,
     ReadyOk,
     BestMove(UciMove, Option<UciMove>),
     InfoString(&'a str),
     /// A searched `info` line in Stockfish's spelling: depth, `multipv`,
-    /// score, nodes, nps, time and pv, each optional field written only when
+    /// score, nodes, nps, tbhits, time and pv, each optional field written only when
     /// present. A depth of 0 is the response for a root with no legal move and
     /// carries no `multipv`.
     SearchInfo {
@@ -32,6 +33,7 @@ enum Response<'a> {
         nodes: Option<u64>,
         time_ms: Option<u64>,
         nps: Option<u64>,
+        tbhits: Option<u64>,
         pv: &'a [UciMove],
     },
 }
@@ -77,6 +79,13 @@ impl fmt::Display for Response<'_> {
                 "option name {} type spin default {DEFAULT_MULTIPV} min 1 max 255",
                 command::MULTIPV,
             ),
+            Self::SyzygyPathOption => {
+                write!(
+                    output,
+                    "option name {} type string default <empty>",
+                    command::SYZYGY_PATH
+                )
+            }
             Self::UciOk => output.write_str("uciok"),
             Self::ReadyOk => output.write_str("readyok"),
             Self::BestMove(best_move, Some(ponder_move)) => {
@@ -91,6 +100,7 @@ impl fmt::Display for Response<'_> {
                 nodes,
                 time_ms,
                 nps,
+                tbhits,
                 pv,
             } => {
                 write!(output, "info depth {depth}")?;
@@ -99,14 +109,15 @@ impl fmt::Display for Response<'_> {
                 }
                 output.write_str(" score ")?;
                 write!(output, "{score}")?;
-                if let Some(nodes) = nodes {
-                    write!(output, " nodes {nodes}")?;
-                }
-                if let Some(nps) = nps {
-                    write!(output, " nps {nps}")?;
-                }
-                if let Some(time_ms) = time_ms {
-                    write!(output, " time {time_ms}")?;
+                for (field, value) in [
+                    ("nodes", nodes),
+                    ("nps", nps),
+                    ("tbhits", tbhits),
+                    ("time", time_ms),
+                ] {
+                    if let Some(value) = value {
+                        write!(output, " {field} {value}")?;
+                    }
                 }
                 if !pv.is_empty() {
                     output.write_str(" pv")?;
@@ -225,6 +236,7 @@ mod tests {
                 nodes: Some(20),
                 time_ms: None,
                 nps: None,
+                tbhits: None,
                 pv: &[],
             };
             assert_eq!(response.to_string(), expected);
@@ -244,6 +256,7 @@ mod tests {
             nodes: Some(420),
             time_ms: Some(3),
             nps: Some(140_000),
+            tbhits: None,
             pv: &pv,
         };
         assert_eq!(
@@ -264,6 +277,7 @@ mod tests {
             nodes: None,
             time_ms: None,
             nps: None,
+            tbhits: None,
             pv: &[],
         };
         assert_eq!(response.to_string(), "info depth 0 score mate 0");

@@ -119,6 +119,10 @@ fn run_with_table(
             self.0.set_size(mib)
         }
 
+        fn set_directories(&mut self, _: &[String]) -> io::Result<deepening::TablebaseCounts> {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+
         fn empty(&mut self) {
             self.0.empty();
         }
@@ -131,7 +135,8 @@ fn run_with_table(
         "test",
         || Table(table),
         move |_, request, report| {
-            search(request, report);
+            search(request, &mut |event| report(event, 0));
+            Ok(())
         },
     )
 }

@@ -56,7 +56,11 @@ fn uci_response(hash: bool) -> Vec<Event<'static>> {
     ];
     response.extend(hash.then_some(HASH_OPTION));
     response.extend(PONDER_OPTION_DECLARED.then_some(PONDER_OPTION));
-    response.extend([MULTIPV_OPTION, Response("uciok\n")]);
+    response.extend([
+        MULTIPV_OPTION,
+        Response("option name SyzygyPath type string default <empty>\n"),
+        Response("uciok\n"),
+    ]);
     response
 }
 

@@ -5,12 +5,7 @@ fn main() -> ExitCode {
     let mut output = stdout.lock();
     let result = match bench::run_if_requested(env::args_os().nth(1).as_deref(), &mut output) {
         Ok(true) => Ok(()),
-        Ok(false) => uci::run_session(
-            io::stdin(),
-            output,
-            env!("CARGO_PKG_VERSION"),
-            deepening::search,
-        ),
+        Ok(false) => uci::run_engine_session(io::stdin(), output, env!("CARGO_PKG_VERSION")),
         Err(error) => Err(error),
     };
     result.map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS)

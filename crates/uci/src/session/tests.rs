@@ -1,6 +1,7 @@
 #![cfg(test)]
 
 mod hash;
+mod syzygy;
 
 use std::io::BufReader;
 
@@ -364,6 +365,7 @@ fn assert_search_info_time(micros: u64, time: u64, nps: u64) -> io::Result<()> {
                     .collect(),
             )],
         },
+        None,
     )?;
     let text = String::from_utf8(output).map_err(io::Error::other)?;
     assert!(
@@ -405,8 +407,10 @@ fn crlf_split_across_reads_sends_one_line() -> io::Result<()> {
             .into_iter()
             .map(|event| match event {
                 Event::Line(line) => Ok(line),
-                Event::EndOfInput(_) | Event::Report(_) | Event::Error(_) =>
-                    Err(io::Error::other("expected a line")),
+                Event::EndOfInput(_)
+                | Event::Report(..)
+                | Event::TablebaseError(_)
+                | Event::Error(_) => Err(io::Error::other("expected a line")),
             })
             .collect::<io::Result<Vec<_>>>()?,
         ["uci", "isready"]
@@ -432,7 +436,7 @@ fn reader_error_during_release(command: &str) -> io::Result<()> {
         Event::Line("go".to_owned()),
         Event::Line(command.to_owned()),
         Event::EndOfInput(Err(io::ErrorKind::BrokenPipe.into())),
-        Event::Report(SearchReport::BestMove(None, None)),
+        Event::Report(SearchReport::BestMove(None, None), 0),
     ] {
         sender.send(event).map_err(io::Error::other)?;
     }
@@ -500,7 +504,7 @@ fn a_report_write_error_ends_the_command_loop() -> io::Result<()> {
         .send(Event::Line("go".to_owned()))
         .map_err(io::Error::other)?;
     sender
-        .send(Event::Report(SearchReport::BestMove(None, None)))
+        .send(Event::Report(SearchReport::BestMove(None, None), 0))
         .map_err(io::Error::other)?;
     drop(sender);
     struct ClosedOutput;

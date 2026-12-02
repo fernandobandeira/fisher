@@ -178,6 +178,7 @@ fn answers_the_handshake_and_quits_before_a_later_command() -> io::Result<()> {
             "option name Hash type spin default 16 min 1 max 33554432\n",
             "option name Ponder type check default false\n",
             "option name MultiPV type spin default 1 min 1 max 255\n",
+            "option name SyzygyPath type string default <empty>\n",
             "uciok\nreadyok\n",
         )
     );
@@ -351,10 +352,10 @@ fn reports_a_flush_failure_on_each_protocol_response() -> io::Result<()> {
     // and the searched and terminal responses are specified in expectations/uci.
     const COMMANDS: &[u8] = b"uci\nisready\nposition\n        position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\n        go infinite\nposition startpos\ngo\nstop\ngo depth\nquit\n";
     let successful = session_output(COMMANDS, finished_search)?;
-    // Two ID responses, three option declarations, uciok, readyok, the
+    // Two ID responses, four option declarations, uciok, readyok, the
     // position diagnostic, four info lines, two rejected commands, the
     // released move, then four info lines and the finite bestmove.
-    const RESPONSES: usize = 20;
+    const RESPONSES: usize = 21;
     assert_eq!(successful.lines().count(), RESPONSES);
 
     for response in 0..RESPONSES {

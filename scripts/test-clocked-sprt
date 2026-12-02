@@ -6,6 +6,7 @@ from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from http.client import IncompleteRead
 from io import StringIO
 from math import log
+import os
 import random
 from runpy import run_path
 import signal
@@ -197,6 +198,34 @@ class CommandStatus(unittest.TestCase):
         ) as build, patch("clocked_sprt.subprocess.Popen") as start, patch("os.killpg") as kill_group:
             start.return_value.pid = 123
             yield build, start, kill_group
+
+    def test_syzygy_path_requires_opt_in_and_configures_both_engines(self):
+        measured, opponent = engine_names("a" * 40, "b" * 40)
+        baseline = [
+            "fastchess",
+            "-engine", "cmd=./measured", f"name={measured}",
+            "-engine", "cmd=./opponent", f"name={opponent}",
+            "-each", "proto=uci", "tc=10+0.1", "timemargin=0",
+            "-openings", "file=openings.epd", "format=epd", "order=sequential",
+            "-rounds", "1", "-games", "2", "-concurrency", "1",
+            "-pgnout", "file=games.pgn", "notation=uci", "append=false",
+            "-recover", "-autosaveinterval", "0", "-ratinginterval", "0",
+        ]
+        path = "/committed:/downloaded"
+        option = f"option.SyzygyPath={path}"
+        for stray, options, expected in (
+            (False, (), baseline),
+            (True, (), baseline),
+            (False, ("--syzygy-path", path), [*baseline[:4], option, *baseline[4:7], option, *baseline[7:]]),
+        ):
+            with self.subTest(stray=stray, options=options), patch.dict(os.environ):
+                if stray:
+                    os.environ["FISHER_SPRT_SYZYGY_PATH"] = "/stray"
+                else:
+                    os.environ.pop("FISHER_SPRT_SYZYGY_PATH", None)
+                with self.stand_in_match() as (_, start, _):
+                    self.invoke(options, fetch_openings=lambda seed: ["opening"], read_range=lambda *args: [])
+                    self.assertEqual(expected, start.call_args.args[0])
 
     def test_failed_download(self):
         with patch("clocked_sprt.urlopen") as urlopen:

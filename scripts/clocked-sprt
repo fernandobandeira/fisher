@@ -90,6 +90,7 @@ def main(state):
     parser.add_argument("count", type=int, help="number of pairs")
     parser.add_argument("directory", type=Path, help="new directory for the evidence")
     parser.add_argument("--concurrency", type=int, default=1, help="games at a time (default: 1)")
+    parser.add_argument("--syzygy-path", help="absolute SyzygyPath directory list for both engines")
     parser.add_argument("--pgn", type=Path, help="replay a kept PGN for this range without playing")
     parser.add_argument("--previous-pgn", type=Path, help="kept PGN for openings 1 through FIRST - 1")
     parser.add_argument("--opponent-view", action="store_true", help="score kept PGNs from the opponent's side")
@@ -105,6 +106,11 @@ def main(state):
         parser.error("--previous-pgn requires a first opening greater than 1")
     if args.opponent_view and args.pgn is None:
         parser.error("--opponent-view requires --pgn")
+    if args.syzygy_path is not None:
+        if args.pgn:
+            parser.error("--syzygy-path is only for playing")
+        if not all(Path(directory).is_absolute() for directory in args.syzygy_path.split(os.pathsep)):
+            parser.error("--syzygy-path requires absolute directories")
 
     with preflight():
         measured, opponent = revision(args.measured), revision(args.opponent)
@@ -130,7 +136,9 @@ def main(state):
         if args.pgn is None and judge_pairs(previous, args.test)[0].verdict:
             raise Refused("The previous openings already gave a verdict. Replay the kept PGN.")
     selected = openings[args.first - 1:end]
-    status = 0 if args.pgn else play(out, measured, opponent, selected, args.concurrency, state.start_match)
+    status = 0 if args.pgn else play(
+        out, measured, opponent, selected, args.concurrency, state.start_match, args.syzygy_path,
+    )
     current = read_range(args.pgn or out / "games.pgn", selected, args.first, measured, opponent)
     if status:
         raise RuntimeError(f"fastchess exited with status {status}. See fastchess.log.")

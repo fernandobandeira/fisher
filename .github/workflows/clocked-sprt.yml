@@ -76,29 +76,15 @@ jobs:
           PREVIOUS_RUN: ${{ inputs.previous_run }}
           REPLAY_RUN: ${{ inputs.replay_run }}
           OPPONENT_VIEW: ${{ inputs.opponent_view }}
-          SYZYGY: ${{ inputs.syzygy && hashFiles('test-data/syzygy/download.tsv', 'test-data/syzygy/SHA256SUMS') || '' }}
+          SYZYGY_ENABLED: ${{ inputs.syzygy }}
+          SYZYGY_DIGEST: ${{ inputs.syzygy && hashFiles('test-data/syzygy/download.tsv', 'test-data/syzygy/SHA256SUMS') || '' }}
         run: |
-          source="$RUNNER_TEMP/earlier/sprt-record"
-          if [[ -n "$PREVIOUS_RUN" || -n "$REPLAY_RUN" ]]; then
-            earlier_syzygy=$(jq -r '.syzygy // ""' "$source/plan.json")
-            if [[ -n "$REPLAY_RUN" ]]; then
-              SYZYGY="$earlier_syzygy"
-            elif [[ "$SYZYGY" != "$earlier_syzygy" ]]; then
-              echo "Continuation requires the same Syzygy tables as the previous range." >&2
-              exit 1
-            fi
+          syzygy=()
+          if [[ "$SYZYGY_ENABLED" == true ]]; then
+            syzygy=(--syzygy "$SYZYGY_DIGEST")
           fi
-          scripts/hosted-sprt plan -- "$MEASURED" "$OPPONENT" "$TEST" "$FIRST" "$PAIRS" \
-            "$PREVIOUS_RUN" "$REPLAY_RUN" "$OPPONENT_VIEW" "$source" | {
-              while IFS= read -r line; do
-                if [[ -n "$SYZYGY" && "$line" == plan=* ]]; then
-                  plan=$(jq -ce --arg syzygy "$SYZYGY" '. + {syzygy: $syzygy}' <<< "${line#plan=}")
-                  printf 'plan=%s\n' "$plan"
-                else
-                  printf '%s\n' "$line"
-                fi
-              done
-            } >> "$GITHUB_OUTPUT"
+          scripts/hosted-sprt plan "${syzygy[@]}" -- "$MEASURED" "$OPPONENT" "$TEST" "$FIRST" "$PAIRS" \
+            "$PREVIOUS_RUN" "$REPLAY_RUN" "$OPPONENT_VIEW" "$RUNNER_TEMP/earlier/sprt-record" >> "$GITHUB_OUTPUT"
         shell: bash
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: inputs.previous_run != '' || inputs.replay_run != ''
@@ -116,12 +102,67 @@ jobs:
           path: ${{ runner.temp }}/plan.json
           if-no-files-found: error
 
+  tables:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).syzygy && !fromJSON(needs.plan.outputs.plan).replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Restore the five-piece Syzygy tables
+        id: syzygy-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with: &syzygy-cache
+          path: ${{ runner.temp }}/syzygy-5
+          key: syzygy-5-${{ fromJSON(needs.plan.outputs.plan).syzygy }}
+      - name: Fetch the five-piece Syzygy tables
+        if: steps.syzygy-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 30
+        run: |
+          mapfile -t tables < <(awk -F '\t' '$4 ~ /^3-4-5-(wdl|dtz)\// {print $1}' test-data/syzygy/download.tsv)
+          test "${#tables[@]}" -eq 220
+          python3 -I scripts/fetch-syzygy "$RUNNER_TEMP/syzygy-5" "${tables[@]}"
+        shell: bash
+      - &verify-syzygy
+        name: Verify the complete Syzygy table set
+        if: fromJSON(needs.plan.outputs.plan).syzygy
+        run: |
+          export LC_ALL=C
+          committed="$GITHUB_WORKSPACE/test-data/syzygy"
+          downloaded="$RUNNER_TEMP/syzygy-5"
+
+          check_names() {
+            local directory=$1 expected_count=$2
+            local expected actual
+            expected=$(sort -u)
+            test "$(printf '%s\n' "$expected" | wc -l)" -eq "$expected_count"
+            actual=$(find "$directory" -maxdepth 1 -name '*.rtb[wz]' -print | sed 's|.*/||' | sort)
+            diff -u <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")
+          }
+
+          awk '{print $2}' "$committed/SHA256SUMS" | check_names "$committed" 70
+          (cd "$committed" && sha256sum --check --strict --quiet SHA256SUMS)
+
+          awk -F '\t' '$4 ~ /^3-4-5-(wdl|dtz)\// {print $1}' "$committed/download.tsv" |
+            check_names "$downloaded" 220
+          awk -F '\t' '$4 ~ /^3-4-5-(wdl|dtz)\// {print $3 "  " $1}' "$committed/download.tsv" |
+            (cd "$downloaded" && sha256sum --check --strict --quiet)
+        shell: bash
+      - name: Save the five-piece Syzygy tables
+        if: steps.syzygy-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with: *syzygy-cache
+
   play:
     name: Play ${{ matrix.count }} pairs from opening ${{ matrix.first }}
-    needs: plan
-    if: fromJSON(needs.plan.outputs.plan).replay == false
+    needs: [plan, tables]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && !fromJSON(needs.plan.outputs.plan).replay &&
+      (!fromJSON(needs.plan.outputs.plan).syzygy || needs.tables.result == 'success')
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ fromJSON(needs.plan.outputs.plan).syzygy && 120 || 90 }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -150,28 +191,14 @@ jobs:
             rustup toolchain install "$channel" --profile minimal --no-self-update
           done
           printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
-      - name: Restore the 3–5-piece Syzygy tables
+      - name: Restore the verified five-piece Syzygy tables
         if: fromJSON(needs.plan.outputs.plan).syzygy
-        id: syzygy-cache
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ${{ runner.temp }}/syzygy-5
           key: syzygy-5-${{ fromJSON(needs.plan.outputs.plan).syzygy }}
-      - name: Fetch and verify the 3–5-piece Syzygy tables
-        if: fromJSON(needs.plan.outputs.plan).syzygy
-        timeout-minutes: 30
-        run: |
-          mapfile -t tables < <(awk -F '\t' '$4 ~ /^3-4-5-(wdl|dtz)\// {print $1}' test-data/syzygy/download.tsv)
-          test "${#tables[@]}" -gt 0
-          python3 -I scripts/fetch-syzygy "$RUNNER_TEMP/syzygy-5" "${tables[@]}"
-          printf 'FISHER_SPRT_SYZYGY_PATH=%s:%s\n' "$GITHUB_WORKSPACE/test-data/syzygy" "$RUNNER_TEMP/syzygy-5" >> "$GITHUB_ENV"
-        shell: bash
-      - name: Save the 3–5-piece Syzygy tables
-        if: fromJSON(needs.plan.outputs.plan).syzygy && matrix.first == fromJSON(needs.plan.outputs.plan).first && steps.syzygy-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ${{ runner.temp }}/syzygy-5
-          key: ${{ steps.syzygy-cache.outputs.cache-primary-key }}
+          fail-on-cache-miss: true
+      - *verify-syzygy
       - name: Play range
         timeout-minutes: 75
         env:
@@ -180,9 +207,15 @@ jobs:
           TEST: ${{ fromJSON(needs.plan.outputs.plan).test }}
           FIRST: ${{ matrix.first }}
           COUNT: ${{ matrix.count }}
+          SYZYGY_DIGEST: ${{ fromJSON(needs.plan.outputs.plan).syzygy }}
         run: |
-          scripts/clocked-sprt --concurrency 2 -- "$MEASURED" "$OPPONENT" "$TEST" \
+          syzygy=()
+          if [[ -n "$SYZYGY_DIGEST" ]]; then
+            syzygy=(--syzygy-path "$GITHUB_WORKSPACE/test-data/syzygy:$RUNNER_TEMP/syzygy-5")
+          fi
+          scripts/clocked-sprt --concurrency 2 "${syzygy[@]}" -- "$MEASURED" "$OPPONENT" "$TEST" \
             "$FIRST" "$COUNT" "$RUNNER_TEMP/sprt"
+        shell: bash
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         timeout-minutes: 3

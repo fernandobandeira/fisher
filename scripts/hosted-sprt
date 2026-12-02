@@ -158,10 +158,18 @@ def prior_runs(plan, source, directory):
     for field in ("measured", "opponent"):
         if previous[field] != plan[field]:
             raise ValueError("The source record must have the same original engine revisions.")
+    earlier_syzygy = previous.get("syzygy")
     if plan["replay"]:
         if plan["first"] != 1 or plan["count"] != previous["first"] + previous["count"] - 1:
             raise ValueError("Replay must cover the full requested range of the source run from opening 1.")
+        if earlier_syzygy != plan.get("syzygy"):
+            print("::notice::Replay uses the original run's Syzygy setting.", file=sys.stderr)
+            plan.pop("syzygy", None)
+            if earlier_syzygy:
+                plan["syzygy"] = earlier_syzygy
     else:
+        if earlier_syzygy != plan.get("syzygy"):
+            raise ValueError("Continuation requires the same Syzygy tables as the previous range.")
         if previous["replay"] or previous["test"] != plan["test"]:
             raise ValueError("Continue the original playing run with the same test.")
         if previous["first"] + previous["count"] != plan["first"]:
@@ -175,6 +183,8 @@ def prior_runs(plan, source, directory):
 
 
 def plan_run(args):
+    if args.syzygy is not None and not re.fullmatch(r"[0-9a-f]{64}", args.syzygy):
+        raise ValueError("Syzygy requires a nonempty SHA-256 manifest digest.")
     if not 1 <= args.first <= args.first + args.count - 1 <= MAX_PAIRS:
         raise ValueError(f"The range must be within openings 1 through {MAX_PAIRS}.")
     if args.replay_run and (args.previous_run or args.first != 1):
@@ -202,6 +212,8 @@ def plan_run(args):
         "run": os.environ["GITHUB_RUN_ID"],
         "date": datetime.now(timezone.utc).date().isoformat(),
     }
+    if args.syzygy:
+        plan["syzygy"] = args.syzygy
     plan["prior_runs"] = prior_runs(plan, args.source, args.source.with_name("prefix-check"))
     print(f"plan={json.dumps(plan, separators=(',', ':'))}")
     # The play job is skipped for replay. Supply a valid matrix even then.
@@ -255,6 +267,9 @@ def report_fields(report):
 def write_record(plan, fields, output, run_url):
     low, high = SPRT_BOUNDS[plan["test"]]
     measured, opponent = plan["measured"], plan["opponent"]
+    if digest := plan.get("syzygy"):
+        detail = f"Syzygy 3–5-piece tables (manifest {digest})"
+        fields = [*fields[:-1], ". ".join(filter(None, (fields[-1], detail)))]
     row = [
         plan["date"], measured, opponent, plan["test"], low, high, TIME_CONTROL,
         f"{measured}:{opponent}", "sha256-seed-colon-position",
@@ -307,6 +322,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     plan = commands.add_parser("plan")
+    plan.add_argument("--syzygy", help="SHA-256 digest of the table lists")
     plan.add_argument("measured")
     plan.add_argument("opponent")
     plan.add_argument("test", choices=SPRT_BOUNDS)

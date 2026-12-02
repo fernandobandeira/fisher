@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from hashlib import sha256
 from http.client import HTTPException
 from io import BytesIO
-import os
 from pathlib import Path
 import re
 import shutil
@@ -129,7 +128,7 @@ def fastchess_runner():
     return runner
 
 
-def play(out, measured, opponent, openings, concurrency, start_match):
+def play(out, measured, opponent, openings, concurrency, start_match, syzygy_path):
     with preflight():
         runner = fastchess_runner()
         build(measured, out / "measured")
@@ -137,8 +136,7 @@ def play(out, measured, opponent, openings, concurrency, start_match):
         (out / "openings.epd").write_bytes(opening_bytes(openings))
         log = (out / "fastchess.log").open("w", encoding="utf-8")
     measured_name, opponent_name = engine_names(measured, opponent)
-    syzygy = os.environ.get("FISHER_SPRT_SYZYGY_PATH")
-    table_option = [f"option.SyzygyPath={syzygy}"] if syzygy else []
+    table_option = [f"option.SyzygyPath={syzygy_path}"] if syzygy_path else []
     with log:
         with preflight():
             match = start_match(

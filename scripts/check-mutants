@@ -38,7 +38,7 @@ def key(mutant, site):
 
 
 def function_key(entry):
-    return entry["file"], entry["function"]
+    return entry["file"], entry.get("function")
 
 
 def reviewed_entries(entries):
@@ -49,20 +49,26 @@ def reviewed_entries(entries):
             raise ValueError(f"Give each equivalent mutant one distinct site and a proof: {identity}")
         dependencies = entry.get("dependencies", [])
         if not isinstance(dependencies, list) or any(not isinstance(item, dict) for item in dependencies):
-            raise ValueError(f"List proof dependencies as function records: {identity}")
-        functions = set()
+            raise ValueError(f"List proof dependencies as records: {identity}")
+        sources = set()
         for item in [entry, *dependencies]:
             file, function = function_key(item)
-            if (not isinstance(file, str) or not isinstance(function, str) or not function.strip()
-                    or not file or PurePosixPath(file).is_absolute() or ".." in PurePosixPath(file).parts
-                    or PurePosixPath(file).as_posix() != file):
-                raise ValueError(f"Name a function by its repository-relative file and name: {identity}")
-            if (file, function) in functions:
-                raise ValueError(f"List each proof function once: {(file, function)} in {identity}")
-            functions.add((file, function))
-            digest = item["function_sha256"]
+            if (not isinstance(file, str) or not file or PurePosixPath(file).is_absolute()
+                    or ".." in PurePosixPath(file).parts or PurePosixPath(file).as_posix() != file):
+                raise ValueError(f"Name proof source by its repository-relative file: {identity}")
+            if "function" in item:
+                if not isinstance(function, str) or not function.strip() or "file_sha256" in item:
+                    raise ValueError(f"Name the reviewed function and its digest: {identity}")
+                digest = item.get("function_sha256")
+            else:
+                if "function_sha256" in item:
+                    raise ValueError(f"Use file_sha256 for a whole-file proof dependency: {identity}")
+                digest = item.get("file_sha256")
             if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
-                raise ValueError(f"Record the SHA-256 of the reviewed function: {(file, function)}")
+                raise ValueError(f"Record the SHA-256 of the reviewed source: {(file, function)}")
+            if (file, function) in sources:
+                raise ValueError(f"List each proof source once: {(file, function)} in {identity}")
+            sources.add((file, function))
         reviewed[identity] = entry
     return reviewed
 
@@ -99,24 +105,20 @@ def source_digest(file, span, bindings):
     return function_digest((ROOT / file).read_bytes().decode("utf-8"), span, bindings[file])
 
 
-def parsed_proof_sources(files, *options):
+def file_bindings(files):
     files = sorted(files)
     if not files:
         return {}
     with TemporaryDirectory(prefix="fisher-mutation-bindings-") as target:
         items = json.loads(check_output(
             ["cargo", "run", "--quiet", "--locked", "--manifest-path", str(BINDINGS_MANIFEST),
-             "--", *options, *(str(ROOT / file) for file in files)],
+             "--", *(str(ROOT / file) for file in files)],
             cwd=BINDINGS_MANIFEST.parent,
             env={**os.environ, "CARGO_TARGET_DIR": target, "CARGO_BUILD_BUILD_DIR": target},
         ))
     if len(items) != len(files):
-        raise ValueError("Could not read every reviewed proof file.")
+        raise ValueError("Could not read module bindings for every reviewed proof file.")
     return dict(zip(files, items))
-
-
-def file_bindings(files):
-    return parsed_proof_sources(files)
 
 
 def reconcile(results, reviewed, log_directory="mutants.out/log", *, stale_proofs=None):
@@ -447,26 +449,34 @@ mod inline {
             }
 
 
-def test_constructor_proof():
-    with TemporaryDirectory() as temporary:
-        root = Path(temporary)
-        file = "material.rs"
-        source = root / file
-        constructor = "fn new() -> Self { Self(0) }"
-        code = f"use std::fmt;\nstruct Board(u8);\nimpl Board {{ {constructor} }}\n"
-        source.write_text(code, encoding="utf-8")
-        bindings = {file: ["use std::fmt;"]}
-        entry = {
-            "dependencies": [{
-                "file": file,
-                "function": "Board::new",
-                "function_sha256": proof_digest(constructor, bindings[file]),
-            }],
-        }
-        with patch(__name__ + ".ROOT", root), patch(__name__ + ".proof_function_spans", return_value={}):
-            assert not stale_proofs({"mutant": entry}, {}, bindings)
-            source.write_text(code.replace("Self(0)", "Self(1)"), encoding="utf-8")
-            assert "Board::new in material.rs changed" in stale_proofs({"mutant": entry}, {}, bindings)["mutant"][0]
+def test_file_proof():
+    file = "material.rs"
+    original = b"struct Board(u8); impl Board { fn new() -> Self { Self(0) } }"
+    decoy = (
+        b"struct Board(u8); "
+        b"#[cfg(any())] impl Board { fn new() -> Self { Self(0) } } "
+        b"impl self::Board { fn new() -> Self { Self(1) } }"
+    )
+    entry = {
+        "file": "search.rs",
+        "function": "probe",
+        "replacement": "false",
+        "proof": "The reader rejects oversized positions.",
+        "site": ["+false"],
+        "function_sha256": "0" * 64,
+        "dependencies": [{"file": file, "file_sha256": sha256(original).hexdigest()}],
+    }
+    reviewed = reviewed_entries([entry])
+    (identity,) = reviewed
+    with TemporaryDirectory() as temporary, patch(__name__ + ".ROOT", Path(temporary)):
+        source = ROOT / file
+        source.write_bytes(original)
+        assert not stale_proofs(reviewed, {}, {})
+        for changed in (original + b"\r\n", decoy):
+            source.write_bytes(changed)
+            assert "material.rs changed" in stale_proofs(reviewed, {}, {})[identity][0]
+        source.unlink()
+        assert "could not read material.rs" in stale_proofs(reviewed, {}, {})[identity][0]
 
 
 def self_test():
@@ -522,7 +532,7 @@ def self_test():
     test_shard_notice()
     test_proof_dependencies()
     test_file_bindings()
-    test_constructor_proof()
+    test_file_proof()
 
 
 def check_version():
@@ -570,28 +580,31 @@ def stale_proofs(reviewed, dependency_scope_entries, bindings):
         # No mutant from this crate ran. Check the enclosing function's
         # digest alongside the dependencies, without requiring an outcome.
         functions[identity] = [entry, *entry["dependencies"]]
-    keys = {function_key(item) for items in functions.values() for item in items}
-    spans = proof_function_spans(keys)
-    # Cargo-mutants skips constructors named new. Read inherent methods
-    # from their parsed source when the mutant list has no span for them.
-    methods = parsed_proof_sources(
-        {file for file, name in keys if "::" in name and not spans.get((file, name))},
-        "--inherent-methods",
-    )
+    spans = proof_function_spans({
+        function_key(item) for items in functions.values() for item in items if "function" in item
+    })
     problems = defaultdict(list)
     for identity, items in functions.items():
         for item in items:
             file, function = function_key(item)
-            candidates = spans.get((file, function), [])
-            method_sources = methods.get(file, {}).get(function, []) if not candidates else []
             prefix = f"Reviewed mutant {identity} has a stale proof"
-            count = len(candidates) + len(method_sources)
-            if count != 1:
-                reason = "could not locate" if count == 0 else "found multiple definitions of"
+            if function is None:
+                try:
+                    digest = sha256((ROOT / file).read_bytes()).hexdigest()
+                except OSError as error:
+                    problems[identity].append(f"{prefix}: could not read {file}: {error}. Review {CONFIG}.")
+                    continue
+                if digest != item["file_sha256"]:
+                    problems[identity].append(
+                        f"{prefix}: {file} changed. Review its proof in {CONFIG} before updating the digest ({digest})."
+                    )
+                continue
+            candidates = spans.get((file, function), [])
+            if len(candidates) != 1:
+                reason = "could not locate" if not candidates else "found multiple definitions of"
                 problems[identity].append(f"{prefix}: {reason} {function} in {file}. Review {CONFIG}.")
                 continue
-            digest = (source_digest(file, candidates[0], bindings) if candidates
-                      else proof_digest(method_sources[0], bindings[file]))
+            digest = source_digest(file, candidates[0], bindings)
             if digest != item["function_sha256"]:
                 problems[identity].append(
                     f"{prefix}: {function} in {file} changed (function or file imports). Review its proof in {CONFIG} "
@@ -683,7 +696,7 @@ def scoped_entries(reviewed, scope, metadata):
             dependency_owner = owner(item["file"])
             if dependency_owner not in reachable:
                 raise ValueError(
-                    f"Reviewed mutant {identity} relies on {item['function']} in {item['file']}, "
+                    f"Reviewed mutant {identity} relies on {item['file']}, "
                     f"but {names[package]} does not depend on {names[dependency_owner]}. Review {CONFIG}."
                 )
             dependency_owners.add(dependency_owner)
@@ -703,7 +716,7 @@ def check_results(results, log_directory, scope=()):
     scoped, dependency_scope_entries = scoped_entries(reviewed, scope, metadata)
     bindings = file_bindings({
         item["file"] for entry in reviewed.values()
-        for item in [entry, *entry.get("dependencies", [])]
+        for item in [entry, *entry.get("dependencies", [])] if "function" in item
     })
     counts, problems = reconcile(
         reviewed_results(results, bindings), scoped, log_directory,

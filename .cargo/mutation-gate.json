@@ -77,23 +77,7 @@
         },
         {
           "file": "crates/tablebase/src/material.rs",
-          "function": "Board::new",
-          "function_sha256": "e17eb07eae3d86867f482708831b9a7e0918fbf6f4b0ca23d8e7f4aba456bcb0"
-        },
-        {
-          "file": "crates/tablebase/src/material.rs",
-          "function": "Material::total",
-          "function_sha256": "25436f3f5abd711cada75fa7a0cf74efc7e6340e4249ea7c715d57c859f9bbca"
-        },
-        {
-          "file": "crates/tablebase/src/material.rs",
-          "function": "piece_code",
-          "function_sha256": "23a1d9ecabcd11f4e2a6c3f8113366d24c852c862bd585dadf46aa9684c6ff42"
-        },
-        {
-          "file": "crates/tablebase/src/material.rs",
-          "function": "color_code",
-          "function_sha256": "14fae77188c9ff3b42e511a5507c013630d433c974848a53c40a1e57ef7662fa"
+          "file_sha256": "0b683361e5efaef8b138dfc0dfc7ce9908642b7657cd515fa31f2191745005e6"
         },
         {
           "file": "crates/rules/src/lib.rs",

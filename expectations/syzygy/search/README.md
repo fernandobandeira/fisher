@@ -91,6 +91,8 @@ lost-capture root.
 
 ## The sessions
 
+Header paths are relative to where the records were staged.
+
 Each root is outside the tables: 5 pieces with tables of up to 4, or 4
 pieces with a castling right. The session with `SyzygyPath` and the one
 without differ only where D128 says they should.
@@ -321,11 +323,20 @@ download of [`../README.md`](../README.md#producing-the-files-again):
 
 ```sh
 P=/tmp/syzygy-probe/release/shakmaty-probe
-/tmp/syzygy-venv/bin/python -I search.py sessions ../../../test-data/syzygy
 /tmp/syzygy-venv/bin/python -I search.py ranks $P ../../../test-data/syzygy /tmp/syzygy-download
 /tmp/syzygy-venv/bin/python -I search.py won $P ../../../test-data/syzygy /tmp/syzygy-download
 /tmp/syzygy-venv/bin/python -I reference.py '8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1' 4 ../../../test-data/syzygy
 /tmp/syzygy-venv/bin/python -I reference.py --wdl-only '8/8/2p5/8/8/8/k7/4K3 b - - 0 1' 2 ../../../test-data/syzygy
+```
+
+From this directory, regenerate the sessions into a scratch staging
+directory and compare them byte for byte with the active fixtures:
+
+```sh
+staging=$(mktemp -d)
+cp search.py reference.py "$staging/"
+/tmp/syzygy-venv/bin/python -I "$staging/search.py" sessions "$PWD/../../../test-data/syzygy"
+diff -r "$staging/uci" ../../uci/syzygy/search
 ```
 
 The runs of `stockfish.txt`, from the repository root:

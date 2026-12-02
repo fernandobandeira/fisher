@@ -61,12 +61,13 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
         CloseOutputAfterCapture(wait_for_capture),
         "test",
         move |_, request, report| {
-            assert_depth_request(&request, position, 5, before_go);
+            assert_depth_request(request, position, 5, before_go);
             assert!(captured.send(()).is_ok());
-            report(SearchReport::BestMove(
-                position.legal_moves().into_iter().next(),
-                None,
-            ));
+            report(
+                SearchReport::BestMove(position.legal_moves().into_iter().next(), None),
+                0,
+            );
+            Ok(())
         },
     );
     assert_eq!(

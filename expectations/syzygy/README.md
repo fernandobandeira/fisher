@@ -18,7 +18,7 @@ what each must give; and the sessions for the SyzygyPath option. The tables are 
 | [`random-3.tsv`](random-3.tsv), [`random-4.tsv`](random-4.tsv), [`random-5.tsv`](random-5.tsv) | Random positions with 3, 4 and 5 pieces, each reached by a game of legal moves, with their WDL and DTZ: 1,100, 1,200 and 1,250. |
 | [`random-games.tsv`](random-games.tsv) | The games the random positions come from, as UCI moves from the starting position. |
 | [`broken.tsv`](broken.tsv) | The six broken copies of `KRvKN.rtbw` and `KRvKN.rtbz` in `test-data/syzygy/broken/`, what each witness gives on them, and what fisher must give. |
-| [`uci/syzygy/`](../uci/syzygy/) | Twelve SyzygyPath sessions. See [The sessions](#the-sessions). |
+| [`uci/syzygy/`](../uci/syzygy/) | Ten SyzygyPath sessions. The two handshake sessions are linked under [The sessions](#the-sessions). |
 | [`probes.txt`](probes.txt) | What Stockfish 19 did with the same commands. |
 | [`syzygy.py`](syzygy.py) | The script that wrote every file above but the sessions, the probes and this README. |
 | [`shakmaty-probe/`](shakmaty-probe/) | A program outside fisher's workspace that probes the tables with shakmaty-syzygy. |
@@ -259,8 +259,9 @@ leaves the committed files as they were.
 
 The sessions use the record format of
 [`expectations/README.md`](../README.md#uci-transcripts), and run with the
-repository root as fisher's working directory: every path in them is
-relative to it. The sources are fisher-r6y D129 and D130 and Stockfish 19 at
+repository root as fisher's working directory. Paths sent to fisher are
+relative to the repository root. Header paths are relative to where the
+records were staged. The sources are fisher-r6y D129 and D130 and Stockfish 19 at
 `sf_19` (`edb0d9d`), read on 2026-11-30 (`src/engine.cpp`,
 `src/ucioption.cpp`, `src/uci.cpp`, `src/syzygy/tbprobe.cpp`) and run the
 same day ([`probes.txt`](probes.txt)). Each session's header names the

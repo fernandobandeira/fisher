@@ -5,7 +5,7 @@ use rules::{Move, Promotion, Square};
 mod command;
 mod session;
 
-pub use session::{run_engine_session, run_session, search_nodes_at_depth};
+pub use session::{run_session, search_nodes_at_depth};
 
 const DEFAULT_MULTIPV: NonZeroU8 = NonZeroU8::MIN;
 const DEFAULT_PONDER: bool = false;

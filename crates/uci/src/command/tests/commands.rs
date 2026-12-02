@@ -76,7 +76,7 @@ fn multipv_with_non_name_word_reports_refused_value() -> io::Result<()> {
     );
 
     let mut output = Vec::new();
-    crate::run_session(command.as_bytes(), &mut output, "test", |_, _, _| {})?;
+    crate::run_session(command.as_bytes(), &mut output, "test", |_, _, _| Ok(()))?;
     assert_eq!(
         output,
         b"info string setoption rejected: MultiPV requires an integer from 1 to 255\n"

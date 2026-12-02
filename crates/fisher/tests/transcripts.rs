@@ -1579,6 +1579,7 @@ impl Search {
             let separator = if cfg!(windows) { ';' } else { ':' };
             let directories: Vec<_> = path
                 .split(separator)
+                .filter(|directory| !directory.is_empty())
                 .map(|directory| repository_root().join(directory))
                 .collect();
             self.tables = Some(principal_variation::Tables::open(

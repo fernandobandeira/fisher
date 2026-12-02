@@ -27,51 +27,34 @@ use crate::{
 ///
 /// The reader and search thread send events into one ordered stream. Only the
 /// command handler writes output. Each search must send one `SearchReport::BestMove`
-/// after its last finished depth and return. The callback supplies no tablebase
-/// hits or read errors. Use [`run_engine_session`] for the engine's search.
+/// after its last finished depth on success. Each report includes the
+/// cumulative tablebase hits. A failed table read returns the probe error.
 ///
 /// # Errors
 ///
 /// Returns an error if a thread cannot start, the search dies or returns
 /// without a best move, the search reports after its best move, input cannot
 /// be read, a finished depth is invalid, or output cannot be written or flushed.
-/// An invalid Hash value or a refused allocation also ends the session with
-/// an error after reporting the reason on UCI output.
+/// An invalid Hash setting or a tablebase directory or probe error ends the
+/// session after reporting its reason on UCI output.
 pub fn run_session(
     input: impl Read + Send + 'static,
     output: impl Write,
     version: &str,
-    mut search: impl FnMut(&mut Game, SearchRequest, &mut dyn FnMut(SearchReport)) + Send + 'static,
+    mut search: impl FnMut(
+        &mut Game,
+        &SearchRequest,
+        &mut dyn FnMut(SearchReport, u64),
+    ) -> io::Result<()>
+    + Send
+    + 'static,
 ) -> io::Result<()> {
     run_session_with_table(
         input,
         output,
         version,
         Game::default,
-        move |game, request, report| {
-            search(game, request, &mut |event| report(event, 0));
-            Ok(())
-        },
-    )
-}
-
-/// Runs a UCI session with deepening's search and its tablebase reports.
-///
-/// # Errors
-///
-/// Returns the session errors of [`run_session`]. A tablebase directory or
-/// probe error also ends the session after reporting its reason on UCI output.
-pub fn run_engine_session(
-    input: impl Read + Send + 'static,
-    output: impl Write,
-    version: &str,
-) -> io::Result<()> {
-    run_session_with_table(
-        input,
-        output,
-        version,
-        Game::default,
-        |game, request, report| deepening::try_search(game, &request, report),
+        move |game, request, report| search(game, &request, report),
     )
 }
 
@@ -271,6 +254,7 @@ struct Session {
     active: Active,
     deferred: VecDeque<Event>,
     emptying: Option<mpsc::Receiver<()>>,
+    pending_tablebase_reports: usize,
     events: mpsc::Receiver<Event>,
     requests: mpsc::Sender<Work>,
 }
@@ -286,6 +270,7 @@ impl Session {
             active: Active::Idle,
             deferred: VecDeque::new(),
             emptying: None,
+            pending_tablebase_reports: 0,
             events,
             requests,
         }
@@ -349,14 +334,31 @@ impl Session {
         // The worker takes requests in order. The last emptying completes
         // after every earlier one.
         self.emptying = Some(emptying);
-        self.report_tablebase(output)
+        self.pending_tablebase_reports += usize::from(self.tablebase.is_some());
+        self.report_completed_resets(output)
+    }
+
+    fn wait_for_emptying(&mut self) -> io::Result<()> {
+        if let Some(emptying) = self.emptying.take() {
+            emptying.recv().map_err(io::Error::other)?;
+        }
+        Ok(())
+    }
+
+    fn report_completed_resets(&mut self, output: &mut dyn Write) -> io::Result<()> {
+        if matches!(self.active, Active::Idle) && self.pending_tablebase_reports > 0 {
+            // D91 lets the search release its output before the reset is reported.
+            self.wait_for_emptying()?;
+            for _ in 0..std::mem::take(&mut self.pending_tablebase_reports) {
+                self.report_tablebase(output)?;
+            }
+        }
+        Ok(())
     }
 
     fn ready(&mut self, output: &mut dyn Write) -> io::Result<()> {
-        if matches!(self.active, Active::Idle)
-            && let Some(emptying) = self.emptying.take()
-        {
-            emptying.recv().map_err(io::Error::other)?;
+        if matches!(self.active, Active::Idle) {
+            self.wait_for_emptying()?;
         }
         send(output, &Response::ReadyOk)
     }
@@ -528,7 +530,8 @@ impl Session {
                     };
                     Ok(())
                 } else {
-                    send(output, &Response::BestMove(best_move, ponder_move))
+                    send(output, &Response::BestMove(best_move, ponder_move))?;
+                    self.report_completed_resets(output)
                 }
             }
         }
@@ -579,7 +582,7 @@ impl Session {
         {
             send(output, &Response::BestMove(best_move, ponder_move))?;
         }
-        Ok(())
+        self.report_completed_resets(output)
     }
 }
 
@@ -588,7 +591,10 @@ fn tablebase_directories(path: &str) -> Vec<String> {
         return Vec::new();
     }
     let separator = if cfg!(windows) { ';' } else { ':' };
-    path.split(separator).map(str::to_owned).collect()
+    path.split(separator)
+        .filter(|piece| !piece.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 fn tablebase_failure(output: &mut dyn Write, error: io::Error) -> io::Result<()> {

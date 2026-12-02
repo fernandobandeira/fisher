@@ -180,10 +180,97 @@ fn no_position_at_the_horizon_or_past_it_is_probed() -> TestResult {
             }
         }
     }
-    // Eleven roots: four searched at depth 2 too, one of them at depth 3
+    // Twelve roots: five searched at depth 2 too, one of them at depth 3
     // too; each depth twice.
-    assert_eq!(searched, 32, "searches made");
+    assert_eq!(searched, 36, "searches made");
     Ok(())
+}
+
+/// The companion of `no_position_at_the_horizon_or_past_it_is_probed` that
+/// does not depend on the order in which the search tries moves (from the
+/// fourth review of pull request #232). Each position on the line of each
+/// root of `PROBE_ROOTS`, the last of which the committed tables hold, is
+/// given to `search` as a position at the horizon, with no ply of depth left
+/// below it, at its ply on the line, under each window of `windows`: no
+/// bound, a lower bound alone, an upper bound alone, both bounds wide apart,
+/// the null window (-1, 0), and the null windows just below and just above
+/// the position's own score. As in the root-based check, against the search
+/// with no table loaded: with the committed tables the value is the same and
+/// no probe succeeds, and with every table file corrupt the value is the same
+/// and no table is read.
+#[test]
+fn no_window_at_the_horizon_probes_the_tables() -> TestResult {
+    let actual_tables = Tablebase::open(COMMITTED)?;
+    let corrupt = CorruptTables::of_committed()?;
+    let corrupt_tables = Tablebase::open(&[&corrupt.0])?;
+    let mut searched = 0;
+    for (fen, line, _) in PROBE_ROOTS {
+        let mut position = Position::from_fen(fen)?;
+        for (ply, text) in (1..).zip(line.split(' ')) {
+            position = position
+                .legal_moves()
+                .into_iter()
+                .find(|&movement| move_text(movement) == text)
+                .ok_or_else(|| format!("{fen}: {text} is not legal on {line}"))?
+                .play();
+            let (score, _) = at_the_horizon(&position, ply, (-i32::MAX, i32::MAX), None)?;
+            for window in windows(score) {
+                let case = format!("{} at ply {ply}, window {window:?}", position.to_fen());
+                let (without, _) = at_the_horizon(&position, ply, window, None)?;
+                let (with_tables, hits) =
+                    at_the_horizon(&position, ply, window, Some(&actual_tables))?;
+                assert_eq!(hits, 0, "{case}: successful probes");
+                assert_eq!(with_tables, without, "{case}");
+                let (with_corrupt, _) =
+                    at_the_horizon(&position, ply, window, Some(&corrupt_tables))
+                        .map_err(|error| format!("{case}: a table was read: {error}"))?;
+                assert_eq!(with_corrupt, without, "{case}, corrupt tables");
+                searched += 1;
+            }
+        }
+    }
+    // Nineteen positions on the twelve lines, seven windows each.
+    assert_eq!(searched, 133, "searches made");
+    Ok(())
+}
+
+/// The windows of `no_window_at_the_horizon_probes_the_tables` for a
+/// position whose value with no bound is `score`.
+fn windows(score: i32) -> [(i32, i32); 7] {
+    [
+        (-i32::MAX, i32::MAX),
+        (score - 100, i32::MAX),
+        (-i32::MAX, score + 100),
+        (score - 100, score + 100),
+        (-1, 0),
+        (score - 1, score),
+        (score, score + 1),
+    ]
+}
+
+/// `search` on `position` as a position at the horizon, `ply` plies from a
+/// root, under `window`: its value and the successful probes it counted.
+fn at_the_horizon(
+    position: &Position,
+    ply: u8,
+    window: (i32, i32),
+    tables: Option<&Tablebase>,
+) -> Result<(i32, u64), Box<dyn Error>> {
+    let mut killers = [crate::KillerMoves::default(); 2];
+    let mut table = TranspositionTable::with_entries(0);
+    let mut progress = crate::SearchProgress::new(&[], position, &mut killers, &mut table);
+    progress.tablebase = tables;
+    let value = crate::search(
+        position,
+        ply,
+        window,
+        &mut progress,
+        &mut [],
+        &[],
+        &mut || Ok(()),
+    )
+    .map_err(|error| format!("{error:?}"))?;
+    Ok((value, progress.tablebase_hits))
 }
 
 /// The roots of `no_position_at_the_horizon_or_past_it_is_probed`, each with
@@ -215,8 +302,13 @@ fn no_position_at_the_horizon_or_past_it_is_probed() -> TestResult {
 ///   roots with three two-capture lines to four pieces (fisher-esh.8, for
 ///   the same review): its three lines reach four pieces at ply 2, and at
 ///   depth 2 with one variation the search enters one of them with both
-///   bounds finite, which only this root of the eleven shows.
-const PROBE_ROOTS: [(&str, &str, u8); 11] = [
+///   bounds finite, which only this root of the eleven before the next shows;
+///   `no_window_at_the_horizon_probes_the_tables` does not depend on it.
+/// - A six-piece root from the fourth review of pull request #232: at depth
+///   2 with one variation the search enters ply 2 with the null window
+///   (499, 500), and Rxe4 Qxe4 reaches king and queen against king and
+///   queen there.
+const PROBE_ROOTS: [(&str, &str, u8); 12] = [
     ("8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1", "d4e5", 1),
     ("8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1", "h5h7", 1),
     ("4k3/8/8/8/8/8/7p/4K2R w K - 0 1", "h1h2", 1),
@@ -232,6 +324,7 @@ const PROBE_ROOTS: [(&str, &str, u8); 11] = [
     ("7k/8/3p4/8/3R1p2/8/8/K7 w - - 0 1", "d4f4", 1),
     ("8/Kr6/6k1/8/8/6P1/2p5/1R6 w - - 0 1", "a7b7 c2b1q", 2),
     ("8/4Pk2/5bR1/8/6p1/8/8/6K1 b - - 0 1", "f7e7 g6g4", 2),
+    ("8/K7/Q3q3/8/4r3/1k6/8/4R3 w - - 0 1", "e1e4 e6e4", 2),
 ];
 
 /// The root is outside the tables, no position fewer than `deepest` plies

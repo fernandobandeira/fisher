@@ -1326,10 +1326,24 @@ A position at the horizon is then entered with these bounds:
 | 2, one | none or finite | none or finite, and both finite below a root move after the first and a reply after the first |
 | 3, either | as at depth 2, one ply further down | as at depth 2, one ply further down |
 
-Six broken copies of the search fail it. Each probes at the position at
-the horizon only when its lower bound is finite, only when its upper bound
-is finite, or only when both are, and each gate is tried with the result
-used and with it dropped. See [Seen failing](#seen-failing-1).
+Which bounds a root reaches at a table position depends on the order in
+which the search tries moves. So a companion test fixes the windows
+instead (from the fourth review of pull request #232).
+`no_window_at_the_horizon_probes_the_tables` gives `search` each position
+on each line below as a position at the horizon, with no ply of depth left,
+at its ply on the line. It uses seven windows: no bound, a lower bound
+alone, an upper bound alone, both bounds wide apart, the null window
+(-1, 0), and the null windows just below and just above the position's own
+score. It makes the same two observations against the search with no table
+loaded: 19 positions, 133 searches. It reaches `search`, which is private
+to the crate, from the tests of `search` without new code.
+
+Broken copies that probe at the position at the horizon only when its lower
+bound is finite, only when its upper bound is finite, only when both are, or
+only on a null window fail both tests, each with the result used and with it
+dropped. The copy gated on both bounds finite fails the root-based test at a
+single root, but the companion test fails it on the first line's position
+with no help from the order of moves. See [Seen failing](#seen-failing-1).
 
 **The roots,** with a line from each to a position the committed tables
 hold, its ply, and the depths searched. The test checks each line: the
@@ -1345,6 +1359,7 @@ the end, and no position inside the deepest depth meets D128's conditions.
 | `7k/8/3p4/8/3R1p2/8/8/K7 w` | d4d6, and d4f4 | 1 | 1 |
 | `8/Kr6/6k1/8/8/6P1/2p5/1R6 w` | a7b7 c2b1q | 2 | 1, 2 |
 | `8/4Pk2/5bR1/8/6p1/8/8/6K1 b` | f7e7 g6g4 | 2 | 1, 2 |
+| `8/K7/Q3q3/8/4r3/1k6/8/4R3 w` | e1e4 e6e4 | 2 | 1, 2 |
 
 - The five roots of `../syzygy/search/` reach a table position at ply 1, so
   at depth 2 that position has a ply of depth below it, and D128 probes it.
@@ -1363,8 +1378,12 @@ the end, and no position inside the deepest depth meets D128's conditions.
   position after Kxb7 cxb1=Q is entered with a finite lower bound.
 - `8/4Pk2/...` came from a seeded search over 3,000 random six-piece roots
   with at least three two-capture lines to four pieces. It is the only root
-  of the eleven where the copy that probes only with both bounds finite
-  fails, at depth 2 with one variation.
+  where the copy that probes only with both bounds finite fails the
+  root-based test, at depth 2 with one variation. The companion test does
+  not depend on it.
+- `8/K7/Q3q3/...` came from the fourth review: at depth 2 with one
+  variation the search enters ply 2 with the null window (499, 500), and
+  Rxe4 Qxe4 reaches king and queen against king and queen there.
 
 **What it does not see.**
 
@@ -1373,12 +1392,13 @@ the end, and no position inside the deepest depth meets D128's conditions.
   sees a halfmove clock other than 0. Also a probe that reads a file but
   swallows the reader's error as well as its result. None of these can
   change the result or the count.
-- A probe at a position the search does not enter on these roots at these
-  depths. That includes a probe gated on a ply deeper than these lines reach
-  (past ply 4), on a depth above 3, or on a bound these roots never give at
-  a table position. Below the position at the horizon the bounds come from
-  the search's own order of moves, so which of them a given root reaches is
-  not pinned.
+- A probe at a position that is on none of these lines and that the search
+  does not enter on these roots at these depths. That includes a probe gated
+  on a ply deeper than these lines reach (past ply 4) or on a depth above 3.
+- A probe gated on a window the seven do not give, at a position on these
+  lines, for example one made only when the bounds are between 2 and 99
+  apart. Positions below the one given to `search` are entered with the
+  bounds the search passes them, which depend on its order of moves.
 
 Other checks also fail on a search that probes there. Depth 1 of every
 session reads `tbhits 0`. `deepening`'s
@@ -1429,12 +1449,15 @@ search, pass with the exact root moves too: the 5-piece one with the tables
 above.
 
 `no_position_at_the_horizon_or_past_it_is_probed` passes on today's search.
-It was seen failing on ten broken copies outside the checkout, each with
-that quiescence search probing the tables. The first six probe only at the
-position at the horizon, gated by its bounds; each passed the check as it
-stood before the third review of pull request #232, which asked for depth 2
-and depth 3. The test stops at the first failure. Searching each root to
-the end, the roots that fail each gated copy are listed too.
+It was seen failing on twelve broken copies outside the checkout, each with
+that quiescence search probing the tables. The first eight probe only at
+the position at the horizon, gated by its bounds. At d80674f, before the
+third review of pull request #232 asked for depths 2 and 3, the copies
+gated on a finite lower bound and on both bounds finite passed. The copies
+gated on a finite upper bound already failed there, at `7k/8/3p4/...` at
+depth 1 with one variation. The two null-window copies passed at 0284796,
+before the fourth review. The test stops at the first failure. Searching
+each root to the end, the roots that fail each gated copy are listed too.
 
 | Where the broken copy probes | First failure | Roots that fail it |
 |---|---|---|
@@ -1444,12 +1467,29 @@ the end, the roots that fail each gated copy are listed too.
 | Upper bound finite, result dropped | the same: `KRPvK.rtbw has a bad magic number` | the same four |
 | Both finite, result used | `8/4Pk2/5bR1/8/6p1/8/8/6K1 b - - 0 1 at depth 2, 1 variations asked: successful probes`, 1 | that root alone |
 | Both finite, result dropped | the same: `KRvKB.rtbw has a bad magic number` | that root alone |
+| Null window, result used | `8/K7/Q3q3/8/4r3/1k6/8/4R3 w - - 0 1 at depth 2, 1 variations asked: successful probes`, 1 | |
+| Null window, result dropped | the same: `KQvKQ.rtbw has a bad magic number` | |
 | At every position it searches | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1 at depth 1, 255 variations asked: successful probes`, 10 | |
 | Only below the position at the horizon | the same root, 9 | |
 | Only four-piece positions at ply 4 | `4r1k1/8/8/4p3/3P4/8/8/3R2K1 w - - 0 1 at depth 2, 255 variations asked: successful probes`, 1 | |
 | At every position with a halfmove clock of 0, reading the table but counting and using nothing | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1 at depth 1, 255 variations asked: a table was read: ... KPvK.rtbw has a bad magic number` | |
 
 With the committed tables alone, each copy that drops its result passes.
+
+`no_window_at_the_horizon_probes_the_tables` passes on today's search and
+fails on all twelve copies. Each but the copy gated on ply 4 fails first
+at the position after d4e5 of `8/8/4p3/4P3/3k4/6K1/5n2/8 b`, at ply 1. A copy whose result is used counts
+a successful probe there. A copy whose result is dropped reads the corrupt
+`KPvK.rtbw` there.
+
+| Copy | First window that fails |
+|---|---|
+| Lower bound finite | (-200, MAX) |
+| Upper bound finite | (-MAX, 0) |
+| Both finite | (-200, 0) |
+| Null window | (-1, 0) |
+| At every position, below the position at the horizon, or reading without using | no bound |
+| Four-piece positions at ply 4 | no bound, at the position after f6g7 of `5k2/7K/...` |
 
 On the copy that probes everywhere, `deepening`'s session successor and its
 corrupt-table check fail too.

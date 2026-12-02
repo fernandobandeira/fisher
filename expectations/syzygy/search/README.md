@@ -278,9 +278,9 @@ The rows of fisher-wkh's claims table this staging supplies:
   table holds one, and the sessions use the committed set. The scores 1 and
   -1 are pinned by the reference's rule (`a_probe_scores_as_d128_says`),
   not by a session.
-- **Root moves of a table root over UCI.** What fisher writes for a root in
-  the tables (Stockfish writes `cp 20000` for a win, `TB::Config::rootInTB`,
-  `search.cpp` lines 2282 to 2298) is fisher-wkh.6's and the owner's.
+- **Root moves of a table root over UCI.** D154 in `fisher-r6y`
+  decides what fisher reports. The table backs the score, and the variation
+  still ends within the searched depth.
 - **`tbhits` as a number**: it depends on cutoffs. Only whether it is 0 is
   pinned.
 

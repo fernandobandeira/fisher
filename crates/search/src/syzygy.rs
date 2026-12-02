@@ -1,12 +1,13 @@
 use std::io;
 
-use rules::{Position, Square};
+use rules::{PieceKind, Position, Square};
 use tablebase::{Tablebase, Wdl};
 
-use crate::{
-    draws::{EarlierPositions, fifty_move_draw},
-    transposition_table::Bound,
-};
+use crate::transposition_table::Bound;
+
+mod root_tablebase;
+
+pub(super) use root_tablebase::{Rank, RankedMoves, is_checkmate, rank_at, rank_moves};
 
 pub(super) const TABLEBASE_WIN: i32 = 20_000;
 
@@ -48,38 +49,10 @@ pub(super) fn probe(tables: &Tablebase, position: &Position, ply: u8) -> io::Res
         .map(|wdl| Probe::from_wdl(wdl, ply)))
 }
 
-/// D137. Use the same availability checks as root ranking without selecting a
-/// rank. Only the in-tree WDL probes count toward tbhits in this search.
-pub(super) fn probes_inside(
-    tables: &Tablebase,
-    root: &Position,
-    earlier: &EarlierPositions,
-) -> io::Result<bool> {
-    if root.castling_rights().next().is_some() || exceeds_table_size(tables, root) {
-        return Ok(true);
-    }
-
-    let mut dtz_available = true;
-    let mut winning = false;
-    for movement in root.legal_moves() {
-        let child = movement.play();
-        if earlier.is_repetition_draw(&child, 1) || fifty_move_draw(&child) {
-            continue;
-        }
-        let Some(wdl) = tables.probe_wdl(&child)? else {
-            return Ok(true);
-        };
-        winning |= wdl < Wdl::Draw;
-        if dtz_available && child.halfmove_clock() != 0 && wdl != Wdl::Draw {
-            dtz_available = tables.probe_dtz(&child)?.is_some();
-        }
-    }
-    Ok(!dtz_available && winning)
+pub(super) fn pieces(position: &Position) -> impl Iterator<Item = PieceKind> + '_ {
+    Square::all().filter_map(|square| position.piece_at(square).map(rules::Piece::kind))
 }
 
 fn exceeds_table_size(tables: &Tablebase, position: &Position) -> bool {
-    Square::all()
-        .filter(|&square| position.piece_at(square).is_some())
-        .nth(tables.largest_piece_count())
-        .is_some()
+    pieces(position).nth(tables.largest_piece_count()).is_some()
 }

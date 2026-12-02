@@ -39,7 +39,8 @@ pub struct FinishedResult {
     pub score: Score,
     /// Total nodes reached while finding these variations, excluding the root.
     pub nodes: u64,
-    /// Exact scores and their variations, best first. Ties follow legal order,
+    /// Reported scores and their variations, best first by tablebase rank
+    /// when available and by search score within a rank. Ties follow legal order,
     /// with the remembered root move first if it is still equal best.
     pub variations: Vec<(Score, Vec<Move>)>,
 }
@@ -65,7 +66,48 @@ impl From<FinishedResult> for SearchResult {
 pub struct MoveOrderMemory {
     principal_variation: Vec<Move>,
     killers: Vec<KillerMoves>,
-    probes_inside: Option<bool>,
+    root_tablebase: RootTablebase,
+    root_hits: u64,
+}
+
+#[derive(Default)]
+enum RootTablebase {
+    #[default]
+    Unprobed,
+    Unavailable,
+    Ranked(syzygy::RankedMoves),
+}
+
+impl MoveOrderMemory {
+    /// Ranks the root moves once for a go and returns a best-ranked fallback
+    /// for use when the search cannot finish its first depth.
+    /// Reuse this memory only for the same root, earlier positions and tables.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error if a table needed for the ranking cannot be read.
+    pub fn prepare_tablebase(
+        &mut self,
+        root: &Position,
+        earlier: &[Position],
+        tables: &Tablebase,
+    ) -> io::Result<Option<Move>> {
+        if matches!(self.root_tablebase, RootTablebase::Unprobed) {
+            let mut earlier = EarlierPositions::new(earlier, root);
+            earlier.push(root);
+            self.root_tablebase = if let Some(ranked) = syzygy::rank_moves(tables, root, &earlier)?
+            {
+                self.root_hits = u64::try_from(ranked.ranks.len()).unwrap_or(u64::MAX);
+                RootTablebase::Ranked(ranked)
+            } else {
+                RootTablebase::Unavailable
+            };
+        }
+        Ok(match &self.root_tablebase {
+            RootTablebase::Ranked(ranked) => Some(ranked.best),
+            RootTablebase::Unprobed | RootTablebase::Unavailable => None,
+        })
+    }
 }
 
 /// Searches to the given depth in plies with alpha-beta pruning.
@@ -153,6 +195,7 @@ enum DepthError {
 }
 
 /// Searches one depth with an optional tablebase and returns its successful probe count.
+/// If the root was ranked, the first searched depth includes one hit per root move.
 /// An interrupted depth returns no result and still reports its successful probes.
 /// Reuse `memory` for successive depths of the same go, including its tablebase decision.
 /// Only a finished depth replaces its principal variation.
@@ -174,23 +217,26 @@ pub fn minimax_variations_with_tablebase(
             .then_some(())
             .ok_or(DepthError::Interrupted)
     };
+    if let Some(tables) = tables
+        && depth != 0
+    {
+        memory.prepare_tablebase(position, earlier, tables)?;
+    }
     let previous = &memory.principal_variation;
     memory
         .killers
         .resize(usize::from(depth), KillerMoves::default());
     let mut progress = SearchProgress::new(earlier, position, &mut memory.killers, table);
-    if let Some(tables) = tables
-        && depth > 1
-    {
-        let probes_inside = match memory.probes_inside {
-            Some(probes_inside) => probes_inside,
-            None => {
-                let probes_inside = syzygy::probes_inside(tables, position, &progress.earlier)?;
-                memory.probes_inside = Some(probes_inside);
-                probes_inside
-            }
-        };
-        progress.tablebase = probes_inside.then_some(tables);
+    if let RootTablebase::Ranked(ranked) = &memory.root_tablebase {
+        progress.root_ranks = Some(&ranked.ranks);
+        if ranked.probes_inside {
+            progress.tablebase = tables;
+        }
+    } else {
+        progress.tablebase = tables;
+    }
+    if depth != 0 {
+        progress.tablebase_hits = std::mem::take(&mut memory.root_hits);
     }
     let result = match search_root_moves(
         position,
@@ -215,6 +261,7 @@ pub fn minimax_variations_with_tablebase(
 struct RootVariation {
     score: i32,
     legal_index: usize,
+    rank: syzygy::Rank,
     moves: Vec<Move>,
 }
 
@@ -224,6 +271,7 @@ struct SearchProgress<'a> {
     table: &'a mut TranspositionTable,
     earlier: EarlierPositions,
     tablebase: Option<&'a Tablebase>,
+    root_ranks: Option<&'a [syzygy::Rank]>,
     tablebase_hits: u64,
 }
 
@@ -242,6 +290,7 @@ impl<'a> SearchProgress<'a> {
             table,
             earlier,
             tablebase: None,
+            root_ranks: None,
             tablebase_hits: 0,
         }
     }
@@ -261,12 +310,22 @@ impl<'a> SearchProgress<'a> {
 }
 
 impl RootVariation {
-    fn rank_key(&self, previous_best: Option<usize>) -> (Reverse<i32>, bool, usize) {
+    fn rank_key(&self, previous_best: Option<usize>) -> impl Ord + use<> {
         (
+            Reverse(self.rank.order),
             Reverse(self.score),
             previous_best != Some(self.legal_index),
             self.legal_index,
         )
+    }
+
+    fn reported_score(&self, depth: u8, in_tablebase: bool) -> Score {
+        let score = mate_within_depth_or_centipawns(self.score, depth);
+        if in_tablebase && matches!(score, Score::Centipawns(_)) {
+            Score::Centipawns(self.rank.score)
+        } else {
+            score
+        }
     }
 }
 
@@ -304,14 +363,28 @@ fn search_root_moves(
         .then(|| progress.table.entry(hash))
         .flatten()
         .and_then(transposition_table::Entry::movement);
-    let ordered = ordered_moves(
+    let ranks = progress.root_ranks;
+    let mut ordered = ordered_moves(
         position,
         &moves,
         previous,
         KillerMoves::default(),
         table_move,
     );
-    for (legal_index, movement, _, previous_reply) in ordered {
+    let mut table_order = Vec::new();
+    if ranks.is_some() {
+        table_order.extend(ordered.by_ref());
+        table_order.sort_by_key(|(index, ..)| Reverse(syzygy::rank_at(ranks, *index).order));
+    }
+    for (legal_index, movement, _, previous_reply) in table_order.into_iter().chain(ordered) {
+        let rank = syzygy::rank_at(ranks, legal_index);
+        if ranked.len() == count
+            && ranked
+                .last()
+                .is_some_and(|last| last.rank.order > rank.order)
+        {
+            break;
+        }
         let alpha = root_alpha(&ranked, count, legal_index, previous_best);
         let score = -search_move(
             movement,
@@ -322,6 +395,11 @@ fn search_root_moves(
             previous_reply.unwrap_or_default(),
             before_node,
         )?;
+        let score = if ranks.is_some() && depth == 1 && syzygy::is_checkmate(&movement.play()) {
+            CHECKMATE - 1
+        } else {
+            score
+        };
         if score <= alpha {
             // A cutoff in the reply search leaves only an upper bound here.
             continue;
@@ -337,12 +415,17 @@ fn search_root_moves(
             RootVariation {
                 score,
                 legal_index,
+                rank,
                 moves,
             },
         );
     }
 
-    if let Some(best) = ranked.first() {
+    // A search restricted by rank cannot establish a transposition score
+    // for this position when reached through a different line.
+    if ranks.is_none()
+        && let Some(best) = ranked.first()
+    {
         progress.table.remember(
             hash,
             best.moves.first().map(MoveKey::from),
@@ -351,17 +434,16 @@ fn search_root_moves(
             (best.score, (-i32::MAX, i32::MAX)),
         );
     }
-    let score = ranked
-        .first()
-        .map_or_else(|| terminal_score(position, 0), |best| best.score);
+    let score = ranked.first().map_or_else(
+        || mate_within_depth_or_centipawns(terminal_score(position, 0), depth),
+        |best| best.reported_score(depth, ranks.is_some()),
+    );
     Ok(FinishedResult {
-        score: mate_within_depth_or_centipawns(score, depth),
+        score,
         nodes: progress.nodes,
         variations: ranked
             .into_iter()
-            .map(|RootVariation { score, moves, .. }| {
-                (mate_within_depth_or_centipawns(score, depth), moves)
-            })
+            .map(|entry| (entry.reported_score(depth, ranks.is_some()), entry.moves))
             .collect(),
     })
 }
@@ -392,7 +474,7 @@ fn rank_root_variation(
 ) {
     if ranked
         .first()
-        .is_some_and(|best| variation.score > best.score)
+        .is_some_and(|best| variation.rank.order == best.rank.order && variation.score > best.score)
         && previous_best.take().is_some()
     {
         // The new best takes a place, so even if the remembered move displaced

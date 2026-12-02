@@ -6,7 +6,7 @@
 //! the check once, broken. The exported search is checked against the same
 //! staged values and its variations are replayed through the witness.
 
-use std::{error::Error, num::NonZeroU8};
+use std::{collections::BTreeMap, error::Error, num::NonZeroU8, path::Path};
 
 use rules::{Move, Position};
 use shakmaty::{Bitboard, CastlingMode, Chess, EnPassantMode, FromSetup as _, Position as _};
@@ -32,6 +32,7 @@ use tablebase::Tablebase;
 type TestResult = Result<(), Box<dyn Error>>;
 
 const ROOT_SCORES: &str = include_str!("../../../../expectations/syzygy/search/root-scores.tsv");
+const ROOT_MOVES: &str = include_str!("../../../../expectations/syzygy/search/root-moves.tsv");
 const ROOT_RANKS: &str = include_str!("../../../../expectations/syzygy/search/root-ranks.tsv");
 
 /// One finished depth of a session in `root-scores.tsv`.
@@ -359,12 +360,14 @@ fn the_replay_rejects_a_table_score_of_the_other_sign() -> TestResult {
     Ok(())
 }
 
-/// One root of `root-ranks.tsv`: id, pieces, kind and FEN.
+/// One root and its best-ranked moves from `root-ranks.tsv`.
 struct RankedRoot<'a> {
     id: &'a str,
     pieces: usize,
     kind: &'a str,
     fen: &'a str,
+    best_dtz: &'a str,
+    best_wdl: &'a str,
 }
 
 fn ranked_roots() -> Result<Vec<RankedRoot<'static>>, Box<dyn Error>> {
@@ -379,11 +382,13 @@ fn ranked_roots() -> Result<Vec<RankedRoot<'static>>, Box<dyn Error>> {
     }
     lines
         .map(|fields| match fields[..] {
-            [id, pieces, kind, fen, ..] => Ok(RankedRoot {
+            [id, pieces, kind, fen, _, _, _, best_dtz, best_wdl] => Ok(RankedRoot {
                 id,
                 pieces: pieces.parse()?,
                 kind,
                 fen,
+                best_dtz,
+                best_wdl,
             }),
             _ => Err(format!("root-ranks.tsv: too few fields in {fields:?}").into()),
         })
@@ -396,6 +401,153 @@ fn root_ranks_holds_103_roots() -> TestResult {
     assert_eq!(roots.len(), 103, "roots in root-ranks.tsv");
     let committed = roots.iter().filter(|root| root.pieces <= 4).count();
     assert_eq!(committed, 57, "roots of 3 and 4 pieces in root-ranks.tsv");
+    Ok(())
+}
+
+#[test]
+fn the_search_uses_the_staged_ranks_with_and_without_dtz() -> TestResult {
+    check_staged_ranks(COMMITTED, 3..=4)
+}
+
+#[test]
+#[ignore = "requires the full Syzygy set downloaded by scripts/fetch-syzygy"]
+fn the_search_ranks_the_staged_five_piece_roots() -> TestResult {
+    let download = std::env::var_os("FISHER_SYZYGY_DOWNLOAD")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("RUNNER_TEMP")
+                .map(|path| std::path::PathBuf::from(path).join("syzygy-download"))
+        })
+        .ok_or("set FISHER_SYZYGY_DOWNLOAD to the directory from scripts/fetch-syzygy")?;
+    let [committed] = COMMITTED else {
+        return Err("expected one committed table directory".into());
+    };
+    check_staged_ranks(&[Path::new(committed), download.as_path()], 5..=5)
+}
+
+fn check_staged_ranks(
+    directories: &[impl AsRef<Path>],
+    pieces: std::ops::RangeInclusive<usize>,
+) -> TestResult {
+    let dtz = Tablebase::open(directories)?;
+    let wdl_directory = WdlDirectory::copy(directories)?;
+    let wdl = Tablebase::open(&[&wdl_directory.0])?;
+    let mut wdl_witness = shakmaty_syzygy::Tablebase::<Chess>::new();
+    wdl_witness.add_directory(&wdl_directory.0)?;
+    let mut move_ranks = BTreeMap::new();
+    for fields in data_lines(ROOT_MOVES).skip(1) {
+        let [root, movement, _, _, _, _, dtz, wdl] = fields.as_slice() else {
+            return Err(format!("invalid root move record {fields:?}").into());
+        };
+        move_ranks.insert((*root, *movement), (dtz.parse()?, wdl.parse()?));
+    }
+    for root in ranked_roots()?
+        .iter()
+        .filter(|root| pieces.contains(&root.pieces))
+    {
+        assert_only_best_rank(root, &dtz, root.best_dtz)?;
+        let position = Position::from_fen(root.fen)?;
+        assert_staged_move_ranks(&dtz, root, &position, &move_ranks, true)?;
+        let chess = chess_position(&position);
+        // Under D139 a draw or a position a zeroing move settles can
+        // supply DTZ even when every DTZ file has been removed.
+        let dtz_from_wdl = chess.legal_moves().into_iter().all(|movement| {
+            let mut child = chess.clone();
+            child.play_unchecked(movement);
+            child.halfmoves() == 0
+                || (child.halfmoves() >= 100 && !child.is_checkmate())
+                || wdl_witness.probe_dtz(&child).is_ok()
+        });
+        let best = if dtz_from_wdl {
+            root.best_dtz
+        } else {
+            root.best_wdl
+        };
+        assert_only_best_rank(root, &wdl, best)?;
+        assert_staged_move_ranks(&wdl, root, &position, &move_ranks, dtz_from_wdl)?;
+        let (result, hits) = search_once_with_tables(&position, 1, &dtz)?;
+        let mut ranks = Vec::new();
+        for (_, variation) in &result.variations {
+            let movement = move_text(*variation.first().ok_or("missing root move")?);
+            ranks.push(
+                move_ranks
+                    .get(&(root.id, movement.as_str()))
+                    .ok_or("missing staged rank")?
+                    .0,
+            );
+        }
+        assert!(ranks.is_sorted_by(|a, b| a >= b), "{}", root.id);
+        assert_eq!(
+            result.variations.len(),
+            position.legal_moves().len(),
+            "{}",
+            root.id
+        );
+        assert_eq!(hits, u64::try_from(result.variations.len())?, "{}", root.id);
+    }
+    Ok(())
+}
+
+type StagedMoveRanks<'a> = BTreeMap<(&'a str, &'a str), (i32, i32)>;
+
+fn assert_staged_move_ranks(
+    tables: &Tablebase,
+    root: &RankedRoot<'_>,
+    position: &Position,
+    staged: &StagedMoveRanks<'_>,
+    dtz: bool,
+) -> TestResult {
+    let mut earlier = crate::draws::EarlierPositions::new(&[], position);
+    earlier.push(position);
+    let ranked =
+        crate::syzygy::rank_moves(tables, position, &earlier)?.ok_or("root did not rank")?;
+    let moves = position.legal_moves();
+    assert_eq!(ranked.ranks.len(), moves.len(), "{}", root.id);
+    for (movement, rank) in moves.into_iter().zip(&ranked.ranks) {
+        let movement = move_text(movement);
+        let (dtz_rank, wdl_rank) = staged
+            .get(&(root.id, movement.as_str()))
+            .ok_or("missing staged rank")?;
+        assert_eq!(
+            rank.order,
+            if dtz { *dtz_rank } else { *wdl_rank },
+            "{} {movement}",
+            root.id
+        );
+    }
+    Ok(())
+}
+
+fn assert_only_best_rank(root: &RankedRoot<'_>, tables: &Tablebase, best: &str) -> TestResult {
+    let position = Position::from_fen(root.fen)?;
+    let (result, _) = minimax_variations_with_tablebase(
+        &position,
+        &[],
+        1,
+        NonZeroU8::MIN,
+        &mut MoveOrderMemory::default(),
+        (&mut TranspositionTable::with_entries(0), Some(tables)),
+        &mut || false,
+    )?;
+    let result = result.ok_or("depth one did not finish")?;
+    let best_move = *result
+        .variations
+        .first()
+        .and_then(|(_, moves)| moves.first())
+        .ok_or("missing best move")?;
+    let best = best.split_ascii_whitespace();
+    assert_eq!(
+        result.nodes,
+        u64::try_from(best.clone().count())?,
+        "{}",
+        root.id
+    );
+    assert!(
+        best.clone()
+            .any(|movement| move_text(best_move) == movement),
+        "{}",
+        root.id
+    );
     Ok(())
 }
 
@@ -720,29 +872,27 @@ fn check_staged_variations(
 #[test]
 fn below_the_staged_table_roots_the_search_follows_d137() -> TestResult {
     let actual_tables = Tablebase::open(COMMITTED)?;
-    let reference = TableSearch {
-        tables: tables(COMMITTED),
-        rule: d128,
-    };
-    let mut checked = 0;
-    for root in ranked_roots()?.into_iter().filter(|root| root.pieces <= 4) {
+    for root in ranked_roots()?.iter().filter(|root| root.pieces <= 4) {
         let position = Position::from_fen(root.fen)?;
+        let mut memory = MoveOrderMemory::default();
+        let mut table = TranspositionTable::with_entries(0);
+        let root_hits = u64::try_from(position.legal_moves().len())?;
         for depth in 1..=3 {
-            let (result, hits) = search_all(
+            let (_, hits) = search_all(
                 &position,
                 depth,
-                &mut MoveOrderMemory::default(),
-                &mut TranspositionTable::with_entries(0),
+                &mut memory,
+                &mut table,
                 Some(&actual_tables),
             )?;
-            let expected =
-                scored_variations_with_tables(&reference, &[], &position, depth, usize::MAX);
-            assert_same_root_scores(&result.variations, &expected, root.id, depth);
-            assert_eq!(hits, 0, "{} at depth {depth}", root.id);
+            assert_eq!(
+                hits,
+                if depth == 1 { root_hits } else { 0 },
+                "{} at depth {depth}",
+                root.id
+            );
         }
-        checked += 1;
     }
-    assert_eq!(checked, 57);
     Ok(())
 }
 
@@ -912,7 +1062,9 @@ fn wdl_only_keeps_probing_for_a_win_when_dtz_is_needed() -> TestResult {
         let mut earlier = crate::draws::EarlierPositions::new(&[], &position);
         earlier.push(&position);
         assert_eq!(
-            crate::syzygy::probes_inside(&actual_tables, &position, &earlier)?,
+            crate::syzygy::rank_moves(&actual_tables, &position, &earlier)?
+                .ok_or("expected a WDL root rank")?
+                .probes_inside,
             should_probe,
             "{fen}"
         );
@@ -921,10 +1073,9 @@ fn wdl_only_keeps_probing_for_a_win_when_dtz_is_needed() -> TestResult {
             should_probe,
             "{fen}"
         );
-        let (result, hits) = search_once_with_tables(&position, 2, &actual_tables)?;
-        let expected = scored_variations_with_tables(&reference, &[], &position, 2, usize::MAX);
-        assert_same_root_scores(&result.variations, &expected, fen, 2);
-        assert_eq!(hits > 0, should_probe, "{fen}");
+        let (_, hits) = search_once_with_tables(&position, 2, &actual_tables)?;
+        let root_hits = u64::try_from(position.legal_moves().len())?;
+        assert_eq!(hits > root_hits, should_probe, "{fen}");
     }
     Ok(())
 }
@@ -933,9 +1084,10 @@ struct WdlDirectory(std::path::PathBuf);
 
 impl WdlDirectory {
     fn copy_committed() -> Result<Self, Box<dyn Error>> {
-        let [committed] = COMMITTED else {
-            return Err("expected one committed table directory".into());
-        };
+        Self::copy(COMMITTED)
+    }
+
+    fn copy(directories: &[impl AsRef<Path>]) -> Result<Self, Box<dyn Error>> {
         let created = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
         let path = std::env::temp_dir().join(format!(
             "fisher-search-wdl-{}-{}",
@@ -944,14 +1096,16 @@ impl WdlDirectory {
         ));
         std::fs::create_dir(&path)?;
         let directory = Self(path);
-        for entry in std::fs::read_dir(committed)? {
-            let entry = entry?;
-            let input = entry.path();
-            if input
-                .extension()
-                .is_some_and(|extension| extension == "rtbw")
-            {
-                std::fs::copy(input, directory.0.join(entry.file_name()))?;
+        for source in directories {
+            for entry in std::fs::read_dir(source)? {
+                let entry = entry?;
+                let input = entry.path();
+                if input
+                    .extension()
+                    .is_some_and(|extension| extension == "rtbw")
+                {
+                    std::fs::copy(input, directory.0.join(entry.file_name()))?;
+                }
             }
         }
         Ok(directory)
@@ -976,28 +1130,15 @@ const CORRUPT_DTZ: &str = concat!(
 const BEFORE_BROKEN_POSITION: &str = "8/8/3R4/1n6/8/5K1k/8/8 w - - 0 1";
 
 #[test]
-fn a_table_root_at_depth_one_needs_no_table_read() -> TestResult {
-    let [committed] = COMMITTED else {
-        return Err("expected one committed table directory".into());
-    };
-    let tables = Tablebase::open(&[CORRUPT_WDL, committed])?;
-    let position = Position::from_fen(BEFORE_BROKEN_POSITION)?;
-    let (result, hits) = search_once_with_tables(&position, 1, &tables)?;
-    assert_eq!(result.score, Score::Centipawns(200));
-    assert_eq!(hits, 0);
-    Ok(())
-}
-
-#[test]
-fn a_corrupt_table_during_root_availability_reaches_the_caller() -> TestResult {
+fn a_corrupt_table_during_root_ranking_reaches_the_caller() -> TestResult {
     let [committed] = COMMITTED else {
         return Err("expected one committed table directory".into());
     };
     let position = Position::from_fen(BEFORE_BROKEN_POSITION)?;
     for (directory, file) in [(CORRUPT_WDL, "KRvKN.rtbw"), (CORRUPT_DTZ, "KRvKN.rtbz")] {
         let tables = Tablebase::open(&[directory, committed])?;
-        let error = search_once_with_tables(&position, 2, &tables)
-            .expect_err("a corrupt table needed for root availability must be reported");
+        let error = search_once_with_tables(&position, 1, &tables)
+            .expect_err("a corrupt table needed for root ranking must be reported");
         assert!(error.to_string().contains(file), "{error}");
     }
     Ok(())
@@ -1015,7 +1156,7 @@ fn a_draw_by_rule_needs_no_table_to_check_root_availability() -> TestResult {
             .iter()
             .all(|(score, _)| *score == Score::Centipawns(0))
     );
-    assert_eq!(hits, 0);
+    assert_eq!(hits, u64::try_from(position.legal_moves().len())?);
     Ok(())
 }
 
@@ -1025,7 +1166,7 @@ fn an_uncataloged_root_keeps_in_tree_probes_enabled() -> TestResult {
     let position = Position::from_fen("8/8/2p5/8/8/8/k7/4K3 b - - 0 1")?;
     let mut earlier = crate::draws::EarlierPositions::new(&[], &position);
     earlier.push(&position);
-    assert!(crate::syzygy::probes_inside(&tables, &position, &earlier)?);
+    assert!(crate::syzygy::rank_moves(&tables, &position, &earlier)?.is_none());
     Ok(())
 }
 
@@ -1091,5 +1232,228 @@ fn a_root_above_the_piece_limit_still_probes_after_a_forced_capture() -> TestRes
     assert_same_root_scores(&result.variations, &expected, "five-piece root", 2);
     assert_eq!(result.score, Score::Centipawns(-19_999));
     assert_eq!(hits, 1);
+    Ok(())
+}
+
+#[test]
+fn multipv_fills_the_requested_lines_in_tablebase_rank_order() -> TestResult {
+    let tables = Tablebase::open(COMMITTED)?;
+    // random-3:295: one move of rank 262141 and eight of rank 262139.
+    let root = Position::from_fen("7k/4R3/5K2/8/8/8/8/8 w - - 0 1")?;
+    let (result, hits) = minimax_variations_with_tablebase(
+        &root,
+        &[],
+        1,
+        NonZeroU8::new(2).ok_or("two variations")?,
+        &mut MoveOrderMemory::default(),
+        (&mut TranspositionTable::with_entries(0), Some(&tables)),
+        &mut || false,
+    )?;
+    let result = result.ok_or("search did not finish")?;
+    let [(first_score, first), (second_score, second)] = result.variations.as_slice() else {
+        return Err("expected two variations".into());
+    };
+    let ([first], [second]) = (first.as_slice(), second.as_slice()) else {
+        return Err("expected one move in each variation at depth one".into());
+    };
+    assert_eq!(move_text(*first), "f6g6");
+    let second = move_text(*second);
+    assert!(data_lines(ROOT_MOVES).any(|fields| {
+        matches!(fields.as_slice(), ["random-3:295", movement, _, _, _, _, "262139", _] if *movement == second)
+    }));
+    // Stockfish 19 reports cp 20000 for both win ranks.
+    assert_eq!(result.score, Score::Centipawns(20_000));
+    assert_eq!(*first_score, Score::Centipawns(20_000));
+    assert_eq!(*second_score, Score::Centipawns(20_000));
+    assert_eq!(result.nodes, 9);
+    assert_eq!(hits, 20);
+    Ok(())
+}
+
+#[test]
+fn a_checkmate_at_the_fifty_move_limit_keeps_its_mate_score() -> TestResult {
+    let tables = Tablebase::open(COMMITTED)?;
+    // Stockfish 19 and python-chess agree that Qg7 is checkmate and
+    // that no other move wins under the fifty-move rule.
+    let root = Position::from_fen("7k/8/5KQ1/8/8/8/8/8 w - - 99 1")?;
+    let (result, _) = search_once_with_tables(&root, 1, &tables)?;
+    let Some((score, [movement])) = result
+        .variations
+        .first()
+        .map(|(score, moves)| (score, moves.as_slice()))
+    else {
+        return Err("expected a mate in one".into());
+    };
+    assert_eq!(move_text(*movement), "g6g7");
+    assert_eq!(
+        *score,
+        Score::Mate {
+            plies: 1,
+            winning: true
+        }
+    );
+    assert_eq!(result.score, *score);
+    assert!(
+        result
+            .variations
+            .iter()
+            .skip(1)
+            .all(|(score, _)| *score == Score::Centipawns(0))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_repeated_won_root_prefers_the_pawn_move_that_resets_the_clock() -> TestResult {
+    let tables = Tablebase::open(COMMITTED)?;
+    let mut root = Position::from_fen("8/8/2p5/8/8/8/k7/4K3 b - - 0 1")?;
+    let mut earlier = Vec::new();
+    // Stockfish 19 ranks c6c5 first after this cycle. Without the cycle
+    // random-3:320 has six equal best moves.
+    for text in ["a2a1", "e1d1", "a1a2", "d1e1"] {
+        earlier.push(root);
+        root = root
+            .legal_moves()
+            .into_iter()
+            .find(|&movement| move_text(movement) == text)
+            .ok_or("illegal cycle")?
+            .play();
+    }
+    let (result, _) = minimax_variations_with_tablebase(
+        &root,
+        &earlier,
+        1,
+        NonZeroU8::MIN,
+        &mut MoveOrderMemory::default(),
+        (&mut TranspositionTable::with_entries(0), Some(&tables)),
+        &mut || false,
+    )?;
+    let result = result.ok_or("depth one did not finish")?;
+    assert_eq!(result.nodes, 1);
+    let best = crate::SearchResult::from(result)
+        .best_move
+        .ok_or("missing best move")?;
+    assert_eq!(move_text(best), "c6c5");
+    Ok(())
+}
+
+#[test]
+fn a_terminal_table_root_has_no_ranked_move() -> TestResult {
+    let tables = Tablebase::open(COMMITTED)?;
+    let root = Position::from_fen("7k/6Q1/5K2/8/8/8/8/8 b - - 0 1")?;
+    let mut memory = MoveOrderMemory::default();
+    assert!(memory.prepare_tablebase(&root, &[], &tables)?.is_none());
+    let (result, hits) = search_all(
+        &root,
+        1,
+        &mut memory,
+        &mut TranspositionTable::with_entries(0),
+        Some(&tables),
+    )?;
+    assert_eq!(result.variations.as_slice(), &[]);
+    assert_eq!(
+        result.score,
+        Score::Mate {
+            plies: 0,
+            winning: false
+        }
+    );
+    assert_eq!(hits, 0);
+    Ok(())
+}
+
+#[test]
+fn a_ranked_root_does_not_store_an_exact_transposition_score() -> TestResult {
+    let tables = Tablebase::open(COMMITTED)?;
+    let root = Position::from_fen("7k/4R3/5K2/8/8/8/8/8 w - - 0 1")?;
+    let mut table = TranspositionTable::with_entries(1);
+    search_all(
+        &root,
+        1,
+        &mut MoveOrderMemory::default(),
+        &mut table,
+        Some(&tables),
+    )?;
+    assert!(table.entry(root.position_hash()).is_none());
+    Ok(())
+}
+
+#[test]
+fn a_small_root_with_a_castling_right_cannot_be_ranked() -> TestResult {
+    let tables = Tablebase::open(COMMITTED)?;
+    let root = Position::from_fen("4k3/8/8/8/8/8/8/R3K3 w Q - 0 1")?;
+    let mut memory = MoveOrderMemory::default();
+    assert!(memory.prepare_tablebase(&root, &[], &tables)?.is_none());
+    Ok(())
+}
+
+#[test]
+fn two_kings_are_ranked_as_a_draw() -> TestResult {
+    let tables = Tablebase::open(COMMITTED)?;
+    let root = Position::from_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 1")?;
+    let (result, hits) = search_once_with_tables(&root, 1, &tables)?;
+    assert_eq!(result.score, Score::Centipawns(0));
+    assert_eq!(hits, u64::try_from(root.legal_moves().len())?);
+    Ok(())
+}
+
+#[test]
+fn a_lower_rank_with_more_material_keeps_the_remembered_best_move() -> TestResult {
+    let tables = Tablebase::open(COMMITTED)?;
+    // python-chess 1.11.2 finds 16 wins with DTZ below 100, including
+    // Qh5. Qxd8 gains material at depth one but draws after Kxd8.
+    let root = Position::from_fen("2kr4/8/8/3Q4/8/8/6K1/8 w - - 0 1")?;
+    let remembered = root
+        .legal_moves()
+        .into_iter()
+        .find(|&movement| move_text(movement) == "d5h5")
+        .ok_or("missing Qh5")?;
+    let mut memory = MoveOrderMemory {
+        principal_variation: vec![remembered],
+        ..MoveOrderMemory::default()
+    };
+    let (result, _) = search_all(
+        &root,
+        1,
+        &mut memory,
+        &mut TranspositionTable::with_entries(0),
+        Some(&tables),
+    )?;
+    assert_eq!(
+        crate::SearchResult::from(result).best_move,
+        Some(remembered)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_corrupt_wdl_needed_after_dtz_fallback_reaches_the_caller() -> TestResult {
+    let directory = WdlDirectory::copy_committed()?;
+    std::fs::copy(
+        Path::new(CORRUPT_WDL).join("KRvKN.rtbw"),
+        directory.0.join("KQvK.rtbw"),
+    )?;
+    let tables = Tablebase::open(&[&directory.0])?;
+    // The quiet king moves require the missing KQvKR DTZ file. Qxd8
+    // later reaches KQvK, where even a WDL probe needs the corrupt file.
+    let root = Position::from_fen("2kr4/8/8/Q7/8/8/6K1/8 w - - 0 1")?;
+    let error = search_once_with_tables(&root, 1, &tables)
+        .expect_err("the WDL fallback must report the corrupt file");
+    assert!(error.to_string().contains("KQvK.rtbw"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn depth_zero_neither_ranks_nor_reads_the_tables() -> TestResult {
+    let [committed] = COMMITTED else {
+        return Err("expected one committed table directory".into());
+    };
+    let tables = Tablebase::open(&[CORRUPT_WDL, committed])?;
+    let position = Position::from_fen(BEFORE_BROKEN_POSITION)?;
+    let (result, hits) = search_once_with_tables(&position, 0, &tables)?;
+    assert_eq!(result.score, Score::Centipawns(200));
+    assert_eq!(result.variations.as_slice(), &[]);
+    assert_eq!(result.nodes, 0);
+    assert_eq!(hits, 0);
     Ok(())
 }

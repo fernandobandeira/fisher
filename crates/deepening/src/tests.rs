@@ -65,6 +65,63 @@ fn puzzle() -> Result<Position, rules::FenError> {
     Position::from_fen("5r1k/pp4pp/5p2/1BbQp1r1/7K/7P/1PP3P1/3R3R b - - 3 26")
 }
 
+/// The kings far apart and the pawns blocked: no capture, promotion or
+/// check within five plies, so a search that looks past the horizon plays
+/// nothing there and its totals are those of today's search (fisher-r6y
+/// D145). Depth 1 plays the 5 king moves; depth 2 plays 14 more, whatever
+/// the order of moves: the first root move and its 5 replies, then each
+/// other root move and one reply, which scores 0 and cuts off. Plain
+/// minimax plays 200 moves at depth 3 and 1356 at depth 4, with and without
+/// looking past the horizon. Both colors to move give the same counts. It
+/// replaces the starting position where a check needs the total of depth 2,
+/// 79 since the `go`, which depends on the order of moves once a capture
+/// two plies in is tried past the horizon (fisher-qd7;
+/// expectations/past-the-horizon/README.md).
+fn blocked_pawns(color: Color) -> Position {
+    let fen = match color {
+        Color::White => "4k3/8/8/p7/P7/8/8/4K3 w - - 0 1",
+        Color::Black => "4k3/8/8/p7/P7/8/8/4K3 b - - 0 1",
+    };
+    Position::from_fen(fen).unwrap_or_else(|error| unreachable!("{fen}: {error}"))
+}
+
+/// The blocked pawns' totals since the `go` at depths 1 and 2, and the most
+/// moves plain minimax plays at depths 3 and 4.
+const BLOCKED_PAWNS_TOTALS: [u64; 2] = [5, 19];
+const BLOCKED_PAWNS_PLAIN_MINIMAX: [u64; 2] = [200, 1356];
+
+/// A puzzle whose best move changes from depth 1 to depth 2 once the search
+/// looks past the horizon, for the checks of `puzzle` that need it there
+/// (fisher-qd7). Chosen by the check author against the reference past the
+/// horizon in the tests of `search` (`print`, with and without cutoffs) and
+/// reference.py `--past-the-horizon`. Black to move, and after any root
+/// move White has no capture and is not in check, so depth 1 plays the 15
+/// legal moves and nothing past the horizon either way: b5a4 alone best, cp
+/// 300. Past the horizon, depth 2 answers b5a4 with Ng5f7+, which forks the
+/// king and the rook, and d8d3 alone is best, cp 100; the reference without
+/// cutoffs plays 647 moves there. Today's search, which stops at the
+/// horizon, keeps b5a4 at depth 2.
+fn fork() -> Result<Position, rules::FenError> {
+    Position::from_fen("3r3k/6p1/8/1p4N1/N7/3P4/8/7K b - - 0 1")
+}
+
+/// The fork's first finished depth, the same whether the search stops at
+/// the horizon or looks past it.
+fn assert_fork_depth_one(report: &SearchReport) -> Result<(), Box<dyn std::error::Error>> {
+    let SearchReport::FinishedDepth(report) = report else {
+        return Err(format!("unexpected depth report: {report:?}").into());
+    };
+    assert_eq!(report.depth, 1);
+    assert_eq!(report.nodes, 15);
+    let [(score, moves)] = report.variations.as_slice() else {
+        return Err("expected one variation".into());
+    };
+    assert_eq!(*score, Score::Centipawns(300));
+    let variation: Vec<_> = moves.iter().copied().map(move_name).collect();
+    assert_eq!(variation, ["b5a4"]);
+    Ok(())
+}
+
 fn move_text(movement: Option<Move>) -> Option<String> {
     movement.map(move_name)
 }
@@ -81,7 +138,7 @@ fn reports_totals_from_the_start_of_go() -> std::io::Result<()> {
     let request = SearchRequest {
         earlier: Arc::default(),
         requested_variations: std::num::NonZeroU8::MIN,
-        position: Position::starting(),
+        position: blocked_pawns(Color::White),
         limits: Limits {
             infinite: true,
             ..Limits::default()
@@ -115,9 +172,12 @@ fn reports_totals_from_the_start_of_go() -> std::io::Result<()> {
             "unexpected reports: {reports:?}"
         )));
     };
-    // The frozen schedule in expectations/uci-deepen-until-stop/README.md.
-    assert_eq!(node_checks, 79);
-    for (report, depth, nodes, millis) in [(first, 1, 20, 2), (second, 2, 79, 5)] {
+    // The frozen schedule in expectations/uci-deepen-until-stop/README.md,
+    // on the blocked pawns, whose totals hold past the horizon too.
+    let [first_total, second_total] = BLOCKED_PAWNS_TOTALS;
+    assert_eq!(node_checks, second_total);
+    for (report, depth, nodes, millis) in [(first, 1, first_total, 2), (second, 2, second_total, 5)]
+    {
         assert_eq!(report.depth, depth);
         assert_eq!(report.nodes, nodes);
         assert_eq!(report.elapsed, Duration::from_millis(millis));
@@ -184,6 +244,87 @@ fn puzzle_keeps_the_last_finished_depth() -> Result<(), Box<dyn std::error::Erro
         }
     }
     Ok(())
+}
+
+/// `puzzle_keeps_the_last_finished_depth` once the search looks past the
+/// horizon, on the fork, whose best move changes from depth 1 to depth 2
+/// there. Depth 1 finishes at node 15; the 20th node asked falls inside
+/// depth 2, which plays at least its 15 root moves. Depth 2's total lies
+/// between 15 + 15 and 15 + 647, the moves the reference without cutoffs
+/// plays (D145); its variation starts with d8d3 and its second move is the
+/// ponder move.
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn the_fork_keeps_the_last_finished_depth_past_the_horizon()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (reports, checks, entered) = fork_to_depth_two(Some(20))?;
+    let Some((SearchReport::BestMove(best_move, ponder_move), [first])) = reports.split_last()
+    else {
+        return Err(format!("unexpected reports: {reports:?}").into());
+    };
+    assert_fork_depth_one(first)?;
+    assert_eq!((checks, entered), (20, 19));
+    assert_eq!(move_text(*best_move).as_deref(), Some("b5a4"));
+    assert_eq!(*ponder_move, None);
+
+    let (reports, checks, entered) = fork_to_depth_two(None)?;
+    let Some((
+        SearchReport::BestMove(best_move, ponder_move),
+        [first, SearchReport::FinishedDepth(second)],
+    )) = reports.split_last()
+    else {
+        return Err(format!("unexpected reports: {reports:?}").into());
+    };
+    assert_fork_depth_one(first)?;
+    assert_eq!(second.depth, 2);
+    assert!((15 + 15..=15 + 647).contains(&second.nodes), "{second:?}");
+    assert_eq!((checks, entered), (second.nodes, second.nodes));
+    let [(score, moves)] = second.variations.as_slice() else {
+        return Err("expected one variation".into());
+    };
+    assert_eq!(*score, Score::Centipawns(100));
+    assert_eq!(
+        moves.first().copied().map(move_name).as_deref(),
+        Some("d8d3")
+    );
+    assert_eq!(*best_move, moves.first().copied());
+    assert_eq!(ponder_move.as_deref(), moves.get(1));
+    Ok(())
+}
+
+/// A `go depth 2` at the fork, interrupted before node `interrupt_at` if
+/// given: the reports, the node checks and the nodes entered.
+fn fork_to_depth_two(
+    interrupt_at: Option<u64>,
+) -> Result<(Vec<SearchReport>, u64, u64), Box<dyn std::error::Error>> {
+    let request = SearchRequest {
+        earlier: Arc::default(),
+        requested_variations: std::num::NonZeroU8::MIN,
+        position: fork()?,
+        limits: Limits {
+            depth: Some(2),
+            ..Limits::default()
+        },
+        pondering: Arc::new(AtomicBool::new(false)),
+        interrupt: Arc::new(AtomicBool::new(false)),
+        started: Instant::now(),
+    };
+    let mut reports = Vec::new();
+    let mut checks = 0;
+    let entered = search_with_elapsed_time(
+        &mut crate::Game::default(),
+        &request,
+        &mut |report| reports.push(report),
+        &|| request.started,
+        &mut || {
+            checks += 1;
+            if interrupt_at == Some(checks) {
+                request.interrupt.store(true, Ordering::Relaxed);
+            }
+        },
+        3,
+    );
+    Ok((reports, checks, entered))
 }
 
 fn assert_puzzle_depths(
@@ -255,17 +396,20 @@ fn infinite_search_reaches_the_production_depth_cap() -> Result<(), Box<dyn std:
 
 #[test]
 fn node_limit_counts_entries_even_when_a_depth_is_interrupted() {
-    // Independent counts from expectations/uci-depth-and-nodes/README.md.
+    // The boundaries of expectations/uci-depth-and-nodes/README.md, moved
+    // from the starting position's 20 and 79 to the blocked pawns' 5 and
+    // 19, as go-nodes.uci was (expectations/past-the-horizon/README.md).
+    let position = blocked_pawns(Color::White);
     for (limit, totals) in [
         (0, &[][..]),
-        (19, &[][..]),
-        (20, &[20][..]),
-        (21, &[20][..]),
-        (78, &[20][..]),
-        (79, &[20, 79][..]),
+        (4, &[][..]),
+        (5, &[5][..]),
+        (6, &[5][..]),
+        (18, &[5][..]),
+        (19, &[5, 19][..]),
     ] {
         let (entered, reports) = run_with_limits(
-            Position::starting(),
+            position,
             Limits {
                 nodes: Some(limit),
                 ..Limits::default()
@@ -273,14 +417,14 @@ fn node_limit_counts_entries_even_when_a_depth_is_interrupted() {
             3,
         );
         assert_eq!(entered, limit);
-        assert_reports(&reports, totals, Position::starting());
+        assert_reports(&reports, totals, position);
     }
 }
 
 #[test]
 fn depth_is_clamped_before_narrowing() {
     for depth in [3, 256, u64::MAX] {
-        let position = Position::starting();
+        let position = blocked_pawns(Color::White);
         let (entered, reports) = run_with_limits(
             position,
             Limits {
@@ -289,15 +433,15 @@ fn depth_is_clamped_before_narrowing() {
             },
             2,
         );
-        assert_eq!(entered, 79, "go depth {depth}");
-        assert_reports(&reports, &[20, 79], position);
+        assert_eq!(entered, 19, "go depth {depth}");
+        assert_reports(&reports, &BLOCKED_PAWNS_TOTALS, position);
     }
 }
 
 #[test]
 fn the_first_limit_reached_ends_search() {
-    for (depth, nodes) in [(1, 79), (2, 20)] {
-        let position = Position::starting();
+    for (depth, nodes) in [(1, 19), (2, 5)] {
+        let position = blocked_pawns(Color::White);
         let (entered, reports) = run_with_limits(
             position,
             Limits {
@@ -307,8 +451,8 @@ fn the_first_limit_reached_ends_search() {
             },
             3,
         );
-        assert_eq!(entered, 20);
-        assert_reports(&reports, &[20], position);
+        assert_eq!(entered, 5);
+        assert_reports(&reports, &[5], position);
     }
 }
 

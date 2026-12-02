@@ -17,6 +17,18 @@ use rules::{Move, Position};
 /// Black to move after 1. e4 e5 2. Nf3. No black move captures anything.
 const AFTER_NF3: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2";
 
+/// Black to move, a king and a pawn against a king, a knight and a bishop.
+/// No black move captures or gives check, and after none can White take
+/// anything, so to depth 1 every move leaves the material as it is, -500,
+/// whether the search stops at the horizon or looks past it. To depth 3
+/// e3e2 alone is best, +300, since the pawn promotes, with both
+/// references (fisher-qd7: the reference in the tests of `search`, `print`,
+/// and reference.py with and without `--past-the-horizon`). It replaces
+/// `AFTER_NF3` in the check of ties below: past the horizon Nxe5 is seen
+/// at depth 1 there, so a7a6 is no longer equal best, and d7d6 is equal best
+/// at depths 1 to 3, so the earlier `go` could send the first move itself.
+const PROMOTION: &str = "8/8/8/3K4/4N3/k3p3/6B1/8 b - - 0 1";
+
 /// What a finished depth says, without its elapsed time, with its moves as
 /// text.
 type Depth = (u8, u64, Vec<(Score, Vec<String>)>);
@@ -95,40 +107,40 @@ fn a_new_game_searches_as_a_fresh_game() -> Result<(), Box<dyn Error>> {
 
 /// D91: the principal variation of the last finished depth stays with one
 /// `go`. D73: among equal-best root moves at the first depth of a `go`,
-/// which has no depth before it, legal order decides. At `AFTER_NF3` no
-/// black move captures, so to depth 1 every move leaves the material even
-/// and scores 0, and the best move is the first legal move, a7a6. After a
-/// `go depth 3` of the same game, `go depth 1` still sends a7a6. Rejects a
-/// copy that keeps the move order memory for the game, which sends the
-/// earlier `go`'s best move instead (d8f6 on PR #182).
+/// which has no depth before it, legal order decides. At `PROMOTION` every
+/// move scores -500 to depth 1, and the best move is the first legal move,
+/// a3b2. After a `go depth 3` of the same game, which sends e3e2, `go depth
+/// 1` still sends a3b2. Rejects a copy that keeps the move order memory for
+/// the game, which sends the earlier `go`'s best move instead (d8f6 at
+/// `AFTER_NF3` on PR #182).
 #[test]
 fn the_variation_of_an_earlier_go_does_not_break_ties() -> Result<(), Box<dyn Error>> {
-    let position = Position::from_fen(AFTER_NF3)?;
+    let position = Position::from_fen(PROMOTION)?;
     let legal = position.legal_moves();
     assert!(
         legal
             .iter()
             .all(|movement| position.piece_at(movement.to()).is_none()),
-        "a black move captures at {AFTER_NF3}"
+        "a black move captures at {PROMOTION}"
     );
     let first = legal.first().copied();
-    assert_eq!(move_text(first).as_deref(), Some("a7a6"));
+    assert_eq!(move_text(first).as_deref(), Some("a3b2"));
 
     let mut game = Game::default();
-    let (_, earlier) = go(&mut game, AFTER_NF3, 3)?;
+    let (_, earlier) = go(&mut game, PROMOTION, 3)?;
     assert_ne!(
         move_text(earlier).as_deref(),
-        Some("a7a6"),
+        Some("a3b2"),
         "the earlier go's best move is the first legal move, so this check cannot see it"
     );
-    let (depths, best_move) = go(&mut game, AFTER_NF3, 1)?;
-    assert_eq!(move_text(best_move).as_deref(), Some("a7a6"));
+    let (depths, best_move) = go(&mut game, PROMOTION, 1)?;
+    assert_eq!(move_text(best_move).as_deref(), Some("a3b2"));
     let [(1, _, variations)] = depths.as_slice() else {
         return Err(format!("expected depth 1 alone: {depths:?}").into());
     };
     assert_eq!(
         variations.first().map(|(score, _)| *score),
-        Some(Score::Centipawns(0))
+        Some(Score::Centipawns(-500))
     );
     Ok(())
 }

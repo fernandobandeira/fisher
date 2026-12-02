@@ -248,17 +248,24 @@ fn explicit_limits_can_search_beyond_four_plies() -> Result<(), Box<dyn Error>> 
     let reports = reports_with_limits(
         position,
         Limits {
-            nodes: Some(3138),
+            nodes: Some(DEPTH_FIVE_BOUND),
             ..Limits::default()
         },
     );
     let (depths, _) = forced_move_reports(&reports)?;
     assert!(depths.len() >= 5);
     for depth in depths {
-        assert!(depth.nodes <= 3138);
+        assert!(depth.nodes <= DEPTH_FIVE_BOUND);
     }
     Ok(())
 }
+
+/// The most nodes the forced position can take through depth 5: every move
+/// plain minimax plays, 3138 when it stops at the horizon
+/// (expectations/uci-depth-and-nodes/README.md) and 3276 when it looks past
+/// it (1 + 32 + 52 + 990 + 2201; expectations/past-the-horizon/README.md,
+/// go-nodes.uci). The greater holds for both searches (fisher-qd7).
+const DEPTH_FIVE_BOUND: u64 = 3276;
 
 fn forced_move_reports(
     reports: &[SearchReport],
@@ -268,8 +275,16 @@ fn forced_move_reports(
     };
     assert_eq!(format!("{}{}", best_move.from(), best_move.to()), "h8g8");
 
-    // Node totals from expectations/uci-depth-and-nodes/README.md.
-    let bounds = [1..=1, 23..=23, 24..=75, 25..=857, 26..=3138];
+    // Node totals from expectations/uci-depth-and-nodes/README.md for a
+    // search that stops at the horizon, widened to hold once it looks past
+    // it too (fisher-qd7): there depth 2 also tries Black's replies to the
+    // queen's checks, and the reference without cutoffs plays 1, 32, 52, 990
+    // and 2201 moves at depths 1 to 5 (expectations/past-the-horizon/
+    // README.md), so the totals are at most 1, 33, 85, 1075 and 3276. Depth
+    // 1 plays the one legal move, after which White has no capture and is not
+    // in check, so its 1 is exact either way; depth 2 plays at least that
+    // move and White's 21 replies.
+    let bounds = [1..=1, 23..=33, 24..=85, 25..=1075, 26..=DEPTH_FIVE_BOUND];
     let mut previous_nodes = 0;
     let mut finished = Vec::new();
     for (index, report) in depths.iter().enumerate() {

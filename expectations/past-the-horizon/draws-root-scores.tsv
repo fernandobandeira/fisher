@@ -1,0 +1,379 @@
+# ../draws/root-scores.tsv past the horizon (fisher-r6y D141 to D143, D151), with the
+# draws by rule of D119 given the earlier positions. Same fields: session, start FEN,
+# moves (- for none), depth, root move, score as UCI writes it, and the principal
+# variation when exactly one reaches the score ({pv} otherwise).
+# Written by fisher-qd7 on 2026-12-01 with draws-root-scores.py; see the README.
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	h8h7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	g8e7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	g8f6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	e8f8	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	e8d8	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	e8e7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	e8d7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	c8d7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	b8d7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	b8c6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	b8a6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2a7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2d5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2a5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2c4	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2a4	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2c2	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2b2	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2a1	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	g7g6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	f7f6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	c7c6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	b7b6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	h6h5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	g7g5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	f7f5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	c7c5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	b7b5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2a8	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2a6	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2b3	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2a3	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	e6e5	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	d4d3	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2d2	cp 600	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2b1	cp 0	a2b1
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	h8h7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	g8e7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	g8f6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	e8f8	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	e8d8	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	e8e7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	e8d7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	c8d7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	b8d7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	b8c6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	b8a6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2a7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2d5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2a5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2c4	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2a4	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2c2	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2b2	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2a1	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	g7g6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	f7f6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	c7c6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	b7b6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	h6h5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	g7g5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	f7f5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	c7c5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	b7b5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2a8	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2a6	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2b3	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2a3	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	e6e5	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	d4d3	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2d2	cp 600	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	2	a2b1	cp 0	a2b1
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	h8h7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	g8e7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	g8f6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	e8f8	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	e8d8	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	e8e7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	e8d7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	c8d7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	b8d7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	b8c6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	b8a6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2a7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2d5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2a5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2c4	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2a4	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2c2	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2b2	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2a1	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	g7g6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	f7f6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	c7c6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	b7b6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	h6h5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	g7g5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	f7f5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	c7c5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	b7b5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2a8	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2a6	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2b3	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2a3	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	e6e5	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	d4d3	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2d2	cp 600	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	3	a2b1	cp 0	a2b1
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	h8h7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	g8e7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	g8f6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	e8f8	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	e8d8	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	e8e7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	e8d7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	c8d7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	b8d7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	b8c6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	b8a6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2a7	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2d5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2a5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2c4	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2a4	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2c2	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2b2	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2a1	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	g7g6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	f7f6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	c7c6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	b7b6	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	h6h5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	g7g5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	f7f5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	c7c5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	b7b5	cp 1400	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2a8	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2a6	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2b3	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2a3	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	e6e5	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	d4d3	cp 1300	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2d2	cp 600	{pv}
+opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	4	a2b1	cp 0	a2b1
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	h8h7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	g8e7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	g8f6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	e8f8	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	e8d8	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	e8e7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	e8d7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	c8d7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	b8d7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	b8c6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	b8a6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2a7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2d5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2a5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2c4	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2a4	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2c2	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2b2	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2a1	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	g7g6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	f7f6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	c7c6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	b7b6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	h6h5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	g7g5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	f7f5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	c7c5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	b7b5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2a8	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2a6	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2b3	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2a3	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2b1	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	e6e5	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	d4d3	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	1	a2d2	cp 600	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	h8h7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	g8e7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	g8f6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	e8f8	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	e8d8	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	e8e7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	e8d7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	c8d7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	b8d7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	b8c6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	b8a6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2a7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2d5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2a5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2c4	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2a4	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2c2	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2b2	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2a1	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	g7g6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	f7f6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	c7c6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	b7b6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	h6h5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	g7g5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	f7f5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	c7c5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	b7b5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2a8	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2a6	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2b3	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2a3	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2b1	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	e6e5	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	d4d3	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	2	a2d2	cp 600	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	h8h7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	g8e7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	g8f6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	e8f8	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	e8d8	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	e8e7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	e8d7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	c8d7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	b8d7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	b8c6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	b8a6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2a7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2d5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2a5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2c4	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2a4	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2c2	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2b2	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2a1	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	g7g6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	f7f6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	c7c6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	b7b6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	h6h5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	g7g5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	f7f5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	c7c5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	b7b5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2a8	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2a6	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2b3	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2a3	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2b1	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	e6e5	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	d4d3	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	3	a2d2	cp 600	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	h8h7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	g8e7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	g8f6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	e8f8	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	e8d8	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	e8e7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	e8d7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	c8d7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	b8d7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	b8c6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	b8a6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2a7	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2d5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2a5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2c4	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2a4	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2c2	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2b2	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2a1	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	g7g6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	f7f6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	c7c6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	b7b6	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	h6h5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	g7g5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	f7f5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	c7c5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	b7b5	cp 1400	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2a8	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2a6	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2b3	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2a3	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2b1	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	e6e5	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	d4d3	cp 1300	{pv}
+opening-4-fen	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/q2PPKPP/5BR1 b k - 9 26	-	4	a2d2	cp 600	{pv}
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	c1c2	cp 1400	c1c2
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1h8	cp 0	h1h8
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1a8	cp 0	h1a8
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1h7	cp 0	h1h7
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1b7	cp 0	h1b7
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1h6	cp 0	h1h6
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1c6	cp 0	h1c6
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1h5	cp 0	h1h5
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1d5	cp 0	h1d5
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1h4	cp 0	h1h4
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1e4	cp 0	h1e4
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1h3	cp 0	h1h3
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1f3	cp 0	h1f3
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1h2	cp 0	h1h2
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1g2	cp 0	h1g2
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1g1	cp 0	h1g1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	h1f1	cp 0	h1f1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	e1f1	cp 0	e1f1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	e1d1	cp 0	e1d1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	c1d1	cp 0	c1d1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	c1b1	cp 0	c1b1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	1	c1a1	cp 0	c1a1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	c1c2	cp 1400	{pv}
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1h8	cp 0	h1h8
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1a8	cp 0	h1a8
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1h7	cp 0	h1h7
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1b7	cp 0	h1b7
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1h6	cp 0	h1h6
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1c6	cp 0	h1c6
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1h5	cp 0	h1h5
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1d5	cp 0	h1d5
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1h4	cp 0	h1h4
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1e4	cp 0	h1e4
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1h3	cp 0	h1h3
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1f3	cp 0	h1f3
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1h2	cp 0	h1h2
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1g2	cp 0	h1g2
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1g1	cp 0	h1g1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	h1f1	cp 0	h1f1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	e1f1	cp 0	e1f1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	e1d1	cp 0	e1d1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	c1d1	cp 0	c1d1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	c1b1	cp 0	c1b1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	2	c1a1	cp 0	c1a1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	c1c2	cp 1400	{pv}
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1h8	cp 0	h1h8
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1a8	cp 0	h1a8
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1h7	cp 0	h1h7
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1b7	cp 0	h1b7
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1h6	cp 0	h1h6
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1c6	cp 0	h1c6
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1h5	cp 0	h1h5
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1d5	cp 0	h1d5
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1h4	cp 0	h1h4
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1e4	cp 0	h1e4
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1h3	cp 0	h1h3
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1f3	cp 0	h1f3
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1h2	cp 0	h1h2
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1g2	cp 0	h1g2
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1g1	cp 0	h1g1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	h1f1	cp 0	h1f1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	e1f1	cp 0	e1f1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	e1d1	cp 0	e1d1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	c1d1	cp 0	c1d1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	c1b1	cp 0	c1b1
+fifty-moves	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	-	3	c1a1	cp 0	c1a1
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	1	d2h6	cp 200	d2h6
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	1	d2g5	cp 200	d2g5
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	1	d2e3	cp 200	d2e3
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	1	d2c1	cp 200	d2c1
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	1	d2c3	cp 0	d2c3
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	1	e1e2	cp 0	e1e2 c3d2 e2d2
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	1	e1d1	cp 0	e1d1 c3d2 d1d2
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	1	d2f4	cp -100	d2f4 e5f4
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	1	e1f2	cp -100	e1f2 c3d2
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	1	e1f1	cp -100	e1f1 c3d2
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	2	d2h6	cp 200	{pv}
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	2	d2g5	cp 200	{pv}
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	2	d2e3	cp 200	{pv}
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	2	d2c1	cp 200	{pv}
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	2	d2c3	cp 0	d2c3
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	2	e1e2	cp 0	e1e2 c3d2 e2d2
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	2	e1d1	cp 0	e1d1 c3d2 d1d2
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	2	d2f4	cp -100	d2f4 e5f4
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	2	e1f2	cp -100	e1f2 c3d2
+insufficient-material	8/8/8/4k3/8/2p5/3B4/4K3 w - - 0 1	-	2	e1f1	cp -100	e1f1 c3d2

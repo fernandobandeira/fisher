@@ -21,13 +21,22 @@
 //! The tests that are not ignored run each check on plain minimax with the
 //! draws standing in for the search, once as it is, where the check passes,
 //! and once broken, where it fails.
+//!
+//! Past the horizon (fisher-qd7): the corpus and the roots of `ROOTS` are
+//! judged by the comparisons that fisher-esh.3 moved to
+//! `past_the_horizon/moved.rs` and `past_the_horizon/staged.rs`; the staged
+//! root scores by
+//! `the_staged_root_scores_past_the_horizon_with_earlier_positions`, below,
+//! against `expectations/past-the-horizon/draws-root-scores.tsv`. fisher-esh.5
+//! deletes the three comparisons here that judge the search against plain
+//! minimax that stops at the horizon, and the ignores of the two below.
 
 use std::{error::Error, num::NonZeroU8};
 
 use rules::{Move, Position};
 use shakmaty::{Chess, Position as _};
 
-use super::{StagedDepth, game_after, staged_depths, uci_score};
+use super::{StagedDepth, game_after, staged_depths, staged_depths_past_the_horizon, uci_score};
 use crate::{
     FinishedResult, MoveOrderMemory, Score, SearchResult, TranspositionTable,
     tests::{
@@ -36,8 +45,9 @@ use crate::{
             visit_comparison_corpus,
         },
         draw_rules::drawn_by_rule,
+        past_the_horizon::{Draws, compare, exported},
         plain_minimax::{
-            DrawRule, chess_position, plain_minimax_after, scored_variations_after,
+            DrawRule, Horizon, chess_position, plain_minimax_after, scored_variations_after,
             scored_variations_under,
         },
         principal_variation,
@@ -473,6 +483,83 @@ fn the_staged_root_scores_with_earlier_positions_and_a_table_of_no_entries() -> 
         depths += 1;
     }
     assert_eq!(depths, 13, "finished depths in root-scores.tsv");
+    Ok(())
+}
+
+/// `compare_staged_depth` once the search looks past the horizon: every
+/// finished depth of `draws-root-scores.tsv` with its earlier positions,
+/// each root move's score and literal variation as staged there, the
+/// variations best first, and `past_the_horizon::compare`: the score, the
+/// chosen root move, the node bound, the replay past the horizon and the
+/// prefixes of every variation, against the reference under `horizon`.
+fn compare_staged_depth_past_the_horizon(staged: &StagedDepth<'_>, horizon: Horizon) -> TestResult {
+    let (earlier, root) = game_after(staged.fen, staged.moves)?;
+    let case = format!("{} at depth {}", staged.session, staged.depth);
+    let count = u8::try_from(staged.root_moves.len())?;
+    let requested = NonZeroU8::new(count).ok_or("no root move")?;
+    let result = exported(&earlier, &root, staged.depth, requested)
+        .ok_or_else(|| format!("search did not finish for {case}"))?;
+    assert_eq!(
+        result.variations.len(),
+        staged.root_moves.len(),
+        "variations of {case}"
+    );
+    check_best_first(&case, &result)?;
+    for &(root_move, score, variation) in &staged.root_moves {
+        let (actual, moves) = result
+            .variations
+            .iter()
+            .find(|(_, moves)| {
+                moves.first().map(|&first| move_text(first)).as_deref() == Some(root_move)
+            })
+            .ok_or_else(|| format!("{case}: no variation starts with {root_move}"))?;
+        assert_eq!(uci_score(*actual), score, "score of {root_move} in {case}");
+        if variation != "{pv}" {
+            let texts: Vec<_> = moves.iter().copied().map(move_text).collect();
+            assert_eq!(
+                texts.join(" "),
+                variation,
+                "variation of {root_move} in {case}"
+            );
+        }
+    }
+    compare(
+        &exported,
+        Draws::ByRule,
+        horizon,
+        &earlier,
+        &root,
+        staged.depth,
+    )?;
+    Ok(())
+}
+
+/// The finished depths with small roots, judged by the reference without
+/// cutoffs, node bound included.
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn the_staged_root_scores_past_the_horizon_with_earlier_positions() -> TestResult {
+    let mut depths = 0;
+    for staged in staged_depths_past_the_horizon(false)? {
+        compare_staged_depth_past_the_horizon(&staged, Horizon::LookPast)?;
+        depths += 1;
+    }
+    assert_eq!(depths, 5, "finished depths of the small roots");
+    Ok(())
+}
+
+/// The two openings, judged by the reference with cutoffs past the horizon
+/// only (D152); the replay of every variation's prefixes at depth 4 asks it
+/// many times, so it runs in release.
+#[test]
+#[ignore = "fisher-esh.5 activates it, in release mode: the openings to depth 4"]
+fn the_staged_root_scores_of_the_openings_past_the_horizon() -> TestResult {
+    let mut depths = 0;
+    for staged in staged_depths_past_the_horizon(true)? {
+        compare_staged_depth_past_the_horizon(&staged, Horizon::LookPastWithCutoffs)?;
+        depths += 1;
+    }
+    assert_eq!(depths, 8, "finished depths of the openings");
     Ok(())
 }
 

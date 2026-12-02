@@ -228,7 +228,7 @@ fn check_clock_case(position: Position, case: &ClockCase) {
 
 #[test]
 fn missing_clock_keeps_the_default_or_explicit_depth() {
-    let position = Position::starting();
+    let position = blocked_pawns(Color::White);
     let other_clock = Limits {
         btime: Some(ms(60_000)),
         ..Limits::default()
@@ -249,7 +249,7 @@ fn missing_clock_keeps_the_default_or_explicit_depth() {
         },
     ] {
         let (entered, reports) = run_with_limits(position, limits, 5);
-        assert_default_starting_depths(entered, &reports);
+        assert_default_depths(entered, &reports, position);
     }
     let (entered, reports) = run_with_limits(
         position,
@@ -259,13 +259,13 @@ fn missing_clock_keeps_the_default_or_explicit_depth() {
         },
         5,
     );
-    assert_eq!(entered, 20);
-    assert_reports(&reports, &[20], position);
+    assert_eq!(entered, 5);
+    assert_reports(&reports, &[5], position);
 }
 
 #[test]
 fn the_other_colors_clock_does_not_limit_white() {
-    let position = Position::starting();
+    let position = blocked_pawns(Color::White);
     let request = request(
         position,
         Limits {
@@ -274,12 +274,16 @@ fn the_other_colors_clock_does_not_limit_white() {
         },
     );
     let (entered, reports) = scheduled_search(&request, Duration::ZERO, &[(1, ms(2000))], 5);
-    assert_default_starting_depths(entered, &reports);
+    assert_default_depths(entered, &reports, position);
 }
 
-// Exact depth-1 and depth-2 counts, then the exhaustive upper bounds from
-// expectations/uci-go-clocks/README.md.
-fn assert_default_starting_depths(entered: u64, reports: &[SearchReport]) {
+// The default depth of 4 on the blocked pawns, whose totals hold whether the
+// search stops at the horizon or looks past it (`blocked_pawns`): exact at
+// depths 1 and 2; at depths 3 and 4 at least one more node for each of the
+// 5 root moves and at most every move plain minimax plays. The starting
+// position's bounds in expectations/uci-go-clocks/README.md assume a search
+// that stops at the horizon (fisher-qd7).
+fn assert_default_depths(entered: u64, reports: &[SearchReport], position: Position) {
     let [
         SearchReport::FinishedDepth(_),
         SearchReport::FinishedDepth(_),
@@ -290,60 +294,36 @@ fn assert_default_starting_depths(entered: u64, reports: &[SearchReport]) {
     else {
         unreachable!("expected four finished depths and a best move");
     };
-    assert!((80..=9762).contains(&third.nodes));
-    assert!((third.nodes + 1..=216_365).contains(&fourth.nodes));
+    let [first, second] = BLOCKED_PAWNS_TOTALS;
+    let [at_three, at_four] = BLOCKED_PAWNS_PLAIN_MINIMAX;
+    assert!((second + first..=second + at_three).contains(&third.nodes));
+    assert!((third.nodes + first..=third.nodes + at_four).contains(&fourth.nodes));
     assert_eq!(entered, fourth.nodes);
     assert_reports(
         reports,
-        &[20, 79, third.nodes, fourth.nodes],
-        Position::starting(),
+        &[first, second, third.nodes, fourth.nodes],
+        position,
     );
 }
 
+/// Black to move with only White's clock. The position the check used
+/// before, `7k/8/5K1Q/8/8/8/8/8 b`, scores Qg7 as checkmate already at
+/// depth 2 once the search looks past the horizon (D141), and its totals
+/// change; the blocked pawns' do not (fisher-qd7).
 #[test]
-fn the_other_colors_clock_does_not_limit_black() -> Result<(), rules::FenError> {
-    let position = Position::from_fen("7k/8/5K1Q/8/8/8/8/8 b - - 0 1")?;
+fn the_other_colors_clock_does_not_limit_black() {
+    let position = blocked_pawns(Color::Black);
     let request = request(position, white_clock(60_000));
     let (entered, reports) = scheduled_search(&request, Duration::ZERO, &[(1, ms(2000))], 5);
-    let Some((SearchReport::BestMove(best, ..), depths)) = reports.split_last() else {
-        unreachable!("expected finished depths and a best move");
-    };
-    let mate = Score::Mate {
-        plies: 2,
-        winning: false,
-    };
-    let cp = Score::Centipawns(-900);
-    let expected = [
-        (1, 1..=1, cp),
-        (2, 23..=23, cp),
-        (3, 24..=75, mate),
-        (4, 25..=857, mate),
-    ];
-    let mut previous_nodes = 0;
-    assert_eq!(depths.len(), expected.len());
-    for (report, (depth, nodes, score)) in depths.iter().zip(expected) {
-        let SearchReport::FinishedDepth(report) = report else {
-            unreachable!("expected a finished depth");
-        };
-        assert_eq!(report.depth, depth);
-        assert_eq!(
-            report.variations.first().map(|&(score, _)| score),
-            Some(score)
-        );
-        assert!(nodes.contains(&report.nodes) && report.nodes > previous_nodes);
-        previous_nodes = report.nodes;
-    }
-    assert_eq!(entered, previous_nodes);
-    assert_eq!(move_text(*best).as_deref(), Some("h8g8"));
-    Ok(())
+    assert_default_depths(entered, &reports, position);
 }
 
 #[test]
 fn a_request_without_any_limits_finishes_the_default_depth() {
     // Each of the five unreadable signed UCI values produces this request.
-    let position = Position::starting();
+    let position = blocked_pawns(Color::White);
     let (entered, reports) = run_with_limits(position, Limits::default(), 5);
-    assert_default_starting_depths(entered, &reports);
+    assert_default_depths(entered, &reports, position);
 }
 
 #[test]
@@ -386,7 +366,40 @@ fn check_starting_position(
     entered: u64,
     reports: &[(u64, Duration)],
 ) {
-    let position = Position::starting();
+    check_schedule(
+        Position::starting(),
+        limits,
+        start,
+        schedule,
+        (entered, reports),
+    );
+}
+
+/// A schedule that reads the clock at the end of depth 2 or inside depth
+/// 3, on the blocked pawns: the starting position's nodes 20, 79, 80 and 81
+/// are their 5, 19, 20 and 21 (`blocked_pawns`; fisher-qd7).
+fn check_blocked_pawns(
+    limits: Limits,
+    schedule: &[(u64, Duration)],
+    entered: u64,
+    reports: &[(u64, Duration)],
+) {
+    check_schedule(
+        blocked_pawns(Color::White),
+        limits,
+        Duration::ZERO,
+        schedule,
+        (entered, reports),
+    );
+}
+
+fn check_schedule(
+    position: Position,
+    limits: Limits,
+    start: Duration,
+    schedule: &[(u64, Duration)],
+    (entered, reports): (u64, &[(u64, Duration)]),
+) {
     let (actual_entries, actual_reports) =
         scheduled_search(&request(position, limits), start, schedule, 3);
     assert_eq!(actual_entries, entered);
@@ -426,12 +439,16 @@ fn running_out_of_search_time_inside_depth_one_keeps_the_fallback() {
     );
 }
 
+/// On the fork of `fork`, whose depth 1 plays its 15 legal moves whether the
+/// search stops at the horizon or looks past it: the puzzle this check used
+/// before plays more past the horizon (fisher-qd7). Depth 1 ends at node 15,
+/// at 1 ms, and node 20 falls inside depth 2.
 #[test]
 fn running_out_of_search_time_inside_depth_two_keeps_the_puzzle_move()
 -> Result<(), Box<dyn std::error::Error>> {
     for infinite in [false, true] {
         let request = request(
-            puzzle()?,
+            fork()?,
             Limits {
                 btime: Some(ms(1500)),
                 infinite,
@@ -439,8 +456,8 @@ fn running_out_of_search_time_inside_depth_two_keeps_the_puzzle_move()
             },
         );
         let (entered, reports) =
-            scheduled_search(&request, Duration::ZERO, &[(30, ms(1)), (60, ms(40))], 3);
-        assert_eq!(entered, 59);
+            scheduled_search(&request, Duration::ZERO, &[(15, ms(1)), (20, ms(40))], 3);
+        assert_eq!(entered, 19);
         let [
             first @ SearchReport::FinishedDepth(depth),
             SearchReport::BestMove(best_move, ..),
@@ -448,43 +465,40 @@ fn running_out_of_search_time_inside_depth_two_keeps_the_puzzle_move()
         else {
             return Err(format!("unexpected reports: {reports:?}").into());
         };
-        assert_puzzle_depths(std::slice::from_ref(first), 1)?;
+        assert_fork_depth_one(first)?;
         assert_eq!(depth.elapsed, ms(1));
-        assert_eq!(move_text(*best_move).as_deref(), Some("g5g2"));
+        assert_eq!(move_text(*best_move).as_deref(), Some("b5a4"));
     }
     Ok(())
 }
 
 #[test]
 fn forecasts_with_the_duration_of_the_last_depth() {
-    check_starting_position(
+    check_blocked_pawns(
         white_clock(3300),
-        Duration::ZERO,
-        &[(20, ms(1)), (79, ms(4)), (81, ms(100))],
-        80,
-        &[(20, ms(1)), (79, ms(4))],
+        &[(5, ms(1)), (19, ms(4)), (21, ms(100))],
+        20,
+        &[(5, ms(1)), (19, ms(4))],
     );
 }
 
 #[test]
 fn longer_second_depth_refuses_depth_three() {
-    check_starting_position(
+    check_blocked_pawns(
         white_clock(1050),
-        Duration::ZERO,
-        &[(20, ms(2)), (79, ms(5)), (81, ms(25))],
-        79,
-        &[(20, ms(2)), (79, ms(5))],
+        &[(5, ms(2)), (19, ms(5)), (21, ms(25))],
+        19,
+        &[(5, ms(2)), (19, ms(5))],
     );
 }
 
 #[test]
 fn shorter_second_depth_admits_depth_three() {
-    check_starting_position(
+    check_blocked_pawns(
         white_clock(900),
-        Duration::ZERO,
-        &[(20, ms(2)), (79, ms(3)), (81, ms(20))],
-        80,
-        &[(20, ms(2)), (79, ms(3))],
+        &[(5, ms(2)), (19, ms(3)), (21, ms(20))],
+        20,
+        &[(5, ms(2)), (19, ms(3))],
     );
 }
 

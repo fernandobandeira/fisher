@@ -30,7 +30,8 @@
 //! adapt `search_node` as well as `memory`.
 //!
 //! Every expected value comes from plain minimax, never from a search with a
-//! table.
+//! table: at the horizon, and past it for the successors of fisher-qd7 (see
+//! `Reference`).
 //!
 //! Each test names the broken copies on which its activating ticket shows it
 //! failing. fisher-cba.4: a copy that plays the remembered `Move` itself, the
@@ -48,12 +49,11 @@ use rules::{Move, Position};
 
 use super::{
     super::{
-        comparison::{check_each_prefix, move_text, score_value, visit_comparison_corpus},
-        plain_minimax::plain_minimax,
-        several_variations::{check_first_variation, check_variations},
+        comparison::{move_text, score_value},
+        several_variations::check_first_variation,
     },
-    DEEPER_ENTRY, INTERRUPTED, IS_MATED, MATES, MateAtTwoPlies, SAME_HASH, SHARED_SLOT, TRANSPOSED,
-    WINDOW_AT_THE_ROOT, WINDOW_BELOW_THE_ROOT, is_quiet,
+    MateAtTwoPlies, Reference, SAME_HASH, SHARED_SLOT, TRANSPOSED, WINDOW_AT_THE_ROOT,
+    WINDOW_BELOW_THE_ROOT, is_quiet,
 };
 use crate::tests::{MemoryWithTable, search_depth};
 use crate::{CHECKMATE, FinishedResult, Score, SearchProgress, move_order::KillerMoves};
@@ -137,7 +137,7 @@ pub(super) fn at_ply(score: Score, ply: u8) -> i32 {
 }
 
 /// The opposite of `at_ply`: a mate counted in plies from the position.
-fn seen_from_the_node(value: i32, ply: u8) -> Score {
+pub(super) fn seen_from_the_node(value: i32, ply: u8) -> Score {
     let from_the_root = CHECKMATE - value.abs();
     match u8::try_from(from_the_root - i32::from(ply)) {
         Ok(plies) if from_the_root < 1_000 => Score::Mate {
@@ -147,6 +147,10 @@ fn seen_from_the_node(value: i32, ply: u8) -> Score {
         _ => Score::Centipawns(value),
     }
 }
+
+/// The count at which `interrupt` refuses a move.
+const INTERRUPT_AT: u32 = super::INTERRUPTED.interrupt_at;
+const _: () = assert!(INTERRUPT_AT == super::INTERRUPTED_PAST_THE_HORIZON.interrupt_at);
 
 pub(super) const FULL_WINDOW: (i32, i32) = (-i32::MAX, i32::MAX);
 
@@ -159,7 +163,8 @@ fn never() -> bool {
 }
 
 /// Searches `position` with `window` and refuses the move it asks to play at
-/// `INTERRUPTED.interrupt_at`, which comes before its search finishes
+/// `interrupt_at` of `Reference::interrupted`, the same 20 for both
+/// references, which comes before its search finishes
 /// (`the_interrupted_position_has_more_moves_than_the_refusal`).
 pub(super) fn interrupt(
     memory: &mut MemoryWithTable,
@@ -170,7 +175,7 @@ pub(super) fn interrupt(
     let mut asked = 0;
     let result = search_node(memory, position, at, window, || {
         asked += 1;
-        asked >= INTERRUPTED.interrupt_at
+        asked >= INTERRUPT_AT
     });
     match result {
         None => Ok(()),
@@ -194,22 +199,28 @@ pub(super) fn search_to_the_end(
 /// A score strictly inside the window is exact, so the position's variation
 /// can be reported. It must come from the search (D93): it replays through
 /// the legal moves of each position it reaches, is as long as the remaining
-/// depth or ends where no legal move is left, and leads to the score.
+/// depth or ends where no legal move is left (past the horizon: where
+/// `Reference::check_each_prefix` allows it to end), and leads to the score.
 pub(super) fn check_exact(
+    reference: Reference,
     position: &Position,
     (ply, remaining): (u8, u8),
     result: &NodeResult,
     case: &str,
 ) -> Result<(), String> {
-    let expected = plain_minimax(position, remaining).score;
+    let expected = reference.minimax(position, remaining).score;
     let actual = seen_from_the_node(result.score, ply);
     if actual != expected {
         return Err(format!(
-            "{case}: score {actual:?}, plain minimax {expected:?}"
+            "{case}: score {actual:?}, the reference {expected:?}"
         ));
     }
-    check_each_prefix(position, remaining, expected, &result.variation)
+    reference
+        .check_each_prefix(position, remaining, expected, &result.variation)
         .map_err(|error| format!("{case}: {error}"))?;
+    if reference != Reference::AtTheHorizon {
+        return Ok(());
+    }
     let end = result
         .variation
         .iter()
@@ -236,8 +247,9 @@ fn search_root(
 }
 
 /// Searches every depth from 1 to `depth` with one memory, as a `go` does,
-/// and checks every depth against plain minimax, not only the last.
+/// and checks every depth against the reference, not only the last.
 fn deepen_and_check(
+    reference: Reference,
     root: &Position,
     depth: u8,
     memory: &mut MemoryWithTable,
@@ -245,23 +257,24 @@ fn deepen_and_check(
 ) -> TestResult {
     for each in 1..=depth {
         let result = search_root(root, each, 1, memory)?;
-        check_against_plain_minimax(root, each, &result, &case(root, each, table))?;
+        check_against_the_reference(reference, root, each, &result, &case(root, each, table))?;
     }
     Ok(())
 }
 
 /// The score, an equal-best root move, and a first variation that leads to
 /// the score through the best replies (D16, D71).
-fn check_against_plain_minimax(
+fn check_against_the_reference(
+    reference: Reference,
     root: &Position,
     depth: u8,
     result: &FinishedResult,
     case: &str,
 ) -> Result<(), String> {
-    let expected = plain_minimax(root, depth);
+    let expected = reference.minimax(root, depth);
     if result.score != expected.score {
         return Err(format!(
-            "{case}: score {:?}, plain minimax {:?}",
+            "{case}: score {:?}, the reference {:?}",
             result.score, expected.score
         ));
     }
@@ -278,7 +291,8 @@ fn check_against_plain_minimax(
                     move_text(*root_move)
                 ));
             }
-            check_each_prefix(root, depth, *score, moves)
+            reference
+                .check_each_prefix(root, depth, *score, moves)
                 .map_err(|error| format!("{case}: {error}"))
         }
     }
@@ -292,14 +306,30 @@ fn check_against_plain_minimax(
 /// the copy that plays the remembered `Move` itself.
 #[test]
 fn a_remembered_move_is_played_from_the_position_in_hand() -> TestResult {
+    check_a_remembered_move(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn a_remembered_move_is_played_from_the_position_in_hand_past_the_horizon() -> TestResult {
+    check_a_remembered_move(Reference::PastTheHorizon)
+}
+
+fn check_a_remembered_move(reference: Reference) -> TestResult {
     let [first, second] = SAME_HASH.fens.map(Position::from_fen);
     let (first, second) = (first?, second?);
     let at = (PLY, SAME_HASH.remaining);
     let mut memory = memory(ROOMY);
     let filled = search_to_the_end(&mut memory, &first, at, FULL_WINDOW)?;
-    check_exact(&first, at, &filled, "the first position")?;
+    check_exact(reference, &first, at, &filled, "the first position")?;
     let result = search_to_the_end(&mut memory, &second, at, FULL_WINDOW)?;
-    check_exact(&second, at, &result, "the second position after the first")?;
+    check_exact(
+        reference,
+        &second,
+        at,
+        &result,
+        "the second position after the first",
+    )?;
     Ok(())
 }
 
@@ -313,12 +343,26 @@ fn a_remembered_move_is_played_from_the_position_in_hand() -> TestResult {
 /// at +300 the remembered move, tried first, reaches beta at the first move
 /// played: the score is +300 after one node. A capture tried first would
 /// reach beta too, with +400. fisher-cba.4: the copy that ignores the
-/// table's move.
+/// table's move. Past the horizon the scores are those of
+/// `DEEPER_ENTRY_PAST_THE_HORIZON`, +100 and +200, and after the remembered
+/// move the other side has no capture, so nothing is played past the
+/// horizon (`a_deeper_entry_scores_its_position_differently`).
 #[test]
 fn the_table_move_is_tried_before_a_capture() -> TestResult {
-    let position = Position::from_fen(DEEPER_ENTRY.fen)?;
-    let deeper = plain_minimax(&position, DEEPER_ENTRY.deeper);
-    let shallower = plain_minimax(&position, DEEPER_ENTRY.shallower);
+    check_the_table_move_first(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn the_table_move_is_tried_before_a_capture_past_the_horizon() -> TestResult {
+    check_the_table_move_first(Reference::PastTheHorizon)
+}
+
+fn check_the_table_move_first(reference: Reference) -> TestResult {
+    let entry = reference.deeper_entry();
+    let position = Position::from_fen(entry.fen)?;
+    let deeper = reference.minimax(&position, entry.deeper);
+    let shallower = reference.minimax(&position, entry.shallower);
     let shallower_score = |movement: Move| {
         shallower
             .root_moves
@@ -337,26 +381,21 @@ fn the_table_move_is_tried_before_a_capture() -> TestResult {
         assert!(is_quiet(&position, movement), "{}", move_text(movement));
         assert_eq!(
             shallower_score(movement),
-            Some(Score::Centipawns(300)),
+            Some(entry.quiet_at_shallower),
             "{}",
             move_text(movement)
         );
     }
-    assert_eq!(shallower.score, Score::Centipawns(400));
-    let beta = at_ply(Score::Centipawns(300), PLY);
+    assert_eq!(shallower.score, entry.shallower_score);
+    let beta = at_ply(entry.quiet_at_shallower, PLY);
 
     let mut memory = memory(ROOMY);
-    search_to_the_end(
-        &mut memory,
-        &position,
-        (PLY, DEEPER_ENTRY.deeper),
-        FULL_WINDOW,
-    )?;
+    search_to_the_end(&mut memory, &position, (PLY, entry.deeper), FULL_WINDOW)?;
     let mut nodes = 0;
     let result = search_node(
         &mut memory,
         &position,
-        (PLY, DEEPER_ENTRY.shallower),
+        (PLY, entry.shallower),
         (beta - 1, beta),
         || {
             nodes += 1;
@@ -382,11 +421,45 @@ const ONE_SLOT: usize = 1;
 /// fisher-cba.7: the copy that uses a greater remaining depth.
 #[test]
 fn the_corpus_from_an_empty_table() -> TestResult {
-    visit_comparison_corpus(|root, depth| {
-        deepen_and_check(root, depth, &mut memory(ROOMY), "an empty table")
-    })?;
+    check_the_corpus_from_an_empty_table(Reference::AtTheHorizon)?;
+    check_the_transposed_position(Reference::AtTheHorizon)
+}
+
+/// Past the horizon, the corpus of `Reference::visit_corpus`. `TRANSPOSED`
+/// is judged on its own, below.
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn the_corpus_from_an_empty_table_past_the_horizon() -> TestResult {
+    check_the_corpus_from_an_empty_table(Reference::PastTheHorizon)
+}
+
+/// `TRANSPOSED` past the horizon. The reference without cutoffs does not
+/// finish depth 4 of a board this full in a test's time; the reference with
+/// cutoffs past the horizon only, whose every root move's score is exact
+/// (D152), takes about 5 s in release. The search of fisher-esh.5 may send
+/// the variation another way, and then the position stops showing the D68
+/// copy: run the sample again, as `TRANSPOSED` says.
+#[test]
+#[ignore = "fisher-esh.5 activates it, in release mode: about 5 s of the reference in release"]
+fn the_transposed_position_from_an_empty_table_past_the_horizon() -> TestResult {
+    check_the_transposed_position(Reference::PastTheHorizon)
+}
+
+fn check_the_corpus_from_an_empty_table(reference: Reference) -> TestResult {
+    reference.visit_corpus(|root, depth| {
+        deepen_and_check(reference, root, depth, &mut memory(ROOMY), "an empty table")
+    })
+}
+
+fn check_the_transposed_position(reference: Reference) -> TestResult {
     let root = Position::from_fen(TRANSPOSED.fen)?;
+    let reference = if reference == Reference::AtTheHorizon {
+        reference
+    } else {
+        Reference::PastTheHorizonWithCutoffs
+    };
     deepen_and_check(
+        reference,
         &root,
         TRANSPOSED.depth,
         &mut memory(ROOMY),
@@ -402,7 +475,27 @@ fn the_corpus_from_an_empty_table() -> TestResult {
 /// remaining depth.
 #[test]
 fn the_corpus_from_a_table_filled_two_plies_before() -> TestResult {
-    visit_comparison_corpus(|earlier, depth| {
+    check_the_corpus_filled_two_plies_before(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn the_corpus_from_a_table_filled_two_plies_before_past_the_horizon() -> TestResult {
+    check_the_corpus_filled_two_plies_before(Reference::PastTheHorizon)
+}
+
+/// Past the horizon the roots two plies after the corpus's are judged by
+/// the reference with cutoffs past the horizon only, whose every root
+/// move's score is exact (D152): the form without cutoffs plays every
+/// capture sequence of positions it was not chosen for, and did not finish
+/// one of them in nine minutes in release.
+fn check_the_corpus_filled_two_plies_before(reference: Reference) -> TestResult {
+    let judge = if reference == Reference::AtTheHorizon {
+        reference
+    } else {
+        Reference::PastTheHorizonWithCutoffs
+    };
+    reference.visit_corpus(|earlier, depth| {
         let Some(root) = two_plies_after(earlier) else {
             return Ok(());
         };
@@ -411,7 +504,7 @@ fn the_corpus_from_a_table_filled_two_plies_before() -> TestResult {
             search_root(earlier, each, 1, &mut memory)?;
         }
         let filled = format!("a table filled at {}", earlier.to_fen());
-        deepen_and_check(&root, depth, &mut memory, &filled)
+        deepen_and_check(judge, &root, depth, &mut memory, &filled)
     })
 }
 
@@ -420,13 +513,29 @@ fn the_corpus_from_a_table_filled_two_plies_before() -> TestResult {
 /// uses a greater remaining depth.
 #[test]
 fn the_corpus_from_a_table_a_deeper_search_filled() -> TestResult {
-    visit_comparison_corpus(|root, depth| {
+    check_the_corpus_a_deeper_search_filled(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn the_corpus_from_a_table_a_deeper_search_filled_past_the_horizon() -> TestResult {
+    check_the_corpus_a_deeper_search_filled(Reference::PastTheHorizon)
+}
+
+fn check_the_corpus_a_deeper_search_filled(reference: Reference) -> TestResult {
+    reference.visit_corpus(|root, depth| {
         let mut memory = memory(ROOMY);
         for each in 1..=depth {
             search_root(root, each, 1, &mut memory)?;
         }
         let filled = format!("a table filled to depth {depth}");
-        deepen_and_check(root, depth.saturating_sub(1), &mut memory, &filled)
+        deepen_and_check(
+            reference,
+            root,
+            depth.saturating_sub(1),
+            &mut memory,
+            &filled,
+        )
     })
 }
 
@@ -448,8 +557,18 @@ fn two_plies_after(position: &Position) -> Option<Position> {
 /// before, and `mates_reached_at_two_plies` are its checks.
 #[test]
 fn the_corpus_from_a_small_table() -> TestResult {
-    visit_comparison_corpus(|root, depth| {
-        deepen_and_check(root, depth, &mut memory(SMALL), "a small table")
+    check_the_corpus_from_a_small_table(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn the_corpus_from_a_small_table_past_the_horizon() -> TestResult {
+    check_the_corpus_from_a_small_table(Reference::PastTheHorizon)
+}
+
+fn check_the_corpus_from_a_small_table(reference: Reference) -> TestResult {
+    reference.visit_corpus(|root, depth| {
+        deepen_and_check(reference, root, depth, &mut memory(SMALL), "a small table")
     })
 }
 
@@ -464,8 +583,19 @@ fn the_corpus_from_a_small_table() -> TestResult {
 /// interrupted search.
 #[test]
 fn an_interrupted_search_leaves_no_entry_for_its_position() -> TestResult {
-    let position = Position::from_fen(INTERRUPTED.fen)?;
-    let at = (PLY, INTERRUPTED.remaining);
+    check_an_interrupted_search(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn an_interrupted_search_leaves_no_entry_for_its_position_past_the_horizon() -> TestResult {
+    check_an_interrupted_search(Reference::PastTheHorizon)
+}
+
+fn check_an_interrupted_search(reference: Reference) -> TestResult {
+    let interrupted = reference.interrupted();
+    let position = Position::from_fen(interrupted.fen)?;
+    let at = (PLY, interrupted.remaining);
 
     let mut finished = memory(ROOMY);
     search_to_the_end(&mut finished, &position, at, FULL_WINDOW)?;
@@ -479,7 +609,13 @@ fn an_interrupted_search_leaves_no_entry_for_its_position() -> TestResult {
         return Err("the interrupted search left an entry for its position".into());
     }
     let after = search_to_the_end(&mut memory, &position, at, FULL_WINDOW)?;
-    check_exact(&position, at, &after, "after the interrupted search")?;
+    check_exact(
+        reference,
+        &position,
+        at,
+        &after,
+        "after the interrupted search",
+    )?;
     Ok(())
 }
 
@@ -489,12 +625,28 @@ fn an_interrupted_search_leaves_no_entry_for_its_position() -> TestResult {
 /// this one runs the whole corpus after one.
 #[test]
 fn the_corpus_after_an_interrupted_search() -> TestResult {
-    visit_comparison_corpus(|root, depth| {
+    check_the_corpus_after_an_interrupted_search(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn the_corpus_after_an_interrupted_search_past_the_horizon() -> TestResult {
+    check_the_corpus_after_an_interrupted_search(Reference::PastTheHorizon)
+}
+
+fn check_the_corpus_after_an_interrupted_search(reference: Reference) -> TestResult {
+    reference.visit_corpus(|root, depth| {
         let mut memory = memory(ROOMY);
         interrupt_halfway(root, depth, &mut memory)?;
         let result = search_root(root, depth, 1, &mut memory)?;
         let interrupted = "a table left by an interrupted search";
-        check_against_plain_minimax(root, depth, &result, &case(root, depth, interrupted))?;
+        check_against_the_reference(
+            reference,
+            root,
+            depth,
+            &result,
+            &case(root, depth, interrupted),
+        )?;
         Ok(())
     })
 }
@@ -540,7 +692,17 @@ fn nodes_reached(root: &Position, depth: u8) -> Result<u32, String> {
 /// score.
 #[test]
 fn every_reported_variation_with_a_table() -> TestResult {
-    visit_comparison_corpus(|root, depth| {
+    check_every_reported_variation(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn every_reported_variation_with_a_table_past_the_horizon() -> TestResult {
+    check_every_reported_variation(Reference::PastTheHorizon)
+}
+
+fn check_every_reported_variation(reference: Reference) -> TestResult {
+    reference.visit_corpus(|root, depth| {
         let single = deepen(root, depth, 1, &mut memory(ROOMY))?;
         let single = single
             .variations
@@ -553,7 +715,8 @@ fn every_reported_variation_with_a_table() -> TestResult {
                 .iter()
                 .map(|(score, moves)| (*score, moves.as_slice()))
                 .collect();
-            check_variations(root, depth, setting, &variations)
+            reference
+                .check_variations(root, depth, setting, &variations)
                 .and_then(|()| check_first_variation(&variations, single))
                 .map_err(|error| {
                     format!(
@@ -590,6 +753,16 @@ fn deepen(
 /// check of that copy.
 #[test]
 fn the_window_edges() -> TestResult {
+    check_the_window_edges(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn the_window_edges_past_the_horizon() -> TestResult {
+    check_the_window_edges(Reference::PastTheHorizon)
+}
+
+fn check_the_window_edges(reference: Reference) -> TestResult {
     for (setting, last_depth, fen) in WINDOW_AT_THE_ROOT.into_iter().chain(WINDOW_BELOW_THE_ROOT) {
         let root = Position::from_fen(fen)?;
         for entries in [ROOMY, SMALL] {
@@ -598,7 +771,7 @@ fn the_window_edges() -> TestResult {
             let mut previous_best = None;
             for depth in 1..=last_depth {
                 let case = format!("{fen} at depth {depth}, setting {setting}, {entries} entries");
-                let expected = ranking(&root, depth, previous_best);
+                let expected = ranking(reference, &root, depth, previous_best);
                 previous_best = expected.first().map(|&(movement, _)| movement);
                 let result = search_root(&root, depth, setting, &mut ranked_memory)?;
                 let actual: Vec<_> = result
@@ -621,7 +794,8 @@ fn the_window_edges() -> TestResult {
                     .variations
                     .first()
                     .map(|(score, moves)| (*score, moves.as_slice()));
-                check_variations(&root, depth, setting, &variations)
+                reference
+                    .check_variations(&root, depth, setting, &variations)
                     .and_then(|()| check_first_variation(&variations, single))
                     .map_err(|error| format!("{case}: {error}"))?;
             }
@@ -630,12 +804,17 @@ fn the_window_edges() -> TestResult {
     Ok(())
 }
 
-/// Plain minimax's root moves best first. Among equal scores the previous
+/// The reference's root moves best first. Among equal scores the previous
 /// best move comes first if it is still equal best, then legal order.
-fn ranking(root: &Position, depth: u8, previous_best: Option<Move>) -> Vec<(Move, Score)> {
-    let plain = plain_minimax(root, depth);
+fn ranking(
+    reference: Reference,
+    root: &Position,
+    depth: u8,
+    previous_best: Option<Move>,
+) -> Vec<(Move, Score)> {
+    let plain = reference.minimax(root, depth);
     let mut ranked = plain.root_moves;
-    // The stable sort keeps plain minimax's legal order within a tie.
+    // The stable sort keeps the reference's legal order within a tie.
     ranked.sort_by_key(|&(movement, score)| {
         (
             Reverse(score_value(score)),
@@ -661,9 +840,19 @@ fn text(moves: &[(Move, Score)]) -> Vec<(String, Score)> {
 /// the copy that stores a mate distance from the root.
 #[test]
 fn mates_reached_at_two_plies() -> TestResult {
+    check_mates_reached_at_two_plies(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn mates_reached_at_two_plies_past_the_horizon() -> TestResult {
+    check_mates_reached_at_two_plies(Reference::PastTheHorizon)
+}
+
+fn check_mates_reached_at_two_plies(reference: Reference) -> TestResult {
     for MateAtTwoPlies {
         root, first_depth, ..
-    } in [MATES, IS_MATED]
+    } in [reference.mates(), reference.is_mated()]
     {
         let position = Position::from_fen(root)?;
         for setting in [1, 255] {
@@ -671,13 +860,14 @@ fn mates_reached_at_two_plies() -> TestResult {
             for depth in 1..=first_depth + 2 {
                 let result = search_root(&position, depth, setting, &mut memory)?;
                 let case = format!("{root} at depth {depth}, setting {setting}");
-                check_against_plain_minimax(&position, depth, &result, &case)?;
+                check_against_the_reference(reference, &position, depth, &result, &case)?;
                 let variations: Vec<_> = result
                     .variations
                     .iter()
                     .map(|(score, moves)| (*score, moves.as_slice()))
                     .collect();
-                check_variations(&position, depth, setting, &variations)
+                reference
+                    .check_variations(&position, depth, setting, &variations)
                     .map_err(|error| format!("{case}: {error}"))?;
             }
         }
@@ -693,6 +883,16 @@ fn mates_reached_at_two_plies() -> TestResult {
 /// D68 copy is `a_remembered_move_is_played_from_the_position_in_hand`'s.
 #[test]
 fn two_positions_in_one_slot() -> TestResult {
+    check_two_positions_in_one_slot(Reference::AtTheHorizon)
+}
+
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn two_positions_in_one_slot_past_the_horizon() -> TestResult {
+    check_two_positions_in_one_slot(Reference::PastTheHorizon)
+}
+
+fn check_two_positions_in_one_slot(reference: Reference) -> TestResult {
     let [first, second] = SHARED_SLOT.map(Position::from_fen);
     let (first, second) = (first?, second?);
     for (earlier, later) in [(first, second), (second, first)] {
@@ -701,7 +901,13 @@ fn two_positions_in_one_slot() -> TestResult {
             search_root(&earlier, depth, 1, &mut memory)?;
             let result = search_root(&later, depth, 1, &mut memory)?;
             let after = format!("one slot after {}", earlier.to_fen());
-            check_against_plain_minimax(&later, depth, &result, &case(&later, depth, &after))?;
+            check_against_the_reference(
+                reference,
+                &later,
+                depth,
+                &result,
+                &case(&later, depth, &after),
+            )?;
         }
     }
     Ok(())

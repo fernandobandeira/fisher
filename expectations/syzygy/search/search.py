@@ -7,6 +7,7 @@ shakmaty-syzygy 0.28.1 are the witnesses of D131; see README.md.
 Usage, from this directory:
 
     python3 -I search.py sessions TABLES
+    python3 -I search.py sessions --past-the-horizon TABLES
     python3 -I search.py ranks PROBE TABLES DOWNLOAD
     python3 -I search.py won PROBE TABLES DOWNLOAD
 
@@ -15,6 +16,11 @@ fills, PROBE the shakmaty-probe binary of ../shakmaty-probe/.
 
 - sessions: the search sessions under uci/, root-scores.tsv and
   reference.txt, from reference.py with the tables of TABLES and with none.
+  With --past-the-horizon (fisher-esh.8, 2026-12-02, by an author who
+  implements none of fisher-esh.5), the same from reference.py
+  --past-the-horizon, written to ../../past-the-horizon/syzygy/ for
+  fisher-esh.5: the search that looks past the horizon (fisher-r6y D141 to
+  D143, D151), where nothing is probed or remembered (D142).
 - ranks: root-moves.tsv and root-ranks.tsv, the root moves of table roots
   ranked by Stockfish 19's root_probe and root_probe_wdl, from the results
   both witnesses agree on.
@@ -154,6 +160,72 @@ variation reaches it. {nodes} at every depth, as for MultiPV above 1.
 """
 
 
+# fisher-esh.8: the comments of the sessions --past-the-horizon writes.
+PAST_PREFACE = """
+Restaged by fisher-esh.8 on 2026-12-02 for fisher-esh.5. Once fisher-esh.5
+has landed, this file takes the place of its namesake in
+expectations/syzygy/search/uci/ wherever the sessions are read or
+registered (fisher-a2q.7). The search then looks past the horizon
+(fisher-r6y D141 to D143, D151), where no table is probed (D142) and nothing
+is remembered.
+expectations/past-the-horizon/README.md lists each changed value, old and
+new, and its source.
+Successor of {name}, staged by fisher-wkh.4 on 2026-11-30 for fisher-wkh.5
+and fisher-a2q.7, whose sources stand: fisher-r6y D128, D130, D131, D137.
+"""
+
+# The roots whose sessions with the tables keep every record keep their
+# comments: only their sessions without a path change.
+PAST_HEADERS = dict(HEADERS)
+PAST_HEADERS["won-capture"] = """
+Black to move, a knight and a pawn against a pawn: 5 pieces, outside the
+3 and 4 piece tables. d4e5 (Kxe5) leaves a king, knight and pawn against a
+king, a win in the table, so with the tables d4e5 scores cp 19999 from
+depth 2, the win at ply 1, as before. At depth 1 nothing is probed, and
+past the horizon White's king takes the knight after d4e5 (g3f2): d4e5
+scores cp 100, not the cp 400 of the material it leaves, and five root moves
+that keep the knight share cp 300 (d4e3, f2e4, f2d3, f2h1, f2d1).
+"""
+PAST_HEADERS["won-capture-mate"] = """
+White to move, two rooks against a pawn: 5 pieces. h5h7 (Rxh7+) leaves two
+rooks against a king, a win in the table, and mates on the next move but
+one. At depth 2 the mate lies past the horizon, where only captures,
+promotions to a queen and replies to check are tried, and h5h7 scores cp
+19999, the win at ply 1. From depth 3 the checkmate at ply 3 is found on
+the horizon (D141), beyond the table's bound, and h5h7 scores mate 2; a
+search that stops at the horizon scored it by material there, and found it
+at depth 4. At depth 1 f6f7 and h5h7 share cp 1000.
+"""
+PAST_HEADERS["lost-capture"] = """
+Black to move with king alone against rook and two pawns. c5c6 (Kxc6) takes
+the rook and leaves a king against two pawns: by material the best move at
+depth 1, but a loss in the table, so D128 scores it cp -19999 from depth 2,
+the loss at ply 1, and a move that keeps 5 pieces on the board is chosen
+instead. Past the horizon the best of those scores cp -1000 at depth 3, not
+cp -700, and cp -1500 at depth 4, as before.
+"""
+
+PAST_WITHOUT_TABLES = """
+The same root with no SyzygyPath: no table is loaded, nothing is probed, and
+every score, variation and bestmove is the one plain minimax with the draws
+gives, looking past the horizon (fisher-wkh's claim "With no path set,
+nothing changes", once fisher-esh.5 has changed the search). No tbhits.
+Root moves: every legal root move in its own variation (MultiPV, D12, D13),
+so every root move's score is shown, best first. Ties leave the moves open
+(D48); a literal pv only where one root move holds the score and one
+variation reaches it. A variation may run past the depth (D143). {nodes} at
+every depth, as for MultiPV above 1.
+"""
+
+PAST_COMMON = """
+Scores: reference.py --past-the-horizon, plain minimax with the draws of
+D119 and the tables of D128 probed by python-chess 1.11.2 inside the depth
+only, and its output in ../reference.txt. The reference in the tests of
+search that looks past the horizon, probing by shakmaty-syzygy 0.28.1, gives
+every score of ../root-scores.tsv.
+Produced by search.py sessions --past-the-horizon; do not edit by hand.
+"""
+
 def literal_slots(results):
     """Per slot: (score, literal variation or "{pv}", move)."""
     slots = []
@@ -211,7 +283,10 @@ def interval(board, remaining, ply, tables, mixed):
     if reference.draw_by_rule(board):
         return 0, 0
     if remaining == 0:
-        m = reference.material(board)
+        # Nothing is probed or remembered at the horizon or past it, so the
+        # score there is one score: the material, or past the horizon the
+        # rule of reference.past_the_horizon.
+        m, _ = reference.at_the_horizon(board, ply)
         return m, m
     if board._transposition_key() in mixed:
         options = [scored_interval(board, remaining, ply, tables, mixed, probe)
@@ -339,26 +414,44 @@ def check_d137(tables_dir):
             raise SystemExit(f"D137 ({kind}): tbhits {token} at depth 2, not {hits}; nothing written")
 
 
+def records(session):
+    """The lines of a session that are not comments."""
+    return [line for line in session.split("\n") if line and not line.startswith("#")]
+
+
 def comment(text):
     return "".join(f"# {line}\n" if line else "#\n" for line in text.strip("\n").split("\n"))
 
 
-def command_sessions(tables_dir):
+# Where --past-the-horizon writes, and what it says about itself.
+PAST = HERE.parent.parent / "past-the-horizon" / "syzygy"
+PAST_SOURCE = (
+    "# Written by fisher-esh.8 on 2026-12-02 with search.py sessions "
+    f"--past-the-horizon on python-chess {chess.__version__}.\n"
+)
+
+
+def command_sessions(tables_dir, past=False):
+    reference.PAST_THE_HORIZON = past
     tables = reference.Tables([tables_dir])
     assert tables.largest == 4, tables.largest
     check_d137(tables_dir)
+    source = PAST_SOURCE if past else SOURCE
     scores = [
-        "# Every root move's exact score from reference.py, for the search test of",
-        "# fisher-wkh.5. Fields split at tabs: session, root FEN, tables",
+        "# Every root move's exact score from reference.py"
+        + (" --past-the-horizon, for the" if past else ", for the search test of"),
+        ("# search tests of fisher-esh.5" if past else "# fisher-wkh.5")
+        + ". Fields split at tabs: session, root FEN, tables",
         "# (test-data/syzygy, or - for none), depth, root move, score as UCI writes",
         "# it, the principal variation when exactly one reaches the score ({pv}",
         "# otherwise), and robust: yes when no remembered score can change the",
         "# score, no when a position below is probed on one path and not on",
-        "# another (README.md, Remembered scores).",
-        SOURCE.rstrip("\n"),
+        "# another (" + ("../../syzygy/search/" if past else "") + "README.md, Remembered scores).",
+        source.rstrip("\n"),
     ]
     text = []
-    out = HERE / "uci"
+    home = PAST if past else HERE
+    out = home / "uci"
     written = {}
     for name, fen, depth, scored_depth in ROOTS:
         board = chess.Board(fen)
@@ -435,23 +528,40 @@ def command_sessions(tables_dir):
             text.append(f"probes {used.probes - before}\n")
             session.append(f"< bestmove {best}")
             session += ["> quit", "! exit"]
-            header = (
-                "Staged by fisher-wkh.4 on 2026-11-30 for fisher-wkh.5 and fisher-a2q.7.\n"
-                + HEADERS[name]
-                + (WITH_TABLES if with_tables else WITHOUT_TABLES)
-                + COMMON
-            )
-            written[out / f"{session_name}.uci"] = comment(header) + "\n" + "\n".join(session) + "\n"
+            if past:
+                header = (
+                    PAST_PREFACE.format(name=f"{session_name}.uci")
+                    + PAST_HEADERS[name]
+                    + (WITH_TABLES if with_tables else PAST_WITHOUT_TABLES)
+                    .replace("../../uci/found-files.uci", "../../../uci/found-files.uci")
+                    .replace("(README.md,", "(../../../syzygy/search/README.md,")
+                    + PAST_COMMON
+                )
+            else:
+                header = (
+                    "Staged by fisher-wkh.4 on 2026-11-30 for fisher-wkh.5 and fisher-a2q.7.\n"
+                    + HEADERS[name]
+                    + (WITH_TABLES if with_tables else WITHOUT_TABLES)
+                    + COMMON
+                )
+            content = comment(header) + "\n" + "\n".join(session) + "\n"
+            if past and records(content) == records((HERE / "uci" / f"{session_name}.uci").read_text()):
+                # Every record holds whether the search stops at the horizon
+                # or looks past it: the session stays as it is.
+                text.append(f"(uci/{session_name}.uci holds past the horizon: not written)\n")
+                continue
+            written[out / f"{session_name}.uci"] = content
     rows = sum(1 for line in scores if not line.startswith("#"))
     if rows != ROOT_SCORE_ROWS:
         raise SystemExit(f"root-scores.tsv would hold {rows} root moves, not {ROOT_SCORE_ROWS}; nothing written")
-    out.mkdir(exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     for path, content in written.items():
         path.write_text(content)
-    (HERE / "root-scores.tsv").write_text("\n".join(scores) + "\n")
-    (HERE / "reference.txt").write_text(
-        "# reference.py's output for every session, written by search.py sessions.\n"
-        + SOURCE + "\n" + "\n".join(text)
+    (home / "root-scores.tsv").write_text("\n".join(scores) + "\n")
+    (home / "reference.txt").write_text(
+        "# reference.py's output for every session, written by search.py sessions"
+        + (" --past-the-horizon" if past else "") + ".\n"
+        + source + "\n" + "\n".join(text)
     )
 
 
@@ -713,6 +823,8 @@ def main():
     command = sys.argv[1] if len(sys.argv) > 1 else ""
     if command == "sessions" and len(sys.argv) == 3:
         command_sessions(sys.argv[2])
+    elif command == "sessions" and len(sys.argv) == 4 and sys.argv[2] == "--past-the-horizon":
+        command_sessions(sys.argv[3], past=True)
     elif command == "ranks" and len(sys.argv) == 5:
         command_ranks(*sys.argv[2:])
     elif command == "won" and len(sys.argv) == 5:

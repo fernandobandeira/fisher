@@ -6,6 +6,14 @@ search scores a table position inside the tree), fisher-wkh.6 (fisher ranks
 its root moves by the tables) and fisher-a2q.7 (the SyzygyPath option). No
 test of fisher's own search reads them yet. See [Activation](#activation).
 
+These values are those of a search that stops at the horizon. fisher-esh.8
+restaged them, on 2026-12-02, for the search that looks past it
+(fisher-esh.5): `reference.py --past-the-horizon` and `search.py sessions
+--past-the-horizon` write [`../../past-the-horizon/syzygy/`](../../past-the-horizon/syzygy/),
+and [`../../past-the-horizon/README.md`](../../past-the-horizon/README.md#the-syzygy-values-fisher-esh8)
+lists each changed value and test. Nothing in this directory changed but
+the two scripts, which without the switch write what they wrote before.
+
 The tables are the 3 and 4 piece set of
 [`test-data/syzygy/`](../../../test-data/syzygy/README.md), and for 5 pieces
 the directory [`scripts/fetch-syzygy`](../../../scripts/fetch-syzygy) fills.
@@ -14,7 +22,7 @@ Every table result here comes from the two witnesses of D131, python-chess
 
 | File | What it holds |
 |---|---|
-| [`reference.py`](reference.py) | Plain minimax with the draws by rule (D119) and the tables (D128 and D137), probing through python-chess. |
+| [`reference.py`](reference.py) | Plain minimax with the draws by rule (D119) and the tables (D128 and D137), probing through python-chess. With `--past-the-horizon` (fisher-esh.8) it looks past the horizon (D141, D142, D151), probing nothing there. |
 | [`root-scores.tsv`](root-scores.tsv) | Every root move's score at every depth of the twelve sessions, with and without the tables, from `reference.py`, and castling-right-kept at depth 4 as well, one depth past its sessions: 688 root moves, 344 of them with the tables. |
 | [`reference.txt`](reference.txt) | `reference.py`'s output for every session, with the checks of [Remembered scores](#remembered-scores). |
 | [`uci/`](uci/) | Twelve search sessions: six roots, each with `SyzygyPath` `test-data/syzygy` and with no path. |
@@ -23,7 +31,7 @@ Every table result here comes from the two witnesses of D131, python-chess
 | [`won-roots.tsv`](won-roots.tsv) | 29 won roots for the self-play. |
 | [`self-play.py`](self-play.py) | The self-play of fisher-wkh.6: fisher against itself from each won root, judged by python-chess, and its negative control. |
 | [`stockfish.txt`](stockfish.txt) | What Stockfish 19 did with the staged roots and the self-play. Not an expected value. |
-| [`search.py`](search.py) | The script that wrote every file above but `reference.py`, `self-play.py`, `stockfish.txt` and this README. |
+| [`search.py`](search.py) | The script that wrote every file above but `reference.py`, `self-play.py`, `stockfish.txt` and this README. `sessions --past-the-horizon` (fisher-esh.8) writes `../../past-the-horizon/syzygy/`. |
 
 The reference in the tests of `search`
 (`crates/search/src/tests/plain_minimax/draws.rs`, `plain_minimax_with_tables`,
@@ -309,7 +317,9 @@ The rows of fisher-wkh's claims table this staging supplies:
    test of the weekly published suite. Run `self-play.py` on fisher with
    `test-data/syzygy:DIRECTORY` and a depth or node limit chosen before the
    run, and record the output in the claims table.
-3. **fisher-a2q.7, the option.** Move `uci/` into
+3. **fisher-a2q.7, the option.** If fisher-esh.5 has landed, take each
+   session of `../../past-the-horizon/syzygy/uci/` in place of its
+   namesake here. Move `uci/` into
    `expectations/uci/syzygy/search/` and register each session. Give the
    runner the `tbhits` slot, where `{tbhits}` accepts a decimal count above
    0 and a literal must match, and open the tables of the path a session
@@ -328,6 +338,7 @@ download of [`../README.md`](../README.md#producing-the-files-again):
 ```sh
 P=/tmp/syzygy-probe/release/shakmaty-probe
 /tmp/syzygy-venv/bin/python -I search.py sessions ../../../test-data/syzygy
+/tmp/syzygy-venv/bin/python -I search.py sessions --past-the-horizon ../../../test-data/syzygy
 /tmp/syzygy-venv/bin/python -I search.py ranks $P ../../../test-data/syzygy /tmp/syzygy-download
 /tmp/syzygy-venv/bin/python -I search.py won $P ../../../test-data/syzygy /tmp/syzygy-download
 /tmp/syzygy-venv/bin/python -I reference.py '8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1' 4 ../../../test-data/syzygy

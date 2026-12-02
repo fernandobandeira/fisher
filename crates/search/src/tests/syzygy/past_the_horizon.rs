@@ -20,10 +20,11 @@
 //! tests of `search` gives every one
 //! (`the_reference_past_the_horizon_gives_every_staged_root_score`).
 //!
-//! `no_position_at_the_horizon_or_past_it_is_probed` runs now: the search
-//! with the committed tables gives at depth 1 what it gives with none, and
-//! counts no successful probe, on roots whose root moves reach table
-//! positions at the horizon and one capture past it.
+//! `no_position_at_the_horizon_or_past_it_is_probed` runs now: at depth 1
+//! the search gives what it gives with no table loaded, with the committed
+//! tables and no successful probe, and with every table file corrupt and no
+//! table read, on roots whose lines reach table positions at plies 1, 2 and
+//! 4.
 
 use super::*;
 
@@ -125,61 +126,156 @@ fn every_staged_variation_replays_past_the_horizon() -> TestResult {
 
 /// D128 probes a position only with a ply of depth below it, and D142 never
 /// past the horizon. At depth 1 every position below a root outside the
-/// tables is at the horizon or past it, so the committed tables change
-/// nothing there: the search gives the result it gives with no table loaded
-/// and counts no successful probe. Every root move is asked for, so each is
-/// searched with no bound and so is the position it reaches.
+/// tables is at the horizon or past it, so the tables may change nothing
+/// there. Two observations, each against the search with no table loaded:
 ///
-/// Each root has a line to a position the committed tables hold, which a
-/// search that probed there would count: for the five roots of
-/// `expectations/syzygy/search/`, a root move that reaches it at the horizon;
-/// for the six-piece root, a capture past the horizon from the position the
-/// root move reaches, after which the search must try every capture.
+/// - with the committed tables the result is the same and no probe succeeds;
+/// - with a copy of the committed set in which every file is corrupt the
+///   result is the same and the depth finishes. A probe that reads any table
+///   of at most four pieces, whether its result is used, counted or dropped,
+///   ends the depth with the reader's error, as
+///   `a_lazily_opened_corrupt_wdl_ends_the_depth_with_its_error` shows.
+///
+/// A probe the reader refuses before reading a file (more pieces than the
+/// largest table, a castling right, or, in `syzygy::probe`, a halfmove clock
+/// other than 0) is not seen; it cannot change the result or the count
+/// either.
+///
+/// Each root has a line to a position the committed tables hold that any
+/// search looking past the horizon enters (`PROBE_ROOTS`). Every root move is
+/// asked for, so each is searched with no bound, and so is the position it
+/// reaches; that position's children are entered whatever it scores.
 #[test]
 fn no_position_at_the_horizon_or_past_it_is_probed() -> TestResult {
-    const ROOTS: [(&str, &str); 6] = [
-        ("8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1", "d4e5"),
-        ("8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1", "h5h7"),
-        ("4k3/8/8/8/8/8/7p/4K2R w K - 0 1", "h1h2"),
-        ("8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1", "d3e5"),
-        ("8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1", "c5c6"),
-        ("4r1k1/8/8/4p3/3P4/8/8/3R2K1 w - - 0 1", "d4e5 e8e5"),
-    ];
     let actual_tables = Tablebase::open(COMMITTED)?;
-    let witness = tables(COMMITTED);
-    for (fen, line) in ROOTS {
+    let corrupt = CorruptTables::of_committed()?;
+    let corrupt_tables = Tablebase::open(&[&corrupt.0])?;
+    for (fen, line) in PROBE_ROOTS {
+        check_probe_root(fen, line)?;
         let root = Position::from_fen(fen)?;
-        let mut reached = chess_position(&root);
-        for text in line.split(' ') {
-            let movement = text.parse::<shakmaty::uci::UciMove>()?.to_move(&reached)?;
-            reached.play_unchecked(movement);
-        }
-        assert!(
-            witness.may_probe(&reached) && witness.wdl(&reached).is_some(),
-            "{fen}: the committed tables do not hold the position after {line}"
-        );
-        assert!(
-            probes_inside(&witness, &[chess_position(&root)]),
-            "{fen} is in the tables"
-        );
-        let (with_tables, hits) = search_all(
-            &root,
-            1,
-            &mut MoveOrderMemory::default(),
-            &mut TranspositionTable::with_entries(0),
-            Some(&actual_tables),
-        )?;
-        let (without, _) = search_all(
-            &root,
-            1,
-            &mut MoveOrderMemory::default(),
-            &mut TranspositionTable::with_entries(0),
-            None,
-        )?;
+        let (without, _) = search_once(&root, None)?;
+        let (with_tables, hits) = search_once(&root, Some(&actual_tables))?;
         assert_eq!(hits, 0, "{fen}: successful probes at depth 1");
         assert_eq!(with_tables, without, "{fen} at depth 1");
+        let (with_corrupt, _) = search_once(&root, Some(&corrupt_tables))
+            .map_err(|error| format!("{fen}: a table was read at depth 1: {error}"))?;
+        assert_eq!(with_corrupt, without, "{fen} at depth 1, corrupt tables");
     }
     Ok(())
+}
+
+/// The roots of `no_position_at_the_horizon_or_past_it_is_probed`, each with
+/// a line from it to a position the committed tables hold.
+///
+/// - The five roots of `expectations/syzygy/search/`: a root move that
+///   reaches it at the horizon, ply 1.
+/// - A six-piece root: one capture past the horizon, ply 2, a child of the
+///   position the root move reaches.
+/// - A six-piece root found by a seeded search over random positions
+///   (fisher-esh.8, from the review of pull request #232): f6g7 checks and
+///   leaves White one move, Qxg7+, which checks and leaves Black one move,
+///   Ke8. Each of those positions is searched with no bound, so every
+///   capture after Ke8 is tried, and Qxd4 reaches king and queen against
+///   king and pawn at ply 4. Every earlier position has five pieces or more.
+const PROBE_ROOTS: [(&str, &str); 7] = [
+    ("8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1", "d4e5"),
+    ("8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1", "h5h7"),
+    ("4k3/8/8/8/8/8/7p/4K2R w K - 0 1", "h1h2"),
+    ("8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1", "d3e5"),
+    ("8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1", "c5c6"),
+    ("4r1k1/8/8/4p3/3P4/8/8/3R2K1 w - - 0 1", "d4e5 e8e5"),
+    (
+        "5k2/7K/5q2/2p3Q1/3r4/8/8/8 b - - 0 1",
+        "f6g7 g5g7 f8e8 g7d4",
+    ),
+];
+
+/// The root is outside the tables, every position on the line before its
+/// last has more than four pieces, every position but the last two of a
+/// line of four has one legal move, and the committed tables hold the last.
+fn check_probe_root(fen: &str, line: &str) -> TestResult {
+    let witness = tables(COMMITTED);
+    let root = chess_position(&Position::from_fen(fen)?);
+    assert!(
+        probes_inside(&witness, std::slice::from_ref(&root)),
+        "{fen} is in the tables"
+    );
+    let moves: Vec<&str> = line.split(' ').collect();
+    let mut reached = root;
+    for (index, text) in moves.iter().enumerate() {
+        let movement = text.parse::<shakmaty::uci::UciMove>()?.to_move(&reached)?;
+        reached.play_unchecked(movement);
+        let last = index + 1 == moves.len();
+        assert!(
+            last || reached.board().occupied().count() > 4,
+            "{fen}: {text} reaches four pieces before the end of {line}"
+        );
+        if moves.len() == 4 && index < 2 {
+            assert_eq!(
+                reached.legal_moves().len(),
+                1,
+                "{fen}: replies after {text}"
+            );
+        }
+    }
+    assert!(
+        witness.may_probe(&reached) && witness.wdl(&reached).is_some(),
+        "{fen}: the committed tables do not hold the position after {line}"
+    );
+    Ok(())
+}
+
+/// Depth 1 with every root move asked for, a table of no entries and fresh
+/// memory.
+fn search_once(
+    root: &Position,
+    tables: Option<&Tablebase>,
+) -> Result<(FinishedResult, u64), Box<dyn Error>> {
+    search_all(
+        root,
+        1,
+        &mut MoveOrderMemory::default(),
+        &mut TranspositionTable::with_entries(0),
+        tables,
+    )
+}
+
+/// The names of the committed set, every file replaced by a copy of
+/// `test-data/syzygy/broken/`'s file with a bad magic number of the same kind.
+struct CorruptTables(std::path::PathBuf);
+
+impl CorruptTables {
+    fn of_committed() -> Result<Self, Box<dyn Error>> {
+        let [committed] = COMMITTED else {
+            return Err("expected one committed table directory".into());
+        };
+        let broken = Path::new(committed).join("broken");
+        let wdl = std::fs::read(broken.join("wdl-bad-magic/KRvKN.rtbw"))?;
+        let dtz = std::fs::read(broken.join("dtz-bad-magic/KRvKN.rtbz"))?;
+        let directory = Self(new_temp_directory("corrupt")?);
+        let mut written = 0;
+        for entry in std::fs::read_dir(committed)? {
+            let name = entry?.file_name();
+            let text = name.to_string_lossy();
+            let bytes = if text.ends_with(".rtbw") {
+                &wdl
+            } else if text.ends_with(".rtbz") {
+                &dtz
+            } else {
+                continue;
+            };
+            std::fs::write(directory.0.join(&name), bytes)?;
+            written += 1;
+        }
+        assert_eq!(written, 70, "files of the committed set");
+        Ok(directory)
+    }
+}
+
+impl Drop for CorruptTables {
+    fn drop(&mut self) {
+        drop(std::fs::remove_dir_all(&self.0));
+    }
 }
 
 // The `kept_` tests: the values that checks of `super` running the exported

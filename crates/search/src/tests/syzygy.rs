@@ -646,6 +646,26 @@ fn assert_staged_table_scores(
     Ok(())
 }
 
+/// The root moves the last finished depth searched, each once, are exactly
+/// `expected` (fisher-esh.8, from the review of pull request #232): past the
+/// horizon a node count alone cannot tell a root move left out from a move
+/// played below another one.
+fn assert_searched_root_moves<'a>(
+    memory: &MoveOrderMemory,
+    expected: impl IntoIterator<Item = &'a str>,
+    case: &str,
+) {
+    let mut searched: Vec<_> = memory
+        .raw_root_scores
+        .iter()
+        .map(|&(movement, _)| move_text(movement))
+        .collect();
+    searched.sort_unstable();
+    let mut expected: Vec<_> = expected.into_iter().map(str::to_owned).collect();
+    expected.sort_unstable();
+    assert_eq!(searched, expected, "{case}: root moves searched");
+}
+
 /// The most nodes a search that looks past the horizon plays at depth 1 when
 /// it searches only the root moves `searched` of `root`: each of them, and
 /// every move the reference past the horizon plays below it, with nothing
@@ -676,12 +696,13 @@ fn assert_only_best_rank(
     searched: Searched,
 ) -> TestResult {
     let position = Position::from_fen(root.fen)?;
+    let mut memory = MoveOrderMemory::default();
     let (result, _) = minimax_variations_with_tablebase(
         &position,
         &[],
         1,
         NonZeroU8::MIN,
-        &mut MoveOrderMemory::default(),
+        &mut memory,
         (&mut TranspositionTable::with_entries(0), Some(tables)),
         &mut || false,
     )?;
@@ -692,6 +713,7 @@ fn assert_only_best_rank(
         .and_then(|(_, moves)| moves.first())
         .ok_or("missing best move")?;
     let best = best.split_ascii_whitespace();
+    assert_searched_root_moves(&memory, best.clone(), root.id);
     let searched_moves = u64::try_from(best.clone().count())?;
     match searched {
         // Each root move of the best rank is a node, and nothing below it.
@@ -1379,6 +1401,22 @@ fn check_wdl_only_probing(searched: Searched) -> TestResult {
     Ok(())
 }
 
+/// A new directory under the temporary directory, named for this process,
+/// the time and a counter, so that tests running at once in one process never
+/// share one (two copies made in the same microsecond collided before).
+fn new_temp_directory(label: &str) -> Result<std::path::PathBuf, Box<dyn Error>> {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let created = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
+    let path = std::env::temp_dir().join(format!(
+        "fisher-search-{label}-{}-{}-{}",
+        std::process::id(),
+        created.as_nanos(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    std::fs::create_dir(&path)?;
+    Ok(path)
+}
+
 struct WdlDirectory(std::path::PathBuf);
 
 impl WdlDirectory {
@@ -1387,14 +1425,7 @@ impl WdlDirectory {
     }
 
     fn copy(directories: &[impl AsRef<Path>]) -> Result<Self, Box<dyn Error>> {
-        let created = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
-        let path = std::env::temp_dir().join(format!(
-            "fisher-search-wdl-{}-{}",
-            std::process::id(),
-            created.as_nanos()
-        ));
-        std::fs::create_dir(&path)?;
-        let directory = Self(path);
+        let directory = Self(new_temp_directory("wdl")?);
         for source in directories {
             for entry in std::fs::read_dir(source)? {
                 let entry = entry?;
@@ -1545,12 +1576,13 @@ fn check_multipv_rank_order(searched: Searched) -> TestResult {
     let tables = Tablebase::open(COMMITTED)?;
     // random-3:295: one move of rank 262141 and eight of rank 262139.
     let root = Position::from_fen("7k/4R3/5K2/8/8/8/8/8 w - - 0 1")?;
+    let mut memory = MoveOrderMemory::default();
     let (result, hits) = minimax_variations_with_tablebase(
         &root,
         &[],
         1,
         NonZeroU8::new(2).ok_or("two variations")?,
-        &mut MoveOrderMemory::default(),
+        &mut memory,
         (&mut TranspositionTable::with_entries(0), Some(&tables)),
         &mut || false,
     )?;
@@ -1570,24 +1602,36 @@ fn check_multipv_rank_order(searched: Searched) -> TestResult {
     assert_eq!(result.score, Score::Centipawns(20_000));
     assert_eq!(*first_score, Score::Centipawns(20_000));
     assert_eq!(*second_score, Score::Centipawns(20_000));
-    match searched {
-        // The nine root moves of the two best ranks, and nothing below them.
-        Searched::StopsAtTheHorizon => assert_eq!(result.nodes, 9),
-        // The same nine, with the moves tried past the horizon (D144).
-        Searched::LooksPastTheHorizon => {
-            let searched = data_lines(ROOT_MOVES).filter_map(|fields| match fields.as_slice() {
-                ["random-3:295", movement, _, _, _, _, "262141" | "262139", _] => Some(*movement),
-                _ => None,
-            });
-            let bound = nodes_within(&root, searched)?;
-            assert!(
-                (9..=bound).contains(&result.nodes),
-                "{} nodes, not within 9..={bound}",
-                result.nodes
-            );
-        }
-    }
+    check_multipv_searched(searched, &memory, &root, result.nodes)?;
     assert_eq!(hits, 20);
+    Ok(())
+}
+
+/// The nine root moves of random-3:295's two best ranks are searched, each
+/// once, and the nodes are theirs: nothing below them at the horizon, and
+/// past it the moves tried there (D144), within `nodes_within`.
+fn check_multipv_searched(
+    searched: Searched,
+    memory: &MoveOrderMemory,
+    root: &Position,
+    nodes: u64,
+) -> TestResult {
+    let best_ranks: Vec<_> = data_lines(ROOT_MOVES)
+        .filter_map(|fields| match fields.as_slice() {
+            ["random-3:295", movement, _, _, _, _, "262141" | "262139", _] => Some(*movement),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(best_ranks.len(), 9, "moves of the two best ranks");
+    assert_searched_root_moves(memory, best_ranks.iter().copied(), "random-3:295");
+    let bound = match searched {
+        Searched::StopsAtTheHorizon => 9,
+        Searched::LooksPastTheHorizon => nodes_within(root, best_ranks.iter().copied())?,
+    };
+    assert!(
+        (9..=bound).contains(&nodes),
+        "{nodes} nodes, not within 9..={bound}"
+    );
     Ok(())
 }
 

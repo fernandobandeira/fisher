@@ -1240,12 +1240,12 @@ root move's old and new score beside them.
 |---|---|---|
 | `syzygy/past_the_horizon.rs` `the_search_gives_all_344_staged_scores_without_remembered_entries_past_the_horizon` | `the_search_gives_all_344_staged_scores_without_remembered_entries` | every row with tables of `syzygy/root-scores.tsv`, its literal variations, each variation replayed past the horizon (`verify_past_the_horizon_drawn_by`, D137's table scores) |
 | `..._the_318_robust_scores_with_remembered_entries_past_the_horizon` | `the_search_gives_the_318_robust_scores_with_remembered_entries` | the 318 robust rows of `syzygy/root-scores.tsv`, the same way |
-| `the_search_uses_the_staged_ranks_with_and_without_dtz_past_the_horizon` | `the_search_uses_the_staged_ranks_with_and_without_dtz` | depth 1's nodes: exactly the moves of the best rank before; now at least those and at most each of them plus every move the reference past the horizon plays below it, nothing cut off (D144). The ranks, the table scores of D154, the one-move variations and the hits are as before |
+| `the_search_uses_the_staged_ranks_with_and_without_dtz_past_the_horizon` | `the_search_uses_the_staged_ranks_with_and_without_dtz` | the root moves searched at depth 1, each once, are exactly those of the best rank (`raw_root_scores`, at both horizons since the review of pull request #232); depth 1's nodes: exactly those moves before; now at least those and at most each of them plus every move the reference past the horizon plays below it, nothing cut off (D144). The ranks, the table scores of D154, the one-move variations and the hits are as before |
 | `the_search_ranks_the_staged_five_piece_roots_past_the_horizon` | `the_search_ranks_the_staged_five_piece_roots` (weekly) | the same, on the 5-piece roots |
 | `below_the_staged_table_roots_the_search_follows_d137_past_the_horizon` | `below_the_staged_table_roots_the_search_follows_d137` | the raw scores of the best rank at depths 1 to 3 equal `past_the_horizon_with_tables`, not `plain_minimax_with_tables`: on random-3:295 at depth 3, f6g6 scored 500 (the checkmate on the horizon scored by material) and scores mate at ply 3 (99997); the hits are as before |
 | `wdl_only_keeps_probing_for_a_win_when_dtz_is_needed_past_the_horizon` | `wdl_only_keeps_probing_for_a_win_when_dtz_is_needed` | the reference past the horizon with the WDL files alone (`Rules::WdlTables`, new) at depth 2: at `5k2/8/4K3/4p3/8/8/8/8 w`, e6d5 and e6f5 scored -100 and score 0 |
 | `the_search_compares_with_the_table_reference_on_published_perft_roots_past_the_horizon` | `the_search_compares_with_the_table_reference_on_published_perft_roots` | the third form with the tables at depths 1 to 3: at perft position 2 at depth 1, a1b1 scored cp 0 and scores cp -300 |
-| `multipv_fills_the_requested_lines_in_tablebase_rank_order_past_the_horizon` | `multipv_fills_the_requested_lines_in_tablebase_rank_order` | nodes 9 before; now 9 to 10, the bound above for the nine moves of the two best ranks |
+| `multipv_fills_the_requested_lines_in_tablebase_rank_order_past_the_horizon` | `multipv_fills_the_requested_lines_in_tablebase_rank_order` | the nine root moves of the two best ranks searched, each once (`raw_root_scores`, at both horizons since the review of pull request #232); nodes 9 before; now 9 to 10, the bound above for those nine |
 | `deepening` `tablebase_search_reports_match_the_six_staged_sessions_past_the_horizon` | `tablebase_search_reports_match_the_six_staged_sessions` | the three successors of `syzygy/uci/` and the three sessions that keep every record |
 
 The node bound (`nodes_within`) takes, for each root move the search plays,
@@ -1286,22 +1286,55 @@ stays.
 D142 forbids a probe past the horizon (Stockfish 19's `qsearch` does not
 probe either). The comparison that fails if a position past the horizon
 probes the tables lands here, not in fisher-esh.5: it holds for today's
-search and must hold for fisher-esh.5's, so it runs now, on every commit,
-and fisher-esh.5 cannot pass `scripts/check` with a probe in quiescence
-search.
+search and must hold for fisher-esh.5's, so it runs now, on every commit.
+fisher-esh.5 cannot pass `scripts/check` with a quiescence search that
+reads a table at a position of these lines, or at any other position it
+enters at depth 1 on these roots.
 
-`no_position_at_the_horizon_or_past_it_is_probed` (`syzygy/past_the_horizon.rs`):
-at depth 1, below a root outside the tables, every position is at the
-horizon or past it, so the search with the committed tables must give the
-result it gives with no table loaded, and count no successful probe. Every
-root move is asked for, so each root move and the position it reaches are
-searched with no bound and every capture there is tried. The roots: the five
-of `../syzygy/search/` whose root moves enter a table position at the
-horizon (d4e5, h5h7, h1h2, d3e5, c5c6), and `4r1k1/8/8/4p3/3P4/8/8/3R2K1 w`,
-six pieces, where the table position is one capture past the horizon (d4e5
-e8e5). The test checks that the committed tables hold each of those
-positions. Other checks also fail on a search that probes there: depth 1 of
-every session reads `tbhits 0`, and `deepening`'s
+`no_position_at_the_horizon_or_past_it_is_probed` (`syzygy/past_the_horizon.rs`)
+runs the search at depth 1, where every position below a root outside the
+tables is at the horizon or past it. It makes two observations, each against
+the search with no table loaded:
+
+- **Successful probes.** With the committed tables the result is the same
+  and the search counts no successful probe.
+- **Probe attempts.** With a copy of the committed set in which every file
+  is corrupt (the bad-magic files of `../../test-data/syzygy/broken/`, under
+  each of the 70 names), the result is the same and the depth finishes. A
+  probe that reads any table of at most four pieces ends the depth with the
+  reader's error, whether its result is used, counted or dropped. The
+  search exports no count of probe attempts, and none was added: that would
+  be code outside the tests.
+
+What it does not see: a probe the reader refuses before reading a file,
+because the position has more pieces than the largest table or a castling
+right, or because `syzygy::probe` sees a halfmove clock other than 0; and a
+probe that reads a file but swallows the reader's error as well as its
+result. None of these can change the result or the count.
+
+It sees a probe only at a position the search enters. Every root move is
+asked for, so each root move, and the position it reaches, is searched with
+no bound, and every move tried from that position is entered. The roots and
+the table position each line reaches:
+
+| Root | Line | Ply of the table position |
+|---|---|---|
+| the five of `../syzygy/search/` | d4e5, h5h7, h1h2, d3e5, c5c6 | 1, the horizon |
+| `4r1k1/8/8/4p3/3P4/8/8/3R2K1 w` | d4e5 e8e5 | 2 |
+| `5k2/7K/5q2/2p3Q1/3r4/8/8/8 b` | f6g7 g5g7 f8e8 g7d4 | 4 |
+
+The last root was found by a seeded search over random positions, from the
+review of pull request #232. f6g7 checks and leaves White one legal move,
+Qxg7+. That move checks and leaves Black one legal move, Ke8. So each of
+those positions is searched with no bound, and so is the position after Ke8,
+where every capture is tried. Qxd4 then reaches king and queen against king
+and pawn, four pieces, at ply 4. Every earlier position has five pieces or
+more. The test checks each line: the root is outside the tables, nothing
+before the end has four pieces, the forced positions have one legal move,
+and the committed tables hold the end.
+
+Other checks also fail on a search that probes there. Depth 1 of every
+session reads `tbhits 0`. `deepening`'s
 `a_failed_table_read_ends_the_legacy_report_stream_without_a_best_move`
 needs depth 1 to finish while Rxb3 reaches a corrupt table at the horizon.
 
@@ -1321,29 +1354,53 @@ successors run here fail on today's search:
 The 5-piece roots were not run here, for want of the download; that
 successor runs the body of the 3- and 4-piece one on the 5-piece roots.
 
-The two that pass ask only for a node count within a bound that today's
-count meets. Both were seen failing outside the checkout on a broken copy of
-the search with a quiescence search that tries the Capture group and probes
-nothing, and that searches every root move at a ranked root:
-`random-3:295: 22 nodes, not within 1..=1` and `22 nodes, not within
-9..=10`. The same copy without the second break passes both, and passes
-every successor whose values it can give (it keeps no variation past the
-depth, so the 344 and the 318 fail on `f2e4 g3f4`).
+The two that pass ask for the root moves searched and a node count within a
+bound, both of which today's search meets. Since the review of pull request
+#232 the root moves searched are checked exactly (`raw_root_scores`, each
+once), for the staged ranks with 3 to 5 pieces, at both horizons, and for
+MultiPV. The node bound alone accepted a search that left out a root move
+tied in rank and played one more move past the horizon in its place.
 
-`no_position_at_the_horizon_or_past_it_is_probed` passes on today's search
-and was seen failing on two broken copies outside the checkout, with that
-quiescence search probing the tables: at every position it searches,
-`8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1: successful probes at depth 1` (10,
-not 0); and only below the position at the horizon, 9, not 0. With the
-roots in reverse order, the six-piece root fails both copies first, with 9.
-On the copy that probes everywhere `deepening`'s session successor and its
+Each was seen failing outside the checkout, on a broken copy of the search
+with a quiescence search that tries the Capture group and probes nothing:
+
+- **Every root move searched at a ranked root:** `random-3:295: 22 nodes,
+  not within 1..=1` and `22 nodes, not within 9..=10`.
+- **A tied root move left out, with one more node in its place:**
+  - MultiPV: `random-3:295: root moves searched`, e7e5 missing.
+  - Staged ranks: f6g5 missing.
+  - 5-piece roots: `random-5:659`, b5b4 missing, run with the 5-piece
+    tables those roots reach (38 files from `scripts/fetch-syzygy`).
+  - Before the review the MultiPV successor passed on that copy. The
+    staged-ranks one failed only later, at its search of every root move
+    (19 variations, not 20).
+
+The same copy without either break passes both, and passes every successor
+whose values it can give. It keeps no variation past the depth, so the 344
+and the 318 fail on `f2e4 g3f4`. The checks they replace, run on today's
+search, pass with the exact root moves too: the 5-piece one with the tables
+above.
+
+`no_position_at_the_horizon_or_past_it_is_probed` passes on today's search.
+It was seen failing on four broken copies outside the checkout, each with
+that quiescence search probing the tables:
+
+| Where the broken copy probes | First failure |
+|---|---|
+| At every position it searches | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1: successful probes at depth 1`, 10, not 0 |
+| Only below the position at the horizon | the same root, 9, not 0 |
+| Only four-piece positions at ply 4 | `5k2/7K/5q2/2p3Q1/3r4/8/8/8 b - - 0 1`, 35, not 0; the six roots before it pass |
+| At every position with a halfmove clock of 0, reading the table but counting and using nothing | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1: a table was read at depth 1: ... KPvK.rtbw has a bad magic number`; the committed tables alone pass |
+
+On the copy that probes everywhere, `deepening`'s session successor and its
 corrupt-table check fail too.
 
 ### What it costs
 
 The new tests that run by default take, in debug on the machine above:
 `the_reference_past_the_horizon_gives_every_staged_root_score` 0.3 s, and
-the rest a few milliseconds each. Once activated, every successor but
+the rest a few milliseconds each, the probe check's corrupt copy of the
+70 files included. Once activated, every successor but
 the perft roots takes under a second in debug on the broken copy above. The
 perft roots take the third form 11 s in debug and 2 s in release, so that
 successor keeps an ignore that says to run it in release mode: fisher-esh.5

@@ -11,6 +11,7 @@ mod killer_moves;
 mod move_order_memory;
 mod past_the_horizon;
 mod plain_minimax;
+mod quiescence;
 mod remembered_move;
 mod several_variations;
 mod syzygy;
@@ -23,6 +24,8 @@ mod draw_policy;
 mod draw_rules;
 #[path = "tests/support/mate_in_two.rs"]
 mod mate_in_two;
+#[path = "tests/support/node_budget.rs"]
+mod node_budget;
 #[path = "tests/support/perft.rs"]
 mod perft;
 #[path = "tests/support/principal_variation.rs"]
@@ -66,7 +69,35 @@ impl MemoryWithTable {
     }
 }
 
+/// Stops a private search at the same budget as the public entry point.
+fn before_test_node(
+    interrupted: impl FnMut() -> bool,
+) -> impl FnMut() -> Result<(), crate::DepthError> {
+    let mut interrupted = node_budget::with_node_budget(interrupted);
+    move || {
+        (!interrupted())
+            .then_some(())
+            .ok_or(crate::DepthError::Interrupted)
+    }
+}
+
 fn search_depth(
+    position: &Position,
+    depth: u8,
+    requested: NonZeroU8,
+    memory: &mut MemoryWithTable,
+    interrupted: impl FnMut() -> bool,
+) -> Option<FinishedResult> {
+    search_depth_with_stop(
+        position,
+        depth,
+        requested,
+        memory,
+        node_budget::with_node_budget(interrupted),
+    )
+}
+
+fn search_depth_with_stop(
     position: &Position,
     depth: u8,
     requested: NonZeroU8,

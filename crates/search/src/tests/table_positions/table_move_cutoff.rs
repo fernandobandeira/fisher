@@ -89,7 +89,7 @@ fn a_quiet_table_move_that_causes_a_cutoff_becomes_a_killer_move_past_the_horizo
 }
 
 fn check_a_quiet_table_move(reference: Reference) -> TestResult {
-    let entry = reference.deeper_entry();
+    let entry = Reference::deeper_entry();
     let position = Position::from_fen(entry.fen)?;
     let deeper = reference.minimax_at(&position, (PLY, entry.deeper));
     let shallower = reference.minimax_at(&position, (PLY, entry.shallower));
@@ -131,7 +131,7 @@ fn a_table_move_that_captures_does_not_become_a_killer_move_past_the_horizon() -
 }
 
 fn check_a_capturing_table_move(reference: Reference) -> TestResult {
-    let entry = reference.deeper_entry();
+    let entry = Reference::deeper_entry();
     let position = Position::from_fen(entry.fen)?;
     let shallower = reference.minimax_at(&position, (PLY, entry.shallower));
     let deeper = reference.minimax_at(&position, (PLY, entry.deeper));

@@ -13,14 +13,8 @@
 //!   occurrence.
 //! - `replay`: the replay of D5 for a variation that runs past the depth.
 //!
-//! Every test that runs the exported search is ignored until fisher-esh.5
-//! activates it: delete each `#[ignore = "fisher-esh.5 ..."]`, except that
-//! `the_search_passes_the_comparison_on_the_corpus_with_cutoffs_past_the_horizon`
-//! keeps an ignore that says to run it in release mode and gains a line in
-//! `scripts/check-published-suite`. Nothing else changes. The tests that are
-//! not ignored run each check with the reference standing in for the
-//! search, once as it is, where the check passes, and once with each
-//! `Breakage`, where the checks fail as the tests say.
+//! The default tests exercise the search on the small corpus. Witness
+//! tests also run deliberate faults against the independent reference.
 //!
 //! By D152, the reference without cutoffs judges the small corpus, and the
 //! reference with cutoffs past the horizon only judges the whole corpus at
@@ -70,6 +64,22 @@ pub(super) fn exported(
     depth: u8,
     requested: NonZeroU8,
 ) -> Option<FinishedResult> {
+    exported_with_stop(
+        earlier,
+        position,
+        depth,
+        requested,
+        crate::tests::node_budget::with_node_budget(|| false),
+    )
+}
+
+fn exported_with_stop(
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+    requested: NonZeroU8,
+    interrupted: impl FnMut() -> bool,
+) -> Option<FinishedResult> {
     crate::minimax_variations_until_interrupted(
         position,
         earlier,
@@ -77,7 +87,7 @@ pub(super) fn exported(
         requested,
         &mut MoveOrderMemory::default(),
         &mut TranspositionTable::with_entries(0),
-        || false,
+        interrupted,
     )
 }
 

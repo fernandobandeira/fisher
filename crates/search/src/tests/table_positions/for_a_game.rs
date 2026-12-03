@@ -73,7 +73,7 @@ struct EarlierRoot {
 ///   that stores the root as if it were one ply below itself.
 fn earlier_roots(reference: Reference) -> Result<Vec<EarlierRoot>, String> {
     let mut roots = Vec::new();
-    for (fen, depth) in [(reference.deeper_entry().fen, 1), (TWO_CAPTURES, 3)] {
+    for (fen, depth) in [(Reference::deeper_entry().fen, 1), (TWO_CAPTURES, 3)] {
         let position = Position::from_fen(fen).map_err(|error| error.to_string())?;
         for setting in [2, 255] {
             let ranked: Vec<Score> = reference
@@ -99,7 +99,7 @@ fn earlier_roots(reference: Reference) -> Result<Vec<EarlierRoot>, String> {
     }
     for MateAtTwoPlies {
         root, fast, mate, ..
-    } in [reference.mates(), reference.is_mated()]
+    } in [Reference::mates(), Reference::is_mated()]
     {
         let root = Position::from_fen(root).map_err(|error| error.to_string())?;
         let position = play_all(&root, &fast)?;
@@ -108,7 +108,7 @@ fn earlier_roots(reference: Reference) -> Result<Vec<EarlierRoot>, String> {
         };
         // At the horizon a position is scored as it stands, so a mate in
         // `plies` plies is seen from one ply deeper; past it, from `plies`.
-        let first = reference.plies_to_see_a_mate(plies);
+        let first = plies;
         for depth in first..=first + 1 {
             let found = reference.minimax(&position, depth).score;
             if found != mate {
@@ -180,7 +180,7 @@ struct Go {
 }
 
 /// The games from `MATES`'s and `IS_MATED`'s roots of `reference`.
-fn mate_games(reference: Reference) -> Vec<(&'static str, Vec<Go>)> {
+fn mate_games() -> Vec<(&'static str, Vec<Go>)> {
     let mut games = Vec::new();
     for MateAtTwoPlies {
         root,
@@ -188,7 +188,7 @@ fn mate_games(reference: Reference) -> Vec<(&'static str, Vec<Go>)> {
         slow,
         first_depth,
         ..
-    } in [reference.mates(), reference.is_mated()]
+    } in [Reference::mates(), Reference::is_mated()]
     {
         let last = first_depth + 1;
         let mut gos = Vec::new();
@@ -234,10 +234,7 @@ const STARTING: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
 /// horizon only (D152).
 #[test]
 fn a_game_that_comes_back_to_earlier_roots_past_the_horizon() -> TestResult {
-    check_games(
-        Reference::PastTheHorizon,
-        mate_games(Reference::PastTheHorizon),
-    )
+    check_games(Reference::PastTheHorizon, mate_games())
 }
 
 /// The game of knights out and back past the horizon, judged by the third

@@ -9,7 +9,7 @@
         "+winning: score >= /* ~ changed by cargo-mutants ~ */ 0,"
       ],
       "proof": "The mate branch requires 100000 - abs(score) to fit in u8 and be no greater than depth. At score zero this difference is 100000, so the conversion fails and neither comparison is evaluated.",
-      "function_sha256": "bc27ccff2f75231b7a1218e77e131db35c4c7698c87107378bd3794df0eb57bf"
+      "function_sha256": "17c46c98611978b5b0f8704c677292c44603fc9d80a1b6a0d6404fe4e5268101"
     },
     {
       "file": "crates/search/src/lib.rs",
@@ -30,7 +30,7 @@
         {
           "file": "crates/search/src/lib.rs",
           "function": "search",
-          "function_sha256": "4b15b0222f39971f8636cc2f0ac557581efc5a7bb1bf1b6d04f22512ea0f0caf"
+          "function_sha256": "71420f7c6b471a8808083d36cfa77d1c5d21982559811bd11e728073b2b342d0"
         },
         {
           "file": "crates/search/src/lib.rs",
@@ -48,17 +48,17 @@
         "+false /* ~ changed by cargo-mutants ~ */"
       ],
       "proof": "A nonzero halfmove clock skips the probe before either version of the size check. At a zero clock the versions differ only when the occupied square count exceeds the catalog maximum. Search counts one piece per occupied square. Board::new counts the same occupied squares, once per square, in one of its 16 material counters (piece codes 1 through 6 plus color 0 or 8). At most 64 squares contribute, so the counters cannot overflow. Material::total sums them and Tablebase::largest_piece_count returns the same maximum used by Tablebase::supports. The original returns Ok(None) at the search guard. The mutant constructs a local Board and returns Ok(None) from probe_wdl before calling wdl, so no file is read or opened, no lazy handle is created, and no table I/O error can be produced. SearchProgress increments tablebase_hits only for Some, so both paths add zero. Root ranks use a separate guard and are unaffected.",
-      "function_sha256": "9782a58f6a53d5592a738c9a1f5f3b43a174f5ea33e48191e373d2431157f5d2",
+      "function_sha256": "d502a5004fab50141180588f853792572b3b4f7450b93f6066f55abca0150b2d",
       "dependencies": [
         {
           "file": "crates/search/src/syzygy.rs",
           "function": "pieces",
-          "function_sha256": "0fb116697d82ce5aedb0e7e6d76a834f0e736e9f429a8c762b3a309dda965c50"
+          "function_sha256": "476145910eece9909eb712cc9d20186a213fe432f511597bbb475c6656e5b095"
         },
         {
           "file": "crates/search/src/syzygy.rs",
           "function": "probe",
-          "function_sha256": "0282edc59f6a97dca1028b09f60ae3de047e690bed13dfc588eef8901d81c726"
+          "function_sha256": "8af9fbf1ffe73527855df8ee98408fbecbbeca14d82717489768738353361e4e"
         },
         {
           "file": "crates/tablebase/src/probe.rs",

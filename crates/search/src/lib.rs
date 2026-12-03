@@ -276,6 +276,7 @@ struct RootVariation {
 
 struct SearchProgress<'a> {
     nodes: u64,
+    // Replies from the horizon, reused when no main-search ply buffer remains.
     horizon_variation: Vec<Move>,
     killers: &'a mut [KillerMoves],
     table: &'a mut TranspositionTable,
@@ -501,7 +502,7 @@ fn rank_root_variation(
     ranked.truncate(count);
 }
 
-/// Returns a mate score if the mate is within the search depth, or a centipawn score otherwise.
+/// Converts a mate within the reporting limit, or returns centipawns.
 fn mate_within_depth_or_centipawns(score: i32, depth: u8) -> Score {
     let mate_plies = CHECKMATE - score.abs();
     if let Ok(plies) = u8::try_from(mate_plies)
@@ -527,14 +528,7 @@ fn search(
 ) -> Result<i32, DepthError> {
     let Some((best_variation, replies)) = variations.split_first_mut() else {
         let mut variation = std::mem::take(&mut progress.horizon_variation);
-        let score = quiescence(
-            position,
-            usize::from(ply),
-            window,
-            progress,
-            &mut variation,
-            before_node,
-        );
+        let score = quiescence(position, ply, window, progress, &mut variation, before_node);
         progress.horizon_variation = variation;
         return score;
     };
@@ -740,19 +734,20 @@ fn play_move(
 
 fn quiescence(
     position: &Position,
-    ply: usize,
+    ply: u8,
     (alpha, beta): (i32, i32),
     progress: &mut SearchProgress<'_>,
     variation: &mut Vec<Move>,
     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
 ) -> Result<i32, DepthError> {
     variation.clear();
+    // Stop at the last ply that a reported mate distance can represent.
+    if ply == u8::MAX {
+        return Ok(material(position));
+    }
     let moves = position.legal_moves();
     if moves.is_empty() {
-        return Ok(terminal_score(
-            position,
-            u8::try_from(ply).unwrap_or(u8::MAX),
-        ));
+        return Ok(terminal_score(position, ply));
     }
     let in_check = position.is_in_check();
     let mut best = if in_check {
@@ -772,7 +767,7 @@ fn quiescence(
         reply.clear();
         let score = -play_move(
             movement,
-            ply + 1,
+            usize::from(ply + 1),
             progress,
             before_node,
             |position, progress, before_node| {

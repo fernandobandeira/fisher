@@ -17,6 +17,10 @@ fn a_remembered_move_without_a_legal_match_leaves_the_result_unchanged()
         .ok_or("depth 1 did not finish")?;
     let next = previous.best_move.ok_or("missing root move")?.play();
     // The other color is now to move, so it cannot play the remembered move.
+    // Prove the same search finishes within the budget before calling the
+    // entry point that has no stop callback.
+    crate::minimax_until_interrupted(&next, 2, super::node_budget::with_node_budget(|| false))
+        .ok_or("search without remembered moves did not finish")?;
     let expected = minimax(&next, 2);
     let actual =
         search_depth(&next, 2, NonZeroU8::MIN, &mut memory, || false).map(SearchResult::from);

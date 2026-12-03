@@ -449,6 +449,7 @@ fn plain_first_variation(root: &Position, depth: u8) -> Option<(Score, Vec<Move>
 }
 
 #[test]
+#[ignore = "run once in release mode by scripts/check"]
 fn plain_minimax_passes_the_comparison_corpus() -> TestResult {
     check_comparison_corpus(plain_first_variation, |root, depth, requested| {
         Some(scored_variations(root, depth, requested))

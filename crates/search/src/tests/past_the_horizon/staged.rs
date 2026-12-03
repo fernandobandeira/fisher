@@ -27,7 +27,7 @@ use std::{error::Error, num::NonZeroU8};
 
 use rules::Position;
 
-use super::{Draws, Search, compare, exported, reference, standing_in};
+use super::{Draws, Search, compare, reference, standing_in};
 use crate::{
     Score,
     tests::{
@@ -105,24 +105,6 @@ pub(in crate::tests) fn small_corpus() -> Result<Vec<Case>, Box<dyn Error>> {
 }
 
 /// The first error of every case of the small corpus, or "" where it passes.
-fn small_corpus_errors(search: &Search) -> Result<Vec<String>, Box<dyn Error>> {
-    Ok(small_corpus()?
-        .iter()
-        .map(|case| {
-            compare(
-                search,
-                case.draws,
-                Horizon::LookPast,
-                &case.earlier,
-                &case.position,
-                case.depth,
-            )
-            .err()
-            .unwrap_or_default()
-        })
-        .collect())
-}
-
 /// The first error of the small corpus with the reference standing in for
 /// the search under `horizon`, or `None` where every case passes. The
 /// reference's draws follow each case.
@@ -220,16 +202,6 @@ fn with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same(
             "score of {description}"
         );
     }
-    Ok(())
-}
-
-#[test]
-fn the_search_passes_the_comparison_on_the_small_corpus() -> TestResult {
-    let errors: Vec<_> = small_corpus_errors(&exported)?
-        .into_iter()
-        .filter(|error| !error.is_empty())
-        .collect();
-    assert_eq!(errors, Vec::<String>::new());
     Ok(())
 }
 

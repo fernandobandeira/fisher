@@ -23,7 +23,7 @@ use std::num::NonZeroU8;
 use rules::Position;
 
 use super::{
-    DEEPER_ENTRY, MateAtTwoPlies, Reference, TWO_CAPTURES, play_all,
+    DEEPER_ENTRY_PAST_THE_HORIZON, MateAtTwoPlies, Reference, TWO_CAPTURES, play_all,
     with_table::{FULL_WINDOW, PLY, ROOMY, at_ply, memory, search_to_the_end},
 };
 use crate::tests::{MemoryWithTable, search_depth};
@@ -41,7 +41,7 @@ fn entry(memory: &MemoryWithTable, position: &Position) -> Option<Entry> {
 /// position's entry records that number.
 #[test]
 fn an_entry_records_the_remaining_depth_of_its_search() -> TestResult {
-    let position = Position::from_fen(DEEPER_ENTRY.fen)?;
+    let position = Position::from_fen(DEEPER_ENTRY_PAST_THE_HORIZON.fen)?;
     for remaining in 1..=3 {
         let mut memory = memory(ROOMY);
         search_to_the_end(&mut memory, &position, (PLY, remaining), FULL_WINDOW)?;
@@ -134,7 +134,7 @@ fn check_root_entry(
 /// stores the root's score against a window whose alpha is `i32::MAX`, as
 /// an upper bound.
 fn check_a_finished_root(reference: Reference) -> TestResult {
-    let position = Position::from_fen(reference.deeper_entry().fen)?;
+    let position = Position::from_fen(Reference::deeper_entry().fen)?;
     for depth in 1..=3 {
         check_root_entry(reference, &position, depth, 1, &[0])?;
     }
@@ -156,7 +156,7 @@ past_the_horizon! {
 fn check_a_root_mate(reference: Reference) -> TestResult {
     for MateAtTwoPlies {
         root, fast, mate, ..
-    } in [reference.mates(), reference.is_mated()]
+    } in [Reference::mates(), Reference::is_mated()]
     {
         let position = play_all(&Position::from_fen(root)?, &fast)?;
         let Score::Mate { plies, .. } = mate else {
@@ -164,7 +164,7 @@ fn check_a_root_mate(reference: Reference) -> TestResult {
         };
         // At the horizon a position is scored as it stands, so a mate in
         // `plies` plies is seen from one ply deeper; past it, from `plies`.
-        let first = reference.plies_to_see_a_mate(plies);
+        let first = plies;
         for depth in first..=first + 1 {
             assert_eq!(reference.minimax(&position, depth).score, mate);
             check_root_entry(reference, &position, depth, 1, &[0, 1, 2, 3])?;
@@ -185,7 +185,7 @@ past_the_horizon! {
 /// +300, and `TWO_CAPTURES` to three, Nxg5's +800 before +700.
 /// fisher-cba.7: the copy that stores the last ranked variation's score.
 fn check_the_best_score_at_two_variations(reference: Reference) -> TestResult {
-    for (fen, depth) in [(reference.deeper_entry().fen, 1), (TWO_CAPTURES, 3)] {
+    for (fen, depth) in [(Reference::deeper_entry().fen, 1), (TWO_CAPTURES, 3)] {
         let position = Position::from_fen(fen)?;
         let ranked: Vec<Score> = reference
             .variations(&position, depth, 2)
@@ -218,7 +218,7 @@ past_the_horizon! {
 /// copies that store nothing on a fail low, classify a score at alpha as a
 /// score, or store a move that only reached alpha.
 fn check_a_fail_low_from_an_empty_table(reference: Reference) -> TestResult {
-    let position = Position::from_fen(reference.deeper_entry().fen)?;
+    let position = Position::from_fen(Reference::deeper_entry().fen)?;
     for remaining in 1..=3 {
         let alpha = at_ply(reference.minimax_at(&position, (PLY, remaining)).score, PLY);
         let at = (PLY, remaining);
@@ -259,7 +259,7 @@ past_the_horizon! {
 /// stores a bound on a fail low. Past the horizon the same with
 /// `DEEPER_ENTRY_PAST_THE_HORIZON`, +100 below +200.
 fn check_a_fail_low_keeps_the_move(reference: Reference) -> TestResult {
-    let entry = reference.deeper_entry();
+    let entry = Reference::deeper_entry();
     let position = Position::from_fen(entry.fen)?;
     let deeper = reference.minimax_at(&position, (PLY, entry.deeper));
     let shallower = reference.minimax_at(&position, (PLY, entry.shallower));

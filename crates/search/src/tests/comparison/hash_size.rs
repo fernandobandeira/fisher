@@ -1,16 +1,8 @@
 #![cfg(test)]
-//! The size of the table never changes a score (D16, D93). Run the ignored
-//! comparison with `cargo test --release -p search -- --ignored`.
-//!
-//! A table of 1 MiB, the least Hash allows (D100), holds 43,688 entries,
-//! against 699,048 at the default. Only searches that store far more than
-//! that put it under pressure: the corpus compared on every commit stores
-//! 6,984 entries in all, and throws out 4 (counted by the check author on
-//! 2026-11-29 with a stand-in constructor). The deeper games stored 217,451
-//! and threw out 91,981. So the every-commit check plays the deeper games and
-//! compares their scores with the same games on a table of 16 MiB, which the
-//! release-only comparison of `kept_table.rs` holds to plain minimax; the
-//! release-only check here compares them with plain minimax directly.
+//! The size of the table never changes a score (D16, D93). The deeper games
+//! compare searches at 1 and 16 MiB, exercising replacement in the smaller
+//! table. The separate kept-table games in `past_the_horizon::moved` judge
+//! the search with the independent reference.
 
 use std::num::NonZeroU8;
 

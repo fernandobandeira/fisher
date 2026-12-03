@@ -1,3 +1,6 @@
+#[path = "../src/tests/support/node_budget.rs"]
+mod node_budget;
+
 #[path = "../src/tests/support/draw_policy.rs"]
 mod draw_policy;
 #[path = "../src/tests/support/draw_rules.rs"]
@@ -41,7 +44,7 @@ fn depth_one_searches_each_legal_move_past_the_horizon() -> TestResult {
         let every = search_variations(&position, depth, NonZeroU8::MAX, || false)
             .ok_or("expected a finished result")?;
         let root_moves = u64::try_from(every.variations.len())?;
-        let nodes = minimax(&position, depth).nodes;
+        let nodes = checked_minimax(&position, depth)?.nodes;
         assert!(nodes >= root_moves, "{fen}: {nodes} nodes");
         Ok(root_moves)
     })
@@ -52,7 +55,10 @@ fn depth_two_counts_only_moves_played() -> TestResult {
     // The first root move costs 1 + 5 nodes. Each of the other 4 costs
     // 1 + 1: its first reply already scores 0 and cuts off. Whatever the
     // order of moves, 14 (expectations/past-the-horizon/README.md).
-    assert_eq!(minimax(&Position::from_fen(BLOCKED_PAWNS)?, 2).nodes, 14);
+    assert_eq!(
+        checked_minimax(&Position::from_fen(BLOCKED_PAWNS)?, 2)?.nodes,
+        14
+    );
     Ok(())
 }
 
@@ -62,7 +68,7 @@ fn reference_position(fen: &str) -> Result<Chess, Box<dyn Error>> {
 
 /// Searches `fen` and checks the principal variation under D5.
 fn search_and_replay(fen: &str, depth: u8) -> Result<SearchResult, Box<dyn Error>> {
-    let result = minimax(&Position::from_fen(fen)?, depth);
+    let result = checked_minimax(&Position::from_fen(fen)?, depth)?;
     assert_eq!(
         result.principal_variation.first().copied(),
         result.best_move,
@@ -83,7 +89,7 @@ fn search_and_replay_past_the_horizon(
     fen: &str,
     depth: u8,
 ) -> Result<SearchResult, Box<dyn Error>> {
-    let result = minimax(&Position::from_fen(fen)?, depth);
+    let result = checked_minimax(&Position::from_fen(fen)?, depth)?;
     assert_eq!(
         result.principal_variation.first().copied(),
         result.best_move,
@@ -307,14 +313,15 @@ fn depth_zero_has_no_move_or_variation() -> TestResult {
 }
 
 #[test]
-fn equal_scores_keep_the_first_legal_move() {
+fn equal_scores_keep_the_first_legal_move() -> TestResult {
     let position = Position::starting();
     // None of the starting position's 20 legal moves changes the material.
     let first = position.legal_moves().into_iter().next();
-    let result = minimax(&position, 1);
+    let result = checked_minimax(&position, 1)?;
     assert_eq!(result.best_move, first);
     assert_eq!(result.score, Score::Centipawns(0));
     assert_eq!(result.nodes, 20);
+    Ok(())
 }
 
 fn move_text(movement: rules::Move) -> String {
@@ -350,7 +357,10 @@ fn checks_for_an_interrupt_before_each_node() -> TestResult {
         false
     });
     assert_eq!(interrupt_checks, nodes);
-    assert_eq!(result.map(SearchResult::from), Some(minimax(&position, 2)));
+    assert_eq!(
+        result.map(SearchResult::from),
+        Some(checked_minimax(&position, 2)?)
+    );
     Ok(())
 }
 
@@ -380,14 +390,32 @@ fn interruptible_search_scores_a_mate_before_the_horizon() -> TestResult {
     Ok(())
 }
 
+/// Preflights the public search with an empty table and a node limit.
+/// A runaway mutant fails the test before reaching the entry point with
+/// no stop callback.
+fn checked_minimax(position: &Position, depth: u8) -> Result<SearchResult, Box<dyn Error>> {
+    let mut table = TranspositionTable::of_mib(0).ok_or("could not create empty table")?;
+    let (finished, _) = minimax_variations_with_tablebase(
+        position,
+        &[],
+        depth,
+        NonZeroU8::MIN,
+        &mut MoveOrderMemory::default(),
+        (&mut table, None),
+        &mut node_budget::with_node_budget(|| false),
+    )?;
+    finished.ok_or("search exceeded its node budget")?;
+    Ok(minimax(position, depth))
+}
+
 fn search_variations(
     root: &Position,
     depth: u8,
     requested: NonZeroU8,
-    mut interrupted: impl FnMut() -> bool,
+    interrupted: impl FnMut() -> bool,
 ) -> Option<FinishedResult> {
     // Exercise all outcomes of one search instantiation for LLVM region coverage.
-    let interrupted: &mut dyn FnMut() -> bool = &mut interrupted;
+    let interrupted: &mut dyn FnMut() -> bool = &mut node_budget::with_node_budget(interrupted);
     minimax_variations_with_tablebase(
         root,
         &[],
@@ -466,7 +494,7 @@ fn one_requested_variation_matches_the_single_search() -> TestResult {
     let result = search_variations(&root, 2, NonZeroU8::MIN, || false)
         .ok_or("expected a finished result")?;
     assert_eq!(result.variations.len(), 1);
-    assert_eq!(SearchResult::from(result), minimax(&root, 2));
+    assert_eq!(SearchResult::from(result), checked_minimax(&root, 2)?);
     Ok(())
 }
 

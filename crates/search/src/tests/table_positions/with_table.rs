@@ -90,7 +90,7 @@ pub(super) fn search_node(
     position: &Position,
     (ply, remaining): (u8, u8),
     window: (i32, i32),
-    mut interrupted: impl FnMut() -> bool,
+    interrupted: impl FnMut() -> bool,
 ) -> Option<NodeResult> {
     memory
         .order
@@ -106,11 +106,7 @@ pub(super) fn search_node(
         &mut progress,
         &mut variations,
         &[],
-        &mut || {
-            (!interrupted())
-                .then_some(())
-                .ok_or(crate::DepthError::Interrupted)
-        },
+        &mut crate::tests::before_test_node(interrupted),
     )
     .ok()?;
     Some(NodeResult {
@@ -149,8 +145,7 @@ pub(super) fn seen_from_the_node(value: i32, ply: u8) -> Score {
 }
 
 /// The count at which `interrupt` refuses a move.
-const INTERRUPT_AT: u32 = super::INTERRUPTED.interrupt_at;
-const _: () = assert!(INTERRUPT_AT == super::INTERRUPTED_PAST_THE_HORIZON.interrupt_at);
+const INTERRUPT_AT: u32 = super::INTERRUPTED_PAST_THE_HORIZON.interrupt_at;
 
 pub(super) const FULL_WINDOW: (i32, i32) = (-i32::MAX, i32::MAX);
 
@@ -218,20 +213,6 @@ pub(super) fn check_exact(
     reference
         .check_each_prefix_at(position, (ply, remaining), expected, &result.variation)
         .map_err(|error| format!("{case}: {error}"))?;
-    if reference != Reference::AtTheHorizon {
-        return Ok(());
-    }
-    let end = result
-        .variation
-        .iter()
-        .last()
-        .map_or(*position, |movement| movement.play());
-    if result.variation.len() < usize::from(remaining) && !end.legal_moves().is_empty() {
-        return Err(format!(
-            "{case}: a variation of {} plies, not {remaining}",
-            result.variation.len()
-        ));
-    }
     Ok(())
 }
 
@@ -368,7 +349,7 @@ fn the_table_move_is_tried_before_a_capture_past_the_horizon() -> TestResult {
 }
 
 fn check_the_table_move_first(reference: Reference) -> TestResult {
-    let entry = reference.deeper_entry();
+    let entry = Reference::deeper_entry();
     let position = Position::from_fen(entry.fen)?;
     let deeper = reference.minimax_at(&position, (PLY, entry.deeper));
     let shallower = reference.minimax_at(&position, (PLY, entry.shallower));
@@ -476,11 +457,7 @@ fn the_corpus_from_a_table_filled_two_plies_before_on_the_whole_corpus_past_the_
 /// without cutoffs plays every capture sequence of positions it was not
 /// chosen for, and did not finish one of them in nine minutes in release.
 fn check_the_corpus_filled_two_plies_before(reference: Reference) -> TestResult {
-    let judge = if reference == Reference::AtTheHorizon {
-        reference
-    } else {
-        Reference::PastTheHorizonWithCutoffsInside
-    };
+    let judge = Reference::PastTheHorizonWithCutoffsInside;
     reference.visit_corpus(|earlier, depth| {
         let Some(root) = two_plies_after(earlier) else {
             return Ok(());
@@ -552,7 +529,7 @@ fn an_interrupted_search_leaves_no_entry_for_its_position_past_the_horizon() -> 
 }
 
 fn check_an_interrupted_search(reference: Reference) -> TestResult {
-    let interrupted = reference.interrupted();
+    let interrupted = Reference::interrupted();
     let position = Position::from_fen(interrupted.fen)?;
     let at = (PLY, interrupted.remaining);
 
@@ -774,7 +751,7 @@ fn mates_reached_at_two_plies_past_the_horizon() -> TestResult {
 fn check_mates_reached_at_two_plies(reference: Reference) -> TestResult {
     for MateAtTwoPlies {
         root, first_depth, ..
-    } in [reference.mates(), reference.is_mated()]
+    } in [Reference::mates(), Reference::is_mated()]
     {
         let position = Position::from_fen(root)?;
         for setting in [1, 255] {

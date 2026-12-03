@@ -4,7 +4,7 @@
 //! the reference that looks past it (D71, D152).
 //!
 //! Once the search looks past the horizon, the comparisons of
-//! `comparison.rs`, `comparison/hash_size.rs`, `comparison/kept_table.rs`,
+//! `comparison.rs`, the retained-table comparisons,
 //! `several_variations.rs`, `move_order_memory.rs`, `tied_root_moves.rs` and
 //! `remembered_move/` fail against plain minimax that stops at the horizon.
 //! Each check they made at a root and depth is made here against the
@@ -40,19 +40,17 @@
 //! `draws::second_occurrence` in the small corpus scored cp -200 at depth 5,
 //! where the search scores the draw, cp 0.
 //!
-//! Every test that runs the exported search is ignored until fisher-esh.5,
-//! which deletes the comparisons above against the reference that stops at
-//! the horizon and the ignores here, as the README says. The deep weekly
-//! checks also run now with the reference standing in for the search
-//! (`Judged::StandingIn`): they pass on its own answers, and the weekly suite
-//! times them.
+//! The small corpus runs with the default tests. The weekly comparisons
+//! exercise the exported search against the reference with cutoffs inside
+//! the depth.
 
 use std::{cmp::Reverse, error::Error, num::NonZeroU8};
 
 use rules::{Move, Position};
 
 use super::{
-    Draws, check_each_prefix, compare, exported, reference, staged::small_corpus, standing_in,
+    Draws, check_each_prefix, compare, exported_with_stop, reference, staged::small_corpus,
+    standing_in,
 };
 use crate::{
     FinishedResult, Score, SearchResult, minimax, minimax_until_interrupted,
@@ -61,9 +59,10 @@ use crate::{
         comparison::{move_text, score_value, visit_comparison_corpus},
         game::Game,
         mate_in_two,
+        node_budget::{NODES_PER_DEPTH, with_budget},
         perft::records,
         plain_minimax::{Horizon, PlainMinimax, chess_position},
-        principal_variation, search_depth,
+        principal_variation, search_depth, search_depth_with_stop,
         transposition_table::table_size::table_of,
     },
 };
@@ -75,6 +74,27 @@ const SETTINGS: [u8; 3] = [2, 3, 255];
 
 /// The reference that judges the whole corpus and the deep cases (D153).
 const DEEP: Horizon = Horizon::LookPastWithCutoffsInside;
+
+fn stop(horizon: Horizon) -> impl FnMut() -> bool {
+    // The weekly comparisons search every variation at depth five. Kiwipete
+    // alone exceeds the default budget at that depth with 48 variations.
+    let limit = if horizon == DEEP {
+        100_000_000
+    } else {
+        NODES_PER_DEPTH
+    };
+    with_budget(limit, || false)
+}
+
+fn search(
+    horizon: Horizon,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+    requested: NonZeroU8,
+) -> Option<FinishedResult> {
+    exported_with_stop(earlier, position, depth, requested, stop(horizon))
+}
 
 /// The draws of the search on main for a root given alone: D119 and the
 /// second occurrence after the root (D121, fisher-01c.7). Every check of the
@@ -108,14 +128,23 @@ fn check_case(
     position: &Position,
     depth: u8,
 ) -> Result<Option<Chosen>, String> {
-    compare(&exported, draws, horizon, earlier, position, depth)?;
+    compare(
+        &move |earlier, position, depth, requested| {
+            search(horizon, earlier, position, depth, requested)
+        },
+        draws,
+        horizon,
+        earlier,
+        position,
+        depth,
+    )?;
     for setting in SETTINGS {
         check_setting(horizon, draws, earlier, position, depth, setting)?;
     }
     if !earlier.is_empty() {
         return Ok(None);
     }
-    let single = check_exported_forms(position, depth)?;
+    let single = check_exported_forms(horizon, position, depth)?;
     let carried = check_carried_memory(horizon, draws, position, depth)?;
     Ok(Some(Chosen { single, carried }))
 }
@@ -128,16 +157,20 @@ fn check_alone(horizon: Horizon, position: &Position, depth: u8) -> Result<Chose
 
 /// `minimax` and `minimax_until_interrupted` give the result of one
 /// variation of the search the comparison judged. Returns its chosen move.
-fn check_exported_forms(position: &Position, depth: u8) -> Result<Option<Move>, String> {
+fn check_exported_forms(
+    horizon: Horizon,
+    position: &Position,
+    depth: u8,
+) -> Result<Option<Move>, String> {
     let case = format!("{} at depth {depth}", position.to_fen());
-    let one = exported(&[], position, depth, NonZeroU8::MIN)
+    let one = search(horizon, &[], position, depth, NonZeroU8::MIN)
         .map(SearchResult::from)
         .ok_or_else(|| format!("{case}: no finished depth"))?;
     let plain = minimax(position, depth);
     if plain != one {
         return Err(format!("{case}: minimax differs from one variation"));
     }
-    if minimax_until_interrupted(position, depth, || false).as_ref() != Some(&plain) {
+    if minimax_until_interrupted(position, depth, stop(horizon)).as_ref() != Some(&plain) {
         return Err(format!(
             "{case}: the search that can be interrupted differs"
         ));
@@ -161,11 +194,11 @@ fn check_setting(
         earlier.len()
     );
     let requested = NonZeroU8::new(setting).ok_or("a setting of 0")?;
-    let result = exported(earlier, position, depth, requested)
+    let result = search(horizon, earlier, position, depth, requested)
         .ok_or_else(|| format!("{case}: no finished depth"))?;
     check_variations(horizon, draws, earlier, position, depth, setting, &result)
         .map_err(|error| format!("{case}: {error}"))?;
-    let single = exported(earlier, position, depth, NonZeroU8::MIN)
+    let single = search(horizon, earlier, position, depth, NonZeroU8::MIN)
         .ok_or_else(|| format!("{case}: no finished depth at setting 1"))?;
     if result.variations.first() != single.variations.first() {
         return Err(format!(
@@ -311,8 +344,9 @@ fn check_carried_rankings(
         let mut memory = MemoryWithTable::default();
         for (each, ranked) in (1..=last).zip(&rankings) {
             let case = format!("{} at depth {each}, setting {setting}", position.to_fen());
-            let result = search_depth(position, each, requested, &mut memory, || false)
-                .ok_or_else(|| format!("{case}: did not finish"))?;
+            let result =
+                search_depth_with_stop(position, each, requested, &mut memory, stop(horizon))
+                    .ok_or_else(|| format!("{case}: did not finish"))?;
             let expected = root_moves(horizon, draws, position, each);
             if result.score != expected.score {
                 return Err(format!(
@@ -351,8 +385,9 @@ fn check_carried_memory(
     let mut chosen = None;
     for each in 1..=depth {
         let case = format!("{} at depth {each}, setting 1", position.to_fen());
-        let result = search_depth(position, each, NonZeroU8::MIN, &mut single, || false)
-            .ok_or_else(|| format!("{case}: did not finish"))?;
+        let result =
+            search_depth_with_stop(position, each, NonZeroU8::MIN, &mut single, stop(horizon))
+                .ok_or_else(|| format!("{case}: did not finish"))?;
         let expected = root_moves(horizon, draws, position, each);
         chosen = check_finished(horizon, draws, position, each, &result, &expected)
             .map_err(|error| format!("{case} with carried memory: {error}"))?;
@@ -543,7 +578,7 @@ fn walk_endpoints() -> Result<Vec<Position>, Box<dyn Error>> {
     Ok(endpoints)
 }
 
-/// `hash_size.rs` and `kept_table.rs`: the deeper games, each on one table
+/// The deeper games, each on one table
 /// of 1 MiB and each on a table of the size `deepening` uses kept from one
 /// `go` to the next, every finished depth judged by the reference with
 /// cutoffs inside the depth (D153): each seeded walk, a `go` at every
@@ -562,8 +597,7 @@ fn deeper_games_on_kept_tables_keep_the_reference_s_scores() -> TestResult {
 /// The roots of one game's `go`s, each with the depth it deepens to.
 type Gos = Vec<(Position, u8)>;
 
-/// The roots and depths of each deeper game of `hash_size.rs` and
-/// `kept_table.rs`, in the order they are played.
+/// The roots and depths of each retained-table game, in play order.
 fn deeper_games(mates: &[mate_in_two::Record]) -> Result<Vec<Gos>, Box<dyn Error>> {
     let mut games: Vec<Gos> = Vec::new();
     for seed in 1..=3 {

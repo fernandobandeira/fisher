@@ -4,11 +4,8 @@
 //! reference that looks past the horizon with the tables (D128, D137, D141
 //! to D143, D151), where no table is probed (D142).
 //!
-//! The checks of `super` that run the exported search take their values from
-//! the reference that stops at the horizon, or count every node as a root
-//! move. Each that fails once the search looks past the horizon has a
-//! successor here, named as it is with `_past_the_horizon` added, ignored
-//! until fisher-esh.5, which deletes the check it replaces.
+//! These checks replace the exported-search checks that used the reference
+//! that stops at the horizon or counted every node as a root move.
 //! `expectations/past-the-horizon/README.md` ("The Syzygy values") lists
 //! each, with its old and new values. The rest hold either way; the `kept_`
 //! tests check the values they assert against the reference past the
@@ -310,7 +307,7 @@ fn at_the_horizon(
         &mut progress,
         &mut [],
         &[],
-        &mut || Ok(()),
+        &mut crate::tests::before_test_node(|| false),
     )
     .map_err(|error| format!("{error:?}"))?;
     Ok((value, progress.tablebase_hits))
@@ -436,7 +433,7 @@ fn search_once(
         requested,
         &mut MoveOrderMemory::default(),
         (&mut TranspositionTable::with_entries(0), tables),
-        &mut || false,
+        &mut crate::tests::node_budget::with_node_budget(|| false),
     )?;
     Ok((result.ok_or("search was interrupted")?, hits))
 }

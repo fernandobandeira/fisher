@@ -3,33 +3,9 @@
 //! earlier positions, against plain minimax with the draws by rule, with a
 //! table of no entries (fisher-r6y D117, D118, D119).
 //!
-//! Every test here is ignored until fisher-01c.4 activates it. To activate:
-//!
-//! 1. In `search_after`, pass `earlier` to `minimax_variations_until_interrupted`
-//!    as D118 adds it, and delete the line that discards it and the comment
-//!    above that line.
-//! 2. Delete each `#[ignore = "fisher-01c.4 ..."]` below.
-//!
-//! Nothing else here changes. Run with `--ignored` before fisher-01c.4, all
-//! three fail: the search knows no draw by rule and ignores the earlier
-//! positions. The corpus fails on the node count, where the search plays on
-//! past king against king (`k7/8/1QK5/8/8/8/8/8 w` at depth 3: 411 nodes, more
-//! than the 399 of the reference), the staged root scores fail at a2b1 in
-//! opening 4 (`cp 1400`, not `cp 0`), and the roots of `ROOTS` fail where a
-//! root move reaches a draw by rule.
-//!
-//! The tests that are not ignored run each check on plain minimax with the
-//! draws standing in for the search, once as it is, where the check passes,
-//! and once broken, where it fails.
-//!
-//! Past the horizon (fisher-qd7): the corpus and the roots of `ROOTS` are
-//! judged by the comparisons that fisher-esh.3 moved to
-//! `past_the_horizon/moved.rs` and `past_the_horizon/staged.rs`; the staged
-//! root scores by
-//! `the_staged_root_scores_past_the_horizon_with_earlier_positions`, below,
-//! against `expectations/past-the-horizon/draws-root-scores.tsv`. fisher-esh.5
-//! deletes the three comparisons here that judge the search against plain
-//! minimax that stops at the horizon, and the ignores of the two below.
+//! The staged past-the-horizon root scores check the real search with its
+//! earlier positions. The original reference comparisons remain witnesses
+//! for the deliberate draw faults exercised here.
 
 use std::{error::Error, num::NonZeroU8};
 

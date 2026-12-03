@@ -280,7 +280,7 @@ macro_rules! past_the_horizon {
 /// fisher-cba.7: the copy that uses a score from an entry of a greater
 /// remaining depth.
 fn check_a_deeper_entry(reference: Reference) -> TestResult {
-    let entry = reference.deeper_entry();
+    let entry = Reference::deeper_entry();
     let position = Position::from_fen(entry.fen)?;
     let deep = (PLY, entry.deeper);
     let shallow = (PLY, entry.shallower);
@@ -357,7 +357,7 @@ fn check_a_mate_restored(reference: Reference) -> TestResult {
         fast,
         first_depth,
         ..
-    } in [reference.mates(), reference.is_mated()]
+    } in [Reference::mates(), Reference::is_mated()]
     {
         let root = Position::from_fen(root)?;
         let position = fast.iter().try_fold(root, |position, text| {
@@ -490,7 +490,7 @@ past_the_horizon! {
 /// minimax's allows. fisher-cba.7: the copy that stores an entry for an
 /// interrupted search, of whatever kind.
 fn check_an_interrupted_position(reference: Reference) -> TestResult {
-    let interrupted = reference.interrupted();
+    let interrupted = Reference::interrupted();
     let position = Position::from_fen(interrupted.fen)?;
     let at = (PLY, interrupted.remaining);
     let score = plain_at_ply(reference, &position, at);
@@ -588,9 +588,9 @@ struct Fill {
 
 /// Three positions with a score in centipawns, and each mating position at
 /// the two plies it is reached at, for both signs.
-fn fills(reference: Reference) -> Result<Vec<Fill>, Box<dyn std::error::Error>> {
+fn fills() -> Result<Vec<Fill>, Box<dyn std::error::Error>> {
     let mut fills = Vec::new();
-    let entry = reference.deeper_entry();
+    let entry = Reference::deeper_entry();
     for (fen, remaining) in [
         (entry.fen, entry.deeper),
         (BOUND_AT_ALPHA.fen, BOUND_AT_ALPHA.remaining),
@@ -607,7 +607,7 @@ fn fills(reference: Reference) -> Result<Vec<Fill>, Box<dyn std::error::Error>> 
         fast,
         first_depth,
         ..
-    } in [reference.mates(), reference.is_mated()]
+    } in [Reference::mates(), Reference::is_mated()]
     {
         let root = Position::from_fen(root)?;
         let position = fast.iter().try_fold(root, |position, text| {
@@ -732,7 +732,7 @@ fn check_a_filled_table(reference: Reference) -> TestResult {
         position,
         at,
         asked_at_plies,
-    } in fills(reference)?
+    } in fills()?
     {
         let plain = plain_at_ply(reference, &position, at);
         let asked = asked(reference, &position, at, asked_at_plies);

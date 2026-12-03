@@ -6,11 +6,8 @@
 //! the check once, broken. The exported search is checked against the same
 //! staged values and its variations are replayed through the witness.
 //!
-//! `past_the_horizon` (fisher-esh.8) holds the successors of the checks of
-//! the exported search whose values assume a search that stops at the
-//! horizon, judged by the reference that looks past it with the tables,
-//! ignored until fisher-esh.5, and the check that nothing is probed at the
-//! horizon or past it.
+//! `past_the_horizon` holds the exported-search comparisons and the
+//! guards against probing at or past the horizon.
 
 mod past_the_horizon;
 
@@ -192,6 +189,7 @@ fn the_reference_gives_every_staged_root_score() -> TestResult {
 /// the revision before: every score, every root move's score and every node
 /// count of `plain_minimax_after`, over fisher-4yn's corpus at its depths.
 #[test]
+#[ignore = "run once in release mode by scripts/check"]
 fn with_no_table_the_reference_gives_what_it_gave_before() -> TestResult {
     visit_comparison_corpus(|position, depth| {
         let with_tables = plain_minimax_with_tables(EMPTY, &[], position, depth);
@@ -678,7 +676,7 @@ fn assert_only_best_rank(root: &RankedRoot<'_>, tables: &Tablebase, best: &str) 
         NonZeroU8::MIN,
         &mut memory,
         (&mut TranspositionTable::with_entries(0), Some(tables)),
-        &mut || false,
+        &mut crate::tests::node_budget::with_node_budget(|| false),
     )?;
     let result = result.ok_or("depth one did not finish")?;
     let best_move = *result
@@ -936,7 +934,7 @@ fn search_all(
         NonZeroU8::MAX,
         memory,
         (table, tables),
-        &mut || false,
+        &mut crate::tests::node_budget::with_node_budget(|| false),
     )?;
     Ok((result.ok_or("search was interrupted")?, hits))
 }
@@ -1066,7 +1064,7 @@ fn search_best_tablebase_rank(
         requested,
         memory,
         (&mut TranspositionTable::with_entries(0), Some(tables)),
-        &mut || false,
+        &mut crate::tests::node_budget::with_node_budget(|| false),
     )?;
     result.ok_or("search was interrupted")?;
     Ok(hits)
@@ -1234,7 +1232,7 @@ fn a_lazily_opened_corrupt_wdl_ends_the_depth_with_its_error() -> TestResult {
         NonZeroU8::MAX,
         &mut MoveOrderMemory::default(),
         (&mut TranspositionTable::with_entries(0), Some(&tables)),
-        &mut || false,
+        &mut crate::tests::node_budget::with_node_budget(|| false),
     );
     let error = result.expect_err("a corrupt WDL must be reported");
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
@@ -1438,7 +1436,7 @@ fn an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound() -> TestRe
         &mut progress,
         &mut variation,
         &[],
-        &mut || Ok(()),
+        &mut crate::tests::before_test_node(|| false),
     )
     .map_err(|error| format!("uninterrupted table position: {error:?}"))?;
     assert_eq!(value, 19_999);
@@ -1483,7 +1481,7 @@ fn check_multipv_rank_order() -> TestResult {
         NonZeroU8::new(2).ok_or("two variations")?,
         &mut memory,
         (&mut TranspositionTable::with_entries(0), Some(&tables)),
-        &mut || false,
+        &mut crate::tests::node_budget::with_node_budget(|| false),
     )?;
     let result = result.ok_or("search did not finish")?;
     let [(first_score, first), (second_score, second)] = result.variations.as_slice() else {
@@ -1582,7 +1580,7 @@ fn a_repeated_won_root_prefers_the_pawn_move_that_resets_the_clock() -> TestResu
         NonZeroU8::MIN,
         &mut MoveOrderMemory::default(),
         (&mut TranspositionTable::with_entries(0), Some(&tables)),
-        &mut || false,
+        &mut crate::tests::node_budget::with_node_budget(|| false),
     )?;
     let result = result.ok_or("depth one did not finish")?;
     assert_eq!(result.nodes, 1);

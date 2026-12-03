@@ -19,7 +19,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode = True
 import heavy_check
@@ -28,6 +28,7 @@ from process_memory import DarwinProcesses, LinuxProcesses, Process, RusageInfoV
 
 
 SCRIPTS = Path(__file__).resolve().parent
+# Captured excerpts from nextest 0.9.152 probes, with paths and unrelated fields removed.
 NEXTEST_PROBES = SCRIPTS / "fixtures/nextest-0.9.152.json"
 HANG_TIMEOUT = 8
 MIB = 1024 * 1024
@@ -310,6 +311,7 @@ def fake_lab(output, case):
 
 
 def write_fixture_outcome(report, baseline, summary, phase, code):
+    # Construct the cargo-mutants envelope and a baseline spanning two crates.
     mutant = {"name": "fixture mutant", "package": "fixture"}
     baseline = {**baseline, "log_path": "baseline.log"}
     (report / "baseline.log").write_text(
@@ -409,6 +411,7 @@ class HeavyCheckTests(unittest.TestCase):
                 self.mutation["read_results"](report)
 
     def test_nextest_infrastructure_failure_rejects_claimed_catch(self):
+        # Construct the error cases, including a duplicated summary and unexpected phase exits.
         baseline = {"scenario": "Baseline", "summary": "Success"}
         for code, log, error in (
             (4, "error: no tests to run\n", "Unexpected nextest Test result"),
@@ -436,13 +439,16 @@ class HeavyCheckTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, error):
                     self.mutation["read_results"](report)
 
-    def check_nextest_report(self, lines, summary, phase, status, expected, *, rejected=False):
+    def check_nextest_report(self, lines, summary, phase, status, expected, *,
+                             rejected=False, baseline_lines=None):
         with TemporaryDirectory() as temporary:
             report = Path(temporary)
             (report / "log").mkdir()
             (report / "log/scenario.log").write_text("\n".join(lines) + "\n")
             baseline = {"scenario": "Baseline", "summary": "Success"}
             write_fixture_outcome(report, baseline, summary, phase, status)
+            if baseline_lines is not None:
+                (report / "baseline.log").write_text("\n".join(baseline_lines) + "\n")
             if rejected:
                 with self.assertRaisesRegex(ValueError, expected):
                     self.mutation["read_results"](report)
@@ -450,6 +456,7 @@ class HeavyCheckTests(unittest.TestCase):
                 self.assertEqual([outcome for _, outcome in self.mutation["read_results"](report)], [expected])
 
     def test_nextest_reproductions(self):
+        # Use the captured log excerpts with their observed phase and exit status.
         probes = json.loads(NEXTEST_PROBES.read_text())
         for name, summary, phase, status, error in (
             ("target-runner", "CaughtMutant", "Test", 100, "reported a Cargo target runner"),
@@ -462,23 +469,89 @@ class HeavyCheckTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.check_nextest_report(probes[name], summary, phase, status, error, rejected=True)
 
+    def test_linker_failures_reject_unviable_even_with_source_error(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        for name in ("linker-kill", "linker-fail"):
+            with self.subTest(name=name):
+                # Prepend a separately captured source error to exercise both diagnoses in one build.
+                lines = [probes["compile-error"][0], *probes[name]]
+                self.check_nextest_report(lines, "Unviable", "Build", 101,
+                                          "reported a build tool failure", rejected=True)
+
     def test_unviable_requires_build_failure_and_compile_error(self):
         lines = json.loads(NEXTEST_PROBES.read_text())["compile-error"]
         self.check_nextest_report(lines, "Unviable", "Build", 101, "unviable")
+        # Substitute the exit and package identities or remove the diagnostic from the captured case.
         self.check_nextest_report(lines, "Unviable", "Build", 104, "Unexpected nextest Build", rejected=True)
         self.check_nextest_report(lines[1:], "Unviable", "Build", 101, "did not report a compile error", rejected=True)
         self.check_nextest_report([lines[0].replace("#fixture@", "#dependency@")], "Unviable", "Build", 101,
+                                  "did not report a compile error", rejected=True)
+        registry_error = lines[0].replace("path+file://<fixture>", "registry+https://example.invalid/index")
+        self.check_nextest_report([registry_error], "Unviable", "Build", 101,
                                   "did not report a compile error", rejected=True)
 
     def test_missed_requires_success_and_package_baseline_count(self):
         lines = json.loads(NEXTEST_PROBES.read_text())["missed"]
         self.check_nextest_report(lines, "MissedMutant", "Test", "Success", "surviving")
+        # Substitute the exit status for the captured success.
         self.check_nextest_report(lines, "MissedMutant", "Test", 100, "Unexpected nextest Test", rejected=True)
 
+    def test_missed_rejects_zero_tests_even_when_crate_is_absent_from_baseline(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        # Pair captured zero-test output with a constructed baseline containing only another crate.
+        baseline = [
+            "        PASS [   0.003s] (1/1) another-crate unrelated",
+            "     Summary [   0.003s] 1 test run: 1 passed, 0 skipped",
+        ]
+        self.check_nextest_report(probes["zero-tests"], "MissedMutant", "Test", "Success",
+                                  "ran 0 tests in fixture. Baseline ran 0", rejected=True, baseline_lines=baseline)
+
+    def test_baseline_rejects_missing_status_line(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        # The constructed baseline omits the third PASS line. The mutant's own crate still matches.
+        baseline = [
+            "        PASS [   0.003s] (1/3) fixture witness",
+            "        PASS [   0.003s] (2/3) fixture::integration second",
+            "     Summary [   0.003s] 3 tests run: 3 passed, 0 skipped",
+        ]
+        self.check_nextest_report(probes["missed"], "MissedMutant", "Test", "Success", "count every baseline test",
+                                  rejected=True, baseline_lines=baseline)
+
+    def test_baseline_rejects_successful_retry(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        self.check_nextest_report(probes["missed"], "MissedMutant", "Test", "Success", "retried a baseline test",
+                                  rejected=True, baseline_lines=probes["retry-pass"])
+
     def test_timeout_can_finish_without_a_test_summary(self):
+        # Construct an empty log with the cargo-mutants timeout status for each phase.
         for phase in ("Build", "Test"):
             with self.subTest(phase=phase):
                 self.check_nextest_report([], "Timeout", phase, "Timeout", "timeout")
+
+    def test_mutation_part_preflights_before_launch_and_sets_nextest_flags(self):
+        # Exercise the production entry point with a constructed supervised command and report.
+        preflight = Mock()
+        def supervise(command, *_):
+            preflight.assert_called_once()
+            self.assertTrue({
+                "--test-tool", "nextest", "--cargo-arg=--cargo-message-format=json",
+                "--cargo-arg=--user-config-file=none", "--cargo-arg=--color=never",
+                "--cargo-test-arg=--test-threads=1", "--cargo-test-arg=--retries=0",
+                "--cargo-test-arg=--no-tests=fail", "--cargo-test-arg=--ignore-default-filter",
+                "--cargo-test-arg=--status-level=pass", "--cargo-test-arg=--final-status-level=none",
+                "--cargo-test-arg=--message-format=human",
+            }.issubset(command), command)
+            return 0
+
+        check = self.mutation["check_mutants"]
+        with TemporaryDirectory() as temporary, patch.dict(check.__globals__, {
+            "check_version": Mock(), "check_nextest_version": Mock(),
+            "require_direct_test_launch": preflight, "supervise": supervise,
+            "total_limit_kib": lambda: 1, "read_results": lambda *_args, **_kwargs: [],
+        }), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            args = SimpleNamespace(merge=None, jobs=1, scope=("fixture",), shard="0/1",
+                                   output=Path(temporary))
+            self.assertEqual(check(args, 0), 0)
 
     def test_mutation_environment_filters_test_runner_overrides(self):
         environment = mutation_watchdog.mutation_environment(Path("/"), Path("/copies"), {
@@ -847,4 +920,7 @@ if __name__ == "__main__":
                 command, output, output, int(per_process), int(total), lock_fd,
             ))
     else:
-        unittest.main()
+        program = unittest.main(exit=False)
+        for test, reason in program.result.skipped:
+            print(f"Skipped: {test.id()} — {reason}", file=sys.stderr)
+        sys.exit(not program.result.wasSuccessful())

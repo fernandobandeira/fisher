@@ -27,5 +27,16 @@
   "flaky": [
     "           - test configured to fail if flaky",
     "     Summary [   0.007s] 1 test run: 0 passed, 1 failed, 0 skipped"
+  ],
+  "linker-kill": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file://<fixture>#fixture@0.1.0\",\"manifest_path\":\"<fixture>/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"linking with `<fixture>/linker` failed: signal: 9 (SIGKILL)\"}}"
+  ],
+  "linker-fail": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file://<fixture>#fixture@0.1.0\",\"manifest_path\":\"<fixture>/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"linking with `<fixture>/linker` failed: exit status: 75\"}}"
+  ],
+  "retry-pass": [
+    "  TRY 1 FAIL [   0.002s] (\u2500\u2500\u2500) fixture witness",
+    "  TRY 2 PASS [   0.002s] (1/1) fixture witness",
+    "     Summary [   0.005s] 1 test run: 1 passed (1 flaky), 0 skipped"
   ]
 }

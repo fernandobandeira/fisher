@@ -207,15 +207,27 @@ def test_summary(log, lines):
 
 def baseline_test_counts(item, output):
     log, lines = read_scenario_log(item, output)
+    if any(re.match(r"^\s*(?:TRY \d+ |FLAKY \d+/\d+ )", line) for line in lines):
+        raise ValueError(f"Nextest retried a baseline test. Inspect {log}.")
     tests_run, _ = test_summary(log, lines)
-    passed = re.compile(r"^\s+(?:PASS|LEAK|FLAKY \d+/\d+) \[[^\]]+\] \(\s*\d+/\d+\) ([\w-]+)(?=::| )")
+    passed = re.compile(r"^\s+(?:PASS|LEAK) \[[^\]]+\] \(\s*\d+/\d+\) ([\w-]+)(?=::| )")
     counts = Counter(match[1] for line in lines if (match := passed.match(line)))
     if not tests_run or sum(counts.values()) != tests_run:
         raise ValueError(f"Could not count every baseline test by package. Inspect {log}.")
     return counts
 
 
-def compile_error_in_package(lines, package):
+def require_compile_error(lines, package, log):
+    # Rustc reports failed tools in Cargo's JSON diagnostics. A tool can
+    # fail after another rustc process has already reported a source error.
+    tool_failure = re.compile(
+        r"^(?:linking with .+ failed:|linker .+ not found|could not exec the linker|"
+        r"the (?:msvc targets depend on the msvc linker|self-contained linker was requested)|"
+        r"(?:processing|stripping) debug info with .+ failed:|"
+        r"(?:(?:unable|failed) to|could not) (?:run|exec(?:ute)?|spawn) |"
+        r"error calling |dlltool could not create import library)"
+    )
+    source_error = False
     for line in lines:
         if not line.startswith("{"):
             continue
@@ -224,12 +236,17 @@ def compile_error_in_package(lines, package):
         except json.JSONDecodeError:
             continue
         if record.get("reason") == "compiler-message" and record["message"]["level"] == "error":
+            diagnostic = record["message"]
+            if (tool_failure.match(diagnostic["message"])
+                    or re.search(r"\bsignal: \d+\b", diagnostic.get("rendered") or diagnostic["message"])):
+                raise ValueError(f"Rustc reported a build tool failure. Inspect {log}.")
             package_id = record["package_id"]
             fragment = package_id.rsplit("#", 1)[-1]
             name = fragment.split("@", 1)[0] if "@" in fragment else Path(record["manifest_path"]).parent.name
             if package_id.startswith("path+") and name == package:
-                return True
-    return False
+                source_error = True
+    if not source_error:
+        raise ValueError(f"Cargo did not report a compile error in {package}. Inspect {log}.")
 
 
 def validate_nextest_result(item, output, baseline_counts):
@@ -248,8 +265,7 @@ def validate_nextest_result(item, output, baseline_counts):
     if summary == "Unviable":
         if any(re.search(r"\(signal: \d+.*\)$", line) for line in lines):
             raise ValueError(f"A Cargo build process was killed by a signal. Inspect {log}.")
-        if not compile_error_in_package(lines, package):
-            raise ValueError(f"Cargo did not report a compile error in {package}. Inspect {log}.")
+        require_compile_error(lines, package, log)
         return
 
     tests_run, results = test_summary(log, lines)
@@ -749,7 +765,7 @@ def run_mutants(args, lock_fd):
     command.extend([
         "--leak-dirs", "--cargo-arg=--cargo-message-format=json",
         "--cargo-arg=--user-config-file=none", "--cargo-arg=--color=never",
-        "--cargo-test-arg=--test-threads=4", "--cargo-test-arg=--no-tests=fail",
+        "--cargo-test-arg=--test-threads=1", "--cargo-test-arg=--retries=0", "--cargo-test-arg=--no-tests=fail",
         "--cargo-test-arg=--ignore-default-filter", "--cargo-test-arg=--status-level=pass",
         "--cargo-test-arg=--final-status-level=none", "--cargo-test-arg=--message-format=human",
     ])

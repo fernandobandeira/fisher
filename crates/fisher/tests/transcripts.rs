@@ -1273,6 +1273,28 @@ fn uci_move_matches(text: &str) -> bool {
 }
 
 fn reported_score(text: &str, depth: u8) -> io::Result<i32> {
+    let score = checked_score(text)?;
+    let Some(mate) = text.strip_prefix("mate ") else {
+        return Ok(score);
+    };
+    let plies = principal_variation::MATE_SCORE - score.abs();
+    if plies == 0 {
+        return Err(io::Error::other("mate 0 at a searched depth"));
+    }
+    // Past the horizon a checkmate may lie beyond the depth (D143); the
+    // variation must then reach it (`verify_mate_reached`).
+    if plies > i32::from(depth) && !looks_past_the_horizon() {
+        return Err(io::Error::other(format!(
+            "mate {mate} exceeds the search depth {depth}"
+        )));
+    }
+    Ok(score)
+}
+
+/// The score of a searched record as the replay takes it, in either kind,
+/// with any record: a `cp` outside the range of mate scores, or a mate at a
+/// distance a `u8` ply count holds, as `MATE_SCORE` less its plies.
+fn checked_score(text: &str) -> io::Result<i32> {
     if let Some(cp) = text.strip_prefix("cp ") {
         // The replay takes a score of `MATE_SCORE - plies` and above as a
         // mate. A `cp` there would pass for one, so the kind is kept by
@@ -1292,23 +1314,14 @@ fn reported_score(text: &str, depth: u8) -> io::Result<i32> {
         .parse::<i16>()
         .map(i32::from)
         .map_err(io::Error::other)?;
-    if mate == 0 {
-        return Err(io::Error::other("mate 0 at a searched depth"));
-    }
     let plies = 2 * mate.abs() - i32::from(mate > 0);
     if plies > i32::from(u8::MAX) {
         return Err(io::Error::other(format!(
             "mate {mate} is {plies} plies, more than a mate distance holds"
         )));
     }
-    // Past the horizon a checkmate may lie beyond the depth (D143); the
-    // variation must then reach it (`verify_mate_reached`).
-    if plies > i32::from(depth) && !looks_past_the_horizon() {
-        return Err(io::Error::other(format!(
-            "mate {mate} exceeds the search depth {depth}"
-        )));
-    }
-    Ok(mate.signum() * (principal_variation::MATE_SCORE - plies))
+    let sign = if mate < 0 { -1 } else { 1 };
+    Ok(sign * (principal_variation::MATE_SCORE - plies))
 }
 
 /// A mate score is as many plies as its principal variation has moves: the
@@ -1935,6 +1948,10 @@ impl<I: TranscriptIo> Session<I> {
         if expected_score == "{score}" && checked {
             verify_open_score_is_covered(&self.search_position("{score}")?, depth)?;
         }
+        // Every searched record's score has its kind and range checked,
+        // whether or not it carries a principal variation (the third review
+        // of pull request #238).
+        checked_score(info.score)?;
         let Some(full) = &info.full else {
             self.finished_depth = None;
             return Ok(());
@@ -3624,6 +3641,77 @@ fn the_replay_refuses_the_extremes_of_i32_without_panicking() -> io::Result<()> 
         );
     }
     Ok(())
+}
+
+/// A searched record without a principal variation has its score checked
+/// too (the third review of pull request #238): from the starting position,
+/// `info depth 4 score cp -2147483648 nodes 20` passed in both modes.
+#[test]
+fn a_record_without_a_variation_has_its_score_checked() -> io::Result<()> {
+    let transcript = "> position startpos\n> go depth 4\n\
+                      < info depth 4 score {score} nodes {nodes}\n< bestmove {legal}\n! exit\n";
+    for looks_past in [false, true] {
+        for score in ["cp -2147483648", "cp 99999"] {
+            let info = format!("info depth 4 score {score} nodes 20");
+            let error = rejection(with_horizon(looks_past, || {
+                run_against_fake(transcript, vec![vec![], vec![&info, "bestmove e2e4"]])
+            }));
+            assert!(
+                error.contains("lies in the range of mate scores; a mate is sent as mate N"),
+                "{score}: {error}"
+            );
+        }
+        with_horizon(looks_past, || {
+            run_against_fake(
+                transcript,
+                vec![
+                    vec![],
+                    vec!["info depth 4 score cp 0 nodes 20", "bestmove e2e4"],
+                ],
+            )
+        })?;
+    }
+    Ok(())
+}
+
+/// A line of 256 legal plies from the starting position, its last a
+/// capture (the third review of pull request #238): past the horizon at
+/// depth 255 its last move is played from the depth, so the replay counts a
+/// 256th ply, which a `u8` does not hold.
+const LONG_LINE: [&str; 16] = [
+    "b1c3 b8c6 c3d5 c6e5 d5b6 e5c4 g1f3 c4a3 f3h4 a3b5 h4f5 b5d6 h1g1 a8b8 b6a4 g8h6",
+    "a1b1 e7e6 a4c5 h8g8 f5d4 d8e7 c5a4 e7f6 d4b5 f6f3 g1h1 f3a3 a4c5 a3b3 b1a1 d6c4",
+    "h1g1 b3b4 g1h1 b4c3 c5a4 h6f5 b5d4 g8h8 g2g4 c4a5 a4b6 e8e7 b6a4 c3d3 a4c5 d3c4",
+    "c5e4 c4a6 f1h3 b8a8 a1b1 a6d3 e4c3 e7d6 d4b5 d6e5 c3e4 f5h6 e4c5 f8e7 c5a4 c7c6",
+    "b5d4 e7f8 a4c5 h6g8 h1g1 d3e3 c5e4 e3c3 d4f5 e5f4 e4g5 f8d6 f5e7 a8b8 g5e4 c3c4",
+    "e1f1 c4d4 g1h1 d4d5 f1g2 d6c5 d2d3 f4e5 g2g3 c5d6 b1a1 a5b3 c1g5 d5b5 e7d5 b3c1",
+    "h3f1 d6b4 d1e1 b4a5 g3h4 b5b6 d5f4 b6b4 f4g2 b4b6 g5f4 e5d5 e4c5 d5c5 f4d6 c5d4",
+    "g2f4 a5c3 h4g5 b6c5 f4d5 c5b6 d6b4 b8a8 e1d1 g8e7 d1d2 c1b3 d2f4 d4d5 f4c1 d5e5",
+    "b4a3 b3c5 g5h4 c5a4 b2b4 c3b2 c1g5 e5d4 a1c1 a4c3 g5f4 d4d5 f4d6 d5d6 c1b1 b2c1",
+    "h4h5 c1d2 a3b2 d2h6 f1h3 h6f4 b2a3 f4d2 b1d1 h8e8 d1f1 c3e2 h3g2 e8f8 g2d5 f8d8",
+    "f1d1 d8e8 h1e1 e8d8 d5b3 b6e3 e1f1 e3g3 a3b2 g3h4 h5h4 e2g3 f1g1 e7f5 h4h3 d8f8",
+    "d1c1 a8b8 c2c4 d2g5 g1e1 f5h4 b2c3 g5h6 c3e5 d6e7 e1f1 g3e4 e5d6 e7d8 c1e1 f8h8",
+    "f1h1 h4g2 b3a4 e4c3 d6g3 g2e3 h3h4 h8e8 a4d1 a7a6 d1a4 e3c2 h1g1 e8f8 g3d6 c3e4",
+    "e1f1 b8a8 d6e5 e4d6 f1b1 h6d2 b1c1 d2f4 g1g2 d8e8 e5c3 c2e1 c1d1 f4e3 c3e5 e1c2",
+    "g4g5 e8e7 e5a1 a8b8 h4g3 c2a3 a1b2 d6b5 g3h3 f8g8 g2g3 e7f8 h3h4 e3c1 b2a1 c1b2",
+    "g3g2 b2f6 g2g3 b5d6 d1b1 f6e7 a1c3 c6c5 c3a1 g8h8 a1c3 d6e8 b1h1 b8a8 h1g1 e7g5",
+];
+
+#[test]
+fn a_variation_beyond_255_plies_is_refused_without_panicking() {
+    let line: Vec<&str> = LONG_LINE
+        .iter()
+        .flat_map(|moves| moves.split(' '))
+        .collect();
+    assert_eq!(line.len(), 256);
+    let start = Chess::default();
+    assert_eq!(
+        principal_variation::verify_past_the_horizon_after(&[], &start, 255, 0, &line),
+        Err(format!(
+            "{}: principal variation runs past 255 plies",
+            Fen::from_position(&start, EnPassantMode::Always)
+        ))
+    );
 }
 
 // The Syzygy successors of fisher-esh.8 (expectations/past-the-horizon/syzygy/uci/)

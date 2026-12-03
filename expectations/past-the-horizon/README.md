@@ -1773,8 +1773,16 @@ fails on 4bcf584:
 | `7k/8/5KQ1/8/8/8/8/8 w - - 99 1`, depth 1, `cp 99999 pv g6g7`, through the runner | accepted: `cp 99999` and `mate 1` parsed to the same integer | the runner refuses a `cp` in the range the replay reads as a mate, so the kind survives parsing |
 | `8/k6p/5R2/7R/2K5/8/8/8 w`, depth 4, `cp -2147483648 pv h5h7 a7b8 c4b5 b8c8` | a panic in debug: the bound check negated i32::MIN | refused by the runner as above; the replay widens to i64 where it negates or takes the magnitude of a reported score, and gives an error for i32::MIN and i32::MAX in every form |
 
+The third review, of a1fa06a, found two more, each now with a test that
+fails on a1fa06a:
+
+| Line | Was | Now |
+|---|---|---|
+| From the starting position, `info depth 4 score cp -2147483648 nodes 20`, a record with no variation | accepted: the runner checked a score only with a variation | every searched record's score has its kind and range checked; the mate distance is held to the depth only where a variation is replayed, as `../uci-runner/`'s `literal-mate-score` fixture needs |
+| From the starting position, a legal line of 256 plies at depth 255, past the horizon | a panic: the ply count overflowed its `u8` | refused: "principal variation runs past 255 plies" |
+
 On main's search and on fisher-esh.5's draft (switch on, successors moved),
-every test of `fisher` passes with the corrected replay (207).
+every test of `fisher` passes with the corrected replay (209).
 
 ### The size of the table
 
@@ -1890,7 +1898,7 @@ to 4.
 Played on fisher-esh.5's search (draft pull request #235) with
 `SEARCH_LOOKS_PAST_THE_HORIZON` on, the successors of [`uci/`](uci/) and
 [`syzygy/uci/`](syzygy/uci/) moved over their namesakes, and the changes
-here, every test of `fisher` passes (207) and so does every test of
+here, every test of `fisher` passes (209) and so does every test of
 `uci` except the two whose successors are below. Every session that failed
 on that draft has a successor, or holds either way:
 

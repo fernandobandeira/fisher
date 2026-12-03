@@ -445,7 +445,10 @@ fn verify_under(
             past_the_horizon_move(horizon, &fen, &position, legal, ply, depth)?;
         }
         position.play_unchecked(legal);
-        ply += 1;
+        // Past the horizon a variation may run on; a ply count holds 255.
+        ply = ply
+            .checked_add(1)
+            .ok_or_else(|| format!("{fen}: principal variation runs past {} plies", u8::MAX))?;
         game.push(position.clone());
         drawn = drawn_by_rule(&game);
         repeated = second_occurrence_after_root(&game, earlier.len());

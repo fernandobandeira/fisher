@@ -476,13 +476,15 @@ class HeavyCheckTests(unittest.TestCase):
                 # Prepend a separately captured source error to exercise both diagnoses in one build.
                 lines = [probes["compile-error"][0], *probes[name]]
                 self.check_nextest_report(lines, "Unviable", "Build", 101,
-                                          "reported a build tool failure", rejected=True)
+                                          "reported a build tool failure" if name == "linker-kill"
+                                          else "error without a source span", rejected=True)
 
     def test_rendered_signal_rejects_unviable_even_with_source_error(self):
         probes = json.loads(NEXTEST_PROBES.read_text())
-        # Construct the header to bypass the tool-prefix check and retain the captured rendered signal.
+        # Retain the captured rendered signal under a neutral header with a source span.
         signal_record = json.loads(probes["linker-kill"][0])
         signal_record["message"]["message"] = "build helper terminated"
+        signal_record["message"]["spans"] = json.loads(probes["compile-error"][0])["message"]["spans"]
         self.check_nextest_report([probes["compile-error"][0], json.dumps(signal_record)],
                                   "Unviable", "Build", 101, "reported a build tool failure", rejected=True)
 
@@ -491,14 +493,36 @@ class HeavyCheckTests(unittest.TestCase):
         for name in ("read-only-output", "no-span"):
             with self.subTest(name=name):
                 self.check_nextest_report(probes[name], "Unviable", "Build", 101,
-                                          "did not report a compile error in src/lib.rs", rejected=True)
+                                          "error without a source span", rejected=True)
 
     def test_source_read_error_is_not_unviable_even_with_primary_span(self):
         probes = json.loads(NEXTEST_PROBES.read_text())
-        for name in ("source-read", "source-module"):
+        for name in ("source-read", "source-module", "permission", "directory", "couldnt-read"):
             with self.subTest(name=name):
                 self.check_nextest_report(probes[name], "Unviable", "Build", 101,
                                           "could not read a source file", rejected=True)
+        # Pair captured diagnostics in both orders to pin the source-read veto.
+        for lines in ([probes["compile-error"][0], *probes["couldnt-read"]],
+                      [*probes["couldnt-read"], probes["compile-error"][0]]):
+            self.check_nextest_report(lines, "Unviable", "Build", 101,
+                                      "could not read a source file", rejected=True)
+
+    def test_damaged_dependency_is_not_unviable(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        for name in ("dep-invalid", "dep-missing"):
+            with self.subTest(name=name):
+                self.check_nextest_report(probes[name], "Unviable", "Build", 101,
+                                          "could not load a dependency", rejected=True)
+
+    def test_mixed_build_failures_override_source_error(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        self.check_nextest_report(probes["mixed-write"], "Unviable", "Build", 101,
+                                  "error without a source span", rejected=True)
+        # Replay the mixed ICE build's JSON and separately isolate the panic line from the same build.
+        self.check_nextest_report(probes["ice"], "Unviable", "Build", 101,
+                                  "reported an internal compiler error", rejected=True)
+        self.check_nextest_report([probes["compile-error"][0], *probes["ice-panic-line"]],
+                                  "Unviable", "Build", 101, "reported an internal compiler error", rejected=True)
 
     def test_unviable_requires_build_failure_and_compile_error(self):
         lines = json.loads(NEXTEST_PROBES.read_text())["compile-error"]
@@ -515,8 +539,10 @@ class HeavyCheckTests(unittest.TestCase):
         for primary, file in ((False, "src/lib.rs"), (True, "src/other.rs")):
             record = json.loads(lines[0])
             record["message"]["spans"] = [{"is_primary": primary, "file_name": file}]
+            expected = ("fixture mutant: rustc reported its errors outside the mutated file"
+                        if primary else "did not report a compile error")
             self.check_nextest_report([json.dumps(record)], "Unviable", "Build", 101,
-                                      "did not report a compile error", rejected=True)
+                                      expected, rejected=True)
 
     def test_missed_requires_success_and_package_baseline_count(self):
         lines = json.loads(NEXTEST_PROBES.read_text())["missed"]

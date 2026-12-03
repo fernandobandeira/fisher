@@ -1674,6 +1674,311 @@ of `deep`, the stand-in of `deep-perft` and that of `deep-table`, 553 s in
 release here with the six running at once (the longest, the perft
 positions, took 440 s alone before).
 
+## Checks staged with a depth limit (fisher-esh.10)
+
+Found by fisher-esh.5's implementer on 2026-12-03 and fixed by an author who
+implements none of it: three checks judged the search with a verifier or a
+fixture that only works while the search stops at the horizon. Each now
+works either way, or is turned on by the switch fisher-esh.5 already sets.
+No expected value came from fisher's search: the lines and scores below are
+fisher-esh.8's (python-chess's reference past the horizon with the tables),
+the table results shakmaty-syzygy's, and the hash counts the table's own.
+
+### The transcript runner with a `SyzygyPath`
+
+With tables the runner replayed every searched line through
+`verify_with_tables`, which stops at the horizon, whatever search it
+expected. With fisher-esh.5's quiescence search, its switch on and the
+successors of `syzygy/uci/` in place, two of them matched their scores and
+failed at the replay:
+
+- `lost-capture.uci` at depth 3, cp -1000, `c5b5 a6a7 b5c6 a7a8q c6b5`:
+  "principal variation exceeds depth 3";
+- `won-capture-mate.uci` at depth 1, cp 1000, `h5h7 a7b8`:
+  "principal variation exceeds depth 1".
+
+The runner also had no rule for a root the tables rank. fisher-wkh.6 made
+fisher report each root move's table result there (D154: 20000 for a win,
+whatever the ply), which the runner read as material, so a session at a
+ranked root could not pass. No session has one.
+
+`crates/fisher/tests/support/principal_variation.rs` now has:
+
+- **At a ranked root** (D154), with either replay: the root is ranked when
+  it has no more pieces than the largest table, no castling right, a legal
+  move, and every root move's result in the tables (Stockfish 19's
+  `rank_root_moves`, as `rank_moves` in `search` writes it). The variation
+  has legal moves, none beyond the searched depth and none after a draw by
+  rule or a second occurrence after the root. If it ends in checkmate its
+  score is that mate; otherwise its score is no mate, and it is exactly its
+  root move's D154 score, as `table_score` in the tests of `search` gives
+  it, with the distances read by shakmaty-syzygy: 0 for a root move drawn
+  by rule; ranked by WDL, the WDL after the move (20000, 1, 0, -1, -20000);
+  ranked by DTZ, the sign of the root move's DTZ (Stockfish 19's
+  `root_probe`: `dtz_before_zeroing` after a capture or pawn move,
+  otherwise the DTZ after the move, negated and moved one ply from 0), at
+  20000 while that DTZ and the root's halfmove clock together stay within
+  100, and 1 past it. This replaces the runner's D137 rule, which read a
+  ranked root's score as material and probed below it only for a win
+  without DTZ: D137 still decides what the search probes, but at a ranked
+  root it no longer decides the score.
+- **Inside the depth, with either replay**: before each further move, a
+  position at ply 1 to the depth minus 1 that meets D128's conditions is
+  probed as the search probes it. A draw, a cursed win or a blessed loss is
+  exact and ends the variation there with its score; a win or a loss is a
+  bound, and the variation either ends there with the table's score (the
+  bound cut) or plays on to a score on the bound's side. Nothing at the
+  horizon or past it is probed (D142).
+- **Elsewhere, past the horizon**: `verify_past_the_horizon_with_tables`
+  replays as `verify_past_the_horizon_after` does.
+
+`transcripts.rs` replays with `verify_past_the_horizon_with_tables` when
+`SEARCH_LOOKS_PAST_THE_HORIZON` is on, and with `verify_with_tables`
+otherwise. fisher-esh.5 turns it on with the switch it already sets, and
+moves the files of `syzygy/uci/` as [Activation](#activation) says; nothing
+else changes. In a copy at da7bad3 with fisher-esh.5's search, the switch on
+and the successors moved, all 18 Syzygy sessions pass; with the runner of
+da7bad3 the two above fail as quoted.
+
+The runner's tests show the replay accepting the two lines past the
+horizon and at ranked roots, and rejecting: an illegal move; a line that does
+not reach its score (cp -700 for the lost capture, 900 for the mate line, a
+table win for d4e5 on the horizon, where nothing is probed); a quiet move
+past the horizon out of check; a line that stops in check; and at a ranked
+root material, the table win counted from the ply, the wrong sign, a mate
+the line does not reach, and a line beyond the depth, with either replay.
+`the_runner_replays_a_syzygy_session_past_the_horizon_when_it_expects_that_search`
+plays both lines through the runner against a stand-in: accepted with the
+switch on, "exceeds depth" with it off, and a line past the depth at a
+ranked root refused either way.
+
+GPT-6.2 Astra's review of pull request #238 found five lines the replay at
+666ea1d accepted. Each now has a test that the old replay passes and this
+one fails, with either replay:
+
+| Line | Was accepted | Now |
+|---|---|---|
+| `8/8/2p5/8/8/8/k7/4K3 b` (`RANKED_WON`), depth 2, `cp 1 pv c6c5` | any win ranked by DTZ took 20000 or 1 | c6c5's root DTZ is 1, so it scores 20000 alone; at the boundary a2b1 (root DTZ 9) scores 20000 at a clock of 91 and 1 at 92, and e1d2 at `RANKED_LOST` (-4) -20000 at 96 and -1 at 97 (python-chess's Syzygy reader; fisher reports the same) |
+| `8/8/7k/n3P3/8/3n4/4K3/8 b` (drawn-capture), depth 2, `cp 600 pv d3e5 e2f1` | only the last position was probed | after d3e5 the tables give an exact draw with a ply left: the line ends there at 0; past the win of h5h7 at `8/k6p/5R2/7R/2K5/8/8/8 w`, a line may reach mate 2 but not cp 1000 by material |
+| `7k/8/5KQ1/8/8/8/8/8 w - - 99 1`, depth 1, `cp 20000 pv g6g7` | a mate was checked only when one was reported | g6g7 mates: the score is mate 1 (99999) |
+| `k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w` (the fortress), depth 6, `cp 0 pv h1g2 a8b8 g2f1 b8a8 f1g2 a8b8`, in the replay that stops at the horizon | the second occurrence was seen only at the end | no move after the second occurrence after the root, in either replay; a draw of D119 still waits for fisher-1ei there |
+| `RANKED_WON` at a clock of 99, depth 2, `cp 0 pv a2b1 e1d2` | the ranked path ended no line at a draw | a2b1 reaches the hundredth ply: the line ends there at 0 |
+
+Astra's re-check of 4bcf584 found three more, each now with a test that
+fails on 4bcf584:
+
+| Line | Was | Now |
+|---|---|---|
+| `8/8/8/8/8/6K1/4Q3/7k b`, ranked, depth 2, `cp -20000 pv h1g1 e2d1`, main's own output | refused: every reached checkmate needed its mate score | a search that stops at the horizon scores a checkmate there by material, so two plies or more from the root the root move's table score stands; past the horizon the mate is seen and `mate -1` is needed (fisher-esh.5's draft sends it) |
+| `7k/8/5KQ1/8/8/8/8/8 w - - 99 1`, depth 1, `cp 99999 pv g6g7`, through the runner | accepted: `cp 99999` and `mate 1` parsed to the same integer | the runner refuses a `cp` in the range the replay reads as a mate, so the kind survives parsing |
+| `8/k6p/5R2/7R/2K5/8/8/8 w`, depth 4, `cp -2147483648 pv h5h7 a7b8 c4b5 b8c8` | a panic in debug: the bound check negated i32::MIN | refused by the runner as above; the replay widens to i64 where it negates or takes the magnitude of a reported score, and gives an error for i32::MIN and i32::MAX in every form |
+
+The third review, of a1fa06a, found two more, each now with a test that
+fails on a1fa06a:
+
+| Line | Was | Now |
+|---|---|---|
+| From the starting position, `info depth 4 score cp -2147483648 nodes 20`, a record with no variation | accepted: the runner checked a score only with a variation | every searched record's score has its kind and range checked; the mate distance is held to the depth only where a variation is replayed, as `../uci-runner/`'s `literal-mate-score` fixture needs |
+| From the starting position, a legal line of 256 plies at depth 255, past the horizon | a panic: the ply count overflowed its `u8` | refused: "principal variation runs past 255 plies" |
+
+On main's search and on fisher-esh.5's draft (switch on, successors moved),
+every test of `fisher` passes with the corrected replay (209).
+
+### The size of the table
+
+`crates/fisher/tests/staged/hash.rs` searched the starting position to depth
+6 and required 1, 16 and 64 MiB to report differently. Past the horizon all
+three reported 34,641 nodes and `bestmove b1a3 ponder a7a6`.
+
+Counted in copies whose table records every write, the starting position
+at depth 6 writes 15,846 distinct positions at the horizon and 5,222 past
+it. A table of 1 MiB holds 43,688 entries, in clusters of 4 (16 MiB 699,048,
+64 MiB 2,796,200; `search`'s `table_size.rs`). Today's search lost 230
+entries at 1 MiB, only to clusters that happened to fill, and reported 19
+more nodes; past the horizon it lost none, so every size searched alike.
+
+The fixture is now `4k3/p1pppppp/8/8/8/8/P1PPPPPP/4K3 w - - 0 1` at depth
+10, the full pawn ranks without the b-pawns, as GPT-6.2 Astra's review of
+pull request #238 found (with them it wrote 82,533 and 59,452 positions at
+about 40% more cost):
+
+| | At the horizon (3861dca) | Past it (fisher-esh.5's search) |
+|---|---|---|
+| Distinct positions written (16 and 64 MiB) | 45,409 | 47,572 |
+| Times the 43,688 entries of 1 MiB | 1.04 | 1.09 |
+| Entries 1 MiB must give up, at least | 1,721 | 3,884 |
+| Entries 1 MiB gave up | 13,948 | 17,164 |
+| Nodes at 1, 16, 64 MiB | 358,666; 356,371; 356,371 | 410,457; 404,677; 404,677 |
+
+Since it writes more positions than 1 MiB holds, 1 MiB must lose some,
+however the search picks clusters, and the checks see the loss in the
+results. At 16 MiB it lost none today and 3 past the horizon, and 16 and
+64 MiB report the same; no check relies on them differing. Kings and pawns
+make few moves past the horizon, so the search writes about one position
+for every 8 nodes either way.
+
+`uci`'s `a_hash_change_sizes_the_real_workers_table` uses the same search.
+To keep the checks' CPU time, each fresh search at a size runs once for all
+the checks, and the first search of a process that searches twice is
+`go depth 6`, which only leaves entries behind; each check that relies on
+them keeps its control. In debug the eight checks of `hash.rs` and the
+real worker's take 2.6 s of CPU on today's search and 6.2 s past the
+horizon; all nine pass on both. On a copy of either search that builds
+every table at 16 MiB, `the_size_reaches_the_search`,
+`a_hash_change_sizes_the_next_search`,
+`a_hash_of_sixty_four_mib_holds_its_memory` and the real worker's check
+fail.
+
+### Checks of `search` fed fisher's own variation
+
+`several_variations.rs` `rejects_a_later_variation_with_a_worse_reply` gave
+`check_variations`, which judges by plain minimax that stops at the
+horizon, fisher's own first variation on perft position 2 at depth 3. Past
+the horizon that variation scores cp 0 where plain minimax gives e2a6 cp
+300, so the check failed at variation 1 and never reached the bad reply of
+variation 2 it is there for. Variation 1 now comes from plain minimax
+(`plain_first_variation`), and passes alone; the assertion on variation 2
+is unchanged. The check no longer runs fisher's search, so it holds either
+way; it fails ("accepted: after h3g2, 2 plies into the principal
+variation...") on a copy whose `check_variations` skips the prefixes.
+
+Every other place in the tests of `search` and `deepening` where a verifier
+that stops at the horizon (`principal_variation::verify`, `verify_after`,
+`verify_with_tables`, `check_variations`, `check_each_prefix`, plain
+minimax) meets the live search, found by reading every call and by running
+the tests on a copy with fisher-esh.5's search (52 fail there):
+
+| Check | Status |
+|---|---|
+| `comparison.rs`: the perft positions, seeded walks, examples, open scores, mates on the horizon, `prefix_check_rejects_a_variation_through_a_worse_reply` | moved by fisher-esh.3 ([Moved comparisons](#moved-comparisons-fisher-esh3)); fisher-esh.5 deletes them |
+| `several_variations.rs` `search_passes_the_comparison_corpus`; `move_order_memory.rs` (four checks); `remembered_move/` | moved by fisher-esh.3 |
+| `draws/staged.rs`, `draws/second_occurrence/staged.rs` | moved by fisher-esh.3 and fisher-qd7 |
+| `table_positions/` (every check that runs the search) | successors named `..._past_the_horizon` (fisher-qd7) |
+| `search.rs`: `quiet_move_beats_a_capture_that_allows_a_recapture`, `stalemate_is_avoided_before_the_horizon_and_scored_as_material_on_it`, `free_knight_capture_keeps_the_remaining_material_after_a_reply`, `depth_one_counts_each_legal_move_from_the_published_positions` | successors (fisher-qd7) |
+| `search.rs`: the mate in one, the free capture, the first ten mates in two, the terminal roots and depth 0 | hold either way (fisher-qd7); they pass on the copy |
+| `syzygy.rs` and `deepening`'s Syzygy tests | successors (fisher-esh.8) |
+| `deepening`: `puzzle_keeps_the_last_finished_depth`, `explicit_limits_can_search_beyond_four_plies`, `reports_the_finished_depth_before_the_best_move` | successors (fisher-qd7) |
+| `table_positions.rs` `the_table_move_that_follows_the_previous_variation_keeps_its_place_in_a_tie` | a new position, chosen here with the references ([below](#positions-chosen-by-todays-search)) |
+| `several_variations.rs` `rejects_a_later_variation_with_a_worse_reply` | fixed here |
+
+The one other failure on that copy is no verifier: `deepening`'s
+`an_empty_directory_leaves_the_bench_at_240735_nodes` pins a node total,
+which moves with fisher-esh.5's own bench update (fisher-esh.8).
+
+### The second occurrence in the transcript replay (fisher-3gq6)
+
+The replay of `crates/fisher/tests/support/principal_variation.rs` ended a
+variation only at a draw of D119 and D120. The search on main also scores a
+second occurrence after the root as a draw (D121, fisher-01c.7), at the
+horizon and past it, so the replay now ends a variation there too, with a
+score of 0, as Stockfish 19's `Position::is_repetition` and `draw_policy.rs`
+in the tests of `search` state it: an occurrence at the root or before it
+does not count, and needs a third (D119). The replay keeps its own copy of
+that rule, as it already kept its own `sameness` and draws by rule:
+including `draw_policy.rs` and `draw_rules.rs` of `search` from the tests of
+`fisher`, as `crates/search/tests/search.rs` does inside its own crate, is
+refused by `scripts/check-source-paths` ("rustc used
+crates/search/src/tests/support/draw_policy.rs").
+
+`a_second_occurrence_after_the_root_ends_a_variation_with_score_0` uses the
+fortress `k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w` of `search`'s
+`draws/second_occurrence.rs`, which scores it cp 0 at depth 5. With either
+replay, `h1g2 a8b8 g2f1 b8a8 f1g2` at depth 5 now needs cp 0 (the position
+after h1g2 again) and refuses -200, its material; `h1g2 a8b8 g2h1 b8a8` at
+depth 4, back at the root, still needs -200; and with the first two moves
+played by the position command, the line that comes back to the position
+after h1g2 is no draw either, since that occurrence lies before the root.
+With the D121 line taken out of the replay, the check fails: "principal
+variation ends with material -200, not the score 0". No committed session
+meets it: they search to depth 4 at most, and the runner replays depths 1
+to 4.
+
+### Transcripts and fixtures of `fisher` and `uci`
+
+Played on fisher-esh.5's search (draft pull request #235) with
+`SEARCH_LOOKS_PAST_THE_HORIZON` on, the successors of [`uci/`](uci/) and
+[`syzygy/uci/`](syzygy/uci/) moved over their namesakes, and the changes
+here, every test of `fisher` passes (209) and so does every test of
+`uci` except the two whose successors are below. Every session that failed
+on that draft has a successor, or holds either way:
+
+| Session | Status |
+|---|---|
+| `castling-letters/kingside-{h,k,kk}`, `draws/insufficient-material`, `draws/opening-4-{fen,moves}`, `fen-pilot/{field-counts,move-letter-case}`, `go-depth`, `go-infinite`, `go-nodes`, `go-parameters`, `halfmove-clock`, `mate-in-one`, `multipv/{finished-depths,retained-setting}`, `new-game`, `pondering/` (18 sessions), `position-moves`, `rejected-position{,-opposite-check}`, `startpos-depth-2`, `stop-position-go` | successors in [`uci/`](uci/) (fisher-esh.3) |
+| `syzygy/search/` (9 sessions) | successors in [`syzygy/uci/`](syzygy/uci/) (fisher-esh.8), replayed past the horizon (above) |
+| `draws/opening-4-replace-position` | built from `draws/opening-4-fen`'s responses, so it follows that successor |
+| `hash/during-search`, `multipv/setoption-during-search`, `pondering/during-search`, `syzygy/during-search` | hold either way: they leave the score and variation open, and failed on the draft only because the switch was off ("does not end in the reported mate", a mate past the depth) |
+
+The fixtures of `uci` that run the real search:
+
+| Test | Before | Now |
+|---|---|---|
+| `threaded_session.rs` `quit_interrupts_real_search_and_exits_after_bestmove`, `eof_interrupts_real_search_and_exits_after_bestmove` | the puzzle `5r1k/pp4pp/5p2/1BbQp1r1/7K/7P/1PP3P1/3R3R b`: depth 1 cp -600, 30 nodes, g5g2 | the fork `3r3k/6p1/8/1p4N1/N7/3P4/8/7K b` of fisher-qd7: depth 1 cp 300, 15 nodes, b5a4, either way |
+| `threaded_session.rs` `commands_on_either_side_of_the_depth_limit` | the puzzle at depths 1 and 2 (past the horizon it scores mate 2 by c5f2 at depth 1) | kept until fisher-esh.5; successor `..._past_the_horizon` on the fork: depth 1 as above; depth 2 cp 100, d8d3, a reply among a4b2, a4b6, a4c5 and g5f7 sent as the ponder move, 30 to 662 nodes since the `go` (15 + 647, the moves the reference without cutoffs plays), as `deepening`'s fork successor reads it |
+| `threaded_session.rs` `holds_the_move_at_the_production_depth_cap` | `6bk/5p1p/5P1P/8/8/p1p5/P7/K7 b`: c3c2, the only move, stalemates; cp 400 at depth 1, 0 after | kept until fisher-esh.5; successor `..._past_the_horizon`: cp 0 at every depth (D141) |
+| `session.rs` `a_hash_change_sizes_the_real_workers_table` | the starting position at depth 6: 34,641 nodes at 1 and 16 MiB past the horizon | the size fixture of `hash.rs` (above), either way |
+
+reference.py, without and with `--past-the-horizon`, gives the fork b5a4
+alone at cp 300 over its 15 moves at depth 1 either way, and d8d3 alone at
+cp 100 over 647 moves at depth 2 past the horizon; and the depth-cap
+position c3c2 at cp 400 at depth 1 and 0 at depth 2 at the horizon, 0 at
+both past it. On the draft the successors pass and the tests they replace
+fail.
+
+### Positions chosen by today's search
+
+fisher-qd7 kept four positions chosen by how today's search behaves, each
+with a test that says to scan again if its property stops holding. On
+fisher-esh.5's draft:
+
+- **The sequence positions** (`MINOR_PIECES` and the losing captures) still
+  return bounds away from their scores:
+  `the_sequence_positions_return_bounds_away_from_their_scores_past_the_horizon`
+  passes there.
+- **The tie after the previous variation**: sample line 76's first
+  variation at depth 3 begins a1b1 b4a6 past the horizon, not c2c3 b4c6.
+  `TIE_AFTER_THE_PREVIOUS_VARIATION` is now
+  `r3kbn1/ppqbp1r1/2pp3p/1B3Pp1/P2K4/2PP2PP/RP1B1P2/1N1Q2NR w`, chosen with
+  the references alone, so that what the check needs follows from them: D73
+  keeps d1h5 at the root at depths 3 and 4, e8d8 is the only best reply
+  after it with two plies left, and with three g7f7, quiet and earlier in
+  legal order, ties e8d8, under plain minimax and under the third form past
+  the horizon. Of 4,000 positions of seeded walks from the starting position
+  (seed 20261203, 6 to 35 plies) it is the only one with all three; none of
+  the 300 sample positions has them. Both checks of those properties run:
+  `after_the_root_move_an_earlier_quiet_reply_ties_the_previous_variation_s_reply`
+  on every commit, its `_past_the_horizon` form in the release step of
+  `scripts/check` (renamed there and in `scripts/test-advisory-db`). The
+  check passes on today's search and on the draft, at settings 1 and 255,
+  and fails on both with fisher-9qg's broken copy (`previous_reply.is_some()`
+  forced to false): "depth 4, setting 1: [d1h5, g7f7]".
+- **`FIRST_VARIATION_SAMPLE`** was chosen as the positions where fisher-cba.4
+  at 9ad1cba (the table's move without its order in a tie) gives another
+  first variation at a setting above 1 than at 1. Rebuilt on both searches
+  (that order's check in `BestReply::wins_tie` forced to false), the copy
+  shows that at 74 of 4,300 positions today (the 300 of the sample and the
+  4,000 walks above) and at 10 past the horizon, none of them both, and at
+  none of the twelve past the horizon. The sample keeps its twelve and gains
+  four of those 10, the ones where the copy differs at most settings; the
+  expected value is still the result at a setting of 1 (D48, D73). The check
+  passes on both searches, and fails on the copy of each: today at the
+  first position of the twelve, past the horizon at
+  `rn4nr/2kpb2p/2b3pP/pp2pp2/6q1/3P2NR/2PKPPP1/2RQ1BN1 w`.
+- **`TRANSPOSED`** was the one sample position whose variation at depth 4
+  passes a position reached before with other counters, so that a copy
+  that plays the remembered `Move` as stored (D68) fails there when
+  deepening from an empty table. Past the horizon its variation runs
+  c6c5 d1c2 c5c4 e1d1 and no longer passes it. The copy, rebuilt on both
+  searches (each stored best move kept whole and played as stored), fails
+  that deepening at 8 positions of the 4,300 today, `TRANSPOSED` among
+  them, and at none past the horizon, though it does take effect there:
+  `a_remembered_move_is_played_from_the_position_in_hand_past_the_horizon`
+  fails on it ("a1a7 is not legal after 0 plies"). That check, whose two
+  positions share a hash and no search chose, catches the copy either way;
+  `TRANSPOSED` keeps it at the horizon, and the comment on it says so. No
+  position for the deepening check past the horizon was found: open for the
+  owner.
+
 ## Reproducing
 
     python3 -m venv venv && venv/bin/pip install chess==1.11.2
@@ -1770,6 +2075,8 @@ fisher-esh.3 moved the other comparisons of the tests of `search`
    still writes it. It moves each session of [`syzygy/uci/`](syzygy/uci/)
    over its namesake in `../uci/syzygy/search/`, where the transcript runner
    plays it (fisher-a2q.7), and points `deepening`'s session successor at
-   them.
+   them. With `SEARCH_LOOKS_PAST_THE_HORIZON` on, the runner replays those
+   sessions past the horizon outside a ranked root
+   ([fisher-esh.10](#checks-staged-with-a-depth-limit-fisher-esh10)).
 
 `seldepth/` waits for fisher-esh.6.

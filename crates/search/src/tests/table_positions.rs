@@ -641,6 +641,15 @@ pub(super) struct Transposed {
 /// supplies the expected values. If a change to the move order sends the
 /// variation another way, the position may stop showing the copy: run the
 /// sample on it again and say so in the report.
+///
+/// Past the horizon it has (fisher-esh.10): fisher-esh.5's search sends the
+/// variation at depth 4 through c6c5 d1c2 c5c4, and a copy of that search
+/// that plays the remembered `Move` as stored, deepened to depth 4 from an
+/// empty table and judged by the third form, failed at none of 4,300
+/// positions (the 300 of the sample and 4,000 of seeded walks from the
+/// starting position), against 8 today. Past the horizon the copy is still
+/// caught by `a_remembered_move_is_played_from_the_position_in_hand_past_the_horizon`,
+/// whose positions no search chose.
 pub(super) const TRANSPOSED: Transposed = Transposed {
     fen: "rnb3nr/3k1ppp/2p5/p2p4/P7/2P5/3B1PPP/3KRBNR b - - 0 18",
     depth: 4,
@@ -1325,7 +1334,16 @@ fn fullmove(position: Position) -> String {
 /// both reviews of fisher-cba.4 reported. If the table's size in the tests or
 /// the move order changes, these may stop showing a difference: run the
 /// check over the whole sample again and say so in the report.
-pub(super) const FIRST_VARIATION_SAMPLE: [&str; 12] = [
+///
+/// Past the horizon they do not (fisher-esh.10): with fisher-esh.5's search
+/// and the same fault (the table's move without its order in a tie, the
+/// copy of 9ad1cba), none of the 300 shows a difference. Of 4,300 positions
+/// (the sample and 4,000 of seeded walks from the starting position, seed
+/// 20261203, 6 to 35 plies) the copy shows one at 74 today and at 10 past
+/// the horizon, none of them both. The last four below are four of those
+/// 10, the ones where it shows at most settings; the first twelve show it
+/// today. So the sample catches the copy either way.
+pub(super) const FIRST_VARIATION_SAMPLE: [&str; 16] = [
     // Sample line 139: e7e6 a1b1 f8a3 b2a3 at setting 1, e7e6 a3b1 a6a5 b1a3
     // at setting 3.
     "r1bqkbnr/1ppppp1p/p1n3p1/8/5P2/N5PN/PPPPP2P/R1BQKB1R b KQkq - 1 4",
@@ -1341,6 +1359,11 @@ pub(super) const FIRST_VARIATION_SAMPLE: [&str; 12] = [
     "rnb1k1nr/pp2bppp/1qp5/8/3p4/6P1/PP1PPPBP/RNBQK1NR b KQkq - 3 8",
     "rnb1k1nr/6pp/1p6/2p2p2/p1Pp4/P2P2P1/P1KBBP1P/1R4NR b kq - 1 21",
     "rnb1k2r/3p1p2/1p3n2/2p5/2R4p/p1P1P3/P1KBBPPP/6NR b kq - 1 18",
+    // Past the horizon (fisher-esh.10): differences at settings 2, 3 and 255.
+    "rn4nr/2kpb2p/2b3pP/pp2pp2/6q1/3P2NR/2PKPPP1/2RQ1BN1 w - a6 0 18",
+    "rnbqk2r/pp1p1pQ1/2p1p2p/6B1/1n1b2P1/8/P1P1PP1P/RN2KBNR b kq - 1 10",
+    "2bq1b2/2pkpQ2/p2p1n1p/2B2pp1/p3PnPP/2P5/1P1K1P2/RN3BNR w - - 1 18",
+    "rnb1kbnr/2p5/3q1pp1/pp1pp2p/1P6/2NP1PP1/PBP1P2P/R2QKBNR w kq - 2 13",
 ];
 
 /// Every depth from 1 to `depth` at `setting`, with one move order memory,
@@ -1396,53 +1419,91 @@ fn the_first_variation_with_the_table_is_the_result_at_setting_one() -> TestResu
     Ok(())
 }
 
-/// Sample line 76 of `strength/ordering-sample.tsv` (fisher-9qg). Deepening
-/// to depth 4, depth 3 reports a first variation that begins c2c3 b4c6, so at
-/// depth 4 the move that follows the previous variation after c2c3 is b4c6,
-/// and the table holds it for that position too. Plain minimax scores b4a6
-/// and b4c6 equal best there, and b4a6 comes first in legal order
-/// (`after_c2c3_an_earlier_quiet_move_ties_the_previous_variation_s_move`).
-/// A copy of fisher-cba.4 that ranks the table's move in a tie as the quiet
-/// move it is, even when it follows the previous variation, lets b4a6 take
-/// its place: at depth 4 it reports c2c3 b4a6 at every setting. Of the 300
-/// sample positions, deepening to depth 4 at a setting of 1, that copy changes
-/// the first variation on 18, all at depth 4. If the move order changes, run
-/// that scan again and replace this position if it no longer shows the
-/// difference.
+/// A position where the move that follows the previous variation ties an
+/// earlier quiet move (fisher-9qg), chosen by fisher-esh.10 with the
+/// references alone, so that it holds whether the search stops at the
+/// horizon or looks past it. With plain minimax and with the reference past
+/// the horizon:
+///
+/// - D73 keeps d1h5 as the root move at depths 3 and 4 (the previous best
+///   while it is equal best, otherwise the first best in legal order);
+/// - after d1h5, which gives check, e8d8 is the only best reply with two
+///   plies left, so depth 3's first variation begins d1h5 e8d8 in any search
+///   that reports a best variation;
+/// - with three plies left, as at depth 4, the quiet moves g7f7 and e8d8
+///   both score best, and g7f7 comes first in legal order.
+///
+/// So at depth 4 the move that follows the previous variation after d1h5 is
+/// e8d8, and the table holds it for that position too. A copy of
+/// fisher-cba.4 that ranks the table's move in a tie as the quiet move it
+/// is, even when it follows the previous variation, lets g7f7 take its
+/// place: at depth 4 it reports d1h5 g7f7, at the horizon and past it (seen
+/// on fisher-esh.5's search). Found among 4,000 positions of seeded random
+/// walks from the starting position (seed 20261203, 6 to 35 plies), the
+/// only one with all three properties under both references. It replaces
+/// sample line 76 (`rnb1kb1r/ppqppppp/8/2p5/1nB4P/N3PN2/PPPP1PP1/R1BQK2R w`),
+/// whose first variation past the horizon begins a1b1 b4a6. If a check
+/// below fails on its first assertion, the references have changed: scan
+/// again.
 const TIE_AFTER_THE_PREVIOUS_VARIATION: &str =
-    "rnb1kb1r/ppqppppp/8/2p5/1nB4P/N3PN2/PPPP1PP1/R1BQK2R w Kkq - 8 8";
+    "r3kbn1/ppqbp1r1/2pp3p/1B3Pp1/P2K4/2PP2PP/RP1B1P2/1N1Q2NR w - - 3 18";
 
 /// The previous variation's first two moves, which the check below needs at
 /// depth 3 and which the decisions keep at depth 4.
-const KEPT_PREFIX: [&str; 2] = ["c2c3", "b4c6"];
+const KEPT_PREFIX: [&str; 2] = ["d1h5", "e8d8"];
 
-/// The tie the check below needs, from plain minimax: after c2c3, with three
-/// plies left as at depth 4, Black's quiet moves b4a6 and b4c6 both score
-/// best, and b4a6 comes first in legal order.
+/// The quiet reply that ties `KEPT_PREFIX[1]` with three plies left, and
+/// comes earlier in legal order.
+const EARLIER_TIED_REPLY: &str = "g7f7";
+
+/// The properties above, from plain minimax.
 #[test]
-fn after_c2c3_an_earlier_quiet_move_ties_the_previous_variation_s_move() -> TestResult {
-    let root = Position::from_fen(TIE_AFTER_THE_PREVIOUS_VARIATION)?;
-    let after = play_all(&root, &KEPT_PREFIX[..1])?;
-    check_the_tie_after_c2c3(&after, &plain_minimax(&after, 3))
+fn after_the_root_move_an_earlier_quiet_reply_ties_the_previous_variation_s_reply() -> TestResult {
+    check_the_tie_after_the_root_move(Reference::AtTheHorizon)
 }
 
 /// The same past the horizon, with the third form (D153), whose every root
-/// move's score is exact: b4a6 and b4c6 tie at cp 0 with d7d5, and b4a6
-/// comes first. The form with cutoffs past the horizon only gives the same
-/// (2.2 s in release); the third form takes 0.05 s in release, and too long
-/// in debug for every mutant.
+/// move's score is exact; too long in debug for every mutant.
 #[test]
 #[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
-fn after_c2c3_an_earlier_quiet_move_ties_the_previous_variation_s_move_past_the_horizon()
+fn after_the_root_move_an_earlier_quiet_reply_ties_the_previous_variation_s_reply_past_the_horizon()
 -> TestResult {
-    let root = Position::from_fen(TIE_AFTER_THE_PREVIOUS_VARIATION)?;
-    let after = play_all(&root, &KEPT_PREFIX[..1])?;
-    let found = Reference::PastTheHorizonWithCutoffsInside.minimax(&after, 3);
-    check_the_tie_after_c2c3(&after, &found)
+    check_the_tie_after_the_root_move(Reference::PastTheHorizonWithCutoffsInside)
 }
 
-fn check_the_tie_after_c2c3(after: &Position, found: &PlainMinimax) -> TestResult {
-    let after = *after;
+fn check_the_tie_after_the_root_move(reference: Reference) -> TestResult {
+    let root = Position::from_fen(TIE_AFTER_THE_PREVIOUS_VARIATION)?;
+    let best = |found: &PlainMinimax| -> Vec<String> {
+        found
+            .root_moves
+            .iter()
+            .filter(|&&(_, score)| score == found.score)
+            .map(|&(movement, _)| move_text(movement))
+            .collect()
+    };
+    // D73 at the root, depth by depth.
+    let mut chosen: Option<String> = None;
+    for depth in 1..=4 {
+        let tied = best(&reference.minimax(&root, depth));
+        chosen = match chosen {
+            Some(previous) if tied.contains(&previous) => Some(previous),
+            _ => tied.first().cloned(),
+        };
+        if depth >= 3 {
+            assert_eq!(
+                chosen.as_deref(),
+                Some(KEPT_PREFIX[0]),
+                "the root move at depth {depth}"
+            );
+        }
+    }
+    let after = play_all(&root, &KEPT_PREFIX[..1])?;
+    assert_eq!(
+        best(&reference.minimax_after(&[root], &after, 2)),
+        [KEPT_PREFIX[1]],
+        "the only best reply with two plies left"
+    );
+    let found = reference.minimax_after(&[root], &after, 3);
     let index = |text: &str| -> Result<usize, String> {
         let movement = play(&after, text)?;
         assert!(is_quiet(&after, movement), "{text} is not a quiet move");
@@ -1452,18 +1513,22 @@ fn check_the_tie_after_c2c3(after: &Position, found: &PlainMinimax) -> TestResul
             .position(|&(each, score)| each == movement && score == found.score)
             .ok_or_else(|| format!("{text} does not score best, {:?}", found.score))
     };
-    assert!(index("b4a6")? < index(KEPT_PREFIX[1])?, "b4c6 comes first");
+    assert!(
+        index(EARLIER_TIED_REPLY)? < index(KEPT_PREFIX[1])?,
+        "{} comes first",
+        KEPT_PREFIX[1]
+    );
     Ok(())
 }
 
 /// With the table, at a setting of 1 and of 255, depth 4's first variation
-/// begins c2c3 b4c6, the first two moves of depth 3's. D73 keeps c2c3, the
+/// begins d1h5 e8d8, the first two moves of depth 3's. D73 keeps d1h5, the
 /// root move of the last finished depth, while it is equal best. After
-/// c2c3, b4c6 follows the previous variation and is also the table's move;
-/// b4a6 ties it and comes earlier in legal order. Without a table the search
-/// tries b4c6 first as the previous variation's move and keeps it in the
+/// d1h5, e8d8 follows the previous variation and is also the table's move;
+/// g7f7 ties it and comes earlier in legal order. Without a table the search
+/// tries e8d8 first as the previous variation's move and keeps it in the
 /// tie, and D93 says a move from the table only changes which move is tried
-/// first, so the table must keep b4c6 too. Only this prefix is checked: no
+/// first, so the table must keep e8d8 too. Only this prefix is checked: no
 /// decision chooses among the equally exact continuations after it.
 #[test]
 fn the_table_move_that_follows_the_previous_variation_keeps_its_place_in_a_tie() -> TestResult {

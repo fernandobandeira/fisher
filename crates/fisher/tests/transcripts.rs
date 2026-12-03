@@ -863,7 +863,9 @@ const REPLAY_DEPTH: u8 = 4;
 /// Whether fisher's search looks past the horizon (fisher-esh). fisher-esh.5
 /// sets it when its search does: the replay of D5 then accepts a variation
 /// that runs past the depth under fisher-r6y D141 to D143 and D151
-/// (`principal_variation::verify_past_the_horizon_after`).
+/// (`principal_variation::verify_past_the_horizon_after`), and with a
+/// `SyzygyPath`, outside a root the tables rank, under D142 too
+/// (`principal_variation::verify_past_the_horizon_with_tables`, fisher-esh.10).
 const SEARCH_LOOKS_PAST_THE_HORIZON: bool = false;
 
 thread_local! {
@@ -1271,23 +1273,13 @@ fn uci_move_matches(text: &str) -> bool {
 }
 
 fn reported_score(text: &str, depth: u8) -> io::Result<i32> {
-    if let Some(cp) = text.strip_prefix("cp ") {
-        return cp.parse().map_err(io::Error::other);
-    }
-    let mate = text
-        .strip_prefix("mate ")
-        .ok_or_else(|| io::Error::other("missing score"))?
-        .parse::<i16>()
-        .map(i32::from)
-        .map_err(io::Error::other)?;
-    if mate == 0 {
+    let score = checked_score(text)?;
+    let Some(mate) = text.strip_prefix("mate ") else {
+        return Ok(score);
+    };
+    let plies = principal_variation::MATE_SCORE - score.abs();
+    if plies == 0 {
         return Err(io::Error::other("mate 0 at a searched depth"));
-    }
-    let plies = 2 * mate.abs() - i32::from(mate > 0);
-    if plies > i32::from(u8::MAX) {
-        return Err(io::Error::other(format!(
-            "mate {mate} is {plies} plies, more than a mate distance holds"
-        )));
     }
     // Past the horizon a checkmate may lie beyond the depth (D143); the
     // variation must then reach it (`verify_mate_reached`).
@@ -1296,7 +1288,40 @@ fn reported_score(text: &str, depth: u8) -> io::Result<i32> {
             "mate {mate} exceeds the search depth {depth}"
         )));
     }
-    Ok(mate.signum() * (principal_variation::MATE_SCORE - plies))
+    Ok(score)
+}
+
+/// The score of a searched record as the replay takes it, in either kind,
+/// with any record: a `cp` outside the range of mate scores, or a mate at a
+/// distance a `u8` ply count holds, as `MATE_SCORE` less its plies.
+fn checked_score(text: &str) -> io::Result<i32> {
+    if let Some(cp) = text.strip_prefix("cp ") {
+        // The replay takes a score of `MATE_SCORE - plies` and above as a
+        // mate. A `cp` there would pass for one, so the kind is kept by
+        // refusing it: UCI writes a mate as `mate N` (the review of pull
+        // request #238 saw `cp 99999` pass for `mate 1`).
+        let centipawns: i32 = cp.parse().map_err(io::Error::other)?;
+        if principal_variation::is_mate(centipawns) {
+            return Err(io::Error::other(format!(
+                "cp {centipawns} lies in the range of mate scores; a mate is sent as mate N"
+            )));
+        }
+        return Ok(centipawns);
+    }
+    let mate = text
+        .strip_prefix("mate ")
+        .ok_or_else(|| io::Error::other("missing score"))?
+        .parse::<i16>()
+        .map(i32::from)
+        .map_err(io::Error::other)?;
+    let plies = 2 * mate.abs() - i32::from(mate > 0);
+    if plies > i32::from(u8::MAX) {
+        return Err(io::Error::other(format!(
+            "mate {mate} is {plies} plies, more than a mate distance holds"
+        )));
+    }
+    let sign = if mate < 0 { -1 } else { 1 };
+    Ok(sign * (principal_variation::MATE_SCORE - plies))
 }
 
 /// A mate score is as many plies as its principal variation has moves: the
@@ -1923,6 +1948,10 @@ impl<I: TranscriptIo> Session<I> {
         if expected_score == "{score}" && checked {
             verify_open_score_is_covered(&self.search_position("{score}")?, depth)?;
         }
+        // Every searched record's score has its kind and range checked,
+        // whether or not it carries a principal variation (the third review
+        // of pull request #238).
+        checked_score(info.score)?;
         let Some(full) = &info.full else {
             self.finished_depth = None;
             return Ok(());
@@ -1940,7 +1969,14 @@ impl<I: TranscriptIo> Session<I> {
                 .front_mut()
                 .ok_or_else(|| io::Error::other("no search to replay"))?;
             if let Some(tables) = search.tables()? {
-                principal_variation::verify_with_tables(
+                // Past the horizon outside a ranked root; at one, D154 keeps
+                // the variation within the depth either way.
+                let replay = if looks_past_the_horizon() {
+                    principal_variation::verify_past_the_horizon_with_tables
+                } else {
+                    principal_variation::verify_with_tables
+                };
+                replay(
                     tables,
                     &position.earlier,
                     &position.chess,
@@ -3283,38 +3319,652 @@ fn with_tables_a_quiet_move_or_a_castling_right_is_no_table_position() -> io::Re
     Ok(())
 }
 
-// D137: random-3:320 of expectations/syzygy/search/root-ranks.tsv, a won root
-// in the tables. With DTZ nothing below it is probed, so c6c5 needs its reply;
-// without DTZ the position after c6c5 is probed, a win for Black.
+// D154 (fisher-wkh.6): at a root the tables rank, fisher reports each root
+// move's table result, a win 20000 and a draw 0 whatever the ply, and no move
+// beyond the searched depth. random-3:320 of
+// expectations/syzygy/search/root-ranks.tsv is a won root for Black, so for
+// White to move the same board is lost; random-3:924 is a drawn root. The
+// results come from shakmaty-syzygy, not from fisher. fisher-esh.10 replaces
+// the D137 check that stood here, which read a ranked root's score as
+// material.
+const RANKED_WON: &str = "8/8/2p5/8/8/8/k7/4K3 b - - 0 1";
+const RANKED_LOST: &str = "8/8/2p5/8/8/8/k7/4K3 w - - 0 1";
+const RANKED_DRAWN: &str = "8/7k/8/4P3/8/8/8/2K5 w - - 0 1";
+
+/// The replay with tables, for a search that looks past the horizon or not.
+fn replay_with_tables(
+    looks_past: bool,
+    tables: &principal_variation::Tables,
+    start: &Chess,
+    depth: u8,
+    score: i32,
+    line: &[&str],
+) -> Result<(), String> {
+    if looks_past {
+        principal_variation::verify_past_the_horizon_with_tables(
+            tables,
+            &[],
+            start,
+            depth,
+            score,
+            line,
+        )
+    } else {
+        principal_variation::verify_with_tables(tables, &[], start, depth, score, line)
+    }
+}
+
 #[test]
-fn with_tables_a_root_in_the_tables_probes_below_only_when_won_without_dtz() -> io::Result<()> {
-    const ROOT: &str = "8/8/2p5/8/8/8/k7/4K3 b - - 0 1";
-    let start = chess_from_fen(ROOT)?;
+fn at_a_ranked_root_the_score_is_the_root_move_s_table_result() -> io::Result<()> {
     let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
     let wdl_only = principal_variation::Tables::wdl_only([syzygy_directory("").as_path()])?;
-    assert_eq!(
-        principal_variation::verify_with_tables(&committed, &[], &start, 2, 19_999, ["c6c5"]),
-        Err(format!(
-            "{ROOT}: principal variation expected 2 plies, got 1"
-        ))
-    );
-    principal_variation::verify_with_tables(&committed, &[], &start, 2, 100, ["c6c5", "e1d2"])
-        .map_err(io::Error::other)?;
-    principal_variation::verify_with_tables(&wdl_only, &[], &start, 2, 19_999, ["c6c5"])
-        .map_err(io::Error::other)?;
-    // random-3:924, a drawn root: with or without DTZ nothing below it is
-    // probed, so e5e6 scores its material after the reply, not the draw.
-    const DRAWN: &str = "8/7k/8/4P3/8/8/8/2K5 w - - 0 1";
-    let drawn = chess_from_fen(DRAWN)?;
+    let won = chess_from_fen(RANKED_WON)?;
+    let lost = chess_from_fen(RANKED_LOST)?;
+    let drawn = chess_from_fen(RANKED_DRAWN)?;
+    for tables in [&committed, &wdl_only] {
+        for looks_past in [false, true] {
+            for (start, line, score) in [
+                (&won, &["c6c5"][..], 20_000),
+                (&won, &["c6c5", "e1d2"], 20_000),
+                (&won, &["a2b1", "e1d2"], 20_000),
+                (&lost, &["e1d2", "a2b1"], -20_000),
+                (&drawn, &["e5e6", "h7g7"], 0),
+                (&drawn, &["c1b2"], 0),
+            ] {
+                replay_with_tables(looks_past, tables, start, 2, score, line)
+                    .map_err(io::Error::other)?;
+            }
+        }
+    }
+    // c6c5 is a winning pawn move: its root DTZ is 1, well inside the
+    // fifty-move rule at a clock of 0, so it scores 20000 and nothing else,
+    // with DTZ and without (Astra's review of #238: 1 was accepted).
     for tables in [&committed, &wdl_only] {
         assert_eq!(
-            principal_variation::verify_with_tables(tables, &[], &drawn, 2, 0, ["e5e6"]),
+            principal_variation::verify_with_tables(tables, &[], &won, 2, 1, ["c6c5"]),
             Err(format!(
-                "{DRAWN}: principal variation expected 2 plies, got 1"
+                "{RANKED_WON}: at a root the tables rank, c6c5 scores 20000 (D154), not 1"
             ))
         );
-        principal_variation::verify_with_tables(tables, &[], &drawn, 2, 100, ["e5e6", "h7g7"])
+    }
+    Ok(())
+}
+
+/// D154 by DTZ on both sides of the fifty-move rule: a win or loss scores
+/// 20000 or -20000 while the root move's DTZ and the root's halfmove clock
+/// together stay within 100, and 1 or -1 past it. The root DTZs, from
+/// python-chess's Syzygy reader as Stockfish 19's `root_probe` takes them:
+/// a2b1 9 at `RANKED_WON`, so 91 and 92 lie either side; e1d2 -4 at
+/// `RANKED_LOST`, so 96 and 97.
+#[test]
+fn at_a_ranked_root_the_clock_decides_between_a_table_win_and_a_cursed_one() -> io::Result<()> {
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    for (fen, movement, score, wrong) in [
+        ("8/8/2p5/8/8/8/k7/4K3 b - - 91 1", "a2b1", 20_000, 1),
+        ("8/8/2p5/8/8/8/k7/4K3 b - - 92 1", "a2b1", 1, 20_000),
+        ("8/8/2p5/8/8/8/k7/4K3 w - - 96 1", "e1d2", -20_000, -1),
+        ("8/8/2p5/8/8/8/k7/4K3 w - - 97 1", "e1d2", -1, -20_000),
+    ] {
+        let start = chess_from_fen(fen)?;
+        for looks_past in [false, true] {
+            replay_with_tables(looks_past, &committed, &start, 1, score, &[movement])
+                .map_err(io::Error::other)?;
+            assert_eq!(
+                replay_with_tables(looks_past, &committed, &start, 1, wrong, &[movement]),
+                Err(format!(
+                    "{fen}: at a root the tables rank, {movement} scores {score} (D154), \
+                     not {wrong}"
+                ))
+            );
+        }
+    }
+    Ok(())
+}
+
+/// A draw by rule ends the line at a ranked root too (Astra's review of
+/// #238): with the clock at 99, a2b1 reaches the hundredth ply, a draw, so
+/// the line stops there and scores 0.
+#[test]
+fn at_a_ranked_root_a_draw_by_rule_ends_the_line() -> io::Result<()> {
+    const AT_99: &str = "8/8/2p5/8/8/8/k7/4K3 b - - 99 1";
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    let start = chess_from_fen(AT_99)?;
+    for looks_past in [false, true] {
+        replay_with_tables(looks_past, &committed, &start, 2, 0, &["a2b1"])
             .map_err(io::Error::other)?;
+        assert_eq!(
+            replay_with_tables(looks_past, &committed, &start, 2, 0, &["a2b1", "e1d2"]),
+            Err(format!(
+                "{AT_99}: principal variation continues after a draw by rule after 1 plies"
+            ))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn at_a_ranked_root_a_wrong_score_an_illegal_move_or_a_move_past_the_depth_fails() -> io::Result<()>
+{
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    let won = chess_from_fen(RANKED_WON)?;
+    let drawn = chess_from_fen(RANKED_DRAWN)?;
+    for looks_past in [false, true] {
+        let replay = |start, depth, score, line: &[&str]| {
+            replay_with_tables(looks_past, &committed, start, depth, score, line)
+        };
+        // Material, and the table win counted from the ply, are not D154's.
+        for wrong in [100, 19_999, -20_000, 0] {
+            assert_eq!(
+                replay(&won, 2, wrong, &["c6c5", "e1d2"]),
+                Err(format!(
+                    "{RANKED_WON}: at a root the tables rank, c6c5 scores 20000 (D154), \
+                     not {wrong}"
+                ))
+            );
+        }
+        assert_eq!(
+            replay(&drawn, 2, 100, &["e5e6", "h7g7"]),
+            Err(format!(
+                "{RANKED_DRAWN}: at a root the tables rank, e5e6 scores 0 (D154), not 100"
+            ))
+        );
+        // After c6c5 White is to move.
+        assert_eq!(
+            replay(&won, 2, 20_000, &["c6c5", "c5c4"]),
+            Err(format!(
+                "{RANKED_WON}: illegal principal variation move c5c4 after 1 plies"
+            ))
+        );
+        // No move beyond the searched depth, even past the horizon; c5c4 is a
+        // quiet move, and the line would end where material is not the score.
+        for (depth, line) in [
+            (1, &["c6c5", "e1d2"][..]),
+            (2, &["c6c5", "e1d2", "c5c4"]),
+            (2, &["a2b1", "e1d2", "c6c5"]),
+        ] {
+            assert_eq!(
+                replay(&won, depth, 20_000, line),
+                Err(format!(
+                    "{RANKED_WON}: principal variation exceeds depth {depth} at a root \
+                     the tables rank"
+                ))
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The checkmate at the fifty-move limit of `search`'s Syzygy tests: g6g7
+/// mates, and every other root move reaches the hundredth ply, a draw by
+/// rule, at a root the tables rank. A line that ends in checkmate needs the
+/// mate score, whatever the score reported (Astra's review of #238: cp
+/// 20000 was accepted for g6g7).
+#[test]
+fn at_a_ranked_root_a_mate_is_reached_at_its_distance() -> io::Result<()> {
+    const ROOT: &str = "7k/8/5KQ1/8/8/8/8/8 w - - 99 1";
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    let start = chess_from_fen(ROOT)?;
+    let mate_in_one = principal_variation::MATE_SCORE - 1;
+    principal_variation::verify_with_tables(&committed, &[], &start, 1, mate_in_one, ["g6g7"])
+        .map_err(io::Error::other)?;
+    principal_variation::verify_with_tables(&committed, &[], &start, 1, 0, ["f6e6"])
+        .map_err(io::Error::other)?;
+    assert_eq!(
+        principal_variation::verify_with_tables(&committed, &[], &start, 1, mate_in_one, ["f6e6"]),
+        Err(format!(
+            "{ROOT}: principal variation does not end in the reported mate"
+        ))
+    );
+    assert_eq!(
+        principal_variation::verify_with_tables(&committed, &[], &start, 1, 20_000, ["f6e6"]),
+        Err(format!(
+            "{ROOT}: at a root the tables rank, f6e6 scores 0 (D154), not 20000"
+        ))
+    );
+    for looks_past in [false, true] {
+        for wrong in [20_000, 0, -mate_in_one] {
+            assert_eq!(
+                replay_with_tables(looks_past, &committed, &start, 1, wrong, &["g6g7"]),
+                Err(format!(
+                    "{ROOT}: principal variation ends in checkmate after 1 plies, \
+                     so the score is {mate_in_one}, not {wrong}"
+                ))
+            );
+        }
+    }
+    Ok(())
+}
+
+/// A checkmate on the horizon at a ranked root (the re-check of pull request
+/// #238): from `MATED_ON_THE_HORIZON` at depth 2, h1g1 e2d1 mates at ply 2.
+/// A search that stops at the horizon scores that position by material, so
+/// the root reports h1g1's table score, as main sends it (`cp -20000 pv h1g1
+/// e2d1`); past the horizon the mate is seen (D141, D143) and only mate -1
+/// stands.
+const MATED_ON_THE_HORIZON: &str = "8/8/8/8/8/6K1/4Q3/7k b - - 0 1";
+
+#[test]
+fn at_a_ranked_root_a_mate_on_the_horizon_is_seen_only_past_it() -> io::Result<()> {
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    let start = chess_from_fen(MATED_ON_THE_HORIZON)?;
+    let line = ["h1g1", "e2d1"];
+    let mated = -(principal_variation::MATE_SCORE - 2);
+    assert_eq!(
+        replay_with_tables(false, &committed, &start, 2, -20_000, &line),
+        Ok(())
+    );
+    assert_eq!(
+        replay_with_tables(false, &committed, &start, 2, mated, &line),
+        Err(format!(
+            "{MATED_ON_THE_HORIZON}: principal variation does not end in the reported mate"
+        ))
+    );
+    assert_eq!(
+        replay_with_tables(true, &committed, &start, 2, mated, &line),
+        Ok(())
+    );
+    assert_eq!(
+        replay_with_tables(true, &committed, &start, 2, -20_000, &line),
+        Err(format!(
+            "{MATED_ON_THE_HORIZON}: principal variation ends in checkmate after 2 plies, \
+             so the score is {mated}, not -20000"
+        ))
+    );
+    // Through the runner, as main sends it and as fisher-esh.5 will.
+    with_horizon(false, || {
+        replay_line_with_tables(MATED_ON_THE_HORIZON, 2, "cp -20000", &line)
+    })?;
+    with_horizon(true, || {
+        replay_line_with_tables(MATED_ON_THE_HORIZON, 2, "mate -1", &line)
+    })?;
+    let error = rejection(with_horizon(true, || {
+        replay_line_with_tables(MATED_ON_THE_HORIZON, 2, "cp -20000", &line)
+    }));
+    assert!(
+        error.contains("so the score is -99998, not -20000"),
+        "{error}"
+    );
+    Ok(())
+}
+
+/// The score's kind survives parsing (the re-check of pull request #238): a
+/// `cp` in the range the replay reads as a mate is refused, so `cp 99999`
+/// no longer passes for `mate 1` at the ranked mate in one, and `cp
+/// -2147483648`, the least i32, is refused before any arithmetic.
+#[test]
+fn the_runner_refuses_a_centipawn_score_in_the_range_of_mates() -> io::Result<()> {
+    const MATE_IN_ONE: &str = "7k/8/5KQ1/8/8/8/8/8 w - - 99 1";
+    for looks_past in [false, true] {
+        with_horizon(looks_past, || {
+            replay_line_with_tables(MATE_IN_ONE, 1, "mate 1", &["g6g7"])
+        })?;
+        for (score, position, depth, line) in [
+            ("cp 99999", MATE_IN_ONE, 1, &["g6g7"][..]),
+            ("cp -99999", MATE_IN_ONE, 1, &["g6g7"]),
+            (
+                "cp -2147483648",
+                WON_CAPTURE_MATE,
+                4,
+                &["h5h7", "a7b8", "c4b5", "b8c8"],
+            ),
+        ] {
+            let error = rejection(with_horizon(looks_past, || {
+                replay_line_with_tables(position, depth, score, line)
+            }));
+            assert!(
+                error.contains("lies in the range of mate scores; a mate is sent as mate N"),
+                "{score}: {error}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The replay's arithmetic on a reported score is total (the re-check of
+/// pull request #238: an odd-ply bound negated `i32::MIN` and panicked). The
+/// extremes of `i32` give a replay error, in every form.
+#[test]
+fn the_replay_refuses_the_extremes_of_i32_without_panicking() -> io::Result<()> {
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    let mate = chess_from_fen(WON_CAPTURE_MATE)?;
+    let line = ["h5h7", "a7b8", "c4b5", "b8c8"];
+    for score in [i32::MIN, i32::MAX, i32::MIN + 1] {
+        for looks_past in [false, true] {
+            assert!(
+                replay_with_tables(looks_past, &committed, &mate, 4, score, &line).is_err(),
+                "{score}"
+            );
+        }
+        assert!(principal_variation::verify_after(&[], &mate, 4, score, line).is_err());
+        assert!(
+            principal_variation::verify_past_the_horizon_after(&[], &mate, 4, score, line).is_err()
+        );
+    }
+    Ok(())
+}
+
+/// A searched record without a principal variation has its score checked
+/// too (the third review of pull request #238): from the starting position,
+/// `info depth 4 score cp -2147483648 nodes 20` passed in both modes.
+#[test]
+fn a_record_without_a_variation_has_its_score_checked() -> io::Result<()> {
+    let transcript = "> position startpos\n> go depth 4\n\
+                      < info depth 4 score {score} nodes {nodes}\n< bestmove {legal}\n! exit\n";
+    for looks_past in [false, true] {
+        for score in ["cp -2147483648", "cp 99999"] {
+            let info = format!("info depth 4 score {score} nodes 20");
+            let error = rejection(with_horizon(looks_past, || {
+                run_against_fake(transcript, vec![vec![], vec![&info, "bestmove e2e4"]])
+            }));
+            assert!(
+                error.contains("lies in the range of mate scores; a mate is sent as mate N"),
+                "{score}: {error}"
+            );
+        }
+        with_horizon(looks_past, || {
+            run_against_fake(
+                transcript,
+                vec![
+                    vec![],
+                    vec!["info depth 4 score cp 0 nodes 20", "bestmove e2e4"],
+                ],
+            )
+        })?;
+    }
+    Ok(())
+}
+
+/// A line of 256 legal plies from the starting position, its last a
+/// capture (the third review of pull request #238): past the horizon at
+/// depth 255 its last move is played from the depth, so the replay counts a
+/// 256th ply, which a `u8` does not hold.
+const LONG_LINE: [&str; 16] = [
+    "b1c3 b8c6 c3d5 c6e5 d5b6 e5c4 g1f3 c4a3 f3h4 a3b5 h4f5 b5d6 h1g1 a8b8 b6a4 g8h6",
+    "a1b1 e7e6 a4c5 h8g8 f5d4 d8e7 c5a4 e7f6 d4b5 f6f3 g1h1 f3a3 a4c5 a3b3 b1a1 d6c4",
+    "h1g1 b3b4 g1h1 b4c3 c5a4 h6f5 b5d4 g8h8 g2g4 c4a5 a4b6 e8e7 b6a4 c3d3 a4c5 d3c4",
+    "c5e4 c4a6 f1h3 b8a8 a1b1 a6d3 e4c3 e7d6 d4b5 d6e5 c3e4 f5h6 e4c5 f8e7 c5a4 c7c6",
+    "b5d4 e7f8 a4c5 h6g8 h1g1 d3e3 c5e4 e3c3 d4f5 e5f4 e4g5 f8d6 f5e7 a8b8 g5e4 c3c4",
+    "e1f1 c4d4 g1h1 d4d5 f1g2 d6c5 d2d3 f4e5 g2g3 c5d6 b1a1 a5b3 c1g5 d5b5 e7d5 b3c1",
+    "h3f1 d6b4 d1e1 b4a5 g3h4 b5b6 d5f4 b6b4 f4g2 b4b6 g5f4 e5d5 e4c5 d5c5 f4d6 c5d4",
+    "g2f4 a5c3 h4g5 b6c5 f4d5 c5b6 d6b4 b8a8 e1d1 g8e7 d1d2 c1b3 d2f4 d4d5 f4c1 d5e5",
+    "b4a3 b3c5 g5h4 c5a4 b2b4 c3b2 c1g5 e5d4 a1c1 a4c3 g5f4 d4d5 f4d6 d5d6 c1b1 b2c1",
+    "h4h5 c1d2 a3b2 d2h6 f1h3 h6f4 b2a3 f4d2 b1d1 h8e8 d1f1 c3e2 h3g2 e8f8 g2d5 f8d8",
+    "f1d1 d8e8 h1e1 e8d8 d5b3 b6e3 e1f1 e3g3 a3b2 g3h4 h5h4 e2g3 f1g1 e7f5 h4h3 d8f8",
+    "d1c1 a8b8 c2c4 d2g5 g1e1 f5h4 b2c3 g5h6 c3e5 d6e7 e1f1 g3e4 e5d6 e7d8 c1e1 f8h8",
+    "f1h1 h4g2 b3a4 e4c3 d6g3 g2e3 h3h4 h8e8 a4d1 a7a6 d1a4 e3c2 h1g1 e8f8 g3d6 c3e4",
+    "e1f1 b8a8 d6e5 e4d6 f1b1 h6d2 b1c1 d2f4 g1g2 d8e8 e5c3 c2e1 c1d1 f4e3 c3e5 e1c2",
+    "g4g5 e8e7 e5a1 a8b8 h4g3 c2a3 a1b2 d6b5 g3h3 f8g8 g2g3 e7f8 h3h4 e3c1 b2a1 c1b2",
+    "g3g2 b2f6 g2g3 b5d6 d1b1 f6e7 a1c3 c6c5 c3a1 g8h8 a1c3 d6e8 b1h1 b8a8 h1g1 e7g5",
+];
+
+#[test]
+fn a_variation_beyond_255_plies_is_refused_without_panicking() {
+    let line: Vec<&str> = LONG_LINE
+        .iter()
+        .flat_map(|moves| moves.split(' '))
+        .collect();
+    assert_eq!(line.len(), 256);
+    let start = Chess::default();
+    assert_eq!(
+        principal_variation::verify_past_the_horizon_after(&[], &start, 255, 0, &line),
+        Err(format!(
+            "{}: principal variation runs past 255 plies",
+            Fen::from_position(&start, EnPassantMode::Always)
+        ))
+    );
+}
+
+// The Syzygy successors of fisher-esh.8 (expectations/past-the-horizon/syzygy/uci/)
+// outside a ranked root, past the horizon: their scores and lines are
+// python-chess's reference past the horizon with the tables; the two lines
+// are the ones fisher-esh.5's search sent there (fisher-esh.10).
+const WON_CAPTURE_MATE: &str = "8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1";
+const LOST_CAPTURE_LINE: [&str; 5] = ["c5b5", "a6a7", "b5c6", "a7a8q", "c6b5"];
+
+#[test]
+fn past_the_horizon_with_tables_a_line_may_run_past_the_depth() -> io::Result<()> {
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    let lost = chess_from_fen(LOST_CAPTURE)?;
+    let mate = chess_from_fen(WON_CAPTURE_MATE)?;
+    let won = chess_from_fen(WON_CAPTURE)?;
+    // lost-capture at depth 3: b5c6 takes the rook on the horizon, a7a8q
+    // promotes past it and c6b5 answers the check.
+    principal_variation::verify_past_the_horizon_with_tables(
+        &committed,
+        &[],
+        &lost,
+        3,
+        -1000,
+        LOST_CAPTURE_LINE,
+    )
+    .map_err(io::Error::other)?;
+    // won-capture-mate at depth 1: h5h7 takes with check, a7b8 answers it.
+    principal_variation::verify_past_the_horizon_with_tables(
+        &committed,
+        &[],
+        &mate,
+        1,
+        1000,
+        ["h5h7", "a7b8"],
+    )
+    .map_err(io::Error::other)?;
+    // won-capture at depth 1: after d4e5 White's king takes the knight past
+    // the horizon, where nothing is probed (D142): material decides.
+    principal_variation::verify_past_the_horizon_with_tables(
+        &committed,
+        &[],
+        &won,
+        1,
+        100,
+        ["d4e5", "g3f2"],
+    )
+    .map_err(io::Error::other)?;
+    // Inside the depth a table position still ends the line with its score.
+    principal_variation::verify_past_the_horizon_with_tables(
+        &committed,
+        &[],
+        &won,
+        2,
+        19_999,
+        ["d4e5"],
+    )
+    .map_err(io::Error::other)?;
+    // The replay that stops at the horizon refuses both lines.
+    assert_eq!(
+        principal_variation::verify_with_tables(
+            &committed,
+            &[],
+            &lost,
+            3,
+            -1000,
+            LOST_CAPTURE_LINE
+        ),
+        Err(format!(
+            "{LOST_CAPTURE}: principal variation exceeds depth 3"
+        ))
+    );
+    assert_eq!(
+        principal_variation::verify_with_tables(&committed, &[], &mate, 1, 1000, ["h5h7", "a7b8"]),
+        Err(format!(
+            "{WON_CAPTURE_MATE}: principal variation exceeds depth 1"
+        ))
+    );
+    Ok(())
+}
+
+#[test]
+fn past_the_horizon_with_tables_a_wrong_line_fails() -> io::Result<()> {
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    let lost = chess_from_fen(LOST_CAPTURE)?;
+    let mate = chess_from_fen(WON_CAPTURE_MATE)?;
+    let won = chess_from_fen(WON_CAPTURE)?;
+    let replay = |start, depth, score, line: &[&str]| {
+        principal_variation::verify_past_the_horizon_with_tables(
+            &committed,
+            &[],
+            start,
+            depth,
+            score,
+            line,
+        )
+    };
+    // After a7b8 Black is to move no more.
+    assert_eq!(
+        replay(&mate, 1, 1000, &["h5h7", "a7b8", "b8c8"]),
+        Err(format!(
+            "{WON_CAPTURE_MATE}: illegal principal variation move b8c8 after 2 plies"
+        ))
+    );
+    // A line that does not reach its score.
+    assert_eq!(
+        replay(&mate, 1, 900, &["h5h7", "a7b8"]),
+        Err(format!(
+            "{WON_CAPTURE_MATE}: principal variation ends with material 1000, not the score 900"
+        ))
+    );
+    assert_eq!(
+        replay(&lost, 3, -700, &LOST_CAPTURE_LINE),
+        Err(format!(
+            "{LOST_CAPTURE}: principal variation ends with material -1000, not the score -700"
+        ))
+    );
+    // A quiet move past the horizon, out of check.
+    assert_eq!(
+        replay(&lost, 3, -1000, &["c5b5", "a6a7", "b5c6", "h4g4"]),
+        Err(format!(
+            "{LOST_CAPTURE}: principal variation plays h4g4 after 3 plies, past the horizon, \
+             which is neither a capture nor a promotion to a queen, out of check"
+        ))
+    );
+    // A line that stops where its side is in check, which may not stand pat.
+    assert_eq!(
+        replay(&mate, 1, 1000, &["h5h7"]),
+        Err(format!(
+            "{WON_CAPTURE_MATE}: principal variation ends in check after 1 plies, \
+             where the side to move may not stand pat"
+        ))
+    );
+    // Nothing is probed on the horizon (D142): d4e5 at depth 1 is not the
+    // table's win.
+    assert_eq!(
+        replay(&won, 1, 19_999, &["d4e5"]),
+        Err(format!(
+            "{WON_CAPTURE}: principal variation ends with material 400, not the score 19999"
+        ))
+    );
+    Ok(())
+}
+
+/// D128 inside the depth, before each further move (Astra's review of
+/// #238, which found only the last position probed). `DRAWN_CAPTURE` is the
+/// root of `drawn-capture.uci`: after d3e5 the knights stand against the
+/// king, a draw the tables give exactly, with a ply of depth left, so the
+/// search returns 0 there and plays nothing below it. After h5h7 at
+/// `WON_CAPTURE_MATE` the two rooks win: a bound, which lets the line play on
+/// only to a score that respects it, as the mate at ply 3 does.
+const DRAWN_CAPTURE: &str = "8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1";
+
+#[test]
+fn inside_the_depth_a_table_position_ends_or_bounds_the_line() -> io::Result<()> {
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    let drawn = chess_from_fen(DRAWN_CAPTURE)?;
+    let mate = chess_from_fen(WON_CAPTURE_MATE)?;
+    for looks_past in [false, true] {
+        let replay = |start, depth, score, line: &[&str]| {
+            replay_with_tables(looks_past, &committed, start, depth, score, line)
+        };
+        assert_eq!(replay(&drawn, 2, 0, &["d3e5"]), Ok(()));
+        assert_eq!(
+            replay(&drawn, 2, 600, &["d3e5", "e2f1"]),
+            Err(format!(
+                "{DRAWN_CAPTURE}: principal variation continues after a table position with \
+                 an exact result after 1 plies"
+            ))
+        );
+        // The win of h5h7 is a lower bound for White: a line may end there
+        // at 19999, or reach the mate, but not settle for material below it.
+        // At depth 4, where both searches see the mate at ply 3.
+        assert_eq!(replay(&mate, 4, 19_999, &["h5h7"]), Ok(()));
+        assert_eq!(
+            replay(
+                &mate,
+                4,
+                principal_variation::MATE_SCORE - 3,
+                &["h5h7", "a7b8", "f6f8"]
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            replay(&mate, 4, 1000, &["h5h7", "a7b8", "c4b5", "b8c8"]),
+            Err(format!(
+                "{WON_CAPTURE_MATE}: principal variation plays on past a table bound of -19999 \
+                 after 1 plies, but its score 1000 does not respect it"
+            ))
+        );
+    }
+    Ok(())
+}
+
+/// The runner itself, with a `SyzygyPath` and the two lines of the
+/// successors: it replays them past the horizon only when it expects that
+/// search, and refuses them otherwise (fisher-esh.10).
+fn replay_line_with_tables(
+    position: &str,
+    depth: u8,
+    score: &str,
+    variation: &[&str],
+) -> io::Result<Vec<String>> {
+    const SET: &str = "setoption name SyzygyPath value test-data/syzygy";
+    const FOUND: &str = "info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).";
+    let info = format!(
+        "info depth {depth} multipv 1 score {score} nodes 1 nps 1000 tbhits 1 time 1 pv {}",
+        variation.join(" ")
+    );
+    let bestmove = match variation {
+        [first, second, ..] => format!("bestmove {first} ponder {second}"),
+        [first] => format!("bestmove {first}"),
+        [] => return Err(io::Error::other("missing first move of the variation")),
+    };
+    let transcript = format!(
+        "> {SET}\n< {FOUND}\n> position fen {position}\n> go depth {depth}\n< {info}\n\
+         < {bestmove}\n! exit\n"
+    );
+    run_against_fake(
+        &transcript,
+        vec![vec![FOUND], vec![], vec![&info, &bestmove]],
+    )
+}
+
+#[test]
+fn the_runner_replays_a_syzygy_session_past_the_horizon_when_it_expects_that_search()
+-> io::Result<()> {
+    for (position, depth, score, line) in [
+        (LOST_CAPTURE, 3, "cp -1000", &LOST_CAPTURE_LINE[..]),
+        (WON_CAPTURE_MATE, 1, "cp 1000", &["h5h7", "a7b8"]),
+    ] {
+        with_horizon(true, || {
+            replay_line_with_tables(position, depth, score, line)
+        })?;
+        let error = rejection(with_horizon(false, || {
+            replay_line_with_tables(position, depth, score, line)
+        }));
+        assert!(
+            error.contains(&format!("principal variation exceeds depth {depth}")),
+            "{position}: {error}"
+        );
+    }
+    // At a ranked root a move past the depth fails either way.
+    for looks_past in [false, true] {
+        with_horizon(looks_past, || {
+            replay_line_with_tables(RANKED_WON, 2, "cp 20000", &["c6c5", "e1d2"])
+        })?;
+        let error = rejection(with_horizon(looks_past, || {
+            replay_line_with_tables(RANKED_WON, 1, "cp 20000", &["c6c5", "e1d2"])
+        }));
+        assert!(
+            error.contains("principal variation exceeds depth 1 at a root the tables rank"),
+            "{error}"
+        );
     }
     Ok(())
 }
@@ -3403,6 +4053,67 @@ fn accepts_a_variation_that_ends_at_insufficient_material_with_score_0() -> io::
             "principal variation ends at a draw by rule after 1 plies, so the score is 0, not 300",
         );
     }
+    Ok(())
+}
+
+/// D121 (fisher-3gq6): the fortress of `search`'s `draws/second_occurrence.rs`,
+/// which scores it cp 0 at depth 5. After h1g2 a8b8 g2f1 b8a8 f1g2 the
+/// position after h1g2 occurs a second time, after the root: a draw, though
+/// Black is a bishop up for a pawn (material -200). Back at the root after
+/// four plies it is only the root's second occurrence, which needs a third
+/// (D119): material decides.
+const FORTRESS: &str = "k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1";
+
+#[test]
+fn a_second_occurrence_after_the_root_ends_a_variation_with_score_0() -> io::Result<()> {
+    let start = chess_from_fen(FORTRESS)?;
+    let after_the_root = ["h1g2", "a8b8", "g2f1", "b8a8", "f1g2"];
+    let at_the_root = ["h1g2", "a8b8", "g2h1", "b8a8"];
+    for looks_past in [false, true] {
+        let replay = |depth, score, line: &[&str]| {
+            if looks_past {
+                principal_variation::verify_past_the_horizon_after(&[], &start, depth, score, line)
+            } else {
+                principal_variation::verify_after(&[], &start, depth, score, line)
+            }
+        };
+        assert_eq!(replay(5, 0, &after_the_root), Ok(()));
+        assert_eq!(
+            replay(5, -200, &after_the_root),
+            Err(format!(
+                "{FORTRESS}: principal variation ends at a draw by rule after 5 plies, \
+                 so the score is 0, not -200"
+            ))
+        );
+        // The line ends at the second occurrence, in either replay (Astra's
+        // review of #238: the replay that stops at the horizon played on).
+        let played_on = ["h1g2", "a8b8", "g2f1", "b8a8", "f1g2", "a8b8"];
+        assert_eq!(
+            replay(6, 0, &played_on),
+            Err(format!(
+                "{FORTRESS}: principal variation continues after a second occurrence after \
+                 the root after 5 plies"
+            ))
+        );
+        assert_eq!(replay(4, -200, &at_the_root), Ok(()));
+        assert_eq!(
+            replay(4, 0, &at_the_root),
+            Err(format!(
+                "{FORTRESS}: principal variation ends with material -200, not the score 0"
+            ))
+        );
+    }
+    // Played by the position command, the root's earlier occurrence lies
+    // before the root: the line that came back to it is still no draw.
+    let root = reference_line_end(&format!("fen {FORTRESS}"), &["h1g2", "a8b8"])?;
+    let earlier = [
+        start.clone(),
+        reference_line_end(&format!("fen {FORTRESS}"), &["h1g2"])?,
+    ];
+    assert_eq!(
+        principal_variation::verify_after(&earlier, &root, 3, -200, ["g2f1", "b8a8", "f1g2"]),
+        Ok(())
+    );
     Ok(())
 }
 

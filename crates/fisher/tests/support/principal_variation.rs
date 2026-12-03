@@ -1,5 +1,6 @@
 //! Replays a principal variation with shakmaty under D5 in fisher-r6y, with
-//! the draws by rule of D119 and D120. Whether a position is drawn is
+//! the draws by rule of D119 and D120, and the second occurrence after the
+//! root of D121 (fisher-3gq6). Whether a position is drawn is
 //! shakmaty's answer: no part of fisher decides it.
 //!
 //! `verify_with_tables` also accepts a variation that ends at a position the
@@ -7,9 +8,13 @@
 //! D128 gives it. The tables are read by shakmaty-syzygy 0.28.1, a witness of
 //! D131: no part of fisher reads them here.
 //!
-//! `verify_past_the_horizon_after` replays a variation of a search that
-//! looks past the horizon (fisher-esh.2, fisher-r6y D141 to D143); the
-//! other forms replay one that stops at it.
+//! At a root the tables rank (D154, fisher-wkh.6), both tables forms take
+//! the root move's table result as the score and allow no move beyond the
+//! searched depth, whichever horizon the search has.
+//!
+//! `verify_past_the_horizon_after` and `verify_past_the_horizon_with_tables`
+//! replay a variation of a search that looks past the horizon (fisher-esh.2,
+//! fisher-r6y D141 to D143); the other forms replay one that stops at it.
 
 use std::{io, num::NonZeroU32, path::Path};
 
@@ -99,39 +104,41 @@ impl Tables {
 
     /// Whether a DTZ probe of `position` succeeds.
     fn dtz_probe_succeeds(&self, position: &Chess) -> Result<bool, String> {
+        Ok(self.dtz(position)?.is_some())
+    }
+
+    /// The DTZ table's distance for `position`, from its side to move, or
+    /// `None` when no table loaded holds it.
+    fn dtz(&self, position: &Chess) -> Result<Option<i32>, String> {
         match self.tablebase.probe_dtz(position) {
-            Ok(_) => Ok(true),
-            Err(SyzygyError::MissingTable { .. }) => Ok(false),
+            Ok(dtz) => Ok(Some(dtz.ignore_rounding().0)),
+            Err(SyzygyError::MissingTable { .. }) => Ok(None),
             Err(error) => Err(format!(
                 "shakmaty-syzygy cannot probe {position:?}: {error}"
             )),
         }
     }
 
-    /// fisher-r6y D137, as Stockfish 19's `Tablebases::rank_root_moves`
-    /// decides it (`src/syzygy/tbprobe.cpp` lines 1904 to 1960 at `sf_19`):
-    /// whether the search probes below the newest position of `game`, its
-    /// root. A root the tables hold turns probing off, unless DTZ is missing
-    /// and the best root move wins (a win, or a cursed win). The same rule as
-    /// `probes_inside` in the tests of `search`, written again here.
-    fn probes_inside(&self, game: &[Chess]) -> Result<bool, String> {
+    /// How the tables rank the newest position of `game`, its root, as
+    /// Stockfish 19's `Tablebases::rank_root_moves` decides it
+    /// (`src/syzygy/tbprobe.cpp` lines 1904 to 1960 at `sf_19`): by DTZ when
+    /// `root_probe` knows every root move, by WDL when only `root_probe_wdl`
+    /// does, and not at all when the root has more pieces than the largest
+    /// table, a castling right, no legal move, or a root move no table holds.
+    /// The same rule as `rank_moves` in `search`, written again here.
+    fn ranking(&self, game: &[Chess]) -> Result<Option<Ranking>, String> {
         let Some(root) = game.last() else {
-            return Ok(true);
+            return Ok(None);
         };
         if root.board().occupied().count() > self.tablebase.max_pieces()
             || !root.castles().castling_rights().is_empty()
         {
-            return Ok(true);
+            return Ok(None);
         }
-        let lines: Vec<Vec<Chess>> = root
-            .legal_moves()
-            .into_iter()
-            .map(|movement| {
-                let mut child = root.clone();
-                child.play_unchecked(movement);
-                game.iter().cloned().chain([child]).collect()
-            })
-            .collect();
+        let lines = root_move_lines(game, root);
+        if lines.is_empty() {
+            return Ok(None);
+        }
         // root_probe: the WDL after a capture or pawn move, nothing after a
         // draw by the fifty-move rule or repetition, the DTZ otherwise.
         let mut ranked_by_dtz = true;
@@ -147,24 +154,86 @@ impl Tables {
             ranked_by_dtz &= probed;
         }
         if ranked_by_dtz {
-            return Ok(false);
+            return Ok(Some(Ranking::Dtz));
         }
-        // root_probe_wdl: probing stays on only above a draw.
-        let mut best = None;
+        // root_probe_wdl: every root move's WDL, or no ranking.
         for line in &lines {
             let Some(child) = line.last() else { continue };
-            let wdl = if root_move_drawn(line) {
-                Wdl::Draw
-            } else {
-                match self.wdl(child)? {
-                    Some(wdl) => -wdl,
-                    None => return Ok(true),
-                }
-            };
-            best = best.max(Some(wdl));
+            if !root_move_drawn(line) && self.wdl(child)?.is_none() {
+                return Ok(None);
+            }
         }
-        Ok(best.is_some_and(|best| best > Wdl::Draw))
+        Ok(Some(Ranking::Wdl))
     }
+
+    /// D154's score for the root move that ends `line`, from the side to
+    /// move at the root, `clock` its halfmove clock: 0 for a root move drawn
+    /// by rule; otherwise, ranked by WDL, the WDL after the move (20000 for a
+    /// win, 1 for a cursed win, 0, -1, -20000), and ranked by DTZ, the sign
+    /// of the root move's DTZ, 20000 when its distance and the clock together
+    /// stay within the fifty-move rule (`|dtz| + clock <= 100`) and 1
+    /// otherwise. The root move's DTZ is Stockfish 19's `root_probe`'s
+    /// (`../../../../expectations/syzygy/search/README.md`, "The root
+    /// positions"): `dtz_before_zeroing` of the WDL after a capture or pawn
+    /// move (1, 101, 0, -101, -1), and otherwise the DTZ after the move,
+    /// negated and moved one ply further from 0. The same rule as
+    /// `table_score` in the tests of `search`, written again here, with the
+    /// distances read by shakmaty-syzygy. A checkmating root move scores a
+    /// mate instead (`verify_ranked_root`).
+    fn root_move_score(&self, line: &[Chess], ranking: Ranking, clock: u32) -> Result<i32, String> {
+        let Some(child) = line.last() else {
+            return Err("no root move".to_owned());
+        };
+        if root_move_drawn(line) {
+            return Ok(0);
+        }
+        let missing = || format!("no table holds {child:?}");
+        let wdl = -self.wdl(child)?.ok_or_else(missing)?;
+        if ranking == Ranking::Wdl {
+            return Ok(match wdl {
+                Wdl::Win => TABLE_WIN,
+                Wdl::CursedWin => 1,
+                Wdl::Draw => 0,
+                Wdl::BlessedLoss => -1,
+                Wdl::Loss => -TABLE_WIN,
+            });
+        }
+        let dtz = if child.halfmoves() == 0 {
+            match wdl {
+                Wdl::Win => 1,
+                Wdl::CursedWin => 101,
+                Wdl::Draw => 0,
+                Wdl::BlessedLoss => -101,
+                Wdl::Loss => -1,
+            }
+        } else {
+            let after = -self.dtz(child)?.ok_or_else(missing)?;
+            after + after.signum()
+        };
+        let within = dtz.unsigned_abs() + clock.min(100) <= 100;
+        Ok(dtz.signum() * if within { TABLE_WIN } else { 1 })
+    }
+}
+
+/// Which table ranks a root (Stockfish 19's `root_probe` or
+/// `root_probe_wdl`).
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Ranking {
+    Dtz,
+    Wdl,
+}
+
+/// The positions of `game`, then the position after each legal move of
+/// `root`, its newest.
+fn root_move_lines(game: &[Chess], root: &Chess) -> Vec<Vec<Chess>> {
+    root.legal_moves()
+        .into_iter()
+        .map(|movement| {
+            let mut child = root.clone();
+            child.play_unchecked(movement);
+            game.iter().cloned().chain([child]).collect()
+        })
+        .collect()
 }
 
 /// Stockfish's `is_draw(1)` after a root move: a halfmove clock of 100 or more
@@ -196,7 +265,8 @@ pub(super) fn verify(
 /// holds the positions of the game before `start`, oldest first: those the
 /// moves of the `position` command pass through.
 ///
-/// - a variation that ends at a draw by rule, at the depth or before it, has
+/// - a variation that ends at a draw by rule or at a second occurrence after
+///   the root (D121), at the depth or before it, has
 ///   a score of 0;
 /// - any other variation of `depth` plies ends where the material count
 ///   equals the score;
@@ -267,8 +337,11 @@ enum Horizon {
 /// for the side to move at `start`: `TABLE_WIN - ply` for a win, its negation
 /// for a loss, 0 for a draw, 1 and -1 for a cursed win and a blessed loss. A
 /// checkmate inside the depth still ends where the mate is, with a mate
-/// score. When `start` itself is in the tables, D137 decides whether any
-/// position below it is probed.
+/// score.
+///
+/// When the tables rank `start` (D154), the variation instead has at most
+/// `depth` legal moves, and `score` is its root move's table score
+/// (`Tables::root_move_score`), or the mate it reaches (`verify_ranked_root`).
 pub(super) fn verify_with_tables(
     tables: &Tables,
     earlier: &[Chess],
@@ -279,6 +352,31 @@ pub(super) fn verify_with_tables(
 ) -> Result<(), String> {
     verify_under(
         Horizon::Stops,
+        Some(tables),
+        earlier,
+        start,
+        depth,
+        score,
+        variation,
+    )
+}
+
+/// `verify_with_tables` for a search that looks past the horizon (D141 to
+/// D143), whose root the tables do not rank: the variation may run past the
+/// depth as in `verify_past_the_horizon_after`, and only a position inside
+/// the depth can end it with a table score, since nothing is probed at the
+/// horizon or past it (D142). At a ranked root D154 holds as in
+/// `verify_with_tables`: no move beyond the searched depth.
+pub(super) fn verify_past_the_horizon_with_tables(
+    tables: &Tables,
+    earlier: &[Chess],
+    start: &Chess,
+    depth: u8,
+    score: i32,
+    variation: impl IntoIterator<Item: AsRef<str>>,
+) -> Result<(), String> {
+    verify_under(
+        Horizon::LookedPast,
         Some(tables),
         earlier,
         start,
@@ -299,12 +397,29 @@ fn verify_under(
 ) -> Result<(), String> {
     let fen = Fen::from_position(start, EnPassantMode::Always);
     let mut game: Vec<_> = earlier.iter().chain([start]).cloned().collect();
-    let probing = probed_below(tables, &game)?;
+    if let Some(tables) = tables
+        && let Some(ranking) = tables.ranking(&game)?
+    {
+        return verify_ranked_root(
+            horizon, tables, ranking, &fen, game, depth, score, variation,
+        );
+    }
+    let probing = tables;
     let mut position = start.clone();
     let mut ply = 0;
     let mut drawn = false;
+    let mut repeated = false;
+    let mut bounds = Vec::new();
     for movement in variation {
         let text = movement.as_ref();
+        // A second occurrence after the root ends the variation (D121), as
+        // the search scores it there whatever its horizon.
+        if repeated {
+            return Err(format!(
+                "{fen}: principal variation continues after a second occurrence after the root \
+                 after {ply} plies"
+            ));
+        }
         // A draw by rule ends the variation, as it ends the walk.
         // TODO(fisher-1ei): reject it for a search that stops at the horizon
         // too, once the tests whose stand-in knows no draw are moved.
@@ -313,6 +428,16 @@ fn verify_under(
                 "{fen}: principal variation continues after a draw by rule after {ply} plies"
             ));
         }
+        // D128: the search probed this position before playing on from it.
+        if !drawn && let Some(probe) = interior_probe(probing, &position, ply, depth)? {
+            if probe.bound == ProbeBound::Exact {
+                return Err(format!(
+                    "{fen}: principal variation continues after a table position with an \
+                     exact result after {ply} plies"
+                ));
+            }
+            bounds.push((ply, probe));
+        }
         let legal = reference_move(&position, text).ok_or_else(|| {
             format!("{fen}: illegal principal variation move {text} after {ply} plies")
         })?;
@@ -320,12 +445,19 @@ fn verify_under(
             past_the_horizon_move(horizon, &fen, &position, legal, ply, depth)?;
         }
         position.play_unchecked(legal);
-        ply += 1;
+        // Past the horizon a variation may run on; a ply count holds 255.
+        ply = ply
+            .checked_add(1)
+            .ok_or_else(|| format!("{fen}: principal variation runs past {} plies", u8::MAX))?;
         game.push(position.clone());
         drawn = drawn_by_rule(&game);
+        repeated = second_occurrence_after_root(&game, earlier.len());
+    }
+    for (at, probe) in bounds {
+        probe.check_continuation(&fen, at, score)?;
     }
 
-    if drawn {
+    if drawn || repeated {
         return if score == 0 {
             Ok(())
         } else {
@@ -360,8 +492,9 @@ fn verify_end(
     score: i32,
 ) -> Result<(), String> {
     if is_mate(score) {
-        let expected = MATE_SCORE - score.abs();
-        if i32::from(ply) != expected {
+        // Widened: a reported score may be any i32, i32::MIN included.
+        let expected = i64::from(MATE_SCORE) - i64::from(score).abs();
+        if i64::from(ply) != expected {
             return Err(format!(
                 "{fen}: principal variation expected {expected} plies, got {ply}"
             ));
@@ -435,16 +568,169 @@ fn past_the_horizon_move(
     }
 }
 
-/// The tables, when D137 leaves probing on below the newest position of
-/// `game`, the root.
-fn probed_below<'a>(
-    tables: Option<&'a Tables>,
-    game: &[Chess],
-) -> Result<Option<&'a Tables>, String> {
-    match tables {
-        Some(tables) if tables.probes_inside(game)? => Ok(Some(tables)),
-        _ => Ok(None),
+/// D154 at a root the tables rank, the newest position of `game`: every
+/// move of `variation` is legal, none lies beyond `depth`, and none follows
+/// a draw by rule or a second occurrence after the root (D119, D121), where
+/// the search line ends. If the variation ends in a checkmate the search
+/// sees, `score` is that mate, at its distance; otherwise it is no mate, and
+/// it is the root move's table score (`Tables::root_move_score`). Below the
+/// root the moves are not scored: the table backs the score.
+///
+/// The search sees a checkmate inside the depth, and a root move that mates,
+/// either way, and past the horizon one at the depth or beyond it too
+/// (D141, D143). A search that stops at the horizon scores a position there
+/// by material, so a checkmate on the horizon two plies or more from the
+/// root leaves the root move's table score: from `8/8/8/8/8/6K1/4Q3/7k b`
+/// at depth 2, main sends `cp -20000 pv h1g1 e2d1` (the review of pull
+/// request #238).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the replay's inputs, passed through from verify_under"
+)]
+fn verify_ranked_root(
+    horizon: Horizon,
+    tables: &Tables,
+    ranking: Ranking,
+    fen: &Fen,
+    mut game: Vec<Chess>,
+    depth: u8,
+    score: i32,
+    variation: impl IntoIterator<Item: AsRef<str>>,
+) -> Result<(), String> {
+    let root = game.len() - 1;
+    let Some(mut position) = game.last().cloned() else {
+        return Err(format!("{fen}: no root to replay"));
+    };
+    let clock = position.halfmoves();
+    let mut ply = 0;
+    let mut root_move = None;
+    let mut drawn = false;
+    for movement in variation {
+        let text = movement.as_ref();
+        if drawn {
+            return Err(format!(
+                "{fen}: principal variation continues after a draw by rule after {ply} plies"
+            ));
+        }
+        let legal = reference_move(&position, text).ok_or_else(|| {
+            format!("{fen}: illegal principal variation move {text} after {ply} plies")
+        })?;
+        if ply >= depth {
+            return Err(format!(
+                "{fen}: principal variation exceeds depth {depth} at a root the tables rank"
+            ));
+        }
+        position.play_unchecked(legal);
+        ply += 1;
+        game.push(position.clone());
+        drawn = drawn_by_rule(&game) || second_occurrence_after_root(&game, root);
+        if root_move.is_none() {
+            root_move = Some((text.to_owned(), game.clone()));
+        }
     }
+    let Some((text, line)) = root_move else {
+        return Err(format!("{fen}: principal variation has no root move"));
+    };
+    let seen = horizon == Horizon::LookedPast || ply < depth || ply == 1;
+    if position.is_checkmate() && seen {
+        let mated = MATE_SCORE - i32::from(ply);
+        let expected = if ply.is_multiple_of(2) { -mated } else { mated };
+        return if score == expected {
+            Ok(())
+        } else {
+            Err(format!(
+                "{fen}: principal variation ends in checkmate after {ply} plies, \
+                 so the score is {expected}, not {score}"
+            ))
+        };
+    }
+    if is_mate(score) {
+        return Err(format!(
+            "{fen}: principal variation does not end in the reported mate"
+        ));
+    }
+    let expected = tables.root_move_score(&line, ranking, clock)?;
+    if score == expected {
+        Ok(())
+    } else {
+        Err(format!(
+            "{fen}: at a root the tables rank, {text} scores {expected} (D154), not {score}"
+        ))
+    }
+}
+
+/// D128's result for a position inside the depth that the search probes
+/// before playing on from it, from its side to move.
+#[derive(Clone, Copy)]
+struct InteriorProbe {
+    value: i32,
+    bound: ProbeBound,
+}
+
+/// A draw, a cursed win and a blessed loss are exact and return at once; a
+/// win is a lower bound and a loss an upper bound, which return only when
+/// they cut (D128, Stockfish 19's `search`).
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ProbeBound {
+    Exact,
+    Lower,
+    Upper,
+}
+
+impl InteriorProbe {
+    /// A variation that plays on past this position, `at` plies from the
+    /// start, did so because the bound did not cut: its score, from this
+    /// position's side to move, lies on the bound's side of the table's
+    /// value.
+    fn check_continuation(self, fen: &Fen, at: u8, score: i32) -> Result<(), String> {
+        // Widened: a reported score may be any i32, i32::MIN included.
+        let ours = if at.is_multiple_of(2) {
+            i64::from(score)
+        } else {
+            -i64::from(score)
+        };
+        let respected = match self.bound {
+            ProbeBound::Exact => false,
+            ProbeBound::Lower => ours >= i64::from(self.value),
+            ProbeBound::Upper => ours <= i64::from(self.value),
+        };
+        if respected {
+            Ok(())
+        } else {
+            Err(format!(
+                "{fen}: principal variation plays on past a table bound of {} after {at} plies, \
+                 but its score {score} does not respect it",
+                self.value
+            ))
+        }
+    }
+}
+
+/// D128's probe of `position`, `ply` plies from the start: `None` at the
+/// start, at the depth or past it (D142), at a checkmate or a stalemate, and
+/// where D128's conditions or the loaded tables leave it unprobed.
+fn interior_probe(
+    probing: Option<&Tables>,
+    position: &Chess,
+    ply: u8,
+    depth: u8,
+) -> Result<Option<InteriorProbe>, String> {
+    let Some(tables) = probing else {
+        return Ok(None);
+    };
+    if ply == 0 || ply >= depth || position.is_checkmate() || position.is_stalemate() {
+        return Ok(None);
+    }
+    Ok(tables.score_at(position, ply)?.map(|value| InteriorProbe {
+        value,
+        bound: if value > 1 {
+            ProbeBound::Lower
+        } else if value < -1 {
+            ProbeBound::Upper
+        } else {
+            ProbeBound::Exact
+        },
+    }))
 }
 
 /// D128's score where a variation ends before the depth at a table position,
@@ -485,7 +771,9 @@ fn verify_short(fen: &Fen, position: &Chess, ply: u8, depth: u8, score: i32) -> 
     }
 }
 
-fn is_mate(score: i32) -> bool {
+/// Whether `score` encodes a mate: `MATE_SCORE - plies` for any ply count a
+/// `u8` holds, or its negation.
+pub(super) fn is_mate(score: i32) -> bool {
     score.unsigned_abs() >= (MATE_SCORE - i32::from(u8::MAX)).unsigned_abs()
 }
 
@@ -516,6 +804,24 @@ fn sameness(position: &Chess) -> Setup {
     setup.halfmoves = 0;
     setup.fullmoves = NonZeroU32::MIN;
     setup
+}
+
+/// D121 for the newest position of `game`, whose root is `game[root]`: it
+/// occurred before at a position after the root. An occurrence at the root
+/// or before it does not count; D119 needs a third there (Stockfish 19's
+/// `Position::is_repetition`, as `draw_policy.rs` in the tests of `search`
+/// states it). The same rule as `second_occurrence_after_root` there, written
+/// again here: `scripts/check-source-paths` lets no test of `fisher` compile
+/// a source file of `search`.
+fn second_occurrence_after_root(game: &[Chess], root: usize) -> bool {
+    let Some((newest, before)) = game.split_last() else {
+        return false;
+    };
+    let newest_sameness = sameness(newest);
+    before
+        .iter()
+        .skip(root.saturating_add(1))
+        .any(|earlier| sameness(earlier) == newest_sameness)
 }
 
 /// D119 for the newest position of `game`, which holds the positions of a

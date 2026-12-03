@@ -381,21 +381,23 @@ fn rejects_a_reply_copied_from_a_different_variation() -> TestResult {
     )
 }
 
+/// Variation 1 comes from plain minimax, the reference `check_variations`
+/// judges by, so the check reaches variation 2 whatever horizon fisher's
+/// search has: fed fisher's own first variation, it stopped at variation 1
+/// once the search looked past the horizon (fisher-esh.10).
 #[test]
 fn rejects_a_later_variation_with_a_worse_reply() -> TestResult {
     let root =
         Position::from_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1")?;
-    let single = crate::minimax(&root, 3);
+    let (score, best) = plain_first_variation(&root, 3).ok_or("no first variation")?;
     let worse_reply = play(&root, ["d5d6", "h3g2", "e2a6"])?;
+    check_variations(&root, 3, 1, &[(score, &best)])?;
     assert_rejected(
         check_variations(
             &root,
             3,
             2,
-            &[
-                (single.score, &single.principal_variation),
-                (Score::Centipawns(200), &worse_reply),
-            ],
+            &[(score, &best), (Score::Centipawns(200), &worse_reply)],
         ),
         concat!(
             "after h3g2, 2 plies into the principal variation, ",

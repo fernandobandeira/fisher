@@ -23,6 +23,8 @@ UPDATE = ["pr", "update-branch", "42"]
 UPDATE_ERROR = {"error": "X Cannot update PR branch due to conflicts"}
 FIRST_BASE = "a" * 40
 SECOND_BASE = "b" * 40
+TIMELINE = ["api", "--paginate", "--slurp", "repos/{owner}/{repo}/issues/42/timeline?per_page=100"]
+WORKFLOW = "repos/{owner}/{repo}/actions"
 
 STAND_IN = """\
     import json
@@ -114,9 +116,27 @@ def check(name, status, conclusion="", started="2026-11-26T01:00:00Z", job=100):
     }
 
 
+def suite(*jobs, head="first-head", base="main", timeline=(), attempt=1, run_status="completed"):
+    runs = ["api", f"{WORKFLOW}/workflows/check.yml/runs?event=pull_request&head_sha={head}&per_page=100"]
+    run = {"id": 99, "head_sha": head, "created_at": "2026-11-26T01:00:00Z",
+           "html_url": "https://example.invalid/runs/99", "status": run_status, "run_attempt": attempt,
+           "pull_requests": [{"number": 42, "base": {"ref": base}}]}
+    steps = [(runs, {"workflow_runs": [run]}), (TIMELINE, [timeline])]
+    if not timeline:
+        records = [{"name": job[0], "status": "completed", "conclusion": job[1],
+                    "run_attempt": job[2] if len(job) == 3 else 1} for job in jobs]
+        report = {"total_count": len(records), "jobs": records}
+        path = f"{WORKFLOW}/runs/99/jobs?per_page=100"
+        if attempt == 1:
+            steps.append((["api", f"{path}&filter=latest"], report))
+        else:
+            steps.append((["api", "--paginate", "--slurp", f"{path}&filter=all"], [report]))
+    return steps
+
+
 class AwaitMergeTest(unittest.TestCase):
     def run_with_controlled_time(self, steps, *, timeout="4", interval="0.25",
-                                 expected_sleeps=None, expected_timeouts=None):
+                                 expected_sleeps=None, expected_timeouts=None, check_once=False):
         # Deadline fixtures can explicitly expect repeated calls to the last step.
         call_limit = len(steps) if expected_timeouts is None else len(expected_timeouts)
         sleep_limit = None if expected_sleeps is None else len(expected_sleeps)
@@ -124,7 +144,7 @@ class AwaitMergeTest(unittest.TestCase):
             root = Path(directory)
             result = subprocess.run(
                 [sys.executable, str(Path(__file__).resolve()), "--run-fixture",
-                 "42", "--timeout", timeout, "--interval", interval],
+                 "42", "--timeout", timeout, "--interval", interval, *(["--check"] if check_once else [])],
                 cwd=root, input=json.dumps((steps, call_limit, sleep_limit)),
                 capture_output=True, text=True,
                 timeout=HANG_TIMEOUT,
@@ -199,6 +219,7 @@ class AwaitMergeTest(unittest.TestCase):
                 self.assert_steps([
                     pull(merge_state="BEHIND"), (BASE, FIRST_BASE), (UPDATE, ""),
                     pull(head="second-head", checks=[check("coverage", "COMPLETED", conclusion)]),
+                    *suite(("coverage", conclusion.lower()), head="second-head"),
                 ], 1, f"required check coverage finished with {conclusion} at second-head")
 
     def test_waits_for_pending_checks_and_ignores_other_results(self):
@@ -359,6 +380,65 @@ class AwaitMergeTest(unittest.TestCase):
 
     def test_draft_ends_wait(self):
         self.assert_steps([pull(draft=True)], 1, "Pull request #42 is a draft")
+
+    def test_pending_ready_suite_ignores_stale_failure_on_same_head(self):
+        self.assert_steps([
+            pull(checks=[check("mutation", "COMPLETED", "FAILURE")]),
+            *suite(("check", "success")),
+            pull(state="MERGED"),
+        ], 0, "merged")
+
+    def test_check_once_stops_on_a_green_draft(self):
+        self.assert_steps([pull(draft=True, checks=[
+            check(name, "COMPLETED", "SUCCESS") for name in ("check", "coverage", "guard-change")
+        ])], 1, "is a draft", check_once=True)
+
+    def test_check_once_rejects_a_previous_suite_after_readiness(self):
+        self.assert_steps([
+            pull(checks=[check("mutation", "COMPLETED", "SUCCESS")]),
+            *suite(timeline=[{"event": "ready_for_review", "created_at": "2026-11-26T01:02:00Z"}]),
+        ], 1, "waiting for a ready Check run", check_once=True)
+
+    def test_check_once_requires_its_own_passing_mutation_job(self):
+        guard = check("guard-change", "COMPLETED", "SUCCESS")
+        stale = check("mutation", "COMPLETED", "SUCCESS")
+        for verdict, status in (((), 1), ((("mutation", "skipped"),), 1), ((("mutation", "success"),), 0)):
+            with self.subTest(verdict=verdict):
+                self.assert_steps([
+                    pull(checks=[guard, stale]),
+                    *suite(("check", "success"), ("coverage", "success"), *verdict),
+                ], status, "passing checks" if status == 0 else "no passing mutation", check_once=True)
+
+    def test_check_once_rejects_a_draft_suite_even_after_readiness(self):
+        self.assert_steps([
+            pull(),
+            *suite(("mutation deferred (draft)", "success")),
+        ], 1, "waiting for a ready Check run", check_once=True)
+
+    def test_check_once_selects_newest_suite_even_if_an_old_rerun_finished_later(self):
+        runs, timeline, report = suite(("check", "success"), ("coverage", "success"))
+        command, payload = runs
+        latest, = payload["workflow_runs"]
+        older = {**latest, "id": 98, "created_at": "2026-11-26T00:50:00Z",
+                 "updated_at": "2026-11-26T01:20:00Z"}
+        self.assert_steps([
+            pull(checks=[check("mutation", "COMPLETED", "SUCCESS")]),
+            (command, {"workflow_runs": [older, latest]}), timeline, report,
+        ], 1, "no passing mutation", check_once=True)
+
+    def test_check_once_retains_jobs_across_a_partial_rerun(self):
+        self.assert_steps([
+            pull(checks=[check("guard-change", "COMPLETED", "SUCCESS")]),
+            *suite(("mutation", "success", 2), ("check", "success"), ("coverage", "success"),
+                   ("mutation", "failure"), attempt=2),
+        ], 0, "passing checks", check_once=True)
+
+    def test_check_once_waits_for_a_queued_rerun(self):
+        self.assert_steps([
+            pull(checks=[check("guard-change", "COMPLETED", "SUCCESS")]),
+            *suite(("check", "success"), ("coverage", "success"), ("mutation", "success"),
+                   attempt=2, run_status="queued"),
+        ], 1, "waiting for its ready Check run", check_once=True)
 
     def test_conflict(self):
         self.assert_steps([

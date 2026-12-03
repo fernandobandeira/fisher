@@ -505,9 +505,12 @@ class Gate(unittest.TestCase):
         for event_name, action in (
             ("pull_request", "opened"), ("pull_request", "ready_for_review"),
             ("pull_request", "synchronize"), ("push", None), ("schedule", None),
+            ("pull_request", "fork without a draft flag"),
         ):
             with self.subTest(event_name=event_name, action=action):
                 event = {"action": action, "pull_request": {"draft": False}} if action else {}
+                if action == "fork without a draft flag":
+                    event = {"action": "opened", "pull_request": {"number": 42}}
                 github = {"event_name": event_name, "event": event}
                 needs = {"classify": {"result": "skipped"}}
                 self.assertTrue(evaluate(job_condition("mutation-part"), github=github, needs=needs))
@@ -519,24 +522,37 @@ class Gate(unittest.TestCase):
         group = " ".join(group.split())
         cancel = re.search(r"(?m)^  cancel-in-progress: \$\{\{ (.+) \}\}$", WORKFLOW)[1]
         types = re.search(r"(?m)^  pull_request:\n    types: \[(.+)\]$", WORKFLOW)[1]
-        for run, (action, changes) in enumerate((
-            ("opened", {}),
-            ("edited", {"title": {"from": "old title"}}),
-            ("edited", {"body": {"from": "old body"}}),
-            ("synchronize", {}),
-            ("reopened", {}),
-            ("ready_for_review", {}),
-            ("converted_to_draft", {}),
+        for run, (action, changes, draft, attempt) in enumerate((
+            ("opened", {}, False, 1),
+            ("opened", {}, True, 2),
+            ("edited", {"title": {"from": "old title"}}, False, 1),
+            ("edited", {"body": {"from": "old body"}}, True, 1),
+            ("synchronize", {}, False, 1),
+            ("reopened", {}, False, 1),
+            ("ready_for_review", {}, False, 1),
+            ("converted_to_draft", {}, True, 1),
+            ("opened", {}, None, 1),
         ), start=1):
             with self.subTest(action=action, changes=changes):
                 self.assertIn(action, types.split(", "))
                 github = {
-                    "event_name": "pull_request", "run_id": run, "run_attempt": 1,
-                    "event": {"action": action, "changes": changes, "pull_request": {"number": 42}},
+                    "event_name": "pull_request", "run_id": run, "run_attempt": attempt,
+                    "event": {"action": action, "changes": changes,
+                              "pull_request": {"number": 42, "draft": draft}},
                 }
+                if draft is None:
+                    github["event"] = {"action": action, "number": 42}
                 match = re.fullmatch(r"(.*?)\$\{\{ (.+) \}\}", group)
-                self.assertEqual(match[1] + evaluate(match[2], github=github), "check-pr-42")
+                expected = "check-pr-42-draft" if draft else "check-pr-42-ready"
+                self.assertEqual(match[1] + evaluate(match[2], github=github), expected)
                 self.assertTrue(evaluate(cancel, github=github))
+
+    def test_reconcile_step_retains_its_generated_name(self):
+        self.assertIn(
+            '      - run: scripts/check-mutants --scope "$MUTATION_SCOPE" '
+            '--merge target/mutation-parts --parts "$MUTATION_PARTS"',
+            job_block("mutation"),
+        )
 
 
 if __name__ == "__main__":

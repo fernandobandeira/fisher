@@ -70,7 +70,7 @@ pub(super) const CASES: [Case; 4] = [
 
 /// Each root move's rank (`order`) and D154 score, by its UCI text, or
 /// `None` when the tables do not rank the root.
-pub(super) type Ranking = Option<Vec<(String, i32, i32)>>;
+pub(super) type Ranking = Option<Vec<(String, i128, i32)>>;
 
 /// A ranking of a root under one case.
 pub(super) type Ranker = dyn Fn(Case, &Position) -> Result<Ranking, Box<dyn Error>>;
@@ -143,7 +143,7 @@ pub(super) fn check_ranks(case: Case, rank: &Ranker) -> Result<usize, Box<dyn Er
                 .iter()
                 .find(|(text, _, _)| text == movement)
                 .ok_or_else(|| format!("{}: {movement} not ranked", root.id))?;
-            if (*actual_order, *actual_score) != (order, score) {
+            if (*actual_order, *actual_score) != (i128::from(order), score) {
                 return Err(format!(
                     "{} {movement}, rule {}, {} DTZ: rank {actual_order} and score \
                      {actual_score}, not {order} and {score}",
@@ -207,7 +207,7 @@ fn root_probe(tables: &Tables, root: &Chess) -> Ranking {
     let mut ranked = Vec::new();
     for (text, child) in children(root) {
         let order = dtz_order(root_move_dtz(tables, root, &child)?, clock);
-        ranked.push((text, order, dtz_score(order, bound)));
+        ranked.push((text, i128::from(order), dtz_score(order, bound)));
     }
     Some(ranked)
 }
@@ -295,7 +295,7 @@ fn root_probe_wdl(tables: &Tables, root: &Chess) -> Ranking {
             -2 => -20_000,
             _ => 0,
         };
-        ranked.push((text, order, score));
+        ranked.push((text, i128::from(order), score));
     }
     Some(ranked)
 }
@@ -361,7 +361,11 @@ fn full_win_rank(case: Case, position: &Position) -> Ranking {
             .into_iter()
             .map(|(text, order, score)| {
                 let promoted = !case.rule50 && score == 20_000;
-                (text, if promoted { MAX_DTZ } else { order }, score)
+                (
+                    text,
+                    if promoted { i128::from(MAX_DTZ) } else { order },
+                    score,
+                )
             })
             .collect()
     })
@@ -398,5 +402,23 @@ fn rule_off_dtz_uses_the_real_halfmove_clock_above_100() -> TestResult {
     expected.sort_unstable();
     actual.sort_unstable();
     assert_eq!(actual, expected);
+    Ok(())
+}
+
+#[test]
+fn rule_off_dtz_preserves_rank_order_at_large_halfmove_clocks() -> TestResult {
+    for clock in [3_000_000_000_u64, u64::MAX] {
+        let root = Position::from_fen(&format!("8/3B4/8/1R6/5r2/4K3/8/5k2 b - - {clock} 1"))?;
+        let ranked = search_under(CASES[1], &root)?.ok_or("search did not rank the root")?;
+        let order = |text: &str| {
+            ranked
+                .iter()
+                .find(|(movement, _, _)| movement == text)
+                .map(|(_, order, _)| *order)
+                .ok_or_else(|| format!("missing rank for {text}"))
+        };
+        // Astra's review of #240 gave the root DTZ magnitudes 115 and 2.
+        assert_eq!(order("f4c4")? - order("f1g2")?, 113, "clock {clock}");
+    }
     Ok(())
 }

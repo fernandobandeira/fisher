@@ -440,3 +440,57 @@ fn check_search(entries: usize, expected: usize) -> TestResult {
     assert_eq!(checked, expected);
     Ok(())
 }
+
+#[test]
+fn changing_probing_compares_the_settings_in_use() -> TestResult {
+    let tables = Tablebase::open(COMMITTED)?;
+    let defaults = TablebaseProbing::default();
+    let limit_four = TablebaseProbing {
+        syzygy_probe_limit: 4,
+        ..defaults
+    };
+    let cases = [
+        (defaults, defaults, false),
+        (
+            defaults,
+            TablebaseProbing {
+                syzygy_probe_depth: 2,
+                ..defaults
+            },
+            false,
+        ),
+        (
+            defaults,
+            TablebaseProbing {
+                syzygy_probe_limit: 5,
+                ..defaults
+            },
+            false,
+        ),
+        (defaults, limit_four, true),
+        (
+            limit_four,
+            TablebaseProbing {
+                syzygy_probe_depth: 2,
+                ..limit_four
+            },
+            true,
+        ),
+        (
+            defaults,
+            TablebaseProbing {
+                fifty_move_rule: false,
+                ..defaults
+            },
+            true,
+        ),
+    ];
+    for (previous, requested, changes) in cases {
+        assert_eq!(
+            requested.changes_probing(previous, &tables),
+            changes,
+            "{previous:?} to {requested:?}"
+        );
+    }
+    Ok(())
+}

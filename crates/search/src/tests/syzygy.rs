@@ -596,7 +596,12 @@ fn assert_staged_move_ranks(
         let expected = staged
             .get(&(root.id, movement.as_str()))
             .ok_or("missing staged rank")?;
-        assert_eq!(rank.order, expected.order(dtz), "{} {movement}", root.id);
+        assert_eq!(
+            rank.order,
+            i128::from(expected.order(dtz)),
+            "{} {movement}",
+            root.id
+        );
     }
     Ok(())
 }

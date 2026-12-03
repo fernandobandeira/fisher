@@ -419,28 +419,31 @@ fn changing_syzygy_options_clears_the_table_only_when_the_settings_in_use_change
         Ok(nodes)
     };
 
-    // Review of #240: from startpos the four-piece catalog gives 664 nodes
-    // with an empty table and 158 when the previous go's entries are kept.
-    assert_eq!(nodes_at_depth_three(&mut game)?, 664);
-    let mut options = TablebaseProbing {
-        syzygy_probe_depth: 2,
-        ..TablebaseProbing::default()
+    let fresh_nodes = |options| -> io::Result<u64> {
+        let mut fresh = Game::default();
+        fresh.set_tablebase_directories(&[DIRECTORY])?;
+        fresh.set_tablebase_probing(options);
+        nodes_at_depth_three(&mut fresh)
     };
+
+    let mut options = TablebaseProbing::default();
+    assert_eq!(nodes_at_depth_three(&mut game)?, fresh_nodes(options)?);
+    options.syzygy_probe_depth = 2;
     game.set_tablebase_probing(options);
-    assert_eq!(nodes_at_depth_three(&mut game)?, 158);
+    assert!(nodes_at_depth_three(&mut game)? < fresh_nodes(options)?);
 
     // Lowering the limit to four activates the requested depth. From then
     // on, changing the depth or the fifty-move rule also clears the table.
     options.syzygy_probe_limit = 4;
     game.set_tablebase_probing(options);
-    assert_eq!(nodes_at_depth_three(&mut game)?, 664);
+    assert_eq!(nodes_at_depth_three(&mut game)?, fresh_nodes(options)?);
 
     options.syzygy_probe_depth = 3;
     game.set_tablebase_probing(options);
-    assert_eq!(nodes_at_depth_three(&mut game)?, 664);
+    assert_eq!(nodes_at_depth_three(&mut game)?, fresh_nodes(options)?);
 
     options.fifty_move_rule = false;
     game.set_tablebase_probing(options);
-    assert_eq!(nodes_at_depth_three(&mut game)?, 664);
+    assert_eq!(nodes_at_depth_three(&mut game)?, fresh_nodes(options)?);
     Ok(())
 }

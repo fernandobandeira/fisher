@@ -13,7 +13,7 @@ const FIFTY_MOVE_LIMIT: i32 = 100;
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Rank {
-    pub(crate) order: i32,
+    pub(crate) order: i128,
     pub(crate) score: i32,
 }
 
@@ -148,8 +148,8 @@ impl DtzRanking {
     fn rank(&self, dtz: i32) -> Rank {
         use std::cmp::Ordering::{Equal, Greater, Less};
 
-        // The FEN halfmove clock is a u64. Do the rank arithmetic before
-        // narrowing, so a large clock cannot overflow the sum or change its sign.
+        // Keep ranks wide enough to add DTZ to any accepted halfmove
+        // clock and compare the resulting ranks without losing precision.
         let win_rank = i128::from(WIN_RANK);
         let fifty_move_limit = i128::from(FIFTY_MOVE_LIMIT);
         let clock = i128::from(self.clock);
@@ -167,15 +167,8 @@ impl DtzRanking {
             Less => -win_rank / 2 + to_zero,
             Equal => 0,
         };
-        let order = i32::try_from(order).unwrap_or_else(|_| {
-            if order.is_negative() {
-                i32::MIN
-            } else {
-                i32::MAX
-            }
-        });
         let score = if !self.fifty_move_rule {
-            order.signum() * TABLEBASE_WIN
+            (i32::from(order > 0) - i32::from(order < 0)) * TABLEBASE_WIN
         } else if to_zero <= fifty_move_limit {
             dtz.signum() * TABLEBASE_WIN
         } else {
@@ -198,7 +191,10 @@ fn rank_wdl(child: Wdl, fifty_move_rule: bool) -> Rank {
     } else {
         order.signum() * TABLEBASE_WIN
     };
-    Rank { order, score }
+    Rank {
+        order: i128::from(order),
+        score,
+    }
 }
 
 pub(crate) fn is_checkmate(position: &Position) -> bool {

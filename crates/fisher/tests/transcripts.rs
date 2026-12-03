@@ -4541,3 +4541,27 @@ fn the_fifty_move_rule_option_decides_each_root_probe_as_stockfish_does() -> io:
     }
     Ok(())
 }
+
+#[test]
+fn rule_off_dtz_supplies_the_best_ranked_fallback_at_large_halfmove_clocks() -> io::Result<()> {
+    let separator = if cfg!(windows) { ';' } else { ':' };
+    for clock in [3_000_000_000_u64, u64::MAX] {
+        // Astra's review of #240 reproduced f4c4 as the best ranked fallback.
+        let transcript = format!(
+            "> setoption name SyzygyPath value test-data/syzygy{separator}test-data/syzygy/cursed-win\n\
+             < info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).\n\
+             > setoption name Syzygy50MoveRule value false\n\
+             > position fen 8/3B4/8/1R6/5r2/4K3/8/5k2 b - - {clock} 1\n\
+             > go depth 0\n\
+             < bestmove f4c4\n\
+             > quit\n! exit\n"
+        );
+        run_transcript(
+            "ranked fallback after a large halfmove clock",
+            &transcript,
+            HANG_TIMEOUT,
+            Engine::start,
+        )?;
+    }
+    Ok(())
+}

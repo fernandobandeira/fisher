@@ -5,6 +5,7 @@ use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use rules::Position;
@@ -20,13 +21,30 @@ struct Folder(PathBuf);
 impl Folder {
     fn new() -> std::io::Result<Self> {
         static SEQUENCE: AtomicUsize = AtomicUsize::new(0);
-        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "fisher-tablebase-{}-{sequence}",
-            std::process::id()
-        ));
-        fs::create_dir(&path)?;
-        Ok(Self(path))
+        let root = std::env::temp_dir();
+        let started = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(std::io::Error::other)?
+            .as_nanos();
+        loop {
+            let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+            let path = root.join(format!(
+                "fisher-tablebase-{}-{started}-{sequence}",
+                std::process::id()
+            ));
+            match fs::create_dir(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    fn with_probe_timeout(test: impl FnOnce(&Path) -> TestResult + Send + 'static) -> TestResult {
+        // Keep the cleanup owner here even if the worker blocks in a probe.
+        let folder = Self::new()?;
+        let path = folder.0.clone();
+        with_probe_timeout(move || test(&path))
     }
 
     fn open(&self) -> std::io::Result<Tablebase> {
@@ -42,11 +60,10 @@ impl Drop for Folder {
 
 #[test]
 fn opening_a_catalog_does_not_open_its_tables() -> TestResult {
-    with_probe_timeout(|| {
-        let folder = Folder::new()?;
-        let path = folder.0.join("KRvKN.rtbw");
+    Folder::with_probe_timeout(|folder| {
+        let path = folder.join("KRvKN.rtbw");
         fs::write(&path, WDL)?;
-        let tablebase = folder.open()?;
+        let tablebase = Tablebase::open(&[folder])?;
         fs::remove_file(&path)?;
         let position = Position::from_fen(POSITION)?;
         let error = tablebase
@@ -67,9 +84,8 @@ fn opening_a_catalog_does_not_open_its_tables() -> TestResult {
 
 #[test]
 fn malformed_layouts_with_valid_size_and_magic() -> TestResult {
-    with_probe_timeout(|| {
-        let folder = Folder::new()?;
-        let path = folder.0.join("KRvKN.rtbw");
+    Folder::with_probe_timeout(|folder| {
+        let path = folder.join("KRvKN.rtbw");
         let position = Position::from_fen(POSITION)?;
         // Fathom's layout places the piece order here, then the first pairs header
         // at 10, followed by the code lengths and its first symbol at 50.
@@ -107,12 +123,12 @@ fn malformed_layouts_with_valid_size_and_magic() -> TestResult {
                 .get_mut(offset..offset + bytes.len())
                 .ok_or("fixture patch past table")?
                 .copy_from_slice(bytes);
-            check_invalid(&folder, &path, &position, &table, message)?;
+            check_invalid(folder, &path, &position, &table, message)?;
         }
-        check_invalid(&folder, &path, &position, &[0; 16], "has the wrong size")?;
+        check_invalid(folder, &path, &position, &[0; 16], "has the wrong size")?;
         let shorter = WDL.get(..WDL.len() - 64).ok_or("table under one block")?;
         check_invalid(
-            &folder,
+            folder,
             &path,
             &position,
             shorter,
@@ -121,7 +137,7 @@ fn malformed_layouts_with_valid_size_and_magic() -> TestResult {
         let mut longer = WDL.to_vec();
         longer.extend([0; 64]);
         check_invalid(
-            &folder,
+            folder,
             &path,
             &position,
             &longer,
@@ -132,14 +148,14 @@ fn malformed_layouts_with_valid_size_and_magic() -> TestResult {
 }
 
 fn check_invalid(
-    folder: &Folder,
+    folder: &Path,
     path: &Path,
     position: &Position,
     bytes: &[u8],
     message: &str,
 ) -> std::io::Result<()> {
     fs::write(path, bytes)?;
-    let tables = folder.open()?;
+    let tables = Tablebase::open(&[folder])?;
     let error = tables.probe_wdl(position).err().ok_or_else(|| {
         std::io::Error::other(format!("malformed layout returned WDL, expected {message}"))
     })?;
@@ -150,10 +166,9 @@ fn check_invalid(
 
 #[test]
 fn mapped_dtz_values_use_the_loss_map_and_its_units() -> TestResult {
-    with_probe_timeout(|| {
-        let folder = Folder::new()?;
-        fs::write(folder.0.join("KRvKN.rtbw"), WDL)?;
-        let path = folder.0.join("KRvKN.rtbz");
+    Folder::with_probe_timeout(|folder| {
+        fs::write(folder.join("KRvKN.rtbw"), WDL)?;
+        let path = folder.join("KRvKN.rtbz");
         let position = Position::from_fen(POSITION)?;
         // Fathom's DTZ layout allows four maps in either byte or little-endian
         // word units. The constant pairs header points to entry zero in the
@@ -172,7 +187,10 @@ fn mapped_dtz_values_use_the_loss_map_and_its_units() -> TestResult {
             }
             bytes.resize(80, 0);
             fs::write(&path, bytes)?;
-            assert_eq!(folder.open()?.probe_dtz(&position)?, Some(expected));
+            assert_eq!(
+                Tablebase::open(&[folder])?.probe_dtz(&position)?,
+                Some(expected)
+            );
         }
         Ok(())
     })
@@ -180,8 +198,7 @@ fn mapped_dtz_values_use_the_loss_map_and_its_units() -> TestResult {
 
 #[test]
 fn catalog_ignores_other_entries_and_uses_the_first_directory() -> TestResult {
-    with_probe_timeout(|| {
-        let folder = Folder::new()?;
+    Folder::with_probe_timeout(|folder| {
         for name in [
             "KvK.rtbw",
             "KKRvK.rtbw",
@@ -189,13 +206,13 @@ fn catalog_ignores_other_entries_and_uses_the_first_directory() -> TestResult {
             "KRvKX.rtbw",
             "KRvKN.rtbx",
         ] {
-            fs::write(folder.0.join(name), [])?;
+            fs::write(folder.join(name), [])?;
         }
-        fs::create_dir(folder.0.join("KQvK.rtbw"))?;
-        fs::write(folder.0.join("KRvKN.rtbw"), WDL)?;
+        fs::create_dir(folder.join("KQvK.rtbw"))?;
+        fs::write(folder.join("KRvKN.rtbw"), WDL)?;
         let broken = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../test-data/syzygy/broken/wdl-bad-magic");
-        let tables = Tablebase::open(&[&folder.0, &folder.0, &broken])?;
+        let tables = Tablebase::open(&[folder, folder, &broken])?;
         assert_eq!(
             (
                 tables.wdl_count(),
@@ -214,9 +231,8 @@ fn catalog_ignores_other_entries_and_uses_the_first_directory() -> TestResult {
 
 #[test]
 fn king_pair_encoding_requires_kings_first() -> TestResult {
-    with_probe_timeout(|| {
-        let folder = Folder::new()?;
-        let path = folder.0.join("KNNvK.rtbw");
+    Folder::with_probe_timeout(|folder| {
+        let path = folder.join("KNNvK.rtbw");
         let position = Position::from_fen("5k1N/8/8/8/8/8/8/N1K5 w - - 0 1")?;
         // Two constant WDL subtables, each describing a draw. Both encodings
         // list two knights and two kings, but only the first lists kings first.
@@ -230,10 +246,13 @@ fn king_pair_encoding_requires_kings_first() -> TestResult {
             bytes.resize(80, 0);
             if valid {
                 fs::write(&path, bytes)?;
-                assert_eq!(folder.open()?.probe_wdl(&position)?, Some(Wdl::Draw));
+                assert_eq!(
+                    Tablebase::open(&[folder])?.probe_wdl(&position)?,
+                    Some(Wdl::Draw)
+                );
             } else {
                 check_invalid(
-                    &folder,
+                    folder,
                     &path,
                     &position,
                     &bytes,
@@ -247,11 +266,10 @@ fn king_pair_encoding_requires_kings_first() -> TestResult {
 
 #[test]
 fn catalog_counts_only_dtz_with_wdl() -> TestResult {
-    with_probe_timeout(|| {
-        let folder = Folder::new()?;
+    Folder::with_probe_timeout(|folder| {
         let dtz = include_bytes!("../../../test-data/syzygy/KRvKN.rtbz");
-        fs::write(folder.0.join("KQQQQQvK.rtbz"), dtz)?;
-        let Err(error) = folder.open() else {
+        fs::write(folder.join("KQQQQQvK.rtbz"), dtz)?;
+        let Err(error) = Tablebase::open(&[folder]) else {
             return Err("opened a catalog with no WDL files".into());
         };
         assert_eq!(error.kind(), ErrorKind::NotFound);
@@ -264,8 +282,8 @@ fn catalog_counts_only_dtz_with_wdl() -> TestResult {
                 0x71, 0xe8, 0x23, 0x5d, 0x61, 0, 0x66, 0xee, 0x22, 0x22, 0x22, 0x22, 0x80, 2, 0x80,
                 2,
             ]);
-        fs::write(folder.0.join("KNNNNvK.rtbw"), wdl)?;
-        let tables = folder.open()?;
+        fs::write(folder.join("KNNNNvK.rtbw"), wdl)?;
+        let tables = Tablebase::open(&[folder])?;
         assert_eq!(
             (
                 tables.wdl_count(),
@@ -283,15 +301,14 @@ fn catalog_counts_only_dtz_with_wdl() -> TestResult {
 
 #[test]
 fn a_removed_dtz_file_is_an_error() -> TestResult {
-    with_probe_timeout(|| {
-        let folder = Folder::new()?;
-        fs::write(folder.0.join("KRvKN.rtbw"), WDL)?;
-        let path = folder.0.join("KRvKN.rtbz");
+    Folder::with_probe_timeout(|folder| {
+        fs::write(folder.join("KRvKN.rtbw"), WDL)?;
+        let path = folder.join("KRvKN.rtbz");
         fs::write(
             &path,
             include_bytes!("../../../test-data/syzygy/KRvKN.rtbz"),
         )?;
-        let tables = folder.open()?;
+        let tables = Tablebase::open(&[folder])?;
         fs::remove_file(&path)?;
         let error = tables
             .probe_dtz(&Position::from_fen(POSITION)?)
@@ -306,11 +323,10 @@ fn a_removed_dtz_file_is_an_error() -> TestResult {
 #[cfg(unix)]
 #[test]
 fn an_unreadable_cataloged_file_is_an_error() -> TestResult {
-    with_probe_timeout(|| {
-        let folder = Folder::new()?;
-        let path = folder.0.join("KRvKN.rtbw");
+    Folder::with_probe_timeout(|folder| {
+        let path = folder.join("KRvKN.rtbw");
         fs::write(&path, WDL)?;
-        let tables = folder.open()?;
+        let tables = Tablebase::open(&[folder])?;
         fs::remove_file(&path)?;
         // A link loop makes open fail even when tests run with elevated permissions.
         std::os::unix::fs::symlink("KRvKN.rtbw", &path)?;
@@ -346,12 +362,11 @@ fn catalog_errors_name_the_broken_symlink() -> Result<(), Box<dyn std::error::Er
 
 #[test]
 fn a_failed_parse_can_retry_with_a_replacement_file() -> TestResult {
-    with_probe_timeout(|| {
-        let folder = Folder::new()?;
-        let path = folder.0.join("KRvKN.rtbw");
+    Folder::with_probe_timeout(|folder| {
+        let path = folder.join("KRvKN.rtbw");
         let broken = include_bytes!("../../../test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw");
         fs::write(&path, broken)?;
-        let tables = folder.open()?;
+        let tables = Tablebase::open(&[folder])?;
         let position = Position::from_fen(POSITION)?;
         assert_eq!(
             tables
@@ -387,16 +402,15 @@ fn a_capture_requiring_uncataloged_material_has_no_result() -> Result<(), Box<dy
 
 #[test]
 fn wdl_only_answers_dtz_when_the_result_needs_no_dtz_file() -> TestResult {
-    with_probe_timeout(|| {
-        let folder = Folder::new()?;
+    Folder::with_probe_timeout(|folder| {
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-data/syzygy");
         for entry in fs::read_dir(source)? {
             let entry = entry?;
             if entry.path().extension().is_some_and(|ext| ext == "rtbw") {
-                fs::copy(entry.path(), folder.0.join(entry.file_name()))?;
+                fs::copy(entry.path(), folder.join(entry.file_name()))?;
             }
         }
-        let tables = folder.open()?;
+        let tables = Tablebase::open(&[folder])?;
         // python-chess 1.11.2 get_dtz with only the committed WDL files.
         for (fen, expected) in [
             ("4k3/7Q/8/8/8/8/2K5/7r b - - 1 1", Some(1)), // h1h7

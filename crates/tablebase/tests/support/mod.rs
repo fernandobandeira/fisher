@@ -7,17 +7,19 @@ use std::{
 
 pub(super) type TestResult = Result<(), Box<dyn std::error::Error + Send + Sync>>;
 
-// Match the unit tests' hang timeout. The hosted mutation timing sample puts
-// the slowest integration test it ran below half a second.
-const HANG_TIMEOUT: Duration = Duration::from_secs(5);
+// Leave room for coverage instrumentation, CPU contention, and slower runners.
+// A blocked probe still fails well before the 120-second minimum for a mutant run.
+const HANG_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub(super) fn with_probe_timeout(test: impl FnOnce() -> TestResult + Send + 'static) -> TestResult {
     let (running, finished) = mpsc::channel::<()>();
-    let worker = thread::spawn(move || {
+    let current = thread::current();
+    let name = current.name().unwrap_or("tablebase probe").to_owned();
+    let worker = thread::Builder::new().name(name).spawn(move || {
         let result = test();
         drop(running);
         result
-    });
+    })?;
 
     // The sender closes after the test returns or unwinds. On timeout, leave
     // the worker blocked. Nextest runs each test in its own process.

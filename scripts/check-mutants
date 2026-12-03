@@ -448,6 +448,8 @@ def test_proof_dependencies():
         ("make_limit!(1);", "make_limit!(2);"),
         ("const IMPL_LIMIT: usize = 1;", "const IMPL_LIMIT: usize = 2;"),
         ("const TRAIT_LIMIT: usize = 1;", "const TRAIT_LIMIT: usize = 2;"),
+        ("type ImplIndex = usize;", "type ImplIndex = u64;"),
+        ("type TraitIndex: Into<u64>;", "type TraitIndex: Into<u128>;"),
         (macro_definition, macro_definition.replace("{ $value }", "{ $value + 1 }")),
     )
     new_items = f"""mod inline {{
@@ -463,6 +465,13 @@ def test_proof_dependencies():
     }}
     trait DefaultLimits {{
         const TRAIT_LIMIT: usize = 1;
+        type TraitIndex: Into<u64>;
+    }}
+    trait IndexType {{
+        type ImplIndex;
+    }}
+    impl IndexType for Limits {{
+        type ImplIndex = usize;
     }}
 }}
 {macro_definition}"""
@@ -641,9 +650,15 @@ mod inline {
             #[cfg(test)]
             const LIMIT: u8 = 1;
         }
+        impl IndexType for Limits {
+            #[cfg(test)]
+            type Index = u8;
+        }
         trait Defaults {
             #[cfg(test)]
             const LIMIT: u8;
+            #[cfg(test)]
+            type Index;
         }
     }
     fn local() { use super::variant; const LOCAL: u8 = 3; }
@@ -664,7 +679,9 @@ mod inline {
                     "#[cfg(test)]\n        type Index = u8;",
                     "#[cfg(test)]\n        make_limit!(1);",
                     "#[cfg(test)]\n            const LIMIT: u8 = 1;",
+                    "#[cfg(test)]\n            type Index = u8;",
                     "#[cfg(test)]\n            const LIMIT: u8;",
+                    "#[cfg(test)]\n            type Index;",
                     "}",
                     "}",
                 ],

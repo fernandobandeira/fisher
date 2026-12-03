@@ -39,16 +39,16 @@ fn collect(source: &str, items: &[Item], bindings: &mut Vec<String>) -> Result<(
             | Item::Macro(_) => item.span().byte_range(),
             Item::Impl(item) => {
                 for member in &item.items {
-                    if let ImplItem::Const(constant) = member {
-                        push_binding(source, constant.span().byte_range(), bindings)?;
+                    if matches!(member, ImplItem::Const(_) | ImplItem::Type(_)) {
+                        push_binding(source, member.span().byte_range(), bindings)?;
                     }
                 }
                 continue;
             }
             Item::Trait(item) => {
                 for member in &item.items {
-                    if let TraitItem::Const(constant) = member {
-                        push_binding(source, constant.span().byte_range(), bindings)?;
+                    if matches!(member, TraitItem::Const(_) | TraitItem::Type(_)) {
+                        push_binding(source, member.span().byte_range(), bindings)?;
                     }
                 }
                 continue;

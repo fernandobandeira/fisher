@@ -142,7 +142,7 @@ def reconcile(results, reviewed, log_directory="mutants.out/log", *, stale_proof
             reviewed_survivors.add(identity)
             if mutant["function_sha256"] != reviewed[identity]["function_sha256"]:
                 problems.append(
-                    f"{mutant['name']} survived after its enclosing function or file imports changed. "
+                    f"{mutant['name']} survived after its enclosing function or file bindings changed. "
                     f"Review its proof in {CONFIG} before updating the digest "
                     f"({mutant['function_sha256']}), or add a test that catches it."
                 )
@@ -435,9 +435,13 @@ def test_shard_notice():
 
 
 def test_proof_dependencies():
-    wins_tie = "fn wins_tie(index: usize, previous: usize) -> bool { index < previous }"
+    wins_tie = (
+        "fn wins_tie(index: usize, previous: usize) -> bool { "
+        "const OFFSET: usize = 0; index < previous + OFFSET }"
+    )
     ordered_moves = "fn ordered_moves(moves: &[u8]) -> Vec<(usize, &u8)> { moves.iter().enumerate().collect() }"
     unrelated = "fn unrelated() -> u8 { 1 }"
+    constant = "const LIMIT: usize = 1;"
     mutant_file = "crates/search/src/lib.rs"
     dependency_file = "crates/search/src/move_order.rs"
 
@@ -453,7 +457,7 @@ def test_proof_dependencies():
                 f'[package]\nname = "{crate}"\nversion = "0.1.0"\nedition = "2024"\n'
             )
         imports = ("mod move_order;", "use move_order::{\n    ordered_moves,\n};")
-        mutant_source = "\n".join([*imports, wins_tie, "#[cfg(any())]", ordered_moves, ""])
+        mutant_source = "\n".join([*imports, constant, wins_tie, "#[cfg(any())]", ordered_moves, ""])
         (root / mutant_file).write_text(mutant_source)
         source = root / dependency_file
         wrapper = ordered_moves.replace("fn ordered_moves", "fn ordered_moves_dup").replace(
@@ -462,7 +466,7 @@ def test_proof_dependencies():
         original = f"{unrelated}\n{ordered_moves}\n{wrapper}\n"
         source.write_text(original)
         support_file = "crates/support/src/lib.rs"
-        (root / support_file).write_text(original)
+        (root / support_file).write_text(f"{constant}\n{original}")
         registry = root / CONFIG
         registry.parent.mkdir()
         run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True)
@@ -484,7 +488,7 @@ def test_proof_dependencies():
                 "replacement": "<=",
                 "site": mutation_site(survivor["diff"]),
                 "proof": "The two legal indices come from distinct iterator positions.",
-                "function_sha256": proof_digest(wins_tie, imports),
+                "function_sha256": proof_digest(wins_tie, file_bindings([mutant_file])[mutant_file]),
                 "dependencies": [dependency],
             }
             registry.write_text(json.dumps({"equivalent": [entry]}))
@@ -501,14 +505,25 @@ def test_proof_dependencies():
 
             results = [(survivor, "surviving")]
             check(results, 0)
+            changed_constant = "const LIMIT: usize = 2;"
+            (root / mutant_file).write_text(mutant_source.replace(constant, changed_constant))
+            check(results, 1, "enclosing function or file bindings changed")
+            (root / mutant_file).write_text(mutant_source.replace(constant, f"{constant} // a comment"))
+            check(results, 0)
+            (root / mutant_file).write_text(mutant_source)
+            (root / support_file).write_text(f"{changed_constant}\n{original}")
+            check(results, 0)
+            (root / support_file).write_text(original)
+            (root / mutant_file).write_text(mutant_source.replace("OFFSET: usize = 0", "OFFSET: usize = 1"))
+            check(results, 1, "enclosing function or file bindings changed")
             (root / mutant_file).write_text(mutant_source.replace(
                 "    ordered_moves,", "    ordered_moves_dup as ordered_moves,",
             ))
-            check(results, 1, "enclosing function or file imports changed")
+            check(results, 1, "enclosing function or file bindings changed")
             (root / mutant_file).write_text(mutant_source.replace(
                 "mod move_order;", '#[path = "move_order.rs"] mod move_order;',
             ))
-            check(results, 1, "enclosing function or file imports changed")
+            check(results, 1, "enclosing function or file bindings changed")
             (root / mutant_file).write_text(mutant_source)
             source.write_text("use std::iter;\n" + original)
             check(results, 1, f"ordered_moves in {dependency_file} changed")
@@ -571,7 +586,12 @@ mod variant;
 const TEXT: &str = r#"use fake::item; mod fake;"#;
 mod inline {
     /* É */ pub(super) use super::{one as alias, two};
-    fn local() { use super::variant; }
+    #[cfg(test)]
+    static LIMIT: u8 = 1;
+    mod nested {
+        const NESTED: u8 = 2;
+    }
+    fn local() { use super::variant; const LOCAL: u8 = 3; }
 }
 """,
             encoding="utf-8",
@@ -580,8 +600,13 @@ mod inline {
             assert file_bindings(["bindings.rs"]) == {
                 "bindings.rs": [
                     '#[path = "variant.rs"]\nmod variant;',
+                    'const TEXT: &str = r#"use fake::item; mod fake;"#;',
                     "mod inline {",
                     "pub(super) use super::{one as alias, two};",
+                    "#[cfg(test)]\n    static LIMIT: u8 = 1;",
+                    "mod nested {",
+                    "const NESTED: u8 = 2;",
+                    "}",
                     "}",
                 ],
             }
@@ -647,7 +672,7 @@ def self_test():
     assert not problems
     assert counts["search"] == {"equivalent": 1}
     stale = {**mutant, "function_sha256": changed_digest}
-    assert "file imports changed" in reconcile([(stale, "surviving", site)], reviewed)[1][0]
+    assert "file bindings changed" in reconcile([(stale, "surviving", site)], reviewed)[1][0]
     assert "survived" in reconcile([(mutant, "surviving", site)], {})[1][0]
     other = ("-nodes > 0", "+nodes >= 0")
     assert any("survived" in issue for issue in reconcile([(mutant, "surviving", other)], reviewed)[1])
@@ -756,7 +781,7 @@ def stale_proofs(reviewed, dependency_scope_entries, bindings):
             digest = source_digest(file, candidates[0], bindings)
             if digest != item["function_sha256"]:
                 problems[identity].append(
-                    f"{prefix}: {function} in {file} changed (function or file imports). Review its proof in {CONFIG} "
+                    f"{prefix}: {function} in {file} changed (function or file bindings). Review its proof in {CONFIG} "
                     f"before updating the digest ({digest}), or add a test that catches it."
                 )
     return problems

@@ -31,7 +31,9 @@ fn bindings(source: &str) -> Result<Vec<String>, Box<dyn Error>> {
 fn collect(source: &str, items: &[Item], bindings: &mut Vec<String>) -> Result<(), &'static str> {
     for item in items {
         let mut range = match item {
-            Item::Use(_) | Item::Mod(_) => item.span().byte_range(),
+            Item::Use(_) | Item::Mod(_) | Item::Const(_) | Item::Static(_) => {
+                item.span().byte_range()
+            }
             _ => continue,
         };
         let nested = match item {

@@ -269,10 +269,10 @@ The Syzygy tables fisher reads from the directories `SyzygyPath` names. One tabl
 _Avoid_: endgame tablebase, EGTB, endgame database, oracle, tablebase (for one table)
 
 **Probe limit**:
-The most pieces a position may have for the search to probe it: the smaller of SyzygyProbeLimit and the largest table loaded.
+The most pieces a position may have for probing in the search or for root ranking: the smaller of SyzygyProbeLimit and the largest table loaded.
 
 **Probe depth**:
-The least depth that must remain for the search to probe a position whose piece count equals the probe limit: SyzygyProbeDepth, or 0 when SyzygyProbeLimit exceeds the largest table loaded.
+The least remaining depth at which the search probes a position whose piece count equals the probe limit: SyzygyProbeDepth, or 0 when SyzygyProbeLimit exceeds the largest table loaded.
 
 **Tablebase rank**:
 A root move's standing by its table result, using DTZ or WDL when DTZ is unavailable. The search tries the moves of the best tablebase rank first, and MultiPV reports the ranks in order.

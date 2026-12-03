@@ -95,9 +95,11 @@ impl Game {
     }
 
     /// Sets the Syzygy probing options for later searches.
-    /// When tables are loaded, a change clears scores from the previous options.
+    /// Clears remembered scores when the settings in use change.
     pub fn set_tablebase_probing(&mut self, options: TablebaseProbing) {
-        if self.tablebase.is_some() && options != self.tablebase_probing {
+        if let Some(tables) = &self.tablebase
+            && options.changes_probing(self.tablebase_probing, tables)
+        {
             self.table.clear();
         }
         self.tablebase_probing = options;

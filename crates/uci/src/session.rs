@@ -457,9 +457,9 @@ impl Session {
             }
         };
         match option {
-            ProbingOption::ProbeDepth(value) => self.tablebase_probing.probe_depth = value,
+            ProbingOption::ProbeDepth(value) => self.tablebase_probing.syzygy_probe_depth = value,
             ProbingOption::FiftyMoveRule(value) => self.tablebase_probing.fifty_move_rule = value,
-            ProbingOption::ProbeLimit(value) => self.tablebase_probing.probe_limit = value,
+            ProbingOption::ProbeLimit(value) => self.tablebase_probing.syzygy_probe_limit = value,
         }
         let (done, updated) = mpsc::channel();
         self.requests

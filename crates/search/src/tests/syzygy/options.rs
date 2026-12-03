@@ -403,9 +403,9 @@ fn check_search(entries: usize, expected: usize) -> TestResult {
         if staged.depth == 1 {
             table.clear();
             memory = MoveOrderMemory::with_tablebase_probing(TablebaseProbing {
-                probe_depth: staged.settings.probe_depth,
+                syzygy_probe_depth: staged.settings.probe_depth,
                 fifty_move_rule: staged.settings.rule50,
-                probe_limit: usize::from(staged.settings.limit),
+                syzygy_probe_limit: usize::from(staged.settings.limit),
             });
         }
         let tables = Tablebase::open(staged.directories)?;

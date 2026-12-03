@@ -14,30 +14,43 @@ pub(super) const TABLEBASE_WIN: i32 = 20_000;
 /// The requested Syzygy settings for a search.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TablebaseProbing {
-    /// The least remaining depth in plies at the probe limit.
-    pub probe_depth: u8,
+    /// `SyzygyProbeDepth` as set. See **Probe depth** in the glossary for the value in use.
+    pub syzygy_probe_depth: u8,
     /// Whether table results are scored under the fifty-move rule.
     pub fifty_move_rule: bool,
-    /// The most pieces a position may have for probing.
-    pub probe_limit: usize,
+    /// `SyzygyProbeLimit` as set. See **Probe limit** in the glossary for the value in use.
+    pub syzygy_probe_limit: usize,
 }
 
 impl Default for TablebaseProbing {
     fn default() -> Self {
         Self {
-            probe_depth: 1,
+            syzygy_probe_depth: 1,
             fifty_move_rule: true,
-            probe_limit: 7,
+            syzygy_probe_limit: 7,
         }
     }
+}
+
+impl TablebaseProbing {
+    /// Whether these options change the settings in use for the loaded tables.
+    #[must_use]
+    pub fn changes_probing(self, previous: Self, tables: &Tablebase) -> bool {
+        Probing::new(tables, self).settings != Probing::new(tables, previous).settings
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct EffectiveProbing {
+    probe_limit: usize,
+    probe_depth: u8,
+    fifty_move_rule: bool,
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct Probing<'a> {
     tables: &'a Tablebase,
-    probe_limit: usize,
-    probe_depth: u8,
-    fifty_move_rule: bool,
+    settings: EffectiveProbing,
 }
 
 impl<'a> Probing<'a> {
@@ -45,13 +58,15 @@ impl<'a> Probing<'a> {
         let largest = tables.largest_piece_count();
         Self {
             tables,
-            probe_limit: options.probe_limit.min(largest),
-            probe_depth: if options.probe_limit > largest {
-                0
-            } else {
-                options.probe_depth
+            settings: EffectiveProbing {
+                probe_limit: options.syzygy_probe_limit.min(largest),
+                probe_depth: if options.syzygy_probe_limit > largest {
+                    0
+                } else {
+                    options.syzygy_probe_depth
+                },
+                fifty_move_rule: options.fifty_move_rule,
             },
-            fifty_move_rule: options.fifty_move_rule,
         }
     }
 
@@ -60,12 +75,13 @@ impl<'a> Probing<'a> {
         position: &Position,
         (ply, remaining_depth): (u8, u8),
     ) -> io::Result<Option<Probe>> {
-        if self.probe_limit == 0 || position.halfmove_clock() != 0 {
+        if self.settings.probe_limit == 0 || position.halfmove_clock() != 0 {
             return Ok(None);
         }
-        let piece_count = pieces(position).take(self.probe_limit + 1).count();
-        if piece_count > self.probe_limit
-            || (piece_count == self.probe_limit && remaining_depth < self.probe_depth)
+        let piece_count = pieces(position).take(self.settings.probe_limit + 1).count();
+        if piece_count > self.settings.probe_limit
+            || (piece_count == self.settings.probe_limit
+                && remaining_depth < self.settings.probe_depth)
         {
             return Ok(None);
         }
@@ -73,7 +89,7 @@ impl<'a> Probing<'a> {
         Ok(self
             .tables
             .probe_wdl(position)?
-            .map(|wdl| Probe::from_wdl(wdl, ply, self.fifty_move_rule)))
+            .map(|wdl| Probe::from_wdl(wdl, ply, self.settings.fifty_move_rule)))
     }
 }
 

@@ -384,3 +384,19 @@ fn a_ranking_that_gives_a_rule_off_win_the_full_win_rank_fails() {
         "cursed-root d2e3, rule false, without DTZ: rank 262144 and score 20000, not 262043 and 20000"
     );
 }
+
+#[test]
+fn rule_off_dtz_uses_the_real_halfmove_clock_above_100() -> TestResult {
+    let root = Position::from_fen("8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 101 1")?;
+    let case = CASES[1];
+    let mut expected = reference(case, &root).ok_or("reference did not rank the root")?;
+    // Review of #240: d2e3 has DTZ 116, so its rank is 131072 - (116 + 101).
+    assert!(expected.iter().any(|(movement, rank, score)| {
+        movement == "d2e3" && *rank == 130_855 && *score == 20_000
+    }));
+    let mut actual = search_under(case, &root)?.ok_or("search did not rank the root")?;
+    expected.sort_unstable();
+    actual.sort_unstable();
+    assert_eq!(actual, expected);
+    Ok(())
+}

@@ -294,3 +294,121 @@ fn a_table_read_error_while_releasing_the_search_ends_the_session() -> io::Resul
     );
     Ok(())
 }
+
+#[test]
+fn accepted_syzygy_values_reach_the_worker() -> io::Result<()> {
+    struct RecordingProbing(mpsc::Sender<TablebaseProbing>);
+
+    impl WorkerTable for RecordingProbing {
+        fn set_size(&mut self, _: usize) -> bool {
+            unreachable!("no Hash command")
+        }
+
+        fn empty(&mut self) {
+            unreachable!("no ucinewgame command")
+        }
+
+        fn set_directories(&mut self, _: &[String]) -> io::Result<TablebaseCounts> {
+            unreachable!("no SyzygyPath command")
+        }
+
+        fn set_probing(&mut self, options: TablebaseProbing) {
+            let _sent = self.0.send(options);
+        }
+    }
+
+    // D155 and D110, including both endpoints for each spin option.
+    let commands = b"setoption name SyzygyProbeDepth value 100\n\
+        setoption name SyzygyProbeLimit value 0\n\
+        setoption name Syzygy50MoveRule value FaLsE\n\
+        setoption name SyzygyProbeDepth value 1\n\
+        setoption name SyzygyProbeLimit value 7\n\
+        setoption name Syzygy50MoveRule value TrUe\n\
+        isready\nquit\n";
+    let (sent, received) = mpsc::channel();
+    let mut output = Vec::new();
+    run_session_with_table(
+        io::Cursor::new(commands),
+        &mut output,
+        "test",
+        move || RecordingProbing(sent),
+        |_, _, _| unreachable!("no go command"),
+    )?;
+
+    let actual: Vec<_> = received
+        .try_iter()
+        .map(|options| {
+            (
+                options.syzygy_probe_depth,
+                options.syzygy_probe_limit,
+                options.fifty_move_rule,
+            )
+        })
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            (100, 7, true),
+            (100, 0, true),
+            (100, 0, false),
+            (1, 0, false),
+            (1, 7, false),
+            (1, 7, true),
+        ]
+    );
+    assert_eq!(output, b"readyok\n");
+    Ok(())
+}
+
+#[test]
+fn invalid_syzygy_values_report_the_staged_reason_and_end_the_session() -> io::Result<()> {
+    macro_rules! staged {
+        ($($name:literal),+ $(,)?) => {
+            [$(include_str!(concat!(
+                "../../../../../expectations/uci/syzygy/options/", $name, ".uci"
+            ))),+]
+        };
+    }
+
+    for session in staged![
+        "probe-depth-zero",
+        "probe-depth-above-maximum",
+        "probe-depth-not-a-number",
+        "probe-depth-fraction",
+        "probe-depth-no-value",
+        "probe-depth-lowercase-name",
+        "limit-negative",
+        "limit-above-maximum",
+        "limit-empty-value",
+        "limit-two-values",
+        "rule-not-a-word",
+        "rule-number",
+        "rule-no-value",
+    ] {
+        let command = session
+            .lines()
+            .filter_map(|line| line.strip_prefix("> "))
+            .find(|command| command.starts_with("setoption "))
+            .ok_or_else(|| io::Error::other("staged command missing"))?;
+        let expected = session
+            .lines()
+            .filter_map(|line| line.strip_prefix("< "))
+            .find(|reply| reply.starts_with("info string setoption failed: "))
+            .ok_or_else(|| io::Error::other("staged diagnostic missing"))?;
+        let mut output = Vec::new();
+        let result = run_session(
+            io::Cursor::new(format!("{command}\nisready\n")),
+            &mut output,
+            "test",
+            deepening::try_search,
+        );
+
+        assert_eq!(
+            result.err().map(|error| error.kind()),
+            Some(io::ErrorKind::InvalidInput),
+            "{command}"
+        );
+        assert_eq!(output, format!("{expected}\n").as_bytes(), "{command}");
+    }
+    Ok(())
+}

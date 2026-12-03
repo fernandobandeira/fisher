@@ -376,7 +376,7 @@ fn changing_the_probe_limit_discards_scores_from_the_previous_limit() -> TestRes
     // The depth-two score comes from won-capture.uci or limit-0.uci.
     for (probe_limit, expected) in [(7, 19_999), (0, 300), (7, 19_999)] {
         let options = TablebaseProbing {
-            probe_limit,
+            syzygy_probe_limit: probe_limit,
             ..TablebaseProbing::default()
         };
         let mut fresh = Game::default();
@@ -401,5 +401,46 @@ fn changing_the_probe_limit_discards_scores_from_the_previous_limit() -> TestRes
         );
         assert_eq!(actual, search(&mut fresh)?, "limit {probe_limit}");
     }
+    Ok(())
+}
+
+#[test]
+fn changing_syzygy_options_clears_the_table_only_when_the_settings_in_use_change() -> TestResult {
+    let mut game = Game::default();
+    game.set_tablebase_directories(&[DIRECTORY])?;
+    let request = request(&Position::starting().to_fen(), 3)?;
+    let nodes_at_depth_three = |game: &mut Game| -> io::Result<u64> {
+        let mut nodes = 0;
+        try_search(game, &request, &mut |report, _| {
+            if let SearchReport::FinishedDepth(depth) = report {
+                nodes = depth.nodes;
+            }
+        })?;
+        Ok(nodes)
+    };
+
+    // Review of #240: from startpos the four-piece catalog gives 664 nodes
+    // with an empty table and 158 when the previous go's entries are kept.
+    assert_eq!(nodes_at_depth_three(&mut game)?, 664);
+    let mut options = TablebaseProbing {
+        syzygy_probe_depth: 2,
+        ..TablebaseProbing::default()
+    };
+    game.set_tablebase_probing(options);
+    assert_eq!(nodes_at_depth_three(&mut game)?, 158);
+
+    // Lowering the limit to four activates the requested depth. From then
+    // on, changing the depth or the fifty-move rule also clears the table.
+    options.syzygy_probe_limit = 4;
+    game.set_tablebase_probing(options);
+    assert_eq!(nodes_at_depth_three(&mut game)?, 664);
+
+    options.syzygy_probe_depth = 3;
+    game.set_tablebase_probing(options);
+    assert_eq!(nodes_at_depth_three(&mut game)?, 664);
+
+    options.fifty_move_rule = false;
+    game.set_tablebase_probing(options);
+    assert_eq!(nodes_at_depth_three(&mut game)?, 664);
     Ok(())
 }

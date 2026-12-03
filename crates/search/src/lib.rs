@@ -741,9 +741,16 @@ fn quiescence(
     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
 ) -> Result<i32, DepthError> {
     variation.clear();
-    // Stop at the last ply that a reported mate distance can represent.
+    // Stockfish 19 (edb0d9db, search.cpp:1694–1695) stops at 246 and draws
+    // in check, including checkmate. Otherwise use material, even when
+    // there are no legal moves. Fisher stops at 255 because the exported
+    // mate distance is a u8.
     if ply == u8::MAX {
-        return Ok(material(position));
+        return Ok(if position.is_in_check() {
+            0
+        } else {
+            material(position)
+        });
     }
     let moves = position.legal_moves();
     if moves.is_empty() {

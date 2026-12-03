@@ -104,7 +104,6 @@ pub(in crate::tests) fn small_corpus() -> Result<Vec<Case>, Box<dyn Error>> {
     Ok(cases)
 }
 
-/// The first error of every case of the small corpus, or "" where it passes.
 /// The first error of the small corpus with the reference standing in for
 /// the search under `horizon`, or `None` where every case passes. The
 /// reference's draws follow each case.

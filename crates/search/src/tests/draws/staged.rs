@@ -33,8 +33,6 @@ type TestResult = Result<(), Box<dyn Error>>;
 /// depth and the number of variations requested.
 type Search = dyn Fn(&[Position], &Position, u8, NonZeroU8) -> Option<FinishedResult>;
 
-/// One finished depth of the exported search, given the earlier positions,
-/// with a table of no entries and fresh move order memory.
 /// The earlier positions and a position, as shakmaty holds them.
 struct Game {
     earlier: Vec<Chess>,

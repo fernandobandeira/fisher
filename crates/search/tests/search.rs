@@ -368,6 +368,19 @@ fn checks_for_an_interrupt_before_each_node() -> TestResult {
 }
 
 #[test]
+#[should_panic(expected = "search exceeded its test node budget")]
+fn exhausting_the_default_budget_fails_even_when_the_caller_will_interrupt() {
+    let mut interrupt_checks = 0;
+    let result = search_variations(&Position::starting(), 5, NonZeroU8::MAX, || {
+        interrupt_checks += 1;
+        interrupt_checks == 5_002
+    });
+    // A search that stops at the 5,001st callback must fail before this
+    // assertion can mistake budget exhaustion for the caller's stop.
+    assert!(result.is_none());
+}
+
+#[test]
 fn does_not_check_for_an_interrupt_at_the_root() {
     let position = Position::starting();
     assert_eq!(
@@ -407,7 +420,7 @@ fn checked_minimax(position: &Position, depth: u8) -> Result<SearchResult, Box<d
         (&mut table, None),
         &mut node_budget::with_node_budget(|| false),
     )?;
-    finished.ok_or("search exceeded its node budget")?;
+    finished.ok_or("search did not finish")?;
     Ok(minimax(position, depth))
 }
 

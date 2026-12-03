@@ -6,7 +6,6 @@ use std::cell::Cell;
 struct Budget {
     remaining: u64,
     per_call: u64,
-    exhausted: bool,
 }
 
 impl Budget {
@@ -14,7 +13,6 @@ impl Budget {
         Self {
             remaining,
             per_call,
-            exhausted: false,
         }
     }
 }
@@ -30,17 +28,15 @@ pub(crate) struct TestBudget(Budget);
 
 impl Drop for TestBudget {
     fn drop(&mut self) {
-        let budget = BUDGET.replace(self.0);
-        if !std::thread::panicking() {
-            assert!(!budget.exhausted, "search exceeded its test node budget");
-        }
+        BUDGET.set(self.0);
     }
 }
 
-/// Two times the measured correct total and largest single search, across
-/// all the searches in this test, including calls that deliberately stop.
+/// Four times the measured correct total and largest single search, to
+/// leave room for a different legal-move order. The total includes calls
+/// that deliberately stop.
 pub(crate) fn measured_budget(total: u64, largest_call: u64) -> TestBudget {
-    TestBudget(BUDGET.replace(Budget::new(total * 2, largest_call * 2)))
+    TestBudget(BUDGET.replace(Budget::new(total * 4, largest_call * 4)))
 }
 
 /// These full corpora run separately in release. Keep their existing
@@ -49,17 +45,20 @@ pub(crate) fn release_budget(per_call: u64) -> TestBudget {
     TestBudget(BUDGET.replace(Budget::new(u64::MAX, per_call)))
 }
 
-/// Interrupts a runaway search and preserves the caller's own stop.
+/// Fails at the node limit. Only the caller can request an interruption.
 pub(crate) fn with_node_budget(mut interrupted: impl FnMut() -> bool) -> impl FnMut() -> bool {
     let mut nodes = 0;
     move || {
         nodes += 1;
         BUDGET.with(|current| {
             let mut budget = current.get();
-            budget.exhausted |= nodes > budget.per_call || budget.remaining == 0;
-            budget.remaining = budget.remaining.saturating_sub(1);
+            assert!(
+                nodes <= budget.per_call && budget.remaining > 0,
+                "search exceeded its test node budget"
+            );
+            budget.remaining -= 1;
             current.set(budget);
-            budget.exhausted
-        }) || interrupted()
+        });
+        interrupted()
     }
 }

@@ -36,15 +36,15 @@ The mutation runner accepts only exact-test priority overrides in `.config/nexte
 
 An order can turn a catch into a timeout if a test that hangs under the mutant moves ahead of its catching test. The mutation gate fails the run on that timeout. An override that names a missing binary makes nextest fail every part, and `scripts/check` fails the name check. Changing the protected priority file requires a `Guard-Change:` line and triggers a full mutation run. Regenerate it, open a pull request, and compare that full run's verdicts with main's, including timeout counts per crate.
 
-Rebuild the checked-in list from the committed failures and timings. The three omissions below remove tests deleted by the search change in #235. The sample preserves their historical results.
+Rebuild the checked-in list from the committed failures and timings.
 
 ```sh
 scripts/mutation_order.py --failures .config/nextest-failures.json --baseline .config/nextest-timings.tsv \
-    --omit-test search tests::syzygy::the_search_gives_the_318_robust_scores_with_remembered_entries \
-    --omit-test search tests::table_positions::for_a_game::an_earlier_root_answers_a_later_search_with_its_score \
-    --omit-test search tests::draws::staged::the_roots_where_a_root_move_reaches_a_draw_by_rule \
+    --first-test tablebase table::tests::a_cached_block_truncated_before_read_does_not_request_a_buffer \
     > .config/nextest.toml
 ```
+
+The required first `tablebase` test catches the `Handles::reserve` mutant that returns `false`. The test chosen first by the full sample's ranking waits under that mutant, which timed out in the sample and has no usable failure list.
 
 Regenerate from a fresh sample when changes to the tests make the order less effective. With an older list, surviving mutants still run all tests, but catches can take longer. The timeout and missing-binary failures above also apply.
 
@@ -55,9 +55,11 @@ cargo mutants --workspace --no-config --annotations=none --list --json > whole-m
 scripts/mutation_order.py --reports downloaded-parts --mutants whole-mutants.json > .config/nextest-failures.json
 ```
 
-The extractor requires all 16 parts. It compares each part's outcomes with its own mutant list and checks that the combined lists contain every mutant in the whole run exactly once. Both commands print the sample's test execution mode. The committed sample comes from run 47164416488, which ran every test in a libtest binary and stopped at the first failing binary. The sample contains all failures in that binary and no failures from later binaries. The extractor rejects libtest `--fail-fast` after Cargo's `--` separator and nextest runs that stop at the first failed test. For a fresh sample, use a full run with `--no-fail-fast` on `cargo test` or `cargo nextest run` so tests in every binary can report failures. Keep libtest's own `--fail-fast` disabled.
+The extractor requires all 16 finished parts. It compares each part's outcomes with its own mutant list and checks that the combined lists contain every mutant in the whole run exactly once. Both commands print the sample's test execution mode. The committed sample comes from nextest run [47205707653](https://github.com/fernandobandeira/fisher/actions/runs/47205707653) on `c08e287`, with `--no-fail-fast` and `--status-level=pass`. The extractor checks that a completed nextest test phase reports every test from the crate's baseline and that the results agree with its summary. It lists timed-out mutants by name and excludes their partial failures from the ranking.
 
-For fresh timings, capture a nextest workspace baseline from the same source with one test thread and `--status-level=pass --final-status-level=none --color=never` under the `mutation` Cargo profile. Supply the log as `--baseline` and use `--save-timings .config/nextest-timings.tsv` to archive its measurements. The generator uses a 50 ms cost floor and chooses up to eight tests per crate by additional mutants caught per second. It omits a crate's overrides if the modeled test time does not improve over default order.
+For a fresh sample, use a full run with `--no-fail-fast` on `cargo test` or `cargo nextest run` so tests in every binary can report failures. Keep libtest's own `--fail-fast` disabled. Legacy Cargo reports with the default cargo-level stop contain the failures from the first failing binary only. The extractor rejects libtest `--fail-fast` after Cargo's `--` separator and nextest runs that stop at the first failed test.
+
+For fresh timings, capture a nextest workspace baseline from the same source with one test thread and `--status-level=pass --final-status-level=none --color=never` under the `mutation` Cargo profile. Supply the log as `--baseline` and use `--save-timings .config/nextest-timings.tsv` to archive its measurements. The generator uses a 50 ms cost floor and chooses up to eight tests per crate by additional mutants caught per second. It omits a crate's overrides if the modeled test time does not improve over default order, unless a test is required to run first.
 
 The runner validates nextest's phase results before accepting a part's report. A caught mutant requires nextest's test-failure exit and a failed test without an execution error, leak, or flaky failure. A surviving mutant must run as many tests as its own crate ran in the baseline. An unviable mutant requires a rustc error from its crate with a primary span in the mutated file. An internal compiler error, signal termination, error without a source span, or recognized source-read or dependency-loading error fails the part even when rustc also reports a source error. If rustc reports source errors only outside the mutated file, reproduce the named mutant and inspect its log. The evidence rule for those cases is tracked in fisher-zt2n. The part fails if the baseline fails, the watchdog kills a compiler or launcher, or nextest reports an unexpected error or cancels for a reason other than a test failure.
 

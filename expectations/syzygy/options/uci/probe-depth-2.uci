@@ -1,0 +1,42 @@
+# Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
+# won-capture of ../../search/README.md with SyzygyProbeLimit 4, the largest
+# table loaded, so the probe depth in use is SyzygyProbeDepth's 2 (D159:
+# Stockfish's rank_root_moves keeps it when the limit does not exceed the
+# largest table). d4e5 (Kxe5) leaves 4 pieces, the limit in use, so the
+# position after it is probed only with at least 2 plies of depth below it:
+# from depth 3, not at depth 2, where won-capture.uci scores it cp 19999 and
+# here the search below it gives cp 100 to d4e3. Nothing is probed within
+# depth 2, so tbhits is 0 there.
+#
+# Run from the repository root. Staged for fisher-a2q.10 to fisher-a2q.12
+# (fisher-r6y D155 to D159); see ../README.md. The option lines are D155's; an
+# option fisher does not declare yet is ignored, so this session fails today.
+# Scores: ../../search/reference.py with the options (../README.md, The rules),
+# plain minimax with the draws of D119 and the tables of D128 and D137
+# probed by python-chess 1.11.2; its output is in ../reference.txt. The
+# reference in the tests of search, probing by shakmaty-syzygy 0.28.1, gives
+# every score of ../root-scores.tsv.
+# MultiPV 1 unless said: the best variation alone, its score literal because
+# no remembered score can change it (../../search/README.md, Remembered scores;
+# options.py counts a position probed on one path and not on another,
+# including where its remaining depth decides). The pv and bestmove are
+# literal where one root move holds the best score whatever is remembered and
+# one variation reaches it, and {pv} and {legal} otherwise. tbhits is 0 where
+# no position the search can reach is probed, and {tbhits} where a root move
+# enters a probed table position. {nodes} at every depth.
+# Produced by options.py sessions; do not edit by hand.
+
+> setoption name MultiPV value 1
+> setoption name SyzygyPath value test-data/syzygy
+< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+> setoption name SyzygyProbeDepth value 2
+> setoption name SyzygyProbeLimit value 4
+> position fen 8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1
+> go depth 4
+< info depth 1 multipv 1 score cp 400 nodes {nodes} nps {nps} tbhits 0 time {time} pv d4e5
+< info depth 2 multipv 1 score cp 300 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 3 multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d4e5
+< info depth 4 multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d4e5
+< bestmove d4e5
+> quit
+! exit

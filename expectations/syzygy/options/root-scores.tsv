@@ -1,0 +1,541 @@
+# Every root move's exact score from ../search/reference.py with the options, for
+# the search tests. Fields split at tabs: session, root FEN, SyzygyPath,
+# options other than the defaults, depth, root move, score as UCI writes
+# it, the principal variation when exactly one reaches the score ({pv}
+# otherwise), and robust: yes when no remembered score can change it.
+# Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	d4e5	cp 400	d4e5	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	d4d5	cp 300	d4d5	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	d4c5	cp 300	d4c5	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	d4e4	cp 300	d4e4	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	d4c4	cp 300	d4c4	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	d4e3	cp 300	d4e3	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	d4d3	cp 300	d4d3	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	d4c3	cp 300	d4c3	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	f2g4	cp 300	f2g4	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	f2e4	cp 300	f2e4	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	f2h3	cp 300	f2h3	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	f2d3	cp 300	f2d3	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	f2h1	cp 300	f2h1	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	f2d1	cp 300	f2d1	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	d4e3	cp 300	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	f2e4	cp 300	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	f2d3	cp 300	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	f2h1	cp 300	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	f2d1	cp 300	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	d4e5	cp 100	d4e5 g3f2	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	d4d5	cp 0	d4d5 g3f2	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	d4c5	cp 0	d4c5 g3f2	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	d4e4	cp 0	d4e4 g3f2	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	d4c4	cp 0	d4c4 g3f2	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	d4d3	cp 0	d4d3 g3f2	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	d4c3	cp 0	d4c3 g3f2	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	f2g4	cp 0	f2g4 g3g4	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	2	f2h3	cp 0	f2h3 g3h3	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	d4e5	cp 19999	d4e5	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	f2d3	cp 400	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	d4e3	cp 300	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	f2e4	cp 300	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	f2h1	cp 300	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	f2d1	cp 300	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	d4d5	cp 100	d4d5 g3f2 d5e5	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	d4e4	cp 100	d4e4 g3f2 e4e5	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	f2g4	cp 100	f2g4 g3g4 d4e5	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	f2h3	cp 100	f2h3 g3h3 d4e5	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	d4c5	cp 0	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	d4c4	cp 0	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	d4d3	cp 0	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	3	d4c3	cp 0	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	d4e5	cp 19999	d4e5	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	f2g4	cp 400	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	f2d3	cp 400	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	d4e3	cp 300	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	f2e4	cp 300	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	f2h3	cp 300	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	f2d1	cp 300	{pv}	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	f2h1	cp 100	f2h1 g3g2 d4e5 g2h1	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	d4d5	cp 0	d4d5 g3f2	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	d4c5	cp 0	d4c5 g3f2	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	d4e4	cp 0	d4e4 g3f2	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	d4c4	cp 0	d4c4 g3f2	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	d4d3	cp 0	d4d3 g3f2	yes
+probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	4	d4c3	cp 0	d4c3 g3f2	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	1	h1h2	cp 500	h1h2	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	1	h1g1	cp 400	h1g1	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	1	h1f1	cp 400	h1f1	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	1	e1f2	cp 400	e1f2	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	1	e1e2	cp 400	e1e2	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	1	e1d2	cp 400	e1d2	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	1	e1f1	cp 400	e1f1	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	1	e1d1	cp 400	e1d1	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	2	h1h2	cp 19999	h1h2	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	2	e1f2	cp 400	{pv}	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	2	e1e2	cp 400	{pv}	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	2	e1d2	cp 400	{pv}	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	2	e1f1	cp 400	{pv}	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	2	e1d1	cp 400	{pv}	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	2	h1f1	cp -400	h1f1 h2h1q	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	2	h1g1	cp -900	h1g1 h2g1q	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	3	h1h2	cp 19999	h1h2	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	3	e1f2	cp 500	{pv}	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	3	e1e2	cp 500	{pv}	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	3	e1d2	cp 500	{pv}	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	3	e1f1	cp 500	{pv}	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	3	e1d1	cp 500	{pv}	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	3	h1f1	cp 400	{pv}	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	3	h1g1	cp -19998	{pv}	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	4	h1h2	cp 19999	h1h2	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	4	e1f2	cp 19997	{pv}	no
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	4	e1e2	cp 19997	{pv}	no
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	4	e1d2	cp 19997	{pv}	no
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	4	e1f1	cp 19997	{pv}	no
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	4	e1d1	cp 19997	{pv}	no
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	4	h1f1	cp 400	{pv}	yes
+probe-depth-3-fewer-pieces	4k3/8/8/8/8/8/7p/4K2R w K - 0 1	test-data/syzygy	SyzygyProbeDepth=3 SyzygyProbeLimit=4	4	h1g1	cp -19998	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	d4e5	cp 400	d4e5	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	d4d5	cp 300	d4d5	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	d4c5	cp 300	d4c5	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	d4e4	cp 300	d4e4	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	d4c4	cp 300	d4c4	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	d4e3	cp 300	d4e3	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	d4d3	cp 300	d4d3	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	d4c3	cp 300	d4c3	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	f2g4	cp 300	f2g4	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	f2e4	cp 300	f2e4	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	f2h3	cp 300	f2h3	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	f2d3	cp 300	f2d3	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	f2h1	cp 300	f2h1	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	1	f2d1	cp 300	f2d1	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	d4e5	cp 19999	d4e5	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	d4e3	cp 300	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	f2e4	cp 300	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	f2d3	cp 300	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	f2h1	cp 300	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	f2d1	cp 300	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	d4d5	cp 0	d4d5 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	d4c5	cp 0	d4c5 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	d4e4	cp 0	d4e4 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	d4c4	cp 0	d4c4 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	d4d3	cp 0	d4d3 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	d4c3	cp 0	d4c3 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	f2g4	cp 0	f2g4 g3g4	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	2	f2h3	cp 0	f2h3 g3h3	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	d4e5	cp 19999	d4e5	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	f2g4	cp 400	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	f2h3	cp 400	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	f2d3	cp 400	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	d4e3	cp 300	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	f2e4	cp 300	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	f2h1	cp 300	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	f2d1	cp 300	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	d4d5	cp 0	d4d5 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	d4c5	cp 0	d4c5 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	d4e4	cp 0	d4e4 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	d4c4	cp 0	d4c4 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	d4d3	cp 0	d4d3 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	3	d4c3	cp 0	d4c3 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	d4e5	cp 19999	d4e5	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	f2g4	cp 19997	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	f2h3	cp 19997	{pv}	no
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	f2d3	cp 19997	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	d4e3	cp 300	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	f2e4	cp 300	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	f2h1	cp 300	{pv}	no
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	f2d1	cp 300	{pv}	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	d4d5	cp 0	d4d5 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	d4c5	cp 0	d4c5 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	d4e4	cp 0	d4e4 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	d4c4	cp 0	d4c4 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	d4d3	cp 0	d4d3 g3f2	yes
+probe-depth-2-limit-above	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2	4	d4c3	cp 0	d4c3 g3f2	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	d4e5	cp 400	d4e5	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	d4d5	cp 300	d4d5	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	d4c5	cp 300	d4c5	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	d4e4	cp 300	d4e4	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	d4c4	cp 300	d4c4	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	d4e3	cp 300	d4e3	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	d4d3	cp 300	d4d3	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	d4c3	cp 300	d4c3	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	f2g4	cp 300	f2g4	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	f2e4	cp 300	f2e4	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	f2h3	cp 300	f2h3	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	f2d3	cp 300	f2d3	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	f2h1	cp 300	f2h1	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	f2d1	cp 300	f2d1	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	d4e3	cp 300	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	f2e4	cp 300	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	f2d3	cp 300	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	f2h1	cp 300	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	f2d1	cp 300	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	d4e5	cp 100	d4e5 g3f2	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	d4d5	cp 0	d4d5 g3f2	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	d4c5	cp 0	d4c5 g3f2	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	d4e4	cp 0	d4e4 g3f2	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	d4c4	cp 0	d4c4 g3f2	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	d4d3	cp 0	d4d3 g3f2	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	d4c3	cp 0	d4c3 g3f2	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	f2g4	cp 0	f2g4 g3g4	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	f2h3	cp 0	f2h3 g3h3	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	d4e5	cp 400	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	f2d3	cp 400	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	d4e3	cp 300	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	f2e4	cp 300	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	f2h1	cp 300	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	f2d1	cp 300	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	d4d5	cp 100	d4d5 g3f2 d5e5	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	d4e4	cp 100	d4e4 g3f2 e4e5	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	f2g4	cp 100	f2g4 g3g4 d4e5	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	f2h3	cp 100	f2h3 g3h3 d4e5	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	d4c5	cp 0	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	d4c4	cp 0	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	d4d3	cp 0	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	d4c3	cp 0	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	d4e5	cp 400	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	f2g4	cp 400	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	f2d3	cp 400	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	d4e3	cp 300	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	f2e4	cp 300	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	f2h3	cp 300	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	f2d1	cp 300	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	f2h1	cp 100	f2h1 g3g2 d4e5 g2h1	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	d4d5	cp 0	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	d4c5	cp 0	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	d4e4	cp 0	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	d4c4	cp 0	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	d4d3	cp 0	{pv}	yes
+limit-3	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	4	d4c3	cp 0	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	d4e5	cp 400	d4e5	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	d4d5	cp 300	d4d5	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	d4c5	cp 300	d4c5	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	d4e4	cp 300	d4e4	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	d4c4	cp 300	d4c4	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	d4e3	cp 300	d4e3	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	d4d3	cp 300	d4d3	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	d4c3	cp 300	d4c3	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	f2g4	cp 300	f2g4	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	f2e4	cp 300	f2e4	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	f2h3	cp 300	f2h3	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	f2d3	cp 300	f2d3	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	f2h1	cp 300	f2h1	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	f2d1	cp 300	f2d1	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	d4e3	cp 300	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	f2e4	cp 300	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	f2d3	cp 300	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	f2h1	cp 300	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	f2d1	cp 300	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	d4e5	cp 100	d4e5 g3f2	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	d4d5	cp 0	d4d5 g3f2	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	d4c5	cp 0	d4c5 g3f2	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	d4e4	cp 0	d4e4 g3f2	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	d4c4	cp 0	d4c4 g3f2	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	d4d3	cp 0	d4d3 g3f2	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	d4c3	cp 0	d4c3 g3f2	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	f2g4	cp 0	f2g4 g3g4	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	f2h3	cp 0	f2h3 g3h3	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	f2d3	cp 400	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	d4e3	cp 300	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	f2e4	cp 300	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	f2h1	cp 300	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	f2d1	cp 300	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	d4e5	cp 100	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	d4d5	cp 100	d4d5 g3f2 d5e5	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	d4e4	cp 100	d4e4 g3f2 e4e5	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	f2g4	cp 100	f2g4 g3g4 d4e5	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	f2h3	cp 100	f2h3 g3h3 d4e5	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	d4c5	cp 0	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	d4c4	cp 0	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	d4d3	cp 0	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	d4c3	cp 0	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	f2d3	cp 400	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	d4e3	cp 300	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	f2e4	cp 300	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	f2d1	cp 300	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	d4e5	cp 100	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	d4d5	cp 100	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	d4e4	cp 100	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	f2g4	cp 100	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	f2h3	cp 100	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	f2h1	cp 100	f2h1 g3g2 d4e5 g2h1	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	d4c5	cp 0	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	d4c4	cp 0	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	d4d3	cp 0	{pv}	yes
+limit-0	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	4	d4c3	cp 0	{pv}	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	a2b3	cp 100	a2b3	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	a2a3	cp 100	a2a3	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	a2b2	cp 100	a2b2	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	a2b1	cp 100	a2b1	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	a2a1	cp 100	a2a1	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	1	c6c5	cp 100	c6c5	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	a2b3	cp 100	{pv}	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	a2a3	cp 100	{pv}	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	a2b2	cp 100	{pv}	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	a2b1	cp 100	{pv}	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	a2a1	cp 100	{pv}	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	2	c6c5	cp 100	{pv}	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	a2b3	cp 100	{pv}	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	a2a3	cp 100	{pv}	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	a2b2	cp 100	{pv}	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	a2b1	cp 100	{pv}	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	a2a1	cp 100	{pv}	yes
+limit-0-ranked-root	8/8/2p5/8/8/8/k7/4K3 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=0	3	c6c5	cp 100	{pv}	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	c4b4	cp 100	c4b4	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	c4c5	cp -200	c4c5	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	c4b5	cp -200	c4b5	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	c4d4	cp -200	c4d4	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	c4c3	cp -200	c4c3	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	c4b3	cp -200	c4b3	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	1	e3e2	cp -200	e3e2	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	c4b4	cp 19999	c4b4	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	c4c5	cp -200	{pv}	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	c4b5	cp -200	{pv}	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	c4d4	cp -200	{pv}	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	c4c3	cp -200	{pv}	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	c4b3	cp -200	{pv}	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	2	e3e2	cp -200	{pv}	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	c4b4	cp 19999	c4b4	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	e3e2	cp 600	{pv}	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	c4c5	cp -200	{pv}	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	c4b5	cp -200	{pv}	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	c4d4	cp -200	{pv}	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	c4c3	cp -200	{pv}	yes
+limit-3-ranked-root	8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1	test-data/syzygy	SyzygyProbeLimit=3	3	c4b3	cp -200	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	g7g5	cp 300	g7g5	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	g7g8	cp 0	g7g8	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	g7h7	cp 0	g7h7	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	g7f7	cp 0	g7f7	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	g7e7	cp 0	g7e7	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	g7g6	cp 0	g7g6	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	d7e8	cp 0	d7e8	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	d7c8	cp 0	d7c8	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	d7e6	cp 0	d7e6	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	d7c6	cp 0	d7c6	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	d7f5	cp 0	d7f5	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	d7b5	cp 0	d7b5	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	d7g4	cp 0	d7g4	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	d7a4	cp 0	d7a4	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	d7h3	cp 0	d7h3	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	e3d3	cp 0	e3d3	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	e3e2	cp 0	e3e2	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	e3d2	cp 0	e3d2	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	g7g5	cp 1	g7g5	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	g7g8	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	g7e7	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	g7g6	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	d7e8	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	d7e6	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	d7f5	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	d7b5	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	d7h3	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	e3d3	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	e3e2	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	e3d2	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	d7c8	cp -300	d7c8 c4c8	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	d7c6	cp -300	d7c6 c4c6	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	d7g4	cp -300	d7g4 c4g4	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	d7a4	cp -300	d7a4 c4a4	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	g7h7	cp -500	g7h7 g5h7	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	g7f7	cp -500	g7f7 g5f7	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	e3d3	cp 300	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	g7g5	cp 1	g7g5	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	g7g8	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	g7e7	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	g7g6	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	d7e8	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	d7c8	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	d7e6	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	d7c6	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	d7f5	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	d7b5	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	d7g4	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	d7a4	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	d7h3	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	e3e2	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	e3d2	cp 0	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	g7h7	cp -500	{pv}	yes
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	g7f7	cp -500	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	g7g5	cp 300	g7g5	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	g7g8	cp 0	g7g8	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	g7h7	cp 0	g7h7	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	g7f7	cp 0	g7f7	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	g7e7	cp 0	g7e7	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	g7g6	cp 0	g7g6	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	d7e8	cp 0	d7e8	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	d7c8	cp 0	d7c8	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	d7e6	cp 0	d7e6	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	d7c6	cp 0	d7c6	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	d7f5	cp 0	d7f5	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	d7b5	cp 0	d7b5	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	d7g4	cp 0	d7g4	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	d7a4	cp 0	d7a4	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	d7h3	cp 0	d7h3	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	e3d3	cp 0	e3d3	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	e3e2	cp 0	e3e2	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	e3d2	cp 0	e3d2	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	g7g5	cp 19999	g7g5	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	g7g8	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	g7e7	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	g7g6	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	d7e8	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	d7e6	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	d7f5	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	d7b5	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	d7h3	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	e3d3	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	e3e2	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	e3d2	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	d7c8	cp -300	d7c8 c4c8	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	d7c6	cp -300	d7c6 c4c6	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	d7g4	cp -300	d7g4 c4g4	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	d7a4	cp -300	d7a4 c4a4	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	g7h7	cp -500	g7h7 g5h7	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	g7f7	cp -500	g7f7 g5f7	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	g7g5	cp 19999	g7g5	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	e3d3	cp 300	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	g7g8	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	g7e7	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	g7g6	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	d7e8	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	d7c8	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	d7e6	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	d7c6	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	d7f5	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	d7b5	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	d7g4	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	d7a4	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	d7h3	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	e3e2	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	e3d2	cp 0	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	g7h7	cp -500	{pv}	yes
+cursed-capture-rule-off	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	g7f7	cp -500	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	f3f4	cp -300	f3f4	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	f3h3	cp -600	f3h3	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	f3g3	cp -600	f3g3	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	f3e3	cp -600	f3e3	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	f3d3	cp -600	f3d3	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	f3c3	cp -600	f3c3	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	f3b3	cp -600	f3b3	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	f3a3	cp -600	f3a3	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	f3f2	cp -600	f3f2	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	f1f2	cp -600	f1f2	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	1	f1g1	cp -600	f1g1	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	f3f4	cp -1	f3f4	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	f3g3	cp -600	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	f3a3	cp -600	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	f3f2	cp -600	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	f1f2	cp -600	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	f1g1	cp -600	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	f3h3	cp -1100	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	f3e3	cp -1100	f3e3 d2e3	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	f3d3	cp -1100	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	f3c3	cp -1100	f3c3 d2c3	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	2	f3b3	cp -1100	f3b3 b5b3	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	f3f4	cp -1	f3f4	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	f3f2	cp -300	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	f3g3	cp -600	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	f3a3	cp -600	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	f1f2	cp -600	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	f1g1	cp -600	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	f3h3	cp -1100	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	f3e3	cp -1100	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	f3d3	cp -1100	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	f3c3	cp -1100	{pv}	yes
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	defaults	3	f3b3	cp -1100	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	f3f4	cp -300	f3f4	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	f3h3	cp -600	f3h3	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	f3g3	cp -600	f3g3	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	f3e3	cp -600	f3e3	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	f3d3	cp -600	f3d3	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	f3c3	cp -600	f3c3	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	f3b3	cp -600	f3b3	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	f3a3	cp -600	f3a3	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	f3f2	cp -600	f3f2	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	f1f2	cp -600	f1f2	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	1	f1g1	cp -600	f1g1	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	f3g3	cp -600	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	f3a3	cp -600	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	f3f2	cp -600	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	f1f2	cp -600	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	f1g1	cp -600	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	f3h3	cp -1100	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	f3e3	cp -1100	f3e3 d2e3	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	f3d3	cp -1100	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	f3c3	cp -1100	f3c3 d2c3	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	f3b3	cp -1100	f3b3 b5b3	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	2	f3f4	cp -19999	f3f4	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	f3f2	cp -300	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	f3g3	cp -600	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	f3a3	cp -600	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	f1f2	cp -600	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	f1g1	cp -600	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	f3h3	cp -1100	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	f3e3	cp -1100	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	f3d3	cp -1100	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	f3c3	cp -1100	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	f3b3	cp -1100	{pv}	yes
+blessed-capture-rule-off	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	test-data/syzygy:test-data/syzygy/cursed-win	Syzygy50MoveRule=false	3	f3f4	cp -19999	f3f4	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	c1c2	cp 1400	c1c2	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1h8	cp 0	h1h8	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1a8	cp 0	h1a8	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1h7	cp 0	h1h7	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1b7	cp 0	h1b7	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1h6	cp 0	h1h6	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1c6	cp 0	h1c6	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1h5	cp 0	h1h5	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1d5	cp 0	h1d5	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1h4	cp 0	h1h4	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1e4	cp 0	h1e4	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1h3	cp 0	h1h3	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1f3	cp 0	h1f3	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1h2	cp 0	h1h2	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1g2	cp 0	h1g2	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1g1	cp 0	h1g1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	h1f1	cp 0	h1f1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	e1f1	cp 0	e1f1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	e1d1	cp 0	e1d1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	c1d1	cp 0	c1d1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	c1b1	cp 0	c1b1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	1	c1a1	cp 0	c1a1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	c1c2	cp 19999	c1c2	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1h8	cp 0	h1h8	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1a8	cp 0	h1a8	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1h7	cp 0	h1h7	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1b7	cp 0	h1b7	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1h6	cp 0	h1h6	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1c6	cp 0	h1c6	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1h5	cp 0	h1h5	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1d5	cp 0	h1d5	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1h4	cp 0	h1h4	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1e4	cp 0	h1e4	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1h3	cp 0	h1h3	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1f3	cp 0	h1f3	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1h2	cp 0	h1h2	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1g2	cp 0	h1g2	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1g1	cp 0	h1g1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	h1f1	cp 0	h1f1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	e1f1	cp 0	e1f1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	e1d1	cp 0	e1d1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	c1d1	cp 0	c1d1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	c1b1	cp 0	c1b1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	2	c1a1	cp 0	c1a1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	c1c2	cp 19999	c1c2	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1h8	cp 0	h1h8	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1a8	cp 0	h1a8	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1h7	cp 0	h1h7	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1b7	cp 0	h1b7	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1h6	cp 0	h1h6	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1c6	cp 0	h1c6	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1h5	cp 0	h1h5	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1d5	cp 0	h1d5	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1h4	cp 0	h1h4	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1e4	cp 0	h1e4	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1h3	cp 0	h1h3	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1f3	cp 0	h1f3	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1h2	cp 0	h1h2	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1g2	cp 0	h1g2	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1g1	cp 0	h1g1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	h1f1	cp 0	h1f1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	e1f1	cp 0	e1f1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	e1d1	cp 0	e1d1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	c1d1	cp 0	c1d1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	c1b1	cp 0	c1b1	yes
+fifty-moves-rule-off	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80	test-data/syzygy	Syzygy50MoveRule=false	3	c1a1	cp 0	c1a1	yes

@@ -1,0 +1,34 @@
+# Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
+# blessed-capture.uci with Syzygy50MoveRule false: the blessed loss counts as
+# a loss, cp -19999 at ply 1 from depth 2, and another move is chosen.
+#
+# Run from the repository root. Staged for fisher-a2q.10 to fisher-a2q.12
+# (fisher-r6y D155 to D159); see ../README.md. The option lines are D155's; an
+# option fisher does not declare yet is ignored, so this session fails today.
+# Scores: ../../search/reference.py with the options (../README.md, The rules),
+# plain minimax with the draws of D119 and the tables of D128 and D137
+# probed by python-chess 1.11.2; its output is in ../reference.txt. The
+# reference in the tests of search, probing by shakmaty-syzygy 0.28.1, gives
+# every score of ../root-scores.tsv.
+# MultiPV 1 unless said: the best variation alone, its score literal because
+# no remembered score can change it (../../search/README.md, Remembered scores;
+# options.py counts a position probed on one path and not on another,
+# including where its remaining depth decides). The pv and bestmove are
+# literal where one root move holds the best score whatever is remembered and
+# one variation reaches it, and {pv} and {legal} otherwise. tbhits is 0 where
+# no position the search can reach is probed, and {tbhits} where a root move
+# enters a probed table position. {nodes} at every depth.
+# Produced by options.py sessions; do not edit by hand.
+
+> setoption name MultiPV value 1
+> setoption name SyzygyPath value test-data/syzygy:test-data/syzygy/cursed-win
+< info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).
+> setoption name Syzygy50MoveRule value false
+> position fen 8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1
+> go depth 3
+< info depth 1 multipv 1 score cp -300 nodes {nodes} nps {nps} tbhits 0 time {time} pv f3f4
+< info depth 2 multipv 1 score cp -600 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 1 score cp -300 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< bestmove f3f2
+> quit
+! exit

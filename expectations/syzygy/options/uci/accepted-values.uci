@@ -1,0 +1,35 @@
+# Staged by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03. See
+# ../README.md. Run from the repository root.
+# D155: SyzygyProbeDepth takes an integer from 1 to 100, SyzygyProbeLimit
+# one from 0 to 7, and Syzygy50MoveRule true or false. An accepted value gets
+# no response (the April 2006 UCI setoption passage sends none; Stockfish 19
+# sends none). The names match in any case, as MultiPV's, Hash's and
+# SyzygyPath's do and as Stockfish's options map compares them
+# (src/ucioption.cpp). The check value matches in any case, as Ponder's does
+# (D110, from the specification: "The name and value of the option in id
+# should not be case sensitive"); Stockfish compares "true" and "false"
+# exactly, and ignores any other value in silence.
+# Every bound is sent, then the defaults, so the search after them is the
+# depth-1 search of uci/hash/accepted-values.uci: no table is loaded, the 20
+# root moves of published perft give the total, none captures, and the score
+# is cp 0 by material (fisher-2aj rules 2 and 3), with no tbhits (D130).
+
+> setoption name SyzygyProbeDepth value 1
+> setoption name SyzygyProbeDepth value 100
+> setoption name syzygyprobedepth value 50
+> setoption name SyzygyProbeLimit value 0
+> setoption name SyzygyProbeLimit value 7
+> setoption name SYZYGYPROBELIMIT value 3
+> setoption name Syzygy50MoveRule value false
+> setoption name Syzygy50MoveRule value true
+> setoption name syzygy50moverule value FALSE
+> setoption name Syzygy50MoveRule value True
+> setoption name SyzygyProbeDepth value 1
+> setoption name SyzygyProbeLimit value 7
+> isready
+< readyok
+> go depth 1
+< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< bestmove {legal}
+> quit
+! exit

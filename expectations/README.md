@@ -636,6 +636,22 @@ agree on, and `self-play.py` plays fisher against itself from 29 won roots.
 Both references follow D137: below a root the tables hold, nothing is
 probed unless DTZ is missing and the root is won.
 
+### The other Syzygy options
+
+The stager of fisher-a2q.10, fisher-a2q.11 and fisher-a2q.12 staged the
+[sessions and values for `SyzygyProbeDepth`, `Syzygy50MoveRule` and
+`SyzygyProbeLimit`](syzygy/options/README.md) on 2026-12-03, under fisher-r6y
+D155 to D159. No test plays the sessions until the implementation moves them
+into `uci/syzygy/options/` as the README says: the successors of the
+handshake with D155's three lines, 13 bad values that end fisher (D156), the
+rejection during a search, and 16 searches. The scores come from
+`syzygy/search/reference.py`, which gained the options, and the reference
+in the tests of `search` gives every one of them; Stockfish 19's
+`rank_root_moves` and probe give the rules. The cursed win and blessed loss
+are in the KRBvKR pair D158 commits under
+[`test-data/syzygy/cursed-win/`](../test-data/syzygy/cursed-win/README.md),
+from both witnesses of D131. The owner reads the three exit texts at merge.
+
 ## Looking past the horizon
 
 fisher-esh.2 staged the [reference, exchanges and checks for looking past the horizon](past-the-horizon/README.md)

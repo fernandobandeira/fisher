@@ -41,5 +41,45 @@
   ],
   "dep-E0514": [
     "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"found crate `dep` compiled by an incompatible version of rustc\",\"code\":{\"code\":\"E0514\"},\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true}]}}"
+  ],
+  "missing-inc": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"couldn't find file `crates/fixture/src/fragment.inc`\",\"code\":null,\"spans\":[{\"file_name\":\"crates/neighbor/src/lib.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"include!\",\"span\":{\"file_name\":\"crates/neighbor/src/lib.rs\",\"is_primary\":false,\"expansion\":{\"macro_decl_name\":\"neighbor::external!\",\"span\":{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}}}}}]}}"
+  ],
+  "macro-env-mutated-file": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"environment variable `REVIEW_CFG` not defined at compile time\",\"code\":null,\"spans\":[{\"file_name\":\"crates/neighbor/src/lib.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"env!\",\"span\":{\"file_name\":\"crates/neighbor/src/lib.rs\",\"is_primary\":false,\"expansion\":{\"macro_decl_name\":\"neighbor::external!\",\"span\":{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}}}}}]}}"
+  ],
+  "derive-missing-file": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"proc-macro derive panicked\",\"code\":null,\"spans\":[{\"file_name\":\"crates/fixture/src/sibling.rs\",\"is_primary\":true}]}}"
+  ],
+  "sibling-derive-panic": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"proc-macro derive panicked\",\"code\":null,\"spans\":[{\"file_name\":\"crates/fixture/src/sibling.rs\",\"is_primary\":true}]}}"
+  ],
+  "sibling-compile-error": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"dependency macro rejected its input\",\"code\":null,\"spans\":[{\"file_name\":\"crates/neighbor/src/lib.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"neighbor::external!\",\"span\":{\"file_name\":\"crates/fixture/src/sibling.rs\",\"is_primary\":false}}}]}}"
+  ],
+  "sibling-env": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"environment variable `REVIEW_CFG` not defined at compile time\",\"code\":null,\"spans\":[{\"file_name\":\"crates/fixture/src/sibling.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"env!\",\"span\":{\"file_name\":\"crates/fixture/src/sibling.rs\",\"is_primary\":false}}}]}}"
+  ],
+  "sibling-macro-env": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"environment variable `REVIEW_CFG` not defined at compile time\",\"code\":null,\"spans\":[{\"file_name\":\"crates/neighbor/src/lib.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"env!\",\"span\":{\"file_name\":\"crates/neighbor/src/lib.rs\",\"is_primary\":false,\"expansion\":{\"macro_decl_name\":\"neighbor::external!\",\"span\":{\"file_name\":\"crates/fixture/src/sibling.rs\",\"is_primary\":false}}}}}]}}"
+  ],
+  "truncated-include": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"this file contains an unclosed delimiter\",\"code\":null,\"spans\":[{\"file_name\":\"crates/fixture/src/fragment.inc\",\"is_primary\":false},{\"file_name\":\"crates/fixture/src/fragment.inc\",\"is_primary\":true}]}}"
+  ],
+  "truncated-sibling": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"this file contains an unclosed delimiter\",\"code\":null,\"spans\":[{\"file_name\":\"crates/fixture/src/sibling.rs\",\"is_primary\":false},{\"file_name\":\"crates/fixture/src/sibling.rs\",\"is_primary\":true}]}}"
+  ],
+  "utf8-newline": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"`two\\nlines.txt` wasn't a utf-8 file\",\"code\":null,\"spans\":[{\"file_name\":\"two\\nlines.txt\",\"is_primary\":true}]}}",
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"mismatched types\",\"code\":{\"code\":\"E0308\"},\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true},{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}]}}"
+  ],
+  "repeat-vec": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"cannot call non-const function `std::vec::from_elem::<u8>` in constant functions\",\"code\":{\"code\":\"E0015\"},\"spans\":[{\"file_name\":\"/rustc/<revision>/library/alloc/src/macros.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"vec!\",\"span\":{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}}}]}}"
+  ],
+  "nested-repeat-vec": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"cannot call non-const function `std::vec::from_elem::<u8>` in constant functions\",\"code\":{\"code\":\"E0015\"},\"spans\":[{\"file_name\":\"/rustc/<revision>/library/alloc/src/macros.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"vec!\",\"span\":{\"file_name\":\"crates/neighbor/src/lib.rs\",\"is_primary\":false,\"expansion\":{\"macro_decl_name\":\"neighbor::external!\",\"span\":{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}}}}}]}}"
+  ],
+  "raw-uncoded": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"`||` operators are not supported in let chain conditions\",\"code\":null,\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true}]}}"
   ]
 }

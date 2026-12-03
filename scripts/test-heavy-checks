@@ -514,7 +514,7 @@ class HeavyCheckTests(unittest.TestCase):
 
     def test_bad_include_str_input_is_not_unviable(self):
         probes = json.loads(RUSTC_PROBES.read_text())
-        for name in ("invalid-include", "unreadable-include"):
+        for name in ("invalid-include", "unreadable-include", "utf8-newline"):
             failure, type_error = probes[name]
             self.check_failure_in_both_orders([failure], type_error, "could not read a source file", name)
 
@@ -565,15 +565,29 @@ class HeavyCheckTests(unittest.TestCase):
 
     def test_unviable_follows_macro_expansions_to_call_site(self):
         probes = json.loads(RUSTC_PROBES.read_text())
-        for name in ("vec", "external-nested-vec"):
+        for name in ("repeat-vec", "nested-repeat-vec"):
             with self.subTest(name=name):
                 self.check_nextest_report(probes[name], "Unviable", "Build", 101, "unviable")
+
+    def test_unviable_requires_code_for_evidence_outside_mutated_file(self):
+        probes = json.loads(RUSTC_PROBES.read_text())
+        self.check_nextest_report(probes["raw-uncoded"], "Unviable", "Build", 101, "unviable")
+        expected = "did not report a compile error"
+        for name in ("missing-inc", "macro-env-mutated-file", "derive-missing-file", "sibling-derive-panic",
+                     "sibling-compile-error", "sibling-env", "sibling-macro-env", "truncated-include",
+                     "truncated-sibling", "vec", "external-nested-vec"):
+            with self.subTest(name=name):
+                self.check_nextest_report(probes[name], "Unviable", "Build", 101, expected, rejected=True)
+        # A nonempty code must still have rustc's error-code form.
+        record = json.loads(probes["const-caller"][0])
+        record["message"]["code"]["code"] = "Ewarning"
+        self.check_nextest_report([json.dumps(record)], "Unviable", "Build", 101, expected, rejected=True)
 
     def test_unviable_requires_primary_call_site_in_mutants_crate(self):
         probes = json.loads(RUSTC_PROBES.read_text())
         expected = "fixture mutant: Cargo did not report a compile error in the mutant's crate fixture"
         # Remove the call site or leave only a secondary span from the captured diagnostic.
-        standard_library = json.loads(probes["vec"][0])
+        standard_library = json.loads(probes["repeat-vec"][0])
         del standard_library["message"]["spans"][0]["expansion"]
         secondary = json.loads(probes["absolute-caller"][0])
         secondary["message"]["spans"] = [span for span in secondary["message"]["spans"] if not span["is_primary"]]

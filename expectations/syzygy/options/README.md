@@ -106,7 +106,15 @@ unit tests of `search` check every row of `root-scores.tsv` and the rows of
 every row of the latter once, in release
 (`the_reference_past_the_horizon_gives_every_staged_root_score_under_the_options`,
 ignored otherwise), because walking the 6-piece roots past the horizon at
-depth 3 for every mutant pushed a mutation part past its limit. The
+depth 3 for every mutant pushed a mutation part past its limit. That test
+is not wholly apart from fisher's code: the reference scores the horizon,
+and stands pat past it, with the crate's own evaluator, `search::material`,
+so a mutant of `material` changes the scores it computes. Running it once
+rests on the tests that stay per mutant catching every such mutant (the
+stopping form on all 655 rows and the form past the horizon to depth 2,
+both through `material`, and the crate's own tests of it, such as the rook
+capture pinned to cp 500 in `crates/search/tests/search.rs`), and on the
+mutation verdict of #239's head, which the pull request records. The
 literal score, variation, `bestmove` and `tbhits` follow the rules of
 [`../search/README.md`](../search/README.md#the-sessions), with the count of
 remembered scores widened to a position probed at one remaining depth and

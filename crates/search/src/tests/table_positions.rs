@@ -53,6 +53,15 @@ use crate::{FinishedResult, Score, SearchProgress, move_order::KillerMoves};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
+/// The draws the search on main scores at a root given alone, D119 and the
+/// second occurrence after the root (D121), which the references past the
+/// horizon apply: at depth 5 the fortress of `draws::second_occurrence` in
+/// the small corpus repeats the position after the root move at ply 5.
+const SEARCH_DRAWS: Draws = Draws::SecondOccurrence;
+
+/// `SEARCH_DRAWS` as the reference's rules, the root first in the game.
+const SEARCH_RULES: Rules = Rules::SecondOccurrenceAfter(0);
+
 /// What judges a check of the table, and which positions it uses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Reference {
@@ -60,7 +69,9 @@ pub(super) enum Reference {
     /// with no draw by rule: the search as it stands.
     AtTheHorizon,
     /// Plain minimax that looks past the horizon (fisher-esh.2), with the
-    /// draws by rule and no cutoffs: the search of fisher-esh.5.
+    /// draws by rule and the second occurrence after the root (D121), as the
+    /// search on main scores them, and no cutoffs: the search of
+    /// fisher-esh.5.
     PastTheHorizon,
     /// The third form (fisher-esh.7, D153): cutoffs inside the depth and
     /// past the horizon, each root move searched with a full window, so
@@ -80,7 +91,7 @@ impl Reference {
         match self.horizon() {
             None => plain_minimax(position, depth),
             Some(horizon) => {
-                past_the_horizon_answer(Rules::ByRule, horizon, &[], position, depth).minimax
+                past_the_horizon_answer(SEARCH_RULES, horizon, &[], position, depth).minimax
             }
         }
     }
@@ -106,7 +117,7 @@ impl Reference {
         match self.horizon() {
             None => scored_variations(position, depth, setting),
             Some(horizon) => {
-                let answer = past_the_horizon_answer(Rules::ByRule, horizon, &[], position, depth);
+                let answer = past_the_horizon_answer(SEARCH_RULES, horizon, &[], position, depth);
                 let mut variations: Vec<_> = answer
                     .minimax
                     .root_moves
@@ -135,7 +146,9 @@ impl Reference {
         match self.horizon() {
             None => comparison::check_each_prefix(position, depth, score, moves),
             Some(horizon) => {
-                principal_variation::verify_past_the_horizon(
+                principal_variation::verify_past_the_horizon_drawn_by(
+                    |game: &[Chess]| SEARCH_DRAWS.drawn(game, 0),
+                    |_, _| None,
                     &[],
                     &chess_position(position),
                     depth,
@@ -143,7 +156,7 @@ impl Reference {
                     moves.iter().copied().map(move_text),
                 )?;
                 past_the_horizon::check_each_prefix(
-                    Draws::ByRule,
+                    SEARCH_DRAWS,
                     horizon,
                     &[],
                     position,

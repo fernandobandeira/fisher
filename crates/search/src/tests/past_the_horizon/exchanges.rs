@@ -91,7 +91,7 @@ fn errors(search: &Search) -> Result<Vec<String>, Box<dyn Error>> {
                         Position::from_fen(exchange.fen).map_err(|error| error.to_string())?;
                     compare(
                         search,
-                        Draws::ByRule,
+                        Draws::SecondOccurrence,
                         Horizon::LookPast,
                         &[],
                         &position,
@@ -120,14 +120,14 @@ fn exchanges_tsv_holds_seven_exchanges_none_choosing_the_move_of_today() -> Test
 
 #[test]
 fn the_reference_meets_every_exchange() -> TestResult {
-    let errors = errors(&standing_in(Draws::ByRule, Horizon::LookPast))?;
+    let errors = errors(&standing_in(Draws::SecondOccurrence, Horizon::LookPast))?;
     assert_eq!(errors, [""; 7]);
     Ok(())
 }
 
 #[test]
 fn stopping_at_the_horizon_chooses_the_move_of_today_in_every_exchange() -> TestResult {
-    let errors = errors(&standing_in(Draws::ByRule, Horizon::Material))?;
+    let errors = errors(&standing_in(Draws::SecondOccurrence, Horizon::Material))?;
     for (error, exchange) in errors.iter().zip(exchanges()?) {
         assert!(
             error.starts_with(&format!(
@@ -144,7 +144,12 @@ fn stopping_at_the_horizon_chooses_the_move_of_today_in_every_exchange() -> Test
 fn every_broken_reference_fails_an_exchange() -> TestResult {
     let errors = Breakage::ALL
         .into_iter()
-        .map(|breakage| errors(&standing_in(Draws::ByRule, Horizon::Broken(breakage))))
+        .map(|breakage| {
+            errors(&standing_in(
+                Draws::SecondOccurrence,
+                Horizon::Broken(breakage),
+            ))
+        })
         .collect::<Result<Vec<_>, _>>()?;
     assert_eq!(errors, BROKEN);
     Ok(())

@@ -48,6 +48,10 @@ pub(in crate::tests) struct Case {
 }
 
 /// The cases where the reference without cutoffs finishes in every build.
+/// Every case has the draws of the search on main, D119 and the second
+/// occurrence after the root (D121): the roots of `draws::staged` were
+/// chosen for D119, and the second occurrence changes none of their scores,
+/// but the search they judge applies it.
 pub(in crate::tests) fn small_corpus() -> Result<Vec<Case>, Box<dyn Error>> {
     let mut cases = Vec::new();
     let mut alone = |fen: &str, depths: &[u8]| -> TestResult {
@@ -56,7 +60,7 @@ pub(in crate::tests) fn small_corpus() -> Result<Vec<Case>, Box<dyn Error>> {
             cases.push(Case {
                 earlier: Vec::new(),
                 position,
-                draws: Draws::ByRule,
+                draws: Draws::SecondOccurrence,
                 depth,
             });
         }
@@ -84,7 +88,7 @@ pub(in crate::tests) fn small_corpus() -> Result<Vec<Case>, Box<dyn Error>> {
         cases.push(Case {
             earlier,
             position,
-            draws: Draws::ByRule,
+            draws: Draws::SecondOccurrence,
             depth: root.depth,
         });
     }
@@ -237,7 +241,7 @@ fn the_search_passes_the_comparison_on_the_corpus_with_cutoffs_past_the_horizon(
     visit_comparison_corpus(|position, depth| {
         compare(
             &exported,
-            Draws::ByRule,
+            Draws::SecondOccurrence,
             Horizon::LookPastWithCutoffs,
             &[],
             position,

@@ -523,9 +523,12 @@ fn compare_staged_depth_past_the_horizon(staged: &StagedDepth<'_>, horizon: Hori
             );
         }
     }
+    // The search on main scores the second occurrence after the root (D121)
+    // as well; it changes no row of `draws-root-scores.tsv`
+    // (`the_staged_root_scores_hold_with_the_second_occurrence`).
     compare(
         &exported,
-        Draws::ByRule,
+        Draws::SecondOccurrence,
         horizon,
         &earlier,
         &root,

@@ -175,10 +175,13 @@ pub(in crate::tests) enum Rules {
     SecondOccurrenceAfter(usize),
     /// D119 and D128 with the tables of these directories.
     Tables(&'static [&'static str]),
-    /// D119 and D128 with the WDL tables of these directories alone, as if
-    /// their DTZ files were missing (fisher-esh.8): D137 then keeps probing
-    /// on below a won root.
-    WdlTables(&'static [&'static str]),
+    /// `Tables` with D121 as well, the root at this index of the game: the
+    /// rules of the search on main, which judge its Syzygy checks.
+    TablesSecondOccurrenceAfter(&'static [&'static str], usize),
+    /// D119, D121 and D128 with the WDL tables of these directories alone,
+    /// as if their DTZ files were missing (fisher-esh.8), the root at this
+    /// index of the game: D137 then keeps probing on below a won root.
+    WdlTablesSecondOccurrenceAfter(&'static [&'static str], usize),
 }
 
 /// Plain minimax that looks past the horizon, with the draws by rule, given
@@ -249,24 +252,30 @@ pub(in crate::tests) fn answer(
                 position,
                 depth,
             ),
-            Rules::Tables(directories) | Rules::WdlTables(directories) => {
+            Rules::Tables(directories)
+            | Rules::TablesSecondOccurrenceAfter(directories, _)
+            | Rules::WdlTablesSecondOccurrenceAfter(directories, _) => {
                 let search = TableSearch {
-                    tables: if matches!(rules, Rules::Tables(_)) {
+                    tables: if matches!(
+                        rules,
+                        Rules::Tables(_) | Rules::TablesSecondOccurrenceAfter(..)
+                    ) {
                         tables(directories)
                     } else {
                         wdl_tables(directories)
                     },
                     rule: d128,
                 };
-                walk_root(
-                    &by_rule,
-                    earlier.len(),
-                    Some(&search),
-                    horizon,
-                    earlier,
-                    position,
-                    depth,
-                )
+                let (rule, root): (&Decide<'_>, usize) = match rules {
+                    Rules::TablesSecondOccurrenceAfter(_, root)
+                    | Rules::WdlTablesSecondOccurrenceAfter(_, root) => {
+                        (&drawn_by_rule_or_second_occurrence, root)
+                    }
+                    Rules::ByRule | Rules::SecondOccurrenceAfter(_) | Rules::Tables(_) => {
+                        (&by_rule, earlier.len())
+                    }
+                };
+                walk_root(rule, root, Some(&search), horizon, earlier, position, depth)
             }
         })
         .clone()

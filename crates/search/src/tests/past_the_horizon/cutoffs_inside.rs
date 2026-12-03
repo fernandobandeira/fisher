@@ -14,6 +14,11 @@
 //!   position 2 at depth 3 (1052 s; `expectations/past-the-horizon/README.md`
 //!   holds the timings).
 //!
+//! Every pin applies the draws of the search on main, D119 and the second
+//! occurrence after the root (D121), which the deep comparisons judge with;
+//! the small corpus holds the fortress of `draws::second_occurrence` at
+//! depths 5 and 6, where D121 changes the score.
+//!
 //! At each case the root's score and every root move's score are the slower
 //! form's, the root moves come in the same legal order, and there is one
 //! variation per root move, which starts with it and replays past the horizon
@@ -200,7 +205,7 @@ fn first_difference_on_the_corpus(third: Horizon) -> Result<Option<String>, Box<
         first = pin(
             Horizon::LookPastWithCutoffs,
             third,
-            Draws::ByRule,
+            Draws::SecondOccurrence,
             &[],
             position,
             depth,
@@ -225,7 +230,7 @@ fn with_cutoffs_inside_the_reference_scores_small_roots_the_same() -> TestResult
             pin(
                 slower,
                 Horizon::LookPastWithCutoffsInside,
-                Draws::ByRule,
+                Draws::SecondOccurrence,
                 &[],
                 &position,
                 depth,
@@ -244,7 +249,13 @@ fn with_cutoffs_inside_and_the_tables_every_root_move_scores_the_same() -> TestR
         let position = Position::from_fen(fen)?;
         for depth in 1..=3 {
             let answer = |horizon| {
-                past_the_horizon_answer(Rules::Tables(COMMITTED), horizon, &[], &position, depth)
+                past_the_horizon_answer(
+                    Rules::TablesSecondOccurrenceAfter(COMMITTED, 0),
+                    horizon,
+                    &[],
+                    &position,
+                    depth,
+                )
             };
             let fast = answer(Horizon::LookPastWithCutoffsInside);
             let slow = answer(Horizon::LookPast);

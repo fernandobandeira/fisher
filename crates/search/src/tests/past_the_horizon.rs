@@ -109,7 +109,7 @@ impl Draws {
     }
 
     /// Whether the newest position of `game` scores 0.
-    fn drawn(self, game: &[Chess], root: usize) -> bool {
+    pub(super) fn drawn(self, game: &[Chess], root: usize) -> bool {
         match self {
             Self::ByRule => drawn_by_rule(game),
             Self::SecondOccurrence => drawn_by_rule_or_second_occurrence(game, root),

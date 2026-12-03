@@ -21,11 +21,11 @@ use shakmaty::{Bitboard, CastlingMode, Chess, EnPassantMode, FromSetup as _, Pos
 
 use super::{
     comparison::{move_text, score_value, visit_comparison_corpus},
+    draw_policy::drawn_by_rule_or_second_occurrence,
     draw_rules::drawn_by_rule,
     draws::{data_lines, uci_score},
     plain_minimax::{
-        Horizon, Rules, TableSearch, chess_position, past_the_horizon_after,
-        past_the_horizon_answer, past_the_horizon_with_tables, plain_minimax_after,
+        Horizon, Rules, TableSearch, chess_position, past_the_horizon_answer, plain_minimax_after,
         plain_minimax_with_tables, scored_variations_after, scored_variations_with_tables,
     },
     principal_variation,
@@ -683,7 +683,16 @@ fn nodes_within<'a>(
             .into_iter()
             .find(|&movement| move_text(movement) == text)
             .ok_or_else(|| format!("{text} is not legal in {}", root.to_fen()))?;
-        let below = past_the_horizon_after(std::slice::from_ref(root), &movement.play(), 0);
+        // The search on main scores the second occurrence after the root
+        // (D121) as well, so a position below that repeats one after the
+        // root ends its walk there.
+        let below = past_the_horizon_answer(
+            Rules::SecondOccurrenceAfter(0),
+            Horizon::LookPast,
+            std::slice::from_ref(root),
+            &movement.play(),
+            0,
+        );
         nodes += 1 + below.minimax.nodes;
     }
     Ok(nodes)
@@ -1063,7 +1072,7 @@ fn check_staged_variations(
                 &moves,
             ),
             Searched::LooksPastTheHorizon => principal_variation::verify_past_the_horizon_drawn_by(
-                drawn_by_rule,
+                |game: &[Chess]| drawn_by_rule_or_second_occurrence(game, 0),
                 &score_at,
                 &[],
                 &chess,
@@ -1098,9 +1107,15 @@ fn check_below_the_staged_table_roots(searched: Searched) -> TestResult {
                     plain_minimax_with_tables(COMMITTED, &[], &position, depth).root_moves
                 }
                 Searched::LooksPastTheHorizon => {
-                    past_the_horizon_with_tables(COMMITTED, &[], &position, depth)
-                        .minimax
-                        .root_moves
+                    past_the_horizon_answer(
+                        Rules::TablesSecondOccurrenceAfter(COMMITTED, 0),
+                        Horizon::LookPast,
+                        &[],
+                        &position,
+                        depth,
+                    )
+                    .minimax
+                    .root_moves
                 }
             };
             assert_raw_root_scores(&memory, reference, best, root.id);
@@ -1281,7 +1296,7 @@ fn check_published_perft_roots(searched: Searched) -> TestResult {
                     scored_variations_with_tables(&reference, &[], &position, depth, usize::MAX)
                 }
                 Searched::LooksPastTheHorizon => past_the_horizon_answer(
-                    Rules::Tables(COMMITTED),
+                    Rules::TablesSecondOccurrenceAfter(COMMITTED, 0),
                     Horizon::LookPastWithCutoffsInside,
                     &[],
                     &position,
@@ -1384,7 +1399,7 @@ fn check_wdl_only_probing(searched: Searched) -> TestResult {
             }
             Searched::LooksPastTheHorizon => {
                 past_the_horizon_answer(
-                    Rules::WdlTables(COMMITTED),
+                    Rules::WdlTablesSecondOccurrenceAfter(COMMITTED, 0),
                     Horizon::LookPast,
                     &[],
                     &position,

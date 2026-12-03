@@ -255,10 +255,11 @@ fn draw_place(draws: &mut Draws, groups: &[Vec<Place>]) -> Result<Place, String>
 
 /// Plain minimax with the draws by rule and no earlier positions, each
 /// position and depth searched once: at the horizon `plain_minimax_after`,
-/// and past it the reference of `Reference::PastTheHorizon`. A search here
-/// is given no earlier positions either, and no sequence searches deep
-/// enough for a repetition within it: a third occurrence needs at least
-/// eight plies, and the deepest search is five. Past the horizon only
+/// and past it the reference of `Reference::PastTheHorizon`, which also
+/// scores the second occurrence after the root (D121), as the search on main
+/// does. A search here is given no earlier positions either, and no sequence
+/// searches deep enough for a third occurrence within it: that needs at
+/// least eight plies, and the deepest search is five. Past the horizon only
 /// captures and promotions are played, and a capture or a pawn move ends
 /// any repetition.
 struct Plain(Reference, HashMap<(String, u8), PlainMinimax>);

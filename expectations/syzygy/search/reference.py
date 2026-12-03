@@ -49,6 +49,28 @@ score, best first, and the principal variation of each root move when
 exactly one variation reaches its score ("{pv}" otherwise). With no
 directory, no table is loaded. With --wdl-only, the DTZ files of the
 directories are not loaded. It is a module too: search.py imports it.
+
+The switch --past-the-horizon, added by fisher-esh.8 on 2026-12-02 by an
+author who implements none of fisher-esh.5, replaces step 2 with the rule
+of fisher-r6y D141, D142 and D151, as ../../searchmoves/reference.py
+--past-the-horizon applies it (expectations/past-the-horizon/README.md):
+
+    python3 -I reference.py --past-the-horizon [--wdl-only] '<fen>' <depth> [DIRECTORY...]
+
+- A position at the horizon or past it with no legal move is checkmate (in
+  check) or stalemate (0), with no standing pat.
+- Not in check, the side to move takes the best of standing pat on its
+  material and every capture (en passant included) and promotion to a
+  queen. In check it takes the best of every legal move and may not stand
+  pat. A move that gives check is not tried for that reason alone.
+- A draw by rule scores 0 at every position past the horizon too (D119).
+- No table is probed at the horizon or past it (D128 asks for a ply of
+  depth; D142): step 3 applies inside the depth only, as before.
+- A tie keeps standing pat, as Stockfish's qsearch takes a move only when
+  it scores more. A checkmate past the horizon is a mate score at its
+  distance from the root (D143).
+
+Without the switch the output is what it was before, byte for byte.
 """
 
 from pathlib import Path
@@ -170,6 +192,51 @@ def draw_by_rule(board):
     return board.is_insufficient_material()
 
 
+PAST_THE_HORIZON = False
+
+
+def in_capture_group(board, move):
+    """A capture, en passant included, or a promotion to a queen (D142)."""
+    return board.is_capture(move) or move.promotion == chess.QUEEN
+
+
+def past_the_horizon(board, ply):
+    """D141, D142 and D151 at a position at the horizon or past it, never a
+    draw by rule. Returns (score, variations) as negamax does. No table is
+    probed here."""
+    moves = list(board.legal_moves)
+    if not moves:
+        return (-(MATE - ply) if board.is_check() else 0), [[]]
+    if board.is_check():
+        best, variations = None, []
+    else:
+        best, variations = material(board), [[]]
+        moves = [move for move in moves if in_capture_group(board, move)]
+    for move in moves:
+        board.push(move)
+        if draw_by_rule(board):
+            child, below = 0, [[]]
+        else:
+            child, below = past_the_horizon(board, ply + 1)
+        board.pop()
+        child = -child
+        if best is None or child > best:
+            best = child
+            variations = []
+        # Standing pat keeps a tie: its variation, which ends here, stays the
+        # only one.
+        if child == best and variations != [[]] and len(variations) < 2:
+            variations.extend([[move] + v for v in below][: 2 - len(variations)])
+    return best, variations
+
+
+def at_the_horizon(board, ply):
+    """Step 2: the material, or with --past-the-horizon the rule past it."""
+    if PAST_THE_HORIZON:
+        return past_the_horizon(board, ply)
+    return material(board), [[]]
+
+
 def negamax(board, remaining, ply, tables):
     """Returns (score, variations) for the side to move.
 
@@ -179,7 +246,7 @@ def negamax(board, remaining, ply, tables):
     if draw_by_rule(board):
         return 0, [[]]
     if remaining == 0:
-        return material(board), [[]]
+        return at_the_horizon(board, ply)
     lower = upper = None
     wdl = tables.wdl(board)
     if wdl is not None:
@@ -240,7 +307,11 @@ def root_scores(board, depth, tables=NO_TABLES):
 
 
 def main():
+    global PAST_THE_HORIZON
     arguments = sys.argv[1:]
+    if arguments[:1] == ["--past-the-horizon"]:
+        PAST_THE_HORIZON = True
+        arguments = arguments[1:]
     dtz = arguments[:1] != ["--wdl-only"]
     if not dtz:
         arguments = arguments[1:]
@@ -250,7 +321,8 @@ def main():
     print(f"python-chess {chess.__version__}")
     print(f"root {board.fen()}")
     print(f"tables {' '.join(directories) if directories else '(none)'}, up to {tables.largest} pieces"
-          f"{'' if dtz else ', WDL only'}; probing below the root: {probes_inside(board, tables)}")
+          f"{'' if dtz else ', WDL only'}; probing below the root: {probes_inside(board, tables)}"
+          f"{'; past the horizon' if PAST_THE_HORIZON else ''}")
     for d in range(1, depth + 1):
         print(f"depth {d}")
         for score, move, unique in root_scores(board, d, tables):

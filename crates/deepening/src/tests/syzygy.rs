@@ -16,13 +16,27 @@ const COMMITTED_COUNTS: TablebaseCounts = TablebaseCounts {
 const EMPTY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy/empty");
 const WON_CAPTURE: &str =
     include_str!("../../../../expectations/uci/syzygy/search/won-capture.uci");
+const DRAWN_CAPTURE: &str =
+    include_str!("../../../../expectations/uci/syzygy/search/drawn-capture.uci");
 const SESSIONS: [&str; 6] = [
     WON_CAPTURE,
     include_str!("../../../../expectations/uci/syzygy/search/won-capture-mate.uci"),
     include_str!("../../../../expectations/uci/syzygy/search/won-capture-castling.uci"),
-    include_str!("../../../../expectations/uci/syzygy/search/drawn-capture.uci"),
+    DRAWN_CAPTURE,
     include_str!("../../../../expectations/uci/syzygy/search/lost-capture.uci"),
     include_str!("../../../../expectations/uci/syzygy/search/castling-right-kept.uci"),
+];
+/// fisher-esh.8: `SESSIONS` for the search that looks past the horizon
+/// (`expectations/past-the-horizon/README.md`, "The Syzygy values"): the
+/// successors of the three whose records change, and the other three, whose
+/// every record holds either way.
+const SESSIONS_PAST_THE_HORIZON: [&str; 6] = [
+    include_str!("../../../../expectations/past-the-horizon/syzygy/uci/won-capture.uci"),
+    include_str!("../../../../expectations/past-the-horizon/syzygy/uci/won-capture-mate.uci"),
+    SESSIONS[2],
+    DRAWN_CAPTURE,
+    include_str!("../../../../expectations/past-the-horizon/syzygy/uci/lost-capture.uci"),
+    SESSIONS[5],
 ];
 
 fn request(fen: &str, depth: u64) -> Result<SearchRequest, rules::FenError> {
@@ -55,7 +69,19 @@ fn staged_request(staged: &str) -> Result<SearchRequest, Box<dyn Error>> {
 
 #[test]
 fn tablebase_search_reports_match_the_six_staged_sessions() -> TestResult {
-    for staged in SESSIONS {
+    check_sessions(SESSIONS)
+}
+
+/// Depth 1 of each reads `tbhits 0`: every position below the root is at the
+/// horizon or past it, where nothing is probed (D128, D142).
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn tablebase_search_reports_match_the_six_staged_sessions_past_the_horizon() -> TestResult {
+    check_sessions(SESSIONS_PAST_THE_HORIZON)
+}
+
+fn check_sessions(sessions: [&str; 6]) -> TestResult {
+    for staged in sessions {
         let mut game = Game::default();
         assert_eq!(
             game.set_tablebase_directories(&[DIRECTORY])?,
@@ -222,14 +248,35 @@ fn an_empty_directory_leaves_the_bench_at_240735_nodes() -> TestResult {
 
 #[test]
 fn an_interrupted_depth_counts_its_successful_tablebase_probe() -> TestResult {
+    // The staged depth-one variation of drawn-capture is d3e5 alone, cp 600,
+    // with zero hits, whether the search stops at the horizon or looks past
+    // it (fisher-esh.8). At depth two the remembered move is tried first and
+    // probes WDL: the knights against the king, a draw. Allow only that
+    // position after depth one before the node limit interrupts the depth.
+    // Past the horizon depth one's total depends on cutoffs (D145), so it is
+    // read from depth one searched alone.
+    let mut first = Game::default();
+    first.set_tablebase_directories(&[DIRECTORY])?;
+    let mut request = staged_request(DRAWN_CAPTURE)?;
+    request.limits.depth = Some(1);
+    let mut depth_one = None;
+    try_search(&mut first, &request, &mut |report, hits| {
+        if let SearchReport::FinishedDepth(depth) = report {
+            depth_one = Some((depth, hits));
+        }
+    })?;
+    let (depth_one, depth_one_hits) = depth_one.ok_or("depth one did not finish")?;
+    let (_, variation) = depth_one.variations.first().ok_or("missing variation")?;
+    assert_eq!(
+        variation.first().copied().map(uci_move).as_deref(),
+        Some("d3e5")
+    );
+    assert_eq!(depth_one_hits, 0);
+
     let mut game = Game::default();
     game.set_tablebase_directories(&[DIRECTORY])?;
-    let mut request = staged_request(WON_CAPTURE)?;
-    // The staged depth-one variation starts with d4e5 and has zero hits.
-    // At depth two the remembered move is tried first and probes WDL.
-    // Allow only that position before the node limit interrupts the depth.
     request.limits.depth = Some(2);
-    request.limits.nodes = Some(u64::try_from(request.position.legal_moves().len())? + 1);
+    request.limits.nodes = Some(depth_one.nodes + 1);
     let mut reports = Vec::new();
     try_search(&mut game, &request, &mut |report, hits| {
         reports.push((report, hits));

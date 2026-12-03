@@ -5,6 +5,14 @@
 //! staged from python-chess's reference. Each rule of D128 is seen to fail
 //! the check once, broken. The exported search is checked against the same
 //! staged values and its variations are replayed through the witness.
+//!
+//! `past_the_horizon` (fisher-esh.8) holds the successors of the checks of
+//! the exported search whose values assume a search that stops at the
+//! horizon, judged by the reference that looks past it with the tables,
+//! ignored until fisher-esh.5, and the check that nothing is probed at the
+//! horizon or past it.
+
+mod past_the_horizon;
 
 use std::{collections::BTreeMap, error::Error, num::NonZeroU8, path::Path};
 
@@ -13,10 +21,12 @@ use shakmaty::{Bitboard, CastlingMode, Chess, EnPassantMode, FromSetup as _, Pos
 
 use super::{
     comparison::{move_text, score_value, visit_comparison_corpus},
+    draw_rules::drawn_by_rule,
     draws::{data_lines, uci_score},
     plain_minimax::{
-        TableSearch, chess_position, plain_minimax_after, plain_minimax_with_tables,
-        scored_variations_after, scored_variations_with_tables,
+        Horizon, Rules, TableSearch, chess_position, past_the_horizon_after,
+        past_the_horizon_answer, past_the_horizon_with_tables, plain_minimax_after,
+        plain_minimax_with_tables, scored_variations_after, scored_variations_with_tables,
     },
     principal_variation,
     table_rules::{
@@ -46,8 +56,13 @@ struct StagedDepth<'a> {
 }
 
 fn staged_depths() -> Result<Vec<StagedDepth<'static>>, Box<dyn Error>> {
+    staged_depths_in(ROOT_SCORES)
+}
+
+/// The finished depths of a file in the form of `root-scores.tsv`.
+fn staged_depths_in(text: &'static str) -> Result<Vec<StagedDepth<'static>>, Box<dyn Error>> {
     let mut depths: Vec<StagedDepth<'static>> = Vec::new();
-    for fields in data_lines(ROOT_SCORES) {
+    for fields in data_lines(text) {
         let [
             session,
             fen,
@@ -85,11 +100,29 @@ fn staged_depths() -> Result<Vec<StagedDepth<'static>>, Box<dyn Error>> {
 /// Scores every root move of a root, with the committed tables or none.
 type Reference = dyn Fn(bool, &Position, u8) -> Vec<(Score, Vec<Move>)>;
 
+/// Which search a check of the exported search expects (fisher-esh.8): the
+/// one that stops at the horizon and scores it by material, as the search
+/// stands, or the one that looks past it, as fisher-esh.5 makes it (D141 to
+/// D143, D151), with no table probed past the horizon (D142).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Searched {
+    StopsAtTheHorizon,
+    LooksPastTheHorizon,
+}
+
 /// Checks a reference against every root move of `root-scores.tsv`. Returns
 /// the number of root moves checked, or the first disagreement.
 fn check_root_scores(reference: &Reference) -> Result<usize, Box<dyn Error>> {
+    check_root_scores_in(ROOT_SCORES, reference)
+}
+
+/// `check_root_scores` on a file in the form of `root-scores.tsv`.
+fn check_root_scores_in(
+    text: &'static str,
+    reference: &Reference,
+) -> Result<usize, Box<dyn Error>> {
     let mut checked = 0;
-    for staged in staged_depths()? {
+    for staged in staged_depths_in(text)? {
         let root = Position::from_fen(staged.fen)?;
         let variations = reference(staged.with_tables, &root, staged.depth);
         let case = format!("{} at depth {}", staged.session, staged.depth);
@@ -406,28 +439,39 @@ fn root_ranks_holds_103_roots() -> TestResult {
 
 #[test]
 fn the_search_uses_the_staged_ranks_with_and_without_dtz() -> TestResult {
-    check_staged_ranks(COMMITTED, 3..=4)
+    check_staged_ranks(COMMITTED, 3..=4, Searched::StopsAtTheHorizon)
 }
 
 #[test]
 #[ignore = "requires the full Syzygy set downloaded by scripts/fetch-syzygy"]
 fn the_search_ranks_the_staged_five_piece_roots() -> TestResult {
-    let download = std::env::var_os("FISHER_SYZYGY_DOWNLOAD")
+    let download = syzygy_download()?;
+    let [committed] = COMMITTED else {
+        return Err("expected one committed table directory".into());
+    };
+    check_staged_ranks(
+        &[Path::new(committed), download.as_path()],
+        5..=5,
+        Searched::StopsAtTheHorizon,
+    )
+}
+
+/// The download of `scripts/fetch-syzygy`, from `FISHER_SYZYGY_DOWNLOAD` or
+/// the runner's temporary directory.
+fn syzygy_download() -> Result<std::path::PathBuf, Box<dyn Error>> {
+    Ok(std::env::var_os("FISHER_SYZYGY_DOWNLOAD")
         .map(std::path::PathBuf::from)
         .or_else(|| {
             std::env::var_os("RUNNER_TEMP")
                 .map(|path| std::path::PathBuf::from(path).join("syzygy-download"))
         })
-        .ok_or("set FISHER_SYZYGY_DOWNLOAD to the directory from scripts/fetch-syzygy")?;
-    let [committed] = COMMITTED else {
-        return Err("expected one committed table directory".into());
-    };
-    check_staged_ranks(&[Path::new(committed), download.as_path()], 5..=5)
+        .ok_or("set FISHER_SYZYGY_DOWNLOAD to the directory from scripts/fetch-syzygy")?)
 }
 
 fn check_staged_ranks(
     directories: &[impl AsRef<Path>],
     pieces: std::ops::RangeInclusive<usize>,
+    searched: Searched,
 ) -> TestResult {
     let dtz = Tablebase::open(directories)?;
     let wdl_directory = WdlDirectory::copy(directories)?;
@@ -439,7 +483,7 @@ fn check_staged_ranks(
         .iter()
         .filter(|root| pieces.contains(&root.pieces))
     {
-        assert_only_best_rank(root, &dtz, root.best_dtz)?;
+        assert_only_best_rank(root, &dtz, root.best_dtz, searched)?;
         let position = Position::from_fen(root.fen)?;
         assert_staged_move_ranks(&dtz, root, &position, &move_ranks, true)?;
         let chess = chess_position(&position);
@@ -457,7 +501,7 @@ fn check_staged_ranks(
         } else {
             root.best_wdl
         };
-        assert_only_best_rank(root, &wdl, best)?;
+        assert_only_best_rank(root, &wdl, best, searched)?;
         assert_staged_move_ranks(&wdl, root, &position, &move_ranks, dtz_from_wdl)?;
         assert_staged_table_scores(&dtz, root, &position, &move_ranks, true)?;
         assert_staged_table_scores(&wdl, root, &position, &move_ranks, dtz_from_wdl)?;
@@ -602,14 +646,63 @@ fn assert_staged_table_scores(
     Ok(())
 }
 
-fn assert_only_best_rank(root: &RankedRoot<'_>, tables: &Tablebase, best: &str) -> TestResult {
+/// The root moves the last finished depth searched, each once, are exactly
+/// `expected` (fisher-esh.8, from the review of pull request #232): past the
+/// horizon a node count alone cannot tell a root move left out from a move
+/// played below another one.
+fn assert_searched_root_moves<'a>(
+    memory: &MoveOrderMemory,
+    expected: impl IntoIterator<Item = &'a str>,
+    case: &str,
+) {
+    let mut searched: Vec<_> = memory
+        .raw_root_scores
+        .iter()
+        .map(|&(movement, _)| move_text(movement))
+        .collect();
+    searched.sort_unstable();
+    let mut expected: Vec<_> = expected.into_iter().map(str::to_owned).collect();
+    expected.sort_unstable();
+    assert_eq!(searched, expected, "{case}: root moves searched");
+}
+
+/// The most nodes a search that looks past the horizon plays at depth 1 when
+/// it searches only the root moves `searched` of `root`: each of them, and
+/// every move the reference past the horizon plays below it, with nothing
+/// cut off (D144). A search with cutoffs over the same moves plays a subset
+/// of them. Where a root move reaches a draw by rule the search plays nothing
+/// below it, so the bound is loose there, never too tight.
+fn nodes_within<'a>(
+    root: &Position,
+    searched: impl IntoIterator<Item = &'a str>,
+) -> Result<u64, Box<dyn Error>> {
+    let mut nodes = 0;
+    for text in searched {
+        let movement = root
+            .legal_moves()
+            .into_iter()
+            .find(|&movement| move_text(movement) == text)
+            .ok_or_else(|| format!("{text} is not legal in {}", root.to_fen()))?;
+        let below = past_the_horizon_after(std::slice::from_ref(root), &movement.play(), 0);
+        nodes += 1 + below.minimax.nodes;
+    }
+    Ok(nodes)
+}
+
+fn assert_only_best_rank(
+    root: &RankedRoot<'_>,
+    tables: &Tablebase,
+    best: &str,
+    searched: Searched,
+) -> TestResult {
     let position = Position::from_fen(root.fen)?;
+    let mut memory = MoveOrderMemory::default();
     let (result, _) = minimax_variations_with_tablebase(
         &position,
         &[],
         1,
         NonZeroU8::MIN,
-        &mut MoveOrderMemory::default(),
+        &mut memory,
         (&mut TranspositionTable::with_entries(0), Some(tables)),
         &mut || false,
     )?;
@@ -620,12 +713,23 @@ fn assert_only_best_rank(root: &RankedRoot<'_>, tables: &Tablebase, best: &str) 
         .and_then(|(_, moves)| moves.first())
         .ok_or("missing best move")?;
     let best = best.split_ascii_whitespace();
-    assert_eq!(
-        result.nodes,
-        u64::try_from(best.clone().count())?,
-        "{}",
-        root.id
-    );
+    assert_searched_root_moves(&memory, best.clone(), root.id);
+    let searched_moves = u64::try_from(best.clone().count())?;
+    match searched {
+        // Each root move of the best rank is a node, and nothing below it.
+        Searched::StopsAtTheHorizon => assert_eq!(result.nodes, searched_moves, "{}", root.id),
+        // Past the horizon each is still a node, with the moves tried past
+        // it (D144).
+        Searched::LooksPastTheHorizon => {
+            let bound = nodes_within(&position, best.clone())?;
+            assert!(
+                (searched_moves..=bound).contains(&result.nodes),
+                "{}: {} nodes, not within {searched_moves}..={bound}",
+                root.id,
+                result.nodes
+            );
+        }
+    }
     assert!(
         best.clone()
             .any(|movement| move_text(best_move) == movement),
@@ -873,21 +977,29 @@ fn search_all(
 
 #[test]
 fn the_search_gives_all_344_staged_scores_without_remembered_entries() -> TestResult {
-    check_staged_search(0, 344)
+    check_staged_search(ROOT_SCORES, Searched::StopsAtTheHorizon, 0, 344)
 }
 
 #[test]
 fn the_search_gives_the_318_robust_scores_with_remembered_entries() -> TestResult {
-    check_staged_search(1 << 16, 318)
+    check_staged_search(ROOT_SCORES, Searched::StopsAtTheHorizon, 1 << 16, 318)
 }
 
-fn check_staged_search(entries: usize, expected: usize) -> TestResult {
+/// The exported search with the committed tables against every row with
+/// tables of `text`, in the form of `root-scores.tsv`: with `entries` of
+/// zero every row, and otherwise the robust ones.
+fn check_staged_search(
+    text: &'static str,
+    searched: Searched,
+    entries: usize,
+    expected: usize,
+) -> TestResult {
     let actual_tables = Tablebase::open(COMMITTED)?;
     let witness = tables(COMMITTED);
     let mut checked = 0;
     let mut memory = MoveOrderMemory::default();
     let mut table = TranspositionTable::with_entries(entries);
-    for staged in staged_depths()?
+    for staged in staged_depths_in(text)?
         .into_iter()
         .filter(|depth| depth.with_tables)
     {
@@ -904,7 +1016,8 @@ fn check_staged_search(entries: usize, expected: usize) -> TestResult {
             Some(&actual_tables),
         )?;
         assert_eq!(result.variations.len(), staged.root_moves.len());
-        checked += check_staged_variations(&staged, &root, &witness, &result, entries != 0)?;
+        checked +=
+            check_staged_variations(&staged, &root, &witness, &result, entries != 0, searched)?;
     }
     assert_eq!(checked, expected);
     Ok(())
@@ -916,6 +1029,7 @@ fn check_staged_variations(
     witness: &Tables,
     result: &FinishedResult,
     robust_only: bool,
+    searched: Searched,
 ) -> Result<usize, Box<dyn Error>> {
     let chess = chess_position(root);
     let score_at = replay_scores(witness, std::slice::from_ref(&chess));
@@ -939,15 +1053,26 @@ fn check_staged_variations(
         if variation != "{pv}" {
             assert_eq!(moves.join(" "), variation, "{case}");
         }
-        principal_variation::verify_with_tables(
-            &score_at,
-            &[],
-            &chess,
-            staged.depth,
-            score_value(*actual),
-            &moves,
-        )
-        .map_err(|error| format!("{case}: {error}"))?;
+        let replayed = match searched {
+            Searched::StopsAtTheHorizon => principal_variation::verify_with_tables(
+                &score_at,
+                &[],
+                &chess,
+                staged.depth,
+                score_value(*actual),
+                &moves,
+            ),
+            Searched::LooksPastTheHorizon => principal_variation::verify_past_the_horizon_drawn_by(
+                drawn_by_rule,
+                &score_at,
+                &[],
+                &chess,
+                staged.depth,
+                score_value(*actual),
+                &moves,
+            ),
+        };
+        replayed.map_err(|error| format!("{case}: {error}"))?;
         checked += 1;
     }
     Ok(checked)
@@ -955,6 +1080,10 @@ fn check_staged_variations(
 
 #[test]
 fn below_the_staged_table_roots_the_search_follows_d137() -> TestResult {
+    check_below_the_staged_table_roots(Searched::StopsAtTheHorizon)
+}
+
+fn check_below_the_staged_table_roots(searched: Searched) -> TestResult {
     let actual_tables = Tablebase::open(COMMITTED)?;
     for root in ranked_roots()?.iter().filter(|root| root.pieces <= 4) {
         let position = Position::from_fen(root.fen)?;
@@ -964,8 +1093,17 @@ fn below_the_staged_table_roots_the_search_follows_d137() -> TestResult {
         for depth in 1..=3 {
             let hits =
                 search_best_tablebase_rank(&position, depth, &mut memory, &actual_tables, best)?;
-            let reference = plain_minimax_with_tables(COMMITTED, &[], &position, depth);
-            assert_raw_root_scores(&memory, reference.root_moves, best, root.id);
+            let reference = match searched {
+                Searched::StopsAtTheHorizon => {
+                    plain_minimax_with_tables(COMMITTED, &[], &position, depth).root_moves
+                }
+                Searched::LooksPastTheHorizon => {
+                    past_the_horizon_with_tables(COMMITTED, &[], &position, depth)
+                        .minimax
+                        .root_moves
+                }
+            };
+            assert_raw_root_scores(&memory, reference, best, root.id);
             assert_eq!(
                 hits,
                 if depth == 1 { root_hits } else { 0 },
@@ -1114,6 +1252,13 @@ fn exact_tablebase_scores_keep_their_value_across_plies() {
 
 #[test]
 fn the_search_compares_with_the_table_reference_on_published_perft_roots() -> TestResult {
+    check_published_perft_roots(Searched::StopsAtTheHorizon)
+}
+
+/// Past the horizon the perft roots are judged by the third form of the
+/// reference (D153): the form without cutoffs does not finish perft position
+/// 2 at depth 1 (D152).
+fn check_published_perft_roots(searched: Searched) -> TestResult {
     use super::perft::records;
 
     let actual_tables = Tablebase::open(COMMITTED)?;
@@ -1131,8 +1276,23 @@ fn the_search_compares_with_the_table_reference_on_published_perft_roots() -> Te
                 &mut TranspositionTable::with_entries(0),
                 Some(&actual_tables),
             )?;
-            let expected =
-                scored_variations_with_tables(&reference, &[], &position, depth, usize::MAX);
+            let expected = match searched {
+                Searched::StopsAtTheHorizon => {
+                    scored_variations_with_tables(&reference, &[], &position, depth, usize::MAX)
+                }
+                Searched::LooksPastTheHorizon => past_the_horizon_answer(
+                    Rules::Tables(COMMITTED),
+                    Horizon::LookPastWithCutoffsInside,
+                    &[],
+                    &position,
+                    depth,
+                )
+                .minimax
+                .root_moves
+                .into_iter()
+                .map(|(movement, score)| (score, vec![movement]))
+                .collect(),
+            };
             assert_same_root_scores(&result.variations, &expected, record.fen, depth);
         }
     }
@@ -1165,6 +1325,10 @@ fn a_lazily_opened_corrupt_wdl_ends_the_depth_with_its_error() -> TestResult {
 
 #[test]
 fn wdl_only_keeps_probing_for_a_win_when_dtz_is_needed() -> TestResult {
+    check_wdl_only_probing(Searched::StopsAtTheHorizon)
+}
+
+fn check_wdl_only_probing(searched: Searched) -> TestResult {
     let directory = WdlDirectory::copy_committed()?;
     let actual_tables = Tablebase::open(&[&directory.0])?;
     let reference = TableSearch {
@@ -1211,14 +1375,46 @@ fn wdl_only_keeps_probing_for_a_win_when_dtz_is_needed() -> TestResult {
         );
         let mut memory = MoveOrderMemory::default();
         let hits = search_best_tablebase_rank(&position, 2, &mut memory, &actual_tables, best)?;
-        let expected = scored_variations_with_tables(&reference, &[], &position, 2, usize::MAX)
-            .into_iter()
-            .filter_map(|(score, moves)| moves.first().map(|&movement| (movement, score)));
+        let expected: Vec<_> = match searched {
+            Searched::StopsAtTheHorizon => {
+                scored_variations_with_tables(&reference, &[], &position, 2, usize::MAX)
+                    .into_iter()
+                    .filter_map(|(score, moves)| moves.first().map(|&movement| (movement, score)))
+                    .collect()
+            }
+            Searched::LooksPastTheHorizon => {
+                past_the_horizon_answer(
+                    Rules::WdlTables(COMMITTED),
+                    Horizon::LookPast,
+                    &[],
+                    &position,
+                    2,
+                )
+                .minimax
+                .root_moves
+            }
+        };
         assert_raw_root_scores(&memory, expected, best, fen);
         let root_hits = u64::try_from(position.legal_moves().len())?;
         assert_eq!(hits > root_hits, should_probe, "{fen}");
     }
     Ok(())
+}
+
+/// A new directory under the temporary directory, named for this process,
+/// the time and a counter, so that tests running at once in one process never
+/// share one (two copies made in the same microsecond collided before).
+fn new_temp_directory(label: &str) -> Result<std::path::PathBuf, Box<dyn Error>> {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let created = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
+    let path = std::env::temp_dir().join(format!(
+        "fisher-search-{label}-{}-{}-{}",
+        std::process::id(),
+        created.as_nanos(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    std::fs::create_dir(&path)?;
+    Ok(path)
 }
 
 struct WdlDirectory(std::path::PathBuf);
@@ -1229,14 +1425,7 @@ impl WdlDirectory {
     }
 
     fn copy(directories: &[impl AsRef<Path>]) -> Result<Self, Box<dyn Error>> {
-        let created = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
-        let path = std::env::temp_dir().join(format!(
-            "fisher-search-wdl-{}-{}",
-            std::process::id(),
-            created.as_nanos()
-        ));
-        std::fs::create_dir(&path)?;
-        let directory = Self(path);
+        let directory = Self(new_temp_directory("wdl")?);
         for source in directories {
             for entry in std::fs::read_dir(source)? {
                 let entry = entry?;
@@ -1380,15 +1569,20 @@ fn a_root_above_the_piece_limit_still_probes_after_a_forced_capture() -> TestRes
 
 #[test]
 fn multipv_fills_the_requested_lines_in_tablebase_rank_order() -> TestResult {
+    check_multipv_rank_order(Searched::StopsAtTheHorizon)
+}
+
+fn check_multipv_rank_order(searched: Searched) -> TestResult {
     let tables = Tablebase::open(COMMITTED)?;
     // random-3:295: one move of rank 262141 and eight of rank 262139.
     let root = Position::from_fen("7k/4R3/5K2/8/8/8/8/8 w - - 0 1")?;
+    let mut memory = MoveOrderMemory::default();
     let (result, hits) = minimax_variations_with_tablebase(
         &root,
         &[],
         1,
         NonZeroU8::new(2).ok_or("two variations")?,
-        &mut MoveOrderMemory::default(),
+        &mut memory,
         (&mut TranspositionTable::with_entries(0), Some(&tables)),
         &mut || false,
     )?;
@@ -1408,8 +1602,36 @@ fn multipv_fills_the_requested_lines_in_tablebase_rank_order() -> TestResult {
     assert_eq!(result.score, Score::Centipawns(20_000));
     assert_eq!(*first_score, Score::Centipawns(20_000));
     assert_eq!(*second_score, Score::Centipawns(20_000));
-    assert_eq!(result.nodes, 9);
+    check_multipv_searched(searched, &memory, &root, result.nodes)?;
     assert_eq!(hits, 20);
+    Ok(())
+}
+
+/// The nine root moves of random-3:295's two best ranks are searched, each
+/// once, and the nodes are theirs: nothing below them at the horizon, and
+/// past it the moves tried there (D144), within `nodes_within`.
+fn check_multipv_searched(
+    searched: Searched,
+    memory: &MoveOrderMemory,
+    root: &Position,
+    nodes: u64,
+) -> TestResult {
+    let best_ranks: Vec<_> = data_lines(ROOT_MOVES)
+        .filter_map(|fields| match fields.as_slice() {
+            ["random-3:295", movement, _, _, _, _, "262141" | "262139", _] => Some(*movement),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(best_ranks.len(), 9, "moves of the two best ranks");
+    assert_searched_root_moves(memory, best_ranks.iter().copied(), "random-3:295");
+    let bound = match searched {
+        Searched::StopsAtTheHorizon => 9,
+        Searched::LooksPastTheHorizon => nodes_within(root, best_ranks.iter().copied())?,
+    };
+    assert!(
+        (9..=bound).contains(&nodes),
+        "{nodes} nodes, not within 9..={bound}"
+    );
     Ok(())
 }
 

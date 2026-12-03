@@ -5,6 +5,14 @@ fisher-wkh.5 or fisher-wkh.6 (fisher-r6y D134), for fisher-wkh.5 (the
 search scores a table position inside the tree), fisher-wkh.6 (fisher ranks
 its root moves by the tables) and fisher-a2q.7 (the SyzygyPath option). See [Activation](#activation).
 
+These values are those of a search that stops at the horizon. fisher-esh.8
+restaged them, on 2026-12-02, for the search that looks past it
+(fisher-esh.5): `reference.py --past-the-horizon` and `search.py sessions
+--past-the-horizon` wrote [`../../past-the-horizon/syzygy/`](../../past-the-horizon/syzygy/) (see [Producing the files again](#producing-the-files-again)),
+and [`../../past-the-horizon/README.md`](../../past-the-horizon/README.md#the-syzygy-values-fisher-esh8)
+lists each changed value and test. Nothing in this directory changed but
+the two scripts, which without the switch write what they wrote before.
+
 The tables are the 3 and 4 piece set of
 [`test-data/syzygy/`](../../../test-data/syzygy/README.md), and for 5 pieces
 the directory [`scripts/fetch-syzygy`](../../../scripts/fetch-syzygy) fills.
@@ -13,7 +21,7 @@ Every table result here comes from the two witnesses of D131, python-chess
 
 | File | What it holds |
 |---|---|
-| [`reference.py`](reference.py) | Plain minimax with the draws by rule (D119) and the tables (D128 and D137), probing through python-chess. |
+| [`reference.py`](reference.py) | Plain minimax with the draws by rule (D119) and the tables (D128 and D137), probing through python-chess. With `--past-the-horizon` (fisher-esh.8) it looks past the horizon (D141, D142, D151), probing nothing there. |
 | [`root-scores.tsv`](root-scores.tsv) | Every root move's score at every depth of the twelve sessions, with and without the tables, from `reference.py`, and castling-right-kept at depth 4 as well, one depth past its sessions: 688 root moves, 344 of them with the tables. |
 | [`reference.txt`](reference.txt) | `reference.py`'s output for every session, with the checks of [Remembered scores](#remembered-scores). |
 | [`uci/syzygy/search/`](../../uci/syzygy/search/) | Twelve search sessions: six roots, each with `SyzygyPath` `test-data/syzygy` and with no path. |
@@ -22,7 +30,7 @@ Every table result here comes from the two witnesses of D131, python-chess
 | [`won-roots.tsv`](won-roots.tsv) | 29 won roots for the self-play. |
 | [`self-play.py`](self-play.py) | The self-play of fisher-wkh.6: fisher against itself from each won root, judged by python-chess, and its negative control. |
 | [`stockfish.txt`](stockfish.txt) | What Stockfish 19 did with the staged roots and the self-play. Not an expected value. |
-| [`search.py`](search.py) | The script that wrote every file above but `reference.py`, `self-play.py`, `stockfish.txt` and this README. |
+| [`search.py`](search.py) | The script that wrote every file above but `reference.py`, `self-play.py`, `stockfish.txt` and this README. `sessions --past-the-horizon` (fisher-esh.8) writes the files of `../../past-the-horizon/syzygy/`. |
 
 The reference in the tests of `search`
 (`crates/search/src/tests/plain_minimax/draws.rs`, `plain_minimax_with_tables`,
@@ -315,6 +323,9 @@ The rows of fisher-wkh's claims table this staging supplies:
    For each session that sets the path, the runner loads the same directories
    through shakmaty-syzygy and uses the independent table results to check
    where the principal variation ends under D5 and D128.
+   Once fisher-esh.5 has landed, each session of
+   [`../../past-the-horizon/syzygy/uci/`](../../past-the-horizon/syzygy/uci/)
+   replaces its namesake there (fisher-esh.8).
 
 ## Producing the files again
 
@@ -339,6 +350,14 @@ cp search.py reference.py "$staging/"
 diff -r "$staging/uci" ../../uci/syzygy/search
 cmp "$staging/root-scores.tsv" root-scores.tsv
 cmp "$staging/reference.txt" reference.txt
+```
+
+The values past the horizon (fisher-esh.8), in the same staging directory
+after the commands above:
+
+```sh
+/tmp/syzygy-venv/bin/python -I "$staging/search.py" sessions --past-the-horizon "$PWD/../../../test-data/syzygy"
+diff -r "$staging/past-the-horizon" ../../past-the-horizon/syzygy
 ```
 
 The runs of `stockfish.txt`, from the repository root:

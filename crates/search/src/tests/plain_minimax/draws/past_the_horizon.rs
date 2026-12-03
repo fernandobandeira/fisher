@@ -78,7 +78,7 @@ use crate::{
         comparison::move_text,
         draw_policy::drawn_by_rule_or_second_occurrence,
         draw_rules::sameness,
-        table_rules::{Probe, d128, probes_inside, tables},
+        table_rules::{Probe, d128, probes_inside, tables, wdl_tables},
     },
 };
 
@@ -175,6 +175,10 @@ pub(in crate::tests) enum Rules {
     SecondOccurrenceAfter(usize),
     /// D119 and D128 with the tables of these directories.
     Tables(&'static [&'static str]),
+    /// D119 and D128 with the WDL tables of these directories alone, as if
+    /// their DTZ files were missing (fisher-esh.8): D137 then keeps probing
+    /// on below a won root.
+    WdlTables(&'static [&'static str]),
 }
 
 /// Plain minimax that looks past the horizon, with the draws by rule, given
@@ -245,9 +249,13 @@ pub(in crate::tests) fn answer(
                 position,
                 depth,
             ),
-            Rules::Tables(directories) => {
+            Rules::Tables(directories) | Rules::WdlTables(directories) => {
                 let search = TableSearch {
-                    tables: tables(directories),
+                    tables: if matches!(rules, Rules::Tables(_)) {
+                        tables(directories)
+                    } else {
+                        wdl_tables(directories)
+                    },
                     rule: d128,
                 };
                 walk_root(

@@ -31,9 +31,16 @@ const LEGAL_BESTMOVE: &str = "bestmove {legal}";
 const HANG_TIMEOUT: Duration = Duration::from_secs(30);
 
 mod bench_agreement {
-    use std::{io, time::Instant};
+    use std::{
+        io,
+        time::{Duration, Instant},
+    };
 
     use super::{Engine, HANG_TIMEOUT, TranscriptIo, search_info};
+
+    // The instrumented bench tests took 47 seconds together on the runner.
+    // Allow over twice that time while the other transcripts run in parallel.
+    const BENCH_SEARCH_TIMEOUT: Duration = Duration::from_secs(120);
 
     #[test]
     fn bench_counts_match_go_depth_five() -> io::Result<()> {
@@ -60,7 +67,7 @@ mod bench_agreement {
 
     fn bench_position_reports() -> io::Result<Vec<String>> {
         let mut bench = Engine::start_with_args(&["bench"])?;
-        let deadline = Instant::now() + HANG_TIMEOUT;
+        let deadline = Instant::now() + BENCH_SEARCH_TIMEOUT;
         let mut reports = Vec::new();
         while let Some(line) = bench.read_reply(deadline)? {
             if line.starts_with("Position ") {
@@ -74,7 +81,7 @@ mod bench_agreement {
     fn depth_five_nodes(fen: &str) -> io::Result<u64> {
         let mut engine = Engine::start()?;
         engine.send(format!("position fen {fen}\ngo depth 5\n").as_bytes())?;
-        let deadline = Instant::now() + HANG_TIMEOUT;
+        let deadline = Instant::now() + BENCH_SEARCH_TIMEOUT;
         let mut nodes = None;
         while let Some(line) = engine.read_reply(deadline)? {
             if line.starts_with("bestmove ") {

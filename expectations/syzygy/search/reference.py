@@ -71,6 +71,33 @@ of fisher-r6y D141, D142 and D151, as ../../searchmoves/reference.py
   distance from the root (D143).
 
 Without the switch the output is what it was before, byte for byte.
+
+The options of fisher-a2q.10 to fisher-a2q.12 (fisher-r6y D155 to D159),
+added by the stager of those tickets on 2026-12-03, who implements none of
+them, follow Stockfish 19's Tablebases::rank_root_moves (tbprobe.cpp lines
+1904 to 1960) and the probe of search.cpp lines 922 to 953:
+
+    python3 -I reference.py [--past-the-horizon] [--wdl-only]
+        [--probe-depth N] [--no-rule50] [--limit N] '<fen>' <depth> [DIRECTORY...]
+
+- The limit in use (Stockfish's cardinality) is the smaller of --limit
+  (SyzygyProbeLimit, default 7) and the largest table loaded. When --limit
+  exceeds the largest table, the probe depth in use is 0; otherwise it is
+  --probe-depth (SyzygyProbeDepth, default 1).
+- Step 3 asks, besides the halfmove clock and the castling rights, that the
+  position has no more pieces than the limit in use, and that its remaining
+  depth is at least the probe depth in use when its pieces equal that
+  limit. A limit in use of 0 probes nothing. Step 2 still comes first, so
+  nothing is probed at the horizon (Stockfish's qsearch probes nothing).
+- With --no-rule50 (Syzygy50MoveRule false), drawScore is 0: a cursed win
+  is a lower bound of TB - ply and a blessed loss an upper bound of
+  -(TB - ply), as a win and a loss are. The draws by rule of step 1 are
+  unchanged (D119; Stockfish's Position::is_draw does not read the option).
+- probes_inside uses the limit in use for "the root is in the tables", and
+  without the fifty-move rule a root move to a halfmove clock of 100 is
+  probed by DTZ rather than taken as a draw, as root_probe does (line 1819).
+
+With the defaults every output is what it was before, byte for byte.
 """
 
 from pathlib import Path
@@ -94,23 +121,38 @@ TB = 20_000
 
 
 class Tables:
-    """The tables of some directories, and the largest number of pieces."""
+    """The tables of some directories, the largest number of pieces, and the
+    three options of D155 (SyzygyProbeDepth, Syzygy50MoveRule and
+    SyzygyProbeLimit), at Stockfish 19's defaults unless given."""
 
-    def __init__(self, directories, dtz=True):
+    def __init__(self, directories, dtz=True, probe_depth=1, rule50=True, limit=7):
         self.largest = 0
         self.probes = 0
+        self.rule50 = rule50
         self.tablebase = chess.syzygy.Tablebase()
         for directory in directories:
             self.tablebase.add_directory(str(directory), load_dtz=dtz)
             for path in Path(directory).iterdir():
                 if path.suffix == ".rtbw":
                     self.largest = max(self.largest, len(path.stem) - 1)
+        # Tablebases::rank_root_moves, tbprobe.cpp lines 1916 to 1927.
+        self.cardinality = min(limit, self.largest)
+        self.probe_depth = 0 if limit > self.largest else probe_depth
 
-    def wdl(self, board):
+    def may_probe(self, board, remaining=1):
+        """search.cpp lines 923 to 929, at a position that is not the root,
+        with `remaining` plies of depth (at least 1: nothing is probed at the
+        horizon)."""
+        pieces = len(board.piece_map())
+        if self.cardinality == 0 or pieces > self.cardinality:
+            return False
+        if pieces == self.cardinality and remaining < self.probe_depth:
+            return False
+        return board.halfmove_clock == 0 and not board.castling_rights
+
+    def wdl(self, board, remaining=1):
         """The WDL of a position that meets the conditions, or None."""
-        if len(board.piece_map()) > self.largest:
-            return None
-        if board.halfmove_clock != 0 or board.castling_rights:
+        if not self.may_probe(board, remaining):
             return None
         try:
             wdl = self.tablebase.probe_wdl(board)
@@ -118,6 +160,18 @@ class Tables:
             return None
         self.probes += 1
         return wdl
+
+    def bound(self, wdl, ply):
+        """search.cpp lines 942 to 953 in fisher's units (D128): ("exact",
+        score), ("lower", score) or ("upper", score). drawScore is 1 under
+        Syzygy50MoveRule and 0 without it."""
+        draw_score = 1 if self.rule50 else 0
+        if wdl > draw_score:
+            return "lower", TB - ply
+        if wdl < -draw_score:
+            return "upper", -(TB - ply)
+        # VALUE_DRAW + 2 * wdl * drawScore internal units: 0, 1 or -1 here.
+        return "exact", wdl * draw_score
 
 
 NO_TABLES = Tables([])
@@ -135,19 +189,23 @@ def probes_inside(board, tables):
     fails, root_probe_wdl (lines 1870 to 1902) asks the WDL after each move;
     if those succeed, probing stays on only when the best is above a draw, a
     win or a cursed win (tbScore VALUE_DRAW + 2, line 146)."""
-    if len(board.piece_map()) > tables.largest or board.castling_rights:
+    if len(board.piece_map()) > tables.cardinality or board.castling_rights:
         return True
     moves = list(board.legal_moves)
 
     def drawn(child):
         return (child.halfmove_clock >= 100 and not child.is_checkmate()) or child.is_repetition(3)
 
+    def drawn_for_dtz(child):
+        # root_probe, line 1819: (rule50 && pos.is_draw(1)) || pos.is_repetition(1).
+        return (tables.rule50 and drawn(child)) or child.is_repetition(3)
+
     def dtz_ok(move):
         board.push(move)
         try:
             if board.halfmove_clock == 0:
                 tables.tablebase.probe_wdl(board)
-            elif not drawn(board):
+            elif not drawn_for_dtz(board):
                 tables.tablebase.probe_dtz(board)
             return True
         except chess.syzygy.MissingTableError:
@@ -248,15 +306,16 @@ def negamax(board, remaining, ply, tables):
     if remaining == 0:
         return at_the_horizon(board, ply)
     lower = upper = None
-    wdl = tables.wdl(board)
+    wdl = tables.wdl(board, remaining)
     if wdl is not None:
-        if wdl == 2:
-            lower = TB - ply
-        elif wdl == -2:
-            upper = -(TB - ply)
+        kind, bound = tables.bound(wdl, ply)
+        if kind == "lower":
+            lower = bound
+        elif kind == "upper":
+            upper = bound
         else:
             # A draw, a cursed win or a blessed loss: 0, 1 or -1, exact.
-            return wdl, [[]]
+            return bound, [[]]
     moves = list(board.legal_moves)
     if not moves:
         score = -(MATE - ply) if board.is_check() else 0
@@ -306,6 +365,12 @@ def root_scores(board, depth, tables=NO_TABLES):
     return results
 
 
+def options_text(tables):
+    """The options in use, printed only when one was given."""
+    return (f"; limit in use {tables.cardinality}, probe depth in use {tables.probe_depth}, "
+            f"Syzygy50MoveRule {'true' if tables.rule50 else 'false'}")
+
+
 def main():
     global PAST_THE_HORIZON
     arguments = sys.argv[1:]
@@ -315,14 +380,23 @@ def main():
     dtz = arguments[:1] != ["--wdl-only"]
     if not dtz:
         arguments = arguments[1:]
+    settings = {}
+    while arguments[:1] in (["--probe-depth"], ["--no-rule50"], ["--limit"]):
+        if arguments[0] == "--no-rule50":
+            settings["rule50"] = False
+            arguments = arguments[1:]
+        else:
+            settings[arguments[0][2:].replace("-", "_")] = int(arguments[1])
+            arguments = arguments[2:]
     fen, depth, directories = arguments[0], int(arguments[1]), arguments[2:]
     board = chess.Board(fen)
-    tables = Tables(directories, dtz)
+    tables = Tables(directories, dtz, **settings)
     print(f"python-chess {chess.__version__}")
     print(f"root {board.fen()}")
     print(f"tables {' '.join(directories) if directories else '(none)'}, up to {tables.largest} pieces"
           f"{'' if dtz else ', WDL only'}; probing below the root: {probes_inside(board, tables)}"
-          f"{'; past the horizon' if PAST_THE_HORIZON else ''}")
+          f"{'; past the horizon' if PAST_THE_HORIZON else ''}"
+          f"{options_text(tables) if settings else ''}")
     for d in range(1, depth + 1):
         print(f"depth {d}")
         for score, move, unique in root_scores(board, d, tables):

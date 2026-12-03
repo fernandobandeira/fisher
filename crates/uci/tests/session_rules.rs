@@ -9,7 +9,8 @@ use std::{io, time::Duration};
 
 use deepening::{FinishedDepth, Score, SearchReport};
 use session_rules::{
-    Event, Event::*, PONDER_MOVE_REQUIRED, PONDER_OPTION_DECLARED, check, scripted_input,
+    Event, Event::*, PONDER_MOVE_REQUIRED, PONDER_OPTION_DECLARED, SYZYGY_OPTIONS_DECLARED, check,
+    scripted_input,
 };
 use shakmaty::{EnPassantMode, fen::Fen};
 
@@ -59,10 +60,21 @@ fn uci_response(hash: bool) -> Vec<Event<'static>> {
     response.extend([
         MULTIPV_OPTION,
         Response("option name SyzygyPath type string default <empty>\n"),
-        Response("uciok\n"),
     ]);
+    if SYZYGY_OPTIONS_DECLARED {
+        response.extend(SYZYGY_OPTIONS);
+    }
+    response.push(Response("uciok\n"));
     response
 }
+
+/// D155 (fisher-a2q.10 to fisher-a2q.12): Stockfish 19's three lines, after
+/// `SyzygyPath`, in its order.
+const SYZYGY_OPTIONS: [Event<'_>; 3] = [
+    Response("option name SyzygyProbeDepth type spin default 1 min 1 max 100\n"),
+    Response("option name Syzygy50MoveRule type check default true\n"),
+    Response("option name SyzygyProbeLimit type spin default 7 min 0 max 7\n"),
+];
 
 #[expect(
     clippy::unwrap_used,
@@ -3333,5 +3345,125 @@ mod model {
                 );
             }
         }
+    }
+}
+
+// D155 and D159 (fisher-a2q.10 to fisher-a2q.12, staged on 2026-12-03): once
+// declared, the three Syzygy options follow SyzygyPath in Stockfish 19's
+// order, and a setoption for any of them during a search gets the busy
+// diagnostic. Until then fisher ignores the names, and the staged verdicts
+// wait behind SYZYGY_OPTIONS_DECLARED. A bad value idle ends fisher (D156),
+// which the transcripts of expectations/syzygy/options/ judge, not this
+// checker.
+#[test]
+fn the_syzygy_options_follow_syzygy_path() {
+    if SYZYGY_OPTIONS_DECLARED {
+        staged_syzygy_option_verdicts();
+    } else {
+        todays_syzygy_option_verdicts();
+    }
+}
+
+const SYZYGY_SETOPTIONS: [&str; 4] = [
+    "setoption name SyzygyProbeDepth value 2",
+    "setoption name Syzygy50MoveRule value false",
+    "setoption name syzygyprobelimit value 3",
+    "setoption name SyzygyProbeDepth value 0",
+];
+
+fn todays_syzygy_option_verdicts() {
+    // Today's response with the three lines after SyzygyPath.
+    let mut record = vec![Command("uci")];
+    record.extend(uci_response(true));
+    let end = record.len() - 1;
+    record.splice(end..end, SYZYGY_OPTIONS);
+    record.push(QUIT);
+    rejects(
+        10,
+        "the Syzygy options declared before fisher-a2q.10",
+        &record,
+    );
+    for value in SYZYGY_SETOPTIONS {
+        accepts(&[Command(value), READY, READY_OK, QUIT]);
+        accepts(&[
+            POSITION_A,
+            INFINITE,
+            Command(value),
+            STOP,
+            best_move_report(A),
+            MOVE_A,
+            QUIT,
+        ]);
+        rejects(
+            10,
+            "a diagnostic for an option fisher does not declare",
+            &[
+                POSITION_A,
+                INFINITE,
+                Command(value),
+                REJECT_SETOPTION,
+                STOP,
+                best_move_report(A),
+                MOVE_A,
+                QUIT,
+            ],
+        );
+    }
+}
+
+fn staged_syzygy_option_verdicts() {
+    let mut record = vec![Command("uci")];
+    record.extend(uci_response(true));
+    record.push(QUIT);
+    accepts(&record);
+    let mut left_out = vec![Command("uci")];
+    left_out.extend(uci_response(true));
+    let end = left_out.len() - 1;
+    left_out.drain(end - 3..end);
+    left_out.push(QUIT);
+    rejects(10, "the Syzygy options left out", &left_out);
+    let mut reversed = SYZYGY_OPTIONS;
+    reversed.reverse();
+    let mut out_of_order = vec![Command("uci")];
+    out_of_order.extend(uci_response(true));
+    let end = out_of_order.len() - 1;
+    out_of_order.splice(end - 3..end, reversed);
+    out_of_order.push(QUIT);
+    rejects(10, "the Syzygy options out of order", &out_of_order);
+    let mut wrong_default = vec![Command("uci")];
+    wrong_default.extend(uci_response(true));
+    let end = wrong_default.len() - 1;
+    if let Some(line) = wrong_default.get_mut(end - 3) {
+        *line = Response("option name SyzygyProbeDepth type spin default 0 min 0 max 100\n");
+    }
+    wrong_default.push(QUIT);
+    rejects(10, "SyzygyProbeDepth with the wrong bounds", &wrong_default);
+    for value in SYZYGY_SETOPTIONS {
+        accepts(&[
+            POSITION_A,
+            INFINITE,
+            Command(value),
+            REJECT_SETOPTION,
+            STOP,
+            best_move_report(A),
+            MOVE_A,
+            QUIT,
+        ]);
+        rejects(
+            10,
+            "a Syzygy option accepted during a search",
+            &[
+                POSITION_A,
+                INFINITE,
+                Command(value),
+                STOP,
+                best_move_report(A),
+                MOVE_A,
+                QUIT,
+            ],
+        );
+    }
+    for value in &SYZYGY_SETOPTIONS[..3] {
+        accepts(&[Command(value), READY, READY_OK, QUIT]);
     }
 }

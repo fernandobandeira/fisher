@@ -12,6 +12,7 @@
 //! ignored until fisher-esh.5, and the check that nothing is probed at the
 //! horizon or past it.
 
+mod options;
 mod past_the_horizon;
 
 use std::{collections::BTreeMap, error::Error, num::NonZeroU8, path::Path};

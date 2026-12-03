@@ -1,0 +1,110 @@
+# Every root move of positions.tsv: the WDL and DTZ of the position after
+# it from both witnesses (equal), and, for the roots the tables hold, how
+# Stockfish 19's rank_root_moves ranks it in four cases (README.md, The
+# rules): with the pair (cursed-win/) and with its WDL file alone
+# (cursed-win-wdl/), each with Syzygy50MoveRule true and false. Each case
+# is three words: dtz or wdl (root_probe or root_probe_wdl), the rank, and
+# the D154 score; - where the root is outside the tables. Both witnesses
+# give every case. Fields split at tabs: id, move, child WDL, child DTZ,
+# then the four cases.
+# Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
+id	move	child-wdl	child-dtz	dtz-rule50	dtz-no-rule50	wdl-only-rule50	wdl-only-no-rule50
+cursed-root	d7e8	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	d7c8	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	d7e6	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	d7c6	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	d7f5	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	d7g4	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	d7h3	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5b8	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5b7	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5b6	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5h5	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5g5	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5f5	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5e5	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5d5	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5c5	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5a5	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5b4	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5b3	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5b2	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	b5b1	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	d2e3	-1	-115	dtz 130956 1	dtz 130956 20000	wdl 262043 1	wdl 262043 20000
+cursed-root	d2d3	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	d2c3	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	d2c2	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	d2d1	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root	d2c1	0	0	dtz 0 0	dtz 0 0	wdl 0 0	wdl 0 0
+cursed-root@99	d7e8	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	d7c8	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	d7e6	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	d7c6	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	d7f5	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	d7g4	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	d7h3	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5b8	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5b7	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5b6	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5h5	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5g5	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5f5	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5e5	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5d5	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5c5	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5a5	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5b4	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5b3	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5b2	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	b5b1	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	d2e3	-1	-115	dtz 0 0	dtz 130857 20000	dtz 0 0	wdl 0 0
+cursed-root@99	d2d3	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	d2c3	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	d2c2	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	d2d1	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+cursed-root@99	d2c1	0	0	dtz 0 0	dtz 0 0	dtz 0 0	wdl 0 0
+blessed-root	f4f8	2	5	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f4f7	2	7	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f4f6	2	9	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f4f5	2	1	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f4h4	2	9	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f4g4	2	1	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f4e4	2	1	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f4d4	2	1	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f4c4	1	114	dtz -130957 -1	dtz -130957 -20000	wdl -262043 -1	wdl -262043 -20000
+blessed-root	f4b4	2	1	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f4a4	2	3	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f4f3	2	1	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f4f2	2	5	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f1g2	2	1	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f1g1	2	1	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+blessed-root	f1e1	2	1	dtz -262144 -20000	dtz -262144 -20000	wdl -262144 -20000	wdl -262144 -20000
+cursed-capture	g7g8	None	None	-	-	-	-
+cursed-capture	g7h7	None	None	-	-	-	-
+cursed-capture	g7f7	None	None	-	-	-	-
+cursed-capture	g7e7	None	None	-	-	-	-
+cursed-capture	g7g6	None	None	-	-	-	-
+cursed-capture	g7g5	-1	-111	-	-	-	-
+cursed-capture	d7e8	None	None	-	-	-	-
+cursed-capture	d7c8	None	None	-	-	-	-
+cursed-capture	d7e6	None	None	-	-	-	-
+cursed-capture	d7c6	None	None	-	-	-	-
+cursed-capture	d7f5	None	None	-	-	-	-
+cursed-capture	d7b5	None	None	-	-	-	-
+cursed-capture	d7g4	None	None	-	-	-	-
+cursed-capture	d7a4	None	None	-	-	-	-
+cursed-capture	d7h3	None	None	-	-	-	-
+cursed-capture	e3d3	None	None	-	-	-	-
+cursed-capture	e3e2	None	None	-	-	-	-
+cursed-capture	e3d2	None	None	-	-	-	-
+blessed-capture	f3f4	1	116	-	-	-	-
+blessed-capture	f3h3	None	None	-	-	-	-
+blessed-capture	f3g3	None	None	-	-	-	-
+blessed-capture	f3e3	None	None	-	-	-	-
+blessed-capture	f3d3	None	None	-	-	-	-
+blessed-capture	f3c3	None	None	-	-	-	-
+blessed-capture	f3b3	None	None	-	-	-	-
+blessed-capture	f3a3	None	None	-	-	-	-
+blessed-capture	f3f2	None	None	-	-	-	-
+blessed-capture	f1f2	None	None	-	-	-	-
+blessed-capture	f1g1	None	None	-	-	-	-

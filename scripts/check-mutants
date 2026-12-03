@@ -437,11 +437,35 @@ def test_shard_notice():
 def test_proof_dependencies():
     wins_tie = (
         "fn wins_tie(index: usize, previous: usize) -> bool { "
-        "const OFFSET: usize = 0; index < previous + OFFSET }"
+        "const OFFSET: usize = offset!(0); index < previous + OFFSET }"
     )
     ordered_moves = "fn ordered_moves(moves: &[u8]) -> Vec<(usize, &u8)> { moves.iter().enumerate().collect() }"
     unrelated = "fn unrelated() -> u8 { 1 }"
     constant = "const LIMIT: usize = 1;"
+    macro_definition = "macro_rules! offset { ($value:expr) => { $value }; }"
+    changed_bindings = (
+        ("type Index = usize;", "type Index = u64;"),
+        ("make_limit!(1);", "make_limit!(2);"),
+        ("const IMPL_LIMIT: usize = 1;", "const IMPL_LIMIT: usize = 2;"),
+        ("const TRAIT_LIMIT: usize = 1;", "const TRAIT_LIMIT: usize = 2;"),
+        (macro_definition, macro_definition.replace("{ $value }", "{ $value + 1 }")),
+    )
+    new_items = f"""mod inline {{
+    #[cfg(test)]
+    type Index = usize;
+    macro_rules! make_limit {{ ($value:expr) => {{ const MACRO_LIMIT: usize = $value; }}; }}
+    make_limit!(1);
+    struct Limits;
+    impl Limits {{
+        #[cfg(test)]
+        const IMPL_LIMIT: usize = 1;
+        fn limit() -> usize {{ 1 }}
+    }}
+    trait DefaultLimits {{
+        const TRAIT_LIMIT: usize = 1;
+    }}
+}}
+{macro_definition}"""
     mutant_file = "crates/search/src/lib.rs"
     dependency_file = "crates/search/src/move_order.rs"
 
@@ -457,7 +481,7 @@ def test_proof_dependencies():
                 f'[package]\nname = "{crate}"\nversion = "0.1.0"\nedition = "2024"\n'
             )
         imports = ("mod move_order;", "use move_order::{\n    ordered_moves,\n};")
-        mutant_source = "\n".join([*imports, constant, wins_tie, "#[cfg(any())]", ordered_moves, ""])
+        mutant_source = "\n".join([*imports, constant, new_items, wins_tie, "#[cfg(any())]", ordered_moves, ""])
         (root / mutant_file).write_text(mutant_source)
         source = root / dependency_file
         wrapper = ordered_moves.replace("fn ordered_moves", "fn ordered_moves_dup").replace(
@@ -514,7 +538,26 @@ def test_proof_dependencies():
             (root / support_file).write_text(f"{changed_constant}\n{original}")
             check(results, 0)
             (root / support_file).write_text(original)
-            (root / mutant_file).write_text(mutant_source.replace("OFFSET: usize = 0", "OFFSET: usize = 1"))
+            for before, after in changed_bindings:
+                assert before in mutant_source, before
+                (root / mutant_file).write_text(mutant_source.replace(before, after))
+                check(results, 1, "enclosing function or file bindings changed")
+                (root / mutant_file).write_text(mutant_source.replace(before, f"{before} // a comment"))
+                check(results, 0)
+            (root / mutant_file).write_text(mutant_source)
+            (root / support_file).write_text(f"{new_items}\n{original}")
+            check(results, 0)
+            changed_items = new_items
+            for before, after in changed_bindings:
+                changed_items = changed_items.replace(before, after)
+            (root / support_file).write_text(f"{changed_items}\n{original}")
+            check(results, 0)
+            (root / support_file).write_text(original)
+            (root / mutant_file).write_text(mutant_source.replace(
+                "fn limit() -> usize { 1 }", "fn limit() -> usize { offset!(2) }",
+            ))
+            check(results, 0)
+            (root / mutant_file).write_text(mutant_source.replace("offset!(0)", "offset!(1)"))
             check(results, 1, "enclosing function or file bindings changed")
             (root / mutant_file).write_text(mutant_source.replace(
                 "    ordered_moves,", "    ordered_moves_dup as ordered_moves,",
@@ -590,6 +633,18 @@ mod inline {
     static LIMIT: u8 = 1;
     mod nested {
         const NESTED: u8 = 2;
+        #[cfg(test)]
+        type Index = u8;
+        #[cfg(test)]
+        make_limit!(1);
+        impl Limits {
+            #[cfg(test)]
+            const LIMIT: u8 = 1;
+        }
+        trait Defaults {
+            #[cfg(test)]
+            const LIMIT: u8;
+        }
     }
     fn local() { use super::variant; const LOCAL: u8 = 3; }
 }
@@ -606,6 +661,10 @@ mod inline {
                     "#[cfg(test)]\n    static LIMIT: u8 = 1;",
                     "mod nested {",
                     "const NESTED: u8 = 2;",
+                    "#[cfg(test)]\n        type Index = u8;",
+                    "#[cfg(test)]\n        make_limit!(1);",
+                    "#[cfg(test)]\n            const LIMIT: u8 = 1;",
+                    "#[cfg(test)]\n            const LIMIT: u8;",
                     "}",
                     "}",
                 ],

@@ -79,7 +79,7 @@ use crate::{
         draw_policy::{drawn_by_rule_or_second_occurrence, occurred_at_or_after},
         draw_rules::drawn_by_rule,
         draw_rules::sameness,
-        table_rules::{Probe, d128, probes_inside, tables, wdl_tables},
+        table_rules::{Probe, Settings, d128, probes_inside, tables, tables_with, wdl_tables},
     },
 };
 
@@ -188,6 +188,9 @@ pub(in crate::tests) enum Rules {
     /// as if their DTZ files were missing (fisher-esh.8), the root at this
     /// index of the game: D137 then keeps probing on below a won root.
     WdlTablesSecondOccurrenceAfter(&'static [&'static str], usize),
+    /// `Tables` under the options of D155 (fisher-a2q.10 to fisher-a2q.12):
+    /// D159 in `table_rules`.
+    TablesWith(&'static [&'static str], Settings),
 }
 
 /// Plain minimax that looks past the horizon, with the draws by rule, given
@@ -283,15 +286,17 @@ pub(in crate::tests) fn answer(
             ),
             Rules::Tables(directories)
             | Rules::TablesSecondOccurrenceAfter(directories, _)
-            | Rules::WdlTablesSecondOccurrenceAfter(directories, _) => {
+            | Rules::WdlTablesSecondOccurrenceAfter(directories, _)
+            | Rules::TablesWith(directories, _) => {
                 let search = TableSearch {
-                    tables: if matches!(
-                        rules,
-                        Rules::Tables(_) | Rules::TablesSecondOccurrenceAfter(..)
-                    ) {
-                        tables(directories)
-                    } else {
-                        wdl_tables(directories)
+                    tables: match rules {
+                        Rules::TablesWith(_, settings) => tables_with(directories, settings),
+                        Rules::WdlTablesSecondOccurrenceAfter(..) => wdl_tables(directories),
+                        Rules::ByRule
+                        | Rules::SecondOccurrenceAfter(_)
+                        | Rules::SecondOccurrenceBelowTheRoot
+                        | Rules::Tables(_)
+                        | Rules::TablesSecondOccurrenceAfter(..) => tables(directories),
                     },
                     rule: d128,
                 };
@@ -303,7 +308,8 @@ pub(in crate::tests) fn answer(
                     Rules::ByRule
                     | Rules::SecondOccurrenceAfter(_)
                     | Rules::SecondOccurrenceBelowTheRoot
-                    | Rules::Tables(_) => (&by_rule, earlier.len()),
+                    | Rules::Tables(_)
+                    | Rules::TablesWith(..) => (&by_rule, earlier.len()),
                 };
                 walk_root(rule, root, Some(&search), horizon, earlier, position, depth)
             }

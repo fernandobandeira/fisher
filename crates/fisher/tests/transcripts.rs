@@ -1545,6 +1545,8 @@ struct Session<I> {
     /// fisher's position, or `None` when the runner cannot know it.
     position: Option<Tracked>,
     tablebase_path: Option<String>,
+    /// The options of D155 the session set, for the replay with the tables.
+    table_options: principal_variation::TableOptions,
     /// Each search whose `bestmove` the runner has not read, oldest first.
     /// Each one was certainly started, so each gets exactly one `bestmove`.
     searches: VecDeque<Search>,
@@ -1564,6 +1566,7 @@ struct Session<I> {
 struct Search {
     position: Option<Tracked>,
     tablebase_path: Option<String>,
+    table_options: principal_variation::TableOptions,
     tables: Option<principal_variation::Tables>,
     infinite: bool,
     pondering: bool,
@@ -1579,6 +1582,7 @@ impl Search {
     fn new<'a>(
         position: Option<Tracked>,
         tablebase_path: Option<String>,
+        table_options: principal_variation::TableOptions,
         tokens: impl Iterator<Item = &'a str>,
     ) -> Self {
         let mut infinite = false;
@@ -1590,6 +1594,7 @@ impl Search {
         Self {
             position,
             tablebase_path,
+            table_options,
             tables: None,
             infinite,
             pondering,
@@ -1607,9 +1612,10 @@ impl Search {
                 .filter(|directory| !directory.is_empty())
                 .map(|directory| repository_root().join(directory))
                 .collect();
-            self.tables = Some(principal_variation::Tables::open(
-                directories.iter().map(PathBuf::as_path),
-            )?);
+            self.tables = Some(
+                principal_variation::Tables::open(directories.iter().map(PathBuf::as_path))?
+                    .with_options(self.table_options),
+            );
         }
         Ok(self.tables.as_ref())
     }
@@ -1669,6 +1675,7 @@ impl<I: TranscriptIo> Session<I> {
             timeout,
             position: Tracked::from_fen(Tracked::STARTING).ok(),
             tablebase_path: None,
+            table_options: principal_variation::TableOptions::DEFAULT,
             searches: VecDeque::new(),
             lost: false,
             quit: false,
@@ -1755,6 +1762,7 @@ impl<I: TranscriptIo> Session<I> {
             Some("go") => self.searches.push_back(Search::new(
                 self.position.clone(),
                 self.tablebase_path.clone(),
+                self.table_options,
                 tokens,
             )),
             Some("setoption") => self.track_tablebase_option(tokens, maybe_running),
@@ -1788,6 +1796,7 @@ impl<I: TranscriptIo> Session<I> {
                 _ => {}
             }
         }
+        track_table_option(&mut self.table_options, name, option);
     }
 
     /// The position of the search whose output the runner reads now.
@@ -4303,5 +4312,145 @@ mod past_the_horizon {
             ))
         );
         Ok(())
+    }
+}
+
+// The options of fisher-r6y D155 in the replay (fisher-a2q.10 to
+// fisher-a2q.12, staged on 2026-12-03): the runner keeps the values a
+// session sets and replays a variation under D159, so a session of
+// expectations/syzygy/options/ is judged by Stockfish 19's rules for them.
+// The positions are that directory's; the table results are
+// shakmaty-syzygy's, not fisher's.
+const CURSED_CAPTURE: &str = "8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1";
+const CURSED_ROOT: &str = "8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 0 1";
+
+fn with_cursed_win() -> io::Result<principal_variation::Tables> {
+    principal_variation::Tables::open([
+        syzygy_directory("").as_path(),
+        syzygy_directory("cursed-win").as_path(),
+    ])
+}
+
+fn options(probe_depth: u8, rule50: bool, limit: u8) -> principal_variation::TableOptions {
+    principal_variation::TableOptions {
+        probe_depth,
+        rule50,
+        limit,
+    }
+}
+
+#[test]
+fn without_the_fifty_move_rule_a_cursed_win_inside_the_search_scores_as_a_win() -> io::Result<()> {
+    let start = chess_from_fen(CURSED_CAPTURE)?;
+    let rule_on = with_cursed_win()?;
+    let rule_off = with_cursed_win()?.with_options(options(1, false, 7));
+    for looks_past in [false, true] {
+        replay_with_tables(looks_past, &rule_on, &start, 2, 1, &["g7g5"])
+            .map_err(io::Error::other)?;
+        replay_with_tables(looks_past, &rule_off, &start, 2, 19_999, &["g7g5"])
+            .map_err(io::Error::other)?;
+        for (tables, wrong, right) in [(&rule_on, 19_999, 1), (&rule_off, 1, 19_999)] {
+            assert_eq!(
+                replay_with_tables(looks_past, tables, &start, 2, wrong, &["g7g5"]),
+                Err(format!(
+                    "{CURSED_CAPTURE}: principal variation ends at a table position after 1 \
+                     plies, so the score is {right}, not {wrong}"
+                ))
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn without_the_fifty_move_rule_a_cursed_win_root_scores_as_a_win() -> io::Result<()> {
+    let start = chess_from_fen(CURSED_ROOT)?;
+    let rule_on = with_cursed_win()?;
+    let rule_off = with_cursed_win()?.with_options(options(1, false, 7));
+    for looks_past in [false, true] {
+        for (tables, right, wrong) in [(&rule_on, 1, 20_000), (&rule_off, 20_000, 1)] {
+            replay_with_tables(looks_past, tables, &start, 1, right, &["d2e3"])
+                .map_err(io::Error::other)?;
+            assert_eq!(
+                replay_with_tables(looks_past, tables, &start, 1, wrong, &["d2e3"]),
+                Err(format!(
+                    "{CURSED_ROOT}: at a root the tables rank, d2e3 scores {right} (D154), \
+                     not {wrong}"
+                ))
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn below_the_limit_or_the_probe_depth_a_position_is_no_table_position() -> io::Result<()> {
+    let start = chess_from_fen(WON_CAPTURE)?;
+    // d4e5 leaves 4 pieces. At depth 2 one ply of depth remains below it.
+    for (probe_depth, limit, probed) in [
+        (1, 7, true),
+        (2, 7, true), // the limit exceeds the largest table: probe depth 0
+        (2, 4, false),
+        (1, 4, true),
+        (1, 3, false),
+        (1, 0, false),
+    ] {
+        let tables = principal_variation::Tables::open([syzygy_directory("").as_path()])?
+            .with_options(options(probe_depth, true, limit));
+        let result =
+            principal_variation::verify_with_tables(&tables, &[], &start, 2, 19_999, ["d4e5"]);
+        assert_eq!(
+            result.is_ok(),
+            probed,
+            "SyzygyProbeDepth {probe_depth}, SyzygyProbeLimit {limit}: {result:?}"
+        );
+    }
+    // With three plies below it, a probe depth of 2 reaches it.
+    let tables = principal_variation::Tables::open([syzygy_directory("").as_path()])?
+        .with_options(options(2, true, 4));
+    principal_variation::verify_with_tables(&tables, &[], &start, 3, 19_999, ["d4e5"])
+        .map_err(io::Error::other)
+}
+
+#[test]
+fn a_root_with_more_pieces_than_the_limit_is_not_ranked() -> io::Result<()> {
+    let start = chess_from_fen(RANKED_WON)?;
+    let limited = principal_variation::Tables::open([syzygy_directory("").as_path()])?
+        .with_options(options(1, true, 0));
+    // Not ranked: the variation must reach the depth and end at material.
+    assert_eq!(
+        principal_variation::verify_with_tables(&limited, &[], &start, 2, 20_000, ["c6c5"]),
+        Err(format!(
+            "{RANKED_WON}: principal variation expected 2 plies, got 1"
+        ))
+    );
+    principal_variation::verify_with_tables(&limited, &[], &start, 1, 100, ["c6c5"])
+        .map_err(io::Error::other)
+}
+
+/// D155 (fisher-a2q.10 to fisher-a2q.12): the value a `setoption` gives one
+/// of the three options. A value D156 rejects ends fisher, so only an
+/// accepted one is kept.
+fn track_table_option(
+    options: &mut principal_variation::TableOptions,
+    name: &str,
+    option: &[&str],
+) {
+    let ["value", value] = option else {
+        return;
+    };
+    let named = |expected: &str| name.eq_ignore_ascii_case(expected);
+    if named("SyzygyProbeDepth") {
+        let accepted = value.parse().ok().filter(|depth| (1..=100).contains(depth));
+        options.probe_depth = accepted.unwrap_or(options.probe_depth);
+    } else if named("SyzygyProbeLimit") {
+        let accepted = value.parse().ok().filter(|limit| *limit <= 7);
+        options.limit = accepted.unwrap_or(options.limit);
+    } else if named("Syzygy50MoveRule") {
+        options.rule50 = match value.to_ascii_lowercase().as_str() {
+            "true" => true,
+            "false" => false,
+            _ => options.rule50,
+        };
     }
 }

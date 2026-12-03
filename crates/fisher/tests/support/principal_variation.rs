@@ -33,9 +33,32 @@ pub(super) const MATE_SCORE: i32 = 100_000;
 /// 567 at `sf_19`).
 const TABLE_WIN: i32 = 20_000;
 
+/// The options of fisher-r6y D155 a session sets for the tables:
+/// `SyzygyProbeDepth`, `Syzygy50MoveRule` and `SyzygyProbeLimit`. Staged
+/// on 2026-12-03 for fisher-a2q.10 to fisher-a2q.12 by an author who
+/// implements none of them; their rules are D159's, Stockfish 19's at
+/// `sf_19`: `Tablebases::rank_root_moves` (`src/syzygy/tbprobe.cpp` lines
+/// 1904 to 1960) and the probe of `src/search.cpp` lines 922 to 953.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct TableOptions {
+    pub(super) probe_depth: u8,
+    pub(super) rule50: bool,
+    pub(super) limit: u8,
+}
+
+impl TableOptions {
+    /// Stockfish 19's defaults (D155), under which D128 holds unchanged.
+    pub(super) const DEFAULT: Self = Self {
+        probe_depth: 1,
+        rule50: true,
+        limit: 7,
+    };
+}
+
 /// The Syzygy tables of a session's `SyzygyPath`, read by shakmaty-syzygy.
 pub(super) struct Tables {
     tablebase: Tablebase<Chess>,
+    options: TableOptions,
 }
 
 impl Tables {
@@ -67,24 +90,58 @@ impl Tables {
                 }
             }
         }
-        Ok(Self { tablebase })
+        Ok(Self {
+            tablebase,
+            options: TableOptions::DEFAULT,
+        })
     }
 
-    /// D128's score for `position`, `ply` plies from the root, from its side
-    /// to move: `None` unless it has no more pieces than the largest table, a
-    /// halfmove clock of 0 and no castling right, and a loaded table holds it.
-    fn score_at(&self, position: &Chess, ply: u8) -> Result<Option<i32>, String> {
-        if position.board().occupied().count() > self.tablebase.max_pieces()
+    /// The same tables probed under `options` (D159).
+    pub(super) fn with_options(self, options: TableOptions) -> Self {
+        Self { options, ..self }
+    }
+
+    /// Stockfish's `cardinality`: the smaller of `SyzygyProbeLimit` and the
+    /// largest table loaded.
+    fn limit_in_use(&self) -> usize {
+        usize::from(self.options.limit).min(self.tablebase.max_pieces())
+    }
+
+    /// Stockfish's `probeDepth`: 0 when `SyzygyProbeLimit` exceeds the
+    /// largest table loaded, `SyzygyProbeDepth` otherwise.
+    fn probe_depth_in_use(&self) -> u8 {
+        if usize::from(self.options.limit) > self.tablebase.max_pieces() {
+            0
+        } else {
+            self.options.probe_depth
+        }
+    }
+
+    /// D128's score for `position`, `ply` plies from the root with
+    /// `remaining` plies of depth below it, from its side to move: `None`
+    /// unless it has no more pieces than the limit in use (the largest table
+    /// under the defaults), at least the probe depth in use below it when
+    /// its pieces equal that limit, a halfmove clock of 0 and no castling
+    /// right, and a loaded table holds it. Without `Syzygy50MoveRule` a
+    /// cursed win and a blessed loss score as a win and a loss (D159).
+    fn score_at(&self, position: &Chess, ply: u8, remaining: u8) -> Result<Option<i32>, String> {
+        let pieces = position.board().occupied().count();
+        let limit = self.limit_in_use();
+        if pieces > limit
+            || (pieces == limit && remaining < self.probe_depth_in_use())
             || position.halfmoves() != 0
             || !position.castles().castling_rights().is_empty()
         {
             return Ok(None);
         }
         let win = TABLE_WIN - i32::from(ply);
+        let rule50 = self.options.rule50;
         Ok(self.wdl(position)?.map(|wdl| match wdl {
             Wdl::Win => win,
+            Wdl::CursedWin if !rule50 => win,
             Wdl::CursedWin => 1,
             Wdl::Draw => 0,
+            Wdl::BlessedLoss if !rule50 => -win,
             Wdl::BlessedLoss => -1,
             Wdl::Loss => -win,
         }))
@@ -130,7 +187,7 @@ impl Tables {
         let Some(root) = game.last() else {
             return Ok(None);
         };
-        if root.board().occupied().count() > self.tablebase.max_pieces()
+        if root.board().occupied().count() > self.limit_in_use()
             || !root.castles().castling_rights().is_empty()
         {
             return Ok(None);
@@ -146,7 +203,7 @@ impl Tables {
             let Some(child) = line.last() else { continue };
             let probed = if child.halfmoves() == 0 {
                 self.wdl(child)?.is_some()
-            } else if root_move_drawn(line) {
+            } else if self.dtz_drawn(line) {
                 true
             } else {
                 self.dtz_probe_succeeds(child)?
@@ -184,16 +241,25 @@ impl Tables {
         let Some(child) = line.last() else {
             return Err("no root move".to_owned());
         };
-        if root_move_drawn(line) {
+        let rule50 = self.options.rule50;
+        let drawn = match ranking {
+            Ranking::Dtz => self.dtz_drawn(line),
+            Ranking::Wdl => root_move_drawn(line),
+        };
+        if drawn {
             return Ok(0);
         }
         let missing = || format!("no table holds {child:?}");
         let wdl = -self.wdl(child)?.ok_or_else(missing)?;
         if ranking == Ranking::Wdl {
+            // root_probe_wdl, line 1896: without the rule, a cursed win and
+            // a blessed loss take the values of a win and a loss.
             return Ok(match wdl {
                 Wdl::Win => TABLE_WIN,
+                Wdl::CursedWin if !rule50 => TABLE_WIN,
                 Wdl::CursedWin => 1,
                 Wdl::Draw => 0,
+                Wdl::BlessedLoss if !rule50 => -TABLE_WIN,
                 Wdl::BlessedLoss => -1,
                 Wdl::Loss => -TABLE_WIN,
             });
@@ -210,8 +276,21 @@ impl Tables {
             let after = -self.dtz(child)?.ok_or_else(missing)?;
             after + after.signum()
         };
-        let within = dtz.unsigned_abs() + clock.min(100) <= 100;
+        // root_probe's bound is 1 without the rule: every rank above 0 is
+        // a win, and every rank below it a loss.
+        let within = !rule50 || dtz.unsigned_abs() + clock.min(100) <= 100;
         Ok(dtz.signum() * if within { TABLE_WIN } else { 1 })
+    }
+
+    /// `root_probe`'s draw after a root move (line 1819): `(rule50 &&
+    /// pos.is_draw(1)) || pos.is_repetition(1)`. Without the rule a root move
+    /// to a halfmove clock of 100 is probed by DTZ.
+    fn dtz_drawn(&self, line: &[Chess]) -> bool {
+        if self.options.rule50 {
+            root_move_drawn(line)
+        } else {
+            root_move_repeated(line)
+        }
     }
 }
 
@@ -239,6 +318,14 @@ fn root_move_lines(game: &[Chess], root: &Chess) -> Vec<Vec<Chess>> {
 /// Stockfish's `is_draw(1)` after a root move: a halfmove clock of 100 or more
 /// without checkmate, or a third occurrence.
 fn root_move_drawn(line: &[Chess]) -> bool {
+    let Some(newest) = line.last() else {
+        return false;
+    };
+    root_move_repeated(line) || (newest.halfmoves() >= 100 && !newest.is_checkmate())
+}
+
+/// A third occurrence after a root move.
+fn root_move_repeated(line: &[Chess]) -> bool {
     let Some((newest, before)) = line.split_last() else {
         return false;
     };
@@ -247,7 +334,7 @@ fn root_move_drawn(line: &[Chess]) -> bool {
         .iter()
         .filter(|&earlier| sameness(earlier) == newest_sameness)
         .count();
-    occurrences >= 3 || (newest.halfmoves() >= 100 && !newest.is_checkmate())
+    occurrences >= 3
 }
 
 /// Checks `variation` from a position given alone, with no earlier positions.
@@ -721,16 +808,18 @@ fn interior_probe(
     if ply == 0 || ply >= depth || position.is_checkmate() || position.is_stalemate() {
         return Ok(None);
     }
-    Ok(tables.score_at(position, ply)?.map(|value| InteriorProbe {
-        value,
-        bound: if value > 1 {
-            ProbeBound::Lower
-        } else if value < -1 {
-            ProbeBound::Upper
-        } else {
-            ProbeBound::Exact
-        },
-    }))
+    Ok(tables
+        .score_at(position, ply, depth - ply)?
+        .map(|value| InteriorProbe {
+            value,
+            bound: if value > 1 {
+                ProbeBound::Lower
+            } else if value < -1 {
+                ProbeBound::Upper
+            } else {
+                ProbeBound::Exact
+            },
+        }))
 }
 
 /// D128's score where a variation ends before the depth at a table position,
@@ -749,7 +838,7 @@ fn table_score_from_start(
     if ply == 0 || ply >= depth || position.is_checkmate() || position.is_stalemate() {
         return Ok(None);
     }
-    Ok(tables.score_at(position, ply)?.map(|at_end| {
+    Ok(tables.score_at(position, ply, depth - ply)?.map(|at_end| {
         if ply.is_multiple_of(2) {
             at_end
         } else {

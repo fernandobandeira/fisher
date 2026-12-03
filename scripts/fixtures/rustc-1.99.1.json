@@ -1,0 +1,45 @@
+{
+  "const-caller": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"attempt to compute `1_usize - 2_usize`, which would overflow\",\"code\":{\"code\":\"E0080\"},\"spans\":[{\"file_name\":\"crates/fixture/src/caller.rs\",\"is_primary\":true}]}}"
+  ],
+  "vec": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"`Box::<T>::new_uninit` is not yet stable as a const fn\",\"code\":null,\"spans\":[{\"file_name\":\"/rustc/<revision>/library/alloc/src/macros.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"vec!\",\"span\":{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}}}]}}",
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"`std::boxed::box_assume_init_into_vec_unsafe` is not yet stable as a const fn\",\"code\":null,\"spans\":[{\"file_name\":\"/rustc/<revision>/library/alloc/src/macros.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"vec!\",\"span\":{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}}}]}}"
+  ],
+  "external-nested-vec": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"`Box::<T>::new_uninit` is not yet stable as a const fn\",\"code\":null,\"spans\":[{\"file_name\":\"/rustc/<revision>/library/alloc/src/macros.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"vec!\",\"span\":{\"file_name\":\"crates/neighbor/src/lib.rs\",\"is_primary\":false,\"expansion\":{\"macro_decl_name\":\"neighbor::values!\",\"span\":{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}}}}}]}}",
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"`std::boxed::box_assume_init_into_vec_unsafe` is not yet stable as a const fn\",\"code\":null,\"spans\":[{\"file_name\":\"/rustc/<revision>/library/alloc/src/macros.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"vec!\",\"span\":{\"file_name\":\"crates/neighbor/src/lib.rs\",\"is_primary\":false,\"expansion\":{\"macro_decl_name\":\"neighbor::values!\",\"span\":{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}}}}}]}}"
+  ],
+  "absolute-caller": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"mismatched types\",\"code\":{\"code\":\"E0308\"},\"spans\":[{\"file_name\":\"/<fixture>/crates/fixture/src/caller.rs\",\"is_primary\":true},{\"file_name\":\"/<fixture>/crates/fixture/src/caller.rs\",\"is_primary\":false}]}}"
+  ],
+  "foreign": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"mismatched types\",\"code\":{\"code\":\"E0308\"},\"spans\":[{\"file_name\":\"crates/fixture/src/../../neighbor/src/other.rs\",\"is_primary\":true},{\"file_name\":\"crates/fixture/src/../../neighbor/src/other.rs\",\"is_primary\":false}]}}"
+  ],
+  "invalid-include": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"`data.txt` wasn't a utf-8 file\",\"code\":null,\"spans\":[{\"file_name\":\"data.txt\",\"is_primary\":true}]}}",
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"mismatched types\",\"code\":{\"code\":\"E0308\"},\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true},{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}]}}"
+  ],
+  "unreadable-include": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"couldn't read `crates/fixture/src/data.txt`: Permission denied (os error 13)\",\"code\":null,\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"include_str!\",\"span\":{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}}}]}}",
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"mismatched types\",\"code\":{\"code\":\"E0308\"},\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true},{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}]}}"
+  ],
+  "extern-missing": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"extern location for dep does not exist: /probe/libdep.rlib\",\"code\":null,\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true}]}}"
+  ],
+  "dep-E0460": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"found possibly newer version of crate `dep` which `bridge` depends on\",\"code\":{\"code\":\"E0460\"},\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true}]}}"
+  ],
+  "dep-E0461": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"couldn't find crate `dep` with expected target triple aarch64-apple-darwin\",\"code\":{\"code\":\"E0461\"},\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true}]}}"
+  ],
+  "dep-E0462": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"found staticlib `dep` instead of rlib or dylib\",\"code\":{\"code\":\"E0462\"},\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true}]}}"
+  ],
+  "dep-E0464": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"multiple candidates for `rlib` dependency `dep` found\",\"code\":{\"code\":\"E0464\"},\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true}]}}"
+  ],
+  "dep-E0514": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"found crate `dep` compiled by an incompatible version of rustc\",\"code\":{\"code\":\"E0514\"},\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true}]}}"
+  ]
+}

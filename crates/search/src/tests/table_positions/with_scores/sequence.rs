@@ -185,7 +185,7 @@ struct Place {
 /// The two mates, the losing captures and the minor pieces are each in the
 /// list three times, so each is drawn three times as often as the deeper
 /// entry or the two captures.
-fn groups(reference: Reference) -> Result<Vec<Vec<Place>>, String> {
+fn groups() -> Result<Vec<Vec<Place>>, String> {
     let mut groups = Vec::new();
     for MateAtTwoPlies {
         root,
@@ -193,7 +193,7 @@ fn groups(reference: Reference) -> Result<Vec<Vec<Place>>, String> {
         slow,
         first_depth,
         ..
-    } in [reference.mates(), reference.is_mated()]
+    } in [Reference::mates(), Reference::is_mated()]
     {
         let root = Position::from_fen(root).map_err(|error| error.to_string())?;
         let mut group = vec![Place {
@@ -212,7 +212,7 @@ fn groups(reference: Reference) -> Result<Vec<Vec<Place>>, String> {
         }
         groups.extend([group.clone(), group.clone(), group]);
     }
-    for fen in [reference.deeper_entry().fen, BOUND_AT_ALPHA.fen] {
+    for fen in [Reference::deeper_entry().fen, BOUND_AT_ALPHA.fen] {
         let position = Position::from_fen(fen).map_err(|error| error.to_string())?;
         groups.push(vec![Place {
             position,
@@ -264,12 +264,6 @@ fn draw_place(draws: &mut Draws, groups: &[Vec<Place>]) -> Result<Place, String>
 /// any repetition.
 struct Plain(Reference, HashMap<(String, bool, u8), PlainMinimax>);
 
-impl Default for Plain {
-    fn default() -> Self {
-        Self(Reference::AtTheHorizon, HashMap::new())
-    }
-}
-
 impl Plain {
     fn new(reference: Reference) -> Self {
         Self(reference, HashMap::new())
@@ -284,12 +278,7 @@ impl Plain {
         let reference = self.0;
         self.1
             .entry((position.to_fen(), ply > 0, remaining))
-            .or_insert_with(|| match reference {
-                Reference::AtTheHorizon => plain_minimax_after(&[], position, remaining),
-                Reference::PastTheHorizon | Reference::PastTheHorizonWithCutoffsInside => {
-                    reference.minimax_at(position, (ply, remaining))
-                }
-            })
+            .or_insert_with(|| reference.minimax_at(position, (ply, remaining)))
     }
 
     /// Plain minimax's score of each legal move of `position` searched to
@@ -331,14 +320,21 @@ fn check_variation(
     held: i32,
     variation: &[Move],
 ) -> Result<(), String> {
-    if plain.0 != Reference::AtTheHorizon {
-        return plain.0.check_each_prefix_at(
-            position,
-            (ply, remaining),
-            seen_from_the_node(held, ply),
-            variation,
-        );
-    }
+    plain.0.check_each_prefix_at(
+        position,
+        (ply, remaining),
+        seen_from_the_node(held, ply),
+        variation,
+    )
+}
+
+/// Exercises the legacy, depth-limited variation verifier on its fixtures.
+fn check_depth_limited_variation(
+    position: &Position,
+    (ply, remaining): (u8, u8),
+    held: i32,
+    variation: &[Move],
+) -> Result<(), String> {
     let mut reached = *position;
     let mut game = vec![chess_position(position)];
     let mut ends_at_a_draw = false;
@@ -369,7 +365,7 @@ fn check_variation(
             }
             continue;
         }
-        let actual = plain.held(&reached, (ply + played, left));
+        let actual = at_ply(plain_minimax_after(&[], &reached, left).score, ply + played);
         if actual != passed_back {
             return Err(format!(
                 "after {played} plies of the variation plain minimax holds {actual}, not \
@@ -564,28 +560,14 @@ fn visit(
     Ok(())
 }
 
-/// A sequence of `VISITS` visits (`visit`) to positions below the root,
-/// drawn from `SEED`, on one table at each of `TABLE_SIZES` that is never
-/// emptied. Every search that finishes says only what plain minimax's score
-/// there allows (`check_on_its_side`).
-///
-/// fisher-cba.7: the two copies that passed the fourth review, a
-/// replacement that keeps the old entry's kind of bound and every result
-/// from a window wider than one centipawn stored as a score; and one copy
-/// per clause of D93, listed at the top of `with_scores.rs`.
 #[test]
-fn a_seeded_sequence_of_searches_below_the_root() -> TestResult {
-    check_the_sequence_below_the_root(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn a_seeded_sequence_of_searches_below_the_root_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(272_158, 818);
     check_the_sequence_below_the_root(Reference::PastTheHorizon)
 }
 
 fn check_the_sequence_below_the_root(reference: Reference) -> TestResult {
-    let groups = groups(reference)?;
+    let groups = groups()?;
     let mut plain = Plain::new(reference);
     for entries in TABLE_SIZES {
         let mut draws = Draws(SEED);
@@ -694,33 +676,14 @@ fn draw_root(
     draw_place(draws, groups)
 }
 
-/// A sequence of `GOS` `go`s drawn from `SEED`, at each of `TABLE_SIZES` on
-/// one table that is never emptied, through
-/// `search_depth` as `deepening` calls it. Each
-/// `go` starts with `next_go`, draws a root with `draw_root`, a `MultiPV` setting
-/// of 2, 3 or 255, and a last depth up to the root's deepest, and deepens to
-/// it; one time in four it is interrupted at a depth and move count drawn
-/// too (1 to 60), which ends the `go`. Every finished depth passes
-/// `check_root`.
-///
-/// fisher-cba.7: the same copies as the sequence below the root, and the
-/// copies of D93's clauses on the root: a move from the table that wins a
-/// tie among equal-best root moves, a reported variation ended by a
-/// remembered score, and a search ended in the table that is not counted
-/// as a node.
 #[test]
-fn a_seeded_sequence_of_gos_at_the_root() -> TestResult {
-    check_the_sequence_of_gos(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn a_seeded_sequence_of_gos_at_the_root_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(132_691, 2_830);
     check_the_sequence_of_gos(Reference::PastTheHorizon)
 }
 
 fn check_the_sequence_of_gos(reference: Reference) -> TestResult {
-    let groups = groups(reference)?;
+    let groups = groups()?;
     let mut plain = Plain::new(reference);
     for entries in TABLE_SIZES {
         let mut draws = Draws(SEED);
@@ -788,7 +751,7 @@ fn check_moves(fen: &str, at: (u8, u8), held: i32, moves: &[&str]) -> Result<(),
         reached = movement.play();
         variation.push(movement);
     }
-    check_variation(&mut Plain::default(), &position, at, held, &variation)
+    check_depth_limited_variation(&position, at, held, &variation)
 }
 
 /// The score passed back after `text` from `fen`, `ply` plies below the
@@ -796,7 +759,10 @@ fn check_moves(fen: &str, at: (u8, u8), held: i32, moves: &[&str]) -> Result<(),
 fn held_after(fen: &str, text: &str, (ply, remaining): (u8, u8)) -> Result<i32, String> {
     let position = Position::from_fen(fen).map_err(|error| error.to_string())?;
     let after = play(&position, text)?.play();
-    Ok(-Plain::default().held(&after, (ply + 1, remaining - 1)))
+    Ok(-at_ply(
+        plain_minimax_after(&[], &after, remaining - 1).score,
+        ply + 1,
+    ))
 }
 
 #[test]

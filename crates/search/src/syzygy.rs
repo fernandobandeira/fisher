@@ -7,7 +7,7 @@ use crate::transposition_table::Bound;
 
 mod root_tablebase;
 
-pub(super) use root_tablebase::{Rank, RankedMoves, is_checkmate, rank_at, rank_moves};
+pub(super) use root_tablebase::{Rank, RankedMoves, rank_at, rank_moves};
 
 pub(super) const TABLEBASE_WIN: i32 = 20_000;
 

@@ -1,3 +1,9 @@
+# Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/. The search now looks past the
+# horizon (fisher-r6y D141 to D143); a node total stays exact only where no
+# position at the horizon has a capture, a promotion to a queen or a check
+# (D145). expectations/past-the-horizon/README.md lists each changed value,
+# old and new, and its source.
 # Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../../pondering/README.md.
 # Claim: a stop during pondering gets one bestmove, and the position and
 # go that follow are accepted (fisher-8ie rules 1, 3 and 8, applied to
@@ -23,7 +29,7 @@
 
 > position startpos moves e2e4 e7e5
 > go ponder depth 1
-< info depth 1 multipv 1 score cp 0 nodes 29 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 > isready
 < readyok
 > stop
@@ -31,7 +37,7 @@
 > go depth 1
 # The bestmove of the stopped go comes first and is legal after e2e4 e7e5.
 < bestmove {legal}
-< info depth 1 multipv 1 score cp 0 nodes 30 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 # The second is legal after e2e4 c7c5: the position was accepted.
 < bestmove {legal}
 > isready

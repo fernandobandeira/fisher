@@ -85,7 +85,7 @@ fn a_quiet_cutoff_fills_only_the_killer_slot_at_its_ply() {
         &mut progress,
         &mut [Vec::new()],
         &[],
-        &mut || Ok(()),
+        &mut crate::tests::before_test_node(|| false),
     )
     .unwrap();
 

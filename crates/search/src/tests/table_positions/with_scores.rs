@@ -253,19 +253,11 @@ fn plain_at_ply(reference: Reference, position: &Position, (ply, remaining): (u8
     at_ply(reference.minimax_at(position, (ply, remaining)).score, ply)
 }
 
-/// Each check below runs at the horizon now and past it once fisher-esh.5
-/// activates its successor (fisher-qd7), with the positions of the
-/// `Reference`.
-macro_rules! at_and_past_the_horizon {
-    ($(#[$attribute:meta])* fn $name:ident / $past:ident => $check:ident;) => {
+/// Runs a check against the reference past the horizon.
+macro_rules! past_the_horizon {
+    ($(#[$attribute:meta])* fn $past:ident => $check:ident;) => {
         $(#[$attribute])*
         #[test]
-        fn $name() -> TestResult {
-            $check(Reference::AtTheHorizon)
-        }
-
-        #[test]
-        #[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
         fn $past() -> TestResult {
             $check(Reference::PastTheHorizon)
         }
@@ -288,7 +280,7 @@ macro_rules! at_and_past_the_horizon {
 /// fisher-cba.7: the copy that uses a score from an entry of a greater
 /// remaining depth.
 fn check_a_deeper_entry(reference: Reference) -> TestResult {
-    let entry = reference.deeper_entry();
+    let entry = Reference::deeper_entry();
     let position = Position::from_fen(entry.fen)?;
     let deep = (PLY, entry.deeper);
     let shallow = (PLY, entry.shallower);
@@ -337,9 +329,8 @@ fn check_a_deeper_entry(reference: Reference) -> TestResult {
     Ok(())
 }
 
-at_and_past_the_horizon! {
-    fn a_deeper_entry_does_not_answer_a_lesser_remaining_depth
-        / a_deeper_entry_does_not_answer_a_lesser_remaining_depth_past_the_horizon
+past_the_horizon! {
+    fn a_deeper_entry_does_not_answer_a_lesser_remaining_depth_past_the_horizon
         => check_a_deeper_entry;
 }
 
@@ -366,7 +357,7 @@ fn check_a_mate_restored(reference: Reference) -> TestResult {
         fast,
         first_depth,
         ..
-    } in [reference.mates(), reference.is_mated()]
+    } in [Reference::mates(), Reference::is_mated()]
     {
         let root = Position::from_fen(root)?;
         let position = fast.iter().try_fold(root, |position, text| {
@@ -410,9 +401,8 @@ fn check_a_mate_restored(reference: Reference) -> TestResult {
     Ok(())
 }
 
-at_and_past_the_horizon! {
-    fn a_mate_is_restored_for_the_ply_in_hand
-        / a_mate_is_restored_for_the_ply_in_hand_past_the_horizon
+past_the_horizon! {
+    fn a_mate_is_restored_for_the_ply_in_hand_past_the_horizon
         => check_a_mate_restored;
 }
 
@@ -485,9 +475,8 @@ fn check_a_bound_at_alpha(reference: Reference) -> TestResult {
     Ok(())
 }
 
-at_and_past_the_horizon! {
-    fn a_bound_at_alpha_does_not_answer_alpha_minus_one
-        / a_bound_at_alpha_does_not_answer_alpha_minus_one_past_the_horizon
+past_the_horizon! {
+    fn a_bound_at_alpha_does_not_answer_alpha_minus_one_past_the_horizon
         => check_a_bound_at_alpha;
 }
 
@@ -501,7 +490,7 @@ at_and_past_the_horizon! {
 /// minimax's allows. fisher-cba.7: the copy that stores an entry for an
 /// interrupted search, of whatever kind.
 fn check_an_interrupted_position(reference: Reference) -> TestResult {
-    let interrupted = reference.interrupted();
+    let interrupted = Reference::interrupted();
     let position = Position::from_fen(interrupted.fen)?;
     let at = (PLY, interrupted.remaining);
     let score = plain_at_ply(reference, &position, at);
@@ -532,9 +521,8 @@ fn check_an_interrupted_position(reference: Reference) -> TestResult {
     Ok(())
 }
 
-at_and_past_the_horizon! {
-    fn an_interrupted_position_gets_no_entry
-        / an_interrupted_position_gets_no_entry_past_the_horizon
+past_the_horizon! {
+    fn an_interrupted_position_gets_no_entry_past_the_horizon
         => check_an_interrupted_position;
 }
 
@@ -600,9 +588,9 @@ struct Fill {
 
 /// Three positions with a score in centipawns, and each mating position at
 /// the two plies it is reached at, for both signs.
-fn fills(reference: Reference) -> Result<Vec<Fill>, Box<dyn std::error::Error>> {
+fn fills() -> Result<Vec<Fill>, Box<dyn std::error::Error>> {
     let mut fills = Vec::new();
-    let entry = reference.deeper_entry();
+    let entry = Reference::deeper_entry();
     for (fen, remaining) in [
         (entry.fen, entry.deeper),
         (BOUND_AT_ALPHA.fen, BOUND_AT_ALPHA.remaining),
@@ -619,7 +607,7 @@ fn fills(reference: Reference) -> Result<Vec<Fill>, Box<dyn std::error::Error>> 
         fast,
         first_depth,
         ..
-    } in [reference.mates(), reference.is_mated()]
+    } in [Reference::mates(), Reference::is_mated()]
     {
         let root = Position::from_fen(root)?;
         let position = fast.iter().try_fold(root, |position, text| {
@@ -744,7 +732,7 @@ fn check_a_filled_table(reference: Reference) -> TestResult {
         position,
         at,
         asked_at_plies,
-    } in fills(reference)?
+    } in fills()?
     {
         let plain = plain_at_ply(reference, &position, at);
         let asked = asked(reference, &position, at, asked_at_plies);
@@ -772,10 +760,10 @@ fn check_a_filled_table(reference: Reference) -> TestResult {
     Ok(())
 }
 
-at_and_past_the_horizon! {
-    fn a_filled_table_says_only_what_is_true
-        / a_filled_table_says_only_what_is_true_past_the_horizon
-        => check_a_filled_table;
+#[test]
+fn a_filled_table_says_only_what_is_true_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(333_598, 643);
+    check_a_filled_table(Reference::PastTheHorizon)
 }
 
 /// `an_interrupted_position_gets_no_entry` below the position whose search
@@ -839,8 +827,8 @@ fn check_nothing_false_below(reference: Reference) -> TestResult {
     Ok(())
 }
 
-at_and_past_the_horizon! {
-    fn an_interrupted_search_leaves_nothing_false_below_it
-        / an_interrupted_search_leaves_nothing_false_below_it_past_the_horizon
-        => check_nothing_false_below;
+#[test]
+fn an_interrupted_search_leaves_nothing_false_below_it_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(309_841, 133);
+    check_nothing_false_below(Reference::PastTheHorizon)
 }

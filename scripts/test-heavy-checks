@@ -706,21 +706,125 @@ class HeavyCheckTests(unittest.TestCase):
     def test_ranking_refuses_partial_and_first_failure_reports(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
+            whole = root / "whole.json"
+            whole.write_text("[]")
             part = root / "mutation-part-0"
             part.mkdir()
             report = part / "outcomes.json"
+            report.write_text(json.dumps({"end_time": "finished", "outcomes": []}))
+            with self.assertRaisesRegex(ValueError, "Missing part reports.*mutation-part-1.*mutation-part-15"):
+                mutation_order.extract_failures(root, whole)
+            for index in range(16):
+                other = root / f"mutation-part-{index}"
+                other.mkdir(exist_ok=True)
+                (other / "mutants.json").write_text("[]")
+                (other / "outcomes.json").write_text(report.read_text())
             baseline = {"scenario": "Baseline", "summary": "Success", "phase_results": [
-                {"phase": "Test", "argv": ["cargo", "nextest", "run"]},
+                {"phase": "Test", "argv": ["cargo", "test"]},
             ]}
             report.write_text(json.dumps({"end_time": "finished", "outcomes": [baseline]}))
-            with self.assertRaisesRegex(ValueError, "Missing part reports.*mutation-part-1.*mutation-part-15"):
-                mutation_order.observations(root, {})
-            for index in range(1, 16):
-                other = root / f"mutation-part-{index}"
-                other.mkdir()
-                copyfile(report, other / "outcomes.json")
-            with self.assertRaisesRegex(ValueError, "First-failure reports bias the ranking"):
-                mutation_order.observations(root, {})
+            extra = root / "mutation-part-16"
+            extra.mkdir()
+            copyfile(report, extra / "outcomes.json")
+            with self.assertRaisesRegex(ValueError, "Unexpected part reports.*mutation-part-16"):
+                mutation_order.extract_failures(root, whole)
+            (extra / "outcomes.json").unlink()
+            for argv, error in (
+                (["cargo", "nextest", "run"], "First-failure reports bias the ranking"),
+                (["cargo", "nextest", "run", "--no-fail-fast", "--max-fail=1"], "First-failure reports bias"),
+                (["cargo", "test", "--", "-Z", "unstable-options", "--fail-fast", "--test-threads=1"],
+                 "libtest --fail-fast after --"),
+            ):
+                with self.subTest(argv=argv):
+                    baseline["phase_results"][0]["argv"] = argv
+                    report.write_text(json.dumps({"end_time": "finished", "outcomes": [baseline]}))
+                    with self.assertRaisesRegex(ValueError, error):
+                        mutation_order.extract_failures(root, whole)
+
+    def test_ranking_requires_every_mutant_once(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            whole = root / "whole.json"
+            mutant = {"name": "fixture mutant", "diff": "fixture diff\n"}
+            expected = json.dumps([mutant])
+            whole.write_text(expected)
+            baseline = {"scenario": "Baseline", "summary": "Success", "phase_results": [
+                {"phase": "Test", "argv": ["cargo", "test"]},
+            ]}
+            for index in range(16):
+                part = root / f"mutation-part-{index}"
+                part.mkdir()
+                (part / "mutants.json").write_text(expected if index == 0 else "[]")
+                outcomes = [baseline] if index == 0 else []
+                (part / "outcomes.json").write_text(json.dumps({"end_time": "finished", "outcomes": outcomes}))
+            with self.assertRaisesRegex(ValueError, "mutation-part-0: missing mutants.*fixture mutant"):
+                mutation_order.extract_failures(root, whole)
+            (root / "mutation-part-0/mutants.json").write_text("[]")
+            with self.assertRaisesRegex(ValueError, "Whole run: missing mutants.*fixture mutant"):
+                mutation_order.extract_failures(root, whole)
+            outcome = {"scenario": {"Mutant": {"name": mutant["name"]}}, "summary": "Unviable",
+                       "diff_path": "mutant.diff"}
+            for index in (0, 1):
+                part = root / f"mutation-part-{index}"
+                (part / "mutants.json").write_text(expected)
+                (part / "mutant.diff").write_text(mutant["diff"])
+                outcomes = [baseline, outcome] if index == 0 else [outcome]
+                (part / "outcomes.json").write_text(json.dumps({"end_time": "finished", "outcomes": outcomes}))
+            with self.assertRaisesRegex(ValueError, "Whole run:.*duplicate mutants.*fixture mutant"):
+                mutation_order.extract_failures(root, whole)
+
+    def test_ranking_distinguishes_cargo_binary_stop_from_libtest_stop(self):
+        def mode(*argv):
+            return mutation_order.failure_source({"phase": "Test", "argv": ["cargo", *argv]}, "fixture")
+
+        self.assertEqual(mode("test"), "libtest-first-binary")
+        self.assertEqual(mode("test", "--no-fail-fast"), "libtest-all-binaries")
+        self.assertEqual(mode("nextest", "run", "--no-fail-fast"), "nextest-all-tests")
+
+    def test_ranking_reads_failures_from_multiple_libtest_binaries(self):
+        log = []
+        for executable, kind, target, test in (
+            ("/target/fixture", "lib", "fixture", "early_failure"),
+            ("/target/other", "test", "other", "another_failure"),
+        ):
+            log.extend([
+                json.dumps({"reason": "compiler-artifact", "executable": executable,
+                            "profile": {"test": True}, "target": {"kind": [kind], "name": target}}),
+                f"     Running `{executable}`",
+                f"test {test} ... FAILED",
+            ])
+        self.assertEqual(mutation_order.failed_tests(log, "fixture", "libtest-all-binaries"), {
+            ("fixture", "early_failure"), ("fixture::other", "another_failure"),
+        })
+
+    def test_ranking_rejects_duplicate_timing_rows(self):
+        with TemporaryDirectory() as temporary:
+            timing = Path(temporary) / "timings.tsv"
+            timing.write_text(mutation_order.TIMINGS_HEADER + "\nfixture\twitness\t7\nfixture\twitness\t8\n")
+            with self.assertRaisesRegex(ValueError, "Duplicate timing.*fixture witness"):
+                mutation_order.baseline_times(timing)
+
+    def test_ranking_treats_fast_tests_as_equal_cost(self):
+        slow, fast = ("fixture", "b_slow"), ("fixture", "c_fast")
+        measured = {("fixture", "a_unrelated"): 100, slow: 10, fast: 5}
+        output, evidence = StringIO(), StringIO()
+        with patch.object(mutation_order, "baseline_times", return_value=measured), patch.object(
+            mutation_order, "observations", return_value=({"fixture": [{slow, fast}]}, Counter()),
+        ), redirect_stdout(output), redirect_stderr(evidence):
+            mutation_order.generate(Path("failures"), Path("baseline"))
+        self.assertIn("test(=b_slow)", output.getvalue())
+        self.assertNotIn("test(=c_fast)", output.getvalue())
+
+    def test_ranking_omits_removed_test_without_reassigning_priority(self):
+        removed, retained = ("fixture", "b_removed"), ("fixture", "c_retained")
+        measured = {("fixture", "a_unrelated"): 100, removed: 10, retained: 10}
+        output, evidence = StringIO(), StringIO()
+        with patch.object(mutation_order, "baseline_times", return_value=measured), patch.object(
+            mutation_order, "observations", return_value=({"fixture": [{removed}, {retained}]}, Counter()),
+        ), redirect_stdout(output), redirect_stderr(evidence):
+            mutation_order.generate(Path("failures"), Path("baseline"), omit_tests=[removed])
+        self.assertIn("test(=c_retained)'\npriority = 99", output.getvalue())
+        self.assertNotIn("test(=b_removed)", output.getvalue())
 
     def test_ranking_omits_crate_when_candidate_does_not_beat_default(self):
         test = ("fixture", "already_first")

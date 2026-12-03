@@ -190,62 +190,6 @@ fn reports_totals_from_the_start_of_go() -> std::io::Result<()> {
     Ok(())
 }
 
-#[test]
-fn puzzle_keeps_the_last_finished_depth() -> Result<(), Box<dyn std::error::Error>> {
-    for (interrupt_at, expected_move, expected_ponder) in
-        [(Some(60), "g5g2", None), (None, "c5f2", Some("g2g3"))]
-    {
-        let request = SearchRequest {
-            earlier: Arc::default(),
-            requested_variations: std::num::NonZeroU8::MIN,
-            position: puzzle()?,
-            limits: Limits {
-                depth: Some(2),
-                ..Limits::default()
-            },
-            pondering: Arc::new(AtomicBool::new(false)),
-            interrupt: Arc::new(AtomicBool::new(false)),
-            started: Instant::now(),
-        };
-        let mut reports = Vec::new();
-        let mut checks = 0;
-        let entered = search_with_elapsed_time(
-            &mut crate::Game::default(),
-            &request,
-            &mut |report| reports.push(report),
-            &|| request.started,
-            &mut || {
-                checks += 1;
-                if interrupt_at == Some(checks) {
-                    request.interrupt.store(true, Ordering::Relaxed);
-                }
-            },
-            3,
-        );
-        let Some((SearchReport::BestMove(best_move, ponder_move), depths)) = reports.split_last()
-        else {
-            return Err(format!("unexpected reports: {reports:?}").into());
-        };
-        assert_eq!(move_text(*best_move).as_deref(), Some(expected_move));
-        assert_eq!(
-            move_text(ponder_move.as_deref().copied()).as_deref(),
-            expected_ponder
-        );
-        assert_puzzle_depths(depths, if interrupt_at.is_some() { 1 } else { 2 })?;
-        if let Some(interrupt_at) = interrupt_at {
-            assert_eq!(checks, interrupt_at);
-            assert_eq!(entered, 59);
-        } else {
-            let Some(SearchReport::FinishedDepth(last)) = depths.last() else {
-                return Err("missing depth 2".into());
-            };
-            assert_eq!(checks, last.nodes);
-            assert_eq!(entered, last.nodes);
-        }
-    }
-    Ok(())
-}
-
 /// `puzzle_keeps_the_last_finished_depth` once the search looks past the
 /// horizon, on the fork, whose best move changes from depth 1 to depth 2
 /// there. Depth 1 finishes at node 15; the 20th node asked falls inside
@@ -255,7 +199,6 @@ fn puzzle_keeps_the_last_finished_depth() -> Result<(), Box<dyn std::error::Erro
 /// is the ponder move, is one of the four replies the reference scores
 /// best after d8d3 (cp -100 for White): a4b2, a4b6, a4c5 and g5f7.
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_fork_keeps_the_last_finished_depth_past_the_horizon()
 -> Result<(), Box<dyn std::error::Error>> {
     let (reports, checks, entered) = fork_to_depth_two(Some(20))?;
@@ -344,32 +287,6 @@ fn fork_to_depth_two(
         3,
     );
     Ok((reports, checks, entered))
-}
-
-fn assert_puzzle_depths(
-    depths: &[SearchReport],
-    count: usize,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let expected = [
-        (1, 30..=30, -600, &["g5g2"][..]),
-        // The lower bound of 90 comes from fact 5 in expectations/uci-cutoff/README.md.
-        (2, 90..=1308, -700, &["c5f2", "g2g3"][..]),
-    ];
-    assert_eq!(depths.len(), count);
-    for (report, (depth, nodes, score, pv)) in depths.iter().zip(expected) {
-        let SearchReport::FinishedDepth(report) = report else {
-            return Err(format!("unexpected depth report: {report:?}").into());
-        };
-        assert_eq!(report.depth, depth);
-        assert!(nodes.contains(&report.nodes), "depth {depth}: {report:?}");
-        let [(actual_score, moves)] = report.variations.as_slice() else {
-            return Err("expected one variation".into());
-        };
-        assert_eq!(*actual_score, Score::Centipawns(score));
-        let variation: Vec<_> = moves.iter().copied().map(move_name).collect();
-        assert_eq!(variation, pv);
-    }
-    Ok(())
 }
 
 #[test]

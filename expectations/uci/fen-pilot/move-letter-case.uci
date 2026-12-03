@@ -1,3 +1,9 @@
+# Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/. The search now looks past the
+# horizon (fisher-r6y D141 to D143); a node total stays exact only where no
+# position at the horizon has a capture, a promotion to a queen or a check
+# (D145). expectations/past-the-horizon/README.md lists each changed value,
+# old and new, and its source.
 # Staged by fisher-cke.2 on 2026-11-28 for fisher-vue. See README.md in this directory.
 # Restaged by fisher-cke.3 on 2026-11-30: the search after a7a8N scores 0
 # under the draws by rule (fisher-r6y D119 and D120).
@@ -15,7 +21,14 @@
 # count. The score is material under fisher-2aj rules 2 and 3, except that a
 # root move leaving a draw by rule scores 0 (fisher-r6y D119 and D120: here,
 # insufficient material), enumerated with python-chess 1.11.2. A literal
-# principal variation and bestmove is the only move with the best score. The
+# principal variation and bestmove is the only move with the best score.
+# fisher-esh.3, 2026-12-01: past the horizon (fisher-r6y D141, D142, D145),
+# from reference.py --past-the-horizon and the reference in the tests of
+# search. After 1.e4 a capture is possible two plies in (d5, exd5), so
+# that total reads {nodes}. After e4 d5, exd5 is taken back past the
+# horizon (Qxd5): cp 0, tied with eight other moves, so the variation and
+# bestmove are open; {legal} still requires a lowercase move legal with
+# White to move, which shows that D7d5 was played. The
 # first search sets the expected output. Each later search after an accepted
 # command reports something the search before it does not, so a command
 # rejected by mistake shows. A search after a rejected command repeats the
@@ -29,14 +42,29 @@
 # commands.tsv vue-uppercase-squares: e2e4 played, Black to move, 20 moves.
 > position startpos moves E2E4
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # commands.tsv vue-mixed-case-squares. Only a pawn on e4 can take on d5, and
-# the move comes back in lowercase.
+# the move comes back in lowercase. Past the horizon the queen takes back, so
+# e4d5 ties at cp 0 (above).
 > position startpos moves e2E4 D7d5
 > go depth 1
-< info depth 1 multipv 1 score cp 100 nodes 31 nps {nps} time {time} pv e4d5
-< bestmove e4d5
+< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove {legal}
+# fisher-esh.3, from the review of pull request #225: past the horizon the
+# reply above (cp 0, an open variation) is also the starting position's, so
+# a parser that dropped the move list would pass it. Playing one more mixed-
+# case move tells them apart: after e4 d5 E4D5 Black's d8d5 retakes, the only
+# move that keeps the material level (cp 0; of the other 27 root moves, 22
+# score cp -100, one cp -200 and four cp -300, so each at most cp -100),
+# and nothing takes the queen past the horizon, so its variation is d8d5
+# alone (the reference in the tests of search, cutoffs past the horizon). A
+# parser that dropped the move list answers White's move from the start,
+# and one that dropped D7d5 rejects E4D5 with a diagnostic.
+> position startpos moves e2E4 D7d5 E4D5
+> go depth 1
+< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv d8d5
+< bestmove d8d5
 # commands.tsv vue-uppercase-promotion, the minimized input of the fuzzing
 # pilot. The new queen on a8 checks along the eighth rank, so Black has three
 # king moves and is a queen down. A rook would also leave three moves at

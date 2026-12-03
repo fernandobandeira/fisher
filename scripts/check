@@ -90,13 +90,8 @@ check Clippy 'cargo clippy --locked --workspace --all-targets --all-features -- 
 check Tests 'cargo test --locked --workspace' cargo test --locked --workspace
 check 'Mutation test names' 'scripts/mutation_order.py --check' scripts/mutation_order.py --check
 
-# Checks of the reference that looks past the horizon that take about a
-# second each (fisher-r6y D152, D153; fisher-qd7 adds the two before the last;
-# fisher-esh.11 adds the one before the last, D121; the stager of
-# fisher-a2q.10 to fisher-a2q.12 adds the last, the reference with the
-# Syzygy options past the horizon on every staged row). They are ignored so
-# that the mutation job does not run them once per mutant; they run here
-# once, in release.
+# These checks run once in release so every mutant can run the search
+# witnesses without repeating the reference-only comparisons here.
 reference_past_the_horizon_tests='tests::past_the_horizon::witness::every_form_of_the_reference_agrees_on_every_line_of_root_scores
 tests::past_the_horizon::staged::with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same
 tests::past_the_horizon::witness::scored_by_material_at_the_horizon_the_walk_is_the_form_before_on_the_corpus
@@ -107,6 +102,9 @@ tests::past_the_horizon::cutoffs_inside::every_broken_cutoff_fails_against_each_
 tests::table_positions::after_the_root_move_an_earlier_quiet_reply_ties_the_previous_variation_s_reply_past_the_horizon
 tests::draws::the_reference_past_the_horizon_gives_the_staged_root_scores_of_the_openings
 tests::draws::the_staged_root_scores_hold_with_the_second_occurrence
+tests::syzygy::past_the_horizon::the_search_compares_with_the_table_reference_on_published_perft_roots_past_the_horizon
+tests::several_variations::plain_minimax_passes_the_comparison_corpus
+tests::syzygy::with_no_table_the_reference_gives_what_it_gave_before
 tests::syzygy::options::the_reference_past_the_horizon_gives_every_staged_root_score_under_the_options'
 reference_past_the_horizon() {
     output=$(cargo test --locked --release -p search --lib -- --exact --ignored \
@@ -115,14 +113,14 @@ reference_past_the_horizon() {
         return 1
     }
     # A misspelt name runs nothing and passes, and a run that ends early
-    # prints no summary: require the summary of all eleven passing.
-    if ! printf '%s\n' "$output" | grep -Eq '^test result: ok\. 11 passed; 0 failed;'; then
-        printf '%s\nExpected exactly eleven ignored tests to run and pass.\n' "$output"
+    # prints no summary: require the summary of all fourteen passing.
+    if ! printf '%s\n' "$output" | grep -Eq '^test result: ok\. 14 passed; 0 failed;'; then
+        printf '%s\nExpected exactly fourteen ignored tests to run and pass.\n' "$output"
         return 1
     fi
 }
 check 'Reference past the horizon in release' \
-    'cargo test --locked --release -p search --lib -- --exact --ignored <the eleven tests named in scripts/check>' \
+    'cargo test --locked --release -p search --lib -- --exact --ignored <the fourteen tests named in scripts/check>' \
     reference_past_the_horizon
 check Glossary 'cargo xtask glossary' cargo xtask glossary
 check 'Crate interfaces' 'cargo xtask interfaces' cargo xtask interfaces

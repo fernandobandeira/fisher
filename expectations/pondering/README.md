@@ -166,6 +166,14 @@ PR #74), and every other total reads `{nodes}` (fisher-4yn.1). python-chess
 1.11.2 gives 29 legal moves after e2e4 e7e5 and 30 after e2e4 c7c5, none a
 capture, for `../uci/pondering/wrong-guess.uci`.
 
+The table above records the earlier search that stopped at the horizon.
+The active [pondering transcripts](../uci/pondering/) use the
+[restaged quiescence values](../past-the-horizon/README.md#restaged-sessions-fisher-esh3).
+In the old promotion position, the depth-one best variation changes to
+`c5b5` at cp 600 and can continue past the horizon. Where a session needs
+the queen promotion itself to be the best move, it uses the restaged
+promotion position.
+
 ## Coverage
 
 Each rule and each claim of fisher-2ha, and what would catch it broken.

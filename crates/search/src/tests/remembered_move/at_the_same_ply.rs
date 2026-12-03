@@ -1,16 +1,11 @@
 #![cfg(test)]
 
-use std::{error::Error, num::NonZeroU8};
+use std::error::Error;
 
 use rules::{Move, Position};
 use shakmaty::{CastlingMode, Chess, EnPassantMode, Position as _, fen::Fen, uci::UciMove};
 
-use crate::tests::{MemoryWithTable, search_depth};
-use crate::tests::{
-    comparison::{check_each_prefix, move_text, score_value},
-    plain_minimax::plain_minimax,
-    principal_variation,
-};
+use crate::tests::{comparison::move_text, plain_minimax::plain_minimax};
 
 // D68, reasoned by hand from the rules and material. At depth 3, Bxb8 Kxb8
 // trades bishop for knight, leaving White a rook against a pawn (+400).
@@ -67,46 +62,4 @@ fn legal_move(position: &Position, text: &str) -> Result<Move, String> {
         .into_iter()
         .find(|&movement| move_text(movement) == text)
         .ok_or_else(|| format!("{text} is not legal at {}", position.to_fen()))
-}
-
-#[test]
-fn a_remembered_reply_keeps_the_score_with_fresh_memory_at_each_depth() -> TestResult {
-    let root = Position::from_fen(ROOT)?;
-    for depth in 1..=3 {
-        check_depth(&root, depth, &mut MemoryWithTable::default())?;
-    }
-    Ok(())
-}
-
-#[test]
-fn a_remembered_reply_keeps_the_score_with_memory_carried_across_depths() -> TestResult {
-    let root = Position::from_fen(ROOT)?;
-    let mut memory = MemoryWithTable::default();
-    for depth in 1..=3 {
-        check_depth(&root, depth, &mut memory)?;
-    }
-    Ok(())
-}
-
-fn check_depth(root: &Position, depth: u8, memory: &mut MemoryWithTable) -> TestResult {
-    let result = search_depth(root, depth, NonZeroU8::MIN, memory, || false)
-        .ok_or("search did not finish")?;
-    let expected = plain_minimax(root, depth);
-    assert_eq!(result.score, expected.score, "score at depth {depth}");
-    let (score, moves) = result
-        .variations
-        .first()
-        .ok_or("missing principal variation")?;
-    assert_eq!(*score, expected.score, "variation score at depth {depth}");
-    let chess = ROOT
-        .parse::<Fen>()?
-        .into_position::<Chess>(CastlingMode::Standard)?;
-    principal_variation::verify(
-        &chess,
-        depth,
-        score_value(*score),
-        moves.iter().copied().map(move_text),
-    )?;
-    check_each_prefix(root, depth, *score, moves)?;
-    Ok(())
 }

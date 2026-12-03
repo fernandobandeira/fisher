@@ -336,6 +336,12 @@ position's total of 79 nodes at depth 2 and move the node limits that sat
 on a total of the search without cutoffs. The staging README records the
 derivations and the changes to each schedule.
 
+The active sessions now use the [values staged for quiescence search](past-the-horizon/README.md).
+Where a node limit needs an exact total, the blocked-pawn position plays
+5 nodes at depth 1 and 19 in all by depth 2. The forced king-and-queen
+session uses a limit of 3276, the no-cutoff reference's bound through
+depth 5 including quiescence.
+
 ### MultiPV
 
 fisher-8hc.4 recorded the [MultiPV sessions](uci/multipv/) and fisher-8hc.5

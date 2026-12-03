@@ -203,7 +203,6 @@ const BROKEN: [[&str; 7]; 4] = [
 ];
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_search_meets_every_exchange() -> TestResult {
     let errors = errors(&exported)?;
     assert_eq!(errors, [""; 7]);

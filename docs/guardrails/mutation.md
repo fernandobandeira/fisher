@@ -24,7 +24,7 @@ The digest covers the listed functions and the imports in their files. Trait imp
 
 When a dependency's crate is in scope and the mutant's crate is outside it, reconciliation checks the enclosing function and all listed dependencies using the current source. Only mutants in scope need an outcome from the shards.
 
-Mutation builds use the `mutation` Cargo profile. It keeps the normal test assertions and the optimization of `rules` and `search` and omits debug information. Each hosted part runs four cargo-mutants workers in separate source copies. Nextest uses one test thread per worker locally and in CI. In the hosted four-thread run, a running sibling test hung after the first failure on a tablebase mutant. With one thread, that mutant was caught. Thread count, stopping running tests at the first failure, and test order are measured in fisher-4ypr. The part runner checks for cargo-mutants 27.1.0 and cargo-nextest 0.9.152, the versions installed by the Check workflow. Running mutations requires Python 3.11 or newer to read Cargo configuration.
+Mutation builds use the `mutation` Cargo profile. It keeps the normal test assertions and the optimization of `rules` and `search` and omits debug information. It also disables local Thin LTO, the compiler's optimization across pieces of the same crate. Each hosted part runs four cargo-mutants workers in separate source copies. Nextest uses one test thread per worker locally and in CI. In the hosted four-thread run, a running sibling test hung after the first failure on a tablebase mutant. With one thread, that mutant was caught. Thread count, stopping running tests at the first failure, and test order are measured in fisher-4ypr. The part runner checks for cargo-mutants 27.1.0 and cargo-nextest 0.9.152, the versions installed by the Check workflow. Running mutations requires Python 3.11 or newer to read Cargo configuration.
 
 Local runs accept at most four jobs. With `CI=true`, the workflow controls the job count. Mutation and coverage take the same per-user lock at `/tmp/fisher-heavy-check-<uid>.lock` across worktrees and checkouts. A second run prints that it is waiting and starts its work after the first releases the lock.
 
@@ -36,7 +36,26 @@ The mutation runner accepts only exact-test priority overrides in `.config/nexte
 
 An order can turn a catch into a timeout if a test that hangs under the mutant moves ahead of its catching test. The mutation gate fails the run on that timeout. An override that names a missing binary makes nextest fail every part, and `scripts/check` fails the name check. Changing the protected priority file requires a `Guard-Change:` line and triggers a full mutation run. Regenerate it, open a pull request, and compare that full run's verdicts with main's, including timeout counts per crate.
 
-Regenerate the checked-in list with `scripts/mutation_order.py --reports <downloaded-parts-of-47164416488> --baseline .config/nextest-timings.tsv > .config/nextest.toml`. The generator requires all 16 reports. It accepts Cargo/libtest reports, which show failures in the first failing binary, or nextest reports from an explicit `--no-fail-fast` run. A normal nextest mutation run on main stops at the first failure and biases the list toward the current order. A fresh sample without that bias requires a full run without fail-fast.
+Rebuild the checked-in list from the committed failures and timings. The three omissions below remove tests deleted by the search change in #235. The sample preserves their historical results.
+
+```sh
+scripts/mutation_order.py --failures .config/nextest-failures.json --baseline .config/nextest-timings.tsv \
+    --omit-test search tests::syzygy::the_search_gives_the_318_robust_scores_with_remembered_entries \
+    --omit-test search tests::table_positions::for_a_game::an_earlier_root_answers_a_later_search_with_its_score \
+    --omit-test search tests::draws::staged::the_roots_where_a_root_move_reaches_a_draw_by_rule \
+    > .config/nextest.toml
+```
+
+Regenerate from a fresh sample when changes to the tests make the order less effective. With an older list, surviving mutants still run all tests, but catches can take longer. The timeout and missing-binary failures above also apply.
+
+To prepare the failure input from a hosted run, download its `mutation-part-*` artifacts. At the sampled source revision, list the whole workspace's mutants without splitting into parts. Then run the extractor with those two inputs.
+
+```sh
+cargo mutants --workspace --no-config --annotations=none --list --json > whole-mutants.json
+scripts/mutation_order.py --reports downloaded-parts --mutants whole-mutants.json > .config/nextest-failures.json
+```
+
+The extractor requires all 16 parts. It compares each part's outcomes with its own mutant list and checks that the combined lists contain every mutant in the whole run exactly once. Both commands print the sample's test execution mode. The committed sample comes from run 47164416488, which ran every test in a libtest binary and stopped at the first failing binary. The sample contains all failures in that binary and no failures from later binaries. The extractor rejects libtest `--fail-fast` after Cargo's `--` separator and nextest runs that stop at the first failed test. For a fresh sample, use a full run with `--no-fail-fast` on `cargo test` or `cargo nextest run` so tests in every binary can report failures. Keep libtest's own `--fail-fast` disabled.
 
 For fresh timings, capture a nextest workspace baseline from the same source with one test thread and `--status-level=pass --final-status-level=none --color=never` under the `mutation` Cargo profile. Supply the log as `--baseline` and use `--save-timings .config/nextest-timings.tsv` to archive its measurements. The generator uses a 50 ms cost floor and chooses up to eight tests per crate by additional mutants caught per second. It omits a crate's overrides if the modeled test time does not improve over default order.
 

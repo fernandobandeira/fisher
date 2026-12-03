@@ -387,11 +387,15 @@ fn a_reference_that_draws_a_cursed_win_without_the_rule_fails() {
 
 #[test]
 fn the_search_gives_every_staged_score_under_the_options() -> TestResult {
+    // Four times the measured total and largest call with an empty table.
+    let _budget = crate::tests::node_budget::measured_budget(15_758, 1_635);
     check_search(0, STAGED_ROWS)
 }
 
 #[test]
 fn the_search_gives_the_robust_scores_with_remembered_entries() -> TestResult {
+    // Four times the measured total and largest call with remembered entries.
+    let _budget = crate::tests::node_budget::measured_budget(14_845, 1_377);
     check_search(1 << 16, 648)
 }
 
@@ -399,7 +403,7 @@ fn check_search(entries: usize, expected: usize) -> TestResult {
     let mut checked = 0;
     let mut table = TranspositionTable::with_entries(entries);
     let mut memory = MoveOrderMemory::default();
-    for staged in staged_depths(ROOT_SCORES)? {
+    for staged in staged_depths(PAST_ROOT_SCORES)? {
         if staged.depth == 1 {
             table.clear();
             memory = MoveOrderMemory::with_tablebase_probing(TablebaseProbing {

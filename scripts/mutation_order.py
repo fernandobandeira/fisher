@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 import json
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 
@@ -22,6 +23,11 @@ MAX_PER_CRATE = 8
 HOSTED_PARTS = 16
 TIMING_FLOOR_MS = 50
 TIMINGS_HEADER = "binary\ttest\tmilliseconds"
+FAILURE_SOURCES = {
+    "libtest-first-binary": "libtest, all tests in the first failing binary only",
+    "libtest-all-binaries": "libtest, all test binaries with Cargo fail-fast disabled",
+    "nextest-all-tests": "nextest, fail-fast disabled",
+}
 
 
 def read_priorities(path):
@@ -100,7 +106,9 @@ def baseline_times(path):
         for line in lines[1:]:
             binary, test, duration = line.split("\t")
             key = (binary, test)
-            if key in times or not re.fullmatch(r"[0-9]+", duration):
+            if key in times:
+                raise ValueError(f"Duplicate timing in {path}: {binary} {test}.")
+            if not re.fullmatch(r"[0-9]+", duration):
                 raise ValueError(f"Invalid timing in {path}: {binary} {test}.")
             times[key] = int(duration)
         if not times:
@@ -121,20 +129,73 @@ def baseline_times(path):
     return times
 
 
-def failed_tests(log, package):
+def failed_tests(log, package, source):
+    if source == "libtest-all-binaries":
+        # Identify each libtest process by its Cargo artifact rather than the
+        # rerun hint, which is omitted when more than one binary fails.
+        binaries = {}
+        binary = None
+        failures = set()
+        for line in log:
+            if line.startswith("{"):
+                try:
+                    artifact = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if (artifact.get("reason") == "compiler-artifact" and artifact["executable"]
+                        and artifact["profile"]["test"]):
+                    target = artifact["target"]
+                    binaries[artifact["executable"]] = binary_id(package, target["kind"][0], target["name"])
+            elif match := re.fullmatch(r"\s+Running `(.+)`", line):
+                binary = binaries.get(shlex.split(match[1])[0])
+            elif binary and (match := FAILED.fullmatch(line)):
+                failures.add((binary, match[1]))
+        return failures
+
     # libtest/Cargo reports the failing binary through the rerun hint. Cargo
     # stops after that binary, so there is one failing binary per scenario.
-    hints = [match.groups() for line in log if (match := RERUN.fullmatch(line))]
-    if len(hints) == 1 and hints[0][0] == package:
-        binary = binary_id(*hints[0])
-        return {(binary, match[1]) for line in log if (match := FAILED.fullmatch(line))}
+    if source == "libtest-first-binary":
+        hints = [match.groups() for line in log if (match := RERUN.fullmatch(line))]
+        if len(hints) == 1 and hints[0][0] == package:
+            binary = binary_id(*hints[0])
+            return {(binary, match[1]) for line in log if (match := FAILED.fullmatch(line))}
     # Nextest reports the failing binary ID and test on the status line.
     return {(match[1], match[2]) for line in log
             if (match := re.match(r"^\s+(?:FAIL|SIG[A-Z0-9]+) \[[^\]]+\] \(\s*\d+/\d+\) (\S+) (\S+)$", line))
             and match[1].split("::", 1)[0] == package}
 
 
-def observations(directory, times):
+def failure_source(phase, part):
+    args = phase["argv"][1:]
+    separator = args.index("--") if "--" in args else len(args)
+    options = args[:separator]
+    if phase["phase"] == "Test" and args[:1] == ["test"]:
+        if "--fail-fast" in args[separator + 1:]:
+            raise ValueError(f"{part} used libtest --fail-fast after -- and stopped inside a test binary.")
+        return "libtest-all-binaries" if "--no-fail-fast" in options else "libtest-first-binary"
+    fast_options = {"--fail-fast", "--ff", "--max-fail"}
+    if (phase["phase"] == "Test" and args[:2] == ["nextest", "run"] and "--no-fail-fast" in options
+            and not any(arg.split("=", 1)[0] in fast_options for arg in options)):
+        return "nextest-all-tests"
+    raise ValueError(
+        f"{part} must record cargo test or explicit nextest --no-fail-fast. "
+        "First-failure reports bias the ranking toward the existing order."
+    )
+
+
+def mutant_counts(mutants):
+    return Counter(json.dumps(mutant, sort_keys=True) for mutant in mutants)
+
+
+def require_exact_mutants(planned, actual, label):
+    missing = sorted(json.loads(key)["name"] for key in planned - actual)
+    extra = sorted(json.loads(key)["name"] for key in actual - planned)
+    duplicates = sorted(json.loads(key)["name"] for key, count in actual.items() if count > 1)
+    if missing or extra or duplicates:
+        raise ValueError(f"{label}: missing mutants {missing}, unexpected mutants {extra}, duplicate mutants {duplicates}.")
+
+
+def extract_failures(directory, whole_list):
     parts = [directory / f"mutation-part-{number}" / "outcomes.json" for number in range(HOSTED_PARTS)]
     missing = [part.parent.name for part in parts if not part.is_file()]
     if missing:
@@ -142,42 +203,61 @@ def observations(directory, times):
     extra = set(directory.glob("mutation-part-*/outcomes.json")) - set(parts)
     if extra:
         raise ValueError(f"Unexpected part reports in {directory}: {', '.join(sorted(p.parent.name for p in extra))}.")
-    observed = defaultdict(list)
-    unmatched = Counter()
-    seen = set()
+    all_planned = Counter()
+    catches = []
+    sources = set()
     for part in parts:
         report = json.loads(part.read_text())
         if not report["end_time"]:
             raise ValueError(f"Incomplete report: {part}.")
+        planned = mutant_counts(json.loads((part.parent / "mutants.json").read_text()))
+        actual = mutant_counts(
+            {**item["scenario"]["Mutant"], "diff": (part.parent / item["diff_path"]).read_text()}
+            for item in report["outcomes"] if item["scenario"] != "Baseline"
+        )
+        require_exact_mutants(planned, actual, part.parent.name)
+        all_planned.update(planned)
         for item in report["outcomes"]:
             if item["summary"] != "CaughtMutant" and item["scenario"] != "Baseline":
                 continue
-            test_phase = item["phase_results"][-1]
-            args = test_phase["argv"][1:]
-            options = args[:args.index("--")] if "--" in args else args
-            cargo_test = args[:1] == ["test"]
-            fast_options = {"--fail-fast", "--ff", "--max-fail"}
-            nextest_all = (args[:2] == ["nextest", "run"] and "--no-fail-fast" in options
-                           and not any(arg.split("=", 1)[0] in fast_options for arg in options))
-            if test_phase["phase"] != "Test" or not (cargo_test or nextest_all):
-                raise ValueError(
-                    f"{part} must record cargo test or explicit nextest --no-fail-fast. "
-                    "First-failure reports bias the ranking toward the existing order."
-                )
+            source = failure_source(item["phase_results"][-1], part)
+            sources.add(source)
             if item["scenario"] == "Baseline":
                 continue
             mutant = item["scenario"]["Mutant"]
-            identity = json.dumps(mutant, sort_keys=True)
-            if identity in seen:
-                raise ValueError(f"Duplicate mutant in the reports: {mutant['name']}.")
-            seen.add(identity)
             package = mutant["package"]
             log = (part.parent / item["log_path"]).read_text(errors="replace").splitlines()
-            failures = failed_tests(log, package) & times.keys()
-            if failures:
-                observed[package].append(failures)
-            else:
-                unmatched[package] += 1
+            catches.append((package, mutant["name"], sorted(failed_tests(log, package, source))))
+    require_exact_mutants(mutant_counts(json.loads(whole_list.read_text())), all_planned, "Whole run")
+    if len(sources) != 1:
+        raise ValueError("Expected one test execution mode across all part reports.")
+    tests = sorted({test for _, _, failures in catches for test in failures})
+    index = {test: number for number, test in enumerate(tests)}
+    source = sources.pop()
+    print(f"Failure sample: {FAILURE_SOURCES[source]}.", file=sys.stderr)
+    # Store the test names once, with one auditable row for each caught mutant.
+    print(f'{{\n  "source": {json.dumps(source)},\n  "tests": [')
+    print(",\n".join(f"    {json.dumps(test)}" for test in tests))
+    print('  ],\n  "catches": [')
+    print(",\n".join(
+        f"    {json.dumps((package, name, [index[test] for test in failures]))}"
+        for package, name, failures in sorted(catches)
+    ))
+    print("  ]\n}")
+
+
+def observations(failure_data, times):
+    data = json.loads(failure_data.read_text())
+    print(f"Failure sample: {FAILURE_SOURCES[data['source']]}.", file=sys.stderr)
+    tests = [tuple(test) for test in data["tests"]]
+    observed = defaultdict(list)
+    unmatched = Counter()
+    for package, _, indices in data["catches"]:
+        failures = {tests[index] for index in indices} & times.keys()
+        if failures:
+            observed[package].append(failures)
+        else:
+            unmatched[package] += 1
     return observed, unmatched
 
 
@@ -209,11 +289,14 @@ def prefix_seconds(order, times, catches):
     return sum(min(prefix[test] for test in failures) for failures in catches)
 
 
-def generate(reports, baseline, save_timings=None):
+def generate(failures, baseline, save_timings=None, omit_tests=()):
     measured = baseline_times(baseline)
     # A few milliseconds of process startup jitter should not rank fast tests.
     times = {test: max(TIMING_FLOOR_MS, duration) for test, duration in measured.items()}
-    observed, unmatched = observations(reports, times)
+    observed, unmatched = observations(failures, times)
+    omitted = set(omit_tests)
+    if omitted:
+        print("Rankings and modeled times use the full sample before omitting overrides.", file=sys.stderr)
     if save_timings is not None:
         rows = [f"{binary}\t{test}\t{duration}" for (binary, test), duration in sorted(measured.items())]
         save_timings.write_text("\n".join([TIMINGS_HEADER, *rows]) + "\n")
@@ -230,7 +313,11 @@ def generate(reports, baseline, save_timings=None):
         if estimate >= before:
             ranked = []
         for index, ((binary, test), additional, total) in enumerate(ranked):
-            print(f"\n{OVERRIDE}\nfilter = 'binary_id(={binary}) & test(={test})'\npriority = {100-index}")
+            if (binary, test) in omitted:
+                omitted.remove((binary, test))
+                print(f"Omitting override for {binary} {test}.", file=sys.stderr)
+            else:
+                print(f"\n{OVERRIDE}\nfilter = 'binary_id(={binary}) & test(={test})'\npriority = {100-index}")
             print(f"| {binary} | `{test}` | {additional} | {total} | "
                   f"{measured[binary, test]/1000:.3f} | {times[binary, test]/1000:.3f} |", file=sys.stderr)
         decision = "retained" if ranked else "omitted, no modeled gain"
@@ -241,22 +328,32 @@ def generate(reports, baseline, save_timings=None):
         print(summary, file=sys.stderr)
     for package, count in sorted(unmatched.items()):
         print(f"{package}: {count} unmapped catches", file=sys.stderr)
+    if omitted:
+        raise ValueError(f"No generated overrides for requested omissions: {sorted(omitted)}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--reports", type=Path)
+    parser.add_argument("--mutants", type=Path, help="Unsplit cargo-mutants list for the source run")
+    parser.add_argument("--failures", type=Path, help="Reduced failure data from --reports and --mutants")
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--save-timings", type=Path)
+    parser.add_argument("--omit-test", action="append", nargs=2, metavar=("BINARY", "TEST"), default=[],
+                        help="omit a removed test's override while keeping the remaining priorities")
     args = parser.parse_args()
     try:
-        if args.check and args.reports is None and args.baseline is None and args.save_timings is None:
+        if args.check and not any((args.reports, args.mutants, args.failures, args.baseline, args.save_timings,
+                                   args.omit_test)):
             check_workspace()
-        elif not args.check and args.reports is not None and args.baseline is not None:
-            generate(args.reports, args.baseline, args.save_timings)
+        elif args.reports and args.mutants and not any((args.check, args.failures, args.baseline, args.save_timings,
+                                                        args.omit_test)):
+            extract_failures(args.reports, args.mutants)
+        elif args.failures and args.baseline and not any((args.check, args.reports, args.mutants)):
+            generate(args.failures, args.baseline, args.save_timings, map(tuple, args.omit_test))
         else:
-            parser.error("use --check or supply --reports and --baseline")
+            parser.error("use --check, --reports with --mutants, or --failures with --baseline")
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Could not check mutation test order: {error}\n")
 

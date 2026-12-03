@@ -1,23 +1,7 @@
 #![cfg(test)]
-//! Staged by the check author of fisher-cba.8: the one seam through which
-//! the staged checks of fisher-cba.8 in `search` play a game. Nothing
-//! declares this module yet. fisher-cba.8 activates it with `mod game;` in
-//! `tests.rs`, together with `table_positions/for_a_game.rs`,
-//! `comparison/kept_table.rs` and `transposition_table/per_go.rs`.
-//!
-//! A game, as these checks use the word, is what lasts from one
-//! `ucinewgame` to the next: one transposition table, kept from one `go` to
-//! the next (D83). Each `go` starts with a move order memory of its own,
-//! with no killer moves and no principal variation (D91), and tells the
-//! table that a new `go` has started, as `deepening` does at each `go`.
-//!
-//! Written against `search` as fisher-cba.7 leaves it, where the move order
-//! memory holds the table. fisher-cba.8 may change the body of every method
-//! of `Game`, its field and the names of the calls inside them, to hand the
-//! search the table the game value of `deepening` holds (D86). It may not
-//! change what a method does: `next_go` keeps every entry and forgets the
-//! rest of the move order memory, and `deepen` searches every depth from 1,
-//! as a `go` does. No expected value is taken here.
+//! A game keeps one transposition table from one `go` to the next (D83).
+//! Each `go` starts with fresh move order memory (D91) and tells the table
+//! a new search started. `deepen` searches every depth from 1 onward.
 
 use std::num::NonZeroU8;
 

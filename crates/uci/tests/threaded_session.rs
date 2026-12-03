@@ -886,19 +886,11 @@ fn starting_position_reports_time_and_nps_at_the_depth_cap() -> io::Result<()> {
     Ok(())
 }
 
-/// The only legal move, c3c2, stalemates White. A search that stops at the
-/// horizon scores it by material at depth 1, cp 400, and 0 from depth 2.
-#[test]
-fn holds_the_move_at_the_production_depth_cap() -> io::Result<()> {
-    hold_the_move_at_the_production_depth_cap(400)
-}
-
 /// The same once the search looks past the horizon: the stalemate is
 /// settled at the horizon (fisher-r6y D141), so every depth scores 0.
 /// reference.py `--past-the-horizon` gives cp 0 by c3c2 at depth 1, and the
 /// search at the horizon already gives 0 from depth 2 (fisher-esh.10).
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn holds_the_move_at_the_production_depth_cap_past_the_horizon() -> io::Result<()> {
     hold_the_move_at_the_production_depth_cap(0)
 }
@@ -940,44 +932,23 @@ fn hold_the_move_at_the_production_depth_cap(depth_one_cp: i32) -> io::Result<()
 #[path = "threaded_session/movetime.rs"]
 mod movetime;
 
-#[test]
-fn commands_on_either_side_of_the_depth_limit() -> io::Result<()> {
-    for command in [Some("stop"), Some("quit"), None] {
-        depth_limit_with_command(command, true, Horizon::Stops)?;
-        depth_limit_with_command(command, false, Horizon::Stops)?;
-    }
-    Ok(())
-}
-
 /// The same once the search looks past the horizon, on `FORK`, whose depths
 /// 1 and 2 the reference gives there (fisher-esh.10): the puzzle scores mate
 /// 2 by c5f2 already at depth 1.
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn commands_on_either_side_of_the_depth_limit_past_the_horizon() -> io::Result<()> {
     for command in [Some("stop"), Some("quit"), None] {
-        depth_limit_with_command(command, true, Horizon::LooksPast)?;
-        depth_limit_with_command(command, false, Horizon::LooksPast)?;
+        depth_limit_with_command(command, true)?;
+        depth_limit_with_command(command, false)?;
     }
     Ok(())
 }
 
-/// Which search a check of real search expects.
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum Horizon {
-    Stops,
-    LooksPast,
-}
-
-fn depth_limit_with_command(
-    command: Option<&'static str>,
-    command_first: bool,
-    horizon: Horizon,
-) -> io::Result<()> {
+fn depth_limit_with_command(command: Option<&'static str>, command_first: bool) -> io::Result<()> {
     let mut session = search_to_depth_limit(command_first);
-    let depth_one_move = search_to_depth_one(&session, horizon)?;
+    let depth_one_move = search_to_depth_one(&session)?;
     if !command_first {
-        expect_depth_two(&session, horizon)?;
+        expect_depth_two(&session)?;
     }
 
     send_release_command(&mut session, command)?;
@@ -994,28 +965,16 @@ fn depth_limit_with_command(
 }
 
 /// Reads depth 2 and the `bestmove` sent from it.
-fn expect_depth_two(session: &Session, horizon: Horizon) -> io::Result<()> {
-    match horizon {
-        Horizon::Stops => {
-            // The lower bound of 90 comes from fact 5 in expectations/uci-cutoff/README.md.
-            expect_puzzle_depth(session, 2, -700, 90..=1308, "c5f2 g2g3")?;
-            assert_eq!(session.reply()?, "bestmove c5f2 ponder g2g3\n");
-            Ok(())
-        }
-        Horizon::LooksPast => expect_fork_depth_two(session),
-    }
+fn expect_depth_two(session: &Session) -> io::Result<()> {
+    expect_fork_depth_two(session)
 }
 
 /// Sends the position and `go depth 2`, reads depth 1, and returns its move.
-fn search_to_depth_one(session: &Session, horizon: Horizon) -> io::Result<&'static str> {
-    let (position, cp, nodes, movement) = match horizon {
-        Horizon::Stops => (PUZZLE, -600, 30, "g5g2"),
-        Horizon::LooksPast => (FORK, 300, 15, "b5a4"),
-    };
-    session.command(position)?;
+fn search_to_depth_one(session: &Session) -> io::Result<&'static str> {
+    session.command(FORK)?;
     session.command("go depth 2")?;
-    expect_puzzle_depth(session, 1, cp, nodes..=nodes, movement)?;
-    Ok(movement)
+    expect_puzzle_depth(session, 1, 300, 15..=15, "b5a4")?;
+    Ok("b5a4")
 }
 
 fn send_release_command(session: &mut Session, command: Option<&'static str>) -> io::Result<()> {

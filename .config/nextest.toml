@@ -77,16 +77,8 @@ filter = 'binary_id(=rules::positions) & test(=the_fen_reader_matches_staged_fen
 priority = 93
 
 [[profile.default.overrides]]
-filter = 'binary_id(=search) & test(=tests::syzygy::the_search_gives_the_318_robust_scores_with_remembered_entries)'
-priority = 100
-
-[[profile.default.overrides]]
 filter = 'binary_id(=search) & test(=tests::syzygy::options::ranks::the_search_gives_every_staged_rank_with_the_rule)'
 priority = 99
-
-[[profile.default.overrides]]
-filter = 'binary_id(=search) & test(=tests::table_positions::for_a_game::an_earlier_root_answers_a_later_search_with_its_score)'
-priority = 98
 
 [[profile.default.overrides]]
 filter = 'binary_id(=search) & test(=tests::syzygy::a_lower_rank_with_more_material_keeps_the_remembered_best_move)'
@@ -95,10 +87,6 @@ priority = 97
 [[profile.default.overrides]]
 filter = 'binary_id(=search) & test(=tests::transposition_table::per_go::a_guarded_refresh_outlasts_an_earlier_go_s_entry)'
 priority = 96
-
-[[profile.default.overrides]]
-filter = 'binary_id(=search) & test(=tests::draws::staged::the_roots_where_a_root_move_reaches_a_draw_by_rule)'
-priority = 95
 
 [[profile.default.overrides]]
 filter = 'binary_id(=search) & test(=tests::killer_moves::an_earlier_quiet_move_can_tie_a_killer_only_above_alpha)'

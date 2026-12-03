@@ -75,6 +75,7 @@ opt-level = 3
 [profile.mutation]
 inherits = "dev"
 debug = 0
+lto = "off"
 
 [profile.mutation.package.rules]
 opt-level = 3

@@ -749,7 +749,7 @@ def run_mutants(args, lock_fd):
     command.extend([
         "--leak-dirs", "--cargo-arg=--cargo-message-format=json",
         "--cargo-arg=--user-config-file=none", "--cargo-arg=--color=never",
-        "--cargo-test-arg=--test-threads=1", "--cargo-test-arg=--no-tests=fail",
+        "--cargo-test-arg=--test-threads=4", "--cargo-test-arg=--no-tests=fail",
         "--cargo-test-arg=--ignore-default-filter", "--cargo-test-arg=--status-level=pass",
         "--cargo-test-arg=--final-status-level=none", "--cargo-test-arg=--message-format=human",
     ])

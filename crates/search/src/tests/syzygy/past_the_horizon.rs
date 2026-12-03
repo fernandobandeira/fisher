@@ -4,11 +4,8 @@
 //! reference that looks past the horizon with the tables (D128, D137, D141
 //! to D143, D151), where no table is probed (D142).
 //!
-//! The checks of `super` that run the exported search take their values from
-//! the reference that stops at the horizon, or count every node as a root
-//! move. Each that fails once the search looks past the horizon has a
-//! successor here, named as it is with `_past_the_horizon` added, ignored
-//! until fisher-esh.5, which deletes the check it replaces.
+//! These checks replace the exported-search checks that used the reference
+//! that stops at the horizon or counted every node as a root move.
 //! `expectations/past-the-horizon/README.md` ("The Syzygy values") lists
 //! each, with its old and new values. The rest hold either way; the `kept_`
 //! tests check the values they assert against the reference past the
@@ -201,6 +198,7 @@ fn every_staged_variation_replays_past_the_horizon() -> TestResult {
 /// | 2, one | none or finite | none or finite, both finite after the first root move and the first reply |
 #[test]
 fn no_position_at_the_horizon_or_past_it_is_probed() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(24_975, 2_765);
     let actual_tables = Tablebase::open(COMMITTED)?;
     let corrupt = CorruptTables::of_committed()?;
     let corrupt_tables = Tablebase::open(&[&corrupt.0])?;
@@ -311,7 +309,7 @@ fn at_the_horizon(
         &mut progress,
         &mut [],
         &[],
-        &mut || Ok(()),
+        &mut crate::tests::before_test_node(|| false),
     )
     .map_err(|error| format!("{error:?}"))?;
     Ok((value, progress.tablebase_hits))
@@ -437,7 +435,7 @@ fn search_once(
         requested,
         &mut MoveOrderMemory::default(),
         (&mut TranspositionTable::with_entries(0), tables),
-        &mut || false,
+        &mut crate::tests::node_budget::with_node_budget(|| false),
     )?;
     Ok((result.ok_or("search was interrupted")?, hits))
 }
@@ -585,67 +583,54 @@ fn kept_depth_zero() -> TestResult {
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_search_uses_the_staged_ranks_with_and_without_dtz_past_the_horizon() -> TestResult {
-    check_staged_ranks(COMMITTED, 3..=4, Searched::LooksPastTheHorizon)
+    check_staged_ranks(COMMITTED, 3..=4)
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it in place of the_search_ranks_the_staged_five_piece_roots \
-            in scripts/check-published-suite; requires the full Syzygy set downloaded by \
-            scripts/fetch-syzygy"]
+#[ignore = "requires the full Syzygy set downloaded by scripts/fetch-syzygy"]
 fn the_search_ranks_the_staged_five_piece_roots_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     let download = syzygy_download()?;
     let [committed] = COMMITTED else {
         return Err("expected one committed table directory".into());
     };
-    check_staged_ranks(
-        &[Path::new(committed), download.as_path()],
-        5..=5,
-        Searched::LooksPastTheHorizon,
-    )
+    check_staged_ranks(&[Path::new(committed), download.as_path()], 5..=5)
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_search_gives_all_344_staged_scores_without_remembered_entries_past_the_horizon() -> TestResult
 {
-    check_staged_search(PAST_ROOT_SCORES, Searched::LooksPastTheHorizon, 0, 344)
+    let _budget = crate::tests::node_budget::measured_budget(18_443, 4_922);
+    check_staged_search(PAST_ROOT_SCORES, 0, 344)
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_search_gives_the_318_robust_scores_with_remembered_entries_past_the_horizon() -> TestResult {
-    check_staged_search(
-        PAST_ROOT_SCORES,
-        Searched::LooksPastTheHorizon,
-        1 << 16,
-        318,
-    )
+    let _budget = crate::tests::node_budget::measured_budget(16_726, 3_821);
+    check_staged_search(PAST_ROOT_SCORES, 1 << 16, 318)
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn below_the_staged_table_roots_the_search_follows_d137_past_the_horizon() -> TestResult {
-    check_below_the_staged_table_roots(Searched::LooksPastTheHorizon)
+    let _budget = crate::tests::node_budget::measured_budget(16_748, 1_857);
+    check_below_the_staged_table_roots()
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn wdl_only_keeps_probing_for_a_win_when_dtz_is_needed_past_the_horizon() -> TestResult {
-    check_wdl_only_probing(Searched::LooksPastTheHorizon)
+    check_wdl_only_probing()
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it, and runs it in release mode in the release step of \
-            scripts/check: the reference takes 11 s here in debug"]
+#[ignore = "run once in release mode by scripts/check"]
 fn the_search_compares_with_the_table_reference_on_published_perft_roots_past_the_horizon()
 -> TestResult {
-    check_published_perft_roots(Searched::LooksPastTheHorizon)
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
+    check_published_perft_roots()
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn multipv_fills_the_requested_lines_in_tablebase_rank_order_past_the_horizon() -> TestResult {
-    check_multipv_rank_order(Searched::LooksPastTheHorizon)
+    check_multipv_rank_order()
 }

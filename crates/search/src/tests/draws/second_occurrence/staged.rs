@@ -4,24 +4,9 @@
 //! occurrence after the root (fisher-r6y D121), with a table of no entries
 //! (D117), on the chosen roots of `super::CHOSEN`.
 //!
-//! Every test here that searches is ignored until fisher-01c.7 activates it.
-//! It calls the search through `search_after` of `draws::staged`, which
-//! fisher-01c.4 points at the export it adds:
-//! `minimax_variations_until_interrupted` with `earlier: &[Position]`. To
-//! activate, once fisher-01c.4 has done so:
-//!
-//! 1. Delete each `#[ignore = "fisher-01c.7 ..."]` below.
-//!
-//! Nothing else here changes. Run with `--ignored` after fisher-01c.4 and
-//! before fisher-01c.7, the test fails at the fortress with White to move at
-//! depth 5: the search knows the third occurrence only, so its root moves
-//! score `cp -200`, not `cp 0`. That is the error
-//! `a_search_without_the_second_occurrence_fails` shows below, with the
-//! reference of fisher-01c.3 standing in for that search.
-//!
-//! The tests that are not ignored run each check on plain minimax standing
-//! in for the search: once with the second occurrence, where it passes, and
-//! with broken policies, where it fails.
+//! The exported search is checked on these roots by the moved
+//! past-the-horizon corpus. The tests here exercise the draw reference and
+//! show the faults that its replay rejects.
 
 use std::{error::Error, num::NonZeroU8};
 
@@ -38,7 +23,7 @@ use crate::{
         comparison::{assert_score_and_best_move, move_text, score_value, seen_from_root},
         draw_policy::{drawn_by_rule_or_second_occurrence, second_occurrence_after_root},
         draw_rules::drawn_by_rule,
-        draws::{game_after, staged::search_after, uci_score},
+        draws::{game_after, uci_score},
         plain_minimax::{
             DrawPolicy, chess_position, plain_minimax_second_occurrence,
             plain_minimax_second_occurrence_inside, scored_variations_under_policy,
@@ -275,15 +260,6 @@ fn errors_of(search: &Search) -> Vec<String> {
         .iter()
         .map(|chosen| compare_chosen(search, chosen).err().unwrap_or_default())
         .collect()
-}
-
-#[test]
-fn the_chosen_roots_with_earlier_positions_and_a_table_of_no_entries() -> TestResult {
-    for chosen in &CHOSEN {
-        compare_chosen(&search_after, chosen)?;
-        compare_with_one_variation(&search_after, chosen)?;
-    }
-    Ok(())
 }
 
 #[test]

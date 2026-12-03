@@ -27,11 +27,11 @@ use std::{error::Error, num::NonZeroU8};
 
 use rules::Position;
 
-use super::{Draws, Search, compare, exported, reference, standing_in};
+use super::{Draws, Search, compare, reference, standing_in};
 use crate::{
     Score,
     tests::{
-        comparison::{EXAMPLES, move_text, visit_comparison_corpus},
+        comparison::{EXAMPLES, move_text},
         draws::{game_after, second_occurrence::CHOSEN, staged::ROOTS},
         plain_minimax::{Breakage, Horizon},
     },
@@ -102,25 +102,6 @@ pub(in crate::tests) fn small_corpus() -> Result<Vec<Case>, Box<dyn Error>> {
         });
     }
     Ok(cases)
-}
-
-/// The first error of every case of the small corpus, or "" where it passes.
-fn small_corpus_errors(search: &Search) -> Result<Vec<String>, Box<dyn Error>> {
-    Ok(small_corpus()?
-        .iter()
-        .map(|case| {
-            compare(
-                search,
-                case.draws,
-                Horizon::LookPast,
-                &case.earlier,
-                &case.position,
-                case.depth,
-            )
-            .err()
-            .unwrap_or_default()
-        })
-        .collect())
 }
 
 /// The first error of the small corpus with the reference standing in for
@@ -221,34 +202,6 @@ fn with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same(
         );
     }
     Ok(())
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
-fn the_search_passes_the_comparison_on_the_small_corpus() -> TestResult {
-    let errors: Vec<_> = small_corpus_errors(&exported)?
-        .into_iter()
-        .filter(|error| !error.is_empty())
-        .collect();
-    assert_eq!(errors, Vec::<String>::new());
-    Ok(())
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode, a few minutes"]
-fn the_search_passes_the_comparison_on_the_corpus_with_cutoffs_past_the_horizon() -> TestResult {
-    visit_comparison_corpus(|position, depth| {
-        compare(
-            &exported,
-            Draws::SecondOccurrence,
-            Horizon::LookPastWithCutoffs,
-            &[],
-            position,
-            depth,
-        )
-        .map_err(Into::into)
-    })
 }
 
 /// The reference standing in for the search, with the score of d1d5, a root

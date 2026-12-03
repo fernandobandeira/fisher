@@ -1,3 +1,9 @@
+# Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/. The search now looks past the
+# horizon (fisher-r6y D141 to D143); a node total stays exact only where no
+# position at the horizon has a capture, a promotion to a queen or a check
+# (D145). expectations/past-the-horizon/README.md lists each changed value,
+# old and new, and its source.
 # Iterative deepening expectations from fisher-5sg.13, 2026-11-24.
 # Scores and per-ply counts independently enumerated with python-chess 1.11.2
 # (https://pypi.org/project/chess/1.11.2/) using fisher-2aj rules 1 to 7.
@@ -37,10 +43,11 @@
 < readyok
 > go
 # Rules 4, 5, 7 and 10. Black must play h8g8, then h6g7 is checkmate.
-# Rules 2 and 3 score the horizon by material, so depths before the mate show material.
+# Past the horizon (fisher-r6y D141), a checkmate that stands on the horizon
+# is a mate, so the mate shows from depth 2; depth 1 shows material.
 # Python-chess counts 1, 21, 30 and 730 nodes at plies 1 to 4.
 < info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp -900 nodes 23 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 # Owner-approved example: the original position still has its sole legal move.

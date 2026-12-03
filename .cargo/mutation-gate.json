@@ -9,7 +9,7 @@
         "+winning: score >= /* ~ changed by cargo-mutants ~ */ 0,"
       ],
       "proof": "The mate branch requires 100000 - abs(score) to fit in u8 and be no greater than depth. At score zero this difference is 100000, so the conversion fails and neither comparison is evaluated.",
-      "function_sha256": "0d9096b217f5d3025c8a35b2afd6a39ab807201639e7f44352909343c1a1eb2c"
+      "function_sha256": "8c2cbf72ee91d15414fce41a35fd4553ef7edea6bf481a5f9d5e6955ce7e6079"
     },
     {
       "file": "crates/search/src/lib.rs",
@@ -30,7 +30,7 @@
         {
           "file": "crates/search/src/lib.rs",
           "function": "search",
-          "function_sha256": "1b6c7a9663579a233ba69ed3deb865513969a88ecb3d6174a20c0a8824dddd29"
+          "function_sha256": "19bae028b126c9a3fa89c0789530bef621bb4a2ff5778691633d9e0eccabf549"
         },
         {
           "file": "crates/search/src/lib.rs",

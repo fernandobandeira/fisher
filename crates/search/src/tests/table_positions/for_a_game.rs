@@ -73,7 +73,7 @@ struct EarlierRoot {
 ///   that stores the root as if it were one ply below itself.
 fn earlier_roots(reference: Reference) -> Result<Vec<EarlierRoot>, String> {
     let mut roots = Vec::new();
-    for (fen, depth) in [(reference.deeper_entry().fen, 1), (TWO_CAPTURES, 3)] {
+    for (fen, depth) in [(Reference::deeper_entry().fen, 1), (TWO_CAPTURES, 3)] {
         let position = Position::from_fen(fen).map_err(|error| error.to_string())?;
         for setting in [2, 255] {
             let ranked: Vec<Score> = reference
@@ -99,7 +99,7 @@ fn earlier_roots(reference: Reference) -> Result<Vec<EarlierRoot>, String> {
     }
     for MateAtTwoPlies {
         root, fast, mate, ..
-    } in [reference.mates(), reference.is_mated()]
+    } in [Reference::mates(), Reference::is_mated()]
     {
         let root = Position::from_fen(root).map_err(|error| error.to_string())?;
         let position = play_all(&root, &fast)?;
@@ -108,7 +108,7 @@ fn earlier_roots(reference: Reference) -> Result<Vec<EarlierRoot>, String> {
         };
         // At the horizon a position is scored as it stands, so a mate in
         // `plies` plies is seen from one ply deeper; past it, from `plies`.
-        let first = reference.plies_to_see_a_mate(plies);
+        let first = plies;
         for depth in first..=first + 1 {
             let found = reference.minimax(&position, depth).score;
             if found != mate {
@@ -129,34 +129,9 @@ fn earlier_roots(reference: Reference) -> Result<Vec<EarlierRoot>, String> {
     Ok(roots)
 }
 
-/// D83, D93: a `go` searches a root to its depth; the next `go` of the same
-/// game reaches that root again, at a ply from 1 to 4 below its own root and
-/// with the earlier root's remaining depth, and searches it with a window
-/// one centipawn wide on either side of plain minimax's score there. The
-/// earlier `go` left the root's entry at that remaining depth, so the later
-/// search may end there; whatever it does, plain minimax's score is at an
-/// edge of the window, so the search must return that score exactly. Each
-/// ply and window has a game of its own, so the later search meets the
-/// earlier root's entry, not one it stored itself.
-///
-/// fisher-cba.8: the copy that stores a root as if it were one ply below
-/// itself, which returns a mate distance one ply off, and the copy that
-/// stores the last ranked variation's score at a setting above 1, which
-/// returns that score.
-///
-/// The later search refuses every move it asks to play, so it finishes
-/// only when the earlier root's entry ends it (D93: an entry is reused at
-/// equal remaining depth, whatever `go` stored it). Added by the check
-/// author after review of PR #182: it rejects a copy that never reuses an
-/// earlier `go`'s score, which searched on and passed before.
 #[test]
-fn an_earlier_root_answers_a_later_search_with_its_score() -> TestResult {
-    check_an_earlier_root(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn an_earlier_root_answers_a_later_search_with_its_score_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(15_912, 745);
     check_an_earlier_root(Reference::PastTheHorizon)
 }
 
@@ -205,27 +180,8 @@ struct Go {
     depth: u8,
 }
 
-/// Games that come back to their earlier roots, each as its first position
-/// and its `go`s. In each, the last `go` reaches every earlier root at the
-/// remaining depth that root's `go` searched it to.
-///
-/// - From `MATES`'s and `IS_MATED`'s roots: a `go` at each position along
-///   the slow path and then the fast path, deepest first, each to the
-///   remaining depth the group's root reaches it with at the root's last
-///   depth; then a `go` at the group's root to the depth that first sees
-///   the mate at the later ply, and one more.
-/// - From the starting position, the knights out and back (Nf3 Nf6 Ng1
-///   Ng8): `go`s after one, two and three plies to depths 3, 2 and 1, then
-///   after four to depth 4. That root has the first position's hash, so
-///   it reaches each earlier root again at the ply it was played at.
-fn games(reference: Reference) -> Vec<(&'static str, Vec<Go>)> {
-    let mut games = mate_games(reference);
-    games.push(knights_game());
-    games
-}
-
 /// The games from `MATES`'s and `IS_MATED`'s roots of `reference`.
-fn mate_games(reference: Reference) -> Vec<(&'static str, Vec<Go>)> {
+fn mate_games() -> Vec<(&'static str, Vec<Go>)> {
     let mut games = Vec::new();
     for MateAtTwoPlies {
         root,
@@ -233,7 +189,7 @@ fn mate_games(reference: Reference) -> Vec<(&'static str, Vec<Go>)> {
         slow,
         first_depth,
         ..
-    } in [reference.mates(), reference.is_mated()]
+    } in [Reference::mates(), Reference::is_mated()]
     {
         let last = first_depth + 1;
         let mut gos = Vec::new();
@@ -272,28 +228,15 @@ fn knights_game() -> (&'static str, Vec<Go>) {
 
 const STARTING: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-/// D16, D48, D83, D93: each game of `games`, at settings 1 and 255, on one
-/// roomy table and on one of four entries. Every finished depth of every
-/// `go` agrees with plain minimax: the number of variations, each root
-/// move's exact score at its place, and every variation replays and leads
-/// to its score (`check_variations`).
-#[test]
-fn a_game_that_comes_back_to_earlier_roots() -> TestResult {
-    check_games(Reference::AtTheHorizon, games(Reference::AtTheHorizon))
-}
-
 /// The games from the mates' roots past the horizon. The game of knights
 /// out and back deepens the starting position to depth 4, where the
 /// reference past the horizon without cutoffs does not finish in a test's
 /// time; it is judged below with the reference with cutoffs past the
 /// horizon only (D152).
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn a_game_that_comes_back_to_earlier_roots_past_the_horizon() -> TestResult {
-    check_games(
-        Reference::PastTheHorizon,
-        mate_games(Reference::PastTheHorizon),
-    )
+    let _budget = crate::tests::node_budget::measured_budget(35_938, 2_402);
+    check_games(Reference::PastTheHorizon, mate_games())
 }
 
 /// The game of knights out and back past the horizon, judged by the third
@@ -301,9 +244,9 @@ fn a_game_that_comes_back_to_earlier_roots_past_the_horizon() -> TestResult {
 /// every variation's prefixes scored, is too much for the reference without
 /// cutoffs.
 #[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode"]
+#[ignore = "run in release mode by the weekly published suite"]
 fn the_knights_game_comes_back_to_earlier_roots_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     check_games(
         Reference::PastTheHorizonWithCutoffsInside,
         vec![knights_game()],
@@ -369,22 +312,7 @@ fn the_knights_come_back_to_the_first_root() -> TestResult {
     Ok(())
 }
 
-/// D93: an entry is stored only for a position whose search finished, also
-/// when a later `go` comes back to it. A `go depth 2` at
-/// `INTERRUPTED_GO` is stopped at the 21st move it asks to play, after
-/// depth 1 finished and before depth 2 does; the next `go` of the game reaches the same position at plies 1 to 4
-/// with 2 plies to search and a window one centipawn wide on either side of
-/// plain minimax's score there, and must return that score exactly. Added by
-/// the check author after review of PR #182: it rejects a copy whose root
-/// stores its best so far when interrupted, which returns -400 where plain
-/// minimax gives -100 (at ply 1 with the window (-101, -100), the first case).
 #[test]
-fn an_interrupted_go_leaves_no_score_for_a_later_go() -> TestResult {
-    check_an_interrupted_go(Reference::AtTheHorizon, INTERRUPTED_GO)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn an_interrupted_go_leaves_no_score_for_a_later_go_past_the_horizon() -> TestResult {
     check_an_interrupted_go(Reference::PastTheHorizon, INTERRUPTED_GO_PAST_THE_HORIZON)
 }
@@ -455,15 +383,8 @@ fn check_an_interrupted_go(reference: Reference, fen: &str) -> TestResult {
     Ok(())
 }
 
-/// Black to move, where the root's best move to depth 2 is not among the
-/// first it tries, so a root that stored its best so far when interrupted
-/// would store a score plain minimax does not give.
-const INTERRUPTED_GO: &str = "8/2p5/3p4/KP5r/1R3p1k/4P3/6P1/8 b - - 0 1";
-
-/// `INTERRUPTED_GO` past the horizon, where its depth 1 plays up to 270
-/// moves (the reference without cutoffs), so the 21st move asked can fall
-/// inside depth 1. Chosen by the check author of fisher-qd7 against the
-/// reference past the horizon: Black to move, no capture and no check for
+/// Chosen by fisher-qd7 against the reference past the horizon: Black to
+/// move, with no capture and no check for
 /// White after any root move, so depth 1 plays its 15 root moves and
 /// nothing past the horizon; b5a4 is the only best move to depth 1 (cp 300)
 /// and d8d3 the only best move to depth 2 (cp 100), since Ng5f7+ forks the

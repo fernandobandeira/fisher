@@ -4,87 +4,19 @@
 
 mod hash_size;
 
-use std::{
-    error::Error,
-    io::{self, Write},
-    num::NonZeroU8,
-};
+use std::error::Error;
 
 use rules::{Move, Position, Promotion};
-use shakmaty::{CastlingMode, Chess, fen::Fen};
 
 use super::{
     mate_in_two,
     perft::records,
     plain_minimax::{PlainMinimax, plain_minimax},
-    principal_variation::{self, MATE_SCORE},
+    principal_variation::MATE_SCORE,
 };
-use crate::tests::{MemoryWithTable, search_depth};
-use crate::{Score, SearchResult, minimax, minimax_until_interrupted};
+use crate::{Score, SearchResult};
 
 type TestResult = Result<(), Box<dyn Error>>;
-
-/// Checks the exported search against plain minimax at one depth: the score,
-/// the chosen root move, no chosen move at a root with no legal move, the
-/// bounds on the node count, the principal variation under D5, and the score
-/// of every prefix of the principal variation.
-fn assert_same_as_plain_minimax(
-    position: &Position,
-    depth: u8,
-) -> Result<SearchResult, Box<dyn Error>> {
-    let fen = position.to_fen();
-    let case = format!("{fen} at depth {depth}");
-    let expected = plain_minimax(position, depth);
-    let result = minimax(position, depth);
-
-    assert_score_and_best_move(&result, &expected, &case);
-    if expected.root_moves.is_empty() {
-        assert_eq!(
-            result.principal_variation,
-            [],
-            "principal variation of {case}"
-        );
-    }
-    let root_moves = u64::try_from(expected.root_moves.len())?;
-    assert!(
-        (root_moves..=expected.nodes).contains(&result.nodes),
-        "nodes of {case}: {} is outside {root_moves} to {}",
-        result.nodes,
-        expected.nodes
-    );
-    assert_eq!(
-        minimax_until_interrupted(position, depth, || false).as_ref(),
-        Some(&result),
-        "the search that can be interrupted differs on {case}"
-    );
-    let chess = fen
-        .parse::<Fen>()?
-        .into_position::<Chess>(CastlingMode::Standard)?;
-    check_principal_variation(position, &chess, depth, &result)?;
-    Ok(result)
-}
-
-fn check_principal_variation(
-    position: &Position,
-    chess: &Chess,
-    depth: u8,
-    result: &SearchResult,
-) -> TestResult {
-    assert_eq!(
-        result.principal_variation.first().copied(),
-        result.best_move,
-        "first move of the principal variation of {} at depth {depth}",
-        position.to_fen()
-    );
-    principal_variation::verify(
-        chess,
-        depth,
-        score_value(result.score),
-        result.principal_variation.iter().copied().map(move_text),
-    )?;
-    check_each_prefix(position, depth, result.score, &result.principal_variation)?;
-    Ok(())
-}
 
 pub(super) fn assert_score_and_best_move(
     result: &SearchResult,
@@ -173,10 +105,6 @@ pub(super) fn move_text(movement: Move) -> String {
         None => "",
     };
     format!("{}{}{promotion}", movement.from(), movement.to())
-}
-
-fn compare_case(position: &Position, depth: u8) -> TestResult {
-    assert_same_as_plain_minimax(position, depth).map(|_| ())
 }
 
 fn visit_at_depths(
@@ -284,63 +212,6 @@ fn visit_open_scores(visit: &mut impl FnMut(&Position, u8) -> TestResult) -> Tes
     Ok(())
 }
 
-#[test]
-fn perft_positions_at_depths_one_to_three() -> TestResult {
-    visit_perft_positions(&mut compare_case)
-}
-
-#[test]
-fn seeded_walks_at_depths_one_and_two() -> TestResult {
-    visit_seeded_walks(&mut compare_case)
-}
-
-#[test]
-fn examples_at_depths_one_to_three() -> TestResult {
-    visit_examples(&mut compare_case)
-}
-
-#[test]
-fn positions_whose_score_a_transcript_leaves_open() -> TestResult {
-    visit_open_scores(&mut compare_case)
-}
-
-#[test]
-fn prefix_check_rejects_a_variation_through_a_worse_reply() -> TestResult {
-    // Perft position 2 at depth 3. The values come from the review of PR #76,
-    // which reproduced them with the reference minimax on shakmaty before this
-    // change removed it: cp 300 at the root, -300 for Black after e2a6, 600
-    // for White after h8g8 and -300 for Black after a6c8. So e2a6 h8g8 a6c8
-    // ends at cp 300 and passes the D5 replay, but h8g8 is a worse reply than
-    // Black's best.
-    let fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
-    let root = Position::from_fen(fen)?;
-    let result = minimax(&root, 3);
-    assert_eq!(result.score, Score::Centipawns(300));
-    check_each_prefix(&root, 3, result.score, &result.principal_variation)?;
-
-    let mut variation = Vec::new();
-    let mut position = root;
-    for text in ["e2a6", "h8g8", "a6c8"] {
-        let movement = position
-            .legal_moves()
-            .into_iter()
-            .find(|&movement| move_text(movement) == text)
-            .ok_or("missing legal move")?;
-        variation.push(movement);
-        position = movement.play();
-    }
-    let chess = fen
-        .parse::<Fen>()?
-        .into_position::<Chess>(CastlingMode::Standard)?;
-    principal_variation::verify(&chess, 3, 300, variation.iter().copied().map(move_text))?;
-    let error = check_each_prefix(&root, 3, result.score, &variation)
-        .err()
-        .ok_or("the prefix check accepted e2a6 h8g8 a6c8")?;
-    assert!(error.contains("after h8g8, 2 plies"), "{error}");
-    assert!(error.contains("Centipawns(600)"), "{error}");
-    Ok(())
-}
-
 fn visit_published_mate_in_two(visit: &mut impl FnMut(&Position, u8) -> TestResult) -> TestResult {
     let records = mate_in_two::records()?;
     let record = records
@@ -361,119 +232,9 @@ fn visit_published_mates_on_the_horizon(
     Ok(())
 }
 
-#[test]
-fn published_mate_in_two_at_depth_four() -> TestResult {
-    visit_published_mate_in_two(&mut compare_case)
-}
-
-#[test]
-fn published_mates_in_two_on_the_horizon() -> TestResult {
-    visit_published_mates_on_the_horizon(&mut compare_case)
-}
-
-#[test]
-#[ignore = "run in release mode for the deeper comparison"]
-fn perft_positions_at_depths_four_and_five() -> TestResult {
-    visit_deep_perft_positions(&mut compare_case)
-}
-
-fn visit_deep_perft_positions(visit: &mut impl FnMut(&Position, u8) -> TestResult) -> TestResult {
-    for record in records()? {
-        visit_at_depths(record.fen, 4..=5, visit)?;
-    }
-    Ok(())
-}
-
-#[test]
-#[ignore = "run in release mode for the deeper comparison"]
-fn last_position_of_each_seeded_walk_at_depth_four() -> TestResult {
-    visit_deep_seeded_walks(&mut compare_case)
-}
-
-fn visit_deep_seeded_walks(visit: &mut impl FnMut(&Position, u8) -> TestResult) -> TestResult {
-    for seed in 1..=3 {
-        let walk = seeded_walk(seed)?;
-        let last = walk.last().ok_or("empty walk")?;
-        visit(last, 4)?;
-    }
-    Ok(())
-}
-
-#[test]
-#[ignore = "run in release mode for every published mate-in-two position"]
-fn all_published_mates_in_two_at_depth_four() -> TestResult {
-    for record in all_published_mate_records()? {
-        let result = assert_same_as_plain_minimax(&Position::from_fen(record.fen)?, 4)?;
-        assert_published_mate_move(&result, &record);
-    }
-    Ok(())
-}
-
-fn assert_published_mate_move(result: &SearchResult, record: &mate_in_two::Record) {
-    assert_eq!(
-        result.best_move.map(move_text).as_deref(),
-        Some(record.published_move),
-        "{}",
-        record.id
-    );
-}
-
 fn all_published_mate_records() -> Result<Vec<mate_in_two::Record>, String> {
     let records = mate_in_two::records()?;
     // The published table is documented as containing 100 positions.
     assert_eq!(records.len(), 100);
     Ok(records)
 }
-
-#[test]
-#[ignore = "run in release mode for the deeper comparison with carried move order memory"]
-fn carried_move_order_memory_keeps_plain_minimax_scores() -> TestResult {
-    let mut cases = 0;
-    let mut finished_depths = 0;
-    let mut compare = |position: &Position, depth| -> Result<SearchResult, Box<dyn Error>> {
-        let result = check_carried_search(position, depth)?;
-        cases += 1;
-        finished_depths += usize::from(depth);
-        Ok(result)
-    };
-    let mut compare_position = |position: &Position, depth| compare(position, depth).map(drop);
-    visit_deep_perft_positions(&mut compare_position)?;
-    visit_deep_seeded_walks(&mut compare_position)?;
-    for record in all_published_mate_records()? {
-        let result = compare(&Position::from_fen(record.fen)?, 4)?;
-        assert_published_mate_move(&result, &record);
-    }
-    writeln!(
-        io::stdout().lock(),
-        "{finished_depths} finished depths across {cases} release-only cases matched plain minimax \
-         for score, best move, and every principal variation prefix with carried move order memory"
-    )?;
-    Ok(())
-}
-
-fn check_carried_search(
-    position: &Position,
-    target_depth: u8,
-) -> Result<SearchResult, Box<dyn Error>> {
-    let mut memory = MemoryWithTable::default();
-    let fen = position.to_fen();
-    let chess = fen
-        .parse::<Fen>()?
-        .into_position::<Chess>(CastlingMode::Standard)?;
-    let mut check_depth = |depth| {
-        let case = format!("{fen} at depth {depth} with carried move order memory");
-        let actual = search_depth(position, depth, NonZeroU8::MIN, &mut memory, || false)
-            .map(SearchResult::from)
-            .ok_or_else(|| format!("search did not finish for {case}"))?;
-        let expected = plain_minimax(position, depth);
-        assert_score_and_best_move(&actual, &expected, &case);
-        check_principal_variation(position, &chess, depth, &actual)?;
-        Ok(actual)
-    };
-    for depth in 1..target_depth {
-        check_depth(depth)?;
-    }
-    check_depth(target_depth)
-}
-
-mod kept_table;

@@ -83,23 +83,13 @@ fn killers_after_a_table_cutoff(
     })
 }
 
-/// Plain minimax: every best move to two plies is quiet and scores +300 to
-/// one ply. So with beta at +300 the remembered quiet move, tried first,
-/// causes the cutoff at one ply, and becomes the latest killer move there.
-/// Past the horizon the same with `DEEPER_ENTRY_PAST_THE_HORIZON` and +100.
 #[test]
-fn a_quiet_table_move_that_causes_a_cutoff_becomes_a_killer_move() -> TestResult {
-    check_a_quiet_table_move(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn a_quiet_table_move_that_causes_a_cutoff_becomes_a_killer_move_past_the_horizon() -> TestResult {
     check_a_quiet_table_move(Reference::PastTheHorizon)
 }
 
 fn check_a_quiet_table_move(reference: Reference) -> TestResult {
-    let entry = reference.deeper_entry();
+    let entry = Reference::deeper_entry();
     let position = Position::from_fen(entry.fen)?;
     let deeper = reference.minimax_at(&position, (PLY, entry.deeper));
     let shallower = reference.minimax_at(&position, (PLY, entry.shallower));
@@ -135,29 +125,13 @@ fn check_a_quiet_table_move(reference: Reference) -> TestResult {
     Ok(())
 }
 
-/// Plain minimax: to one ply the capture of the pawn alone scores +400, so
-/// a search to one ply leaves it in the table. To two plies the capture
-/// scores −100, since the pawn on c6 takes the rook back. Searched again to
-/// two plies with beta at that score, the entry of one ply cannot end the
-/// search (D93), so its capture is played first and reaches beta: it causes
-/// the cutoff, and the entry then holds it. A capture is not a quiet move,
-/// so no killer move is remembered. fisher-cba.4: the copy that remembers
-/// every table move that causes a cutoff as a killer move. Past the horizon
-/// the same with `DEEPER_ENTRY_PAST_THE_HORIZON`: Rxd4 alone scores +200 to
-/// one ply and 0 to two, where Ne2+ forks the king and the rook.
 #[test]
-fn a_table_move_that_captures_does_not_become_a_killer_move() -> TestResult {
-    check_a_capturing_table_move(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn a_table_move_that_captures_does_not_become_a_killer_move_past_the_horizon() -> TestResult {
     check_a_capturing_table_move(Reference::PastTheHorizon)
 }
 
 fn check_a_capturing_table_move(reference: Reference) -> TestResult {
-    let entry = reference.deeper_entry();
+    let entry = Reference::deeper_entry();
     let position = Position::from_fen(entry.fen)?;
     let shallower = reference.minimax_at(&position, (PLY, entry.shallower));
     let deeper = reference.minimax_at(&position, (PLY, entry.deeper));

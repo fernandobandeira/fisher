@@ -131,14 +131,8 @@ fn reports_terminal_positions_without_searching_a_depth() -> Result<(), Box<dyn 
     Ok(())
 }
 
-#[test]
-fn reports_the_finished_depth_before_the_best_move() -> Result<(), Box<dyn Error>> {
-    check_the_finished_depth_before_the_best_move(&AT_THE_HORIZON)
-}
-
 /// The same once the search looks past the horizon, with its bounds.
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn reports_the_finished_depth_before_the_best_move_past_the_horizon() -> Result<(), Box<dyn Error>>
 {
     check_the_finished_depth_before_the_best_move(&PAST_THE_HORIZON)
@@ -243,14 +237,8 @@ fn infinite_search_reaches_past_the_default_depth() -> Result<(), Box<dyn Error>
     Ok(())
 }
 
-#[test]
-fn explicit_limits_can_search_beyond_four_plies() -> Result<(), Box<dyn Error>> {
-    check_explicit_limits(&AT_THE_HORIZON)
-}
-
 /// The same once the search looks past the horizon, with its bounds.
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn explicit_limits_can_search_beyond_four_plies_past_the_horizon() -> Result<(), Box<dyn Error>> {
     check_explicit_limits(&PAST_THE_HORIZON)
 }
@@ -287,10 +275,6 @@ fn check_explicit_limits(bounds: &Bounds) -> Result<(), Box<dyn Error>> {
 /// 5: at least one more node each depth, and at most every move plain
 /// minimax plays.
 type Bounds = [std::ops::RangeInclusive<u64>; 5];
-
-/// From expectations/uci-depth-and-nodes/README.md, for the search that
-/// stops at the horizon.
-const AT_THE_HORIZON: Bounds = [1..=1, 23..=23, 24..=75, 25..=857, 26..=3138];
 
 /// Once the search looks past the horizon (fisher-qd7): depth 2 also tries
 /// Black's replies to the queen's checks, and the reference without cutoffs

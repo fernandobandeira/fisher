@@ -83,8 +83,9 @@ fn ranked_root_hits_reach_the_gui() -> io::Result<()> {
 
 #[test]
 fn the_probe_limit_changes_the_real_workers_search() -> io::Result<()> {
-    // In the staged limit-3.uci, d4e5 leaves four pieces. With limit 3
-    // the depth-two search scores cp 300 with no hits, instead of cp 19999.
+    // expectations/uci/syzygy/options/limit-3.uci:37 stages cp 400 with
+    // no hits and the same catalog, limit and position on the first go.
+    // The session defaults to MultiPV 1, which the transcript sets explicitly.
     let commands = format!(
         "setoption name SyzygyPath value {DIRECTORY}\n\
          setoption name SyzygyProbeLimit value 3\n\
@@ -96,7 +97,7 @@ fn the_probe_limit_changes_the_real_workers_search() -> io::Result<()> {
     assert!(output.starts_with(FOUND), "{output}");
     assert!(
         output.lines().any(|line| {
-            line.starts_with("info depth 2 multipv 1 score cp 300 ") && line.contains(" tbhits 0 ")
+            line.starts_with("info depth 2 multipv 1 score cp 400 ") && line.contains(" tbhits 0 ")
         }),
         "{output}"
     );

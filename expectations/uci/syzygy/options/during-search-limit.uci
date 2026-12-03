@@ -1,10 +1,15 @@
-# Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
+# Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py sessions --past-the-horizon on python-chess 1.11.2.
+# Successor of the depth-limited session for a search that looks past the horizon
+# (fisher-esh.5, fisher-r6y D141 to D143, D151): staged with it, to replace it
+# if fisher-esh.5 has landed when fisher-a2q.10 to fisher-a2q.12 are
+# activated. No table is probed at the horizon or past it (D142).
+#
 # D46 and D159: SyzygyProbeLimit sent during a search gets the busy diagnostic and
 # changes nothing. The search runs with no table loaded, at the first position
 # of ../../go-infinite.uci (sole root move h8g8, cp -900 at depth 1). After
 # stop the path is set, and the search after it tells the value kept from the
 # one rejected: with the value kept it gives the records below, and with the
-# value applied gives cp 400 at depth 1, cp 300 at depth 2 (../../../syzygy/options/reference.txt). Each option has its own session,
+# value applied gives cp 300 at depth 1, cp 400 at depth 2 (../../../syzygy/options/past-the-horizon/reference.txt). Each option has its own session,
 # so no other option can hide the one rejected. The session during-search.uci
 # beside this one holds the values that would end fisher when idle.
 #
@@ -13,9 +18,9 @@
 # option fisher does not declare yet is ignored, so this session fails today.
 # Scores: ../../../syzygy/search/reference.py with the options (../../../syzygy/options/README.md, The rules),
 # plain minimax with the draws of D119 and the tables of D128 and D137
-# probed by python-chess 1.11.2; its output is in ../../../syzygy/options/reference.txt. The
+# probed by python-chess 1.11.2; its output is in ../../../syzygy/options/past-the-horizon/reference.txt. The
 # reference in the tests of search, probing by shakmaty-syzygy 0.28.1, gives
-# every score of ../../../syzygy/options/root-scores.tsv.
+# every score of ../../../syzygy/options/past-the-horizon/root-scores.tsv.
 # MultiPV 1 unless said: the best variation alone, its score literal because
 # no remembered score can change it (../../../syzygy/search/README.md, Remembered scores;
 # options.py counts a position probed on one path and not on another,
@@ -24,7 +29,7 @@
 # one variation reaches it, and {pv} and {legal} otherwise. tbhits is 0 where
 # no position the search can reach is probed, and {tbhits} where a root move
 # enters a probed table position. {nodes} at every depth.
-# Produced by options.py sessions; do not edit by hand.
+# Produced by options.py sessions --past-the-horizon; do not edit by hand.
 
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 > go infinite
@@ -42,7 +47,7 @@
 < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
 > position fen 8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1
 > go depth 2
-< info depth 1 multipv 1 score cp 400 nodes {nodes} nps {nps} tbhits 0 time {time} pv d4e5
+< info depth 1 multipv 1 score cp 300 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
 < info depth 2 multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d4e5
 < bestmove d4e5
 > quit

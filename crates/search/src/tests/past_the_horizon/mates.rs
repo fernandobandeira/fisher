@@ -113,8 +113,8 @@ fn the_reference_finds_every_published_mate_in_two_at_depth_three() -> TestResul
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_search_finds_every_published_mate_in_two_at_depth_three() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(235_693, 36_479);
     let errors = errors(&exported)?;
     assert_eq!(errors.len(), 100);
     assert!(errors.iter().all(String::is_empty), "{errors:?}");

@@ -17,7 +17,7 @@ impl EarlierPositions {
         Self(hashes.collect())
     }
 
-    pub(super) fn is_repetition_draw(&self, position: &Position, ply: u8) -> bool {
+    pub(super) fn is_repetition_draw(&self, position: &Position, ply: usize) -> bool {
         let hash = position.position_hash();
         let mut distances = self
             .0
@@ -31,7 +31,7 @@ impl EarlierPositions {
         // root or earlier, a second match is needed for threefold repetition.
         distances
             .next()
-            .is_some_and(|distance| distance < usize::from(ply) || distances.next().is_some())
+            .is_some_and(|distance| distance < ply || distances.next().is_some())
     }
 
     pub(super) fn has_repeated(&self) -> bool {

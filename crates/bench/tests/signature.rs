@@ -38,13 +38,13 @@ fn reports_the_depth_five_signature_within_the_published_bounds() -> Result<(), 
     assert_eq!(
         output,
         concat!(
-            "Position 1: 16187\n",
-            "Position 2: 54565\n",
-            "Position 3: 4129\n",
-            "Position 4: 18260\n",
-            "Position 5: 42859\n",
-            "Position 6: 104735\n",
-            "Nodes searched  : 240735\n",
+            "Position 1: 10616\n",
+            "Position 2: 137481\n",
+            "Position 3: 4698\n",
+            "Position 4: 30228\n",
+            "Position 5: 61868\n",
+            "Position 6: 123663\n",
+            "Nodes searched  : 368554\n",
         )
     );
     Ok(())

@@ -1,3 +1,6 @@
+#[path = "../src/tests/support/node_budget.rs"]
+mod node_budget;
+
 #[path = "../src/tests/support/draw_policy.rs"]
 mod draw_policy;
 #[path = "../src/tests/support/draw_rules.rs"]
@@ -17,7 +20,7 @@ use search::{
     FinishedResult, MoveOrderMemory, Score, SearchResult, TranspositionTable, minimax,
     minimax_variations_with_tablebase,
 };
-use shakmaty::{CastlingMode, Chess, Position as _, fen::Fen};
+use shakmaty::{CastlingMode, Chess, fen::Fen};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -28,15 +31,6 @@ type TestResult = Result<(), Box<dyn Error>>;
 /// "What replaces the 59 of D38").
 const BLOCKED_PAWNS: &str = "4k3/8/8/p7/P7/8/8/4K3 w - - 0 1";
 
-fn search_nodes(fen: &str, depth: u8) -> Result<u64, Box<dyn Error>> {
-    Ok(minimax(&Position::from_fen(fen)?, depth).nodes)
-}
-
-#[test]
-fn depth_one_counts_each_legal_move_from_the_published_positions() -> TestResult {
-    check_perft(1, search_nodes)
-}
-
 /// The same once the search looks past the horizon (fisher-esh.5): each
 /// published position at depth 1 scores every legal move, one variation
 /// each, and plays at least that many nodes. A total there also counts the
@@ -44,14 +38,14 @@ fn depth_one_counts_each_legal_move_from_the_published_positions() -> TestResult
 /// only where nothing is tried there, as at the starting position
 /// (`equal_scores_keep_the_first_legal_move`).
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn depth_one_searches_each_legal_move_past_the_horizon() -> TestResult {
+    let _budget = node_budget::measured_budget(50_814, 33_620);
     check_perft(1, |fen, depth| {
         let position = Position::from_fen(fen)?;
         let every = search_variations(&position, depth, NonZeroU8::MAX, || false)
             .ok_or("expected a finished result")?;
         let root_moves = u64::try_from(every.variations.len())?;
-        let nodes = minimax(&position, depth).nodes;
+        let nodes = checked_minimax(&position, depth)?.nodes;
         assert!(nodes >= root_moves, "{fen}: {nodes} nodes");
         Ok(root_moves)
     })
@@ -62,7 +56,10 @@ fn depth_two_counts_only_moves_played() -> TestResult {
     // The first root move costs 1 + 5 nodes. Each of the other 4 costs
     // 1 + 1: its first reply already scores 0 and cuts off. Whatever the
     // order of moves, 14 (expectations/past-the-horizon/README.md).
-    assert_eq!(minimax(&Position::from_fen(BLOCKED_PAWNS)?, 2).nodes, 14);
+    assert_eq!(
+        checked_minimax(&Position::from_fen(BLOCKED_PAWNS)?, 2)?.nodes,
+        14
+    );
     Ok(())
 }
 
@@ -72,7 +69,7 @@ fn reference_position(fen: &str) -> Result<Chess, Box<dyn Error>> {
 
 /// Searches `fen` and checks the principal variation under D5.
 fn search_and_replay(fen: &str, depth: u8) -> Result<SearchResult, Box<dyn Error>> {
-    let result = minimax(&Position::from_fen(fen)?, depth);
+    let result = checked_minimax(&Position::from_fen(fen)?, depth)?;
     assert_eq!(
         result.principal_variation.first().copied(),
         result.best_move,
@@ -93,7 +90,7 @@ fn search_and_replay_past_the_horizon(
     fen: &str,
     depth: u8,
 ) -> Result<SearchResult, Box<dyn Error>> {
-    let result = minimax(&Position::from_fen(fen)?, depth);
+    let result = checked_minimax(&Position::from_fen(fen)?, depth)?;
     assert_eq!(
         result.principal_variation.first().copied(),
         result.best_move,
@@ -175,6 +172,7 @@ fn check_mate_in_two(records: impl IntoIterator<Item = mate_in_two::Record>) -> 
 
 #[test]
 fn first_ten_published_mates_in_two() -> TestResult {
+    let _budget = node_budget::measured_budget(112_102, 31_955);
     // The first record is Lichess puzzle 000Zo. Its README says exactly one
     // legal move forces the checkmate, so the chosen move is the published one.
     check_mate_in_two(mate_in_two::records()?.into_iter().take(10))
@@ -183,6 +181,7 @@ fn first_ten_published_mates_in_two() -> TestResult {
 #[test]
 #[ignore = "run in release mode for every published mate-in-two position"]
 fn all_published_mates_in_two() -> TestResult {
+    let _budget = node_budget::release_budget(1_000_000);
     let records = mate_in_two::records()?;
     // The published table is documented as containing 100 positions.
     assert_eq!(records.len(), 100);
@@ -204,28 +203,6 @@ fn mate_in_one_scores_as_a_win() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn stalemate_is_avoided_before_the_horizon_and_scored_as_material_on_it() -> TestResult {
-    let fen = "k7/8/1p6/1Q6/8/8/8/7K w - - 0 1";
-    // Qxb6 leaves a8 unchecked, with a7, b7 and b8 covered. At depth 2,
-    // stalemate scores zero, so White prefers retaining its 800-centipawn lead.
-    assert_eq!(search_and_replay(fen, 2)?.score, Score::Centipawns(800));
-    // At depth 1 the stalemate stands on the horizon, so Qxb6 is scored as
-    // material, 900, and every other move keeps 800.
-    let result = search_and_replay(fen, 1)?;
-    assert_eq!(result.score, Score::Centipawns(900));
-    assert_eq!(result.best_move.map(move_text).as_deref(), Some("b5b6"));
-    let mut position = reference_position(fen)?;
-    let capture = position
-        .legal_moves()
-        .into_iter()
-        .find(|movement| movement.is_capture())
-        .ok_or("missing Qxb6")?;
-    position.play_unchecked(capture);
-    assert!(position.is_stalemate());
-    Ok(())
-}
-
 /// The same position once the search looks past the horizon (fisher-r6y
 /// D141, D151; the seventh exchange of expectations/past-the-horizon/).
 /// Qxb6 stalemates, which scores 0 also at the horizon. Qa6+ forces Kb8,
@@ -233,7 +210,6 @@ fn stalemate_is_avoided_before_the_horizon_and_scored_as_material_on_it() -> Tes
 /// depths 1 and 2 (the reference in the tests of `search`, `print`, without
 /// cutoffs: 53 and 209 nodes).
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn stalemate_on_the_horizon_scores_0_past_it() -> TestResult {
     let fen = "k7/8/1p6/1Q6/8/8/8/7K w - - 0 1";
     for depth in [1, 2] {
@@ -256,37 +232,14 @@ fn free_capture_scores_the_material_left() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn free_knight_capture_keeps_the_remaining_material_after_a_reply() -> TestResult {
-    // Rxa7 wins the knight. Black has legal replies but cannot capture any
-    // white piece. The rooks cancel, leaving 300 + 300 + 900 centipawns.
-    let result = search_and_replay("7k/n7/6r1/8/8/8/8/RNBQ3K w - - 0 1", 2)?;
-    assert_eq!(result.score, Score::Centipawns(1_500));
-    Ok(())
-}
-
 /// The same score past the horizon (the reference in the tests of
 /// `search`, `print`, without cutoffs: cp 1500 at depth 2), where the
 /// variation may run past the depth: several moves reach it, some through
 /// Rxa7 after the depth.
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn free_knight_capture_keeps_the_remaining_material_past_the_horizon() -> TestResult {
     let result = search_and_replay_past_the_horizon("7k/n7/6r1/8/8/8/8/RNBQ3K w - - 0 1", 2)?;
     assert_eq!(result.score, Score::Centipawns(1_500));
-    Ok(())
-}
-
-#[test]
-fn quiet_move_beats_a_capture_that_allows_a_recapture() -> TestResult {
-    let fen = "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1";
-    // White starts 900 - 200 = 700 centipawns ahead. Qxd5 is the only capture.
-    // At depth 1 it scores the material left, 900 - 100 = 800. At depth 2,
-    // cxd5 answers it and leaves Black a pawn ahead, -100. A quiet move such as
-    // Qd2 keeps the 700 lead: no black piece attacks the queen there, and no
-    // white move checkmates or stalemates Black.
-    assert_eq!(search_and_replay(fen, 1)?.score, Score::Centipawns(800));
-    assert_eq!(search_and_replay(fen, 2)?.score, Score::Centipawns(700));
     Ok(())
 }
 
@@ -296,7 +249,6 @@ fn quiet_move_beats_a_capture_that_allows_a_recapture() -> TestResult {
 /// pawn on c6 past the horizon whatever Black plays, for 800 (the reference
 /// in the tests of `search`, `print`, without cutoffs: d1c2 d5d4 c2c6).
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn quiet_move_beats_a_capture_taken_back_past_the_horizon() -> TestResult {
     let fen = "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1";
     let first = search_and_replay_past_the_horizon(fen, 1)?;
@@ -364,14 +316,15 @@ fn depth_zero_has_no_move_or_variation() -> TestResult {
 }
 
 #[test]
-fn equal_scores_keep_the_first_legal_move() {
+fn equal_scores_keep_the_first_legal_move() -> TestResult {
     let position = Position::starting();
     // None of the starting position's 20 legal moves changes the material.
     let first = position.legal_moves().into_iter().next();
-    let result = minimax(&position, 1);
+    let result = checked_minimax(&position, 1)?;
     assert_eq!(result.best_move, first);
     assert_eq!(result.score, Score::Centipawns(0));
     assert_eq!(result.nodes, 20);
+    Ok(())
 }
 
 fn move_text(movement: rules::Move) -> String {
@@ -407,8 +360,24 @@ fn checks_for_an_interrupt_before_each_node() -> TestResult {
         false
     });
     assert_eq!(interrupt_checks, nodes);
-    assert_eq!(result.map(SearchResult::from), Some(minimax(&position, 2)));
+    assert_eq!(
+        result.map(SearchResult::from),
+        Some(checked_minimax(&position, 2)?)
+    );
     Ok(())
+}
+
+#[test]
+#[should_panic(expected = "search exceeded its test node budget")]
+fn exhausting_the_default_budget_fails_even_when_the_caller_will_interrupt() {
+    let mut interrupt_checks = 0;
+    let result = search_variations(&Position::starting(), 5, NonZeroU8::MAX, || {
+        interrupt_checks += 1;
+        interrupt_checks == 5_002
+    });
+    // A search that stops at the 5,001st callback must fail before this
+    // assertion can mistake budget exhaustion for the caller's stop.
+    assert!(result.is_none());
 }
 
 #[test]
@@ -437,14 +406,32 @@ fn interruptible_search_scores_a_mate_before_the_horizon() -> TestResult {
     Ok(())
 }
 
+/// Preflights the public search with an empty table and a node limit.
+/// A runaway mutant fails the test before reaching the entry point with
+/// no stop callback.
+fn checked_minimax(position: &Position, depth: u8) -> Result<SearchResult, Box<dyn Error>> {
+    let mut table = TranspositionTable::of_mib(0).ok_or("could not create empty table")?;
+    let (finished, _) = minimax_variations_with_tablebase(
+        position,
+        &[],
+        depth,
+        NonZeroU8::MIN,
+        &mut MoveOrderMemory::default(),
+        (&mut table, None),
+        &mut node_budget::with_node_budget(|| false),
+    )?;
+    finished.ok_or("search did not finish")?;
+    Ok(minimax(position, depth))
+}
+
 fn search_variations(
     root: &Position,
     depth: u8,
     requested: NonZeroU8,
-    mut interrupted: impl FnMut() -> bool,
+    interrupted: impl FnMut() -> bool,
 ) -> Option<FinishedResult> {
     // Exercise all outcomes of one search instantiation for LLVM region coverage.
-    let interrupted: &mut dyn FnMut() -> bool = &mut interrupted;
+    let interrupted: &mut dyn FnMut() -> bool = &mut node_budget::with_node_budget(interrupted);
     minimax_variations_with_tablebase(
         root,
         &[],
@@ -523,7 +510,7 @@ fn one_requested_variation_matches_the_single_search() -> TestResult {
     let result = search_variations(&root, 2, NonZeroU8::MIN, || false)
         .ok_or("expected a finished result")?;
     assert_eq!(result.variations.len(), 1);
-    assert_eq!(SearchResult::from(result), minimax(&root, 2));
+    assert_eq!(SearchResult::from(result), checked_minimax(&root, 2)?);
     Ok(())
 }
 

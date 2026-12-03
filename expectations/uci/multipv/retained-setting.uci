@@ -1,3 +1,9 @@
+# Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/. The search now looks past the
+# horizon (fisher-r6y D141 to D143); a node total stays exact only where no
+# position at the horizon has a capture, a promotion to a queen or a check
+# (D145). expectations/past-the-horizon/README.md lists each changed value,
+# old and new, and its source.
 # Staged by fisher-8hc.4 on 2026-11-26.
 # UCI setoption (April 2006): https://backscattering.de/chess/uci/#gui-setoption.
 # Searched info spelling: fisher-r6y D41 and Stockfish sf_19 (edb0d9d),
@@ -13,6 +19,10 @@
 # the setting for the session. After e2e4 d7d5, python-chess finds 31
 # root moves. Only e4d5 captures, giving cp 100 for the pawn. The other
 # 30 leave material equal, giving cp 0 at the depth-1 horizon.
+# fisher-esh.3, 2026-12-01: past the horizon (fisher-r6y D142) Black takes
+# back after e4d5 (d8d5), so e4d5 scores cp 0 like eight other root moves
+# and the best three are all cp 0; the variation and bestmove are open. The
+# reference in the tests of search, with cutoffs past the horizon (D152).
 
 > position startpos
 > setoption name MultiPV value 3
@@ -25,9 +35,9 @@
 
 > position startpos moves e2e4 d7d5
 > go depth 1
-< info depth 1 multipv 1 score cp 100 nodes {nodes} nps {nps} time {time} pv e4d5
+< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< bestmove e4d5
+< bestmove {legal}
 > quit
 ! exit

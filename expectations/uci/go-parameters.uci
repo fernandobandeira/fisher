@@ -1,3 +1,9 @@
+# Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/. The search now looks past the
+# horizon (fisher-r6y D141 to D143); a node total stays exact only where no
+# position at the horizon has a capture, a promotion to a queen or a check
+# (D145). expectations/past-the-horizon/README.md lists each changed value,
+# old and new, and its source.
 # Staged by fisher-5sg.9 on 2026-11-25. See README.md for derivation.
 # Sources: April 2006 UCI specification https://backscattering.de/chess/uci/
 # (go, info, bestmove and quit), and the owner's 2026-11-25 D17 answers
@@ -108,9 +114,10 @@
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 > go
 # D28 and fisher-5sg decision 10. See the README for the per-ply counts.
-# Rules 2 and 3 score the horizon by material, so depths before the mate show material.
+# Past the horizon (fisher-r6y D141), a checkmate that stands on the horizon
+# is a mate, so the mate shows from depth 2; depth 1 shows material.
 < info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp -900 nodes 23 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 # UCI bestmove and D5. Enumeration gives h8g8 as the sole legal move.
@@ -118,9 +125,10 @@
 > \xff unknown position fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1
 > go
 # D28 and fisher-5sg decision 10. See the README for the per-ply counts.
-# Rules 2 and 3 score the horizon by material, so depths before the mate show material.
+# Past the horizon (fisher-r6y D141), a checkmate that stands on the horizon
+# is a mate, so the mate shows from depth 2; depth 1 shows material.
 < info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp -900 nodes 27 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 # UCI bestmove and D5. Enumeration gives h8h7 as the sole legal move.
@@ -129,18 +137,20 @@
 > unknown setoption name Path value position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 > go
 # D28 and fisher-5sg decision 10. See the README for the per-ply counts.
-# Rules 2 and 3 score the horizon by material, so depths before the mate show material.
+# Past the horizon (fisher-r6y D141), a checkmate that stands on the horizon
+# is a mate, so the mate shows from depth 2; depth 1 shows material.
 < info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp -900 nodes 27 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 # UCI bestmove and D5. Enumeration gives h8h7 as the sole legal move.
 < bestmove h8h7
 > go
 # D28 and fisher-5sg decision 10. See the README for the per-ply counts.
-# Rules 2 and 3 score the horizon by material, so depths before the mate show material.
+# Past the horizon (fisher-r6y D141), a checkmate that stands on the horizon
+# is a mate, so the mate shows from depth 2; depth 1 shows material.
 < info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp -900 nodes 27 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 # UCI bestmove and D5. The reference follows the prefixed position and skips the setoption value.

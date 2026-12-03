@@ -26,18 +26,6 @@ const SESSIONS: [&str; 6] = [
     include_str!("../../../../expectations/uci/syzygy/search/lost-capture.uci"),
     include_str!("../../../../expectations/uci/syzygy/search/castling-right-kept.uci"),
 ];
-/// fisher-esh.8: `SESSIONS` for the search that looks past the horizon
-/// (`expectations/past-the-horizon/README.md`, "The Syzygy values"): the
-/// successors of the three whose records change, and the other three, whose
-/// every record holds either way.
-const SESSIONS_PAST_THE_HORIZON: [&str; 6] = [
-    include_str!("../../../../expectations/past-the-horizon/syzygy/uci/won-capture.uci"),
-    include_str!("../../../../expectations/past-the-horizon/syzygy/uci/won-capture-mate.uci"),
-    SESSIONS[2],
-    DRAWN_CAPTURE,
-    include_str!("../../../../expectations/past-the-horizon/syzygy/uci/lost-capture.uci"),
-    SESSIONS[5],
-];
 
 fn request(fen: &str, depth: u64) -> Result<SearchRequest, rules::FenError> {
     Ok(SearchRequest {
@@ -67,17 +55,11 @@ fn staged_request(staged: &str) -> Result<SearchRequest, Box<dyn Error>> {
     Ok(request(fen, depth)?)
 }
 
-#[test]
-fn tablebase_search_reports_match_the_six_staged_sessions() -> TestResult {
-    check_sessions(SESSIONS)
-}
-
 /// Depth 1 of each reads `tbhits 0`: every position below the root is at the
 /// horizon or past it, where nothing is probed (D128, D142).
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn tablebase_search_reports_match_the_six_staged_sessions_past_the_horizon() -> TestResult {
-    check_sessions(SESSIONS_PAST_THE_HORIZON)
+    check_sessions(SESSIONS)
 }
 
 fn check_sessions(sessions: [&str; 6]) -> TestResult {
@@ -222,7 +204,7 @@ fn catalog_replacement_preserves_the_current_tables_on_error_and_clears_scores_o
 }
 
 #[test]
-fn an_empty_directory_leaves_the_bench_at_240735_nodes() -> TestResult {
+fn an_empty_directory_leaves_the_bench_at_368554_nodes() -> TestResult {
     let mut total = 0;
     for line in include_str!("../../../../expectations/perft.epd").lines() {
         let line = line.trim();
@@ -242,7 +224,7 @@ fn an_empty_directory_leaves_the_bench_at_240735_nodes() -> TestResult {
         })?;
         total += latest_nodes;
     }
-    assert_eq!(total, 240_735);
+    assert_eq!(total, 368_554);
     Ok(())
 }
 
@@ -373,8 +355,11 @@ fn changing_the_probe_limit_discards_scores_from_the_previous_limit() -> TestRes
     let request = staged_request(WON_CAPTURE)?;
 
     // Compare the same position after each limit change with a fresh search.
-    // The depth-two score comes from won-capture.uci or limit-0.uci.
-    for (probe_limit, expected) in [(7, 19_999), (0, 300), (7, 19_999)] {
+    // At limit 0 the table and its generation are reset. This gives the
+    // same starting state as loading the catalog after setting the limit in
+    // expectations/uci/syzygy/options/limit-0.uci:29–36. Its depth-two
+    // score is cp 400. The score at limit 7 comes from won-capture.uci.
+    for (probe_limit, expected) in [(7, 19_999), (0, 400), (7, 19_999)] {
         let options = TablebaseProbing {
             syzygy_probe_limit: probe_limit,
             ..TablebaseProbing::default()

@@ -292,6 +292,8 @@ struct RootVariation {
 
 struct SearchProgress<'a> {
     nodes: u64,
+    // Replies from the horizon, reused when no main-search ply buffer remains.
+    horizon_variation: Vec<Move>,
     killers: &'a mut [KillerMoves],
     table: &'a mut TranspositionTable,
     earlier: EarlierPositions,
@@ -313,6 +315,7 @@ impl<'a> SearchProgress<'a> {
         earlier.push(root);
         Self {
             nodes: 0,
+            horizon_variation: Vec::new(),
             killers,
             table,
             earlier,
@@ -351,7 +354,8 @@ impl RootVariation {
     }
 
     fn reported_score(&self, depth: u8, in_tablebase: bool) -> Score {
-        let score = mate_within_depth_or_centipawns(self.score, depth);
+        let mate_depth = if in_tablebase { depth } else { u8::MAX };
+        let score = mate_within_depth_or_centipawns(self.score, mate_depth);
         if in_tablebase && matches!(score, Score::Centipawns(_)) {
             Score::Centipawns(self.rank.score)
         } else {
@@ -428,20 +432,14 @@ fn search_root_moves(
         )?;
         #[cfg(test)]
         progress.raw_root_scores.push((movement, score));
-        // At depth one the search may score only by material at the horizon.
-        // Keep mate in one when assigning a table score to the other moves.
-        let score = if ranks.is_some() && depth == 1 && syzygy::is_checkmate(&movement.play()) {
-            CHECKMATE - 1
-        } else {
-            score
-        };
         if score <= alpha {
             // A cutoff in the reply search leaves only an upper bound here.
             continue;
         }
         let mut moves = vec![movement];
-        if let Some(reply) = replies.first() {
-            moves.extend_from_slice(reply);
+        moves.extend_from_slice(replies.first().unwrap_or(&progress.horizon_variation));
+        if ranks.is_some() {
+            moves.truncate(usize::from(depth));
         }
         rank_root_variation(
             &mut ranked,
@@ -522,7 +520,7 @@ fn rank_root_variation(
     ranked.truncate(count);
 }
 
-/// Returns a mate score if the mate is within the search depth, or a centipawn score otherwise.
+/// Converts a mate within the reporting limit, or returns centipawns.
 fn mate_within_depth_or_centipawns(score: i32, depth: u8) -> Score {
     let mate_plies = CHECKMATE - score.abs();
     if let Ok(plies) = u8::try_from(mate_plies)
@@ -547,7 +545,10 @@ fn search(
     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
 ) -> Result<i32, DepthError> {
     let Some((best_variation, replies)) = variations.split_first_mut() else {
-        return Ok(material(position));
+        let mut variation = std::mem::take(&mut progress.horizon_variation);
+        let score = quiescence(position, ply, window, progress, &mut variation, before_node);
+        progress.horizon_variation = variation;
+        return score;
     };
     best_variation.clear();
     let hash = position.position_hash();
@@ -631,7 +632,8 @@ fn search(
             };
             best_variation.clear();
             best_variation.push(movement);
-            best_variation.extend_from_slice(replies.first().map_or(&[], Vec::as_slice));
+            best_variation
+                .extend_from_slice(replies.first().unwrap_or(&progress.horizon_variation));
         }
     }
     if let Some(probe) = upper.filter(|probe| best.score >= probe.value) {
@@ -698,6 +700,40 @@ fn search_move(
     previous: &[Move],
     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
 ) -> Result<i32, DepthError> {
+    replies
+        .first_mut()
+        .unwrap_or(&mut progress.horizon_variation)
+        .clear();
+    play_move(
+        movement,
+        usize::from(ply),
+        progress,
+        before_node,
+        |position, progress, before_node| {
+            search(
+                position,
+                ply,
+                bounds,
+                progress,
+                replies,
+                previous,
+                before_node,
+            )
+        },
+    )
+}
+
+fn play_move(
+    movement: Move,
+    ply: usize,
+    progress: &mut SearchProgress<'_>,
+    before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+    search: impl FnOnce(
+        &Position,
+        &mut SearchProgress<'_>,
+        &mut dyn FnMut() -> Result<(), DepthError>,
+    ) -> Result<i32, DepthError>,
+) -> Result<i32, DepthError> {
     before_node()?;
     progress.nodes += 1;
     let position = movement.play();
@@ -705,24 +741,82 @@ fn search_move(
         || fifty_move_draw(&position)
         || position.is_insufficient_material()
     {
-        if let Some(variation) = replies.first_mut() {
-            variation.clear();
-        }
         return Ok(0);
     }
 
     progress.earlier.push(&position);
-    let score = search(
-        &position,
-        ply,
-        bounds,
-        progress,
-        replies,
-        previous,
-        before_node,
-    );
+    let score = search(&position, progress, before_node);
     progress.earlier.pop();
     score
+}
+
+fn quiescence(
+    position: &Position,
+    ply: u8,
+    (alpha, beta): (i32, i32),
+    progress: &mut SearchProgress<'_>,
+    variation: &mut Vec<Move>,
+    before_node: &mut dyn FnMut() -> Result<(), DepthError>,
+) -> Result<i32, DepthError> {
+    variation.clear();
+    // Stockfish 19 (edb0d9db, search.cpp:1694–1695) stops at 246 and draws
+    // in check, including checkmate. Otherwise use material, even when
+    // there are no legal moves. Fisher stops at 255 because the exported
+    // mate distance is a u8.
+    if ply == u8::MAX {
+        return Ok(if position.is_in_check() {
+            0
+        } else {
+            material(position)
+        });
+    }
+    let moves = position.legal_moves();
+    if moves.is_empty() {
+        return Ok(terminal_score(position, ply));
+    }
+    let in_check = position.is_in_check();
+    let mut best = if in_check {
+        -i32::MAX
+    } else {
+        material(position)
+    };
+    if best >= beta {
+        return Ok(best);
+    }
+    let ordered = ordered_moves(position, &moves, &[], KillerMoves::default(), None);
+    let mut reply = Vec::new();
+    for (_, movement, priority, _) in ordered {
+        if !in_check && priority.is_quiet() {
+            break;
+        }
+        reply.clear();
+        let score = -play_move(
+            movement,
+            usize::from(ply + 1),
+            progress,
+            before_node,
+            |position, progress, before_node| {
+                quiescence(
+                    position,
+                    ply + 1,
+                    (-beta, -alpha.max(best)),
+                    progress,
+                    &mut reply,
+                    before_node,
+                )
+            },
+        )?;
+        if score >= beta {
+            return Ok(score);
+        }
+        if score > best {
+            best = score;
+            variation.clear();
+            variation.push(movement);
+            variation.extend_from_slice(&reply);
+        }
+    }
+    Ok(best)
 }
 
 fn terminal_score(position: &Position, ply: u8) -> i32 {

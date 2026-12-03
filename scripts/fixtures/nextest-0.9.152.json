@@ -4,7 +4,7 @@
     "     Summary [   0.012s] 1 test run: 0 passed, 1 failed, 0 skipped"
   ],
   "compile-error": [
-    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file://<fixture>#fixture@0.1.0\",\"manifest_path\":\"<fixture>/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"mismatched types\"}}",
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file://<fixture>#fixture@0.1.0\",\"manifest_path\":\"<fixture>/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"mismatched types\",\"spans\":[{\"is_primary\":true,\"file_name\":\"src/lib.rs\"},{\"is_primary\":false,\"file_name\":\"src/lib.rs\"}]}}",
     "{\"reason\":\"build-finished\",\"success\":false}"
   ],
   "compiler-kill": [
@@ -29,7 +29,7 @@
     "     Summary [   0.007s] 1 test run: 0 passed, 1 failed, 0 skipped"
   ],
   "linker-kill": [
-    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file://<fixture>#fixture@0.1.0\",\"manifest_path\":\"<fixture>/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"linking with `<fixture>/linker` failed: signal: 9 (SIGKILL)\"}}"
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file://<fixture>#fixture@0.1.0\",\"manifest_path\":\"<fixture>/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"linking with `<fixture>/linker` failed: signal: 9 (SIGKILL)\",\"rendered\":\"error: linking with `<fixture>/linker` failed: signal: 9 (SIGKILL)\"}}"
   ],
   "linker-fail": [
     "{\"reason\":\"compiler-message\",\"package_id\":\"path+file://<fixture>#fixture@0.1.0\",\"manifest_path\":\"<fixture>/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"linking with `<fixture>/linker` failed: exit status: 75\"}}"
@@ -38,5 +38,21 @@
     "  TRY 1 FAIL [   0.002s] (\u2500\u2500\u2500) fixture witness",
     "  TRY 2 PASS [   0.002s] (1/1) fixture witness",
     "     Summary [   0.005s] 1 test run: 1 passed (1 flaky), 0 skipped"
+  ],
+  "read-only-output": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file://<fixture>#fixture@0.1.0\",\"manifest_path\":\"<fixture>/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"couldn't create a temp dir: Permission denied (os error 13) at path \\\"<fixture>/target/debug/deps/<temporary-directory>\\\"\",\"spans\":[]}}",
+    "{\"reason\":\"build-finished\",\"success\":false}"
+  ],
+  "no-span": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file://<fixture>#fixture@0.1.0\",\"manifest_path\":\"<fixture>/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"invalid `--cfg` argument: `invalid=` (expected `key` or `key=\\\"value\\\"`, ensure escaping is appropriate for your shell, try 'key=\\\"value\\\"' or key=\\\\\\\"value\\\\\\\")\",\"spans\":[]}}",
+    "{\"reason\":\"build-finished\",\"success\":false}"
+  ],
+  "source-read": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file://<fixture>#fixture@0.1.0\",\"manifest_path\":\"<fixture>/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"couldn't find file `src/missing.rs`\",\"spans\":[{\"is_primary\":true,\"file_name\":\"src/lib.rs\"}]}}",
+    "{\"reason\":\"build-finished\",\"success\":false}"
+  ],
+  "source-module": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file://<fixture>#fixture@0.1.0\",\"manifest_path\":\"<fixture>/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"file not found for module `missing`\",\"spans\":[{\"is_primary\":true,\"file_name\":\"src/lib.rs\"}]}}",
+    "{\"reason\":\"build-finished\",\"success\":false}"
   ]
 }

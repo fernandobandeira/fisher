@@ -312,7 +312,7 @@ def fake_lab(output, case):
 
 def write_fixture_outcome(report, baseline, summary, phase, code):
     # Construct the cargo-mutants envelope and a baseline spanning two crates.
-    mutant = {"name": "fixture mutant", "package": "fixture"}
+    mutant = {"name": "fixture mutant", "package": "fixture", "file": "src/lib.rs"}
     baseline = {**baseline, "log_path": "baseline.log"}
     (report / "baseline.log").write_text(
         "        PASS [   0.003s] (1/3) fixture witness\n"
@@ -478,6 +478,28 @@ class HeavyCheckTests(unittest.TestCase):
                 self.check_nextest_report(lines, "Unviable", "Build", 101,
                                           "reported a build tool failure", rejected=True)
 
+    def test_rendered_signal_rejects_unviable_even_with_source_error(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        # Construct the header to bypass the tool-prefix check and retain the captured rendered signal.
+        signal_record = json.loads(probes["linker-kill"][0])
+        signal_record["message"]["message"] = "build helper terminated"
+        self.check_nextest_report([probes["compile-error"][0], json.dumps(signal_record)],
+                                  "Unviable", "Build", 101, "reported a build tool failure", rejected=True)
+
+    def test_build_failure_without_source_span_is_not_unviable(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        for name in ("read-only-output", "no-span"):
+            with self.subTest(name=name):
+                self.check_nextest_report(probes[name], "Unviable", "Build", 101,
+                                          "did not report a compile error in src/lib.rs", rejected=True)
+
+    def test_source_read_error_is_not_unviable_even_with_primary_span(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        for name in ("source-read", "source-module"):
+            with self.subTest(name=name):
+                self.check_nextest_report(probes[name], "Unviable", "Build", 101,
+                                          "could not read a source file", rejected=True)
+
     def test_unviable_requires_build_failure_and_compile_error(self):
         lines = json.loads(NEXTEST_PROBES.read_text())["compile-error"]
         self.check_nextest_report(lines, "Unviable", "Build", 101, "unviable")
@@ -489,6 +511,12 @@ class HeavyCheckTests(unittest.TestCase):
         registry_error = lines[0].replace("path+file://<fixture>", "registry+https://example.invalid/index")
         self.check_nextest_report([registry_error], "Unviable", "Build", 101,
                                   "did not report a compile error", rejected=True)
+        # Substitute span attributes from the captured error to pin the mutated-file boundary.
+        for primary, file in ((False, "src/lib.rs"), (True, "src/other.rs")):
+            record = json.loads(lines[0])
+            record["message"]["spans"] = [{"is_primary": primary, "file_name": file}]
+            self.check_nextest_report([json.dumps(record)], "Unviable", "Build", 101,
+                                      "did not report a compile error", rejected=True)
 
     def test_missed_requires_success_and_package_baseline_count(self):
         lines = json.loads(NEXTEST_PROBES.read_text())["missed"]

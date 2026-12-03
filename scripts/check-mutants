@@ -217,7 +217,7 @@ def baseline_test_counts(item, output):
     return counts
 
 
-def require_compile_error(lines, package, log):
+def require_compile_error(lines, mutant, log):
     # Rustc reports failed tools in Cargo's JSON diagnostics. A tool can
     # fail after another rustc process has already reported a source error.
     tool_failure = re.compile(
@@ -227,6 +227,7 @@ def require_compile_error(lines, package, log):
         r"(?:(?:unable|failed) to|could not) (?:run|exec(?:ute)?|spawn) |"
         r"error calling |dlltool could not create import library)"
     )
+    package, source_file = mutant["package"], mutant["file"]
     source_error = False
     for line in lines:
         if not line.startswith("{"):
@@ -240,13 +241,18 @@ def require_compile_error(lines, package, log):
             if (tool_failure.match(diagnostic["message"])
                     or re.search(r"\bsignal: \d+\b", diagnostic.get("rendered") or diagnostic["message"])):
                 raise ValueError(f"Rustc reported a build tool failure. Inspect {log}.")
+            if diagnostic["message"].startswith(("couldn't read ", "could not read ",
+                                                 "couldn't find file ", "file not found for module ")):
+                raise ValueError(f"Rustc could not read a source file. Inspect {log}.")
             package_id = record["package_id"]
             fragment = package_id.rsplit("#", 1)[-1]
             name = fragment.split("@", 1)[0] if "@" in fragment else Path(record["manifest_path"]).parent.name
-            if package_id.startswith("path+") and name == package:
+            if (package_id.startswith("path+") and name == package
+                    and any(span["is_primary"] and span["file_name"] == source_file
+                            for span in diagnostic.get("spans", []))):
                 source_error = True
     if not source_error:
-        raise ValueError(f"Cargo did not report a compile error in {package}. Inspect {log}.")
+        raise ValueError(f"Cargo did not report a compile error in {source_file}. Inspect {log}.")
 
 
 def validate_nextest_result(item, output, baseline_counts):
@@ -261,15 +267,16 @@ def validate_nextest_result(item, output, baseline_counts):
     # exit 100 for a cancelled run or a failure to execute a test.
     if (phase, status) != NEXTEST_RESULTS.get(summary):
         raise ValueError(f"Unexpected nextest {phase} result {status!r}. Inspect {log}.")
-    package = item["scenario"]["Mutant"]["package"]
+    mutant = item["scenario"]["Mutant"]
     if summary == "Unviable":
         if any(re.search(r"\(signal: \d+.*\)$", line) for line in lines):
             raise ValueError(f"A Cargo build process was killed by a signal. Inspect {log}.")
-        require_compile_error(lines, package, log)
+        require_compile_error(lines, mutant, log)
         return
 
     tests_run, results = test_summary(log, lines)
     if summary == "MissedMutant":
+        package = mutant["package"]
         expected = baseline_counts[package]
         if not tests_run or tests_run != expected:
             raise ValueError(f"Nextest ran {tests_run} tests in {package}. Baseline ran {expected}. Inspect {log}.")

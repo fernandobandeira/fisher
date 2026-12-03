@@ -694,7 +694,8 @@ def mutation_command(jobs, scope=()):
     selection = [argument for package in scope for argument in ("--package", package)]
     return [
         "cargo", "mutants", *(selection or ["--workspace"]), "--no-config", "--test-workspace=false",
-        "--cap-lints=true", "--minimum-test-timeout", "120", "--annotations=none",
+        # Sample branch only. Allow a full crate suite, with a bound on a hung test.
+        "--cap-lints=true", "--timeout=480", "--annotations=none",
         "--test-tool", "nextest", "--profile", "mutation", "--cargo-arg=--locked", "--cargo-arg=--tests",
         "--copy-target=false", "--jobs", str(jobs),
     ]
@@ -783,7 +784,8 @@ def run_mutants(args, lock_fd):
     command.extend([
         "--leak-dirs", "--cargo-arg=--cargo-message-format=json",
         "--cargo-arg=--user-config-file=none", "--cargo-arg=--color=never",
-        "--cargo-test-arg=--test-threads=1", "--cargo-test-arg=--retries=0", "--cargo-test-arg=--no-tests=fail",
+        "--cargo-test-arg=--test-threads=4", "--cargo-test-arg=--no-fail-fast",
+        "--cargo-test-arg=--retries=0", "--cargo-test-arg=--no-tests=fail",
         "--cargo-test-arg=--ignore-default-filter", "--cargo-test-arg=--status-level=pass",
         "--cargo-test-arg=--final-status-level=none", "--cargo-test-arg=--message-format=human",
     ])

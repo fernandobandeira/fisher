@@ -201,7 +201,7 @@ jobs:
       ${{ !cancelled() &&
         !(needs.classify.result == 'success' && needs.classify.outputs.mutation-scope == 'none') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 20 }}
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
@@ -220,8 +220,10 @@ jobs:
       - env:
           PART: ${{ matrix.part }}
           MUTATION_SCOPE: ${{ needs.classify.result == 'success' && needs.classify.outputs.mutation-scope || 'full' }}
+        timeout-minutes: 60
         run: scripts/check-mutants --jobs 4 --scope "$MUTATION_SCOPE" --shard "$PART/$MUTATION_PARTS" --output target/mutation-part
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
         with:
           name: mutation-part-${{ matrix.part }}
           path: target/mutation-part/mutants.out/
@@ -271,6 +273,11 @@ jobs:
           path: target/mutation-parts
       - run: scripts/check-mutants --scope "$MUTATION_SCOPE" --merge target/mutation-parts --parts "$MUTATION_PARTS"
         if: env.PARTS_RESULT == 'success'
+      - name: Keep the sample branch out of main
+        if: always()
+        run: |
+          echo '::error::Sample branch, never merged. Read the mutation-part artifacts for the sample.'
+          exit 1
 
   coverage:
     needs: classify

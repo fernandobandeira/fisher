@@ -14,9 +14,12 @@ from urllib.parse import urlencode
 # The Actions jobs named in the main gates ruleset.
 CHECK_JOBS = ("check", "coverage", "mutation")
 REQUIRED_CHECKS = {*CHECK_JOBS, "guard-change"}
-PULL_FIELDS = "state,mergeStateStatus,mergeable,baseRefName,headRefOid,statusCheckRollup,isDraft"
+PULL_FIELDS = ("state,mergeStateStatus,mergeable,baseRefName,headRefOid,headRefName,"
+               "headRepository,statusCheckRollup,isDraft")
+ACTIONS = "repos/{owner}/{repo}/actions"
+BASE_CHANGE = "base_ref_changed"
+CHECK_CHANGES = {BASE_CHANGE, "ready_for_review", "convert_to_draft"}
 FAILED_CONCLUSIONS = {"FAILURE", "CANCELLED", "TIMED_OUT"}
-UNSTARTED = "0001-01-01T00:00:00Z"
 FAILED_UPDATE_INTERVAL = 5
 FAILED_UPDATE_SECONDS = 30
 
@@ -45,46 +48,23 @@ def read_gh(deadline, parse, *args, retry=True):
         return None
 
 
-def check_order(check):
-    started = check["startedAt"]
-    status = check["status"]
-    unstarted = started == UNSTARTED and status != "COMPLETED"
-    # Actions uses /job/ for a started job and /runs/ for a queued job.
-    url = check.get("detailsUrl") or ""
-    if not isinstance(url, str):
-        raise ValueError("unexpected check details URL")
-    job = re.search(r"/(?:job|runs)/([0-9]+)(?:[?#].*)?$", url)
-    job_id = int(job[1]) if job else 0
-    # Keep the result independent of list order even if a job URL is absent.
-    return unstarted, started, job_id, status, check["conclusion"]
-
-
 def parse_pull(output):
     pull = json.loads(output)
     if not isinstance(pull, dict) or any(
         not isinstance(pull.get(key), str)
-        for key in ("state", "mergeStateStatus", "mergeable", "baseRefName", "headRefOid")
+        for key in ("state", "mergeStateStatus", "mergeable", "baseRefName", "headRefOid", "headRefName")
     ) or not isinstance(pull.get("isDraft"), bool):
         raise ValueError("unexpected pull request fields")
 
-    # The rollup is scoped to the current head. Only Actions jobs are required.
-    checks = pull.get("statusCheckRollup")
-    if checks is None:
-        checks = []
+    # The rollup can include older suites. Use it only to decide whether
+    # the waiter needs to read a workflow's latest suite for a failure.
+    checks = pull.get("statusCheckRollup") or []
     if not isinstance(checks, list) or any(not isinstance(check, dict) for check in checks):
         raise ValueError("unexpected check rollup")
-    latest = {}
-    for check in checks:
-        name = check.get("name")
-        if check.get("__typename") != "CheckRun" or not isinstance(name, str):
-            continue
-        if name not in REQUIRED_CHECKS:
-            continue
-        if any(not isinstance(check.get(key), str) for key in ("startedAt", "status", "conclusion")):
-            raise ValueError(f"unexpected fields for check {name}")
-        if name not in latest or check_order(check) > check_order(latest[name]):
-            latest[name] = check
-    return pull, latest
+    failures = {check["name"] for check in checks
+                if check.get("__typename") == "CheckRun" and check.get("name") in REQUIRED_CHECKS
+                and check.get("status") == "COMPLETED" and check.get("conclusion") in FAILED_CONCLUSIONS}
+    return pull, failures
 
 
 def parse_base(output):
@@ -93,31 +73,66 @@ def parse_base(output):
     return output
 
 
-def latest_check(deadline, number, pull):
+def unique_fork_pull(deadline, number, pull, run):
+    repo = pull["headRepository"]["nameWithOwner"]
+    owner = repo.split("/", 1)[0]
+    query = urlencode({"state": "all", "head": f"{owner}:{pull['headRefName']}", "per_page": 100})
+    pages = json.loads(gh(deadline, "api", "--paginate", "--slurp",
+                         f"repos/{{owner}}/{{repo}}/pulls?{query}"))
+    candidates = [pr for page in pages for pr in page
+                  if (pr["head"].get("repo") or {}).get("full_name") == repo
+                  and pr["head"]["ref"] == pull["headRefName"]
+                  and pr["created_at"] <= run["created_at"]
+                  and (not pr["closed_at"] or run["created_at"] <= pr["closed_at"])]
+    return (len(candidates) == 1 and candidates[0]["number"] == int(number)
+            and candidates[0]["base"]["ref"] == pull["baseRefName"])
+
+
+def latest_run(deadline, number, pull, workflow):
     head = pull["headRefOid"]
-    query = urlencode({"event": "pull_request", "head_sha": head, "per_page": 100})
-    path = "repos/{owner}/{repo}/actions"
-    runs = json.loads(gh(deadline, "api", f"{path}/workflows/check.yml/runs?{query}"))["workflow_runs"]
+    repo = (pull.get("headRepository") or {}).get("nameWithOwner")
+    if not repo:
+        raise ValueError("could not identify the pull request's head repository")
+    event = "pull_request" if workflow == "check" else "pull_request_target"
+    query = urlencode({"event": event, "head_sha": head, "per_page": 100})
+    runs = json.loads(gh(deadline, "api", f"{ACTIONS}/workflows/{workflow}.yml/runs?{query}"))["workflow_runs"]
     matching = [
         run for run in runs
-        if run["head_sha"] == head and any(
+        if run["head_sha"] == head and run["head_branch"] == pull["headRefName"]
+        and (run["head_repository"] or {}).get("full_name") == repo
+        and (not run["pull_requests"] or any(
             link["number"] == int(number) for link in run["pull_requests"]
-        )
+        ))
     ]
     if not matching:
-        return None, {}
+        return None
     run = max(matching, key=lambda item: (item["created_at"], item["id"]))
-    if not any(link["number"] == int(number) and link["base"]["ref"] == pull["baseRefName"]
-               for link in run["pull_requests"]):
-        return None, {}
-    # Between a readiness or retarget event and suite creation GitHub can
-    # still list the previous suite on the same SHA.
+    links = run["pull_requests"]
+    if links:
+        if len(links) != 1:
+            raise ValueError(f"could not identify one pull request for {workflow} suite {run['id']}")
+        if not any(link["number"] == int(number) and link["base"]["ref"] == pull["baseRefName"]
+                   for link in links):
+            raise ValueError(f"newest {workflow} suite tested a different base")
+    elif not unique_fork_pull(deadline, number, pull, run):
+        raise ValueError(f"could not identify the pull request and base for {workflow} suite {run['id']}")
+    # A stage change invalidates the earlier Check suite, while only a
+    # retarget invalidates Guard-Change on the same head and base.
     pages = json.loads(gh(deadline, "api", "--paginate", "--slurp",
                          f"repos/{{owner}}/{{repo}}/issues/{number}/timeline?per_page=100"))
+    changes = CHECK_CHANGES if workflow == "check" else {BASE_CHANGE}
     if any(event["created_at"] > run["created_at"] for page in pages for event in page
-           if event["event"] in {"ready_for_review", "convert_to_draft", "base_ref_changed"}):
-        return None, {}
-    jobs_path = f"{path}/runs/{run['id']}/jobs?per_page=100"
+           if event["event"] in changes):
+        return None
+    for older in matching:
+        if older["id"] != run["id"] and older.get("run_attempt", 1) > 1:
+            print(f"Ignoring older {workflow} rerun {older['id']}. Newest suite is run {run['id']}.",
+                  file=sys.stderr)
+    return run
+
+
+def suite_jobs(deadline, run):
+    jobs_path = f"{ACTIONS}/runs/{run['id']}/jobs?per_page=100"
     if run.get("run_attempt", 1) == 1:
         report = json.loads(gh(deadline, "api", f"{jobs_path}&filter=latest"))
         records = report["jobs"]
@@ -136,25 +151,45 @@ def latest_check(deadline, number, pull):
             raise ValueError("Check attempt has duplicate job names")
         seen.add(key)
         jobs[name] = job
-    return run, jobs
+    return jobs
 
 
-def verify_checks(number, timeout):
+def require_run(deadline, number, pull, workflow):
+    run = latest_run(deadline, number, pull, workflow)
+    if not run:
+        raise ValueError(f"could not identify a current {workflow} suite on {pull['headRefOid']} and {pull['baseRefName']}")
+    return run
+
+
+def passed(job):
+    return job.get("status") == "completed" and job.get("conclusion") == "success"
+
+
+def verify_checks(number, timeout, cancel_command=False):
     deadline = time.monotonic() + timeout
-    pull, checks = read_gh(deadline, parse_pull, "pr", "view", number, "--json", PULL_FIELDS, retry=False)
+    pull, _ = read_gh(deadline, parse_pull, "pr", "view", number, "--json", PULL_FIELDS, retry=False)
     if pull["isDraft"]:
         sys.exit(f"Pull request #{number} is a draft. Mutation is deferred.")
-    if pull["state"] != "OPEN" or pull["mergeable"] != "MERGEABLE":
+    if pull["state"] != "OPEN" or (not cancel_command and pull["mergeable"] != "MERGEABLE"):
         sys.exit(f"Pull request #{number} is not open and mergeable.")
-    run, jobs = latest_check(deadline, number, pull)
-    if not run or "mutation deferred (draft)" in jobs:
-        sys.exit(f"Pull request #{number} is waiting for a ready Check run on {pull['headRefOid']}.")
+    run = require_run(deadline, number, pull, "check")
+    jobs = suite_jobs(deadline, run)
+    if "mutation deferred (draft)" in jobs:
+        raise ValueError("the newest Check suite is a draft suite")
+    if cancel_command:
+        if run["status"] == "completed":
+            sys.exit(f"Pull request #{number} has no ready Check run in progress.")
+        print(f"gh run cancel {int(run['id'])} --force")
+        return
+
     if run["status"] != "completed":
         sys.exit(f"Pull request #{number} is waiting for its ready Check run to finish.")
-    missing = [name for name in CHECK_JOBS
-               if jobs.get(name, {}).get("conclusion") != "success"]
-    if pull["baseRefName"] == "main" and checks.get("guard-change", {}).get("conclusion") != "SUCCESS":
-        missing.append("guard-change")
+    missing = [name for name in CHECK_JOBS if not passed(jobs.get(name, {}))]
+    if pull["baseRefName"] == "main":
+        guard = require_run(deadline, number, pull, "guard-change")
+        guard_job = suite_jobs(deadline, guard).get("guard-change", {})
+        if guard["status"] != "completed" or not passed(guard_job):
+            missing.append("guard-change")
     if missing:
         sys.exit(f"Pull request #{number} has no passing {', '.join(missing)} on its current checks.")
     print(f"Pull request #{number} has passing checks on {pull['headRefOid']} in {run['html_url']}.")
@@ -205,32 +240,25 @@ def await_merge(number, timeout, interval):
 
             # GitHub may still show the old head while an update is being applied.
             if head != updated_head:
-                failed_check = any(
-                    name in CHECK_JOBS and check["status"] == "COMPLETED"
-                    and check["conclusion"] in FAILED_CONCLUSIONS
-                    for name, check in checks.items()
-                )
-                if failed_check:
-                    run, jobs = latest_check(read_deadline, number, pull)
+                for workflow, names in (("check", CHECK_JOBS), ("guard-change", ("guard-change",))):
+                    if not checks.intersection(names):
+                        continue
+                    run = latest_run(read_deadline, number, pull, workflow)
+                    if not run:
+                        continue
+                    jobs = suite_jobs(read_deadline, run)
                     if "mutation deferred (draft)" in jobs:
-                        jobs = {}
-                    for name in CHECK_JOBS:
+                        continue
+                    for name in names:
                         job = jobs.get(name, {})
                         conclusion = (job.get("conclusion") or "").upper()
-                        current_attempt = run and (run["status"] == "completed"
-                                                   or job.get("run_attempt", 1) == run.get("run_attempt", 1))
+                        current_attempt = (run["status"] == "completed"
+                                           or job.get("run_attempt", 1) == run.get("run_attempt", 1))
                         if current_attempt and job.get("status") == "completed" and conclusion in FAILED_CONCLUSIONS:
                             sys.exit(
                                 f"Pull request #{number} required check {name} "
                                 f"finished with {conclusion} at {head}."
                             )
-                for name, check in checks.items():
-                    if (name == "guard-change" and check["status"] == "COMPLETED"
-                            and check["conclusion"] in FAILED_CONCLUSIONS):
-                        sys.exit(
-                            f"Pull request #{number} required check {name} "
-                            f"finished with {check['conclusion']} at {head}."
-                        )
             if merge_state == "BEHIND":
                 base = read_gh(deadline, parse_base, "api",
                                "repos/{owner}/{repo}/git/ref/heads/main", "--jq", ".object.sha")
@@ -248,7 +276,7 @@ def await_merge(number, timeout, interval):
                         updated_head = head
     except subprocess.TimeoutExpired:
         pass
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as error:
         sys.exit(f"Could not wait for pull request #{number}: {error}")
 
     if update_error is not None:
@@ -272,14 +300,16 @@ def main():
                         help="time limit in seconds (default: 3600)")
     parser.add_argument("--interval", type=positive_seconds, default=15,
                         help="seconds between polls (default: 15)")
-    parser.add_argument("--check", action="store_true", help="Verify the current checks once without updating the PR")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="Verify the current checks once without updating the PR")
+    mode.add_argument("--cancel-ready-command", action="store_true", help="Print the cancellation command before returning to draft")
     args = parser.parse_args()
     if args.number <= 0:
         parser.error("pull request number must be positive")
-    if args.check:
+    if args.check or args.cancel_ready_command:
         try:
-            verify_checks(str(args.number), args.timeout)
-        except (OSError, subprocess.SubprocessError, ValueError, KeyError) as error:
+            verify_checks(str(args.number), args.timeout, args.cancel_ready_command)
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
             sys.exit(f"Could not verify pull request #{args.number}: {error}")
         return
     await_merge(str(args.number), args.timeout, args.interval)

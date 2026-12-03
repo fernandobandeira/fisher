@@ -73,6 +73,8 @@ class RecordedHistories(unittest.TestCase):
                 return [[unrelated, activity]] if pushed else [[unrelated]]
             if path.endswith(f"/pulls/{number}"):
                 return pull
+            if path.endswith(f"/commits/{head}/pulls"):
+                return [pull]
             if path.endswith("/check.yml/runs"):
                 return [{"workflow_runs": list(reversed(checks))}]
             if path.endswith("/guard-change.yml/runs") and guards:
@@ -104,6 +106,57 @@ class RecordedHistories(unittest.TestCase):
         }, draft=True)
         self.assertEqual(status, 4)
         self.assertIn("Push-to-green: deferred (draft pull request)", output)
+
+    def test_historical_draft_is_identified_by_its_deferral_job(self):
+        status, output = self.measure(179, "branch", "stack-base", None, [run(100, "14:30:01")], [], {
+            100: jobs(("mutation deferred (draft)", None, "14:30:09", "success")),
+        }, historical=100)
+        self.assertEqual(status, 4)
+        self.assertIn("Push-to-green: deferred (draft pull request)", output)
+
+    def test_current_draft_cancelled_before_creating_the_deferral_job(self):
+        status, output = self.measure(179, "branch", "stack-base", None, [run(100, "14:30:01")], [], {
+            100: jobs(("check", None, "14:30:09", "cancelled")),
+        }, draft=True)
+        self.assertEqual(status, 4)
+        self.assertIn("Push-to-green: deferred (draft pull request)", output)
+
+    def test_historical_draft_uses_its_conversion_event_after_readiness(self):
+        checks = [run(100, "14:31:01"), run(101, "14:41:01")]
+        status, output = self.measure(179, "branch", "stack-base", None, checks, [], {
+            100: [],
+            101: green_jobs("14:42:00", "14:42:00", "14:43:00"),
+        }, historical=100, stages=[
+            ("14:31:00", "ConvertToDraftEvent"), ("14:41:00", "ReadyForReviewEvent"),
+        ])
+        self.assertEqual(status, 4)
+        self.assertIn("Push-to-green: deferred (draft pull request)", output)
+
+    def test_running_draft_defers_the_clock_until_its_checks_finish(self):
+        status, output = self.measure(179, "branch", "stack-base", None,
+                                      [run(100, "14:30:01", "in_progress")], [], {
+            100: jobs(("mutation deferred (draft)", None, None, None)),
+        }, draft=True)
+        self.assertEqual(status, 3)
+        self.assertIn("Push-to-green: pending (draft checks still running)", output)
+
+    def test_conversion_clips_an_old_ready_run_even_without_a_new_suite(self):
+        status, output = self.measure(179, "branch", "stack-base", "14:30:00", [run(100, "14:30:01")], [], {
+            100: green_jobs("14:31:00", "14:31:00", "14:32:00"),
+        }, historical=100, stages=[("14:31:30", "ConvertToDraftEvent")])
+        self.assertEqual(status, 1)
+        self.assertIn("checks superseded before first green", output)
+
+    def test_historical_ready_run_cannot_borrow_green_after_conversion(self):
+        checks = [run(100, "14:30:01"), run(101, "14:34:01")]
+        status, output = self.measure(179, "branch", "stack-base", "14:30:00", checks, [], {
+            100: green_jobs("14:31:00", "14:31:00", "14:32:00"),
+            101: green_jobs("14:35:00", "14:35:00", "14:36:00"),
+        }, historical=100, stages=[
+            ("14:31:30", "ConvertToDraftEvent"), ("14:34:00", "ReadyForReviewEvent"),
+        ])
+        self.assertEqual(status, 1)
+        self.assertIn("checks superseded before first green", output)
 
     def test_readiness_restarts_same_head_and_keeps_earlier_guard(self):
         checks = [run(100, "14:30:01"), run(102, "14:34:01"), run(103, "14:40:01", "in_progress")]

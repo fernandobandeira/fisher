@@ -100,7 +100,8 @@ tests::draws::the_reference_past_the_horizon_gives_the_staged_root_scores_of_the
 tests::draws::the_staged_root_scores_hold_with_the_second_occurrence
 tests::syzygy::past_the_horizon::the_search_compares_with_the_table_reference_on_published_perft_roots_past_the_horizon
 tests::several_variations::plain_minimax_passes_the_comparison_corpus
-tests::syzygy::with_no_table_the_reference_gives_what_it_gave_before'
+tests::syzygy::with_no_table_the_reference_gives_what_it_gave_before
+tests::syzygy::options::the_reference_past_the_horizon_gives_every_staged_root_score_under_the_options'
 reference_past_the_horizon() {
     output=$(cargo test --locked --release -p search --lib -- --exact --ignored \
         $reference_past_the_horizon_tests 2>&1) || {
@@ -108,14 +109,14 @@ reference_past_the_horizon() {
         return 1
     }
     # A misspelt name runs nothing and passes, and a run that ends early
-    # prints no summary: require the summary of all thirteen passing.
-    if ! printf '%s\n' "$output" | grep -Eq '^test result: ok\. 13 passed; 0 failed;'; then
-        printf '%s\nExpected exactly thirteen ignored tests to run and pass.\n' "$output"
+    # prints no summary: require the summary of all fourteen passing.
+    if ! printf '%s\n' "$output" | grep -Eq '^test result: ok\. 14 passed; 0 failed;'; then
+        printf '%s\nExpected exactly fourteen ignored tests to run and pass.\n' "$output"
         return 1
     fi
 }
 check 'Reference past the horizon in release' \
-    'cargo test --locked --release -p search --lib -- --exact --ignored <the thirteen tests named in scripts/check>' \
+    'cargo test --locked --release -p search --lib -- --exact --ignored <the fourteen tests named in scripts/check>' \
     reference_past_the_horizon
 check Glossary 'cargo xtask glossary' cargo xtask glossary
 check 'Crate interfaces' 'cargo xtask interfaces' cargo xtask interfaces

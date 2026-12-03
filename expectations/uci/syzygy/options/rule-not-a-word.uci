@@ -1,0 +1,20 @@
+# Staged by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03. See
+# ../../../syzygy/options/README.md. Run from the repository root.
+# D156 (fisher-r6y, 2026-12-03): a malformed or out-of-range value for any
+# of SyzygyProbeDepth, Syzygy50MoveRule and SyzygyProbeLimit, or a
+# Syzygy50MoveRule value that is neither true nor false, ends fisher as D101,
+# D102 and D130 do: one info string on standard output that says what it
+# could not do, then a non-zero exit status, and nothing after it (the
+# ! fail record). D21 is not followed for them. The text is the one the
+# stager proposes, in the form of Hash's (uci/hash/zero.uci); the owner
+# reads it before merge. Stockfish 19 ignores such a value in silence
+# (Option::operator= in src/ucioption.cpp returns before setting it), so no
+# expected value here comes from Stockfish.
+# Input stays open: fisher must end by itself, not at the end of input.
+# "maybe" is neither true nor false.
+
+> isready
+< readyok
+> setoption name Syzygy50MoveRule value maybe
+< info string setoption failed: Syzygy50MoveRule requires true or false; exiting
+! fail

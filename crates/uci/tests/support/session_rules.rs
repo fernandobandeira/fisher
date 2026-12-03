@@ -41,7 +41,9 @@
 //! The response to `uci` may carry the `Hash` line of fisher-a2q.1 (D100 of
 //! the Hash decisions) in Stockfish 19's place, before `Ponder` and
 //! `MultiPV`; the `Ponder` line and its `setoption` are staged: see
-//! `PONDER_OPTION_DECLARED`.
+//! `PONDER_OPTION_DECLARED`. The three Syzygy options of D155 follow the
+//! `SyzygyPath` line once declared, and are rejected during a search like
+//! the others: see `SYZYGY_OPTIONS_DECLARED`.
 //! Commands use ordinary UCI spelling. A report belongs to the one
 //! accepted search in progress.
 
@@ -73,6 +75,15 @@ pub(super) const PONDER_MOVE_REQUIRED: bool = true;
 /// answered as D110 says. Until then fisher ignores the name, and the
 /// checker expects today's response.
 pub(super) const PONDER_OPTION_DECLARED: bool = true;
+
+/// Staged on 2026-12-03 for fisher-a2q.10 to fisher-a2q.12. Their
+/// implementation sets it to `true` in the commit that declares the options
+/// (D155): from then on the response to `uci` declares `SyzygyProbeDepth`,
+/// `Syzygy50MoveRule` and `SyzygyProbeLimit` after `SyzygyPath`, in that
+/// order, and a `setoption` for any of them during a search is rejected
+/// with the busy diagnostic (D46, D159). Until then fisher ignores the
+/// names, and the checker expects today's response.
+pub(super) const SYZYGY_OPTIONS_DECLARED: bool = true;
 
 pub(super) struct ScriptedInput {
     lines: mpsc::Sender<String>,
@@ -317,6 +328,9 @@ enum CommandResponse {
     PonderOption,
     MultiPvOption,
     SyzygyPathOption,
+    SyzygyProbeDepthOption,
+    Syzygy50MoveRuleOption,
+    SyzygyProbeLimitOption,
     UciOk,
 }
 
@@ -586,6 +600,16 @@ impl<'a> Session<'a> {
             ("option name SyzygyPath type string default <empty>", _) => {
                 CommandResponse::SyzygyPathOption
             }
+            // D155: Stockfish 19's lines, verbatim.
+            ("option name SyzygyProbeDepth type spin default 1 min 1 max 100", _) => {
+                CommandResponse::SyzygyProbeDepthOption
+            }
+            ("option name Syzygy50MoveRule type check default true", _) => {
+                CommandResponse::Syzygy50MoveRuleOption
+            }
+            ("option name SyzygyProbeLimit type spin default 7 min 0 max 7", _) => {
+                CommandResponse::SyzygyProbeLimitOption
+            }
             ("uciok", _) => CommandResponse::UciOk,
             (_, Some(text)) if payload(text, "name ") => CommandResponse::IdName,
             (_, Some(text)) if payload(text, "author ") => CommandResponse::IdAuthor,
@@ -693,6 +717,9 @@ impl<'a> Session<'a> {
                 | CommandResponse::PonderOption
                 | CommandResponse::MultiPvOption
                 | CommandResponse::SyzygyPathOption
+                | CommandResponse::SyzygyProbeDepthOption
+                | CommandResponse::Syzygy50MoveRuleOption
+                | CommandResponse::SyzygyProbeLimitOption
                 | CommandResponse::UciOk => 10,
             };
             return Err((rule, "bestmove preceded an outstanding command response"));
@@ -780,8 +807,18 @@ fn uci_responses() -> impl Iterator<Item = CommandResponse> {
     .chain([
         CommandResponse::MultiPvOption,
         CommandResponse::SyzygyPathOption,
-        CommandResponse::UciOk,
     ])
+    .chain(
+        SYZYGY_OPTIONS_DECLARED
+            .then_some([
+                CommandResponse::SyzygyProbeDepthOption,
+                CommandResponse::Syzygy50MoveRuleOption,
+                CommandResponse::SyzygyProbeLimitOption,
+            ])
+            .into_iter()
+            .flatten(),
+    )
+    .chain([CommandResponse::UciOk])
 }
 
 fn payload(text: &str, prefix: &str) -> bool {
@@ -823,6 +860,16 @@ fn option_response<'a>(
     // As in Stockfish, the token before the name can be any word.
     let mut words = words.skip(1);
     let name = words.next()?;
+    // D159: any value for these during a search gets the busy diagnostic;
+    // an idle bad value ends fisher (D156), which the checker does not
+    // judge.
+    if SYZYGY_OPTIONS_DECLARED
+        && ["SyzygyProbeDepth", "Syzygy50MoveRule", "SyzygyProbeLimit"]
+            .iter()
+            .any(|option| name.eq_ignore_ascii_case(option))
+    {
+        return busy.then_some(CommandResponse::SetOptionRejected);
+    }
     let ponder = PONDER_OPTION_DECLARED && name.eq_ignore_ascii_case("Ponder");
     if !ponder && !name.eq_ignore_ascii_case("MultiPV") {
         return None;

@@ -19,7 +19,7 @@ fn zeroing_moves_and_wdl_ranks_reverse_the_childs_result() {
         (Wdl::Loss, 1, 262_144, 20_000),
     ] {
         assert_eq!(dtz_from_wdl(child), dtz);
-        let actual = rank_wdl(child);
+        let actual = rank_wdl(child, true);
         assert_eq!((actual.order, actual.score), (rank, score));
     }
 }
@@ -39,7 +39,13 @@ fn near_the_fifty_move_limit_the_score_uses_dtz_and_the_clock() {
         // random-5:1229 g4h4 is a blessed loss.
         (-123, 0, -130_949, -1),
     ] {
-        let actual = rank_dtz(dtz, clock, false, false);
+        let actual = DtzRanking {
+            clock,
+            repeated: false,
+            distance_breaks_ties: false,
+            fifty_move_rule: true,
+        }
+        .rank(dtz);
         assert_eq!((actual.order, actual.score), (rank, score));
     }
 }
@@ -76,7 +82,8 @@ fn a_stalemating_move_at_a_tablebase_root_is_a_draw() -> Result<(), Box<dyn std:
         .ok_or("missing Qf7")?;
 
     let earlier = EarlierPositions::new(&[], &root);
-    let ranked = rank_moves(&tables, &root, &earlier)?.ok_or("unranked root")?;
+    let probing = Probing::new(&tables, crate::TablebaseProbing::default());
+    let ranked = rank_moves(probing, &root, &earlier)?.ok_or("unranked root")?;
     // Qf7 covers g8. The white king covers g7 and h7. Black has
     // no legal move and is not in check, so D151 scores a draw.
     assert_eq!(ranked.ranks.get(index).ok_or("Qf7 has no rank")?.score, 0);

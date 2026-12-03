@@ -126,6 +126,31 @@ mod transcript_documents {
 
     register_transcripts! {
         play_transcript {
+            syzygy_options_accepted_values => "syzygy/options/accepted-values",
+            syzygy_options_during_search_limit => "syzygy/options/during-search-limit",
+            syzygy_options_during_search_probe_depth => "syzygy/options/during-search-probe-depth",
+            syzygy_options_during_search => "syzygy/options/during-search",
+            syzygy_options_fifty_moves_rule_off => "syzygy/options/fifty-moves-rule-off",
+            syzygy_options_limit_0_ranked_root => "syzygy/options/limit-0-ranked-root",
+            syzygy_options_limit_0 => "syzygy/options/limit-0",
+            syzygy_options_limit_3_ranked_root => "syzygy/options/limit-3-ranked-root",
+            syzygy_options_limit_3 => "syzygy/options/limit-3",
+            syzygy_options_limit_above_maximum => "syzygy/options/limit-above-maximum",
+            syzygy_options_limit_empty_value => "syzygy/options/limit-empty-value",
+            syzygy_options_limit_negative => "syzygy/options/limit-negative",
+            syzygy_options_limit_two_values => "syzygy/options/limit-two-values",
+            syzygy_options_probe_depth_2_limit_above => "syzygy/options/probe-depth-2-limit-above",
+            syzygy_options_probe_depth_2 => "syzygy/options/probe-depth-2",
+            syzygy_options_probe_depth_3_fewer_pieces => "syzygy/options/probe-depth-3-fewer-pieces",
+            syzygy_options_probe_depth_above_maximum => "syzygy/options/probe-depth-above-maximum",
+            syzygy_options_probe_depth_fraction => "syzygy/options/probe-depth-fraction",
+            syzygy_options_probe_depth_lowercase_name => "syzygy/options/probe-depth-lowercase-name",
+            syzygy_options_probe_depth_no_value => "syzygy/options/probe-depth-no-value",
+            syzygy_options_probe_depth_not_a_number => "syzygy/options/probe-depth-not-a-number",
+            syzygy_options_probe_depth_zero => "syzygy/options/probe-depth-zero",
+            syzygy_options_rule_no_value => "syzygy/options/rule-no-value",
+            syzygy_options_rule_not_a_word => "syzygy/options/rule-not-a-word",
+            syzygy_options_rule_number => "syzygy/options/rule-number",
             draws_opening_4_moves => "draws/opening-4-moves",
             draws_opening_4_fen => "draws/opening-4-fen",
             draws_fifty_moves => "draws/fifty-moves",
@@ -226,21 +251,30 @@ mod transcript_documents {
             syzygy_found_files => "syzygy/found-files",
             syzygy_missing_directory => "syzygy/missing-directory",
             syzygy_no_value => "syzygy/no-value",
-            syzygy_search_castling_right_kept => "syzygy/search/castling-right-kept",
             syzygy_search_castling_right_kept_no_path => "syzygy/search/castling-right-kept-no-path",
-            syzygy_search_drawn_capture => "syzygy/search/drawn-capture",
             syzygy_search_drawn_capture_no_path => "syzygy/search/drawn-capture-no-path",
-            syzygy_search_lost_capture => "syzygy/search/lost-capture",
             syzygy_search_lost_capture_no_path => "syzygy/search/lost-capture-no-path",
-            syzygy_search_won_capture => "syzygy/search/won-capture",
-            syzygy_search_won_capture_castling => "syzygy/search/won-capture-castling",
             syzygy_search_won_capture_castling_no_path => "syzygy/search/won-capture-castling-no-path",
-            syzygy_search_won_capture_mate => "syzygy/search/won-capture-mate",
             syzygy_search_won_capture_mate_no_path => "syzygy/search/won-capture-mate-no-path",
             syzygy_search_won_capture_no_path => "syzygy/search/won-capture-no-path",
             syzygy_tbhits => "syzygy/tbhits",
         }
         play_colon_separated_transcript {
+            syzygy_options_blessed_capture_rule_off => "syzygy/options/blessed-capture-rule-off",
+            syzygy_options_blessed_capture => "syzygy/options/blessed-capture",
+            syzygy_options_blessed_root_rule_off => "syzygy/options/blessed-root-rule-off",
+            syzygy_options_blessed_root => "syzygy/options/blessed-root",
+            syzygy_options_cursed_capture_rule_off => "syzygy/options/cursed-capture-rule-off",
+            syzygy_options_cursed_capture => "syzygy/options/cursed-capture",
+            syzygy_options_cursed_root_clock_99_rule_off => "syzygy/options/cursed-root-clock-99-rule-off",
+            syzygy_options_cursed_root_clock_99_wdl_only_rule_off => "syzygy/options/cursed-root-clock-99-wdl-only-rule-off",
+            syzygy_options_cursed_root_clock_99_wdl_only => "syzygy/options/cursed-root-clock-99-wdl-only",
+            syzygy_options_cursed_root_clock_99 => "syzygy/options/cursed-root-clock-99",
+            syzygy_options_cursed_root_rule_off => "syzygy/options/cursed-root-rule-off",
+            syzygy_options_cursed_root_wdl_only_rule_off => "syzygy/options/cursed-root-wdl-only-rule-off",
+            syzygy_options_cursed_root_wdl_only => "syzygy/options/cursed-root-wdl-only",
+            syzygy_options_cursed_root => "syzygy/options/cursed-root",
+            syzygy_options_during_search_rule => "syzygy/options/during-search-rule",
             syzygy_one_missing_directory => "syzygy/one-missing-directory",
             syzygy_two_directories => "syzygy/two-directories",
             syzygy_whitespace => "syzygy/whitespace",
@@ -252,6 +286,12 @@ mod transcript_documents {
             pondering_changes_no_score => "pondering/scores-go" and "pondering/scores-ponder",
         }
         compare_responses {
+            syzygy_options_defaults_castling_right_kept => "syzygy/search/castling-right-kept" and "syzygy/options/defaults/castling-right-kept",
+            syzygy_options_defaults_drawn_capture => "syzygy/search/drawn-capture" and "syzygy/options/defaults/drawn-capture",
+            syzygy_options_defaults_lost_capture => "syzygy/search/lost-capture" and "syzygy/options/defaults/lost-capture",
+            syzygy_options_defaults_won_capture_castling => "syzygy/search/won-capture-castling" and "syzygy/options/defaults/won-capture-castling",
+            syzygy_options_defaults_won_capture_mate => "syzygy/search/won-capture-mate" and "syzygy/options/defaults/won-capture-mate",
+            syzygy_options_defaults_won_capture => "syzygy/search/won-capture" and "syzygy/options/defaults/won-capture",
             ponder_option_changes_nothing => "pondering/unchanged-true" and "pondering/unchanged-false",
         }
     }
@@ -454,9 +494,12 @@ mod transcript_documents {
             let reply = search_info(reply).and_then(|info| info.full).map_or_else(
                 || reply.to_owned(),
                 |info| {
+                    let hits = info
+                        .tbhits
+                        .map_or_else(String::new, |hits| format!(" tbhits {hits}"));
                     reply.replacen(
-                        &format!(" nps {} time {} ", info.nps, info.time),
-                        " nps {nps} time {time} ",
+                        &format!(" nps {}{hits} time {} ", info.nps, info.time),
+                        &format!(" nps {{nps}}{hits} time {{time}} "),
                         1,
                     )
                 },
@@ -1553,6 +1596,8 @@ struct Session<I> {
     /// fisher's position, or `None` when the runner cannot know it.
     position: Option<Tracked>,
     tablebase_path: Option<String>,
+    /// The options of D155 the session set, for the replay with the tables.
+    table_options: principal_variation::TableOptions,
     /// Each search whose `bestmove` the runner has not read, oldest first.
     /// Each one was certainly started, so each gets exactly one `bestmove`.
     searches: VecDeque<Search>,
@@ -1572,6 +1617,7 @@ struct Session<I> {
 struct Search {
     position: Option<Tracked>,
     tablebase_path: Option<String>,
+    table_options: principal_variation::TableOptions,
     tables: Option<principal_variation::Tables>,
     infinite: bool,
     pondering: bool,
@@ -1587,6 +1633,7 @@ impl Search {
     fn new<'a>(
         position: Option<Tracked>,
         tablebase_path: Option<String>,
+        table_options: principal_variation::TableOptions,
         tokens: impl Iterator<Item = &'a str>,
     ) -> Self {
         let mut infinite = false;
@@ -1598,6 +1645,7 @@ impl Search {
         Self {
             position,
             tablebase_path,
+            table_options,
             tables: None,
             infinite,
             pondering,
@@ -1615,9 +1663,10 @@ impl Search {
                 .filter(|directory| !directory.is_empty())
                 .map(|directory| repository_root().join(directory))
                 .collect();
-            self.tables = Some(principal_variation::Tables::open(
-                directories.iter().map(PathBuf::as_path),
-            )?);
+            self.tables = Some(
+                principal_variation::Tables::open(directories.iter().map(PathBuf::as_path))?
+                    .with_options(self.table_options),
+            );
         }
         Ok(self.tables.as_ref())
     }
@@ -1677,6 +1726,7 @@ impl<I: TranscriptIo> Session<I> {
             timeout,
             position: Tracked::from_fen(Tracked::STARTING).ok(),
             tablebase_path: None,
+            table_options: principal_variation::TableOptions::DEFAULT,
             searches: VecDeque::new(),
             lost: false,
             quit: false,
@@ -1763,6 +1813,7 @@ impl<I: TranscriptIo> Session<I> {
             Some("go") => self.searches.push_back(Search::new(
                 self.position.clone(),
                 self.tablebase_path.clone(),
+                self.table_options,
                 tokens,
             )),
             Some("setoption") => self.track_tablebase_option(tokens, maybe_running),
@@ -1796,6 +1847,7 @@ impl<I: TranscriptIo> Session<I> {
                 _ => {}
             }
         }
+        track_table_option(&mut self.table_options, name, option);
     }
 
     /// The position of the search whose output the runner reads now.
@@ -4312,4 +4364,212 @@ mod past_the_horizon {
         );
         Ok(())
     }
+}
+
+// The options of fisher-r6y D155 in the replay (fisher-a2q.10 to
+// fisher-a2q.12, staged on 2026-12-03): the runner keeps the values a
+// session sets and replays a variation under D159, so a session of
+// expectations/syzygy/options/ is judged by Stockfish 19's rules for them.
+// The positions are that directory's; the table results are
+// shakmaty-syzygy's, not fisher's.
+const CURSED_CAPTURE: &str = "8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1";
+const CURSED_ROOT: &str = "8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 0 1";
+
+fn with_cursed_win() -> io::Result<principal_variation::Tables> {
+    principal_variation::Tables::open([
+        syzygy_directory("").as_path(),
+        syzygy_directory("cursed-win").as_path(),
+    ])
+}
+
+fn options(probe_depth: u8, rule50: bool, limit: u8) -> principal_variation::TableOptions {
+    principal_variation::TableOptions {
+        probe_depth,
+        rule50,
+        limit,
+    }
+}
+
+#[test]
+fn without_the_fifty_move_rule_a_cursed_win_inside_the_search_scores_as_a_win() -> io::Result<()> {
+    let start = chess_from_fen(CURSED_CAPTURE)?;
+    let rule_on = with_cursed_win()?;
+    let rule_off = with_cursed_win()?.with_options(options(1, false, 7));
+    for looks_past in [false, true] {
+        replay_with_tables(looks_past, &rule_on, &start, 2, 1, &["g7g5"])
+            .map_err(io::Error::other)?;
+        replay_with_tables(looks_past, &rule_off, &start, 2, 19_999, &["g7g5"])
+            .map_err(io::Error::other)?;
+        for (tables, wrong, right) in [(&rule_on, 19_999, 1), (&rule_off, 1, 19_999)] {
+            assert_eq!(
+                replay_with_tables(looks_past, tables, &start, 2, wrong, &["g7g5"]),
+                Err(format!(
+                    "{CURSED_CAPTURE}: principal variation ends at a table position after 1 \
+                     plies, so the score is {right}, not {wrong}"
+                ))
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn without_the_fifty_move_rule_a_cursed_win_root_scores_as_a_win() -> io::Result<()> {
+    let start = chess_from_fen(CURSED_ROOT)?;
+    let rule_on = with_cursed_win()?;
+    let rule_off = with_cursed_win()?.with_options(options(1, false, 7));
+    for looks_past in [false, true] {
+        for (tables, right, wrong) in [(&rule_on, 1, 20_000), (&rule_off, 20_000, 1)] {
+            replay_with_tables(looks_past, tables, &start, 1, right, &["d2e3"])
+                .map_err(io::Error::other)?;
+            assert_eq!(
+                replay_with_tables(looks_past, tables, &start, 1, wrong, &["d2e3"]),
+                Err(format!(
+                    "{CURSED_ROOT}: at a root the tables rank, d2e3 scores {right} (D154), \
+                     not {wrong}"
+                ))
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn below_the_limit_or_the_probe_depth_a_position_is_no_table_position() -> io::Result<()> {
+    let start = chess_from_fen(WON_CAPTURE)?;
+    // d4e5 leaves 4 pieces. At depth 2 one ply of depth remains below it.
+    for (probe_depth, limit, probed) in [
+        (1, 7, true),
+        (2, 7, true), // the limit exceeds the largest table: probe depth 0
+        (2, 4, false),
+        (1, 4, true),
+        (1, 3, false),
+        (1, 0, false),
+    ] {
+        let tables = principal_variation::Tables::open([syzygy_directory("").as_path()])?
+            .with_options(options(probe_depth, true, limit));
+        let result =
+            principal_variation::verify_with_tables(&tables, &[], &start, 2, 19_999, ["d4e5"]);
+        assert_eq!(
+            result.is_ok(),
+            probed,
+            "SyzygyProbeDepth {probe_depth}, SyzygyProbeLimit {limit}: {result:?}"
+        );
+    }
+    // With three plies below it, a probe depth of 2 reaches it.
+    let tables = principal_variation::Tables::open([syzygy_directory("").as_path()])?
+        .with_options(options(2, true, 4));
+    principal_variation::verify_with_tables(&tables, &[], &start, 3, 19_999, ["d4e5"])
+        .map_err(io::Error::other)
+}
+
+#[test]
+fn a_root_with_more_pieces_than_the_limit_is_not_ranked() -> io::Result<()> {
+    let start = chess_from_fen(RANKED_WON)?;
+    let limited = principal_variation::Tables::open([syzygy_directory("").as_path()])?
+        .with_options(options(1, true, 0));
+    // Not ranked: the variation must reach the depth and end at material.
+    assert_eq!(
+        principal_variation::verify_with_tables(&limited, &[], &start, 2, 20_000, ["c6c5"]),
+        Err(format!(
+            "{RANKED_WON}: principal variation expected 2 plies, got 1"
+        ))
+    );
+    principal_variation::verify_with_tables(&limited, &[], &start, 1, 100, ["c6c5"])
+        .map_err(io::Error::other)
+}
+
+/// D155 (fisher-a2q.10 to fisher-a2q.12): the value a `setoption` gives one
+/// of the three options. A value D156 rejects ends fisher, so only an
+/// accepted one is kept.
+fn track_table_option(
+    options: &mut principal_variation::TableOptions,
+    name: &str,
+    option: &[&str],
+) {
+    let ["value", value] = option else {
+        return;
+    };
+    let named = |expected: &str| name.eq_ignore_ascii_case(expected);
+    if named("SyzygyProbeDepth") {
+        let accepted = value.parse().ok().filter(|depth| (1..=100).contains(depth));
+        options.probe_depth = accepted.unwrap_or(options.probe_depth);
+    } else if named("SyzygyProbeLimit") {
+        let accepted = value.parse().ok().filter(|limit| *limit <= 7);
+        options.limit = accepted.unwrap_or(options.limit);
+    } else if named("Syzygy50MoveRule") {
+        options.rule50 = match value.to_ascii_lowercase().as_str() {
+            "true" => true,
+            "false" => false,
+            _ => options.rule50,
+        };
+    }
+}
+
+// The review of #239: at a halfmove clock of 99 every root move of the
+// cursed-win root reaches 100, and Syzygy50MoveRule changes the rank of d2e3,
+// not only its score: Stockfish 19's root_probe takes it as a draw with the
+// rule and probes DTZ without it (tbprobe.cpp line 1819), and root_probe_wdl
+// takes it as a draw either way (line 1884). Without the DTZ file, the root
+// at a clock of 0 keeps d2e3's cursed-win rank and shows it as a win only
+// without the rule (line 1896).
+const CURSED_ROOT_99: &str = "8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 99 1";
+
+#[test]
+fn the_fifty_move_rule_option_decides_each_root_probe_as_stockfish_does() -> io::Result<()> {
+    let wdl_only = || {
+        principal_variation::Tables::open([
+            syzygy_directory("").as_path(),
+            syzygy_directory("cursed-win-wdl").as_path(),
+        ])
+    };
+    let at_0 = chess_from_fen(CURSED_ROOT)?;
+    let at_99 = chess_from_fen(CURSED_ROOT_99)?;
+    let cases = [
+        (with_cursed_win()?, true, &at_99, CURSED_ROOT_99, 0, 20_000),
+        (with_cursed_win()?, false, &at_99, CURSED_ROOT_99, 20_000, 0),
+        (wdl_only()?, true, &at_99, CURSED_ROOT_99, 0, 20_000),
+        (wdl_only()?, false, &at_99, CURSED_ROOT_99, 0, 20_000),
+        (wdl_only()?, true, &at_0, CURSED_ROOT, 1, 20_000),
+        (wdl_only()?, false, &at_0, CURSED_ROOT, 20_000, 1),
+    ];
+    for (tables, rule50, start, fen, right, wrong) in cases {
+        let tables = tables.with_options(options(1, rule50, 7));
+        for looks_past in [false, true] {
+            replay_with_tables(looks_past, &tables, start, 1, right, &["d2e3"])
+                .map_err(io::Error::other)?;
+            assert_eq!(
+                replay_with_tables(looks_past, &tables, start, 1, wrong, &["d2e3"]),
+                Err(format!(
+                    "{fen}: at a root the tables rank, d2e3 scores {right} (D154), not {wrong}"
+                )),
+                "Syzygy50MoveRule {rule50}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn rule_off_dtz_supplies_the_best_ranked_fallback_at_large_halfmove_clocks() -> io::Result<()> {
+    let separator = if cfg!(windows) { ';' } else { ':' };
+    for clock in [3_000_000_000_u64, u64::MAX] {
+        // Astra's review of #240 reproduced f4c4 as the best ranked fallback.
+        let transcript = format!(
+            "> setoption name SyzygyPath value test-data/syzygy{separator}test-data/syzygy/cursed-win\n\
+             < info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).\n\
+             > setoption name Syzygy50MoveRule value false\n\
+             > position fen 8/3B4/8/1R6/5r2/4K3/8/5k2 b - - {clock} 1\n\
+             > go depth 0\n\
+             < bestmove f4c4\n\
+             > quit\n! exit\n"
+        );
+        run_transcript(
+            "ranked fallback after a large halfmove clock",
+            &transcript,
+            HANG_TIMEOUT,
+            Engine::start,
+        )?;
+    }
+    Ok(())
 }

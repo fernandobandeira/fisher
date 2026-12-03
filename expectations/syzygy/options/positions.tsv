@@ -1,0 +1,16 @@
+# The chosen roots of options.py in the committed KRBvKR pair (D158), with
+# both witnesses' results: python-chess 1.11.2's chess.syzygy and
+# shakmaty-syzygy 0.28.1 (../shakmaty-probe), which agree on every root and
+# every position after a root move (root-moves.tsv), with the pair and with
+# its WDL file alone. Fields split at tabs: id, FEN, WDL (2 win, 1 cursed
+# win, 0 draw, -1 blessed loss, -2 loss, for the side to move, as if the
+# halfmove clock were 0), DTZ, and the KRBvKR position the root's capture
+# enters, or - for a root in KRBvKR. A 6-piece root is in no table: its
+# WDL and DTZ are -.
+# Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
+id	fen	wdl	dtz	enters
+cursed-root	8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 0 1	1	116	-
+cursed-root@99	8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 99 1	1	116	-
+blessed-root	8/3B4/8/1R6/5r2/4K3/8/5k2 b - - 0 1	-1	-115	-
+cursed-capture	8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1	-	-	g7g5 8/3B4/8/6R1/2r5/4K3/8/6k1 b - - 0 1 wdl -1
+blessed-capture	8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1	-	-	f3f4 8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 0 2 wdl 1

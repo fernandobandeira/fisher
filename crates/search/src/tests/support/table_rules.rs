@@ -25,6 +25,30 @@
 //!   `root_probe_wdl` and `rank_root_moves`, which turn probing inside the
 //!   search off when the root is in the tables (fisher-r6y D137).
 //!
+//! The three options of D155 (fisher-a2q.10 to fisher-a2q.12, staged on
+//! 2026-12-03 by an author who implements none of them) are `Settings`,
+//! read in the same revision (fisher-r6y D159):
+//!
+//! - `src/syzygy/tbprobe.cpp` lines 1916 to 1927 (`rank_root_moves`): the
+//!   limit in use, Stockfish's `cardinality`, is the smaller of
+//!   `SyzygyProbeLimit` and the largest table; when `SyzygyProbeLimit`
+//!   exceeds the largest table the probe depth in use is 0, and otherwise
+//!   it is `SyzygyProbeDepth`. A limit in use of 0 probes nothing.
+//! - `src/search.cpp` lines 923 to 929: a position is probed only with no
+//!   more pieces than the limit in use, and, when its pieces equal that
+//!   limit, with a remaining depth of at least the probe depth in use.
+//!   fisher's remaining depth at a position, its search depth less its ply,
+//!   is Stockfish's `depth` there: both count plies, and Stockfish probes in
+//!   `search` only, never in `qsearch`, where its depth has run out, as
+//!   fisher probes nothing at the horizon (D128). Stockfish's reductions and
+//!   extensions change which depth a node gets, not this mapping.
+//! - `src/search.cpp` line 942: `drawScore` is 0 without
+//!   `Syzygy50MoveRule`, so a cursed win is a lower bound and a blessed loss
+//!   an upper bound, scored as a win and a loss are.
+//! - `src/syzygy/tbprobe.cpp` line 1819 (`root_probe`): without the rule, a
+//!   root move to a draw by the fifty-move rule is probed by DTZ, not taken
+//!   as a draw.
+//!
 //! In fisher's units (D128), a win at `ply` plies from the root scores
 //! `TABLE_WIN - ply`, above every material score and below every mate score.
 //! A draw scores 0. A cursed win scores 1 and a blessed loss -1, where
@@ -52,21 +76,106 @@ pub(super) const COMMITTED: &[&str] = &[concat!(
     "/../../test-data/syzygy"
 )];
 
+/// The committed set and the 5-piece pair of D158 that holds a cursed win
+/// and a blessed loss (`test-data/syzygy/cursed-win/`, `KRBvKR`).
+pub(super) const WITH_CURSED_WIN: &[&str] = &[
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy"),
+    concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../test-data/syzygy/cursed-win"
+    ),
+];
+
+/// The committed set and the WDL file of the pair alone
+/// (`test-data/syzygy/cursed-win-wdl/`): a root in `KRBvKR` has no DTZ.
+pub(super) const WITH_CURSED_WIN_WDL: &[&str] = &[
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy"),
+    concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../test-data/syzygy/cursed-win-wdl"
+    ),
+];
+
 /// A directory that holds no table (`test-data/syzygy/empty/`).
 pub(super) const EMPTY: &[&str] = &[concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../test-data/syzygy/empty"
 )];
 
-/// The tables found in some directories, and the largest of them.
+/// The options of D155: `SyzygyProbeDepth`, `Syzygy50MoveRule` and
+/// `SyzygyProbeLimit`, as the GUI sets them.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(super) struct Settings {
+    pub(super) probe_depth: u8,
+    pub(super) rule50: bool,
+    pub(super) limit: u8,
+}
+
+impl Settings {
+    /// Stockfish 19's defaults (D155), which are D128.
+    pub(super) const DEFAULT: Self = Self {
+        probe_depth: 1,
+        rule50: true,
+        limit: 7,
+    };
+}
+
+/// The tables found in some directories, the largest of them, and the
+/// options they are probed under.
 pub(super) struct Tables {
     tablebase: Tablebase<Chess>,
+    settings: Settings,
 }
 
 impl Tables {
     /// The largest number of pieces of any table loaded, 0 with none.
     pub(super) fn largest(&self) -> usize {
         self.tablebase.max_pieces()
+    }
+
+    /// Stockfish's `cardinality`: the smaller of the limit and the largest
+    /// table.
+    pub(super) fn limit_in_use(&self) -> usize {
+        usize::from(self.settings.limit).min(self.largest())
+    }
+
+    /// Stockfish's `probeDepth`: 0 when the limit exceeds the largest table.
+    pub(super) fn probe_depth_in_use(&self) -> usize {
+        if usize::from(self.settings.limit) > self.largest() {
+            0
+        } else {
+            usize::from(self.settings.probe_depth)
+        }
+    }
+
+    /// The options of search.cpp lines 923 to 929, at a position that is
+    /// not the root with `remaining` plies of depth: at least one, no more
+    /// pieces than the limit in use, the probe depth in use where its pieces
+    /// equal that limit, a halfmove clock of 0 and no castling right.
+    pub(super) fn allows(&self, position: &Chess, remaining: usize) -> bool {
+        // The cheap tests first: most positions a walk meets are at the
+        // horizon or have a halfmove clock above 0.
+        if remaining == 0
+            || position.halfmoves() != 0
+            || !position.castles().castling_rights().is_empty()
+        {
+            return false;
+        }
+        let pieces = position.board().occupied().count();
+        let limit = self.limit_in_use();
+        limit > 0 && pieces <= limit && (pieces < limit || remaining >= self.probe_depth_in_use())
+    }
+
+    /// search.cpp lines 942 to 953 under the options: `probe_score`, with a
+    /// cursed win and a blessed loss scored as a win and a loss without
+    /// `Syzygy50MoveRule`.
+    pub(super) fn probe(&self, wdl: Wdl, ply: u8) -> Probe {
+        let wdl = match wdl {
+            Wdl::CursedWin if !self.settings.rule50 => Wdl::Win,
+            Wdl::BlessedLoss if !self.settings.rule50 => Wdl::Loss,
+            wdl @ (Wdl::Win | Wdl::CursedWin | Wdl::Draw | Wdl::BlessedLoss | Wdl::Loss) => wdl,
+        };
+        probe_score(wdl, ply)
     }
 
     /// D128's conditions, at a position that is not the root and has a
@@ -94,11 +203,23 @@ impl Tables {
     /// capture or pawn move, needs no DTZ table, as in Stockfish's
     /// `probe_dtz`.
     fn dtz_probe_succeeds(&self, position: &Chess) -> bool {
+        self.dtz(position).is_some()
+    }
+
+    /// The DTZ table's distance for `position`, from its side to move, with
+    /// its rounding ignored, or `None` when the DTZ table it needs is not
+    /// loaded.
+    pub(super) fn dtz(&self, position: &Chess) -> Option<i32> {
         match self.tablebase.probe_dtz(position) {
-            Ok(_) => true,
-            Err(SyzygyError::MissingTable { .. }) => false,
+            Ok(dtz) => Some(dtz.ignore_rounding().0),
+            Err(SyzygyError::MissingTable { .. }) => None,
             Err(error) => unreachable!("shakmaty-syzygy cannot probe {position:?}: {error}"),
         }
+    }
+
+    /// Whether `Syzygy50MoveRule` is on.
+    pub(super) fn rule50(&self) -> bool {
+        self.settings.rule50
     }
 }
 
@@ -108,11 +229,11 @@ impl Tables {
     /// score a variation that ends there must have. For the replay of a
     /// principal variation.
     pub(super) fn score_at(&self, position: &Chess, ply: u8) -> Option<i32> {
-        if !self.may_probe(position) {
+        if !self.allows(position, usize::MAX) {
             return None;
         }
         let (Probe::Exact(score) | Probe::Lower(score) | Probe::Upper(score)) =
-            probe_score(self.wdl(position)?, ply);
+            self.probe(self.wdl(position)?, ply);
         Some(score)
     }
 }
@@ -143,46 +264,61 @@ pub(super) fn probe_score(wdl: Wdl, ply: u8) -> Probe {
 
 /// The tables of `directories`, WDL and DTZ, loaded once per test process.
 pub(super) fn tables(directories: &'static [&'static str]) -> Arc<Tables> {
-    load(directories, true)
+    load(directories, true, Settings::DEFAULT)
 }
 
 /// The WDL tables of `directories` alone, as if their DTZ files were
 /// missing, loaded once per test process.
 pub(super) fn wdl_tables(directories: &'static [&'static str]) -> Arc<Tables> {
-    load(directories, false)
+    load(directories, false, Settings::DEFAULT)
 }
 
-type Loaded = HashMap<(&'static [&'static str], bool), Arc<Tables>>;
+/// The tables of `directories`, WDL and DTZ, probed under `settings`.
+pub(super) fn tables_with(directories: &'static [&'static str], settings: Settings) -> Arc<Tables> {
+    load(directories, true, settings)
+}
 
-fn load(directories: &'static [&'static str], with_dtz: bool) -> Arc<Tables> {
+type Loaded = HashMap<(&'static [&'static str], bool, Settings), Arc<Tables>>;
+
+fn load(directories: &'static [&'static str], with_dtz: bool, settings: Settings) -> Arc<Tables> {
     static LOADED: OnceLock<Mutex<Loaded>> = OnceLock::new();
     let mut loaded = LOADED
         .get_or_init(Mutex::default)
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    Arc::clone(loaded.entry((directories, with_dtz)).or_insert_with(|| {
-        let mut tablebase = Tablebase::new();
-        for directory in directories {
-            let files = std::fs::read_dir(directory)
-                .unwrap_or_else(|error| unreachable!("cannot read {directory}: {error}"));
-            for file in files {
-                let path = file
-                    .unwrap_or_else(|error| unreachable!("cannot read {directory}: {error}"))
-                    .path();
-                let wanted = match path.extension().and_then(|extension| extension.to_str()) {
-                    Some("rtbw") => true,
-                    Some("rtbz") => with_dtz,
-                    _ => false,
-                };
-                if wanted {
-                    tablebase.add_file(&path).unwrap_or_else(|error| {
-                        unreachable!("cannot read {}: {error}", path.display())
-                    });
+    Arc::clone(
+        loaded
+            .entry((directories, with_dtz, settings))
+            .or_insert_with(|| {
+                let mut tablebase = Tablebase::new();
+                for directory in directories {
+                    let files = std::fs::read_dir(directory)
+                        .unwrap_or_else(|error| unreachable!("cannot read {directory}: {error}"));
+                    for file in files {
+                        let path = file
+                            .unwrap_or_else(|error| {
+                                unreachable!("cannot read {directory}: {error}")
+                            })
+                            .path();
+                        let wanted = match path.extension().and_then(|extension| extension.to_str())
+                        {
+                            Some("rtbw") => true,
+                            Some("rtbz") => with_dtz,
+                            _ => false,
+                        };
+                        if wanted {
+                            tablebase.add_file(&path).unwrap_or_else(|error| {
+                                unreachable!("cannot read {}: {error}", path.display())
+                            });
+                        }
+                    }
                 }
-            }
-        }
-        Arc::new(Tables { tablebase })
-    }))
+                Arc::new(Tables {
+                    tablebase,
+                    settings,
+                })
+            }),
+    )
 }
 
 /// Decides what the table says about the newest position of a walk, `ply`
@@ -192,12 +328,14 @@ fn load(directories: &'static [&'static str], with_dtz: bool) -> Arc<Tables> {
 pub(super) type TableRule = fn(&Tables, &Chess, u8, usize) -> Option<Probe>;
 
 /// D128: a position with a remaining depth of at least one ply that meets the
-/// conditions of `Tables::may_probe`, and that a loaded table holds.
+/// conditions of `Tables::may_probe`, and that a loaded table holds. Under
+/// options other than the defaults, D159: `Tables::allows` and
+/// `Tables::probe`; with the defaults they are D128's conditions and scores.
 pub(super) fn d128(tables: &Tables, position: &Chess, ply: u8, remaining: usize) -> Option<Probe> {
-    if remaining == 0 || !tables.may_probe(position) {
+    if !tables.allows(position, remaining) {
         return None;
     }
-    tables.wdl(position).map(|wdl| probe_score(wdl, ply))
+    tables.wdl(position).map(|wdl| tables.probe(wdl, ply))
 }
 
 /// fisher-r6y D137, as Stockfish 19's `Tablebases::rank_root_moves`
@@ -221,7 +359,8 @@ pub(super) fn probes_inside(tables: &Tables, game: &[Chess]) -> bool {
     let Some(root) = game.last() else {
         return true;
     };
-    if !(root.board().occupied().count() <= tables.largest()
+    // The limit in use (D159), the largest table under the defaults.
+    if !(root.board().occupied().count() <= tables.limit_in_use()
         && root.castles().castling_rights().is_empty())
     {
         return true;
@@ -273,7 +412,7 @@ fn root_probe_succeeds(tables: &Tables, line: &[Chess]) -> bool {
     };
     if child.halfmoves() == 0 {
         tables.wdl(child).is_some()
-    } else if fifty_move_rule(child) || third_occurrence(line) {
+    } else if (tables.settings.rule50 && fifty_move_rule(child)) || third_occurrence(line) {
         true
     } else {
         tables.dtz_probe_succeeds(child)

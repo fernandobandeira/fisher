@@ -9,6 +9,8 @@ expected results of probing these tables, and where each came from, are in
 | `*.rtbw`, `*.rtbz` | The 3 and 4 piece set: 35 WDL and 35 DTZ tables, 4,346,080 bytes (4.1 MiB). |
 | [`SHA256SUMS`](SHA256SUMS) | The published sha256 of each of those 70 tables. |
 | [`five pieces/`](five%20pieces/) | One 5-piece table, KPPPvK, as WDL and DTZ (78,752 bytes), for the two-directory and whitespace sessions. The directory name holds a space on purpose. |
+| [`cursed-win/`](cursed-win/README.md) | One 5-piece pair, KRBvKR, as WDL and DTZ (2,610,720 bytes), that holds a cursed win and a blessed loss (fisher-r6y D158, 2026-12-03). |
+| [`cursed-win-wdl/`](cursed-win-wdl/README.md) | The same `KRBvKR.rtbw`, without its DTZ file, for the roots ranked by WDL (D159, 2026-12-03). |
 | [`empty/`](empty/) | A directory with no table, only a README, for the empty-directory session. |
 | [`broken/`](broken/) | Six directories, each with one broken copy of `KRvKN.rtbw` or `KRvKN.rtbz` beside the other table of the pair intact, for the claim that a structurally broken table is reported, never read. |
 | [`download.tsv`](download.tsv) | The tables fisher does not commit: name, size in bytes, published sha256 and location, for [`scripts/fetch-syzygy`](../../scripts/fetch-syzygy). |
@@ -117,7 +119,9 @@ They are the smallest 5-piece pair on the server (78,752 bytes). With them,
 tables up to 5 pieces, so a session can tell a second directory from a
 repeated first one. They are not part of the 3 and 4 piece set D131 commits,
 and no expected table result reads them; scripts/check, mutation and
-coverage probe only the 70 tables above.
+coverage probe only the 70 tables above and, since D158, the KRBvKR pair of
+[`cursed-win/`](cursed-win/README.md), with its WDL copy in
+[`cursed-win-wdl/`](cursed-win-wdl/README.md).
 
 `empty/` holds only its README, because Git keeps no empty directory. A
 directory with no table in it is what the empty-directory session needs.

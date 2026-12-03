@@ -1,0 +1,54 @@
+# Staged by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03. See
+# ../../../syzygy/options/README.md. Run from the repository root.
+# D46 and D159 (fisher-r6y): a setoption for any of the three options during
+# a search gets the existing diagnostic and changes nothing, as SyzygyPath
+# does (uci/syzygy/during-search.uci). The busy rejection comes first, so a
+# value that would end fisher when idle (D156) is rejected like any other
+# and fisher plays on: the order fisher-a2q.1.1 chose for Hash. Stockfish 19
+# instead waits for the search to finish (UCIEngine::setoption).
+# The position is the first of go-infinite.uci, with the sole root move
+# h8g8; with no tables loaded, Black scores cp -900 at the depth-1 horizon
+# (fisher-2aj rules 2 and 3). Further reports may come before each response.
+# After stop, the session ends without a value having ended fisher: the
+# rejected 0 and 8 changed nothing.
+
+> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+> go infinite
+< info depth 1 multipv 1 score cp -900 nodes {nodes} nps {nps} time {time} pv h8g8
+> setoption name SyzygyProbeDepth value 2
+> isready
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< info string setoption rejected: waiting for stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< readyok
+> setoption name Syzygy50MoveRule value false
+> isready
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< info string setoption rejected: waiting for stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< readyok
+> setoption name SyzygyProbeLimit value 3
+> isready
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< info string setoption rejected: waiting for stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< readyok
+> setoption name SyzygyProbeDepth value 0
+> isready
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< info string setoption rejected: waiting for stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< readyok
+> setoption name SyzygyProbeLimit value 8
+> isready
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< info string setoption rejected: waiting for stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< readyok
+> stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove h8g8
+> isready
+< readyok
+> quit
+! exit

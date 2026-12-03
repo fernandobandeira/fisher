@@ -81,6 +81,28 @@ fn ranked_root_hits_reach_the_gui() -> io::Result<()> {
     Ok(())
 }
 
+#[test]
+fn the_probe_limit_changes_the_real_workers_search() -> io::Result<()> {
+    // In the staged limit-3.uci, d4e5 leaves four pieces. With limit 3
+    // the depth-two search scores cp 300 with no hits, instead of cp 19999.
+    let commands = format!(
+        "setoption name SyzygyPath value {DIRECTORY}\n\
+         setoption name SyzygyProbeLimit value 3\n\
+         position fen 8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1\ngo depth 2\n"
+    );
+    let (result, output) = run_until_reply(commands, b"bestmove ");
+    result?;
+    let output = String::from_utf8(output).map_err(io::Error::other)?;
+    assert!(output.starts_with(FOUND), "{output}");
+    assert!(
+        output.lines().any(|line| {
+            line.starts_with("info depth 2 multipv 1 score cp 300 ") && line.contains(" tbhits 0 ")
+        }),
+        "{output}"
+    );
+    Ok(())
+}
+
 struct WaitForReply {
     reply: Option<mpsc::Receiver<()>>,
     then_read: io::Cursor<&'static [u8]>,

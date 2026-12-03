@@ -9,7 +9,7 @@
         "+winning: score >= /* ~ changed by cargo-mutants ~ */ 0,"
       ],
       "proof": "The mate branch requires 100000 - abs(score) to fit in u8 and be no greater than depth. At score zero this difference is 100000, so the conversion fails and neither comparison is evaluated.",
-      "function_sha256": "bc27ccff2f75231b7a1218e77e131db35c4c7698c87107378bd3794df0eb57bf"
+      "function_sha256": "0d9096b217f5d3025c8a35b2afd6a39ab807201639e7f44352909343c1a1eb2c"
     },
     {
       "file": "crates/search/src/lib.rs",
@@ -20,7 +20,7 @@
         "+.is_some_and(|order| tie_order(index, priority) <= /* ~ changed by cargo-mutants ~ */ order)"
       ],
       "proof": "At each call to wins_tie, any stored order comes from an earlier best reply using the transposition table's move and includes its legal index. The candidate index belongs to a move the current loop has not searched. ordered_moves assigns an index to each legal move, sorts those entries and yields each distinct index once. The loop consumes each index at most once, stopping on a cutoff or error. An early score from a child, including a draw by rule or a tablebase probe, finishes the search of the current move within the same iteration. An exact or cutting tablebase probe can also return before the node's own loop starts. A non-cutting lower bound initializes no stored order and an upper bound caps the score after the loop. Neither affects which indices the loop consumes. The candidate and stored tuples therefore cannot compare equal, so < and <= agree.",
-      "function_sha256": "75fc5ed39aa6b09dad3d02a27dc9e87197d13897b7f1800e69ba662dbb5ebe70",
+      "function_sha256": "3b4569cd590765257a6ccd569e932c975dac06f9d2c5fae51576aa434b49d8a1",
       "dependencies": [
         {
           "file": "crates/search/src/move_order.rs",
@@ -30,69 +30,12 @@
         {
           "file": "crates/search/src/lib.rs",
           "function": "search",
-          "function_sha256": "4b15b0222f39971f8636cc2f0ac557581efc5a7bb1bf1b6d04f22512ea0f0caf"
+          "function_sha256": "1b6c7a9663579a233ba69ed3deb865513969a88ecb3d6174a20c0a8824dddd29"
         },
         {
           "file": "crates/search/src/lib.rs",
           "function": "tie_order",
-          "function_sha256": "dc1cdcb52f7c5d3f2168b1afe3484961e36f0b431cf86bb3e8312017a837ef18"
-        }
-      ]
-    },
-    {
-      "file": "crates/search/src/syzygy.rs",
-      "function": "exceeds_table_size",
-      "replacement": "false",
-      "site": [
-        "-pieces(position).nth(tables.largest_piece_count()).is_some()",
-        "+false /* ~ changed by cargo-mutants ~ */"
-      ],
-      "proof": "A nonzero halfmove clock skips the probe before either version of the size check. At a zero clock the versions differ only when the occupied square count exceeds the catalog maximum. Search counts one piece per occupied square. Board::new counts the same occupied squares, once per square, in one of its 16 material counters (piece codes 1 through 6 plus color 0 or 8). At most 64 squares contribute, so the counters cannot overflow. Material::total sums them and Tablebase::largest_piece_count returns the same maximum used by Tablebase::supports. The original returns Ok(None) at the search guard. The mutant constructs a local Board and returns Ok(None) from probe_wdl before calling wdl, so no file is read or opened, no lazy handle is created, and no table I/O error can be produced. SearchProgress increments tablebase_hits only for Some, so both paths add zero. Root ranks use a separate guard and are unaffected.",
-      "function_sha256": "9782a58f6a53d5592a738c9a1f5f3b43a174f5ea33e48191e373d2431157f5d2",
-      "dependencies": [
-        {
-          "file": "crates/search/src/syzygy.rs",
-          "function": "pieces",
-          "function_sha256": "0fb116697d82ce5aedb0e7e6d76a834f0e736e9f429a8c762b3a309dda965c50"
-        },
-        {
-          "file": "crates/search/src/syzygy.rs",
-          "function": "probe",
-          "function_sha256": "0282edc59f6a97dca1028b09f60ae3de047e690bed13dfc588eef8901d81c726"
-        },
-        {
-          "file": "crates/tablebase/src/probe.rs",
-          "function": "Tablebase::largest_piece_count",
-          "function_sha256": "d4a8298246fa60ab4e59831db9ae6bb5241f6b643ae7474d4f308546b890ba66"
-        },
-        {
-          "file": "crates/tablebase/src/probe.rs",
-          "function": "Tablebase::probe_wdl",
-          "function_sha256": "908e1986053dfe258ebfa4973a212434a3787c7bc7461752c060ff8f42acc168"
-        },
-        {
-          "file": "crates/tablebase/src/probe.rs",
-          "function": "Tablebase::supports",
-          "function_sha256": "ac057b48b7443b437f1564d4f2d6fa2c85430b3f76951eb24f205900daa6cfef"
-        },
-        {
-          "file": "crates/tablebase/src/material.rs",
-          "file_sha256": "0b683361e5efaef8b138dfc0dfc7ce9908642b7657cd515fa31f2191745005e6"
-        },
-        {
-          "file": "crates/rules/src/lib.rs",
-          "function": "Square::all",
-          "function_sha256": "d3c802e7b995d6f60b8b379f4ea88d8099799f69401ced765919d04e6b16aad5"
-        },
-        {
-          "file": "crates/rules/src/lib.rs",
-          "function": "Position::piece_at",
-          "function_sha256": "9dda1563e5514e301c332fa1f1b4e3d255e413c7feb6fdbce1a07f715a3b3e1c"
-        },
-        {
-          "file": "crates/search/src/lib.rs",
-          "function": "SearchProgress<'a>::probe_tablebase",
-          "function_sha256": "003db1cb75e2dfb0c321a9f9cae2839ba6024cbbb4a8f1c9022e48ab47cc792e"
+          "function_sha256": "483d0ca5557f4a560b0473e1a13e0dcbb81e6e3ed8befa2c05843ef1cda23357"
         }
       ]
     }

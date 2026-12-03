@@ -422,8 +422,10 @@ fn the_interrupted_go_past_the_horizon_finishes_depth_one_first() -> TestResult 
 
 fn check_an_interrupted_go(reference: Reference, fen: &str) -> TestResult {
     let position = Position::from_fen(fen)?;
-    let plain = reference.minimax(&position, 2).score;
     for ply in 1..=4 {
+        // The later search enters the position at `ply`, where it lies
+        // after the root (D121).
+        let plain = reference.minimax_at(&position, (ply, 2)).score;
         let held = at_ply(plain, ply);
         for window in [(held - 1, held), (held, held + 1), (held - 1, held + 1)] {
             let case = format!("reached at ply {ply} with {window:?}");

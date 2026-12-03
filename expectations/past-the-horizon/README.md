@@ -1627,10 +1627,47 @@ check expected before. Run with `--ignored` in release on today's search,
 before; the six that pass are the six that passed before, for the reasons
 given above. The five-piece roots were not run, for want of the download.
 
+### From the review of pull request #236
+
+- **A position entered below the root.** `with_table::search_node` hands
+  the search a position at ply 1 or more, and the search counts that
+  position itself as lying after the root: `is_repetition_draw` takes a
+  match at a distance less than the ply as after the root. The references
+  of `table_positions` took such a position as the root, whose own
+  occurrence does not count. They now take the ply
+  (`Reference::minimax_at`, `check_each_prefix_at`, and the sequence's
+  `Plain`), with `Rules::SecondOccurrenceBelowTheRoot`, under which every
+  position of the game counts. `check_exact`, the scores held below the
+  root of `with_scores`, the sequences, the interrupted `go` of
+  `for_a_game`, the entries of `DeeperEntry` searched at ply 1, and the
+  bounds of the sequence positions use it. Where the whole line from the
+  root is known (the ties below the root, the mates reached at two plies,
+  the replies to the losing capture), the reference is given that line
+  (`Reference::minimax_after`). The earlier root of `for_a_game` keeps the
+  root's rule: the entry its search reads was stored by a search of the
+  root.
+  `below_the_root_the_position_entered_counts_for_the_second_occurrence`
+  (`with_table.rs`, by default) enters the white fortress at ply 1 with 4
+  plies left. The search on main scores it cp 0, and both references below
+  the root agree, variation included. With the root's rule, `check_exact`
+  failed: `score Centipawns(0), the reference Centipawns(-200)`.
+- **The replay of `crates/search/tests/search.rs`.**
+  `search_and_replay_past_the_horizon`, which the stalemate, free-knight
+  and recapture successors use, replayed with D119 alone. It now replays
+  with D121 (`replay_past_the_horizon`).
+  `the_replay_past_the_horizon_ends_a_variation_at_a_second_occurrence`
+  accepts `h1g1 a8b8 g1h1 b8a8 h1g1` at the fortress at depth 5 with cp 0,
+  which the replay with D119 alone rejects. It still rejects that line with
+  cp -200, the line going on after the draw, and the line back to the root
+  at ply 4 with cp 0, at depth 4 or 5. On today's search the stalemate and
+  recapture successors still fail and the free-knight one still passes, as
+  above. The transcript replay in `crates/fisher` is fisher-3gq6.
+
 ### What it costs
 
-`cargo test -p search` in debug took 26.5 s and 26.9 s of CPU, against
-26.3 s twice on main at da7bad3, on the machine above: about 1.5% more. The
+`cargo test -p search` in debug took 26.8 s and 27.2 s of CPU with the
+fixes of the review, against 26.3 s twice on main at da7bad3, on the
+machine above: 2% to 3.5% more. The
 release step of `scripts/check` gains one test (ten, 1.3 s in all). The
 weekly tests D121 touches all pass with it: the pin and the three stand-ins
 of `deep`, the stand-in of `deep-perft` and that of `deep-table`, 553 s in

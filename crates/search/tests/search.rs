@@ -1,3 +1,5 @@
+#[path = "../src/tests/support/draw_policy.rs"]
+mod draw_policy;
 #[path = "../src/tests/support/draw_rules.rs"]
 mod draw_rules;
 #[path = "../src/tests/support/mate_in_two.rs"]
@@ -97,14 +99,33 @@ fn search_and_replay_past_the_horizon(
         result.best_move,
         "{fen}"
     );
-    principal_variation::verify_past_the_horizon(
-        &[],
+    replay_past_the_horizon(
         &reference_position(fen)?,
         depth,
         score_value(result.score),
         result.principal_variation.iter().copied().map(move_text),
     )?;
     Ok(result)
+}
+
+/// The replay of D5 for a variation of fisher-esh.5's search from a root
+/// given alone, under the draws the search on main scores: D119, and the
+/// second occurrence of a position after the root (D121, fisher-esh.11).
+fn replay_past_the_horizon(
+    start: &Chess,
+    depth: u8,
+    score: i32,
+    variation: impl IntoIterator<Item: AsRef<str>>,
+) -> Result<(), String> {
+    principal_variation::verify_past_the_horizon_drawn_by(
+        |game: &[Chess]| draw_policy::drawn_by_rule_or_second_occurrence(game, 0),
+        |_, _| None,
+        &[],
+        start,
+        depth,
+        score,
+        variation,
+    )
 }
 
 fn score_value(score: Score) -> i32 {
@@ -545,6 +566,34 @@ fn a_finished_root_can_have_no_variations() -> TestResult {
             assert_eq!(SearchResult::from(result), minimax(&root, depth));
         }
     }
+    Ok(())
+}
+
+/// fisher-esh.11, from the review of pull request #236: the replay of the
+/// three search tests above takes the second occurrence after the root
+/// (D121). At the fortress of `draws/second_occurrence.rs` (White to move,
+/// every pawn blocked, Black's king forced between a8 and b8), at depth 5,
+/// `h1g1 a8b8 g1h1 b8a8 h1g1` repeats the position after h1g1 at ply 5: a
+/// draw, cp 0, worked out by hand there. The replay with D119 alone
+/// rejected it.
+#[test]
+fn the_replay_past_the_horizon_ends_a_variation_at_a_second_occurrence() -> TestResult {
+    let fortress = reference_position("k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1")?;
+    let back_to_the_root = ["h1g1", "a8b8", "g1h1", "b8a8"];
+    let draw = ["h1g1", "a8b8", "g1h1", "b8a8", "h1g1"];
+    replay_past_the_horizon(&fortress, 5, 0, draw)?;
+    assert!(principal_variation::verify_past_the_horizon(&[], &fortress, 5, 0, draw).is_err());
+    // A draw scores 0, and ends the variation.
+    assert!(replay_past_the_horizon(&fortress, 5, -200, draw).is_err());
+    let mut on = draw.to_vec();
+    on.push("a8b8");
+    assert!(replay_past_the_horizon(&fortress, 6, 0, on).is_err());
+    // The root's own second occurrence, at ply 4, is no draw: Black is 200
+    // ahead at the end of the depth, and a variation that stops there short
+    // of depth 5 supports nothing.
+    replay_past_the_horizon(&fortress, 4, -200, back_to_the_root)?;
+    assert!(replay_past_the_horizon(&fortress, 4, 0, back_to_the_root).is_err());
+    assert!(replay_past_the_horizon(&fortress, 5, 0, back_to_the_root).is_err());
     Ok(())
 }
 

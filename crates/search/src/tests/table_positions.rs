@@ -62,6 +62,18 @@ const SEARCH_DRAWS: Draws = Draws::SecondOccurrence;
 /// `SEARCH_DRAWS` as the reference's rules, the root first in the game.
 const SEARCH_RULES: Rules = Rules::SecondOccurrenceAfter(0);
 
+/// The draws the search scores below a position it enters `ply` plies below
+/// the root: at the root, `SEARCH_DRAWS`; at ply 1 or more, the position it
+/// was handed counts as well, since it lies after the root
+/// (fisher-esh.11).
+const fn search_draws_at(ply: u8) -> Draws {
+    if ply == 0 {
+        SEARCH_DRAWS
+    } else {
+        Draws::SecondOccurrenceBelowTheRoot
+    }
+}
+
 /// What judges a check of the table, and which positions it uses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Reference {
@@ -86,12 +98,44 @@ impl Reference {
     pub(super) const BOTH: [Self; 2] = [Self::AtTheHorizon, Self::PastTheHorizon];
 
     /// The score of `position` to `depth`, every root move's score in legal
-    /// order, and every move played.
+    /// order, and every move played, with `position` the root.
     pub(super) fn minimax(self, position: &Position, depth: u8) -> PlainMinimax {
+        self.minimax_at(position, (0, depth))
+    }
+
+    /// `minimax` for `position` reached from the root through `earlier`, the
+    /// root first: past the horizon the second occurrence counts every
+    /// position after the root, as the search that reached it there counts
+    /// it (D121). At the horizon the reference knows no draw.
+    pub(super) fn minimax_after(
+        self,
+        earlier: &[Position],
+        position: &Position,
+        remaining: u8,
+    ) -> PlainMinimax {
         match self.horizon() {
-            None => plain_minimax(position, depth),
+            None => plain_minimax(position, remaining),
             Some(horizon) => {
-                past_the_horizon_answer(SEARCH_RULES, horizon, &[], position, depth).minimax
+                past_the_horizon_answer(SEARCH_RULES, horizon, earlier, position, remaining).minimax
+            }
+        }
+    }
+
+    /// `minimax` for `position` entered `ply` plies below the root with
+    /// `remaining` plies of depth, as `with_table::search_node` searches it:
+    /// past the horizon, from ply 1 on a second occurrence of `position`
+    /// itself is a draw (D121), as it is for the search. At the horizon the
+    /// reference knows no draw, and the ply changes nothing.
+    pub(super) fn minimax_at(
+        self,
+        position: &Position,
+        (ply, remaining): (u8, u8),
+    ) -> PlainMinimax {
+        match self.horizon() {
+            None => plain_minimax(position, remaining),
+            Some(horizon) => {
+                let rules = search_draws_at(ply).rules(0);
+                past_the_horizon_answer(rules, horizon, &[], position, remaining).minimax
             }
         }
     }
@@ -143,11 +187,25 @@ impl Reference {
         score: Score,
         moves: &[Move],
     ) -> Result<(), String> {
+        self.check_each_prefix_at(position, (0, depth), score, moves)
+    }
+
+    /// `check_each_prefix` for `position` entered `ply` plies below the root
+    /// with `depth` plies of depth, under the draws the search scores there
+    /// (`minimax_at`).
+    pub(super) fn check_each_prefix_at(
+        self,
+        position: &Position,
+        (ply, depth): (u8, u8),
+        score: Score,
+        moves: &[Move],
+    ) -> Result<(), String> {
+        let draws = search_draws_at(ply);
         match self.horizon() {
             None => comparison::check_each_prefix(position, depth, score, moves),
             Some(horizon) => {
                 principal_variation::verify_past_the_horizon_drawn_by(
-                    |game: &[Chess]| SEARCH_DRAWS.drawn(game, 0),
+                    |game: &[Chess]| draws.drawn(game, 0),
                     |_, _| None,
                     &[],
                     &chess_position(position),
@@ -156,7 +214,7 @@ impl Reference {
                     moves.iter().copied().map(move_text),
                 )?;
                 past_the_horizon::check_each_prefix(
-                    SEARCH_DRAWS,
+                    draws,
                     horizon,
                     &[],
                     position,
@@ -604,6 +662,18 @@ fn play_all(root: &Position, moves: &[&str]) -> Result<Position, String> {
     })
 }
 
+/// The positions `moves` pass through from `root`, the root first, without
+/// the one they reach.
+fn path_before(root: &Position, moves: &[&str]) -> Result<Vec<Position>, String> {
+    let mut path = Vec::with_capacity(moves.len());
+    let mut position = *root;
+    for text in moves {
+        path.push(position);
+        position = play(&position, text)?.play();
+    }
+    Ok(path)
+}
+
 fn reference(position: &Position) -> Result<Chess, Box<dyn Error>> {
     Ok(position
         .to_fen()
@@ -694,9 +764,10 @@ fn has_tied_quiet_moves_below_the_root(
     moves: &[Move],
 ) -> bool {
     let mut position = *root;
+    let mut earlier = Vec::new();
     for (ply, movement) in (0_u8..depth).zip(moves) {
         if ply > 0 {
-            let plain = reference.minimax(&position, depth - ply);
+            let plain = reference.minimax_after(&earlier, &position, depth - ply);
             let tied_quiet = plain
                 .root_moves
                 .iter()
@@ -708,6 +779,7 @@ fn has_tied_quiet_moves_below_the_root(
                 return true;
             }
         }
+        earlier.push(position);
         position = movement.play();
     }
     false
@@ -741,8 +813,10 @@ fn each_mate_is_reached_at_two_plies() -> TestResult {
             case.root
         );
         let remaining = case.first_depth - 2;
+        // The search reaches `fast` two plies below the root, through them.
+        let through = path_before(&root, &case.fast)?;
         assert_eq!(
-            reference.minimax(&fast, remaining).score,
+            reference.minimax_after(&through, &fast, remaining).score,
             case.mate,
             "{reference:?}: {} after {:?}",
             case.root,
@@ -750,7 +824,9 @@ fn each_mate_is_reached_at_two_plies() -> TestResult {
         );
         // The first depth: one less does not see the mate.
         assert_ne!(
-            reference.minimax(&fast, remaining - 1).score,
+            reference
+                .minimax_after(&through, &fast, remaining - 1)
+                .score,
             case.mate,
             "{reference:?}: {} after {:?}",
             case.root,
@@ -1012,7 +1088,7 @@ fn check_the_losing_capture(reference: Reference) -> TestResult {
     assert_eq!(keeping, LOSING_CAPTURE_AFTER);
     for text in LOSING_CAPTURE_AFTER {
         let after = play(&root, text)?.play();
-        let replies = reference.minimax(&after, remaining - 1);
+        let replies = reference.minimax_after(std::slice::from_ref(&root), &after, remaining - 1);
         let captures: Vec<_> = replies
             .root_moves
             .iter()
@@ -1122,7 +1198,7 @@ fn check_bounds_away_from_the_scores(reference: Reference) -> TestResult {
         (LOSING_CAPTURE_COLORS_SWAPPED, LOSING_CAPTURE.remaining),
     ] {
         let position = Position::from_fen(fen)?;
-        let score = score_value(reference.minimax(&position, remaining).score);
+        let score = score_value(reference.minimax_at(&position, (1, remaining)).score);
         let gaps = [1, 3, 100, 300, 600];
         let upper_above = gaps.iter().any(|gap| {
             let alpha = score + gap;

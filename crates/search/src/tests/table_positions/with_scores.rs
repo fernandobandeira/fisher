@@ -250,7 +250,7 @@ fn check_may_not_end(
 /// The reference's score of `position` to `remaining` plies, as the search
 /// holds it `ply` plies below the root.
 fn plain_at_ply(reference: Reference, position: &Position, (ply, remaining): (u8, u8)) -> i32 {
-    at_ply(reference.minimax(position, remaining).score, ply)
+    at_ply(reference.minimax_at(position, (ply, remaining)).score, ply)
 }
 
 /// Each check below runs at the horizon now and past it once fisher-esh.5

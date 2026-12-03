@@ -48,6 +48,22 @@ class TimeoutTests:
     suspects: set
 
 
+@dataclass(frozen=True)
+class CaughtTests:
+    failures: set
+    milliseconds: dict
+
+    def cost(self, test, baseline):
+        return self.milliseconds.get(test, baseline[test])
+
+
+def tests_by_package(tests):
+    packages = defaultdict(list)
+    for test in sorted(tests):
+        packages[test[0].split("::", 1)[0]].append(test)
+    return packages
+
+
 def read_priorities(path):
     if not path.exists() and not path.is_symlink():
         return {}
@@ -182,21 +198,23 @@ def failed_tests(log, package, source):
 
 def complete_nextest_tests(log, path):
     tests = {}
+    failures = set()
     summaries = []
     for line in log:
         if match := NEXTEST_RESULT.fullmatch(line):
-            result, _, binary, test = match.groups()
+            result, seconds, binary, test = match.groups()
             if (binary, test) in tests:
                 raise ValueError(f"Repeated nextest result for {binary} {test}. Inspect {path}.")
-            tests[binary, test] = result
+            tests[binary, test] = round(float(seconds) * 1000)
+            if result not in {"PASS", "LEAK"}:
+                failures.add((binary, test))
         elif line.startswith("     Summary ["):
             summaries.append(NEXTEST_SUMMARY.fullmatch(line))
-    failures = {test for test, result in tests.items() if result not in {"PASS", "LEAK"}}
     passed = len(tests) - len(failures)
     if (len(summaries) != 1 or not summaries[0] or not tests
             or tuple(int(count or 0) for count in summaries[0].groups()) != (len(tests), passed, len(failures))):
         raise ValueError(f"Expected a complete nextest test summary and matching test results. Inspect {path}.")
-    return tests.keys(), failures
+    return tests, failures
 
 
 def timeout_tests(log):
@@ -296,6 +314,7 @@ def extract_failures(directory, whole_list):
             if not baseline and summary not in {"CaughtMutant", "MissedMutant"}:
                 raise ValueError(f"Unexpected mutation outcome {summary}. Inspect {part}.")
 
+            tests = {}
             if source == "nextest-all-tests":
                 path = part.parent / item["log_path"]
                 tests, failures = complete_nextest_tests(path.read_text(errors="replace").splitlines(), path)
@@ -308,7 +327,7 @@ def extract_failures(directory, whole_list):
                     continue
                 mutant = item["scenario"]["Mutant"]
                 package = mutant["package"]
-                if tests != baselines[package]:
+                if tests.keys() != baselines[package]:
                     raise ValueError(f"{mutant['name']} did not run the same tests as its baseline. Inspect {path}.")
             elif summary == "CaughtMutant":
                 mutant = item["scenario"]["Mutant"]
@@ -316,17 +335,18 @@ def extract_failures(directory, whole_list):
                 log = (part.parent / item["log_path"]).read_text(errors="replace").splitlines()
                 failures = failed_tests(log, package, source)
             if summary == "CaughtMutant":
-                catches.append((package, mutant["name"], sorted(failures)))
+                catches.append((package, mutant["name"], sorted(failures), tests))
     require_exact_mutants(mutant_counts(json.loads(whole_list.read_text())), all_planned, "Whole run")
     if len(sources) != 1:
         raise ValueError("Expected one test execution mode across all part reports.")
-    test_ids = {test for _, _, failures in catches for test in failures}
+    test_ids = {test for _, _, failures, timings in catches for test in (*failures, *timings)}
     for _, _, _, *evidence in timeouts:
         if evidence:
             details = evidence[0]
             test_ids.update(details.completed | details.suspects)
     tests = sorted(test_ids)
     index = {test: number for number, test in enumerate(tests)}
+    package_tests = tests_by_package(tests)
     source = sources.pop()
     print(f"Failure sample: {FAILURE_SOURCES[source]}.", file=sys.stderr)
     for _, name, phase, *_ in sorted(timeouts):
@@ -335,10 +355,13 @@ def extract_failures(directory, whole_list):
     print(f'{{\n  "source": {json.dumps(source)},\n  "tests": [')
     print(",\n".join(f"    {json.dumps(test)}" for test in tests))
     print('  ],\n  "catches": [')
-    print(",\n".join(
-        f"    {json.dumps((package, name, [index[test] for test in failures]))}"
-        for package, name, failures in sorted(catches)
-    ))
+    entries = []
+    for package, name, failures, timings in sorted(catches):
+        entry = [package, name, [index[test] for test in failures]]
+        if timings:
+            entry.append([timings.get(test) for test in package_tests[package]])
+        entries.append("    " + json.dumps(entry, separators=(",", ":") if timings else None))
+    print(",\n".join(entries))
     if timeouts:
         print('  ],\n  "timeouts": [')
         entries = []
@@ -358,12 +381,21 @@ def observations(failure_data, times):
     data = json.loads(failure_data.read_text())
     print(f"Failure sample: {FAILURE_SOURCES[data['source']]}.", file=sys.stderr)
     tests = [tuple(test) for test in data["tests"]]
+    package_tests = tests_by_package(tests)
     observed = defaultdict(list)
     unmatched = Counter()
-    for package, _, indices in data["catches"]:
+    for package, name, indices, *timings in data["catches"]:
         failures = {tests[index] for index in indices} & times.keys()
         if failures:
-            observed[package].append(failures)
+            durations = {}
+            if timings:
+                if len(timings[0]) != len(package_tests[package]):
+                    raise ValueError(f"Wrong number of test durations for {name}. Re-extract the part reports.")
+                durations = {test: max(TIMING_FLOOR_MS, duration)
+                             for test, duration in zip(package_tests[package], timings[0]) if duration is not None}
+            elif data["source"] == "nextest-all-tests":
+                raise ValueError(f"Missing mutant test timings for {name}. Re-extract the part reports.")
+            observed[package].append(CaughtTests(failures, durations))
         else:
             unmatched[package] += 1
     timeouts = defaultdict(dict)
@@ -377,8 +409,8 @@ def observations(failure_data, times):
 
 def greedy(catches, times, timeouts):
     coverage = defaultdict(set)
-    for index, failures in enumerate(catches):
-        for test in failures:
+    for index, case in enumerate(catches):
+        for test in case.failures:
             coverage[test].add(index)
     remaining = set(range(len(catches)))
     ranked = []
@@ -393,7 +425,9 @@ def greedy(catches, times, timeouts):
 
         def rank(test):
             timeout_catches = sum(test in evidence.failures for evidence in pending)
-            return (-timeout_catches, -len(coverage[test] & remaining) / times[test], test)
+            caught = len(coverage[test] & remaining)
+            cost = sum(catches[index].cost(test, times) for index in remaining)
+            return (-timeout_catches, -caught / cost if cost else 0, test)
 
         test = min(eligible, key=rank)
         additional = coverage[test] & remaining
@@ -416,17 +450,19 @@ def unverified_timeouts(order, timeouts):
     return unverified
 
 
-def prefix_seconds(order, times, catches):
-    elapsed = 0
-    prefix = {}
-    for test in order:
-        elapsed += times[test]
-        prefix[test] = elapsed
-    return sum(min(prefix[test] for test in failures) for failures in catches)
+def prefix_milliseconds(order, times, catches):
+    total = 0
+    for case in catches:
+        for test in order:
+            total += case.cost(test, times)
+            if test in case.failures:
+                break
+    return total
 
 
-def generate(failures, baseline, save_timings=None, omit_tests=()):
+def generate(failures, baseline, current_priorities, save_timings=None, omit_tests=()):
     measured = baseline_times(baseline)
+    check_inventory(current_priorities, measured.keys())
     # A few milliseconds of process startup jitter should not rank fast tests.
     times = {test: max(TIMING_FLOOR_MS, duration) for test, duration in measured.items()}
     observed, unmatched, timeouts = observations(failures, times)
@@ -435,40 +471,45 @@ def generate(failures, baseline, save_timings=None, omit_tests=()):
             for binary, test in sorted(evidence.suspects):
                 print(f"Hang suspect for {name}: {binary} {test}. Kept at default priority.", file=sys.stderr)
     omitted = set(omit_tests)
-    if omitted:
-        print("Rankings and modeled times use the full sample before omitting overrides.", file=sys.stderr)
     if save_timings is not None:
         rows = [f"{binary}\t{test}\t{duration}" for (binary, test), duration in sorted(measured.items())]
         save_timings.write_text("\n".join([TIMINGS_HEADER, *rows]) + "\n")
     print("# Generated with scripts/mutation_order.py. Only test priorities may be set here.")
-    print("| Test binary | Test | Additional mutants | Total mutants | Baseline seconds | Cost seconds |", file=sys.stderr)
-    print("|---|---|---:|---:|---:|---:|", file=sys.stderr)
+    print("| Test binary | Test | Priority | Baseline seconds |", file=sys.stderr)
+    print("|---|---|---:|---:|", file=sys.stderr)
     summaries = []
-    for package in sorted(observed.keys() | timeouts.keys()):
+    for package, default in tests_by_package(times).items():
         catches = observed.get(package, [])
         crate_timeouts = timeouts.get(package, {})
         ranked = greedy(catches, times, crate_timeouts)
-        promoted = [test for test, _, _ in ranked if test not in omitted]
-        default = sorted(test for test in times if test[0].split("::", 1)[0] == package)
-        order = promoted + [t for t in default if t not in promoted]
-        estimate = prefix_seconds(order, times, catches)
-        before = prefix_seconds(default, times, catches)
+        omitted_here = {test for test, _, _ in ranked} & omitted
+        omitted -= omitted_here
+        priorities = {test: 100-index for index, (test, _, _) in enumerate(ranked) if test not in omitted_here}
+        order = sorted(default, key=lambda test: -priorities.get(test, 0))
+        estimate = prefix_milliseconds(order, times, catches)
+        before = prefix_milliseconds(default, times, catches)
+        decision = "new priorities"
         if estimate >= before and not unverified_timeouts(default, crate_timeouts):
-            ranked = []
-            order = default
+            priorities, order, estimate = {}, default, before
+            decision = "default order"
+        current_order = sorted(default, key=lambda test: -current_priorities.get(test, 0))
+        current_cost = prefix_milliseconds(current_order, times, catches)
+        if estimate >= current_cost:
+            priorities = {test: current_priorities[test] for test in current_order if test in current_priorities}
+            order = current_order
+            decision = "kept current priorities"
+        suspects = {test for evidence in crate_timeouts.values() for test in evidence.suspects}
+        if promoted_suspects := priorities.keys() & suspects:
+            raise ValueError(f"Selected priorities promote hang suspects: {sorted(promoted_suspects)}.")
         if unverified := unverified_timeouts(order, crate_timeouts):
             raise ValueError(f"No verified catch before a slow or unobserved test for: {', '.join(unverified)}.")
-        for index, ((binary, test), additional, total) in enumerate(ranked):
-            if (binary, test) in omitted:
-                omitted.remove((binary, test))
-                print(f"Omitting override for {binary} {test}.", file=sys.stderr)
-            else:
-                print(f"\n{OVERRIDE}\nfilter = 'binary_id(={binary}) & test(={test})'\npriority = {100-index}")
-            print(f"| {binary} | `{test}` | {additional} | {total} | "
-                  f"{measured[binary, test]/1000:.3f} | {times[binary, test]/1000:.3f} |", file=sys.stderr)
-        decision = "retained" if ranked else "omitted, no modeled gain"
+        selected = min(estimate, current_cost)
+        for (binary, test), priority in sorted(priorities.items(), key=lambda item: (-item[1], item[0])):
+            print(f"\n{OVERRIDE}\nfilter = 'binary_id(={binary}) & test(={test})'\npriority = {priority}")
+            print(f"| {binary} | `{test}` | {priority} | {measured[binary, test]/1000:.3f} |", file=sys.stderr)
         summaries.append(f"{package}: {len(catches)} mapped catches, {unmatched.pop(package, 0)} unmapped; "
-                         f"modeled test seconds {before/1000:.3f} -> {estimate/1000:.3f} ({decision})")
+                         f"modeled test seconds default {before/1000:.3f}, current {current_cost/1000:.3f}, "
+                         f"candidate {estimate/1000:.3f}, selected {selected/1000:.3f} ({decision})")
     print(file=sys.stderr)
     for summary in summaries:
         print(summary, file=sys.stderr)
@@ -485,21 +526,25 @@ def main():
     parser.add_argument("--mutants", type=Path, help="Unsplit cargo-mutants list for the source run")
     parser.add_argument("--failures", type=Path, help="Reduced failure data from --reports and --mutants")
     parser.add_argument("--baseline", type=Path)
+    parser.add_argument("--current", type=Path, help="Priority file from the main revision this order replaces")
     parser.add_argument("--save-timings", type=Path)
     parser.add_argument("--omit-test", action="append", nargs=2, metavar=("BINARY", "TEST"), default=[],
                         help="omit a removed test's override while keeping the remaining priorities")
     args = parser.parse_args()
     try:
         if args.check and not any((args.reports, args.mutants, args.failures, args.baseline, args.save_timings,
-                                   args.omit_test)):
+                                   args.omit_test, args.current)):
             check_workspace()
         elif args.reports and args.mutants and not any((args.check, args.failures, args.baseline, args.save_timings,
-                                                        args.omit_test)):
+                                                        args.omit_test, args.current)):
             extract_failures(args.reports, args.mutants)
-        elif args.failures and args.baseline and not any((args.check, args.reports, args.mutants)):
-            generate(args.failures, args.baseline, args.save_timings, map(tuple, args.omit_test))
+        elif args.failures and args.baseline and args.current and not any((args.check, args.reports, args.mutants)):
+            if not args.current.is_file():
+                raise ValueError(f"Missing current priority file {args.current}.")
+            generate(args.failures, args.baseline, read_priorities(args.current), args.save_timings,
+                     map(tuple, args.omit_test))
         else:
-            parser.error("use --check, --reports with --mutants, or --failures with --baseline")
+            parser.error("use --check, --reports with --mutants, or --failures with --baseline and --current")
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Could not check mutation test order: {error}\n")
 

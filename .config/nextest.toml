@@ -17,11 +17,11 @@ filter = 'binary_id(=deepening) & test(=tests::movetime::timed_search_can_finish
 priority = 99
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::clocks::starts_next_depth_at_equality_but_stops_one_microsecond_later)'
+filter = 'binary_id(=deepening) & test(=tests::pondering::ponderhit_between_depths_applies_the_depth_growth_factor)'
 priority = 98
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::clocks::time_for_the_move_uses_the_side_to_move_and_keeps_the_margin)'
+filter = 'binary_id(=deepening) & test(=tests::table_size::a_size_whose_memory_is_not_had_is_said)'
 priority = 97
 
 [[profile.default.overrides]]
@@ -29,7 +29,7 @@ filter = 'binary_id(=deepening) & test(=tests::syzygy::an_interrupted_depth_coun
 priority = 96
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::table_size::a_size_set_on_a_game_reaches_its_constructor)'
+filter = 'binary_id(=deepening) & test(=tests::clocks::shorter_second_depth_admits_depth_three)'
 priority = 95
 
 [[profile.default.overrides]]
@@ -37,7 +37,7 @@ filter = 'binary_id(=deepening) & test(=tests::clocks::a_healthy_clock_can_searc
 priority = 94
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::pondering::depth_limit_ends_the_work_while_pondering)'
+filter = 'binary_id(=deepening) & test(=tests::clocks::time_for_the_move_uses_the_side_to_move_and_keeps_the_margin)'
 priority = 93
 
 [[profile.default.overrides]]
@@ -45,11 +45,11 @@ filter = 'binary_id(=fisher::transcripts) & test(=hash::a_hash_of_sixty_four_mib
 priority = 100
 
 [[profile.default.overrides]]
-filter = 'binary_id(=rules::position_hash) & test(=hash::equals_shakmaty_on_the_seeded_walks)'
+filter = 'binary_id(=rules::position_hash) & test(=hash::the_published_keys)'
 priority = 100
 
 [[profile.default.overrides]]
-filter = 'binary_id(=rules::positions) & test(=en_passant_square_matches_shakmaty)'
+filter = 'binary_id(=rules::position_hash) & test(=hash::moves_and_fens_give_the_same_hash)'
 priority = 99
 
 [[profile.default.overrides]]
@@ -57,23 +57,23 @@ filter = 'binary_id(=rules::positions) & test(=rejected_fens_identify_the_proble
 priority = 98
 
 [[profile.default.overrides]]
-filter = 'binary_id(=rules::positions) & test(=the_fen_reader_matches_staged_fen_verdicts)'
+filter = 'binary_id(=rules::positions) & test(=shallow_perft_matches_published_counts)'
 priority = 97
 
 [[profile.default.overrides]]
-filter = 'binary_id(=rules::positions) & test(=shallow_perft_matches_published_counts)'
+filter = 'binary_id(=rules::positions) & test(=halfmove_clock_matches_shakmaty)'
 priority = 96
 
 [[profile.default.overrides]]
-filter = 'binary_id(=rules::positions) & test(=insufficient_material_matches_shakmaty)'
+filter = 'binary_id(=rules::positions) & test(=the_fen_reader_matches_staged_fen_verdicts)'
 priority = 95
 
 [[profile.default.overrides]]
-filter = 'binary_id(=rules::positions) & test(=halfmove_clock_matches_shakmaty)'
+filter = 'binary_id(=rules::positions) & test(=illegal_uci_moves_have_no_match)'
 priority = 94
 
 [[profile.default.overrides]]
-filter = 'binary_id(=rules::positions) & test(=illegal_uci_moves_have_no_match)'
+filter = 'binary_id(=rules::positions) & test(=insufficient_material_matches_shakmaty)'
 priority = 93
 
 [[profile.default.overrides]]
@@ -141,7 +141,7 @@ filter = 'binary_id(=tablebase::layout) & test(=catalog_ignores_other_entries_an
 priority = 93
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=session::tests::syzygy::natural_bestmove_precedes_the_owed_found_report)'
+filter = 'binary_id(=uci) & test(=session::tests::syzygy::the_probe_limit_changes_the_real_workers_search)'
 priority = 100
 
 [[profile.default.overrides]]
@@ -153,23 +153,23 @@ filter = 'binary_id(=uci::session) & test(=session_reports_the_scripted_search)'
 priority = 98
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=session::tests::syzygy::accepted_syzygy_values_reach_the_worker)'
+filter = 'binary_id(=uci) & test(=session::tests::keeps_the_ponder_setting_after_rejected_changes)'
 priority = 97
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=session::tests::position_matches_staged_fen_pilot_commands)'
+filter = 'binary_id(=uci) & test(=session::tests::syzygy::new_game_reports_the_loaded_tables_after_a_held_move)'
 priority = 96
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=command::tests::commands::parses_go_limits_and_ordered_searchmoves)'
+filter = 'binary_id(=uci) & test(=session::tests::position_matches_staged_fen_pilot_commands)'
 priority = 95
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=session::tests::search_nodes_at_depth_and_session_send_the_same_depth_five_request)'
+filter = 'binary_id(=uci) & test(=command::tests::commands::parses_go_limits_and_ordered_searchmoves)'
 priority = 94
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=command::tests::commands::ignored_commands_consume_the_rest_of_the_line)'
+filter = 'binary_id(=uci) & test(=session::tests::search_nodes_at_depth_and_session_send_the_same_depth_five_request)'
 priority = 93
 
 [[profile.default.overrides]]

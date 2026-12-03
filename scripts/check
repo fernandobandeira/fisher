@@ -88,6 +88,7 @@ check 'Crate source paths' 'scripts/check-source-paths' scripts/check-source-pat
 check Clippy 'cargo clippy --locked --workspace --all-targets --all-features -- -D warnings' \
     cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 check Tests 'cargo test --locked --workspace' cargo test --locked --workspace
+check 'Mutation test names' 'scripts/mutation_order.py --check' scripts/mutation_order.py --check
 
 # Checks of the reference that looks past the horizon that take about a
 # second each (fisher-r6y D152, D153; fisher-qd7 adds the two before the last;

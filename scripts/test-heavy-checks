@@ -23,6 +23,7 @@ from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode = True
 import heavy_check
+import mutation_order
 import mutation_watchdog
 from process_memory import DarwinProcesses, LinuxProcesses, Process, RusageInfoV0, WorkloadProcesses
 
@@ -618,6 +619,55 @@ class HeavyCheckTests(unittest.TestCase):
         self.assertEqual(environment["CARGO_NET_OFFLINE"], "true")
         self.assertNotIn("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER", environment)
 
+    def test_mutation_order_checks_names_in_their_own_test_binary(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = root / mutation_order.CONFIG
+            config.parent.mkdir()
+            config.write_text(
+                "[[profile.default.overrides]]\n"
+                "filter = 'binary_id(=fixture::command) & test(=original_name)'\n"
+                "priority = 100\n"
+            )
+            artifact = json.dumps({
+                "reason": "compiler-artifact", "profile": {"test": True},
+                "executable": str(root / "command"), "manifest_path": str(root / "Cargo.toml"),
+                "package_id": "path+file://<fixture>#fixture@0.1.0",
+                "target": {"kind": ["test"], "name": "command"},
+            })
+            with patch.object(mutation_order, "ROOT", root), patch.object(
+                mutation_order.subprocess, "check_output",
+                side_effect=[artifact, "original_name: test\n", artifact, "renamed_test: test\n"],
+            ):
+                mutation_order.check_workspace()
+                with self.assertRaisesRegex(ValueError, "unavailable test: fixture::command original_name"):
+                    mutation_order.check_workspace()
+
+    @unittest.skipUnless(sys.version_info >= (3, 11), "Cargo configuration preflight requires Python 3.11")
+    def test_mutation_preflight_only_accepts_nextest_priorities(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = root / mutation_order.CONFIG
+            config.parent.mkdir()
+            valid = (
+                "[[profile.default.overrides]]\n"
+                "filter = 'binary_id(=fixture) & test(=test_one)'\n"
+                "priority = 100\n"
+            )
+            check = mutation_watchdog.require_direct_test_launch
+            env = {"CARGO_HOME": str(root / "cargo-home")}
+            config.write_text(valid)
+            check(root, root, env)
+            for setting in ('retries = 1', 'leak-timeout = "1s"', 'flaky-result = "fail"',
+                            'default-filter = "none()"', 'target-runner = "wrapper"'):
+                with self.subTest(setting=setting):
+                    config.write_text(valid + setting + "\n")
+                    with self.assertRaisesRegex(ValueError, "only exact-test priority overrides"):
+                        check(root, root, env)
+            config.write_text('[profile.default]\ndefault-filter = "none()"\n' + valid)
+            with self.assertRaisesRegex(ValueError, "only exact-test priority overrides"):
+                check(root, root, env)
+
     @unittest.skipUnless(sys.version_info >= (3, 11), "Cargo configuration preflight requires Python 3.11")
     def test_target_runner_config_fails_before_mutation(self):
         with TemporaryDirectory() as temporary:
@@ -915,7 +965,7 @@ class HeavyCheckTests(unittest.TestCase):
                 for index, script in enumerate((first, second)):
                     directory = temporary / str(index)
                     directory.mkdir()
-                    for name in (script, "heavy_check.py", "mutation_watchdog.py", "process_memory.py"):
+                    for name in (script, "heavy_check.py", "mutation_watchdog.py", "mutation_order.py", "process_memory.py"):
                         copyfile(SCRIPTS / name, directory / name)
                     child = subprocess.Popen(
                         [sys.executable, "-B", "-c", LOCK_WORK, str(temporary), script],

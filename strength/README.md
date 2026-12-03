@@ -472,6 +472,14 @@ uses the merge base with `main` (the first parent for a revision already
 on `main`). Set the first opening to 1 for a new test. The default request
 is 1,000 pairs.
 
+Enable `syzygy` to give both engine configurations the complete 3–5-piece
+Syzygy set. One preparation job populates the cache on a miss. Each playing
+job restores it and verifies the names and SHA-256 checksums of both the
+committed and downloaded files before passing SyzygyPath. Fastchess skips
+the option for an engine that does not declare it. Tablebase adjudication
+stays off. The plan keeps the digest of the two table lists, and the record
+row includes it in `detail`.
+
 Each playing job runs two games at a time over at most 50 pairs. Up to
 eight playing jobs run at once here and 11 run at once in a strength series.
 The workflows have separate queues and share the account's hosted-job limit
@@ -501,6 +509,7 @@ After **no verdict yet**, keep the same revisions and test, set the first
 opening to the next unplayed one, and enter the last run's numeric Actions
 ID in `previous_run`. The plan replays the cumulative prefix from opening
 1 and refuses a continuation if it already has a verdict or is incomplete.
+It also refuses a continuation with a different Syzygy setting or digest.
 The first hosted continuation added openings 9 through 24 to the first
 eight pairs and named both runs in its record. A local replay of the
 joined games reproduced the judge output byte for byte.
@@ -514,7 +523,9 @@ some games are missing. Select the test to apply. Selecting
 `opponent_view` scores the points taken by the original opponent. Both
 inputs for earlier run IDs require a manual dispatch of this workflow
 from the default branch, and use its first attempt. Retain the run
-artifacts before they expire. To compute the result locally, pass the
+artifacts before they expire. A replay inherits the original Syzygy
+setting and prints a notice if the dispatch requests a different setting.
+To compute the result locally, pass the
 cumulative `games.pgn` from the `sprt-record` artifact to
 `scripts/clocked-sprt --pgn`. Use the original revision order, the test,
 and the same cumulative range starting at 1. For an opponent reading,
@@ -664,5 +675,5 @@ dispatch a replay.
 | `pairs_counted`, `pair_counts` | Pairs used by the judge and their counts in order of 0, 0.5, 1, 1.5, and 2 points. |
 | `elo_difference_and_95_interval`, `llr` | Logistic Elo difference with its 95% interval, when estimable, and the log-likelihood ratio at the last pair counted. |
 | `losses_on_time`, `crashes_or_stalls`, `illegal_moves` | Counts across all games the judge read, including games beyond the deciding pair. |
-| `result`, `detail` | Pass, fail, no verdict yet, inconclusive at the pair cap, or void. A void row gives the judge's reason and leaves its observation and ending counts blank. A replay gives its source run in the detail. |
+| `result`, `detail` | Pass, fail, no verdict yet, inconclusive at the pair cap, or void. A void row gives the judge's reason and leaves its observation and ending counts blank. A replay gives its source run. A run with Syzygy gives the table set and its manifest digest. |
 | `prior_runs` | Space-separated Actions IDs of the runs from which this run obtained its earlier games or its replay. Open those IDs in this repository's Actions runs. |

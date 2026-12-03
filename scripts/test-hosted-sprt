@@ -109,9 +109,9 @@ class HostedSprt(unittest.TestCase):
                 hosted["report_fields"](CompletedProcess([], status, "", ""))
 
     def test_continuation_checks_the_prefix_and_keeps_lineage(self):
-        prior = dict(self.plan, run="122", first=2, count=1, prior_runs=["121"])
+        prior = dict(self.plan, run="122", first=2, count=1, prior_runs=["121"], syzygy="a" * 64)
         (self.source / "plan.json").write_text(json.dumps(prior))
-        plan = dict(self.plan, source_run="122", first=3)
+        plan = dict(self.plan, source_run="122", first=3, syzygy="a" * 64)
         scratch = self.directory / "replay"
         with patch.dict(hosted, judge=Mock(return_value=report([Pair(2, ("normal", "normal"))]))):
             with redirect_stderr(StringIO()):
@@ -161,6 +161,32 @@ class HostedSprt(unittest.TestCase):
                     hosted["prior_runs"](plan, self.source, self.directory / "replay")
         judge.assert_not_called()
 
+    def test_continuation_refuses_different_syzygy_setting_before_replaying_games(self):
+        plan = dict(self.plan, source_run="122", first=3, syzygy="a" * 64)
+        earlier = dict(self.plan, run="122", first=2, count=1)
+        judge = Mock()
+        with patch.dict(hosted, judge=judge):
+            for settings in ({}, {"syzygy": "b" * 64}):
+                with self.subTest(settings=settings):
+                    (self.source / "plan.json").write_text(json.dumps(dict(earlier, **settings)))
+                    with self.assertRaisesRegex(ValueError, "same Syzygy tables"):
+                        hosted["prior_runs"](plan, self.source, self.directory / "replay")
+        judge.assert_not_called()
+
+    def test_replay_inherits_original_syzygy_setting_and_prints_notice(self):
+        for original, requested in (({"syzygy": "a" * 64}, {}), ({}, {"syzygy": "a" * 64})):
+            with self.subTest(original=original), redirect_stderr(StringIO()) as stderr:
+                earlier = dict(self.plan, run="122", **original)
+                (self.source / "plan.json").write_text(json.dumps(earlier))
+                plan = dict(self.plan, source_run="122", replay=True, **requested)
+                self.assertEqual(["122"], hosted["prior_runs"](plan, self.source, self.directory / "replay"))
+                self.assertEqual(original.get("syzygy"), plan.get("syzygy"))
+                self.assertIn("::notice::Replay uses the original run's Syzygy setting.", stderr.getvalue())
+
+    def test_plan_rejects_an_empty_supplied_syzygy_digest(self):
+        with self.assertRaisesRegex(ValueError, "nonempty SHA-256 manifest digest"):
+            hosted["plan_run"](argparse.Namespace(syzygy=""))
+
     def test_replay_cannot_shorten_a_void_range(self):
         openings = [f"opening-{number}" for number in range(601)]
         measured, opponent = engine_names(self.plan["measured"], self.plan["opponent"])
@@ -192,7 +218,7 @@ class HostedSprt(unittest.TestCase):
         measured, parent = "a" * 40, "b" * 40
         args = argparse.Namespace(
             source=self.source, measured=measured, opponent="", test="gain", first=1,
-            count=1, replay_run="", previous_run="", opponent_view=False,
+            count=1, replay_run="", previous_run="", opponent_view=False, syzygy=None,
         )
         resolve = Mock(side_effect=[measured, parent])
         with patch.dict(hosted, revision=resolve), patch.dict(os.environ, GITHUB_RUN_ID="123"), patch(
@@ -354,7 +380,8 @@ class HostedSprt(unittest.TestCase):
 
     def test_replay_void_detail_is_one_tsv_line(self):
         (self.source / "games.pgn").write_bytes(b"Kept games")
-        plan = dict(self.plan, replay=True, source_run="122", prior_runs=["122"], ranges=[])
+        digest = "a" * 64
+        plan = dict(self.plan, replay=True, source_run="122", prior_runs=["122"], ranges=[], syzygy=digest)
         target = self.directory / "record"
         args = argparse.Namespace(plan=json.dumps(plan), source=self.source, shards=self.directory, output=target)
         judge = Mock(return_value=report([], 1, 'void (missing\t"game"\nat opening 1)'))
@@ -367,7 +394,10 @@ class HostedSprt(unittest.TestCase):
         lines = (target / "record.tsv").read_text().splitlines()
         self.assertEqual(1, len(lines))
         [row] = list(csv.reader(lines, delimiter="\t"))
-        self.assertEqual('replay of run 122. missing "game" at opening 1', row[-3])
+        self.assertEqual(
+            f'replay of run 122. missing "game" at opening 1. Syzygy 3–5-piece tables (manifest {digest})',
+            row[-3],
+        )
 
 
 if __name__ == "__main__":

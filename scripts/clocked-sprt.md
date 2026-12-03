@@ -17,6 +17,15 @@ seconds plus 0.1 a move, with no score or move-count adjudication, tablebase
 adjudication or resignation. The directory keeps the binaries, opening
 order, requested openings, fastchess log and PGN.
 
+To play with tables locally, pass `--syzygy-path` with an absolute directory
+list, for example `--syzygy-path "$PWD/test-data/syzygy:$table_directory"`.
+Fetch the five-piece files with [fetch-syzygy](fetch-syzygy) and use the
+committed directory for the three- and four-piece files. The flag passes the
+same SyzygyPath to both engine configurations. Fastchess skips the option for
+an engine that does not declare it. Omit the flag to play without tables.
+Tablebase adjudication stays off. Keep the same table files and setting in
+every range of a local test.
+
 The command plays and validates every game in the requested range. A loss on
 time, crash or stall, or illegal move counts as the loss fastchess gives. It
 prints counts for the pairs used by the judge and for all games read, including

@@ -128,7 +128,7 @@ def fastchess_runner():
     return runner
 
 
-def play(out, measured, opponent, openings, concurrency, start_match):
+def play(out, measured, opponent, openings, concurrency, start_match, syzygy_path):
     with preflight():
         runner = fastchess_runner()
         build(measured, out / "measured")
@@ -136,13 +136,14 @@ def play(out, measured, opponent, openings, concurrency, start_match):
         (out / "openings.epd").write_bytes(opening_bytes(openings))
         log = (out / "fastchess.log").open("w", encoding="utf-8")
     measured_name, opponent_name = engine_names(measured, opponent)
+    table_option = [f"option.SyzygyPath={syzygy_path}"] if syzygy_path else []
     with log:
         with preflight():
             match = start_match(
                 [
                     runner,
-                    "-engine", "cmd=./measured", f"name={measured_name}",
-                    "-engine", "cmd=./opponent", f"name={opponent_name}",
+                    "-engine", "cmd=./measured", f"name={measured_name}", *table_option,
+                    "-engine", "cmd=./opponent", f"name={opponent_name}", *table_option,
                     "-each", "proto=uci", f"tc={TIME_CONTROL}", "timemargin=0",
                     "-openings", "file=openings.epd", "format=epd", "order=sequential",
                     "-rounds", str(len(openings)), "-games", "2", "-concurrency", str(concurrency),

@@ -119,6 +119,31 @@ mod transcript_documents {
 
     register_transcripts! {
         play_transcript {
+            syzygy_options_accepted_values => "syzygy/options/accepted-values",
+            syzygy_options_during_search_limit => "syzygy/options/during-search-limit",
+            syzygy_options_during_search_probe_depth => "syzygy/options/during-search-probe-depth",
+            syzygy_options_during_search => "syzygy/options/during-search",
+            syzygy_options_fifty_moves_rule_off => "syzygy/options/fifty-moves-rule-off",
+            syzygy_options_limit_0_ranked_root => "syzygy/options/limit-0-ranked-root",
+            syzygy_options_limit_0 => "syzygy/options/limit-0",
+            syzygy_options_limit_3_ranked_root => "syzygy/options/limit-3-ranked-root",
+            syzygy_options_limit_3 => "syzygy/options/limit-3",
+            syzygy_options_limit_above_maximum => "syzygy/options/limit-above-maximum",
+            syzygy_options_limit_empty_value => "syzygy/options/limit-empty-value",
+            syzygy_options_limit_negative => "syzygy/options/limit-negative",
+            syzygy_options_limit_two_values => "syzygy/options/limit-two-values",
+            syzygy_options_probe_depth_2_limit_above => "syzygy/options/probe-depth-2-limit-above",
+            syzygy_options_probe_depth_2 => "syzygy/options/probe-depth-2",
+            syzygy_options_probe_depth_3_fewer_pieces => "syzygy/options/probe-depth-3-fewer-pieces",
+            syzygy_options_probe_depth_above_maximum => "syzygy/options/probe-depth-above-maximum",
+            syzygy_options_probe_depth_fraction => "syzygy/options/probe-depth-fraction",
+            syzygy_options_probe_depth_lowercase_name => "syzygy/options/probe-depth-lowercase-name",
+            syzygy_options_probe_depth_no_value => "syzygy/options/probe-depth-no-value",
+            syzygy_options_probe_depth_not_a_number => "syzygy/options/probe-depth-not-a-number",
+            syzygy_options_probe_depth_zero => "syzygy/options/probe-depth-zero",
+            syzygy_options_rule_no_value => "syzygy/options/rule-no-value",
+            syzygy_options_rule_not_a_word => "syzygy/options/rule-not-a-word",
+            syzygy_options_rule_number => "syzygy/options/rule-number",
             draws_opening_4_moves => "draws/opening-4-moves",
             draws_opening_4_fen => "draws/opening-4-fen",
             draws_fifty_moves => "draws/fifty-moves",
@@ -218,21 +243,30 @@ mod transcript_documents {
             syzygy_found_files => "syzygy/found-files",
             syzygy_missing_directory => "syzygy/missing-directory",
             syzygy_no_value => "syzygy/no-value",
-            syzygy_search_castling_right_kept => "syzygy/search/castling-right-kept",
             syzygy_search_castling_right_kept_no_path => "syzygy/search/castling-right-kept-no-path",
-            syzygy_search_drawn_capture => "syzygy/search/drawn-capture",
             syzygy_search_drawn_capture_no_path => "syzygy/search/drawn-capture-no-path",
-            syzygy_search_lost_capture => "syzygy/search/lost-capture",
             syzygy_search_lost_capture_no_path => "syzygy/search/lost-capture-no-path",
-            syzygy_search_won_capture => "syzygy/search/won-capture",
-            syzygy_search_won_capture_castling => "syzygy/search/won-capture-castling",
             syzygy_search_won_capture_castling_no_path => "syzygy/search/won-capture-castling-no-path",
-            syzygy_search_won_capture_mate => "syzygy/search/won-capture-mate",
             syzygy_search_won_capture_mate_no_path => "syzygy/search/won-capture-mate-no-path",
             syzygy_search_won_capture_no_path => "syzygy/search/won-capture-no-path",
             syzygy_tbhits => "syzygy/tbhits",
         }
         play_colon_separated_transcript {
+            syzygy_options_blessed_capture_rule_off => "syzygy/options/blessed-capture-rule-off",
+            syzygy_options_blessed_capture => "syzygy/options/blessed-capture",
+            syzygy_options_blessed_root_rule_off => "syzygy/options/blessed-root-rule-off",
+            syzygy_options_blessed_root => "syzygy/options/blessed-root",
+            syzygy_options_cursed_capture_rule_off => "syzygy/options/cursed-capture-rule-off",
+            syzygy_options_cursed_capture => "syzygy/options/cursed-capture",
+            syzygy_options_cursed_root_clock_99_rule_off => "syzygy/options/cursed-root-clock-99-rule-off",
+            syzygy_options_cursed_root_clock_99_wdl_only_rule_off => "syzygy/options/cursed-root-clock-99-wdl-only-rule-off",
+            syzygy_options_cursed_root_clock_99_wdl_only => "syzygy/options/cursed-root-clock-99-wdl-only",
+            syzygy_options_cursed_root_clock_99 => "syzygy/options/cursed-root-clock-99",
+            syzygy_options_cursed_root_rule_off => "syzygy/options/cursed-root-rule-off",
+            syzygy_options_cursed_root_wdl_only_rule_off => "syzygy/options/cursed-root-wdl-only-rule-off",
+            syzygy_options_cursed_root_wdl_only => "syzygy/options/cursed-root-wdl-only",
+            syzygy_options_cursed_root => "syzygy/options/cursed-root",
+            syzygy_options_during_search_rule => "syzygy/options/during-search-rule",
             syzygy_one_missing_directory => "syzygy/one-missing-directory",
             syzygy_two_directories => "syzygy/two-directories",
             syzygy_whitespace => "syzygy/whitespace",
@@ -244,6 +278,12 @@ mod transcript_documents {
             pondering_changes_no_score => "pondering/scores-go" and "pondering/scores-ponder",
         }
         compare_responses {
+            syzygy_options_defaults_castling_right_kept => "syzygy/search/castling-right-kept" and "syzygy/options/defaults/castling-right-kept",
+            syzygy_options_defaults_drawn_capture => "syzygy/search/drawn-capture" and "syzygy/options/defaults/drawn-capture",
+            syzygy_options_defaults_lost_capture => "syzygy/search/lost-capture" and "syzygy/options/defaults/lost-capture",
+            syzygy_options_defaults_won_capture_castling => "syzygy/search/won-capture-castling" and "syzygy/options/defaults/won-capture-castling",
+            syzygy_options_defaults_won_capture_mate => "syzygy/search/won-capture-mate" and "syzygy/options/defaults/won-capture-mate",
+            syzygy_options_defaults_won_capture => "syzygy/search/won-capture" and "syzygy/options/defaults/won-capture",
             ponder_option_changes_nothing => "pondering/unchanged-true" and "pondering/unchanged-false",
         }
     }
@@ -446,9 +486,12 @@ mod transcript_documents {
             let reply = search_info(reply).and_then(|info| info.full).map_or_else(
                 || reply.to_owned(),
                 |info| {
+                    let hits = info
+                        .tbhits
+                        .map_or_else(String::new, |hits| format!(" tbhits {hits}"));
                     reply.replacen(
-                        &format!(" nps {} time {} ", info.nps, info.time),
-                        " nps {nps} time {time} ",
+                        &format!(" nps {}{hits} time {} ", info.nps, info.time),
+                        &format!(" nps {{nps}}{hits} time {{time}} "),
                         1,
                     )
                 },

@@ -7,8 +7,10 @@ mod draws;
 mod move_order;
 mod syzygy;
 mod transposition_table;
+
 use draws::{EarlierPositions, fifty_move_draw};
 use move_order::{KillerMoves, MoveKey, MovePriority, capture_priority, ordered_moves};
+pub use syzygy::TablebaseProbing;
 use transposition_table::Bound;
 pub use transposition_table::TranspositionTable;
 
@@ -67,6 +69,7 @@ pub struct MoveOrderMemory {
     principal_variation: Vec<Move>,
     killers: Vec<KillerMoves>,
     root_tablebase: RootTablebase,
+    tablebase_probing: TablebaseProbing,
     #[cfg(test)]
     raw_root_scores: Vec<(Move, i32)>,
 }
@@ -80,6 +83,15 @@ enum RootTablebase {
 }
 
 impl MoveOrderMemory {
+    /// Starts a go with the given Syzygy settings and no remembered moves.
+    #[must_use]
+    pub fn with_tablebase_probing(options: TablebaseProbing) -> Self {
+        Self {
+            tablebase_probing: options,
+            ..Self::default()
+        }
+    }
+
     /// Ranks the root moves once for a go and returns a best-ranked fallback
     /// for use when the search cannot finish its first depth. The count is one
     /// hit per ranked move on the call that ranks them, and zero on later calls.
@@ -98,8 +110,11 @@ impl MoveOrderMemory {
         if matches!(self.root_tablebase, RootTablebase::Unprobed) {
             let mut earlier = EarlierPositions::new(earlier, root);
             earlier.push(root);
-            self.root_tablebase = if let Some(ranked) = syzygy::rank_moves(tables, root, &earlier)?
-            {
+            self.root_tablebase = if let Some(ranked) = syzygy::rank_moves(
+                syzygy::Probing::new(tables, self.tablebase_probing),
+                root,
+                &earlier,
+            )? {
                 hits = u64::try_from(ranked.ranks.len()).unwrap_or(u64::MAX);
                 RootTablebase::Ranked(ranked)
             } else {
@@ -229,6 +244,7 @@ pub fn minimax_variations_with_tablebase(
     } else {
         0
     };
+    let probing = tables.map(|tables| syzygy::Probing::new(tables, memory.tablebase_probing));
     let previous = &memory.principal_variation;
     memory
         .killers
@@ -237,10 +253,10 @@ pub fn minimax_variations_with_tablebase(
     if let RootTablebase::Ranked(ranked) = &memory.root_tablebase {
         progress.root_ranks = Some(&ranked.ranks);
         if ranked.probes_inside {
-            progress.tablebase = tables;
+            progress.tablebase = probing;
         }
     } else {
-        progress.tablebase = tables;
+        progress.tablebase = probing;
     }
     progress.tablebase_hits = root_hits;
     let result = match search_root_moves(
@@ -279,7 +295,7 @@ struct SearchProgress<'a> {
     killers: &'a mut [KillerMoves],
     table: &'a mut TranspositionTable,
     earlier: EarlierPositions,
-    tablebase: Option<&'a Tablebase>,
+    tablebase: Option<syzygy::Probing<'a>>,
     root_ranks: Option<&'a [syzygy::Rank]>,
     tablebase_hits: u64,
     #[cfg(test)]
@@ -311,12 +327,14 @@ impl<'a> SearchProgress<'a> {
     fn probe_tablebase(
         &mut self,
         position: &Position,
-        ply: u8,
+        depth: (u8, u8),
     ) -> Result<Option<syzygy::Probe>, DepthError> {
-        let Some(tables) = self.tablebase else {
+        let Some(probing) = self.tablebase else {
             return Ok(None);
         };
-        let probe = syzygy::probe(tables, position, ply).map_err(DepthError::Tablebase)?;
+        let probe = probing
+            .probe(position, depth)
+            .map_err(DepthError::Tablebase)?;
         self.tablebase_hits += u64::from(probe.is_some());
         Ok(probe)
     }
@@ -550,7 +568,7 @@ fn search(
         return Ok(terminal_score(position, ply));
     }
 
-    let probe = progress.probe_tablebase(position, ply)?;
+    let probe = progress.probe_tablebase(position, (ply, remaining_depth))?;
     if let Some(probe) = probe.filter(|probe| probe.ends_search(window)) {
         progress
             .table

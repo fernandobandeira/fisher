@@ -1,0 +1,53 @@
+# Staged by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03
+# (fisher-r6y D155). The session
+# ../../search/won-capture-castling.uci
+# with the three options set to their defaults after the path, which must
+# change nothing. Every other record is that session's, byte for byte; the
+# ../../../../syzygy/options/README.md names the test that compares the two sessions'
+# responses.
+#
+# Staged by fisher-wkh.4 on 2026-11-30 for fisher-wkh.5 and fisher-a2q.7.
+#
+# White to move with king and rook against king and pawn, and White keeps the
+# kingside castling right: 4 pieces, but outside the tables at the root,
+# because no table holds a castling right. h1h2 (Rxh2) leaves a king and rook
+# against a king, a win in the table at ply 1. Every other root move is a king
+# or rook move that loses the castling right without a capture, so the
+# halfmove clock is 1 after it and no position after it is probed until a
+# capture or a pawn move.
+#
+# Run from the repository root: SyzygyPath test-data/syzygy is the 3 and 4
+# piece set of D131. The Found line is Stockfish's (D130, as in
+# ../../found-files.uci). tbhits is written while tables are loaded
+# (D130), after nps, and totals the successful probes since go, as nodes
+# does. It is 0 at a depth where no position the search can reach is probed,
+# and {tbhits}, a positive count, from the depth where a root move enters a
+# table position: the search visits every root move, and probes the position
+# it reaches once a ply of depth remains below it.
+# MultiPV 1: the best variation alone. Its score is literal at every depth,
+# because no remembered score can change it (../../../../syzygy/search/README.md, Remembered scores).
+# The pv and bestmove are literal where one root move holds the best score
+# whatever is remembered and one variation reaches it, and {pv} and {legal}
+# otherwise. {nodes} at every depth: they depend on cutoffs.
+#
+# Scores: reference.py, plain minimax with the draws of D119 and the tables of
+# D128 probed by python-chess 1.11.2, and its output in ../../../../syzygy/search/reference.txt. The
+# reference in the tests of search, probing by shakmaty-syzygy 0.28.1, gives
+# every score of ../../../../syzygy/search/root-scores.tsv.
+# Produced by search.py sessions; do not edit by hand.
+
+> setoption name MultiPV value 1
+> setoption name SyzygyPath value test-data/syzygy
+< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+> setoption name SyzygyProbeDepth value 1
+> setoption name Syzygy50MoveRule value true
+> setoption name SyzygyProbeLimit value 7
+> position fen 4k3/8/8/8/8/8/7p/4K2R w K - 0 1
+> go depth 4
+< info depth 1 multipv 1 score cp 500 nodes {nodes} nps {nps} tbhits 0 time {time} pv h1h2
+< info depth 2 multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv h1h2
+< info depth 3 multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv h1h2
+< info depth 4 multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv h1h2
+< bestmove h1h2
+> quit
+! exit

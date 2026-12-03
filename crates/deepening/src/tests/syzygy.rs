@@ -365,3 +365,41 @@ fn a_failed_root_rank_reports_the_table_read_error_before_the_search() -> TestRe
     assert_eq!(reports.as_slice(), &[]);
     Ok(())
 }
+
+#[test]
+fn changing_the_probe_limit_discards_scores_from_the_previous_limit() -> TestResult {
+    let mut game = Game::default();
+    game.set_tablebase_directories(&[DIRECTORY])?;
+    let request = staged_request(WON_CAPTURE)?;
+
+    // Compare the same position after each limit change with a fresh search.
+    // The depth-two score comes from won-capture.uci or limit-0.uci.
+    for (probe_limit, expected) in [(7, 19_999), (0, 300), (7, 19_999)] {
+        let options = TablebaseProbing {
+            probe_limit,
+            ..TablebaseProbing::default()
+        };
+        let mut fresh = Game::default();
+        fresh.set_tablebase_directories(&[DIRECTORY])?;
+        fresh.set_tablebase_probing(options);
+        game.set_tablebase_probing(options);
+
+        let search = |game: &mut Game| -> io::Result<Vec<_>> {
+            let mut trace = Vec::new();
+            try_search(game, &request, &mut |report, hits| {
+                if let SearchReport::FinishedDepth(depth) = report {
+                    let best = depth.variations.first().map(|(score, _)| *score);
+                    trace.push((best, depth.nodes, hits));
+                }
+            })?;
+            Ok(trace)
+        };
+        let actual = search(&mut game)?;
+        assert_eq!(
+            actual.get(1).and_then(|depth| depth.0),
+            Some(Score::Centipawns(expected))
+        );
+        assert_eq!(actual, search(&mut fresh)?, "limit {probe_limit}");
+    }
+    Ok(())
+}

@@ -268,6 +268,12 @@ Said of a position for which the book lists no book move.
 The Syzygy tables fisher reads from the directories `SyzygyPath` names. One table covers every position of one set of pieces with no castling right, such as a king and rook against a king, for either color to move. Its WDL table gives each position's result with best play (win, cursed win, draw, blessed loss or loss) and its DTZ table gives the DTZ. A position is in the tablebase when the table for its pieces was found.
 _Avoid_: endgame tablebase, EGTB, endgame database, oracle, tablebase (for one table)
 
+**Probe limit**:
+The most pieces a position may have for the search to probe it: the smaller of SyzygyProbeLimit and the largest table loaded.
+
+**Probe depth**:
+The least depth that must remain for the search to probe a position whose piece count equals the probe limit: SyzygyProbeDepth, or 0 when SyzygyProbeLimit exceeds the largest table loaded.
+
 **Tablebase rank**:
 A root move's standing by its table result, using DTZ or WDL when DTZ is unavailable. The search tries the moves of the best tablebase rank first, and MultiPV reports the ranks in order.
 
@@ -276,7 +282,7 @@ A result a WDL table gives: the side to move can force checkmate before the fift
 _Avoid_: won position or winning (for a score), mate (a win is not a mate distance)
 
 **Cursed win**:
-A result a WDL table gives: the side to move can force checkmate, but not before the fifty-move rule lets the other color claim a draw, counted from a halfmove clock of 0. Its DTZ is above 100. The search scores it as a draw a little better than 0.
+A result a WDL table gives: the side to move can force checkmate, but not before the fifty-move rule lets the other color claim a draw, counted from a halfmove clock of 0. Its DTZ is above 100. The search scores it as a draw a little better than 0 with Syzygy50MoveRule true, and as a win with Syzygy50MoveRule false.
 _Avoid_: win (on its own), frustrated win, fifty-move win
 
 **Draw**:
@@ -284,7 +290,7 @@ A game that neither color wins. As a result a WDL table gives, neither color can
 _Avoid_: dead draw, tie, drawn ending
 
 **Blessed loss**:
-A result a WDL table gives: the other color can force checkmate, but not before the fifty-move rule lets the side to move claim a draw, counted from a halfmove clock of 0. Its DTZ is below -100. The search scores it as a draw a little worse than 0.
+A result a WDL table gives: the other color can force checkmate, but not before the fifty-move rule lets the side to move claim a draw, counted from a halfmove clock of 0. Its DTZ is below -100. The search scores it as a draw a little worse than 0 with Syzygy50MoveRule true, and as a loss with Syzygy50MoveRule false.
 _Avoid_: loss (on its own), saved loss, lucky draw
 
 **Loss**:

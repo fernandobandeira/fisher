@@ -575,8 +575,12 @@ fn assert_staged_move_ranks(
 ) -> TestResult {
     let mut earlier = crate::draws::EarlierPositions::new(&[], position);
     earlier.push(position);
-    let ranked =
-        crate::syzygy::rank_moves(tables, position, &earlier)?.ok_or("root did not rank")?;
+    let ranked = crate::syzygy::rank_moves(
+        crate::syzygy::Probing::new(tables, crate::TablebaseProbing::default()),
+        position,
+        &earlier,
+    )?
+    .ok_or("root did not rank")?;
     // The WDL-only witness selects the fallback column. In particular,
     // random-5:1218 needs DTZ for f5g6 and has a cursed win by WDL.
     assert_eq!(
@@ -1208,7 +1212,7 @@ fn tablebase_bounds_are_recalled_at_the_new_ply_and_keep_their_kind() {
     let mut table = TranspositionTable::with_entries(4);
     // The same table win or loss is one ply farther from the new root.
     // Stockfish 19 search.cpp stores depth plus six with no new move.
-    table.remember_probe(1, (3, 2), TablebaseProbe::from_wdl(Wdl::Win, 3));
+    table.remember_probe(1, (3, 2), TablebaseProbe::from_wdl(Wdl::Win, 3, true));
     assert_eq!(table.entry(1).map(|entry| entry.remaining_depth), Some(8));
     assert!(
         table
@@ -1225,7 +1229,7 @@ fn tablebase_bounds_are_recalled_at_the_new_ply_and_keep_their_kind() {
         assert_eq!(table.probe(1, (4, depth), clock, (0, beta)).1, expected);
     }
 
-    table.remember_probe(1, (3, 250), TablebaseProbe::from_wdl(Wdl::Loss, 3));
+    table.remember_probe(1, (3, 250), TablebaseProbe::from_wdl(Wdl::Loss, 3, true));
     assert_eq!(table.entry(1).map(|entry| entry.remaining_depth), Some(254));
     assert_eq!(table.probe(1, (4, 8), 0, (-19_996, 0)).1, Some(-19_996));
     assert_eq!(table.probe(1, (4, 8), 0, (-19_997, 0)).1, None);
@@ -1245,7 +1249,7 @@ fn a_tablebase_bound_ends_the_search_at_its_window_edge() {
         (Wdl::Loss, (-19_998, 0), false),
     ] {
         assert_eq!(
-            TablebaseProbe::from_wdl(wdl, 3).ends_search(window),
+            TablebaseProbe::from_wdl(wdl, 3, true).ends_search(window),
             ends_search
         );
     }
@@ -1258,7 +1262,7 @@ fn exact_tablebase_scores_keep_their_value_across_plies() {
 
     let mut table = TranspositionTable::with_entries(4);
     for (wdl, score) in [(Wdl::CursedWin, 1), (Wdl::Draw, 0), (Wdl::BlessedLoss, -1)] {
-        let probe = TablebaseProbe::from_wdl(wdl, 3);
+        let probe = TablebaseProbe::from_wdl(wdl, 3, true);
         assert!(probe.ends_search((-2, 2)));
         table.remember_probe(1, (3, 2), probe);
         assert_eq!(table.probe(1, (4, 1), 0, (score, 2)).1, Some(score));
@@ -1378,9 +1382,13 @@ fn check_wdl_only_probing(searched: Searched) -> TestResult {
         let mut earlier = crate::draws::EarlierPositions::new(&[], &position);
         earlier.push(&position);
         assert_eq!(
-            crate::syzygy::rank_moves(&actual_tables, &position, &earlier)?
-                .ok_or("expected a WDL root rank")?
-                .probes_inside,
+            crate::syzygy::rank_moves(
+                crate::syzygy::Probing::new(&actual_tables, crate::TablebaseProbing::default()),
+                &position,
+                &earlier
+            )?
+            .ok_or("expected a WDL root rank")?
+            .probes_inside,
             should_probe,
             "{fen}"
         );
@@ -1514,7 +1522,14 @@ fn an_uncataloged_root_keeps_in_tree_probes_enabled() -> TestResult {
     let position = Position::from_fen("8/8/2p5/8/8/8/k7/4K3 b - - 0 1")?;
     let mut earlier = crate::draws::EarlierPositions::new(&[], &position);
     earlier.push(&position);
-    assert!(crate::syzygy::rank_moves(&tables, &position, &earlier)?.is_none());
+    assert!(
+        crate::syzygy::rank_moves(
+            crate::syzygy::Probing::new(&tables, crate::TablebaseProbing::default()),
+            &position,
+            &earlier
+        )?
+        .is_none()
+    );
     Ok(())
 }
 
@@ -1541,7 +1556,10 @@ fn an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound() -> TestRe
     let mut table = TranspositionTable::with_entries(4);
     let mut killers = [crate::KillerMoves::default(); 2];
     let mut progress = crate::SearchProgress::new(&[], &position, &mut killers, &mut table);
-    progress.tablebase = Some(&tables);
+    progress.tablebase = Some(crate::syzygy::Probing::new(
+        &tables,
+        crate::TablebaseProbing::default(),
+    ));
     let mut variation = [Vec::new()];
     let value = crate::search(
         &position,
@@ -1746,8 +1764,12 @@ fn a_root_move_creating_the_third_occurrence_ranks_as_a_draw() -> TestResult {
         Tablebase::open(COMMITTED)?,
         Tablebase::open(&[&wdl_only.0])?,
     ] {
-        let ranked = crate::syzygy::rank_moves(&tables, &root, &earlier)?
-            .ok_or("expected the root to rank")?;
+        let ranked = crate::syzygy::rank_moves(
+            crate::syzygy::Probing::new(&tables, crate::TablebaseProbing::default()),
+            &root,
+            &earlier,
+        )?
+        .ok_or("expected the root to rank")?;
         let rank = ranked
             .ranks
             .get(repeating_move)

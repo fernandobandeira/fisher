@@ -83,7 +83,7 @@ pub(super) const PONDER_OPTION_DECLARED: bool = true;
 /// order, and a `setoption` for any of them during a search is rejected
 /// with the busy diagnostic (D46, D159). Until then fisher ignores the
 /// names, and the checker expects today's response.
-pub(super) const SYZYGY_OPTIONS_DECLARED: bool = false;
+pub(super) const SYZYGY_OPTIONS_DECLARED: bool = true;
 
 pub(super) struct ScriptedInput {
     lines: mpsc::Sender<String>,

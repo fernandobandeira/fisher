@@ -7,9 +7,8 @@
 //! reference, stopping at the horizon and looking past it. Each rule of D159
 //! is seen to fail the check once, broken.
 //!
-//! The exported search does not take the options yet. Today it is checked
-//! on the staged rows with the default options, which include the cursed
-//! win and blessed loss of the committed 5-piece pair (D158).
+//! The exported search is checked against all staged scores, and against the
+//! robust scores with a transposition table that remembers previous depths.
 
 use std::error::Error;
 
@@ -23,7 +22,7 @@ use super::{
     uci_score,
 };
 use crate::{
-    MoveOrderMemory, TranspositionTable,
+    MoveOrderMemory, TablebaseProbing, TranspositionTable,
     tests::{
         plain_minimax::{
             Horizon, Rules, TableSearch, past_the_horizon_answer, scored_variations_with_tables,
@@ -52,8 +51,8 @@ struct StagedDepth<'a> {
     directories: &'static [&'static str],
     settings: Settings,
     depth: u8,
-    /// Root move, UCI score and principal variation or `{pv}`.
-    root_moves: Vec<(&'a str, &'a str, &'a str)>,
+    /// Root move, UCI score, principal variation or `{pv}`, and whether its score is robust.
+    root_moves: Vec<(&'a str, &'a str, &'a str, bool)>,
 }
 
 fn staged_depths(text: &'static str) -> Result<Vec<StagedDepth<'static>>, Box<dyn Error>> {
@@ -68,7 +67,7 @@ fn staged_depths(text: &'static str) -> Result<Vec<StagedDepth<'static>>, Box<dy
             root_move,
             score,
             variation,
-            _robust,
+            robust,
         ] = fields[..]
         else {
             return Err(format!("root-scores.tsv: expected 9 fields in {fields:?}").into());
@@ -88,7 +87,8 @@ fn staged_depths(text: &'static str) -> Result<Vec<StagedDepth<'static>>, Box<dy
             });
         }
         if let Some(last) = depths.last_mut() {
-            last.root_moves.push((root_move, score, variation));
+            last.root_moves
+                .push((root_move, score, variation, robust == "yes"));
         }
     }
     Ok(depths)
@@ -150,7 +150,7 @@ fn check_to(
             )
             .into());
         }
-        for &(root_move, score, variation) in &staged.root_moves {
+        for &(root_move, score, variation, _) in &staged.root_moves {
             let (actual_score, moves) = variations
                 .iter()
                 .find(|(_, moves)| {
@@ -385,31 +385,44 @@ fn a_reference_that_draws_a_cursed_win_without_the_rule_fails() {
     );
 }
 
-/// Today's exported search, which knows only the defaults, gives every
-/// staged row with the default options, the cursed win and blessed loss of
-/// the committed pair included, with a transposition table of no entries.
 #[test]
-fn the_search_gives_every_staged_score_under_the_default_options() -> TestResult {
+fn the_search_gives_every_staged_score_under_the_options() -> TestResult {
+    check_search(0, STAGED_ROWS)
+}
+
+#[test]
+fn the_search_gives_the_robust_scores_with_remembered_entries() -> TestResult {
+    check_search(1 << 16, 648)
+}
+
+fn check_search(entries: usize, expected: usize) -> TestResult {
     let mut checked = 0;
-    for staged in staged_depths(ROOT_SCORES)?
-        .into_iter()
-        .filter(|staged| staged.settings == Settings::DEFAULT)
-    {
-        let actual = Tablebase::open(staged.directories)?;
+    let mut table = TranspositionTable::with_entries(entries);
+    let mut memory = MoveOrderMemory::default();
+    for staged in staged_depths(ROOT_SCORES)? {
+        if staged.depth == 1 {
+            table.clear();
+            memory = MoveOrderMemory::with_tablebase_probing(TablebaseProbing {
+                probe_depth: staged.settings.probe_depth,
+                fifty_move_rule: staged.settings.rule50,
+                probe_limit: usize::from(staged.settings.limit),
+            });
+        }
+        let tables = Tablebase::open(staged.directories)?;
         let root = Position::from_fen(staged.fen)?;
-        let (result, _) = search_all(
-            &root,
-            staged.depth,
-            &mut MoveOrderMemory::default(),
-            &mut TranspositionTable::with_entries(0),
-            Some(&actual),
-        )?;
-        for &(root_move, score, _) in &staged.root_moves {
+        let (result, _) = search_all(&root, staged.depth, &mut memory, &mut table, Some(&tables))?;
+        assert_eq!(result.variations.len(), staged.root_moves.len());
+        for &(root_move, score, _, robust) in &staged.root_moves {
+            if entries != 0 && !robust {
+                continue;
+            }
             let (actual_score, _) = result
                 .variations
                 .iter()
                 .find(|(_, moves)| {
-                    moves.first().map(|&first| move_text(first)).as_deref() == Some(root_move)
+                    moves
+                        .first()
+                        .is_some_and(|&movement| move_text(movement) == root_move)
                 })
                 .ok_or_else(|| {
                     format!("{}: no variation starts with {root_move}", staged.session)
@@ -424,6 +437,6 @@ fn the_search_gives_every_staged_score_under_the_default_options() -> TestResult
             checked += 1;
         }
     }
-    assert!(checked > 0);
+    assert_eq!(checked, expected);
     Ok(())
 }

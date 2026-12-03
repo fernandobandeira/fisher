@@ -126,6 +126,8 @@ fn run_with_table(
             deepening::Game::default().set_tablebase_directories(directories)
         }
 
+        fn set_probing(&mut self, _: deepening::TablebaseProbing) {}
+
         fn empty(&mut self) {
             self.0.empty();
         }

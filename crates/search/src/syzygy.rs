@@ -11,6 +11,72 @@ pub(super) use root_tablebase::{Rank, RankedMoves, is_checkmate, rank_at, rank_m
 
 pub(super) const TABLEBASE_WIN: i32 = 20_000;
 
+/// The requested Syzygy settings for a search.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TablebaseProbing {
+    /// The least remaining depth in plies at the probe limit.
+    pub probe_depth: u8,
+    /// Whether table results are scored under the fifty-move rule.
+    pub fifty_move_rule: bool,
+    /// The most pieces a position may have for probing.
+    pub probe_limit: usize,
+}
+
+impl Default for TablebaseProbing {
+    fn default() -> Self {
+        Self {
+            probe_depth: 1,
+            fifty_move_rule: true,
+            probe_limit: 7,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Probing<'a> {
+    tables: &'a Tablebase,
+    probe_limit: usize,
+    probe_depth: u8,
+    fifty_move_rule: bool,
+}
+
+impl<'a> Probing<'a> {
+    pub(super) fn new(tables: &'a Tablebase, options: TablebaseProbing) -> Self {
+        let largest = tables.largest_piece_count();
+        Self {
+            tables,
+            probe_limit: options.probe_limit.min(largest),
+            probe_depth: if options.probe_limit > largest {
+                0
+            } else {
+                options.probe_depth
+            },
+            fifty_move_rule: options.fifty_move_rule,
+        }
+    }
+
+    pub(super) fn probe(
+        self,
+        position: &Position,
+        (ply, remaining_depth): (u8, u8),
+    ) -> io::Result<Option<Probe>> {
+        if self.probe_limit == 0 || position.halfmove_clock() != 0 {
+            return Ok(None);
+        }
+        let piece_count = pieces(position).take(self.probe_limit + 1).count();
+        if piece_count > self.probe_limit
+            || (piece_count == self.probe_limit && remaining_depth < self.probe_depth)
+        {
+            return Ok(None);
+        }
+        // The reader also checks castling rights.
+        Ok(self
+            .tables
+            .probe_wdl(position)?
+            .map(|wdl| Probe::from_wdl(wdl, ply, self.fifty_move_rule)))
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Probe {
     pub(super) value: i32,
@@ -18,12 +84,14 @@ pub(super) struct Probe {
 }
 
 impl Probe {
-    pub(super) fn from_wdl(wdl: Wdl, ply: u8) -> Self {
+    pub(super) fn from_wdl(wdl: Wdl, ply: u8, fifty_move_rule: bool) -> Self {
         let win = TABLEBASE_WIN - i32::from(ply);
         let (value, bound) = match wdl {
             Wdl::Win => (win, Bound::Lower),
+            Wdl::CursedWin if !fifty_move_rule => (win, Bound::Lower),
             Wdl::CursedWin => (1, Bound::Exact),
             Wdl::Draw => (0, Bound::Exact),
+            Wdl::BlessedLoss if !fifty_move_rule => (-win, Bound::Upper),
             Wdl::BlessedLoss => (-1, Bound::Exact),
             Wdl::Loss => (-win, Bound::Upper),
         };
@@ -39,20 +107,6 @@ impl Probe {
     }
 }
 
-pub(super) fn probe(tables: &Tablebase, position: &Position, ply: u8) -> io::Result<Option<Probe>> {
-    if position.halfmove_clock() != 0 || exceeds_table_size(tables, position) {
-        return Ok(None);
-    }
-    // The reader also checks the piece count and castling rights.
-    Ok(tables
-        .probe_wdl(position)?
-        .map(|wdl| Probe::from_wdl(wdl, ply)))
-}
-
 pub(super) fn pieces(position: &Position) -> impl Iterator<Item = PieceKind> + '_ {
     Square::all().filter_map(|square| position.piece_at(square).map(rules::Piece::kind))
-}
-
-fn exceeds_table_size(tables: &Tablebase, position: &Position) -> bool {
-    pieces(position).nth(tables.largest_piece_count()).is_some()
 }

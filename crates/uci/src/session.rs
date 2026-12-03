@@ -12,14 +12,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use deepening::{FinishedDepth, Game, Limits, SearchReport, SearchRequest, TablebaseCounts};
+use deepening::{
+    FinishedDepth, Game, Limits, SearchReport, SearchRequest, TablebaseCounts, TablebaseProbing,
+};
 use rules::Position;
 
 use crate::{
     DEFAULT_MULTIPV, DEFAULT_PONDER, Response, UciMove,
     command::{
         Command, GoParameters, Input, MAX_HASH_MIB, OptionValue, PositionCommand, PositionSource,
-        PositionSyntaxError, command_tokens, parse_command, parse_go,
+        PositionSyntaxError, ProbingOption, command_tokens, parse_command, parse_go,
     },
 };
 
@@ -35,7 +37,7 @@ use crate::{
 /// Returns an error if a thread cannot start, the search dies or returns
 /// without a best move, the search reports after its best move, input cannot
 /// be read, a finished depth is invalid, or output cannot be written or flushed.
-/// An invalid Hash setting or a tablebase directory or probe error ends the
+/// An invalid Hash or Syzygy setting or a tablebase probe error ends the
 /// session after reporting its reason on UCI output.
 pub fn run_session(
     input: impl Read + Send + 'static,
@@ -124,12 +126,14 @@ enum Work {
     NewGame(mpsc::Sender<()>),
     SetTableSize(usize, mpsc::Sender<bool>),
     SetTablebaseDirectories(Vec<String>, mpsc::Sender<io::Result<TablebaseCounts>>),
+    SetTablebaseProbing(TablebaseProbing, mpsc::Sender<()>),
 }
 
 trait WorkerTable {
     fn set_size(&mut self, mib: usize) -> bool;
     fn empty(&mut self);
     fn set_directories(&mut self, directories: &[String]) -> io::Result<TablebaseCounts>;
+    fn set_probing(&mut self, options: TablebaseProbing);
 }
 
 impl WorkerTable for Game {
@@ -143,6 +147,10 @@ impl WorkerTable for Game {
 
     fn set_directories(&mut self, directories: &[String]) -> io::Result<TablebaseCounts> {
         self.set_tablebase_directories(directories)
+    }
+
+    fn set_probing(&mut self, options: TablebaseProbing) {
+        self.set_tablebase_probing(options);
     }
 }
 
@@ -162,6 +170,11 @@ fn run_searches<T: WorkerTable>(
             }
             Work::SetTableSize(mib, done) => {
                 let _sent = done.send(table.set_size(mib));
+                continue;
+            }
+            Work::SetTablebaseProbing(options, done) => {
+                table.set_probing(options);
+                let _sent = done.send(());
                 continue;
             }
             Work::SetTablebaseDirectories(directories, done) => {
@@ -251,6 +264,7 @@ struct Session {
     requested_variations: NonZeroU8,
     ponder: bool,
     tablebase: Option<TablebaseCounts>,
+    tablebase_probing: TablebaseProbing,
     active: Active,
     deferred: VecDeque<Event>,
     emptying: Option<mpsc::Receiver<()>>,
@@ -267,6 +281,7 @@ impl Session {
             requested_variations: DEFAULT_MULTIPV,
             ponder: DEFAULT_PONDER,
             tablebase: None,
+            tablebase_probing: TablebaseProbing::default(),
             active: Active::Idle,
             deferred: VecDeque::new(),
             emptying: None,
@@ -314,6 +329,9 @@ impl Session {
                 send(output, &Response::PonderOption)?;
                 send(output, &Response::MultiPvOption)?;
                 send(output, &Response::SyzygyPathOption)?;
+                send(output, &Response::SyzygyProbeDepthOption)?;
+                send(output, &Response::SyzygyFiftyMoveRuleOption)?;
+                send(output, &Response::SyzygyProbeLimitOption)?;
                 send(output, &Response::UciOk)
             }
             Command::IsReady => self.ready(output),
@@ -399,6 +417,7 @@ impl Session {
             );
         }
         match option {
+            OptionValue::TablebaseProbing(option) => return self.set_probing(output, option),
             OptionValue::Hash(mib) => return self.set_table_size(output, mib),
             OptionValue::SyzygyPath(path) => return self.set_tablebase(output, &path),
             OptionValue::MultiPv(Some(value)) => self.requested_variations = value,
@@ -420,6 +439,33 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    fn set_probing(
+        &mut self,
+        output: &mut dyn Write,
+        option: Result<ProbingOption, &'static str>,
+    ) -> io::Result<()> {
+        let option = match option {
+            Ok(option) => option,
+            Err(reason) => {
+                send(
+                    output,
+                    &Response::InfoString(&format!("setoption failed: {reason}; exiting")),
+                )?;
+                return Err(io::ErrorKind::InvalidInput.into());
+            }
+        };
+        match option {
+            ProbingOption::ProbeDepth(value) => self.tablebase_probing.probe_depth = value,
+            ProbingOption::FiftyMoveRule(value) => self.tablebase_probing.fifty_move_rule = value,
+            ProbingOption::ProbeLimit(value) => self.tablebase_probing.probe_limit = value,
+        }
+        let (done, updated) = mpsc::channel();
+        self.requests
+            .send(Work::SetTablebaseProbing(self.tablebase_probing, done))
+            .map_err(io::Error::other)?;
+        receive_message(&updated)
     }
 
     fn set_tablebase(&mut self, output: &mut dyn Write, path: &str) -> io::Result<()> {

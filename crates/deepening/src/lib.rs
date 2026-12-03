@@ -13,7 +13,7 @@ use rules::{Color, Move, Position};
 use search::{MoveOrderMemory, TranspositionTable, minimax_variations_with_tablebase};
 use tablebase::Tablebase;
 
-pub use search::Score;
+pub use search::{Score, TablebaseProbing};
 
 /// The counts reported after setting the tablebase directories.
 #[derive(Debug, PartialEq, Eq)]
@@ -31,6 +31,7 @@ pub struct TablebaseCounts {
 pub struct Game {
     table: TranspositionTable,
     tablebase: Option<Tablebase>,
+    tablebase_probing: TablebaseProbing,
 }
 
 #[cfg(not(test))]
@@ -91,6 +92,15 @@ impl Game {
         self.tablebase = tablebase;
         self.table.clear();
         Ok(found)
+    }
+
+    /// Sets the Syzygy probing options for later searches.
+    /// When tables are loaded, a change clears scores from the previous options.
+    pub fn set_tablebase_probing(&mut self, options: TablebaseProbing) {
+        if self.tablebase.is_some() && options != self.tablebase_probing {
+            self.table.clear();
+        }
+        self.tablebase_probing = options;
     }
 
     /// Starts a game with an empty transposition table.
@@ -403,7 +413,7 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
     };
 
     let elapsed = || now().duration_since(request.started);
-    let mut memory = MoveOrderMemory::default();
+    let mut memory = MoveOrderMemory::with_tablebase_probing(game.tablebase_probing);
     let ranked = if let Some(tables) = &game.tablebase {
         memory.prepare_tablebase(&request.position, &request.earlier, tables)?
     } else {

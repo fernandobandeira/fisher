@@ -5,7 +5,7 @@ use tablebase::{Tablebase, Wdl};
 
 use crate::{
     draws::{EarlierPositions, FIFTY_MOVE_PLIES, fifty_move_draw},
-    syzygy::{TABLEBASE_WIN, pieces},
+    syzygy::{Probing, TABLEBASE_WIN, pieces},
 };
 
 const WIN_RANK: i32 = 1 << 18;
@@ -31,12 +31,12 @@ pub(crate) struct RankedMoves {
 }
 
 pub(crate) fn rank_moves(
-    tables: &Tablebase,
+    probing: Probing<'_>,
     root: &Position,
     earlier: &EarlierPositions,
 ) -> io::Result<Option<RankedMoves>> {
     let piece_count = pieces(root).count();
-    if piece_count > tables.largest_piece_count() || root.castling_rights().next().is_some() {
+    if piece_count > probing.probe_limit || root.castling_rights().next().is_some() {
         return Ok(None);
     }
     let distance_breaks_ties = matches!(piece_count, 3 | 4)
@@ -48,14 +48,25 @@ pub(crate) fn rank_moves(
         i32::try_from(root.halfmove_clock().min(FIFTY_MOVE_PLIES)).unwrap_or(FIFTY_MOVE_LIMIT);
     let repeated = earlier.has_repeated();
     let moves = root.legal_moves();
-    let (ranks, by_wdl) = match probe_moves(&moves, earlier, |child| {
-        Ok(dtz_from_root(tables, child)?
-            .map(|dtz| rank_dtz(dtz, clock, repeated, distance_breaks_ties)))
+    let (ranks, by_wdl) = match probe_moves(&moves, earlier, probing.fifty_move_rule, |child| {
+        Ok(dtz_from_root(probing.tables, child)?.map(|dtz| {
+            rank_dtz(
+                dtz,
+                clock,
+                repeated,
+                distance_breaks_ties,
+                probing.fifty_move_rule,
+            )
+        }))
     })? {
         Some(ranks) => (ranks, false),
         None => {
-            let Some(ranks) = probe_moves(&moves, earlier, |child| {
-                tables.probe_wdl(child).map(|wdl| wdl.map(rank_wdl))
+            // WDL-only ranking treats the fifty-move draw as a draw either way.
+            let Some(ranks) = probe_moves(&moves, earlier, true, |child| {
+                Ok(probing
+                    .tables
+                    .probe_wdl(child)?
+                    .map(|wdl| rank_wdl(wdl, probing.fifty_move_rule)))
             })?
             else {
                 return Ok(None);
@@ -82,12 +93,15 @@ pub(crate) fn rank_moves(
 fn probe_moves(
     moves: &[Move],
     earlier: &EarlierPositions,
+    fifty_move_rule: bool,
     mut probe: impl FnMut(&Position) -> io::Result<Option<Rank>>,
 ) -> io::Result<Option<Vec<Rank>>> {
     let mut ranks = Vec::with_capacity(moves.len());
     for movement in moves {
         let child = movement.play();
-        let rank = if earlier.is_repetition_draw(&child, 1) || fifty_move_draw(&child) {
+        let rank = if earlier.is_repetition_draw(&child, 1)
+            || (fifty_move_rule && fifty_move_draw(&child))
+        {
             Rank::default()
         } else {
             let Some(rank) = probe(&child)? else {
@@ -127,7 +141,13 @@ fn dtz_from_wdl(child: Wdl) -> i32 {
 }
 
 // The two DTZ bands and the distance tie-break are pinned by root-moves.tsv.
-fn rank_dtz(dtz: i32, clock: i32, repeated: bool, distance_breaks_ties: bool) -> Rank {
+fn rank_dtz(
+    dtz: i32,
+    clock: i32,
+    repeated: bool,
+    distance_breaks_ties: bool,
+    fifty_move_rule: bool,
+) -> Rank {
     use std::cmp::Ordering::{Equal, Greater, Less};
 
     let distance = dtz.abs();
@@ -140,7 +160,9 @@ fn rank_dtz(dtz: i32, clock: i32, repeated: bool, distance_breaks_ties: bool) ->
         Less => -WIN_RANK / 2 + to_zero,
         Equal => 0,
     };
-    let score = if to_zero <= FIFTY_MOVE_LIMIT {
+    let score = if !fifty_move_rule {
+        order.signum() * TABLEBASE_WIN
+    } else if to_zero <= FIFTY_MOVE_LIMIT {
         dtz.signum() * TABLEBASE_WIN
     } else {
         dtz.signum()
@@ -148,13 +170,18 @@ fn rank_dtz(dtz: i32, clock: i32, repeated: bool, distance_breaks_ties: bool) ->
     Rank { order, score }
 }
 
-fn rank_wdl(child: Wdl) -> Rank {
-    let (order, score) = match child {
+fn rank_wdl(child: Wdl, fifty_move_rule: bool) -> Rank {
+    let (order, score): (i32, i32) = match child {
         Wdl::Loss => (WIN_RANK, TABLEBASE_WIN),
         Wdl::BlessedLoss => (WIN_RANK - 101, 1),
         Wdl::Draw => (0, 0),
         Wdl::CursedWin => (-WIN_RANK + 101, -1),
         Wdl::Win => (-WIN_RANK, -TABLEBASE_WIN),
+    };
+    let score = if fifty_move_rule {
+        score
+    } else {
+        order.signum() * TABLEBASE_WIN
     };
     Rank { order, score }
 }

@@ -10,15 +10,9 @@
 //!
 //! - the reference below, Stockfish 19's `rank_root_moves` written again on
 //!   shakmaty-syzygy, gives all four cases;
-//! - the search's `rank_moves` today, which knows only the rule on, gives
-//!   the two cases with the rule (`search_under`, the seam `staged.rs`
-//!   uses for all four once the implementation writes it);
-//! - the same reference with a rule-off win promoted to the full win rank
-//!   fails, which a check of the score alone does not see.
-//!
-//! `staged.rs` beside this file runs the search's ranking under each case
-//! once the options exist; the implementation declares it (see
-//! `expectations/syzygy/options/README.md`, Activation).
+//! - the search's ranking, checked in all four cases by staged.rs;
+//! - the reference with a rule-off win promoted to the full win rank,
+//!   which fails even though the D154 scores match.
 
 use std::error::Error;
 
@@ -30,6 +24,9 @@ use crate::tests::{
     draw_rules::{fifty_move_rule, third_occurrence},
     table_rules::{Settings, Tables, WITH_CURSED_WIN, WITH_CURSED_WIN_WDL, tables_with},
 };
+
+#[path = "staged.rs"]
+mod staged;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -303,23 +300,22 @@ fn root_probe_wdl(tables: &Tables, root: &Chess) -> Ranking {
     Some(ranked)
 }
 
-/// The search's ranking today, which knows only the rule on.
-fn search_today(case: Case, position: &Position) -> Result<Ranking, Box<dyn Error>> {
+/// The search's ranking under the case's Syzygy settings.
+pub(super) fn search_under(case: Case, position: &Position) -> Result<Ranking, Box<dyn Error>> {
     let tables = tablebase::Tablebase::open(case.directories)?;
     let mut earlier = crate::draws::EarlierPositions::new(&[], position);
     earlier.push(position);
-    let ranked = crate::syzygy::rank_moves(&tables, position, &earlier)?;
-    Ok(ranking(position, ranked))
-}
-
-/// The seam `staged.rs` calls (fisher-a2q.11): the search's ranking under
-/// the case's `Syzygy50MoveRule`, through D157's struct. Until the
-/// implementation writes it, it is `search_today`, which fails the two cases
-/// without the rule; the implementation replaces its body with a call that
-/// passes `case.rule50` and the defaults of the other two options, and
-/// declares `staged.rs` (`expectations/syzygy/options/README.md`).
-pub(super) fn search_under(case: Case, position: &Position) -> Result<Ranking, Box<dyn Error>> {
-    search_today(case, position)
+    let probing = crate::syzygy::Probing::new(
+        &tables,
+        crate::TablebaseProbing {
+            fifty_move_rule: case.rule50,
+            ..crate::TablebaseProbing::default()
+        },
+    );
+    Ok(ranking(
+        position,
+        crate::syzygy::rank_moves(probing, position, &earlier)?,
+    ))
 }
 
 /// The search's ranks and scores by the UCI text of each legal move.
@@ -350,8 +346,6 @@ fn the_reference_gives_every_staged_rank_in_the_four_cases() -> TestResult {
 
 #[test]
 fn the_search_gives_every_staged_rank_with_the_rule() -> TestResult {
-    // Through the seam staged.rs uses, which the cases without the rule
-    // wait for.
     for case in CASES.into_iter().filter(|case| case.rule50) {
         assert_eq!(check_ranks(case, &search_under)?, 70, "{case:?}");
     }

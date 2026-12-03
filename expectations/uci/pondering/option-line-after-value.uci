@@ -1,17 +1,25 @@
-# Staged by fisher-wkh.1 on 2026-11-30 for fisher-a2q.7. See ../README.md.
-# Run from the repository root: every path here is relative to it.
+# Staged by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03. See
+# ../../syzygy/options/README.md. Run from the repository root.
 # Successor of uci/pondering/option-line-after-value.uci: the option lines
-# name the defaults, not the values set (D110), for Ponder and SyzygyPath.
-# The order of the lines is that of handshake.uci here. Stockfish 19 still
-# sends "default <empty>" for SyzygyPath after a value is set: operator<< in
-# ucioption.cpp writes defaultValue.
+# name the defaults, not the values set (D110), for Ponder, SyzygyPath and
+# the three options of D155. Stockfish 19's operator<< in ucioption.cpp
+# writes defaultValue, whatever the value set.
 # D130: an accepted SyzygyPath gets Stockfish's found-files line. The 35 WDL
-# and 35 DTZ tables of test-data/syzygy are the 3 and 4 piece set
-# (test-data/syzygy/README.md; ../probes.txt, path).
+# and 35 DTZ tables of test-data/syzygy are the 3 and 4 piece set.
+# D155 (fisher-r6y, 2026-12-03): Stockfish 19's three lines, verbatim, right
+# after SyzygyPath and in Stockfish's order. Stockfish 19 (sf_19, edb0d9d)
+# adds SyzygyProbeDepth, Syzygy50MoveRule and SyzygyProbeLimit after
+# SyzygyPath in Engine::Engine (src/engine.cpp lines 124 to 133), and
+# operator<< in src/ucioption.cpp writes a spin as "type spin default D min
+# m max M" and a check as "type check default true".
+# The values set here are each option's other bound, which D156 accepts.
 
 > setoption name Ponder value true
 > setoption name SyzygyPath value test-data/syzygy
 < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+> setoption name SyzygyProbeDepth value 100
+> setoption name Syzygy50MoveRule value false
+> setoption name SyzygyProbeLimit value 0
 > uci
 < id name fisher {version}
 < id author Fernando Bandeira
@@ -19,6 +27,9 @@
 < option name Ponder type check default false
 < option name MultiPV type spin default 1 min 1 max 255
 < option name SyzygyPath type string default <empty>
+< option name SyzygyProbeDepth type spin default 1 min 1 max 100
+< option name Syzygy50MoveRule type check default true
+< option name SyzygyProbeLimit type spin default 7 min 0 max 7
 < uciok
 > isready
 < readyok

@@ -9,7 +9,7 @@ filter = 'binary_id(=bench::signature) & test(=reports_the_depth_five_signature_
 priority = 99
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::clocks::starts_next_depth_at_equality_but_stops_one_microsecond_later)'
+filter = 'binary_id(=deepening) & test(=tests::clocks::clock_and_nodes_can_each_end_the_search)'
 priority = 100
 
 [[profile.default.overrides]]
@@ -17,27 +17,27 @@ filter = 'binary_id(=deepening) & test(=tests::movetime::timed_search_can_finish
 priority = 99
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::clocks::time_for_the_move_uses_the_side_to_move_and_keeps_the_margin)'
+filter = 'binary_id(=deepening) & test(=tests::clocks::starts_next_depth_at_equality_but_stops_one_microsecond_later)'
 priority = 98
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::syzygy::an_interrupted_depth_counts_its_successful_tablebase_probe)'
+filter = 'binary_id(=deepening) & test(=tests::clocks::time_for_the_move_uses_the_side_to_move_and_keeps_the_margin)'
 priority = 97
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::table_size::a_size_set_on_a_game_reaches_its_constructor)'
+filter = 'binary_id(=deepening) & test(=tests::syzygy::an_interrupted_depth_counts_its_successful_tablebase_probe)'
 priority = 96
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::clocks::a_healthy_clock_can_search_beyond_the_default_depth)'
+filter = 'binary_id(=deepening) & test(=tests::table_size::a_size_set_on_a_game_reaches_its_constructor)'
 priority = 95
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::pondering::depth_limit_ends_the_work_while_pondering)'
+filter = 'binary_id(=deepening) & test(=tests::clocks::a_healthy_clock_can_search_beyond_the_default_depth)'
 priority = 94
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::syzygy::changing_syzygy_options_clears_the_table_only_when_the_settings_in_use_change)'
+filter = 'binary_id(=deepening) & test(=tests::pondering::depth_limit_ends_the_work_while_pondering)'
 priority = 93
 
 [[profile.default.overrides]]
@@ -109,23 +109,23 @@ filter = 'binary_id(=search) & test(=tests::table_positions::table_move_cutoff::
 priority = 93
 
 [[profile.default.overrides]]
-filter = 'binary_id(=tablebase) & test(=table::tests::a_cached_block_truncated_before_read_does_not_request_a_buffer)'
+filter = 'binary_id(=tablebase) & test(=table::tests::reopening_a_handle_checks_the_file_behind_the_parsed_offsets)'
 priority = 100
 
 [[profile.default.overrides]]
-filter = 'binary_id(=tablebase::layout) & test(=wdl_only_answers_dtz_when_the_result_needs_no_dtz_file)'
+filter = 'binary_id(=tablebase) & test(=probe::tests::en_passant_does_not_supersede_an_equal_capture)'
 priority = 99
 
 [[profile.default.overrides]]
-filter = 'binary_id(=tablebase::syzygy) & test(=staged_three_and_four_piece_results)'
+filter = 'binary_id(=tablebase) & test(=probe::tests::other_side_dtz_gives_one_only_to_checkmate)'
 priority = 98
 
 [[profile.default.overrides]]
-filter = 'binary_id(=tablebase) & test(=probe::tests::other_side_dtz_gives_one_only_to_checkmate)'
+filter = 'binary_id(=tablebase) & test(=probe::tests::losing_en_passant_overrides_the_draw_only_if_it_is_the_only_move)'
 priority = 97
 
 [[profile.default.overrides]]
-filter = 'binary_id(=tablebase) & test(=probe::tests::en_passant_resolution_distinguishes_stalemate_improvement_and_ties)'
+filter = 'binary_id(=tablebase::syzygy) & test(=staged_one_ply_dtz_fallback)'
 priority = 96
 
 [[profile.default.overrides]]
@@ -141,19 +141,19 @@ filter = 'binary_id(=tablebase::layout) & test(=catalog_ignores_other_entries_an
 priority = 93
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci::session) & test(=session_reports_the_scripted_search)'
+filter = 'binary_id(=uci) & test(=session::tests::syzygy::natural_bestmove_precedes_the_owed_found_report)'
 priority = 100
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=session::tests::syzygy::natural_bestmove_precedes_the_owed_found_report)'
+filter = 'binary_id(=uci::session) & test(=answers_the_handshake_and_quits_before_a_later_command)'
 priority = 99
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=session::tests::syzygy::accepted_syzygy_values_reach_the_worker)'
+filter = 'binary_id(=uci::session) & test(=session_reports_the_scripted_search)'
 priority = 98
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci::threaded_session) & test(=pondering::a_node_limit_inside_a_depth_ends_the_search_while_pondering)'
+filter = 'binary_id(=uci) & test(=session::tests::syzygy::accepted_syzygy_values_reach_the_worker)'
 priority = 97
 
 [[profile.default.overrides]]
@@ -165,11 +165,11 @@ filter = 'binary_id(=uci) & test(=command::tests::commands::parses_go_limits_and
 priority = 95
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=session::tests::hash::a_game_reset_without_tables_leaves_the_command_loop_responsive)'
+filter = 'binary_id(=uci) & test(=session::tests::search_nodes_at_depth_and_session_send_the_same_depth_five_request)'
 priority = 94
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=session::tests::search_nodes_at_depth_and_session_send_the_same_depth_five_request)'
+filter = 'binary_id(=uci) & test(=command::tests::commands::ignored_commands_consume_the_rest_of_the_line)'
 priority = 93
 
 [[profile.default.overrides]]

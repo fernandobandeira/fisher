@@ -153,14 +153,17 @@ impl Tables {
     /// pieces than the limit in use, the probe depth in use where its pieces
     /// equal that limit, a halfmove clock of 0 and no castling right.
     pub(super) fn allows(&self, position: &Chess, remaining: usize) -> bool {
+        // The cheap tests first: most positions a walk meets are at the
+        // horizon or have a halfmove clock above 0.
+        if remaining == 0
+            || position.halfmoves() != 0
+            || !position.castles().castling_rights().is_empty()
+        {
+            return false;
+        }
         let pieces = position.board().occupied().count();
         let limit = self.limit_in_use();
-        remaining >= 1
-            && limit > 0
-            && pieces <= limit
-            && (pieces < limit || remaining >= self.probe_depth_in_use())
-            && position.halfmoves() == 0
-            && position.castles().castling_rights().is_empty()
+        limit > 0 && pieces <= limit && (pieces < limit || remaining >= self.probe_depth_in_use())
     }
 
     /// search.cpp lines 942 to 953 under the options: `probe_score`, with a

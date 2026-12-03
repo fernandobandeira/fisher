@@ -100,7 +100,13 @@ options, from `../search/reference.py` (which gained the options on
 2026-12-03 and still writes every file of `../search/` and
 `../../past-the-horizon/syzygy/` byte for byte with the defaults). The
 reference in the tests of `search` (`table_rules::Settings`, probing through
-shakmaty-syzygy) gives every row of both `root-scores.tsv` files. The
+shakmaty-syzygy) gives every row of both `root-scores.tsv` files: the
+unit tests of `search` check every row of `root-scores.tsv` and the rows of
+`past-the-horizon/root-scores.tsv` to depth 2, and `scripts/check` checks
+every row of the latter once, in release
+(`the_reference_past_the_horizon_gives_every_staged_root_score_under_the_options`,
+ignored otherwise), because walking the 6-piece roots past the horizon at
+depth 3 for every mutant pushed a mutation part past its limit. The
 literal score, variation, `bestmove` and `tbhits` follow the rules of
 [`../search/README.md`](../search/README.md#the-sessions), with the count of
 remembered scores widened to a position probed at one remaining depth and

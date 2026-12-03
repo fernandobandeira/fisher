@@ -42,6 +42,8 @@ const PAST_ROOT_SCORES: &str =
     include_str!("../../../../../expectations/syzygy/options/past-the-horizon/root-scores.tsv");
 /// The root moves each file holds: `options.py sessions` writes 655.
 const STAGED_ROWS: usize = 655;
+/// The rows at depths 1 and 2.
+const STAGED_ROWS_TO_DEPTH_TWO: usize = 434;
 
 /// One finished depth of a session in `root-scores.tsv`.
 struct StagedDepth<'a> {
@@ -123,8 +125,20 @@ type Reference<'r> = dyn Fn(&StagedDepth<'_>, &Position) -> Vec<(Score, Vec<Move
 /// Checks a reference against every root move of `text`. Returns the number
 /// of root moves checked, or the first disagreement.
 fn check(text: &'static str, reference: &Reference<'_>) -> Result<usize, Box<dyn Error>> {
+    check_to(text, reference, u8::MAX)
+}
+
+/// `check` on the finished depths up to `deepest`.
+fn check_to(
+    text: &'static str,
+    reference: &Reference<'_>,
+    deepest: u8,
+) -> Result<usize, Box<dyn Error>> {
     let mut checked = 0;
-    for staged in staged_depths(text)? {
+    for staged in staged_depths(text)?
+        .into_iter()
+        .filter(|staged| staged.depth <= deepest)
+    {
         let root = Position::from_fen(staged.fen)?;
         let variations = reference(&staged, &root);
         let case = format!("{} at depth {}", staged.session, staged.depth);
@@ -202,9 +216,28 @@ fn the_reference_gives_every_staged_root_score_under_the_options() -> TestResult
     Ok(())
 }
 
+/// Every row, past the horizon. About a second in release, most of it the
+/// 6-piece roots at depth 3, so it runs once in `scripts/check`, not once per
+/// mutant: it checks the reference against the staged file, and no mutant
+/// of fisher's code can change either. The test below keeps every session in
+/// the unit tests, to depth 2.
 #[test]
+#[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn the_reference_past_the_horizon_gives_every_staged_root_score_under_the_options() -> TestResult {
     assert_eq!(check(PAST_ROOT_SCORES, &past_the_horizon)?, STAGED_ROWS);
+    Ok(())
+}
+
+/// Every session past the horizon to depth 2, where each option already
+/// changes a staged score: `SyzygyProbeDepth` 2 and `SyzygyProbeLimit` 3 keep
+/// d4e5 unprobed, limit 0 and 7 in turn, the rule off scores g7g5 cp 19999
+/// and f3f4 cp -19999.
+#[test]
+fn the_reference_past_the_horizon_gives_the_staged_root_scores_to_depth_two() -> TestResult {
+    assert_eq!(
+        check_to(PAST_ROOT_SCORES, &past_the_horizon, 2)?,
+        STAGED_ROWS_TO_DEPTH_TWO
+    );
     Ok(())
 }
 

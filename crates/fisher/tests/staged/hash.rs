@@ -39,22 +39,24 @@ const GO: &str = "go depth 4\n";
 /// horizon or looks past it (fisher-esh.10). A table of 1 MiB holds 43,688
 /// entries, one of 16 MiB 699,048 and one of 64 MiB 2,796,200
 /// (`search`'s `table_size.rs`). Counted in copies of fisher whose table
-/// records every write (2026-12-03, at da7bad3 and with fisher-esh.5's
-/// quiescence search), this search writes 82,533 distinct positions at the
-/// horizon and 59,452 past it, so 1 MiB must give up at least 38,845 and
-/// 15,764 of them (it gave up 60,714 and 34,171, and reported 617,427 and
-/// 537,894 nodes against 602,847 and 525,276 at 16 MiB). 16 and 64 MiB keep
-/// nearly all of them (34 and 7 lost at 16 MiB), so no check relies on
-/// those two differing. Kings and pawns alone make few positions past the
-/// horizon and many with depth left, so each node writes more than from
-/// the starting position. The search that stood here, the starting position
-/// at depth 6, wrote 15,846 positions at the horizon and lost 230 of them
-/// to clusters that happened to fill; past the horizon it wrote 5,222 and
-/// lost none, and every size reported the same 34,641 nodes. The checks
-/// below do not use these numbers: `the_size_reaches_the_search` fails if a
-/// later change makes the sizes report the same here, and then this search
-/// must write more again.
-const SIZE_POSITION: &str = "position fen 4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 1\n";
+/// records every write (at 3861dca, and with fisher-esh.5's quiescence
+/// search), this search writes 45,409 distinct positions at the horizon and
+/// 47,572 past it, so 1 MiB must give up at least 1,721 and 3,884 of them,
+/// however the search picks a cluster (it gave up 13,948 and 17,164, and
+/// reported 358,666 and 410,457 nodes against 356,371 and 404,677 at 16
+/// MiB). 16 and 64 MiB report the same here; no check relies on them
+/// differing. Kings and pawns alone make few positions past the horizon and
+/// many with depth left, so each node writes more than from the starting
+/// position. The search that stood here, the starting position at depth 6,
+/// wrote 15,846 positions at the horizon and lost 230 of them to clusters
+/// that happened to fill; past the horizon it wrote 5,222 and lost none,
+/// and every size reported the same 34,641 nodes. Without the b-pawns, as
+/// the review of pull request #238 found, the search costs about 40% less
+/// than with them and still writes more than 1 MiB holds. The checks below
+/// do not use these numbers: `the_size_reaches_the_search` fails if a later
+/// change makes the sizes report the same here, and then this search must
+/// write more again.
+const SIZE_POSITION: &str = "position fen 4k3/p1pppppp/8/8/8/8/P1PPPPPP/4K3 w - - 0 1\n";
 const SIZE_GO: &str = "go depth 10\n";
 
 /// The first search of a process that searches `SIZE_GO` second. It only
@@ -281,9 +283,8 @@ fn the_size_reaches_the_search() -> io::Result<()> {
 /// size. Fails on the copy that applies a smaller size at once but keeps a
 /// larger one pending until `ucinewgame`, and on the copy that does the
 /// reverse, whether or not either empties the table it keeps. From the
-/// default to 64 MiB it is sure to catch only a copy that keeps the table it
-/// has: emptied, a table of 16 MiB loses so few positions here that whether
-/// it reports what one of 64 does is chance (`SIZE_POSITION`).
+/// default to 64 MiB it can catch only a copy that keeps the table it has:
+/// emptied, a table of 16 MiB reports here what one of 64 does.
 #[test]
 fn a_hash_change_sizes_the_next_search() -> io::Result<()> {
     let one = fresh_at_size(Some(1))?;

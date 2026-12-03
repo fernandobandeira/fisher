@@ -103,7 +103,7 @@ fn session_output(
 /// stops at the horizon or looks past it, so 1 MiB must give some up. The
 /// starting position at depth 6 stopped telling the sizes apart past the
 /// horizon (fisher-esh.10, `expectations/past-the-horizon/README.md`).
-const SIZE_SEARCH: &[u8] = b"position fen 4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 1\n\
+const SIZE_SEARCH: &[u8] = b"position fen 4k3/p1pppppp/8/8/8/8/P1PPPPPP/4K3 w - - 0 1\n\
                              isready\ngo depth 10\n";
 
 #[test]

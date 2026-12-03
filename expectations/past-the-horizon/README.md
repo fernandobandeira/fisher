@@ -1708,20 +1708,29 @@ ranked root could not pass. No session has one.
   it has no more pieces than the largest table, no castling right, a legal
   move, and every root move's result in the tables (Stockfish 19's
   `rank_root_moves`, as `rank_moves` in `search` writes it). The variation
-  has legal moves, none beyond the searched depth, and its score is a mate
-  it reaches at the reported distance, or its root move's result read by
-  shakmaty-syzygy: 20000 for a win, -20000 for a loss, 1 and -1 for a cursed
-  win and a blessed loss, 0 for a draw or a root move drawn by rule. Ranked
-  by DTZ, a win or loss may also score 1 or -1, where the root's halfmove
-  clock leaves it beyond the fifty-move rule; the exact score is checked in
-  the tests of `search` (`assert_staged_table_scores`). This replaces the
-  runner's D137 rule, which read a ranked root's score as material and
-  probed below it only for a win without DTZ: D137 still decides what the
-  search probes, but at a ranked root it no longer decides the score.
+  has legal moves, none beyond the searched depth and none after a draw by
+  rule or a second occurrence after the root. If it ends in checkmate its
+  score is that mate; otherwise its score is no mate, and it is exactly its
+  root move's D154 score, as `table_score` in the tests of `search` gives
+  it, with the distances read by shakmaty-syzygy: 0 for a root move drawn
+  by rule; ranked by WDL, the WDL after the move (20000, 1, 0, -1, -20000);
+  ranked by DTZ, the sign of the root move's DTZ (Stockfish 19's
+  `root_probe`: `dtz_before_zeroing` after a capture or pawn move,
+  otherwise the DTZ after the move, negated and moved one ply from 0), at
+  20000 while that DTZ and the root's halfmove clock together stay within
+  100, and 1 past it. This replaces the runner's D137 rule, which read a
+  ranked root's score as material and probed below it only for a win
+  without DTZ: D137 still decides what the search probes, but at a ranked
+  root it no longer decides the score.
+- **Inside the depth, with either replay**: before each further move, a
+  position at ply 1 to the depth minus 1 that meets D128's conditions is
+  probed as the search probes it. A draw, a cursed win or a blessed loss is
+  exact and ends the variation there with its score; a win or a loss is a
+  bound, and the variation either ends there with the table's score (the
+  bound cut) or plays on to a score on the bound's side. Nothing at the
+  horizon or past it is probed (D142).
 - **Elsewhere, past the horizon**: `verify_past_the_horizon_with_tables`
-  replays as `verify_past_the_horizon_after` does, and a position inside
-  the depth that meets D128's conditions still ends the variation with its
-  table score. Nothing at the horizon or past it does (D142).
+  replays as `verify_past_the_horizon_after` does.
 
 `transcripts.rs` replays with `verify_past_the_horizon_with_tables` when
 `SEARCH_LOOKS_PAST_THE_HORIZON` is on, and with `verify_with_tables`
@@ -1743,6 +1752,21 @@ plays both lines through the runner against a stand-in: accepted with the
 switch on, "exceeds depth" with it off, and a line past the depth at a
 ranked root refused either way.
 
+GPT-6.2 Astra's review of pull request #238 found five lines the replay at
+666ea1d accepted. Each now has a test that the old replay passes and this
+one fails, with either replay:
+
+| Line | Was accepted | Now |
+|---|---|---|
+| `8/8/2p5/8/8/8/k7/4K3 b` (`RANKED_WON`), depth 2, `cp 1 pv c6c5` | any win ranked by DTZ took 20000 or 1 | c6c5's root DTZ is 1, so it scores 20000 alone; at the boundary a2b1 (root DTZ 9) scores 20000 at a clock of 91 and 1 at 92, and e1d2 at `RANKED_LOST` (-4) -20000 at 96 and -1 at 97 (python-chess's Syzygy reader; fisher reports the same) |
+| `8/8/7k/n3P3/8/3n4/4K3/8 b` (drawn-capture), depth 2, `cp 600 pv d3e5 e2f1` | only the last position was probed | after d3e5 the tables give an exact draw with a ply left: the line ends there at 0; past the win of h5h7 at `8/k6p/5R2/7R/2K5/8/8/8 w`, a line may reach mate 2 but not cp 1000 by material |
+| `7k/8/5KQ1/8/8/8/8/8 w - - 99 1`, depth 1, `cp 20000 pv g6g7` | a mate was checked only when one was reported | g6g7 mates: the score is mate 1 (99999) |
+| `k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w` (the fortress), depth 6, `cp 0 pv h1g2 a8b8 g2f1 b8a8 f1g2 a8b8`, in the replay that stops at the horizon | the second occurrence was seen only at the end | no move after the second occurrence after the root, in either replay; a draw of D119 still waits for fisher-1ei there |
+| `RANKED_WON` at a clock of 99, depth 2, `cp 0 pv a2b1 e1d2` | the ranked path ended no line at a draw | a2b1 reaches the hundredth ply: the line ends there at 0 |
+
+On main's search and on fisher-esh.5's draft (switch on, successors moved),
+every session of `fisher` passes with the corrected replay.
+
 ### The size of the table
 
 `crates/fisher/tests/staged/hash.rs` searched the starting position to depth
@@ -1756,31 +1780,37 @@ it. A table of 1 MiB holds 43,688 entries, in clusters of 4 (16 MiB 699,048,
 entries at 1 MiB, only to clusters that happened to fill, and reported 19
 more nodes; past the horizon it lost none, so every size searched alike.
 
-The fixture is now `4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 1` at depth
-10:
+The fixture is now `4k3/p1pppppp/8/8/8/8/P1PPPPPP/4K3 w - - 0 1` at depth
+10, the full pawn ranks without the b-pawns, as GPT-6.2 Astra's review of
+pull request #238 found (with them it wrote 82,533 and 59,452 positions at
+about 40% more cost):
 
-| | At the horizon (da7bad3) | Past it (fisher-esh.5's search) |
+| | At the horizon (3861dca) | Past it (fisher-esh.5's search) |
 |---|---|---|
-| Distinct positions written (16 and 64 MiB) | 82,533 | 59,452 |
-| Times the 43,688 entries of 1 MiB | 1.89 | 1.36 |
-| Entries 1 MiB must give up, at least | 38,845 | 15,764 |
-| Entries 1 MiB gave up | 60,714 | 34,171 |
-| Nodes at 1, 16, 64 MiB | 617,427; 602,847; 602,846 | 537,894; 525,276; 525,275 |
+| Distinct positions written (16 and 64 MiB) | 45,409 | 47,572 |
+| Times the 43,688 entries of 1 MiB | 1.04 | 1.09 |
+| Entries 1 MiB must give up, at least | 1,721 | 3,884 |
+| Entries 1 MiB gave up | 13,948 | 17,164 |
+| Nodes at 1, 16, 64 MiB | 358,666; 356,371; 356,371 | 410,457; 404,677; 404,677 |
 
 Since it writes more positions than 1 MiB holds, 1 MiB must lose some,
-however the search picks clusters; at 16 MiB it lost 34 and 7. No check
-relies on 16 and 64 MiB differing. Kings and pawns make few moves past the
-horizon, so the search writes about one position for every 7 to 9 nodes
-either way; every position tried wrote at about that rate.
+however the search picks clusters, and the checks see the loss in the
+results. At 16 MiB it lost none today and 3 past the horizon, and 16 and
+64 MiB report the same; no check relies on them differing. Kings and pawns
+make few moves past the horizon, so the search writes about one position
+for every 8 nodes either way.
 
+`uci`'s `a_hash_change_sizes_the_real_workers_table` uses the same search.
 To keep the checks' CPU time, each fresh search at a size runs once for all
 the checks, and the first search of a process that searches twice is
 `go depth 6`, which only leaves entries behind; each check that relies on
-them keeps its control. In debug the eight checks of `hash.rs` take 3.9 s of
-CPU on today's search (1.4 s before) and 7.2 s past the horizon; all eight
-pass on both. On a copy that builds every table at 16 MiB,
-`the_size_reaches_the_search`, `a_hash_change_sizes_the_next_search` and
-`a_hash_of_sixty_four_mib_holds_its_memory` fail.
+them keeps its control. In debug the eight checks of `hash.rs` and the
+real worker's take 2.6 s of CPU on today's search and 6.2 s past the
+horizon; all nine pass on both. On a copy of either search that builds
+every table at 16 MiB, `the_size_reaches_the_search`,
+`a_hash_change_sizes_the_next_search`,
+`a_hash_of_sixty_four_mib_holds_its_memory` and the real worker's check
+fail.
 
 ### Checks of `search` fed fisher's own variation
 
@@ -1851,7 +1881,7 @@ to 4.
 Played on fisher-esh.5's search (draft pull request #235) with
 `SEARCH_LOOKS_PAST_THE_HORIZON` on, the successors of [`uci/`](uci/) and
 [`syzygy/uci/`](syzygy/uci/) moved over their namesakes, and the changes
-here, every transcript of `fisher` passes (201) and so does every test of
+here, every test of `fisher` passes (204) and so does every test of
 `uci` except the two whose successors are below. Every session that failed
 on that draft has a successor, or holds either way:
 

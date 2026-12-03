@@ -82,3 +82,4 @@ opt-level = 3
 
 [profile.mutation.package.search]
 opt-level = 3
+codegen-units = 64

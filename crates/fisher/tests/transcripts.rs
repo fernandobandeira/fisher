@@ -1274,7 +1274,17 @@ fn uci_move_matches(text: &str) -> bool {
 
 fn reported_score(text: &str, depth: u8) -> io::Result<i32> {
     if let Some(cp) = text.strip_prefix("cp ") {
-        return cp.parse().map_err(io::Error::other);
+        // The replay takes a score of `MATE_SCORE - plies` and above as a
+        // mate. A `cp` there would pass for one, so the kind is kept by
+        // refusing it: UCI writes a mate as `mate N` (the review of pull
+        // request #238 saw `cp 99999` pass for `mate 1`).
+        let centipawns: i32 = cp.parse().map_err(io::Error::other)?;
+        if principal_variation::is_mate(centipawns) {
+            return Err(io::Error::other(format!(
+                "cp {centipawns} lies in the range of mate scores; a mate is sent as mate N"
+            )));
+        }
+        return Ok(centipawns);
     }
     let mate = text
         .strip_prefix("mate ")
@@ -3504,6 +3514,114 @@ fn at_a_ranked_root_a_mate_is_reached_at_its_distance() -> io::Result<()> {
                 ))
             );
         }
+    }
+    Ok(())
+}
+
+/// A checkmate on the horizon at a ranked root (the re-check of pull request
+/// #238): from `MATED_ON_THE_HORIZON` at depth 2, h1g1 e2d1 mates at ply 2.
+/// A search that stops at the horizon scores that position by material, so
+/// the root reports h1g1's table score, as main sends it (`cp -20000 pv h1g1
+/// e2d1`); past the horizon the mate is seen (D141, D143) and only mate -1
+/// stands.
+const MATED_ON_THE_HORIZON: &str = "8/8/8/8/8/6K1/4Q3/7k b - - 0 1";
+
+#[test]
+fn at_a_ranked_root_a_mate_on_the_horizon_is_seen_only_past_it() -> io::Result<()> {
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    let start = chess_from_fen(MATED_ON_THE_HORIZON)?;
+    let line = ["h1g1", "e2d1"];
+    let mated = -(principal_variation::MATE_SCORE - 2);
+    assert_eq!(
+        replay_with_tables(false, &committed, &start, 2, -20_000, &line),
+        Ok(())
+    );
+    assert_eq!(
+        replay_with_tables(false, &committed, &start, 2, mated, &line),
+        Err(format!(
+            "{MATED_ON_THE_HORIZON}: principal variation does not end in the reported mate"
+        ))
+    );
+    assert_eq!(
+        replay_with_tables(true, &committed, &start, 2, mated, &line),
+        Ok(())
+    );
+    assert_eq!(
+        replay_with_tables(true, &committed, &start, 2, -20_000, &line),
+        Err(format!(
+            "{MATED_ON_THE_HORIZON}: principal variation ends in checkmate after 2 plies, \
+             so the score is {mated}, not -20000"
+        ))
+    );
+    // Through the runner, as main sends it and as fisher-esh.5 will.
+    with_horizon(false, || {
+        replay_line_with_tables(MATED_ON_THE_HORIZON, 2, "cp -20000", &line)
+    })?;
+    with_horizon(true, || {
+        replay_line_with_tables(MATED_ON_THE_HORIZON, 2, "mate -1", &line)
+    })?;
+    let error = rejection(with_horizon(true, || {
+        replay_line_with_tables(MATED_ON_THE_HORIZON, 2, "cp -20000", &line)
+    }));
+    assert!(
+        error.contains("so the score is -99998, not -20000"),
+        "{error}"
+    );
+    Ok(())
+}
+
+/// The score's kind survives parsing (the re-check of pull request #238): a
+/// `cp` in the range the replay reads as a mate is refused, so `cp 99999`
+/// no longer passes for `mate 1` at the ranked mate in one, and `cp
+/// -2147483648`, the least i32, is refused before any arithmetic.
+#[test]
+fn the_runner_refuses_a_centipawn_score_in_the_range_of_mates() -> io::Result<()> {
+    const MATE_IN_ONE: &str = "7k/8/5KQ1/8/8/8/8/8 w - - 99 1";
+    for looks_past in [false, true] {
+        with_horizon(looks_past, || {
+            replay_line_with_tables(MATE_IN_ONE, 1, "mate 1", &["g6g7"])
+        })?;
+        for (score, position, depth, line) in [
+            ("cp 99999", MATE_IN_ONE, 1, &["g6g7"][..]),
+            ("cp -99999", MATE_IN_ONE, 1, &["g6g7"]),
+            (
+                "cp -2147483648",
+                WON_CAPTURE_MATE,
+                4,
+                &["h5h7", "a7b8", "c4b5", "b8c8"],
+            ),
+        ] {
+            let error = rejection(with_horizon(looks_past, || {
+                replay_line_with_tables(position, depth, score, line)
+            }));
+            assert!(
+                error.contains("lies in the range of mate scores; a mate is sent as mate N"),
+                "{score}: {error}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The replay's arithmetic on a reported score is total (the re-check of
+/// pull request #238: an odd-ply bound negated `i32::MIN` and panicked). The
+/// extremes of `i32` give a replay error, in every form.
+#[test]
+fn the_replay_refuses_the_extremes_of_i32_without_panicking() -> io::Result<()> {
+    let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
+    let mate = chess_from_fen(WON_CAPTURE_MATE)?;
+    let line = ["h5h7", "a7b8", "c4b5", "b8c8"];
+    for score in [i32::MIN, i32::MAX, i32::MIN + 1] {
+        for looks_past in [false, true] {
+            assert!(
+                replay_with_tables(looks_past, &committed, &mate, 4, score, &line).is_err(),
+                "{score}"
+            );
+        }
+        assert!(principal_variation::verify_after(&[], &mate, 4, score, line).is_err());
+        assert!(
+            principal_variation::verify_past_the_horizon_after(&[], &mate, 4, score, line).is_err()
+        );
     }
     Ok(())
 }

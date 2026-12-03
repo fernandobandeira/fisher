@@ -400,7 +400,9 @@ fn verify_under(
     if let Some(tables) = tables
         && let Some(ranking) = tables.ranking(&game)?
     {
-        return verify_ranked_root(tables, ranking, &fen, game, depth, score, variation);
+        return verify_ranked_root(
+            horizon, tables, ranking, &fen, game, depth, score, variation,
+        );
     }
     let probing = tables;
     let mut position = start.clone();
@@ -487,8 +489,9 @@ fn verify_end(
     score: i32,
 ) -> Result<(), String> {
     if is_mate(score) {
-        let expected = MATE_SCORE - score.abs();
-        if i32::from(ply) != expected {
+        // Widened: a reported score may be any i32, i32::MIN included.
+        let expected = i64::from(MATE_SCORE) - i64::from(score).abs();
+        if i64::from(ply) != expected {
             return Err(format!(
                 "{fen}: principal variation expected {expected} plies, got {ply}"
             ));
@@ -565,11 +568,24 @@ fn past_the_horizon_move(
 /// D154 at a root the tables rank, the newest position of `game`: every
 /// move of `variation` is legal, none lies beyond `depth`, and none follows
 /// a draw by rule or a second occurrence after the root (D119, D121), where
-/// the search line ends. If the variation ends in checkmate, `score` is that
-/// mate, at its distance; otherwise it is no mate, and it is the root move's
-/// table score (`Tables::root_move_score`). Below the root the moves are not
-/// scored: the table backs the score.
+/// the search line ends. If the variation ends in a checkmate the search
+/// sees, `score` is that mate, at its distance; otherwise it is no mate, and
+/// it is the root move's table score (`Tables::root_move_score`). Below the
+/// root the moves are not scored: the table backs the score.
+///
+/// The search sees a checkmate inside the depth, and a root move that mates,
+/// either way, and past the horizon one at the depth or beyond it too
+/// (D141, D143). A search that stops at the horizon scores a position there
+/// by material, so a checkmate on the horizon two plies or more from the
+/// root leaves the root move's table score: from `8/8/8/8/8/6K1/4Q3/7k b`
+/// at depth 2, main sends `cp -20000 pv h1g1 e2d1` (the review of pull
+/// request #238).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the replay's inputs, passed through from verify_under"
+)]
 fn verify_ranked_root(
+    horizon: Horizon,
     tables: &Tables,
     ranking: Ranking,
     fen: &Fen,
@@ -612,7 +628,8 @@ fn verify_ranked_root(
     let Some((text, line)) = root_move else {
         return Err(format!("{fen}: principal variation has no root move"));
     };
-    if position.is_checkmate() {
+    let seen = horizon == Horizon::LookedPast || ply < depth || ply == 1;
+    if position.is_checkmate() && seen {
         let mated = MATE_SCORE - i32::from(ply);
         let expected = if ply.is_multiple_of(2) { -mated } else { mated };
         return if score == expected {
@@ -663,11 +680,16 @@ impl InteriorProbe {
     /// position's side to move, lies on the bound's side of the table's
     /// value.
     fn check_continuation(self, fen: &Fen, at: u8, score: i32) -> Result<(), String> {
-        let ours = if at.is_multiple_of(2) { score } else { -score };
+        // Widened: a reported score may be any i32, i32::MIN included.
+        let ours = if at.is_multiple_of(2) {
+            i64::from(score)
+        } else {
+            -i64::from(score)
+        };
         let respected = match self.bound {
             ProbeBound::Exact => false,
-            ProbeBound::Lower => ours >= self.value,
-            ProbeBound::Upper => ours <= self.value,
+            ProbeBound::Lower => ours >= i64::from(self.value),
+            ProbeBound::Upper => ours <= i64::from(self.value),
         };
         if respected {
             Ok(())
@@ -746,7 +768,9 @@ fn verify_short(fen: &Fen, position: &Chess, ply: u8, depth: u8, score: i32) -> 
     }
 }
 
-fn is_mate(score: i32) -> bool {
+/// Whether `score` encodes a mate: `MATE_SCORE - plies` for any ply count a
+/// `u8` holds, or its negation.
+pub(super) fn is_mate(score: i32) -> bool {
     score.unsigned_abs() >= (MATE_SCORE - i32::from(u8::MAX)).unsigned_abs()
 }
 

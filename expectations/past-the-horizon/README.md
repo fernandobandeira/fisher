@@ -1764,8 +1764,17 @@ one fails, with either replay:
 | `k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w` (the fortress), depth 6, `cp 0 pv h1g2 a8b8 g2f1 b8a8 f1g2 a8b8`, in the replay that stops at the horizon | the second occurrence was seen only at the end | no move after the second occurrence after the root, in either replay; a draw of D119 still waits for fisher-1ei there |
 | `RANKED_WON` at a clock of 99, depth 2, `cp 0 pv a2b1 e1d2` | the ranked path ended no line at a draw | a2b1 reaches the hundredth ply: the line ends there at 0 |
 
+Astra's re-check of 4bcf584 found three more, each now with a test that
+fails on 4bcf584:
+
+| Line | Was | Now |
+|---|---|---|
+| `8/8/8/8/8/6K1/4Q3/7k b`, ranked, depth 2, `cp -20000 pv h1g1 e2d1`, main's own output | refused: every reached checkmate needed its mate score | a search that stops at the horizon scores a checkmate there by material, so two plies or more from the root the root move's table score stands; past the horizon the mate is seen and `mate -1` is needed (fisher-esh.5's draft sends it) |
+| `7k/8/5KQ1/8/8/8/8/8 w - - 99 1`, depth 1, `cp 99999 pv g6g7`, through the runner | accepted: `cp 99999` and `mate 1` parsed to the same integer | the runner refuses a `cp` in the range the replay reads as a mate, so the kind survives parsing |
+| `8/k6p/5R2/7R/2K5/8/8/8 w`, depth 4, `cp -2147483648 pv h5h7 a7b8 c4b5 b8c8` | a panic in debug: the bound check negated i32::MIN | refused by the runner as above; the replay widens to i64 where it negates or takes the magnitude of a reported score, and gives an error for i32::MIN and i32::MAX in every form |
+
 On main's search and on fisher-esh.5's draft (switch on, successors moved),
-every session of `fisher` passes with the corrected replay.
+every test of `fisher` passes with the corrected replay (207).
 
 ### The size of the table
 
@@ -1881,7 +1890,7 @@ to 4.
 Played on fisher-esh.5's search (draft pull request #235) with
 `SEARCH_LOOKS_PAST_THE_HORIZON` on, the successors of [`uci/`](uci/) and
 [`syzygy/uci/`](syzygy/uci/) moved over their namesakes, and the changes
-here, every test of `fisher` passes (204) and so does every test of
+here, every test of `fisher` passes (207) and so does every test of
 `uci` except the two whose successors are below. Every session that failed
 on that draft has a successor, or holds either way:
 

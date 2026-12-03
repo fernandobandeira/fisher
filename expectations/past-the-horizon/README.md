@@ -34,6 +34,11 @@ horizon, in [`syzygy/`](syzygy/), the successors of the Syzygy checks of
 probed at the horizon or past it. See
 [The Syzygy values](#the-syzygy-values-fisher-esh8).
 
+fisher-esh.11 fixed, on 2026-12-03, a staging error in all of them: the
+checks of the search judged with D119 alone, while the search on main also
+scores the second occurrence after the root (D121). See
+[The second occurrence in the staged successors](#the-second-occurrence-in-the-staged-successors-fisher-esh11).
+
 | File | What it holds |
 |---|---|
 | [`exchanges.tsv`](exchanges.tsv) | Seven positions where fisher's search today chooses a capture or promotion that is taken back past the horizon, with the score counted by hand and every root move that reaches it. |
@@ -65,7 +70,9 @@ The decisions of fisher-r6y, as both references apply them:
 - **A move that gives check** and is not in the Capture group is not tried
   (D142).
 - **Draws by rule** (D119) apply at every position but the root, past the
-  horizon too. **No table** is probed past the horizon (D128). **No depth
+  horizon too. The checks of the search also score the second occurrence
+  after the root (D121), as the search on main does
+  ([fisher-esh.11](#the-second-occurrence-in-the-staged-successors-fisher-esh11)). **No table** is probed past the horizon (D128). **No depth
   limit** applies past it.
 - **Every move played is a node** (D38). A tie keeps the first move in legal
   order, and standing pat keeps a tie with every move, as Stockfish's
@@ -1504,6 +1511,168 @@ the perft roots takes under a second in debug on the broken copy above. The
 perft roots take the third form 11 s in debug and 2 s in release, so that
 successor keeps an ignore that says to run it in release mode: fisher-esh.5
 adds it to the release step of `scripts/check`.
+
+## The second occurrence in the staged successors (fisher-esh.11)
+
+Fixed on 2026-12-03 by an author who implements none of fisher-esh.5. D121
+(fisher-01c.6, fisher-01c.7) is on main: the search scores a position 0 at
+its second occurrence when the earlier one lies after the root, as
+Stockfish does. The successors above were staged with D119 alone wherever
+the root had no earlier positions, so a search that applies D121 could not
+meet them. fisher-esh.5 stopped on it: at the fortress
+`k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1` at depth 5, with two variations
+and carried memory, `h1g1 a8b8 g1h1 b8a8 h1g1` repeats the position after
+h1g1 at ply 5. The search scores cp 0, the score
+`draws/second_occurrence.rs` works out by hand, and the carried ranking
+expected cp -200. This is a staging error, not a new decision: D121 stays.
+
+Every check of the search now judges with D119 and D121
+(`Draws::SecondOccurrence`, `Rules::SecondOccurrenceAfter`), the root at
+its index in the game. No expected value came from fisher's search: each
+comes from the reference with D121, the hand-worked scores of
+`draws/second_occurrence.rs`, or the staged rows, which the reference with
+D121 is shown to give.
+
+### How the changes were found
+
+A temporary test, not committed, asked the reference under D119 and under
+D121 for every root move's score at every case the successors use, at every
+depth from 1 to the case's: the small corpus (without cutoffs) and the root
+two plies after each of its roots; the comparison corpus and the root two
+plies after each of its cases, the perft positions to depth 5, every
+position of the seeded walks and the 100 published mates to depth 4 (the
+third form); the perft positions to depth 3 with the committed tables
+(third form), and the 3- and 4-piece roots of `../syzygy/search/root-ranks.tsv`
+to depth 3 with the tables (without cutoffs). D121 changed these, and
+nothing else:
+
+| Case | Depth | Old (D119) | New (D121) |
+|---|---|---|---|
+| `k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w` (the fortress, White to move) | 5, 6 | h1g1, h1g2, h1h2 cp -200; root cp -200 | each cp 0; root cp 0 |
+| `k2b4/p1pPp3/P1P1P3/8/8/8/8/7K b` (Black to move) | 5, 6 | a8b8 cp 200 | cp 0 |
+| `1k1b4/p1pPp3/P1P1P3/8/8/8/6K1/8 w - - 2 2` (two plies after the fortress) | 5, 6 | g2f1, g2f3, g2h1, g2h3, g2f2, g2g1, g2g3, g2h2 cp -200 | each cp 0 |
+| `1k1b4/p1pPp3/P1P1P3/8/8/8/6K1/8 b - - 2 2` (two plies after, Black to move) | 5, 6 | b8a8 cp 200 | cp 0 |
+| published mate `009zR`, `3Q4/p1p2ppp/4k3/8/5P2/4P3/Prqn2PP/3R1RK1 b` | 4 | d2f1 cp 100 | cp 0; the root stays mate 2 and d2f3 the published move |
+
+At `009zR`, after d2f1 White checks with d8d5 and d5d8, and the king steps
+out and back (e6f6 or e6e7, then e6), an evasion past the horizon that
+repeats the position after d2f1 at ply 5 (python-chess 1.11.2 agrees that
+the two positions are the same). fisher-esh.5's weekly run of the `deep`
+part met it as `d2f1 d8d5 e6e7 d5d8 e7e6`: fisher cp 0, the reference with
+D119 alone cp 100. The form with cutoffs past the horizon (D152) gives the
+same, cp 100 under D119 and cp 0 under D121 by that very line, and the third
+form passes its pin to it under both (359 s in release). The
+fortress roots were already judged with D121 by `compare` (fisher-esh.2
+gave the small corpus the draws of each case); the D119 values were in the
+carried checks of `moved.rs` and in `table_positions`.
+
+### The successors changed
+
+| Successor | What judged it with D119 alone | Values that change |
+|---|---|---|
+| `moved.rs` `every_moved_check_passes_on_the_small_corpus` | the carried rankings and the carried variation (`root_moves`, `carried_rankings`, `check_single`'s replay and prefixes) at the roots given alone | the fortress at depths 5 and 6, both colors: cp -200 and cp 200 become cp 0 (above) |
+| `moved.rs` `every_moved_check_passes_on_all_published_mates_at_depth_four`, its stand-in, `deeper_games_on_kept_tables_keep_the_reference_s_scores` | every check of a root given alone (`check_alone`) and the games' `check_finished` | `009zR` d2f1 cp 100 becomes cp 0 |
+| `moved.rs` corpus, perft positions at depths 4 and 5, walk endpoints at depth 4, their stand-ins; the tie, remembered-move and previous-best successors | the same | none |
+| `staged.rs` `the_search_passes_the_comparison_on_the_small_corpus`, `..._on_the_corpus_with_cutoffs_past_the_horizon` | the roots given alone and the roots of `draws::staged` (`ROOTS`), and the whole corpus | none |
+| `exchanges.rs` `the_search_meets_every_exchange` | `compare` | none |
+| `table_positions/` successors (`Reference::PastTheHorizon`, `PastTheHorizonWithCutoffsInside`): among them the six fisher-esh.5 met, from an empty table, from a small table, filled by a deeper search, after an interrupted search, every reported variation, and filled two plies before | the reference, the replay and the prefixes | the fortress and `1k1b4/...` at depths 5 and 6 (above); every-variation flagged h1g2, repeated after `a8b8 g2f1 b8a8 f1g2` |
+| `draws/staged.rs` `the_staged_root_scores_past_the_horizon_with_earlier_positions`, `..._of_the_openings_past_the_horizon` | `compare` | none: `the_staged_root_scores_hold_with_the_second_occurrence` (new, release step of `scripts/check`) gives all 374 rows of `draws-root-scores.tsv` under D121 |
+| `syzygy/past_the_horizon.rs` successors | the reference with the tables (`Rules::Tables`, `Rules::WdlTables`), the replay of the 344 and the 318, and `nodes_within` | none: `the_staged_root_scores_hold_with_the_second_occurrence` (new, by default) gives all 688 rows of `syzygy/root-scores.tsv` under D121 |
+| `deepening` successors | their bounds came from `reference.py --past-the-horizon` (D119) | none: under D121 the reference without cutoffs gives the forced position `7k/8/5K1Q/8/8/8/8/8 b` 1, 32, 52, 990 and 2201 nodes at depths 1 to 5, and the fork, `8/8/8/3K4/4N3/k3p3/6B1/8 b` and the blocked pawns the same scores, nodes and variations as under D119 |
+
+### The forms of the reference
+
+The form without cutoffs, D152's and D153's already took D121 through
+`Rules::SecondOccurrenceAfter` (fisher-01c.6). The forms with the Syzygy
+tables did not: `Rules::TablesSecondOccurrenceAfter` and
+`Rules::WdlTablesSecondOccurrenceAfter` add it, and the second replaces
+`Rules::WdlTables`, which only a successor used.
+`the_table_forms_with_the_second_occurrence_score_the_fortress_draw` shows
+both score the fortress at depth 5 cp 0, where `Rules::Tables` gives
+cp -200, and with no table the table form with D121 equals the form with
+D121 on the lines of depth 1 of `root-scores.tsv`.
+
+The pins between forms now pin them under D121: D153 against the slower
+forms on the small corpus (`scripts/check`), against D152's on the
+comparison corpus (weekly) and on the small roots (by default), and against
+the form without cutoffs with the tables on the roots of `witness.rs`. They
+pass.
+
+### Left with D119 alone on purpose
+
+- The witnesses against python-chess, whose reference scores D119 alone:
+  `witness.rs` (every line of `root-scores.tsv`, remembering, the walk
+  scored by material, the tables), `draws.rs`'s
+  `the_reference_past_the_horizon_gives_the_staged_root_scores_*`, and
+  `syzygy/past_the_horizon.rs`'s
+  `the_reference_past_the_horizon_gives_every_staged_root_score` and
+  `every_staged_variation_replays_past_the_horizon`. They check that the
+  reference reproduces the rows python-chess wrote; the new checks above
+  show the rows hold under D121 too.
+- Checks of the checks at depth 1 to 3, where D121 cannot change a score
+  and the check is of `compare` or the pin, not of the search:
+  `a_wrong_score_for_an_unchosen_root_move_fails` (`staged.rs`),
+  `swapped_or_missing_variations_fail_the_pin` (`cutoffs_inside.rs`), and
+  the reference's own pass over the mates in two at depth 3 (`mates.rs`).
+- `print.rs` prints D121 now; `PRINT_BY_RULE_ONLY` gives D119 alone, as
+  python-chess's reference.
+
+### Seen failing
+
+`the_carried_rankings_take_the_second_occurrence_at_the_fortress`
+(`moved.rs`, by default) expects h1g1, h1g2 and h1h2 at cp 0 at depth 5 with
+carried memory, and gives cp -200 for each under D119 alone, the value the
+check expected before. Run with `--ignored` in release on today's search,
+44 of the 50 successors of `search` fail, each at its first case, as
+before; the six that pass are the six that passed before, for the reasons
+given above. The five-piece roots were not run, for want of the download.
+
+### From the review of pull request #236
+
+- **A position entered below the root.** `with_table::search_node` hands
+  the search a position at ply 1 or more, and the search counts that
+  position itself as lying after the root: `is_repetition_draw` takes a
+  match at a distance less than the ply as after the root. The references
+  of `table_positions` took such a position as the root, whose own
+  occurrence does not count. They now take the ply
+  (`Reference::minimax_at`, `check_each_prefix_at`, and the sequence's
+  `Plain`), with `Rules::SecondOccurrenceBelowTheRoot`, under which every
+  position of the game counts. `check_exact`, the scores held below the
+  root of `with_scores`, the sequences, the interrupted `go` of
+  `for_a_game`, the entries of `DeeperEntry` searched at ply 1, and the
+  bounds of the sequence positions use it. Where the whole line from the
+  root is known (the ties below the root, the mates reached at two plies,
+  the replies to the losing capture), the reference is given that line
+  (`Reference::minimax_after`). The earlier root of `for_a_game` keeps the
+  root's rule: the entry its search reads was stored by a search of the
+  root.
+  `below_the_root_the_position_entered_counts_for_the_second_occurrence`
+  (`with_table.rs`, by default) enters the white fortress at ply 1 with 4
+  plies left. The search on main scores it cp 0, and both references below
+  the root agree, variation included. With the root's rule, `check_exact`
+  failed: `score Centipawns(0), the reference Centipawns(-200)`.
+- **The replay of `crates/search/tests/search.rs`.**
+  `search_and_replay_past_the_horizon`, which the stalemate, free-knight
+  and recapture successors use, replayed with D119 alone. It now replays
+  with D121 (`replay_past_the_horizon`).
+  `the_replay_past_the_horizon_ends_a_variation_at_a_second_occurrence`
+  accepts `h1g1 a8b8 g1h1 b8a8 h1g1` at the fortress at depth 5 with cp 0,
+  which the replay with D119 alone rejects. It still rejects that line with
+  cp -200, the line going on after the draw, and the line back to the root
+  at ply 4 with cp 0, at depth 4 or 5. On today's search the stalemate and
+  recapture successors still fail and the free-knight one still passes, as
+  above. The transcript replay in `crates/fisher` is fisher-3gq6.
+
+### What it costs
+
+`cargo test -p search` in debug took 26.8 s and 27.2 s of CPU with the
+fixes of the review, against 26.3 s twice on main at da7bad3, on the
+machine above: 2% to 3.5% more. The
+release step of `scripts/check` gains one test (ten, 1.3 s in all). The
+weekly tests D121 touches all pass with it: the pin and the three stand-ins
+of `deep`, the stand-in of `deep-perft` and that of `deep-table`, 553 s in
+release here with the six running at once (the longest, the perft
+positions, took 440 s alone before).
 
 ## Reproducing
 

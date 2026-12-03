@@ -12,6 +12,12 @@
 //!   inside the depth too, give the same score to every root move
 //!   (`cutoffs_inside.rs` pins the second on the corpora).
 //! - With the tables of D128, nothing is probed past the horizon.
+//!
+//! The witnesses against python-chess keep D119 alone, as python-chess's
+//! reference scores it. The forms that judge the search on main add the
+//! second occurrence after the root (D121): with no table, the table form
+//! with D121 is the form with D121, and at the fortress of
+//! `draws::second_occurrence` at depth 5 D121 changes the score.
 
 use std::{collections::HashMap, error::Error};
 
@@ -347,12 +353,54 @@ fn with_no_table_the_tables_form_is_the_form_with_the_draws() -> TestResult {
 
 fn with_no_table_the_tables_form_is_the_form_with_the_draws_on(roots: &[(Position, u8)]) {
     for &(position, depth) in roots {
+        let case = format!("{} at depth {depth}", position.to_fen());
         same(
             &past_the_horizon_with_tables(EMPTY, &[], &position, depth),
             &reference(Draws::ByRule, Horizon::LookPast, &[], &position, depth),
-            &format!("{} at depth {depth}", position.to_fen()),
+            &case,
+        );
+        same(
+            &past_the_horizon_answer(
+                Rules::TablesSecondOccurrenceAfter(EMPTY, 0),
+                Horizon::LookPast,
+                &[],
+                &position,
+                depth,
+            ),
+            &reference(
+                Draws::SecondOccurrence,
+                Horizon::LookPast,
+                &[],
+                &position,
+                depth,
+            ),
+            &format!("{case}, with the second occurrence"),
         );
     }
+}
+
+/// The table forms with the second occurrence apply it: at the fortress of
+/// `draws::second_occurrence`, White to move, at depth 5 every root move
+/// repeats its position at ply 5 and scores 0 under D121, where D119 alone
+/// gives -200 (`CHOSEN`, worked out by hand). The table forms that lack D121
+/// give -200, so the check sees a table form that drops it.
+#[test]
+fn the_table_forms_with_the_second_occurrence_score_the_fortress_draw() -> TestResult {
+    let fortress = Position::from_fen("k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1")?;
+    let score = |rules| {
+        uci_score(
+            past_the_horizon_answer(rules, Horizon::LookPast, &[], &fortress, 5)
+                .minimax
+                .score,
+        )
+    };
+    assert_eq!(score(Rules::TablesSecondOccurrenceAfter(EMPTY, 0)), "cp 0");
+    assert_eq!(
+        score(Rules::WdlTablesSecondOccurrenceAfter(EMPTY, 0)),
+        "cp 0"
+    );
+    assert_eq!(score(Rules::Tables(EMPTY)), "cp -200");
+    Ok(())
 }
 
 #[test]

@@ -208,7 +208,7 @@ pub(super) fn check_exact(
     result: &NodeResult,
     case: &str,
 ) -> Result<(), String> {
-    let expected = reference.minimax(position, remaining).score;
+    let expected = reference.minimax_at(position, (ply, remaining)).score;
     let actual = seen_from_the_node(result.score, ply);
     if actual != expected {
         return Err(format!(
@@ -216,7 +216,7 @@ pub(super) fn check_exact(
         ));
     }
     reference
-        .check_each_prefix(position, remaining, expected, &result.variation)
+        .check_each_prefix_at(position, (ply, remaining), expected, &result.variation)
         .map_err(|error| format!("{case}: {error}"))?;
     if reference != Reference::AtTheHorizon {
         return Ok(());
@@ -298,6 +298,41 @@ fn check_against_the_reference(
     }
 }
 
+/// fisher-esh.11, from the review of pull request #236: a position the
+/// search enters below the root lies after the root, so its own second
+/// occurrence is a draw (D121). The white fortress of
+/// `draws::second_occurrence`, entered at ply 1 with four plies left: every
+/// move of White's king steps out, Black's forced replies come back, and
+/// White's king steps back at ply 4 below it, so the fortress occurs again
+/// at ply 5. The search on main scores it cp 0 (`search_node`), and the
+/// reference below the root agrees, score and variation (`check_exact`).
+/// The reference that took the position as the root, where an occurrence
+/// does not count, gave cp -200, and `check_exact` failed with it.
+#[test]
+fn below_the_root_the_position_entered_counts_for_the_second_occurrence() -> TestResult {
+    const FORTRESS: &str = "k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1";
+    let fortress = Position::from_fen(FORTRESS)?;
+    let at = (PLY, 4);
+    let result = search_to_the_end(&mut memory(ROOMY), &fortress, at, FULL_WINDOW)?;
+    assert_eq!(seen_from_the_node(result.score, PLY), Score::Centipawns(0));
+    for reference in [
+        Reference::PastTheHorizon,
+        Reference::PastTheHorizonWithCutoffsInside,
+    ] {
+        check_exact(reference, &fortress, at, &result, FORTRESS)?;
+        assert_eq!(
+            reference.minimax_at(&fortress, at).score,
+            Score::Centipawns(0)
+        );
+        // Taken as the root, the fortress's own occurrence does not count.
+        assert_eq!(
+            reference.minimax(&fortress, 4).score,
+            Score::Centipawns(-200)
+        );
+    }
+    Ok(())
+}
+
 /// Two positions with the same position hash that differ only in their move
 /// counters (D86). The first's entry holds its best move, which is legal in
 /// the second; the second's search must play its own legal move, so every
@@ -361,8 +396,8 @@ fn the_table_move_is_tried_before_a_capture_past_the_horizon() -> TestResult {
 fn check_the_table_move_first(reference: Reference) -> TestResult {
     let entry = reference.deeper_entry();
     let position = Position::from_fen(entry.fen)?;
-    let deeper = reference.minimax(&position, entry.deeper);
-    let shallower = reference.minimax(&position, entry.shallower);
+    let deeper = reference.minimax_at(&position, (PLY, entry.deeper));
+    let shallower = reference.minimax_at(&position, (PLY, entry.shallower));
     let shallower_score = |movement: Move| {
         shallower
             .root_moves

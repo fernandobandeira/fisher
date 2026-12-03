@@ -189,11 +189,31 @@ fn the_reference_gives_every_staged_root_score() -> TestResult {
 
 /// The reference past the horizon with the draws by rule, given the earlier
 /// positions, under `horizon`: every root move's variation, best first.
+/// python-chess's reference, which wrote `draws-root-scores.tsv`, scores
+/// these draws alone.
 fn past_the_horizon_variations(
     horizon: Horizon,
 ) -> impl Fn(&[Position], &Position, u8) -> Vec<(Score, Vec<Move>)> {
+    past_the_horizon_variations_under(horizon, |_| Rules::ByRule)
+}
+
+/// The same with the second occurrence after the root as well (D121), as the
+/// search on main scores it.
+fn past_the_horizon_variations_with_the_second_occurrence(
+    horizon: Horizon,
+) -> impl Fn(&[Position], &Position, u8) -> Vec<(Score, Vec<Move>)> {
+    past_the_horizon_variations_under(horizon, Rules::SecondOccurrenceAfter)
+}
+
+/// The reference past the horizon under the rules `rules` gives for the
+/// root's index in the game.
+fn past_the_horizon_variations_under(
+    horizon: Horizon,
+    rules: fn(usize) -> Rules,
+) -> impl Fn(&[Position], &Position, u8) -> Vec<(Score, Vec<Move>)> {
     move |earlier, position, depth| {
-        let answer = past_the_horizon_answer(Rules::ByRule, horizon, earlier, position, depth);
+        let answer =
+            past_the_horizon_answer(rules(earlier.len()), horizon, earlier, position, depth);
         answer
             .minimax
             .root_moves
@@ -242,6 +262,30 @@ fn the_reference_past_the_horizon_gives_the_staged_root_scores_of_the_openings()
         staged_depths_past_the_horizon(true)?,
     )?;
     assert_eq!(checked, 288, "root moves of the openings");
+    Ok(())
+}
+
+/// The staged successors of `draws::staged` judge the search on main, which
+/// scores the second occurrence after the root (D121) as well, against these
+/// rows: with it the reference gives every row too, the small roots without
+/// cutoffs and the openings with the third form (D153). No root here searches
+/// five plies, and no position past the horizon repeats one after the root.
+#[test]
+#[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
+fn the_staged_root_scores_hold_with_the_second_occurrence() -> TestResult {
+    let small = check_staged_root_scores(
+        &past_the_horizon_variations_with_the_second_occurrence(Horizon::LookPast),
+        staged_depths_past_the_horizon(false)?,
+    )?;
+    let openings = check_staged_root_scores(
+        &past_the_horizon_variations_with_the_second_occurrence(Horizon::LookPastWithCutoffsInside),
+        staged_depths_past_the_horizon(true)?,
+    )?;
+    assert_eq!(
+        (small, openings),
+        (86, 288),
+        "root moves of draws-root-scores.tsv"
+    );
     Ok(())
 }
 

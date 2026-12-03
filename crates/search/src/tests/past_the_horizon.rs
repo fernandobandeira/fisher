@@ -49,7 +49,10 @@ use super::{
     draw_policy::drawn_by_rule_or_second_occurrence,
     draw_rules::drawn_by_rule,
     draws::uci_score,
-    plain_minimax::{Horizon, PastTheHorizon, Rules, chess_position, past_the_horizon_answer},
+    plain_minimax::{
+        Horizon, PastTheHorizon, Rules, chess_position,
+        drawn_by_rule_or_second_occurrence_below_the_root, past_the_horizon_answer,
+    },
     principal_variation,
 };
 use crate::{FinishedResult, MoveOrderMemory, Score, SearchResult, TranspositionTable};
@@ -97,22 +100,29 @@ pub(super) enum Draws {
     ByRule,
     /// D119 and D121.
     SecondOccurrence,
+    /// D119 and D121 for a game that starts at a position below the root,
+    /// entered at ply 1 or more: every position of it counts.
+    SecondOccurrenceBelowTheRoot,
 }
 
 impl Draws {
     /// The reference's rules for a game whose root is `game[root]`.
-    const fn rules(self, root: usize) -> Rules {
+    pub(super) const fn rules(self, root: usize) -> Rules {
         match self {
             Self::ByRule => Rules::ByRule,
             Self::SecondOccurrence => Rules::SecondOccurrenceAfter(root),
+            Self::SecondOccurrenceBelowTheRoot => Rules::SecondOccurrenceBelowTheRoot,
         }
     }
 
     /// Whether the newest position of `game` scores 0.
-    fn drawn(self, game: &[Chess], root: usize) -> bool {
+    pub(super) fn drawn(self, game: &[Chess], root: usize) -> bool {
         match self {
             Self::ByRule => drawn_by_rule(game),
             Self::SecondOccurrence => drawn_by_rule_or_second_occurrence(game, root),
+            Self::SecondOccurrenceBelowTheRoot => {
+                drawn_by_rule_or_second_occurrence_below_the_root(game, root)
+            }
         }
     }
 }

@@ -230,7 +230,7 @@ at_and_past_the_horizon! {
 fn check_a_fail_low_from_an_empty_table(reference: Reference) -> TestResult {
     let position = Position::from_fen(reference.deeper_entry().fen)?;
     for remaining in 1..=3 {
-        let alpha = at_ply(reference.minimax(&position, remaining).score, PLY);
+        let alpha = at_ply(reference.minimax_at(&position, (PLY, remaining)).score, PLY);
         let at = (PLY, remaining);
         let mut memory = memory(ROOMY);
         let result = search_to_the_end(&mut memory, &position, at, (alpha, alpha + 100))?;
@@ -272,8 +272,8 @@ at_and_past_the_horizon! {
 fn check_a_fail_low_keeps_the_move(reference: Reference) -> TestResult {
     let entry = reference.deeper_entry();
     let position = Position::from_fen(entry.fen)?;
-    let deeper = reference.minimax(&position, entry.deeper);
-    let shallower = reference.minimax(&position, entry.shallower);
+    let deeper = reference.minimax_at(&position, (PLY, entry.deeper));
+    let shallower = reference.minimax_at(&position, (PLY, entry.shallower));
     assert_eq!(shallower.score, entry.shallower_score);
     for &(movement, score) in &deeper.root_moves {
         if score == deeper.score {

@@ -31,25 +31,46 @@ use super::*;
 const PAST_ROOT_SCORES: &str =
     include_str!("../../../../../expectations/past-the-horizon/syzygy/root-scores.tsv");
 
-/// The reference that looks past the horizon, without cutoffs, with the
-/// committed tables or none, every root move in legal order with its
-/// variation.
-fn past_the_horizon(with_tables: bool, position: &Position, depth: u8) -> Vec<(Score, Vec<Move>)> {
-    past_the_horizon_under(Horizon::LookPast, with_tables, position, depth)
+/// The rules of the search on main for a root given alone, with the
+/// committed tables or none: D119 and the second occurrence after the root
+/// (D121), which the checks of the search judge with.
+const fn search_rules(with_tables: bool) -> Rules {
+    if with_tables {
+        Rules::TablesSecondOccurrenceAfter(COMMITTED, 0)
+    } else {
+        Rules::SecondOccurrenceAfter(0)
+    }
 }
 
-/// `past_the_horizon` with the walk `horizon`.
-fn past_the_horizon_under(
-    horizon: Horizon,
-    with_tables: bool,
-    position: &Position,
-    depth: u8,
-) -> Vec<(Score, Vec<Move>)> {
-    let rules = if with_tables {
+/// The rules of python-chess's reference, which wrote the staged rows: D119
+/// alone.
+const fn by_rule_only(with_tables: bool) -> Rules {
+    if with_tables {
         Rules::Tables(COMMITTED)
     } else {
         Rules::ByRule
-    };
+    }
+}
+
+/// The reference that looks past the horizon, without cutoffs, under the
+/// rules of the search, with the committed tables or none, every root move
+/// in legal order with its variation.
+fn past_the_horizon(with_tables: bool, position: &Position, depth: u8) -> Vec<(Score, Vec<Move>)> {
+    past_the_horizon_under(
+        Horizon::LookPast,
+        search_rules(with_tables),
+        position,
+        depth,
+    )
+}
+
+/// The reference with the walk `horizon` under `rules`.
+fn past_the_horizon_under(
+    horizon: Horizon,
+    rules: Rules,
+    position: &Position,
+    depth: u8,
+) -> Vec<(Score, Vec<Move>)> {
     let answer = past_the_horizon_answer(rules, horizon, &[], position, depth);
     answer
         .minimax
@@ -68,7 +89,29 @@ fn the_reference_past_the_horizon_gives_every_staged_root_score() -> TestResult 
     let third_form = |with_tables, position: &Position, depth| {
         past_the_horizon_under(
             Horizon::LookPastWithCutoffsInside,
-            with_tables,
+            by_rule_only(with_tables),
+            position,
+            depth,
+        )
+    };
+    let checked = check_root_scores_in(PAST_ROOT_SCORES, &third_form)?;
+    assert_eq!(
+        checked, 688,
+        "root moves in the root scores past the horizon"
+    );
+    Ok(())
+}
+
+/// The successors judge the search on main, which scores the second
+/// occurrence after the root (D121) as well, against the staged rows: under
+/// its rules the third form gives every row too. No staged depth exceeds 3,
+/// and no position past the horizon repeats one after the root.
+#[test]
+fn the_staged_root_scores_hold_with_the_second_occurrence() -> TestResult {
+    let third_form = |with_tables, position: &Position, depth| {
+        past_the_horizon_under(
+            Horizon::LookPastWithCutoffsInside,
+            search_rules(with_tables),
             position,
             depth,
         )
@@ -466,7 +509,9 @@ fn kept_checkmate_at_the_fifty_move_limit() -> TestResult {
 #[test]
 fn kept_repeated_won_root() -> TestResult {
     let after_c6c5 = Position::from_fen("8/8/8/2p5/8/8/k7/4K3 w - - 0 1")?;
-    assert_eq!(past_the_horizon_after(&[], &after_c6c5, 0).minimax.nodes, 0);
+    let answer =
+        past_the_horizon_answer(search_rules(false), Horizon::LookPast, &[], &after_c6c5, 0);
+    assert_eq!(answer.minimax.nodes, 0);
     Ok(())
 }
 
@@ -532,7 +577,7 @@ fn kept_root_above_the_piece_limit() -> TestResult {
 #[test]
 fn kept_depth_zero() -> TestResult {
     let zero = Position::from_fen(BEFORE_BROKEN_POSITION)?;
-    let at_zero = past_the_horizon_with_tables(COMMITTED, &[], &zero, 0);
+    let at_zero = past_the_horizon_answer(search_rules(true), Horizon::LookPast, &[], &zero, 0);
     assert_eq!(at_zero.minimax.score, Score::Centipawns(200));
     assert_eq!(at_zero.minimax.nodes, 0);
     Ok(())

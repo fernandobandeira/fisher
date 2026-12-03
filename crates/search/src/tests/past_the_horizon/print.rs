@@ -23,7 +23,10 @@ use crate::tests::{
 /// `PRINT_MATERIAL` set the horizon is scored by material, with
 /// `PRINT_WITHOUT_CUTOFFS` the reference plays every move past it, and with
 /// `PRINT_CUTOFFS_INSIDE` it has cutoffs inside the depth too (D153);
-/// otherwise it has cutoffs past the horizon only (D152). For each depth it prints the
+/// otherwise it has cutoffs past the horizon only (D152). It scores the
+/// draws of the search on main, D119 and the second occurrence after the root
+/// (D121); with `PRINT_BY_RULE_ONLY` set, D119 alone, as python-chess's
+/// reference does. For each depth it prints the
 /// score, the node count and the deepest ply, then every root move best
 /// first, ties in legal order, with its score and variation, each line
 /// starting with PRINT.
@@ -41,11 +44,16 @@ fn the_reference_for_a_root() -> Result<(), Box<dyn Error>> {
     } else {
         Horizon::LookPastWithCutoffs
     };
+    let draws = if env::var_os("PRINT_BY_RULE_ONLY").is_some() {
+        Draws::ByRule
+    } else {
+        Draws::SecondOccurrence
+    };
     let (earlier, position) = game_after(&fen, &moves)?;
     let mut out = io::stdout().lock();
     for depth in env::var("PRINT_DEPTHS")?.split(' ') {
         let depth = depth.parse()?;
-        let answer = reference(Draws::ByRule, horizon, &earlier, &position, depth);
+        let answer = reference(draws, horizon, &earlier, &position, depth);
         writeln!(
             out,
             "PRINT depth {depth} {horizon:?} score {} nodes {} seldepth {}",

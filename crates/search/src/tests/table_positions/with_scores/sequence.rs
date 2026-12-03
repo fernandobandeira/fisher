@@ -255,13 +255,14 @@ fn draw_place(draws: &mut Draws, groups: &[Vec<Place>]) -> Result<Place, String>
 
 /// Plain minimax with the draws by rule and no earlier positions, each
 /// position and depth searched once: at the horizon `plain_minimax_after`,
-/// and past it the reference of `Reference::PastTheHorizon`. A search here
-/// is given no earlier positions either, and no sequence searches deep
-/// enough for a repetition within it: a third occurrence needs at least
-/// eight plies, and the deepest search is five. Past the horizon only
+/// and past it the reference of `Reference::PastTheHorizon`, which also
+/// scores the second occurrence after the root (D121), as the search on main
+/// does. A search here is given no earlier positions either, and no sequence
+/// searches deep enough for a third occurrence within it: that needs at
+/// least eight plies, and the deepest search is five. Past the horizon only
 /// captures and promotions are played, and a capture or a pawn move ends
 /// any repetition.
-struct Plain(Reference, HashMap<(String, u8), PlainMinimax>);
+struct Plain(Reference, HashMap<(String, bool, u8), PlainMinimax>);
 
 impl Default for Plain {
     fn default() -> Self {
@@ -274,14 +275,19 @@ impl Plain {
         Self(reference, HashMap::new())
     }
 
-    fn at(&mut self, position: &Position, remaining: u8) -> &PlainMinimax {
+    /// `position` searched to `remaining` plies, entered `ply` plies below
+    /// the root. Past the horizon, below the root a second occurrence of
+    /// `position` itself is a draw (D121), as it is for the search
+    /// (`Reference::minimax_at`), so the root and the positions below it are
+    /// remembered apart.
+    fn at(&mut self, position: &Position, (ply, remaining): (u8, u8)) -> &PlainMinimax {
         let reference = self.0;
         self.1
-            .entry((position.to_fen(), remaining))
+            .entry((position.to_fen(), ply > 0, remaining))
             .or_insert_with(|| match reference {
                 Reference::AtTheHorizon => plain_minimax_after(&[], position, remaining),
                 Reference::PastTheHorizon | Reference::PastTheHorizonWithCutoffsInside => {
-                    reference.minimax(position, remaining)
+                    reference.minimax_at(position, (ply, remaining))
                 }
             })
     }
@@ -290,7 +296,7 @@ impl Plain {
     /// `remaining` plies, from `position`'s side to move, as the search holds
     /// it `ply` plies below the root.
     fn moves_held(&mut self, position: &Position, (ply, remaining): (u8, u8)) -> Vec<i32> {
-        self.at(position, remaining)
+        self.at(position, (ply, remaining))
             .root_moves
             .iter()
             .map(|&(_, score)| at_ply(score, ply))
@@ -300,7 +306,7 @@ impl Plain {
     /// Plain minimax's score of `position` searched to `remaining` plies, as
     /// the search holds it `ply` plies below the root (see `at_ply`).
     fn held(&mut self, position: &Position, (ply, remaining): (u8, u8)) -> i32 {
-        at_ply(self.at(position, remaining).score, ply)
+        at_ply(self.at(position, (ply, remaining)).score, ply)
     }
 }
 
@@ -326,9 +332,9 @@ fn check_variation(
     variation: &[Move],
 ) -> Result<(), String> {
     if plain.0 != Reference::AtTheHorizon {
-        return plain.0.check_each_prefix(
+        return plain.0.check_each_prefix_at(
             position,
-            remaining,
+            (ply, remaining),
             seen_from_the_node(held, ply),
             variation,
         );
@@ -628,7 +634,7 @@ fn check_root(
     previous_best: Option<Move>,
     (result, asked): (&FinishedResult, u64),
 ) -> Result<(), String> {
-    let found = plain.at(root, depth);
+    let found = plain.at(root, (0, depth));
     if result.score != found.score {
         return Err(format!(
             "score {:?}, plain minimax {:?}",

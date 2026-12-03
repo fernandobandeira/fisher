@@ -19,7 +19,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode = True
 import heavy_check
@@ -28,6 +28,8 @@ from process_memory import DarwinProcesses, LinuxProcesses, Process, RusageInfoV
 
 
 SCRIPTS = Path(__file__).resolve().parent
+# Captured excerpts from nextest 0.9.152 probes, with paths and unrelated fields removed.
+NEXTEST_PROBES = SCRIPTS / "fixtures/nextest-0.9.152.json"
 HANG_TIMEOUT = 8
 MIB = 1024 * 1024
 ALLOCATOR_SOURCE = """
@@ -177,7 +179,11 @@ def fake_lab(output, case):
     report = output / "mutants.out"
     report.mkdir(exist_ok=True)
     outcomes = report / "outcomes.json"
-    baseline = {"scenario": "Baseline", "summary": "Success"}
+    baseline = {"scenario": "Baseline", "summary": "Success", "log_path": "baseline.log"}
+    (report / "baseline.log").write_text(
+        "        PASS [   0.003s] (1/1) fixture witness\n"
+        "     Summary [   0.005s] 1 test run: 1 passed, 0 skipped\n"
+    )
     if case not in {"baseline", "cleanup"}:
         outcomes.write_text(json.dumps({"outcomes": [baseline]}))
 
@@ -293,16 +299,37 @@ def fake_lab(output, case):
         if case == "combined":
             assert other.poll() is None, "Watchdog killed a smaller allocator"
             other.terminate()
+        if case == "individual":
+            with (logs / "scenario.log").open("a") as stream:
+                print("     SIGKILL [   0.100s] (1/2) fixture allocates", file=stream)
+                print("  Cancelling due to test failure", file=stream)
+                print("     Summary [   0.100s] 1/2 tests run: 0 passed, 1 failed", file=stream)
+            write_fixture_outcome(report, baseline, "CaughtMutant", "Test", 100)
         if case in {"compiler", "non-test"}:
             # A runner can interpret an interrupted build as an unviable mutant.
-            mutant = {"name": "fixture mutant"}
-            (report / "change.diff").write_text("fixture diff\n")
-            (report / "mutants.json").write_text(json.dumps([{**mutant, "diff": "fixture diff\n"}]))
-            outcomes.write_text(json.dumps({
-                "end_time": "finished",
-                "outcomes": [baseline, {"scenario": {"Mutant": mutant}, "summary": "Unviable",
-                                        "diff_path": "change.diff"}],
-            }))
+            write_fixture_outcome(report, baseline, "Unviable", "Build", 101)
+
+
+def write_fixture_outcome(report, baseline, summary, phase, code):
+    # Construct the cargo-mutants envelope and a baseline spanning two crates.
+    mutant = {"name": "fixture mutant", "package": "fixture", "file": "src/lib.rs"}
+    baseline = {**baseline, "log_path": "baseline.log"}
+    (report / "baseline.log").write_text(
+        "        PASS [   0.003s] (1/3) fixture witness\n"
+        "        PASS [   0.003s] (2/3) fixture::integration second\n"
+        "        PASS [   0.003s] (3/3) another-crate unrelated\n"
+        "     Summary [   0.003s] 3 tests run: 3 passed, 0 skipped\n"
+    )
+    (report / "change.diff").write_text("fixture diff\n")
+    (report / "mutants.json").write_text(json.dumps([{**mutant, "diff": "fixture diff\n"}]))
+    (report / "outcomes.json").write_text(json.dumps({
+        "end_time": "finished",
+        "outcomes": [baseline, {
+            "scenario": {"Mutant": mutant}, "summary": summary, "diff_path": "change.diff",
+            "log_path": "log/scenario.log",
+            "phase_results": [{"phase": phase, "process_status": {"Failure": code} if isinstance(code, int) else code}],
+        }],
+    }))
 
 
 def prepare_lab(output, allocator):
@@ -370,6 +397,247 @@ class HeavyCheckTests(unittest.TestCase):
 
     def test_baseline_kill_fails(self):
         self.run_fixture("baseline", "before baseline success")
+
+    def test_failed_baseline_rejects_claimed_catch(self):
+        with TemporaryDirectory() as temporary:
+            report = Path(temporary)
+            (report / "log").mkdir()
+            (report / "log/scenario.log").write_text(
+                "     Summary [   0.100s] 1 test run: 0 passed, 1 failed\n"
+            )
+            baseline = {"scenario": "Baseline", "summary": "Failure"}
+            write_fixture_outcome(report, baseline, "CaughtMutant", "Test", 100)
+            with self.assertRaisesRegex(ValueError, "no successful baseline"):
+                self.mutation["read_results"](report)
+
+    def test_nextest_infrastructure_failure_rejects_claimed_catch(self):
+        # Construct the error cases, including a duplicated summary and unexpected phase exits.
+        baseline = {"scenario": "Baseline", "summary": "Success"}
+        for code, log, error in (
+            (4, "error: no tests to run\n", "Unexpected nextest Test result"),
+            (104, "error: creating test list failed\n", "Unexpected nextest Test result"),
+            (101, "error: could not start build\n", "Unexpected nextest Test result"),
+            (100, "     Summary [   0.100s] 1 test run: 0 passed, 1 exec failed\n",
+             "without execution errors"),
+            (100, "     Summary [   0.100s] 2 tests run: 0 passed, 1 failed, 1 exec failed\n",
+             "without execution errors"),
+            (100, "  Cancelling due to signal\n"
+             "     Summary [   0.100s] 1/2 tests run: 0 passed, 1 failed\n",
+             "cancelled the test run"),
+            (100, "     Killing due to second signal: 1 test still running\n"
+             "     Summary [   0.100s] 1/2 tests run: 0 passed, 1 failed\n",
+             "cancelled the test run"),
+            (100, "     Summary [   0.100s] 1 test run: 0 passed, 1 failed\n" * 2,
+             "exactly one nextest test summary"),
+            (100, "error: test run failed\n", "exactly one nextest test summary"),
+        ):
+            with self.subTest(code=code, log=log), TemporaryDirectory() as temporary:
+                report = Path(temporary)
+                (report / "log").mkdir()
+                (report / "log/scenario.log").write_text(log)
+                write_fixture_outcome(report, baseline, "CaughtMutant", "Test", code)
+                with self.assertRaisesRegex(ValueError, error):
+                    self.mutation["read_results"](report)
+
+    def check_nextest_report(self, lines, summary, phase, status, expected, *,
+                             rejected=False, baseline_lines=None):
+        with TemporaryDirectory() as temporary:
+            report = Path(temporary)
+            (report / "log").mkdir()
+            (report / "log/scenario.log").write_text("\n".join(lines) + "\n")
+            baseline = {"scenario": "Baseline", "summary": "Success"}
+            write_fixture_outcome(report, baseline, summary, phase, status)
+            if baseline_lines is not None:
+                (report / "baseline.log").write_text("\n".join(baseline_lines) + "\n")
+            if rejected:
+                with self.assertRaisesRegex(ValueError, expected):
+                    self.mutation["read_results"](report)
+            else:
+                self.assertEqual([outcome for _, outcome in self.mutation["read_results"](report)], [expected])
+
+    def test_nextest_reproductions(self):
+        # Use the captured log excerpts with their observed phase and exit status.
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        for name, summary, phase, status, error in (
+            ("target-runner", "CaughtMutant", "Test", 100, "reported a Cargo target runner"),
+            ("compiler-kill", "Unviable", "Build", 101, "killed by a signal"),
+            ("zero-tests", "MissedMutant", "Test", "Success", "ran 0 tests in fixture"),
+            ("partial-tests", "MissedMutant", "Test", "Success", "ran 1 tests in fixture"),
+            ("leaky", "CaughtMutant", "Test", 100, "attributed a failure to a leak"),
+            ("flaky", "CaughtMutant", "Test", 100, "attributed a failure to a leak"),
+        ):
+            with self.subTest(name=name):
+                self.check_nextest_report(probes[name], summary, phase, status, error, rejected=True)
+
+    def test_linker_failures_reject_unviable_even_with_source_error(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        for name in ("linker-kill", "linker-fail"):
+            with self.subTest(name=name):
+                # Prepend a separately captured source error to exercise both diagnoses in one build.
+                lines = [probes["compile-error"][0], *probes[name]]
+                self.check_nextest_report(lines, "Unviable", "Build", 101,
+                                          "reported a build tool failure" if name == "linker-kill"
+                                          else "error without a source span", rejected=True)
+
+    def test_rendered_signal_rejects_unviable_even_with_source_error(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        # Retain the captured rendered signal under a neutral header with a source span.
+        signal_record = json.loads(probes["linker-kill"][0])
+        signal_record["message"]["message"] = "build helper terminated"
+        signal_record["message"]["spans"] = json.loads(probes["compile-error"][0])["message"]["spans"]
+        self.check_nextest_report([probes["compile-error"][0], json.dumps(signal_record)],
+                                  "Unviable", "Build", 101, "reported a build tool failure", rejected=True)
+
+    def test_build_failure_without_source_span_is_not_unviable(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        for name in ("read-only-output", "no-span"):
+            with self.subTest(name=name):
+                self.check_nextest_report(probes[name], "Unviable", "Build", 101,
+                                          "error without a source span", rejected=True)
+
+    def test_source_read_error_is_not_unviable_even_with_primary_span(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        for name in ("source-read", "source-module", "permission", "directory", "couldnt-read"):
+            with self.subTest(name=name):
+                self.check_nextest_report(probes[name], "Unviable", "Build", 101,
+                                          "could not read a source file", rejected=True)
+        # Pair captured diagnostics in both orders to pin the source-read veto.
+        for lines in ([probes["compile-error"][0], *probes["couldnt-read"]],
+                      [*probes["couldnt-read"], probes["compile-error"][0]]):
+            self.check_nextest_report(lines, "Unviable", "Build", 101,
+                                      "could not read a source file", rejected=True)
+
+    def test_damaged_dependency_is_not_unviable(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        for name in ("dep-invalid", "dep-missing"):
+            with self.subTest(name=name):
+                self.check_nextest_report(probes[name], "Unviable", "Build", 101,
+                                          "could not load a dependency", rejected=True)
+
+    def test_mixed_build_failures_override_source_error(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        self.check_nextest_report(probes["mixed-write"], "Unviable", "Build", 101,
+                                  "error without a source span", rejected=True)
+        # Replay the mixed ICE build's JSON and separately isolate the panic line from the same build.
+        self.check_nextest_report(probes["ice"], "Unviable", "Build", 101,
+                                  "reported an internal compiler error", rejected=True)
+        self.check_nextest_report([probes["compile-error"][0], *probes["ice-panic-line"]],
+                                  "Unviable", "Build", 101, "reported an internal compiler error", rejected=True)
+
+    def test_unviable_requires_build_failure_and_compile_error(self):
+        lines = json.loads(NEXTEST_PROBES.read_text())["compile-error"]
+        self.check_nextest_report(lines, "Unviable", "Build", 101, "unviable")
+        # Substitute the exit and package identities or remove the diagnostic from the captured case.
+        self.check_nextest_report(lines, "Unviable", "Build", 104, "Unexpected nextest Build", rejected=True)
+        self.check_nextest_report(lines[1:], "Unviable", "Build", 101, "did not report a compile error", rejected=True)
+        self.check_nextest_report([lines[0].replace("#fixture@", "#dependency@")], "Unviable", "Build", 101,
+                                  "did not report a compile error", rejected=True)
+        registry_error = lines[0].replace("path+file://<fixture>", "registry+https://example.invalid/index")
+        self.check_nextest_report([registry_error], "Unviable", "Build", 101,
+                                  "did not report a compile error", rejected=True)
+        # Substitute span attributes from the captured error to pin the mutated-file boundary.
+        for primary, file in ((False, "src/lib.rs"), (True, "src/other.rs")):
+            record = json.loads(lines[0])
+            record["message"]["spans"] = [{"is_primary": primary, "file_name": file}]
+            expected = ("fixture mutant: rustc reported its errors outside the mutated file"
+                        if primary else "did not report a compile error")
+            self.check_nextest_report([json.dumps(record)], "Unviable", "Build", 101,
+                                      expected, rejected=True)
+
+    def test_missed_requires_success_and_package_baseline_count(self):
+        lines = json.loads(NEXTEST_PROBES.read_text())["missed"]
+        self.check_nextest_report(lines, "MissedMutant", "Test", "Success", "surviving")
+        # Substitute the exit status for the captured success.
+        self.check_nextest_report(lines, "MissedMutant", "Test", 100, "Unexpected nextest Test", rejected=True)
+
+    def test_missed_rejects_zero_tests_even_when_crate_is_absent_from_baseline(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        # Pair captured zero-test output with a constructed baseline containing only another crate.
+        baseline = [
+            "        PASS [   0.003s] (1/1) another-crate unrelated",
+            "     Summary [   0.003s] 1 test run: 1 passed, 0 skipped",
+        ]
+        self.check_nextest_report(probes["zero-tests"], "MissedMutant", "Test", "Success",
+                                  "ran 0 tests in fixture. Baseline ran 0", rejected=True, baseline_lines=baseline)
+
+    def test_baseline_rejects_missing_status_line(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        # The constructed baseline omits the third PASS line. The mutant's own crate still matches.
+        baseline = [
+            "        PASS [   0.003s] (1/3) fixture witness",
+            "        PASS [   0.003s] (2/3) fixture::integration second",
+            "     Summary [   0.003s] 3 tests run: 3 passed, 0 skipped",
+        ]
+        self.check_nextest_report(probes["missed"], "MissedMutant", "Test", "Success", "count every baseline test",
+                                  rejected=True, baseline_lines=baseline)
+
+    def test_baseline_rejects_successful_retry(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        self.check_nextest_report(probes["missed"], "MissedMutant", "Test", "Success", "retried a baseline test",
+                                  rejected=True, baseline_lines=probes["retry-pass"])
+
+    def test_timeout_can_finish_without_a_test_summary(self):
+        # Construct an empty log with the cargo-mutants timeout status for each phase.
+        for phase in ("Build", "Test"):
+            with self.subTest(phase=phase):
+                self.check_nextest_report([], "Timeout", phase, "Timeout", "timeout")
+
+    def test_mutation_part_preflights_before_launch_and_sets_nextest_flags(self):
+        # Exercise the production entry point with a constructed supervised command and report.
+        preflight = Mock()
+        def supervise(command, *_):
+            preflight.assert_called_once()
+            self.assertTrue({
+                "--test-tool", "nextest", "--cargo-arg=--cargo-message-format=json",
+                "--cargo-arg=--user-config-file=none", "--cargo-arg=--color=never",
+                "--cargo-test-arg=--test-threads=1", "--cargo-test-arg=--retries=0",
+                "--cargo-test-arg=--no-tests=fail", "--cargo-test-arg=--ignore-default-filter",
+                "--cargo-test-arg=--status-level=pass", "--cargo-test-arg=--final-status-level=none",
+                "--cargo-test-arg=--message-format=human",
+            }.issubset(command), command)
+            return 0
+
+        check = self.mutation["check_mutants"]
+        with TemporaryDirectory() as temporary, patch.dict(check.__globals__, {
+            "check_version": Mock(), "check_nextest_version": Mock(),
+            "require_direct_test_launch": preflight, "supervise": supervise,
+            "total_limit_kib": lambda: 1, "read_results": lambda *_args, **_kwargs: [],
+        }), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            args = SimpleNamespace(merge=None, jobs=1, scope=("fixture",), shard="0/1",
+                                   output=Path(temporary))
+            self.assertEqual(check(args, 0), 0)
+
+    def test_mutation_environment_filters_test_runner_overrides(self):
+        environment = mutation_watchdog.mutation_environment(Path("/"), Path("/copies"), {
+            "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER": "reject",
+            "NEXTEST_NO_TESTS": "pass", "NEXTEST_DOUBLE_SPAWN": "1", "NEXTEST_PROFILE": "custom",
+            "CARGO_NET_OFFLINE": "true",
+        })
+        self.assertEqual({key for key in environment if key.startswith("NEXTEST_")}, {"NEXTEST_DOUBLE_SPAWN"})
+        self.assertEqual(environment["NEXTEST_DOUBLE_SPAWN"], "0")
+        self.assertEqual(environment["CARGO_NET_OFFLINE"], "true")
+        self.assertNotIn("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER", environment)
+
+    @unittest.skipUnless(sys.version_info >= (3, 11), "Cargo configuration preflight requires Python 3.11")
+    def test_target_runner_config_fails_before_mutation(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            check = mutation_watchdog.require_direct_test_launch
+            environment = {"CARGO_HOME": str(root / "cargo-home")}
+            (root / ".cargo").mkdir()
+            config = root / ".cargo/config.toml"
+            config.write_text('[alias]\nxtask = "run --package xtask --"\n')
+            check(root, root, environment)
+            with self.assertRaisesRegex(ValueError, "Unset CARGO_TARGET_.*_RUNNER"):
+                check(root, root, {**environment, "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER": "./runner"})
+            runner = 'target."cfg(unix)"."ru\\u006ener" = "./runner"\n'
+            config.write_text(runner)
+            with self.assertRaisesRegex(ValueError, "Remove the Cargo target runner"):
+                check(root, root, environment)
+            config.write_text('include = [{path = "included.toml"}]\n')
+            (config.parent / "included.toml").write_text(runner)
+            with self.assertRaisesRegex(ValueError, "Remove the Cargo target runner"):
+                check(root, root, environment)
 
     def test_reparented_worker(self):
         self.run_fixture("reparent")
@@ -680,7 +948,7 @@ if __name__ == "__main__":
         temporary, per_process, total, *command = sys.argv[2:]
         output = Path(temporary)
         with patch.object(heavy_check, "LOCK_PATH", output / "lock"), heavy_check.heavy_check_lock() as lock_fd:
-            if command[-1] in {"compiler", "non-test", "success"}:
+            if command[-1] in {"individual", "compiler", "non-test", "success"}:
                 case = command[-1]
                 run_mutants = runpy.run_path(str(SCRIPTS / "check-mutants"))["run_mutants"]
                 args = SimpleNamespace(output=output, shard="0/1", jobs=1,
@@ -697,6 +965,8 @@ if __name__ == "__main__":
                         sys.exit(str(error))
                     if case == "success":
                         assert results == []
+                    elif case == "individual":
+                        assert results[0][1] == "caught"
                     else:
                         assert results[0][1] == "unviable"
                     sys.exit(0)
@@ -704,4 +974,7 @@ if __name__ == "__main__":
                 command, output, output, int(per_process), int(total), lock_fd,
             ))
     else:
-        unittest.main()
+        program = unittest.main(exit=False)
+        for test, reason in program.result.skipped:
+            print(f"Skipped: {test.id()} — {reason}", file=sys.stderr)
+        sys.exit(not program.result.wasSuccessful())

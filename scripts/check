@@ -12,6 +12,9 @@ check() {
     shift 2
     if output=$("$@" 2>&1); then
         printf '%s passed\n' "$step"
+        case "$output" in
+            *'Skipped: '*) printf '%s\n' "$output" | sed -n '/^Skipped: /p' ;;
+        esac
     else
         status=$?
         printf '%s\n%s failed. Run from the repo root: %s\n' "$output" "$step" "$fix" >&2

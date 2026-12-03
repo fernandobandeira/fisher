@@ -1231,6 +1231,7 @@ fn first_variation(result: &FinishedResult) -> Option<(Score, Vec<String>)> {
 /// earlier move then cannot prove a tie.
 #[test]
 fn the_first_variation_with_the_table_is_the_result_at_setting_one() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(2_646_994, 217_937);
     const DEPTH: u8 = 4;
     let mut differences = Vec::new();
     for fen in FIRST_VARIATION_SAMPLE {
@@ -1359,6 +1360,7 @@ fn check_the_tie_after_the_root_move(reference: Reference) -> TestResult {
 /// decision chooses among the equally exact continuations after it.
 #[test]
 fn the_table_move_that_follows_the_previous_variation_keeps_its_place_in_a_tie() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(202_537, 166_974);
     const DEPTH: u8 = 4;
     let root = Position::from_fen(TIE_AFTER_THE_PREVIOUS_VARIATION)?;
     let prefix = |result: &FinishedResult| -> Vec<String> {

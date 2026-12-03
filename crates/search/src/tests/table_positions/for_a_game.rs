@@ -131,6 +131,7 @@ fn earlier_roots(reference: Reference) -> Result<Vec<EarlierRoot>, String> {
 
 #[test]
 fn an_earlier_root_answers_a_later_search_with_its_score_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(15_912, 745);
     check_an_earlier_root(Reference::PastTheHorizon)
 }
 
@@ -234,6 +235,7 @@ const STARTING: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
 /// horizon only (D152).
 #[test]
 fn a_game_that_comes_back_to_earlier_roots_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(35_938, 2_402);
     check_games(Reference::PastTheHorizon, mate_games())
 }
 
@@ -244,6 +246,7 @@ fn a_game_that_comes_back_to_earlier_roots_past_the_horizon() -> TestResult {
 #[test]
 #[ignore = "run in release mode by the weekly published suite"]
 fn the_knights_game_comes_back_to_earlier_roots_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     check_games(
         Reference::PastTheHorizonWithCutoffsInside,
         vec![knights_game()],

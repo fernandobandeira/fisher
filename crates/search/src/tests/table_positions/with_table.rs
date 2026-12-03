@@ -408,6 +408,7 @@ const ONE_SLOT: usize = 1;
 /// by the reference without cutoffs.
 #[test]
 fn the_corpus_from_an_empty_table_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(8_118, 2_694);
     check_the_corpus_from_an_empty_table(Reference::PastTheHorizon)
 }
 
@@ -419,6 +420,7 @@ fn the_corpus_from_an_empty_table_past_the_horizon() -> TestResult {
 #[test]
 #[ignore = "run in release mode by the weekly published suite"]
 fn the_corpus_from_an_empty_table_on_the_whole_corpus_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     check_the_corpus_from_an_empty_table(Reference::PastTheHorizonWithCutoffsInside)?;
     check_the_transposed_position(Reference::PastTheHorizonWithCutoffsInside)
 }
@@ -442,6 +444,7 @@ fn check_the_transposed_position(reference: Reference) -> TestResult {
 
 #[test]
 fn the_corpus_from_a_table_filled_two_plies_before_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(19_845, 3_777);
     check_the_corpus_filled_two_plies_before(Reference::PastTheHorizon)
 }
 
@@ -449,6 +452,7 @@ fn the_corpus_from_a_table_filled_two_plies_before_past_the_horizon() -> TestRes
 #[ignore = "run in release mode by the weekly published suite"]
 fn the_corpus_from_a_table_filled_two_plies_before_on_the_whole_corpus_past_the_horizon()
 -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     check_the_corpus_filled_two_plies_before(Reference::PastTheHorizonWithCutoffsInside)
 }
 
@@ -473,6 +477,7 @@ fn check_the_corpus_filled_two_plies_before(reference: Reference) -> TestResult 
 
 #[test]
 fn the_corpus_from_a_table_a_deeper_search_filled_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(9_523, 2_694);
     check_the_corpus_a_deeper_search_filled(Reference::PastTheHorizon)
 }
 
@@ -480,6 +485,7 @@ fn the_corpus_from_a_table_a_deeper_search_filled_past_the_horizon() -> TestResu
 #[ignore = "run in release mode by the weekly published suite"]
 fn the_corpus_from_a_table_a_deeper_search_filled_on_the_whole_corpus_past_the_horizon()
 -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     check_the_corpus_a_deeper_search_filled(Reference::PastTheHorizonWithCutoffsInside)
 }
 
@@ -508,12 +514,14 @@ fn two_plies_after(position: &Position) -> Option<Position> {
 
 #[test]
 fn the_corpus_from_a_small_table_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(8_797, 2_961);
     check_the_corpus_from_a_small_table(Reference::PastTheHorizon)
 }
 
 #[test]
 #[ignore = "run in release mode by the weekly published suite"]
 fn the_corpus_from_a_small_table_on_the_whole_corpus_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     check_the_corpus_from_a_small_table(Reference::PastTheHorizonWithCutoffsInside)
 }
 
@@ -557,12 +565,14 @@ fn check_an_interrupted_search(reference: Reference) -> TestResult {
 
 #[test]
 fn the_corpus_after_an_interrupted_search_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(17_196, 2_694);
     check_the_corpus_after_an_interrupted_search(Reference::PastTheHorizon)
 }
 
 #[test]
 #[ignore = "run in release mode by the weekly published suite"]
 fn the_corpus_after_an_interrupted_search_on_the_whole_corpus_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     check_the_corpus_after_an_interrupted_search(Reference::PastTheHorizonWithCutoffsInside)
 }
 
@@ -619,12 +629,14 @@ fn nodes_reached(root: &Position, depth: u8) -> Result<u32, String> {
 
 #[test]
 fn every_reported_variation_with_a_table_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(48_641, 8_349);
     check_every_reported_variation(Reference::PastTheHorizon)
 }
 
 #[test]
 #[ignore = "run in release mode by the weekly published suite"]
 fn every_reported_variation_with_a_table_on_the_whole_corpus_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     check_every_reported_variation(Reference::PastTheHorizonWithCutoffsInside)
 }
 
@@ -745,6 +757,7 @@ fn text(moves: &[(Move, Score)]) -> Vec<(String, Score)> {
 
 #[test]
 fn mates_reached_at_two_plies_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(36_703, 10_181);
     check_mates_reached_at_two_plies(Reference::PastTheHorizon)
 }
 

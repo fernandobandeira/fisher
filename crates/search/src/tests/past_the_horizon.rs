@@ -64,22 +64,6 @@ pub(super) fn exported(
     depth: u8,
     requested: NonZeroU8,
 ) -> Option<FinishedResult> {
-    exported_with_stop(
-        earlier,
-        position,
-        depth,
-        requested,
-        crate::tests::node_budget::with_node_budget(|| false),
-    )
-}
-
-fn exported_with_stop(
-    earlier: &[Position],
-    position: &Position,
-    depth: u8,
-    requested: NonZeroU8,
-    interrupted: impl FnMut() -> bool,
-) -> Option<FinishedResult> {
     crate::minimax_variations_until_interrupted(
         position,
         earlier,
@@ -87,7 +71,7 @@ fn exported_with_stop(
         requested,
         &mut MoveOrderMemory::default(),
         &mut TranspositionTable::with_entries(0),
-        interrupted,
+        crate::tests::node_budget::with_node_budget(|| false),
     )
 }
 

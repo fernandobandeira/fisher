@@ -88,22 +88,6 @@ fn search_depth(
     memory: &mut MemoryWithTable,
     interrupted: impl FnMut() -> bool,
 ) -> Option<FinishedResult> {
-    search_depth_with_stop(
-        position,
-        depth,
-        requested,
-        memory,
-        node_budget::with_node_budget(interrupted),
-    )
-}
-
-fn search_depth_with_stop(
-    position: &Position,
-    depth: u8,
-    requested: NonZeroU8,
-    memory: &mut MemoryWithTable,
-    interrupted: impl FnMut() -> bool,
-) -> Option<FinishedResult> {
     crate::minimax_variations_until_interrupted(
         position,
         &[],
@@ -111,6 +95,6 @@ fn search_depth_with_stop(
         requested,
         &mut memory.order,
         &mut memory.table,
-        interrupted,
+        node_budget::with_node_budget(interrupted),
     )
 }

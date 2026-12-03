@@ -18,33 +18,21 @@ use crate::{MoveOrderMemory, Score, TranspositionTable};
 /// The scores of one `go` at every finished depth, best first.
 type Scores = Vec<Vec<Score>>;
 
-/// Bound each depth so a broken cutoff cannot stall the test suite.
-const NODES_PER_DEPTH: u64 = 1_000_000;
-
 /// Deepens `root` to `depth` on `memory` after starting a new `go`, and
 /// returns every finished depth's scores.
 fn scores(memory: &mut MemoryWithTable, root: &Position, depth: u8) -> Result<Scores, String> {
     memory.next_go();
     (1..=depth)
         .map(|each| {
-            let mut nodes = 0;
-            search_depth(root, each, NonZeroU8::MIN, memory, || {
-                nodes += 1;
-                nodes > NODES_PER_DEPTH
-            })
-            .map(|result| {
-                result
-                    .variations
-                    .into_iter()
-                    .map(|(score, _)| score)
-                    .collect()
-            })
-            .ok_or_else(|| {
-                format!(
-                    "{} at depth {each} did not finish within {NODES_PER_DEPTH} nodes",
-                    root.to_fen()
-                )
-            })
+            search_depth(root, each, NonZeroU8::MIN, memory, || false)
+                .map(|result| {
+                    result
+                        .variations
+                        .into_iter()
+                        .map(|(score, _)| score)
+                        .collect()
+                })
+                .ok_or_else(|| format!("{} at depth {each} did not finish", root.to_fen()))
         })
         .collect()
 }
@@ -77,6 +65,7 @@ fn deeper_game(memory: &mut MemoryWithTable) -> Result<Vec<Scores>, Box<dyn std:
 /// throws out.
 #[test]
 fn a_deeper_game_scores_the_same_on_one_mib_as_on_sixteen() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(2_262_482, 103_570);
     let mut small = MemoryWithTable {
         order: MoveOrderMemory::default(),
         table: table_of(1).ok_or("no table of 1 MiB")?,

@@ -39,6 +39,7 @@ const BLOCKED_PAWNS: &str = "4k3/8/8/p7/P7/8/8/4K3 w - - 0 1";
 /// (`equal_scores_keep_the_first_legal_move`).
 #[test]
 fn depth_one_searches_each_legal_move_past_the_horizon() -> TestResult {
+    let _budget = node_budget::measured_budget(50_814, 33_620);
     check_perft(1, |fen, depth| {
         let position = Position::from_fen(fen)?;
         let every = search_variations(&position, depth, NonZeroU8::MAX, || false)
@@ -171,6 +172,7 @@ fn check_mate_in_two(records: impl IntoIterator<Item = mate_in_two::Record>) -> 
 
 #[test]
 fn first_ten_published_mates_in_two() -> TestResult {
+    let _budget = node_budget::measured_budget(112_102, 31_955);
     // The first record is Lichess puzzle 000Zo. Its README says exactly one
     // legal move forces the checkmate, so the chosen move is the published one.
     check_mate_in_two(mate_in_two::records()?.into_iter().take(10))
@@ -179,6 +181,7 @@ fn first_ten_published_mates_in_two() -> TestResult {
 #[test]
 #[ignore = "run in release mode for every published mate-in-two position"]
 fn all_published_mates_in_two() -> TestResult {
+    let _budget = node_budget::release_budget(1_000_000);
     let records = mate_in_two::records()?;
     // The published table is documented as containing 100 positions.
     assert_eq!(records.len(), 100);

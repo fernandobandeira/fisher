@@ -198,6 +198,7 @@ fn every_staged_variation_replays_past_the_horizon() -> TestResult {
 /// | 2, one | none or finite | none or finite, both finite after the first root move and the first reply |
 #[test]
 fn no_position_at_the_horizon_or_past_it_is_probed() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(24_975, 2_765);
     let actual_tables = Tablebase::open(COMMITTED)?;
     let corrupt = CorruptTables::of_committed()?;
     let corrupt_tables = Tablebase::open(&[&corrupt.0])?;
@@ -588,6 +589,7 @@ fn the_search_uses_the_staged_ranks_with_and_without_dtz_past_the_horizon() -> T
 #[test]
 #[ignore = "requires the full Syzygy set downloaded by scripts/fetch-syzygy"]
 fn the_search_ranks_the_staged_five_piece_roots_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     let download = syzygy_download()?;
     let [committed] = COMMITTED else {
         return Err("expected one committed table directory".into());
@@ -598,16 +600,19 @@ fn the_search_ranks_the_staged_five_piece_roots_past_the_horizon() -> TestResult
 #[test]
 fn the_search_gives_all_344_staged_scores_without_remembered_entries_past_the_horizon() -> TestResult
 {
+    let _budget = crate::tests::node_budget::measured_budget(18_443, 4_922);
     check_staged_search(PAST_ROOT_SCORES, 0, 344)
 }
 
 #[test]
 fn the_search_gives_the_318_robust_scores_with_remembered_entries_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(16_726, 3_821);
     check_staged_search(PAST_ROOT_SCORES, 1 << 16, 318)
 }
 
 #[test]
 fn below_the_staged_table_roots_the_search_follows_d137_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(16_748, 1_857);
     check_below_the_staged_table_roots()
 }
 
@@ -620,6 +625,7 @@ fn wdl_only_keeps_probing_for_a_win_when_dtz_is_needed_past_the_horizon() -> Tes
 #[ignore = "run once in release mode by scripts/check"]
 fn the_search_compares_with_the_table_reference_on_published_perft_roots_past_the_horizon()
 -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     check_published_perft_roots()
 }
 

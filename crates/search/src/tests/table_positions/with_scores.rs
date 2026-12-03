@@ -760,9 +760,10 @@ fn check_a_filled_table(reference: Reference) -> TestResult {
     Ok(())
 }
 
-past_the_horizon! {
-    fn a_filled_table_says_only_what_is_true_past_the_horizon
-        => check_a_filled_table;
+#[test]
+fn a_filled_table_says_only_what_is_true_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(333_598, 643);
+    check_a_filled_table(Reference::PastTheHorizon)
 }
 
 /// `an_interrupted_position_gets_no_entry` below the position whose search
@@ -826,7 +827,8 @@ fn check_nothing_false_below(reference: Reference) -> TestResult {
     Ok(())
 }
 
-past_the_horizon! {
-    fn an_interrupted_search_leaves_nothing_false_below_it_past_the_horizon
-        => check_nothing_false_below;
+#[test]
+fn an_interrupted_search_leaves_nothing_false_below_it_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(309_841, 133);
+    check_nothing_false_below(Reference::PastTheHorizon)
 }

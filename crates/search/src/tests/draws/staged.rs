@@ -494,6 +494,7 @@ fn the_staged_root_scores_past_the_horizon_with_earlier_positions() -> TestResul
 #[test]
 #[ignore = "run in release mode by the weekly published suite"]
 fn the_staged_root_scores_of_the_openings_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     let mut depths = 0;
     for staged in staged_depths_past_the_horizon(true)? {
         compare_staged_depth_past_the_horizon(&staged, Horizon::LookPastWithCutoffsInside)?;

@@ -562,6 +562,7 @@ fn visit(
 
 #[test]
 fn a_seeded_sequence_of_searches_below_the_root_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(272_158, 818);
     check_the_sequence_below_the_root(Reference::PastTheHorizon)
 }
 
@@ -677,6 +678,7 @@ fn draw_root(
 
 #[test]
 fn a_seeded_sequence_of_gos_at_the_root_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(132_691, 2_830);
     check_the_sequence_of_gos(Reference::PastTheHorizon)
 }
 

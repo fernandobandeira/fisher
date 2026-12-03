@@ -61,3 +61,25 @@ fn a_quiet_non_mate_counts_the_extra_ply_in_dtz() -> Result<(), Box<dyn std::err
     assert_eq!(dtz_from_root(&tables, &child)?, Some(2));
     Ok(())
 }
+
+#[test]
+fn a_stalemating_move_at_a_tablebase_root_is_a_draw() -> Result<(), Box<dyn std::error::Error>> {
+    let tables = Tablebase::open(COMMITTED)?;
+    let root = Position::from_fen("7k/4Q3/6K1/8/8/8/8/8 w - - 0 1")?;
+    let (index, movement) = root
+        .legal_moves()
+        .into_iter()
+        .enumerate()
+        .find(|(_, movement)| {
+            movement.from().to_string() == "e7" && movement.to().to_string() == "f7"
+        })
+        .ok_or("missing Qf7")?;
+
+    let earlier = EarlierPositions::new(&[], &root);
+    let ranked = rank_moves(&tables, &root, &earlier)?.ok_or("unranked root")?;
+    // Qf7 covers g8. The white king covers g7 and h7. Black has
+    // no legal move and is not in check, so D151 scores a draw.
+    assert_eq!(ranked.ranks.get(index).ok_or("Qf7 has no rank")?.score, 0);
+    assert!(!is_checkmate(&movement.play()), "Qf7 is stalemate");
+    Ok(())
+}

@@ -49,8 +49,7 @@ use std::{cmp::Reverse, error::Error, num::NonZeroU8};
 use rules::{Move, Position};
 
 use super::{
-    Draws, check_each_prefix, compare, exported_with_stop, reference, staged::small_corpus,
-    standing_in,
+    Draws, check_each_prefix, compare, exported, reference, staged::small_corpus, standing_in,
 };
 use crate::{
     FinishedResult, Score, SearchResult, minimax, minimax_until_interrupted,
@@ -59,10 +58,10 @@ use crate::{
         comparison::{move_text, score_value, visit_comparison_corpus},
         game::Game,
         mate_in_two,
-        node_budget::{NODES_PER_DEPTH, with_budget},
+        node_budget::with_node_budget,
         perft::records,
         plain_minimax::{Horizon, PlainMinimax, chess_position},
-        principal_variation, search_depth, search_depth_with_stop,
+        principal_variation, search_depth,
         transposition_table::table_size::table_of,
     },
 };
@@ -74,27 +73,6 @@ const SETTINGS: [u8; 3] = [2, 3, 255];
 
 /// The reference that judges the whole corpus and the deep cases (D153).
 const DEEP: Horizon = Horizon::LookPastWithCutoffsInside;
-
-fn stop(horizon: Horizon) -> impl FnMut() -> bool {
-    // The weekly comparisons search every variation at depth five. Kiwipete
-    // alone exceeds the default budget at that depth with 48 variations.
-    let limit = if horizon == DEEP {
-        100_000_000
-    } else {
-        NODES_PER_DEPTH
-    };
-    with_budget(limit, || false)
-}
-
-fn search(
-    horizon: Horizon,
-    earlier: &[Position],
-    position: &Position,
-    depth: u8,
-    requested: NonZeroU8,
-) -> Option<FinishedResult> {
-    exported_with_stop(earlier, position, depth, requested, stop(horizon))
-}
 
 /// The draws of the search on main for a root given alone: D119 and the
 /// second occurrence after the root (D121, fisher-01c.7). Every check of the
@@ -128,23 +106,14 @@ fn check_case(
     position: &Position,
     depth: u8,
 ) -> Result<Option<Chosen>, String> {
-    compare(
-        &move |earlier, position, depth, requested| {
-            search(horizon, earlier, position, depth, requested)
-        },
-        draws,
-        horizon,
-        earlier,
-        position,
-        depth,
-    )?;
+    compare(&exported, draws, horizon, earlier, position, depth)?;
     for setting in SETTINGS {
         check_setting(horizon, draws, earlier, position, depth, setting)?;
     }
     if !earlier.is_empty() {
         return Ok(None);
     }
-    let single = check_exported_forms(horizon, position, depth)?;
+    let single = check_exported_forms(position, depth)?;
     let carried = check_carried_memory(horizon, draws, position, depth)?;
     Ok(Some(Chosen { single, carried }))
 }
@@ -157,20 +126,18 @@ fn check_alone(horizon: Horizon, position: &Position, depth: u8) -> Result<Chose
 
 /// `minimax` and `minimax_until_interrupted` give the result of one
 /// variation of the search the comparison judged. Returns its chosen move.
-fn check_exported_forms(
-    horizon: Horizon,
-    position: &Position,
-    depth: u8,
-) -> Result<Option<Move>, String> {
+fn check_exported_forms(position: &Position, depth: u8) -> Result<Option<Move>, String> {
     let case = format!("{} at depth {depth}", position.to_fen());
-    let one = search(horizon, &[], position, depth, NonZeroU8::MIN)
+    let one = exported(&[], position, depth, NonZeroU8::MIN)
         .map(SearchResult::from)
         .ok_or_else(|| format!("{case}: no finished depth"))?;
     let plain = minimax(position, depth);
     if plain != one {
         return Err(format!("{case}: minimax differs from one variation"));
     }
-    if minimax_until_interrupted(position, depth, stop(horizon)).as_ref() != Some(&plain) {
+    if minimax_until_interrupted(position, depth, with_node_budget(|| false)).as_ref()
+        != Some(&plain)
+    {
         return Err(format!(
             "{case}: the search that can be interrupted differs"
         ));
@@ -194,11 +161,11 @@ fn check_setting(
         earlier.len()
     );
     let requested = NonZeroU8::new(setting).ok_or("a setting of 0")?;
-    let result = search(horizon, earlier, position, depth, requested)
+    let result = exported(earlier, position, depth, requested)
         .ok_or_else(|| format!("{case}: no finished depth"))?;
     check_variations(horizon, draws, earlier, position, depth, setting, &result)
         .map_err(|error| format!("{case}: {error}"))?;
-    let single = search(horizon, earlier, position, depth, NonZeroU8::MIN)
+    let single = exported(earlier, position, depth, NonZeroU8::MIN)
         .ok_or_else(|| format!("{case}: no finished depth at setting 1"))?;
     if result.variations.first() != single.variations.first() {
         return Err(format!(
@@ -344,9 +311,8 @@ fn check_carried_rankings(
         let mut memory = MemoryWithTable::default();
         for (each, ranked) in (1..=last).zip(&rankings) {
             let case = format!("{} at depth {each}, setting {setting}", position.to_fen());
-            let result =
-                search_depth_with_stop(position, each, requested, &mut memory, stop(horizon))
-                    .ok_or_else(|| format!("{case}: did not finish"))?;
+            let result = search_depth(position, each, requested, &mut memory, || false)
+                .ok_or_else(|| format!("{case}: did not finish"))?;
             let expected = root_moves(horizon, draws, position, each);
             if result.score != expected.score {
                 return Err(format!(
@@ -385,9 +351,8 @@ fn check_carried_memory(
     let mut chosen = None;
     for each in 1..=depth {
         let case = format!("{} at depth {each}, setting 1", position.to_fen());
-        let result =
-            search_depth_with_stop(position, each, NonZeroU8::MIN, &mut single, stop(horizon))
-                .ok_or_else(|| format!("{case}: did not finish"))?;
+        let result = search_depth(position, each, NonZeroU8::MIN, &mut single, || false)
+            .ok_or_else(|| format!("{case}: did not finish"))?;
         let expected = root_moves(horizon, draws, position, each);
         chosen = check_finished(horizon, draws, position, each, &result, &expected)
             .map_err(|error| format!("{case} with carried memory: {error}"))?;
@@ -481,6 +446,7 @@ fn assert_published_move(chosen: &[Option<Move>], record: &mate_in_two::Record) 
 /// cutoffs, node bound included.
 #[test]
 fn every_moved_check_passes_on_the_small_corpus() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(147_162, 8_349);
     for case in small_corpus()? {
         check_case(
             Horizon::LookPast,
@@ -500,6 +466,7 @@ fn every_moved_check_passes_on_the_small_corpus() -> TestResult {
 #[test]
 #[ignore = "run in release mode by the weekly published suite"]
 fn every_moved_check_passes_on_the_corpus_with_cutoffs_inside() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(100_000_000);
     corpus()
 }
 
@@ -508,6 +475,7 @@ fn every_moved_check_passes_on_the_corpus_with_cutoffs_inside() -> TestResult {
 #[test]
 #[ignore = "run in release mode by the weekly published suite"]
 fn every_moved_check_passes_on_the_perft_positions_at_depths_four_and_five() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(100_000_000);
     perft_positions_at_depths_four_and_five()
 }
 
@@ -516,6 +484,7 @@ fn every_moved_check_passes_on_the_perft_positions_at_depths_four_and_five() -> 
 #[test]
 #[ignore = "run in release mode by the weekly published suite"]
 fn every_moved_check_passes_on_the_last_position_of_each_seeded_walk_at_depth_four() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(100_000_000);
     walk_endpoints_at_depth_four()
 }
 
@@ -524,6 +493,7 @@ fn every_moved_check_passes_on_the_last_position_of_each_seeded_walk_at_depth_fo
 #[test]
 #[ignore = "run in release mode by the weekly published suite"]
 fn every_moved_check_passes_on_all_published_mates_at_depth_four() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(100_000_000);
     published_mates_at_depth_four()
 }
 
@@ -587,6 +557,7 @@ fn walk_endpoints() -> Result<Vec<Position>, Box<dyn Error>> {
 #[test]
 #[ignore = "run by hand in release mode"]
 fn deeper_games_on_kept_tables_keep_the_reference_s_scores() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     let mates = mate_in_two::records()?;
     for game in deeper_games(&mates)? {
         play_on_kept_tables(&game, &mates)?;

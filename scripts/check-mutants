@@ -434,6 +434,69 @@ def test_shard_notice():
         assert "scripts/check-mutants without arguments" in notice, notice
 
 
+def test_diff_run():
+    with TemporaryDirectory() as temporary:
+        root = Path(temporary).resolve()
+        source = root / "src/lib.rs"
+        source.parent.mkdir()
+        (root / "Cargo.toml").write_text('[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n')
+        original = "pub fn changed(x: i32) -> bool { x > 3 }\npub fn untouched(x: i32) -> bool { x < 5 }\n"
+        source.write_text(original)
+        git_env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+        for args in (
+            ("init", "--quiet"),
+            ("add", "src/lib.rs"),
+            ("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+             "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+             "commit", "--quiet", "-m", "Base"),
+        ):
+            subprocess.run(("git", *args), cwd=root, env=git_env, check=True)
+        source.write_text(original.replace("x > 3", "x > 4"))
+        common = [*mutation_command(LOCAL_JOBS), "--list", "--json"]
+        unfiltered = json.loads(check_output(common, cwd=root))
+        expected = [mutant for mutant in unfiltered if mutant["span"]["start"]["line"] == 1]
+        assert 0 < len(expected) < len(unfiltered), unfiltered
+
+        def run_fixture(command, cwd, output, *_):
+            selected = json.loads(check_output([*command, "--list", "--json"], cwd=cwd))
+            assert selected == expected, selected
+            report = output / "mutants.out"
+            write_test_part(report, {"name": "selected mutant"})
+            if invalid_report:
+                (report / "scenario.log").write_text("runner exited unexpectedly\n")
+            return 0
+
+        args = ["--diff", "HEAD", "--output", str(root / "output")]
+        with ExitStack() as stack:
+            stack.enter_context(patch(__name__ + ".ROOT", root))
+            stack.enter_context(patch(__name__ + ".check_nextest_version"))
+            stack.enter_context(patch(__name__ + ".require_direct_test_launch"))
+            stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
+            stack.enter_context(patch(__name__ + ".supervise", side_effect=run_fixture))
+            stack.enter_context(patch.dict(os.environ, {**git_env, "CI": "false", "GITHUB_ACTIONS": "false"},
+                                           clear=True))
+            stack.enter_context(redirect_stdout(StringIO()))
+            for invalid_report in (False, True):
+                with redirect_stderr(StringIO()) as stderr:
+                    status = main(args)
+                notice = stderr.getvalue()
+                assert status == int(invalid_report), notice
+                assert "gives no verdict for the mutation gate" in notice, notice
+            for extra_env, flags, message in (
+                ({"CI": "true"}, [], "only available outside CI"),
+                ({"GITHUB_ACTIONS": "true"}, [], "only available outside CI"),
+                ({}, ["--shard", "0/2"], "not allowed with argument"),
+                ({}, ["--merge", temporary, "--parts", "2"], "not allowed with argument"),
+            ):
+                with patch.dict(os.environ, extra_env), redirect_stderr(StringIO()) as stderr:
+                    try:
+                        main([*args, *flags])
+                    except SystemExit as error:
+                        assert error.code == 2 and message in stderr.getvalue(), stderr.getvalue()
+                    else:
+                        raise AssertionError(f"Accepted --diff with {extra_env or flags}")
+
+
 def test_proof_dependencies():
     wins_tie = (
         "fn wins_tie(index: usize, previous: usize) -> bool { "
@@ -693,6 +756,7 @@ def self_test():
     assert scoped_entries(reviewed, ("search",), metadata) == (reviewed, {})
     test_merge_parts()
     test_shard_notice()
+    test_diff_run()
     test_proof_dependencies()
     test_file_bindings()
     test_file_proof()
@@ -723,6 +787,18 @@ def mutation_command(jobs, scope=()):
         "--test-tool", "nextest", "--profile", "mutation", "--cargo-arg=--locked", "--cargo-arg=--tests",
         "--copy-target=false", "--jobs", str(jobs),
     ]
+
+
+def mutation_diff(base, path):
+    revision = check_output(
+        ["git", "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}"], cwd=ROOT,
+    ).strip()
+    path.write_bytes(check_output([
+        "git", "diff", "--patch", "--unified=0", "--no-relative", "--no-renames",
+        "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/",
+        os.fsdecode(revision), "--",
+    ], cwd=ROOT))
+    return ["--in-diff", str(path)]
 
 
 def proof_function_spans(functions):
@@ -814,6 +890,8 @@ def run_mutants(args, lock_fd):
     ])
     if args.shard is not None:
         command.extend(["--shard", args.shard, "--sharding", "round-robin"])
+    if args.diff is not None:
+        command.extend(mutation_diff(args.diff, output / "changes.diff"))
     status = supervise(command, ROOT, output, PROCESS_LIMIT_KIB, total_limit_kib(), lock_fd)
     if status not in {0, 2, 3}:
         raise ValueError(
@@ -821,6 +899,10 @@ def run_mutants(args, lock_fd):
         )
 
     report = output / "mutants.out"
+    if args.diff is not None and status == 0 and not report.exists():
+        # cargo-mutants exits before creating a report when the diff selects nothing.
+        print("No mutants selected by the diff.")
+        return report, []
     results = read_results(report, allow_empty=bool(args.scope) and status == 0)
     if not results and not args.scope:
         raise ValueError("Mutation results are empty. Rerun scripts/check-mutants.")
@@ -924,7 +1006,11 @@ def check_mutants(args, lock_fd):
         return check_results(results, "the mutation-part artifacts under log/", args.scope)
     check_nextest_version()
     require_direct_test_launch(ROOT, Path(gettempdir()), os.environ)
+    if args.diff is not None:
+        print("This local run on the diff gives no verdict for the mutation gate.", file=sys.stderr)
     report, results = run_mutants(args, lock_fd)
+    if args.diff is not None:
+        return int(any(outcome in {"surviving", "timeout"} for _, outcome in results))
     if args.shard is not None:
         print(
             "This part of the mutation check gives no verdict. "
@@ -943,9 +1029,12 @@ def main(argv=None):
     mode.add_argument("--self-test", action="store_true")
     mode.add_argument("--shard", help="Test one zero-based k/n shard and write its report to --output")
     mode.add_argument("--merge", type=Path, help="Reconcile the downloaded mutation parts in this directory")
+    mode.add_argument("--diff", metavar="BASE", help="Locally test mutants on lines changed against BASE")
     parser.add_argument("--parts", type=int, help="Number of parts expected by --merge")
     parser.add_argument("--scope", default="full", help="full or comma-separated workspace package names")
     args = parser.parse_args(argv)
+    if args.diff is not None and (os.environ.get("CI") == "true" or os.environ.get("GITHUB_ACTIONS") == "true"):
+        parser.error("--diff is only available outside CI")
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     if args.jobs > LOCAL_JOBS and os.environ.get("CI") != "true":

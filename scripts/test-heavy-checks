@@ -605,7 +605,7 @@ class HeavyCheckTests(unittest.TestCase):
             "require_direct_test_launch": preflight, "supervise": supervise,
             "total_limit_kib": lambda: 1, "read_results": lambda *_args, **_kwargs: [],
         }), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-            args = SimpleNamespace(merge=None, jobs=1, scope=("fixture",), shard="0/1",
+            args = SimpleNamespace(merge=None, diff=None, jobs=1, scope=("fixture",), shard="0/1",
                                    output=Path(temporary))
             self.assertEqual(check(args, 0), 0)
 
@@ -1290,7 +1290,7 @@ if __name__ == "__main__":
             if command[-1] in {"individual", "compiler", "non-test", "success"}:
                 case = command[-1]
                 run_mutants = runpy.run_path(str(SCRIPTS / "check-mutants"))["run_mutants"]
-                args = SimpleNamespace(output=output, shard="0/1", jobs=1,
+                args = SimpleNamespace(output=output, shard="0/1", diff=None, jobs=1,
                                        scope=("fixture",) if case == "success" else ())
                 with patch.dict(run_mutants.__globals__, {
                     "ROOT": output,

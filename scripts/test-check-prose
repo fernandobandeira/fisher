@@ -44,6 +44,7 @@ def evaluate(expression, *, cancelled=False, **context):
     expression = re.sub(r"!(?!=)", " not ", expression).strip()
     return eval(expression, {"__builtins__": {}}, {
         "lookup": lookup, "format": str.format, "always": lambda: True, "cancelled": lambda: cancelled,
+        "true": True, "false": False,
     })
 
 
@@ -73,6 +74,10 @@ def run_step(name, directory, **env):
         ("bash", "-eo", "pipefail", "-c", run), cwd=directory,
         env={**GIT_ENV, **env}, capture_output=True, text=True, check=False,
     )
+
+
+def job_expression(job, key, indent=4):
+    return re.search(rf"(?m)^ {{{indent}}}{key}: \$\{{\{{ (.+) \}}\}}$", job_block(job))[1]
 
 
 class PullRequestFixture(unittest.TestCase):
@@ -411,10 +416,13 @@ class MutationScope(PullRequestFixture):
                 self.git("reset", "--hard", self.base)
                 self.write(path)
                 head = self.commit()
-                outputs = self.mode(self.base, head, self.merge(head, self.base))
+                outputs = self.mode(self.base, head, self.merge(head, self.base),
+                                    action="ready_for_review", draft=False)
                 self.assertEqual(outputs[self.output_name], expected_scope)
                 needs = {"classify": {"result": "success", "outputs": outputs}}
-                parts = "success" if evaluate(job_condition("mutation-part"), needs=needs) else "skipped"
+                github = {"event_name": "pull_request", "event": {"pull_request": {"draft": False}}}
+                parts = "success" if evaluate(job_condition("mutation-part"), needs=needs,
+                                              github=github) else "skipped"
                 self.assertEqual(parts, expected_parts)
                 needs["mutation-part"] = {"result": parts}
                 self.assertTrue(evaluate(job_condition("mutation"), needs=needs))
@@ -473,6 +481,39 @@ class Gate(unittest.TestCase):
                     rf"(?m)^  {name}:\n    needs: .*classify.*\n    if: always\(\)\n",
                 )
 
+    def test_draft_has_a_deferred_check_and_no_mutation_parts(self):
+        for action in ("opened", "synchronize", "converted_to_draft"):
+            with self.subTest(action=action):
+                github = {"event_name": "pull_request", "event": {
+                    "action": action, "pull_request": {"draft": True},
+                }}
+                needs = {"classify": {"result": "success", "outputs": {"mutation-scope": "full"}}}
+                self.assertTrue(evaluate(job_condition("classify"), github=github))
+                self.assertFalse(evaluate(job_condition("mutation-part"), github=github, needs=needs))
+                self.assertEqual(evaluate(job_expression("mutation", "name"), github=github),
+                                 "mutation deferred (draft)")
+                draft = evaluate(job_expression("mutation", "DRAFT", indent=6), github=github)
+                deferred = run_step("Check mutation shard result", ROOT, DRAFT=json.dumps(draft),
+                                    MUTATION_SCOPE="full", PARTS_RESULT="skipped")
+                self.assertEqual(deferred.returncode, 0, deferred.stderr)
+                self.assertIn("Mutation deferred until", deferred.stdout)
+                unexpected = run_step("Check mutation shard result", ROOT, DRAFT=json.dumps(draft),
+                                      MUTATION_SCOPE="full", PARTS_RESULT="success")
+                self.assertNotEqual(unexpected.returncode, 0, unexpected.stdout)
+
+    def test_ready_and_non_pr_events_keep_the_required_check(self):
+        for event_name, action in (
+            ("pull_request", "opened"), ("pull_request", "ready_for_review"),
+            ("pull_request", "synchronize"), ("push", None), ("schedule", None),
+        ):
+            with self.subTest(event_name=event_name, action=action):
+                event = {"action": action, "pull_request": {"draft": False}} if action else {}
+                github = {"event_name": event_name, "event": event}
+                needs = {"classify": {"result": "skipped"}}
+                self.assertTrue(evaluate(job_condition("mutation-part"), github=github, needs=needs))
+                self.assertEqual(evaluate(job_expression("mutation", "name"), github=github), "mutation")
+                self.assertFalse(evaluate(job_expression("mutation", "DRAFT", indent=6), github=github))
+
     def test_pull_request_events_cancel_older_runs_of_the_same_pull_request(self):
         group = re.search(r"(?ms)^  group: >-\n    (.*?)\n  cancel-in-progress:", WORKFLOW)[1]
         group = " ".join(group.split())
@@ -484,6 +525,8 @@ class Gate(unittest.TestCase):
             ("edited", {"body": {"from": "old body"}}),
             ("synchronize", {}),
             ("reopened", {}),
+            ("ready_for_review", {}),
+            ("converted_to_draft", {}),
         ), start=1):
             with self.subTest(action=action, changes=changes):
                 self.assertIn(action, types.split(", "))

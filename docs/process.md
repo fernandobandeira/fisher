@@ -23,18 +23,28 @@ Merge each slice into `main` after `scripts/check`, the pull-request mutation an
 
 ### Pull requests
 
-GitHub enforces the `main gates` ruleset on `main`. The Actions `check`, `mutation`, `coverage`, and `guard-change` jobs must pass for the pull request head. The branch may be behind `main`. The ruleset blocks force-pushes and deletion of `main` and has no bypass list. The project also requires the review for the change’s tier. The Check workflow reports `check`, `mutation`, and `coverage` on pull requests, including stacked layers, pushes to `main`, and the weekly schedule. The [prose pilot](guardrails/prose-ci.md) limits when coverage may be skipped. [Mutation scope](guardrails/mutation.md) governs which crates the mutation job tests. The [Guard-Change workflow](../.github/workflows/guard-change.yml) runs on pull requests into `main` and pushes to `main`. The separate [Published suite workflow](../.github/workflows/published-suite.yml) runs weekly and on manual dispatch. It does not gate pull requests.
+GitHub enforces the `main gates` ruleset on `main`. The Actions `check`, `mutation`, `coverage`, and `guard-change` jobs must pass for the pull request head. The branch may be behind `main`. The ruleset blocks force-pushes and deletion of `main` and has no bypass list. The project also requires the review for the change’s tier. The Check workflow runs on pull requests, including stacked layers, pushes to `main`, and the weekly schedule. The [prose pilot](guardrails/prose-ci.md) limits when coverage may be skipped. [Mutation scope](guardrails/mutation.md) governs which crates the mutation job tests. The [Guard-Change workflow](../.github/workflows/guard-change.yml) runs on pull requests into `main` and pushes to `main`. The separate [Published suite workflow](../.github/workflows/published-suite.yml) runs weekly and on manual dispatch. It does not gate pull requests.
 
+- **Open as a draft.** Use `check`, `coverage`, and a [local mutation run on the diff](guardrails/mutation.md#local-run-on-changed-lines) while iterating. Mark the pull request ready when the change is ready for independent review. Check then reports the required `mutation` on that head. Returning it to draft cancels a running Check run and defers mutation on later pushes.
 - **Squash-merge.** Squash is the only merge method. Each pull request becomes one commit on `main`. The repository's squash setting joins the commit messages, preserving their `Guard-Change:` lines. Leave the message as GitHub proposes it.
 - **Mutation results.** Sixteen parallel jobs test the mutants in the [mutation scope](guardrails/mutation.md). The required `mutation` job verifies the combined reports against that scope and reconciles its reviewed equivalents once. A newer pull request event cancels its superseded Check run. Main pushes and scheduled runs each have their own concurrency group.
 - **Stack a slice that builds on one not merged yet.** Use GitHub's stacked pull requests through the `gh stack` extension (`gh extension install github/gh-stack`), not a base branch set by hand. `gh stack init` adopts existing branches, `gh stack link` joins pull requests that are already open, and `gh stack sync` rebases the layers above one that changed.
+- **Mark each layer ready when it can be reviewed.** Each ready layer, including the bottom layer, runs full mutation. A draft layer defers its own mutation.
 - **Title each layer by its place and its ticket.** A layer's title starts with its position from the bottom of the stack, its size and its ticket ID, as in `[1/4] (fisher-5sg.1) Add a transcript record for any number of info lines`. When a layer is added or removed, renumber the others with `gh pr edit <number> --title`. A title edit reruns CI on that head and blocks merging until the required checks pass.
 - **Submit without prompts.** An agent passes `--auto` to `gh stack submit`. The interactive editor waits for input.
 - **Merge from the bottom.** The coordinator lands a contiguous reviewed prefix using the [stack landing procedure](#landing-a-reviewed-stack-prefix).
 
 ### Coordinating final landing
 
-Implementation, pushes for review, initial CI, and independent review proceed in parallel. Once a PR has settled its review and the checks for its reviewed head have passed, its author records the reviewed head and any PRs or Beads tasks it unlocks in a PR comment and runs `gh pr edit <number> --add-label landing-ready`. If it is behind `main`, the last applicable green run on the reviewed head is enough to join the list. Remove the label if changes, a re-review, or a resolution are needed. Dependencies must be satisfied before landing.
+Implementation, pushes for review, initial CI, and independent review proceed in parallel. Once a ready PR has settled its review and the required checks for its reviewed head have passed, its author records the reviewed head and any PRs or Beads tasks it unlocks in a PR comment and runs `gh pr edit <number> --add-label landing-ready`. If it is behind `main`, the last applicable green run on the reviewed head is enough to join the list. Remove the label if the PR returns to draft or needs changes, a re-review, or a resolution. Dependencies must be satisfied before landing.
+
+Before adding `landing-ready` and again before merging, confirm the PR is ready and inspect the latest Check run for the reviewed head and current base. With `run_id` set to that run, check the head, conclusion and successful mutation steps in one line:
+
+```sh
+gh run view "$run_id" --json headSha,jobs --jq '{headSha, mutation: [.jobs[] | select(.name == "mutation") | {conclusion, steps: [.steps[] | select(.conclusion == "success") | .name]}]}'
+```
+
+Require a successful `mutation` job, with `Reconcile mutation reports` among its successful steps. For a prose exemption, check that the job log explicitly reports no mutation inputs. The draft's `mutation deferred (draft)` leaves the list empty.
 
 The owner designates one coordinator thread for all Fisher work until an explicit handoff. Record the thread in the Beads task for the landing batch and tell the participating threads. GitHub labels hold the shared state, including for threads in different checkouts. Create `landing-ready` and `landing-active` with `gh label create` once when starting the pilot.
 
@@ -46,7 +56,7 @@ The owner designates one coordinator thread for all Fisher work until an explici
 
 `scripts/await-merge <number>` waits for squash auto-merge and stops on a conflict, a failed required check, a closed PR, or a draft. If a ruleset requires an up-to-date branch and GitHub reports `BEHIND`, the script updates the branch. It waits up to one hour by default. `--timeout` and `--interval` take seconds.
 
-Record approval-to-merge time, branch updates after approval, and time from the last push or branch update to all required checks green during the pilot. Use [the mutation timing script](guardrails/mutation.md#push-to-green-measure) to record push-to-green and the slowest mutation part. Track implementation time separately.
+Record approval-to-merge time, branch updates after approval, and time from the last push or branch update to all required checks green during the pilot. This elapsed time includes any time the same head spent in draft. Use [the mutation timing script](guardrails/mutation.md#push-to-green-measure) to record push-to-green and the slowest mutation part. Track implementation time separately.
 
 #### When `main` is red
 

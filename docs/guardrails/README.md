@@ -19,6 +19,8 @@ Catch failures before work is committed, handed back or merged.
 
 The `main gates` ruleset requires the Actions `check`, `mutation`, `coverage`, and `guard-change` jobs to pass for the pull request head. The branch may be behind `main`.
 
+Draft pull requests defer mutation and report it under a separate job name. Marking ready for review starts the required [mutation check](mutation.md) on the same head.
+
 | Guardrail | What it stops | Where enforced | When |
 |---|---|---|---|
 | CI | Missing shared check results | [Check workflow](../../.github/workflows/check.yml) | All PRs, pushes to `main`, weekly |
@@ -97,7 +99,7 @@ Make each crate’s unit and integration tests defend its own code.
 | Guardrail | What it stops | Where enforced | When |
 |---|---|---|---|
 | Test ownership | A caller’s tests supplying the evidence for a crate | [Mutation](../../scripts/check-mutants) and [coverage](../../scripts/check-coverage). The [dependency check](../../scripts/check-crate-boundaries) enforces allowed edges | Mutation and coverage runs. Dependencies in `scripts/check` |
-| Mutation testing | A crate’s own tests passing despite a behaviour change | [`scripts/check-mutants`](../../scripts/check-mutants) runs each mutant’s tests through nextest with fail-fast and checks survivors against [reviewed equivalents](../../.cargo/mutation-gate.json) | Changed crates, their dependents, and `xtask` on eligible PRs with mutation inputs. Whole workspace for shared inputs, uncertain scope, `main` pushes and weekly |
+| Mutation testing | A crate’s own tests passing despite a behaviour change | [`scripts/check-mutants`](../../scripts/check-mutants) runs each mutant’s tests through nextest with fail-fast and checks survivors against [reviewed equivalents](../../.cargo/mutation-gate.json) | Changed crates, their dependents, and `xtask` on eligible ready PRs with mutation inputs. Whole workspace for shared inputs, uncertain scope, `main` pushes and weekly |
 | Per-crate region coverage | Losing coverage supplied by a crate’s own tests | [`scripts/check-coverage`](../../scripts/check-coverage), [reviewed floors](../../.cargo/coverage-floors.json) | Full runs |
 
 The [prose pilot](prose-ci.md) governs coverage exemptions. Mutation skips eligible PRs with no mutation inputs. Pushes to `main` and the weekly schedule run both suites in full.

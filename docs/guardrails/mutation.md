@@ -1,6 +1,6 @@
 # Mutation testing
 
-A surviving mutant identifies an assertion or proof the owner needs. Each mutant runs the unit and integration tests of its own crate.
+A surviving mutant identifies an assertion or proof the owner needs. Nextest runs the unit and integration tests of each mutant's own crate. Its default fail-fast stops scheduling tests after the first failure and lets any running tests finish.
 
 On an eligible pull request, the Check workflow tests mutants in the changed crates and every crate that depends on them, including transitive normal, development and build dependencies, plus `xtask`. For example, changing `rules` can change whether tests in `uci` kill an unchanged `uci` mutant. The classifier reads the dependency graph from `cargo metadata` in a clean archive of the trusted base commit.
 
@@ -24,11 +24,13 @@ The digest covers the listed functions and the imports in their files. Trait imp
 
 When a dependency's crate is in scope and the mutant's crate is outside it, reconciliation checks the enclosing function and all listed dependencies using the current source. Only mutants in scope need an outcome from the shards.
 
-Mutation builds use the `mutation` Cargo profile. It keeps the normal test assertions and the optimization of `rules` and `search` and omits debug information. Each hosted part runs four cargo-mutants workers in separate source copies.
+Mutation builds use the `mutation` Cargo profile. It keeps the normal test assertions and the optimization of `rules` and `search` and omits debug information. Each hosted part runs four cargo-mutants workers in separate source copies. Nextest runs one test process at a time per worker so the four workers can run at most four tests at once. The part runner checks for cargo-mutants 27.1.0 and cargo-nextest 0.9.152, the versions installed by the Check workflow.
 
 Local runs accept at most four jobs. With `CI=true`, the workflow controls the job count. Mutation and coverage take the same per-user lock at `/tmp/fisher-heavy-check-<uid>.lock` across worktrees and checkouts. A second run prints that it is waiting and starts its work after the first releases the lock.
 
-The mutation watchdog samples executables in the private target directory of each cargo-mutants source copy. The runner sets both Cargo's target and build directories to that copy's `target`. It also samples descendants such as Cargo and rustc that run from the toolchain. Target executables remain covered when they detach. The watchdog samples every 100 ms using physical footprint on macOS and resident memory plus swap on Linux. It sends SIGKILL to processes over 2 GiB and to the largest process when combined memory exceeds half of physical RAM. Each kill is printed and recorded in `memory-kills.log` beside `mutants.out`. A kill counts as a test failure only after a successful baseline and when Cargo's artifact records identify the executable as a test.
+The mutation watchdog samples executables in the private target directory of each cargo-mutants source copy. The runner sets both Cargo's target and build directories to that copy's `target`. It also samples descendants such as Cargo and rustc that run from the toolchain. Target executables remain covered when they detach. The watchdog samples every 100 ms using physical footprint on macOS and resident memory plus swap on Linux. It sends SIGKILL to processes over 2 GiB and to the largest process when combined memory exceeds half of physical RAM. Each kill is printed and recorded in `memory-kills.log` beside `mutants.out`. Nextest forwards Cargo's artifact records to the scenario log. A kill counts as a test failure only after a successful baseline and when those records identify the executable as a test.
+
+The runner validates nextest's phase results before accepting a part's report. A caught mutant requires nextest to exit with its test-failure code and report a failed test in its summary without execution errors. The part fails if the baseline fails, the watchdog kills a compiler or launcher, or nextest reports an unexpected error or cancels for a reason other than a test failure. Nextest launches tests directly so an error starting a test is reported as an execution error.
 
 Children inherit the lock. On SIGHUP or SIGTERM the wrapper drains the active workload. The mutation supervisor also drains the workload if the wrapper is SIGKILLed. If the coverage wrapper is SIGKILLed, its workload retains the lock until it exits.
 

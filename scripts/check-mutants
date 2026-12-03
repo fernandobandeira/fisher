@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BINDINGS_MANIFEST = ROOT / "scripts/mutation-bindings/Cargo.toml"
 CONFIG = ".cargo/mutation-gate.json"
 VERSION = "27.1.0"
+NEXTEST_VERSION = "0.9.152"
 LOCAL_JOBS = 4
 PROCESS_LIMIT_KIB = 2 * 1024 * 1024
 OUTCOMES = {
@@ -30,6 +31,11 @@ OUTCOMES = {
     "Unviable": "unviable",
     "MissedMutant": "surviving",
     "Timeout": "timeout",
+}
+NEXTEST_RESULTS = {
+    "CaughtMutant": ("Test", {"Failure": 100}),
+    "Unviable": ("Build", {"Failure": 101}),
+    "MissedMutant": ("Test", "Success"),
 }
 
 
@@ -181,6 +187,33 @@ def verify_mutants(expected, actual, label):
         )
 
 
+def validate_nextest_result(item, output):
+    summary = item["summary"]
+    last = item["phase_results"][-1]
+    phase, status = last["phase"], last["process_status"]
+    if summary == "Timeout" and phase in {"Build", "Test"} and status == "Timeout":
+        return
+
+    log = output / item["log_path"]
+    # Cargo-mutants treats any nonzero test exit as caught. Nextest can also
+    # exit 100 for a cancelled run or a failure to execute a test.
+    if (phase, status) != NEXTEST_RESULTS.get(summary):
+        raise ValueError(f"Unexpected nextest {phase} result {status!r}. Inspect {log}.")
+    if summary == "CaughtMutant":
+        with log.open(errors="replace") as stream:
+            summaries = []
+            for line in stream:
+                if line.startswith("     Summary ["):
+                    summaries.append(line)
+                if (line.startswith(("  Cancelling due to ", "     Killing due to "))
+                        and not line.startswith("  Cancelling due to test failure")):
+                    raise ValueError(f"Nextest cancelled the test run. Inspect {log}.")
+        if (len(summaries) != 1
+                or not re.search(r", [1-9][0-9]* failed\b", summaries[0])
+                or " exec failed" in summaries[0]):
+            raise ValueError(f"Nextest did not report a test failure without execution errors. Inspect {log}.")
+
+
 def read_results(output, allow_empty=False):
     planned = json.loads((output / "mutants.json").read_text())
     if allow_empty and planned == [] and not (output / "outcomes.json").exists():
@@ -196,6 +229,7 @@ def read_results(output, allow_empty=False):
         if item["scenario"] == "Baseline":
             baselines.append(item["summary"])
             continue
+        validate_nextest_result(item, output)
         diff = (output / item["diff_path"]).read_text()
         mutant = {**item["scenario"]["Mutant"], "diff": diff}
         results.append((mutant, OUTCOMES[item["summary"]]))
@@ -237,11 +271,14 @@ def write_test_part(path, mutant, summary="CaughtMutant"):
     path.mkdir(exist_ok=True)
     (path / "mutants.json").write_text(json.dumps([{**mutant, "diff": "diff\n"}]))
     (path / "change.diff").write_text("diff\n")
+    (path / "scenario.log").write_text("     Summary [   0.010s] 1/2 tests run: 0 passed, 1 failed\n")
+    status = {"Failure": 100} if summary == "CaughtMutant" else "Success"
     (path / "outcomes.json").write_text(json.dumps({
         "end_time": "finished",
         "outcomes": [
             {"scenario": "Baseline", "summary": "Success"},
-            {"scenario": {"Mutant": mutant}, "summary": summary, "diff_path": "change.diff"},
+            {"scenario": {"Mutant": mutant}, "summary": summary, "diff_path": "change.diff",
+             "log_path": "scenario.log", "phase_results": [{"phase": "Test", "process_status": status}]},
         ],
     }))
 
@@ -285,6 +322,7 @@ def test_shard_notice():
         stderr = StringIO()
         with ExitStack() as stack:
             stack.enter_context(patch(__name__ + ".check_version"))
+            stack.enter_context(patch(__name__ + ".check_nextest_version"))
             stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
             stack.enter_context(patch(__name__ + ".supervise", return_value=2))
             stack.enter_context(redirect_stdout(StringIO()))
@@ -541,12 +579,23 @@ def check_version():
         raise ValueError(f"Install cargo-mutants with `cargo install cargo-mutants --version {VERSION} --locked`.")
 
 
+def check_nextest_version():
+    version = run(["cargo", "nextest", "--version"], cwd=ROOT, capture_output=True, text=True)
+    # Nextest's first line may include a revision and build date.
+    banner = version.stdout.splitlines()[:1]
+    if version.returncode or not banner or banner[0].split()[:2] != ["cargo-nextest", NEXTEST_VERSION]:
+        raise ValueError(
+            f"Install cargo-nextest {NEXTEST_VERSION} with "
+            f"`cargo install cargo-nextest --version {NEXTEST_VERSION} --locked`."
+        )
+
+
 def mutation_command(jobs, scope=()):
     selection = [argument for package in scope for argument in ("--package", package)]
     return [
         "cargo", "mutants", *(selection or ["--workspace"]), "--no-config", "--test-workspace=false",
         "--cap-lints=true", "--minimum-test-timeout", "120", "--annotations=none",
-        "--profile", "mutation", "--cargo-arg=--locked", "--cargo-arg=--tests",
+        "--test-tool", "nextest", "--profile", "mutation", "--cargo-arg=--locked", "--cargo-arg=--tests",
         "--copy-target=false", "--jobs", str(jobs),
     ]
 
@@ -631,7 +680,11 @@ def run_mutants(args, lock_fd):
     print(f"Mutation reports: {output}", flush=True)
     command = [*mutation_command(args.jobs, args.scope), "--output", str(output)]
     # Preserve each source copy until the watchdog has drained its executables.
-    command.extend(["--leak-dirs", "--cargo-arg=--message-format=json"])
+    command.extend([
+        "--leak-dirs", "--cargo-arg=--cargo-message-format=json",
+        "--cargo-test-arg=--test-threads=1",
+        "--cargo-test-arg=--color=never", "--cargo-test-arg=--message-format=human",
+    ])
     if args.shard is not None:
         command.extend(["--shard", args.shard, "--sharding", "round-robin"])
     status = supervise(command, ROOT, output, PROCESS_LIMIT_KIB, total_limit_kib(), lock_fd)
@@ -742,6 +795,7 @@ def check_mutants(args, lock_fd):
             raise ValueError("The whole-workspace mutant list is empty.")
         results = merge_parts(args.merge, args.parts, expected, args.scope)
         return check_results(results, "the mutation-part artifacts under log/", args.scope)
+    check_nextest_version()
     report, results = run_mutants(args, lock_fd)
     if args.shard is not None:
         print(

@@ -41,7 +41,8 @@ def baseline_succeeded(report, previous_report):
 
 
 def is_test_binary(executable, logs):
-    # Cargo writes artifact records before it launches the test harness.
+    # Nextest forwards Cargo's artifact records to stdout before running tests.
+    # Cargo-mutants directs both nextest streams to the scenario log.
     # Scenario logs can contain diagnostics and test output alongside JSON.
     if not executable:
         return False
@@ -118,10 +119,12 @@ def watch(command, output, limits, owner, lock_fd):
         check_owner()
         # Cargo runs from each source copy. Override both paths so caller
         # configuration cannot put executables outside the private copies.
+        # Spawn tests directly so a nextest launcher that fails to exec cannot
+        # look like a test executable returning a nonzero exit code.
         child = subprocess.Popen(
             command, start_new_session=True, pass_fds=(lock_fd,),
             env={**os.environ, "TMPDIR": str(copies), "CARGO_TARGET_DIR": "target",
-                 "CARGO_BUILD_BUILD_DIR": "target"},
+                 "CARGO_BUILD_BUILD_DIR": "target", "NEXTEST_DOUBLE_SPAWN": "0"},
         )
         try:
             while child.poll() is None:

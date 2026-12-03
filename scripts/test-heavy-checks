@@ -293,16 +293,29 @@ def fake_lab(output, case):
         if case == "combined":
             assert other.poll() is None, "Watchdog killed a smaller allocator"
             other.terminate()
+        if case == "individual":
+            with (logs / "scenario.log").open("a") as stream:
+                print("     SIGKILL [   0.100s] (1/2) fixture allocates", file=stream)
+                print("  Cancelling due to test failure", file=stream)
+                print("     Summary [   0.100s] 1/2 tests run: 0 passed, 1 failed", file=stream)
+            write_fixture_outcome(report, baseline, "CaughtMutant", "Test", 100)
         if case in {"compiler", "non-test"}:
             # A runner can interpret an interrupted build as an unviable mutant.
-            mutant = {"name": "fixture mutant"}
-            (report / "change.diff").write_text("fixture diff\n")
-            (report / "mutants.json").write_text(json.dumps([{**mutant, "diff": "fixture diff\n"}]))
-            outcomes.write_text(json.dumps({
-                "end_time": "finished",
-                "outcomes": [baseline, {"scenario": {"Mutant": mutant}, "summary": "Unviable",
-                                        "diff_path": "change.diff"}],
-            }))
+            write_fixture_outcome(report, baseline, "Unviable", "Build", 101)
+
+
+def write_fixture_outcome(report, baseline, summary, phase, code):
+    mutant = {"name": "fixture mutant"}
+    (report / "change.diff").write_text("fixture diff\n")
+    (report / "mutants.json").write_text(json.dumps([{**mutant, "diff": "fixture diff\n"}]))
+    (report / "outcomes.json").write_text(json.dumps({
+        "end_time": "finished",
+        "outcomes": [baseline, {
+            "scenario": {"Mutant": mutant}, "summary": summary, "diff_path": "change.diff",
+            "log_path": "log/scenario.log",
+            "phase_results": [{"phase": phase, "process_status": {"Failure": code}}],
+        }],
+    }))
 
 
 def prepare_lab(output, allocator):
@@ -370,6 +383,41 @@ class HeavyCheckTests(unittest.TestCase):
 
     def test_baseline_kill_fails(self):
         self.run_fixture("baseline", "before baseline success")
+
+    def test_failed_baseline_rejects_claimed_catch(self):
+        with TemporaryDirectory() as temporary:
+            report = Path(temporary)
+            (report / "log").mkdir()
+            (report / "log/scenario.log").write_text(
+                "     Summary [   0.100s] 1 test run: 0 passed, 1 failed\n"
+            )
+            baseline = {"scenario": "Baseline", "summary": "Failure"}
+            write_fixture_outcome(report, baseline, "CaughtMutant", "Test", 100)
+            with self.assertRaisesRegex(ValueError, "no successful baseline"):
+                self.mutation["read_results"](report)
+
+    def test_nextest_infrastructure_failure_rejects_claimed_catch(self):
+        baseline = {"scenario": "Baseline", "summary": "Success"}
+        for code, log, error in (
+            (4, "error: no tests to run\n", "Unexpected nextest Test result"),
+            (104, "error: creating test list failed\n", "Unexpected nextest Test result"),
+            (101, "error: could not start build\n", "Unexpected nextest Test result"),
+            (100, "     Summary [   0.100s] 1 test run: 0 passed, 1 exec failed\n",
+             "without execution errors"),
+            (100, "     Summary [   0.100s] 2 tests run: 0 passed, 1 failed, 1 exec failed\n",
+             "without execution errors"),
+            (100, "  Cancelling due to signal\n"
+             "     Summary [   0.100s] 1/2 tests run: 0 passed, 1 failed\n",
+             "cancelled the test run"),
+            (100, "error: test run failed\n", "without execution errors"),
+        ):
+            with self.subTest(code=code, log=log), TemporaryDirectory() as temporary:
+                report = Path(temporary)
+                (report / "log").mkdir()
+                (report / "log/scenario.log").write_text(log)
+                write_fixture_outcome(report, baseline, "CaughtMutant", "Test", code)
+                with self.assertRaisesRegex(ValueError, error):
+                    self.mutation["read_results"](report)
 
     def test_reparented_worker(self):
         self.run_fixture("reparent")
@@ -680,7 +728,7 @@ if __name__ == "__main__":
         temporary, per_process, total, *command = sys.argv[2:]
         output = Path(temporary)
         with patch.object(heavy_check, "LOCK_PATH", output / "lock"), heavy_check.heavy_check_lock() as lock_fd:
-            if command[-1] in {"compiler", "non-test", "success"}:
+            if command[-1] in {"individual", "compiler", "non-test", "success"}:
                 case = command[-1]
                 run_mutants = runpy.run_path(str(SCRIPTS / "check-mutants"))["run_mutants"]
                 args = SimpleNamespace(output=output, shard="0/1", jobs=1,
@@ -697,6 +745,8 @@ if __name__ == "__main__":
                         sys.exit(str(error))
                     if case == "success":
                         assert results == []
+                    elif case == "individual":
+                        assert results[0][1] == "caught"
                     else:
                         assert results[0][1] == "unviable"
                     sys.exit(0)

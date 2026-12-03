@@ -201,6 +201,18 @@ the rule's draw check in the WDL path
 probe depth to every piece count; the tests of `search` show that and four
 other broken copies failing (`tests::syzygy::options`).
 
+The sessions and the replay read the D154 score, not the rank (second
+review of #239). A ranking that gives every rule-off move shown as a win the
+full win rank, 262144, keeps every score, so it changes no record of the ten
+ranked sessions. `tests::syzygy::options::ranks` reads the ranks of
+`root-moves.tsv` instead. Stockfish's `rank_root_moves`, written again on
+shakmaty-syzygy, gives all 70 root moves of the three ranked roots in all
+four cases. Today's `rank_moves` gives the two cases with the rule. The
+262144 copy fails with d2e3 of `cursed-root` (130956 with DTZ, 262043
+without). With `staged.rs` declared, today's search fails the first case
+without the rule (score 1 for 20000). The reference standing in for the
+search passes, and the 262144 copy standing in fails.
+
 ## Activation
 
 For the implementation layer of the stack (fisher-a2q.10 to fisher-a2q.12):
@@ -213,11 +225,17 @@ For the implementation layer of the stack (fisher-a2q.10 to fisher-a2q.12):
    has landed, first move each file of `past-the-horizon/uci/` over its
    namesake. Fix the relative paths in their comments. Register each one in
    `register_transcripts!` of `crates/fisher/tests/transcripts.rs` as
-   `syzygy/options/<name>` under `play_transcript`, and each session of
-   `defaults/` under `compare_responses` with its active namesake (for
-   example `"syzygy/search/won-capture" and
-   "syzygy/options/defaults/won-capture"`), so that the explicit defaults
-   change no node count either. The sessions ending in `-wdl-only` need
+   `syzygy/options/<name>`:
+   - under `play_colon_separated_transcript` the 15 sessions whose
+     `SyzygyPath` names two directories with a literal `:`, which Windows
+     reads as `;`: every `blessed-*`, `cursed-*` and `during-search-rule`;
+   - under `play_transcript` every other session;
+   - each session of `defaults/` under `compare_responses` with its active
+     namesake (for example `"syzygy/search/won-capture" and
+     "syzygy/options/defaults/won-capture"`), so that the explicit defaults
+     change no node count either.
+
+   The sessions ending in `-wdl-only` need
    `test-data/syzygy/cursed-win-wdl/`, which this layer commits.
 2. **Checker.** Set `SYZYGY_OPTIONS_DECLARED` to `true` in
    `crates/uci/tests/support/session_rules.rs` in the commit that declares
@@ -233,13 +251,22 @@ For the implementation layer of the stack (fisher-a2q.10 to fisher-a2q.12):
    `the_search_gives_every_staged_score_under_the_default_options` in
    `crates/search/src/tests/syzygy/options.rs` does today for the defaults;
    its parser gives each row's directories and `Settings`.
-5. **The root ranking.** `probe_moves` in
+5. **The ranks.** In `crates/search/src/tests/syzygy/options/ranks.rs`,
+   write the body of `search_under` (the search's root ranking with
+   `case.rule50` through D157's struct) and declare
+   `#[path = "staged.rs"] mod staged;`. Its test then compares every rank
+   (`Rank::order`) and D154 score of `root-moves.tsv` in all four cases. The
+   D154 scores alone do not tell a wrong rank: a ranking that gives a
+   rule-off win the full win rank, 262144, leaves every session's records
+   and the replay unchanged, and fails this check
+   (`a_ranking_that_gives_a_rule_off_win_the_full_win_rank_fails`).
+6. **The root ranking.** `probe_moves` in
    `crates/search/src/syzygy/root_tablebase.rs` uses one draw check for
    both of Stockfish's paths. root_probe takes a root move to a halfmove
    clock of 100 as a draw only with the rule; root_probe_wdl takes it as a
    draw either way (The rules, above). `cursed-root-clock-99-rule-off.uci`
    fails until that is split.
-6. **Glossary.** **Cursed win** and **Blessed loss** say "The search scores
+7. **Glossary.** **Cursed win** and **Blessed loss** say "The search scores
    it as a draw a little better (worse) than 0"; with `Syzygy50MoveRule`
    false that no longer holds. The wording is the owner's to read.
 

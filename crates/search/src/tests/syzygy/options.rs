@@ -32,6 +32,8 @@ use crate::{
     },
 };
 
+mod ranks;
+
 type TestResult = Result<(), Box<dyn Error>>;
 
 const ROOT_SCORES: &str =

@@ -335,17 +335,25 @@ enters a probed table position. {nodes} at every depth.
 Produced by options.py sessions; do not edit by hand.
 """
 
+# What D137 says of the search below a ranked root: nothing is probed when
+# root_probe ranked it with DTZ, or when the best move by WDL is no better
+# than a draw; otherwise probing stays on (tbprobe.cpp lines 1953 to 1955).
+BELOW_NOT_PROBED = "with nothing probed (D137)"
+BELOW_PROBED = ("with probing on: DTZ is missing and the best root move is\n"
+                "above a draw (D137)")
+
 RANKED_COMMON = """
 Run from the repository root. Staged for fisher-a2q.10 to fisher-a2q.12
 (fisher-r6y D155 to D159); see README.md.
 At a root the tables rank, fisher searches only the moves of the best rank
 and reports each one's table score (D154): Stockfish 19's root_probe
-(tbprobe.cpp lines 1790 to 1863) with rule50 as set, in fisher's units
+(tbprobe.cpp lines 1790 to 1863), or root_probe_wdl (lines 1870 to 1902)
+when it fails, with rule50 as set, in fisher's units
 (cp 20000 for a win, 1 for a cursed win, 0, -1, -20000). The ranks and
 scores are in root-moves.tsv, from both witnesses. The variation is
-searched below the root with nothing probed (D137) and is left open ({pv});
+searched below the root {below}. It is left open ({{pv}}).
 tbhits counts the ranked root moves (D154, search.cpp line 2282), so it is
-{tbhits}.
+{{tbhits}}.
 Produced by options.py sessions; do not edit by hand.
 """
 
@@ -975,7 +983,9 @@ def command_sessions(past):
     if not past:
         for name, fen, depth, path, options, header in RANKED_SESSIONS:
             session = ranked_session(name, fen, depth, path, options, text)
-            body = relocate(header + RANKED_COMMON, 1)
+            probing = reference.probes_inside(chess.Board(fen), tables_for(path, options))
+            below = (BELOW_PROBED if probing else BELOW_NOT_PROBED)
+            body = relocate(header + RANKED_COMMON.format(below=below), 1)
             content = SOURCE + comment(body) + "\n" + "\n".join(session) + "\n"
             written[HERE / "uci" / f"{name}.uci"] = content
         written.update(defaults_sessions())

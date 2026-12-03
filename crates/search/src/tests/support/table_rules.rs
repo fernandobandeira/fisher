@@ -86,6 +86,16 @@ pub(super) const WITH_CURSED_WIN: &[&str] = &[
     ),
 ];
 
+/// The committed set and the WDL file of the pair alone
+/// (`test-data/syzygy/cursed-win-wdl/`): a root in `KRBvKR` has no DTZ.
+pub(super) const WITH_CURSED_WIN_WDL: &[&str] = &[
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy"),
+    concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../test-data/syzygy/cursed-win-wdl"
+    ),
+];
+
 /// A directory that holds no table (`test-data/syzygy/empty/`).
 pub(super) const EMPTY: &[&str] = &[concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -190,11 +200,23 @@ impl Tables {
     /// capture or pawn move, needs no DTZ table, as in Stockfish's
     /// `probe_dtz`.
     fn dtz_probe_succeeds(&self, position: &Chess) -> bool {
+        self.dtz(position).is_some()
+    }
+
+    /// The DTZ table's distance for `position`, from its side to move, with
+    /// its rounding ignored, or `None` when the DTZ table it needs is not
+    /// loaded.
+    pub(super) fn dtz(&self, position: &Chess) -> Option<i32> {
         match self.tablebase.probe_dtz(position) {
-            Ok(_) => true,
-            Err(SyzygyError::MissingTable { .. }) => false,
+            Ok(dtz) => Some(dtz.ignore_rounding().0),
+            Err(SyzygyError::MissingTable { .. }) => None,
             Err(error) => unreachable!("shakmaty-syzygy cannot probe {position:?}: {error}"),
         }
+    }
+
+    /// Whether `Syzygy50MoveRule` is on.
+    pub(super) fn rule50(&self) -> bool {
+        self.settings.rule50
     }
 }
 

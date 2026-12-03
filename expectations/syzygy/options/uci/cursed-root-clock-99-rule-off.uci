@@ -10,10 +10,11 @@
 # (fisher-r6y D155 to D159); see ../README.md.
 # At a root the tables rank, fisher searches only the moves of the best rank
 # and reports each one's table score (D154): Stockfish 19's root_probe
-# (tbprobe.cpp lines 1790 to 1863) with rule50 as set, in fisher's units
+# (tbprobe.cpp lines 1790 to 1863), or root_probe_wdl (lines 1870 to 1902)
+# when it fails, with rule50 as set, in fisher's units
 # (cp 20000 for a win, 1 for a cursed win, 0, -1, -20000). The ranks and
 # scores are in ../root-moves.tsv, from both witnesses. The variation is
-# searched below the root with nothing probed (D137) and is left open ({pv});
+# searched below the root with nothing probed (D137). It is left open ({pv}).
 # tbhits counts the ranked root moves (D154, search.cpp line 2282), so it is
 # {tbhits}.
 # Produced by options.py sessions; do not edit by hand.

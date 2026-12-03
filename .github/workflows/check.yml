@@ -200,7 +200,7 @@ jobs:
     if: >-
       ${{ !cancelled() &&
         !(needs.classify.result == 'success' && needs.classify.outputs.mutation-scope == 'none') }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 20 }}
     strategy:
       fail-fast: false
@@ -213,9 +213,11 @@ jobs:
       - name: Install the pinned Rust toolchain
         timeout-minutes: 3
         run: scripts/install-rust-toolchain
+      - name: Build cargo-mutants for arm64
+        run: cargo install cargo-mutants --version 27.1.0 --locked
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-mutants@27.1.0,cargo-nextest@0.9.152
+          tool: cargo-nextest@0.9.152
           fallback: none
       - env:
           PART: ${{ matrix.part }}

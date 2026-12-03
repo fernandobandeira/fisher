@@ -10,15 +10,9 @@
 //!
 //! - the reference below, Stockfish 19's `rank_root_moves` written again on
 //!   shakmaty-syzygy, gives all four cases;
-//! - the search's `rank_moves` today, which knows only the rule on, gives
-//!   the two cases with the rule (`search_under`, the seam `staged.rs`
-//!   uses for all four once the implementation writes it);
-//! - the same reference with a rule-off win promoted to the full win rank
-//!   fails, which a check of the score alone does not see.
-//!
-//! `staged.rs` beside this file runs the search's ranking under each case
-//! once the options exist; the implementation declares it (see
-//! `expectations/syzygy/options/README.md`, Activation).
+//! - the search's ranking, checked in all four cases by staged.rs;
+//! - the reference with a rule-off win promoted to the full win rank,
+//!   which fails even though the D154 scores match.
 
 use std::error::Error;
 
@@ -30,6 +24,9 @@ use crate::tests::{
     draw_rules::{fifty_move_rule, third_occurrence},
     table_rules::{Settings, Tables, WITH_CURSED_WIN, WITH_CURSED_WIN_WDL, tables_with},
 };
+
+#[path = "staged.rs"]
+mod staged;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -73,7 +70,7 @@ pub(super) const CASES: [Case; 4] = [
 
 /// Each root move's rank (`order`) and D154 score, by its UCI text, or
 /// `None` when the tables do not rank the root.
-pub(super) type Ranking = Option<Vec<(String, i32, i32)>>;
+pub(super) type Ranking = Option<Vec<(String, i128, i32)>>;
 
 /// A ranking of a root under one case.
 pub(super) type Ranker = dyn Fn(Case, &Position) -> Result<Ranking, Box<dyn Error>>;
@@ -146,7 +143,7 @@ pub(super) fn check_ranks(case: Case, rank: &Ranker) -> Result<usize, Box<dyn Er
                 .iter()
                 .find(|(text, _, _)| text == movement)
                 .ok_or_else(|| format!("{}: {movement} not ranked", root.id))?;
-            if (*actual_order, *actual_score) != (order, score) {
+            if (*actual_order, *actual_score) != (i128::from(order), score) {
                 return Err(format!(
                     "{} {movement}, rule {}, {} DTZ: rank {actual_order} and score \
                      {actual_score}, not {order} and {score}",
@@ -210,7 +207,7 @@ fn root_probe(tables: &Tables, root: &Chess) -> Ranking {
     let mut ranked = Vec::new();
     for (text, child) in children(root) {
         let order = dtz_order(root_move_dtz(tables, root, &child)?, clock);
-        ranked.push((text, order, dtz_score(order, bound)));
+        ranked.push((text, i128::from(order), dtz_score(order, bound)));
     }
     Some(ranked)
 }
@@ -298,28 +295,27 @@ fn root_probe_wdl(tables: &Tables, root: &Chess) -> Ranking {
             -2 => -20_000,
             _ => 0,
         };
-        ranked.push((text, order, score));
+        ranked.push((text, i128::from(order), score));
     }
     Some(ranked)
 }
 
-/// The search's ranking today, which knows only the rule on.
-fn search_today(case: Case, position: &Position) -> Result<Ranking, Box<dyn Error>> {
+/// The search's ranking under the case's Syzygy settings.
+pub(super) fn search_under(case: Case, position: &Position) -> Result<Ranking, Box<dyn Error>> {
     let tables = tablebase::Tablebase::open(case.directories)?;
     let mut earlier = crate::draws::EarlierPositions::new(&[], position);
     earlier.push(position);
-    let ranked = crate::syzygy::rank_moves(&tables, position, &earlier)?;
-    Ok(ranking(position, ranked))
-}
-
-/// The seam `staged.rs` calls (fisher-a2q.11): the search's ranking under
-/// the case's `Syzygy50MoveRule`, through D157's struct. Until the
-/// implementation writes it, it is `search_today`, which fails the two cases
-/// without the rule; the implementation replaces its body with a call that
-/// passes `case.rule50` and the defaults of the other two options, and
-/// declares `staged.rs` (`expectations/syzygy/options/README.md`).
-pub(super) fn search_under(case: Case, position: &Position) -> Result<Ranking, Box<dyn Error>> {
-    search_today(case, position)
+    let probing = crate::syzygy::Probing::new(
+        &tables,
+        crate::TablebaseProbing {
+            fifty_move_rule: case.rule50,
+            ..crate::TablebaseProbing::default()
+        },
+    );
+    Ok(ranking(
+        position,
+        crate::syzygy::rank_moves(probing, position, &earlier)?,
+    ))
 }
 
 /// The search's ranks and scores by the UCI text of each legal move.
@@ -350,8 +346,6 @@ fn the_reference_gives_every_staged_rank_in_the_four_cases() -> TestResult {
 
 #[test]
 fn the_search_gives_every_staged_rank_with_the_rule() -> TestResult {
-    // Through the seam staged.rs uses, which the cases without the rule
-    // wait for.
     for case in CASES.into_iter().filter(|case| case.rule50) {
         assert_eq!(check_ranks(case, &search_under)?, 70, "{case:?}");
     }
@@ -367,7 +361,11 @@ fn full_win_rank(case: Case, position: &Position) -> Ranking {
             .into_iter()
             .map(|(text, order, score)| {
                 let promoted = !case.rule50 && score == 20_000;
-                (text, if promoted { MAX_DTZ } else { order }, score)
+                (
+                    text,
+                    if promoted { i128::from(MAX_DTZ) } else { order },
+                    score,
+                )
             })
             .collect()
     })
@@ -389,4 +387,38 @@ fn a_ranking_that_gives_a_rule_off_win_the_full_win_rank_fails() {
         first(CASES[3]),
         "cursed-root d2e3, rule false, without DTZ: rank 262144 and score 20000, not 262043 and 20000"
     );
+}
+
+#[test]
+fn rule_off_dtz_uses_the_real_halfmove_clock_above_100() -> TestResult {
+    let root = Position::from_fen("8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 101 1")?;
+    let case = CASES[1];
+    let mut expected = reference(case, &root).ok_or("reference did not rank the root")?;
+    // Review of #240: d2e3 has DTZ 116, so its rank is 131072 - (116 + 101).
+    assert!(expected.iter().any(|(movement, rank, score)| {
+        movement == "d2e3" && *rank == 130_855 && *score == 20_000
+    }));
+    let mut actual = search_under(case, &root)?.ok_or("search did not rank the root")?;
+    expected.sort_unstable();
+    actual.sort_unstable();
+    assert_eq!(actual, expected);
+    Ok(())
+}
+
+#[test]
+fn rule_off_dtz_preserves_rank_order_at_large_halfmove_clocks() -> TestResult {
+    for clock in [3_000_000_000_u64, u64::MAX] {
+        let root = Position::from_fen(&format!("8/3B4/8/1R6/5r2/4K3/8/5k2 b - - {clock} 1"))?;
+        let ranked = search_under(CASES[1], &root)?.ok_or("search did not rank the root")?;
+        let order = |text: &str| {
+            ranked
+                .iter()
+                .find(|(movement, _, _)| movement == text)
+                .map(|(_, order, _)| *order)
+                .ok_or_else(|| format!("missing rank for {text}"))
+        };
+        // Astra's review of #240 gave the root DTZ magnitudes 115 and 2.
+        assert_eq!(order("f4c4")? - order("f1g2")?, 113, "clock {clock}");
+    }
+    Ok(())
 }

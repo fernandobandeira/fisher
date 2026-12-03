@@ -18,6 +18,9 @@ enum Response<'a> {
     PonderOption,
     MultiPvOption,
     SyzygyPathOption,
+    SyzygyProbeDepthOption,
+    SyzygyFiftyMoveRuleOption,
+    SyzygyProbeLimitOption,
     UciOk,
     ReadyOk,
     BestMove(UciMove, Option<UciMove>),
@@ -86,6 +89,21 @@ impl fmt::Display for Response<'_> {
                     command::SYZYGY_PATH
                 )
             }
+            Self::SyzygyProbeDepthOption => write!(
+                output,
+                "option name {} type spin default 1 min 1 max 100",
+                command::SYZYGY_PROBE_DEPTH,
+            ),
+            Self::SyzygyFiftyMoveRuleOption => write!(
+                output,
+                "option name {} type check default true",
+                command::SYZYGY_FIFTY_MOVE_RULE,
+            ),
+            Self::SyzygyProbeLimitOption => write!(
+                output,
+                "option name {} type spin default 7 min 0 max 7",
+                command::SYZYGY_PROBE_LIMIT,
+            ),
             Self::UciOk => output.write_str("uciok"),
             Self::ReadyOk => output.write_str("readyok"),
             Self::BestMove(best_move, Some(ponder_move)) => {

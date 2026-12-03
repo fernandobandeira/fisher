@@ -365,3 +365,85 @@ fn a_failed_root_rank_reports_the_table_read_error_before_the_search() -> TestRe
     assert_eq!(reports.as_slice(), &[]);
     Ok(())
 }
+
+#[test]
+fn changing_the_probe_limit_discards_scores_from_the_previous_limit() -> TestResult {
+    let mut game = Game::default();
+    game.set_tablebase_directories(&[DIRECTORY])?;
+    let request = staged_request(WON_CAPTURE)?;
+
+    // Compare the same position after each limit change with a fresh search.
+    // The depth-two score comes from won-capture.uci or limit-0.uci.
+    for (probe_limit, expected) in [(7, 19_999), (0, 300), (7, 19_999)] {
+        let options = TablebaseProbing {
+            syzygy_probe_limit: probe_limit,
+            ..TablebaseProbing::default()
+        };
+        let mut fresh = Game::default();
+        fresh.set_tablebase_directories(&[DIRECTORY])?;
+        fresh.set_tablebase_probing(options);
+        game.set_tablebase_probing(options);
+
+        let search = |game: &mut Game| -> io::Result<Vec<_>> {
+            let mut trace = Vec::new();
+            try_search(game, &request, &mut |report, hits| {
+                if let SearchReport::FinishedDepth(depth) = report {
+                    let best = depth.variations.first().map(|(score, _)| *score);
+                    trace.push((best, depth.nodes, hits));
+                }
+            })?;
+            Ok(trace)
+        };
+        let actual = search(&mut game)?;
+        assert_eq!(
+            actual.get(1).and_then(|depth| depth.0),
+            Some(Score::Centipawns(expected))
+        );
+        assert_eq!(actual, search(&mut fresh)?, "limit {probe_limit}");
+    }
+    Ok(())
+}
+
+#[test]
+fn changing_syzygy_options_clears_the_table_only_when_the_settings_in_use_change() -> TestResult {
+    let mut game = Game::default();
+    game.set_tablebase_directories(&[DIRECTORY])?;
+    let request = request(&Position::starting().to_fen(), 3)?;
+    let nodes_at_depth_three = |game: &mut Game| -> io::Result<u64> {
+        let mut nodes = 0;
+        try_search(game, &request, &mut |report, _| {
+            if let SearchReport::FinishedDepth(depth) = report {
+                nodes = depth.nodes;
+            }
+        })?;
+        Ok(nodes)
+    };
+
+    let fresh_nodes = |options| -> io::Result<u64> {
+        let mut fresh = Game::default();
+        fresh.set_tablebase_directories(&[DIRECTORY])?;
+        fresh.set_tablebase_probing(options);
+        nodes_at_depth_three(&mut fresh)
+    };
+
+    let mut options = TablebaseProbing::default();
+    assert_eq!(nodes_at_depth_three(&mut game)?, fresh_nodes(options)?);
+    options.syzygy_probe_depth = 2;
+    game.set_tablebase_probing(options);
+    assert!(nodes_at_depth_three(&mut game)? < fresh_nodes(options)?);
+
+    // Lowering the limit to four activates the requested depth. From then
+    // on, changing the depth or the fifty-move rule also clears the table.
+    options.syzygy_probe_limit = 4;
+    game.set_tablebase_probing(options);
+    assert_eq!(nodes_at_depth_three(&mut game)?, fresh_nodes(options)?);
+
+    options.syzygy_probe_depth = 3;
+    game.set_tablebase_probing(options);
+    assert_eq!(nodes_at_depth_three(&mut game)?, fresh_nodes(options)?);
+
+    options.fifty_move_rule = false;
+    game.set_tablebase_probing(options);
+    assert_eq!(nodes_at_depth_three(&mut game)?, fresh_nodes(options)?);
+    Ok(())
+}

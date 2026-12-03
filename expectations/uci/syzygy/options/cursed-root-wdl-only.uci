@@ -1,0 +1,31 @@
+# Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
+# cursed-root.uci without KRBvKR's DTZ file: root_probe fails on the quiet
+# root moves, and root_probe_wdl ranks them (tbprobe.cpp lines 1929 to 1941).
+# d2e3 keeps the cursed-win rank, MAX_DTZ - 101, and WDL_to_value shows it as
+# cp 1. With DTZ missing and the best root move above a draw, probing stays
+# on inside the search (D137).
+#
+# Run from the repository root. Staged for fisher-a2q.10 to fisher-a2q.12
+# (fisher-r6y D155 to D159); see ../../../syzygy/options/README.md.
+# At a root the tables rank, fisher searches only the moves of the best rank
+# and reports each one's table score (D154): Stockfish 19's root_probe
+# (tbprobe.cpp lines 1790 to 1863), or root_probe_wdl (lines 1870 to 1902)
+# when it fails, with rule50 as set, in fisher's units
+# (cp 20000 for a win, 1 for a cursed win, 0, -1, -20000). The ranks and
+# scores are in ../../../syzygy/options/root-moves.tsv, from both witnesses. The variation is
+# searched below the root with probing on: DTZ is missing and the best root move is
+# above a draw (D137). It is left open ({pv}).
+# tbhits counts the ranked root moves (D154, search.cpp line 2282), so it is
+# {tbhits}.
+# Produced by options.py sessions; do not edit by hand.
+
+> setoption name MultiPV value 1
+> setoption name SyzygyPath value test-data/syzygy:test-data/syzygy/cursed-win-wdl
+< info string Found 36 WDL and 35 DTZ tablebase files (up to 5-man).
+> position fen 8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 0 1
+> go depth 2
+< info depth 1 multipv 1 score cp 1 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d2e3
+< info depth 2 multipv 1 score cp 1 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< bestmove d2e3
+> quit
+! exit

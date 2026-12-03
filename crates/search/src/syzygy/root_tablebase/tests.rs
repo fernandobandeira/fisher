@@ -19,7 +19,7 @@ fn zeroing_moves_and_wdl_ranks_reverse_the_childs_result() {
         (Wdl::Loss, 1, 262_144, 20_000),
     ] {
         assert_eq!(dtz_from_wdl(child), dtz);
-        let actual = rank_wdl(child);
+        let actual = rank_wdl(child, true);
         assert_eq!((actual.order, actual.score), (rank, score));
     }
 }
@@ -39,7 +39,13 @@ fn near_the_fifty_move_limit_the_score_uses_dtz_and_the_clock() {
         // random-5:1229 g4h4 is a blessed loss.
         (-123, 0, -130_949, -1),
     ] {
-        let actual = rank_dtz(dtz, clock, false, false);
+        let actual = DtzRanking {
+            clock,
+            repeated: false,
+            distance_breaks_ties: false,
+            fifty_move_rule: true,
+        }
+        .rank(dtz);
         assert_eq!((actual.order, actual.score), (rank, score));
     }
 }

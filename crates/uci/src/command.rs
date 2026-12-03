@@ -18,6 +18,9 @@ pub(super) const HASH: &str = "Hash";
 pub(super) const MAX_HASH_MIB: usize = 33_554_432;
 pub(super) const MULTIPV: &str = "MultiPV";
 pub(super) const PONDER_OPTION: &str = "Ponder";
+pub(super) const SYZYGY_PROBE_DEPTH: &str = "SyzygyProbeDepth";
+pub(super) const SYZYGY_FIFTY_MOVE_RULE: &str = "Syzygy50MoveRule";
+pub(super) const SYZYGY_PROBE_LIMIT: &str = "SyzygyProbeLimit";
 pub(super) const SYZYGY_PATH: &str = "SyzygyPath";
 
 const STARTPOS: &str = "startpos";
@@ -56,6 +59,14 @@ pub(super) enum OptionValue {
     MultiPv(Option<NonZeroU8>),
     Ponder(Option<bool>),
     SyzygyPath(String),
+    TablebaseProbing(Result<ProbingOption, &'static str>),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum ProbingOption {
+    ProbeDepth(u8),
+    FiftyMoveRule(bool),
+    ProbeLimit(usize),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -184,14 +195,48 @@ fn parse_setoption<'a>(tokens: impl Iterator<Item = &'a str>) -> Input {
     } else if name.eq_ignore_ascii_case(MULTIPV) {
         OptionValue::MultiPv(value.and_then(|value| value.parse().ok()))
     } else if name.eq_ignore_ascii_case(PONDER_OPTION) {
-        OptionValue::Ponder(value.and_then(parse_ponder_value))
+        OptionValue::Ponder(value.and_then(parse_check_value))
+    } else if let Some(probing) = parse_probing_option(name, value) {
+        OptionValue::TablebaseProbing(probing)
     } else {
         return Input::Ignored;
     };
     Input::Handled(Command::SetOption(option))
 }
 
-fn parse_ponder_value(value: &str) -> Option<bool> {
+fn parse_probing_option(
+    name: &str,
+    value: Option<&str>,
+) -> Option<Result<ProbingOption, &'static str>> {
+    if name.eq_ignore_ascii_case(SYZYGY_PROBE_DEPTH) {
+        Some(
+            value
+                .and_then(|value| value.parse().ok())
+                .filter(|depth| (1..=100).contains(depth))
+                .map(ProbingOption::ProbeDepth)
+                .ok_or("SyzygyProbeDepth requires an integer from 1 to 100"),
+        )
+    } else if name.eq_ignore_ascii_case(SYZYGY_FIFTY_MOVE_RULE) {
+        Some(
+            value
+                .and_then(parse_check_value)
+                .map(ProbingOption::FiftyMoveRule)
+                .ok_or("Syzygy50MoveRule requires true or false"),
+        )
+    } else if name.eq_ignore_ascii_case(SYZYGY_PROBE_LIMIT) {
+        Some(
+            value
+                .and_then(|value| value.parse().ok())
+                .filter(|&limit| limit <= 7)
+                .map(ProbingOption::ProbeLimit)
+                .ok_or("SyzygyProbeLimit requires an integer from 0 to 7"),
+        )
+    } else {
+        None
+    }
+}
+
+fn parse_check_value(value: &str) -> Option<bool> {
     match value {
         value if value.eq_ignore_ascii_case("true") => Some(true),
         value if value.eq_ignore_ascii_case("false") => Some(false),

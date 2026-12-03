@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
 from heavy_check import STOP_SIGNALS, drain
+from mutation_order import CONFIG as NEXTEST_CONFIG, read_priorities
 from process_memory import WorkloadProcesses
 
 
@@ -29,6 +30,7 @@ def require_direct_test_launch(root, temporary_root, environment):
         if cargo_runner_variable(key):
             raise ValueError(f"Unset {key} before running the mutation guard.")
 
+    read_priorities(root / NEXTEST_CONFIG)
     try:
         import tomllib
     except ImportError as error:

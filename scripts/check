@@ -88,6 +88,7 @@ check 'Crate source paths' 'scripts/check-source-paths' scripts/check-source-pat
 check Clippy 'cargo clippy --locked --workspace --all-targets --all-features -- -D warnings' \
     cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 check Tests 'cargo test --locked --workspace' cargo test --locked --workspace
+check 'Mutation test names' 'scripts/mutation_order.py --check' scripts/mutation_order.py --check
 
 # These checks run once in release so every mutant can run the search
 # witnesses without repeating the reference-only comparisons here.

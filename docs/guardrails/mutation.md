@@ -32,6 +32,33 @@ The mutation watchdog samples executables in the private target directory of eac
 
 The runner requires direct test launches. It rejects Cargo target runners in the environment and Cargo configuration before starting work, including runners configured only for inactive targets. It rejects a report if nextest detects a runner. It clears inherited `NEXTEST_*` settings, skips the user nextest configuration, ignores the default test filter, disables retries, and requires tests to run. Changes to the workspace's `.config/nextest.toml` require a `Guard-Change:` line.
 
+The mutation runner accepts only exact-test priority overrides in `.config/nextest.toml`. Higher priorities run sooner across a crate's test binaries. Nextest 0.9.152 orders equal priorities by binary ID and then test name. Tests without overrides have priority zero. A surviving mutant still runs its crate's full test set, and `scripts/check` checks each priority's test name against the compiled binary.
+
+An order can turn a catch into a timeout if a test that hangs under the mutant moves ahead of its catching test. The mutation gate fails the run on that timeout. An override that names a missing binary makes nextest fail every part, and `scripts/check` fails the name check. Changing the protected priority file requires a `Guard-Change:` line and triggers a full mutation run. Regenerate it, open a pull request, and compare that full run's verdicts with main's, including timeout counts per crate.
+
+Rebuild the checked-in list from the committed failures and timings. The three omissions below remove tests deleted by the search change in #235. The sample preserves their historical results.
+
+```sh
+scripts/mutation_order.py --failures .config/nextest-failures.json --baseline .config/nextest-timings.tsv \
+    --omit-test search tests::syzygy::the_search_gives_the_318_robust_scores_with_remembered_entries \
+    --omit-test search tests::table_positions::for_a_game::an_earlier_root_answers_a_later_search_with_its_score \
+    --omit-test search tests::draws::staged::the_roots_where_a_root_move_reaches_a_draw_by_rule \
+    > .config/nextest.toml
+```
+
+Regenerate from a fresh sample when changes to the tests make the order less effective. With an older list, surviving mutants still run all tests, but catches can take longer. The timeout and missing-binary failures above also apply.
+
+To prepare the failure input from a hosted run, download its `mutation-part-*` artifacts. At the sampled source revision, list the whole workspace's mutants without splitting into parts. Then run the extractor with those two inputs.
+
+```sh
+cargo mutants --workspace --no-config --annotations=none --list --json > whole-mutants.json
+scripts/mutation_order.py --reports downloaded-parts --mutants whole-mutants.json > .config/nextest-failures.json
+```
+
+The extractor requires all 16 parts. It compares each part's outcomes with its own mutant list and checks that the combined lists contain every mutant in the whole run exactly once. Both commands print the sample's test execution mode. The committed sample comes from run 47164416488, which ran every test in a libtest binary and stopped at the first failing binary. The sample contains all failures in that binary and no failures from later binaries. The extractor rejects libtest `--fail-fast` after Cargo's `--` separator and nextest runs that stop at the first failed test. For a fresh sample, use a full run with `--no-fail-fast` on `cargo test` or `cargo nextest run` so tests in every binary can report failures. Keep libtest's own `--fail-fast` disabled.
+
+For fresh timings, capture a nextest workspace baseline from the same source with one test thread and `--status-level=pass --final-status-level=none --color=never` under the `mutation` Cargo profile. Supply the log as `--baseline` and use `--save-timings .config/nextest-timings.tsv` to archive its measurements. The generator uses a 50 ms cost floor and chooses up to eight tests per crate by additional mutants caught per second. It omits a crate's overrides if the modeled test time does not improve over default order.
+
 The runner validates nextest's phase results before accepting a part's report. A caught mutant requires nextest's test-failure exit and a failed test without an execution error, leak, or flaky failure. A surviving mutant must run as many tests as its own crate ran in the baseline. An unviable mutant requires a rustc error from its crate with a primary span in the mutated file. An internal compiler error, signal termination, error without a source span, or recognized source-read or dependency-loading error fails the part even when rustc also reports a source error. If rustc reports source errors only outside the mutated file, reproduce the named mutant and inspect its log. The evidence rule for those cases is tracked in fisher-zt2n. The part fails if the baseline fails, the watchdog kills a compiler or launcher, or nextest reports an unexpected error or cancels for a reason other than a test failure.
 
 Children inherit the lock. On SIGHUP or SIGTERM the wrapper drains the active workload. The mutation supervisor also drains the workload if the wrapper is SIGKILLed. If the coverage wrapper is SIGKILLed, its workload retains the lock until it exits.

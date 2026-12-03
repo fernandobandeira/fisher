@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test the mutation watchdog, shared lock and shard reports with fixtures."""
 
+from collections import Counter
 from contextlib import ExitStack, contextmanager, nullcontext, redirect_stderr, redirect_stdout
 import fcntl
 import ctypes
@@ -23,6 +24,7 @@ from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode = True
 import heavy_check
+import mutation_order
 import mutation_watchdog
 from process_memory import DarwinProcesses, LinuxProcesses, Process, RusageInfoV0, WorkloadProcesses
 
@@ -618,6 +620,222 @@ class HeavyCheckTests(unittest.TestCase):
         self.assertEqual(environment["CARGO_NET_OFFLINE"], "true")
         self.assertNotIn("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER", environment)
 
+    def test_mutation_order_checks_names_in_their_own_test_binary(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = root / mutation_order.CONFIG
+            config.parent.mkdir()
+            config.write_text(
+                "[[profile.default.overrides]]\n"
+                "filter = 'binary_id(=fixture::command) & test(=original_name)'\n"
+                "priority = 100\n"
+            )
+            artifact = json.dumps({
+                "reason": "compiler-artifact", "profile": {"test": True},
+                "executable": str(root / "command"), "manifest_path": str(root / "Cargo.toml"),
+                "package_id": "path+file://<fixture>#fixture@0.1.0",
+                "target": {"kind": ["test"], "name": "command"},
+            })
+            with patch.object(mutation_order, "ROOT", root), patch.object(
+                mutation_order.subprocess, "check_output",
+                side_effect=[artifact, "original_name: test\n", artifact, "renamed_test: test\n"],
+            ):
+                mutation_order.check_workspace()
+                with self.assertRaisesRegex(ValueError, "unavailable test: fixture::command original_name"):
+                    mutation_order.check_workspace()
+
+    @unittest.skipUnless(sys.version_info >= (3, 11), "Cargo configuration preflight requires Python 3.11")
+    def test_mutation_preflight_only_accepts_nextest_priorities(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config = root / mutation_order.CONFIG
+            config.parent.mkdir()
+            valid = (
+                "[[profile.default.overrides]]\n"
+                "filter = 'binary_id(=fixture) & test(=test_one)'\n"
+                "priority = 100\n"
+            )
+            check = mutation_watchdog.require_direct_test_launch
+            env = {"CARGO_HOME": str(root / "cargo-home")}
+            config.write_text(valid)
+            check(root, root, env)
+            for setting in ('retries = 1', 'leak-timeout = "1s"', 'flaky-result = "fail"',
+                            'default-filter = "none()"', 'target-runner = "wrapper"'):
+                with self.subTest(setting=setting):
+                    config.write_text(valid + setting + "\n")
+                    with self.assertRaisesRegex(ValueError, "only exact-test priority overrides"):
+                        check(root, root, env)
+                    config.write_text(valid.replace("priority = 100", setting))
+                    with self.assertRaisesRegex(ValueError, "only exact-test priority overrides"):
+                        check(root, root, env)
+            config.write_text('[profile.default]\ndefault-filter = "none()"\n' + valid)
+            with self.assertRaisesRegex(ValueError, "only exact-test priority overrides"):
+                check(root, root, env)
+
+    def test_mutation_order_rejects_noncanonical_selectors_and_spacing(self):
+        with TemporaryDirectory() as temporary:
+            config = Path(temporary) / "nextest.toml"
+            valid = ("[[profile.default.overrides]]\n"
+                     "filter = 'binary_id(=fixture) & test(=test_one)'\n"
+                     "priority = 100\n")
+            config.write_bytes(valid.replace("\n", "\r\n").encode())
+            self.assertEqual(mutation_order.read_priorities(config), {("fixture", "test_one"): 100})
+            config.write_text(valid.replace("& test(", "& not test("))
+            with self.assertRaisesRegex(ValueError, "only exact-test priority overrides"):
+                mutation_order.read_priorities(config)
+            for invalid in (valid.replace("\n", "\r"), "\u00a0# comment\n" + valid):
+                with self.subTest(invalid=invalid):
+                    config.write_bytes(invalid.encode("utf-8"))
+                    with self.assertRaisesRegex(ValueError, "ASCII text and LF or CRLF"):
+                        mutation_order.read_priorities(config)
+
+    def test_mutation_order_rejects_symlinked_config(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            actual = root / "actual.toml"
+            actual.write_text("# Valid empty priority file\n")
+            config = root / "nextest.toml"
+            config.symlink_to(actual)
+            with self.assertRaisesRegex(ValueError, "regular workspace file"):
+                mutation_order.read_priorities(config)
+            config.unlink()
+            config.symlink_to(root, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "regular workspace file"):
+                mutation_order.read_priorities(config / "actual.toml")
+
+    def test_ranking_refuses_partial_and_first_failure_reports(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            whole = root / "whole.json"
+            whole.write_text("[]")
+            part = root / "mutation-part-0"
+            part.mkdir()
+            report = part / "outcomes.json"
+            report.write_text(json.dumps({"end_time": "finished", "outcomes": []}))
+            with self.assertRaisesRegex(ValueError, "Missing part reports.*mutation-part-1.*mutation-part-15"):
+                mutation_order.extract_failures(root, whole)
+            for index in range(16):
+                other = root / f"mutation-part-{index}"
+                other.mkdir(exist_ok=True)
+                (other / "mutants.json").write_text("[]")
+                (other / "outcomes.json").write_text(report.read_text())
+            baseline = {"scenario": "Baseline", "summary": "Success", "phase_results": [
+                {"phase": "Test", "argv": ["cargo", "test"]},
+            ]}
+            report.write_text(json.dumps({"end_time": "finished", "outcomes": [baseline]}))
+            extra = root / "mutation-part-16"
+            extra.mkdir()
+            copyfile(report, extra / "outcomes.json")
+            with self.assertRaisesRegex(ValueError, "Unexpected part reports.*mutation-part-16"):
+                mutation_order.extract_failures(root, whole)
+            (extra / "outcomes.json").unlink()
+            for argv, error in (
+                (["cargo", "nextest", "run"], "First-failure reports bias the ranking"),
+                (["cargo", "nextest", "run", "--no-fail-fast", "--max-fail=1"], "First-failure reports bias"),
+                (["cargo", "test", "--", "-Z", "unstable-options", "--fail-fast", "--test-threads=1"],
+                 "libtest --fail-fast after --"),
+            ):
+                with self.subTest(argv=argv):
+                    baseline["phase_results"][0]["argv"] = argv
+                    report.write_text(json.dumps({"end_time": "finished", "outcomes": [baseline]}))
+                    with self.assertRaisesRegex(ValueError, error):
+                        mutation_order.extract_failures(root, whole)
+
+    def test_ranking_requires_every_mutant_once(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            whole = root / "whole.json"
+            mutant = {"name": "fixture mutant", "diff": "fixture diff\n"}
+            expected = json.dumps([mutant])
+            whole.write_text(expected)
+            baseline = {"scenario": "Baseline", "summary": "Success", "phase_results": [
+                {"phase": "Test", "argv": ["cargo", "test"]},
+            ]}
+            for index in range(16):
+                part = root / f"mutation-part-{index}"
+                part.mkdir()
+                (part / "mutants.json").write_text(expected if index == 0 else "[]")
+                outcomes = [baseline] if index == 0 else []
+                (part / "outcomes.json").write_text(json.dumps({"end_time": "finished", "outcomes": outcomes}))
+            with self.assertRaisesRegex(ValueError, "mutation-part-0: missing mutants.*fixture mutant"):
+                mutation_order.extract_failures(root, whole)
+            (root / "mutation-part-0/mutants.json").write_text("[]")
+            with self.assertRaisesRegex(ValueError, "Whole run: missing mutants.*fixture mutant"):
+                mutation_order.extract_failures(root, whole)
+            outcome = {"scenario": {"Mutant": {"name": mutant["name"]}}, "summary": "Unviable",
+                       "diff_path": "mutant.diff"}
+            for index in (0, 1):
+                part = root / f"mutation-part-{index}"
+                (part / "mutants.json").write_text(expected)
+                (part / "mutant.diff").write_text(mutant["diff"])
+                outcomes = [baseline, outcome] if index == 0 else [outcome]
+                (part / "outcomes.json").write_text(json.dumps({"end_time": "finished", "outcomes": outcomes}))
+            with self.assertRaisesRegex(ValueError, "Whole run:.*duplicate mutants.*fixture mutant"):
+                mutation_order.extract_failures(root, whole)
+
+    def test_ranking_distinguishes_cargo_binary_stop_from_libtest_stop(self):
+        def mode(*argv):
+            return mutation_order.failure_source({"phase": "Test", "argv": ["cargo", *argv]}, "fixture")
+
+        self.assertEqual(mode("test"), "libtest-first-binary")
+        self.assertEqual(mode("test", "--no-fail-fast"), "libtest-all-binaries")
+        self.assertEqual(mode("nextest", "run", "--no-fail-fast"), "nextest-all-tests")
+
+    def test_ranking_reads_failures_from_multiple_libtest_binaries(self):
+        log = []
+        for executable, kind, target, test in (
+            ("/target/fixture", "lib", "fixture", "early_failure"),
+            ("/target/other", "test", "other", "another_failure"),
+        ):
+            log.extend([
+                json.dumps({"reason": "compiler-artifact", "executable": executable,
+                            "profile": {"test": True}, "target": {"kind": [kind], "name": target}}),
+                f"     Running `{executable}`",
+                f"test {test} ... FAILED",
+            ])
+        self.assertEqual(mutation_order.failed_tests(log, "fixture", "libtest-all-binaries"), {
+            ("fixture", "early_failure"), ("fixture::other", "another_failure"),
+        })
+
+    def test_ranking_rejects_duplicate_timing_rows(self):
+        with TemporaryDirectory() as temporary:
+            timing = Path(temporary) / "timings.tsv"
+            timing.write_text(mutation_order.TIMINGS_HEADER + "\nfixture\twitness\t7\nfixture\twitness\t8\n")
+            with self.assertRaisesRegex(ValueError, "Duplicate timing.*fixture witness"):
+                mutation_order.baseline_times(timing)
+
+    def test_ranking_treats_fast_tests_as_equal_cost(self):
+        slow, fast = ("fixture", "b_slow"), ("fixture", "c_fast")
+        measured = {("fixture", "a_unrelated"): 100, slow: 10, fast: 5}
+        output, evidence = StringIO(), StringIO()
+        with patch.object(mutation_order, "baseline_times", return_value=measured), patch.object(
+            mutation_order, "observations", return_value=({"fixture": [{slow, fast}]}, Counter()),
+        ), redirect_stdout(output), redirect_stderr(evidence):
+            mutation_order.generate(Path("failures"), Path("baseline"))
+        self.assertIn("test(=b_slow)", output.getvalue())
+        self.assertNotIn("test(=c_fast)", output.getvalue())
+
+    def test_ranking_omits_removed_test_without_reassigning_priority(self):
+        removed, retained = ("fixture", "b_removed"), ("fixture", "c_retained")
+        measured = {("fixture", "a_unrelated"): 100, removed: 10, retained: 10}
+        output, evidence = StringIO(), StringIO()
+        with patch.object(mutation_order, "baseline_times", return_value=measured), patch.object(
+            mutation_order, "observations", return_value=({"fixture": [{removed}, {retained}]}, Counter()),
+        ), redirect_stdout(output), redirect_stderr(evidence):
+            mutation_order.generate(Path("failures"), Path("baseline"), omit_tests=[removed])
+        self.assertIn("test(=c_retained)'\npriority = 99", output.getvalue())
+        self.assertNotIn("test(=b_removed)", output.getvalue())
+
+    def test_ranking_omits_crate_when_candidate_does_not_beat_default(self):
+        test = ("fixture", "already_first")
+        output, evidence = StringIO(), StringIO()
+        with patch.object(mutation_order, "baseline_times", return_value={test: 5}), patch.object(
+            mutation_order, "observations", return_value=({"fixture": [{test}]}, Counter()),
+        ), redirect_stdout(output), redirect_stderr(evidence):
+            mutation_order.generate(Path("."), Path("baseline"))
+        self.assertNotIn("[[profile.default.overrides]]", output.getvalue())
+        self.assertIn("omitted, no modeled gain", evidence.getvalue())
+
     @unittest.skipUnless(sys.version_info >= (3, 11), "Cargo configuration preflight requires Python 3.11")
     def test_target_runner_config_fails_before_mutation(self):
         with TemporaryDirectory() as temporary:
@@ -915,7 +1133,7 @@ class HeavyCheckTests(unittest.TestCase):
                 for index, script in enumerate((first, second)):
                     directory = temporary / str(index)
                     directory.mkdir()
-                    for name in (script, "heavy_check.py", "mutation_watchdog.py", "process_memory.py"):
+                    for name in (script, "heavy_check.py", "mutation_watchdog.py", "mutation_order.py", "process_memory.py"):
                         copyfile(SCRIPTS / name, directory / name)
                     child = subprocess.Popen(
                         [sys.executable, "-B", "-c", LOCK_WORK, str(temporary), script],

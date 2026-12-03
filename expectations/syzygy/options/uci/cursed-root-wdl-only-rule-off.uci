@@ -1,0 +1,28 @@
+# Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
+# cursed-root-wdl-only.uci with Syzygy50MoveRule false: root_probe_wdl keeps
+# d2e3's cursed-win rank and shows it as a win (tbprobe.cpp line 1896), cp
+# 20000.
+#
+# Run from the repository root. Staged for fisher-a2q.10 to fisher-a2q.12
+# (fisher-r6y D155 to D159); see ../README.md.
+# At a root the tables rank, fisher searches only the moves of the best rank
+# and reports each one's table score (D154): Stockfish 19's root_probe
+# (tbprobe.cpp lines 1790 to 1863) with rule50 as set, in fisher's units
+# (cp 20000 for a win, 1 for a cursed win, 0, -1, -20000). The ranks and
+# scores are in ../root-moves.tsv, from both witnesses. The variation is
+# searched below the root with nothing probed (D137) and is left open ({pv});
+# tbhits counts the ranked root moves (D154, search.cpp line 2282), so it is
+# {tbhits}.
+# Produced by options.py sessions; do not edit by hand.
+
+> setoption name MultiPV value 1
+> setoption name SyzygyPath value test-data/syzygy:test-data/syzygy/cursed-win-wdl
+< info string Found 36 WDL and 35 DTZ tablebase files (up to 5-man).
+> setoption name Syzygy50MoveRule value false
+> position fen 8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 0 1
+> go depth 2
+< info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d2e3
+< info depth 2 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< bestmove d2e3
+> quit
+! exit

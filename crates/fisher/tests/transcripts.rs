@@ -4454,3 +4454,47 @@ fn track_table_option(
         };
     }
 }
+
+// The review of #239: at a halfmove clock of 99 every root move of the
+// cursed-win root reaches 100, and Syzygy50MoveRule changes the rank of d2e3,
+// not only its score: Stockfish 19's root_probe takes it as a draw with the
+// rule and probes DTZ without it (tbprobe.cpp line 1819), and root_probe_wdl
+// takes it as a draw either way (line 1884). Without the DTZ file, the root
+// at a clock of 0 keeps d2e3's cursed-win rank and shows it as a win only
+// without the rule (line 1896).
+const CURSED_ROOT_99: &str = "8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 99 1";
+
+#[test]
+fn the_fifty_move_rule_option_decides_each_root_probe_as_stockfish_does() -> io::Result<()> {
+    let wdl_only = || {
+        principal_variation::Tables::open([
+            syzygy_directory("").as_path(),
+            syzygy_directory("cursed-win-wdl").as_path(),
+        ])
+    };
+    let at_0 = chess_from_fen(CURSED_ROOT)?;
+    let at_99 = chess_from_fen(CURSED_ROOT_99)?;
+    let cases = [
+        (with_cursed_win()?, true, &at_99, CURSED_ROOT_99, 0, 20_000),
+        (with_cursed_win()?, false, &at_99, CURSED_ROOT_99, 20_000, 0),
+        (wdl_only()?, true, &at_99, CURSED_ROOT_99, 0, 20_000),
+        (wdl_only()?, false, &at_99, CURSED_ROOT_99, 0, 20_000),
+        (wdl_only()?, true, &at_0, CURSED_ROOT, 1, 20_000),
+        (wdl_only()?, false, &at_0, CURSED_ROOT, 20_000, 1),
+    ];
+    for (tables, rule50, start, fen, right, wrong) in cases {
+        let tables = tables.with_options(options(1, rule50, 7));
+        for looks_past in [false, true] {
+            replay_with_tables(looks_past, &tables, start, 1, right, &["d2e3"])
+                .map_err(io::Error::other)?;
+            assert_eq!(
+                replay_with_tables(looks_past, &tables, start, 1, wrong, &["d2e3"]),
+                Err(format!(
+                    "{fen}: at a root the tables rank, d2e3 scores {right} (D154), not {wrong}"
+                )),
+                "Syzygy50MoveRule {rule50}"
+            );
+        }
+    }
+    Ok(())
+}

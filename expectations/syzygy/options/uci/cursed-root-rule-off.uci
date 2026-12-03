@@ -1,6 +1,9 @@
 # Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
-# cursed-root.uci with Syzygy50MoveRule false: root_probe's bound is 1, so
-# d2e3's rank, which is unchanged, scores as a win, cp 20000 (D154, D159).
+# cursed-root.uci with Syzygy50MoveRule false, sent as "syzygy50moverule"
+# "FALSE": the name and the value match in any case (D155, D110). At a
+# halfmove clock of 0 root_probe gives d2e3 the same rank, and its bound of 1
+# shows it as a win, cp 20000 (D154, D159). Ignoring the command, or reading
+# FALSE as anything but false, gives cp 1.
 #
 # Run from the repository root. Staged for fisher-a2q.10 to fisher-a2q.12
 # (fisher-r6y D155 to D159); see ../README.md.
@@ -17,7 +20,7 @@
 > setoption name MultiPV value 1
 > setoption name SyzygyPath value test-data/syzygy:test-data/syzygy/cursed-win
 < info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).
-> setoption name Syzygy50MoveRule value false
+> setoption name syzygy50moverule value FALSE
 > position fen 8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 0 1
 > go depth 2
 < info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d2e3

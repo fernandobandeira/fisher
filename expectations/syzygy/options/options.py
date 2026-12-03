@@ -43,6 +43,9 @@ import reference  # noqa: E402
 
 COMMITTED = "test-data/syzygy"
 CURSED = "test-data/syzygy/cursed-win"
+# The same WDL file without its DTZ file: a root in KRBvKR is then ranked by
+# root_probe_wdl (review of #239).
+CURSED_WDL = "test-data/syzygy/cursed-win-wdl"
 # The pair of D158 and its published sha256 (test-data/syzygy/download.tsv,
 # and https://tablebase.lichess.ovh/tables/standard/sha256).
 PAIR = {
@@ -53,10 +56,12 @@ PAIR = {
 PATHS = {
     "committed": (COMMITTED, [COMMITTED]),
     "cursed": (f"{COMMITTED}:{CURSED}", [COMMITTED, CURSED]),
+    "cursed-wdl": (f"{COMMITTED}:{CURSED_WDL}", [COMMITTED, CURSED_WDL]),
 }
 FOUND = {
     "committed": "< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).",
     "cursed": "< info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).",
+    "cursed-wdl": "< info string Found 36 WDL and 35 DTZ tablebase files (up to 5-man).",
 }
 
 DEFAULTS = {"probe_depth": 1, "rule50": True, "limit": 7}
@@ -74,12 +79,16 @@ RANKED_4 = "8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1"
 CURSED_CAPTURE = "8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1"
 BLESSED_CAPTURE = "8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1"
 CURSED_ROOT = "8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 0 1"
+# The same at a halfmove clock of 99: every root move reaches 100 (review of
+# #239), where Syzygy50MoveRule changes the rank, not only the score.
+CURSED_ROOT_99 = "8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 99 1"
 BLESSED_ROOT = "8/3B4/8/1R6/5r2/4K3/8/5k2 b - - 0 1"
 FIFTY_MOVES = "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80"
 
 # The roots positions.tsv records, with both witnesses' results.
 CHOSEN = [
     ("cursed-root", CURSED_ROOT),
+    ("cursed-root@99", CURSED_ROOT_99),
     ("blessed-root", BLESSED_ROOT),
     ("cursed-capture", CURSED_CAPTURE),
     ("blessed-capture", BLESSED_CAPTURE),
@@ -175,27 +184,121 @@ the table: cp 19999 from depth 2.
 # The roots the tables rank (D154): name, root, depth, options other than
 # the defaults, and what the session pins.
 RANKED_SESSIONS = [
-    ("cursed-root", CURSED_ROOT, 2, {}, """
+    ("cursed-root", CURSED_ROOT, 2, "cursed", {}, """
 The cursed win of the published longest-win list for KRBvKR
 (../../../test-data/syzygy/cursed-win/README.md), White to move: the tables
 rank its root moves by DTZ (D128, D137). Only d2e3 keeps the cursed win; it
 is the move of the best rank and the move searched, and D154 scores it cp 1.
 """),
-    ("cursed-root-rule-off", CURSED_ROOT, 2, {"rule50": False}, """
-cursed-root.uci with Syzygy50MoveRule false: root_probe's bound is 1, so
-d2e3's rank, which is unchanged, scores as a win, cp 20000 (D154, D159).
+    ("cursed-root-rule-off", CURSED_ROOT, 2, "cursed", {"rule50": False}, """
+cursed-root.uci with Syzygy50MoveRule false, sent as "syzygy50moverule"
+"FALSE": the name and the value match in any case (D155, D110). At a
+halfmove clock of 0 root_probe gives d2e3 the same rank, and its bound of 1
+shows it as a win, cp 20000 (D154, D159). Ignoring the command, or reading
+FALSE as anything but false, gives cp 1.
 """),
-    ("blessed-root", BLESSED_ROOT, 2, {}, """
+    ("cursed-root-wdl-only", CURSED_ROOT, 2, "cursed-wdl", {}, """
+cursed-root.uci without KRBvKR's DTZ file: root_probe fails on the quiet
+root moves, and root_probe_wdl ranks them (tbprobe.cpp lines 1929 to 1941).
+d2e3 keeps the cursed-win rank, MAX_DTZ - 101, and WDL_to_value shows it as
+cp 1. With DTZ missing and the best root move above a draw, probing stays
+on inside the search (D137).
+"""),
+    ("cursed-root-wdl-only-rule-off", CURSED_ROOT, 2, "cursed-wdl", {"rule50": False}, """
+cursed-root-wdl-only.uci with Syzygy50MoveRule false: root_probe_wdl keeps
+d2e3's cursed-win rank and shows it as a win (tbprobe.cpp line 1896), cp
+20000.
+"""),
+    ("cursed-root-clock-99", CURSED_ROOT_99, 2, "cursed", {}, """
+cursed-root.uci at a halfmove clock of 99: every root move reaches a clock of
+100 without checkmate. With the rule, root_probe takes each as a draw
+(tbprobe.cpp line 1819): every rank is 0, D154 scores cp 0, and every root
+move is searched, so the move is left open.
+"""),
+    ("cursed-root-clock-99-rule-off", CURSED_ROOT_99, 2, "cursed", {"rule50": False}, """
+cursed-root-clock-99.uci with Syzygy50MoveRule false: root_probe probes DTZ
+after each root move instead (line 1819). d2e3's DTZ from the root is 116,
+and its rank is MAX_DTZ / 2 - (116 + 99) = 130857: the only move above 0, so
+the rank changes with the option, not only the score. D154 shows it as a
+win, cp 20000. The search below it still scores the clock of 100 as a draw
+(D119), which D154 does not report.
+"""),
+    ("cursed-root-clock-99-wdl-only", CURSED_ROOT_99, 2, "cursed-wdl", {}, """
+cursed-root-clock-99.uci without KRBvKR's DTZ file. With the rule,
+root_probe needs no DTZ: every root move is a draw by the fifty-move rule
+(line 1819). Every rank is 0 and D154 scores cp 0.
+"""),
+    ("cursed-root-clock-99-wdl-only-rule-off", CURSED_ROOT_99, 2, "cursed-wdl", {"rule50": False}, """
+cursed-root-clock-99-wdl-only.uci with Syzygy50MoveRule false: root_probe
+needs DTZ for d2e3 and fails, and root_probe_wdl takes every root move to a
+clock of 100 as a draw whatever the option (is_draw(1), line 1884): every
+rank is 0 and D154 scores cp 0, where the same root with DTZ scores cp
+20000.
+"""),
+    ("blessed-root", BLESSED_ROOT, 2, "cursed", {}, """
 The position after d2e3 in cursed-root.uci, Black to move: a blessed loss.
 The tables rank its root moves by DTZ and D154 scores the best of them cp -1.
 """),
-    ("blessed-root-rule-off", BLESSED_ROOT, 2, {"rule50": False}, """
+    ("blessed-root-rule-off", BLESSED_ROOT, 2, "cursed", {"rule50": False}, """
 blessed-root.uci with Syzygy50MoveRule false: the same move of the best rank
 scores as a loss, cp -20000 (D154, D159).
 """),
 ]
 
+# Option commands spelled otherwise than option_commands writes them: the
+# name and a check's value match in any case (D155, D110), and a session
+# where the option changes the result shows that the spelling was applied.
+SPELLED = {
+    "cursed-root-rule-off": {"rule50": "> setoption name syzygy50moverule value FALSE"},
+    "limit-3": {"limit": "> setoption name SYZYGYPROBELIMIT value 3"},
+}
+
 SCORED_DEPTH = {"limit-3": 4}
+
+# A second search in the same session (review of #239): the session's name,
+# then the name of its rows in root-scores.tsv, the commands between the two
+# searches, the options of the second, and its depth. limit-0 sets the
+# limit back to 7 without sending SyzygyPath again: the tables stayed loaded.
+# Hash 1 empties the transposition table (D104), so no score the first
+# search remembered with nothing probed can stand for a probe in the second.
+CONTINUATIONS = {
+    "limit-0": ("limit-0-then-limit-7", [
+        "> setoption name SyzygyProbeLimit value 7",
+        "> setoption name Hash value 1",
+    ], {}, 2),
+}
+
+# The searches during which an option is sent (review of #239): name, the
+# commands sent idle before the search, the option sent during it, the path
+# and root of the search after stop, its depth, the options that must hold
+# for it (the option was rejected) and those it would have if the option had
+# been applied. Each case changes one option, so none masks another.
+DURING = [
+    ("during-search-limit", [], "> setoption name SyzygyProbeLimit value 0",
+     "committed", WON_CAPTURE, 2, {}, {"limit": 0}),
+    ("during-search-probe-depth", ["> setoption name SyzygyProbeLimit value 4"],
+     "> setoption name SyzygyProbeDepth value 2",
+     "committed", WON_CAPTURE, 2, {"limit": 4}, {"limit": 4, "probe_depth": 2}),
+    ("during-search-rule", [], "> setoption name Syzygy50MoveRule value false",
+     "cursed", CURSED_CAPTURE, 2, {}, {"rule50": False}),
+]
+REPEATED = ("<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps}"
+            " time {time} pv {pv}")
+INFINITE = [
+    "> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1",
+    "> go infinite",
+    "< info depth 1 multipv 1 score cp -900 nodes {nodes} nps {nps} time {time} pv h8g8",
+]
+DURING_HEADER = """
+D46 and D159: {option} sent during a search gets the busy diagnostic and
+changes nothing. The search runs with no table loaded, at the first position
+of ../../uci/go-infinite.uci (sole root move h8g8, cp -900 at depth 1). After
+stop the path is set, and the search after it tells the value kept from the
+one rejected: with the value kept it gives the records below, and with the
+value applied {applied} (reference.txt). Each option has its own session,
+so no other option can hide the one rejected. The session during-search.uci
+beside this one holds the values that would end fisher when idle.
+"""
 
 TBHITS_POSITIVE = "{tbhits}"
 TBHITS_NONE = "0"
@@ -312,15 +415,16 @@ def comment(text):
     return "".join(f"# {line}\n" if line else "#\n" for line in text.strip("\n").split("\n"))
 
 
-def option_commands(options):
+def option_commands(options, name=None):
     """The setoption commands of the options other than the defaults, in
-    D155's order."""
+    D155's order, spelled as SPELLED gives them for session `name`."""
     out = []
     for key in ("probe_depth", "rule50", "limit"):
         if key in options:
             value = options[key]
             text = ("true" if value else "false") if key == "rule50" else str(value)
-            out.append(f"> setoption name {OPTION_NAMES[key]} value {text}")
+            spelled = SPELLED.get(name, {}).get(key)
+            out.append(spelled or f"> setoption name {OPTION_NAMES[key]} value {text}")
     return out
 
 
@@ -536,15 +640,20 @@ def python_probe(tablebase):
 
 
 def check_pair():
-    for name, (size, digest) in PAIR.items():
-        data = (ROOT / CURSED / name).read_bytes()
+    files = [(CURSED, name) for name in PAIR] + [(CURSED_WDL, "KRBvKR.rtbw")]
+    for directory, name in files:
+        size, digest = PAIR[name]
+        data = (ROOT / directory / name).read_bytes()
         if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
-            raise SystemExit(f"{CURSED}/{name} does not match its published size and sha256")
+            raise SystemExit(f"{directory}/{name} does not match its published size and sha256")
+    if (ROOT / CURSED_WDL / "KRBvKR.rtbz").exists():
+        raise SystemExit(f"{CURSED_WDL} must hold no DTZ file")
 
 
-def witness_rows(probe_binary, fens):
-    """shakmaty-syzygy's WDL and DTZ for each FEN, as the probe prints them."""
-    directories = [str(ROOT / d) for d in PATHS["cursed"][1]]
+def witness_rows(probe_binary, fens, path):
+    """shakmaty-syzygy's WDL and DTZ for each FEN, as the probe prints them,
+    with the tables of `path`."""
+    directories = [str(ROOT / d) for d in PATHS[path][1]]
     result = subprocess.run([probe_binary, *directories], input="\n".join(fens) + "\n",
                             capture_output=True, text=True, check=True)
     rows = {}
@@ -555,12 +664,12 @@ def witness_rows(probe_binary, fens):
     return rows
 
 
+# The rankings root-moves.tsv records: the tables of a path, and the rule.
+RANKINGS = [("cursed", True), ("cursed", False), ("cursed-wdl", True), ("cursed-wdl", False)]
+
+
 def command_positions(probe_binary):
     check_pair()
-    tablebase = chess.syzygy.Tablebase()
-    for directory in PATHS["cursed"][1]:
-        tablebase.add_directory(str(ROOT / directory))
-    python = python_probe(tablebase)
     fens = []
     for _, fen in CHOSEN:
         board = chess.Board(fen)
@@ -569,34 +678,48 @@ def command_positions(probe_binary):
             board.push(move)
             fens.append(board.fen())
             board.pop()
-    shakmaty = witness_rows(probe_binary, fens)
-    for fen in fens:
-        ours = python(chess.Board(fen))
-        if shakmaty.get(fen) != ours:
-            raise SystemExit(f"{fen}: python-chess gives {ours}, shakmaty-syzygy "
-                             f"{shakmaty.get(fen)}; nothing written")
+    witnesses = {}
+    for path in ("cursed", "cursed-wdl"):
+        tablebase = chess.syzygy.Tablebase()
+        for directory in PATHS[path][1]:
+            tablebase.add_directory(str(ROOT / directory))
+        python = python_probe(tablebase)
+        shakmaty = witness_rows(probe_binary, fens, path)
+        for fen in fens:
+            ours = python(chess.Board(fen))
+            if shakmaty.get(fen) != ours:
+                raise SystemExit(f"{fen} with {path}: python-chess gives {ours}, shakmaty-syzygy "
+                                 f"{shakmaty.get(fen)}; nothing written")
+        witnesses[path] = (python, lambda child, rows=shakmaty: rows[child.fen()])
+    python = witnesses["cursed"][0]
     positions = [
         "# The chosen roots of options.py in the committed KRBvKR pair (D158), with",
         "# both witnesses' results: python-chess 1.11.2's chess.syzygy and",
         "# shakmaty-syzygy 0.28.1 (../shakmaty-probe), which agree on every root and",
-        "# every position after a root move (root-moves.tsv). Fields split at tabs:",
-        "# id, FEN, WDL (2 win, 1 cursed win, 0 draw, -1 blessed loss, -2 loss, for",
-        "# the side to move, as if the halfmove clock were 0), DTZ, and the",
-        "# KRBvKR position the root's capture enters, or - for a root in KRBvKR. A",
-        "# 6-piece root is in no table: its WDL and DTZ are -.",
+        "# every position after a root move (root-moves.tsv), with the pair and with",
+        "# its WDL file alone. Fields split at tabs: id, FEN, WDL (2 win, 1 cursed",
+        "# win, 0 draw, -1 blessed loss, -2 loss, for the side to move, as if the",
+        "# halfmove clock were 0), DTZ, and the KRBvKR position the root's capture",
+        "# enters, or - for a root in KRBvKR. A 6-piece root is in no table: its",
+        "# WDL and DTZ are -.",
         SOURCE.rstrip("\n"),
         "id\tfen\twdl\tdtz\tenters",
     ]
     moves = [
         "# Every root move of positions.tsv: the WDL and DTZ of the position after",
-        "# it from both witnesses (equal), and, for the roots the tables hold, its",
-        "# rank and D154 score from Stockfish 19's root_probe with Syzygy50MoveRule",
-        "# true and false (README.md, The root ranking). Fields split at tabs: id,",
-        "# move, child WDL, child DTZ, by (dtz or wdl), rank, score with the rule,",
-        "# score without it; - where the root is outside the tables.",
+        "# it from both witnesses (equal), and, for the roots the tables hold, how",
+        "# Stockfish 19's rank_root_moves ranks it in four cases (README.md, The",
+        "# rules): with the pair (cursed-win/) and with its WDL file alone",
+        "# (cursed-win-wdl/), each with Syzygy50MoveRule true and false. Each case",
+        "# is three words: dtz or wdl (root_probe or root_probe_wdl), the rank, and",
+        "# the D154 score; - where the root is outside the tables. Both witnesses",
+        "# give every case. Fields split at tabs: id, move, child WDL, child DTZ,",
+        "# then the four cases.",
         SOURCE.rstrip("\n"),
-        "id\tmove\tchild-wdl\tchild-dtz\tby\trank\tscore-rule50\tscore-no-rule50",
+        "id\tmove\tchild-wdl\tchild-dtz\tdtz-rule50\tdtz-no-rule50\twdl-only-rule50"
+        "\twdl-only-no-rule50",
     ]
+    ranks = {}
     for name, fen in CHOSEN:
         board = chess.Board(fen)
         wdl, dtz = python(board)
@@ -609,32 +732,31 @@ def command_positions(probe_binary):
                     board.pop()
         positions.append("\t".join([name, fen, "-" if wdl is None else str(wdl),
                                      "-" if dtz is None else str(dtz), enters]))
-        on = off = (None, None)
+        cases = []
         if len(board.piece_map()) <= 5:
-            on = rank_root(board, python, True)
-            off = rank_root(board, python, False)
-            witnessed = (rank_root(board, lambda c: shakmaty[c.fen()], True),
-                         rank_root(board, lambda c: shakmaty[c.fen()], False))
-            if witnessed != (on, off):
-                raise SystemExit(f"{name}: the ranks differ between the witnesses; nothing written")
-            if on[1] != "dtz" or off[1] != "dtz":
-                raise SystemExit(f"{name}: not ranked by DTZ; nothing written")
-            if [m for m in on[0] if on[0][m][0] != off[0][m][0]]:
-                raise SystemExit(f"{name}: Syzygy50MoveRule changed a rank; nothing written")
+            for path, rule50 in RANKINGS:
+                first, second = (rank_root(board, w, rule50) for w in witnesses[path])
+                if first != second or first[0] is None:
+                    raise SystemExit(f"{name}: {path}, rule {rule50}: the witnesses differ "
+                                     "or the root is not ranked; nothing written")
+                cases.append(first)
+            ranks[name] = cases
         for move in list(board.legal_moves):
             board.push(move)
             child_wdl, child_dtz = python(board)
             board.pop()
-            if on[0] is None:
-                rest = ["-", "-", "-", "-"]
-            else:
-                rest = [on[1], str(on[0][move][0]), str(on[0][move][1]), str(off[0][move][1])]
+            rest = [f"{by} {ranked[move][0]} {ranked[move][1]}" for ranked, by in cases] or ["-"] * 4
             moves.append("\t".join([name, move.uci(), str(child_wdl), str(child_dtz), *rest]))
-    expected = {"cursed-root": 1, "blessed-root": -1}
+    expected = {"cursed-root": 1, "cursed-root@99": 1, "blessed-root": -1}
     for name, fen in CHOSEN:
         wdl = python(chess.Board(fen))[0]
         if name in expected and wdl != expected[name]:
             raise SystemExit(f"{name} has WDL {wdl}; nothing written")
+    # At a halfmove clock of 0 the rule changes no rank with DTZ; at 99 it does.
+    for name, changes in (("cursed-root", False), ("blessed-root", False), ("cursed-root@99", True)):
+        (on, _), (off, _) = ranks[name][0], ranks[name][1]
+        if any(on[m][0] != off[m][0] for m in on) != changes:
+            raise SystemExit(f"{name}: the rule {'changed' if not changes else 'kept'} the ranks")
     (HERE / "positions.tsv").write_text("\n".join(positions) + "\n")
     (HERE / "root-moves.tsv").write_text("\n".join(moves) + "\n")
     print(f"positions.tsv: {len(CHOSEN)} roots; root-moves.tsv: "
@@ -652,23 +774,38 @@ def literal_slots(results):
 
 def search_session(name, fen, depth, path, options, shown, past, text, scores):
     board = chess.Board(fen)
+    multipv = board.legal_moves.count() if shown == "all" else 1
+    session = [f"> setoption name MultiPV value {multipv}"]
+    sends = option_commands(options, name)
+    path_commands = [f"> setoption name SyzygyPath value {PATHS[path][0]}", FOUND[path]]
+    # limit-0 sends the limit before the path: the Found line still comes.
+    session += (sends + path_commands) if name == "limit-0" else (path_commands + sends)
+    session += search_block(name, fen, depth, path, options, shown, text, scores)
+    if name in CONTINUATIONS:
+        then, commands, then_options, then_depth = CONTINUATIONS[name]
+        text.append(f"then, in the same session: {' '.join(c[2:] for c in commands)}")
+        session += commands
+        session += search_block(then, fen, then_depth, path, then_options, shown, text, scores)
+    session += ["> quit", "! exit"]
+    return session
+
+
+def search_block(name, fen, depth, path, options, shown, text, scores):
+    """The position and go of one search, its finished depths and bestmove,
+    from the reference under `options`; rows for root-scores.tsv go to
+    `scores` and its account to `text`."""
+    board = chess.Board(fen)
     tables = tables_for(path, options)
     mixed, seen, drawn = mixed_keys(board, depth, tables)
     if drawn:
         raise SystemExit(f"{name}: a position is drawn on one path and not another; nothing written")
-    multipv = board.legal_moves.count() if shown == "all" else 1
     settings = ", ".join(f"{OPTION_NAMES[k]} {v}" for k, v in options.items()) or "defaults"
     text.append(f"session {name}\nroot {board.fen()}\npath {PATHS[path][0]}; {settings}; "
                 f"limit in use {tables.cardinality}, probe depth in use {tables.probe_depth}; "
                 f"probing below the root: {reference.probes_inside(board, tables)}")
     text.append(f"legal root moves {board.legal_moves.count()}; positions in the tree: "
                 f"{len(seen)}; probed on one path and not another: {len(mixed)}")
-    session = [f"> setoption name MultiPV value {multipv}"]
-    sends = option_commands(options)
-    path_commands = [f"> setoption name SyzygyPath value {PATHS[path][0]}", FOUND[path]]
-    # limit-0 sends the limit before the path: the Found line still comes.
-    session += (sends + path_commands) if name == "limit-0" else (path_commands + sends)
-    session += [f"> position fen {fen}", f"> go depth {depth}"]
+    session = [f"> position fen {fen}", f"> go depth {depth}"]
     best = "{legal}"
     for d in range(1, max(depth, SCORED_DEPTH.get(name, depth)) + 1):
         before = tables.probes
@@ -717,7 +854,6 @@ def search_session(name, fen, depth, path, options, shown, past, text, scores):
         top = [m for s, m, _ in results if s == top_score]
         best = top_move.uci() if len(top) == 1 and held else "{legal}"
     session.append(f"< bestmove {best}")
-    session += ["> quit", "! exit"]
     text.append(f"probes {tables.probes}\n")
     return session
 
@@ -729,37 +865,56 @@ def options_label(options):
                     for k, v in options.items())
 
 
-def ranked_session(name, fen, depth, options, text):
+def during_session(name, before, sent, path, fen, depth, kept, applied, text, scores):
+    """The session, and as its last element what the search after stop would
+    give with the value applied, to name in the header."""
+    session = list(before) + INFINITE + [
+        sent, "> isready", REPEATED, "< info string setoption rejected: waiting for stop",
+        REPEATED, "< readyok", "> stop", REPEATED, "< bestmove h8g8",
+        f"> setoption name SyzygyPath value {PATHS[path][0]}", FOUND[path],
+    ]
+    block = search_block(name, fen, depth, path, kept, "best", text, scores)
+    other = search_block(f"{name} (if applied)", fen, depth, path, applied, "best", [], [])
+    if block == other:
+        raise SystemExit(f"{name}: the search after stop does not tell the values apart")
+    infos = [line for line in other if line.startswith("< info depth")]
+    shown = ", ".join(line.split(" score ")[1].split(" nodes ")[0] + " at depth "
+                      + line.split()[3] for line in infos)
+    return session + block + ["> quit", "! exit", f"gives {shown}"]
+
+
+def ranked_session(name, fen, depth, path, options, text):
     board = chess.Board(fen)
-    tables = tables_for("cursed", options)
-    if reference.probes_inside(board, tables):
+    tables = tables_for(path, options)
+    ranked, by = rank_root(board, python_probe(tables.tablebase), tables.rule50)
+    if ranked is None:
         raise SystemExit(f"{name}: the root is not in the tables; nothing written")
-    tablebase = tables.tablebase
-    ranked, by = rank_root(board, python_probe(tablebase), tables.rule50)
     best_rank = max(r for r, _ in ranked.values())
     best = [m for m in board.legal_moves if ranked[m][0] == best_rank]
-    if len(best) != 1:
-        raise SystemExit(f"{name}: {len(best)} moves share the best rank; nothing written")
-    move = best[0]
-    score = ranked[move][1]
+    scores = {ranked[m][1] for m in best}
+    if len(scores) != 1:
+        raise SystemExit(f"{name}: the moves of the best rank score differently; nothing written")
+    score = scores.pop()
     # D154 reports the table score unless the search finds a mate: none here.
     for d in range(1, depth + 1):
-        for searched, root_move, _ in reference.root_scores(board, d, reference.NO_TABLES):
-            if root_move == move and abs(searched) > reference.MATE - 1000:
-                raise SystemExit(f"{name}: {move} is a mate at depth {d}; nothing written")
-    text.append(f"session {name}\nroot {board.fen()}\npath {PATHS['cursed'][0]}; "
-                f"{options_label(options)}; ranked by {by}")
+        for searched, root_move, _ in reference.root_scores(board, d, tables):
+            if root_move in best and abs(searched) > reference.MATE - 1000:
+                raise SystemExit(f"{name}: {root_move} is a mate at depth {d}; nothing written")
+    text.append(f"session {name}\nroot {board.fen()}\npath {PATHS[path][0]}; "
+                f"{options_label(options)}; ranked by {by}; probing below the root: "
+                f"{reference.probes_inside(board, tables)}")
     for m in board.legal_moves:
         text.append(f"    {m.uci()} rank {ranked[m][0]} score {ranked[m][1]}")
     text.append("")
     session = ["> setoption name MultiPV value 1",
-               f"> setoption name SyzygyPath value {PATHS['cursed'][0]}", FOUND["cursed"]]
-    session += option_commands(options)
+               f"> setoption name SyzygyPath value {PATHS[path][0]}", FOUND[path]]
+    session += option_commands(options, name)
     session += [f"> position fen {fen}", f"> go depth {depth}"]
+    unique = best[0].uci() if len(best) == 1 else None
     for d in range(1, depth + 1):
-        pv = move.uci() if d == 1 else "{pv}"
+        pv = unique if d == 1 and unique else "{pv}"
         session.append(INFO.format(d=d, k=1, s=f"cp {score}", pv=pv, tbhits=TBHITS_POSITIVE))
-    session += [f"< bestmove {move.uci()}", "> quit", "! exit"]
+    session += [f"< bestmove {unique or '{legal}'}", "> quit", "! exit"]
     return session
 
 
@@ -802,9 +957,24 @@ def command_sessions(past):
                 text.append(f"(uci/{name}.uci holds past the horizon: not written)\n")
                 continue
         written[home / "uci" / f"{name}.uci"] = content
+    for name, before, sent, path, fen, depth, kept, applied in DURING:
+        session = during_session(name, before, sent, path, fen, depth, kept, applied, text, scores)
+        option = sent.split()[3]
+        applied_text = session.pop()
+        common = COMMON.replace("Produced by options.py sessions;",
+                                "Produced by options.py sessions --past-the-horizon;") if past else COMMON
+        body = relocate(DURING_HEADER.format(option=option, applied=applied_text) + common,
+                        2 if past else 1)
+        if past:
+            body = PAST_PREFACE.format(name=f"{name}.uci") + body
+        content = source + comment(body) + "\n" + "\n".join(session) + "\n"
+        if past and records(content) == records((HERE / "uci" / f"{name}.uci").read_text()):
+            text.append(f"(uci/{name}.uci holds past the horizon: not written)\n")
+            continue
+        written[home / "uci" / f"{name}.uci"] = content
     if not past:
-        for name, fen, depth, options, header in RANKED_SESSIONS:
-            session = ranked_session(name, fen, depth, options, text)
+        for name, fen, depth, path, options, header in RANKED_SESSIONS:
+            session = ranked_session(name, fen, depth, path, options, text)
             body = relocate(header + RANKED_COMMON, 1)
             content = SOURCE + comment(body) + "\n" + "\n".join(session) + "\n"
             written[HERE / "uci" / f"{name}.uci"] = content

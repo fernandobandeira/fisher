@@ -38,8 +38,8 @@ const ROOT_SCORES: &str =
     include_str!("../../../../../expectations/syzygy/options/root-scores.tsv");
 const PAST_ROOT_SCORES: &str =
     include_str!("../../../../../expectations/syzygy/options/past-the-horizon/root-scores.tsv");
-/// The root moves each file holds: `options.py sessions` writes 535.
-const STAGED_ROWS: usize = 535;
+/// The root moves each file holds: `options.py sessions` writes 655.
+const STAGED_ROWS: usize = 655;
 
 /// One finished depth of a session in `root-scores.tsv`.
 struct StagedDepth<'a> {

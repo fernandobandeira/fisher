@@ -33,5 +33,12 @@
 < info depth 3 multipv 1 score cp 400 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
 < info depth 4 multipv 1 score cp 400 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
 < bestmove f2d3
+> setoption name SyzygyProbeLimit value 7
+> setoption name Hash value 1
+> position fen 8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1
+> go depth 2
+< info depth 1 multipv 1 score cp 400 nodes {nodes} nps {nps} tbhits 0 time {time} pv d4e5
+< info depth 2 multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d4e5
+< bestmove d4e5
 > quit
 ! exit

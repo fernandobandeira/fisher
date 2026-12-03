@@ -306,6 +306,43 @@ depth 4; probes 0; tbhits 0
     14 d4c3 cp 0 pv {pv}
 probes 0
 
+then, in the same session: setoption name SyzygyProbeLimit value 7 setoption name Hash value 1
+session limit-0-then-limit-7
+root 8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1
+path test-data/syzygy; defaults; limit in use 4, probe depth in use 0; probing below the root: True
+legal root moves 14; positions in the tree: 14; probed on one path and not another: 0
+depth 1; probes 0; tbhits 0
+     1 d4e5 cp 400 pv d4e5
+     2 d4d5 cp 300 pv d4d5
+     3 d4c5 cp 300 pv d4c5
+     4 d4e4 cp 300 pv d4e4
+     5 d4c4 cp 300 pv d4c4
+     6 d4e3 cp 300 pv d4e3
+     7 d4d3 cp 300 pv d4d3
+     8 d4c3 cp 300 pv d4c3
+     9 f2g4 cp 300 pv f2g4
+    10 f2e4 cp 300 pv f2e4
+    11 f2h3 cp 300 pv f2h3
+    12 f2d3 cp 300 pv f2d3
+    13 f2h1 cp 300 pv f2h1
+    14 f2d1 cp 300 pv f2d1
+depth 2; probes 1; tbhits {tbhits}
+     1 d4e5 cp 19999 pv d4e5
+     2 d4e3 cp 300 pv {pv}
+     3 f2e4 cp 300 pv {pv}
+     4 f2d3 cp 300 pv {pv}
+     5 f2h1 cp 300 pv {pv}
+     6 f2d1 cp 300 pv {pv}
+     7 d4d5 cp 0 pv d4d5 g3f2
+     8 d4c5 cp 0 pv d4c5 g3f2
+     9 d4e4 cp 0 pv d4e4 g3f2
+    10 d4c4 cp 0 pv d4c4 g3f2
+    11 d4d3 cp 0 pv d4d3 g3f2
+    12 d4c3 cp 0 pv d4c3 g3f2
+    13 f2g4 cp 0 pv f2g4 g3g4
+    14 f2h3 cp 0 pv f2h3 g3h3
+probes 1
+
 session limit-0-ranked-root
 root 8/8/2p5/8/8/8/k7/4K3 b - - 0 1
 path test-data/syzygy; SyzygyProbeLimit 0; limit in use 0, probe depth in use 1; probing below the root: True
@@ -648,9 +685,125 @@ depth 3; probes 1; tbhits {tbhits}
     22 c1a1 cp 0 pv c1a1
 probes 2
 
+session during-search-limit
+root 8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1
+path test-data/syzygy; defaults; limit in use 4, probe depth in use 0; probing below the root: True
+legal root moves 14; positions in the tree: 14; probed on one path and not another: 0
+depth 1; probes 0; tbhits 0
+     1 d4e5 cp 400 pv d4e5
+     2 d4d5 cp 300 pv d4d5
+     3 d4c5 cp 300 pv d4c5
+     4 d4e4 cp 300 pv d4e4
+     5 d4c4 cp 300 pv d4c4
+     6 d4e3 cp 300 pv d4e3
+     7 d4d3 cp 300 pv d4d3
+     8 d4c3 cp 300 pv d4c3
+     9 f2g4 cp 300 pv f2g4
+    10 f2e4 cp 300 pv f2e4
+    11 f2h3 cp 300 pv f2h3
+    12 f2d3 cp 300 pv f2d3
+    13 f2h1 cp 300 pv f2h1
+    14 f2d1 cp 300 pv f2d1
+depth 2; probes 1; tbhits {tbhits}
+     1 d4e5 cp 19999 pv d4e5
+     2 d4e3 cp 300 pv {pv}
+     3 f2e4 cp 300 pv {pv}
+     4 f2d3 cp 300 pv {pv}
+     5 f2h1 cp 300 pv {pv}
+     6 f2d1 cp 300 pv {pv}
+     7 d4d5 cp 0 pv d4d5 g3f2
+     8 d4c5 cp 0 pv d4c5 g3f2
+     9 d4e4 cp 0 pv d4e4 g3f2
+    10 d4c4 cp 0 pv d4c4 g3f2
+    11 d4d3 cp 0 pv d4d3 g3f2
+    12 d4c3 cp 0 pv d4c3 g3f2
+    13 f2g4 cp 0 pv f2g4 g3g4
+    14 f2h3 cp 0 pv f2h3 g3h3
+probes 1
+
+session during-search-probe-depth
+root 8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1
+path test-data/syzygy; SyzygyProbeLimit 4; limit in use 4, probe depth in use 1; probing below the root: True
+legal root moves 14; positions in the tree: 14; probed on one path and not another: 0
+depth 1; probes 0; tbhits 0
+     1 d4e5 cp 400 pv d4e5
+     2 d4d5 cp 300 pv d4d5
+     3 d4c5 cp 300 pv d4c5
+     4 d4e4 cp 300 pv d4e4
+     5 d4c4 cp 300 pv d4c4
+     6 d4e3 cp 300 pv d4e3
+     7 d4d3 cp 300 pv d4d3
+     8 d4c3 cp 300 pv d4c3
+     9 f2g4 cp 300 pv f2g4
+    10 f2e4 cp 300 pv f2e4
+    11 f2h3 cp 300 pv f2h3
+    12 f2d3 cp 300 pv f2d3
+    13 f2h1 cp 300 pv f2h1
+    14 f2d1 cp 300 pv f2d1
+depth 2; probes 1; tbhits {tbhits}
+     1 d4e5 cp 19999 pv d4e5
+     2 d4e3 cp 300 pv {pv}
+     3 f2e4 cp 300 pv {pv}
+     4 f2d3 cp 300 pv {pv}
+     5 f2h1 cp 300 pv {pv}
+     6 f2d1 cp 300 pv {pv}
+     7 d4d5 cp 0 pv d4d5 g3f2
+     8 d4c5 cp 0 pv d4c5 g3f2
+     9 d4e4 cp 0 pv d4e4 g3f2
+    10 d4c4 cp 0 pv d4c4 g3f2
+    11 d4d3 cp 0 pv d4d3 g3f2
+    12 d4c3 cp 0 pv d4c3 g3f2
+    13 f2g4 cp 0 pv f2g4 g3g4
+    14 f2h3 cp 0 pv f2h3 g3h3
+probes 1
+
+session during-search-rule
+root 8/3B2R1/8/6n1/2r5/4K3/8/6k1 w - - 0 1
+path test-data/syzygy:test-data/syzygy/cursed-win; defaults; limit in use 5, probe depth in use 0; probing below the root: True
+legal root moves 18; positions in the tree: 18; probed on one path and not another: 0
+depth 1; probes 0; tbhits 0
+     1 g7g5 cp 300 pv g7g5
+     2 g7g8 cp 0 pv g7g8
+     3 g7h7 cp 0 pv g7h7
+     4 g7f7 cp 0 pv g7f7
+     5 g7e7 cp 0 pv g7e7
+     6 g7g6 cp 0 pv g7g6
+     7 d7e8 cp 0 pv d7e8
+     8 d7c8 cp 0 pv d7c8
+     9 d7e6 cp 0 pv d7e6
+    10 d7c6 cp 0 pv d7c6
+    11 d7f5 cp 0 pv d7f5
+    12 d7b5 cp 0 pv d7b5
+    13 d7g4 cp 0 pv d7g4
+    14 d7a4 cp 0 pv d7a4
+    15 d7h3 cp 0 pv d7h3
+    16 e3d3 cp 0 pv e3d3
+    17 e3e2 cp 0 pv e3e2
+    18 e3d2 cp 0 pv e3d2
+depth 2; probes 1; tbhits {tbhits}
+     1 g7g5 cp 1 pv g7g5
+     2 g7g8 cp 0 pv {pv}
+     3 g7e7 cp 0 pv {pv}
+     4 g7g6 cp 0 pv {pv}
+     5 d7e8 cp 0 pv {pv}
+     6 d7e6 cp 0 pv {pv}
+     7 d7f5 cp 0 pv {pv}
+     8 d7b5 cp 0 pv {pv}
+     9 d7h3 cp 0 pv {pv}
+    10 e3d3 cp 0 pv {pv}
+    11 e3e2 cp 0 pv {pv}
+    12 e3d2 cp 0 pv {pv}
+    13 d7c8 cp -300 pv d7c8 c4c8
+    14 d7c6 cp -300 pv d7c6 c4c6
+    15 d7g4 cp -300 pv d7g4 c4g4
+    16 d7a4 cp -300 pv d7a4 c4a4
+    17 g7h7 cp -500 pv g7h7 g5h7
+    18 g7f7 cp -500 pv g7f7 g5f7
+probes 1
+
 session cursed-root
 root 8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 0 1
-path test-data/syzygy:test-data/syzygy/cursed-win; defaults; ranked by dtz
+path test-data/syzygy:test-data/syzygy/cursed-win; defaults; ranked by dtz; probing below the root: False
     d7e8 rank 0 score 0
     d7c8 rank 0 score 0
     d7e6 rank 0 score 0
@@ -681,7 +834,7 @@ path test-data/syzygy:test-data/syzygy/cursed-win; defaults; ranked by dtz
 
 session cursed-root-rule-off
 root 8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 0 1
-path test-data/syzygy:test-data/syzygy/cursed-win; Syzygy50MoveRule=false; ranked by dtz
+path test-data/syzygy:test-data/syzygy/cursed-win; Syzygy50MoveRule=false; ranked by dtz; probing below the root: False
     d7e8 rank 0 score 0
     d7c8 rank 0 score 0
     d7e6 rank 0 score 0
@@ -710,9 +863,195 @@ path test-data/syzygy:test-data/syzygy/cursed-win; Syzygy50MoveRule=false; ranke
     d2d1 rank 0 score 0
     d2c1 rank 0 score 0
 
+session cursed-root-wdl-only
+root 8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 0 1
+path test-data/syzygy:test-data/syzygy/cursed-win-wdl; defaults; ranked by wdl; probing below the root: True
+    d7e8 rank 0 score 0
+    d7c8 rank 0 score 0
+    d7e6 rank 0 score 0
+    d7c6 rank 0 score 0
+    d7f5 rank 0 score 0
+    d7g4 rank 0 score 0
+    d7h3 rank 0 score 0
+    b5b8 rank 0 score 0
+    b5b7 rank 0 score 0
+    b5b6 rank 0 score 0
+    b5h5 rank 0 score 0
+    b5g5 rank 0 score 0
+    b5f5 rank 0 score 0
+    b5e5 rank 0 score 0
+    b5d5 rank 0 score 0
+    b5c5 rank 0 score 0
+    b5a5 rank 0 score 0
+    b5b4 rank 0 score 0
+    b5b3 rank 0 score 0
+    b5b2 rank 0 score 0
+    b5b1 rank 0 score 0
+    d2e3 rank 262043 score 1
+    d2d3 rank 0 score 0
+    d2c3 rank 0 score 0
+    d2c2 rank 0 score 0
+    d2d1 rank 0 score 0
+    d2c1 rank 0 score 0
+
+session cursed-root-wdl-only-rule-off
+root 8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 0 1
+path test-data/syzygy:test-data/syzygy/cursed-win-wdl; Syzygy50MoveRule=false; ranked by wdl; probing below the root: True
+    d7e8 rank 0 score 0
+    d7c8 rank 0 score 0
+    d7e6 rank 0 score 0
+    d7c6 rank 0 score 0
+    d7f5 rank 0 score 0
+    d7g4 rank 0 score 0
+    d7h3 rank 0 score 0
+    b5b8 rank 0 score 0
+    b5b7 rank 0 score 0
+    b5b6 rank 0 score 0
+    b5h5 rank 0 score 0
+    b5g5 rank 0 score 0
+    b5f5 rank 0 score 0
+    b5e5 rank 0 score 0
+    b5d5 rank 0 score 0
+    b5c5 rank 0 score 0
+    b5a5 rank 0 score 0
+    b5b4 rank 0 score 0
+    b5b3 rank 0 score 0
+    b5b2 rank 0 score 0
+    b5b1 rank 0 score 0
+    d2e3 rank 262043 score 20000
+    d2d3 rank 0 score 0
+    d2c3 rank 0 score 0
+    d2c2 rank 0 score 0
+    d2d1 rank 0 score 0
+    d2c1 rank 0 score 0
+
+session cursed-root-clock-99
+root 8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 99 1
+path test-data/syzygy:test-data/syzygy/cursed-win; defaults; ranked by dtz; probing below the root: False
+    d7e8 rank 0 score 0
+    d7c8 rank 0 score 0
+    d7e6 rank 0 score 0
+    d7c6 rank 0 score 0
+    d7f5 rank 0 score 0
+    d7g4 rank 0 score 0
+    d7h3 rank 0 score 0
+    b5b8 rank 0 score 0
+    b5b7 rank 0 score 0
+    b5b6 rank 0 score 0
+    b5h5 rank 0 score 0
+    b5g5 rank 0 score 0
+    b5f5 rank 0 score 0
+    b5e5 rank 0 score 0
+    b5d5 rank 0 score 0
+    b5c5 rank 0 score 0
+    b5a5 rank 0 score 0
+    b5b4 rank 0 score 0
+    b5b3 rank 0 score 0
+    b5b2 rank 0 score 0
+    b5b1 rank 0 score 0
+    d2e3 rank 0 score 0
+    d2d3 rank 0 score 0
+    d2c3 rank 0 score 0
+    d2c2 rank 0 score 0
+    d2d1 rank 0 score 0
+    d2c1 rank 0 score 0
+
+session cursed-root-clock-99-rule-off
+root 8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 99 1
+path test-data/syzygy:test-data/syzygy/cursed-win; Syzygy50MoveRule=false; ranked by dtz; probing below the root: False
+    d7e8 rank 0 score 0
+    d7c8 rank 0 score 0
+    d7e6 rank 0 score 0
+    d7c6 rank 0 score 0
+    d7f5 rank 0 score 0
+    d7g4 rank 0 score 0
+    d7h3 rank 0 score 0
+    b5b8 rank 0 score 0
+    b5b7 rank 0 score 0
+    b5b6 rank 0 score 0
+    b5h5 rank 0 score 0
+    b5g5 rank 0 score 0
+    b5f5 rank 0 score 0
+    b5e5 rank 0 score 0
+    b5d5 rank 0 score 0
+    b5c5 rank 0 score 0
+    b5a5 rank 0 score 0
+    b5b4 rank 0 score 0
+    b5b3 rank 0 score 0
+    b5b2 rank 0 score 0
+    b5b1 rank 0 score 0
+    d2e3 rank 130857 score 20000
+    d2d3 rank 0 score 0
+    d2c3 rank 0 score 0
+    d2c2 rank 0 score 0
+    d2d1 rank 0 score 0
+    d2c1 rank 0 score 0
+
+session cursed-root-clock-99-wdl-only
+root 8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 99 1
+path test-data/syzygy:test-data/syzygy/cursed-win-wdl; defaults; ranked by dtz; probing below the root: False
+    d7e8 rank 0 score 0
+    d7c8 rank 0 score 0
+    d7e6 rank 0 score 0
+    d7c6 rank 0 score 0
+    d7f5 rank 0 score 0
+    d7g4 rank 0 score 0
+    d7h3 rank 0 score 0
+    b5b8 rank 0 score 0
+    b5b7 rank 0 score 0
+    b5b6 rank 0 score 0
+    b5h5 rank 0 score 0
+    b5g5 rank 0 score 0
+    b5f5 rank 0 score 0
+    b5e5 rank 0 score 0
+    b5d5 rank 0 score 0
+    b5c5 rank 0 score 0
+    b5a5 rank 0 score 0
+    b5b4 rank 0 score 0
+    b5b3 rank 0 score 0
+    b5b2 rank 0 score 0
+    b5b1 rank 0 score 0
+    d2e3 rank 0 score 0
+    d2d3 rank 0 score 0
+    d2c3 rank 0 score 0
+    d2c2 rank 0 score 0
+    d2d1 rank 0 score 0
+    d2c1 rank 0 score 0
+
+session cursed-root-clock-99-wdl-only-rule-off
+root 8/3B4/8/1R6/5r2/8/3K4/5k2 w - - 99 1
+path test-data/syzygy:test-data/syzygy/cursed-win-wdl; Syzygy50MoveRule=false; ranked by wdl; probing below the root: False
+    d7e8 rank 0 score 0
+    d7c8 rank 0 score 0
+    d7e6 rank 0 score 0
+    d7c6 rank 0 score 0
+    d7f5 rank 0 score 0
+    d7g4 rank 0 score 0
+    d7h3 rank 0 score 0
+    b5b8 rank 0 score 0
+    b5b7 rank 0 score 0
+    b5b6 rank 0 score 0
+    b5h5 rank 0 score 0
+    b5g5 rank 0 score 0
+    b5f5 rank 0 score 0
+    b5e5 rank 0 score 0
+    b5d5 rank 0 score 0
+    b5c5 rank 0 score 0
+    b5a5 rank 0 score 0
+    b5b4 rank 0 score 0
+    b5b3 rank 0 score 0
+    b5b2 rank 0 score 0
+    b5b1 rank 0 score 0
+    d2e3 rank 0 score 0
+    d2d3 rank 0 score 0
+    d2c3 rank 0 score 0
+    d2c2 rank 0 score 0
+    d2d1 rank 0 score 0
+    d2c1 rank 0 score 0
+
 session blessed-root
 root 8/3B4/8/1R6/5r2/4K3/8/5k2 b - - 0 1
-path test-data/syzygy:test-data/syzygy/cursed-win; defaults; ranked by dtz
+path test-data/syzygy:test-data/syzygy/cursed-win; defaults; ranked by dtz; probing below the root: False
     f4f8 rank -262144 score -20000
     f4f7 rank -262144 score -20000
     f4f6 rank -262144 score -20000
@@ -732,7 +1071,7 @@ path test-data/syzygy:test-data/syzygy/cursed-win; defaults; ranked by dtz
 
 session blessed-root-rule-off
 root 8/3B4/8/1R6/5r2/4K3/8/5k2 b - - 0 1
-path test-data/syzygy:test-data/syzygy/cursed-win; Syzygy50MoveRule=false; ranked by dtz
+path test-data/syzygy:test-data/syzygy/cursed-win; Syzygy50MoveRule=false; ranked by dtz; probing below the root: False
     f4f8 rank -262144 score -20000
     f4f7 rank -262144 score -20000
     f4f6 rank -262144 score -20000

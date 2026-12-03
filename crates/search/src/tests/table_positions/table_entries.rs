@@ -7,18 +7,11 @@
 //! minimax has a successor judged past the horizon for fisher-esh.5
 //! (fisher-qd7, `Reference`).
 
-/// Each check below runs at the horizon now and past it once fisher-esh.5
-/// activates its successor.
-macro_rules! at_and_past_the_horizon {
-    ($(#[$attribute:meta])* fn $name:ident / $past:ident => $check:ident;) => {
+/// Runs a check against the reference past the horizon.
+macro_rules! past_the_horizon {
+    ($(#[$attribute:meta])* fn $past:ident => $check:ident;) => {
         $(#[$attribute])*
         #[test]
-        fn $name() -> TestResult {
-            $check(Reference::AtTheHorizon)
-        }
-
-        #[test]
-        #[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
         fn $past() -> TestResult {
             $check(Reference::PastTheHorizon)
         }
@@ -148,9 +141,8 @@ fn check_a_finished_root(reference: Reference) -> TestResult {
     Ok(())
 }
 
-at_and_past_the_horizon! {
-    fn a_finished_root_stores_its_score_as_exact
-        / a_finished_root_stores_its_score_as_exact_past_the_horizon
+past_the_horizon! {
+    fn a_finished_root_stores_its_score_as_exact_past_the_horizon
         => check_a_finished_root;
 }
 
@@ -181,9 +173,8 @@ fn check_a_root_mate(reference: Reference) -> TestResult {
     Ok(())
 }
 
-at_and_past_the_horizon! {
-    fn a_finished_root_stores_a_mate_from_itself
-        / a_finished_root_stores_a_mate_from_itself_past_the_horizon
+past_the_horizon! {
+    fn a_finished_root_stores_a_mate_from_itself_past_the_horizon
         => check_a_root_mate;
 }
 
@@ -210,9 +201,8 @@ fn check_the_best_score_at_two_variations(reference: Reference) -> TestResult {
     Ok(())
 }
 
-at_and_past_the_horizon! {
-    fn a_finished_root_stores_its_best_score_at_two_variations
-        / a_finished_root_stores_its_best_score_at_two_variations_past_the_horizon
+past_the_horizon! {
+    fn a_finished_root_stores_its_best_score_at_two_variations_past_the_horizon
         => check_the_best_score_at_two_variations;
 }
 
@@ -255,9 +245,8 @@ fn check_a_fail_low_from_an_empty_table(reference: Reference) -> TestResult {
     Ok(())
 }
 
-at_and_past_the_horizon! {
-    fn a_fail_low_from_an_empty_table_stores_an_upper_bound_and_no_move
-        / a_fail_low_from_an_empty_table_stores_an_upper_bound_and_no_move_past_the_horizon
+past_the_horizon! {
+    fn a_fail_low_from_an_empty_table_stores_an_upper_bound_and_no_move_past_the_horizon
         => check_a_fail_low_from_an_empty_table;
 }
 
@@ -309,8 +298,7 @@ fn check_a_fail_low_keeps_the_move(reference: Reference) -> TestResult {
     Ok(())
 }
 
-at_and_past_the_horizon! {
-    fn a_fail_low_keeps_the_move_of_an_existing_entry
-        / a_fail_low_keeps_the_move_of_an_existing_entry_past_the_horizon
+past_the_horizon! {
+    fn a_fail_low_keeps_the_move_of_an_existing_entry_past_the_horizon
         => check_a_fail_low_keeps_the_move;
 }

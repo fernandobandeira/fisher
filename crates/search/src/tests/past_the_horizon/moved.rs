@@ -83,75 +83,6 @@ const DEEP: Horizon = Horizon::LookPastWithCutoffsInside;
 /// "The second occurrence in the staged successors").
 const ALONE: Draws = Draws::SecondOccurrence;
 
-/// The search a moved check judges.
-#[derive(Clone, Copy)]
-enum Judged {
-    /// The search that `search` exports.
-    Exported,
-    /// The reference under this horizon, standing in for the search: its root
-    /// moves best first with the legal order kept among equals, and with
-    /// carried memory the ranking of `carried_rankings`. It has no `minimax`
-    /// or `minimax_until_interrupted` of its own.
-    StandingIn(Horizon),
-}
-
-impl Judged {
-    /// One finished depth from fresh memory, with `requested` variations.
-    fn finished(
-        self,
-        draws: Draws,
-        earlier: &[Position],
-        position: &Position,
-        depth: u8,
-        requested: NonZeroU8,
-    ) -> Option<FinishedResult> {
-        match self {
-            Self::Exported => exported(earlier, position, depth, requested),
-            Self::StandingIn(horizon) => {
-                standing_in(draws, horizon)(earlier, position, depth, requested)
-            }
-        }
-    }
-
-    /// One finished depth of a root given alone, with the memory carried
-    /// from the depths before it.
-    fn carried(
-        self,
-        draws: Draws,
-        position: &Position,
-        depth: u8,
-        requested: NonZeroU8,
-        memory: &mut MemoryWithTable,
-    ) -> Option<FinishedResult> {
-        let Self::StandingIn(horizon) = self else {
-            return search_depth(position, depth, requested, memory, || false);
-        };
-        let answer = reference(draws, horizon, &[], position, depth);
-        let ranked = carried_rankings(horizon, draws, position, depth).pop()?;
-        let variations = ranked
-            .into_iter()
-            .take(usize::from(requested.get()))
-            .map(|(movement, score)| {
-                let place = answer
-                    .minimax
-                    .root_moves
-                    .iter()
-                    .position(|&(root_move, _)| root_move == movement);
-                let moves = place
-                    .and_then(|place| answer.variations.get(place))
-                    .cloned()
-                    .unwrap_or_default();
-                (score, moves)
-            })
-            .collect();
-        Some(FinishedResult {
-            score: answer.minimax.score,
-            nodes: answer.minimax.nodes,
-            variations,
-        })
-    }
-}
-
 /// The reference's answer for a position given alone, under `draws`.
 fn root_moves(horizon: Horizon, draws: Draws, position: &Position, depth: u8) -> PlainMinimax {
     reference(draws, horizon, &[], position, depth).minimax
@@ -171,41 +102,27 @@ struct Chosen {
 /// carried memory take no earlier positions, so a root with history gets
 /// `compare` and the settings only.
 fn check_case(
-    judged: Judged,
     horizon: Horizon,
     draws: Draws,
     earlier: &[Position],
     position: &Position,
     depth: u8,
 ) -> Result<Option<Chosen>, String> {
-    let search = move |earlier: &[Position], position: &Position, depth, requested| {
-        judged.finished(draws, earlier, position, depth, requested)
-    };
-    compare(&search, draws, horizon, earlier, position, depth)?;
+    compare(&exported, draws, horizon, earlier, position, depth)?;
     for setting in SETTINGS {
-        check_setting(judged, horizon, draws, earlier, position, depth, setting)?;
+        check_setting(horizon, draws, earlier, position, depth, setting)?;
     }
     if !earlier.is_empty() {
         return Ok(None);
     }
-    let single = match judged {
-        Judged::Exported => check_exported_forms(position, depth)?,
-        Judged::StandingIn(_) => judged
-            .finished(draws, earlier, position, depth, NonZeroU8::MIN)
-            .and_then(|result| result.variations.first()?.1.first().copied()),
-    };
-    let carried = check_carried_memory(judged, horizon, draws, position, depth)?;
+    let single = check_exported_forms(position, depth)?;
+    let carried = check_carried_memory(horizon, draws, position, depth)?;
     Ok(Some(Chosen { single, carried }))
 }
 
 /// `check_case` for a root given alone, with the draws of the search.
-fn check_alone(
-    judged: Judged,
-    horizon: Horizon,
-    position: &Position,
-    depth: u8,
-) -> Result<Chosen, String> {
-    check_case(judged, horizon, ALONE, &[], position, depth)?
+fn check_alone(horizon: Horizon, position: &Position, depth: u8) -> Result<Chosen, String> {
+    check_case(horizon, ALONE, &[], position, depth)?
         .ok_or_else(|| "no result for a root given alone".to_owned())
 }
 
@@ -231,7 +148,6 @@ fn check_exported_forms(position: &Position, depth: u8) -> Result<Option<Move>, 
 /// `several_variations.rs` at one setting, from fresh memory, after the
 /// root's earlier positions.
 fn check_setting(
-    judged: Judged,
     horizon: Horizon,
     draws: Draws,
     earlier: &[Position],
@@ -245,13 +161,11 @@ fn check_setting(
         earlier.len()
     );
     let requested = NonZeroU8::new(setting).ok_or("a setting of 0")?;
-    let result = judged
-        .finished(draws, earlier, position, depth, requested)
+    let result = exported(earlier, position, depth, requested)
         .ok_or_else(|| format!("{case}: no finished depth"))?;
     check_variations(horizon, draws, earlier, position, depth, setting, &result)
         .map_err(|error| format!("{case}: {error}"))?;
-    let single = judged
-        .finished(draws, earlier, position, depth, NonZeroU8::MIN)
+    let single = exported(earlier, position, depth, NonZeroU8::MIN)
         .ok_or_else(|| format!("{case}: no finished depth at setting 1"))?;
     if result.variations.first() != single.variations.first() {
         return Err(format!(
@@ -385,7 +299,6 @@ fn ranking_of(result: &FinishedResult) -> Result<Vec<(String, Score)>, String> {
 /// `move_order_memory.rs`: at each setting, one memory carried from depth 1
 /// to `last` gives the reference's exact ranking at every depth.
 fn check_carried_rankings(
-    judged: Judged,
     horizon: Horizon,
     draws: Draws,
     position: &Position,
@@ -398,8 +311,7 @@ fn check_carried_rankings(
         let mut memory = MemoryWithTable::default();
         for (each, ranked) in (1..=last).zip(&rankings) {
             let case = format!("{} at depth {each}, setting {setting}", position.to_fen());
-            let result = judged
-                .carried(draws, position, each, requested, &mut memory)
+            let result = search_depth(position, each, requested, &mut memory, || false)
                 .ok_or_else(|| format!("{case}: did not finish"))?;
             let expected = root_moves(horizon, draws, position, each);
             if result.score != expected.score {
@@ -429,19 +341,17 @@ fn check_carried_rankings(
 /// an equal-best root move and every prefix at each depth. Returns the move
 /// chosen at the last depth.
 fn check_carried_memory(
-    judged: Judged,
     horizon: Horizon,
     draws: Draws,
     position: &Position,
     depth: u8,
 ) -> Result<Option<Move>, String> {
-    check_carried_rankings(judged, horizon, draws, position, depth, &SETTINGS)?;
+    check_carried_rankings(horizon, draws, position, depth, &SETTINGS)?;
     let mut single = MemoryWithTable::default();
     let mut chosen = None;
     for each in 1..=depth {
         let case = format!("{} at depth {each}, setting 1", position.to_fen());
-        let result = judged
-            .carried(draws, position, each, NonZeroU8::MIN, &mut single)
+        let result = search_depth(position, each, NonZeroU8::MIN, &mut single, || false)
             .ok_or_else(|| format!("{case}: did not finish"))?;
         let expected = root_moves(horizon, draws, position, each);
         chosen = check_finished(horizon, draws, position, each, &result, &expected)
@@ -535,11 +445,9 @@ fn assert_published_move(chosen: &[Option<Move>], record: &mate_in_two::Record) 
 /// their earlier positions included, judged by the reference without
 /// cutoffs, node bound included.
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn every_moved_check_passes_on_the_small_corpus() -> TestResult {
     for case in small_corpus()? {
         check_case(
-            Judged::Exported,
             Horizon::LookPast,
             case.draws,
             &case.earlier,
@@ -555,106 +463,71 @@ fn every_moved_check_passes_on_the_small_corpus() -> TestResult {
 /// `the_search_passes_the_comparison_on_the_corpus_with_cutoffs_past_the_horizon`
 /// of `staged.rs` in the weekly published suite.
 #[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode"]
+#[ignore = "run in release mode by the weekly published suite"]
 fn every_moved_check_passes_on_the_corpus_with_cutoffs_inside() -> TestResult {
-    corpus(Judged::Exported)
+    corpus()
 }
 
 /// `perft_positions_at_depths_four_and_five` of `comparison.rs`, and its
 /// cases of `carried_move_order_memory_keeps_plain_minimax_scores`.
 #[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode"]
+#[ignore = "run in release mode by the weekly published suite"]
 fn every_moved_check_passes_on_the_perft_positions_at_depths_four_and_five() -> TestResult {
-    perft_positions_at_depths_four_and_five(Judged::Exported)
+    perft_positions_at_depths_four_and_five()
 }
 
 /// `last_position_of_each_seeded_walk_at_depth_four` of `comparison.rs`, and
 /// its cases of `carried_move_order_memory_keeps_plain_minimax_scores`.
 #[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode"]
+#[ignore = "run in release mode by the weekly published suite"]
 fn every_moved_check_passes_on_the_last_position_of_each_seeded_walk_at_depth_four() -> TestResult {
-    walk_endpoints_at_depth_four(Judged::Exported)
+    walk_endpoints_at_depth_four()
 }
 
 /// `all_published_mates_in_two_at_depth_four` of `comparison.rs`, and its
 /// cases of `carried_move_order_memory_keeps_plain_minimax_scores`.
 #[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode"]
+#[ignore = "run in release mode by the weekly published suite"]
 fn every_moved_check_passes_on_all_published_mates_at_depth_four() -> TestResult {
-    published_mates_at_depth_four(Judged::Exported)
-}
-
-/// The whole corpus above with the reference standing in for the search:
-/// the checks pass on the reference's own answers. The weekly suite times
-/// this and the three below until fisher-esh.5 activates the tests above.
-#[test]
-#[ignore = "run in release mode by the weekly published suite (D153)"]
-fn the_reference_standing_in_passes_the_corpus() -> TestResult {
-    corpus(Judged::StandingIn(DEEP))
-}
-
-/// The perft positions at depths 4 and 5 with the reference standing in.
-#[test]
-#[ignore = "run in release mode by the weekly published suite (D153)"]
-fn the_reference_standing_in_passes_the_perft_positions_at_depths_four_and_five() -> TestResult {
-    perft_positions_at_depths_four_and_five(Judged::StandingIn(DEEP))
-}
-
-/// The walk endpoints at depth 4 with the reference standing in.
-#[test]
-#[ignore = "run in release mode by the weekly published suite (D153)"]
-fn the_reference_standing_in_passes_the_last_position_of_each_seeded_walk_at_depth_four()
--> TestResult {
-    walk_endpoints_at_depth_four(Judged::StandingIn(DEEP))
-}
-
-/// The 100 published mates at depth 4 with the reference standing in.
-#[test]
-#[ignore = "run in release mode by the weekly published suite (D153)"]
-fn the_reference_standing_in_passes_all_published_mates_at_depth_four() -> TestResult {
-    published_mates_at_depth_four(Judged::StandingIn(DEEP))
+    published_mates_at_depth_four()
 }
 
 /// The whole corpus of `comparison.rs` at today's depths.
-fn corpus(judged: Judged) -> TestResult {
+fn corpus() -> TestResult {
     visit_comparison_corpus(|position, depth| {
-        check_alone(judged, DEEP, position, depth)
+        check_alone(DEEP, position, depth)
             .map(drop)
             .map_err(Into::into)
     })
 }
 
 /// The six perft positions at depths 4 and 5.
-fn perft_positions_at_depths_four_and_five(judged: Judged) -> TestResult {
+fn perft_positions_at_depths_four_and_five() -> TestResult {
     for record in records()? {
         let position = Position::from_fen(record.fen)?;
         for depth in 4..=5 {
-            check_alone(judged, DEEP, &position, depth)?;
+            check_alone(DEEP, &position, depth)?;
         }
     }
     Ok(())
 }
 
 /// The last position of each seeded walk at depth 4.
-fn walk_endpoints_at_depth_four(judged: Judged) -> TestResult {
+fn walk_endpoints_at_depth_four() -> TestResult {
     for last in walk_endpoints()? {
-        check_alone(judged, DEEP, &last, 4)?;
+        check_alone(DEEP, &last, 4)?;
     }
     Ok(())
 }
 
 /// The 100 published mates in two at depth 4, each choosing the published
 /// move from fresh memory and with carried memory.
-fn published_mates_at_depth_four(judged: Judged) -> TestResult {
+fn published_mates_at_depth_four() -> TestResult {
     let records = mate_in_two::records()?;
     assert_eq!(records.len(), 100);
     for record in records {
         let position = Position::from_fen(record.fen)?;
-        let chosen = check_alone(judged, DEEP, &position, 4)?;
+        let chosen = check_alone(DEEP, &position, 4)?;
         assert_published_move(&[chosen.single, chosen.carried], &record);
     }
     Ok(())
@@ -677,8 +550,7 @@ fn walk_endpoints() -> Result<Vec<Position>, Box<dyn Error>> {
 /// position to depth 4; the perft positions to depth 5; the 100 published
 /// mates in two to depth 4, twice, each `go` playing the published move.
 #[test]
-#[ignore = "fisher-esh.5 activates it; run in release mode, by hand, as \
-            `comparison/hash_size.rs` and `comparison/kept_table.rs` ran"]
+#[ignore = "run by hand in release mode"]
 fn deeper_games_on_kept_tables_keep_the_reference_s_scores() -> TestResult {
     let mates = mate_in_two::records()?;
     for game in deeper_games(&mates)? {
@@ -800,7 +672,6 @@ fn tied_positions() -> Result<Vec<(NonZeroU8, Position)>, Box<dyn Error>> {
 /// `move_order_memory.rs`: after depth 1, depth 2 keeps the previous best
 /// first among the equal best, then legal order, at each position's setting.
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn ties_keep_the_previous_best_then_follow_legal_order_past_the_horizon() -> TestResult {
     for (setting, root) in tied_positions()? {
         let previous = root_moves(Horizon::LookPast, ALONE, &root, 1)
@@ -846,7 +717,6 @@ fn ties_keep_the_previous_best_then_follow_legal_order_past_the_horizon() -> Tes
 /// keeps the reference's result at depths 1 to 3, with fresh memory at each
 /// depth and with memory carried across them.
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn a_remembered_reply_keeps_the_reference_s_result() -> TestResult {
     use crate::tests::remembered_move::at_the_same_ply::{
         FIRST_ROOT_MOVE, ROOT, SECOND_ROOT_MOVE, SHARED_REPLY,
@@ -884,7 +754,6 @@ fn a_remembered_reply_keeps_the_reference_s_result() -> TestResult {
 /// root is played as the matching legal move of the position in hand, and the
 /// second search keeps the reference's result.
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_remembered_move_keeps_the_reference_s_result_from_the_position_in_hand() -> TestResult {
     use crate::tests::remembered_move::{FIRST, SECOND, SHARED_MOVE};
     let first = Position::from_fen(FIRST)?;
@@ -951,17 +820,9 @@ fn a_previous_best_loses_priority_in_the_reference_s_ranking() -> TestResult {
 /// The search ranks `LOSES_PRIORITY` as the reference does with carried
 /// memory at setting 2.
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn a_previous_best_loses_priority_when_it_is_no_longer_equal_best_past_the_horizon() -> TestResult {
     let position = Position::from_fen(LOSES_PRIORITY)?;
-    check_carried_rankings(
-        Judged::Exported,
-        Horizon::LookPast,
-        ALONE,
-        &position,
-        2,
-        &[2],
-    )?;
+    check_carried_rankings(Horizon::LookPast, ALONE, &position, 2, &[2])?;
     Ok(())
 }
 

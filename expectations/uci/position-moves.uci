@@ -1,3 +1,9 @@
+# Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/. The search now looks past the
+# horizon (fisher-r6y D141 to D143); a node total stays exact only where no
+# position at the horizon has a capture, a promotion to a queen or a check
+# (D145). expectations/past-the-horizon/README.md lists each changed value,
+# old and new, and its source.
 # Iterative deepening expectations from fisher-5sg.13, 2026-11-24.
 # Scores and per-ply counts independently enumerated with python-chess 1.11.2
 # (https://pypi.org/project/chess/1.11.2/) using fisher-2aj rules 1 to 7.
@@ -33,7 +39,7 @@
 > position startpos moves e2e4 a7a6 e4e5 d7d5 e5d6 e7e6 g1f3 g8f6 f1e2 f8e7 e1g1
 > go
 # Rules 1 and 10. UCI info depth, score and nodes; time, nps and pv as in the header.
-< info depth 1 multipv 1 score {score} nodes 30 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
@@ -44,8 +50,10 @@
 > go
 # Rules 1 to 7 and 10. Black must play g7h8, then f4f8 is checkmate.
 # Python-chess counts 1, 64, 58 and 3599 nodes at plies 1 to 4.
+# Past the horizon (fisher-r6y D141), the checkmate that stands on the
+# horizon of depth 2 is a mate, so mate -1 shows from depth 2.
 < info depth 1 multipv 1 score cp -2500 nodes 1 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp -2500 nodes 66 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 # The only legal reply fails if the castling rook still attacks h8.
@@ -57,7 +65,7 @@
 # The second review reproduced the four-ply score cp -2400 and per-ply
 # counts 1/40/177/6981 with a shakmaty 0.30.3 minimax.
 < info depth 1 multipv 1 score {score} nodes 1 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score {score} nodes 42 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
 # The only legal reply fails if the captured pawn stays on d5.
@@ -67,8 +75,10 @@
 > go
 # Rules 1 to 7 and 10. Black must play a6a7, then d8a5 is checkmate.
 # Python-chess counts 1, 39, 48 and 1923 nodes at plies 1 to 4.
+# Past the horizon (fisher-r6y D141), the checkmate that stands on the
+# horizon of depth 2 is a mate, so mate -1 shows from depth 2.
 < info depth 1 multipv 1 score cp -1700 nodes 1 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp -1700 nodes 41 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 # The only legal reply fails if the promotion creates a queen.
@@ -87,8 +97,10 @@
 > go
 # Rules 1 to 7 and 10. White must promote on a8, then g3h3 is checkmate after any promotion.
 # Python-chess counts 4, 102, 848 and 20013 nodes at plies 1 to 4.
+# Past the horizon (fisher-r6y D141), the checkmate that stands on the
+# horizon of depth 2 is a mate, so mate -1 shows from depth 2.
 < info depth 1 multipv 1 score cp 0 nodes 4 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 # UCI move format and bestmove. Every legal move has a promotion suffix.
@@ -107,10 +119,11 @@
 > position fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1 moves
 > go
 # Rules 4, 5, 7 and 10. Black must play h8h7, then g5g7 is checkmate.
-# Rules 2 and 3 score the horizon by material, so depths before the mate show material.
+# Past the horizon (fisher-r6y D141), a checkmate that stands on the horizon
+# is a mate, so the mate shows from depth 2; depth 1 shows material.
 # Python-chess counts 1, 25, 45 and 1228 nodes at plies 1 to 4.
 < info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp -900 nodes 27 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 # The owner accepts an empty list after FEN too. This position has one legal move.

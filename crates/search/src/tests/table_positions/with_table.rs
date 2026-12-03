@@ -340,12 +340,6 @@ fn below_the_root_the_position_entered_counts_for_the_second_occurrence() -> Tes
 /// played from, and reaches that position's counters (D68). fisher-cba.4:
 /// the copy that plays the remembered `Move` itself.
 #[test]
-fn a_remembered_move_is_played_from_the_position_in_hand() -> TestResult {
-    check_a_remembered_move(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn a_remembered_move_is_played_from_the_position_in_hand_past_the_horizon() -> TestResult {
     check_a_remembered_move(Reference::PastTheHorizon)
 }
@@ -368,27 +362,7 @@ fn check_a_remembered_move(reference: Reference) -> TestResult {
     Ok(())
 }
 
-/// The table's move is tried first, before a capture, also when its entry
-/// comes from a greater remaining depth than the position in hand needs.
-/// The implementer of fisher-cba.4 wrote this check; the check author took
-/// its expected values from plain minimax instead. Every move plain minimax
-/// scores best to the deeper depth is quiet, so the move the deeper search
-/// leaves is quiet, whichever it is. To the shallower depth each of those
-/// scores +300 and the capture of the pawn +400 (`DEEPER_ENTRY`). With beta
-/// at +300 the remembered move, tried first, reaches beta at the first move
-/// played: the score is +300 after one node. A capture tried first would
-/// reach beta too, with +400. fisher-cba.4: the copy that ignores the
-/// table's move. Past the horizon the scores are those of
-/// `DEEPER_ENTRY_PAST_THE_HORIZON`, +100 and +200, and after the remembered
-/// move the other side has no capture, so nothing is played past the
-/// horizon (`a_deeper_entry_scores_its_position_differently`).
 #[test]
-fn the_table_move_is_tried_before_a_capture() -> TestResult {
-    check_the_table_move_first(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_table_move_is_tried_before_a_capture_past_the_horizon() -> TestResult {
     check_the_table_move_first(Reference::PastTheHorizon)
 }
@@ -449,21 +423,9 @@ const SMALL: usize = 4;
 /// Every position uses the one slot.
 const ONE_SLOT: usize = 1;
 
-/// From an empty table, deepening to each depth of the corpus of fisher-4yn,
-/// and to its depth the sample position whose variation passes a position
-/// reached before with other counters (`TRANSPOSED`). fisher-cba.4: the D68
-/// copy, through that position alone; the corpus does not show it.
-/// fisher-cba.7: the copy that uses a greater remaining depth.
-#[test]
-fn the_corpus_from_an_empty_table() -> TestResult {
-    check_the_corpus_from_an_empty_table(Reference::AtTheHorizon)?;
-    check_the_transposed_position(Reference::AtTheHorizon)
-}
-
 /// Past the horizon, the small corpus of `Reference::visit_corpus`, judged
 /// by the reference without cutoffs.
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_corpus_from_an_empty_table_past_the_horizon() -> TestResult {
     check_the_corpus_from_an_empty_table(Reference::PastTheHorizon)
 }
@@ -474,8 +436,7 @@ fn the_corpus_from_an_empty_table_past_the_horizon() -> TestResult {
 /// horizon the position no longer shows the D68 copy, and no other position
 /// scanned does (`TRANSPOSED` says where the copy is caught instead).
 #[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode"]
+#[ignore = "run in release mode by the weekly published suite"]
 fn the_corpus_from_an_empty_table_on_the_whole_corpus_past_the_horizon() -> TestResult {
     check_the_corpus_from_an_empty_table(Reference::PastTheHorizonWithCutoffsInside)?;
     check_the_transposed_position(Reference::PastTheHorizonWithCutoffsInside)
@@ -498,26 +459,13 @@ fn check_the_transposed_position(reference: Reference) -> TestResult {
     )
 }
 
-/// From the table an earlier search of the position two plies before left,
-/// with the rest of its move order memory. Every depth of the later search
-/// is checked, because an entry of the earlier search has a greater
-/// remaining depth than the later search's shallower depths need.
-/// fisher-cba.4: the D68 copy. fisher-cba.7: the copy that uses a greater
-/// remaining depth.
 #[test]
-fn the_corpus_from_a_table_filled_two_plies_before() -> TestResult {
-    check_the_corpus_filled_two_plies_before(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_corpus_from_a_table_filled_two_plies_before_past_the_horizon() -> TestResult {
     check_the_corpus_filled_two_plies_before(Reference::PastTheHorizon)
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode"]
+#[ignore = "run in release mode by the weekly published suite"]
 fn the_corpus_from_a_table_filled_two_plies_before_on_the_whole_corpus_past_the_horizon()
 -> TestResult {
     check_the_corpus_filled_two_plies_before(Reference::PastTheHorizonWithCutoffsInside)
@@ -546,23 +494,13 @@ fn check_the_corpus_filled_two_plies_before(reference: Reference) -> TestResult 
     })
 }
 
-/// From the table a search of the same root to the corpus depth left, every
-/// lesser depth searched again and checked. fisher-cba.7: the copy that
-/// uses a greater remaining depth.
 #[test]
-fn the_corpus_from_a_table_a_deeper_search_filled() -> TestResult {
-    check_the_corpus_a_deeper_search_filled(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_corpus_from_a_table_a_deeper_search_filled_past_the_horizon() -> TestResult {
     check_the_corpus_a_deeper_search_filled(Reference::PastTheHorizon)
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode"]
+#[ignore = "run in release mode by the weekly published suite"]
 fn the_corpus_from_a_table_a_deeper_search_filled_on_the_whole_corpus_past_the_horizon()
 -> TestResult {
     check_the_corpus_a_deeper_search_filled(Reference::PastTheHorizonWithCutoffsInside)
@@ -591,30 +529,13 @@ fn two_plies_after(position: &Position) -> Option<Position> {
     Some(first.legal_moves().first()?.play())
 }
 
-/// From a table of four entries. fisher-cba.7: the copies that use a
-/// greater remaining depth or skip the full position hash. Not the D68 copy
-/// of fisher-cba.4: four entries throw out the entry a position leaves
-/// before the search reaches it again by another path, so the copy's
-/// remembered `Move` is never played where its counters differ. On that
-/// copy at 9ad1cba this check passed, and so did a search of all 300
-/// positions of `strength/ordering-sample.tsv` at depths 4 and 5 with four
-/// entries. `a_remembered_move_is_played_from_the_position_in_hand`, the
-/// corpus checks from an empty table and from a table filled two plies
-/// before, and `mates_reached_at_two_plies` are its checks.
 #[test]
-fn the_corpus_from_a_small_table() -> TestResult {
-    check_the_corpus_from_a_small_table(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_corpus_from_a_small_table_past_the_horizon() -> TestResult {
     check_the_corpus_from_a_small_table(Reference::PastTheHorizon)
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode"]
+#[ignore = "run in release mode by the weekly published suite"]
 fn the_corpus_from_a_small_table_on_the_whole_corpus_past_the_horizon() -> TestResult {
     check_the_corpus_from_a_small_table(Reference::PastTheHorizonWithCutoffsInside)
 }
@@ -625,22 +546,7 @@ fn check_the_corpus_from_a_small_table(reference: Reference) -> TestResult {
     })
 }
 
-/// A position whose own search is interrupted gets no entry of any kind,
-/// not even a best move (D93). Entries of positions below it whose searches
-/// finished may stay, so the table is read for this position's hash alone.
-/// First, the same position searched to the end from an empty table gets an
-/// entry: the table is read where one would be. Then, from another empty
-/// table, its search is interrupted, it has no entry, and searched to the
-/// end with what the interrupted search left, it agrees with plain minimax.
-/// fisher-cba.4 and fisher-cba.7: the copy that stores an entry for an
-/// interrupted search.
 #[test]
-fn an_interrupted_search_leaves_no_entry_for_its_position() -> TestResult {
-    check_an_interrupted_search(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn an_interrupted_search_leaves_no_entry_for_its_position_past_the_horizon() -> TestResult {
     check_an_interrupted_search(Reference::PastTheHorizon)
 }
@@ -672,24 +578,13 @@ fn check_an_interrupted_search(reference: Reference) -> TestResult {
     Ok(())
 }
 
-/// From the table a search left when it was interrupted halfway through the
-/// same depth. `an_interrupted_search_leaves_no_entry_for_its_position` is
-/// the check of the copy that stores an entry for an interrupted search;
-/// this one runs the whole corpus after one.
 #[test]
-fn the_corpus_after_an_interrupted_search() -> TestResult {
-    check_the_corpus_after_an_interrupted_search(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_corpus_after_an_interrupted_search_past_the_horizon() -> TestResult {
     check_the_corpus_after_an_interrupted_search(Reference::PastTheHorizon)
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode"]
+#[ignore = "run in release mode by the weekly published suite"]
 fn the_corpus_after_an_interrupted_search_on_the_whole_corpus_past_the_horizon() -> TestResult {
     check_the_corpus_after_an_interrupted_search(Reference::PastTheHorizonWithCutoffsInside)
 }
@@ -745,25 +640,13 @@ fn nodes_reached(root: &Position, depth: u8) -> Result<u32, String> {
     Ok(nodes)
 }
 
-/// At every setting the corpus uses, deepening from an empty table: every
-/// variation is full length, replays and leads to its exact score at its
-/// place, and the first equals the result at a setting of 1 (D48, D73).
-/// fisher-cba.7: the copy that ends a reported variation with a remembered
-/// score.
 #[test]
-fn every_reported_variation_with_a_table() -> TestResult {
-    check_every_reported_variation(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn every_reported_variation_with_a_table_past_the_horizon() -> TestResult {
     check_every_reported_variation(Reference::PastTheHorizon)
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode"]
+#[ignore = "run in release mode by the weekly published suite"]
 fn every_reported_variation_with_a_table_on_the_whole_corpus_past_the_horizon() -> TestResult {
     check_every_reported_variation(Reference::PastTheHorizonWithCutoffsInside)
 }
@@ -809,22 +692,7 @@ fn deepen(
     search_root(root, depth, setting, memory)
 }
 
-/// The window-edge positions, from a roomy and from a small table: at every
-/// depth up to the chosen one, the root moves and scores at every place are
-/// plain minimax's ranking, with ties kept in legal order behind the
-/// previous best move (D48, D73), and the first variation equals the result
-/// at a setting of 1. This runs the whole search where it moves alpha down
-/// by one; whether a table reaches a bound stored at the old alpha there
-/// depends on the table, so
-/// `with_scores::a_bound_at_alpha_does_not_answer_alpha_minus_one` is the
-/// check of that copy.
 #[test]
-fn the_window_edges() -> TestResult {
-    check_the_window_edges(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_window_edges_past_the_horizon() -> TestResult {
     check_the_window_edges(Reference::PastTheHorizon)
 }
@@ -898,20 +766,7 @@ fn text(moves: &[(Move, Score)]) -> Vec<(String, Score)> {
         .collect()
 }
 
-/// The positions with a forced mate reached at two plies, deepened from one
-/// table through the depth that reaches the mate at the later ply, at
-/// settings 1 and 255: every depth's score, root move and variations agree
-/// with plain minimax. Whether the search meets the first entry again at
-/// the later ply with a window it can end depends on the table, so
-/// `with_scores::a_mate_is_restored_for_the_ply_in_hand` is the check of
-/// the copy that stores a mate distance from the root.
 #[test]
-fn mates_reached_at_two_plies() -> TestResult {
-    check_mates_reached_at_two_plies(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn mates_reached_at_two_plies_past_the_horizon() -> TestResult {
     check_mates_reached_at_two_plies(Reference::PastTheHorizon)
 }
@@ -942,19 +797,7 @@ fn check_mates_reached_at_two_plies(reference: Reference) -> TestResult {
     Ok(())
 }
 
-/// Two positions with different position hashes in a table of one slot,
-/// searched one after the other with one memory, in both orders (D88).
-/// Neither gets the other's score or bound. fisher-cba.7: the copy that
-/// skips the full position hash. A correct comparison of the full hash turns
-/// the other position's entry away before its move could be played, so the
-/// D68 copy is `a_remembered_move_is_played_from_the_position_in_hand`'s.
 #[test]
-fn two_positions_in_one_slot() -> TestResult {
-    check_two_positions_in_one_slot(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn two_positions_in_one_slot_past_the_horizon() -> TestResult {
     check_two_positions_in_one_slot(Reference::PastTheHorizon)
 }
@@ -982,69 +825,4 @@ fn check_two_positions_in_one_slot(reference: Reference) -> TestResult {
 
 fn case(root: &Position, depth: u8, table: &str) -> String {
     format!("{} at depth {depth} from {table}", root.to_fen())
-}
-
-/// The cases of the six checks on the whole corpus above with the reference
-/// standing in for the search: every root of the corpus at today's depths,
-/// each root two plies after it, and `TRANSPOSED`, each depth checked as
-/// `check_against_the_reference` checks a search's, and the last depth at
-/// settings 2, 3 and 255 as `check_every_reported_variation` does. It times
-/// the reference's share of those checks, which ask it the same questions,
-/// in the weekly published suite until fisher-esh.5 activates them; they
-/// run the search with a table, so the reference cannot stand in for it
-/// there.
-#[test]
-#[ignore = "run in release mode by the weekly published suite (D153)"]
-fn the_reference_standing_in_passes_the_table_checks_on_the_whole_corpus() -> TestResult {
-    let reference = Reference::PastTheHorizonWithCutoffsInside;
-    reference.visit_corpus(|root, depth| {
-        check_standing_in(reference, root, depth)?;
-        match two_plies_after(root) {
-            Some(after) => check_standing_in(reference, &after, depth),
-            None => Ok(()),
-        }
-    })?;
-    check_standing_in(
-        reference,
-        &Position::from_fen(TRANSPOSED.fen)?,
-        TRANSPOSED.depth,
-    )
-}
-
-/// The reference's own answer at `setting` as a finished depth.
-fn standing_in(reference: Reference, root: &Position, depth: u8, setting: u8) -> FinishedResult {
-    let found = reference.minimax(root, depth);
-    FinishedResult {
-        score: found.score,
-        nodes: found.nodes,
-        variations: reference.variations(root, depth, setting),
-    }
-}
-
-fn check_standing_in(reference: Reference, root: &Position, depth: u8) -> TestResult {
-    for each in 1..=depth {
-        let single = standing_in(reference, root, each, 1);
-        let case = case(root, each, "the reference standing in");
-        check_against_the_reference(reference, root, each, &single, &case)?;
-        if each < depth {
-            continue;
-        }
-        let single = single
-            .variations
-            .first()
-            .map(|(score, moves)| (*score, moves.as_slice()));
-        for setting in [2, 3, 255] {
-            let result = standing_in(reference, root, each, setting);
-            let variations: Vec<_> = result
-                .variations
-                .iter()
-                .map(|(score, moves)| (*score, moves.as_slice()))
-                .collect();
-            reference
-                .check_variations(root, each, setting, &variations)
-                .and_then(|()| check_first_variation(&variations, single))
-                .map_err(|error| format!("{case}, setting {setting}: {error}"))?;
-        }
-    }
-    Ok(())
 }

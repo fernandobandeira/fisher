@@ -31,7 +31,7 @@ use super::{Draws, Search, compare, exported, reference, standing_in};
 use crate::{
     Score,
     tests::{
-        comparison::{EXAMPLES, move_text, visit_comparison_corpus},
+        comparison::{EXAMPLES, move_text},
         draws::{game_after, second_occurrence::CHOSEN, staged::ROOTS},
         plain_minimax::{Breakage, Horizon},
     },
@@ -224,7 +224,6 @@ fn with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same(
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_search_passes_the_comparison_on_the_small_corpus() -> TestResult {
     let errors: Vec<_> = small_corpus_errors(&exported)?
         .into_iter()
@@ -232,23 +231,6 @@ fn the_search_passes_the_comparison_on_the_small_corpus() -> TestResult {
         .collect();
     assert_eq!(errors, Vec::<String>::new());
     Ok(())
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode, a few minutes"]
-fn the_search_passes_the_comparison_on_the_corpus_with_cutoffs_past_the_horizon() -> TestResult {
-    visit_comparison_corpus(|position, depth| {
-        compare(
-            &exported,
-            Draws::SecondOccurrence,
-            Horizon::LookPastWithCutoffs,
-            &[],
-            position,
-            depth,
-        )
-        .map_err(Into::into)
-    })
 }
 
 /// The reference standing in for the search, with the score of d1d5, a root

@@ -38,7 +38,7 @@ use crate::{
         comparison::{assert_score_and_best_move, move_text, score_value, seen_from_root},
         draw_policy::{drawn_by_rule_or_second_occurrence, second_occurrence_after_root},
         draw_rules::drawn_by_rule,
-        draws::{game_after, staged::search_after, uci_score},
+        draws::{game_after, uci_score},
         plain_minimax::{
             DrawPolicy, chess_position, plain_minimax_second_occurrence,
             plain_minimax_second_occurrence_inside, scored_variations_under_policy,
@@ -275,15 +275,6 @@ fn errors_of(search: &Search) -> Vec<String> {
         .iter()
         .map(|chosen| compare_chosen(search, chosen).err().unwrap_or_default())
         .collect()
-}
-
-#[test]
-fn the_chosen_roots_with_earlier_positions_and_a_table_of_no_entries() -> TestResult {
-    for chosen in &CHOSEN {
-        compare_chosen(&search_after, chosen)?;
-        compare_with_one_variation(&search_after, chosen)?;
-    }
-    Ok(())
 }
 
 #[test]

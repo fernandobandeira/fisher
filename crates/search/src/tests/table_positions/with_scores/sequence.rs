@@ -564,22 +564,7 @@ fn visit(
     Ok(())
 }
 
-/// A sequence of `VISITS` visits (`visit`) to positions below the root,
-/// drawn from `SEED`, on one table at each of `TABLE_SIZES` that is never
-/// emptied. Every search that finishes says only what plain minimax's score
-/// there allows (`check_on_its_side`).
-///
-/// fisher-cba.7: the two copies that passed the fourth review, a
-/// replacement that keeps the old entry's kind of bound and every result
-/// from a window wider than one centipawn stored as a score; and one copy
-/// per clause of D93, listed at the top of `with_scores.rs`.
 #[test]
-fn a_seeded_sequence_of_searches_below_the_root() -> TestResult {
-    check_the_sequence_below_the_root(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn a_seeded_sequence_of_searches_below_the_root_past_the_horizon() -> TestResult {
     check_the_sequence_below_the_root(Reference::PastTheHorizon)
 }
@@ -694,27 +679,7 @@ fn draw_root(
     draw_place(draws, groups)
 }
 
-/// A sequence of `GOS` `go`s drawn from `SEED`, at each of `TABLE_SIZES` on
-/// one table that is never emptied, through
-/// `search_depth` as `deepening` calls it. Each
-/// `go` starts with `next_go`, draws a root with `draw_root`, a `MultiPV` setting
-/// of 2, 3 or 255, and a last depth up to the root's deepest, and deepens to
-/// it; one time in four it is interrupted at a depth and move count drawn
-/// too (1 to 60), which ends the `go`. Every finished depth passes
-/// `check_root`.
-///
-/// fisher-cba.7: the same copies as the sequence below the root, and the
-/// copies of D93's clauses on the root: a move from the table that wins a
-/// tie among equal-best root moves, a reported variation ended by a
-/// remembered score, and a search ended in the table that is not counted
-/// as a node.
 #[test]
-fn a_seeded_sequence_of_gos_at_the_root() -> TestResult {
-    check_the_sequence_of_gos(Reference::AtTheHorizon)
-}
-
-#[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn a_seeded_sequence_of_gos_at_the_root_past_the_horizon() -> TestResult {
     check_the_sequence_of_gos(Reference::PastTheHorizon)
 }

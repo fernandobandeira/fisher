@@ -38,12 +38,9 @@ use shakmaty::{Chess, Position as _};
 
 use super::{StagedDepth, game_after, staged_depths, staged_depths_past_the_horizon, uci_score};
 use crate::{
-    FinishedResult, MoveOrderMemory, Score, SearchResult, TranspositionTable,
+    FinishedResult, Score, SearchResult,
     tests::{
-        comparison::{
-            assert_score_and_best_move, move_text, score_value, seen_from_root,
-            visit_comparison_corpus,
-        },
+        comparison::{assert_score_and_best_move, move_text, score_value, seen_from_root},
         draw_rules::drawn_by_rule,
         past_the_horizon::{Draws, compare, exported},
         plain_minimax::{
@@ -62,23 +59,6 @@ type Search = dyn Fn(&[Position], &Position, u8, NonZeroU8) -> Option<FinishedRe
 
 /// One finished depth of the exported search, given the earlier positions,
 /// with a table of no entries and fresh move order memory.
-pub(super) fn search_after(
-    earlier: &[Position],
-    position: &Position,
-    depth: u8,
-    requested: NonZeroU8,
-) -> Option<FinishedResult> {
-    crate::minimax_variations_until_interrupted(
-        position,
-        earlier,
-        depth,
-        requested,
-        &mut MoveOrderMemory::default(),
-        &mut TranspositionTable::with_entries(0),
-        || false,
-    )
-}
-
 /// The earlier positions and a position, as shakmaty holds them.
 struct Game {
     earlier: Vec<Chess>,
@@ -468,24 +448,6 @@ fn root_drawn(earlier: &[Position], position: &Position) -> bool {
     drawn_by_rule(&game)
 }
 
-#[test]
-fn the_corpus_with_no_earlier_positions_and_a_table_of_no_entries() -> TestResult {
-    visit_comparison_corpus(|position, depth| {
-        compare_with_one_variation(&search_after, &[], position, depth)
-    })
-}
-
-#[test]
-fn the_staged_root_scores_with_earlier_positions_and_a_table_of_no_entries() -> TestResult {
-    let mut depths = 0;
-    for staged in staged_depths()? {
-        compare_staged_depth(&search_after, &staged)?;
-        depths += 1;
-    }
-    assert_eq!(depths, 13, "finished depths in root-scores.tsv");
-    Ok(())
-}
-
 /// `compare_staged_depth` once the search looks past the horizon: every
 /// finished depth of `draws-root-scores.tsv` with its earlier positions,
 /// each root move's score and literal variation as staged there, the
@@ -540,7 +502,6 @@ fn compare_staged_depth_past_the_horizon(staged: &StagedDepth<'_>, horizon: Hori
 /// The finished depths with small roots, judged by the reference without
 /// cutoffs, node bound included.
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_staged_root_scores_past_the_horizon_with_earlier_positions() -> TestResult {
     let mut depths = 0;
     for staged in staged_depths_past_the_horizon(false)? {
@@ -555,8 +516,7 @@ fn the_staged_root_scores_past_the_horizon_with_earlier_positions() -> TestResul
 /// variation's prefixes at depth 4 asks it many times, so it runs in
 /// release.
 #[test]
-#[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
-            run in release mode"]
+#[ignore = "run in release mode by the weekly published suite"]
 fn the_staged_root_scores_of_the_openings_past_the_horizon() -> TestResult {
     let mut depths = 0;
     for staged in staged_depths_past_the_horizon(true)? {
@@ -564,16 +524,6 @@ fn the_staged_root_scores_of_the_openings_past_the_horizon() -> TestResult {
         depths += 1;
     }
     assert_eq!(depths, 8, "finished depths of the openings");
-    Ok(())
-}
-
-#[test]
-fn the_roots_where_a_root_move_reaches_a_draw_by_rule() -> TestResult {
-    for root in &ROOTS {
-        compare_root(&search_after, root)?;
-        let (earlier, position) = game_after(root.fen, root.moves)?;
-        compare_with_one_variation(&search_after, &earlier, &position, root.depth)?;
-    }
     Ok(())
 }
 

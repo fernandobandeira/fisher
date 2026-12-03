@@ -1,3 +1,22 @@
+# Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/. The search now looks past the
+# horizon (fisher-r6y D141 to D143); a node total stays exact only where no
+# position at the horizon has a capture, a promotion to a queen or a check
+# (D145). expectations/past-the-horizon/README.md lists each changed value,
+# old and new, and its source.
+# fisher-esh.3, 2026-12-01. Past the horizon the starting position's depth-2
+# total of 79 depends on the order of moves: after 1.e4 d5, for example, exd5
+# is tried past the horizon (D145). Its two cases move to a position where
+# no capture or check is possible within two plies, 4k3/8/8/p7/P7/8/8/4K3 w,
+# derived by hand as the 79 was: depth 1 plays the 5 king moves; depth 2
+# plays the first root move and its 5 replies (6 nodes), and each of the
+# other 4 root moves and one reply, which already scores cp 0 and cuts off
+# (2 nodes each): 5 + 6 + 4 * 2 = 19. Every position two plies in has
+# material 0 and nothing to try past the horizon, so the count does not
+# depend on the order of moves. reference.py --past-the-horizon plays 5 and
+# 30 nodes without cutoffs (deepest ply 1 and 2). The depth-5 bound below
+# rises from 3138 to 3276.
+#
 # Staged by fisher-4yn.1 on 2026-11-25 for a search that makes cutoffs.
 # Successor of uci/go-nodes.uci (fisher-5sg.5, 2026-11-25), whose sources stand:
 # April 2006 UCI specification https://backscattering.de/chess/uci/,
@@ -39,7 +58,7 @@
 # table; once the table lasts a game (D83), an earlier go would leave entries
 # that cut off depth 2 sooner. After ucinewgame a search equals one in a fresh
 # process (D91), so every expected value stands. The forced position needs no
-# ucinewgame: its go nodes 0 searches nothing, so go nodes 3138 is its first
+# ucinewgame: its go nodes 0 searches nothing, so go nodes 3276 is its first
 # search, and no earlier go reaches its positions; the nodes 1 that follows is
 # its own limit, and the root's only move must be entered for depth 1 to finish.
 > position startpos
@@ -61,17 +80,20 @@
 < info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
-# One node short of depth 2 (fisher-4yn: 439 becomes 78).
+# One node short of depth 2 (fisher-4yn: 439 became 78; fisher-esh.3: the
+# starting position's 79 is no longer exact, so the boundary moves to the
+# blocked pawns, whose depth 2 ends at 19).
+> position fen 4k3/8/8/p7/P7/8/8/4K3 w - - 0 1
 > ucinewgame
-> go nodes 78
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+> go nodes 18
+< info depth 1 multipv 1 score cp 0 nodes 5 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
-# The exact cumulative limit (fisher-4yn: 440 becomes 79).
+# The exact cumulative limit (fisher-4yn: 440 became 79; fisher-esh.3: 19).
 > ucinewgame
-> go nodes 79
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp 0 nodes 79 nps {nps} time {time} pv {pv}
+> go nodes 19
+< info depth 1 multipv 1 score cp 0 nodes 5 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 0 nodes 19 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
@@ -79,10 +101,13 @@
 > go nodes 0
 < bestmove h8g8
 
-# A limit of 3138 finishes at least depth 5 (Knuth and Moore 1975, above).
-> go nodes 3138
+# A limit of 3276 finishes at least depth 5 (Knuth and Moore 1975, above;
+# fisher-esh.3: 3138 was the total without cutoffs that stops at the horizon,
+# 3276 = 1 + 32 + 52 + 990 + 2201 the total of reference.py --past-the-horizon,
+# which plays every move inside the depth and every move it tries past it).
+> go nodes 3276
 < info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
-< info depth 2 multipv 1 score cp -900 nodes 23 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
 < info depth 5 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7

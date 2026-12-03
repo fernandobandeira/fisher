@@ -1,20 +1,17 @@
 #!/bin/sh
 set -eu
 
-# The weekly workflow runs the four parts in parallel jobs, each well within
-# its time limit: `published` needs the Syzygy download; `deep`,
-# `deep-perft` and `deep-table`, the comparisons judged by the reference
-# with cutoffs inside the depth (fisher-r6y D153), do not. With no argument
-# all four run, one after the other.
+# The weekly workflow runs the parts in parallel. Only published needs the
+# Syzygy download. With no argument all parts run in order.
 if [ "$#" -gt 1 ]; then
-    printf 'Usage: %s [published|deep|deep-perft|deep-table]\n' "$0" >&2
+    printf 'Usage: %s [published|deep|deep-perft|deep-table|deep-table-kept]\n' "$0" >&2
     exit 2
 fi
 part=${1:-all}
 case $part in
-    all | published | deep | deep-perft | deep-table) ;;
+    all | published | deep | deep-perft | deep-table | deep-table-kept) ;;
     *)
-        printf 'Usage: %s [published|deep|deep-perft|deep-table]\n' "$0" >&2
+        printf 'Usage: %s [published|deep|deep-perft|deep-table|deep-table-kept]\n' "$0" >&2
         exit 2
         ;;
 esac
@@ -57,27 +54,33 @@ runs() {
 if runs published; then
     check 'Deep perft' -p rules --test positions perft_at_selected_depths
     check 'All 100 published mates' -p search --test search all_published_mates_in_two
-    check 'Plain minimax comparison on the six perft positions' -p search --lib tests::comparison::perft_positions_at_depths_four_and_five
-    check 'Plain minimax comparison on the last position of each seeded walk' -p search --lib tests::comparison::last_position_of_each_seeded_walk_at_depth_four
-    check 'Plain minimax comparison on all 100 published mates' -p search --lib tests::comparison::all_published_mates_in_two_at_depth_four
-    check 'Plain minimax comparison with carried move order memory' -p search --lib tests::comparison::carried_move_order_memory_keeps_plain_minimax_scores
     check 'Plain minimax four-ply node counts' -p search --lib tests::plain_minimax::node_count_matches_published_perft_at_four_plies
     check 'The reference past the horizon on all 100 published mates at depth three' -p search --lib tests::past_the_horizon::mates::the_reference_finds_every_published_mate_in_two_at_depth_three
     check 'Staged Syzygy results for five, six and seven pieces' -p tablebase --test syzygy staged_five_six_and_seven_piece_results
-    check 'Staged root ranks with five pieces' -p search --lib tests::syzygy::the_search_ranks_the_staged_five_piece_roots
+    check 'Staged root ranks with five pieces' -p search --lib tests::syzygy::past_the_horizon::the_search_ranks_the_staged_five_piece_roots_past_the_horizon
 fi
 
 if runs deep; then
     check 'The reference with cutoffs inside the depth on the comparison corpus' -p search --lib tests::past_the_horizon::cutoffs_inside::with_cutoffs_inside_the_reference_scores_the_corpus_as_with_cutoffs_past_the_horizon
-    check 'The moved comparisons on the corpus, the reference standing in' -p search --lib tests::past_the_horizon::moved::the_reference_standing_in_passes_the_corpus
-    check 'The moved comparisons on the last position of each seeded walk, the reference standing in' -p search --lib tests::past_the_horizon::moved::the_reference_standing_in_passes_the_last_position_of_each_seeded_walk_at_depth_four
-    check 'The moved comparisons on all 100 published mates, the reference standing in' -p search --lib tests::past_the_horizon::moved::the_reference_standing_in_passes_all_published_mates_at_depth_four
+    check 'The moved comparisons on the corpus' -p search --lib tests::past_the_horizon::moved::every_moved_check_passes_on_the_corpus_with_cutoffs_inside
+    check 'The moved comparisons on the last position of each seeded walk' -p search --lib tests::past_the_horizon::moved::every_moved_check_passes_on_the_last_position_of_each_seeded_walk_at_depth_four
+    check 'The moved comparisons on all 100 published mates' -p search --lib tests::past_the_horizon::moved::every_moved_check_passes_on_all_published_mates_at_depth_four
 fi
 
 if runs deep-perft; then
-    check 'The moved comparisons on the six perft positions, the reference standing in' -p search --lib tests::past_the_horizon::moved::the_reference_standing_in_passes_the_perft_positions_at_depths_four_and_five
+    check 'The moved comparisons on the six perft positions' -p search --lib tests::past_the_horizon::moved::every_moved_check_passes_on_the_perft_positions_at_depths_four_and_five
 fi
 
 if runs deep-table; then
-    check 'The checks of the transposition table on the whole corpus, the reference standing in' -p search --lib tests::table_positions::with_table::the_reference_standing_in_passes_the_table_checks_on_the_whole_corpus
+    check 'The comparison corpus from an empty table' -p search --lib tests::table_positions::with_table::the_corpus_from_an_empty_table_on_the_whole_corpus_past_the_horizon
+    check 'The comparison corpus from a small table' -p search --lib tests::table_positions::with_table::the_corpus_from_a_small_table_on_the_whole_corpus_past_the_horizon
+    check 'Every reported variation on the comparison corpus' -p search --lib tests::table_positions::with_table::every_reported_variation_with_a_table_on_the_whole_corpus_past_the_horizon
+    check 'The staged root scores of the openings' -p search --lib tests::draws::staged::the_staged_root_scores_of_the_openings_past_the_horizon
+fi
+
+if runs deep-table-kept; then
+    check 'The comparison corpus from a table filled two plies before' -p search --lib tests::table_positions::with_table::the_corpus_from_a_table_filled_two_plies_before_on_the_whole_corpus_past_the_horizon
+    check 'The comparison corpus from a table a deeper search filled' -p search --lib tests::table_positions::with_table::the_corpus_from_a_table_a_deeper_search_filled_on_the_whole_corpus_past_the_horizon
+    check 'The comparison corpus after an interrupted search' -p search --lib tests::table_positions::with_table::the_corpus_after_an_interrupted_search_on_the_whole_corpus_past_the_horizon
+    check 'The knights game returns to earlier roots' -p search --lib tests::table_positions::for_a_game::the_knights_game_comes_back_to_earlier_roots_past_the_horizon
 fi

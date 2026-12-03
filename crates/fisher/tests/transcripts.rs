@@ -168,6 +168,7 @@ mod transcript_documents {
             go_depth => "go-depth",
             startpos_depth_two => "startpos-depth-2",
             go_nodes => "go-nodes",
+            mate_past_the_horizon => "mate-past-the-horizon",
             go_movetime => "go-movetime",
             go_nodes_movetime => "go-nodes-movetime",
             go_white_clock_exhausted => "go-white-clock-exhausted",
@@ -866,7 +867,7 @@ const REPLAY_DEPTH: u8 = 4;
 /// (`principal_variation::verify_past_the_horizon_after`), and with a
 /// `SyzygyPath`, outside a root the tables rank, under D142 too
 /// (`principal_variation::verify_past_the_horizon_with_tables`, fisher-esh.10).
-const SEARCH_LOOKS_PAST_THE_HORIZON: bool = false;
+const SEARCH_LOOKS_PAST_THE_HORIZON: bool = true;
 
 thread_local! {
     /// What the runner expects on this thread: `SEARCH_LOOKS_PAST_THE_HORIZON`,

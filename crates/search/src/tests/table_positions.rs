@@ -1180,22 +1180,10 @@ fn search_without_a_table(position: &Position, remaining: u8, window: (i32, i32)
     .unwrap()
 }
 
-/// The positions the sequences of searches in `with_scores` lean on to
-/// store bounds that are not scores. For each, a window one centipawn wide
-/// above plain minimax's score makes the search as it stands return an upper
-/// bound above that score, and one below it a lower bound below it. If a
-/// change to the move order ends this, the sequences catch less: say so in
-/// the report of the ticket that made it.
-#[test]
-fn the_sequence_positions_return_bounds_away_from_their_scores() -> TestResult {
-    check_bounds_away_from_the_scores(Reference::AtTheHorizon)
-}
-
 /// The same for the search of fisher-esh.5, against the reference past the
 /// horizon. Whether a search returns bounds away from the score depends on
 /// its move order, so nothing can show this before that search exists.
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_sequence_positions_return_bounds_away_from_their_scores_past_the_horizon() -> TestResult {
     check_bounds_away_from_the_scores(Reference::PastTheHorizon)
 }

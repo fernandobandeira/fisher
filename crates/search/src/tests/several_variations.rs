@@ -448,33 +448,10 @@ fn plain_first_variation(root: &Position, depth: u8) -> Option<(Score, Vec<Move>
     scored_variations(root, depth, 1).pop()
 }
 
-fn search_first_variation(root: &Position, depth: u8) -> Option<(Score, Vec<Move>)> {
-    let single = crate::minimax(root, depth);
-    single
-        .best_move
-        .map(|_| (single.score, single.principal_variation))
-}
-
 #[test]
 fn plain_minimax_passes_the_comparison_corpus() -> TestResult {
     check_comparison_corpus(plain_first_variation, |root, depth, requested| {
         Some(scored_variations(root, depth, requested))
-    })
-}
-
-#[test]
-fn search_passes_the_comparison_corpus() -> TestResult {
-    check_comparison_corpus(search_first_variation, |root, depth, requested| {
-        // The driver only requests settings 2, 3 and 255.
-        let requested = std::num::NonZeroU8::new(requested)?;
-        crate::tests::search_depth(
-            root,
-            depth,
-            requested,
-            &mut crate::tests::MemoryWithTable::default(),
-            || false,
-        )
-        .map(|result| result.variations)
     })
 }
 

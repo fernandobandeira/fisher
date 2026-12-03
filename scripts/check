@@ -99,7 +99,8 @@ tests::past_the_horizon::cutoffs_inside::with_cutoffs_inside_the_reference_score
 tests::past_the_horizon::cutoffs_inside::every_broken_cutoff_fails_against_each_slower_form
 tests::table_positions::after_the_root_move_an_earlier_quiet_reply_ties_the_previous_variation_s_reply_past_the_horizon
 tests::draws::the_reference_past_the_horizon_gives_the_staged_root_scores_of_the_openings
-tests::draws::the_staged_root_scores_hold_with_the_second_occurrence'
+tests::draws::the_staged_root_scores_hold_with_the_second_occurrence
+tests::syzygy::past_the_horizon::the_search_compares_with_the_table_reference_on_published_perft_roots_past_the_horizon'
 reference_past_the_horizon() {
     output=$(cargo test --locked --release -p search --lib -- --exact --ignored \
         $reference_past_the_horizon_tests 2>&1) || {
@@ -107,14 +108,14 @@ reference_past_the_horizon() {
         return 1
     }
     # A misspelt name runs nothing and passes, and a run that ends early
-    # prints no summary: require the summary of all ten passing.
-    if ! printf '%s\n' "$output" | grep -Eq '^test result: ok\. 10 passed; 0 failed;'; then
-        printf '%s\nExpected exactly ten ignored tests to run and pass.\n' "$output"
+    # prints no summary: require the summary of all eleven passing.
+    if ! printf '%s\n' "$output" | grep -Eq '^test result: ok\. 11 passed; 0 failed;'; then
+        printf '%s\nExpected exactly eleven ignored tests to run and pass.\n' "$output"
         return 1
     fi
 }
 check 'Reference past the horizon in release' \
-    'cargo test --locked --release -p search --lib -- --exact --ignored <the ten tests named in scripts/check>' \
+    'cargo test --locked --release -p search --lib -- --exact --ignored <the eleven tests named in scripts/check>' \
     reference_past_the_horizon
 check Glossary 'cargo xtask glossary' cargo xtask glossary
 check 'Crate interfaces' 'cargo xtask interfaces' cargo xtask interfaces

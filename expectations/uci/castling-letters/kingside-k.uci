@@ -1,3 +1,9 @@
+# Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/. The search now looks past the
+# horizon (fisher-r6y D141 to D143); a node total stays exact only where no
+# position at the horizon has a capture, a promotion to a queen or a check
+# (D145). expectations/past-the-horizon/README.md lists each changed value,
+# old and new, and its source.
 # Staged by fisher-vls on 2026-11-26 for fisher-4h7.
 # Acceptance from Stockfish 19 (sf_19, edb0d9d), Homebrew arm64 bottle,
 # probed 2026-11-26: https://github.com/official-stockfish/Stockfish/releases/tag/sf_19
@@ -7,14 +13,17 @@
 # The bare command a GUI sends to set the position up, with no moves.
 > position fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1
 > go depth 1
-# fisher-2aj rule 7 and the depth-1 totals in expectations/README.md: the
-# node total at depth 1 is the number of legal moves at the root. With the
-# kingside right there are 15, e1g1 among them; without it there are 14.
-# python-chess 1.11.2 and Stockfish 19 go perft 1 both count 15 for K, KK
-# and H, and 14 for -. Rule 2: no move captures, so every move leaves
-# White up a rook (cp 500). The move stays open: rule 6 picks by
-# the order of legal moves, which no expectation fixes (D48).
-< info depth 1 multipv 1 score cp 500 nodes 15 nps {nps} time {time} pv {pv}
+# With the kingside right there are 15 legal moves, e1g1 among them; without
+# it there are 14. python-chess 1.11.2 and Stockfish 19 go perft 1 both count
+# 15 for K, KK and H, and 14 for -. Restaged by fisher-esh.3 on 2026-12-01
+# for a search that looks past the horizon: h1h8 gives check, so a position
+# at the horizon is in check and the depth-1 total is no longer the number
+# of legal moves; it reads {nodes} (fisher-r6y D145). The accepted e1g1
+# below still shows the right. Rule 2 after D141 and D142, from
+# expectations/searchmoves/reference.py --past-the-horizon: no move wins
+# more, so every move leaves White up a rook (cp 500). The move stays open:
+# rule 6 picks by the order of legal moves, which no expectation fixes (D48).
+< info depth 1 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # Stockfish accepts this position and applies e1g1. Without the right,
 # e1g1 is illegal, and the owner decision for a rejected position sends

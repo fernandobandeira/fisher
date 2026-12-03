@@ -584,67 +584,49 @@ fn kept_depth_zero() -> TestResult {
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_search_uses_the_staged_ranks_with_and_without_dtz_past_the_horizon() -> TestResult {
-    check_staged_ranks(COMMITTED, 3..=4, Searched::LooksPastTheHorizon)
+    check_staged_ranks(COMMITTED, 3..=4)
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it in place of the_search_ranks_the_staged_five_piece_roots \
-            in scripts/check-published-suite; requires the full Syzygy set downloaded by \
-            scripts/fetch-syzygy"]
+#[ignore = "requires the full Syzygy set downloaded by scripts/fetch-syzygy"]
 fn the_search_ranks_the_staged_five_piece_roots_past_the_horizon() -> TestResult {
     let download = syzygy_download()?;
     let [committed] = COMMITTED else {
         return Err("expected one committed table directory".into());
     };
-    check_staged_ranks(
-        &[Path::new(committed), download.as_path()],
-        5..=5,
-        Searched::LooksPastTheHorizon,
-    )
+    check_staged_ranks(&[Path::new(committed), download.as_path()], 5..=5)
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_search_gives_all_344_staged_scores_without_remembered_entries_past_the_horizon() -> TestResult
 {
-    check_staged_search(PAST_ROOT_SCORES, Searched::LooksPastTheHorizon, 0, 344)
+    check_staged_search(PAST_ROOT_SCORES, 0, 344)
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn the_search_gives_the_318_robust_scores_with_remembered_entries_past_the_horizon() -> TestResult {
-    check_staged_search(
-        PAST_ROOT_SCORES,
-        Searched::LooksPastTheHorizon,
-        1 << 16,
-        318,
-    )
+    check_staged_search(PAST_ROOT_SCORES, 1 << 16, 318)
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn below_the_staged_table_roots_the_search_follows_d137_past_the_horizon() -> TestResult {
-    check_below_the_staged_table_roots(Searched::LooksPastTheHorizon)
+    check_below_the_staged_table_roots()
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn wdl_only_keeps_probing_for_a_win_when_dtz_is_needed_past_the_horizon() -> TestResult {
-    check_wdl_only_probing(Searched::LooksPastTheHorizon)
+    check_wdl_only_probing()
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it, and runs it in release mode in the release step of \
-            scripts/check: the reference takes 11 s here in debug"]
+#[ignore = "run once in release mode by scripts/check"]
 fn the_search_compares_with_the_table_reference_on_published_perft_roots_past_the_horizon()
 -> TestResult {
-    check_published_perft_roots(Searched::LooksPastTheHorizon)
+    check_published_perft_roots()
 }
 
 #[test]
-#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
 fn multipv_fills_the_requested_lines_in_tablebase_rank_order_past_the_horizon() -> TestResult {
-    check_multipv_rank_order(Searched::LooksPastTheHorizon)
+    check_multipv_rank_order()
 }

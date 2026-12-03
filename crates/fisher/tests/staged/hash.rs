@@ -23,7 +23,7 @@ use std::{
     io,
     process::{Child, Command},
     sync::Mutex,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use super::{Engine, HANG_TIMEOUT, TranscriptIo, search_info};
@@ -58,6 +58,11 @@ const GO: &str = "go depth 4\n";
 /// write more again.
 const SIZE_POSITION: &str = "position fen 4k3/p1pppppp/8/8/8/8/P1PPPPPP/4K3 w - - 0 1\n";
 const SIZE_GO: &str = "go depth 10\n";
+
+// This search has to fill the 1 MiB table. It exhausted the 30-second
+// wait in hosted coverage. Allow four times that wait for instrumentation,
+// concurrent transcripts, and the 1.7× spread between hosted runners.
+const SIZE_SEARCH_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The first search of a process that searches `SIZE_GO` second. It only
 /// leaves entries in the table, so it is shallow: each check that relies on
@@ -109,12 +114,17 @@ fn ready(engine: &mut Engine) -> io::Result<()> {
 
 /// Sends `go` and reads to its `bestmove`.
 fn search(engine: &mut Engine, go: &str) -> io::Result<Search> {
+    let timeout = if go == SIZE_GO {
+        SIZE_SEARCH_TIMEOUT
+    } else {
+        HANG_TIMEOUT
+    };
     engine.send(go.as_bytes())?;
-    read_search(engine)
+    read_search(engine, timeout)
 }
 
-fn read_search(engine: &mut Engine) -> io::Result<Search> {
-    let deadline = Instant::now() + HANG_TIMEOUT;
+fn read_search(engine: &mut Engine, timeout: Duration) -> io::Result<Search> {
+    let deadline = Instant::now() + timeout;
     let mut lines = Vec::new();
     while let Some(reply) = engine.read_reply(deadline)? {
         if let Some(bestmove) = reply.strip_prefix("bestmove ") {

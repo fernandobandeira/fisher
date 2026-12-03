@@ -8,19 +8,21 @@
 //! first that shows the two sides can differ. No check asks for a table
 //! above 64 MiB, and none sets the maximum (fisher-a2q.1.1).
 //!
-//! No search here tells a size above the default from the default. Above
-//! 16 MiB the table barely fills in a search a check can afford, so whether
-//! 64 MiB searches otherwise than 16 depends on how the search picks a
-//! cluster: with a stand-in at 1a6407f, depth 8 from the starting position
-//! told 64 MiB from 16 by 18 nodes, by 122 with one correct way of picking
-//! a cluster and by 1 with another, and told 64 from 32 by nothing with
-//! either. `a_hash_of_sixty_four_mib_holds_its_memory` sees the size
-//! instead in the memory fisher holds, which depends on no search and no
-//! way of picking a cluster.
+//! No check relies on a search that tells a size above the default from the
+//! default. Above 16 MiB the table barely fills in a search a check can
+//! afford, so whether 64 MiB searches otherwise than 16 depends on how the
+//! search picks a cluster: with a stand-in at 1a6407f, depth 8 from the
+//! starting position told 64 MiB from 16 by 18 nodes, by 122 with one
+//! correct way of picking a cluster and by 1 with another, and told 64 from
+//! 32 by nothing with either. `a_hash_of_sixty_four_mib_holds_its_memory`
+//! sees the size instead in the memory fisher holds, which depends on no
+//! search and no way of picking a cluster.
 
 use std::{
+    collections::BTreeMap,
     io,
     process::{Child, Command},
+    sync::Mutex,
     time::Instant,
 };
 
@@ -32,18 +34,36 @@ const POSITION: &str = "position startpos moves e2e4 e7e5 g1f3 b8c6\n";
 const MULTIPV: &str = "setoption name MultiPV value 2\n";
 const GO: &str = "go depth 4\n";
 
-/// A search whose node total depends on the size of the table. Measured by
-/// the check author on 2026-11-29 at cce5740 with the table's size changed
-/// by hand: from the starting position, `go depth 6` reports 81405 nodes at
-/// depth 6 with 16 MiB and 81415 with 1 MiB. The checks below do not use
-/// those numbers; `the_size_reaches_the_search` fails if a later change to
-/// the search makes the two sizes report the same here, and then this
-/// search must be made deeper.
-const SIZE_POSITION: &str = "position startpos\n";
-const SIZE_GO: &str = "go depth 6\n";
+/// A search that writes more positions than a table of 1 MiB holds, so its
+/// results depend on the size of the table, whether the search stops at the
+/// horizon or looks past it (fisher-esh.10). A table of 1 MiB holds 43,688
+/// entries, one of 16 MiB 699,048 and one of 64 MiB 2,796,200
+/// (`search`'s `table_size.rs`). Counted in copies of fisher whose table
+/// records every write (2026-12-03, at da7bad3 and with fisher-esh.5's
+/// quiescence search), this search writes 82,533 distinct positions at the
+/// horizon and 59,452 past it, so 1 MiB must give up at least 38,845 and
+/// 15,764 of them (it gave up 60,714 and 34,171, and reported 617,427 and
+/// 537,894 nodes against 602,847 and 525,276 at 16 MiB). 16 and 64 MiB keep
+/// nearly all of them (34 and 7 lost at 16 MiB), so no check relies on
+/// those two differing. Kings and pawns alone make few positions past the
+/// horizon and many with depth left, so each node writes more than from
+/// the starting position. The search that stood here, the starting position
+/// at depth 6, wrote 15,846 positions at the horizon and lost 230 of them
+/// to clusters that happened to fill; past the horizon it wrote 5,222 and
+/// lost none, and every size reported the same 34,641 nodes. The checks
+/// below do not use these numbers: `the_size_reaches_the_search` fails if a
+/// later change makes the sizes report the same here, and then this search
+/// must write more again.
+const SIZE_POSITION: &str = "position fen 4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 1\n";
+const SIZE_GO: &str = "go depth 10\n";
+
+/// The first search of a process that searches `SIZE_GO` second. It only
+/// leaves entries in the table, so it is shallow: each check that relies on
+/// what it leaves has a control that shows the second search differs.
+const FILL_GO: &str = "go depth 6\n";
 
 /// What a searched `info` line reports, apart from nps and time.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct Line {
     depth: String,
     multipv: u8,
@@ -53,7 +73,7 @@ struct Line {
 }
 
 /// The lines of one search, and its `bestmove`.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct Search {
     lines: Vec<Line>,
     bestmove: String,
@@ -133,24 +153,49 @@ fn fresh(commands: &[&str], go: &str) -> io::Result<Search> {
     Ok(result)
 }
 
+/// What a fresh process reports for `SIZE_GO` from `SIZE_POSITION` after
+/// `Hash` is set to `mib`, or left at the default for `None`. A search is
+/// the same in every fresh process, so each is run once for all the checks.
+fn fresh_at_size(mib: Option<u32>) -> io::Result<Search> {
+    static FRESH: Mutex<BTreeMap<Option<u32>, Search>> = Mutex::new(BTreeMap::new());
+    let poisoned = |_| io::Error::other("another check panicked while searching");
+    if let Some(found) = FRESH.lock().map_err(poisoned)?.get(&mib) {
+        return Ok(found.clone());
+    }
+    let set = mib.map(hash);
+    let commands: Vec<&str> = set
+        .iter()
+        .map(String::as_str)
+        .chain([SIZE_POSITION])
+        .collect();
+    let result = fresh(&commands, SIZE_GO)?;
+    FRESH.lock().map_err(poisoned)?.insert(mib, result.clone());
+    Ok(result)
+}
+
 /// The second of two identical searches of `GO` from `POSITION` with
 /// `MULTIPV`, in one process, with `between` sent between them.
 fn searched_twice(between: &[&str]) -> io::Result<Search> {
-    second_of_two(&[POSITION, MULTIPV], GO, between)
+    second_of_two(&[POSITION, MULTIPV], [GO, GO], between)
 }
 
-/// The second of two `go` searches in one process started with `commands`,
-/// with `between` sent between them and `readyok` read before the second.
-fn second_of_two(commands: &[&str], go: &str, between: &[&str]) -> io::Result<Search> {
+/// The second of two searches, `first` then `second`, in one process
+/// started with `commands`, with `between` sent between them and `readyok`
+/// read before the second.
+fn second_of_two(
+    commands: &[&str],
+    [first, second]: [&str; 2],
+    between: &[&str],
+) -> io::Result<Search> {
     let mut engine = start(commands)?;
-    search(&mut engine, go)?;
+    search(&mut engine, first)?;
     for command in between {
         engine.send(command.as_bytes())?;
     }
     ready(&mut engine)?;
-    let second = search(&mut engine, go)?;
+    let result = search(&mut engine, second)?;
     quit(engine)?;
-    Ok(second)
+    Ok(result)
 }
 
 /// D105: an accepted Hash value empties the table, also the value already
@@ -213,13 +258,10 @@ fn a_hash_change_keeps_the_position_and_the_multipv_setting() -> io::Result<()> 
 /// 16 MiB.
 #[test]
 fn the_size_reaches_the_search() -> io::Result<()> {
-    let default = fresh(&[SIZE_POSITION], SIZE_GO)?;
-    assert_eq!(
-        fresh(&[hash(16).as_str(), SIZE_POSITION], SIZE_GO)?,
-        default
-    );
+    let default = fresh_at_size(None)?;
+    assert_eq!(fresh_at_size(Some(16))?, default);
     assert_ne!(
-        fresh(&[hash(1).as_str(), SIZE_POSITION], SIZE_GO)?,
+        fresh_at_size(Some(1))?,
         default,
         "a table of 1 MiB reports what one of 16 MiB does here; make SIZE_GO deeper"
     );
@@ -228,8 +270,8 @@ fn the_size_reaches_the_search() -> io::Result<()> {
 
 /// D105: an accepted value takes effect before `readyok`, whether it grows
 /// the table or shrinks it, with no `ucinewgame`. A process searches
-/// `SIZE_GO`, sets another size, reads `readyok` and searches again; the
-/// second search must report what a fresh process at the new size reports.
+/// `FILL_GO`, sets another size, reads `readyok` and searches `SIZE_GO`; that
+/// search must report what a fresh process at the new size reports.
 /// The changes are from the default to 64 MiB, the sequence the fourth
 /// review ran, from 1 to 64 and from 64 to 1. Two controls show the
 /// comparisons can fail: a fresh process at 1 MiB reports something else
@@ -239,12 +281,13 @@ fn the_size_reaches_the_search() -> io::Result<()> {
 /// size. Fails on the copy that applies a smaller size at once but keeps a
 /// larger one pending until `ucinewgame`, and on the copy that does the
 /// reverse, whether or not either empties the table it keeps. From the
-/// default to 64 MiB it can catch only a copy that keeps the table it has:
-/// emptied, a table of 16 MiB reports here what one of 64 does.
+/// default to 64 MiB it is sure to catch only a copy that keeps the table it
+/// has: emptied, a table of 16 MiB loses so few positions here that whether
+/// it reports what one of 64 does is chance (`SIZE_POSITION`).
 #[test]
 fn a_hash_change_sizes_the_next_search() -> io::Result<()> {
-    let one = fresh(&[hash(1).as_str(), SIZE_POSITION], SIZE_GO)?;
-    let sixty_four = fresh(&[hash(64).as_str(), SIZE_POSITION], SIZE_GO)?;
+    let one = fresh_at_size(Some(1))?;
+    let sixty_four = fresh_at_size(Some(64))?;
     assert_ne!(
         one, sixty_four,
         "control: a table of 1 MiB reports what one of 64 MiB does here; make SIZE_GO deeper"
@@ -261,13 +304,13 @@ fn a_hash_change_sizes_the_next_search() -> io::Result<()> {
             .chain([SIZE_POSITION])
             .collect();
         assert_ne!(
-            &second_of_two(&commands, SIZE_GO, &[])?,
+            &second_of_two(&commands, [FILL_GO, SIZE_GO], &[])?,
             expected,
             "control: from {from:?} MiB with no Hash change, the second search reports \
              what a fresh process at {to} MiB does"
         );
         assert_eq!(
-            &second_of_two(&commands, SIZE_GO, &[hash(to).as_str()])?,
+            &second_of_two(&commands, [FILL_GO, SIZE_GO], &[hash(to).as_str()])?,
             expected,
             "Hash {to} after a search from {from:?} MiB"
         );
@@ -275,16 +318,16 @@ fn a_hash_change_sizes_the_next_search() -> io::Result<()> {
     Ok(())
 }
 
-/// D105: `ucinewgame` keeps the size. A process sets 1 MiB, searches, sends
-/// `ucinewgame` and searches again: the second search reports what a fresh
-/// process at 1 MiB reports (D91). `the_size_reaches_the_search` shows that
+/// D105: `ucinewgame` keeps the size. A process sets 1 MiB, searches
+/// `FILL_GO`, sends `ucinewgame` and searches `SIZE_GO`: that search reports
+/// what a fresh process at 1 MiB reports (D91). `the_size_reaches_the_search` shows that
 /// one at 16 MiB reports something else. Fails on the copy whose
 /// `ucinewgame` builds a table of the default size.
 #[test]
 fn ucinewgame_keeps_the_size() -> io::Result<()> {
-    let expected = fresh(&[hash(1).as_str(), SIZE_POSITION], SIZE_GO)?;
+    let expected = fresh_at_size(Some(1))?;
     let mut engine = start(&[hash(1).as_str(), SIZE_POSITION])?;
-    search(&mut engine, SIZE_GO)?;
+    search(&mut engine, FILL_GO)?;
     engine.send(b"ucinewgame\n")?;
     ready(&mut engine)?;
     let after = search(&mut engine, SIZE_GO)?;

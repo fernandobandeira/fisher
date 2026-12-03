@@ -98,15 +98,26 @@ fn session_output(
     String::from_utf8(output).map_err(io::Error::other)
 }
 
+/// The search of `fisher`'s `staged/hash.rs` (`SIZE_POSITION`, `SIZE_GO`):
+/// it writes more positions than a table of 1 MiB holds, whether the search
+/// stops at the horizon or looks past it, so 1 MiB must give some up. The
+/// starting position at depth 6 stopped telling the sizes apart past the
+/// horizon (fisher-esh.10, `expectations/past-the-horizon/README.md`).
+const SIZE_SEARCH: &[u8] = b"position fen 4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 1\n\
+                             isready\ngo depth 10\n";
+
 #[test]
 fn a_hash_change_sizes_the_real_workers_table() -> io::Result<()> {
-    let default = nodes_at_depth_six(b"isready\ngo depth 6\n")?;
-    let resized = nodes_at_depth_six(b"setoption name Hash value 1\nisready\ngo depth 6\n")?;
+    let default = nodes_at_the_last_depth(SIZE_SEARCH)?;
+    let resized = nodes_at_the_last_depth(
+        &[b"setoption name Hash value 1\n".as_slice(), SIZE_SEARCH].concat(),
+    )?;
     assert_ne!(resized, default);
     Ok(())
 }
 
-fn nodes_at_depth_six(commands: &[u8]) -> io::Result<u64> {
+/// The node total of the last finished depth of the one `go` in `commands`.
+fn nodes_at_the_last_depth(commands: &[u8]) -> io::Result<u64> {
     let (input, mut gui) = io::pipe()?;
     let (replies, output) = io::pipe()?;
     let session =
@@ -119,7 +130,7 @@ fn nodes_at_depth_six(commands: &[u8]) -> io::Result<u64> {
     let mut nodes = None;
     for reply in replies {
         let reply = reply?;
-        if reply.starts_with("info depth 6 ") {
+        if reply.starts_with("info depth ") {
             nodes = reply
                 .split_whitespace()
                 .skip_while(|&word| word != "nodes")
@@ -134,7 +145,7 @@ fn nodes_at_depth_six(commands: &[u8]) -> io::Result<u64> {
     session
         .join()
         .map_err(|_| io::Error::other("session thread died"))??;
-    nodes.ok_or_else(|| io::Error::other("search did not report nodes at depth 6"))
+    nodes.ok_or_else(|| io::Error::other("search did not report nodes"))
 }
 
 #[test]

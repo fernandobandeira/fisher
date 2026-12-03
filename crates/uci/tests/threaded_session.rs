@@ -22,6 +22,17 @@ use session_rules::{Event, HANG_TIMEOUT, ScriptedInput, check, scripted_input};
 const A: &str = "position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1";
 const B: &str = "position fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1";
 const PUZZLE: &str = "position fen 5r1k/pp4pp/5p2/1BbQp1r1/7K/7P/1PP3P1/3R3R b - - 3 26";
+/// The fork of `deepening`'s tests (fisher-qd7,
+/// `expectations/past-the-horizon/README.md`): after any Black move White has
+/// no capture and is not in check, so depth 1 plays its 15 legal moves
+/// whether the search stops at the horizon or looks past it, and b5a4 alone
+/// is best at cp 300 with the variation b5a4. Past the horizon depth 2
+/// answers b5a4 with Ng5f7+: d8d3 alone is best at cp 100, and the reply is
+/// one of the four the reference scores best, a4b2, a4b6, a4c5 and g5f7.
+const FORK: &str = "position fen 3r3k/6p1/8/1p4N1/N7/3P4/8/7K b - - 0 1";
+/// The replies of `FORK`'s depth 2 past the horizon that the reference
+/// scores best after d8d3.
+const FORK_REPLIES: [&str; 4] = ["a4b2", "a4b6", "a4c5", "g5f7"];
 
 enum Recorded {
     Command(&'static str),
@@ -607,20 +618,22 @@ fn interrupt_real_search_on_exit(quit: bool) -> io::Result<()> {
             }
         });
     });
-    session.command(PUZZLE)?;
+    // The fork's depth 1 holds whether the search looks past the horizon or
+    // not (fisher-esh.10); the puzzle's does not.
+    session.command(FORK)?;
     session.command("go infinite")?;
     let info = session.reply()?;
     assert!(
-        info.starts_with("info depth 1 multipv 1 score cp -600 nodes 30 nps "),
+        info.starts_with("info depth 1 multipv 1 score cp 300 nodes 15 nps "),
         "{info}"
     );
-    assert!(info.ends_with(" pv g5g2\n"), "{info}");
+    assert!(info.ends_with(" pv b5a4\n"), "{info}");
     if quit {
         session.command("quit")?;
     } else {
         session.eof();
     }
-    assert_eq!(session.finish()?, ["bestmove g5g2\n"]);
+    assert_eq!(session.finish()?, ["bestmove b5a4\n"]);
     Ok(())
 }
 
@@ -873,8 +886,24 @@ fn starting_position_reports_time_and_nps_at_the_depth_cap() -> io::Result<()> {
     Ok(())
 }
 
+/// The only legal move, c3c2, stalemates White. A search that stops at the
+/// horizon scores it by material at depth 1, cp 400, and 0 from depth 2.
 #[test]
 fn holds_the_move_at_the_production_depth_cap() -> io::Result<()> {
+    hold_the_move_at_the_production_depth_cap(400)
+}
+
+/// The same once the search looks past the horizon: the stalemate is
+/// settled at the horizon (fisher-r6y D141), so every depth scores 0.
+/// reference.py `--past-the-horizon` gives cp 0 by c3c2 at depth 1, and the
+/// search at the horizon already gives 0 from depth 2 (fisher-esh.10).
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn holds_the_move_at_the_production_depth_cap_past_the_horizon() -> io::Result<()> {
+    hold_the_move_at_the_production_depth_cap(0)
+}
+
+fn hold_the_move_at_the_production_depth_cap(depth_one_cp: i32) -> io::Result<()> {
     let (held, at_depth_cap) = mpsc::channel();
     let session = Session::start(move |game, request, report| {
         deepening::search(game, request, &mut |event| {
@@ -889,7 +918,7 @@ fn holds_the_move_at_the_production_depth_cap() -> io::Result<()> {
     session.command("go infinite")?;
     for depth in 1..=255 {
         let line = session.reply()?;
-        let cp = if depth == 1 { 400 } else { 0 };
+        let cp = if depth == 1 { depth_one_cp } else { 0 };
         assert!(
             line.starts_with(&format!(
                 "info depth {depth} multipv 1 score cp {cp} nodes {depth} nps "
@@ -914,26 +943,46 @@ mod movetime;
 #[test]
 fn commands_on_either_side_of_the_depth_limit() -> io::Result<()> {
     for command in [Some("stop"), Some("quit"), None] {
-        depth_limit_with_command(command, true)?;
-        depth_limit_with_command(command, false)?;
+        depth_limit_with_command(command, true, Horizon::Stops)?;
+        depth_limit_with_command(command, false, Horizon::Stops)?;
     }
     Ok(())
 }
 
-fn depth_limit_with_command(command: Option<&'static str>, command_first: bool) -> io::Result<()> {
+/// The same once the search looks past the horizon, on `FORK`, whose depths
+/// 1 and 2 the reference gives there (fisher-esh.10): the puzzle scores mate
+/// 2 by c5f2 already at depth 1.
+#[test]
+#[ignore = "fisher-esh.5 activates it: the search looks past the horizon"]
+fn commands_on_either_side_of_the_depth_limit_past_the_horizon() -> io::Result<()> {
+    for command in [Some("stop"), Some("quit"), None] {
+        depth_limit_with_command(command, true, Horizon::LooksPast)?;
+        depth_limit_with_command(command, false, Horizon::LooksPast)?;
+    }
+    Ok(())
+}
+
+/// Which search a check of real search expects.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Horizon {
+    Stops,
+    LooksPast,
+}
+
+fn depth_limit_with_command(
+    command: Option<&'static str>,
+    command_first: bool,
+    horizon: Horizon,
+) -> io::Result<()> {
     let mut session = search_to_depth_limit(command_first);
-    session.command(PUZZLE)?;
-    session.command("go depth 2")?;
-    expect_puzzle_depth(&session, 1, -600, 30..=30, "g5g2")?;
+    let depth_one_move = search_to_depth_one(&session, horizon)?;
     if !command_first {
-        // The lower bound of 90 comes from fact 5 in expectations/uci-cutoff/README.md.
-        expect_puzzle_depth(&session, 2, -700, 90..=1308, "c5f2 g2g3")?;
-        assert_eq!(session.reply()?, "bestmove c5f2 ponder g2g3\n");
+        expect_depth_two(&session, horizon)?;
     }
 
     send_release_command(&mut session, command)?;
     if command_first {
-        assert_eq!(session.reply()?, "bestmove g5g2\n");
+        assert_eq!(session.reply()?, format!("bestmove {depth_one_move}\n"));
     }
     if command == Some("stop") {
         session.command("isready")?;
@@ -942,6 +991,31 @@ fn depth_limit_with_command(command: Option<&'static str>, command_first: bool) 
     }
     assert_eq!(session.finish()?, Vec::<String>::new());
     Ok(())
+}
+
+/// Reads depth 2 and the `bestmove` sent from it.
+fn expect_depth_two(session: &Session, horizon: Horizon) -> io::Result<()> {
+    match horizon {
+        Horizon::Stops => {
+            // The lower bound of 90 comes from fact 5 in expectations/uci-cutoff/README.md.
+            expect_puzzle_depth(session, 2, -700, 90..=1308, "c5f2 g2g3")?;
+            assert_eq!(session.reply()?, "bestmove c5f2 ponder g2g3\n");
+            Ok(())
+        }
+        Horizon::LooksPast => expect_fork_depth_two(session),
+    }
+}
+
+/// Sends the position and `go depth 2`, reads depth 1, and returns its move.
+fn search_to_depth_one(session: &Session, horizon: Horizon) -> io::Result<&'static str> {
+    let (position, cp, nodes, movement) = match horizon {
+        Horizon::Stops => (PUZZLE, -600, 30, "g5g2"),
+        Horizon::LooksPast => (FORK, 300, 15, "b5a4"),
+    };
+    session.command(position)?;
+    session.command("go depth 2")?;
+    expect_puzzle_depth(session, 1, cp, nodes..=nodes, movement)?;
+    Ok(movement)
 }
 
 fn send_release_command(session: &mut Session, command: Option<&'static str>) -> io::Result<()> {
@@ -970,6 +1044,35 @@ fn search_to_depth_limit(command_first: bool) -> Session {
             }
         });
     })
+}
+
+/// `FORK`'s depth 2 past the horizon, as `deepening`'s
+/// `the_fork_keeps_the_last_finished_depth_past_the_horizon` reads it: a
+/// total between 15 + 15 and 15 + 647, the moves the reference without
+/// cutoffs plays (D145), cp 100, a variation that starts with d8d3 and one
+/// of `FORK_REPLIES`, and that reply as the ponder move.
+fn expect_fork_depth_two(session: &Session) -> io::Result<()> {
+    let line = session.reply()?;
+    let Some((total, rest)) = line
+        .strip_prefix("info depth 2 multipv 1 score cp 100 nodes ")
+        .and_then(|rest| rest.split_once(" nps "))
+    else {
+        return Err(io::Error::other(format!(
+            "unexpected depth report: {line:?}"
+        )));
+    };
+    let total = total.parse::<u64>().map_err(io::Error::other)?;
+    assert!((15 + 15..=15 + 647).contains(&total), "{line}");
+    let variation = rest
+        .split_once(" pv ")
+        .map(|(_, variation)| variation.trim_end())
+        .ok_or_else(|| io::Error::other(format!("no variation: {line:?}")))?;
+    let mut moves = variation.split(' ');
+    assert_eq!(moves.next(), Some("d8d3"), "{line}");
+    let reply = moves.next().unwrap_or_default();
+    assert!(FORK_REPLIES.contains(&reply), "{line}");
+    assert_eq!(session.reply()?, format!("bestmove d8d3 ponder {reply}\n"));
+    Ok(())
 }
 
 fn expect_puzzle_depth(

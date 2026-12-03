@@ -470,9 +470,9 @@ fn the_corpus_from_an_empty_table_past_the_horizon() -> TestResult {
 
 /// The whole corpus at today's depths and `TRANSPOSED`, judged by the third
 /// form (D153), as the test at the horizon judges them. The search of
-/// fisher-esh.5 may send `TRANSPOSED`'s variation another way, and then the
-/// position stops showing the D68 copy: run the sample again, as
-/// `TRANSPOSED` says.
+/// fisher-esh.5 sends `TRANSPOSED`'s variation another way, so past the
+/// horizon the position no longer shows the D68 copy, and no other position
+/// scanned does (`TRANSPOSED` says where the copy is caught instead).
 #[test]
 #[ignore = "fisher-esh.5 activates it, and adds it to the weekly published suite: \
             run in release mode"]

@@ -12,12 +12,12 @@ import re
 from pathlib import Path, PurePosixPath
 import subprocess
 import sys
-from tempfile import TemporaryDirectory, mkdtemp
+from tempfile import TemporaryDirectory, gettempdir, mkdtemp
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 from heavy_check import check_output, heavy_check_lock, run
-from mutation_watchdog import supervise
+from mutation_watchdog import require_direct_test_launch, supervise
 
 ROOT = Path(__file__).resolve().parent.parent
 BINDINGS_MANIFEST = ROOT / "scripts/mutation-bindings/Cargo.toml"
@@ -187,31 +187,88 @@ def verify_mutants(expected, actual, label):
         )
 
 
-def validate_nextest_result(item, output):
+def read_scenario_log(item, output):
+    log = output / item["log_path"]
+    lines = log.read_text(errors="replace").splitlines()
+    if any(re.match(r"^info: (?:for the (?:host|target) platform, )?using target runner ", line)
+           or re.match(r"^(?:warn|warning): could not determine target runner", line) for line in lines):
+        raise ValueError(f"Nextest reported a Cargo target runner. Inspect {log}.")
+    return log, lines
+
+
+def test_summary(log, lines):
+    summaries = [line for line in lines if line.startswith("     Summary [")]
+    if len(summaries) == 1:
+        match = re.fullmatch(r"     Summary \[[^\]]+\] (\d+)(?:/\d+)? tests? run: (.+)", summaries[0])
+        if match:
+            return int(match[1]), match[2]
+    raise ValueError(f"Expected exactly one nextest test summary. Inspect {log}.")
+
+
+def baseline_test_counts(item, output):
+    log, lines = read_scenario_log(item, output)
+    tests_run, _ = test_summary(log, lines)
+    passed = re.compile(r"^\s+(?:PASS|LEAK|FLAKY \d+/\d+) \[[^\]]+\] \(\s*\d+/\d+\) ([\w-]+)(?=::| )")
+    counts = Counter(match[1] for line in lines if (match := passed.match(line)))
+    if not tests_run or sum(counts.values()) != tests_run:
+        raise ValueError(f"Could not count every baseline test by package. Inspect {log}.")
+    return counts
+
+
+def compile_error_in_package(lines, package):
+    for line in lines:
+        if not line.startswith("{"):
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if record.get("reason") == "compiler-message" and record["message"]["level"] == "error":
+            package_id = record["package_id"]
+            fragment = package_id.rsplit("#", 1)[-1]
+            name = fragment.split("@", 1)[0] if "@" in fragment else Path(record["manifest_path"]).parent.name
+            if package_id.startswith("path+") and name == package:
+                return True
+    return False
+
+
+def validate_nextest_result(item, output, baseline_counts):
     summary = item["summary"]
     last = item["phase_results"][-1]
     phase, status = last["phase"], last["process_status"]
+    log, lines = read_scenario_log(item, output)
     if summary == "Timeout" and phase in {"Build", "Test"} and status == "Timeout":
         return
 
-    log = output / item["log_path"]
     # Cargo-mutants treats any nonzero test exit as caught. Nextest can also
     # exit 100 for a cancelled run or a failure to execute a test.
     if (phase, status) != NEXTEST_RESULTS.get(summary):
         raise ValueError(f"Unexpected nextest {phase} result {status!r}. Inspect {log}.")
+    package = item["scenario"]["Mutant"]["package"]
+    if summary == "Unviable":
+        if any(re.search(r"\(signal: \d+.*\)$", line) for line in lines):
+            raise ValueError(f"A Cargo build process was killed by a signal. Inspect {log}.")
+        if not compile_error_in_package(lines, package):
+            raise ValueError(f"Cargo did not report a compile error in {package}. Inspect {log}.")
+        return
+
+    tests_run, results = test_summary(log, lines)
+    if summary == "MissedMutant":
+        expected = baseline_counts[package]
+        if not tests_run or tests_run != expected:
+            raise ValueError(f"Nextest ran {tests_run} tests in {package}. Baseline ran {expected}. Inspect {log}.")
+        return
+
     if summary == "CaughtMutant":
-        with log.open(errors="replace") as stream:
-            summaries = []
-            for line in stream:
-                if line.startswith("     Summary ["):
-                    summaries.append(line)
-                if (line.startswith(("  Cancelling due to ", "     Killing due to "))
-                        and not line.startswith("  Cancelling due to test failure")):
-                    raise ValueError(f"Nextest cancelled the test run. Inspect {log}.")
-        if (len(summaries) != 1
-                or not re.search(r", [1-9][0-9]* failed\b", summaries[0])
-                or " exec failed" in summaries[0]):
+        if any(line.startswith(("  Cancelling due to ", "     Killing due to "))
+               and not line.startswith("  Cancelling due to test failure") for line in lines):
+            raise ValueError(f"Nextest cancelled the test run. Inspect {log}.")
+        if (not re.search(r", [1-9][0-9]* failed\b", results)
+                or " exec failed" in results):
             raise ValueError(f"Nextest did not report a test failure without execution errors. Inspect {log}.")
+        if ("due to being leaky" in results
+                or "           - test configured to fail if flaky" in lines):
+            raise ValueError(f"Nextest attributed a failure to a leak or flaky test. Inspect {log}.")
 
 
 def read_results(output, allow_empty=False):
@@ -223,18 +280,18 @@ def read_results(output, allow_empty=False):
     report = json.loads((output / "outcomes.json").read_text())
     if not report["end_time"]:
         raise ValueError(f"Mutation report is incomplete: {output}")
-    baselines = []
+    baselines = [item for item in report["outcomes"] if item["scenario"] == "Baseline"]
+    if [item["summary"] for item in baselines] != ["Success"]:
+        raise ValueError(f"Mutation report has no successful baseline: {output}")
+    baseline_counts = baseline_test_counts(baselines[0], output)
     results = []
     for item in report["outcomes"]:
         if item["scenario"] == "Baseline":
-            baselines.append(item["summary"])
             continue
-        validate_nextest_result(item, output)
+        validate_nextest_result(item, output, baseline_counts)
         diff = (output / item["diff_path"]).read_text()
         mutant = {**item["scenario"]["Mutant"], "diff": diff}
         results.append((mutant, OUTCOMES[item["summary"]]))
-    if baselines != ["Success"]:
-        raise ValueError(f"Mutation report has no successful baseline: {output}")
     verify_mutants(planned, (mutant for mutant, _ in results), output)
     return results
 
@@ -269,14 +326,22 @@ def reviewed_results(results, bindings):
 
 def write_test_part(path, mutant, summary="CaughtMutant"):
     path.mkdir(exist_ok=True)
+    mutant = {"package": "fixture", **mutant}
     (path / "mutants.json").write_text(json.dumps([{**mutant, "diff": "diff\n"}]))
     (path / "change.diff").write_text("diff\n")
-    (path / "scenario.log").write_text("     Summary [   0.010s] 1/2 tests run: 0 passed, 1 failed\n")
+    (path / "baseline.log").write_text(
+        "        PASS [   0.003s] (1/1) fixture witness\n"
+        "     Summary [   0.005s] 1 test run: 1 passed, 0 skipped\n"
+    )
+    (path / "scenario.log").write_text(
+        "     Summary [   0.010s] 1 test run: "
+        + ("0 passed, 1 failed\n" if summary == "CaughtMutant" else "1 passed, 0 skipped\n")
+    )
     status = {"Failure": 100} if summary == "CaughtMutant" else "Success"
     (path / "outcomes.json").write_text(json.dumps({
         "end_time": "finished",
         "outcomes": [
-            {"scenario": "Baseline", "summary": "Success"},
+            {"scenario": "Baseline", "summary": "Success", "log_path": "baseline.log"},
             {"scenario": {"Mutant": mutant}, "summary": summary, "diff_path": "change.diff",
              "log_path": "scenario.log", "phase_results": [{"phase": "Test", "process_status": status}]},
         ],
@@ -294,7 +359,7 @@ def test_merge_parts():
 
     with TemporaryDirectory() as temporary:
         directory = Path(temporary)
-        first, second = {"name": "first mutant"}, {"name": "second mutant"}
+        first, second = ({"name": name, "package": "fixture"} for name in ("first mutant", "second mutant"))
         expected = [{**mutant, "diff": "diff\n"} for mutant in (first, second)]
         write_test_part(directory / "mutation-part-0", first)
         expect_failure(directory, expected, "Missing mutation parts: mutation-part-1")
@@ -323,6 +388,7 @@ def test_shard_notice():
         with ExitStack() as stack:
             stack.enter_context(patch(__name__ + ".check_version"))
             stack.enter_context(patch(__name__ + ".check_nextest_version"))
+            stack.enter_context(patch(__name__ + ".require_direct_test_launch"))
             stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
             stack.enter_context(patch(__name__ + ".supervise", return_value=2))
             stack.enter_context(redirect_stdout(StringIO()))
@@ -682,8 +748,10 @@ def run_mutants(args, lock_fd):
     # Preserve each source copy until the watchdog has drained its executables.
     command.extend([
         "--leak-dirs", "--cargo-arg=--cargo-message-format=json",
-        "--cargo-test-arg=--test-threads=1",
-        "--cargo-test-arg=--color=never", "--cargo-test-arg=--message-format=human",
+        "--cargo-arg=--user-config-file=none", "--cargo-arg=--color=never",
+        "--cargo-test-arg=--test-threads=1", "--cargo-test-arg=--no-tests=fail",
+        "--cargo-test-arg=--ignore-default-filter", "--cargo-test-arg=--status-level=pass",
+        "--cargo-test-arg=--final-status-level=none", "--cargo-test-arg=--message-format=human",
     ])
     if args.shard is not None:
         command.extend(["--shard", args.shard, "--sharding", "round-robin"])
@@ -796,6 +864,7 @@ def check_mutants(args, lock_fd):
         results = merge_parts(args.merge, args.parts, expected, args.scope)
         return check_results(results, "the mutation-part artifacts under log/", args.scope)
     check_nextest_version()
+    require_direct_test_launch(ROOT, Path(gettempdir()), os.environ)
     report, results = run_mutants(args, lock_fd)
     if args.shard is not None:
         print(

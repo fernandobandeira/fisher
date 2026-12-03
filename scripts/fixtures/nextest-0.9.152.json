@@ -1,4 +1,11 @@
 {
+  "multiple-failures": [
+    "     SIGABRT [   0.007s] (1/4) fixture abort_in_lib",
+    "        PASS [   0.009s] (2/4) fixture witness",
+    "        FAIL [   0.009s] (3/4) fixture::other fail_in_integration_test",
+    "        FAIL [   0.009s] (4/4) fixture fail_in_lib",
+    "     Summary [   0.009s] 4 tests run: 1 passed, 3 failed, 0 skipped"
+  ],
   "target-runner": [
     "info: using target runner `<fixture>/./runner` defined by `target.cfg(unix).runner` within `<fixture>/.cargo/config.toml`",
     "     Summary [   0.012s] 1 test run: 0 passed, 1 failed, 0 skipped"

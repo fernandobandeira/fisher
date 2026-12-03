@@ -9,7 +9,7 @@ filter = 'binary_id(=bench::signature) & test(=reports_the_depth_five_signature_
 priority = 99
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::clocks::starts_next_depth_at_equality_but_stops_one_microsecond_later)'
+filter = 'binary_id(=deepening) & test(=tests::clocks::clock_and_nodes_can_each_end_the_search)'
 priority = 100
 
 [[profile.default.overrides]]
@@ -17,31 +17,31 @@ filter = 'binary_id(=deepening) & test(=tests::movetime::timed_search_can_finish
 priority = 99
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::clocks::time_for_the_move_uses_the_side_to_move_and_keeps_the_margin)'
+filter = 'binary_id(=deepening) & test(=tests::clocks::starts_next_depth_at_equality_but_stops_one_microsecond_later)'
 priority = 98
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::syzygy::an_interrupted_depth_counts_its_successful_tablebase_probe)'
+filter = 'binary_id(=deepening) & test(=tests::clocks::time_for_the_move_uses_the_side_to_move_and_keeps_the_margin)'
 priority = 97
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::table_size::a_size_set_on_a_game_reaches_its_constructor)'
+filter = 'binary_id(=deepening) & test(=tests::syzygy::an_interrupted_depth_counts_its_successful_tablebase_probe)'
 priority = 96
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::clocks::a_healthy_clock_can_search_beyond_the_default_depth)'
+filter = 'binary_id(=deepening) & test(=tests::table_size::a_size_set_on_a_game_reaches_its_constructor)'
 priority = 95
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::pondering::depth_limit_ends_the_work_while_pondering)'
+filter = 'binary_id(=deepening) & test(=tests::clocks::a_healthy_clock_can_search_beyond_the_default_depth)'
 priority = 94
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::syzygy::changing_syzygy_options_clears_the_table_only_when_the_settings_in_use_change)'
+filter = 'binary_id(=deepening) & test(=tests::pondering::depth_limit_ends_the_work_while_pondering)'
 priority = 93
 
 [[profile.default.overrides]]
-filter = 'binary_id(=fisher::bench) & test(=bench_write_error_exits_with_failure)'
+filter = 'binary_id(=fisher::transcripts) & test(=hash::a_hash_of_sixty_four_mib_holds_its_memory)'
 priority = 100
 
 [[profile.default.overrides]]
@@ -49,19 +49,19 @@ filter = 'binary_id(=rules::position_hash) & test(=hash::equals_shakmaty_on_the_
 priority = 100
 
 [[profile.default.overrides]]
-filter = 'binary_id(=rules) & test(=tests::halfmove_clock_reads_nonzero_fen_value)'
+filter = 'binary_id(=rules::positions) & test(=en_passant_square_matches_shakmaty)'
 priority = 99
 
 [[profile.default.overrides]]
-filter = 'binary_id(=rules::position_hash) & test(=hash::the_published_keys)'
+filter = 'binary_id(=rules::positions) & test(=rejected_fens_identify_the_problem)'
 priority = 98
 
 [[profile.default.overrides]]
-filter = 'binary_id(=rules::positions) & test(=shallow_perft_matches_published_counts)'
+filter = 'binary_id(=rules::positions) & test(=the_fen_reader_matches_staged_fen_verdicts)'
 priority = 97
 
 [[profile.default.overrides]]
-filter = 'binary_id(=rules::positions) & test(=rejected_fens_identify_the_problem)'
+filter = 'binary_id(=rules::positions) & test(=shallow_perft_matches_published_counts)'
 priority = 96
 
 [[profile.default.overrides]]
@@ -73,15 +73,23 @@ filter = 'binary_id(=rules::positions) & test(=halfmove_clock_matches_shakmaty)'
 priority = 94
 
 [[profile.default.overrides]]
-filter = 'binary_id(=rules::positions) & test(=the_fen_reader_matches_staged_fen_verdicts)'
+filter = 'binary_id(=rules::positions) & test(=illegal_uci_moves_have_no_match)'
 priority = 93
 
 [[profile.default.overrides]]
-filter = 'binary_id(=search) & test(=tests::syzygy::options::ranks::the_search_gives_every_staged_rank_with_the_rule)'
+filter = 'binary_id(=search) & test(=tests::table_positions::for_a_game::an_earlier_root_answers_a_later_search_with_its_score_past_the_horizon)'
+priority = 100
+
+[[profile.default.overrides]]
+filter = 'binary_id(=search) & test(=tests::syzygy::past_the_horizon::wdl_only_keeps_probing_for_a_win_when_dtz_is_needed_past_the_horizon)'
 priority = 99
 
 [[profile.default.overrides]]
-filter = 'binary_id(=search) & test(=tests::syzygy::a_lower_rank_with_more_material_keeps_the_remembered_best_move)'
+filter = 'binary_id(=search) & test(=tests::syzygy::options::ranks::the_search_gives_every_staged_rank_with_the_rule)'
+priority = 98
+
+[[profile.default.overrides]]
+filter = 'binary_id(=search) & test(=tests::syzygy::past_the_horizon::the_search_gives_the_318_robust_scores_with_remembered_entries_past_the_horizon)'
 priority = 97
 
 [[profile.default.overrides]]
@@ -89,15 +97,19 @@ filter = 'binary_id(=search) & test(=tests::transposition_table::per_go::a_guard
 priority = 96
 
 [[profile.default.overrides]]
-filter = 'binary_id(=search) & test(=tests::killer_moves::an_earlier_quiet_move_can_tie_a_killer_only_above_alpha)'
+filter = 'binary_id(=search) & test(=tests::syzygy::a_lower_rank_with_more_material_keeps_the_remembered_best_move)'
+priority = 95
+
+[[profile.default.overrides]]
+filter = 'binary_id(=search) & test(=tests::transposition_table::table_size::a_table_of_n_mib_reserves_its_whole_clusters)'
 priority = 94
 
 [[profile.default.overrides]]
-filter = 'binary_id(=search) & test(=tests::killer_moves::remembered_variation_and_captures_take_priority_over_killer_slots)'
+filter = 'binary_id(=search) & test(=tests::table_positions::table_move_cutoff::a_quiet_table_move_that_causes_a_cutoff_becomes_a_killer_move_past_the_horizon)'
 priority = 93
 
 [[profile.default.overrides]]
-filter = 'binary_id(=tablebase) & test(=table::tests::a_cached_block_truncated_before_read_does_not_request_a_buffer)'
+filter = 'binary_id(=tablebase) & test(=table::tests::reopening_a_handle_checks_the_file_behind_the_parsed_offsets)'
 priority = 100
 
 [[profile.default.overrides]]
@@ -113,31 +125,31 @@ filter = 'binary_id(=tablebase) & test(=probe::tests::losing_en_passant_override
 priority = 97
 
 [[profile.default.overrides]]
-filter = 'binary_id(=tablebase::syzygy) & test(=staged_three_and_four_piece_results)'
+filter = 'binary_id(=tablebase::syzygy) & test(=staged_one_ply_dtz_fallback)'
 priority = 96
 
 [[profile.default.overrides]]
-filter = 'binary_id(=tablebase) & test(=encoding::tests::pawn_group_ranks_three_pawns)'
+filter = 'binary_id(=tablebase) & test(=pairs::tests::code_lengths_validate_both_endpoints_and_preflight_the_offsets)'
 priority = 95
 
 [[profile.default.overrides]]
-filter = 'binary_id(=tablebase::layout) & test(=wdl_only_answers_dtz_when_the_result_needs_no_dtz_file)'
+filter = 'binary_id(=tablebase) & test(=read::tests::progress_resets_the_interruption_budget)'
 priority = 94
 
 [[profile.default.overrides]]
-filter = 'binary_id(=tablebase) & test(=pairs::tests::code_lengths_validate_both_endpoints_and_preflight_the_offsets)'
+filter = 'binary_id(=tablebase::layout) & test(=catalog_ignores_other_entries_and_uses_the_first_directory)'
 priority = 93
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=session::tests::syzygy::new_game_reports_the_loaded_tables_after_a_held_move)'
+filter = 'binary_id(=uci) & test(=session::tests::syzygy::natural_bestmove_precedes_the_owed_found_report)'
 priority = 100
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=command::tests::commands::parses_go_limits_and_ordered_searchmoves)'
+filter = 'binary_id(=uci::session) & test(=answers_the_handshake_and_quits_before_a_later_command)'
 priority = 99
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=session::tests::search_info_uses_reported_elapsed_time)'
+filter = 'binary_id(=uci::session) & test(=session_reports_the_scripted_search)'
 priority = 98
 
 [[profile.default.overrides]]
@@ -149,23 +161,23 @@ filter = 'binary_id(=uci) & test(=session::tests::position_matches_staged_fen_pi
 priority = 96
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci::threaded_session) & test(=pondering::a_node_limit_inside_a_depth_ends_the_search_while_pondering)'
+filter = 'binary_id(=uci) & test(=command::tests::commands::parses_go_limits_and_ordered_searchmoves)'
 priority = 95
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=command::tests::commands::parses_go_modes_independently)'
+filter = 'binary_id(=uci) & test(=session::tests::search_nodes_at_depth_and_session_send_the_same_depth_five_request)'
 priority = 94
 
 [[profile.default.overrides]]
-filter = 'binary_id(=uci) & test(=session::tests::hash::a_game_reset_without_tables_leaves_the_command_loop_responsive)'
+filter = 'binary_id(=uci) & test(=command::tests::commands::ignored_commands_consume_the_rest_of_the_line)'
 priority = 93
 
 [[profile.default.overrides]]
-filter = 'binary_id(=xtask::command) & test(=thin_binary_reports_the_historical_main_and_accepts_wiring)'
+filter = 'binary_id(=xtask::command) & test(=glossary_reports_identifiers_and_accepts_near_misses)'
 priority = 100
 
 [[profile.default.overrides]]
-filter = 'binary_id(=xtask::bin/xtask) & test(=glossary::tests::invalid_and_unrelated_allowances_do_not_hide_violations)'
+filter = 'binary_id(=xtask::command) & test(=thin_binary_reports_source_diagnostics_in_line_order)'
 priority = 99
 
 [[profile.default.overrides]]
@@ -173,21 +185,21 @@ filter = 'binary_id(=xtask::command) & test(=todos_rejects_each_bad_rust_comment
 priority = 98
 
 [[profile.default.overrides]]
-filter = 'binary_id(=xtask::command) & test(=reports_missing_inputs_and_invalid_commands)'
+filter = 'binary_id(=xtask::command) & test(=interfaces_counts_the_shebang_before_the_public_module)'
 priority = 97
 
 [[profile.default.overrides]]
-filter = 'binary_id(=xtask::bin/xtask) & test(=interfaces::tests::permits_root_re_exports_and_restricted_modules)'
+filter = 'binary_id(=xtask::bin/xtask) & test(=glossary::tests::matches_whole_segments_and_consecutive_phrases)'
 priority = 96
 
 [[profile.default.overrides]]
-filter = 'binary_id(=xtask::bin/xtask) & test(=glossary::tests::ignores_near_misses_prose_literals_and_justified_allowances)'
+filter = 'binary_id(=xtask::bin/xtask) & test(=interfaces::tests::permits_root_re_exports_and_restricted_modules)'
 priority = 95
 
 [[profile.default.overrides]]
-filter = 'binary_id(=xtask::bin/xtask) & test(=glossary::tests::matches_whole_segments_and_consecutive_phrases)'
+filter = 'binary_id(=xtask::command) & test(=todos_accepts_near_misses_and_ignores_out_of_scope_paths)'
 priority = 94
 
 [[profile.default.overrides]]
-filter = 'binary_id(=xtask::command) & test(=glossary_reports_identifiers_and_accepts_near_misses)'
+filter = 'binary_id(=xtask::command) & test(=interfaces_skips_binary_crates_but_reports_other_read_errors)'
 priority = 93

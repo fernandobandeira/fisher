@@ -19,6 +19,9 @@ PASS = re.compile(r"^\s+PASS \[\s*(\d+\.\d+)s\] \(\s*\d+/\d+\) (\S+) (\S+)$")
 FAILED = re.compile(r"^test (\S+) \.\.\. FAILED$")
 RERUN = re.compile(r"^error: test failed, to rerun pass `-p ([\w-]+)(?:@[^ ]+)? --(lib|test|bin)(?: ([\w-]+))?`$")
 MAX_PER_CRATE = 8
+HOSTED_PARTS = 16
+TIMING_FLOOR_MS = 50
+TIMINGS_HEADER = "binary\ttest\tmilliseconds"
 
 
 def read_priorities(path):
@@ -28,7 +31,10 @@ def read_priorities(path):
     # validate the file on Python 3.9, without a separate parser dependency.
     if path.is_symlink() or path.parent.is_symlink():
         raise ValueError(f"Use a regular workspace file for {path}.")
-    lines = [line.strip() for line in path.read_text().split("\n")
+    text = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    if re.search(r"[^\t\n -~]", text):
+        raise ValueError(f"{path} must use ASCII text and LF or CRLF line endings.")
+    lines = [line.strip() for line in text.split("\n")
              if line.strip() and not line.lstrip().startswith("#")]
     priorities = {}
     for index in range(0, len(lines), 3):
@@ -89,14 +95,25 @@ def check_workspace():
 def baseline_times(path):
     times = {}
     totals = []
-    for line in path.read_text().splitlines():
+    lines = path.read_text().splitlines()
+    if lines and lines[0] == TIMINGS_HEADER:
+        for line in lines[1:]:
+            binary, test, duration = line.split("\t")
+            key = (binary, test)
+            if key in times or not re.fullmatch(r"[0-9]+", duration):
+                raise ValueError(f"Invalid timing in {path}: {binary} {test}.")
+            times[key] = int(duration)
+        if not times:
+            raise ValueError(f"No test timings in {path}.")
+        return times
+
+    for line in lines:
         if match := PASS.fullmatch(line):
             duration, binary, test = match.groups()
             key = (binary, test)
             if key in times:
                 raise ValueError(f"Duplicate test in {path}: {binary} {test}.")
-            # The reporter rounds to milliseconds. Treat a displayed zero as one millisecond.
-            times[key] = max(0.001, float(duration))
+            times[key] = round(float(duration) * 1000)
         if match := re.match(r"^     Summary \[[^\]]+\] (\d+) tests? run: (\d+) passed\b", line):
             totals.append(tuple(map(int, match.groups())))
     if not times or totals != [(len(times), len(times))]:
@@ -118,9 +135,13 @@ def failed_tests(log, package):
 
 
 def observations(directory, times):
-    parts = sorted(directory.glob("mutation-part-*/outcomes.json"))
-    if not parts:
-        raise ValueError(f"No mutation-part reports in {directory}.")
+    parts = [directory / f"mutation-part-{number}" / "outcomes.json" for number in range(HOSTED_PARTS)]
+    missing = [part.parent.name for part in parts if not part.is_file()]
+    if missing:
+        raise ValueError(f"Missing part reports in {directory}: {', '.join(missing)}.")
+    extra = set(directory.glob("mutation-part-*/outcomes.json")) - set(parts)
+    if extra:
+        raise ValueError(f"Unexpected part reports in {directory}: {', '.join(sorted(p.parent.name for p in extra))}.")
     observed = defaultdict(list)
     unmatched = Counter()
     seen = set()
@@ -129,7 +150,21 @@ def observations(directory, times):
         if not report["end_time"]:
             raise ValueError(f"Incomplete report: {part}.")
         for item in report["outcomes"]:
-            if item["summary"] != "CaughtMutant":
+            if item["summary"] != "CaughtMutant" and item["scenario"] != "Baseline":
+                continue
+            test_phase = item["phase_results"][-1]
+            args = test_phase["argv"][1:]
+            options = args[:args.index("--")] if "--" in args else args
+            cargo_test = args[:1] == ["test"]
+            fast_options = {"--fail-fast", "--ff", "--max-fail"}
+            nextest_all = (args[:2] == ["nextest", "run"] and "--no-fail-fast" in options
+                           and not any(arg.split("=", 1)[0] in fast_options for arg in options))
+            if test_phase["phase"] != "Test" or not (cargo_test or nextest_all):
+                raise ValueError(
+                    f"{part} must record cargo test or explicit nextest --no-fail-fast. "
+                    "First-failure reports bias the ranking toward the existing order."
+                )
+            if item["scenario"] == "Baseline":
                 continue
             mutant = item["scenario"]["Mutant"]
             identity = json.dumps(mutant, sort_keys=True)
@@ -174,24 +209,33 @@ def prefix_seconds(order, times, catches):
     return sum(min(prefix[test] for test in failures) for failures in catches)
 
 
-def generate(reports, baseline):
-    times = baseline_times(baseline)
+def generate(reports, baseline, save_timings=None):
+    measured = baseline_times(baseline)
+    # A few milliseconds of process startup jitter should not rank fast tests.
+    times = {test: max(TIMING_FLOOR_MS, duration) for test, duration in measured.items()}
     observed, unmatched = observations(reports, times)
+    if save_timings is not None:
+        rows = [f"{binary}\t{test}\t{duration}" for (binary, test), duration in sorted(measured.items())]
+        save_timings.write_text("\n".join([TIMINGS_HEADER, *rows]) + "\n")
     print("# Generated with scripts/mutation_order.py. Only test priorities may be set here.")
-    print("| Test binary | Test | Additional mutants | Total mutants | Seconds |", file=sys.stderr)
-    print("|---|---|---:|---:|---:|", file=sys.stderr)
+    print("| Test binary | Test | Additional mutants | Total mutants | Baseline seconds | Cost seconds |", file=sys.stderr)
+    print("|---|---|---:|---:|---:|---:|", file=sys.stderr)
     summaries = []
     for package, catches in sorted(observed.items()):
         ranked = greedy(catches, times)
         promoted = [test for test, _, _ in ranked]
         default = sorted(test for test in times if test[0].split("::", 1)[0] == package)
-        for index, ((binary, test), additional, total) in enumerate(ranked):
-            print(f"\n{OVERRIDE}\nfilter = 'binary_id(={binary}) & test(={test})'\npriority = {100-index}")
-            print(f"| {binary} | `{test}` | {additional} | {total} | {times[binary, test]:.3f} |", file=sys.stderr)
         estimate = prefix_seconds(promoted + [t for t in default if t not in promoted], times, catches)
         before = prefix_seconds(default, times, catches)
+        if estimate >= before:
+            ranked = []
+        for index, ((binary, test), additional, total) in enumerate(ranked):
+            print(f"\n{OVERRIDE}\nfilter = 'binary_id(={binary}) & test(={test})'\npriority = {100-index}")
+            print(f"| {binary} | `{test}` | {additional} | {total} | "
+                  f"{measured[binary, test]/1000:.3f} | {times[binary, test]/1000:.3f} |", file=sys.stderr)
+        decision = "retained" if ranked else "omitted, no modeled gain"
         summaries.append(f"{package}: {len(catches)} mapped catches, {unmatched.pop(package, 0)} unmapped; "
-                         f"modeled test seconds {before:.1f} -> {estimate:.1f}")
+                         f"modeled test seconds {before/1000:.3f} -> {estimate/1000:.3f} ({decision})")
     print(file=sys.stderr)
     for summary in summaries:
         print(summary, file=sys.stderr)
@@ -204,12 +248,13 @@ def main():
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--reports", type=Path)
     parser.add_argument("--baseline", type=Path)
+    parser.add_argument("--save-timings", type=Path)
     args = parser.parse_args()
     try:
-        if args.check and args.reports is None and args.baseline is None:
+        if args.check and args.reports is None and args.baseline is None and args.save_timings is None:
             check_workspace()
         elif not args.check and args.reports is not None and args.baseline is not None:
-            generate(args.reports, args.baseline)
+            generate(args.reports, args.baseline, args.save_timings)
         else:
             parser.error("use --check or supply --reports and --baseline")
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

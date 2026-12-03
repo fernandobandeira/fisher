@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Test the mutation watchdog, shared lock and shard reports with fixtures."""
 
+from collections import Counter
 from contextlib import ExitStack, contextmanager, nullcontext, redirect_stderr, redirect_stdout
 import fcntl
 import ctypes
@@ -664,9 +665,72 @@ class HeavyCheckTests(unittest.TestCase):
                     config.write_text(valid + setting + "\n")
                     with self.assertRaisesRegex(ValueError, "only exact-test priority overrides"):
                         check(root, root, env)
+                    config.write_text(valid.replace("priority = 100", setting))
+                    with self.assertRaisesRegex(ValueError, "only exact-test priority overrides"):
+                        check(root, root, env)
             config.write_text('[profile.default]\ndefault-filter = "none()"\n' + valid)
             with self.assertRaisesRegex(ValueError, "only exact-test priority overrides"):
                 check(root, root, env)
+
+    def test_mutation_order_rejects_noncanonical_selectors_and_spacing(self):
+        with TemporaryDirectory() as temporary:
+            config = Path(temporary) / "nextest.toml"
+            valid = ("[[profile.default.overrides]]\n"
+                     "filter = 'binary_id(=fixture) & test(=test_one)'\n"
+                     "priority = 100\n")
+            config.write_bytes(valid.replace("\n", "\r\n").encode())
+            self.assertEqual(mutation_order.read_priorities(config), {("fixture", "test_one"): 100})
+            config.write_text(valid.replace("& test(", "& not test("))
+            with self.assertRaisesRegex(ValueError, "only exact-test priority overrides"):
+                mutation_order.read_priorities(config)
+            for invalid in (valid.replace("\n", "\r"), "\u00a0# comment\n" + valid):
+                with self.subTest(invalid=invalid):
+                    config.write_bytes(invalid.encode("utf-8"))
+                    with self.assertRaisesRegex(ValueError, "ASCII text and LF or CRLF"):
+                        mutation_order.read_priorities(config)
+
+    def test_mutation_order_rejects_symlinked_config(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            actual = root / "actual.toml"
+            actual.write_text("# Valid empty priority file\n")
+            config = root / "nextest.toml"
+            config.symlink_to(actual)
+            with self.assertRaisesRegex(ValueError, "regular workspace file"):
+                mutation_order.read_priorities(config)
+            config.unlink()
+            config.symlink_to(root, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "regular workspace file"):
+                mutation_order.read_priorities(config / "actual.toml")
+
+    def test_ranking_refuses_partial_and_first_failure_reports(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            part = root / "mutation-part-0"
+            part.mkdir()
+            report = part / "outcomes.json"
+            baseline = {"scenario": "Baseline", "summary": "Success", "phase_results": [
+                {"phase": "Test", "argv": ["cargo", "nextest", "run"]},
+            ]}
+            report.write_text(json.dumps({"end_time": "finished", "outcomes": [baseline]}))
+            with self.assertRaisesRegex(ValueError, "Missing part reports.*mutation-part-1.*mutation-part-15"):
+                mutation_order.observations(root, {})
+            for index in range(1, 16):
+                other = root / f"mutation-part-{index}"
+                other.mkdir()
+                copyfile(report, other / "outcomes.json")
+            with self.assertRaisesRegex(ValueError, "First-failure reports bias the ranking"):
+                mutation_order.observations(root, {})
+
+    def test_ranking_omits_crate_when_candidate_does_not_beat_default(self):
+        test = ("fixture", "already_first")
+        output, evidence = StringIO(), StringIO()
+        with patch.object(mutation_order, "baseline_times", return_value={test: 5}), patch.object(
+            mutation_order, "observations", return_value=({"fixture": [{test}]}, Counter()),
+        ), redirect_stdout(output), redirect_stderr(evidence):
+            mutation_order.generate(Path("."), Path("baseline"))
+        self.assertNotIn("[[profile.default.overrides]]", output.getvalue())
+        self.assertIn("omitted, no modeled gain", evidence.getvalue())
 
     @unittest.skipUnless(sys.version_info >= (3, 11), "Cargo configuration preflight requires Python 3.11")
     def test_target_runner_config_fails_before_mutation(self):

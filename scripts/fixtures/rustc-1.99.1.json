@@ -10,12 +10,6 @@
     "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"`Box::<T>::new_uninit` is not yet stable as a const fn\",\"code\":null,\"spans\":[{\"file_name\":\"/rustc/<revision>/library/alloc/src/macros.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"vec!\",\"span\":{\"file_name\":\"crates/neighbor/src/lib.rs\",\"is_primary\":false,\"expansion\":{\"macro_decl_name\":\"neighbor::values!\",\"span\":{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}}}}}]}}",
     "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"`std::boxed::box_assume_init_into_vec_unsafe` is not yet stable as a const fn\",\"code\":null,\"spans\":[{\"file_name\":\"/rustc/<revision>/library/alloc/src/macros.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"vec!\",\"span\":{\"file_name\":\"crates/neighbor/src/lib.rs\",\"is_primary\":false,\"expansion\":{\"macro_decl_name\":\"neighbor::values!\",\"span\":{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}}}}}]}}"
   ],
-  "absolute-caller": [
-    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"mismatched types\",\"code\":{\"code\":\"E0308\"},\"spans\":[{\"file_name\":\"/<fixture>/crates/fixture/src/caller.rs\",\"is_primary\":true},{\"file_name\":\"/<fixture>/crates/fixture/src/caller.rs\",\"is_primary\":false}]}}"
-  ],
-  "foreign": [
-    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"mismatched types\",\"code\":{\"code\":\"E0308\"},\"spans\":[{\"file_name\":\"crates/fixture/src/../../neighbor/src/other.rs\",\"is_primary\":true},{\"file_name\":\"crates/fixture/src/../../neighbor/src/other.rs\",\"is_primary\":false}]}}"
-  ],
   "invalid-include": [
     "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"`data.txt` wasn't a utf-8 file\",\"code\":null,\"spans\":[{\"file_name\":\"data.txt\",\"is_primary\":true}]}}",
     "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"mismatched types\",\"code\":{\"code\":\"E0308\"},\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true},{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}]}}"
@@ -81,5 +75,20 @@
   ],
   "raw-uncoded": [
     "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"`||` operators are not supported in let chain conditions\",\"code\":null,\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true}]}}"
+  ],
+  "changed-binary-input": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"mismatched types\",\"code\":{\"code\":\"E0308\"},\"spans\":[{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"include_bytes!\",\"span\":{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}}},{\"file_name\":\"crates/fixture/src/lib.rs\",\"is_primary\":false}]}}"
+  ],
+  "sibling-stale-macro": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"cannot find function `value` in crate `$crate`\",\"code\":{\"code\":\"E0425\"},\"spans\":[{\"file_name\":\"crates/neighbor/src/lib.rs\",\"is_primary\":true,\"expansion\":{\"macro_decl_name\":\"neighbor::external!\",\"span\":{\"file_name\":\"crates/fixture/src/sibling.rs\",\"is_primary\":false}}}]}}"
+  ],
+  "bytes-const": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"evaluation panicked: assertion failed: include_bytes!(\\\"table.bin\\\").len() == 4\",\"code\":{\"code\":\"E0080\"},\"spans\":[{\"file_name\":\"crates/fixture/src/caller.rs\",\"is_primary\":true}]}}"
+  ],
+  "half-renamed": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"cannot find function `helper` in module `crate::helper`\",\"code\":{\"code\":\"E0425\"},\"spans\":[{\"file_name\":\"crates/fixture/src/caller.rs\",\"is_primary\":true}]}}"
+  ],
+  "str-const": [
+    "{\"reason\":\"compiler-message\",\"package_id\":\"path+file:///<fixture>/crates/fixture#0.1.0\",\"manifest_path\":\"/<fixture>/crates/fixture/Cargo.toml\",\"message\":{\"level\":\"error\",\"message\":\"evaluation panicked: assertion failed: include_str!(\\\"setting.txt\\\").as_bytes()[0] == b'y'\",\"code\":{\"code\":\"E0080\"},\"spans\":[{\"file_name\":\"crates/fixture/src/caller.rs\",\"is_primary\":true}]}}"
   ]
 }

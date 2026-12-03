@@ -10,6 +10,7 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 from selectors import DefaultSelector, EVENT_READ
 from shutil import copyfile
@@ -527,6 +528,15 @@ class HeavyCheckTests(unittest.TestCase):
             self.check_failure_in_both_orders(failure, probes["compile-error"][0],
                                               "could not load a dependency", name)
 
+    def test_dependency_veto_matches_whole_error_code(self):
+        probes = json.loads(NEXTEST_PROBES.read_text())
+        record = json.loads(probes["compile-error"][0])
+        # Use synthetic codes to detect a prefix match on a real source diagnostic.
+        for code in ("E0460", "E0461", "E0462", "E0463", "E0464", "E0514", "E0786"):
+            with self.subTest(code=code):
+                record["message"]["code"]["code"] = code + "0"
+                self.check_nextest_report([json.dumps(record)], "Unviable", "Build", 101, "unviable")
+
     def test_mixed_build_failures_override_source_error(self):
         probes = json.loads(NEXTEST_PROBES.read_text())
         self.check_nextest_report(probes["mixed-write"], "Unviable", "Build", 101,
@@ -544,58 +554,52 @@ class HeavyCheckTests(unittest.TestCase):
         self.check_nextest_report(lines, "Unviable", "Build", 104, "Unexpected nextest Build", rejected=True)
         self.check_nextest_report(lines[1:], "Unviable", "Build", 101, "did not report a compile error", rejected=True)
         self.check_nextest_report([lines[0].replace("#fixture@", "#dependency@")], "Unviable", "Build", 101,
-                                  "did not report a compile error", rejected=True)
+                                  "none from the mutant's crate", rejected=True)
         registry_error = lines[0].replace(
             "path+file:///<fixture>/crates/fixture", "registry+https://example.invalid/index",
         )
         self.check_nextest_report([registry_error], "Unviable", "Build", 101,
-                                  "did not report a compile error", rejected=True)
+                                  "none from the mutant's crate", rejected=True)
         other_crate = lines[0].replace("/crates/fixture", "/crates/other").replace(
             '"crates/fixture/src/', '"crates/other/src/',
         )
         self.check_nextest_report([other_crate], "Unviable", "Build", 101,
-                                  "did not report a compile error", rejected=True)
+                                  "none from the mutant's crate", rejected=True)
 
-    def test_unviable_accepts_caller_in_same_crate(self):
-        probes = json.loads(RUSTC_PROBES.read_text())
-        for name in ("const-caller", "absolute-caller"):
-            with self.subTest(name=name):
-                self.check_nextest_report(probes[name], "Unviable", "Build", 101,
-                                          "unviable", source_file="crates/fixture/src/tables.rs")
-
-    def test_unviable_follows_macro_expansions_to_call_site(self):
-        probes = json.loads(RUSTC_PROBES.read_text())
-        for name in ("repeat-vec", "nested-repeat-vec"):
-            with self.subTest(name=name):
-                self.check_nextest_report(probes[name], "Unviable", "Build", 101, "unviable")
-
-    def test_unviable_requires_code_for_evidence_outside_mutated_file(self):
+    def test_unviable_requires_primary_span_in_mutated_file(self):
         probes = json.loads(RUSTC_PROBES.read_text())
         self.check_nextest_report(probes["raw-uncoded"], "Unviable", "Build", 101, "unviable")
-        expected = "did not report a compile error"
-        for name in ("missing-inc", "macro-env-mutated-file", "derive-missing-file", "sibling-derive-panic",
-                     "sibling-compile-error", "sibling-env", "sibling-macro-env", "truncated-include",
-                     "truncated-sibling", "vec", "external-nested-vec"):
-            with self.subTest(name=name):
-                self.check_nextest_report(probes[name], "Unviable", "Build", 101, expected, rejected=True)
-        # A nonempty code must still have rustc's error-code form.
-        record = json.loads(probes["const-caller"][0])
-        record["message"]["code"]["code"] = "Ewarning"
-        self.check_nextest_report([json.dumps(record)], "Unviable", "Build", 101, expected, rejected=True)
+        record = json.loads(probes["raw-uncoded"][0])
+        for span in record["message"]["spans"]:
+            span["is_primary"] = False
+        self.check_nextest_report([json.dumps(record)], "Unviable", "Build", 101,
+                                  "none from the mutant's crate with a primary span", rejected=True)
 
-    def test_unviable_requires_primary_call_site_in_mutants_crate(self):
+    def test_errors_outside_mutated_file_fail_part_and_explain_how_to_reproduce(self):
         probes = json.loads(RUSTC_PROBES.read_text())
-        expected = "fixture mutant: Cargo did not report a compile error in the mutant's crate fixture"
-        # Remove the call site or leave only a secondary span from the captured diagnostic.
-        standard_library = json.loads(probes["repeat-vec"][0])
-        del standard_library["message"]["spans"][0]["expansion"]
-        secondary = json.loads(probes["absolute-caller"][0])
-        secondary["message"]["spans"] = [span for span in secondary["message"]["spans"] if not span["is_primary"]]
-        for name, lines in (("foreign", probes["foreign"]),
-                            ("no macro call site", [json.dumps(standard_library)]),
-                            ("secondary only", [json.dumps(secondary)])):
+        cases = {
+            "const-caller": "crates/fixture/src/tables.rs",
+            "changed-binary-input": "crates/fixture/src/value.rs",
+            "bytes-const": "crates/fixture/src/value.rs",
+            "half-renamed": "crates/fixture/src/value.rs",
+            "str-const": "crates/fixture/src/value.rs",
+        }
+        for name in ("vec", "repeat-vec", "nested-repeat-vec", "external-nested-vec",
+                     "missing-inc", "macro-env-mutated-file", "derive-missing-file", "sibling-derive-panic",
+                     "sibling-compile-error", "sibling-env", "sibling-macro-env", "sibling-stale-macro",
+                     "truncated-include", "truncated-sibling"):
+            cases[name] = "crates/fixture/src/lib.rs"
+        for name, source_file in cases.items():
             with self.subTest(name=name):
-                self.check_nextest_report(lines, "Unviable", "Build", 101, expected, rejected=True)
+                expected = (
+                    r"fixture mutant: rustc reported errors, but none from the mutant's crate with a primary "
+                    rf"span in the mutated file {re.escape(source_file)}[.] Apply the mutation diff "
+                    r"locally and rerun the build command, both recorded in .*scenario[.]log[.] "
+                    r"If the mutant is unviable, reshape the code or use the reproduction to change "
+                    r"the mutation gate in a reviewed pull request[.]"
+                )
+                self.check_nextest_report(probes[name], "Unviable", "Build", 101, expected,
+                                          rejected=True, source_file=source_file)
 
     def test_missed_requires_success_and_package_baseline_count(self):
         lines = json.loads(NEXTEST_PROBES.read_text())["missed"]

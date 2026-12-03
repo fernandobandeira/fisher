@@ -217,23 +217,15 @@ def baseline_test_counts(item, output):
     return counts
 
 
-def primary_source_files(spans):
-    for span in spans:
-        if span["is_primary"]:
-            while expansion := span.get("expansion"):
-                span = expansion["span"]
-            yield Path(os.path.normpath(span["file_name"]))
-
-
 def require_compile_error(lines, mutant, log):
     # Check every invocation's diagnostics, even after finding a source error.
-    package = mutant["package"]
-    source_file = Path(mutant["file"])
+    package, source_file = mutant["package"], mutant["file"]
     compiler_crash = (
         f"{mutant['name']}: Rustc reported an internal compiler error. "
         f"Reproduce the mutant locally and inspect {log}. Report a reproducible crash to rustc."
     )
     source_error = False
+    reported_errors = False
     for line in lines:
         if line.startswith("error: the compiler unexpectedly panicked"):
             raise ValueError(compiler_crash)
@@ -250,6 +242,7 @@ def require_compile_error(lines, mutant, log):
             raise ValueError(compiler_crash)
         if diagnostic["level"] != "error":
             continue
+        reported_errors = True
         message = diagnostic["message"]
         if re.search(r"\bsignal: \d+\b", diagnostic.get("rendered") or message):
             raise ValueError(f"Rustc reported a build tool failure. Inspect {log}.")
@@ -265,31 +258,20 @@ def require_compile_error(lines, mutant, log):
                 or (code is None and re.search(r"`[^`]+\.rs`", message))):
             raise ValueError(f"Rustc could not read a source file. Inspect {log}.")
         package_id = record["package_id"]
-        crate_dir = Path(record["manifest_path"]).parent
         fragment = package_id.rsplit("#", 1)[-1]
-        name = fragment.split("@", 1)[0] if "@" in fragment else crate_dir.name
-        if not package_id.startswith("path+") or name != package:
-            continue
-        if any(span["is_primary"] and span["file_name"] == mutant["file"] for span in spans):
-            source_error = True
-            continue
-        # Outside the mutated file, uncoded diagnostics can come from missing
-        # inputs such as an environment variable or a file a macro reads.
-        if not re.fullmatch(r"E[0-9]+", code or ""):
-            continue
-        # Fisher's workspace members live directly under crates/. Cargo reports
-        # their source paths relative to the workspace, or as absolute paths.
-        relative_crate = Path("crates") / crate_dir.name
-        if source_file.is_relative_to(relative_crate):
-            source_error |= any(
-                file.is_relative_to(crate_dir if file.is_absolute() else relative_crate)
-                for file in primary_source_files(spans)
-            )
+        name = fragment.split("@", 1)[0] if "@" in fragment else Path(record["manifest_path"]).parent.name
+        if package_id.startswith("path+") and name == package:
+            primary_files = {span["file_name"] for span in spans if span["is_primary"]}
+            source_error |= source_file in primary_files
     if not source_error:
-        raise ValueError(
-            f"{mutant['name']}: Cargo did not report a compile error in the mutant's crate {package}. "
-            f"Reproduce the mutant locally and inspect {log}."
-        )
+        if reported_errors:
+            raise ValueError(
+                f"{mutant['name']}: rustc reported errors, but none from the mutant's crate with a primary "
+                f"span in the mutated file {source_file}. Apply the mutation diff locally and rerun the "
+                f"build command, both recorded in {log}. If the mutant is unviable, reshape the code or "
+                f"use the reproduction to change the mutation gate in a reviewed pull request."
+            )
+        raise ValueError(f"Cargo did not report a compile error in {source_file}. Inspect {log}.")
 
 
 def validate_nextest_result(item, output, baseline_counts):

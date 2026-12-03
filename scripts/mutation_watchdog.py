@@ -16,6 +16,61 @@ from process_memory import WorkloadProcesses
 MEMORY_POLL_SECONDS = 0.1
 
 
+def cargo_runner_variable(key):
+    return key.startswith("CARGO_TARGET_") and key.endswith("_RUNNER")
+
+
+def cargo_home(cwd, environment):
+    return (cwd / environment.get("CARGO_HOME", str(Path.home() / ".cargo"))).resolve()
+
+
+def require_direct_test_launch(root, temporary_root, environment):
+    for key in environment:
+        if cargo_runner_variable(key):
+            raise ValueError(f"Unset {key} before running the mutation guard.")
+
+    try:
+        import tomllib
+    except ImportError as error:
+        raise ValueError("Run scripts/check-mutants with Python 3.11 or newer to check Cargo configuration.") from error
+
+    directories = {
+        *(path / ".cargo" for location in (root.resolve(), temporary_root.resolve())
+          for path in (location, *location.parents)),
+        cargo_home(root, environment),
+    }
+    pending = [directory / ("config" if (directory / "config").exists() else "config.toml")
+               for directory in sorted(directories)]
+    seen = set()
+    while pending:
+        path = pending.pop()
+        if path in seen or not path.exists():
+            continue
+        seen.add(path)
+        try:
+            with path.open("rb") as stream:
+                config = tomllib.load(stream)
+        except ValueError:
+            raise ValueError(f"Could not parse Cargo configuration {path}.") from None
+        if (any("runner" in target for target in config.get("target", {}).values())
+                or any(cargo_runner_variable(key) for key in config.get("env", {}))):
+            raise ValueError(f"Remove the Cargo target runner in {path} before running the mutation guard.")
+        for entry in config.get("include", []):
+            pending.append((path.parent / (entry if isinstance(entry, str) else entry["path"])).resolve())
+
+
+def mutation_environment(cwd, copies, environment):
+    return {
+        **{key: value for key, value in environment.items()
+           if not key.startswith("NEXTEST_") and not cargo_runner_variable(key)},
+        "TMPDIR": str(copies),
+        "CARGO_HOME": str(cargo_home(cwd, environment)),
+        "CARGO_TARGET_DIR": "target",
+        "CARGO_BUILD_BUILD_DIR": "target",
+        "NEXTEST_DOUBLE_SPAWN": "0",
+    }
+
+
 def over_memory_limit(processes, process_limit, total_limit):
     oversized = [(process, "per-process", process_limit) for process in processes
                  if process.memory_kib > process_limit]
@@ -41,7 +96,8 @@ def baseline_succeeded(report, previous_report):
 
 
 def is_test_binary(executable, logs):
-    # Cargo writes artifact records before it launches the test harness.
+    # Nextest forwards Cargo's artifact records to stdout before running tests.
+    # Cargo-mutants directs both nextest streams to the scenario log.
     # Scenario logs can contain diagnostics and test output alongside JSON.
     if not executable:
         return False
@@ -118,10 +174,11 @@ def watch(command, output, limits, owner, lock_fd):
         check_owner()
         # Cargo runs from each source copy. Override both paths so caller
         # configuration cannot put executables outside the private copies.
+        # Spawn tests directly so a nextest launcher that fails to exec cannot
+        # look like a test executable returning a nonzero exit code.
         child = subprocess.Popen(
             command, start_new_session=True, pass_fds=(lock_fd,),
-            env={**os.environ, "TMPDIR": str(copies), "CARGO_TARGET_DIR": "target",
-                 "CARGO_BUILD_BUILD_DIR": "target"},
+            env=mutation_environment(Path.cwd(), copies, os.environ),
         )
         try:
             while child.poll() is None:

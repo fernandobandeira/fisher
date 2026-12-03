@@ -6,6 +6,7 @@
 ^\.claude/settings\.json$
 ^\.claude/hooks/
 ^\.cargo/
+^\.config/nextest\.toml$
 ^Cargo\.toml$
 ^clippy\.toml$
 ^rustfmt\.toml$

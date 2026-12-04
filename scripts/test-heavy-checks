@@ -627,6 +627,8 @@ class HeavyCheckTests(unittest.TestCase):
                           "per-process limit 65536 KiB", log)
             if case in {"individual", "combined", "reparent", "detached", "non-test"}:
                 self.assertIn(f"PID {(output / 'victim').read_text()},", log)
+            if case == "individual":
+                self.assertTrue(log.endswith("\tlog/scenario.log\n"), log)
             if case == "cleanup":
                 self.assertFalse(alive(int((output / "other").read_text())))
 
@@ -1769,6 +1771,7 @@ class HeavyCheckTests(unittest.TestCase):
                 patch.object(mutation_watchdog.signal, "signal"):
             self.assertEqual(mutation_watchdog.watch([], Path(temporary), (1, 2), os.getppid(), 3), 0)
             self.assertAlmostEqual(pause.call_args.args[0], 0.06)
+            self.assertEqual((Path(temporary) / "memory-kills.log").read_bytes(), b"")
 
     def test_jobs_limit(self):
         main = self.mutation["main"]
@@ -1828,6 +1831,61 @@ class HeavyCheckTests(unittest.TestCase):
     def test_part_reconciliation(self):
         with redirect_stdout(StringIO()):
             self.mutation["test_merge_parts"]()
+
+    def test_part_upload_preserves_the_kill_log_and_report_layout(self):
+        workflow = (SCRIPTS.parent / ".github/workflows/check.yml").read_text()
+        part = workflow.split("\n  mutation-part:\n", 1)[1].split("\n  mutation:\n", 1)[0]
+        copy = re.search(r"Include the watchdog kill log in the part report\n        run: (.+)", part)
+        upload = re.search(r"name: mutation-part-.*\n          path: (.+)", part)
+        self.assertIsNotNone(copy)
+        self.assertIsNotNone(upload)
+        for contents in ("", "Mutation watchdog killed test\tlog/scenario.log\n"):
+            with self.subTest(contents=contents), TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                output = root / "target/mutation-part"
+                report = output / "mutants.out"
+                report.mkdir(parents=True)
+                (report / "outcomes.json").touch()
+                (output / "memory-kills.log").write_text(contents)
+                subprocess.run(["sh", "-ec", copy[1]], cwd=root, check=True, timeout=HANG_TIMEOUT)
+                artifact = root / upload[1]
+                self.assertTrue((artifact / "outcomes.json").is_file())
+                self.assertEqual((artifact / "memory-kills.log").read_text(), contents)
+
+    def test_part_reconciliation_reports_watchdog_kills_without_changing_catches(self):
+        with TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            summary = directory / "summary"
+            mutants = [
+                {"name": "only watchdog", "package": "fixture"},
+                {"name": "also assertion", "package": "fixture"},
+                {"name": "ordinary catch", "package": "other"},
+            ]
+            for index, mutant in enumerate(mutants):
+                part = directory / f"mutation-part-{index}"
+                self.mutation["write_test_part"](part, mutant)
+                if index == 2:
+                    continue
+                (part / "memory-kills.log").write_text("Mutation watchdog killed test\tscenario.log\n")
+                (part / "scenario.log").write_text(
+                    "     SIGKILL [   0.003s] (1/2) fixture allocates\n"
+                    + ("        FAIL [   0.003s] (2/2) fixture asserts\n" if index == 1 else "")
+                    + f"     Summary [   0.010s] {index + 1}/2 tests run: 0 passed, {index + 1} failed\n"
+                )
+            expected = [{**mutant, "diff": "diff\n"} for mutant in mutants]
+            merge = self.mutation["merge_parts"]
+            with redirect_stdout(StringIO()):
+                self.assertEqual(merge(directory, 3, expected, summary_path=summary),
+                                 [(mutant, "caught") for mutant in expected])
+            self.assertEqual(summary.read_text(), (
+                "Mutation watchdog kills\n\n"
+                "- fixture: 2\n"
+                "  - Caught only by watchdog: only watchdog\n"
+                "- other: 0\n"
+            ))
+            (directory / "mutation-part-2/memory-kills.log").unlink()
+            with self.assertRaisesRegex(ValueError, r"Missing memory-kills\.log.*mutation-part-2"):
+                merge(directory, 3, expected)
 
 
 if __name__ == "__main__":

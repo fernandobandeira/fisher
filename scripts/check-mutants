@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 from heavy_check import check_output, heavy_check_lock, run
-from mutation_watchdog import require_direct_test_launch, supervise
+from mutation_watchdog import KILL_LOG, require_direct_test_launch, supervise
 
 ROOT = Path(__file__).resolve().parent.parent
 BINDINGS_MANIFEST = ROOT / "scripts/mutation-bindings/Cargo.toml"
@@ -338,7 +338,42 @@ def read_results(output, allow_empty=False):
     return results
 
 
-def merge_parts(directory, parts, expected, scope=()):
+def report_watchdog_kills(paths, crates, summary_path):
+    counts = Counter(dict.fromkeys(crates, 0))
+    kill_only = defaultdict(list)
+    for path in paths:
+        kills = Counter(line.partition("\t")[2] for line in (path / KILL_LOG).read_text().splitlines())
+        if not kills:
+            continue
+        for item in json.loads((path / "outcomes.json").read_text())["outcomes"]:
+            if item["scenario"] == "Baseline":
+                continue
+            count = kills[item["log_path"]]
+            if not count:
+                continue
+            mutant = item["scenario"]["Mutant"]
+            crate = mutant["package"]
+            counts[crate] += count
+            if item["summary"] == "CaughtMutant":
+                _, lines = read_scenario_log(item, path)
+                _, summary = test_summary(path / item["log_path"], lines)
+                failed = re.search(r", (\d+) failed\b", summary)
+                signals = sum(bool(re.match(r"^\s+SIGKILL \[[^\]]+\] \(\s*\d+/\d+\) ", line))
+                              for line in lines)
+                if failed and int(failed[1]) == signals == count:
+                    kill_only[crate].append(mutant["name"])
+    lines = ["Mutation watchdog kills", ""]
+    for crate, count in sorted(counts.items()):
+        lines.append(f"- {crate}: {count}")
+        lines.extend(f"  - Caught only by watchdog: {name}" for name in sorted(kill_only[crate]))
+    report = "\n".join(lines) + "\n"
+    print(report, end="")
+    if summary_path:
+        with Path(summary_path).open("a", encoding="utf-8") as stream:
+            stream.write(report)
+
+
+def merge_parts(directory, parts, expected, scope=(), *, summary_path=None):
     paths = [directory / f"mutation-part-{part}" for part in range(parts)]
     missing = [path.name for path in paths if not path.is_dir()]
     if missing:
@@ -346,9 +381,16 @@ def merge_parts(directory, parts, expected, scope=()):
     unexpected = sorted(path.name for path in set(directory.glob("mutation-part-*")) - set(paths))
     if unexpected:
         raise ValueError(f"Unexpected mutation parts: {', '.join(unexpected)}")
+    missing_logs = [path.name for path in paths if not (path / KILL_LOG).is_file()]
+    if missing_logs:
+        raise ValueError(f"Missing {KILL_LOG} in mutation parts: {', '.join(missing_logs)}")
     results = [result for path in paths for result in read_results(path, allow_empty=bool(scope))]
     verify_mutants(expected, (mutant for mutant, _ in results), "Mutation scope")
     print(f"Verified {len(results)} mutants across {parts} parts against the unsplit list.")
+    try:
+        report_watchdog_kills(paths, set(scope) | {mutant["package"] for mutant, _ in results}, summary_path)
+    except (OSError, ValueError, KeyError) as error:
+        print(f"Could not summarize mutation watchdog kills: {error}", file=sys.stderr)
     return results
 
 
@@ -368,6 +410,7 @@ def reviewed_results(results, bindings):
 
 def write_test_part(path, mutant, summary="CaughtMutant"):
     path.mkdir(exist_ok=True)
+    (path / KILL_LOG).touch()
     mutant = {"package": "fixture", **mutant}
     (path / "mutants.json").write_text(json.dumps([{**mutant, "diff": "diff\n"}]))
     (path / "change.diff").write_text("diff\n")
@@ -1169,7 +1212,8 @@ def check_mutants(args, lock_fd):
         ))
         if not expected and not args.scope:
             raise ValueError("The whole-workspace mutant list is empty.")
-        results = merge_parts(args.merge, args.parts, expected, args.scope)
+        results = merge_parts(args.merge, args.parts, expected, args.scope,
+                              summary_path=os.environ.get("GITHUB_STEP_SUMMARY"))
         return check_results(results, "the mutation-part artifacts under log/", args.scope)
     check_nextest_version()
     require_direct_test_launch(ROOT, Path(gettempdir()), os.environ)

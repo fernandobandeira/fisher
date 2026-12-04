@@ -277,6 +277,8 @@ jobs:
           PART: ${{ matrix.part }}
           MUTATION_SCOPE: ${{ needs.classify.result == 'success' && needs.classify.outputs.mutation-scope || 'full' }}
         run: scripts/check-mutants --jobs 4 --scope "$MUTATION_SCOPE" --shard "$PART/$MUTATION_PARTS" --output target/mutation-part
+      - name: Include the watchdog kill log in the part report
+        run: cp target/mutation-part/memory-kills.log target/mutation-part/mutants.out/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mutation-part-${{ matrix.part }}

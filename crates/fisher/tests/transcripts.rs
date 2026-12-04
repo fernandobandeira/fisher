@@ -38,9 +38,10 @@ mod bench_agreement {
 
     use super::{Engine, HANG_TIMEOUT, TranscriptIo, search_info};
 
-    // The instrumented bench tests took 47 seconds together on the runner.
-    // Allow over twice that time while the other transcripts run in parallel.
-    const BENCH_SEARCH_TIMEOUT: Duration = Duration::from_secs(120);
+    // This test took 100 s in hosted coverage. Its bench command alone took
+    // 117.5 s in the four-CPU Linux replay at a 0.3-CPU quota, with the other
+    // transcripts running. Allow over twice that time for the command.
+    const BENCH_SEARCH_TIMEOUT: Duration = Duration::from_secs(300);
 
     #[test]
     fn bench_counts_match_go_depth_five() -> io::Result<()> {

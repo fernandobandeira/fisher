@@ -1,5 +1,23 @@
-# 2026-12-04. First root variation from plain_minimax::past_the_horizon_answer
-# at ddab861df469cd38954ab063cea6665644b7fa77, Rules::SecondOccurrenceAfter(0),
-# Horizon::LookPast, no earlier positions. D161 (fisher-esh.12).
-# FEN	depth	score in centipawns	principal variation
-k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1	5	0	h1g2 a8b8 g2f1 b8a8 f1g2
+# D161 (fisher-esh.12). Both suites read every row and exercise their own D121 rule.
+# Replay scores are for the listed root move. In fortress-after-pawn-move,
+# b8a8 scores 0 while a7a6 scores 200. The replay rows were checked with plain_minimax::past_the_horizon_answer,
+# Rules::SecondOccurrenceAfter(number of earlier moves), Horizon::LookPast.
+# That reference uses search's own draw_policy copy for D121. The independent
+# confirmation of the scores, variations and verdicts is python-chess 1.11.2
+# via expectations/past-the-horizon/second-occurrence.py.
+# A dash stands for no earlier moves. The root index counts plies from the FEN,
+# with the FEN at index 0. Move lists are UCI moves separated by spaces.
+# kind	name	FEN	earlier moves	moves after the root	depth or root index	centipawns or D121 verdict
+replay	fortress	k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1	-	h1g2 a8b8 g2f1 b8a8 f1g2	5	0
+replay	fortress-with-history	k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1	h1g2 a8b8	g2f1 b8a8 f1g2 a8b8	4	-200
+replay	fortress-after-pawn-move	1k1b4/p1pPp3/2P1P3/P7/8/8/8/7K b - - 0 1	-	b8a8 a5a6 a8b8 h1g2 b8a8 g2h1	6	0
+verdict	six-ply-cycle	7k/8/8/8/8/8/8/R6K w - - 0 1	-	h1g1 h8g8 g1g2 g8g7 g2h1 g7h8 h1g1	0	yes
+verdict	distance-equals-halfmove-clock	1k1b4/p1pPp3/2P1P3/P7/8/8/8/7K b - - 0 1	-	b8a8 a5a6 a8b8 h1g2 b8a8 g2h1	0	yes
+verdict	other-side-to-move	7k/8/8/8/8/8/8/R6K w - - 0 1	-	h1g1 h8g8 g1g2 g8g7 g2g1 g7h8	0	no
+# After e2e4, Black's d4 pawn is pinned to d8 by the rook on d1.
+verdict	illegal-en-passant	3k4/8/8/8/3p4/8/4P3/3R3K w - - 0 1	-	e2e4 d8d7 h1g1 d7d8 g1h1	0	yes
+# With the rook on c1 instead, d4e3 is legal at the first occurrence only.
+verdict	legal-en-passant	3k4/8/8/8/3p4/8/4P3/2R4K w - - 0 1	-	e2e4 d8d7 h1g1 d7d8 g1h1	0	no
+verdict	lost-castling-rights	k7/8/8/8/8/8/8/4K2R b K - 0 1	-	a8b8 h1h2 b8a8 h2h1 a8b8	0	no
+verdict	at-the-root	k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1	h1g2 a8b8	g2f1 b8a8 f1g2 a8b8	2	no
+verdict	before-the-root	k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1	h1g2 a8b8	g2f1 b8a8 f1g2	2	no

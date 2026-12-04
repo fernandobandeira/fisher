@@ -53,6 +53,16 @@ scores the second occurrence after the root (D121). See
 | [`draws-root-scores.py`](draws-root-scores.py) | fisher-qd7: writes `draws-root-scores.tsv`. |
 | [`syzygy/`](syzygy/) | fisher-esh.8: `../syzygy/search/root-scores.tsv` past the horizon, `reference.py --past-the-horizon`'s output, and the successors of the 9 sessions of `../uci/syzygy/search/` whose records change, at the same names. |
 
+## Second-occurrence drift test
+
+Under D161 (fisher-esh.12), the search tests and the transcript replay each
+run their own D121 rule over every row of
+[`test-data/second-occurrence-fortress.tsv`](../../test-data/second-occurrence-fortress.tsv).
+[`second-occurrence.py`](second-occurrence.py) verifies the scores of the
+listed root moves with the python-chess minimax under D119 and D121. It
+also verifies the verdicts with python-chess's repetition check restricted
+to positions after the root. The script's header has the command.
+
 ## The rule
 
 The decisions of fisher-r6y, as both references apply them:

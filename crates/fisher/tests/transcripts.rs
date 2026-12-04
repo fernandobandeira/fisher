@@ -4134,31 +4134,93 @@ fn accepts_a_variation_that_ends_at_insufficient_material_with_score_0() -> io::
 const FORTRESS: &str = "k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1";
 
 #[test]
-fn replays_the_staged_second_occurrence_fortress() -> io::Result<()> {
+fn checks_the_staged_second_occurrence() -> Result<(), Box<dyn std::error::Error>> {
     let fixture = include_str!("../../../test-data/second-occurrence-fortress.tsv");
-    let line = fixture
+    let mut rows = fixture
         .lines()
-        .find(|line| !line.is_empty() && !line.starts_with('#'))
-        .ok_or_else(|| io::Error::other("missing fortress variation"))?;
-    let fields: Vec<_> = line.split('\t').collect();
-    let [fen, depth, score, variation] = fields.as_slice() else {
-        return Err(io::Error::other(
-            "expected FEN, depth, score and principal variation",
-        ));
-    };
-    let root = chess_from_fen(fen)?;
-    let depth = depth.parse().map_err(io::Error::other)?;
-    let score = score.parse().map_err(io::Error::other)?;
-    principal_variation::verify_past_the_horizon_after(
-        &[],
-        &root,
-        depth,
-        score,
-        variation.split_ascii_whitespace(),
-    )
-    .map_err(io::Error::other)?;
-    principal_variation::verify_after(&[], &root, depth, score, variation.split_ascii_whitespace())
-        .map_err(io::Error::other)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .enumerate()
+        .peekable();
+    if rows.peek().is_none() {
+        return Err("second-occurrence-fortress.tsv has no data rows".into());
+    }
+    let mut errors = Vec::new();
+    for (line_index, line) in rows {
+        let fields: Vec<_> = line.split('\t').collect();
+        let [kind, name, fen, earlier, after, number, expected] = fields.as_slice() else {
+            return Err(format!(
+                "second-occurrence-fortress.tsv row {}: expected seven fields",
+                line_index + 1
+            )
+            .into());
+        };
+        if let Err(error) =
+            check_second_occurrence_line(kind, fen, earlier, after, number, expected)
+        {
+            errors.push(format!(
+                "second-occurrence-fortress.tsv row {} ({name}): {error}",
+                line_index + 1
+            ));
+        }
+    }
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
+    Ok(())
+}
+
+fn check_second_occurrence_line(
+    kind: &str,
+    fen: &str,
+    earlier: &str,
+    after: &str,
+    number: &str,
+    expected: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let earlier = earlier.split_ascii_whitespace().filter(|&text| text != "-");
+    let root_command = format!("fen {fen} moves");
+    let command = root_command.split_ascii_whitespace().chain(earlier.clone());
+    let after = after.split_ascii_whitespace();
+    match kind {
+        "replay" => {
+            let root = reference_position(command)?;
+            let depth = number.parse()?;
+            let score = expected.parse()?;
+            principal_variation::verify_past_the_horizon_after(
+                &root.earlier,
+                &root.chess,
+                depth,
+                score,
+                after.clone(),
+            )?;
+            principal_variation::verify_after(&root.earlier, &root.chess, depth, score, after)?;
+        }
+        "verdict" => {
+            let index: usize = number.parse()?;
+            let earlier_moves = earlier.count();
+            if index != earlier_moves {
+                return Err(format!(
+                    "root index {index} differs from {earlier_moves} earlier moves"
+                )
+                .into());
+            }
+            let end = reference_position(command.chain(after))?;
+            if end.earlier.len() == index {
+                return Err("verdict requires moves after the root".into());
+            }
+            let mut game = end.earlier;
+            game.push(end.chess);
+            let actual = principal_variation::second_occurrence_after_root(&game, index);
+            let verdict = match expected {
+                "yes" => true,
+                "no" => false,
+                _ => return Err(format!("expected yes or no, got {expected:?}").into()),
+            };
+            if actual != verdict {
+                return Err(format!("expected {expected}, got {actual}").into());
+            }
+        }
+        _ => return Err(format!("unknown row kind {kind:?}").into()),
+    }
+    Ok(())
 }
 
 #[test]

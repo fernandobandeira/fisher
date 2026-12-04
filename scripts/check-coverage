@@ -125,7 +125,9 @@ def uncovered_regions(report, root, directory):
 def own_coverage(packages, root, artifacts, read_report):
     totals = {}
     uncovered = {}
-    for directory, package in sorted(packages.items()):
+    # Search can run while the other crates report. Collect it last.
+    for directory in sorted(packages, key=lambda name: (name == "search", name)):
+        package = packages[directory]
         report = read_report(package, artifacts / directory)
         counts = region_counts(report, root)
         if directory in counts:
@@ -225,29 +227,57 @@ def flag_problem(report, compiled, root):
             f"Move those flags to build.rustflags or {FLAGS_VARIABLE}, or add {LINK_DEAD_CODE} to them")
 
 
-def coverage_report(package, directory, root=ROOT):
+@contextmanager
+def start_coverage_report(package, directory, root, log=None):
     command = coverage_command(package)
     environment = {**os.environ, **coverage_environment(directory)}
-    compiled = []
     with TemporaryFile() as output:
         with workload(
-            command, targets=(directory.resolve(),), cwd=root, env=environment, stdout=output, stderr=subprocess.PIPE,
-            text=True, errors="replace",
+            command, targets=(directory.resolve(),), cwd=root, env=environment, stdout=output,
+            stderr=subprocess.PIPE if log is None else log, text=True, errors="replace",
         ) as process:
-            for line in process.stderr:
-                arguments = compiler_arguments(line)
-                if arguments is None:
-                    sys.stderr.write(line)
-                else:
-                    compiled.append(arguments)
-            if process.wait():
-                raise subprocess.CalledProcessError(process.returncode, command)
-        output.seek(0)
-        report = json.load(output)
-    problem = flag_problem(report, compiled, root)
-    if problem:
-        raise ValueError(problem)
-    return report
+            def finish():
+                if log is not None:
+                    process.wait()
+                    log.seek(0)
+                compiled = []
+                for line in process.stderr if log is None else log:
+                    arguments = compiler_arguments(line)
+                    if arguments is None:
+                        sys.stderr.write(line)
+                    else:
+                        compiled.append(arguments)
+                if process.wait():
+                    raise subprocess.CalledProcessError(process.returncode, command)
+                output.seek(0)
+                report = json.load(output)
+                problem = flag_problem(report, compiled, root)
+                if problem:
+                    raise ValueError(problem)
+                return report
+
+            yield finish
+
+
+def coverage_report(package, directory, root=ROOT):
+    with start_coverage_report(package, directory, root) as finish:
+        return finish()
+
+
+def workspace_coverage(packages, root, artifacts):
+    if "search" not in packages:
+        return own_coverage(packages, root, artifacts, coverage_report)
+    search = artifacts / "search"
+    # Search keeps its single test thread and isolated directories.
+    # Let it write its diagnostics without blocking while the other crates run.
+    with TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as search_log:
+        with start_coverage_report(packages["search"], search, root, search_log) as finish_search:
+            def read_report(package, directory):
+                if directory == search:
+                    return finish_search()
+                return coverage_report(package, directory, root)
+
+            return own_coverage(packages, root, artifacts, read_report)
 
 
 def workspace_packages():
@@ -608,7 +638,7 @@ def main():
         floors = json.loads((ROOT / ".cargo/coverage-floors.json").read_text(), parse_float=Decimal)
         packages = workspace_packages()
         with artifact_directory(args.artifacts) as directories:
-            totals, uncovered = own_coverage(packages, ROOT, directories, coverage_report)
+            totals, uncovered = workspace_coverage(packages, ROOT, directories)
             summaries, problems = compare(totals, floors, packages, directories, uncovered)
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, InvalidOperation) as error:
         print(f"Could not check region coverage: {error}.", file=sys.stderr)

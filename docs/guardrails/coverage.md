@@ -4,6 +4,8 @@ This page explains how coverage floors are set and which regions the tests leave
 
 Each crate has a separate report and floor. The check excludes dedicated test-only files. Source paths escaping `src/` and build scripts fail the layout check.
 
+The search crate starts first and runs alongside the other crate measurements, which still run one at a time. Each crate keeps its own build and profile directories. Search uses one test harness thread because concurrent searches in the same test executable contend on LLVM's coverage counters. Its diagnostics are collected after the other reports so that the crate logs stay together.
+
 The check compiles with `-C link-dead-code`. Without incremental compilation, rustc compiles a small function only in the crates that call it. In the function's own crate it leaves a record under the function's name with hash 0 and no counters. A test executable that never calls the function holds only that empty record. When llvm-cov reads it first, it can keep it and discard the counts another executable recorded under the same name. Which functions lose their counts changes with the source and the checkout path.
 
 Cargo turns incremental compilation off when `CI` is set. The fault therefore appears in hosted runs and in local runs with `CI=true`, while a plain local run passes.

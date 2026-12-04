@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 ACTIONS = "repos/{owner}/{repo}/actions"
 CHECK_JOBS = ("check", "coverage", "mutation")
 PENDING = 3
+DEFERRED = 4
 PUSH_TYPES = {"push", "force_push", "branch_creation", "pr_merge", "merge_queue_merge"}
 
 
@@ -111,12 +112,19 @@ def push_start(run):
     return creation, "workflow creation fallback"
 
 
-def base_changes(pull):
+def pull_events(pull):
     query = """query($id: ID!, $endCursor: String) {
       node(id: $id) {
         ... on PullRequest {
-          timelineItems(first: 100, after: $endCursor, itemTypes: [BASE_REF_CHANGED_EVENT]) {
-            nodes { ... on BaseRefChangedEvent { createdAt previousRefName } }
+          timelineItems(first: 100, after: $endCursor, itemTypes: [
+            BASE_REF_CHANGED_EVENT, READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT
+          ]) {
+            nodes {
+              __typename
+              ... on BaseRefChangedEvent { createdAt previousRefName }
+              ... on ReadyForReviewEvent { createdAt }
+              ... on ConvertToDraftEvent { createdAt }
+            }
             pageInfo { hasNextPage endCursor }
           }
         }
@@ -202,7 +210,7 @@ def first_green(checks, guards, pull, changes, replaced_at):
     return None
 
 
-def report(run, pull_runs=(), pull=None):
+def report(run, pull_runs=(), pull=None, *, current=False):
     started = run["created_at"]
     print(f"Check run: {run['html_url']}")
     check_jobs = jobs(run["id"])
@@ -227,21 +235,49 @@ def report(run, pull_runs=(), pull=None):
         print(f"Push-to-green: unavailable for {run['event']} runs")
         return 0
 
-    history = head_runs(pull_runs, run) if pull else [run]
+    events = pull_events(pull) if pull else []
+    stages = [event for event in events if event["__typename"] != "BaseRefChangedEvent"]
+    previous = [event for event in stages if event["createdAt"] <= started]
+    transition = previous[-1] if previous else {}
+    if current and stages and stages[-1]["createdAt"] > started:
+        print("Push-to-green: pending (waiting for Check after a draft or ready transition)")
+        return PENDING
+    if ("mutation deferred (draft)" in check_jobs
+            or (current and pull["draft"] and "mutation" not in check_jobs)
+            or transition.get("__typename") == "ConvertToDraftEvent"):
+        if run["status"] != "completed":
+            print("Push-to-green: pending (draft checks still running)")
+            return PENDING
+        print("Push-to-green: deferred (draft pull request)")
+        return DEFERRED
+
+    ready_at = transition.get("createdAt") if transition.get("__typename") == "ReadyForReviewEvent" else None
+    next_draft = next((event["createdAt"] for event in stages if event["createdAt"] > started
+                       and event["__typename"] == "ConvertToDraftEvent"), None)
+    same_head = head_runs(pull_runs, run) if pull else [run]
+    history = [check for check in same_head
+               if (not ready_at or check["created_at"] >= ready_at)
+               and (not next_draft or check["created_at"] < next_draft)]
     replaced_at = min((check["created_at"] for check in pull_runs
                        if run_order(check) > run_order(history[-1])), default=None)
+    if next_draft:
+        replaced_at = min(replaced_at, next_draft) if replaced_at else next_draft
     pushed_at, source = push_start(history[0])
-    changes = base_changes(pull) if pull else []
+    changes = [event for event in events if event["__typename"] == "BaseRefChangedEvent"]
     # Guard-Change can be created just before Check even when only the
     # workflow creation fallback is available.
     guards = (guard_runs(run, pull, pushed_at if source == "GitHub branch activity" else "")
               if any(needs_guard(check, pull, changes) for check in history) else [])
     if not needs_guard(history[-1], pull, changes):
         print("Guard-Change does not apply to this base branch.")
-    print(f"Push-to-green start: {pushed_at} ({source})")
+    measured_at = pushed_at
+    if ready_at and (ready_at >= pushed_at or (source == "workflow creation fallback" and same_head != history
+                                               and same_head[0]["created_at"] < ready_at)):
+        measured_at, source = ready_at, "marked ready for review"
+    print(f"Push-to-green start: {measured_at} ({source})")
     finished = first_green(history, guards, pull, changes, replaced_at)
     if finished:
-        print(f"Push-to-green: {elapsed(pushed_at, finished)} s ({pushed_at} to {finished})")
+        print(f"Push-to-green: {elapsed(measured_at, finished)} s ({measured_at} to {finished})")
         return 0
 
     latest = history[-1]
@@ -273,7 +309,7 @@ def main():
             if not runs or runs[0]["head_sha"] != pull["head"]["sha"]:
                 print("Push-to-green: pending (no Check run for the current PR head)")
                 return PENDING
-            return report(runs[0], runs, pull)
+            return report(runs[0], runs, pull, current=True)
 
         run = api(f"{ACTIONS}/runs/{args.run}")
         if run["path"].split("@")[0] != ".github/workflows/check.yml":

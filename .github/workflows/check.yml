@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
   schedule:
     - cron: '17 7 * * 1'
 
@@ -11,10 +11,12 @@ permissions:
   contents: read
 
 concurrency:
-  # Every PR event supersedes the previous run because only the latest suite counts.
+  # Supersede work within each PR state. Draft events and reruns carry
+  # their original state and must never hold or cancel the ready run.
   group: >-
     check-${{ github.event_name == 'pull_request' &&
-      format('pr-{0}', github.event.pull_request.number) ||
+      format('pr-{0}-{1}', github.event.number || github.event.pull_request.number,
+        github.event.pull_request.draft == true && 'draft' || 'ready') ||
       format('run-{0}-{1}', github.run_id, github.run_attempt) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -197,8 +199,11 @@ jobs:
 
   mutation-part:
     needs: classify
+    # Only an explicit draft flag defers mutation. An absent flag takes
+    # the ready path, including for a PR event without a draft value.
     if: >-
       ${{ !cancelled() &&
+        !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) &&
         !(needs.classify.result == 'success' && needs.classify.outputs.mutation-scope == 'none') }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 20 }}
@@ -232,9 +237,13 @@ jobs:
   mutation:
     needs: [classify, mutation-part]
     if: always()
+    # The ruleset requires the check's display name. A skipped job named
+    # mutation could satisfy it before the ready run creates its checks.
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && 'mutation deferred (draft)' || 'mutation' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
+      DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
       PARTS_RESULT: ${{ needs.mutation-part.result }}
       MUTATION_SCOPE: ${{ needs.classify.result == 'success' && needs.classify.outputs.mutation-scope || 'full' }}
     steps:
@@ -243,7 +252,13 @@ jobs:
         run: exit 1
       - name: Check mutation shard result
         run: |
-          if [ "$MUTATION_SCOPE" = none ] && [ "$PARTS_RESULT" = skipped ]; then
+          if [ "$DRAFT" = true ]; then
+            if [ "$PARTS_RESULT" != skipped ]; then
+              echo "::error::Mutation parts on a draft concluded with $PARTS_RESULT"
+              exit 1
+            fi
+            echo 'Mutation deferred until this pull request is ready for review.'
+          elif [ "$MUTATION_SCOPE" = none ] && [ "$PARTS_RESULT" = skipped ]; then
             echo 'Mutation omitted for a pull request with no mutation inputs.'
           elif [ "$PARTS_RESULT" != success ]; then
             echo "::error::Mutation parts concluded with $PARTS_RESULT"

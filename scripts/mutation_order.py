@@ -306,6 +306,9 @@ def extract_failures(directory, whole_list):
                 source = None
             if not baseline and summary == "Timeout":
                 mutant = item["scenario"]["Mutant"]
+                if phase["process_status"] != "Timeout":
+                    raise ValueError(f"{mutant['name']} has a Timeout verdict with {phase['phase']} process status "
+                                     f"{phase['process_status']!r}. Inspect {part}.")
                 details = (mutant["package"], mutant["name"], phase["phase"])
                 if source == "nextest-all-tests":
                     path = part.parent / item["log_path"]
@@ -493,6 +496,11 @@ def timeout_cost_cases(timeouts, times):
 
 def generate(failures, baseline, current_priorities, save_timings=None, omit_tests=()):
     measured = baseline_times(baseline)
+    requested_omissions = set(omit_tests)
+    unmatched_omissions = requested_omissions - current_priorities.keys()
+    # An explicitly removed test may still be named in the reference file.
+    current_priorities = {test: priority for test, priority in current_priorities.items()
+                          if test in measured or test not in requested_omissions}
     check_inventory(current_priorities, measured.keys())
     # A few milliseconds of process startup jitter should not rank fast tests.
     times = {test: max(TIMING_FLOOR_MS, duration) for test, duration in measured.items()}
@@ -501,8 +509,6 @@ def generate(failures, baseline, current_priorities, save_timings=None, omit_tes
         for name, evidence in group.items():
             for binary, test in sorted(evidence.suspects):
                 print(f"Hang suspect for {name}: {binary} {test}. Kept at default priority.", file=sys.stderr)
-    requested_omissions = set(omit_tests)
-    omitted = requested_omissions - current_priorities.keys()
     if save_timings is not None:
         rows = [f"{binary}\t{test}\t{duration}" for (binary, test), duration in sorted(measured.items())]
         save_timings.write_text("\n".join([TIMINGS_HEADER, *rows]) + "\n")
@@ -517,9 +523,8 @@ def generate(failures, baseline, current_priorities, save_timings=None, omit_tes
         crate_timeouts = timeouts.get(package, {})
         cost_cases = catches + timeout_cost_cases(crate_timeouts, times)
         ranked = greedy(catches, times, crate_timeouts)
-        omitted_here = {test for test, _, _ in ranked} & omitted
-        omitted -= omitted_here
-        priorities = {test: 100-index for index, (test, _, _) in enumerate(ranked) if test not in omitted_here}
+        unmatched_omissions.difference_update(test for test, _, _ in ranked)
+        priorities = {test: 100-index for index, (test, _, _) in enumerate(ranked) if test not in requested_omissions}
         order = sorted(default, key=lambda test: -priorities.get(test, 0))
         estimate = prefix_milliseconds(order, times, cost_cases)
         before = prefix_milliseconds(default, times, cost_cases)
@@ -529,16 +534,23 @@ def generate(failures, baseline, current_priorities, save_timings=None, omit_tes
             decision = "default order"
         current_order = sorted(default, key=lambda test: -current_priorities.get(test, 0))
         current_cost = prefix_milliseconds(current_order, times, cost_cases)
+        unverified = unverified_timeouts(order, crate_timeouts)
+        selected = estimate
         if estimate >= current_cost:
-            priorities = {test: current_priorities[test] for test in current_order if test in current_priorities}
-            order = current_order
-            decision = "kept current priorities"
+            current_unverified = unverified_timeouts(current_order, crate_timeouts)
+            if current_unverified and not unverified:
+                print(f"{package}: skipped current order without a verified catch for: "
+                      f"{', '.join(current_unverified)}.", file=sys.stderr)
+            else:
+                priorities = {test: current_priorities[test] for test in current_order if test in current_priorities}
+                unverified = current_unverified
+                selected = current_cost
+                decision = "kept current priorities"
         suspects = {test for evidence in crate_timeouts.values() for test in evidence.suspects}
         if promoted_suspects := priorities.keys() & suspects:
             raise ValueError(f"Selected priorities promote hang suspects: {sorted(promoted_suspects)}.")
-        if unverified := unverified_timeouts(order, crate_timeouts):
+        if unverified:
             raise ValueError(f"No verified catch before a slow or unobserved test for: {', '.join(unverified)}.")
-        selected = min(estimate, current_cost)
         for (binary, test), priority in sorted(priorities.items(), key=lambda item: (-item[1], item[0])):
             selected_priorities[binary, test] = priority
             print(f"| {binary} | `{test}` | {priority} | {measured[binary, test]/1000:.3f} |", file=sys.stderr)
@@ -552,8 +564,8 @@ def generate(failures, baseline, current_priorities, save_timings=None, omit_tes
         print(f"{package}: {count} unmapped catches", file=sys.stderr)
     if restored := selected_priorities.keys() & requested_omissions:
         raise ValueError(f"Selected order retains requested omissions: {sorted(restored)}.")
-    if omitted:
-        raise ValueError(f"No generated overrides for requested omissions: {sorted(omitted)}")
+    if unmatched_omissions:
+        raise ValueError(f"No generated overrides for requested omissions: {sorted(unmatched_omissions)}")
     print("# Generated with scripts/mutation_order.py. Only test priorities may be set here.")
     for (binary, test), priority in selected_priorities.items():
         print(f"\n{OVERRIDE}\nfilter = 'binary_id(={binary}) & test(={test})'\npriority = {priority}")

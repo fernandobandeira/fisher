@@ -318,7 +318,9 @@ def defer_replay_interrupt():
 def replay_search(log, reason):
     log.seek(0)
     print(f"\n--- search coverage output ({reason}) ---", file=sys.stderr, flush=True)
-    return replay_diagnostics(log)
+    diagnostics = replay_diagnostics(log)
+    print("--- end of search coverage output ---", file=sys.stderr, flush=True)
+    return diagnostics
 
 
 def workspace_coverage(packages, root, artifacts):
@@ -334,20 +336,29 @@ def workspace_coverage(packages, root, artifacts):
     ):
         reason = "finished"
         later_error = None
+        earlier_failed = False
+        other_crate = None
+
+        def other_report(package, directory):
+            nonlocal other_crate
+            other_crate = directory.name
+            return coverage_report(package, directory, root)
+
         try:
             try:
                 with coverage_process(packages["search"], artifacts / "search", root, output, search_log) as search:
                     reason = "stopped because an earlier crate failed"
                     try:
-                        totals, uncovered = own_coverage(before, root, artifacts, coverage_report)
+                        totals, uncovered = own_coverage(before, root, artifacts, other_report)
                     except InterruptedError:
                         raise
                     except COVERAGE_ERRORS as error:
+                        earlier_failed = True
                         raise ReportedFailure(report_failure(error)) from error
                     reason = "finished"
                     with redirect_stderr(later_log):
                         try:
-                            later_totals, later_uncovered = own_coverage(after, root, artifacts, coverage_report)
+                            later_totals, later_uncovered = own_coverage(after, root, artifacts, other_report)
                         except InterruptedError:
                             raise
                         except COVERAGE_ERRORS as error:
@@ -380,8 +391,11 @@ def workspace_coverage(packages, root, artifacts):
                 sys.stderr.flush()
             if later_error is not None:
                 later_status = report_failure(later_error)
+            if earlier_failed:
+                print(f"Returning coverage failure for {other_crate}.", file=sys.stderr)
 
         if later_error is not None:
+            print(f"Returning coverage failure for {other_crate}.", file=sys.stderr)
             raise ReportedFailure(later_status)
         return totals | search_totals | later_totals, uncovered | search_uncovered | later_uncovered
 

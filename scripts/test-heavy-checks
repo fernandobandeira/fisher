@@ -466,12 +466,13 @@ class CoverageOverlapTests(unittest.TestCase):
         status, _, log = self.run_coverage("later-fails-search-passes")
         self.assertEqual(status, 68, log)
         self.assertLess(log.index("test search finished"), log.index("xtask panic"))
+        self.assertTrue(log.endswith("Returning coverage failure for xtask.\n"), log)
 
     def test_earlier_failure_stops_search(self):
         status, _, log = self.run_coverage("earlier-fails")
         self.assertEqual(status, 68, log)
         self.assertIn("bench panic\nCould not check region coverage", log)
-        self.assertIn("\n--- search coverage output (stopped because an earlier crate failed)", log)
+        self.assertIn("--- search coverage output (stopped because an earlier crate failed) ---", log.splitlines())
         self.assertLess(log.index("exit status 68"), log.index("search incomplete"))
         self.assertIn("search incomplete\n", log)
         self.assertNotIn("test search finished", log)
@@ -480,6 +481,11 @@ class CoverageOverlapTests(unittest.TestCase):
         status, _, log = self.run_coverage("earlier-fails-second")
         self.assertEqual(status, 68, log)
         self.assertLess(log.index("bench panic"), log.index("search panic: retained assertion text"))
+        self.assertEqual(log.splitlines()[-3:], [
+            "search panic: retained assertion text",
+            "--- end of search coverage output ---",
+            "Returning coverage failure for bench.",
+        ])
 
     def test_signal_after_search_failure_returns_interruption(self):
         status, _, log = self.run_coverage("interrupt-after-search-failed", signal.SIGTERM)
@@ -503,11 +509,21 @@ class CoverageOverlapTests(unittest.TestCase):
         self.assertEqual(status, 1, log)
         self.assertLess(log.index("test search finished"), log.index("No closing quotation"))
 
+    def test_stopped_search_reports_malformed_compiler_command(self):
+        status, _, log = self.run_coverage("earlier-fails-malformed")
+        self.assertEqual(status, 68, log)
+        self.assertEqual(log.splitlines()[-3:], [
+            "--- end of search coverage output ---",
+            "Could not parse a compiler command: No closing quotation",
+            "Returning coverage failure for bench.",
+        ])
+
     def test_search_replay_delimits_unterminated_output_once(self):
         status, _, log = self.run_coverage("unterminated")
         self.assertEqual(status, 0, log)
-        self.assertIn("test search finished\ntest xtask started", log)
-        self.assertEqual(log.count("--- search coverage output (finished) ---"), 1)
+        self.assertIn("test search finished\n--- end of search coverage output ---\ntest xtask started", log)
+        self.assertEqual(log.splitlines().count("--- search coverage output (finished) ---"), 1)
+        self.assertEqual(log.splitlines().count("--- end of search coverage output ---"), 1)
         self.assertEqual(log.count("test search finished"), 1)
         self.assertTrue(log.endswith("test xtask finished\n"), log)
 
@@ -520,8 +536,21 @@ class CoverageOverlapTests(unittest.TestCase):
             with self.subTest(interrupt=interrupt):
                 status, _, log = self.run_coverage("interrupt", interrupt)
                 self.assertEqual(status, 1, log)
-                self.assertIn(f"interrupted by signal {interrupt}", log)
+                self.assert_interrupt_header(log, interrupt)
                 self.assertIn("test search started", log)
+
+    def test_interrupt_during_earlier_crate_labels_search_output(self):
+        status, _, log = self.run_coverage("earlier-interrupt", signal.SIGINT)
+        self.assertEqual(status, 1, log)
+        self.assert_interrupt_header(log, signal.SIGINT)
+
+    def assert_interrupt_header(self, log, interrupt):
+        self.assertIn(
+            "--- search coverage output (interrupted by a signal "
+            "(including job time limit or cancellation): "
+            f"Heavy check interrupted by signal {interrupt}.) ---",
+            log.splitlines(),
+        )
 
 
 class ProcessGroupTests(unittest.TestCase):

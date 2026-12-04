@@ -50,9 +50,12 @@ def measure(root, package, case):
         sibling = other if package == "search" else "search"
         wait_for(root / f"{sibling}.pid")
 
-        if case == "interrupt" or (case == "earlier-fails" and package == "search"):
+        earlier_fails = case in ("earlier-fails", "earlier-fails-malformed")
+        if case in ("interrupt", "earlier-interrupt") or (earlier_fails and package == "search"):
+            if case == "earlier-fails-malformed":
+                diagnose("     Running `rustc --crate-name search 'unclosed`")
             diagnose("search incomplete" if package == "search" else "other incomplete", end="")
-            if case == "earlier-fails":
+            if earlier_fails:
                 (root / "search-partial").touch()
             signal.pause()
         if case == "interrupt-after-search-failed" and package != "search":
@@ -79,13 +82,13 @@ def measure(root, package, case):
             os.kill(os.getpid(), signal.SIGKILL)
 
         if package == other and case in (
-            "both-fail", "earlier-fails", "earlier-fails-second",
+            "both-fail", "earlier-fails", "earlier-fails-second", "earlier-fails-malformed",
             "later-fails-search-fails", "later-fails-search-passes",
         ):
             if case in ("both-fail", "earlier-fails-second"):
                 with (root / "search.exited").open() as search_exit:
                     fcntl.flock(search_exit, fcntl.LOCK_EX)
-            if case == "earlier-fails":
+            if earlier_fails:
                 wait_for(root / "search-partial")
             diagnose(f"{package} panic", end="" if case == "earlier-fails" else "\n")
             return 68

@@ -2,14 +2,32 @@
 set -eu
 
 # The checks read the working tree. Only commit-msg needs Git's staged index.
-# Clear every inherited Git variable before running Git or starting fixtures.
-git_variables=$(env | sed -n 's/^\(GIT_[a-zA-Z0-9_]*\)=.*/\1/p')
-# The names above are shell identifiers and must split into separate arguments.
-unset $git_variables
+# Clear paths that redirect Git to the hook's repository or index. Preserve
+# config search settings, including the advisory fixture's isolated config.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX \
+    GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE \
+    GIT_QUARANTINE_PATH GIT_SHALLOW_FILE GIT_GRAFT_FILE GIT_IMPLICIT_WORK_TREE \
+    GIT_CONFIG GIT_INTERNAL_SUPER_PREFIX
 
 cd -P "$(dirname "$0")/.."
-. scripts/check-repository.sh
-repository_snapshot
+if ! python3 -Ic 'import sys; sys.exit(sys.version_info < (3, 9))'; then
+    case "$(uname -s)" in
+        Darwin) fix='brew install python' ;;
+        *) fix='sudo apt-get install python3 python3-venv' ;;
+    esac
+    printf 'The fixtures need Python 3.9 or newer. Run: %s\n' "$fix" >&2
+    exit 1
+fi
+
+repository_before=$(python3 -I scripts/check-repository-state.py snapshot)
+repository_finish() {
+    check_status=$1
+    if ! printf '%s\n' "$repository_before" | python3 -I scripts/check-repository-state.py verify &&
+        [ "$check_status" -eq 0 ]; then
+        check_status=1
+    fi
+    exit "$check_status"
+}
 trap 'repository_finish "$?"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
@@ -59,15 +77,6 @@ no_doc_examples() {
 cargo_deny_version=0.22.0
 if [ "$(cargo deny --version 2>/dev/null)" != "cargo-deny $cargo_deny_version" ]; then
     echo "Install the CI version with: cargo install cargo-deny --version $cargo_deny_version --locked" >&2
-    exit 1
-fi
-
-if ! python3 -Ic 'import sys; sys.exit(sys.version_info < (3, 9))'; then
-    case "$(uname -s)" in
-        Darwin) fix='brew install python' ;;
-        *) fix='sudo apt-get install python3 python3-venv' ;;
-    esac
-    printf 'The fixtures need Python 3.9 or newer. Run: %s\n' "$fix" >&2
     exit 1
 fi
 

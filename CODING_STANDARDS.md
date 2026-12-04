@@ -39,9 +39,11 @@ Write executable examples as unit or integration tests. Every `[lib]` target set
 
 ### Git in fixtures
 
-Create each fixture repository in a temporary directory after clearing the inherited Git variables, and use `git -C` for every Git call there, as reviewed by [the Git command check](scripts/check-git-commands) and exercised by [the repository fixtures](scripts/test-check-repository).
-Keep fixture Git config writes inside that fixture's temporary repository, as checked by [the Git command check](scripts/check-git-commands).
-Fetch full history in scripts, as checked by [the Git command check](scripts/check-git-commands).
+Create each fixture repository in a temporary directory after clearing inherited Git variables, and use `git -C` for Git calls there.
+Keep fixture Git config writes inside that fixture's temporary repository.
+Fetch full history in scripts.
+
+[The Git command check](scripts/check-git-commands) reads literal `git fetch`, `git clone` and `git pull` with the depth options named in the check, literal `git config` writes, and literal `git init` in shell scripts, shell bodies passed to `sh`, `bash` or `dash` by here-document, workflow `run` steps treated as shell, and Python literal argument lists and `git` helper calls. It permits explicit config files and documented fixture call sites. It does not check flags built from variables, backtick substitutions, absolute paths to Git, config writers such as `git remote add`, or general use of `-C`.
 
 ### Dependency sources and advisories
 

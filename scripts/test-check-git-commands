@@ -23,7 +23,8 @@ class GitCommands(unittest.TestCase):
     def test_config_writes(self):
         for args in ("core.bare true", "--local core.bare true", "--global --unset core.bare",
                      "set core.bare true", "unset core.bare", "--replace-all core.bare true",
-                     "--rename-section old new", "remove-section old", "--edit"):
+                     "--rename-section old new", "remove-section old", "--edit",
+                     "review.n -1", "--local core.example --file=x"):
             with self.subTest(args=args):
                 source = f'#!/bin/sh\nvalue="$(git -C "$repo" config {args})"\n'
                 self.assertIn("config write", "\n".join(VIOLATIONS("scripts/example", source)))
@@ -39,11 +40,13 @@ class GitCommands(unittest.TestCase):
         source = '''
 subprocess.run(["git", "-C", str(repo), "clone", "--depth", "1"])
 self.git(repo, "config", "--add", "core.bare", "true")
+subprocess.run(["git", "config", "review.n", "-1"])
+subprocess.run(["git", "config", "--local", "core.example", "--file=x"])
 '''
         findings = list(VIOLATIONS("scripts/example.py", source))
-        self.assertEqual(len(findings), 2)
+        self.assertEqual(len(findings), 4)
         self.assertIn("git clone uses --depth", findings[0])
-        self.assertIn("config write", findings[1])
+        self.assertTrue(all("config write" in finding for finding in findings[1:]))
 
     def test_workflow_checks_run_commands(self):
         source = """
@@ -78,25 +81,35 @@ git fetch origin -- --depth
 '''
         self.assertEqual(list(VIOLATIONS("scripts/example", source)), [])
 
-    def test_reviewed_temporary_repositories(self):
-        examples = {
-            "scripts/test-check-repository": '''#!/usr/bin/env python3
-git(repo, "init", "-q", "-b", "main")
-git(enclosing, "config", "--local", "core.bare", "true")
-git(checkout, "fetch", "--depth=1", "--no-tags", str(origin), "main")
-''',
-            "scripts/test-advisory-db": '''#!/usr/bin/env python3
-git("-C", str(cls.upstream), "init", "-q")
-self.git("-C", str(self.db), "config", "--local", "include.path", str(included))
-''',
-        }
-        for path, source in examples.items():
-            with self.subTest(path=path):
-                self.assertEqual(list(VIOLATIONS(path, source)), [])
-        self.assertEqual(len(list(VIOLATIONS("scripts/example.py",
-                                             examples["scripts/test-check-repository"]))), 3)
-        redirected = examples["scripts/test-advisory-db"].replace("str(self.db)", '"."')
-        self.assertIn("config write", "\n".join(VIOLATIONS("scripts/test-advisory-db", redirected)))
+    def test_exception_matches_one_call(self):
+        path = "scripts/example.py"
+        call = 'git(repo, "init", "-q")'
+        exception = {call: "The fixture initializes its temporary repository."}
+        self.assertEqual(list(VIOLATIONS(path, call, exception)), [])
+        self.assertIn("matched 0 calls", "\n".join(VIOLATIONS(path, "", exception)))
+        self.assertIn("matched 2 calls", "\n".join(VIOLATIONS(path, call + "\n" + call, exception)))
+        redirected = call.replace("repo", "other")
+        findings = "\n".join(VIOLATIONS(path, redirected, exception))
+        self.assertIn("git init", findings)
+        self.assertIn("matched 0 calls", findings)
+
+    def test_executable_heredoc(self):
+        source = """#!/bin/sh
+sh -eu <<'SCRIPT'
+git init
+SCRIPT
+"""
+        self.assertIn("scripts/example.sh:3: git init", "\n".join(VIOLATIONS("scripts/example.sh", source)))
+
+    def test_redirection_between_git_and_subcommand(self):
+        source = "#!/bin/sh\ngit </dev/null fetch --depth 1 origin\n"
+        self.assertIn("uses --depth", "\n".join(VIOLATIONS("scripts/example.sh", source)))
+
+    def test_workflow_block_indentation(self):
+        for indicator in ("|2", "|2-", "|+2", ">2"):
+            with self.subTest(indicator=indicator):
+                source = f"steps:\n  - run: {indicator}\n      git fetch --depth 1 origin\n"
+                self.assertIn("uses --depth", "\n".join(VIOLATIONS(".github/workflows/example.yml", source)))
 
     def test_comments_and_prose(self):
         shell = """#!/bin/sh

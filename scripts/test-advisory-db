@@ -117,7 +117,7 @@ esac
             helper = self.root / name
             helper.parent.mkdir(parents=True, exist_ok=True)
             helper.write_text("raise SystemExit(0)\n")
-        for name in ("scripts/check", "scripts/check-repository.sh", "scripts/check-advisory-db", "deny.toml"):
+        for name in ("scripts/check", "scripts/check-repository-state.py", "scripts/check-advisory-db", "deny.toml"):
             shutil.copy2(ROOT / name, self.root / name)
         self.db.parent.mkdir(parents=True)
         subprocess.run(
@@ -221,7 +221,13 @@ esac
     def test_offline_check_uses_recent_snapshot_without_fetching(self):
         self.cache()
         self.refuse_fetch()
-        self.run_gate("scripts/check", CARGO_NET_OFFLINE="true", message="Using cached advisory database")
+        caller_home = self.root / "caller-home"
+        caller_home.mkdir()
+        (caller_home / ".gitconfig").write_text(
+            '[url "https://mirror.invalid/"]\n    insteadOf = https://github.com/\n'
+        )
+        self.run_gate("scripts/check", CARGO_NET_OFFLINE="true", HOME=str(caller_home),
+                      message="Using cached advisory database")
         self.assertFalse((self.root / "fetch.log").exists())
 
     def test_recent_snapshot_works_with_older_marker(self):

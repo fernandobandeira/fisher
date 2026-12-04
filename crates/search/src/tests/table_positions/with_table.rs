@@ -412,11 +412,17 @@ fn the_corpus_from_an_empty_table_past_the_horizon() -> TestResult {
     check_the_corpus_from_an_empty_table(Reference::PastTheHorizon)
 }
 
+/// `TRANSPOSED` from an empty table, judged by the reference without
+/// cutoffs. fisher-esh.13: the D68 copy, a table that plays the remembered
+/// `Move` as stored, fails it at depth 5.
+#[test]
+fn the_transposed_position_from_an_empty_table_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(793, 535);
+    check_the_transposed_position(Reference::PastTheHorizon)
+}
+
 /// The whole corpus at today's depths and `TRANSPOSED`, judged by the third
-/// form (D153), as the test at the horizon judges them. The search of
-/// fisher-esh.5 sends `TRANSPOSED`'s variation another way, so past the
-/// horizon the position no longer shows the D68 copy, and no other position
-/// scanned does (`TRANSPOSED` says where the copy is caught instead).
+/// form (D153), as the test at the horizon judges them.
 #[test]
 #[ignore = "run in release mode by the weekly published suite"]
 fn the_corpus_from_an_empty_table_on_the_whole_corpus_past_the_horizon() -> TestResult {

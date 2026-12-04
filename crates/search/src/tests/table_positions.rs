@@ -483,39 +483,44 @@ pub(super) const SHARED_MOVE: &str = "a1a7";
 pub(super) struct Transposed {
     pub(super) fen: &'static str,
     pub(super) depth: u8,
-    /// The order the search tries first.
+    /// The order whose search leaves the position's entry, with its best
+    /// move, at the finished depth before `depth`.
     pub(super) earlier: [&'static str; 3],
     /// The order on the search's variation at `depth`, which reaches the
     /// same position by the hash of D86 with another halfmove clock.
     pub(super) later: [&'static str; 3],
 }
 
-/// Line 110 of `strength/ordering-sample.tsv`. Searched to depth 4 from an
-/// empty table at 9ad1cba (fisher-cba.4), it reaches the position after
-/// ...c5 Kc2 Kd8, with a halfmove clock of 2, and leaves its best move
-/// there; its variation at depth 4 then runs ...Kd8 Kc2 c5, the same
-/// position with a clock of 0, and goes on with that position's best move.
-/// A table that plays the remembered `Move` as stored (D68) puts the first
-/// position's move, with its counters, on the variation. Found by running
-/// the sample on that copy: the only position of the 300 that showed it at
-/// depth 4 with 4,096 entries. The search chose the position; plain minimax
-/// supplies the expected values. If a change to the move order sends the
-/// variation another way, the position may stop showing the copy: run the
-/// sample on it again and say so in the report.
+/// fisher-esh.13: a witness for the D68 copy, a table that plays the
+/// remembered `Move` as stored, through deepening with the search looking
+/// past the horizon. A transposition needs three plies, and the table cuts
+/// only on an entry of the same remaining depth. So the copy shows from
+/// depth 5: depth 4 leaves the position after ...d3 Ka2 Kb5, halfmove clock
+/// 2, with its best move a2b1 at ply 3 and one ply left; depth 5 meets the
+/// same position as ...Kb5 Ka2 d3, clock 0, with two plies left, gets no
+/// cutoff, tries the table's move first, and keeps it on its variation. The
+/// copy puts there the move stored at clock 2, which carries that clock; the
+/// legal moves of the position in hand do not contain it.
 ///
-/// Past the horizon it has (fisher-esh.10): fisher-esh.5's search sends the
-/// variation at depth 4 through c6c5 d1c2 c5c4, and a copy of that search
-/// that plays the remembered `Move` as stored, deepened to depth 4 from an
-/// empty table and judged by the third form, failed at none of 4,300
-/// positions (the 300 of the sample and 4,000 of seeded walks from the
-/// starting position), against 8 today. Past the horizon the copy is still
-/// caught by `a_remembered_move_is_played_from_the_position_in_hand_past_the_horizon`,
-/// whose positions no search chose.
+/// Found by deepening 700 seeded endgames (kings and pawns, some with one
+/// knight, bishop or rook) on that copy with 4,096 entries: of the 6 that
+/// showed it by depth 5, the one with the fewest pieces. The copy chose the
+/// position; plain minimax past the horizon supplies every expected value,
+/// and the two orders and their counters are checked on shakmaty's position
+/// hash. `expectations/past-the-horizon/README.md` lists the scan and six
+/// more positions that show the copy. If a change to the move order sends
+/// the variation another way, the position may stop showing the copy:
+/// deepen those, or scan again, and say so in the report.
+///
+/// The position before, line 110 of `strength/ordering-sample.tsv` at depth
+/// 4, showed the copy only while the search stopped at the horizon; the
+/// scan of 4,300 positions that then found none past the horizon stopped at
+/// depth 4.
 pub(super) const TRANSPOSED: Transposed = Transposed {
-    fen: "rnb3nr/3k1ppp/2p5/p2p4/P7/2P5/3B1PPP/3KRBNR b - - 0 18",
-    depth: 4,
-    earlier: ["c6c5", "d1c2", "d7d8"],
-    later: ["d7d8", "d1c2", "c6c5"],
+    fen: "8/8/k7/8/3pP3/8/8/1K6 b - - 0 30",
+    depth: 5,
+    earlier: ["d4d3", "b1a2", "a6b5"],
+    later: ["a6b5", "b1a2", "d4d3"],
 };
 
 pub(super) fn play(position: &Position, text: &str) -> Result<Move, String> {

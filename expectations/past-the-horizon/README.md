@@ -1097,7 +1097,8 @@ positions changed:
   successor uses the fork, whose depth 1 plays 15 and whose best move
   changes at depth 2 (`the_interrupted_go_past_the_horizon_finishes_depth_one_first`
   checks both now).
-- **`TRANSPOSED`**, the knights' game from the starting position, the roots
+- **`TRANSPOSED`** (until fisher-esh.13 staged a smaller position, which
+  both forms judge), the knights' game from the starting position, the roots
   two plies after the corpus's, and the tie after c2c3 are judged by the
   third form: the form without cutoffs did not finish one of the two-ply
   roots in nine minutes. The tie after c2c3 holds past the horizon (b4a6,
@@ -1976,8 +1977,108 @@ fisher-esh.5's draft:
   fails on it ("a1a7 is not legal after 0 plies"). That check, whose two
   positions share a hash and no search chose, catches the copy either way;
   `TRANSPOSED` keeps it at the horizon, and the comment on it says so. No
-  position for the deepening check past the horizon was found: open for the
-  owner.
+  position for the deepening check past the horizon was found at depth 4;
+  fisher-esh.13 found one at depth 5 (see
+  [A witness for the D68 copy past the horizon](#a-witness-for-the-d68-copy-past-the-horizon-fisher-esh13)).
+
+## A witness for the D68 copy past the horizon (fisher-esh.13)
+
+The claim: a table that plays a remembered `Move` as stored (the D68 copy)
+fails a check that deepens one root from an empty table, with the search
+looking past the horizon. The observation that proves it wrong: the D68
+copy passes `the_transposed_position_from_an_empty_table_past_the_horizon`.
+The expected values come from plain minimax past the horizon in the tests,
+without cutoffs (that test, on every commit) and with cutoffs inside the
+depth (`the_corpus_from_an_empty_table_on_the_whole_corpus_past_the_horizon`,
+weekly).
+
+### What the copy needs
+
+A `Move` carries the position it leads to. The copy shows only where a
+variation passes a position that the table's entry was written for under
+the same position hash but other counters, and keeps the entry's move
+there. Three things follow:
+
+- **A transposition.** Two orders of the same moves reach one position
+  with another halfmove clock: a pawn move or a capture comes earlier in
+  one order. That takes at least three plies, so the position lies at
+  ply 3 or deeper.
+- **No cutoff.** The table cuts only on an entry of the same remaining
+  depth. An entry of the same finished depth usually decides the second
+  arrival by a cutoff, and then no move is played there.
+- **A move played.** The position must be searched with plies left, not
+  reached at the horizon, where quiescence search plays captures of its
+  own and reads no move from the table.
+
+So past the horizon the copy needs depth 5 in practice: none of the scans
+below shows it at depth 4. Depth 4 leaves an entry
+at ply 3 with one ply left; depth 5 meets that position by the other order
+at ply 3 with two plies left, where the entry's remaining depth gives no
+cutoff, so its move is tried first and stays on the variation. At depth 4
+the only entries at ply 3 come from depth 4 itself: depth 3 reaches ply 3
+at the horizon and stores nothing there. The scan of fisher-esh.10 deepened
+4,300 positions to depth 4 only.
+
+### What was tried
+
+The copy was rebuilt on main at `ddab861` (each stored best move kept whole
+in the entry, beside its origin, destination and promotion, and played as
+stored where the table's move comes first) and deepened from an empty
+table of 4,096 entries. A root counts when its first variation at some
+depth contains a move that is not one of the legal moves of the position it
+is played from.
+
+- **700 seeded endgames**, 100 each of KPP v KPP, KPPP v KPP, KP v KP,
+  KNP v KP, KBPP v KPP, KRP v KRP and KPP v KN, with random squares and
+  side to move, pawns off the first and last ranks, the side not to move
+  out of check: none at depth 4, 6 by depth 5, 11 by depth 6.
+- **The 300 positions of `strength/ordering-sample.tsv`** at depth 5: 22.
+  Nine of the last ten printed repeat a position by a piece going out and
+  back, so the entry is the earlier occurrence's, with other counters.
+
+The witness is the depth 5 find with the fewest pieces. Seven of the
+finds were judged with the deepening check against plain minimax past the
+horizon without cutoffs; each fails on the copy and passes on main:
+
+| Root | Depth | The copy's first illegal move | Release |
+|---|---|---|---|
+| `8/8/k7/8/3pP3/8/8/1K6 b - - 0 30` (`TRANSPOSED`) | 5 | a2b1 after 3 plies | 0.04 s |
+| `8/3p4/7P/4K2P/4p3/8/8/4k3 w - - 0 30` | 6 | c1b2 after 5 plies | 0.7 s |
+| `8/8/1K1PP2p/8/2p5/8/7k/8 w - - 0 30` | 6 | d8c7 after 4 plies | 1.3 s |
+| `8/8/1P4p1/6kp/P7/7P/8/5K2 b - - 0 30` | 5 | h3g2 after 4 plies | 0.08 s |
+| `8/3k3B/8/3P3p/1P6/5Kp1/8/8 w - - 0 30` | 6 | d6d5 after 3 plies | 5.8 s |
+| `8/4p3/N6P/1k6/8/5K2/8/8 b - - 0 30` | 5 | b5a4 after 4 plies | 0.25 s |
+| `3k4/7R/8/8/8/p1P5/5r2/1K6 w - - 0 30` | 6 | c2c3 after 3 plies | 144 s |
+
+If a change to the move order sends `TRANSPOSED`'s variation another way,
+deepen these first, then scan again.
+
+### The witness
+
+Black to move with a king and a d-pawn against a king and an e-pawn. At
+depth 4 the table keeps the position after ...d3 Ka2 Kb5 (halfmove clock 2)
+with its best move a2b1. At depth 5 the variation runs ...Kb5 Ka2 d3 to the
+same position with clock 0, plays the table's move first, and keeps it.
+`the_two_orders_reach_one_hash_with_other_counters` checks the two orders on
+shakmaty's position hash and their clocks. `../searchmoves/reference.py
+--past-the-horizon '8/8/k7/8/3pP3/8/8/1K6 b - - 0 30' 5` (python-chess
+1.11.2, Python 3.9.6) agrees on the score at every depth: cp 0, with d4d3
+at cp -100 at depth 5. Every root move ties, so the variation is the
+search's choice among equals: what makes the position a witness depends on
+the move order, which is why the table above is kept.
+
+### Seen failing
+
+On main at `ddab861` with the copy, in debug:
+
+- `the_transposed_position_from_an_empty_table_past_the_horizon`: "8/8/k7/8/3pP3/8/8/1K6 b - - 0 30
+  at depth 5 from an empty table: ... a2b1 is not legal after 3 plies".
+- `check_the_transposed_position` with the third form fails the same way.
+- `a_remembered_move_is_played_from_the_position_in_hand_past_the_horizon`
+  still fails ("a1a7 is not legal after 0 plies").
+
+Without the copy all three pass. The new check runs on every commit:
+793 nodes over the five depths, 0.10 s in debug.
 
 ## Reproducing
 

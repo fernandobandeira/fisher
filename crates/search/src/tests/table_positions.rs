@@ -493,24 +493,34 @@ pub(super) struct Transposed {
 
 /// fisher-esh.13: a witness for the D68 copy, a table that plays the
 /// remembered `Move` as stored, through deepening with the search looking
-/// past the horizon. A transposition needs three plies, and the table cuts
-/// only on an entry of the same remaining depth. So the copy shows from
-/// depth 5: depth 4 leaves the position after ...d3 Ka2 Kb5, halfmove clock
-/// 2, with its best move a2b1 at ply 3 and one ply left; depth 5 meets the
-/// same position as ...Kb5 Ka2 d3, clock 0, with two plies left, gets no
-/// cutoff, tries the table's move first, and keeps it on its variation. The
-/// copy puts there the move stored at clock 2, which carries that clock; the
-/// legal moves of the position in hand do not contain it.
+/// past the horizon. The copy shows where a variation passes a position by
+/// one order of moves and plays the move the table stored for it when an
+/// earlier search reached it by another order, with another halfmove clock.
+/// Here that happens across finished depths. Depth 3 reaches the position
+/// after ...d3 Ka2 Kb5 (ply 3) at the horizon and stores no move there.
+/// Depth 4 is the first depth that searches it with a ply left, and stores
+/// its best move a2b1 with clock 2. Depth 5 meets the same position as
+/// ...Kb5 Ka2 d3, clock 0, with two plies left. The entry's remaining depth
+/// is one, so the stored score does not end the search there; the table's
+/// move is tried first and stays on the variation. The copy puts there the
+/// move stored at clock 2, which carries that clock; the legal moves of the
+/// position in hand do not contain it.
+///
+/// That is the mechanism for this position, not a least depth for the copy
+/// in general: within one depth, another order can reach a stored position
+/// with plies left, and a stored score of the same remaining depth ends the
+/// search only when its bound settles the window. The scans in
+/// `expectations/past-the-horizon/README.md` found the copy at depth 5 and
+/// none at depth 4, which is evidence about those scans only.
 ///
 /// Found by deepening 700 seeded endgames (kings and pawns, some with one
 /// knight, bishop or rook) on that copy with 4,096 entries: of the 6 that
 /// showed it by depth 5, the one with the fewest pieces. The copy chose the
-/// position; plain minimax past the horizon supplies every expected value,
-/// and the two orders and their counters are checked on shakmaty's position
-/// hash. `expectations/past-the-horizon/README.md` lists the scan and six
-/// more positions that show the copy. If a change to the move order sends
-/// the variation another way, the position may stop showing the copy:
-/// deepen those, or scan again, and say so in the report.
+/// position (D162); plain minimax past the horizon supplies every expected
+/// value, and the two orders and their counters are checked on shakmaty's
+/// position hash. Which position shows the copy depends on the move order,
+/// so `MORE_TRANSPOSED_ON_EACH_COMMIT` and `MORE_TRANSPOSED_WEEKLY` keep six
+/// more from the same scans as checks.
 ///
 /// The position before, line 110 of `strength/ordering-sample.tsv` at depth
 /// 4, showed the copy only while the search stopped at the horizon; the
@@ -522,6 +532,27 @@ pub(super) const TRANSPOSED: Transposed = Transposed {
     earlier: ["d4d3", "b1a2", "a6b5"],
     later: ["a6b5", "b1a2", "d4d3"],
 };
+
+/// fisher-esh.13, D162: six more roots, with their depths, that showed the
+/// D68 copy in the scans that found `TRANSPOSED`. Each is deepened from an
+/// empty table and judged by a reference, as `TRANSPOSED` is. A change to
+/// the move order can send any of them another way: rerun
+/// `expectations/past-the-horizon/d68-copy` and replace any root the copy
+/// no longer fails. These four are checked on every commit.
+pub(super) const MORE_TRANSPOSED_ON_EACH_COMMIT: [(&str, u8); 4] = [
+    ("8/8/1P4p1/6kp/P7/7P/8/5K2 b - - 0 30", 5),
+    ("8/4p3/N6P/1k6/8/5K2/8/8 b - - 0 30", 5),
+    ("8/3p4/7P/4K2P/4p3/8/8/4k3 w - - 0 30", 6),
+    ("8/8/1K1PP2p/8/2p5/8/7k/8 w - - 0 30", 6),
+];
+
+/// The two of the six whose deepening searches the most nodes, 10,407 and
+/// 11,963 against 12,021 for the four above together, so they run in the
+/// weekly suite only.
+pub(super) const MORE_TRANSPOSED_WEEKLY: [(&str, u8); 2] = [
+    ("3k4/7R/8/8/8/p1P5/5r2/1K6 w - - 0 30", 6),
+    ("8/3k3B/8/3P3p/1P6/5Kp1/8/8 w - - 0 30", 6),
+];
 
 pub(super) fn play(position: &Position, text: &str) -> Result<Move, String> {
     position

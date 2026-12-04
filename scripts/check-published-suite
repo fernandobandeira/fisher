@@ -73,6 +73,7 @@ fi
 
 if runs deep-table; then
     check 'The comparison corpus from an empty table' -p search --lib tests::table_positions::with_table::the_corpus_from_an_empty_table_on_the_whole_corpus_past_the_horizon
+    check 'The seven roots that showed the D68 copy' -p search --lib tests::table_positions::with_table::all_seven_transposed_positions_from_an_empty_table_past_the_horizon
     check 'The comparison corpus from a small table' -p search --lib tests::table_positions::with_table::the_corpus_from_a_small_table_on_the_whole_corpus_past_the_horizon
     check 'Every reported variation on the comparison corpus' -p search --lib tests::table_positions::with_table::every_reported_variation_with_a_table_on_the_whole_corpus_past_the_horizon
     check 'The staged root scores of the openings' -p search --lib tests::draws::staged::the_staged_root_scores_of_the_openings_past_the_horizon

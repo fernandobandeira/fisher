@@ -52,8 +52,8 @@ use super::{
         comparison::{move_text, score_value},
         several_variations::check_first_variation,
     },
-    MateAtTwoPlies, Reference, SAME_HASH, SHARED_SLOT, TRANSPOSED, WINDOW_AT_THE_ROOT,
-    WINDOW_BELOW_THE_ROOT, is_quiet,
+    MORE_TRANSPOSED_ON_EACH_COMMIT, MORE_TRANSPOSED_WEEKLY, MateAtTwoPlies, Reference, SAME_HASH,
+    SHARED_SLOT, TRANSPOSED, WINDOW_AT_THE_ROOT, WINDOW_BELOW_THE_ROOT, is_quiet,
 };
 use crate::tests::{MemoryWithTable, search_depth};
 use crate::{CHECKMATE, FinishedResult, Score, SearchProgress, move_order::KillerMoves};
@@ -418,17 +418,52 @@ fn the_corpus_from_an_empty_table_past_the_horizon() -> TestResult {
 #[test]
 fn the_transposed_position_from_an_empty_table_past_the_horizon() -> TestResult {
     let _budget = crate::tests::node_budget::measured_budget(793, 535);
-    check_the_transposed_position(Reference::PastTheHorizon)
+    check_the_transposed_positions(
+        Reference::PastTheHorizon,
+        &[(TRANSPOSED.fen, TRANSPOSED.depth)],
+    )
 }
 
-/// The whole corpus at today's depths and `TRANSPOSED`, judged by the third
-/// form (D153), as the test at the horizon judges them.
+/// D162: `TRANSPOSED` and `MORE_TRANSPOSED_ON_EACH_COMMIT` from an empty
+/// table, judged by the third form (D153). The reference without cutoffs
+/// takes 6 s on these five in debug, the third form 0.5 s.
+#[test]
+fn five_transposed_positions_from_an_empty_table_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(12_814, 3_169);
+    let mut roots = vec![(TRANSPOSED.fen, TRANSPOSED.depth)];
+    roots.extend(MORE_TRANSPOSED_ON_EACH_COMMIT);
+    check_the_transposed_positions(Reference::PastTheHorizonWithCutoffsInside, &roots)
+}
+
+/// The whole corpus at today's depths, judged by the third form (D153), as
+/// the test at the horizon judges it.
 #[test]
 #[ignore = "run in release mode by the weekly published suite"]
 fn the_corpus_from_an_empty_table_on_the_whole_corpus_past_the_horizon() -> TestResult {
     let _budget = crate::tests::node_budget::release_budget(1_000_000);
-    check_the_corpus_from_an_empty_table(Reference::PastTheHorizonWithCutoffsInside)?;
-    check_the_transposed_position(Reference::PastTheHorizonWithCutoffsInside)
+    check_the_corpus_from_an_empty_table(Reference::PastTheHorizonWithCutoffsInside)
+}
+
+/// D162: all seven roots that showed the D68 copy, `TRANSPOSED`,
+/// `MORE_TRANSPOSED_ON_EACH_COMMIT` and `MORE_TRANSPOSED_WEEKLY`, each from
+/// an empty table and judged by the third form. The weekly suite runs it,
+/// and `expectations/past-the-horizon/d68-copy` runs it on the copy, where
+/// each root should fail.
+#[test]
+#[ignore = "run in release mode by the weekly published suite"]
+fn all_seven_transposed_positions_from_an_empty_table_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
+    check_the_transposed_positions(
+        Reference::PastTheHorizonWithCutoffsInside,
+        &all_seven_transposed_positions(),
+    )
+}
+
+fn all_seven_transposed_positions() -> Vec<(&'static str, u8)> {
+    let mut roots = vec![(TRANSPOSED.fen, TRANSPOSED.depth)];
+    roots.extend(MORE_TRANSPOSED_ON_EACH_COMMIT);
+    roots.extend(MORE_TRANSPOSED_WEEKLY);
+    roots
 }
 
 fn check_the_corpus_from_an_empty_table(reference: Reference) -> TestResult {
@@ -437,15 +472,35 @@ fn check_the_corpus_from_an_empty_table(reference: Reference) -> TestResult {
     })
 }
 
-fn check_the_transposed_position(reference: Reference) -> TestResult {
-    let root = Position::from_fen(TRANSPOSED.fen)?;
-    deepen_and_check(
-        reference,
-        &root,
-        TRANSPOSED.depth,
-        &mut memory(ROOMY),
-        "an empty table",
+/// Deepens every root, even after one fails, and names the roots that
+/// passed beside the failures, so that a run on the D68 copy shows which
+/// roots no longer catch it.
+fn check_the_transposed_positions(reference: Reference, roots: &[(&str, u8)]) -> TestResult {
+    let mut passed = Vec::new();
+    let mut failures = Vec::new();
+    for &(fen, depth) in roots {
+        let root = Position::from_fen(fen)?;
+        match deepen_and_check(
+            reference,
+            &root,
+            depth,
+            &mut memory(ROOMY),
+            "an empty table",
+        ) {
+            Ok(()) => passed.push(fen),
+            Err(error) => failures.push(error.to_string()),
+        }
+    }
+    if failures.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{} of {} roots failed\npassed: {passed:?}\n{}",
+        failures.len(),
+        roots.len(),
+        failures.join("\n")
     )
+    .into())
 }
 
 #[test]

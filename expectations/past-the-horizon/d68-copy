@@ -1,0 +1,68 @@
+#!/bin/sh
+# D162: rebuild the D68 broken copy, a table that plays the remembered Move
+# as stored, and run on it the checks that must catch it. Run it after any
+# change to the move order, and replace in
+# crates/search/src/tests/table_positions.rs any root the copy no longer
+# fails (README.md, "A witness for the D68 copy past the horizon").
+#
+# It copies HEAD and the uncommitted changes to tracked files into a
+# throwaway worktree, applies d68-copy.patch there, and builds into
+# target/d68-copy. If the patch no longer applies, rebuild the copy by hand
+# as the README describes and update the patch.
+set -eu
+
+cd "$(dirname "$0")/../.."
+repo=$(pwd)
+here="$repo/expectations/past-the-horizon"
+if ! command -v cargo >/dev/null 2>&1; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/fisher-d68-copy.XXXXXX")
+tree="$work/tree"
+cleanup() {
+    git -C "$repo" worktree remove --force "$tree" >/dev/null 2>&1 || true
+    rm -rf "$work"
+}
+trap cleanup EXIT INT TERM
+
+git -C "$repo" worktree add --quiet --detach "$tree" HEAD
+git -C "$repo" diff --binary HEAD >"$work/local.diff"
+if [ -s "$work/local.diff" ]; then
+    git -C "$tree" apply "$work/local.diff"
+fi
+if ! git -C "$tree" apply "$here/d68-copy.patch"; then
+    printf 'd68-copy.patch does not apply here. Rebuild the copy by hand (README.md) and update the patch.\n' >&2
+    exit 2
+fi
+
+prefix=tests::table_positions::with_table
+run() {
+    name=$1
+    printf '\n== %s\n' "$name"
+    if (cd "$tree" && CARGO_TARGET_DIR="$repo/target/d68-copy" \
+        cargo test --locked --release -p search --lib -- --exact --include-ignored "$prefix::$name") \
+        >"$work/$name.log" 2>&1; then
+        printf 'PASSED on the copy: it does not catch the copy.\n'
+        missed=$((missed + 1))
+    else
+        # The test prints its error with Debug, so its line breaks are \n.
+        awk '/^Error: |^test result/ { gsub(/\\n/, "\n"); print }' "$work/$name.log"
+        if grep -Eq 'passed: \[[^]]' "$work/$name.log"; then
+            missed=$((missed + 1))
+        fi
+    fi
+}
+
+missed=0
+run a_remembered_move_is_played_from_the_position_in_hand_past_the_horizon
+run the_transposed_position_from_an_empty_table_past_the_horizon
+run five_transposed_positions_from_an_empty_table_past_the_horizon
+run all_seven_transposed_positions_from_an_empty_table_past_the_horizon
+
+if [ "$missed" -gt 0 ]; then
+    printf '\n%s check(s) let the copy through, whole or at a root listed under "passed:". Replace those roots.\n' "$missed" >&2
+    exit 1
+fi
+printf '\nEvery check and every root fails on the copy.\n'
+

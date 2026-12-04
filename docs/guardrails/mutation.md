@@ -31,7 +31,19 @@ For example, if a future proof for a function in `crates/search/src/lib.rs` reli
 }
 ```
 
-Outside the listed spans, a function digest leaves out same-file `struct` and `enum` definitions and their derives, trait implementations selected by type, items in other files (including macro definitions), separate `const fn` bodies, `impl` blocks inside function bodies, macro calls inside `impl` or trait blocks that write out associated constants, and trait method signatures and default bodies. A change to any of these can invalidate the proof while its digest stays the same. If the proof relies on one of them, list the relevant function as a dependency where possible. Otherwise pin the whole defining file with `file_sha256`. Pin the relevant type definitions and implementations when a proof depends on which implementation or associated item is selected.
+Outside the listed spans, a function digest leaves out the following.
+
+- Same-file `struct` and `enum` definitions and their derives.
+- Trait implementations selected by type.
+- Items in other files, including macro definitions.
+- Separate `const fn` bodies.
+- `impl` blocks inside function bodies.
+- Macro calls inside `impl` or trait blocks, whatever they expand to. For example, `value!(3);` inside an `impl` block might write out an associated constant.
+- Trait method signatures.
+- Trait method default bodies.
+- Attributes on the enclosing `impl` block.
+
+A change to any of these can invalidate the proof while its digest stays the same. If the proof relies on one of them, list the relevant function as a dependency where possible. Otherwise pin the whole defining file with `file_sha256`. Pin the relevant type definitions and implementations when a proof depends on which implementation or associated item is selected.
 
 For example, a proof that relies on the order of `MovePriority` in `ordered_moves` needs the same `move_order.rs` file dependency shown above. Reordering the enum variants can change the derived `Ord` and the sort order while the `ordered_moves` digest stays the same. The file pin makes that edit fail reconciliation.
 

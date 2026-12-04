@@ -118,20 +118,21 @@ def check(name, status, conclusion="", started="2026-11-26T01:00:00Z", job=100):
 
 
 def suite(*jobs, head="first-head", base="main", timeline=(), attempt=1, run_status="completed",
-          workflow="check", number=42, repo="owner/fisher", branch="topic", run_id=99, fork_prs=None):
+          workflow="check", number=42, repo="owner/fisher", branch="topic", run_id=99, fork_prs=None,
+          with_jobs=False):
     event = "pull_request" if workflow == "check" else "pull_request_target"
-    runs = ["api", f"{WORKFLOW}/workflows/{workflow}.yml/runs?event={event}&head_sha={head}&per_page=100"]
+    runs = ["api", "--paginate", "--slurp", f"{WORKFLOW}/workflows/{workflow}.yml/runs?event={event}&head_sha={head}&per_page=100"]
     run = {"id": run_id, "head_sha": head, "head_branch": branch, "head_repository": {"full_name": repo},
            "created_at": "2026-11-26T01:00:00Z",
            "html_url": f"https://example.invalid/runs/{run_id}", "status": run_status, "run_attempt": attempt,
            "pull_requests": [] if fork_prs is not None else [{"number": number, "base": {"ref": base}}]}
-    steps = [(runs, {"workflow_runs": [run]})]
+    steps = [(runs, [{"workflow_runs": [run]}])]
     if fork_prs is not None:
         owner = repo.split("/")[0]
         steps.append((["api", "--paginate", "--slurp",
                        f"repos/{{owner}}/{{repo}}/pulls?state=all&head={owner}%3A{branch}&per_page=100"], [fork_prs]))
     steps.append((TIMELINE, [timeline]))
-    if not timeline:
+    if not timeline or with_jobs:
         records = [{"name": job[0], "status": "completed", "conclusion": job[1],
                     "run_attempt": job[2] if len(job) == 3 else 1} for job in jobs]
         report = {"total_count": len(records), "jobs": records}
@@ -418,12 +419,12 @@ class AwaitMergeTest(unittest.TestCase):
     def test_check_once_selects_newest_suite_even_if_an_old_rerun_finished_later(self):
         runs, timeline, report = suite(("check", "success"), ("coverage", "success"))
         command, payload = runs
-        latest, = payload["workflow_runs"]
+        latest, = payload[0]["workflow_runs"]
         older = {**latest, "id": 98, "created_at": "2026-11-26T00:50:00Z",
                  "updated_at": "2026-11-26T01:20:00Z"}
         self.assert_steps([
             pull(checks=[check("mutation", "COMPLETED", "SUCCESS")]),
-            (command, {"workflow_runs": [older, latest]}), timeline, report,
+            (command, [{"workflow_runs": [older, latest]}]), timeline, report,
             *guard_suite(("guard-change", "success")),
         ], 1, "no passing mutation", check_once=True)
 
@@ -466,17 +467,49 @@ class AwaitMergeTest(unittest.TestCase):
                 self.assert_steps([pull(), (runs, response)], 1,
                                   "could not identify a current check suite", check_once=True)
 
+    def assert_wrong_fork_candidate(self, **fields):
+        candidate = {"number": 42, "created_at": "2026-11-26T00:30:00Z", "closed_at": None,
+                     "head": {"ref": "topic", "repo": {"full_name": "fork/fisher"}},
+                     "base": {"ref": "main"}, **fields}
+        self.assert_steps([
+            pull(repo="fork/fisher"), *suite(repo="fork/fisher", fork_prs=[candidate])[:2],
+        ], 1, "could not identify the pull request and base", check_once=True)
+
+    def test_fork_candidate_requires_repository(self):
+        self.assert_wrong_fork_candidate(head={"ref": "topic", "repo": {"full_name": "other/fisher"}})
+
+    def test_fork_candidate_requires_branch(self):
+        self.assert_wrong_fork_candidate(head={"ref": "other", "repo": {"full_name": "fork/fisher"}})
+
+    def test_fork_candidate_must_exist_at_suite_creation(self):
+        self.assert_wrong_fork_candidate(created_at="2026-11-26T01:01:00Z")
+
+    def test_fork_candidate_must_not_be_closed_before_suite_creation(self):
+        self.assert_wrong_fork_candidate(closed_at="2026-11-26T00:59:00Z")
+
+    def test_fork_candidate_requires_pr_number(self):
+        self.assert_wrong_fork_candidate(number=43)
+
+    def test_fork_candidate_requires_base(self):
+        self.assert_wrong_fork_candidate(base={"ref": "old-base"})
+
+    def test_check_once_rejects_multiple_pr_links(self):
+        command, pages = suite()[0]
+        pages[0]["workflow_runs"][0]["pull_requests"].append({"number": 43, "base": {"ref": "main"}})
+        self.assert_steps([pull(), (command, pages)], 1,
+                          "could not identify one pull request for check suite 99", check_once=True)
+
     def test_check_once_requires_pr_association(self):
         self.assert_steps([pull(), suite(number=43)[0]], 1,
                           "could not identify a current check suite", check_once=True)
 
     def test_check_once_ignores_a_newer_suite_for_another_pr(self):
         (command, payload), timeline, report = suite(*GREEN_CHECK)
-        current, = payload["workflow_runs"]
+        current, = payload[0]["workflow_runs"]
         other = {**current, "id": 100, "created_at": "2026-11-26T02:00:00Z",
                  "pull_requests": [{"number": 43, "base": {"ref": "old-base"}}]}
         self.assert_steps([
-            pull(), (command, {"workflow_runs": [other, current]}), timeline, report,
+            pull(), (command, [{"workflow_runs": [other, current]}]), timeline, report,
             *guard_suite(("guard-change", "success")),
         ], 0, "passing checks", check_once=True)
 
@@ -500,14 +533,14 @@ class AwaitMergeTest(unittest.TestCase):
                                  ((), "queued"), ((), "completed")):
             runs, timeline, report = guard_suite(*jobs, run_status=run_status)
             command, payload = runs
-            latest, = payload["workflow_runs"]
+            latest, = payload[0]["workflow_runs"]
             older = {**latest, "id": 100, "created_at": "2026-11-26T00:59:00Z",
                      "updated_at": "2026-11-26T02:00:00Z", "run_attempt": 2}
             for rollup in ([older_success, newer_failure], [newer_failure, older_success]):
                 with self.subTest(jobs=jobs, status=run_status, rollup=rollup):
                     result, _ = self.run_with_controlled_time([
                         pull(checks=rollup), *suite(*GREEN_CHECK),
-                        (command, {"workflow_runs": [older, latest]}), timeline, report,
+                        (command, [{"workflow_runs": [older, latest]}]), timeline, report,
                     ], check_once=True)
                     self.assertEqual(result.returncode, 1, result)
                     self.assertIn("no passing guard-change", result.stderr)
@@ -516,8 +549,59 @@ class AwaitMergeTest(unittest.TestCase):
     def test_check_once_requires_a_guard_suite(self):
         self.assert_steps([
             pull(checks=[check("guard-change", "COMPLETED", "SUCCESS")]), *suite(*GREEN_CHECK),
-            (guard_suite()[0][0], {"workflow_runs": []}),
+            (guard_suite()[0][0], [{"workflow_runs": []}]),
         ], 1, "could not identify a current guard-change suite", check_once=True)
+
+    def test_check_once_finds_guard_suite_on_page_two(self):
+        (command, pages), timeline, report = guard_suite(("guard-change", "success"))
+        current, = pages[0]["workflow_runs"]
+        other_runs = [{**current, "id": 200 + i, "created_at": "2026-11-26T02:00:00Z",
+                       "pull_requests": [{"number": 43, "base": {"ref": "main"}}]}
+                      for i in range(100)]
+        first = {"total_count": 101, "workflow_runs": other_runs}
+        second = {"total_count": 101, "workflow_runs": [current]}
+        self.assert_steps([
+            pull(), *suite(*GREEN_CHECK), (command, [first, second]), timeline, report,
+        ], 0, "passing checks", check_once=True)
+
+    def test_guard_suite_survives_readiness(self):
+        ready = [{"event": "ready_for_review", "created_at": "2026-11-26T01:02:00Z"}]
+        check_steps = suite(*GREEN_CHECK, timeline=ready, with_jobs=True)
+        check_steps[0][1][0]["workflow_runs"][0]["created_at"] = "2026-11-26T01:03:00Z"
+        self.assert_steps([
+            pull(), *check_steps, *guard_suite(("guard-change", "success"), timeline=ready, with_jobs=True),
+        ], 0, "passing checks", check_once=True)
+
+    def test_guard_suite_must_follow_retarget(self):
+        retarget = [{"event": "base_ref_changed", "created_at": "2026-11-26T01:02:00Z"}]
+        check_steps = suite(*GREEN_CHECK, timeline=retarget, with_jobs=True)
+        check_steps[0][1][0]["workflow_runs"][0]["created_at"] = "2026-11-26T01:03:00Z"
+        self.assert_steps([
+            pull(), *check_steps, *guard_suite(timeline=retarget),
+        ], 1, "could not identify a current guard-change suite", check_once=True)
+
+    def test_check_once_retries_a_502_on_jobs(self):
+        runs, timeline, report = suite(*GREEN_CHECK)
+        self.assert_steps([
+            pull(), runs, timeline, (report[0], {"error": "gh: Bad Gateway (HTTP 502)"}), report,
+            *guard_suite(("guard-change", "success")),
+        ], 0, "passing checks", check_once=True, expected_sleeps=[0.5])
+
+    def test_check_once_reports_status_after_retry_budget(self):
+        runs, timeline, report = suite(*GREEN_CHECK)
+        error = (report[0], {"error": "gh: Service Unavailable (HTTP 503)"})
+        self.assert_steps([pull(), runs, timeline, error, error, error], 1, "HTTP 503",
+                          check_once=True, expected_sleeps=[0.5, 0.5])
+
+    def test_check_once_preserves_status_when_no_time_to_retry(self):
+        runs, timeline, report = suite(*GREEN_CHECK)
+        self.assert_steps([pull(), runs, timeline, (report[0], {"error": "gh: Bad Gateway (HTTP 502)"})],
+                          1, "HTTP 502", check_once=True, timeout="0.5", expected_sleeps=[])
+
+    def test_check_once_does_not_retry_a_404(self):
+        runs, timeline, report = suite(*GREEN_CHECK)
+        self.assert_steps([pull(), runs, timeline, (report[0], {"error": "gh: Not Found (HTTP 404)"})],
+                          1, "returned non-zero exit status", check_once=True, expected_sleeps=[])
 
     def test_wait_ignores_failures_from_a_draft_suite(self):
         self.assert_steps([
@@ -536,12 +620,24 @@ class AwaitMergeTest(unittest.TestCase):
     def test_cancel_command_pins_the_ready_run(self):
         self.assert_steps([
             pull(),
-            *suite(("check", "success"), run_status="in_progress"),
+            *suite(("mutation-part (0)", None), run_status="in_progress"),
         ], 0, "gh run cancel 99 --force", cancel_command=True)
         self.assert_steps([pull(draft=True)], 1, "is a draft", cancel_command=True)
         self.assert_steps([
             pull(), *suite(*GREEN_CHECK),
         ], 1, "no ready Check run in progress", cancel_command=True)
+
+    def test_cancel_command_requires_ready_evidence_at_equal_timestamp(self):
+        self.assert_steps([
+            pull(), *suite(run_status="queued", with_jobs=True, timeline=[
+                {"event": "ready_for_review", "created_at": "2026-11-26T01:00:00Z"},
+            ]),
+        ], 1, "no ready-only job", cancel_command=True)
+
+    def test_cancel_command_accepts_a_conflicting_pr(self):
+        self.assert_steps([
+            pull(mergeable="CONFLICTING"), *suite(("mutation", None), run_status="in_progress"),
+        ], 0, "gh run cancel 99 --force", cancel_command=True)
 
     def test_conflict(self):
         self.assert_steps([

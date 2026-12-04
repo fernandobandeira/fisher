@@ -22,14 +22,28 @@ CHECK_CHANGES = {BASE_CHANGE, "ready_for_review", "convert_to_draft"}
 FAILED_CONCLUSIONS = {"FAILURE", "CANCELLED", "TIMED_OUT"}
 FAILED_UPDATE_INTERVAL = 5
 FAILED_UPDATE_SECONDS = 30
+API_ATTEMPTS = 3
+API_RETRY_SECONDS = 0.5
 
 
 def gh(deadline, *args, show_stderr=False):
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
-        raise subprocess.TimeoutExpired(args, 0)
-    result = subprocess.run(("gh", *args), timeout=remaining, text=True,
-                            capture_output=True, check=True)
+    for attempt in range(API_ATTEMPTS):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(args, 0)
+        try:
+            result = subprocess.run(("gh", *args), timeout=remaining, text=True,
+                                    capture_output=True, check=True)
+        except subprocess.CalledProcessError as error:
+            # These API calls are reads. Never retry the branch update here.
+            status = re.search(r"\(HTTP (5[0-9]{2})\)", error.stderr or "") if args[0] == "api" else None
+            if not status:
+                raise
+            if attempt == API_ATTEMPTS - 1 or deadline - time.monotonic() <= API_RETRY_SECONDS:
+                raise ValueError(f"GitHub API returned HTTP {status[1]} for {args[-1]}") from error
+            time.sleep(API_RETRY_SECONDS)
+        else:
+            break
     if show_stderr and result.stderr:
         sys.stderr.write(result.stderr)
     return result.stdout.strip()
@@ -95,9 +109,10 @@ def latest_run(deadline, number, pull, workflow):
         raise ValueError("could not identify the pull request's head repository")
     event = "pull_request" if workflow == "check" else "pull_request_target"
     query = urlencode({"event": event, "head_sha": head, "per_page": 100})
-    runs = json.loads(gh(deadline, "api", f"{ACTIONS}/workflows/{workflow}.yml/runs?{query}"))["workflow_runs"]
+    pages = json.loads(gh(deadline, "api", "--paginate", "--slurp",
+                         f"{ACTIONS}/workflows/{workflow}.yml/runs?{query}"))
     matching = [
-        run for run in runs
+        run for page in pages for run in page["workflow_runs"]
         if run["head_sha"] == head and run["head_branch"] == pull["headRefName"]
         and (run["head_repository"] or {}).get("full_name") == repo
         and (not run["pull_requests"] or any(
@@ -179,6 +194,9 @@ def verify_checks(number, timeout, cancel_command=False):
     if cancel_command:
         if run["status"] == "completed":
             sys.exit(f"Pull request #{number} has no ready Check run in progress.")
+        if "mutation" not in jobs and not any(re.fullmatch(r"mutation-part \([0-9]+\)", name) for name in jobs):
+            sys.exit(f"Pull request #{number} has no ready-only job in its current Check suite yet. "
+                     "Retry once a mutation job appears.")
         print(f"gh run cancel {int(run['id'])} --force")
         return
 

@@ -40,7 +40,7 @@ mod bench_agreement {
 
     // This test took 100 s in hosted coverage. Its bench command alone took
     // 117.5 s in the four-CPU Linux replay at a 0.3-CPU quota, with the other
-    // transcripts running. Allow over twice that time for the command.
+    // transcripts running. Use the same timeout for bench and each depth-five search.
     const BENCH_SEARCH_TIMEOUT: Duration = Duration::from_secs(300);
 
     #[test]
@@ -1578,6 +1578,14 @@ impl TranscriptIo for Engine {
 
 fn read_timeout() -> io::Error {
     io::Error::new(io::ErrorKind::TimedOut, "timed out reading fisher stdout")
+}
+
+fn name_read_timeout(error: io::Error, read: impl std::fmt::Display) -> io::Error {
+    if error.kind() == io::ErrorKind::TimedOut {
+        io::Error::new(error.kind(), format!("{read}: {error}"))
+    } else {
+        error
+    }
 }
 
 fn exit_timeout() -> io::Error {

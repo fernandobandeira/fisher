@@ -197,13 +197,63 @@ jobs:
           fi
           printf 'mode=%s\nmutation-scope=%s\n' "$mode" "$scope" >> "$GITHUB_OUTPUT"
 
+  reuse-mutation:
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 && toJSON(github.event.forced) == 'false' &&
+      github.event.before != '0000000000000000000000000000000000000000'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    continue-on-error: true
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.lookup.outcome == 'success' && steps.lookup.outputs.verdict || '' }}
+      reason: ${{ steps.lookup.outputs.reason || (steps.checkout.outcome == 'failure' && 'previous-tip checkout failed') || '' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          ref: ${{ github.event.before }}
+          path: reuse-base
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look for a full mutation verdict
+        id: lookup
+        if: steps.checkout.outcome == 'success'
+        working-directory: reuse-base
+        env:
+          BEFORE: ${{ github.event.before }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          # An empty ref would make checkout default to the pushed commit.
+          if [[ ! "$BEFORE" =~ ^[0-9a-f]{40}$ ]] ||
+             [ "$(git rev-parse HEAD)" != "$BEFORE" ] ||
+             [ ! -f scripts/reuse-mutation-verdict ]; then
+            result='Run full mutation: no decision script from the previous tip.'
+          elif ! result=$(timeout 90s python3 -I scripts/reuse-mutation-verdict "$GITHUB_REPOSITORY" "$BEFORE" "$GITHUB_SHA" 2>&1); then
+            result='Run full mutation: verdict lookup did not finish successfully.'
+          fi
+          if [[ "$result" =~ ^[1-9][0-9]*\ [0-9a-f]{40}\ [0-9a-f]{40}$ ]]; then
+            printf 'verdict=%s\n' "$result" >> "$GITHUB_OUTPUT"
+          else
+            reason=${result#Run full mutation: }
+            reason=${reason//$'\n'/ }
+            reason=${reason//$'\r'/ }
+            printf 'Run full mutation: %s\n' "${reason:-lookup returned no verdict}"
+            printf 'reason=%s\n' "${reason:-lookup returned no verdict}" >> "$GITHUB_OUTPUT"
+          fi
+
   mutation-part:
-    needs: classify
+    needs: [classify, reuse-mutation]
     # Only an explicit draft flag defers mutation. An absent flag takes
     # the ready path, including for a PR event without a draft value.
     if: >-
       ${{ !cancelled() &&
         !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) &&
+        !(needs.reuse-mutation.result == 'success' && needs.reuse-mutation.outputs.verdict != '') &&
         !(needs.classify.result == 'success' && needs.classify.outputs.mutation-scope == 'none') }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 20 }}
@@ -214,6 +264,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Install the pinned Rust toolchain
         timeout-minutes: 3
@@ -235,7 +286,7 @@ jobs:
           retention-days: 7
 
   mutation:
-    needs: [classify, mutation-part]
+    needs: [classify, reuse-mutation, mutation-part]
     if: always()
     # The ruleset requires the check's display name. A skipped job named
     # mutation could satisfy it before the ready run creates its checks.
@@ -244,13 +295,30 @@ jobs:
     timeout-minutes: 5
     env:
       DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
+      REUSED_VERDICT: ${{ needs.reuse-mutation.result == 'success' && needs.reuse-mutation.outputs.verdict || '' }}
       PARTS_RESULT: ${{ needs.mutation-part.result }}
       MUTATION_SCOPE: ${{ needs.classify.result == 'success' && needs.classify.outputs.mutation-scope || 'full' }}
     steps:
       - name: Require a running workflow
         if: cancelled()
         run: exit 1
+      - name: Report reused mutation verdict (${{ env.REUSED_VERDICT }})
+        if: env.REUSED_VERDICT != '' && env.PARTS_RESULT == 'skipped'
+        run: |
+          read -r run tested tree <<< "$REUSED_VERDICT"
+          printf 'Reused full mutation verdict from %s/%s/actions/runs/%s, tested commit %s, tree %s.\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$run" "$tested" "$tree" |
+            tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
+      - name: Report full mutation on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.REUSED_VERDICT == ''
+        continue-on-error: true
+        env:
+          LOOKUP_REASON: ${{ needs.reuse-mutation.outputs.reason }}
+          LOOKUP_RESULT: ${{ needs.reuse-mutation.result }}
+        run: |
+          printf 'Full mutation on main: %s\n' "${LOOKUP_REASON:-no lookup verdict (lookup status: ${LOOKUP_RESULT:-unavailable})}" >> "$GITHUB_STEP_SUMMARY"
       - name: Check mutation shard result
+        if: ${{ !(env.REUSED_VERDICT != '' && env.PARTS_RESULT == 'skipped') }}
         run: |
           if [ "$DRAFT" = true ]; then
             if [ "$PARTS_RESULT" != skipped ]; then
@@ -267,6 +335,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         if: env.PARTS_RESULT == 'success'
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Install the pinned Rust toolchain
         if: env.PARTS_RESULT == 'success'
@@ -284,8 +353,12 @@ jobs:
         with:
           pattern: mutation-part-*
           path: target/mutation-parts
-      - run: scripts/check-mutants --scope "$MUTATION_SCOPE" --merge target/mutation-parts --parts "$MUTATION_PARTS"
-        if: env.PARTS_RESULT == 'success'
+      - name: Reconcile whole-workspace mutation (${{ github.ref }} at ${{ github.sha }})
+        if: env.PARTS_RESULT == 'success' && env.MUTATION_SCOPE == 'full'
+        run: scripts/check-mutants --scope full --merge target/mutation-parts --parts "$MUTATION_PARTS"
+      - name: Reconcile crate-scoped mutation
+        if: env.PARTS_RESULT == 'success' && env.MUTATION_SCOPE != 'full'
+        run: scripts/check-mutants --scope "$MUTATION_SCOPE" --merge target/mutation-parts --parts "$MUTATION_PARTS"
 
   coverage:
     needs: classify

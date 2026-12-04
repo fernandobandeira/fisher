@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import tempfile
 import textwrap
@@ -38,13 +39,13 @@ def evaluate(expression, *, cancelled=False, **context):
         return True if isinstance(value, dict) else value
 
     expression = re.sub(
-        r"\b(?:github|needs)(?:\.[\w-]+)+", lambda m: f"lookup({m[0]!r})", expression,
+        r"\b(?:env|github|needs|steps)(?:\.[\w-]+)+", lambda m: f"lookup({m[0]!r})", expression,
     )
     expression = expression.replace("&&", " and ").replace("||", " or ")
     expression = re.sub(r"!(?!=)", " not ", expression).strip()
     return eval(expression, {"__builtins__": {}}, {
         "lookup": lookup, "format": str.format, "always": lambda: True, "cancelled": lambda: cancelled,
-        "true": True, "false": False,
+        "true": True, "false": False, "toJSON": json.dumps,
     })
 
 
@@ -88,11 +89,6 @@ class PullRequestFixture(unittest.TestCase):
         self.output = self.root / ".git" / "output"
         self.event = self.root / ".git" / "event.json"
         self.git("init", "-q")
-        self.git("config", "user.name", "Fisher CI")
-        self.git("config", "user.email", "ci@example.invalid")
-        self.git("config", "commit.gpgsign", "false")
-        self.git("config", "core.hooksPath", "/dev/null")
-        self.git("config", "core.fileMode", "true")
         self.write(CLASSIFIER, (ROOT / CLASSIFIER).read_text(encoding="utf-8"))
         self.write(MUTATION_CLASSIFIER, (ROOT / MUTATION_CLASSIFIER).read_text(encoding="utf-8"))
         for path in (GLOSSARY, *GUARDRAIL_DOCS, "tests/test.rs"):
@@ -101,7 +97,10 @@ class PullRequestFixture(unittest.TestCase):
 
     def git(self, *args):
         return subprocess.check_output(
-            ("git", *args), cwd=self.root, env=GIT_ENV, text=True,
+            ("git", "-C", str(self.root), "-c", "user.name=Fisher CI",
+             "-c", "user.email=ci@example.invalid", "-c", "commit.gpgsign=false",
+             "-c", "core.hooksPath=/dev/null", "-c", "core.fileMode=true", *args),
+            env=GIT_ENV, text=True,
         ).strip()
 
     def write(self, path, content="changed\n"):
@@ -473,6 +472,205 @@ class Gate(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode == 0, passes, result.stdout + result.stderr)
 
+    def test_main_mutation_parts_only_skip_with_a_successful_lookup(self):
+        event = {"event_name": "push", "ref": "refs/heads/main", "run_attempt": 1,
+                 "event": {"before": "1" * 40, "forced": False}}
+        verdict = "42 " + "1" * 40 + " " + "2" * 40
+        self.assertTrue(evaluate(job_condition("reuse-mutation"), github=event))
+        for change in (
+            {"event_name": "pull_request"}, {"event_name": "schedule"}, {"ref": "refs/heads/other"},
+            {"run_attempt": 2}, {"event": {"before": "1" * 40, "forced": True}},
+            {"event": {"before": "1" * 40}}, {"event": {"before": "0" * 40, "forced": False}},
+        ):
+            with self.subTest(change=change):
+                self.assertFalse(evaluate(job_condition("reuse-mutation"), github={**event, **change}))
+        for result, output, runs in (
+            ("success", verdict, False),
+            ("success", "", True),
+            ("failure", verdict, True),
+            ("skipped", "", True),
+        ):
+            with self.subTest(result=result, output=output):
+                needs = {"reuse-mutation": {"result": result, "outputs": {"verdict": output}}}
+                self.assertEqual(evaluate(job_condition("mutation-part"), needs=needs, github=event), runs)
+        env = {"REUSED_VERDICT": verdict, "PARTS_RESULT": "skipped"}
+        mutation = job_block("mutation")
+        report = "Report reused mutation verdict (${{ env.REUSED_VERDICT }})"
+        for name, should_run in ((report, True), ("Check mutation shard result", False)):
+            condition = re.search(rf"(?m)^      - name: {re.escape(name)}\n        if: (.+)$", mutation)[1]
+            self.assertEqual(evaluate(condition.removeprefix("${{").removesuffix("}}"), env=env), should_run)
+            expression = condition.removeprefix("${{").removesuffix("}}")
+            self.assertEqual(evaluate(expression, env={**env, "REUSED_VERDICT": ""}), not should_run)
+            self.assertEqual(evaluate(expression, env={**env, "PARTS_RESULT": "failure"}), not should_run)
+        gate = run_step(
+            report, ROOT, MUTATION_SCOPE="full", PARTS_RESULT="skipped",
+            REUSED_VERDICT=verdict, GITHUB_SERVER_URL="https://github.com", GITHUB_REPOSITORY=REPOSITORY,
+        )
+        self.assertEqual(gate.returncode, 0, gate.stderr)
+        self.assertIn(f"https://github.com/{REPOSITORY}/actions/runs/42", gate.stdout)
+        self.assertIn("tested commit " + "1" * 40 + ", tree " + "2" * 40, gate.stdout)
+
+    def test_only_full_successful_parts_can_reconcile_the_whole_workspace(self):
+        name = "Reconcile whole-workspace mutation (${{ github.ref }} at ${{ github.sha }})"
+        step = re.search(
+            rf"(?m)^      - name: {re.escape(name)}\n"
+            r"        if: (.+)\n        run: (.+)$", job_block("mutation"),
+        )
+        for job in ("mutation-part", "mutation"):
+            self.assertIn("ref: ${{ github.sha }}", job_block(job))
+        self.assertEqual(step[2], 'scripts/check-mutants --scope full --merge target/mutation-parts --parts "$MUTATION_PARTS"')
+        for scope, result, passes in (
+            ("full", "success", True), ("full", "skipped", False),
+            ("full", "failure", False), ("none", "skipped", False), ("uci", "success", False),
+        ):
+            with self.subTest(scope=scope, result=result):
+                self.assertEqual(evaluate(step[1], env={"MUTATION_SCOPE": scope, "PARTS_RESULT": result}), passes)
+
+    def test_lookup_runs_only_the_previous_tip_script(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            subprocess.run(["git", "-C", directory, "init", "-q"], env=GIT_ENV, check=True)
+            subprocess.run(["git", "-C", directory, "-c", "user.name=Fixture",
+                            "-c", "user.email=fixture@example.invalid", "commit",
+                            "--allow-empty", "--no-gpg-sign", "-qm", "trusted base"], env=GIT_ENV, check=True)
+            trusted = subprocess.check_output(["git", "-C", directory, "rev-parse", "HEAD"],
+                                              env=GIT_ENV, text=True).strip()
+            output = base / "output"
+            output.touch()
+            self.assertIn("ref: ${{ github.event.before }}", job_block("reuse-mutation"))
+            self.assertIn("working-directory: reuse-base", job_block("reuse-mutation"))
+            self.assertIn('timeout 90s python3 -I scripts/reuse-mutation-verdict', job_block("reuse-mutation"))
+            lookup = re.search(r"(?m)^        id: lookup\n        if: (.+)$", job_block("reuse-mutation"))[1]
+            self.assertTrue(evaluate(lookup, steps={"checkout": {"outcome": "success"}}))
+            self.assertFalse(evaluate(lookup, steps={"checkout": {"outcome": "failure"}}))
+            verdict = f"42 {'1' * 40} {'2' * 40}"
+            for before, has_script, message in (
+                ("", False, "no decision script"),
+                ("1" * 40, True, "no decision script"),
+                (trusted, False, "no decision script"),
+                (trusted, True, ""),
+            ):
+                with self.subTest(before=before, has_script=has_script):
+                    script = base / "scripts/reuse-mutation-verdict"
+                    script.parent.mkdir(exist_ok=True)
+                    if has_script:
+                        script.write_text(f"print({verdict!r})\n", encoding="utf-8")
+                    else:
+                        script.unlink(missing_ok=True)
+                    # macOS also runs these fixtures. Stand in only for the GNU timeout wrapper.
+                    timeout = base / "timeout"
+                    timeout.write_text('#!/bin/sh\nshift\nexec "$@"\n', encoding="utf-8")
+                    timeout.chmod(0o755)
+                    result = run_step("Look for a full mutation verdict", base, BEFORE=before,
+                                      GITHUB_REPOSITORY=REPOSITORY, GITHUB_SHA="2" * 40,
+                                      GITHUB_OUTPUT=str(output), PATH=f"{base}:{os.environ['PATH']}")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(message, result.stdout)
+                    self.assertEqual(output.read_text().splitlines()[-1], f"reason={message} from the previous tip."
+                                     if message else f"verdict={verdict}")
+
+    def test_optional_lookup_keeps_main_green_on_failure(self):
+        lookup = job_block("reuse-mutation")
+        self.assertRegex(lookup, r"(?m)^    continue-on-error: true$")
+        self.assertRegex(lookup, r"(?m)^    timeout-minutes: 3$")
+        checkout = lookup.split("      - name: Look for a full mutation verdict", 1)[0]
+        self.assertRegex(checkout, r"(?m)^        timeout-minutes: 1$")
+        self.assertRegex(checkout, r"(?m)^        continue-on-error: true$")
+        self.assertRegex(checkout, r"(?m)^          persist-credentials: false$")
+        self.assertRegex(lookup, r"(?m)^    permissions:\n      contents: read$")
+        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", lookup)
+        reason = re.search(r"(?m)^      reason: \$\{\{ (.+) \}\}$", lookup)[1]
+        self.assertEqual(evaluate(reason, steps={"checkout": {"outcome": "failure"}}), "previous-tip checkout failed")
+        output = re.search(r"(?m)^      verdict: \$\{\{ (.+) \}\}$", lookup)[1]
+        for outcome, expected in (("failure", ""), ("success", "verified")):
+            with self.subTest(outcome=outcome):
+                step = {"outcome": outcome, "outputs": {"verdict": "verified"}}
+                self.assertEqual(evaluate(output, steps={"lookup": step}), expected)
+
+    def test_reuse_verifier_matches_the_workflow_it_reads(self):
+        verifier = runpy.run_path(str(ROOT / "scripts/reuse-mutation-verdict"))
+        mutation = job_block(verifier["MUTATION_JOB"])
+        for event, draft, expected in (
+            ("pull_request", True, "mutation deferred (draft)"),
+            ("pull_request", False, verifier["MUTATION_JOB"]),
+            ("push", False, verifier["MUTATION_JOB"]),
+        ):
+            github = {"event_name": event, "event": {"pull_request": {"draft": draft}}}
+            self.assertEqual(evaluate(job_expression("mutation", "name"), github=github), expected)
+        checkout = re.search(r"(?m)^      - uses: (actions/checkout@[0-9a-f]{40})(?: |$)", mutation)[1]
+        self.assertEqual(verifier["CHECKOUT"], f"Run {checkout}")
+        step = verifier["FULL"] + " (${{ github.ref }} at ${{ github.sha }})"
+        self.assertIn(f"      - name: {step}\n", mutation)
+
+    def test_failed_lookup_cannot_publish_even_a_nonempty_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            env = {**GIT_ENV, "PATH": f"{base}:{os.environ['PATH']}"}
+            for name, shell in (
+                ("git", f"printf '%s\\n' '{'a' * 40}'"),
+                ("timeout", "printf '%s\\n' 'candidate'\nexit 124"),
+            ):
+                executable = base / name
+                executable.write_text("#!/bin/sh\n" + shell + "\n", encoding="utf-8")
+                executable.chmod(0o755)
+            output = base / "output"
+            output.touch()
+            script = base / "scripts/reuse-mutation-verdict"
+            script.parent.mkdir()
+            script.touch()
+            result = run_step("Look for a full mutation verdict", base, BEFORE="a" * 40,
+                              GITHUB_REPOSITORY=REPOSITORY, GITHUB_SHA="b" * 40,
+                              GITHUB_OUTPUT=str(output), PATH=env["PATH"])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("lookup did not finish successfully", result.stdout)
+            self.assertEqual(output.read_text(), "reason=verdict lookup did not finish successfully.\n")
+
+    def test_lookup_rejects_malformed_before_even_if_checkout_echoes_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            for name, shell in (("git", "echo bad"), ("timeout", "echo unexpected lookup; exit 1")):
+                executable = base / name
+                executable.write_text("#!/bin/sh\n" + shell + "\n", encoding="utf-8")
+                executable.chmod(0o755)
+            script = base / "scripts/reuse-mutation-verdict"
+            script.parent.mkdir()
+            script.touch()
+            output = base / "output"
+            result = run_step("Look for a full mutation verdict", base, BEFORE="bad",
+                              GITHUB_REPOSITORY=REPOSITORY, GITHUB_SHA="b" * 40,
+                              GITHUB_OUTPUT=str(output), PATH=f"{base}:{os.environ['PATH']}")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(output.read_text(), "reason=no decision script from the previous tip.\n")
+
+    def test_mutation_reads_part_and_lookup_results_from_their_jobs(self):
+        block = job_block("mutation")
+        dependencies = re.search(r"(?m)^    needs: \[([^\]]+)\]$", block)[1].split(", ")
+        self.assertIn("reuse-mutation", dependencies)
+        self.assertIn("mutation-part", dependencies)
+        needs = {"classify": {"result": "success"}, "mutation-part": {"result": "failure"},
+                 "reuse-mutation": {"result": "failure", "outputs": {"verdict": "candidate"}}}
+        self.assertEqual(evaluate(job_expression("mutation", "PARTS_RESULT", indent=6), needs=needs), "failure")
+        self.assertEqual(evaluate(job_expression("mutation", "REUSED_VERDICT", indent=6), needs=needs), "")
+        needs["reuse-mutation"]["result"] = "success"
+        self.assertEqual(evaluate(job_expression("mutation", "REUSED_VERDICT", indent=6), needs=needs), "candidate")
+
+    def test_mutation_decision_appears_in_the_summary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / "summary"
+            for reason, result, expected in (("HTTP Error 403", "success", "HTTP Error 403"),
+                                             ("", "failure", "no lookup verdict (lookup status: failure)")):
+                summary.write_text("")
+                report = run_step("Report full mutation on main", ROOT, GITHUB_STEP_SUMMARY=str(summary),
+                                  LOOKUP_REASON=reason, LOOKUP_RESULT=result)
+                self.assertEqual(report.returncode, 0, report.stderr)
+                self.assertEqual(summary.read_text(), f"Full mutation on main: {expected}\n")
+            summary.write_text("")
+            report = run_step("Report reused mutation verdict (${{ env.REUSED_VERDICT }})", ROOT,
+                              REUSED_VERDICT=f"42 {'1' * 40} {'2' * 40}", GITHUB_STEP_SUMMARY=str(summary),
+                              GITHUB_SERVER_URL="https://github.com", GITHUB_REPOSITORY=REPOSITORY)
+            self.assertEqual(report.returncode, 0, report.stderr)
+            self.assertIn(f"https://github.com/{REPOSITORY}/actions/runs/42", summary.read_text())
+
     def test_required_jobs_run_even_when_their_dependencies_do_not(self):
         for name in ("mutation", "coverage"):
             with self.subTest(name=name):
@@ -497,6 +695,10 @@ class Gate(unittest.TestCase):
                                     MUTATION_SCOPE="full", PARTS_RESULT="skipped")
                 self.assertEqual(deferred.returncode, 0, deferred.stderr)
                 self.assertIn("Mutation deferred until", deferred.stdout)
+                self.assertFalse(evaluate(job_condition("reuse-mutation"), github=github))
+                full = re.search(r"(?m)^      - name: Reconcile whole-workspace mutation .*\n"
+                                 r"        if: (.+)$", job_block("mutation"))[1]
+                self.assertFalse(evaluate(full, env={"PARTS_RESULT": "skipped", "MUTATION_SCOPE": "full"}))
                 unexpected = run_step("Check mutation shard result", ROOT, DRAFT=json.dumps(draft),
                                       MUTATION_SCOPE="full", PARTS_RESULT="success")
                 self.assertNotEqual(unexpected.returncode, 0, unexpected.stdout)
@@ -547,9 +749,9 @@ class Gate(unittest.TestCase):
                 self.assertEqual(match[1] + evaluate(match[2], github=github), expected)
                 self.assertTrue(evaluate(cancel, github=github))
 
-    def test_reconcile_step_retains_its_generated_name(self):
+    def test_crate_reconciliation_retains_its_scope_command(self):
         self.assertIn(
-            '      - run: scripts/check-mutants --scope "$MUTATION_SCOPE" '
+            '        run: scripts/check-mutants --scope "$MUTATION_SCOPE" '
             '--merge target/mutation-parts --parts "$MUTATION_PARTS"',
             job_block("mutation"),
         )

@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Catch direct references to GitHub event context on the mutation path."""
+
+import ast
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+WORKFLOW = Path(".github/workflows/check.yml")
+JOBS = ("classify", "mutation-part", "mutation")
+EVENT_ENV = re.compile(
+    r"\bGITHUB_(?:EVENT\w*|REF\w*|HEAD_REF|BASE_REF|SHA|ACTOR|TRIGGERING_ACTOR|WORKFLOW(?:_REF|_SHA)?|RUN_\w+)\b|_github_workflow[/\\]event\.json\b"
+)
+EVENT_CONTEXT = re.compile(
+    r"\bgithub\s*(?:\[|\.\s*(?:event\w*|ref\w*|head_ref|base_ref|sha|actor|triggering_actor|workflow\w*|run_\w*)\b)"
+    r"|\btoJSON\s*\(\s*github\s*\)", re.IGNORECASE
+)
+CLASSIFY = "Classify the pull request"
+FULL_STEP = "Reconcile whole-workspace mutation (${{ github.ref }} at ${{ github.sha }})"
+
+# Exact lines, scoped to the job and step that need them.
+ALLOW = {
+    ("classify", "job header",
+     "if: github.event_name == 'pull_request' && !(github.event.action == 'edited' && github.event.changes.base)"):
+        "Select pull request scope classification, with a full run for base changes.",
+    ("mutation-part", "job header",
+     "!(github.event_name == 'pull_request' && github.event.pull_request.draft == true) &&"):
+        "Skip mutation parts for an explicit draft.",
+    ("mutation-part", "job header", "timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 20 }}"):
+        "Give the weekly full mutation run its longer job limit.",
+    ("mutation", "job header",
+     "name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true "
+     "&& 'mutation deferred (draft)' || 'mutation' }}"):
+        "Keep draft deferral separate from the required mutation check.",
+    ("mutation", "Report full mutation on main",
+     "if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.REUSED_VERDICT == ''"):
+        "Show the push fallback reason without affecting the mutation verdict.",
+    ("classify", CLASSIFY, 'BASE: ${{ github.event.pull_request.base.sha }}'):
+        "Identify the trusted base for scope classification.",
+    ("classify", CLASSIFY, 'HEAD: ${{ github.event.pull_request.head.sha }}'):
+        "Identify the pull request head for scope classification.",
+    ("classify", CLASSIFY, 'MERGE: ${{ github.sha }}'):
+        "Check the test merge before allowing a narrower scope.",
+    ("classify", CLASSIFY, 'python3 -I - "$GITHUB_EVENT_PATH" "$GITHUB_REPOSITORY" <<\'PYTHON\''):
+        "Read the base repository, target branch and stack status before selecting a scope.",
+    ("mutation-part", "checkout", 'ref: ${{ github.sha }}'):
+        "Test the exact commit supplied by GitHub in each part.",
+    ("mutation", "job header",
+     "DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}"):
+        "Route drafts to the deferral check without reconciling mutation reports.",
+    ("mutation", "checkout", 'ref: ${{ github.sha }}'):
+        "Reconcile reports on the same commit the parts tested.",
+    ("mutation", FULL_STEP, f"- name: {FULL_STEP}"):
+        "Identify the PR ref and tested commit in GitHub's successful full step.",
+}
+
+
+def job_block(workflow, job):
+    return re.search(rf"(?ms)^  {re.escape(job)}:\n(.*?)(?=^  [\w-]+:|\Z)", workflow)[1]
+
+
+def workflow_inputs(workflow):
+    scripts = {Path("scripts/classify-mutation-pr"), Path("scripts/classify-prose-pr")}
+    errors = []
+    environment = re.search(r"(?ms)^env:(.*?)(?=^[^ \n]|\Z)", workflow)
+    if environment:
+        for line in environment[1].splitlines():
+            if EVENT_ENV.search(line) or EVENT_CONTEXT.search(line):
+                errors.append(f"{WORKFLOW}: workflow environment: {line.strip()}")
+    for job in JOBS:
+        header, steps = job_block(workflow, job).split("    steps:\n", 1)
+        for line in header.splitlines():
+            if EVENT_ENV.search(line) or EVENT_CONTEXT.search(line):
+                if (job, "job header", line.strip()) not in ALLOW:
+                    errors.append(f"{WORKFLOW}: {job}: event context in the job header: {line.strip()}")
+        for step in re.findall(r"(?ms)^      - .*?(?=^      - |\Z)", steps):
+            first = step.splitlines()[0].strip()
+            name = first.removeprefix("- name: ") if not first.startswith("- uses: actions/checkout@") else "checkout"
+            for line in step.splitlines():
+                if EVENT_ENV.search(line) or EVENT_CONTEXT.search(line):
+                    if (job, name, line.strip()) not in ALLOW:
+                        errors.append(f"{WORKFLOW}: {job}, {name}: {line.strip()}")
+            scripts.update(Path(path) for path in re.findall(r"\b(scripts/[\w.-]+)", step))
+    return scripts, errors
+
+
+def local_imports(root, path, source):
+    if not source.startswith("#!/usr/bin/env python3") and path.suffix != ".py":
+        return
+    for node in ast.walk(ast.parse(source, filename=str(path))):
+        if isinstance(node, ast.Import):
+            modules = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            modules = [node.module]
+        else:
+            continue
+        for module in modules:
+            imported = path.parent / module.replace(".", "/")
+            for candidate in (imported.with_suffix(".py"), imported / "__init__.py"):
+                if (root / candidate).is_file():
+                    yield candidate
+
+
+def check(root, sources):
+    pending, errors = workflow_inputs((root / WORKFLOW).read_text(encoding="utf-8"))
+    pending.update(sources)
+    seen = set()
+    while pending:
+        path = min(pending)
+        pending.remove(path)
+        if path in seen:
+            continue
+        seen.add(path)
+        source = (root / path).read_text(encoding="utf-8")
+        for number, line in enumerate(source.splitlines(), 1):
+            if EVENT_ENV.search(line) or EVENT_CONTEXT.search(line):
+                errors.append(f"{path}:{number}: {line.strip()}")
+        pending.update(local_imports(root, path, source))
+    return errors
+
+
+def main():
+    root = Path(__file__).resolve().parent.parent
+    paths = subprocess.check_output(
+        ("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+         "Cargo.toml", "crates", "scripts/mutation-bindings", ".cargo", ".config"), cwd=root, text=True,
+    )
+    sources = {Path(path) for path in paths.split("\0") if path and Path(path).suffix in {".rs", ".toml"}}
+    errors = check(root, sources)
+    for error in errors:
+        print(f"Mutation must not read GitHub event context: {error}", file=sys.stderr)
+    return int(bool(errors))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

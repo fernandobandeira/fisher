@@ -229,7 +229,21 @@ def report(run, pull_runs=(), pull=None, *, current=False):
             print(f"Mutation parts {label}: {count}")
     mutation = check_jobs.get("mutation")
     if mutation and mutation["completed_at"]:
-        print(f"Mutation run wall time: {elapsed(started, mutation['completed_at'])} s")
+        wall = elapsed(started, mutation["completed_at"])
+        reused = next((
+            step for step in mutation.get("steps", [])
+            if step["name"].startswith("Report reused mutation verdict (") and step["conclusion"] == "success"
+        ), None)
+        if reused:
+            source = re.fullmatch(r"Report reused mutation verdict \(([1-9][0-9]*) [0-9a-f]{40} [0-9a-f]{40}\)",
+                                  reused["name"])
+            if source:
+                print(f"Mutation verdict reused from https://github.com/{run['repository']['full_name']}/actions/runs/{source[1]}")
+            else:
+                print("Mutation verdict reused (source run unavailable)")
+            print(f"Reused mutation verdict wall time: {wall} s")
+        else:
+            print(f"Mutation run wall time: {wall} s")
 
     if run["event"] not in {"pull_request", "push"}:
         print(f"Push-to-green: unavailable for {run['event']} runs")

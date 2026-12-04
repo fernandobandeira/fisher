@@ -23,7 +23,7 @@ use crate::{
         comparison::{assert_score_and_best_move, move_text, score_value, seen_from_root},
         draw_policy::{drawn_by_rule_or_second_occurrence, second_occurrence_after_root},
         draw_rules::drawn_by_rule,
-        draws::{game_after, uci_score},
+        draws::{data_lines, game_after, replayed_by_shakmaty, uci_score, yes},
         plain_minimax::{
             DrawPolicy, chess_position, plain_minimax_second_occurrence,
             plain_minimax_second_occurrence_inside, scored_variations_under_policy,
@@ -33,6 +33,85 @@ use crate::{
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
+
+#[test]
+fn checks_the_staged_second_occurrence() -> TestResult {
+    let fixture = include_str!("../../../../../../test-data/second-occurrence-fortress.tsv");
+    let mut rows = data_lines(fixture).enumerate().peekable();
+    if rows.peek().is_none() {
+        return Err("second-occurrence-fortress.tsv has no data rows".into());
+    }
+    let mut errors = Vec::new();
+    for (line_index, fields) in rows {
+        let [kind, name, fen, earlier, after, number, expected] = fields.as_slice() else {
+            return Err(format!(
+                "second-occurrence-fortress.tsv row {}: expected seven fields",
+                line_index + 1
+            )
+            .into());
+        };
+        if let Err(error) =
+            check_second_occurrence_line(kind, fen, earlier, after, number, expected)
+        {
+            errors.push(format!(
+                "second-occurrence-fortress.tsv row {} ({name}): {error}",
+                line_index + 1
+            ));
+        }
+    }
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
+    Ok(())
+}
+
+fn check_second_occurrence_line(
+    kind: &str,
+    fen: &str,
+    earlier: &str,
+    after: &str,
+    number: &str,
+    expected: &str,
+) -> TestResult {
+    let earlier: Vec<_> = earlier
+        .split_ascii_whitespace()
+        .filter(|&text| text != "-")
+        .collect();
+    let root_index = earlier.len();
+    let after = after.split_ascii_whitespace();
+    match kind {
+        "replay" => {
+            let game = replayed_by_shakmaty(fen, &earlier)?;
+            let (root, before) = game.split_last().ok_or("missing root position")?;
+            principal_variation::verify_past_the_horizon_drawn_by(
+                |game| drawn_by_rule_or_second_occurrence(game, root_index),
+                |_, _| None,
+                before,
+                root,
+                number.parse()?,
+                expected.parse()?,
+                after,
+            )?;
+        }
+        "verdict" => {
+            let root: usize = number.parse()?;
+            if root != root_index {
+                return Err(
+                    format!("root index {root} differs from {root_index} earlier moves").into(),
+                );
+            }
+            let moves: Vec<_> = earlier.into_iter().chain(after).collect();
+            if moves.len() == root {
+                return Err("verdict requires moves after the root".into());
+            }
+            let game = replayed_by_shakmaty(fen, &moves)?;
+            let actual = second_occurrence_after_root(&game, root);
+            if actual != yes(expected)? {
+                return Err(format!("expected {expected}, got {actual}").into());
+            }
+        }
+        _ => return Err(format!("unknown row kind {kind:?}").into()),
+    }
+    Ok(())
+}
 
 /// A search as the comparisons call it: the earlier positions, the root, the
 /// depth and the number of variations requested.

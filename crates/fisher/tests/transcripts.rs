@@ -4134,6 +4134,34 @@ fn accepts_a_variation_that_ends_at_insufficient_material_with_score_0() -> io::
 const FORTRESS: &str = "k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1";
 
 #[test]
+fn replays_the_staged_second_occurrence_fortress() -> io::Result<()> {
+    let fixture = include_str!("../../../test-data/second-occurrence-fortress.tsv");
+    let line = fixture
+        .lines()
+        .find(|line| !line.is_empty() && !line.starts_with('#'))
+        .ok_or_else(|| io::Error::other("missing fortress variation"))?;
+    let fields: Vec<_> = line.split('\t').collect();
+    let [fen, depth, score, variation] = fields.as_slice() else {
+        return Err(io::Error::other(
+            "expected FEN, depth, score and principal variation",
+        ));
+    };
+    let root = chess_from_fen(fen)?;
+    let depth = depth.parse().map_err(io::Error::other)?;
+    let score = score.parse().map_err(io::Error::other)?;
+    principal_variation::verify_past_the_horizon_after(
+        &[],
+        &root,
+        depth,
+        score,
+        variation.split_ascii_whitespace(),
+    )
+    .map_err(io::Error::other)?;
+    principal_variation::verify_after(&[], &root, depth, score, variation.split_ascii_whitespace())
+        .map_err(io::Error::other)
+}
+
+#[test]
 fn a_second_occurrence_after_the_root_ends_a_variation_with_score_0() -> io::Result<()> {
     let start = chess_from_fen(FORTRESS)?;
     let after_the_root = ["h1g2", "a8b8", "g2f1", "b8a8", "f1g2"];
@@ -4146,7 +4174,6 @@ fn a_second_occurrence_after_the_root_ends_a_variation_with_score_0() -> io::Res
                 principal_variation::verify_after(&[], &start, depth, score, line)
             }
         };
-        assert_eq!(replay(5, 0, &after_the_root), Ok(()));
         assert_eq!(
             replay(5, -200, &after_the_root),
             Err(format!(

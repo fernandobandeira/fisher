@@ -902,6 +902,7 @@ fn sameness(position: &Chess) -> Setup {
 /// states it). The same rule as `second_occurrence_after_root` there, written
 /// again here: `scripts/check-source-paths` lets no test of `fisher` compile
 /// a source file of `search`.
+/// Both copies replay the same staged fortress variation (D161).
 fn second_occurrence_after_root(game: &[Chess], root: usize) -> bool {
     let Some((newest, before)) = game.split_last() else {
         return false;

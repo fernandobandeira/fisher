@@ -23,7 +23,7 @@ use crate::{
         comparison::{assert_score_and_best_move, move_text, score_value, seen_from_root},
         draw_policy::{drawn_by_rule_or_second_occurrence, second_occurrence_after_root},
         draw_rules::drawn_by_rule,
-        draws::{game_after, uci_score},
+        draws::{data_lines, game_after, uci_score},
         plain_minimax::{
             DrawPolicy, chess_position, plain_minimax_second_occurrence,
             plain_minimax_second_occurrence_inside, scored_variations_under_policy,
@@ -33,6 +33,28 @@ use crate::{
 };
 
 type TestResult = Result<(), Box<dyn Error>>;
+
+#[test]
+fn replays_the_staged_second_occurrence_fortress() -> TestResult {
+    let fixture = include_str!("../../../../../../test-data/second-occurrence-fortress.tsv");
+    let fields = data_lines(fixture)
+        .next()
+        .ok_or("missing fortress variation")?;
+    let [fen, depth, score, variation] = fields.as_slice() else {
+        return Err("expected FEN, depth, score and principal variation".into());
+    };
+    let root = chess_position(&Position::from_fen(fen)?);
+    principal_variation::verify_past_the_horizon_drawn_by(
+        |game| drawn_by_rule_or_second_occurrence(game, 0),
+        |_, _| None,
+        &[],
+        &root,
+        depth.parse()?,
+        score.parse()?,
+        variation.split_ascii_whitespace(),
+    )?;
+    Ok(())
+}
 
 /// A search as the comparisons call it: the earlier positions, the root, the
 /// depth and the number of variations requested.

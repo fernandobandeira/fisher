@@ -311,6 +311,11 @@ def main():
         f"Available cores: {cores}\nRunner image: {os.getenv('ImageOS', 'local')} "
         f"{os.getenv('ImageVersion', '')}\n{platform.platform()}\n{cpu}"
     )
+    if sys.platform == "linux":
+        model = re.search(r"(?m)^Model name:[ \t]*(\S[^\r\n]*)", cpu)
+        cpu_model = model[1].strip() if model else "unknown"
+    else:
+        cpu_model = cpu.strip() or "unknown"
     version = subprocess.check_output([str(fastchess), "--version"], text=True)
     (evidence / "fastchess-version.txt").write_text(version)
     print(f"Playing {GAME_COUNT} games at concurrency {concurrency}", flush=True)
@@ -344,6 +349,7 @@ def main():
         f"Repetition warnings: {report['repetition_warnings']}",
         f"Fifty-move warnings: {report['fifty_move_warnings']}",
         f"Terminations by kind: {dict(terminations)}",
+        f"Runner CPU: {cpu_model}",
         f"Match duration: {duration:.2f} seconds ({deadline_percent:.2f}% of deadline)",
         f"Match deadline reached ({MATCH_SECONDS} seconds): {'yes' if deadline_reached else 'no'}",
         f"fastchess exit status: {status}",

@@ -33,11 +33,26 @@ A `game_aborted` event fails the match and counts as an interruption. If its rea
 
 The two admitted warnings cover a principal variation that continues after a draw by threefold repetition or the fifty-move rule. Each warning must match the pinned formatter and be followed immediately by `Info;`, `Position;`, and `Moves;`, in order. The position must be a valid ASCII FEN that round-trips through the reference parser. The pinned logger emits the group without colour escapes. An empty move list is `Moves;` followed by one ASCII space. Unknown output fails the match. Review the listed formats whenever the fastchess pin changes. [Pinned fastchess formatter](https://github.com/Disservin/fastchess/blob/d7b47e8dec6b564aaf4cbb2922ab37e6c6761e75/app/src/matchmaking/match/match.cpp#L785-L809)
 
-The job runs Thursdays at 07:17 UTC and on manual dispatch, independently of the merge gates. GitHub notifies the account that last changed the schedule if that account has Actions notifications enabled. The match has a 5,400-second (90-minute) play deadline. At the deadline the script interrupts fastchess, gives it ten seconds to save partial evidence, and kills any processes still in its group, including when fastchess has already exited. A local Ctrl-C also kills the group. The 130-minute job allows 15 minutes for setup, 105 for build, play, cleanup and replay, and three for upload even after failure, with seven minutes to spare. The artifact includes the PGN, log, command, fastchess version, runner details and summary.
+The job runs Thursdays at 07:17 UTC and on manual dispatch, independently of the merge gates. GitHub notifies the account that last changed the schedule if that account has Actions notifications enabled. At the play deadline the script interrupts fastchess, gives it time to save partial evidence, and kills any processes still in its group, including when fastchess has already exited. A local Ctrl-C also kills the group. The artifact includes the PGN, log, command, fastchess version, runner details and summary. The match duration can vary by about 10% with the runner's CPU, so the summary can warn even when the engine has not changed.
 
 After a loss on time, fastchess sends `stop` to a started engine and makes a second read of up to ten seconds if the first read yielded no usable `bestmove`. What consumed the full allowance in individual games remains unknown. [Pinned timeout handler](https://github.com/Disservin/fastchess/blob/d7b47e8dec6b564aaf4cbb2922ab37e6c6761e75/app/src/matchmaking/match/match.cpp#L738-L763) · [Delayed run](https://github.com/fernandobandeira/fisher/actions/runs/45683651168)
 
 To repeat it locally, install the [pinned fastchess release](../../scripts/install-fastchess) and install the replay library in a virtual environment with the same hash checks and build isolation settings as [the workflow](../../.github/workflows/clock-match.yml). Run [the match script](../../scripts/check-clock-match) with the absolute or relative path to fastchess and a new evidence directory.
+
+### Real-clock match limits
+
+The match step covers play, grace to save partial evidence, and build and replay. The job covers setup, the match step, evidence upload even after failure, and spare time.
+
+| Work | Minutes | Seconds |
+|---|---:|---:|
+| Play deadline | 90 | 0 |
+| Grace | 0 | 10 |
+| Build and replay | 14 | 50 |
+| Match step | 105 | 0 |
+| Setup | 15 | 0 |
+| Evidence upload | 3 | 0 |
+| Spare time | 7 | 0 |
+| Job | 130 | 0 |
 
 ## Ponder match
 

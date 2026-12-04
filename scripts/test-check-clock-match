@@ -67,7 +67,7 @@ class ClockMatchTests(unittest.TestCase):
         terminations, _, _ = MATCH.read_log(log, report)
         return terminations, report
 
-    def verify_match(self, *lines, finish=None, pgn=PGN, duration=0):
+    def verify_match(self, *lines, finish=None, pgn=PGN, duration=0, deadline_reached=False, cpu="fixture\n"):
         evidence = Path(tempfile.mkdtemp(dir=self.directory)) / "match"
 
         def stand_in(command, output):
@@ -76,14 +76,14 @@ class ClockMatchTests(unittest.TestCase):
                 '{"event":"tournament_finished","reason":"completed"}',
             )))
             (output / "games.pgn").write_text(pgn)
-            return 0, False, duration
+            return 0, deadline_reached, duration
 
         with patch.object(sys, "argv", ["check-clock-match", __file__, str(evidence)]), \
                 patch.multiple(MATCH, GAME_COUNT=1, IDS={1}, run_match=stand_in), \
                 patch.object(MATCH, "runner_cores", return_value=2), \
                 patch.object(platform, "platform", return_value="fixture"), \
                 patch.object(subprocess, "run"), \
-                patch.object(subprocess, "check_output", return_value="fixture\n"), \
+                patch.object(subprocess, "check_output", side_effect=[cpu, "fixture\n"]), \
                 contextlib.redirect_stdout(io.StringIO()):
             verdict = MATCH.main()
         summary = (evidence / "summary.txt").read_text()
@@ -126,6 +126,25 @@ class ClockMatchTests(unittest.TestCase):
             verdict, summary = self.verify_match(duration=4320)
         self.assertEqual(verdict, 0, summary)
         self.assertIn("Match duration: 4320.00 seconds (60.00% of deadline)\n", summary)
+
+    def test_reaching_deadline_fails_with_complete_evidence(self):
+        verdict, summary = self.verify_match(duration=MATCH.MATCH_SECONDS, deadline_reached=True)
+        self.assertEqual(verdict, 1, summary)
+        self.assertIn(f"Match deadline reached ({MATCH.MATCH_SECONDS} seconds): yes\n", summary)
+
+    def test_runner_cpu_appears_beside_duration_and_match_passes(self):
+        cases = (
+            ("linux", "Architecture: x86_64\nModel name:   AMD EPYC 9V45\nCPU(s): 4\n", "AMD EPYC 9V45"),
+            ("darwin", "Apple M4\n", "Apple M4"),
+            ("linux", "Architecture: x86_64\nCPU(s): 4\n", "unknown"),
+        )
+        for system, cpu, model in cases:
+            with self.subTest(system=system, model=model):
+                with patch.object(sys, "platform", system):
+                    verdict, summary = self.verify_match(cpu=cpu)
+                self.assertEqual(verdict, 0, summary)
+                self.assertIn("Unexpected output lines: 0\n", summary)
+                self.assertIn(f"Runner CPU: {model}\nMatch duration:", summary)
 
     def test_both_exact_warnings_pass_and_are_counted(self):
         verdict, summary = self.verify_match(REPETITION, *DIAGNOSTICS, FIFTY_MOVE, *DIAGNOSTICS)
@@ -338,25 +357,48 @@ sys.stdin.buffer.read(1)
     def test_ctrl_c_cleans_up_and_reraises(self):
         self.run_process_fixture("Ctrl-C")
 
-    def test_workflow_leaves_time_for_evidence(self):
+    def workflow_time_limits(self):
         workflow = (ROOT / ".github/workflows/clock-match.yml").read_text()
         job_minutes = int(re.search(r"(?m)^    timeout-minutes: (\d+)$", workflow)[1])
         steps = re.split(r"(?m)^      - ", workflow.split("    steps:\n", 1)[1])[1:]
         self.assertEqual(len(steps), 7)
-        self.assertEqual(MATCH.MATCH_SECONDS, 5400, "approved play deadline")
-        self.assertEqual(MATCH.STOP_SECONDS, 10, "grace after SIGINT")
-        self.assertIn("if: always()", steps[-1], "upload must run after failure")
-        self.assertIn("actions/upload-artifact@", steps[-1])
         limits = []
         for step in steps:
             limit = re.search(r"(?m)^        timeout-minutes: (\d+)$", step)
             self.assertIsNotNone(limit, step.splitlines()[0] + " needs a step timeout")
             limits.append(60 * int(limit[1]))
+        return job_minutes * 60, steps, limits
+
+    def test_workflow_leaves_time_for_evidence(self):
+        job_seconds, steps, limits = self.workflow_time_limits()
+        self.assertEqual(MATCH.MATCH_SECONDS, 5400, "approved play deadline")
+        self.assertEqual(MATCH.STOP_SECONDS, 10, "grace after SIGINT")
+        self.assertIn("if: always()", steps[-1], "upload must run after failure")
+        self.assertIn("actions/upload-artifact@", steps[-1])
         self.assertEqual(limits[:5], [180] * 5)
         self.assertEqual(limits[-1], 180)
         self.assertIn("check-clock-match", steps[5])
         self.assertEqual(limits[5] - 5400 - 10, 14 * 60 + 50, "time for build and replay")
-        self.assertEqual(job_minutes * 60 - sum(limits), 7 * 60, "spare time in the job")
+        self.assertEqual(job_seconds - sum(limits), 7 * 60, "spare time in the job")
+
+    def test_documented_time_limits_match_script_and_workflow(self):
+        job_seconds, _, limits = self.workflow_time_limits()
+        page = (ROOT / "docs/guardrails/behaviour-evidence.md").read_text()
+        expected = {
+            "Play deadline": MATCH.MATCH_SECONDS,
+            "Grace": MATCH.STOP_SECONDS,
+            "Build and replay": limits[5] - MATCH.MATCH_SECONDS - MATCH.STOP_SECONDS,
+            "Match step": limits[5],
+            "Setup": sum(limits[:5]),
+            "Evidence upload": limits[-1],
+            "Spare time": job_seconds - sum(limits),
+            "Job": job_seconds,
+        }
+        for label, seconds in expected.items():
+            with self.subTest(limit=label):
+                row = re.search(rf"(?m)^\| {label} \| (\d+) \| (\d+) \|$", page)
+                self.assertIsNotNone(row, f"Missing duration for {label}")
+                self.assertEqual(60 * int(row[1]) + int(row[2]), seconds)
 
     def test_pgn_requires_explicit_header_and_one_top_level_result(self):
         cases = {

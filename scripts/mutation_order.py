@@ -100,8 +100,11 @@ def binary_id(package, kind, target=""):
     return f"{package}::{kind}/{target}"
 
 
-def check_inventory(priorities, tests):
+def check_inventory(priorities, tests, *, current=None):
     for binary, test in sorted(set(priorities) - tests):
+        if current is not None:
+            raise ValueError(f"{current} names an unavailable test: {binary} {test}. "
+                             f"For a deleted test, rerun with --omit-test {binary} {test}.")
         raise ValueError(f"{CONFIG} names an unavailable test: {binary} {test}. Regenerate the mutation order.")
 
 
@@ -297,6 +300,10 @@ def extract_failures(directory, whole_list):
             summary = item["summary"]
             baseline = item["scenario"] == "Baseline"
             if not baseline and summary == "Unviable":
+                if any(phase["phase"] == "Build" and phase["process_status"] == "Success"
+                       for phase in item["phase_results"]):
+                    mutant = item["scenario"]["Mutant"]
+                    raise ValueError(f"{mutant['name']} has an Unviable verdict with a successful build. Inspect {part}.")
                 continue
             phase = item["phase_results"][-1]
             if phase["phase"] == "Test":
@@ -494,14 +501,14 @@ def timeout_cost_cases(timeouts, times):
     return cases
 
 
-def generate(failures, baseline, current_priorities, save_timings=None, omit_tests=()):
+def generate(failures, baseline, current_priorities, save_timings=None, omit_tests=(), *, current_path=CONFIG):
     measured = baseline_times(baseline)
     requested_omissions = set(omit_tests)
     unmatched_omissions = requested_omissions - current_priorities.keys()
     # An explicitly removed test may still be named in the reference file.
     current_priorities = {test: priority for test, priority in current_priorities.items()
                           if test in measured or test not in requested_omissions}
-    check_inventory(current_priorities, measured.keys())
+    check_inventory(current_priorities, measured.keys(), current=current_path)
     # A few milliseconds of process startup jitter should not rank fast tests.
     times = {test: max(TIMING_FLOOR_MS, duration) for test, duration in measured.items()}
     observed, unmatched, timeouts = observations(failures, times)
@@ -563,7 +570,8 @@ def generate(failures, baseline, current_priorities, save_timings=None, omit_tes
     for package, count in sorted(unmatched.items()):
         print(f"{package}: {count} unmapped catches", file=sys.stderr)
     if restored := selected_priorities.keys() & requested_omissions:
-        raise ValueError(f"Selected order retains requested omissions: {sorted(restored)}.")
+        raise ValueError(f"Selected order retains requested omissions: {sorted(restored)}. "
+                         f"Delete those overrides from {current_path} and rerun with --omit-test.")
     if unmatched_omissions:
         raise ValueError(f"No generated overrides for requested omissions: {sorted(unmatched_omissions)}")
     print("# Generated with scripts/mutation_order.py. Only test priorities may be set here.")
@@ -594,7 +602,7 @@ def main():
             if not args.current.is_file():
                 raise ValueError(f"Missing current priority file {args.current}.")
             generate(args.failures, args.baseline, read_priorities(args.current), args.save_timings,
-                     map(tuple, args.omit_test))
+                     map(tuple, args.omit_test), current_path=args.current)
         else:
             parser.error("use --check, --reports with --mutants, or --failures with --baseline and --current")
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

@@ -1065,7 +1065,8 @@ class HeavyCheckTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Whole run: missing mutants.*fixture mutant"):
                 mutation_order.extract_failures(root, whole)
             outcome = {"scenario": {"Mutant": {"name": mutant["name"]}}, "summary": "Unviable",
-                       "diff_path": "mutant.diff"}
+                       "diff_path": "mutant.diff",
+                       "phase_results": [{"phase": "Build", "process_status": {"Failure": 101}}]}
             for index in (0, 1):
                 part = root / f"mutation-part-{index}"
                 (part / "mutants.json").write_text(expected)
@@ -1162,6 +1163,16 @@ class HeavyCheckTests(unittest.TestCase):
             path = root / "mutation-part-0" / "outcomes.json"
             report = json.loads(path.read_text())
             baseline, caught, timed_out = report["outcomes"]
+            unviable = {
+                **caught,
+                "summary": "Unviable",
+                "phase_results": [{"phase": "Build", "process_status": "Success"}],
+            }
+            report["outcomes"] = [baseline, unviable, timed_out]
+            path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, "fixture caught has an Unviable verdict with a successful build"):
+                mutation_order.extract_failures(root, whole)
+            report["outcomes"] = [baseline, caught, timed_out]
             timed_out["phase_results"][0]["process_status"] = "Success"
             path.write_text(json.dumps(report))
             with self.assertRaisesRegex(ValueError, "fixture timeout has a Timeout verdict with Test process status 'Success'"):
@@ -1248,9 +1259,16 @@ class HeavyCheckTests(unittest.TestCase):
         with patch.object(mutation_order, "baseline_times", return_value={noise: 1000, removed: 50}), patch.object(
             mutation_order, "observations", return_value=(observed, Counter(), {}),
         ), redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
-            with self.assertRaisesRegex(ValueError, "Selected order retains requested omissions.*b_catch"):
-                mutation_order.generate(Path("."), Path("baseline"), {removed: 100}, omit_tests=[removed])
-        self.assertEqual(output.getvalue(), "")
+            with self.assertRaisesRegex(
+                ValueError, "Selected order retains requested omissions.*b_catch.*"
+                "Delete those overrides from reference.toml and rerun with --omit-test",
+            ):
+                mutation_order.generate(Path("."), Path("baseline"), {removed: 100}, omit_tests=[removed],
+                                        current_path=Path("reference.toml"))
+            self.assertEqual(output.getvalue(), "")
+            mutation_order.generate(Path("."), Path("baseline"), {}, omit_tests=[removed],
+                                    current_path=Path("reference.toml"))
+        self.assertNotIn("[[profile.default.overrides]]", output.getvalue())
 
     def test_ranking_checks_tablebase_timeouts_without_baseline_or_current_overrides(self):
         names = ("Handles::reserve returning false", "Handles::reserve comparison", "Reservation::drop with ()")
@@ -1454,11 +1472,20 @@ class HeavyCheckTests(unittest.TestCase):
                 mutation_order.observations(data, {test: 50})
 
     def test_ranking_rejects_a_current_override_missing_from_baseline(self):
-        with patch.object(mutation_order, "baseline_times", return_value={}), patch.object(
-            mutation_order, "observations", return_value=({}, Counter(), {}),
-        ), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-            with self.assertRaisesRegex(ValueError, "names an unavailable test.*missing"):
-                mutation_order.generate(Path("."), Path("baseline"), {("fixture", "missing"): 100})
+        with TemporaryDirectory() as temporary, redirect_stderr(StringIO()) as stderr:
+            current = Path(temporary) / "reference.toml"
+            current.write_text(
+                "[[profile.default.overrides]]\n"
+                "filter = 'binary_id(=fixture) & test(=missing)'\n"
+                "priority = 100\n"
+            )
+            argv = ["mutation_order.py", "--failures", "failures", "--baseline", "baseline", "--current", str(current)]
+            with patch.object(sys, "argv", argv), patch.object(mutation_order, "baseline_times", return_value={}):
+                with self.assertRaises(SystemExit) as error:
+                    mutation_order.main()
+            self.assertEqual(error.exception.code, 1)
+            self.assertIn(f"{current} names an unavailable test: fixture missing.", stderr.getvalue())
+            self.assertIn("--omit-test fixture missing", stderr.getvalue())
 
     def test_ranking_keeps_current_priorities_for_a_crate_without_catches(self):
         test = ("fixture", "witness")
@@ -1499,15 +1526,15 @@ class HeavyCheckTests(unittest.TestCase):
             mutation_order.generate(Path("."), Path("baseline"), {current: 87})
         self.assertNotIn("[[profile.default.overrides]]", output.getvalue())
 
-    def test_ranking_omits_crate_when_candidate_does_not_beat_default(self):
-        test = ("fixture", "already_first")
-        output, evidence = StringIO(), StringIO()
-        with patch.object(mutation_order, "baseline_times", return_value={test: 5}), patch.object(
-            mutation_order, "observations", return_value=({"fixture": [mutation_order.CaughtTests({test}, {})]}, Counter(), {}),
-        ), redirect_stdout(output), redirect_stderr(evidence):
-            mutation_order.generate(Path("."), Path("baseline"), {})
+    def test_ranking_omits_crate_when_candidate_ties_default(self):
+        first, current = ("fixture", "a_first"), ("fixture", "b_current")
+        measured = {first: 50, current: 150}
+        observed = {"fixture": [mutation_order.CaughtTests({first}, {})]}
+        with patch.object(mutation_order, "baseline_times", return_value=measured), patch.object(
+            mutation_order, "observations", return_value=(observed, Counter(), {}),
+        ), redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
+            mutation_order.generate(Path("."), Path("baseline"), {current: 87})
         self.assertNotIn("[[profile.default.overrides]]", output.getvalue())
-        self.assertIn("kept current priorities", evidence.getvalue())
 
     @unittest.skipUnless(sys.version_info >= (3, 11), "Cargo configuration preflight requires Python 3.11")
     def test_target_runner_config_fails_before_mutation(self):

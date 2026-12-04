@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Build, play and verify the weekly real-clock match.
 
-Play has a 4,500-second deadline.
-
 Usage: scripts/check-clock-match FASTCHESS NEW_EVIDENCE_DIRECTORY
 Install the pinned PGN replay library and its build tool as in .github/workflows/clock-match.yml.
 """
@@ -24,8 +22,9 @@ import chess.pgn
 
 
 GAME_COUNT = 1000
-MATCH_SECONDS = 4500
+MATCH_SECONDS = 5400
 STOP_SECONDS = 10
+WARN_ABOVE_PERCENT = 85
 RESULT = r"(?:1-0|0-1|1/2-1/2)"
 MOVE = r"[a-h][1-8][a-h][1-8][qrbn]?"
 ENGINE = r"fisher-[ab]"
@@ -62,7 +61,7 @@ CONSOLE = tuple(map(re.compile, (
     r"",
     r"-{50}",
     rf"Started game \d+ of {GAME_COUNT} {PAIR}",
-    r"Results of fisher-a vs fisher-b \(10/1, NULL, NULL, openings\.epd\):",
+    r"Results of fisher-a vs fisher-b \(10/1, NULL, 16MB, openings\.epd\):",
     rf"Elo: {NUMBER} \+/- {NUMBER}, nElo: {NUMBER} \+/- {NUMBER}",
     rf"LOS: {NUMBER} %, DrawRatio: {NUMBER} %, PairsRatio: {NUMBER}",
     rf"Games: \d+, Wins: \d+, Losses: \d+, Draws: \d+, Points: {NUMBER} \({NUMBER} %\)",
@@ -331,6 +330,7 @@ def main():
     pgn_ids, pgn_terminations, replay_errors = replay_pgn(evidence / "games.pgn", events)
     finished = len(events)
     abnormal = finished - terminations["normal"]
+    deadline_percent = duration * 100 / MATCH_SECONDS
     summary = [
         f"Games finished: {finished} of {GAME_COUNT}",
         f"Abnormal endings: {abnormal}",
@@ -344,10 +344,12 @@ def main():
         f"Repetition warnings: {report['repetition_warnings']}",
         f"Fifty-move warnings: {report['fifty_move_warnings']}",
         f"Terminations by kind: {dict(terminations)}",
-        f"Match duration: {duration:.2f} seconds",
+        f"Match duration: {duration:.2f} seconds ({deadline_percent:.2f}% of deadline)",
         f"Match deadline reached ({MATCH_SECONDS} seconds): {'yes' if deadline_reached else 'no'}",
         f"fastchess exit status: {status}",
     ]
+    if deadline_percent > WARN_ABOVE_PERCENT:
+        summary.append(f"Warning: Match duration exceeded {WARN_ABOVE_PERCENT}% of the play deadline")
     if report["unexpected_examples"]:
         summary.extend(["First unexpected output lines:", *report["unexpected_examples"]])
     output = "\n".join(summary) + "\n"

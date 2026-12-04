@@ -231,8 +231,8 @@ const STARTING: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
 /// The games from the mates' roots past the horizon. The game of knights
 /// out and back deepens the starting position to depth 4, where the
 /// reference past the horizon without cutoffs does not finish in a test's
-/// time; it is judged below with the reference with cutoffs past the
-/// horizon only (D152).
+/// time. The third form judges it below, with cutoffs inside the depth
+/// (D153).
 #[test]
 fn a_game_that_comes_back_to_earlier_roots_past_the_horizon() -> TestResult {
     let _budget = crate::tests::node_budget::measured_budget(35_938, 2_402);

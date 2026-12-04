@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise await-merge with a stand-in gh and no network."""
 
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -169,6 +170,10 @@ def run_status(run_id=99, status="in_progress", attempt=1):
     return ["api", f"{WORKFLOW}/runs/{run_id}"], {"status": status, "run_attempt": attempt}
 
 
+def cancel_checked(pr, check_steps, run_id=99):
+    return [pr, *check_steps, run_status(run_id), *confirm_suites(pr, check_steps)]
+
+
 class AwaitMergeTest(unittest.TestCase):
     def run_with_controlled_time(self, steps, *, timeout="4", interval="0.25",
                                  expected_sleeps=None, expected_timeouts=None, check_once=False, cancel_command=False):
@@ -310,6 +315,7 @@ class AwaitMergeTest(unittest.TestCase):
         ])
         self.assertEqual(result.returncode, 1, result)
         self.assertIn("Could not resolve pull request #42", result.stderr)
+        self.assertIn("Wait and run 'scripts/await-merge 42' again.", result.stderr)
         self.assertEqual(calls, [VIEW])
 
     def test_later_failed_read_warns_with_github_error_and_keeps_waiting(self):
@@ -539,6 +545,37 @@ class AwaitMergeTest(unittest.TestCase):
                 ], 1, "runs or the GitHub API were still unsettled",
                     check_once=True, timeout="0.1", expected_sleeps=[0.1])
 
+    def test_run_repository_ids_must_agree_in_both_modes(self):
+        pr = pull()
+        pr[1]["headRepository"]["id"] = "R_head"
+        pr[1]["baseRepository"] = {"id": "R_base"}
+        for cancel in (False, True):
+            for side, outer in (("head", "head_repository"), ("base", "repository")):
+                for field in ("id", "node_id"):
+                    with self.subTest(cancel=cancel, side=side, field=field):
+                        ready = (suite(("mutation-part (0)", None), run_status="in_progress")
+                                 if cancel else suite(*GREEN_CHECK))
+                        listing, pages = ready[0]
+                        run, = pages[0]["workflow_runs"]
+                        run["head_repository"].update(id=123, node_id="R_head")
+                        run["repository"] = {"id": 789, "node_id": "R_base"}
+                        link, = run["pull_requests"]
+                        link["head"] = {"ref": "topic", "sha": "first-head", "repo": {"id": 123}}
+                        link["base"]["repo"] = {"id": 789}
+                        bad_run = deepcopy(run)
+                        if field == "id":
+                            bad_run["pull_requests"][0][side]["repo"]["id"] = 456
+                        else:
+                            bad_run[outer]["node_id"] = "R_other"
+                        bad_listing = listing, [run_page(bad_run)]
+                        reads = (cancel_checked(pr, ready) if cancel
+                                 else checked(pr, ready, guard_suite(("guard-change", "success"))))
+                        modes = {"check_once": not cancel, "cancel_command": cancel}
+                        self.assert_steps([pr, bad_listing], 1, "conflicting repository IDs", **modes)
+                        self.assert_steps([
+                            *reads[:-2], bad_listing,
+                        ], 1, "conflicting repository IDs", **modes, timeout="0.1", expected_sleeps=[0.1])
+
     def test_check_once_requires_head_repository_and_branch(self):
         for identity in ({"repo": "other/fisher"}, {"branch": "other-topic"}, {"head": "other-head"}):
             with self.subTest(identity=identity):
@@ -740,8 +777,8 @@ class AwaitMergeTest(unittest.TestCase):
             pull(base="topic-base"), *suite(*GREEN_CHECK, base="topic-base"), draft, draft,
         ], 1, "is a draft", check_once=True, expected_sleeps=[0.5])
 
-    def assert_check_restarts_on_timeline(self, event, next_pr, message, *next_reads):
-        check_steps = suite(*GREEN_CHECK)
+    def assert_check_restarts_on_timeline(self, event, next_pr, message, *next_reads, earlier=()):
+        check_steps = suite(*GREEN_CHECK, timeline=earlier, with_jobs=True)
         guard = guard_suite(("guard-change", "success"))
         self.assert_steps([
             pull(), *check_steps, *guard, pull(), *guard[:-1], check_steps[0], (TIMELINE, [[event]]),
@@ -767,9 +804,19 @@ class AwaitMergeTest(unittest.TestCase):
         )
 
     def test_check_once_rejects_retarget_seen_at_run_creation_time(self):
+        earlier = {"event": "base_ref_changed", "id": 431, "created_at": "2026-11-26T01:00:00Z"}
         self.assert_check_restarts_on_timeline(
-            {"event": "base_ref_changed", "id": 432, "created_at": "2026-11-26T01:00:00Z"},
+            {**earlier, "id": 432},
             pull(base="next-base"), "could not identify a current check suite", (suite()[0][0], [run_page()]),
+            earlier=[earlier],
+        )
+
+    def test_check_once_revalidates_retarget_timestamp_with_the_same_id(self):
+        earlier = {"event": "base_ref_changed", "id": 431, "created_at": "2026-11-26T00:59:00Z"}
+        self.assert_check_restarts_on_timeline(
+            {**earlier, "created_at": "2026-11-26T01:00:00Z"},
+            pull(base="next-base"), "could not identify a current check suite", (suite()[0][0], [run_page()]),
+            earlier=[earlier],
         )
 
     def test_check_once_rejects_new_commit_seen_in_final_timeline(self):
@@ -786,13 +833,64 @@ class AwaitMergeTest(unittest.TestCase):
             (suite(head="second-head")[0][0], [run_page()]),
         )
 
-    def test_check_once_accepts_reopened_pr_on_its_current_head(self):
-        events = [{"event": "closed", "created_at": "2026-11-26T00:45:00Z"},
-                  {"event": "reopened", "created_at": "2026-11-26T00:48:00Z"}]
+    def assert_timeline_answers_on_first_pass(self, events):
         self.assert_steps(checked(
             pull(), suite(*GREEN_CHECK, timeline=events, with_jobs=True),
             guard_suite(("guard-change", "success"), timeline=events, with_jobs=True),
-        ), 0, "passing checks", check_once=True)
+        ), 0, "passing checks", check_once=True, expected_sleeps=[])
+        ready = suite(("mutation-part (0)", None), timeline=events, with_jobs=True, run_status="in_progress")
+        self.assert_steps(cancel_checked(pull(), ready), 0, "gh run cancel 99 --force",
+                          cancel_command=True, expected_sleeps=[])
+
+    def test_check_once_accepts_reopened_pr_on_its_current_head(self):
+        self.assert_timeline_answers_on_first_pass([
+            {"event": "closed", "created_at": "2026-11-19T00:45:00Z"},
+            {"event": "reopened", "created_at": "2026-11-19T00:48:00Z"},
+        ])
+
+    def test_unchanged_draft_ready_pair_answers_on_first_pass(self):
+        self.assert_timeline_answers_on_first_pass([
+            {"event": "convert_to_draft", "id": 21, "created_at": "2026-11-26T00:48:00Z"},
+            {"event": "ready_for_review", "id": 22, "created_at": "2026-11-26T00:49:00Z"},
+        ])
+
+    def test_empty_timeline_answers_on_first_pass(self):
+        self.assert_timeline_answers_on_first_pass([])
+
+    def test_new_stage_event_restarts_confirmation_in_both_modes(self):
+        pr = pull()
+        ready = {"event": "ready_for_review", "id": 22, "created_at": "2026-11-26T01:00:00Z"}
+        events = [{**ready, "event": "convert_to_draft", "id": 21}, ready]
+        for earlier in (
+            [],
+            [{**ready, "event": "convert_to_draft"}],
+            [{**ready, "id": 20}],
+            [{**ready, "created_at": "2026-11-26T00:59:00Z"}],
+        ):
+            with self.subTest(earlier=earlier):
+                guard = guard_suite(("guard-change", "success"))
+                initial = checked(pr, suite(*GREEN_CHECK, timeline=earlier, with_jobs=True), guard)
+                newer = suite(*GREEN_CHECK, timeline=events, with_jobs=True, run_id=100)
+                self.assert_steps([
+                    *initial[:-1], (TIMELINE, [events]), *checked(pr, newer, guard),
+                ], 0, "runs/100", check_once=True, expected_sleeps=[0.5])
+
+                old = suite(("mutation-part (0)", None), timeline=earlier, with_jobs=True, run_status="in_progress")
+                initial = cancel_checked(pr, old)
+                newer = suite(("mutation-part (0)", None), timeline=events, with_jobs=True,
+                              run_status="in_progress", run_id=100)
+                self.assert_steps([
+                    *initial[:-1], (TIMELINE, [events]), *cancel_checked(pr, newer, run_id=100),
+                ], 0, "gh run cancel 100 --force", cancel_command=True, expected_sleeps=[0.5])
+
+    def test_guard_confirmation_still_ignores_stage_events(self):
+        pr = pull()
+        events = [{"event": "ready_for_review", "id": 22, "created_at": "2026-11-26T01:00:00Z"}]
+        check_steps = suite(*GREEN_CHECK, timeline=events, with_jobs=True)
+        guard = guard_suite(("guard-change", "success"))
+        self.assert_steps([
+            pr, *check_steps, *guard, pr, guard[0], (TIMELINE, [events]), *check_steps[:-1],
+        ], 0, "passing checks", check_once=True, expected_sleeps=[])
 
     def assert_restarts_after_pr_change(self, changed, status, message, new_suites=()):
         self.assert_steps([

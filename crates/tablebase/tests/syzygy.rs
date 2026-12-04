@@ -1,12 +1,17 @@
+mod support;
+
 use std::{
     collections::BTreeSet,
     env,
     io::ErrorKind,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use rules::Position;
 use tablebase::{Tablebase, Wdl};
+
+use support::{TestResult, with_probe_timeout};
 
 const TABLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-data/syzygy");
 const BROKEN_FEN: &str = "8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1";
@@ -18,8 +23,6 @@ const PUBLISHED_FIVE: &str = include_str!("../../../expectations/syzygy/publishe
 const RANDOM_FIVE: &str = include_str!("../../../expectations/syzygy/random-5.tsv");
 const PUBLISHED_LARGE: &str = include_str!("../../../expectations/syzygy/published-6-7.tsv");
 const BROKEN: &str = include_str!("../../../expectations/syzygy/broken.tsv");
-
-type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 struct Fixture<'header, 'data> {
     header: &'header [&'data str],
@@ -101,20 +104,24 @@ fn check_probe(tables: &Tablebase, fixture: &Fixture<'_, '_>) -> TestResult {
 
 #[test]
 fn staged_three_and_four_piece_results() -> TestResult {
-    let tables = Tablebase::open(&[TABLES])?;
-    for data in [PUBLISHED_SMALL, RANDOM_THREE, RANDOM_FOUR] {
-        check_probes(&tables, data, false)?;
-    }
-    Ok(())
+    with_probe_timeout(|| {
+        let tables = Tablebase::open(&[TABLES])?;
+        for data in [PUBLISHED_SMALL, RANDOM_THREE, RANDOM_FOUR] {
+            check_probes(&tables, data, false)?;
+        }
+        Ok(())
+    })
 }
 
 #[test]
 fn staged_one_ply_dtz_fallback() -> TestResult {
-    let tables = Tablebase::open(&[TABLES])?;
-    for data in [PUBLISHED_SMALL, RANDOM_THREE, RANDOM_FOUR] {
-        check_probes(&tables, data, true)?;
-    }
-    Ok(())
+    with_probe_timeout(|| {
+        let tables = Tablebase::open(&[TABLES])?;
+        for data in [PUBLISHED_SMALL, RANDOM_THREE, RANDOM_FOUR] {
+            check_probes(&tables, data, true)?;
+        }
+        Ok(())
+    })
 }
 
 #[test]
@@ -126,10 +133,13 @@ fn staged_five_six_and_seven_piece_results() -> TestResult {
             env::var_os("RUNNER_TEMP").map(|path| PathBuf::from(path).join("syzygy-download"))
         })
         .ok_or("set FISHER_SYZYGY_DOWNLOAD to the directory filled by scripts/fetch-syzygy")?;
-    let tables = Tablebase::open(&[Path::new(TABLES), &download])?;
+    let tables = Arc::new(Tablebase::open(&[Path::new(TABLES), &download])?);
     for data in [PUBLISHED_FIVE, RANDOM_FIVE, PUBLISHED_LARGE] {
-        check_probes(&tables, data, false)?;
-        check_probes(&tables, data, true)?;
+        for fallback in [false, true] {
+            // Give each pass its own hang timeout even when the runner is busy.
+            let tables = Arc::clone(&tables);
+            with_probe_timeout(move || check_probes(&tables, data, fallback))?;
+        }
     }
     Ok(())
 }
@@ -137,91 +147,95 @@ fn staged_five_six_and_seven_piece_results() -> TestResult {
 #[test]
 #[ignore = "requires the KNNvKP tables downloaded by scripts/fetch-syzygy"]
 fn staged_cursed_wins_and_blessed_losses() -> TestResult {
-    let download = env::var_os("FISHER_SYZYGY_DOWNLOAD")
-        .ok_or("set FISHER_SYZYGY_DOWNLOAD to the directory holding the KNNvKP pair")?;
-    let tables = Tablebase::open(&[Path::new(TABLES), Path::new(&download)])?;
-    let (mut wins, mut losses) = (0, 0);
-    check_fixtures(RANDOM_FIVE, |fixture| {
-        match fixture.get("kind")? {
-            // random-5.tsv stages both of these groups from KNNvKP.
-            "cursed-win" => wins += 1,
-            "blessed-loss" => losses += 1,
-            _ => return Ok(()),
-        }
-        check_probe(&tables, &fixture)
-    })?;
-    assert_eq!((wins, losses), (25, 25));
-    Ok(())
+    with_probe_timeout(|| {
+        let download = env::var_os("FISHER_SYZYGY_DOWNLOAD")
+            .ok_or("set FISHER_SYZYGY_DOWNLOAD to the directory holding the KNNvKP pair")?;
+        let tables = Tablebase::open(&[Path::new(TABLES), Path::new(&download)])?;
+        let (mut wins, mut losses) = (0, 0);
+        check_fixtures(RANDOM_FIVE, |fixture| {
+            match fixture.get("kind")? {
+                // random-5.tsv stages both of these groups from KNNvKP.
+                "cursed-win" => wins += 1,
+                "blessed-loss" => losses += 1,
+                _ => return Ok(()),
+            }
+            check_probe(&tables, &fixture)
+        })?;
+        assert_eq!((wins, losses), (25, 25));
+        Ok(())
+    })
 }
 
 #[test]
 fn structural_errors_in_staged_tables() -> TestResult {
-    let position = Position::from_fen(BROKEN_FEN)?;
-    let mut checked = BTreeSet::new();
-    let mut exceptions = BTreeSet::new();
-    check_fixtures(BROKEN, |fixture| {
-        let case = fixture.get("case")?;
-        let probe = fixture.get("probe")?;
-        let required = fixture.get("required")?;
-        if required == "not detected (D135)" {
-            assert!(exceptions.insert((case, probe)));
-            return Ok(());
-        }
-        let broken = Path::new(TABLES).join("broken").join(case);
-        let tables = Tablebase::open(&[broken])?;
-        match (probe, required) {
-            ("wdl", "error") => assert_table_error(
-                tables.probe_wdl(&position),
-                case,
-                probe,
-                fixture.get("file")?,
-            )?,
-            ("dtz", "error") => assert_table_error(
-                tables.probe_dtz(&position),
-                case,
-                probe,
-                fixture.get("file")?,
-            )?,
-            ("wdl", "-2 or error") => {
-                let actual = tables.probe_wdl(&position);
-                assert!(
-                    actual.is_err() || actual.is_ok_and(|wdl| wdl == Some(Wdl::Loss)),
-                    "{case} {probe}"
-                );
+    with_probe_timeout(|| {
+        let position = Position::from_fen(BROKEN_FEN)?;
+        let mut checked = BTreeSet::new();
+        let mut exceptions = BTreeSet::new();
+        check_fixtures(BROKEN, |fixture| {
+            let case = fixture.get("case")?;
+            let probe = fixture.get("probe")?;
+            let required = fixture.get("required")?;
+            if required == "not detected (D135)" {
+                assert!(exceptions.insert((case, probe)));
+                return Ok(());
             }
-            ("wdl", "-2") => assert_eq!(
-                tables.probe_wdl(&position)?,
-                Some(Wdl::Loss),
-                "{case} {probe}"
-            ),
-            _ => return Err(format!("unknown requirement {case} {probe} {required}").into()),
-        }
-        assert!(checked.insert((case, probe)));
+            let broken = Path::new(TABLES).join("broken").join(case);
+            let tables = Tablebase::open(&[broken])?;
+            match (probe, required) {
+                ("wdl", "error") => assert_table_error(
+                    tables.probe_wdl(&position),
+                    case,
+                    probe,
+                    fixture.get("file")?,
+                )?,
+                ("dtz", "error") => assert_table_error(
+                    tables.probe_dtz(&position),
+                    case,
+                    probe,
+                    fixture.get("file")?,
+                )?,
+                ("wdl", "-2 or error") => {
+                    let actual = tables.probe_wdl(&position);
+                    assert!(
+                        actual.is_err() || actual.is_ok_and(|wdl| wdl == Some(Wdl::Loss)),
+                        "{case} {probe}"
+                    );
+                }
+                ("wdl", "-2") => assert_eq!(
+                    tables.probe_wdl(&position)?,
+                    Some(Wdl::Loss),
+                    "{case} {probe}"
+                ),
+                _ => return Err(format!("unknown requirement {case} {probe} {required}").into()),
+            }
+            assert!(checked.insert((case, probe)));
+            Ok(())
+        })?;
+        assert_eq!(
+            checked,
+            BTreeSet::from([
+                ("wdl-truncated", "wdl"),
+                ("wdl-truncated", "dtz"),
+                ("wdl-bad-magic", "wdl"),
+                ("wdl-bad-magic", "dtz"),
+                ("dtz-truncated", "wdl"),
+                ("dtz-truncated", "dtz"),
+                ("dtz-bad-magic", "wdl"),
+                ("dtz-bad-magic", "dtz"),
+                ("dtz-flipped-byte", "wdl"),
+            ])
+        );
+        assert_eq!(
+            exceptions,
+            BTreeSet::from([
+                ("wdl-flipped-byte", "wdl"),
+                ("wdl-flipped-byte", "dtz"),
+                ("dtz-flipped-byte", "dtz"),
+            ])
+        );
         Ok(())
-    })?;
-    assert_eq!(
-        checked,
-        BTreeSet::from([
-            ("wdl-truncated", "wdl"),
-            ("wdl-truncated", "dtz"),
-            ("wdl-bad-magic", "wdl"),
-            ("wdl-bad-magic", "dtz"),
-            ("dtz-truncated", "wdl"),
-            ("dtz-truncated", "dtz"),
-            ("dtz-bad-magic", "wdl"),
-            ("dtz-bad-magic", "dtz"),
-            ("dtz-flipped-byte", "wdl"),
-        ])
-    );
-    assert_eq!(
-        exceptions,
-        BTreeSet::from([
-            ("wdl-flipped-byte", "wdl"),
-            ("wdl-flipped-byte", "dtz"),
-            ("dtz-flipped-byte", "dtz"),
-        ])
-    );
-    Ok(())
+    })
 }
 
 fn assert_table_error<T>(

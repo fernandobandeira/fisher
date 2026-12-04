@@ -118,6 +118,7 @@ fn reports_terminal_positions_without_searching_a_depth() -> Result<(), Box<dyn 
                 [
                     SearchReport::FinishedDepth(FinishedDepth {
                         depth: 0,
+                        selective_depth: 0,
                         terminal_score: Some(actual),
                         variations,
                         ..
@@ -194,6 +195,7 @@ fn assert_interrupted_terminal_reports(fen: &str, score: Score) -> Result<(), Bo
         [
             SearchReport::FinishedDepth(FinishedDepth {
                 depth: 0,
+                selective_depth: 0,
                 nodes: 0,
                 elapsed: std::time::Duration::ZERO,
                 terminal_score: Some(score),
@@ -336,6 +338,7 @@ fn zero_limits_return_the_first_legal_move_or_the_terminal_score() -> Result<(),
             [
                 SearchReport::FinishedDepth(FinishedDepth {
                     depth: 0,
+                    selective_depth: 0,
                     nodes: 0,
                     elapsed: std::time::Duration::ZERO,
                     terminal_score: Some(Score::Mate {

@@ -101,13 +101,14 @@ impl TimedSearch {
             session,
             FinishedDepth {
                 depth,
+                selective_depth: depth,
                 nodes,
                 elapsed: Duration::from_millis(millis),
                 terminal_score: None,
                 variations: vec![(Score::Centipawns(cp), variation)],
             },
             &format!(
-                "info depth {depth} multipv 1 score cp {cp} nodes {nodes} nps {nps} time {millis} pv {}\n",
+                "info depth {depth} seldepth {depth} multipv 1 score cp {cp} nodes {nodes} nps {nps} time {millis} pv {}\n",
                 pv.join(" ")
             ),
         )

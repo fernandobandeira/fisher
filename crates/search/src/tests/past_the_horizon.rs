@@ -159,6 +159,7 @@ fn standing_in(
         Some(FinishedResult {
             score: answer.minimax.score,
             nodes: answer.minimax.nodes,
+            selective_depth: answer.selective_depth,
             variations,
         })
     }
@@ -187,8 +188,9 @@ pub(super) fn compare(
         earlier.len()
     );
     let expected = reference(draws, horizon, earlier, position, depth);
-    let result = one_variation(search, earlier, position, depth)
+    let finished = search(earlier, position, depth, NonZeroU8::MIN)
         .ok_or_else(|| format!("{case}: no finished depth"))?;
+    let result = SearchResult::from(finished.clone());
     if result.score != expected.minimax.score {
         return Err(format!(
             "{case}: the search scores {}, the reference {}",
@@ -231,9 +233,32 @@ pub(super) fn compare(
         result.score,
         &result.principal_variation,
     )?;
+    if horizon == Horizon::LookPast {
+        check_selective_depth(&finished, expected.selective_depth)
+            .map_err(|error| format!("{case}: {error}"))?;
+    }
     check_every_root_move(
         search, draws, horizon, &case, &expected, earlier, position, depth,
     )
+}
+
+/// The longest reported principal variation and the reference without
+/// cutoffs bound the selective depth (D160). Equal bounds give an exact count.
+fn check_selective_depth(result: &FinishedResult, most: u8) -> Result<(), String> {
+    let least = result
+        .variations
+        .iter()
+        .map(|(_, moves)| moves.len())
+        .max()
+        .unwrap_or(0);
+    let reached = usize::from(result.selective_depth);
+    if (least..=usize::from(most)).contains(&reached) {
+        Ok(())
+    } else {
+        Err(format!(
+            "selective depth {reached} is outside {least} to {most}"
+        ))
+    }
 }
 
 /// Asks `search` for a variation per root move, and checks that each root

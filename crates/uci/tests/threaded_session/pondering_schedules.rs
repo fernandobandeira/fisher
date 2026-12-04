@@ -25,6 +25,7 @@ impl Schedule {
         for (depth, nodes) in (1..=last_depth).zip([20, 79, 600]) {
             report(SearchReport::FinishedDepth(FinishedDepth {
                 depth,
+                selective_depth: depth,
                 nodes,
                 elapsed: Duration::from_millis(u64::from(depth) * 5),
                 terminal_score: None,

@@ -200,6 +200,7 @@ mod transcript_documents {
             go_parameters => "go-parameters",
             go_depth => "go-depth",
             startpos_depth_two => "startpos-depth-2",
+            selective_depth => "selective-depth",
             go_nodes => "go-nodes",
             mate_past_the_horizon => "mate-past-the-horizon",
             go_movetime => "go-movetime",
@@ -466,19 +467,28 @@ mod transcript_documents {
         let reused =
             transcript_responses("draws/opening-4-replace-position", &with_position_replaced)?;
         let fresh = transcript_responses("draws/opening-4-fen", &fen)?;
-        // The second search can use entries from the first search's table.
-        // Both staged sessions allow different node totals.
-        let without_nodes = |mut replies: Vec<String>| {
+        // The second search can use entries from the first search's table,
+        // changing the number of nodes and deepest ply reached.
+        let without_search_counts = |mut replies: Vec<String>| {
             for reply in &mut replies {
                 if let Some(info) = search_info(reply) {
-                    *reply =
+                    let seldepth = info.full.and_then(|full| full.seldepth);
+                    let mut normalized =
                         reply.replacen(&format!(" nodes {} ", info.nodes), " nodes {nodes} ", 1);
+                    if let Some(seldepth) = seldepth {
+                        normalized = normalized.replacen(
+                            &format!(" seldepth {seldepth} "),
+                            " seldepth {seldepth} ",
+                            1,
+                        );
+                    }
+                    *reply = normalized;
                 }
             }
             replies
         };
         assert!(
-            without_nodes(reused).ends_with(&without_nodes(fresh)),
+            without_search_counts(reused).ends_with(&without_search_counts(fresh)),
             "the second search differs from a fresh process given the FEN alone"
         );
         Ok(())
@@ -943,12 +953,11 @@ fn with_horizon<T>(looks_past: bool, run: impl FnOnce() -> T) -> T {
     result
 }
 
-/// Whether fisher sends `seldepth` (fisher-esh.6). fisher-esh.6 sets it when
-/// its info line does: every full-spelling searched line must then carry
+/// Every full-spelling searched line carries
 /// `seldepth N` right after `depth D`, as Stockfish 19 sends it
 /// (`expectations/past-the-horizon/seldepth/`). A record may state N, or
 /// leave the slot out, which reads as `seldepth {seldepth}`.
-const SEARCH_SENDS_SELDEPTH: bool = false;
+const SEARCH_SENDS_SELDEPTH: bool = true;
 
 thread_local! {
     /// What the runner expects on this thread: `SEARCH_SENDS_SELDEPTH`,
@@ -987,7 +996,7 @@ fn single_replies_keep_allowances_to_literal_depths() {
         ),
         (
             "info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}",
-            "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4",
+            "info depth 1 seldepth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4",
         ),
     ];
     for (expected, actual) in cases {
@@ -1003,11 +1012,11 @@ fn single_replies_keep_allowances_to_literal_depths() {
     for (expected, actual) in [
         (
             "info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}",
-            "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv g1h3",
+            "info depth 1 seldepth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv g1h3",
         ),
         (
             "info depth 7 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}",
-            "info depth 7 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv e2e4",
+            "info depth 7 seldepth 7 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv e2e4",
         ),
     ] {
         assert!(
@@ -1056,7 +1065,7 @@ fn info_allowance_matches_the_documented_grammar() {
         ];
 
         for (suffix, matches) in cases {
-            let actual = format!("info depth 4 multipv 1 score {suffix}");
+            let actual = format!("info depth 4 seldepth 4 multipv 1 score {suffix}");
             assert_eq!(search_info_matches(expected, &actual), matches, "{actual}");
         }
     })
@@ -1125,9 +1134,11 @@ fn a_record_with_seldepth_loads_only_once_fisher_sends_it() -> io::Result<()> {
     let transcript =
         format!("> position startpos\n> go depth 1\n< {record}\n< bestmove e2e4\n! exit\n");
     let replies = || vec![vec![], vec![info, "bestmove e2e4"]];
-    with_seldepth(true, || run_against_fake(&transcript, replies()))?;
+    with_seldepth(true, || {
+        run_against_fake_with_allowances(&transcript, replies())
+    })?;
     let error = with_seldepth(false, || {
-        rejection(run_against_fake(&transcript, replies()))
+        rejection(run_against_fake_with_allowances(&transcript, replies()))
     });
     assert_eq!(
         error,
@@ -1135,7 +1146,7 @@ fn a_record_with_seldepth_loads_only_once_fisher_sends_it() -> io::Result<()> {
     );
     let missing = "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4";
     let error = with_seldepth(true, || {
-        rejection(run_against_fake(
+        rejection(run_against_fake_with_allowances(
             &transcript,
             vec![vec![], vec![missing, "bestmove e2e4"]],
         ))
@@ -2152,6 +2163,15 @@ impl TranscriptIo for FakeEngine<'_> {
 }
 
 fn run_against_fake(transcript: &str, replies: Vec<Vec<&str>>) -> io::Result<Vec<String>> {
+    with_seldepth(false, || {
+        run_against_fake_with_allowances(transcript, replies)
+    })
+}
+
+fn run_against_fake_with_allowances(
+    transcript: &str,
+    replies: Vec<Vec<&str>>,
+) -> io::Result<Vec<String>> {
     run_transcript("fake", transcript, HANG_TIMEOUT, || {
         Ok(FakeEngine {
             replies: replies.into(),

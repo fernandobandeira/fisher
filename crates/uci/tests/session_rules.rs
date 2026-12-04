@@ -28,7 +28,7 @@ const READY_OK: Event<'_> = Response("readyok\n");
 const MOVE_A: Event<'_> = Response("bestmove h8g8\n");
 const MOVE_B: Event<'_> = Response("bestmove h8h7\n");
 const INFO_A: Event<'_> =
-    Response("info depth 1 multipv 1 score cp -900 nodes 1 nps 1000 time 1 pv h8g8\n");
+    Response("info depth 1 seldepth 1 multipv 1 score cp -900 nodes 1 nps 1000 time 1 pv h8g8\n");
 const REJECT_POSITION: Event<'_> = Response("info string position rejected: waiting for stop\n");
 const REJECT_GO: Event<'_> = Response("info string go rejected: waiting for stop\n");
 // fisher-2ha.1: pondering (rules 2, 11 and 12, D107) and the Ponder option (D110).
@@ -99,6 +99,7 @@ fn best_move_report(fen: &str) -> Event<'static> {
 fn finished_depth() -> Event<'static> {
     Report(SearchReport::FinishedDepth(FinishedDepth {
         depth: 1,
+        selective_depth: 1,
         nodes: 1,
         elapsed: Duration::from_millis(1),
         terminal_score: None,
@@ -283,12 +284,15 @@ fn rule_3_finished_depths_precede_bestmove() {
     };
     let depth = Report(SearchReport::FinishedDepth(FinishedDepth {
         depth: 1,
+        selective_depth: 1,
         nodes: 20,
         elapsed: Duration::from_millis(1),
         terminal_score: None,
         variations: vec![(Score::Centipawns(0), pawn_move("e4").into_iter().collect())],
     }));
-    let info = Response("info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4\n");
+    let info = Response(
+        "info depth 1 seldepth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4\n",
+    );
     rejects(
         3,
         "stop ignored the last finished depth",
@@ -1479,6 +1483,7 @@ fn multipv_session_record_requires_exactly_the_reported_variations() {
     let best_move = pawn_move("e4");
     let report = Report(SearchReport::FinishedDepth(FinishedDepth {
         depth: 1,
+        selective_depth: 1,
         nodes: 20,
         elapsed: Duration::from_millis(1),
         terminal_score: None,
@@ -1487,9 +1492,15 @@ fn multipv_session_record_requires_exactly_the_reported_variations() {
             (Score::Centipawns(0), pawn_move("d4").into_iter().collect()),
         ],
     }));
-    let first = Response("info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4\n");
-    let second = Response("info depth 1 multipv 2 score cp 0 nodes 20 nps 20000 time 1 pv d2d4\n");
-    let extra = Response("info depth 1 multipv 3 score cp 0 nodes 20 nps 20000 time 1 pv g1f3\n");
+    let first = Response(
+        "info depth 1 seldepth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4\n",
+    );
+    let second = Response(
+        "info depth 1 seldepth 1 multipv 2 score cp 0 nodes 20 nps 20000 time 1 pv d2d4\n",
+    );
+    let extra = Response(
+        "info depth 1 seldepth 1 multipv 3 score cp 0 nodes 20 nps 20000 time 1 pv g1f3\n",
+    );
     let best_move = Report(reported_best_move(best_move));
     let bestmove = Response("bestmove e2e4\n");
 
@@ -1531,6 +1542,7 @@ fn session_record_rejects_a_searched_depth_without_a_variation() {
     for variations in [Vec::new(), vec![(Score::Centipawns(-900), Vec::new())]] {
         let depth = Report(SearchReport::FinishedDepth(FinishedDepth {
             depth: 1,
+            selective_depth: 1,
             nodes: 1,
             elapsed: Duration::from_millis(1),
             terminal_score: None,
@@ -1916,13 +1928,15 @@ fn rule_12_ponderhit_without_pondering_changes_nothing() {
 fn depth_at_a(depth: u8) -> (Event<'static>, String) {
     let report = Report(SearchReport::FinishedDepth(FinishedDepth {
         depth,
+        selective_depth: 1,
         nodes: 1,
         elapsed: Duration::from_millis(1),
         terminal_score: None,
         variations: vec![(Score::Centipawns(-900), vec![forced_move(A)])],
     }));
-    let info =
-        format!("info depth {depth} multipv 1 score cp -900 nodes 1 nps 1000 time 1 pv h8g8\n");
+    let info = format!(
+        "info depth {depth} seldepth 1 multipv 1 score cp -900 nodes 1 nps 1000 time 1 pv h8g8\n"
+    );
     (report, info)
 }
 
@@ -2385,6 +2399,7 @@ fn two_variations(fen: &str, first: &[&str], second: &[&str]) -> Event<'static> 
     }
     Report(SearchReport::FinishedDepth(FinishedDepth {
         depth: 2,
+        selective_depth: 2,
         nodes: 1,
         elapsed: Duration::from_millis(1),
         terminal_score: None,
@@ -2400,7 +2415,9 @@ fn rule_5_ponder_castling_uses_the_king_destination() {
     let moves = ["e1g1", "e8g8"];
     let depth = two_variations(fen, &moves, &[]);
     let movement = variation(fen, &moves).into_iter().next();
-    let info = Response("info depth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv e1g1 e8g8\n");
+    let info = Response(
+        "info depth 2 seldepth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv e1g1 e8g8\n",
+    );
     let record = |line| {
         [
             Command(&command),
@@ -2426,7 +2443,9 @@ fn rule_5_ponder_castling_uses_the_king_destination() {
 #[test]
 fn a_ponder_move_is_the_second_move_of_variation_one() {
     let depth = two_variations(A, &["h8g8", "h6g7"], &[]);
-    let info = Response("info depth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv h8g8 h6g7\n");
+    let info = Response(
+        "info depth 2 seldepth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv h8g8 h6g7\n",
+    );
     let record = |line| {
         vec![
             POSITION_A,
@@ -2514,8 +2533,12 @@ fn a_ponder_move_is_the_second_move_of_variation_one() {
             GO,
             two_variations(starting, &["e2e4", "e7e5"], &["d2d4", "d7d5"]),
             Report(reported_best_move(e2e4.first().copied())),
-            Response("info depth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv e2e4 e7e5\n"),
-            Response("info depth 2 multipv 2 score cp 0 nodes 1 nps 1000 time 1 pv d2d4 d7d5\n"),
+            Response(
+                "info depth 2 seldepth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv e2e4 e7e5\n",
+            ),
+            Response(
+                "info depth 2 seldepth 2 multipv 2 score cp 0 nodes 1 nps 1000 time 1 pv d2d4 d7d5\n",
+            ),
             Response(line),
             QUIT,
         ]
@@ -2712,6 +2735,7 @@ fn scripted_input_drives_the_session_entry() -> io::Result<()> {
     };
     let depth = FinishedDepth {
         depth: 1,
+        selective_depth: 1,
         nodes: 1,
         elapsed: Duration::from_millis(1),
         terminal_score: None,
@@ -3254,6 +3278,7 @@ mod model {
                 match kind {
                     ReportKind::Depth => Report(SearchReport::FinishedDepth(FinishedDepth {
                         depth: 1,
+                        selective_depth: 1,
                         nodes: 1,
                         elapsed: Duration::from_millis(1),
                         terminal_score: None,
@@ -3265,7 +3290,7 @@ mod model {
             Observation::Line(line) => match line {
                 Line::Info(Root::A) => INFO_A,
                 Line::Info(Root::B) => Response(
-                    "info depth 1 multipv 1 score cp -900 nodes 1 nps 1000 time 1 pv h8h7\n",
+                    "info depth 1 seldepth 1 multipv 1 score cp -900 nodes 1 nps 1000 time 1 pv h8h7\n",
                 ),
                 Line::Bestmove(Root::A) => MOVE_A,
                 Line::Bestmove(Root::B) => MOVE_B,

@@ -50,6 +50,7 @@ fn session_reports_the_scripted_search() -> io::Result<()> {
             let reply = legal_move(&best_move.play(), "g1", "f3").unwrap();
             report(SearchReport::FinishedDepth(FinishedDepth {
                 depth: 1,
+                selective_depth: 1,
                 nodes: 23,
                 elapsed: Duration::from_millis(2),
                 terminal_score: None,
@@ -57,6 +58,7 @@ fn session_reports_the_scripted_search() -> io::Result<()> {
             }), 0);
             report(SearchReport::FinishedDepth(FinishedDepth {
                 depth: 2,
+                selective_depth: 2,
                 nodes: 440,
                 elapsed: Duration::from_millis(4),
                 terminal_score: None,
@@ -70,8 +72,8 @@ fn session_reports_the_scripted_search() -> io::Result<()> {
     assert_eq!(
         String::from_utf8(output).map_err(io::Error::other)?,
         concat!(
-            "info depth 1 multipv 1 score cp 17 nodes 23 nps 11500 time 2 pv e7e5\n",
-            "info depth 2 multipv 1 score cp -6 nodes 440 nps 110000 time 4 pv e7e5 g1f3\n",
+            "info depth 1 seldepth 1 multipv 1 score cp 17 nodes 23 nps 11500 time 2 pv e7e5\n",
+            "info depth 2 seldepth 2 multipv 1 score cp -6 nodes 440 nps 110000 time 4 pv e7e5 g1f3\n",
             "bestmove e7e5\n",
             "bestmove h8g8\n",
         )
@@ -168,6 +170,7 @@ fn rejects_inconsistent_finished_depth_reports() {
             report(
                 SearchReport::FinishedDepth(FinishedDepth {
                     depth,
+                    selective_depth: depth,
                     nodes: 20,
                     elapsed: Duration::from_millis(1),
                     terminal_score,

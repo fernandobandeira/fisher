@@ -11,6 +11,7 @@ mod session_rules;
 
 use std::{
     io::{self, Write},
+    num::NonZeroU8,
     sync::{Arc, Mutex, MutexGuard, atomic::Ordering, mpsc},
     thread,
     time::{Duration, Instant},
@@ -189,6 +190,7 @@ impl Script {
                 depth += 1;
                 report(SearchReport::FinishedDepth(FinishedDepth {
                     depth,
+                    selective_depth: depth,
                     nodes: 1,
                     elapsed: Duration::from_millis(1),
                     terminal_score: None,
@@ -300,6 +302,7 @@ fn report_scripted_variations(position: rules::Position, report: &mut dyn FnMut(
         .copied();
     report(SearchReport::FinishedDepth(FinishedDepth {
         depth: 1,
+        selective_depth: 1,
         nodes: 30,
         elapsed: Duration::from_millis(2),
         terminal_score: None,
@@ -316,9 +319,9 @@ fn assert_scripted_result(session: &Session) -> io::Result<()> {
 
 fn assert_scripted_variations(session: &Session) -> io::Result<()> {
     for expected in [
-        "info depth 1 multipv 1 score cp 17 nodes 30 nps 15000 time 2 pv e2e4\n",
-        "info depth 1 multipv 2 score cp 8 nodes 30 nps 15000 time 2 pv d2d4\n",
-        "info depth 1 multipv 3 score cp -5 nodes 30 nps 15000 time 2 pv g1f3\n",
+        "info depth 1 seldepth 1 multipv 1 score cp 17 nodes 30 nps 15000 time 2 pv e2e4\n",
+        "info depth 1 seldepth 1 multipv 2 score cp 8 nodes 30 nps 15000 time 2 pv d2d4\n",
+        "info depth 1 seldepth 1 multipv 3 score cp -5 nodes 30 nps 15000 time 2 pv g1f3\n",
     ] {
         assert_eq!(session.reply()?, expected);
     }
@@ -624,7 +627,7 @@ fn interrupt_real_search_on_exit(quit: bool) -> io::Result<()> {
     session.command("go infinite")?;
     let info = session.reply()?;
     assert!(
-        info.starts_with("info depth 1 multipv 1 score cp 300 nodes 15 nps "),
+        info.starts_with("info depth 1 seldepth 1 multipv 1 score cp 300 nodes 15 nps "),
         "{info}"
     );
     assert!(info.ends_with(" pv b5a4\n"), "{info}");
@@ -728,6 +731,7 @@ fn reports_after_best_move_are_errors_with_input_still_open() -> io::Result<()> 
         SearchReport::BestMove(None, None),
         SearchReport::FinishedDepth(FinishedDepth {
             depth: 1,
+            selective_depth: 1,
             nodes: 1,
             elapsed: Duration::from_millis(1),
             terminal_score: None,
@@ -765,6 +769,7 @@ fn holds_the_move_at_the_depth_cap_until_a_release_command() -> io::Result<()> {
                 let ponder_move = principal_variation.get(1).copied();
                 report(SearchReport::FinishedDepth(FinishedDepth {
                     depth,
+                    selective_depth: depth,
                     nodes,
                     elapsed: Duration::from_millis(1),
                     terminal_score: None,
@@ -846,6 +851,7 @@ fn starting_position_reports_time_and_nps_at_the_depth_cap() -> io::Result<()> {
         let principal_variation = scripted_variation(request.position, &["e2e4", "e7e5"]);
         report(SearchReport::FinishedDepth(FinishedDepth {
             depth: 1,
+            selective_depth: 1,
             nodes: 20,
             elapsed: Duration::from_millis(2),
             terminal_score: None,
@@ -858,6 +864,7 @@ fn starting_position_reports_time_and_nps_at_the_depth_cap() -> io::Result<()> {
         let ponder_move = principal_variation.get(1).copied();
         report(SearchReport::FinishedDepth(FinishedDepth {
             depth: 2,
+            selective_depth: 2,
             nodes: 440,
             elapsed: Duration::from_millis(5),
             terminal_score: None,
@@ -870,11 +877,11 @@ fn starting_position_reports_time_and_nps_at_the_depth_cap() -> io::Result<()> {
     session.command("go infinite")?;
     assert_eq!(
         session.reply()?,
-        "info depth 1 multipv 1 score cp 0 nodes 20 nps 10000 time 2 pv e2e4\n"
+        "info depth 1 seldepth 1 multipv 1 score cp 0 nodes 20 nps 10000 time 2 pv e2e4\n"
     );
     assert_eq!(
         session.reply()?,
-        "info depth 2 multipv 1 score cp 0 nodes 440 nps 88000 time 5 pv e2e4 e7e5\n"
+        "info depth 2 seldepth 2 multipv 1 score cp 0 nodes 440 nps 88000 time 5 pv e2e4 e7e5\n"
     );
     receive(&at_depth_cap)?;
     session.command("isready")?;
@@ -913,7 +920,7 @@ fn hold_the_move_at_the_production_depth_cap(depth_one_cp: i32) -> io::Result<()
         let cp = if depth == 1 { depth_one_cp } else { 0 };
         assert!(
             line.starts_with(&format!(
-                "info depth {depth} multipv 1 score cp {cp} nodes {depth} nps "
+                "info depth {depth} seldepth 1 multipv 1 score cp {cp} nodes {depth} nps "
             )),
             "{line}"
         );
@@ -1012,8 +1019,8 @@ fn search_to_depth_limit(command_first: bool) -> Session {
 /// of `FORK_REPLIES`, and that reply as the ponder move.
 fn expect_fork_depth_two(session: &Session) -> io::Result<()> {
     let line = session.reply()?;
-    let Some((total, rest)) = line
-        .strip_prefix("info depth 2 multipv 1 score cp 100 nodes ")
+    let Some((total, rest)) = after_selective_depth(&line, 2)
+        .and_then(|rest| rest.strip_prefix("multipv 1 score cp 100 nodes "))
         .and_then(|rest| rest.split_once(" nps "))
     else {
         return Err(io::Error::other(format!(
@@ -1034,6 +1041,14 @@ fn expect_fork_depth_two(session: &Session) -> io::Result<()> {
     Ok(())
 }
 
+fn after_selective_depth(line: &str, depth: u8) -> Option<&str> {
+    let (selective_depth, rest) = line
+        .strip_prefix(&format!("info depth {depth} seldepth "))?
+        .split_once(' ')?;
+    selective_depth.parse::<NonZeroU8>().ok()?;
+    Some(rest)
+}
+
 fn expect_puzzle_depth(
     session: &Session,
     depth: u8,
@@ -1042,9 +1057,9 @@ fn expect_puzzle_depth(
     pv: &str,
 ) -> io::Result<()> {
     let line = session.reply()?;
-    let prefix = format!("info depth {depth} multipv 1 score cp {cp} nodes ");
-    let Some((total, _)) = line
-        .strip_prefix(&prefix)
+    let prefix = format!("multipv 1 score cp {cp} nodes ");
+    let Some((total, _)) = after_selective_depth(&line, depth)
+        .and_then(|rest| rest.strip_prefix(&prefix))
         .and_then(|rest| rest.split_once(" nps "))
     else {
         return Err(io::Error::other(format!(

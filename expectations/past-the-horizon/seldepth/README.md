@@ -1,14 +1,13 @@
 # The seldepth allowance
 
 Staged on 2026-12-01 by fisher-esh.3 for fisher-esh.6, under fisher-r6y D144
-and D151. The author implements none of fisher-esh.5 or fisher-esh.6. Nothing
-here is active: fisher-esh.6 activates it, as [Activation](#activation) says.
-fisher-esh.5 does not.
+and D151. fisher-esh.6 activates the [session and allowance](#activation)
+under D160.
 
 | File | What it holds |
 |---|---|
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output: the spelling and place of `seldepth`, its value below the depth, and its absence from `info depth 0`. |
-| [`selective-depth.uci`](selective-depth.uci) | A session that states N where the reference gives it exactly, and leaves it open past a mate. |
+| [`selective-depth.uci`](../../uci/selective-depth.uci) | A session that states N where the reference gives it exactly, and leaves it open past a mate. |
 
 ## What Stockfish 19 sends
 
@@ -37,16 +36,14 @@ the deepest ply a finished depth reached, past the horizon included. The
 reference of fisher-esh.2 counts that way: the root move's own ply is 1
 (`reference.py --past-the-horizon`, "deepest ply"; `selective_depth` in the
 tests of `search`). Stockfish's number is one more than that for the same
-node, and it counts only the nodes of principal variations. D144 says
-"following Stockfish", D151 settles the exact count in fisher-esh.6 against
-the reference. The staged session uses the reference's count. If fisher-esh.6
-takes Stockfish's, each literal N in it rises by one, and that is the owner's
-reading of the export (D144), not a value to fit.
+node, and it counts only the nodes of principal variations. D160 keeps the
+glossary count and uses the reference without cutoffs as the upper bound.
+The lower bound is the number of moves in the principal variation.
 
 ## The allowance
 
 The full spelling of a searched info line gains one slot, right after the
-depth. Once fisher-esh.6 sends it, the pattern of
+depth. The pattern of
 [`../../README.md`](../../README.md#searched-moves) becomes:
 
 ```text
@@ -67,17 +64,14 @@ depth. Once fisher-esh.6 sends it, the pattern of
   `../../uci/` needs a successor for it.
 - `info depth 0` lines, the short spelling of the runner fixtures, and
   `info string` lines have no `seldepth`.
-- The runner does not compare N across the lines of one finished depth: each
-  Stockfish line carries its own, and fisher-esh.6 decides whether fisher's
-  differ.
+- Fisher searches the requested variations together and reports the same
+  selective depth on every line of the finished depth.
 
-The runner already holds this, behind a switch:
-`SEARCH_SENDS_SELDEPTH` in `crates/fisher/tests/transcripts.rs`, `false`
-until fisher-esh.6. With it off, a line with `seldepth` matches no allowance,
-and a record that states one does not load as a pattern. With it on, a
-full-spelling line without `seldepth`, or with it after `multipv`, of 0, with
-a leading zero, or below its variation's length, fails. Two tests of the
-runner run with it on now: `seldepth_follows_depth_once_fisher_sends_it` and
+`SEARCH_SENDS_SELDEPTH` in `crates/fisher/tests/transcripts.rs` enables the
+allowance. A full-spelling line fails if it lacks `seldepth` or puts it after
+`multipv`. A selective depth of 0, with a leading zero, or below its
+variation's length also fails. Two tests of the runner cover the allowance
+`seldepth_follows_depth_once_fisher_sends_it` and
 `a_record_with_seldepth_loads_only_once_fisher_sends_it`.
 
 ## Where N is exact
@@ -90,29 +84,26 @@ cases, whatever the order of moves:
   capture, a promotion to a queen or a check (D145), so every line that
   reaches the horizon stops there, and the first root move's line always
   reaches it: N is the depth.
-- **Every variation ends before the horizon.** Each root move ends in
-  checkmate, stalemate or a draw by rule (D151): N is the deepest ply at which
-  one ends.
+- **Every root move ends the variation.** Every root move reaches checkmate,
+  stalemate or a draw by rule at ply 1. Both bounds give N = 1 even when
+  the horizon is deeper (D151).
 
-[`selective-depth.uci`](selective-depth.uci) states N in both cases: the
+[`selective-depth.uci`](../../uci/selective-depth.uci) states N in both cases: the
 starting position at depth 1 (1), a king against a king at depths 1 to 3
 (1 each time: every root move reaches insufficient material), and the
-blocked pawns of `../uci/startpos-depth-2.uci` at depths 1 and 2 (1 and 2).
+blocked pawns of [`startpos-depth-2.uci`](../../uci/startpos-depth-2.uci)
+at depths 1 and 2 (1 and 2).
 Past a mate found past the horizon it leaves N open, and the runner checks
 it is at least 3, the length of the variation.
 
 ## Activation
 
-fisher-esh.6, once fisher sends `seldepth`:
+fisher-esh.6 activates the allowance in three steps.
 
 1. Sets `SEARCH_SENDS_SELDEPTH` to `true` in
    `crates/fisher/tests/transcripts.rs`.
 2. Moves `selective-depth.uci` into `expectations/uci/` and registers it in
    `register_transcripts!`.
-3. Replaces the pattern and the slot table in
-   [`../../README.md`](../../README.md#searched-moves) and
-   [Repeated searched info](../../README.md#repeated-searched-info) with the
-   ones above, and the record table's full spelling with
-   `info depth D seldepth {seldepth} multipv 1 ...`.
-
-Nothing in fisher-esh.5 touches this directory.
+3. Updates the [searched moves pattern](../../README.md#searched-moves), the
+   [repeated searched info slots](../../README.md#repeated-searched-info),
+   and the full spelling in the record table.

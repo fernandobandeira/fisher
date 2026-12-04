@@ -345,6 +345,7 @@ fn a_healthy_clock_can_search_beyond_the_default_depth() -> Result<(), rules::Fe
         reports.get(4),
         Some(SearchReport::FinishedDepth(FinishedDepth {
             depth: 5,
+            selective_depth: 1,
             nodes: 5,
             ..
         }))

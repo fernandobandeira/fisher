@@ -46,7 +46,7 @@ The following expected lines have special meanings. All other responses are exac
 | `< bestmove {legal}` | Match one `bestmove` whose move an independent implementation lists as legal in the current position, and whose ponder part is right (see [The ponder move](#the-ponder-move)). |
 | `< bestmove M`, M a UCI move or `0000` | Match one `bestmove` whose move is exactly M, and whose ponder part is right. |
 | `< bestmove M ponder P` | As `< bestmove M`, and the ponder part must name exactly P. |
-| `< info depth D multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}` | For a literal positive depth D, match one searched `info` line against the [allowance pattern](#searched-moves). |
+| `< info depth D seldepth {seldepth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}` | For a literal positive depth D, match one searched `info` line against the [allowance pattern](#searched-moves). |
 | `< info depth 4 score {score} nodes {nodes}` | Used only by the scripted runner fixtures. Match one short searched `info` line with the S and N forms of [Repeated searched info](#repeated-searched-info). |
 
 For `{legal}`, the reference starts at the starting position and follows
@@ -108,7 +108,7 @@ See [`UCIEngine::on_update_full`](https://github.com/official-stockfish/Stockfis
 and [`SearchManager::output_pv`](https://github.com/official-stockfish/Stockfish/blob/edb0d9d/src/search.cpp#L2273).
 
 ```text
-< info depth 4 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 seldepth {seldepth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
 ```
 
 Match the entire output line after removing its line ending. With every
@@ -117,18 +117,17 @@ text for any literal score or node count. Only `position-moves.uci` uses
 the score and node allowances together.
 
 ```regex
-^info depth [1-9][0-9]* multipv 1 score (?:cp (?:0|-?[1-9][0-9]*)|mate -?[1-9][0-9]*) nodes (?:0|[1-9][0-9]*) nps (?:0|[1-9][0-9]*) time [1-9][0-9]* pv [a-h][1-8][a-h][1-8][qrbn]?(?: [a-h][1-8][a-h][1-8][qrbn]?){0,3}$
+^info depth [1-9][0-9]* seldepth [1-9][0-9]* multipv [1-9][0-9]* score (?:cp (?:0|-?[1-9][0-9]*)|mate -?[1-9][0-9]*) nodes (?:0|[1-9][0-9]*) nps (?:0|[1-9][0-9]*) time [1-9][0-9]* pv [a-h][1-8][a-h][1-8][qrbn]?(?: [a-h][1-8][a-h][1-8][qrbn]?)*$
 ```
 
 The depth in the expected line is a literal; `{depth}` belongs to the
-repeated record alone. `multipv` is the literal 1. Time is a whole number
-of milliseconds of at least 1 with no leading zero. The principal
-variation contains one to D UCI moves separated by single spaces, where D
-is the depth. Once fisher-esh.5 turns on `SEARCH_LOOKS_PAST_THE_HORIZON`
-in the runner, it may hold more than D moves, and a mate distance may
-exceed the depth (D143); see [past-the-horizon](past-the-horizon/README.md).
-Once fisher-esh.6 turns on `SEARCH_SENDS_SELDEPTH`, `seldepth N` follows
-`depth D` (see [the staged allowance](past-the-horizon/seldepth/README.md)). Each move contains two squares
+repeated record alone. Time is a whole number of milliseconds of at least
+1 with no leading zero. The principal variation contains one or more UCI
+moves separated by single spaces. It can run past the horizon (D143).
+`seldepth N` follows `depth D`. N is at least 1 and at least the number of
+moves in the principal variation. A record may state N, use `{seldepth}`,
+or omit the slot to accept any valid N. See the
+[seldepth allowance](past-the-horizon/seldepth/README.md). Each move contains two squares
 and an optional lowercase promotion suffix. The move pattern excludes
 `0000`. Digits in every allowance are ASCII. The runner checks the nodes
 per second from the reported nodes and time. At depths 1 to 4 it also
@@ -255,7 +254,7 @@ scripted fixtures also use a short spelling. The spelling in the record
 selects the grammar for every match.
 
 ```text
-info depth D multipv 1 score S nodes N nps R [tbhits H] time T pv P
+info depth D seldepth L multipv 1 score S nodes N nps R [tbhits H] time T pv P
 info depth D score S nodes N
 ```
 
@@ -277,6 +276,7 @@ If the record omits it, the output must omit it too.
 | Slot | Allowance | Form of literal and text matched by the allowance |
 |---|---|---|
 | D | `{depth}` | Positive ASCII decimal, `[1-9][0-9]*`. |
+| L | `{seldepth}` | Positive ASCII decimal, `[1-9][0-9]*`, at least the length of the principal variation. Omitting the slot in a full-spelling record accepts the allowance. |
 | S | `{score}` | `cp 0`, `cp` followed by a signed decimal, or `mate` followed by a signed decimal. Here a signed decimal is `-?[1-9][0-9]*`. |
 | N | `{nodes}` | Nonnegative ASCII decimal, `0\|[1-9][0-9]*`. |
 | T | `{time}` | Positive ASCII decimal, `[1-9][0-9]*`. |
@@ -284,11 +284,10 @@ If the record omits it, the output must omit it too.
 | H | `{tbhits}` | A literal uses the same form as N. The allowance matches a positive ASCII decimal. |
 | P | `{pv}` | One or more UCI moves separated by single spaces, each spelled `[a-h][1-8][a-h][1-8][qrbn]?`. |
 
-Under fisher-r6y D5, the principal variation is as long as the depth
-searched, shorter only when it ends in checkmate or stalemate. The
-repetition checks that P contains at most D moves and checks the spelling
-of each move. With literal D and P, check the bound at load time. With
-`{depth}`, check it against each output line.
+The principal variation may run past the depth (D143). The repetition
+checks that P contains at most L moves and checks the spelling of each
+move. With literal L and P, check the bound at load time. With
+`{seldepth}`, check it against each output line.
 
 Reject unknown or misplaced allowances and malformed patterns at load
 time, including when stdout would supply zero matches. For example,

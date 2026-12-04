@@ -97,7 +97,9 @@ fn the_probe_limit_changes_the_real_workers_search() -> io::Result<()> {
     assert!(output.starts_with(FOUND), "{output}");
     assert!(
         output.lines().any(|line| {
-            line.starts_with("info depth 2 multipv 1 score cp 400 ") && line.contains(" tbhits 0 ")
+            line.starts_with("info depth 2 seldepth ")
+                && line.contains(" multipv 1 score cp 400 ")
+                && line.contains(" tbhits 0 ")
         }),
         "{output}"
     );

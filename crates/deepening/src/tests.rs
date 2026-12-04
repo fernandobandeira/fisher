@@ -450,6 +450,7 @@ fn zero_depth_reports_a_terminal_root() -> Result<(), rules::FenError> {
         [
             SearchReport::FinishedDepth(FinishedDepth {
                 depth: 0,
+                selective_depth: 0,
                 nodes: 0,
                 elapsed: Duration::ZERO,
                 terminal_score: Some(Score::Mate {

@@ -41,6 +41,8 @@ pub struct FinishedResult {
     pub score: Score,
     /// Total nodes reached while finding these variations, excluding the root.
     pub nodes: u64,
+    /// The deepest ply reached across all moves played at this depth, or 0 if none were played.
+    pub selective_depth: u8,
     /// Reported scores and their variations, best first by tablebase rank
     /// when available and by search score within a rank. Ties follow legal order,
     /// with the remembered root move first if it is still equal best.
@@ -292,6 +294,7 @@ struct RootVariation {
 
 struct SearchProgress<'a> {
     nodes: u64,
+    selective_depth: u8,
     // Replies from the horizon, reused when no main-search ply buffer remains.
     horizon_variation: Vec<Move>,
     killers: &'a mut [KillerMoves],
@@ -315,6 +318,7 @@ impl<'a> SearchProgress<'a> {
         earlier.push(root);
         Self {
             nodes: 0,
+            selective_depth: 0,
             horizon_variation: Vec::new(),
             killers,
             table,
@@ -376,6 +380,7 @@ fn search_root_moves(
         return Ok(FinishedResult {
             score: Score::Centipawns(material(position)),
             nodes: 0,
+            selective_depth: 0,
             variations: Vec::new(),
         });
     }
@@ -474,6 +479,7 @@ fn search_root_moves(
     Ok(FinishedResult {
         score,
         nodes: progress.nodes,
+        selective_depth: progress.selective_depth,
         variations: ranked
             .into_iter()
             .map(|entry| (entry.reported_score(depth, ranks.is_some()), entry.moves))
@@ -706,7 +712,7 @@ fn search_move(
         .clear();
     play_move(
         movement,
-        usize::from(ply),
+        ply,
         progress,
         before_node,
         |position, progress, before_node| {
@@ -725,7 +731,7 @@ fn search_move(
 
 fn play_move(
     movement: Move,
-    ply: usize,
+    ply: u8,
     progress: &mut SearchProgress<'_>,
     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
     search: impl FnOnce(
@@ -736,8 +742,11 @@ fn play_move(
 ) -> Result<i32, DepthError> {
     before_node()?;
     progress.nodes += 1;
+    progress.selective_depth = progress.selective_depth.max(ply);
     let position = movement.play();
-    if progress.earlier.is_repetition_draw(&position, ply)
+    if progress
+        .earlier
+        .is_repetition_draw(&position, usize::from(ply))
         || fifty_move_draw(&position)
         || position.is_insufficient_material()
     {
@@ -792,7 +801,7 @@ fn quiescence(
         reply.clear();
         let score = -play_move(
             movement,
-            usize::from(ply + 1),
+            ply + 1,
             progress,
             before_node,
             |position, progress, before_node| {

@@ -1205,7 +1205,7 @@ fn info(depth: &FinishedDepth, multipv: usize, score: Score, variation: &[rules:
     let nps = (u128::from(depth.nodes) * 1000 / time).min(u128::from(u64::MAX));
     let pv = variation.iter().map(movement).collect::<Vec<_>>().join(" ");
     format!(
-        "info depth {} multipv {multipv} score {score} nodes {} nps {nps} time {time} pv {pv}",
-        depth.depth, depth.nodes
+        "info depth {} seldepth {} multipv {multipv} score {score} nodes {} nps {nps} time {time} pv {pv}",
+        depth.depth, depth.selective_depth, depth.nodes
     )
 }

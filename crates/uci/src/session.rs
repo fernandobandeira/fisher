@@ -707,6 +707,7 @@ fn send_search_info(
             output,
             &Response::SearchInfo {
                 depth: 0,
+                selective_depth: None,
                 multipv: None,
                 score: score.into(),
                 nodes: None,
@@ -735,6 +736,7 @@ fn send_search_info(
             output,
             &Response::SearchInfo {
                 depth: result.depth,
+                selective_depth: Some(result.selective_depth),
                 multipv: Some(index + 1),
                 score: (*score).into(),
                 nodes: Some(result.nodes),

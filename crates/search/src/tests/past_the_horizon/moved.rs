@@ -49,7 +49,8 @@ use std::{cmp::Reverse, error::Error, num::NonZeroU8};
 use rules::{Move, Position};
 
 use super::{
-    Draws, check_each_prefix, compare, exported, reference, staged::small_corpus, standing_in,
+    Draws, check_each_prefix, check_selective_depth, compare, exported, reference,
+    staged::small_corpus, standing_in,
 };
 use crate::{
     FinishedResult, Score, SearchResult, minimax, minimax_until_interrupted,
@@ -188,7 +189,11 @@ fn check_variations(
     setting: u8,
     result: &FinishedResult,
 ) -> Result<(), String> {
-    let expected = reference(draws, horizon, earlier, position, depth).minimax;
+    let answer = reference(draws, horizon, earlier, position, depth);
+    if horizon == Horizon::LookPast {
+        check_selective_depth(result, depth, answer.selective_depth)?;
+    }
+    let expected = answer.minimax;
     let count = usize::from(setting).min(expected.root_moves.len());
     if result.variations.len() != count {
         return Err(format!(

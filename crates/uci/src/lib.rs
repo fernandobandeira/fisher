@@ -31,6 +31,7 @@ enum Response<'a> {
     /// carries no `multipv`.
     SearchInfo {
         depth: u8,
+        selective_depth: Option<u8>,
         multipv: Option<usize>,
         score: SearchScore,
         nodes: Option<u64>,
@@ -113,6 +114,7 @@ impl fmt::Display for Response<'_> {
             Self::InfoString(message) => write!(output, "info string {message}"),
             Self::SearchInfo {
                 depth,
+                selective_depth,
                 multipv,
                 score,
                 nodes,
@@ -122,6 +124,9 @@ impl fmt::Display for Response<'_> {
                 pv,
             } => {
                 write!(output, "info depth {depth}")?;
+                if let Some(selective_depth) = selective_depth {
+                    write!(output, " seldepth {selective_depth}")?;
+                }
                 if let Some(multipv) = multipv {
                     write!(output, " multipv {multipv}")?;
                 }
@@ -243,12 +248,25 @@ mod tests {
     #[test]
     fn search_info_reports_mate_in_signed_moves() {
         for (plies, winning, expected) in [
-            (1, true, "info depth 4 multipv 1 score mate 1 nodes 20"),
-            (2, false, "info depth 4 multipv 1 score mate -1 nodes 20"),
-            (3, true, "info depth 4 multipv 1 score mate 2 nodes 20"),
+            (
+                1,
+                true,
+                "info depth 4 seldepth 4 multipv 1 score mate 1 nodes 20",
+            ),
+            (
+                2,
+                false,
+                "info depth 4 seldepth 4 multipv 1 score mate -1 nodes 20",
+            ),
+            (
+                3,
+                true,
+                "info depth 4 seldepth 4 multipv 1 score mate 2 nodes 20",
+            ),
         ] {
             let response = Response::SearchInfo {
                 depth: 4,
+                selective_depth: Some(4),
                 multipv: Some(1),
                 score: SearchScore::Mate { plies, winning },
                 nodes: Some(20),
@@ -269,6 +287,7 @@ mod tests {
         ];
         let response = Response::SearchInfo {
             depth: 2,
+            selective_depth: Some(3),
             multipv: Some(1),
             score: SearchScore::Centipawns(-15),
             nodes: Some(420),
@@ -279,7 +298,7 @@ mod tests {
         };
         assert_eq!(
             response.to_string(),
-            "info depth 2 multipv 1 score cp -15 nodes 420 nps 140000 time 3 pv e2e4 e7e5"
+            "info depth 2 seldepth 3 multipv 1 score cp -15 nodes 420 nps 140000 time 3 pv e2e4 e7e5"
         );
     }
 
@@ -287,6 +306,7 @@ mod tests {
     fn terminal_search_info_reports_mate_zero() {
         let response = Response::SearchInfo {
             depth: 0,
+            selective_depth: None,
             multipv: None,
             score: SearchScore::Mate {
                 plies: 0,

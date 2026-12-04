@@ -200,6 +200,7 @@ mod transcript_documents {
             go_parameters => "go-parameters",
             go_depth => "go-depth",
             startpos_depth_two => "startpos-depth-2",
+            selective_depth => "selective-depth",
             go_nodes => "go-nodes",
             mate_past_the_horizon => "mate-past-the-horizon",
             go_movetime => "go-movetime",
@@ -466,19 +467,28 @@ mod transcript_documents {
         let reused =
             transcript_responses("draws/opening-4-replace-position", &with_position_replaced)?;
         let fresh = transcript_responses("draws/opening-4-fen", &fen)?;
-        // The second search can use entries from the first search's table.
-        // Both staged sessions allow different node totals.
-        let without_nodes = |mut replies: Vec<String>| {
+        // The second search can use entries from the first search's table,
+        // changing the number of nodes and deepest ply reached.
+        let without_search_counts = |mut replies: Vec<String>| {
             for reply in &mut replies {
                 if let Some(info) = search_info(reply) {
-                    *reply =
+                    let seldepth = info.full.and_then(|full| full.seldepth);
+                    let mut normalized =
                         reply.replacen(&format!(" nodes {} ", info.nodes), " nodes {nodes} ", 1);
+                    if let Some(seldepth) = seldepth {
+                        normalized = normalized.replacen(
+                            &format!(" seldepth {seldepth} "),
+                            " seldepth {seldepth} ",
+                            1,
+                        );
+                    }
+                    *reply = normalized;
                 }
             }
             replies
         };
         assert!(
-            without_nodes(reused).ends_with(&without_nodes(fresh)),
+            without_search_counts(reused).ends_with(&without_search_counts(fresh)),
             "the second search differs from a fresh process given the FEN alone"
         );
         Ok(())
@@ -943,12 +953,11 @@ fn with_horizon<T>(looks_past: bool, run: impl FnOnce() -> T) -> T {
     result
 }
 
-/// Whether fisher sends `seldepth` (fisher-esh.6). fisher-esh.6 sets it when
-/// its info line does: every full-spelling searched line must then carry
+/// Every full-spelling searched line carries
 /// `seldepth N` right after `depth D`, as Stockfish 19 sends it
 /// (`expectations/past-the-horizon/seldepth/`). A record may state N, or
 /// leave the slot out, which reads as `seldepth {seldepth}`.
-const SEARCH_SENDS_SELDEPTH: bool = false;
+const SEARCH_SENDS_SELDEPTH: bool = true;
 
 thread_local! {
     /// What the runner expects on this thread: `SEARCH_SENDS_SELDEPTH`,
@@ -987,7 +996,7 @@ fn single_replies_keep_allowances_to_literal_depths() {
         ),
         (
             "info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}",
-            "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4",
+            "info depth 1 seldepth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4",
         ),
     ];
     for (expected, actual) in cases {
@@ -1003,11 +1012,11 @@ fn single_replies_keep_allowances_to_literal_depths() {
     for (expected, actual) in [
         (
             "info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}",
-            "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv g1h3",
+            "info depth 1 seldepth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv g1h3",
         ),
         (
             "info depth 7 multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}",
-            "info depth 7 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv e2e4",
+            "info depth 7 seldepth 7 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv e2e4",
         ),
     ] {
         assert!(
@@ -1056,7 +1065,7 @@ fn info_allowance_matches_the_documented_grammar() {
         ];
 
         for (suffix, matches) in cases {
-            let actual = format!("info depth 4 multipv 1 score {suffix}");
+            let actual = format!("info depth 4 seldepth 4 multipv 1 score {suffix}");
             assert_eq!(search_info_matches(expected, &actual), matches, "{actual}");
         }
     })
@@ -1125,9 +1134,11 @@ fn a_record_with_seldepth_loads_only_once_fisher_sends_it() -> io::Result<()> {
     let transcript =
         format!("> position startpos\n> go depth 1\n< {record}\n< bestmove e2e4\n! exit\n");
     let replies = || vec![vec![], vec![info, "bestmove e2e4"]];
-    with_seldepth(true, || run_against_fake(&transcript, replies()))?;
+    with_seldepth(true, || {
+        run_against_fake_with_allowances(&transcript, replies())
+    })?;
     let error = with_seldepth(false, || {
-        rejection(run_against_fake(&transcript, replies()))
+        rejection(run_against_fake_with_allowances(&transcript, replies()))
     });
     assert_eq!(
         error,
@@ -1135,7 +1146,7 @@ fn a_record_with_seldepth_loads_only_once_fisher_sends_it() -> io::Result<()> {
     );
     let missing = "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4";
     let error = with_seldepth(true, || {
-        rejection(run_against_fake(
+        rejection(run_against_fake_with_allowances(
             &transcript,
             vec![vec![], vec![missing, "bestmove e2e4"]],
         ))
@@ -2152,6 +2163,15 @@ impl TranscriptIo for FakeEngine<'_> {
 }
 
 fn run_against_fake(transcript: &str, replies: Vec<Vec<&str>>) -> io::Result<Vec<String>> {
+    with_seldepth(false, || {
+        run_against_fake_with_allowances(transcript, replies)
+    })
+}
+
+fn run_against_fake_with_allowances(
+    transcript: &str,
+    replies: Vec<Vec<&str>>,
+) -> io::Result<Vec<String>> {
     run_transcript("fake", transcript, HANG_TIMEOUT, || {
         Ok(FakeEngine {
             replies: replies.into(),
@@ -4134,6 +4154,96 @@ fn accepts_a_variation_that_ends_at_insufficient_material_with_score_0() -> io::
 const FORTRESS: &str = "k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1";
 
 #[test]
+fn checks_the_staged_second_occurrence() -> Result<(), Box<dyn std::error::Error>> {
+    let fixture = include_str!("../../../test-data/second-occurrence-fortress.tsv");
+    let mut rows = fixture
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .enumerate()
+        .peekable();
+    if rows.peek().is_none() {
+        return Err("second-occurrence-fortress.tsv has no data rows".into());
+    }
+    let mut errors = Vec::new();
+    for (line_index, line) in rows {
+        let fields: Vec<_> = line.split('\t').collect();
+        let [kind, name, fen, earlier, after, number, expected] = fields.as_slice() else {
+            return Err(format!(
+                "second-occurrence-fortress.tsv row {}: expected seven fields",
+                line_index + 1
+            )
+            .into());
+        };
+        if let Err(error) =
+            check_second_occurrence_line(kind, fen, earlier, after, number, expected)
+        {
+            errors.push(format!(
+                "second-occurrence-fortress.tsv row {} ({name}): {error}",
+                line_index + 1
+            ));
+        }
+    }
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
+    Ok(())
+}
+
+fn check_second_occurrence_line(
+    kind: &str,
+    fen: &str,
+    earlier: &str,
+    after: &str,
+    number: &str,
+    expected: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let earlier = earlier.split_ascii_whitespace().filter(|&text| text != "-");
+    let root_command = format!("fen {fen} moves");
+    let command = root_command.split_ascii_whitespace().chain(earlier.clone());
+    let after = after.split_ascii_whitespace();
+    match kind {
+        "replay" => {
+            let root = reference_position(command)?;
+            let depth = number.parse()?;
+            let score = expected.parse()?;
+            principal_variation::verify_past_the_horizon_after(
+                &root.earlier,
+                &root.chess,
+                depth,
+                score,
+                after.clone(),
+            )?;
+            principal_variation::verify_after(&root.earlier, &root.chess, depth, score, after)?;
+        }
+        "verdict" => {
+            let index: usize = number.parse()?;
+            let earlier_moves = earlier.count();
+            if index != earlier_moves {
+                return Err(format!(
+                    "root index {index} differs from {earlier_moves} earlier moves"
+                )
+                .into());
+            }
+            let end = reference_position(command.chain(after))?;
+            if end.earlier.len() == index {
+                return Err("verdict requires moves after the root".into());
+            }
+            let mut game = end.earlier;
+            game.push(end.chess);
+            let actual = principal_variation::second_occurrence_after_root(&game, index);
+            let verdict = match expected {
+                "yes" => true,
+                "no" => false,
+                _ => return Err(format!("expected yes or no, got {expected:?}").into()),
+            };
+            if actual != verdict {
+                return Err(format!("expected {expected}, got {actual}").into());
+            }
+        }
+        _ => return Err(format!("unknown row kind {kind:?}").into()),
+    }
+    Ok(())
+}
+
+#[test]
 fn a_second_occurrence_after_the_root_ends_a_variation_with_score_0() -> io::Result<()> {
     let start = chess_from_fen(FORTRESS)?;
     let after_the_root = ["h1g2", "a8b8", "g2f1", "b8a8", "f1g2"];
@@ -4146,7 +4256,6 @@ fn a_second_occurrence_after_the_root_ends_a_variation_with_score_0() -> io::Res
                 principal_variation::verify_after(&[], &start, depth, score, line)
             }
         };
-        assert_eq!(replay(5, 0, &after_the_root), Ok(()));
         assert_eq!(
             replay(5, -200, &after_the_root),
             Err(format!(

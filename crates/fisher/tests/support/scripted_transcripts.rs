@@ -6,7 +6,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{Ending, TranscriptIo, exit_timeout, read_timeout, run_transcript, with_horizon};
+use super::{
+    Ending, TranscriptIo, exit_timeout, read_timeout, run_transcript, with_horizon, with_seldepth,
+};
 
 // The reviewed fixtures use five seconds on the controlled clock.
 const SCRIPTED_TIMEOUT: Duration = Duration::from_secs(5);
@@ -77,9 +79,12 @@ fn run_fixtures(file: &str) -> io::Result<()> {
         let transcript = field(&mut fields)?;
         let mut script = Script::new(&mut fields)?;
         let mut started = false;
-        let result = run_transcript(name, transcript, SCRIPTED_TIMEOUT, || {
-            started = true;
-            Ok(&mut script)
+        // These fixtures were recorded before the selective-depth allowance.
+        let result = with_seldepth(false, || {
+            run_transcript(name, transcript, SCRIPTED_TIMEOUT, || {
+                started = true;
+                Ok(&mut script)
+            })
         });
         let observed = match (&result, started) {
             (Ok(_), _) => "accept",

@@ -7,9 +7,9 @@
 # the depth-limited session past the horizon: g7g5 scores cp
 # 19999 from depth 2 and is chosen. At depth 1 several moves share cp 300.
 #
-# Run from the repository root. Staged for fisher-a2q.10 to fisher-a2q.12
-# (fisher-r6y D155 to D159); see ../../../syzygy/options/README.md. The option lines are D155's; an
-# option fisher does not declare yet is ignored, so this session fails today.
+# Run from the repository root. The transcript tests replay this session.
+# The option lines are D155's. See ../../../syzygy/options/README.md for the option rules
+# (fisher-r6y D155 to D159).
 # Scores: ../../../syzygy/search/reference.py with the options (../../../syzygy/options/README.md, The rules),
 # plain minimax with the draws of D119 and the tables of D128 and D137
 # probed by python-chess 1.11.2; its output is in ../../../syzygy/options/past-the-horizon/reference.txt. The

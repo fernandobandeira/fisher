@@ -49,7 +49,8 @@ use std::{cmp::Reverse, error::Error, num::NonZeroU8};
 use rules::{Move, Position};
 
 use super::{
-    Draws, check_each_prefix, compare, exported, reference, staged::small_corpus, standing_in,
+    Draws, check_each_prefix, check_selective_depth, compare, exported, reference,
+    staged::small_corpus, standing_in,
 };
 use crate::{
     FinishedResult, Score, SearchResult, minimax, minimax_until_interrupted,
@@ -188,7 +189,11 @@ fn check_variations(
     setting: u8,
     result: &FinishedResult,
 ) -> Result<(), String> {
-    let expected = reference(draws, horizon, earlier, position, depth).minimax;
+    let answer = reference(draws, horizon, earlier, position, depth);
+    if horizon == Horizon::LookPast {
+        check_selective_depth(result, answer.selective_depth)?;
+    }
+    let expected = answer.minimax;
     let count = usize::from(setting).min(expected.root_moves.len());
     if result.variations.len() != count {
         return Err(format!(
@@ -313,7 +318,12 @@ fn check_carried_rankings(
             let case = format!("{} at depth {each}, setting {setting}", position.to_fen());
             let result = search_depth(position, each, requested, &mut memory, || false)
                 .ok_or_else(|| format!("{case}: did not finish"))?;
-            let expected = root_moves(horizon, draws, position, each);
+            let answer = reference(draws, horizon, &[], position, each);
+            if horizon == Horizon::LookPast {
+                check_selective_depth(&result, answer.selective_depth)
+                    .map_err(|error| format!("{case} with carried memory: {error}"))?;
+            }
+            let expected = answer.minimax;
             if result.score != expected.score {
                 return Err(format!(
                     "{case}: the search scores {:?}, the reference {:?}",
@@ -353,8 +363,12 @@ fn check_carried_memory(
         let case = format!("{} at depth {each}, setting 1", position.to_fen());
         let result = search_depth(position, each, NonZeroU8::MIN, &mut single, || false)
             .ok_or_else(|| format!("{case}: did not finish"))?;
-        let expected = root_moves(horizon, draws, position, each);
-        chosen = check_finished(horizon, draws, position, each, &result, &expected)
+        let answer = reference(draws, horizon, &[], position, each);
+        if horizon == Horizon::LookPast {
+            check_selective_depth(&result, answer.selective_depth)
+                .map_err(|error| format!("{case} with carried memory: {error}"))?;
+        }
+        chosen = check_finished(horizon, draws, position, each, &result, &answer.minimax)
             .map_err(|error| format!("{case} with carried memory: {error}"))?;
     }
     Ok(chosen)
@@ -456,6 +470,18 @@ fn every_moved_check_passes_on_the_small_corpus() -> TestResult {
             case.depth,
         )?;
     }
+    Ok(())
+}
+
+#[test]
+fn selective_depth_counts_the_move_that_reaches_a_draw_by_rule() -> TestResult {
+    // The pawns block each other and the kings can only play quiet moves.
+    // Every line reaches the fifty-move draw at ply 2.
+    let position = Position::from_fen("4k3/8/8/p7/P7/8/8/4K3 w - - 98 1")?;
+    let depth = 3;
+    let expected = reference(ALONE, Horizon::LookPast, &[], &position, depth);
+    let result = exported(&[], &position, depth, NonZeroU8::MIN).ok_or("no finished depth")?;
+    assert_eq!(result.selective_depth, expected.selective_depth);
     Ok(())
 }
 

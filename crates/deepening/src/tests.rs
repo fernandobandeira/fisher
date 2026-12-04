@@ -190,6 +190,67 @@ fn reports_totals_from_the_start_of_go() -> std::io::Result<()> {
     Ok(())
 }
 
+/// With the same carried memory on both sides, the comparison would miss a
+/// count carried within search, which currently starts a fresh count at each
+/// depth.
+#[test]
+fn reports_the_selective_depth_of_each_finished_depth() -> Result<(), Box<dyn std::error::Error>> {
+    // At perft position 2 the second search can reach fewer plies than
+    // the first. Compare each report with search using the same setup.
+    let (fen, _) = include_str!("../../../expectations/perft.epd")
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_once(';'))
+        .nth(1)
+        .ok_or("missing perft position 2")?;
+    let request = SearchRequest {
+        position: Position::from_fen(fen.trim())?,
+        earlier: Arc::default(),
+        requested_variations: NonZeroU8::MIN,
+        limits: Limits {
+            depth: Some(2),
+            ..Limits::default()
+        },
+        pondering: Arc::new(AtomicBool::new(false)),
+        interrupt: Arc::new(AtomicBool::new(false)),
+        started: Instant::now(),
+    };
+    let mut reports = Vec::new();
+    try_search(&mut Game::default(), &request, &mut |report, _| {
+        reports.push(report);
+    })?;
+
+    let [
+        SearchReport::FinishedDepth(first),
+        SearchReport::FinishedDepth(second),
+        SearchReport::BestMove(..),
+    ] = reports.as_slice()
+    else {
+        return Err(format!("unexpected reports: {reports:?}").into());
+    };
+    let mut table = TranspositionTable::default();
+    table.next_go();
+    let mut memory = MoveOrderMemory::default();
+    for (depth, report) in [(1, first), (2, second)] {
+        let (result, _) = minimax_variations_with_tablebase(
+            &request.position,
+            &request.earlier,
+            depth,
+            request.requested_variations,
+            &mut memory,
+            (&mut table, None),
+            &mut || false,
+        )?;
+        let result = result.ok_or("no finished depth")?;
+        assert_eq!(report.depth, depth);
+        assert_eq!(
+            report.selective_depth, result.selective_depth,
+            "depth {depth}"
+        );
+    }
+    Ok(())
+}
+
 /// `puzzle_keeps_the_last_finished_depth` once the search looks past the
 /// horizon, on the fork, whose best move changes from depth 1 to depth 2
 /// there. Depth 1 finishes at node 15; the 20th node asked falls inside
@@ -450,6 +511,7 @@ fn zero_depth_reports_a_terminal_root() -> Result<(), rules::FenError> {
         [
             SearchReport::FinishedDepth(FinishedDepth {
                 depth: 0,
+                selective_depth: 0,
                 nodes: 0,
                 elapsed: Duration::ZERO,
                 terminal_score: Some(Score::Mate {

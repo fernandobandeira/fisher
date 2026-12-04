@@ -146,6 +146,8 @@ pub struct SearchRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FinishedDepth {
     pub depth: u8,
+    /// The deepest ply reached at this depth. Zero for a root with no legal move.
+    pub selective_depth: u8,
     pub nodes: u64,
     pub elapsed: Duration,
     /// The root score at depth 0. A searched depth has no terminal score.
@@ -403,6 +405,7 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
         report(
             SearchReport::FinishedDepth(FinishedDepth {
                 depth: 0,
+                selective_depth: 0,
                 nodes: result.nodes,
                 elapsed: Duration::ZERO,
                 terminal_score: Some(result.score),
@@ -458,6 +461,7 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
         report(
             SearchReport::FinishedDepth(FinishedDepth {
                 depth,
+                selective_depth: result.selective_depth,
                 nodes: limits.nodes,
                 elapsed: finished,
                 terminal_score: None,

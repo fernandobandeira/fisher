@@ -1250,8 +1250,7 @@ class HeavyCheckTests(unittest.TestCase):
         reference = SCRIPTS / "fixtures/nextest-priorities-6da57f6.toml"
         reference_text = reference.read_text()
         priorities = mutation_order.read_priorities(reference)
-        failures = config / "nextest-failures.json"
-        timings = config / "nextest-timings.tsv"
+        sample = mutation_order.OrderSample(config / "nextest-failures.json", config / "nextest-timings.tsv")
         recovered = Counter()
         with TemporaryDirectory() as temporary:
             current = Path(temporary) / "reference.toml"
@@ -1261,7 +1260,7 @@ class HeavyCheckTests(unittest.TestCase):
                     flag = f"--omit-test {binary} {test}"
                     with redirect_stdout(StringIO()):
                         try:
-                            mutation_order.generate(failures, timings, priorities, omit_tests=[omitted],
+                            mutation_order.generate_from_sample(sample, priorities, omit_tests=[omitted],
                                                     current_path=current)
                         except ValueError as error:
                             message = str(error)
@@ -1280,9 +1279,9 @@ class HeavyCheckTests(unittest.TestCase):
                         with redirect_stdout(StringIO()), self.assertRaisesRegex(
                             ValueError, re.escape(f"Remove {flag} and rerun with the same --current file ({current})."),
                         ):
-                            mutation_order.generate(failures, timings, edited, omit_tests=[omitted], current_path=current)
+                            mutation_order.generate_from_sample(sample, edited, omit_tests=[omitted], current_path=current)
                     with redirect_stdout(StringIO()) as output:
-                        mutation_order.generate(failures, timings, edited, omit_tests=[omitted] if kept_flag else (),
+                        mutation_order.generate_from_sample(sample, edited, omit_tests=[omitted] if kept_flag else (),
                                                 current_path=current)
                     self.assertNotIn(selector, output.getvalue())
                     recovered["keep flag" if kept_flag else "remove flag"] += 1

@@ -4,6 +4,7 @@
 import argparse
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from functools import cached_property
 import json
 from pathlib import Path
 import re
@@ -501,8 +502,38 @@ def timeout_cost_cases(timeouts, times):
     return cases
 
 
+class OrderSample:
+    """Timing and ranking evidence shared by orders generated from one sample."""
+
+    def __init__(self, failures, baseline):
+        self.failures = failures
+        self.measured = baseline_times(baseline)
+        # A few milliseconds of process startup jitter should not rank fast tests.
+        self.times = {test: max(TIMING_FLOOR_MS, duration) for test, duration in self.measured.items()}
+        self.workspace_tests = tests_by_package(self.times)
+
+    @cached_property
+    def observations(self):
+        return observations(self.failures, self.times)
+
+    @cached_property
+    def rankings(self):
+        observed, _, timeouts = self.observations
+        # Omissions filter the ranked tests after this step. Neither the
+        # current priorities nor the requested omissions affect the ranking.
+        return {
+            package: greedy(observed.get(package, []), self.times, timeouts.get(package, {}))
+            for package in sorted(self.workspace_tests.keys() | timeouts.keys())
+        }
+
+
 def generate(failures, baseline, current_priorities, save_timings=None, omit_tests=(), *, current_path=CONFIG):
-    measured = baseline_times(baseline)
+    generate_from_sample(OrderSample(failures, baseline), current_priorities, save_timings, omit_tests,
+                         current_path=current_path)
+
+
+def generate_from_sample(sample, current_priorities, save_timings=None, omit_tests=(), *, current_path=CONFIG):
+    measured = sample.measured
     requested_omissions = set(omit_tests)
     ranked_omissions = set()
     unmatched_omissions = requested_omissions - current_priorities.keys()
@@ -510,9 +541,9 @@ def generate(failures, baseline, current_priorities, save_timings=None, omit_tes
     current_priorities = {test: priority for test, priority in current_priorities.items()
                           if test in measured or test not in requested_omissions}
     check_inventory(current_priorities, measured.keys(), current=current_path)
-    # A few milliseconds of process startup jitter should not rank fast tests.
-    times = {test: max(TIMING_FLOOR_MS, duration) for test, duration in measured.items()}
-    observed, unmatched, timeouts = observations(failures, times)
+    times = sample.times
+    observed, unmatched, timeouts = sample.observations
+    unmatched = unmatched.copy()
     for group in timeouts.values():
         for name, evidence in group.items():
             for binary, test in sorted(evidence.suspects):
@@ -523,14 +554,12 @@ def generate(failures, baseline, current_priorities, save_timings=None, omit_tes
     print("| Test binary | Test | Priority | Baseline seconds |", file=sys.stderr)
     print("|---|---|---:|---:|", file=sys.stderr)
     summaries = []
-    workspace_tests = tests_by_package(times)
     selected_priorities = {}
-    for package in sorted(workspace_tests.keys() | timeouts.keys()):
-        default = workspace_tests.get(package, [])
+    for package, ranked in sample.rankings.items():
+        default = sample.workspace_tests.get(package, [])
         catches = observed.get(package, [])
         crate_timeouts = timeouts.get(package, {})
         cost_cases = catches + timeout_cost_cases(crate_timeouts, times)
-        ranked = greedy(catches, times, crate_timeouts)
         ranked_omissions.update(test for test, _, _ in ranked if test in requested_omissions)
         priorities = {test: 100-index for index, (test, _, _) in enumerate(ranked) if test not in requested_omissions}
         order = sorted(default, key=lambda test: -priorities.get(test, 0))

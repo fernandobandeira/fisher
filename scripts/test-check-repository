@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Exercise the comparison and the real check and stop-hook entry points."""
 
+from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
 import json
 import os
 from pathlib import Path
 import runpy
+import shlex
 import shutil
 import signal
 import stat
@@ -119,7 +121,7 @@ fi
 
     def compare(self, before, changed):
         report = StringIO()
-        with patch.dict(os.environ, TMPDIR=str(self.backups)):
+        with patch.dict(os.environ, {**GIT_ENV, "TMPDIR": str(self.backups)}, clear=True):
             actual = STATE["verify"](before, self.capture(), self.checkout, report)
         self.assertEqual(actual, changed, report.getvalue())
         return report.getvalue()
@@ -135,8 +137,9 @@ fi
         self.assertNotIn("Restore: ", report)
         self.assertNotIn("git config ", report)
         self.assertNotIn("printf ", report)
+        return path
 
-    def check(self, failure=False, stop=False, interrupt=None):
+    def check(self, failure=False, stop=False, interrupt=None, ready=None, tmpdir=None):
         hook = SCRIPTS.parent / ".claude/hooks/stop-check"
         command = [str(hook)] if stop else ["scripts/check"]
         hook_env = dict.fromkeys(HOOK_PATHS, "")
@@ -145,9 +148,9 @@ fi
                         GIT_SHALLOW_FILE=str(self.shallow), GIT_OBJECT_DIRECTORY=str(self.common / "objects"))
         env = {**GIT_ENV, **hook_env, "PATH": f"{self.root}{os.pathsep}{GIT_ENV['PATH']}",
                "CARGO_NET_OFFLINE": "true", "CLAUDE_PROJECT_DIR": str(self.checkout),
-               "TMPDIR": str(self.backups), "FIXTURE_ENVIRONMENT": str(self.printed_env),
-               "FIXTURE_FAILURE": "yes" if failure else "no", "FIXTURE_WAIT": "yes" if interrupt else "no",
-               "FIXTURE_READY": str(self.ready), "FIXTURE_RELEASE": str(self.release),
+               "TMPDIR": str(tmpdir or self.backups), "TEMP": str(self.backups), "FIXTURE_ENVIRONMENT": str(self.printed_env),
+               "FIXTURE_FAILURE": "yes" if failure else "no", "FIXTURE_WAIT": "yes" if interrupt or ready else "no",
+               "FIXTURE_READY": str(ready or self.ready), "FIXTURE_RELEASE": str(self.release),
                "FIXTURE_CONFIG": str(self.planted), "FIXTURE_DESTINATION": str(self.config)}
         if interrupt is None:
             return subprocess.run(command, cwd=self.checkout, input="{}", capture_output=True, text=True,
@@ -168,6 +171,15 @@ fi
                     os.killpg(process.pid, signal.SIGKILL)
                     process.communicate()
             return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+    def assert_change(self, report, kind, key, old=None, new=None):
+        args = [kind + ":", json.dumps(key)]
+        if old is not None:
+            args.extend(("was", json.dumps(old)))
+        if new is not None:
+            args.extend(("is" if old is None else "now", json.dumps(new)))
+        self.assertIn(args, [shlex.split(line) for line in report.splitlines()
+                             if line.lstrip().startswith(("changed:", "added:", "removed:"))])
 
     def test_fixture_starts_without_hook_variables(self):
         result = self.check()
@@ -195,10 +207,10 @@ fi
         git(self.enclosing, "config", "--local", "--unset-all", "review.removed")
         git(self.enclosing, "config", "--local", "core.bare", "true")
         report = self.compare(before, True)
-        self.assertIn(r'"review.example.n": ["one\n=two\n", "second"] -> ["changed"]', report)
-        self.assertIn('"core.bare": ["false"] -> ["true"]', report)
-        self.assertIn('"review.implicit": [null] -> [""]', report)
-        self.assertIn('"review.removed": ["yes"] -> <absent>', report)
+        self.assert_change(report, "changed", "review.example.n", ["one\n=two\n", "second"], ["changed"])
+        self.assert_change(report, "changed", "core.bare", ["false"], ["true"])
+        self.assert_change(report, "changed", "review.implicit", [None], [""])
+        self.assert_change(report, "removed", "review.removed", ["yes"])
         self.assert_backup(report, original)
 
     def test_non_utf8_tab_subsection_and_include(self):
@@ -212,9 +224,9 @@ fi
         result = self.check()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         report = result.stderr
-        self.assertIn(r'"review.value": ["old\udcff"] -> ["new"]' + "\n", report)
-        self.assertIn(r'"remote.tab\tsub.url": ["old-url"] -> ["new-url"]' + "\n", report)
-        self.assertIn('"include.path": ["fixture.inc"] -> ["new.inc"]\n', report)
+        self.assert_change(report, "changed", "review.value", ["old\udcff"], ["new"])
+        self.assert_change(report, "changed", "remote.tab\tsub.url", ["old-url"], ["new-url"])
+        self.assert_change(report, "changed", "include.path", ["fixture.inc"], ["new.inc"])
         self.assertNotIn("from-include", report)
         self.assert_backup(report, original)
 
@@ -225,22 +237,121 @@ fi
         self.config.unlink()
         self.config.symlink_to(target)
         report = self.compare(before, True)
-        self.assertIn("Config path type: regular file -> symlink.", report)
+        self.assertIn("Config path type: regular file is now symlink.", report)
         self.assert_backup(report, self.original)
         before = self.capture()
         self.config.unlink()
         self.config.write_bytes(self.original)
         report = self.compare(before, True)
-        self.assertIn("Config path type: symlink -> regular file.", report)
+        self.assertIn("Config path type: symlink is now regular file.", report)
         self.assert_backup(report, self.original)
         self.assertEqual(target.read_bytes(), self.original)
 
     def test_backup_location_cannot_be_inside_checkout(self):
         before = self.capture()
-        with patch.dict(os.environ, TMPDIR=str(self.checkout), TEMP=str(self.backups)):
+        with patch.dict(os.environ, {**GIT_ENV, "TMPDIR": str(self.checkout), "TEMP": str(self.backups)}, clear=True):
             saved = Path(STATE["save_config"](before, self.checkout))
         self.addCleanup(saved.unlink)
         self.assertEqual(saved.parent, self.backups.resolve())
+
+    def test_backup_location_cannot_be_inside_main_checkout(self):
+        before = self.capture()
+        self.config.write_bytes(self.original.replace(b"bare = false", b"bare = true"))
+        with patch.dict(os.environ, {**GIT_ENV, "TMPDIR": str(self.enclosing), "TEMP": str(self.backups)}, clear=True):
+            saved = Path(STATE["save_config"](before, self.checkout))
+        self.addCleanup(saved.unlink)
+        self.assertEqual(saved.parent, self.backups.resolve())
+
+    def test_sibling_worktree_stays_clean_when_used_as_tmpdir(self):
+        sibling = self.backups / "sibling"
+        git(self.enclosing, "worktree", "add", "--detach", str(sibling))
+        alias = self.root / "sibling-tmp"
+        alias.symlink_to(sibling)
+        self.addCleanup(alias.unlink)
+        self.planted.write_bytes(self.original + b"\n[review]\n    key = planted\n")
+        result = self.check(tmpdir=alias)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(git(sibling, "status", "--porcelain"), "")
+        self.assert_backup(result.stderr, self.original)
+
+    def test_two_overlapping_checks_save_distinct_snapshots(self):
+        second = self.backups / "second-ready"
+        later = self.original + b"\n[review]\n    key = second-start\n"
+
+        def wait_for_probe(marker):
+            deadline = time.monotonic() + 10
+            while not marker.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(marker.exists(), f"The probe did not start: {marker.name}")
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first_run = pool.submit(self.check, ready=self.ready)
+            try:
+                wait_for_probe(self.ready)
+                self.config.write_bytes(later)
+                second_run = pool.submit(self.check, ready=second)
+                wait_for_probe(second)
+                self.config.write_bytes(later.replace(b"second-start", b"end"))
+            finally:
+                self.release.touch()
+            results = (first_run.result(), second_run.result())
+
+        paths = []
+        for result, original in zip(results, (self.original, later)):
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            paths.append(self.assert_backup(result.stderr, original))
+        self.assertNotEqual(*paths)
+
+    def test_backup_does_not_overwrite_guessed_names(self):
+        ordinary = self.backups / "fisher-config-before-file"
+        ordinary.write_bytes(b"pre-existing file")
+        target = self.backups / "target"
+        target.write_bytes(b"symlink target")
+        link = self.backups / "fisher-config-before-link"
+        link.symlink_to(target)
+        before = self.capture()
+        with patch.dict(os.environ, {**GIT_ENV, "TMPDIR": str(self.backups)}, clear=True), patch.object(
+            tempfile, "_get_candidate_names", return_value=iter(("file", "link", "fresh"))
+        ):
+            saved = Path(STATE["save_config"](before, self.checkout))
+        self.assertEqual(ordinary.read_bytes(), b"pre-existing file")
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(target.read_bytes(), b"symlink target")
+        self.assertEqual(saved, self.backups.resolve() / "fisher-config-before-fresh")
+        self.assertEqual(saved.read_bytes(), self.original)
+
+    def test_backup_failure_still_reports_changed_keys(self):
+        before = self.capture()
+        self.config.write_bytes(self.original + b"\n[review]\n    key = planted\n")
+        with patch.object(tempfile, "mkstemp", side_effect=OSError("unavailable")):
+            report = self.compare(before, True)
+        self.assert_change(report, "added", "review.key", new=["planted"])
+        self.assertIn("no writable temporary directory outside the repository", report)
+
+    def test_config_changes_are_shell_inert(self):
+        hostile = "-!$`<>|&;#~*' $(example)"
+        before = self.capture()
+        after = self.capture()
+        keys = [f"test.{hostile}.{suffix}" for suffix in ("added", "changed", "removed")]
+        before["config"].update({keys[1]: [hostile], keys[2]: [hostile]})
+        after["config"].update({keys[0]: [hostile], keys[1]: [hostile + "\nlast"]})
+        report = StringIO()
+        with patch.dict(os.environ, {**GIT_ENV, "TMPDIR": str(self.backups)}, clear=True):
+            self.assertTrue(STATE["verify"](before, after, self.checkout, report))
+
+        changes = [line.strip() for line in report.getvalue().splitlines()
+                   if line.strip().startswith(("added:", "changed:", "removed:"))]
+        self.assertEqual(len(changes), 3)
+        # The only double-quoted segment allowed is shlex.quote's literal
+        # apostrophe. Outside quotes, only labels and separators are legal.
+        word = r"""(?:[a-z:]+|'[^']*'|"'")+"""
+        for line in changes:
+            syntax = subprocess.run(["sh", "-n"], input=line, text=True, capture_output=True)
+            self.assertEqual(syntax.returncode, 0, syntax.stderr)
+            self.assertRegex(line, rf"^{word}( {word})*$")
+        self.assert_change(report.getvalue(), "added", keys[0], new=[hostile])
+        self.assert_change(report.getvalue(), "changed", keys[1], [hostile], [hostile + "\nlast"])
+        self.assert_change(report.getvalue(), "removed", keys[2], [hostile])
 
     def test_shallow_boundary_changes_and_unshallow(self):
         complete = self.capture()
@@ -275,7 +386,7 @@ fi
         self.assertIn("Planted step failure", result.stderr)
         self.assertIn("Repository fixtures failed", result.stderr)
         self.assertIn("Repository shared config changed", result.stderr)
-        self.assertEqual(sum(line.startswith('  "review.key') for line in result.stderr.splitlines()), 10)
+        self.assertEqual(sum(line.startswith("  added: '\"review.key") for line in result.stderr.splitlines()), 10)
         self.assert_backup(result.stderr, self.original)
         self.assertIn("55 more changed keys", result.stderr)
 
@@ -286,7 +397,7 @@ fi
                 self.config.write_bytes(self.original)
                 result = self.check(stop=stop)
                 self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
-                self.assertIn('  "core.bare": ["false"] -> ["true"]', result.stderr)
+                self.assert_change(result.stderr, "changed", "core.bare", ["false"], ["true"])
                 self.assert_backup(result.stderr, self.original)
 
     def test_signals_report_config_change_and_keep_signal_status(self):
@@ -298,7 +409,7 @@ fi
                 self.release.unlink(missing_ok=True)
                 result = self.check(interrupt=interrupt)
                 self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
-                self.assertIn('  "core.bare": ["false"] -> ["true"]', result.stderr)
+                self.assert_change(result.stderr, "changed", "core.bare", ["false"], ["true"])
                 self.assert_backup(result.stderr, self.original)
 
     def test_outside_git_repository(self):

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -72,11 +73,24 @@ def snapshot(common):
 
 def save_config(before, root):
     common = Path(before["common"])
-    main = common.parent if common.name == ".git" else common
+    result = subprocess.run(
+        ["git", "-C", str(root), "worktree", "list", "--porcelain", "-z"],
+        capture_output=True,
+    )
+    if result.returncode:
+        raise OSError("could not list the repository's worktrees")
+    worktrees = [Path(os.fsdecode(field.removeprefix(b"worktree ")))
+                 for field in result.stdout.split(b"\0") if field.startswith(b"worktree ")]
+    if not worktrees:
+        raise OSError("Git did not report any repository worktrees")
+    main, *linked = worktrees
+    # Keep the main checkout protected even if Git now considers it bare.
+    main_paths = (main, common.parent) if common.name == ".git" else (main,)
+    excluded = [path.resolve() for path in (root, common, *main_paths, *linked)]
     candidates = [os.environ.get(key) for key in ("TMPDIR", "TEMP", "TMP")] + ["/tmp", "/var/tmp"]
     for candidate in filter(None, candidates):
         directory = Path(candidate).resolve()
-        if any(directory.is_relative_to(repo.resolve()) for repo in (root, main, common)):
+        if any(directory.is_relative_to(repo) for repo in excluded):
             continue
         try:
             descriptor, name = tempfile.mkstemp(prefix="fisher-config-before-", dir=directory)
@@ -92,7 +106,7 @@ def save_config(before, root):
     raise OSError("no writable temporary directory outside the repository")
 
 def show(values):
-    return "<absent>" if values is None else json.dumps(values)
+    return shlex.quote(json.dumps(values))
 
 
 def verify(before, after, root, report):
@@ -105,11 +119,19 @@ def verify(before, after, root, report):
     if config_changed:
         print("Repository shared config changed during scripts/check.", file=report)
         if kind_changed:
-            print(f'  Config path type: {before["config_kind"]} -> {after["config_kind"]}.', file=report)
+            print(f'  Config path type: {before["config_kind"]} is now {after["config_kind"]}.', file=report)
         if error:
             print(f"  Could not read current config: {json.dumps(error)}", file=report)
         for key in changed[:10]:
-            print(f"  {json.dumps(key)}: {show(config_before.get(key))} -> {show(config_after.get(key))}", file=report)
+            old, new = config_before.get(key), config_after.get(key)
+            label = show(key)
+            if old is None:
+                line = f"added: {label} is {show(new)}"
+            elif new is None:
+                line = f"removed: {label} was {show(old)}"
+            else:
+                line = f"changed: {label} was {show(old)} now {show(new)}"
+            print(f"  {line}", file=report)
         if len(changed) > 10:
             print(f"  {len(changed) - 10} more changed keys.", file=report)
         if before["raw"] is not None:

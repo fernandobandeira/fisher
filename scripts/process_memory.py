@@ -112,6 +112,15 @@ class WorkloadProcesses:
         else:
             raise ValueError(f"Workload sampling is unavailable on {sys.platform}")
 
+    def group_alive(self, group):
+        for pid in self.platform.pids():
+            try:
+                if os.getpgid(pid) == group and self.platform.live_parent(pid) is not None:
+                    return True
+            except (FileNotFoundError, ProcessLookupError, PermissionError):
+                continue
+        return False
+
     def members(self, root_pid, targets):
         if root_pid is None and not targets:
             return

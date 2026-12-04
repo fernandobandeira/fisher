@@ -41,14 +41,24 @@ def heavy_check_lock():
 
 
 def drain(child, sampler, targets):
-    # Rescan target executables after killing the launcher and its descendants.
-    # A test can fork or detach while the launcher is being killed.
+    # The group survives its launcher. Also find tests that detached from
+    # the group but still run from one of this workload's target directories.
     while True:
         root_pid = child.pid if child.poll() is None else None
         members = list(sampler.members(root_pid, targets()))
-        if not members and root_pid is None:
+        group_alive = sampler.group_alive(child.pid)
+        if not members and root_pid is None and not group_alive:
             return
-        for pid in {pid for pid, _ in members} | ({root_pid} if root_pid is not None else set()):
+        if group_alive:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                # On macOS a group that has just exited can still have zombies.
+                if sampler.group_alive(child.pid):
+                    raise
+        for pid, _ in members:
             try:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:

@@ -347,6 +347,241 @@ def prepare_lab(output, allocator):
     return [sys.executable, __file__, "--fixture-lab", str(output)]
 
 
+class CoverageOverlapTests(unittest.TestCase):
+    def run_coverage(self, case, interrupt=None, interrupt_at=None):
+        with TemporaryDirectory() as temporary, ExitStack() as cleanup:
+            root = Path(temporary).resolve()
+            scripts = root / "scripts"
+            scripts.mkdir()
+            for name in ("check-coverage", "heavy_check.py", "process_memory.py"):
+                copyfile(SCRIPTS / name, scripts / name)
+            (root / ".cargo").mkdir()
+            other = "bench" if case.startswith("earlier-") else "xtask"
+            (root / ".cargo/coverage-floors.json").write_text(f'{{"search": 80.0, "{other}": 90.0}}')
+            cargo = root / "cargo"
+            cargo.write_text(f"#!{sys.executable}\n" + (SCRIPTS / "fixtures/coverage-cargo.py").read_text())
+            cargo.chmod(0o700)
+            lock = root / "lock"
+            artifacts = root / "artifacts"
+            wrapper = subprocess.Popen(
+                [sys.executable, "-B", "-c",
+                 "import runpy, sys; from pathlib import Path; import heavy_check; "
+                 "heavy_check.LOCK_PATH = Path(sys.argv.pop(1)); "
+                 "runpy.run_path('check-coverage', run_name='__main__')",
+                 str(lock), "--artifacts", str(artifacts)],
+                cwd=scripts, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}", "FIXTURE_CASE": case},
+            )
+
+            def stop_fixture():
+                if wrapper.poll() is None:
+                    wrapper.send_signal(signal.SIGTERM)
+                for path in root.glob("*.pid"):
+                    pid = int(path.read_text())
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                stop(wrapper)
+
+            cleanup.callback(stop_fixture)
+            prefix = ""
+            if interrupt_at is not None:
+                # The pipe is too small for the whole replay. Send TERM while it is writing.
+                with DefaultSelector() as selector:
+                    selector.register(wrapper.stderr, EVENT_READ)
+                    while interrupt_at not in prefix:
+                        self.assertTrue(selector.select(HANG_TIMEOUT), "Replay never started")
+                        line = wrapper.stderr.readline()
+                        self.assertTrue(line, "Replay exited before its start marker")
+                        prefix += line
+                wrapper.send_signal(interrupt)
+            elif interrupt is not None:
+                deadline = monotonic() + HANG_TIMEOUT
+                ready = ("interrupt-ready",) if case == "interrupt-after-search-failed" else ("search", other)
+                while not all((root / f"{crate}.pid").exists() for crate in ready):
+                    self.assertLess(monotonic(), deadline, "Both crates must start before interruption")
+                    sleep(0.01)
+                wrapper.send_signal(interrupt)
+
+            summaries, log = wrapper.communicate(timeout=HANG_TIMEOUT)
+            for path in root.glob("*.pid"):
+                self.assertFalse(alive(int(path.read_text())), f"{path.stem} outlived coverage")
+            with lock.open("r+") as handle:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertFalse(artifacts.exists())
+            return wrapper.returncode, summaries, prefix + log
+
+    def test_overlaps_in_separate_directories_and_preserves_order(self):
+        status, summaries, log = self.run_coverage("success")
+        self.assertEqual(status, 0, log)
+        self.assertEqual(summaries.splitlines(), [
+            "search: 80.000% (8/10 regions), floor 80.0%",
+            "xtask: 90.000% (9/10 regions), floor 90.0%",
+        ])
+        self.assertLess(log.index("test search finished"), log.index("test xtask started"))
+        self.assertEqual(log.count("test search started"), 1)
+
+    def test_replays_through_the_last_search_line(self):
+        status, _, log = self.run_coverage("late-log")
+        self.assertEqual(status, 0, log)
+        self.assertIn("test search finished", log)
+
+    def test_search_exit_status(self):
+        status, _, log = self.run_coverage("search-fails")
+        self.assertEqual(status, 67, log)
+        self.assertIn("test search finished", log)
+
+    def test_validates_search_compiler_flags(self):
+        status, _, log = self.run_coverage("flags")
+        self.assertEqual(status, 1, log)
+        self.assertIn("Cargo compiled search without -Clink-dead-code", log)
+
+    def test_checks_search_floor(self):
+        status, summaries, log = self.run_coverage("floor")
+        self.assertEqual(status, 1, log)
+        self.assertIn("search: 70.000% (7/10 regions), floor 80.0%", summaries)
+        self.assertIn("search: 70.000% (7/10 regions), floor 80.0%. Restore coverage", log)
+        self.assertIn("crates/search/src/lib.rs:12:5-14:6", log)
+
+    def test_killed_search_launcher_drains_compiler_and_unlocks(self):
+        status, _, log = self.run_coverage("launcher-killed")
+        self.assertEqual(status, 128 + signal.SIGKILL, log)
+        self.assertIn("test search started", log)
+
+    def test_search_fails_then_sibling_fails(self):
+        status, _, log = self.run_coverage("both-fail")
+        self.assertEqual(status, 67, log)
+        messages = ("search panic: retained assertion text", "exit status 67", "xtask panic", "exit status 68")
+        positions = [log.index(message) for message in messages]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_later_failure_waits_for_search_panic(self):
+        status, _, log = self.run_coverage("later-fails-search-fails")
+        self.assertEqual(status, 67, log)
+        self.assertLess(log.index("search panic: retained assertion text"), log.index("xtask panic"))
+        self.assertLess(log.index("exit status 67"), log.index("exit status 68"))
+
+    def test_later_failure_returns_its_status_when_search_passes(self):
+        status, _, log = self.run_coverage("later-fails-search-passes")
+        self.assertEqual(status, 68, log)
+        self.assertLess(log.index("test search finished"), log.index("xtask panic"))
+        self.assertTrue(log.endswith("Returning coverage failure for xtask.\n"), log)
+
+    def test_earlier_failure_stops_search(self):
+        status, _, log = self.run_coverage("earlier-fails")
+        self.assertEqual(status, 68, log)
+        self.assertIn("bench panic\nCould not check region coverage", log)
+        self.assertIn("--- search coverage output (stopped because an earlier crate failed) ---", log.splitlines())
+        self.assertLess(log.index("exit status 68"), log.index("search incomplete"))
+        self.assertIn("search incomplete\n", log)
+        self.assertNotIn("test search finished", log)
+
+    def test_earlier_failure_wins_even_when_search_fails_first(self):
+        status, _, log = self.run_coverage("earlier-fails-second")
+        self.assertEqual(status, 68, log)
+        self.assertLess(log.index("bench panic"), log.index("search panic: retained assertion text"))
+        self.assertEqual(log.splitlines()[-3:], [
+            "search panic: retained assertion text",
+            "--- end of search coverage output ---",
+            "Returning coverage failure for bench.",
+        ])
+
+    def test_signal_after_search_failure_returns_interruption(self):
+        status, _, log = self.run_coverage("interrupt-after-search-failed", signal.SIGTERM)
+        self.assertEqual(status, 1, log)
+        self.assertIn("search panic: retained assertion text", log)
+        self.assertIn("interrupted by signal 15", log)
+
+    def test_term_during_replay_keeps_the_end_marker(self):
+        status, _, log = self.run_coverage("replay-signal", signal.SIGTERM, "SEARCH-REPLAY-START")
+        self.assertEqual(status, 1, log[-200:])
+        self.assertEqual(log.count("SEARCH-REPLAY-END"), 1)
+        self.assertLess(log.index("SEARCH-REPLAY-END"), log.index("interrupted by signal 15"))
+
+    def test_malformed_command_keeps_panic_and_cargo_status(self):
+        status, _, log = self.run_coverage("malformed-fails")
+        self.assertEqual(status, 67, log)
+        self.assertLess(log.index("search panic: retained assertion text"), log.index("No closing quotation"))
+
+    def test_malformed_command_alone_fails_after_diagnostics(self):
+        status, _, log = self.run_coverage("malformed-passes")
+        self.assertEqual(status, 1, log)
+        self.assertLess(log.index("test search finished"), log.index("No closing quotation"))
+
+    def test_stopped_search_reports_malformed_compiler_command(self):
+        status, _, log = self.run_coverage("earlier-fails-malformed")
+        self.assertEqual(status, 68, log)
+        self.assertEqual(log.splitlines()[-3:], [
+            "--- end of search coverage output ---",
+            "Could not parse a compiler command: No closing quotation",
+            "Returning coverage failure for bench.",
+        ])
+
+    def test_search_replay_delimits_unterminated_output_once(self):
+        status, _, log = self.run_coverage("unterminated")
+        self.assertEqual(status, 0, log)
+        self.assertIn("test search finished\n--- end of search coverage output ---\ntest xtask started", log)
+        self.assertEqual(log.splitlines().count("--- search coverage output (finished) ---"), 1)
+        self.assertEqual(log.splitlines().count("--- end of search coverage output ---"), 1)
+        self.assertEqual(log.count("test search finished"), 1)
+        self.assertTrue(log.endswith("test xtask finished\n"), log)
+
+    def test_search_uses_one_test_thread(self):
+        status, _, log = self.run_coverage("success")
+        self.assertEqual(status, 0, log)
+
+    def test_interrupt_replays_partial_search_log(self):
+        for interrupt in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(interrupt=interrupt):
+                status, _, log = self.run_coverage("interrupt", interrupt)
+                self.assertEqual(status, 1, log)
+                self.assert_interrupt_header(log, interrupt)
+                self.assertIn("test search started", log)
+
+    def test_interrupt_during_earlier_crate_labels_search_output(self):
+        status, _, log = self.run_coverage("earlier-interrupt", signal.SIGINT)
+        self.assertEqual(status, 1, log)
+        self.assert_interrupt_header(log, signal.SIGINT)
+
+    def assert_interrupt_header(self, log, interrupt):
+        self.assertIn(
+            "--- search coverage output (interrupted by a signal "
+            "(including job time limit or cancellation): "
+            f"Heavy check interrupted by signal {interrupt}.) ---",
+            log.splitlines(),
+        )
+
+
+class ProcessGroupTests(unittest.TestCase):
+    def test_permission_error_for_live_group_is_not_swallowed(self):
+        child = SimpleNamespace(pid=42, poll=lambda: 0)
+        sampler = Mock()
+        sampler.members.return_value = []
+        sampler.group_alive.side_effect = [True, True, False]
+        with patch.object(heavy_check.os, "killpg", side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                heavy_check.drain(child, sampler, tuple)
+
+    def test_permission_error_for_exited_group_is_ignored(self):
+        child = SimpleNamespace(pid=42, poll=lambda: 0)
+        sampler = Mock()
+        sampler.members.return_value = []
+        sampler.group_alive.side_effect = [True, False, False]
+        with patch.object(heavy_check.os, "killpg", side_effect=PermissionError):
+            heavy_check.drain(child, sampler, tuple)
+
+    def test_group_alive_ignores_zombies(self):
+        sampler = WorkloadProcesses()
+        sampler.platform = Mock()
+        sampler.platform.pids.return_value = [42]
+        sampler.platform.live_parent.return_value = None
+        with patch("process_memory.os.getpgid", return_value=42):
+            self.assertFalse(sampler.group_alive(42))
+            sampler.platform.live_parent.return_value = 1
+            self.assertTrue(sampler.group_alive(42))
+
+
 class HeavyCheckTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -11,14 +11,15 @@ import os
 from pathlib import Path
 import re
 import shlex
-from shutil import rmtree
+import signal
+from shutil import copyfileobj, rmtree
 import subprocess
 import sys
 from tempfile import TemporaryDirectory, TemporaryFile
 from unittest.mock import MagicMock, patch
 
 sys.dont_write_bytecode = True
-from heavy_check import check_output, heavy_check_lock, run, workload
+from heavy_check import STOP_SIGNALS, check_output, heavy_check_lock, run, workload
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "0.9.2"
@@ -225,29 +226,178 @@ def flag_problem(report, compiled, root):
             f"Move those flags to build.rustflags or {FLAGS_VARIABLE}, or add {LINK_DEAD_CODE} to them")
 
 
-def coverage_report(package, directory, root=ROOT):
-    command = coverage_command(package)
+def coverage_process(package, directory, root, output, stderr):
     environment = {**os.environ, **coverage_environment(directory)}
+    return workload(
+        coverage_command(package), targets=(directory.resolve(),), cwd=root, env=environment,
+        stdout=output, stderr=stderr, text=True, errors="replace",
+    )
+
+
+def replay_diagnostics(lines):
     compiled = []
-    with TemporaryFile() as output:
-        with workload(
-            command, targets=(directory.resolve(),), cwd=root, env=environment, stdout=output, stderr=subprocess.PIPE,
-            text=True, errors="replace",
-        ) as process:
-            for line in process.stderr:
-                arguments = compiler_arguments(line)
-                if arguments is None:
-                    sys.stderr.write(line)
-                else:
-                    compiled.append(arguments)
-            if process.wait():
-                raise subprocess.CalledProcessError(process.returncode, command)
-        output.seek(0)
-        report = json.load(output)
+    malformed = None
+    line_ended = True
+    for line in lines:
+        try:
+            arguments = compiler_arguments(line)
+        except ValueError as error:
+            if malformed is None:
+                malformed = ValueError(f"Could not parse a compiler command: {error}")
+            continue
+        if arguments is None:
+            sys.stderr.write(line)
+            line_ended = line.endswith("\n")
+        else:
+            compiled.append(arguments)
+    if not line_ended:
+        print(file=sys.stderr)
+    sys.stderr.flush()
+    return compiled, malformed
+
+
+def coverage_result(process, output, diagnostics, root):
+    compiled, malformed = diagnostics
+    if process.returncode:
+        if malformed:
+            print(malformed, file=sys.stderr)
+        raise subprocess.CalledProcessError(process.returncode, process.args)
+    if malformed:
+        raise malformed
+    output.seek(0)
+    report = json.load(output)
     problem = flag_problem(report, compiled, root)
     if problem:
         raise ValueError(problem)
     return report
+
+
+def coverage_report(package, directory, root=ROOT):
+    with TemporaryFile() as output:
+        with coverage_process(package, directory, root, output, subprocess.PIPE) as process:
+            diagnostics = replay_diagnostics(process.stderr)
+            process.wait()
+        return coverage_result(process, output, diagnostics, root)
+
+
+COVERAGE_ERRORS = (OSError, subprocess.CalledProcessError, ValueError, KeyError, InvalidOperation)
+
+
+class ReportedFailure(Exception):
+    """The failure and any later diagnostics have already been displayed."""
+
+
+def report_failure(error):
+    print(f"Could not check region coverage: {error}.", file=sys.stderr)
+    if isinstance(error, subprocess.CalledProcessError):
+        return error.returncode if error.returncode > 0 else 128 - error.returncode
+    return 1
+
+
+@contextmanager
+def defer_replay_interrupt():
+    # Workload handlers interrupt running commands. Once they restore this handler,
+    # finish replaying the drained logs before acting on any further signal.
+    interrupted = None
+
+    def remember(signum, _frame):
+        nonlocal interrupted
+        if interrupted is None:
+            interrupted = signum
+
+    handlers = {signum: signal.signal(signum, remember) for signum in STOP_SIGNALS}
+    try:
+        yield
+    finally:
+        for signum, handler in handlers.items():
+            signal.signal(signum, handler)
+        if interrupted is not None:
+            raise InterruptedError(f"Heavy check interrupted by signal {interrupted}.")
+
+
+def replay_search(log, reason):
+    log.seek(0)
+    print(f"\n--- search coverage output ({reason}) ---", file=sys.stderr, flush=True)
+    diagnostics = replay_diagnostics(log)
+    print("--- end of search coverage output ---", file=sys.stderr, flush=True)
+    return diagnostics
+
+
+def workspace_coverage(packages, root, artifacts):
+    if "search" not in packages:
+        return own_coverage(packages, root, artifacts, coverage_report)
+    before = {directory: package for directory, package in packages.items() if directory < "search"}
+    after = {directory: package for directory, package in packages.items() if directory > "search"}
+    with (
+        TemporaryFile() as output,
+        TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as search_log,
+        TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as later_log,
+        defer_replay_interrupt(),
+    ):
+        reason = "finished"
+        later_error = None
+        earlier_failed = False
+        other_crate = None
+
+        def other_report(package, directory):
+            nonlocal other_crate
+            other_crate = directory.name
+            return coverage_report(package, directory, root)
+
+        try:
+            try:
+                with coverage_process(packages["search"], artifacts / "search", root, output, search_log) as search:
+                    reason = "stopped because an earlier crate failed"
+                    try:
+                        totals, uncovered = own_coverage(before, root, artifacts, other_report)
+                    except InterruptedError:
+                        raise
+                    except COVERAGE_ERRORS as error:
+                        earlier_failed = True
+                        raise ReportedFailure(report_failure(error)) from error
+                    reason = "finished"
+                    with redirect_stderr(later_log):
+                        try:
+                            later_totals, later_uncovered = own_coverage(after, root, artifacts, other_report)
+                        except InterruptedError:
+                            raise
+                        except COVERAGE_ERRORS as error:
+                            later_error = error
+                    search.wait()
+            except InterruptedError as error:
+                # The runner uses the same signals for a job time limit and cancellation.
+                reason = f"interrupted by a signal (including job time limit or cancellation): {error}"
+                raise
+            finally:
+                diagnostics = replay_search(search_log, reason)
+                if reason != "finished" and diagnostics[1]:
+                    print(diagnostics[1], file=sys.stderr)
+
+            def search_report(_package, _directory):
+                return coverage_result(search, output, diagnostics, root)
+
+            try:
+                search_totals, search_uncovered = own_coverage(
+                    {"search": packages["search"]}, root, artifacts, search_report,
+                )
+            except COVERAGE_ERRORS as error:
+                if later_error is None:
+                    raise
+                raise ReportedFailure(report_failure(error)) from error
+        finally:
+            if after:
+                later_log.seek(0)
+                copyfileobj(later_log, sys.stderr)
+                sys.stderr.flush()
+            if later_error is not None:
+                later_status = report_failure(later_error)
+            if earlier_failed:
+                print(f"Returning coverage failure for {other_crate}.", file=sys.stderr)
+
+        if later_error is not None:
+            print(f"Returning coverage failure for {other_crate}.", file=sys.stderr)
+            raise ReportedFailure(later_status)
+        return totals | search_totals | later_totals, uncovered | search_uncovered | later_uncovered
 
 
 def workspace_packages():
@@ -453,6 +603,7 @@ def flags_self_test(directory):
         process = MagicMock()
         process.__enter__.return_value = process
         process.wait.return_value = 0
+        process.returncode = 0
         process.stderr = [
             "   Compiling rules v0.1.0\n",
             f"     Running `rustc --crate-name rules crates/rules/src/lib.rs {flags}`\n",
@@ -608,11 +759,12 @@ def main():
         floors = json.loads((ROOT / ".cargo/coverage-floors.json").read_text(), parse_float=Decimal)
         packages = workspace_packages()
         with artifact_directory(args.artifacts) as directories:
-            totals, uncovered = own_coverage(packages, ROOT, directories, coverage_report)
+            totals, uncovered = workspace_coverage(packages, ROOT, directories)
             summaries, problems = compare(totals, floors, packages, directories, uncovered)
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, InvalidOperation) as error:
-        print(f"Could not check region coverage: {error}.", file=sys.stderr)
-        return 1
+    except ReportedFailure as error:
+        return error.args[0]
+    except COVERAGE_ERRORS as error:
+        return report_failure(error)
 
     for summary in summaries:
         print(summary)

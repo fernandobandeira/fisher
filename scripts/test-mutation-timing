@@ -178,6 +178,16 @@ class RecordedHistories(unittest.TestCase):
         self.assertIn("14:45:00Z (GitHub branch activity)", output)
         self.assertIn("Push-to-green: 120 s", output)
 
+    def test_readiness_starts_clock_without_branch_activity_on_the_same_head(self):
+        checks = [run(100, "14:30:01"), run(101, "14:40:04")]
+        status, output = self.measure(179, "branch", "stack-base", None, checks, [], {
+            100: jobs(("mutation deferred (draft)", None, "14:30:09", "success")),
+            101: green_jobs("14:41:00", "14:41:00", "14:42:00"),
+        }, stages=[("14:40:00", "ReadyForReviewEvent")])
+        self.assertEqual(status, 0)
+        self.assertIn("14:40:00Z (marked ready for review)", output)
+        self.assertIn("Push-to-green: 120 s", output)
+
     def test_ready_transition_waits_for_the_next_suite(self):
         status, output = self.measure(179, "branch", "stack-base", "14:30:00", [run(100, "14:30:01")], [], {
             100: green_jobs("14:31:00", "14:31:00", "14:32:00"),
@@ -331,6 +341,27 @@ class RecordedHistories(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("16:34:43Z (workflow creation fallback)", output)
         self.assertIn("Push-to-green: 818 s", output)
+
+    def test_reused_push_has_its_own_wall_time(self):
+        report = runpy.run_path(str(SCRIPT))["report"]
+        check = {**run(123, "16:34:43"), "event": "push", "html_url": "123", "repository": {"full_name": REPO}}
+        mutation = {"id": 1, "conclusion": "success", "completed_at": stamp("16:35:43")}
+        reports = {"mutation": mutation}
+        source = "https://github.com/fernandobandeira/fisher/actions/runs/42"
+        for verdict, outcome, expected in (
+            (f"42 {'a' * 40} {'b' * 40}", "success", f"Mutation verdict reused from {source}"),
+            ("unknown", "success", "Mutation verdict reused (source run unavailable)"),
+            ("", "skipped", "Mutation run wall time"),
+        ):
+            with self.subTest(expected=expected), redirect_stdout(StringIO()) as output:
+                mutation["steps"] = [{"name": f"Report reused mutation verdict ({verdict})", "conclusion": outcome}]
+                globals_ = {"jobs": lambda _: reports, "push_start": lambda _: (stamp("16:34:43"), "fixture"),
+                            "needs_guard": lambda *_: False, "first_green": lambda *_: stamp("16:35:43")}
+                with patch.dict(report.__globals__, globals_):
+                    self.assertEqual(report(check), 0)
+                self.assertIn(expected, output.getvalue())
+                if outcome == "success":
+                    self.assertNotIn("Mutation run wall time", output.getvalue())
 
     def main_run(self, pushed):
         return self.measure(None, "main", None, pushed, [run(46284797850, "16:34:43")],

@@ -103,10 +103,10 @@ Make each crate’s unit and integration tests defend its own code.
 | Guardrail | What it stops | Where enforced | When |
 |---|---|---|---|
 | Test ownership | A caller’s tests supplying the evidence for a crate | [Mutation](../../scripts/check-mutants) and [coverage](../../scripts/check-coverage). The [dependency check](../../scripts/check-crate-boundaries) enforces allowed edges | Mutation and coverage runs. Dependencies in `scripts/check` |
-| Mutation testing | A crate’s own tests passing despite a behaviour change | [`scripts/check-mutants`](../../scripts/check-mutants) runs each mutant’s tests through nextest with fail-fast and checks survivors against [reviewed equivalents](../../.cargo/mutation-gate.json) | Changed crates, their dependents, and `xtask` on eligible ready PRs with mutation inputs. Whole workspace for shared inputs, uncertain scope, `main` pushes and weekly |
+| Mutation testing | A crate’s own tests passing despite a behaviour change | [`scripts/check-mutants`](../../scripts/check-mutants) runs each mutant’s tests through nextest with fail-fast and checks survivors against [reviewed equivalents](../../.cargo/mutation-gate.json) | Changed crates, their dependents, and `xtask` on eligible ready PRs with mutation inputs. Whole-workspace verdict for shared inputs, uncertain scope, `main` pushes and weekly |
 | Per-crate region coverage | Losing coverage supplied by a crate’s own tests | [`scripts/check-coverage`](../../scripts/check-coverage), [reviewed floors](../../.cargo/coverage-floors.json) | Full runs |
 
-The [prose pilot](prose-ci.md) governs coverage exemptions. Mutation skips eligible PRs with no mutation inputs. Pushes to `main` and the weekly schedule run both suites in full.
+The [prose pilot](prose-ci.md) governs coverage exemptions. Mutation skips eligible PRs with no mutation inputs. Pushes to `main` run full coverage and reuse mutation only with a verified whole-workspace verdict for the identical tree. The weekly schedule runs both suites in full.
 
 See [mutation testing](mutation.md) for what a surviving mutant shows and how the job determines its scope. See [coverage](coverage.md) for floors and uncovered regions.
 

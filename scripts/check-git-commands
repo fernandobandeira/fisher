@@ -44,16 +44,16 @@ EXCEPTIONS = {
     "scripts/test-check-prose": {
         'self.git("init", "-q")':
             "Initialize a TemporaryDirectory with the fixture's clean Git environment.",
-        'self.git("config", "user.name", "Fisher CI")':
-            "Set the fixture commit author in the temporary repository.",
-        'self.git("config", "user.email", "ci@example.invalid")':
-            "Set the fixture commit address in the temporary repository.",
-        'self.git("config", "commit.gpgsign", "false")':
-            "Create unsigned fixture commits in the temporary repository.",
-        'self.git("config", "core.hooksPath", "/dev/null")':
-            "Disable hooks in the temporary repository.",
-        'self.git("config", "core.fileMode", "true")':
-            "Exercise file mode changes in the temporary repository.",
+        'subprocess.run(["git", "-C", directory, "init", "-q"], env=GIT_ENV, check=True)':
+            "Create the temporary checkout for the previous-tip fixture.",
+    },
+    "scripts/test-mutation-event": {
+        'subprocess.run(("git", "-C", str(self.root), "init", "-q"), check=True, env=env)':
+            "Create the temporary checkout used for manifest discovery.",
+    },
+    "scripts/test-reuse-mutation-verdict": {
+        'self.git("init", "-q")':
+            "Create the temporary repository used to compare mutation verdicts.",
     },
     "scripts/check-mutants": {
         'git("init", "--quiet")':

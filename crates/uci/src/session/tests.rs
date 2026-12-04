@@ -82,6 +82,7 @@ fn search_nodes_at_depth_and_session_send_the_same_depth_five_request()
         for (depth, nodes) in [(1, 20), (5, 100)] {
             report(SearchReport::FinishedDepth(FinishedDepth {
                 depth,
+                selective_depth: 1,
                 nodes,
                 elapsed: Duration::ZERO,
                 terminal_score: None,
@@ -354,6 +355,7 @@ fn assert_search_info_time(micros: u64, time: u64, nps: u64) -> io::Result<()> {
         &mut output,
         &FinishedDepth {
             depth: 4,
+            selective_depth: 4,
             nodes: 206_603,
             elapsed: Duration::from_micros(micros),
             terminal_score: None,
@@ -371,7 +373,7 @@ fn assert_search_info_time(micros: u64, time: u64, nps: u64) -> io::Result<()> {
     let text = String::from_utf8(output).map_err(io::Error::other)?;
     assert!(
         text.starts_with(&format!(
-            "info depth 4 multipv 1 score cp 0 nodes 206603 nps {nps} time {time} pv "
+            "info depth 4 seldepth 4 multipv 1 score cp 0 nodes 206603 nps {nps} time {time} pv "
         )),
         "{text}"
     );

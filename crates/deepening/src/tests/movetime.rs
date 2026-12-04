@@ -379,6 +379,7 @@ fn assert_expired_terminal_root(fen: &str, score: Score) -> Result<(), rules::Fe
             [
                 SearchReport::FinishedDepth(FinishedDepth {
                     depth: 0,
+                    selective_depth: 0,
                     nodes: 0,
                     elapsed: Duration::ZERO,
                     terminal_score: Some(score),

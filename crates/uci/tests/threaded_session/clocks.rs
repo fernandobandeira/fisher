@@ -308,12 +308,13 @@ fn forwards_only_whites_clock_with_black_to_move() -> io::Result<()> {
             &session,
             FinishedDepth {
                 depth,
+                selective_depth: 2,
                 nodes,
                 elapsed: Duration::from_millis(2000),
                 terminal_score: None,
                 variations: vec![(Score::Mate { plies: 2, winning: false }, vec![forced, mate])],
             },
-            &format!("info depth {depth} multipv 1 score mate -1 nodes {nodes} nps {nps} time 2000 pv h8g8 h6g7\n"),
+            &format!("info depth {depth} seldepth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time 2000 pv h8g8 h6g7\n"),
         )?;
     }
     finish_finite_search(session, &search, "bestmove h8g8 ponder h6g7\n")

@@ -361,6 +361,7 @@ fn report_scripted_result(
     if !variations.is_empty() {
         report(SearchReport::FinishedDepth(FinishedDepth {
             depth: 1,
+            selective_depth: 1,
             nodes: 100,
             elapsed: std::time::Duration::from_millis(4),
             terminal_score: None,

@@ -248,6 +248,7 @@ fn reference_under(
                 .first()
                 .map_or(expected.score, |&(score, _)| score),
             nodes: expected.nodes,
+            selective_depth: depth,
             variations,
         })
     }

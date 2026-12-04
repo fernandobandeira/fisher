@@ -72,6 +72,9 @@ pub(in crate::tests) fn small_corpus() -> Result<Vec<Case>, Box<dyn Error>> {
         &[1, 2],
     )?;
     alone("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", &[1, 2, 3])?;
+    // A draw by rule and cutoffs can end the search before the horizon
+    // even when the reference reaches past it (D160).
+    alone("8/8/8/5p2/8/8/7k/Q2K4 w - - 98 1", &[3])?;
     for fen in EXAMPLES {
         alone(fen, &[1, 2, 3])?;
     }

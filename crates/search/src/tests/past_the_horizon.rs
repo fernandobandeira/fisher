@@ -234,7 +234,7 @@ pub(super) fn compare(
         &result.principal_variation,
     )?;
     if horizon == Horizon::LookPast {
-        check_selective_depth(&finished, depth, expected.selective_depth)
+        check_selective_depth(&finished, expected.selective_depth)
             .map_err(|error| format!("{case}: {error}"))?;
     }
     check_every_root_move(
@@ -242,21 +242,15 @@ pub(super) fn compare(
     )
 }
 
-/// The principal variation and the reference without cutoffs bound the
-/// selective depth (D160). If the reference reaches the horizon, so must
-/// the search (D151).
-fn check_selective_depth(result: &FinishedResult, depth: u8, most: u8) -> Result<(), String> {
-    let longest = result
+/// The longest reported principal variation and the reference without
+/// cutoffs bound the selective depth (D160). Equal bounds give an exact count.
+fn check_selective_depth(result: &FinishedResult, most: u8) -> Result<(), String> {
+    let least = result
         .variations
         .iter()
         .map(|(_, moves)| moves.len())
         .max()
         .unwrap_or(0);
-    let least = if most >= depth {
-        longest.max(usize::from(depth))
-    } else {
-        longest
-    };
     let reached = usize::from(result.selective_depth);
     if (least..=usize::from(most)).contains(&reached) {
         Ok(())

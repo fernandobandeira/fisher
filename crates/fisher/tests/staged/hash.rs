@@ -168,17 +168,31 @@ fn fresh(commands: &[&str], go: &str) -> io::Result<Search> {
     Ok(result)
 }
 
+struct FreshSearches {
+    by_size: BTreeMap<Option<u32>, Search>,
+    first_failure: Option<String>,
+}
+
 /// What a fresh process reports for `SIZE_GO` from `SIZE_POSITION` after
 /// `Hash` is set to `mib`, or left at the default for `None`. A search is
 /// the same in every fresh process. Keep the lock through the bounded search
-/// so concurrent checks can reuse its result. An error leaves no entry, and
-/// a panic poisons the lock so subsequent checks fail.
+/// so concurrent checks can reuse its result. If a fresh search fails, the
+/// remaining comparisons lack a reliable reference. Report the first failure
+/// to every waiter. A panic poisons the lock.
 fn fresh_at_size(mib: Option<u32>) -> io::Result<Search> {
-    static FRESH: Mutex<BTreeMap<Option<u32>, Search>> = Mutex::new(BTreeMap::new());
+    static FRESH: Mutex<FreshSearches> = Mutex::new(FreshSearches {
+        by_size: BTreeMap::new(),
+        first_failure: None,
+    });
     let mut fresh_results = FRESH
         .lock()
         .map_err(|_| io::Error::other("another check panicked while searching"))?;
-    if let Some(found) = fresh_results.get(&mib) {
+    if let Some(failure) = &fresh_results.first_failure {
+        return Err(io::Error::other(format!(
+            "first fresh Hash search failed: {failure}"
+        )));
+    }
+    if let Some(found) = fresh_results.by_size.get(&mib) {
         return Ok(found.clone());
     }
     let set = mib.map(hash);
@@ -187,9 +201,17 @@ fn fresh_at_size(mib: Option<u32>) -> io::Result<Search> {
         .map(String::as_str)
         .chain([SIZE_POSITION])
         .collect();
-    let result = fresh(&commands, SIZE_GO)?;
-    fresh_results.insert(mib, result.clone());
-    Ok(result)
+    match fresh(&commands, SIZE_GO) {
+        Ok(result) => {
+            fresh_results.by_size.insert(mib, result.clone());
+            Ok(result)
+        }
+        Err(error) => {
+            let size = set.as_deref().unwrap_or("default Hash size").trim();
+            fresh_results.first_failure = Some(format!("{size}: {error}"));
+            Err(error)
+        }
+    }
 }
 
 /// The second of two identical searches of `GO` from `POSITION` with

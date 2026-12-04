@@ -16,7 +16,10 @@
 //! compare two searches instead, so they carry no node count: every
 //! expected line comes from a fresh fisher process.
 
-use std::{io, time::Instant};
+use std::{
+    io,
+    time::{Duration, Instant},
+};
 
 use super::{Engine, HANG_TIMEOUT, TranscriptIo, search_info};
 
@@ -25,6 +28,10 @@ const POSITION: &str = "position startpos moves e2e4 e7e5 g1f3 b8c6\n";
 /// The committed sessions say `ucinewgame` keeps the `MultiPV` setting.
 const MULTIPV: &str = "setoption name MultiPV value 2\n";
 const GO: &str = "go depth 4\n";
+
+// The 36-variation search took 26.5 s in the slowest #256 replay.
+// Give it at least the 120 s / 51.8 s margin of that PR's depth-ten search.
+const ALL_VARIATIONS_TIMEOUT: Duration = Duration::from_secs(65);
 
 /// What a searched `info` line reports, apart from nps and time.
 #[derive(Debug, Eq, PartialEq)]
@@ -63,12 +70,12 @@ fn start() -> io::Result<Engine> {
 
 /// Sends `go` and reads to its `bestmove`.
 fn search(engine: &mut Engine, go: &str) -> io::Result<Search> {
-    engine.send(go.as_bytes())?;
-    read_search(engine)
+    search_with_timeout(engine, go, HANG_TIMEOUT)
 }
 
-fn read_search(engine: &mut Engine) -> io::Result<Search> {
-    let deadline = Instant::now() + HANG_TIMEOUT;
+fn search_with_timeout(engine: &mut Engine, go: &str, timeout: Duration) -> io::Result<Search> {
+    engine.send(go.as_bytes())?;
+    let deadline = Instant::now() + timeout;
     let mut lines = Vec::new();
     while let Some(reply) = engine.read_reply(deadline)? {
         if let Some(bestmove) = reply.strip_prefix("bestmove ") {
@@ -137,14 +144,14 @@ fn repeating_the_position_command_after_ucinewgame_matches_a_fresh_process() -> 
 
     let mut fresh = Engine::start()?;
     fresh.send(b"setoption name MultiPV value 36\n")?;
-    let expected = search(&mut fresh, &commands)?;
+    let expected = search_with_timeout(&mut fresh, &commands, ALL_VARIATIONS_TIMEOUT)?;
     quit(fresh)?;
 
     let mut engine = Engine::start()?;
     engine.send(b"setoption name MultiPV value 36\n")?;
-    let first = search(&mut engine, &commands)?;
+    let first = search_with_timeout(&mut engine, &commands, ALL_VARIATIONS_TIMEOUT)?;
     engine.send(b"ucinewgame\n")?;
-    let second = search(&mut engine, &commands)?;
+    let second = search_with_timeout(&mut engine, &commands, ALL_VARIATIONS_TIMEOUT)?;
     quit(engine)?;
     assert_eq!(first, expected);
     assert_eq!(second, expected);

@@ -178,6 +178,16 @@ class RecordedHistories(unittest.TestCase):
         self.assertIn("14:45:00Z (GitHub branch activity)", output)
         self.assertIn("Push-to-green: 120 s", output)
 
+    def test_readiness_starts_clock_without_branch_activity_on_the_same_head(self):
+        checks = [run(100, "14:30:01"), run(101, "14:40:04")]
+        status, output = self.measure(179, "branch", "stack-base", None, checks, [], {
+            100: jobs(("mutation deferred (draft)", None, "14:30:09", "success")),
+            101: green_jobs("14:41:00", "14:41:00", "14:42:00"),
+        }, stages=[("14:40:00", "ReadyForReviewEvent")])
+        self.assertEqual(status, 0)
+        self.assertIn("14:40:00Z (marked ready for review)", output)
+        self.assertIn("Push-to-green: 120 s", output)
+
     def test_ready_transition_waits_for_the_next_suite(self):
         status, output = self.measure(179, "branch", "stack-base", "14:30:00", [run(100, "14:30:01")], [], {
             100: green_jobs("14:31:00", "14:31:00", "14:32:00"),

@@ -1,0 +1,400 @@
+#!/usr/bin/env python3
+"""Exercise verdict reuse with real Git objects and GitHub response fixtures."""
+
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+
+MODULE = runpy.run_path(str(Path(__file__).resolve().with_name("reuse-mutation-verdict")))
+SOURCE = MODULE["decide"].__globals__
+REPO = "fernandobandeira/fisher"
+NOW = "2026-12-03T13:11:17Z"
+GIT_ENV = {
+    **{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_NOSYSTEM": "1",
+}
+
+
+class Transport(unittest.TestCase):
+    def test_workflow_token_authenticates_requests(self):
+        with patch.dict(os.environ, {"GITHUB_TOKEN": "fixture-only"}), patch.dict(SOURCE) as scope:
+            def open_request(request, *, timeout):
+                self.assertEqual(request.full_url, "https://api.github.com/repos/fernandobandeira/fisher/actions/jobs")
+                self.assertEqual(request.get_header("Authorization"), "Bearer fixture-only")
+                self.assertEqual(timeout, 8)
+                raise OSError("fixture response")
+            scope["urlopen"] = open_request
+            with self.assertRaisesRegex(OSError, "fixture response"):
+                MODULE["api"](REPO, "actions/jobs")
+
+
+class Verdict(unittest.TestCase):
+    def git(self, *args, input=None):
+        return subprocess.check_output(("git", *args), input=input, text=True, stderr=subprocess.PIPE,
+                                       env=GIT_ENV).strip()
+
+    def commit(self, tree, *parents):
+        args = [item for parent in parents for item in ("-p", parent)]
+        self.commits += 1
+        return self.git("commit-tree", tree, *args, input=f"Fixture commit {self.commits}")
+
+    def stage(self, path, content):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(content, encoding="utf-8")
+        self.git("add", path)
+        return self.git("write-tree")
+
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(directory.name)
+        self.git("init", "-q")
+        self.git("config", "user.name", "Fisher fixture")
+        self.git("config", "user.email", "fisher@example.invalid")
+        self.commits = 0
+        self.base = self.commit(self.stage("README.md", "Base"))
+        self.before = self.base
+        self.tree = self.stage("Cargo.lock", "PR content")
+        self.head = self.commit(self.tree, self.base)
+        self.tested = self.commit(self.tree, self.base, self.head)
+        self.landed = self.commit(self.tree, self.base)
+        self.pull = {
+            "number": 20, "merge_commit_sha": self.landed, "merged_at": NOW,
+            "created_at": "2026-12-03T13:00:00Z",
+            "base": {"ref": "main", "repo": {"full_name": REPO}},
+            "head": {"sha": self.head, "ref": "topic", "repo": {"full_name": REPO}},
+        }
+        self.run = {
+            "id": 100, "run_number": 10, "run_attempt": 1, "status": "completed", "conclusion": "success",
+            "path": ".github/workflows/check.yml", "repository": {"full_name": REPO},
+            "event": "pull_request", "head_sha": self.head, "head_branch": "topic",
+            "head_repository": {"full_name": REPO}, "created_at": "2026-12-03T13:04:00Z",
+        }
+        self.checkout = {"name": "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+                         "number": 4, "status": "completed", "conclusion": "success"}
+        self.full = {"name": self.full_step(self.tested), "number": 9, "status": "completed",
+                     "conclusion": "success"}
+        self.job = {"id": 200, "run_id": 100, "run_attempt": 1, "head_sha": self.head, "completed_at": NOW,
+                    "name": "mutation", "status": "completed", "conclusion": "success",
+                    "steps": [self.checkout, self.full]}
+        self.pulls = [self.pull]
+        self.runs = {"total_count": 1, "workflow_runs": [self.run]}
+        self.jobs = {"total_count": 1, "jobs": [self.job]}
+        self.link = ""
+        self.branch_pulls = [self.pull]
+        context = patch.dict(SOURCE, api=self.api, git=self.git, fetch=self.fetch)
+        context.start()
+        self.addCleanup(context.stop)
+
+    def fetch(self, sha):
+        self.git("cat-file", "-e", sha)
+
+    def full_step(self, sha, pr=20):
+        return f"Reconcile whole-workspace mutation (refs/pull/{pr}/merge at {sha})"
+
+    def api(self, repo, endpoint):
+        self.assertEqual(repo, REPO)
+        payloads = {
+            f"commits/{self.landed}/pulls?per_page=100": self.pulls,
+            f"actions/workflows/check.yml/runs?event=pull_request&head_sha={self.head}&per_page=100": self.runs,
+            "actions/runs/100/attempts/1/jobs?per_page=100": self.jobs,
+            "pulls?state=all&head=fernandobandeira%3Atopic&per_page=100": self.branch_pulls,
+        }
+        if endpoint in payloads:
+            return json.dumps(payloads[endpoint]), self.link
+        raise OSError("Fixture has no GitHub response")
+
+    def decision(self, repo=REPO):
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            MODULE["main"](repo, self.before, self.landed)
+        return out.getvalue().strip(), err.getvalue()
+
+    def reject(self, reason):
+        verdict, explanation = self.decision()
+        self.assertEqual(verdict, "")
+        self.assertIn(reason, explanation)
+
+    def add_run(self, **fields):
+        self.runs["workflow_runs"].append({**self.run, **fields})
+        self.runs["total_count"] += 1
+
+    def change_landed(self, commit):
+        self.landed = self.pull["merge_commit_sha"] = commit
+
+    def test_reuse_identical_full_verdict(self):
+        self.add_run(id=99, run_number=9, conclusion="failure")
+        self.assertEqual(self.decision(), (f"100 {self.tested} {self.tree}", ""))
+
+    def test_relanding_an_already_verified_squash_reuses_its_verdict(self):
+        # An authorized recovery restored main to the parent. The new,
+        # ordinary fast-forward lands the exact historical squash SHA.
+        self.git("update-ref", "refs/heads/main", self.landed)
+        self.git("update-ref", "refs/heads/main", self.before)
+        self.git("update-ref", "refs/heads/main", self.landed, self.before)
+        self.assertEqual(self.decision(), (f"100 {self.tested} {self.tree}", ""))
+
+    def test_pull_request_base_repository_must_match(self):
+        self.pull["base"]["repo"]["full_name"] = "other/fisher"
+        self.reject("No unique pull request")
+
+    def test_unmerged_pull_cannot_supply_a_verdict(self):
+        self.pull["merged_at"] = None
+        self.reject("No unique pull request")
+
+    def test_shared_head_filter_ignores_old_heads_and_other_repositories(self):
+        self.branch_pulls.extend([
+            {**self.pull, "number": 21, "head": {**self.pull["head"], "sha": self.base}},
+            {**self.pull, "number": 22, "head": {**self.pull["head"], "repo": {"full_name": "other/fisher"}}},
+        ])
+        self.assertEqual(self.decision(), (f"100 {self.tested} {self.tree}", ""))
+
+    def test_check_run_created_after_merge_is_rejected(self):
+        self.run["created_at"] = "2026-12-03T13:12:00Z"
+        self.reject("Check run does not belong")
+
+    def test_check_run_must_complete_even_if_conclusion_says_success(self):
+        self.run["status"] = "in_progress"
+        self.reject("Latest Check run did not succeed")
+
+    def test_invalid_repository(self):
+        self.assertIn("Invalid repository", self.decision("no-repo")[1])
+
+    def test_missing_previous_tip(self):
+        self.before = "0" * 40
+        self.reject("Invalid push revision")
+
+    def test_malformed_landed_sha(self):
+        self.landed = "invalid"
+        self.reject("Invalid push revision")
+
+    def test_multi_commit_stack_push(self):
+        intermediate = self.commit(self.tree, self.base)
+        self.change_landed(self.commit(self.tree, intermediate))
+        self.reject("Push is not a single commit")
+
+    def test_two_parent_landing(self):
+        self.change_landed(self.commit(self.tree, self.base, self.head))
+        self.reject("Push is not a single commit")
+
+    def test_direct_ref_update_back_to_old_squash(self):
+        self.before = self.commit(self.tree, self.landed)
+        self.reject("Push is not a single commit")
+
+    def test_changed_workflow(self):
+        self.change_landed(self.commit(self.stage(".github/workflows/check.yml", "Changed"), self.base))
+        self.reject("Push changes the Check workflow or reuse decision")
+
+    def test_changed_decision(self):
+        self.change_landed(self.commit(self.stage("scripts/reuse-mutation-verdict", "Changed"), self.base))
+        self.reject("Push changes the Check workflow or reuse decision")
+
+    def test_mutation_runner_change_can_reuse(self):
+        tree = self.stage("scripts/check-mutants", "New mutation guard")
+        self.head = self.pull["head"]["sha"] = self.run["head_sha"] = self.job["head_sha"] = self.commit(tree, self.base)
+        self.tested = self.commit(tree, self.base, self.head)
+        self.change_landed(self.commit(tree, self.base))
+        self.full["name"] = self.full_step(self.tested)
+        self.assertEqual(self.decision(), (f"100 {self.tested} {tree}", ""))
+
+    def test_paginated_associations(self):
+        self.pulls.extend({**self.pull, "merge_commit_sha": self.tested} for _ in range(99))
+        self.link = '<https://api.github.com/example?page=2>; rel="next"'
+        self.reject("GitHub evidence has another page")
+
+    def test_bad_association_shape(self):
+        self.pulls = {"not": "an array"}
+        self.reject("Invalid GitHub list")
+
+    def test_direct_push(self):
+        self.pulls.clear()
+        self.reject("No unique pull request")
+
+    def test_duplicate_associations(self):
+        self.pulls.append(dict(self.pull))
+        self.reject("No unique pull request")
+
+    def test_unrelated_squash(self):
+        self.pull["merge_commit_sha"] = self.tested
+        self.reject("No unique pull request")
+
+    def test_stack_base(self):
+        self.pull["base"]["ref"] = "lower-layer"
+        self.reject("No unique pull request")
+
+    def test_bad_pr_number(self):
+        self.pull["number"] = True
+        self.reject("Invalid pull request number")
+
+    def test_bad_pr_head(self):
+        self.pull["head"]["sha"] = ""
+        self.reject("Invalid pull request head")
+
+    def test_empty_merge_timestamp(self):
+        self.pull["merged_at"] = ""
+        self.reject("Invalid GitHub timestamp")
+
+    def test_reconstructed_tree_differs(self):
+        self.change_landed(self.commit(self.stage("README.md", "Different"), self.base))
+        self.reject("Reconstructed and landed trees differ")
+
+    def test_unexpected_head_repository(self):
+        self.pull["head"]["repo"]["full_name"] = None
+        self.reject("Invalid head repository")
+
+    def test_unexpected_head_branch(self):
+        self.pull["head"]["ref"] = ""
+        self.reject("Invalid head branch")
+
+    def test_ambiguous_shared_head(self):
+        self.branch_pulls.append({**self.pull, "number": 21})
+        self.reject("PR head is shared by another or missing pull request")
+
+    def test_malformed_branch_association(self):
+        self.branch_pulls = [{**self.pull, "number": True}]
+        self.reject("Invalid associated head pull request number")
+
+    def test_incomplete_run_page(self):
+        self.runs["total_count"] = 2
+        self.reject("Incomplete workflow_runs list")
+
+    def test_invalid_run_page_count(self):
+        self.runs["total_count"] = True
+        self.reject("Incomplete workflow_runs list")
+
+    def test_duplicate_latest_run(self):
+        self.add_run(id=99)
+        self.reject("Ambiguous latest Check run")
+
+    def test_run_numbers_must_be_integers(self):
+        self.run["run_number"] = "9"
+        self.add_run(id=99, run_number="10", conclusion="failure")
+        self.reject("Invalid Check run number")
+
+    def test_invalid_run_id(self):
+        self.run["id"] = "100"
+        self.reject("Invalid Check run ID")
+
+    def test_invalid_run_attempt(self):
+        self.run["run_attempt"] = True
+        self.reject("Invalid Check run attempt")
+
+    def test_invalid_older_attempt(self):
+        self.add_run(id=99, run_number=9, run_attempt="1", updated_at=NOW)
+        self.reject("Invalid Check run attempt")
+
+    def test_older_run_was_rerun(self):
+        self.add_run(id=99, run_number=9, run_attempt=2, updated_at=NOW)
+        self.reject("A rerun overlaps")
+
+    def test_latest_run_was_rerun(self):
+        self.run["run_attempt"] = 2
+        self.reject("Latest Check run was rerun")
+
+    def test_run_identity(self):
+        for field, bad in (
+            ("repository", {"full_name": "other/fisher"}), ("path", "other.yml"),
+            ("event", "push"), ("head_sha", self.base), ("head_repository", {"full_name": "fork/fisher"}),
+            ("head_branch", "other"), ("created_at", "2026-12-03T12:59:00Z"),
+        ):
+            with self.subTest(field=field), patch.dict(self.run, {field: bad}):
+                self.reject("Check run does not belong")
+
+    def test_failures_and_pending_runs_supersede_success(self):
+        self.add_run(id=99, run_number=9)
+        for status, conclusion in (("completed", "failure"), ("in_progress", None)):
+            with self.subTest(status=status), patch.dict(self.run, status=status, conclusion=conclusion):
+                self.reject("Latest Check run did not succeed")
+
+    def test_incomplete_job_page(self):
+        self.jobs["total_count"] = 2
+        self.reject("Incomplete jobs list")
+
+    def test_draft_deferral_is_not_the_mutation_job(self):
+        self.job["name"] = "mutation deferred (draft)"
+        self.reject("No unique mutation job")
+
+    def test_invalid_job_id(self):
+        self.job["id"] = "200"
+        self.reject("Invalid mutation job ID")
+
+    def test_job_from_wrong_attempt(self):
+        self.job["run_attempt"] = 2
+        self.reject("Mutation job belongs to another attempt")
+
+    def test_other_run_or_head(self):
+        for field, bad in (("run_id", 99), ("head_sha", self.before)):
+            with self.subTest(field=field), patch.dict(self.job, {field: bad}):
+                self.reject("Mutation job belongs to another run or head")
+
+    def test_job_must_pass_at_merge(self):
+        for field, bad in (("status", "in_progress"), ("conclusion", "failure"),
+                           ("completed_at", "2026-12-03T13:12:17Z")):
+            with self.subTest(field=field), patch.dict(self.job, {field: bad}):
+                self.reject("Mutation job did not pass before merge")
+
+    def test_bad_completion_time(self):
+        for bad in ("", "2026-13-01T00:00:00Z", 0, None):
+            with self.subTest(bad=bad), patch.dict(self.job, completed_at=bad):
+                self.reject("Run full mutation")
+
+    def test_historical_job_has_no_full_step(self):
+        self.full["name"] = "Reconcile mutation"
+        self.reject("Missing or ambiguous job step: Reconcile whole-workspace mutation")
+
+    def test_scoped_prose_or_failed_reconciliation(self):
+        for outcome in ("skipped", "failure"):
+            with self.subTest(outcome=outcome), patch.dict(self.full, conclusion=outcome):
+                self.reject("Job step did not succeed: Reconcile whole-workspace mutation")
+
+    def test_full_step_pending(self):
+        self.full["status"] = "in_progress"
+        self.reject("Job step did not succeed: Reconcile whole-workspace mutation")
+
+    def test_ambiguous_full_steps(self):
+        self.job["steps"].append(dict(self.full))
+        self.reject("Missing or ambiguous job step: Reconcile whole-workspace mutation")
+
+    def test_checkout_unsuccessful(self):
+        self.checkout["conclusion"] = "failure"
+        self.reject("Job step did not succeed: Run actions/checkout")
+
+    def test_test_identity_from_another_pr(self):
+        self.full["name"] = self.full_step(self.tested, 21)
+        self.reject("Full reconciliation does not identify")
+
+    def test_malformed_test_identity(self):
+        self.full["name"] = self.full_step("not-a-sha")
+        self.reject("Full reconciliation does not identify")
+
+    def test_fetch_failed(self):
+        self.full["name"] = self.full_step("1" * 40)
+        self.reject("Run full mutation")
+
+    def test_reconciled_commit_has_wrong_base(self):
+        older = self.commit(self.tree)
+        self.full["name"] = self.full_step(self.commit(self.tree, older, self.head))
+        self.reject("Tested merge did not use the previous tip")
+
+    def test_reconciled_commit_has_wrong_head(self):
+        other = self.commit(self.tree, self.before)
+        self.full["name"] = self.full_step(self.commit(self.tree, self.before, other))
+        self.reject("Tested merge did not use the previous tip")
+
+    def test_reconciled_commit_has_wrong_tree(self):
+        other_tree = self.stage("README.md", "Different")
+        self.full["name"] = self.full_step(self.commit(other_tree, self.before, self.head))
+        self.reject("Tested and landed trees differ")
+
+
+if __name__ == "__main__":
+    unittest.main()

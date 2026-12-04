@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Fixtures for the mutation event-context check."""
+
+from pathlib import Path
+import runpy
+from tempfile import TemporaryDirectory
+import unittest
+
+
+ROOT = Path(__file__).resolve().parent.parent
+CHECK = runpy.run_path(str(ROOT / "scripts/check-mutation-event"))["check"]
+WORKFLOW = Path(".github/workflows/check.yml")
+
+
+class EventIsolation(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.workflow = (ROOT / WORKFLOW).read_text(encoding="utf-8")
+        self.write(WORKFLOW, self.workflow)
+        self.write("scripts/check-mutants", "#!/usr/bin/env python3\nimport mutation_watchdog\n")
+        self.write("scripts/mutation_watchdog.py", "")
+        for path in ("install-rust-toolchain", "classify-prose-pr", "classify-mutation-pr"):
+            self.write(f"scripts/{path}", "")
+
+    def write(self, path, contents):
+        path = self.root / path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(contents, encoding="utf-8")
+
+    def errors(self, *sources):
+        return CHECK(self.root, map(Path, sources))
+
+    def test_allow_list_accepts_routing_and_identity_lines(self):
+        self.assertEqual(self.errors(), [])
+
+    def test_runner_cannot_read_event_name(self):
+        self.write("scripts/check-mutants", 'event = os.environ["GITHUB_EVENT_NAME"]\n')
+        self.assertIn("scripts/check-mutants:1", self.errors()[0])
+
+    def test_imported_watchdog_cannot_read_ref(self):
+        self.write("scripts/mutation_watchdog.py", 'os.getenv("GITHUB_HEAD_REF")\n')
+        self.assertIn("scripts/mutation_watchdog.py:1", self.errors()[0])
+
+    def test_reconciler_cannot_read_event_payload(self):
+        path = "scripts/mutation-bindings/src/main.rs"
+        self.write(path, 'std::env::var("GITHUB_EVENT_PATH");\n')
+        self.assertIn(path, self.errors(path)[0])
+
+    def test_workflow_step_cannot_read_event_context(self):
+        for expression in ("${{ github.event_name }}", "${{ github.event.action }}",
+                           "${{ github['ref'] }}", "$GITHUB_BASE_REF"):
+            with self.subTest(expression=expression):
+                self.write(WORKFLOW, self.workflow.replace("scripts/check-mutants --self-test",
+                                                            f"scripts/check-mutants --self-test {expression}"))
+                self.assertIn("mutation", self.errors()[0])
+
+    def test_allowed_expression_cannot_be_copied_to_another_step(self):
+        self.write(WORKFLOW, self.workflow.replace("scripts/check-mutants --self-test",
+                                                    "scripts/check-mutants --self-test ${{ github.sha }}"))
+        self.assertIn("mutation", self.errors()[0])
+
+    def test_job_env_cannot_pass_event_context_to_steps(self):
+        self.write(WORKFLOW, self.workflow.replace("      REUSED_VERDICT:",
+                                                    "      EVENT: ${{ github.event_name }}\n      REUSED_VERDICT:"))
+        self.assertIn("event context in the job environment", self.errors()[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

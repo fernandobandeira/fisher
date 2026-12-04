@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Print the PR run, tested commit and tree, or leave the full mutation run selected."""
+
+from datetime import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+
+WORKFLOW = ".github/workflows/check.yml"
+DECISION = "scripts/reuse-mutation-verdict"  # Standalone. Add any repository imports here.
+CHECKOUT = "Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803"
+FULL = "Reconcile whole-workspace mutation"
+MUTATION_JOB = "mutation"
+REPO = r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
+SHA = r"[0-9a-f]{40}"
+TIMESTAMP = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+
+
+def git(*args):
+    return subprocess.check_output(("git", *args), timeout=12, stderr=subprocess.PIPE, text=True).strip()
+
+
+def fetch(*commits):
+    git("fetch", "--no-tags", "--no-recurse-submodules", "origin", *commits)
+
+
+def api(repo, path):
+    # CI supplies the workflow token. Local read-only probes can also
+    # use the public API without a token.
+    request = Request(f"https://api.github.com/repos/{repo}/{path}")
+    if token := os.environ.get("GITHUB_TOKEN"):
+        request.add_header("Authorization", f"Bearer {token}")
+    with urlopen(request, timeout=8) as response:
+        return response.read().decode("utf-8-sig"), response.headers.get("Link", "")
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def unique(items, reason):
+    require(len(items) == 1, reason)
+    return items[0]
+
+
+def match(pattern, value, reason):
+    require(isinstance(value, str) and re.fullmatch(pattern, value), reason)
+    return value
+
+
+def positive(value, reason):
+    require(type(value) is int and value > 0, reason)
+    return value
+
+
+def timestamp(value):
+    match(TIMESTAMP + "Z", value, "Invalid GitHub timestamp")
+    return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+
+
+def page(repo, path, key=None):
+    body, link = api(repo, path)
+    require('rel="next"' not in link, "GitHub evidence has another page")
+    data = json.loads(body)
+    items = data[key] if key else data
+    require(isinstance(items, list), "Invalid GitHub list")
+    if key:
+        total = data["total_count"]
+        require(type(total) is int and total == len(items), f"Incomplete {key} list")
+    return items
+
+
+def successful_step(job, description, matches):
+    step = unique([step for step in job["steps"] if matches(step["name"])],
+                  f"Missing or ambiguous job step: {description}")
+    require(step["status"] == "completed" and step["conclusion"] == "success",
+            f"Job step did not succeed: {description}")
+    return step["name"]
+
+
+def tested_merge(job, number):
+    # GitHub evaluates the ref and SHA in the step name from the event
+    # context. The workflow pins each mutation checkout to that same SHA.
+    successful_step(job, CHECKOUT, lambda name: name == CHECKOUT)
+    name = successful_step(job, FULL, lambda name: name.startswith(FULL + " ("))
+    prefix = re.escape(f"{FULL} (refs/pull/{number}/merge at ")
+    identity = re.fullmatch(rf"{prefix}({SHA})\)", name)
+    require(identity, "Full reconciliation does not identify this pull request's tested merge")
+    return identity[1]
+
+
+def decide(repo, before, landed):
+    match(REPO, repo, "Invalid repository")
+    for revision in (before, landed):
+        match(r"(?!0{40})" + SHA, revision, "Invalid push revision")
+    fetch(landed)
+    require(git("rev-list", "--parents", "-n", "1", landed).split() == [landed, before],
+            "Push is not a single commit on the previous tip")
+    require(not git("diff", "--name-only", before, landed, "--", WORKFLOW, DECISION),
+            "Push changes the Check workflow or reuse decision")
+
+    pulls = page(repo, f"commits/{landed}/pulls?per_page=100")
+    pr = unique([
+        pr for pr in pulls
+        if pr["merge_commit_sha"] == landed and pr["merged_at"] is not None
+        and pr["base"]["ref"] == "main" and pr["base"]["repo"]["full_name"] == repo
+    ], "No unique pull request merged as the pushed commit into main")
+    merged = timestamp(pr["merged_at"])
+    opened = timestamp(pr["created_at"])
+    head = match(SHA, pr["head"]["sha"], "Invalid pull request head")
+    number = positive(pr["number"], "Invalid pull request number")
+    fetch(head)
+    tree = git("rev-parse", f"{landed}^{{tree}}")
+    # Reconstruct the merge before reading any claim about the tested SHA.
+    require(git("merge-tree", "--write-tree", before, head) == tree, "Reconstructed and landed trees differ")
+
+    head_repo = match(REPO, pr["head"]["repo"]["full_name"], "Invalid head repository")
+    head_ref = match(r"[^\s]+", pr["head"]["ref"], "Invalid head branch")
+    owner = head_repo.split("/")[0]
+    query = urlencode({"state": "all", "head": f"{owner}:{head_ref}", "per_page": 100})
+    shared_head = [
+        positive(pull["number"], "Invalid associated head pull request number")
+        for pull in page(repo, f"pulls?{query}")
+        if pull["head"]["sha"] == head and pull["head"]["repo"]["full_name"] == head_repo
+    ]
+    # GitHub can drop a run's PR associations after merge. Reject another
+    # PR on this same branch and SHA before relying on the checkout step.
+    require(shared_head == [number], "PR head is shared by another or missing pull request")
+
+    endpoint = f"actions/workflows/check.yml/runs?event=pull_request&head_sha={head}&per_page=100"
+    runs = page(repo, endpoint, "workflow_runs")
+    newest = max(positive(run["run_number"], "Invalid Check run number") for run in runs)
+    run = unique([run for run in runs if run["run_number"] == newest], "Ambiguous latest Check run")
+    run_id = positive(run["id"], "Invalid Check run ID")
+    created = timestamp(run["created_at"])
+    require(
+        run["repository"]["full_name"] == repo and run["path"] == WORKFLOW
+        and run["event"] == "pull_request" and run["head_sha"] == head
+        and run["head_repository"]["full_name"] == head_repo
+        and run["head_branch"] == head_ref and opened <= created <= merged,
+        "Check run does not belong to the merged pull request's head and lifetime",
+    )
+    for candidate in runs:
+        positive(candidate["run_attempt"], "Invalid Check run attempt")
+    require(run["run_attempt"] == 1, "Latest Check run was rerun")
+    require(not any(
+        other["run_attempt"] != 1 and timestamp(other["updated_at"]) >= created for other in runs
+    ), "A rerun overlaps the latest Check run")
+    require(run["status"] == "completed" and run["conclusion"] == "success",
+            "Latest Check run did not succeed")
+
+    jobs = page(repo, f"actions/runs/{run_id}/attempts/1/jobs?per_page=100", "jobs")
+    job = unique([job for job in jobs if job["name"] == MUTATION_JOB], "No unique mutation job")
+    positive(job["id"], "Invalid mutation job ID")
+    require(type(job["run_attempt"]) is int and job["run_attempt"] == 1,
+            "Mutation job belongs to another attempt")
+    require(type(job["run_id"]) is int and job["run_id"] == run_id and job["head_sha"] == head,
+            "Mutation job belongs to another run or head")
+    require(job["status"] == "completed" and job["conclusion"] == "success"
+            and created <= timestamp(job["completed_at"]) <= merged, "Mutation job did not pass before merge")
+    tested = tested_merge(job, number)
+    # The temporary merge ref can disappear. Resolve the event SHA directly.
+    fetch(tested)
+    require(git("rev-list", "--parents", "-n", "1", tested).split() == [tested, before, head],
+            "Tested merge did not use the previous tip and final head")
+    require(git("rev-parse", f"{tested}^{{tree}}") == tree, "Tested and landed trees differ")
+    return f"{run_id} {tested} {tree}"
+
+
+def main(repo, before, landed):
+    try:
+        print(decide(repo, before, landed))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as error:
+        print(f"Run full mutation: {error}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

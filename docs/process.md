@@ -59,7 +59,7 @@ Record approval-to-merge time, branch updates after approval, and time to all re
 
 #### When `main` is red
 
-Fisher is owned by a personal GitHub account, so a merge queue is unavailable. The Check run triggered by the push to `main` is the only test of the combined tree as it actually lands. See [GitHub's merge queue availability](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue#who-can-use-this-feature).
+Fisher is owned by a personal GitHub account, so a merge queue is unavailable. The Check run triggered by the push to `main` always runs `check` and `coverage` against the combined tree as it lands, including saving the caches that pull requests read. It runs full mutation unless the merged pull request already passed verified [whole-workspace mutation on that identical tree](guardrails/mutation.md#reusing-a-verdict-on-main). A pull request merged behind `main` still gets a fresh full run. See [GitHub's merge queue availability](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue#who-can-use-this-feature).
 
 Any agent working on a PR that finds the latest Check run on `main` red fixes `main` first in a PR that holds only the fix. Resume work on the original PR once the Check run on `main` is green again.
 

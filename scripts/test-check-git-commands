@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Pin the forbidden Git calls and legitimate near misses."""
+
+from pathlib import Path
+import runpy
+import unittest
+
+GUARD = runpy.run_path(str(Path(__file__).with_name("check-git-commands")))
+VIOLATIONS = GUARD["violations"]
+
+
+class GitCommands(unittest.TestCase):
+    def test_depth_options(self):
+        options = ("--depth=2", "--shallow-since yesterday", "--shallow-exclude=main",
+                   "--deepen 2", "--update-shallow")
+        for command in ("fetch", "clone", "pull"):
+            for option in options:
+                with self.subTest(command=command, option=option):
+                    source = f'#!/bin/sh\nif git -C "$repo" {command} origin \\\n  {option}; then :; fi\n'
+                    self.assertIn(option.split()[0].split("=")[0],
+                                  "\n".join(VIOLATIONS("scripts/example", source)))
+
+    def test_config_writes(self):
+        for args in ("core.bare true", "--local core.bare true", "--global --unset core.bare",
+                     "set core.bare true", "unset core.bare", "--replace-all core.bare true",
+                     "--rename-section old new", "remove-section old", "--edit"):
+            with self.subTest(args=args):
+                source = f'#!/bin/sh\nvalue="$(git -C "$repo" config {args})"\n'
+                self.assertIn("config write", "\n".join(VIOLATIONS("scripts/example", source)))
+
+    def test_init(self):
+        for source in ('#!/bin/sh\ngit -C "$dir" init\n',
+                       'subprocess.run(["git", "-C", str(directory), "init"])'):
+            with self.subTest(source=source):
+                path = "scripts/example.sh" if source.startswith("#!") else "scripts/example.py"
+                self.assertIn("git init", "\n".join(VIOLATIONS(path, source)))
+
+    def test_python_literal_calls(self):
+        source = '''
+subprocess.run(["git", "-C", str(repo), "clone", "--depth", "1"])
+self.git(repo, "config", "--add", "core.bare", "true")
+'''
+        findings = list(VIOLATIONS("scripts/example.py", source))
+        self.assertEqual(len(findings), 2)
+        self.assertIn("git clone uses --depth", findings[0])
+        self.assertIn("config write", findings[1])
+
+    def test_workflow_checks_run_commands(self):
+        source = """
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Never use git fetch --depth
+        run: |
+          # git fetch --depth 1
+          git pull --deepen=2
+      - run: 'git fetch --update-shallow'
+"""
+        findings = list(VIOLATIONS(".github/workflows/example.yml", source))
+        self.assertEqual(len(findings), 2)
+        self.assertIn("git pull uses --deepen", findings[0])
+        self.assertIn("git fetch uses --update-shallow", findings[1])
+
+    def test_reads_explicit_files_and_full_fetches(self):
+        source = '''#!/bin/sh
+git config --local core.bare
+git config --local --get-all remote.origin.url
+git config get --all remote.origin.url
+git config list --show-origin
+git config --file "$file" core.bare false
+git config set --file="$file" core.bare false
+git config -f "$file" --unset core.bare
+git fetch --no-tags origin
+git clone origin
+git pull --ff-only origin main
+git fetch origin -- --depth
+'''
+        self.assertEqual(list(VIOLATIONS("scripts/example", source)), [])
+
+    def test_reviewed_temporary_repositories(self):
+        examples = {
+            "scripts/test-check-repository": '''#!/usr/bin/env python3
+git(repo, "init", "-q", "-b", "main")
+git(enclosing, "config", "--local", "core.bare", "true")
+git(checkout, "fetch", "--depth=1", "--no-tags", str(origin), "main")
+''',
+            "scripts/test-advisory-db": '''#!/usr/bin/env python3
+git("-C", str(cls.upstream), "init", "-q")
+self.git("-C", str(self.db), "config", "--local", "include.path", str(included))
+''',
+        }
+        for path, source in examples.items():
+            with self.subTest(path=path):
+                self.assertEqual(list(VIOLATIONS(path, source)), [])
+        self.assertEqual(len(list(VIOLATIONS("scripts/example.py",
+                                             examples["scripts/test-check-repository"]))), 3)
+        redirected = examples["scripts/test-advisory-db"].replace("str(self.db)", '"."')
+        self.assertIn("config write", "\n".join(VIOLATIONS("scripts/test-advisory-db", redirected)))
+
+    def test_comments_and_prose(self):
+        shell = """#!/bin/sh
+# git init
+echo 'git config core.bare true'
+printf '%s' 'git fetch --depth 1'
+cat <<'EXAMPLE'
+git pull --update-shallow
+EXAMPLE
+git clone --shallow-since=yesterday origin
+"""
+        findings = list(VIOLATIONS("scripts/example", shell))
+        self.assertEqual(len(findings), 1)
+        self.assertIn("git clone uses --shallow-since", findings[0])
+        self.assertEqual(list(VIOLATIONS("scripts/example.py",
+                                         '# git init\nmessage = "git fetch --depth 1"')), [])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

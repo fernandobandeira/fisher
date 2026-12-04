@@ -1,7 +1,20 @@
 #!/bin/sh
 set -eu
 
-cd "$(dirname "$0")/.."
+# The checks read the working tree. Only commit-msg needs Git's staged index.
+# Clear every inherited Git variable before running Git or starting fixtures.
+git_variables=$(env | sed -n 's/^\(GIT_[a-zA-Z0-9_]*\)=.*/\1/p')
+# The names above are shell identifiers and must split into separate arguments.
+unset $git_variables
+
+cd -P "$(dirname "$0")/.."
+. scripts/check-repository.sh
+repository_snapshot
+trap 'repository_finish "$?"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 if ! command -v cargo >/dev/null 2>&1; then
     export PATH="$HOME/.cargo/bin:$PATH"
 fi
@@ -58,6 +71,9 @@ if ! python3 -Ic 'import sys; sys.exit(sys.version_info < (3, 9))'; then
     exit 1
 fi
 
+check 'Repository fixtures' 'scripts/test-check-repository' scripts/test-check-repository
+check 'Git command fixtures' 'scripts/test-check-git-commands' scripts/test-check-git-commands
+check 'Git commands' 'scripts/check-git-commands' scripts/check-git-commands
 check Format 'cargo fmt --all' cargo fmt --all -- --check
 check Lints 'scripts/check' crates_inherit_lints
 check 'Doctest fixtures' 'scripts/check-doctests --self-test' scripts/check-doctests --self-test
@@ -129,9 +145,6 @@ check 'Deferred work format' 'cargo xtask todos' cargo xtask todos
 
 # Populate Cargo's registry and package cache for the offline dependency check.
 check 'Locked dependencies' 'cargo fetch --locked' cargo fetch --locked
-# Git hooks export paths for Fisher's checkout. The advisory database is a separate repository.
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX \
-    GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_SHALLOW_FILE
 advisory_refresh=
 if [ "${CI:-}" = true ]; then
     advisory_refresh=${FISHER_ADVISORY_DB_REFRESH_RESULT:-}

@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Exercise scripts/check under a stand-in hook in temporary repositories."""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPTS = Path(__file__).resolve().parent
+GIT_ENV = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+
+
+def git(repo, *args):
+    return subprocess.check_output(
+        ["git", "-C", str(repo), "-c", "user.name=Fixture",
+         "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
+         "-c", "core.hooksPath=/dev/null", *args],
+        env={**GIT_ENV, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+             "GIT_TEMPLATE_DIR": "", "GIT_ALLOW_PROTOCOL": "file"},
+        text=True,
+    ).strip()
+
+
+class RepositoryCheck(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.enclosing = self.root / "enclosing"
+        self.origin = self.root / "origin"
+        for repo in (self.enclosing, self.origin):
+            repo.mkdir()
+            git(repo, "init", "-q", "-b", "main")
+            git(repo, "commit", "-qm", "Base", "--allow-empty")
+        git(self.origin, "commit", "-qm", "Tip", "--allow-empty")
+        self.checkout = self.root / "checkout"
+        git(self.enclosing, "worktree", "add", "-qb", "check-under-test", str(self.checkout))
+
+        scripts = self.checkout / "scripts"
+        scripts.mkdir()
+        for source in SCRIPTS.iterdir():
+            if source.is_file() and os.access(source, os.X_OK):
+                self.executable(scripts / source.name, "#!/bin/sh\nexit 0\n")
+        for path in ("check", "check-repository.sh"):
+            shutil.copy2(SCRIPTS / path, scripts / path)
+        for path in ("scripts/run-clock-match-fixtures", "scripts/run-ponder-match", "strength/test-ordering.py"):
+            helper = self.checkout / path
+            helper.parent.mkdir(parents=True, exist_ok=True)
+            helper.write_text("raise SystemExit(0)\n")
+        manifest = self.checkout / "crates/example/Cargo.toml"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text("[lints]\nworkspace = true\n")
+        cargo = self.root / "cargo"
+        self.executable(cargo, """#!/bin/sh
+case "$*" in
+    "deny --version") echo 'cargo-deny 0.22.0' ;;
+    "test --locked --release "*) echo 'test result: ok. 14 passed; 0 failed; 0 ignored' ;;
+esac
+""")
+        self.printed_env = self.root / "fixture-environment"
+        probe = scripts / "test-check-repository"
+        # Keep the environment witness as data and run each fault in this process
+        # with the same isolated Git helper that created the repositories.
+        self.executable(probe, f"""#!{sys.executable}
+import os
+from pathlib import Path
+import subprocess
+Path({str(self.printed_env)!r}).write_text("\\n".join(sorted(
+    key for key in os.environ if key.startswith("GIT_")
+)))
+raise SystemExit(subprocess.call([{sys.executable!r}, {__file__!r}, "--plant",
+                                  os.environ["REPOSITORY_FIXTURE"], {str(self.root)!r}]))
+""")
+        self.git_dir = git(self.checkout, "rev-parse", "--absolute-git-dir")
+
+    @staticmethod
+    def executable(file, contents):
+        file.write_text(contents)
+        file.chmod(0o755)
+
+    def check(self, fault="none", expected=0):
+        result = subprocess.run(
+            [str(self.checkout / "scripts/check")], cwd=self.checkout,
+            env={**GIT_ENV, "PATH": f"{self.root}{os.pathsep}{GIT_ENV['PATH']}",
+                 "REPOSITORY_FIXTURE": fault, "CARGO_NET_OFFLINE": "true",
+                 "GIT_DIR": self.git_dir, "GIT_WORK_TREE": str(self.checkout),
+                 "GIT_INDEX_FILE": f"{self.git_dir}/index",
+                 "GIT_COMMON_DIR": str(self.enclosing / ".git"), "GIT_PREFIX": "",
+                 "GIT_SHALLOW_FILE": str(self.enclosing / ".git/shallow"),
+                 "GIT_OBJECT_DIRECTORY": str(self.enclosing / ".git/objects"),
+                 "GIT_ALTERNATE_OBJECT_DIRECTORIES": "", "GIT_CONFIG_COUNT": "1",
+                 "GIT_CONFIG_KEY_0": "core.bare", "GIT_CONFIG_VALUE_0": "false"},
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        return result.stderr
+
+    def test_untouched_repository(self):
+        self.assertEqual(self.check(), "")
+
+    def test_fixture_starts_without_hook_variables(self):
+        self.check()
+        self.assertEqual(self.printed_env.read_text(), "")
+
+    def test_shared_config_write(self):
+        self.assertIn("shared config changed", self.check("config", expected=1))
+
+    def test_shallow_boundary(self):
+        self.assertIn("shallow state or boundary changed", self.check("shallow", expected=1))
+
+    def test_already_shallow_boundary(self):
+        plant("shallow", self.root)
+        self.assertIn("shallow state or boundary changed", self.check("boundary", expected=1))
+
+    def test_ref_outside_active_worktrees(self):
+        self.assertIn("refs/tags/planted", self.check("ref", expected=1))
+
+    def test_ref_updates_from_active_worktrees_and_fetches(self):
+        self.assertEqual(self.check("routine-updates"), "")
+
+    def test_failed_check_still_compares_and_preserves_exit_status(self):
+        self.assertIn("shared config changed", self.check("failed-check", expected=23))
+
+
+def plant(fault, root):
+    enclosing = root / "enclosing"
+    checkout = root / "checkout"
+    origin = root / "origin"
+    if fault in {"config", "failed-check"}:
+        git(enclosing, "config", "--local", "core.bare", "true")
+    elif fault == "shallow":
+        git(checkout, "fetch", "--depth=1", "--no-tags", str(origin), "main")
+    elif fault == "boundary":
+        parent = git(origin, "rev-parse", "HEAD^")
+        git(checkout, "fetch", "--no-tags", str(origin), parent)
+        # Retain a shallow boundary with a different commit.
+        (enclosing / ".git/shallow").write_text(parent + "\n")
+    elif fault == "ref":
+        git(checkout, "update-ref", "refs/tags/planted", "HEAD")
+    elif fault == "routine-updates":
+        git(checkout, "fetch", "--no-tags", str(origin), "main")
+        git(checkout, "update-ref", "refs/remotes/origin/main", "FETCH_HEAD")
+        git(checkout, "update-ref", "refs/t3/orchestration-v2/checkpoints/fixture/ordinal/1", "HEAD")
+        git(checkout, "update-ref", "refs/heads/check-under-test", "FETCH_HEAD")
+        git(enclosing, "update-ref", "refs/heads/main", git(checkout, "rev-parse", "FETCH_HEAD"))
+        git(enclosing, "read-tree", "HEAD")
+    return 23 if fault == "failed-check" else 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--plant"]:
+        sys.exit(plant(sys.argv[2], Path(sys.argv[3])))
+    unittest.main(verbosity=2)

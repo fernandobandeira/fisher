@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Check literal Git calls in repository scripts and workflow run steps."""
+
+import ast
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+SCOPES = ("scripts", ".githooks", ".claude/hooks", ".github/workflows")
+DEPTH_OPTIONS = {"--depth", "--shallow-since", "--shallow-exclude", "--deepen", "--update-shallow"}
+COMMANDS = {"fetch", "clone", "pull", "config", "init"}
+CONFIG_READS = {
+    "--list", "-l", "--get", "--get-all", "--get-regexp", "--get-urlmatch",
+    "--get-color", "--get-colorbool",
+}
+CONFIG_WRITES = {
+    "--add", "--replace-all", "--unset", "--unset-all", "--rename-section", "--remove-section",
+    "--edit", "-e", "set", "unset", "rename-section", "remove-section", "edit",
+}
+# The arguments identify individual calls. A new init or fixture config write
+# needs its own entry after review of the temporary directory and environment.
+EXCEPTIONS = {
+    "scripts/check-guard-change": {
+        ("git(<repo>)", "init", "-q", "-b", "main"): "The fixture initializes its TemporaryDirectory after clearing Git variables.",
+        ("git(<repo>)", "config", "core.hooksPath", "<str(repo / 'no-hooks')>"): "Disable hooks in the temporary repository.",
+        ("git(<repo>)", "config", "user.name", "Guard-Change fixture"): "Set the fixture commit author in the temporary repository.",
+        ("git(<repo>)", "config", "user.email", "fixture@example.invalid"): "Set the fixture commit address in the temporary repository.",
+        ("git(<repo>)", "config", "commit.gpgsign", "false"): "Create unsigned fixture commits in the temporary repository.",
+        ("git(<repo>)", "config", "merge.gpgsign", "false"): "Create unsigned fixture merges in the temporary repository.",
+        ("git(<repo>)", "config", "core.commentChar", "<prefix>"): "Exercise the comment prefix in the temporary repository.",
+    },
+    "scripts/test-close-ticket": {
+        ("self.git(<root>)", "init", "-q", "-b", "main", "<str(self.origin)>"): "Create a local origin under the fixture's temporary directory.",
+    },
+    "scripts/test-check-prose": {
+        ("self.git()", "init", "-q"): "Initialize a TemporaryDirectory with the fixture's clean Git environment.",
+        ("self.git()", "config", "user.name", "Fisher CI"): "Set the fixture commit author in the temporary repository.",
+        ("self.git()", "config", "user.email", "ci@example.invalid"): "Set the fixture commit address in the temporary repository.",
+        ("self.git()", "config", "commit.gpgsign", "false"): "Create unsigned fixture commits in the temporary repository.",
+        ("self.git()", "config", "core.hooksPath", "/dev/null"): "Disable hooks in the temporary repository.",
+        ("self.git()", "config", "core.fileMode", "true"): "Exercise file mode changes in the temporary repository.",
+    },
+    "scripts/check-mutants": {
+        ("git()", "init", "--quiet"): "Existing fixture initializes a TemporaryDirectory with a clean environment and cwd.",
+        ("git()", "config", "diff.renames", "true"): "Existing fixture sets rename behavior in that temporary repository.",
+    },
+    "scripts/test-advisory-db": {
+        ("argv", "-C", "<str(self.root)>", "init", "-q", "-b", "main"): "Create the isolated enclosing checkout used to run scripts/check.",
+        ("git()", "-C", "<str(cls.upstream)>", "init", "-q"): "Create the advisory origin in the temporary directory with a clean Git environment.",
+        ("self.git()", "-C", "<str(self.db)>", "config", "--local", "<setting>", "<URL>"): "Plant an origin rewrite in the temporary advisory clone.",
+        ("self.git()", "-C", "<str(self.db)>", "config", "--local", "--unset", "<setting>"): "Clear the planted rewrite in the temporary advisory clone.",
+        ("self.git()", "-C", "<str(self.db)>", "config", "--local", "include.path", "<str(included)>"): "Plant a config include in the temporary advisory clone.",
+        ("self.git()", "-C", "<str(self.db)>", "config", "--local", "extensions.worktreeConfig", "true"): "Enable the worktree config fixture in the temporary clone.",
+        ("self.git()", "-C", "<str(self.db)>", "config", "--worktree", "<f'url.{URL}.insteadOf'>", "<URL>"): "Plant a worktree rewrite in the temporary clone.",
+    },
+    "scripts/test-check-repository": {
+        ("git(<repo>)", "init", "-q", "-b", "main"): "Initialize the stand-in enclosing repository in a TemporaryDirectory.",
+        ("git(<enclosing>)", "config", "--local", "core.bare", "true"): "Plant the config fault in the stand-in enclosing repository.",
+        ("git(<checkout>)", "fetch", "--depth=1", "--no-tags", "<str(origin)>", "main"):
+            "Plant the shallow boundary by fetching from a second temporary repository.",
+    },
+}
+
+# Tokenize literal shell words separately from comments and command separators.
+# Include one level of command substitution within a quoted word.
+SUBSTITUTION = r"""\$\((?:[^()"'\\]|\\.|"[^"]*"|'[^']*')*\)"""
+SHELL_TOKEN = re.compile(
+    rf"""\\\n|\#[^\n]*|"(?:{SUBSTITUTION}|\\.|[^"\\])*"|'[^']*'|[$]?\(|<<-?|[\n;)|&<>]|[^\s"'#;()|&<>\\]+"""
+)
+SHELL_PREFIX = {"if", "elif", "then", "else", "while", "until", "do", "!", "{", "command", "exec", "env"}
+VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
+
+
+def git_arguments(words, context="argv"):
+    """Skip Git's global options and return its subcommand and arguments."""
+    index = 0
+    while index < len(words) and words[index].startswith("-"):
+        index += 2 if words[index] in VALUE_OPTIONS else 1
+    if index < len(words) and words[index] in COMMANDS:
+        return index, (context, *words)
+    return 0, ()
+
+
+def shell_commands(source, start_line):
+    """Read literal commands, including continued lines and command substitutions."""
+    words = []
+    line = start_line
+    position = 0
+    word_end = -1
+    heredoc = None
+    through = None
+    for match in SHELL_TOKEN.finditer(source):
+        line += source.count("\n", position, match.start())
+        position = match.end()
+        token = match[0]
+        if through is not None and match.start() < through:
+            line += token.count("\n")
+            continue
+        if token == "\\\n":
+            line += 1
+            continue
+        if token.startswith("#"):
+            continue
+        if token.startswith('"'):
+            for substitution in re.finditer(SUBSTITUTION, token):
+                yield from shell_commands(substitution[0][2:-1], line)
+        if token in {"\n", ";", "(", "$(", ")", "|", "&", "<", ">", "<<", "<<-"}:
+            if words:
+                yield words[0][0], [word for _, word in words]
+                words = []
+            if token.startswith("<<"):
+                heredoc = ""
+            elif token == "\n" and heredoc:
+                delimiter = re.search(rf"(?m)^[ \t]*{re.escape(heredoc)}[ \t]*$", source[position:])
+                through = position + delimiter.end() if delimiter else len(source)
+                heredoc = None
+        else:
+            word = token[1:-1] if token.startswith(('"', "'")) else token
+            if heredoc == "":
+                heredoc = word
+            elif words and match.start() == word_end:
+                first_line, first_word = words[-1]
+                words[-1] = first_line, first_word + word
+            elif words or (word not in SHELL_PREFIX and not re.match(r"^[A-Za-z_]\w*=", word)):
+                words.append((line, word))
+            word_end = position
+        line += token.count("\n")
+    if words:
+        yield words[0][0], [word for _, word in words]
+
+
+def workflow_steps(source):
+    lines = source.splitlines()
+    for index, line in enumerate(lines):
+        match = re.match(r"^( *)(?:- )?run:\s*(.*)$", line)
+        if not match:
+            continue
+        indent = len(match[1]) + (2 if line.lstrip().startswith("- ") else 0)
+        value = match[2]
+        if re.fullmatch(r"(?:&[\w-]+ )?[|>][+-]?(?:\s+#.*)?", value):
+            body = []
+            for following in lines[index + 1:]:
+                if following.strip() and len(following) - len(following.lstrip()) <= indent:
+                    break
+                body.append(following)
+            yield index + 2, (" " if ">" in value else "\n").join(body)
+        elif not value.startswith("*"):
+            if value.startswith(("'", '"')) and value.endswith(value[0]):
+                value = value[1:-1]
+            yield index + 1, value
+
+
+def python_word(node):
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return f"<{ast.unparse(node)}>"
+
+
+def python_commands(source):
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.List, ast.Tuple)) and node.elts:
+            words = [python_word(item) for item in node.elts]
+            if words[0] in {"git", "/usr/bin/git"}:
+                yield node.lineno, git_arguments(words[1:])
+        elif isinstance(node, ast.Call) and (
+            isinstance(node.func, ast.Name) and node.func.id == "git"
+            or isinstance(node.func, ast.Attribute) and node.func.attr == "git"
+        ):
+            words = [python_word(item) for item in node.args]
+            # Fixture helpers can take a repository path before Git's arguments.
+            repository = words.pop(0) if words and words[0].startswith("<") else ""
+            yield node.lineno, git_arguments(words, f"{ast.unparse(node.func)}({repository})")
+
+
+def config_write(arguments):
+    options = {arg.split("=", 1)[0] for arg in arguments if arg.startswith("-")}
+    values = []
+    skip = False
+    for arg in arguments:
+        if skip:
+            skip = False
+        elif arg in {"--file", "-f", "--blob", "--type", "--default"}:
+            skip = True
+        elif not arg.startswith("-"):
+            values.append(arg)
+    if options & CONFIG_WRITES or (values and values[0] in CONFIG_WRITES):
+        return True
+    if options & CONFIG_READS or (values and values[0] in {"get", "list"}):
+        return False
+    return len(values) > 1
+
+
+def problem(path, git_call):
+    offset, words = git_call
+    if not words or words in EXCEPTIONS.get(path, {}):
+        return None
+    command, *args = words[offset + 1:]
+    if command in {"fetch", "clone", "pull"}:
+        for arg in args:
+            if arg == "--":
+                break
+            option = arg.split("=", 1)[0]
+            if option in DEPTH_OPTIONS:
+                return f"git {command} uses {option}; fetch full history"
+    elif command == "config" and config_write(args):
+        explicit_file = any(arg.startswith("--file=") and arg != "--file=" for arg in args)
+        explicit_file |= any(arg in {"--file", "-f"} and not value.startswith("-")
+                             for arg, value in zip(args, args[1:]))
+        if not explicit_file:
+            return "git config write requires an explicit file or a reviewed -C temporary repository"
+    elif command == "init":
+        return "git init requires a reviewed temporary repository with the inherited Git variables cleared"
+    return None
+
+
+def violations(path, source):
+    if path.startswith(".github/workflows/"):
+        commands = shell_git_commands(workflow_steps(source))
+    elif path.endswith(".py") or source.startswith("#!") and "python" in source.splitlines()[0]:
+        commands = python_commands(source)
+    elif path.endswith(".sh") or source.startswith("#!") and "sh" in source.splitlines()[0]:
+        commands = shell_git_commands([(1, source)])
+    else:
+        return
+    for line, words in sorted(commands):
+        message = problem(path, words)
+        if message:
+            yield f"{path}:{line}: {message}"
+
+
+def shell_git_commands(blocks):
+    for start, source in blocks:
+        for line, words in shell_commands(source, start):
+            if words[0] in {"git", "/usr/bin/git"}:
+                yield line, git_arguments(words[1:])
+
+
+def main():
+    paths = subprocess.check_output(
+        ["git", "-C", str(ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *SCOPES],
+    ).split(b"\0")
+    findings = []
+    for name in sorted(set(paths) - {b""}):
+        path = name.decode()
+        file = ROOT / path
+        if file.is_file():
+            try:
+                source = file.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            findings.extend(violations(path, source))
+    if findings:
+        print("\n".join(findings), file=sys.stderr)
+    return bool(findings)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

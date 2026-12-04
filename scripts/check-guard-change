@@ -198,8 +198,9 @@ def expect(repo, case, base, bad_commit=None, *bad_paths):
 
 def self_test(script):
     # A pre-commit hook can export Git variables pointing at the real index.
-    for name in git(Path.cwd(), "rev-parse", "--local-env-vars").decode().splitlines():
-        os.environ.pop(name, None)
+    for name in list(os.environ):
+        if name.startswith("GIT_"):
+            del os.environ[name]
     with tempfile.TemporaryDirectory() as directory:
         repo = Path(directory)
         git(repo, "init", "-q", "-b", "main")

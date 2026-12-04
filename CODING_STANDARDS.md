@@ -37,6 +37,12 @@ Write executable examples as unit or integration tests. Every `[lib]` target set
 
 `cargo xtask thin-binary` checks the binary target, source files and declarations as part of `scripts/check`. Review the wiring inside `main`.
 
+### Git in fixtures
+
+Create each fixture repository in a temporary directory after clearing the inherited Git variables, and use `git -C` for every Git call there, as reviewed by [the Git command check](scripts/check-git-commands) and exercised by [the repository fixtures](scripts/test-check-repository).
+Keep fixture Git config writes inside that fixture's temporary repository, as checked by [the Git command check](scripts/check-git-commands).
+Fetch full history in scripts, as checked by [the Git command check](scripts/check-git-commands).
+
 ### Dependency sources and advisories
 
 `cargo deny --locked --offline check -D warnings advisories sources` checks dependencies with all workspace features enabled, including development dependencies. Warnings fail the dependency check. Resolve a new advisory by updating or removing the affected dependency. Any exception needs human review of the reason and the protected `deny.toml` change.

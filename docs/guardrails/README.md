@@ -25,6 +25,7 @@ Draft pull requests defer mutation and report it under a separate job name. Mark
 |---|---|---|---|
 | CI | Missing shared check results | [Check workflow](../../.github/workflows/check.yml) | All PRs, pushes to `main`, weekly |
 | Syzygy cursed results | A cursed win or blessed loss differs from the committed WDL or DTZ witness | [KNNvKP witness test](../../crates/tablebase/tests/syzygy.rs) in the Check workflow, using the [cached tables](../../test-data/syzygy/README.md#the-download) | All PRs |
+| Repository integrity | Changes to shared config, shallow history or refs outside active branches, remote-tracking refs and harness checkpoints, plus literal Git commands that could cause those changes | [Exit comparison](../../scripts/check-repository.sh) and [Git command check](../../scripts/check-git-commands), both run by `scripts/check` | Each commit and CI run |
 | Pre-commit hook | Committing after a failed local check | [Pre-commit hook](../../.githooks/pre-commit) | Every commit with the hooks installed |
 | Claude Code stop hook | Ending a turn with unchecked changes | [Stop hook](../../.claude/hooks/stop-check) | End of a dirty Claude Code turn |
 

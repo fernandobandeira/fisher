@@ -101,7 +101,7 @@ class PullRequestFixture(unittest.TestCase):
 
     def git(self, *args):
         return subprocess.check_output(
-            ("git", *args), cwd=self.root, env=GIT_ENV, text=True,
+            ("git", "-C", str(self.root), *args), env=GIT_ENV, text=True,
         ).strip()
 
     def write(self, path, content="changed\n"):

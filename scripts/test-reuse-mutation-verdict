@@ -9,6 +9,7 @@ from pathlib import Path
 import runpy
 import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, Mock, patch
@@ -207,9 +208,29 @@ class Verdict(unittest.TestCase):
             self.assertEqual(git(linked, "rev-parse", "--is-bare-repository").stdout, "false\n")
             self.assertEqual(git(linked, "rev-parse", "--is-shallow-repository").stdout, "false\n")
             before = snapshot()
-            with patch.dict(SOURCE, fetch=MODULE["fetch"], git=lambda *args: git(linked, *args).stdout.strip()):
-                verdict, explanation = self.decision()
-            self.assertEqual(verdict, f"100 {self.tested} {self.tree}", explanation)
+            endpoint = f"actions/workflows/check.yml/runs?event=pull_request&head_sha={self.head}&per_page=100"
+            responses = {
+                f"commits/{self.landed}/pulls?per_page=100": self.pulls,
+                "pulls?state=all&head=fernandobandeira%3Atopic&per_page=100": self.branch_pulls,
+                endpoint: self.runs,
+                "actions/runs/100/attempts/1/jobs?per_page=100": self.jobs,
+            }
+            verifier = Path(__file__).resolve().with_name("reuse-mutation-verdict")
+            child = """
+import json
+import runpy
+import sys
+
+responses = json.load(sys.stdin)
+main = runpy.run_path(sys.argv[1])["main"]
+main.__globals__["api"] = lambda repo, path: (json.dumps(responses[path]), "")
+main(*sys.argv[2:])
+"""
+            result = subprocess.run(
+                (sys.executable, "-I", "-c", child, str(verifier), REPO, self.before, self.landed),
+                cwd=linked, env=GIT_ENV, input=json.dumps(responses), text=True, capture_output=True, check=True,
+            )
+            self.assertEqual(result.stdout.strip(), f"100 {self.tested} {self.tree}", result.stderr)
             git(linked, "cat-file", "-e", self.landed)
             git(linked, "cat-file", "-e", self.tested)
             after = snapshot()

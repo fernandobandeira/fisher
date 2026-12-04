@@ -28,7 +28,8 @@ def git(*args):
 
 
 def fetch(*commits):
-    git("fetch", "--no-tags", "--no-recurse-submodules", "origin", *commits)
+    git("fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head",
+        "--no-auto-maintenance", "--no-write-commit-graph", "origin", *commits)
 
 
 def api(repo, path):

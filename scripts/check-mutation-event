@@ -11,10 +11,10 @@ import sys
 WORKFLOW = Path(".github/workflows/check.yml")
 JOBS = ("classify", "mutation-part", "mutation")
 EVENT_ENV = re.compile(
-    r"\bGITHUB_(?:EVENT\w*|REF\w*|HEAD_REF|BASE_REF|SHA|TRIGGERING_ACTOR|WORKFLOW(?:_REF|_SHA)?|RUN_\w+)\b|_github_workflow[/\\]event\.json\b"
+    r"\bGITHUB_(?:EVENT\w*|REF\w*|HEAD_REF|BASE_REF|SHA|ACTOR|TRIGGERING_ACTOR|WORKFLOW(?:_REF|_SHA)?|RUN_\w+)\b|_github_workflow[/\\]event\.json\b"
 )
 EVENT_CONTEXT = re.compile(
-    r"\bgithub\s*(?:\[|\.\s*(?:event\w*|ref\w*|head_ref|base_ref|sha|triggering_actor|workflow\w*|run_\w*)\b)"
+    r"\bgithub\s*(?:\[|\.\s*(?:event\w*|ref\w*|head_ref|base_ref|sha|actor|triggering_actor|workflow\w*|run_\w*)\b)"
     r"|\btoJSON\s*\(\s*github\s*\)", re.IGNORECASE
 )
 CLASSIFY = "Classify the pull request"

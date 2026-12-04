@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, Mock, patch
@@ -58,7 +59,8 @@ class Transport(unittest.TestCase):
         sha = "a" * 40
         with patch.dict(SOURCE, git=fetch):
             MODULE["fetch"](sha)
-        fetch.assert_called_once_with("fetch", "--no-tags", "--no-recurse-submodules", "origin", sha)
+        fetch.assert_called_once_with("fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head",
+                                      "--no-auto-maintenance", "--no-write-commit-graph", "origin", sha)
 
     def test_workflow_token_authenticates_requests(self):
         with patch.dict(os.environ, {"GITHUB_TOKEN": "fixture-only"}), patch.dict(SOURCE) as scope:
@@ -166,6 +168,68 @@ class Verdict(unittest.TestCase):
 
     def change_landed(self, commit):
         self.landed = self.pull["merge_commit_sha"] = commit
+
+    def test_linked_worktree_verifier_adds_objects_without_changing_metadata(self):
+        # Clear inherited Git variables as well as pinning Git's cwd. -C
+        # alone does not override repository metadata inherited from hooks.
+        with TemporaryDirectory() as directory:
+            checkout = Path(directory) / "checkout"
+            linked = Path(directory) / "linked"
+            self.git("update-ref", "refs/heads/baseline", self.base)
+
+            def git(where, *args, check=True):
+                return subprocess.run(("git", "-C", str(where), *args), env=GIT_ENV, text=True,
+                                      capture_output=True, check=check)
+
+            git(directory, "clone", "--no-local", "--no-checkout", "--single-branch", "--branch",
+                "baseline", str(self.root), str(checkout))
+            git(checkout, "worktree", "add", "--detach", str(linked), self.base)
+            admin = Path(git(linked, "rev-parse", "--absolute-git-dir").stdout.strip())
+            fetch_head = admin / "FETCH_HEAD"
+            fetch_head.write_bytes(b"fixture fetch record\n")
+            config = checkout / ".git" / "config"
+
+            def metadata():
+                return {
+                    "config": config.read_bytes(),
+                    "bare": git(linked, "rev-parse", "--is-bare-repository").stdout,
+                    "shallow": git(linked, "rev-parse", "--is-shallow-repository").stdout,
+                    "refs": git(linked, "for-each-ref", "--format=%(refname) %(objectname)").stdout,
+                    "HEAD": (admin / "HEAD").read_bytes(),
+                    "index": (admin / "index").read_bytes(),
+                    "FETCH_HEAD": fetch_head.read_bytes() if fetch_head.exists() else None,
+                }
+
+            self.assertNotEqual(git(linked, "cat-file", "-e", self.landed, check=False).returncode, 0)
+            before = metadata()
+            self.assertEqual(before["bare"], "false\n")
+            self.assertEqual(before["shallow"], "false\n")
+            endpoint = f"actions/workflows/check.yml/runs?event=pull_request&head_sha={self.head}&per_page=100"
+            responses = {
+                f"commits/{self.landed}/pulls?per_page=100": self.pulls,
+                "pulls?state=all&head=fernandobandeira%3Atopic&per_page=100": self.branch_pulls,
+                endpoint: self.runs,
+                "actions/runs/100/attempts/1/jobs?per_page=100": self.jobs,
+            }
+            verifier = Path(__file__).resolve().with_name("reuse-mutation-verdict")
+            child = """
+import json
+import runpy
+import sys
+
+responses = json.load(sys.stdin)
+main = runpy.run_path(sys.argv[1])["main"]
+main.__globals__["api"] = lambda repo, path: (json.dumps(responses[path]), "")
+main(*sys.argv[2:])
+"""
+            result = subprocess.run(
+                (sys.executable, "-I", "-c", child, str(verifier), REPO, self.before, self.landed),
+                cwd=linked, env=GIT_ENV, input=json.dumps(responses), text=True, capture_output=True, check=True,
+            )
+            self.assertEqual(result.stdout.strip(), f"100 {self.tested} {self.tree}", result.stderr)
+            git(linked, "cat-file", "-e", self.landed)
+            git(linked, "cat-file", "-e", self.tested)
+            self.assertEqual(metadata(), before)
 
     def test_reuse_identical_full_verdict(self):
         self.add_run(id=99, run_number=9, conclusion="failure")

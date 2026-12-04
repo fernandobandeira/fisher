@@ -85,6 +85,14 @@ class EventIsolation(unittest.TestCase):
                 self.write(WORKFLOW, self.workflow.replace("  mutation-part:\n", "  mutation-part:\n" + extra))
                 self.assertIn(f"job header: {key}:", self.errors()[0])
 
+    def test_actor_is_rejected_in_scripts_and_workflow_context(self):
+        self.write("scripts/check-mutants", 'read("GITHUB_ACTOR")\n')
+        self.assertIn("GITHUB_ACTOR", self.errors()[0])
+        self.write("scripts/check-mutants", "")
+        self.write(WORKFLOW, self.workflow.replace("scripts/check-mutants --self-test",
+                                                    "scripts/check-mutants --self-test ${{ github.actor }}"))
+        self.assertIn("github.actor", self.errors()[0])
+
     def test_triggering_actor_and_event_path_are_rejected(self):
         for value in ("GITHUB_TRIGGERING_ACTOR", "_github_workflow/event.json"):
             with self.subTest(value=value):

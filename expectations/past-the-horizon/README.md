@@ -1469,14 +1469,14 @@ each root to the end, the roots that fail each gated copy are listed too.
 
 | Where the broken copy probes | First failure | Roots that fail it |
 |---|---|---|
-| Lower bound finite, result used | `5k2/7K/5q2/2p3Q1/3r4/8/8/8 b - - 0 1 at depth 3, 255 variations asked: successful probes`, 2 | that root at depth 3, every root move; `8/Kr6/...` and `8/4Pk2/...` at depth 2, one variation |
-| Lower bound finite, result dropped | the same: `a table was read: ... KQRvK.rtbw has a bad magic number` | the same three |
-| Upper bound finite, result used | the same root at depth 3, one variation: 11 | that root; `7k/8/3p4/...` at depth 1, one variation; `8/Kr6/...` and `8/4Pk2/...` at depth 2 |
-| Upper bound finite, result dropped | the same: `KRPvK.rtbw has a bad magic number` | the same four |
+| Lower bound finite, result used | `5k2/7K/5q2/2p3Q1/3r4/8/8/8 b - - 0 1 at depth 3, 255 variations asked: successful probes`, 2 | that root at depth 3, every root move; `8/Kr6/...`, `8/4Pk2/...` and `8/K7/Q3q3/...` at depth 2, one variation |
+| Lower bound finite, result dropped | the same: `a table was read: ... KQRvK.rtbw has a bad magic number` | the same four |
+| Upper bound finite, result used | the same root at depth 3, one variation: 11 | that root at depth 3 and `7k/8/3p4/...` at depth 1, one variation; `8/Kr6/...` at depth 2, every root move; `8/4Pk2/...` and `8/K7/Q3q3/...` at depth 2, both variation settings |
+| Upper bound finite, result dropped | the same: `KRPvK.rtbw has a bad magic number` | the same five |
 | Both finite, result used | `8/4Pk2/5bR1/8/6p1/8/8/6K1 b - - 0 1 at depth 2, 1 variations asked: successful probes`, 1 | that root and `8/K7/Q3q3/...` at depth 2, one variation |
 | Both finite, result dropped | the same: `KRvKB.rtbw has a bad magic number` | the same two |
-| Null window, result used | `8/K7/Q3q3/8/4r3/1k6/8/4R3 w - - 0 1 at depth 2, 1 variations asked: successful probes`, 1 | |
-| Null window, result dropped | the same: `KQvKQ.rtbw has a bad magic number` | |
+| Null window, result used | `8/K7/Q3q3/8/4r3/1k6/8/4R3 w - - 0 1 at depth 2, 1 variations asked: successful probes`, 1 | that root alone at depth 2, one variation |
+| Null window, result dropped | the same: `KQvKQ.rtbw has a bad magic number` | the same root |
 | At every position it searches | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1 at depth 1, 255 variations asked: successful probes`, 10 | |
 | Only below the position at the horizon | the same root, 9 | |
 | Only four-piece positions at ply 4 | `4r1k1/8/8/4p3/3P4/8/8/3R2K1 w - - 0 1 at depth 2, 255 variations asked: successful probes`, 1 | |

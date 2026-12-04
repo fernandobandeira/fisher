@@ -9,9 +9,9 @@
 # successor of won-capture.uci past the horizon chooses d4e5 at cp 19999. The
 # session stops at depth 2, as the depth-limited session does.
 #
-# Run from the repository root. The transcript tests replay this session
-# with SyzygyProbeLimit set to 3 (fisher-r6y D155 to D159).
-# See ../../../syzygy/options/README.md for the option rules.
+# Run from the repository root. The transcript tests replay this session.
+# The option lines are D155's. See ../../../syzygy/options/README.md for the option rules
+# (fisher-r6y D155 to D159).
 # Scores: ../../../syzygy/search/reference.py with the options (../../../syzygy/options/README.md, The rules),
 # plain minimax with the draws of D119 and the tables of D128 and D137
 # probed by python-chess 1.11.2; its output is in ../../../syzygy/options/past-the-horizon/reference.txt. The

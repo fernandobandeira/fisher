@@ -10,6 +10,7 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 from selectors import DefaultSelector, EVENT_READ
 from shutil import copyfile
@@ -846,6 +847,7 @@ class HeavyCheckTests(unittest.TestCase):
                         captured[0].replace("0.007s", "15.000s"), "        PASS [  20.000s] (2/4) fixture witness",
                         "     SIGTERM [   1.000s] (3/4) fixture::other fail_in_integration_test",
                         "        SLOW [> 60.000s] (───────) fixture fail_in_lib",
+                        "        FAIL [  65.000s] (4/4) fixture fail_in_lib",
                     ]))
                     outcomes = [
                         {"scenario": "Baseline", "summary": "Success", "log_path": "baseline.log",
@@ -863,7 +865,8 @@ class HeavyCheckTests(unittest.TestCase):
             self.assertEqual(data["catches"], [["fixture", "fixture caught", [0, 1, 3], [7, 9, 9, 9]]])
             self.assertEqual(data["tests"], [["fixture", "abort_in_lib"], ["fixture", "fail_in_lib"], ["fixture", "witness"],
                                              ["fixture::other", "fail_in_integration_test"]])
-            self.assertEqual(data["timeouts"], [["fixture", "fixture timeout", "Test", [0], [0], [1, 2, 3]]])
+            self.assertEqual(data["timeouts"], [["fixture", "fixture timeout", "Test", [0], [0], [1, 2, 3],
+                                                 [15000, 65000, 20000, None], [1]]])
             self.assertIn("fixture timeout timed out in Test. Excluded", stderr.getvalue())
             path = root / "mutation-part-0" / "outcomes.json"
             report = json.loads(path.read_text())
@@ -891,7 +894,7 @@ class HeavyCheckTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Duplicate timing.*fixture witness"):
                 mutation_order.baseline_times(timing)
 
-    def test_ranking_treats_fast_tests_as_equal_cost(self):
+    def test_ranking_floors_fallback_baseline_costs(self):
         slow, fast = ("fixture", "b_slow"), ("fixture", "c_fast")
         measured = {("fixture", "a_unrelated"): 100, slow: 50, fast: 49}
         output, evidence = StringIO(), StringIO()
@@ -921,6 +924,26 @@ class HeavyCheckTests(unittest.TestCase):
         ), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             with self.assertRaisesRegex(ValueError, "No generated overrides.*unknown_test"):
                 mutation_order.generate(Path("failures"), Path("baseline"), {}, omit_tests=[removed])
+
+    def test_ranking_rejects_an_omission_restored_by_the_current_order(self):
+        noise, removed = ("search", "a_noise"), ("search", "b_catch")
+        observed = {"search": [mutation_order.CaughtTests({removed}, {})]}
+        with patch.object(mutation_order, "baseline_times", return_value={noise: 1000, removed: 50}), patch.object(
+            mutation_order, "observations", return_value=(observed, Counter(), {}),
+        ), redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
+            with self.assertRaisesRegex(ValueError, "Selected order retains requested omissions.*b_catch"):
+                mutation_order.generate(Path("."), Path("baseline"), {removed: 100}, omit_tests=[removed])
+        self.assertEqual(output.getvalue(), "")
+
+    def test_ranking_checks_tablebase_timeouts_without_baseline_or_current_overrides(self):
+        names = ("Handles::reserve returning false", "Handles::reserve comparison", "Reservation::drop with ()")
+        known = ("tablebase", "table::tests::reopening_a_handle_checks_the_file_behind_the_parsed_offsets")
+        timeouts = {"tablebase": {name: mutation_order.TimeoutTests({known}, {known}, set()) for name in names}}
+        with patch.object(mutation_order, "baseline_times", return_value={("uci", "witness"): 50}), patch.object(
+            mutation_order, "observations", return_value=({}, Counter(), timeouts),
+        ), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            with self.assertRaisesRegex(ValueError, "No verified catch.*" + ".*".join(map(re.escape, names))):
+                mutation_order.generate(Path("."), Path("baseline"), {})
 
     def test_ranking_uses_a_known_catch_before_unobserved_tests_and_leaves_suspects_unpromoted(self):
         first, suspect, unobserved = ("fixture", "b_first"), ("fixture", "a_suspect"), ("fixture", "c_unobserved")
@@ -1005,8 +1028,20 @@ class HeavyCheckTests(unittest.TestCase):
             "second timeout": mutation_order.TimeoutTests(complete, {witness}, set()),
         }
         catches = [mutation_order.CaughtTests({fast}, {})] * 3 + [mutation_order.CaughtTests({witness}, {})]
-        ranked = mutation_order.greedy(catches, {noise: 1000, fast: 50, witness: 100}, timeouts)
+        ranked = mutation_order.greedy(catches, {noise: 1000, fast: 50, witness: 80}, timeouts)
         self.assertEqual(ranked[0][0], witness)
+
+    def test_ranking_prefers_faster_timeout_catches_over_one_extra_catch(self):
+        fast, slow = ("fixture", "fast"), ("fixture", "slow")
+        costs = {fast: 5, slow: 5000}
+        timeouts = {
+            "first timeout": mutation_order.TimeoutTests(set(costs), {fast, slow}, set(), costs),
+            "second timeout": mutation_order.TimeoutTests(set(costs), {slow}, set(), costs),
+        }
+        self.assertEqual(mutation_order.greedy([], {fast: 50, slow: 50}, timeouts)[0][0], fast)
+        baseline = {fast: 50, slow: 50}
+        evidence = mutation_order.timeout_cost_cases(timeouts, baseline)
+        self.assertEqual(mutation_order.prefix_milliseconds([fast, slow], baseline, evidence), 5010)
 
     def test_ranking_charges_mutant_specific_times_for_failing_and_passing_tests(self):
         slow, quick = ("fixture", "a_slow"), ("fixture", "b_quick")
@@ -1016,6 +1051,58 @@ class HeavyCheckTests(unittest.TestCase):
         self.assertEqual(mutation_order.greedy(catches, times, {})[0][0], quick)
         self.assertEqual(mutation_order.prefix_milliseconds([slow, quick], times, catches), 35200)
         self.assertEqual(mutation_order.prefix_milliseconds([quick, slow], times, catches), 270)
+
+    def test_ranking_charges_time_spent_passing_in_the_denominator(self):
+        fast, quick = ("fixture", "fast"), ("fixture", "quick")
+        catches = [mutation_order.CaughtTests({fast}, {fast: 1, quick: 10}),
+                   mutation_order.CaughtTests({quick}, {fast: 1000, quick: 10})]
+        self.assertEqual(mutation_order.greedy(catches, {fast: 50, quick: 50}, {})[0][0], quick)
+
+    def read_ranking_durations(self, durations):
+        first, second = ("fixture", "first"), ("fixture", "second")
+        with TemporaryDirectory() as temporary:
+            data = Path(temporary) / "failures.json"
+            data.write_text(json.dumps({"source": "nextest-all-tests", "tests": [first, second],
+                                        "catches": [["fixture", "fixture mutant", [0], durations]]}))
+            with redirect_stderr(StringIO()):
+                observed, _, _ = mutation_order.observations(data, {first: 50, second: 50})
+        return observed["fixture"][0].milliseconds
+
+    def test_ranking_reads_durations_in_test_order_without_flooring_measurements(self):
+        self.assertEqual(self.read_ranking_durations([0, 7]), {("fixture", "first"): 0, ("fixture", "second"): 7})
+
+    def test_ranking_rejects_a_short_duration_vector(self):
+        with self.assertRaisesRegex(ValueError, "Wrong number of test durations"):
+            self.read_ranking_durations([7])
+
+    def test_ranking_rejects_a_nextest_catch_without_a_duration_vector(self):
+        test = ("fixture", "witness")
+        with TemporaryDirectory() as temporary:
+            data = Path(temporary) / "failures.json"
+            data.write_text(json.dumps({"source": "nextest-all-tests", "tests": [test],
+                                        "catches": [["fixture", "fixture mutant", [0]]]}))
+            with redirect_stderr(StringIO()), self.assertRaisesRegex(ValueError, "Missing mutant test timings"):
+                mutation_order.observations(data, {test: 50})
+
+    def test_ranking_rejects_a_current_override_missing_from_baseline(self):
+        with patch.object(mutation_order, "baseline_times", return_value={}), patch.object(
+            mutation_order, "observations", return_value=({}, Counter(), {}),
+        ), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            with self.assertRaisesRegex(ValueError, "names an unavailable test.*missing"):
+                mutation_order.generate(Path("."), Path("baseline"), {("fixture", "missing"): 100})
+
+    def test_ranking_keeps_current_priorities_for_a_crate_without_catches(self):
+        test = ("fixture", "witness")
+        with patch.object(mutation_order, "baseline_times", return_value={test: 50}), patch.object(
+            mutation_order, "observations", return_value=({}, Counter(), {}),
+        ), redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
+            mutation_order.generate(Path("."), Path("baseline"), {test: 83})
+        self.assertIn("test(=witness)'\npriority = 83", output.getvalue())
+
+    def test_ranking_caps_priorities_at_eight_tests_per_crate(self):
+        times = {("fixture", f"test_{number}"): 50 for number in range(9)}
+        cases = [mutation_order.CaughtTests({test}, {}) for test in times]
+        self.assertEqual(len(mutation_order.greedy(cases, times, {})), 8)
 
     def test_ranking_keeps_current_priorities_when_candidate_only_beats_default(self):
         noise, candidate, current = [("fixture", name) for name in ("a_noise", "b_candidate", "c_current")]

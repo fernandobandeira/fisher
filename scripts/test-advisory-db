@@ -31,11 +31,12 @@ class AdvisoryDb(unittest.TestCase):
 
         def git(*args, **env):
             return subprocess.run(
-                ["git", *args], cwd=workspace.name, env={**cls.git_env, **env},
+                ["git", *args], env={**cls.git_env, **env},
                 check=True, text=True, capture_output=True,
             ).stdout.strip()
 
-        git("init", "-q", str(cls.upstream))
+        cls.upstream.mkdir()
+        git("-C", str(cls.upstream), "init", "-q")
         git("-C", str(cls.upstream), "remote", "add", "origin", URL)
         cls.commits = {}
         cls.stale_cache = Path(workspace.name) / "stale-cache"
@@ -90,7 +91,7 @@ case "$*" in
             git -C "$FIXTURE_DB" merge --ff-only FETCH_HEAD
         else
             # Redirect only the clone transport, preserving the configured origin.
-            git -c "url.$FIXTURE_UPSTREAM.insteadOf=$FIXTURE_URL" clone "$FIXTURE_URL" "$FIXTURE_DB"
+            git -C "$FIXTURE_UPSTREAM" -c "url.$FIXTURE_UPSTREAM.insteadOf=$FIXTURE_URL" clone "$FIXTURE_URL" "$FIXTURE_DB"
         fi
         if [ -n "$FIXTURE_DIRTY" ]; then
             touch "$FIXTURE_DB/untracked"
@@ -116,8 +117,13 @@ esac
             helper = self.root / name
             helper.parent.mkdir(parents=True, exist_ok=True)
             helper.write_text("raise SystemExit(0)\n")
-        for name in ("scripts/check", "scripts/check-advisory-db", "deny.toml"):
+        for name in ("scripts/check", "scripts/check-repository-state.py", "scripts/check-advisory-db", "deny.toml"):
             shutil.copy2(ROOT / name, self.root / name)
+        self.db.parent.mkdir(parents=True)
+        subprocess.run(
+            ["git", "-C", str(self.root), "init", "-q", "-b", "main"],
+            env=self.git_env, check=True, capture_output=True,
+        )
         manifest = self.root / "crates/example/Cargo.toml"
         manifest.parent.mkdir(parents=True)
         manifest.write_text("[lints]\nworkspace = true\n")
@@ -215,7 +221,13 @@ esac
     def test_offline_check_uses_recent_snapshot_without_fetching(self):
         self.cache()
         self.refuse_fetch()
-        self.run_gate("scripts/check", CARGO_NET_OFFLINE="true", message="Using cached advisory database")
+        caller_home = self.root / "caller-home"
+        caller_home.mkdir()
+        (caller_home / ".gitconfig").write_text(
+            '[url "https://mirror.invalid/"]\n    insteadOf = https://github.com/\n'
+        )
+        self.run_gate("scripts/check", CARGO_NET_OFFLINE="true", HOME=str(caller_home),
+                      message="Using cached advisory database")
         self.assertFalse((self.root / "fetch.log").exists())
 
     def test_recent_snapshot_works_with_older_marker(self):

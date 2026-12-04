@@ -54,7 +54,7 @@ class CloseTicket(unittest.TestCase):
 
     def git(self, cwd, *args):
         return subprocess.run(
-            ["git", *args], cwd=cwd, env=self.env, check=True, text=True, capture_output=True,
+            ["git", "-C", str(cwd), *args], env=self.env, check=True, text=True, capture_output=True,
         )
 
     def commit_example(self, checkout):

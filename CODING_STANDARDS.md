@@ -37,6 +37,14 @@ Write executable examples as unit or integration tests. Every `[lib]` target set
 
 `cargo xtask thin-binary` checks the binary target, source files and declarations as part of `scripts/check`. Review the wiring inside `main`.
 
+### Git in fixtures
+
+Create each fixture repository in a temporary directory after clearing inherited Git variables, and use `git -C` for Git calls there.
+Keep fixture Git config writes inside that fixture's temporary repository.
+Fetch full history in scripts.
+
+[The Git command check](scripts/check-git-commands) reads literal `git fetch`, `git clone` and `git pull` with the depth options named in the check, literal `git config` writes, and literal `git init` in shell scripts, shell bodies passed to `sh`, `bash` or `dash` by here-document, workflow `run` steps treated as shell, and Python literal argument lists and `git` helper calls. It permits explicit config files and documented fixture call sites. It does not check flags built from variables, backtick substitutions, absolute paths to Git, general use of `-C`, or config writers such as `git remote add`. It also misses wrapper invocations such as `time`, `nice`, `xargs`, `command -p` and `env -i`, command strings passed to `sh -c` or `bash -c`, workflow `shell: python` steps and multiline plain or quoted `run` values, and Python argument lists built at runtime or commands passed as strings. The scan is a narrow check of literal forms, and the comparison at the end of `scripts/check` catches shared config or shallow-history changes from other forms.
+
 ### Dependency sources and advisories
 
 `cargo deny --locked --offline check -D warnings advisories sources` checks dependencies with all workspace features enabled, including development dependencies. Warnings fail the dependency check. Resolve a new advisory by updating or removing the affected dependency. Any exception needs human review of the reason and the protected `deny.toml` change.

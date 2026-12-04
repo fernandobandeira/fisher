@@ -77,6 +77,10 @@ EXCEPTIONS = {
         'self.git("-C", str(self.db), "config", "--local", "--unset", setting)':
             "Clear the planted rewrite in the temporary advisory clone.",
     },
+    "scripts/test-check-git-commands": {
+        'subprocess.run(["git", "-C", directory, "init", "-q"], env=env, check=True)':
+            "Initialize the temporary repository for the scan scope fixture.",
+    },
     "scripts/test-check-repository": {
         'git(repo, "init", "-q", "-b", "main")':
             "Initialize the stand-in enclosing repository in a TemporaryDirectory.",
@@ -103,7 +107,7 @@ EXCEPTIONS = {
 # Include one level of command substitution within a quoted word.
 SUBSTITUTION = r"""\$\((?:[^()"'\\]|\\.|"[^"]*"|'[^']*')*\)"""
 SHELL_TOKEN = re.compile(
-    rf"""\\\n|\#[^\n]*|"(?:{SUBSTITUTION}|\\.|[^"\\])*"|'[^']*'|[$]?\(|<<-?|>>?|[\n;)|&<]|[^\s"'#;()|&<>\\]+"""
+    rf"""\\\n|\#[^\n]*|"(?:{SUBSTITUTION}|\\.|[^"\\])*"|'[^']*'|[$]?\(|<<-?|>&|>>?|[\n;)|&<]|[^\s"'#;()|&<>\\]+"""
 )
 SHELL_PREFIX = {"if", "elif", "then", "else", "while", "until", "do", "!", "{", "command", "exec", "env"}
 VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
@@ -143,7 +147,7 @@ def shell_commands(source, start_line):
         if token.startswith('"'):
             for substitution in re.finditer(SUBSTITUTION, token):
                 yield from shell_commands(substitution[0][2:-1], line)
-        if token in {"<", ">", ">>", "<<", "<<-"}:
+        if token in {"<", ">", ">>", ">&", "<<", "<<-"}:
             if words and word_end == match.start() and words[-1][1].isdigit():
                 words.pop()
             redirect = True
@@ -153,9 +157,7 @@ def shell_commands(source, start_line):
             if token == "\n" and heredoc:
                 delimiter = re.search(rf"(?m)^[ \t]*{re.escape(heredoc)}[ \t]*$", source[position:])
                 through = position + delimiter.end() if delimiter else len(source)
-                if words and words[0][1] in {"sh", "bash", "dash"} and all(
-                    word.startswith("-") for _, word in words[1:]
-                ):
+                if shell_reads_stdin([word for _, word in words]):
                     body_end = position + delimiter.start() if delimiter else len(source)
                     yield from shell_commands(source[position:body_end], line + 1)
                 heredoc = None
@@ -179,6 +181,15 @@ def shell_commands(source, start_line):
         yield words[0][0], [word for _, word in words]
 
 
+def shell_reads_stdin(words):
+    if not words or words[0] not in {"sh", "bash", "dash"}:
+        return False
+    args = words[1:]
+    if "-s" in args and "--" in args and args.index("-s") < args.index("--"):
+        args = args[:args.index("--")]
+    return all(arg.startswith("-") for arg in args)
+
+
 def workflow_steps(source):
     lines = source.splitlines()
     for index, line in enumerate(lines):
@@ -187,13 +198,14 @@ def workflow_steps(source):
             continue
         indent = len(match[1]) + (2 if line.lstrip().startswith("- ") else 0)
         value = match[2]
-        if re.fullmatch(r"(?:&[\w-]+ )?[|>](?:[1-9][+-]?|[+-][1-9]?)?(?:\s+#.*)?", value):
+        indicator = re.fullmatch(r"(?:&[\w-]+ )?([|>])(?:[1-9][+-]?|[+-][1-9]?)?(?:\s+#.*)?", value)
+        if indicator:
             body = []
             for following in lines[index + 1:]:
                 if following.strip() and len(following) - len(following.lstrip()) <= indent:
                     break
                 body.append(following)
-            yield index + 2, (" " if ">" in value else "\n").join(body)
+            yield index + 2, (" " if indicator[1] == ">" else "\n").join(body)
         elif not value.startswith("*"):
             if value.startswith(("'", '"')) and value.endswith(value[0]):
                 value = value[1:-1]
@@ -233,6 +245,9 @@ def config_options(arguments):
             operands = list(args)
             break
         if arg.startswith("-"):
+            if arg.startswith("-f") and len(arg) > 2:
+                explicit_file = True
+                continue
             option, equals, value = arg.partition("=")
             options.add(option)
             if option in {"--file", "-f", "--blob", "--type", "--default"}:

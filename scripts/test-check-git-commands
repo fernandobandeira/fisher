@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Pin the forbidden Git calls and legitimate near misses."""
 
+from contextlib import redirect_stderr
+from io import StringIO
+import os
 from pathlib import Path
 import runpy
+import subprocess
+import tempfile
 import unittest
+from unittest.mock import patch
 
 GUARD = runpy.run_path(str(Path(__file__).with_name("check-git-commands")))
 VIOLATIONS = GUARD["violations"]
@@ -74,6 +80,7 @@ git config list --show-origin
 git config --file "$file" core.bare false
 git config set --file="$file" core.bare false
 git config -f "$file" --unset core.bare
+git config -f./local.cfg review.n 1
 git fetch --no-tags origin
 git clone origin
 git pull --ff-only origin main
@@ -110,6 +117,42 @@ SCRIPT
             with self.subTest(indicator=indicator):
                 source = f"steps:\n  - run: {indicator}\n      git fetch --depth 1 origin\n"
                 self.assertIn("uses --depth", "\n".join(VIOLATIONS(".github/workflows/example.yml", source)))
+
+    def test_fd_duplication_between_git_options_and_subcommand(self):
+        source = "#!/bin/sh\ngit -C . 2>&1 config review.n -1\n"
+        self.assertIn("config write", "\n".join(VIOLATIONS("scripts/example.sh", source)))
+
+    def test_executable_heredoc_with_stdin_arguments(self):
+        source = """#!/bin/sh
+sh -s -- argument <<'SCRIPT'
+git -C . init -q
+SCRIPT
+"""
+        self.assertIn("scripts/example.sh:3: git init", "\n".join(VIOLATIONS("scripts/example.sh", source)))
+
+    def test_workflow_block_comment_does_not_fold_commands(self):
+        source = "steps:\n  - run: |2 # a > b\n      echo ok\n      git fetch --depth 1 origin\n"
+        self.assertIn("example.yml:4: git fetch uses --depth",
+                      "\n".join(VIOLATIONS(".github/workflows/example.yml", source)))
+
+    def test_scans_the_four_documented_folders(self):
+        paths = ("scripts/probe.sh", ".githooks/probe.sh", ".claude/hooks/probe.sh",
+                 ".github/workflows/probe.yml", "examples/probe.sh")
+        with tempfile.TemporaryDirectory() as directory:
+            env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+            subprocess.run(["git", "-C", directory, "init", "-q"], env=env, check=True)
+            root = Path(directory)
+            for path in paths:
+                file = root / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text("- run: git init\n" if path.endswith(".yml") else "#!/bin/sh\ngit init\n")
+            report = StringIO()
+            main = GUARD["main"]
+            with patch.dict(os.environ, env, clear=True), redirect_stderr(report), \
+                    patch.dict(main.__globals__, ROOT=root, EXCEPTIONS={}):
+                self.assertTrue(main())
+            found = {line.split(":", 1)[0] for line in report.getvalue().splitlines()}
+            self.assertEqual(found, set(paths[:-1]))
 
     def test_comments_and_prose(self):
         shell = """#!/bin/sh

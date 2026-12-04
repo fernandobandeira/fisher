@@ -1,54 +1,95 @@
 """Read and compare the enclosing repository's shared config and shallow boundary."""
 
+import base64
 import json
 import os
 from pathlib import Path
 import re
-import shlex
+import stat
 import subprocess
 import sys
+import tempfile
 
 
-def git(root, *args):
-    return subprocess.check_output(["git", "-C", str(root), *args])
+def config_file(path):
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return "missing", None, None
+    if stat.S_ISREG(mode):
+        kind = "regular file"
+    elif stat.S_ISLNK(mode):
+        kind = "symlink"
+    else:
+        types = {"d": "directory", "p": "FIFO", "s": "socket", "b": "block device", "c": "character device"}
+        return types.get(stat.filemode(mode)[0], "other file type"), None, None
 
+    # A replacement or symlink target can be a pipe. Never wait on it.
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            if stat.S_ISREG(os.fstat(descriptor).st_mode):
+                with os.fdopen(descriptor, "rb", closefd=False) as stream:
+                    return kind, stream.read(), None
+        finally:
+            os.close(descriptor)
+    except FileNotFoundError:
+        pass
+    except OSError as error:
+        return kind, None, str(error)
+    return kind, None, None
 
 def snapshot(common):
-    config = {}
     path = common / "config"
-    if path.exists():
-        entries = git(common, "config", "--file", str(path), "--no-includes", "--list", "-z")
-        for entry in entries.split(b"\0")[:-1]:
-            key, separator, value = os.fsdecode(entry).partition("\n")
-            if not re.fullmatch(r"branch\..+\.[^.]+", key, flags=re.DOTALL):
-                config.setdefault(key, []).append(value if separator else None)
+    config = {}
+    raw = None
+    config_error = None
+    try:
+        kind, raw, config_error = config_file(path)
+    except OSError as error:
+        kind = "unreadable"
+        config_error = str(error)
+    if raw is not None:
+        # Parse the same bytes we keep for a backup, without following includes.
+        result = subprocess.run(
+            ["git", "-C", str(common), "config", "--file", "-", "--no-includes", "--list", "-z"],
+            input=raw, capture_output=True,
+        )
+        if result.returncode:
+            config_error = os.fsdecode(result.stderr).strip()
+        else:
+            for entry in result.stdout.split(b"\0")[:-1]:
+                key, separator, value = os.fsdecode(entry).partition("\n")
+                if not re.fullmatch(r"branch\..+\.[^.]+", key, flags=re.DOTALL):
+                    config.setdefault(key, []).append(value if separator else None)
     try:
         shallow = sorted((common / "shallow").read_text(encoding="ascii").splitlines())
     except FileNotFoundError:
         shallow = None
-    return {"common": str(common), "config": config, "shallow": shallow}
+    return {"common": str(common), "config": config, "config_kind": kind, "config_error": config_error,
+            "raw": base64.b64encode(raw).decode("ascii") if raw is not None else None, "shallow": shallow}
 
 
-def escape_config(value):
-    return (value.replace("\\", "\\\\").replace('"', '\\"')
-            .replace("\n", "\\n").replace("\t", "\\t").replace("\b", "\\b"))
-
-
-def repair_config(common, key, old, new):
-    path = str(common / "config")
-    commands = []
-    if new is not None:
-        commands.append(shlex.join(["git", "-C", str(common), "config", "--file", path, "--unset-all", key]))
-    if old is not None:
-        # Render config syntax so a valueless setting stays distinct from an
-        # empty string, and the original order and multiplicity are retained.
-        prefix, _, name = key.rpartition(".")
-        section, dot, subsection = prefix.partition(".")
-        header = f'[{section} "{escape_config(subsection)}"]' if dot else f"[{section}]"
-        rows = [header, *(name if value is None else f'{name} = "{escape_config(value)}"' for value in old)]
-        commands.append(shlex.join(["printf", "\\n%s\\n", *rows]) + " >> " + shlex.quote(path))
-    return " && ".join(commands)
-
+def save_config(before, root):
+    common = Path(before["common"])
+    main = common.parent if common.name == ".git" else common
+    candidates = [os.environ.get(key) for key in ("TMPDIR", "TEMP", "TMP")] + ["/tmp", "/var/tmp"]
+    for candidate in filter(None, candidates):
+        directory = Path(candidate).resolve()
+        if any(directory.is_relative_to(repo.resolve()) for repo in (root, main, common)):
+            continue
+        try:
+            descriptor, name = tempfile.mkstemp(prefix="fisher-config-before-", dir=directory)
+        except OSError:
+            continue
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(base64.b64decode(before["raw"]))
+        except OSError:
+            Path(name).unlink()
+            raise
+        return name
+    raise OSError("no writable temporary directory outside the repository")
 
 def show(values):
     return "<absent>" if values is None else json.dumps(values)
@@ -56,32 +97,59 @@ def show(values):
 
 def verify(before, after, root, report):
     config_before, config_after = before["config"], after["config"]
-    changed = [key for key in sorted(config_before.keys() | config_after.keys())
-               if config_before.get(key) != config_after.get(key)]
-    common = Path(before["common"])
-    if changed:
+    error = after["config_error"]
+    changed = [] if error else [key for key in sorted(config_before.keys() | config_after.keys())
+                                if config_before.get(key) != config_after.get(key)]
+    kind_changed = before["config_kind"] != after["config_kind"]
+    config_changed = bool(changed or kind_changed or error)
+    if config_changed:
         print("Repository shared config changed during scripts/check.", file=report)
+        if kind_changed:
+            print(f'  Config path type: {before["config_kind"]} -> {after["config_kind"]}.', file=report)
+        if error:
+            print(f"  Could not read current config: {json.dumps(error)}", file=report)
         for key in changed[:10]:
-            old, new = config_before.get(key), config_after.get(key)
-            print(f"  {json.dumps(key)}: {show(old)} -> {show(new)}. "
-                  f"Restore: {repair_config(common, key, old, new)}", file=report)
+            print(f"  {json.dumps(key)}: {show(config_before.get(key))} -> {show(config_after.get(key))}", file=report)
         if len(changed) > 10:
             print(f"  {len(changed) - 10} more changed keys.", file=report)
+        if before["raw"] is not None:
+            try:
+                saved = save_config(before, root)
+            except OSError as save_error:
+                print(f"  Could not save the original config: {json.dumps(str(save_error))}", file=report)
+            else:
+                print(f"  Original config saved at {json.dumps(saved)}.", file=report)
+                print("  The owner restores settings by comparing the original and current config files by hand.", file=report)
+        else:
+            print("  No original config bytes were available to save.", file=report)
 
     shallow_before, shallow_after = before["shallow"], after["shallow"]
     shallow_changed = shallow_after is not None and shallow_after != shallow_before
     if shallow_changed:
         old = "complete" if shallow_before is None else f"shallow {shallow_before}"
-        repair = shlex.join(["git", "-C", str(root), "fetch", "--unshallow", "origin"])
-        print(f"Repository shallow state or boundary changed during scripts/check. "
-              f"Previous state: {old}. To restore full history: {repair}", file=report)
-    return bool(changed or shallow_changed)
+        print(f"Repository shallow state or boundary changed during scripts/check. Previous state: {old}. "
+              "Make the history complete again by fetching with --unshallow from the remote it came from.", file=report)
+    return config_changed or shallow_changed
+
+
+def main():
+    if sys.argv[1] == "snapshot":
+        result = subprocess.run(
+            ["git", "-C", str(Path.cwd()), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            capture_output=True,
+        )
+        if result.returncode:
+            print("scripts/check requires a Git repository.", file=sys.stderr)
+            return 1
+        state = snapshot(Path(os.fsdecode(result.stdout.removesuffix(b"\n"))))
+        if state["config_error"]:
+            print(f'Cannot read the starting shared config: {json.dumps(state["config_error"])}', file=sys.stderr)
+            return 1
+        print(json.dumps(state))
+        return 0
+    before = json.load(sys.stdin)
+    return verify(before, snapshot(Path(before["common"])), Path.cwd(), sys.stderr)
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "snapshot":
-        common = git(Path.cwd(), "rev-parse", "--path-format=absolute", "--git-common-dir")
-        print(json.dumps(snapshot(Path(os.fsdecode(common.removesuffix(b"\n"))))))
-    else:
-        before = json.load(sys.stdin)
-        sys.exit(verify(before, snapshot(Path(before["common"])), Path.cwd(), sys.stderr))
+    sys.exit(main())

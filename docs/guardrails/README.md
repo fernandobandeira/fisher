@@ -30,7 +30,7 @@ Draft pull requests defer mutation and report it under a separate job name. Mark
 | Pre-commit hook | Committing after a failed local check | [Pre-commit hook](../../.githooks/pre-commit) | Every commit with the hooks installed |
 | Claude Code stop hook | Ending a turn with unchecked changes | [Stop hook](../../.claude/hooks/stop-check) | End of a dirty Claude Code turn |
 
-The exit comparison reads the common config file directly. It compares the `include.path` key itself and does not follow it to compare the target file. It allows a shallow repository to become complete.
+The exit comparison reads the common config file directly. It compares the `include.path` key itself and does not follow it to compare the target file. It reports a change in the config path type, lists up to ten changed keys, and saves the exact starting config outside the repository with owner-only permissions for manual comparison. Per-worktree config is outside the comparison. A shallow repository can become complete without failing the check.
 
 The required checks, real-clock match, and published suite install the checkout’s pinned Rust toolchain in a fresh Rustup home for each job.
 

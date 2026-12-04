@@ -20,8 +20,24 @@ def record_pid(root, name):
     pending.replace(root / f"{name}.pid")
 
 
+def wait_for_exit(root, package):
+    with (root / f"{package}.exited").open() as exited:
+        fcntl.flock(exited, fcntl.LOCK_EX)
+    # The exit could have released its flock before the guard reaped it.
+    pid = int((root / f"{package}.pid").read_text())
+    while True:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        sleep(0.01)
+
+
 def measure(root, package, case):
+    other = "bench" if case.startswith("earlier-") else "xtask"
     target = root / "artifacts" / package
+    if package == "search":
+        assert sys.argv[-2:] == ["--", "--test-threads=1"], "search must use one test thread"
     for variable in ("CARGO_TARGET_DIR", "CARGO_BUILD_BUILD_DIR",
                      "CARGO_LLVM_COV_TARGET_DIR", "CARGO_LLVM_COV_BUILD_DIR"):
         assert Path(os.environ[variable]) == target, f"{package} has the wrong {variable}"
@@ -31,11 +47,29 @@ def measure(root, package, case):
         fcntl.flock(exited, fcntl.LOCK_EX)
         diagnose(f"test {package} started")
         record_pid(root, package)
-        sibling = "xtask" if package == "search" else "search"
+        sibling = other if package == "search" else "search"
         wait_for(root / f"{sibling}.pid")
 
-        if case == "interrupt" or (case == "sibling-fails" and package == "search"):
+        if case == "interrupt" or (case == "earlier-fails" and package == "search"):
+            diagnose("search incomplete" if package == "search" else "other incomplete", end="")
+            if case == "earlier-fails":
+                (root / "search-partial").touch()
             signal.pause()
+        if case == "interrupt-after-search-failed" and package != "search":
+            with (root / "search.exited").open() as search_exit:
+                fcntl.flock(search_exit, fcntl.LOCK_EX)
+            record_pid(root, "interrupt-ready")
+            signal.pause()
+        if case == "replay-signal" and package == "search":
+            diagnose("SEARCH-REPLAY-START")
+            diagnose(("x" * 1000 + "\n") * 1000, end="")
+            diagnose("SEARCH-REPLAY-END")
+        if case in ("malformed-fails", "malformed-passes") and package == "search":
+            diagnose("     Running `rustc --crate-name search 'unclosed`")
+        if case in ("later-fails-search-fails", "later-fails-search-passes") and package == "search":
+            if case.endswith("search-fails"):
+                diagnose("test search::case ... FAILED")
+            wait_for_exit(root, other)
         if package == "search" and case == "launcher-killed":
             if os.fork() == 0:
                 record_pid(root, "compiler")
@@ -44,11 +78,16 @@ def measure(root, package, case):
             wait_for(root / "compiler.pid")
             os.kill(os.getpid(), signal.SIGKILL)
 
-        if package == "xtask" and case in ("both-fail", "sibling-fails"):
-            if case == "both-fail":
-                with (root / "search.exited").open() as search:
-                    fcntl.flock(search, fcntl.LOCK_EX)
-            diagnose("xtask failed")
+        if package == other and case in (
+            "both-fail", "earlier-fails", "earlier-fails-second",
+            "later-fails-search-fails", "later-fails-search-passes",
+        ):
+            if case in ("both-fail", "earlier-fails-second"):
+                with (root / "search.exited").open() as search_exit:
+                    fcntl.flock(search_exit, fcntl.LOCK_EX)
+            if case == "earlier-fails":
+                wait_for(root / "search-partial")
+            diagnose(f"{package} panic", end="" if case == "earlier-fails" else "\n")
             return 68
 
         if package == "search" and case == "late-log":
@@ -62,16 +101,21 @@ def measure(root, package, case):
         covered = 7 if case == "floor" and package == "search" else 8 if package == "search" else 9
         print(json.dumps({"data": [{"files": [
             {"filename": str(root / path), "summary": {"regions": {"covered": covered, "count": 10}}},
-        ]}]}))
-        diagnose(f"test {package} finished")
-        if package == "search" and case in ("search-fails", "both-fail"):
+        ], "functions": [{"filenames": [str(root / path)],
+                          "regions": [[12, 5, 14, 6, 0, 0, 0, 0]]}]}]}))
+        diagnose(f"test {package} finished", end="" if case == "unterminated" else "\n")
+        if package == "search" and case in (
+            "search-fails", "both-fail", "earlier-fails-second", "malformed-fails",
+            "later-fails-search-fails", "interrupt-after-search-failed",
+        ):
+            diagnose("search panic: retained assertion text")
             sys.stdout.flush()
             os._exit(67)
     return 0
 
 
-def diagnose(line):
-    print(line, file=sys.stderr, flush=True)
+def diagnose(line, end="\n"):
+    print(line, end=end, file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":
@@ -80,7 +124,7 @@ if __name__ == "__main__":
         print("cargo-llvm-cov 0.9.2")
     elif sys.argv[1] == "metadata":
         # Reverse the serial summary order to distinguish it from Cargo's order.
-        names = ["xtask", "search"]
+        names = ["bench" if os.environ["FIXTURE_CASE"].startswith("earlier-") else "xtask", "search"]
         print(json.dumps({
             "workspace_members": names,
             "packages": [

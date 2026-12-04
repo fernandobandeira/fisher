@@ -2094,10 +2094,16 @@ It copies `HEAD` and the uncommitted changes to tracked files into a
 throwaway worktree, applies `d68-copy.patch` (the copy described above),
 builds into `target/d68-copy`, and runs on the copy the dedicated D68
 check, the two checks on every commit and the weekly one. Each must fail.
-A check on several roots deepens every root and names the roots that
-passed (`passed: [...]`); the script exits non-zero if any check passes or
-any root is listed there. If the patch no longer applies, rebuild the copy
-by hand as described under "What was tried" and update the patch.
+A check on several roots deepens every root, and with
+`FISHER_NAME_PASSED_ROOTS` set, as the script sets it, prints the roots
+that passed (`roots passed: 1 of 7: [...]`) whether it fails or not. The
+script exits 0 only when each check ran and failed with the copy's illegal
+move at every one of its roots (1, 1, 5 and 7 of them); 1, naming them,
+when a check or a root passes on the copy; and 2, printing the cargo log,
+on anything else: a build error, a test not found, a failure other than an
+illegal move, or another count of roots. If the patch no longer applies,
+rebuild the copy by hand as described under "What was tried" and update
+the patch.
 
 Rerun on 2026-12-04 on the commit that added the script (after `49c9a58`,
 on main at `ddab861`): the copy fails all seven.

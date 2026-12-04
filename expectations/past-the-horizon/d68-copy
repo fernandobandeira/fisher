@@ -9,6 +9,11 @@
 # throwaway worktree, applies d68-copy.patch there, and builds into
 # target/d68-copy. If the patch no longer applies, rebuild the copy by hand
 # as the README describes and update the patch.
+#
+# It exits 0 only when each check ran and failed with the copy's illegal
+# move at every root it deepens; 1, naming them, when a check or a root
+# passes on the copy; and 2, with the cargo log, on anything else (a build
+# error, a test not found, another failure, another count of roots).
 set -eu
 
 cd "$(dirname "$0")/../.."
@@ -37,32 +42,98 @@ if ! git -C "$tree" apply "$here/d68-copy.patch"; then
 fi
 
 prefix=tests::table_positions::with_table
+
+# Anything but the expected outcome of the test named in $name: a build
+# error, no test of that name, a failure other than the copy's illegal
+# move, or a count of roots other than the expected.
+broken() {
+    printf '\n%s\nThe cargo log follows.\n\n' "$1" >&2
+    cat "$log" >&2
+    exit 2
+}
+
+# run <test> <roots>: runs one check on the copy. <roots> is the number of
+# roots the check deepens through check_the_transposed_positions, or 0 for
+# the dedicated D68 check, which takes none. Every root must fail with an
+# illegal move; a root or a check that passes is listed in $work/passed.
 run() {
     name=$1
+    roots=$2
+    log="$work/$name.log"
     printf '\n== %s\n' "$name"
-    if (cd "$tree" && CARGO_TARGET_DIR="$repo/target/d68-copy" \
+    status=0
+    (cd "$tree" && FISHER_NAME_PASSED_ROOTS=1 CARGO_TARGET_DIR="$repo/target/d68-copy" \
         cargo test --locked --release -p search --lib -- --exact --include-ignored "$prefix::$name") \
-        >"$work/$name.log" 2>&1; then
-        printf 'PASSED on the copy: it does not catch the copy.\n'
-        missed=$((missed + 1))
-    else
-        # The test prints its error with Debug, so its line breaks are \n.
-        awk '/^Error: |^test result/ { gsub(/\\n/, "\n"); print }' "$work/$name.log"
-        if grep -Eq 'passed: \[[^]]' "$work/$name.log"; then
-            missed=$((missed + 1))
+        >"$log" 2>&1 || status=$?
+    if ! grep -qx 'running 1 test' "$log"; then
+        broken "cargo did not run $name (exit $status): a build error, or no test of that name."
+    fi
+    passed_line=$(grep '^roots passed: ' "$log" || true)
+    if [ "$roots" -gt 0 ]; then
+        counts=$(printf '%s\n' "$passed_line" |
+            sed -n 's/^roots passed: \([0-9][0-9]*\) of \([0-9][0-9]*\): .*/\1 \2/p')
+        if [ -z "$counts" ] || [ "$(printf '%s\n' "$counts" | wc -l)" -ne 1 ]; then
+            broken "$name printed no single 'roots passed:' line."
         fi
+        set -- $counts
+        passed=$1
+        if [ "$2" -ne "$roots" ]; then
+            broken "$name deepened $2 roots, not $roots."
+        fi
+    fi
+
+    if [ "$status" -eq 0 ]; then
+        if ! grep -Fqx "test $prefix::$name ... ok" "$log"; then
+            broken "cargo exited 0 without reporting $name as passed."
+        fi
+        if [ "$roots" -gt 0 ] && [ "$passed" -ne "$roots" ]; then
+            broken "$name passed with only $passed of $roots roots passing."
+        fi
+        printf 'PASSED on the copy: it does not catch the copy.\n'
+        if [ "$roots" -gt 0 ]; then
+            printf '%s\n' "$passed_line"
+            printf '%s: %s\n' "$name" "$passed_line" >>"$work/passed"
+        else
+            printf '%s: passed\n' "$name" >>"$work/passed"
+        fi
+        return
+    fi
+
+    if ! grep -Fqx "test $prefix::$name ... FAILED" "$log"; then
+        broken "cargo exited $status without reporting $name as failed."
+    fi
+    # The test prints its error with Debug, so its line breaks are \n.
+    awk '/^Error: |^test result/ { gsub(/\\n/, "\n"); print }' "$log"
+    illegal=$(grep -o 'is not legal after [0-9][0-9]* plies' "$log" | wc -l | tr -d ' ')
+    if [ "$roots" -eq 0 ]; then
+        if [ "$illegal" -ne 1 ]; then
+            broken "$name failed, but not with the copy's one illegal move."
+        fi
+        return
+    fi
+    failed=$((roots - passed))
+    if ! grep -q "Error: \"$failed of $roots roots failed" "$log"; then
+        broken "$name did not report $failed of $roots roots failed, as its 'roots passed:' line implies."
+    fi
+    if [ "$illegal" -ne "$failed" ]; then
+        broken "$name: $failed roots failed, $illegal of them with an illegal move."
+    fi
+    if [ "$passed" -gt 0 ]; then
+        printf '%s\n' "$passed_line"
+        printf '%s: %s\n' "$name" "$passed_line" >>"$work/passed"
     fi
 }
 
-missed=0
-run a_remembered_move_is_played_from_the_position_in_hand_past_the_horizon
-run the_transposed_position_from_an_empty_table_past_the_horizon
-run five_transposed_positions_from_an_empty_table_past_the_horizon
-run all_seven_transposed_positions_from_an_empty_table_past_the_horizon
+: >"$work/passed"
+run a_remembered_move_is_played_from_the_position_in_hand_past_the_horizon 0
+run the_transposed_position_from_an_empty_table_past_the_horizon 1
+run five_transposed_positions_from_an_empty_table_past_the_horizon 5
+run all_seven_transposed_positions_from_an_empty_table_past_the_horizon 7
 
-if [ "$missed" -gt 0 ]; then
-    printf '\n%s check(s) let the copy through, whole or at a root listed under "passed:". Replace those roots.\n' "$missed" >&2
+if [ -s "$work/passed" ]; then
+    printf '\n%s check(s) let the copy through, whole or at the roots named. Replace those roots:\n' \
+        "$(wc -l <"$work/passed" | tr -d ' ')" >&2
+    cat "$work/passed" >&2
     exit 1
 fi
-printf '\nEvery check and every root fails on the copy.\n'
-
+printf '\nEvery check and every root fails on the copy with an illegal move.\n'

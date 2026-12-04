@@ -43,7 +43,12 @@
 //! the broken copies listed at the top of `with_scores.rs`, one for each
 //! clause of D93.
 
-use std::{cmp::Reverse, num::NonZeroU8};
+use std::{
+    cmp::Reverse,
+    env,
+    io::{self, Write},
+    num::NonZeroU8,
+};
 
 use rules::{Move, Position};
 
@@ -474,7 +479,10 @@ fn check_the_corpus_from_an_empty_table(reference: Reference) -> TestResult {
 
 /// Deepens every root, even after one fails, and names the roots that
 /// passed beside the failures, so that a run on the D68 copy shows which
-/// roots no longer catch it.
+/// roots no longer catch it. With `FISHER_NAME_PASSED_ROOTS` set, as
+/// `expectations/past-the-horizon/d68-copy` sets it, it also prints them,
+/// failures or none, on a line starting with `roots passed:`. The outcome
+/// is the same either way.
 fn check_the_transposed_positions(reference: Reference, roots: &[(&str, u8)]) -> TestResult {
     let mut passed = Vec::new();
     let mut failures = Vec::new();
@@ -490,6 +498,14 @@ fn check_the_transposed_positions(reference: Reference, roots: &[(&str, u8)]) ->
             Ok(()) => passed.push(fen),
             Err(error) => failures.push(error.to_string()),
         }
+    }
+    if env::var_os("FISHER_NAME_PASSED_ROOTS").is_some() {
+        writeln!(
+            io::stdout().lock(),
+            "roots passed: {} of {}: {passed:?}",
+            passed.len(),
+            roots.len()
+        )?;
     }
     if failures.is_empty() {
         return Ok(());

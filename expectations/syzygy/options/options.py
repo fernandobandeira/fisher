@@ -316,9 +316,9 @@ PAST_SOURCE = (
 )
 
 COMMON = """
-Run from the repository root. Staged for fisher-a2q.10 to fisher-a2q.12
-(fisher-r6y D155 to D159); see README.md. The option lines are D155's; an
-option fisher does not declare yet is ignored, so this session fails today.
+Run from the repository root. The transcript tests replay this session.
+The option lines are D155's. See README.md for the option rules
+(fisher-r6y D155 to D159).
 Scores: ../search/reference.py with the options (README.md, The rules),
 plain minimax with the draws of D119 and the tables of D128 and D137
 probed by python-chess 1.11.2; its output is in reference.txt. The

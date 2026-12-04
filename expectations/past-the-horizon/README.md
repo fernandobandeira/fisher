@@ -1153,26 +1153,27 @@ they ask:
 
 ### Where the slow ones run
 
-- **The release step of `scripts/check`**, now: the tie after c2c3
+- **The release step of `scripts/check`**: the tie after c2c3
   (0.05 s) and the staged root scores of the openings (0.25 s), both with
   the third form.
-- **The weekly part `deep-table`** (`scripts/check-published-suite
-  deep-table`), now: `the_reference_standing_in_passes_the_table_checks_on_the_whole_corpus`,
-  the cases of the six whole-corpus checks with the reference standing in
-  for the search, which times the reference's share of them: 119 s in
-  release on the machine above, 275 s on the weekly runner, where the
-  part took 4.9 minutes from start to end, toolchain and build included (run
-  46883473171 on this branch; there `published`, `deep` and `deep-perft`
-  took 13.5, 15.4 and 17.8 minutes).
-  The table checks run the search with a table, so the reference cannot
-  stand in inside them.
-- **Once fisher-esh.5 activates them**, the six whole-corpus checks, the
-  knights' game and the staged root scores of the openings keep an ignore
-  that says to run them in release mode and take the stand-in's place in
-  `deep-table`. Each asks the reference at most what the stand-in asks, and
-  each check runs in its own process, so the part may take up to the
-  stand-in's time for each of them, with the search's own time added; if it
-  then passes its 40 minutes, it is split again, as for the other parts.
+- **Before fisher-esh.5**, the weekly part `deep-table` ran
+  `the_reference_standing_in_passes_the_table_checks_on_the_whole_corpus`
+  to time the reference's share of the six whole-corpus checks. The test
+  took 119 s in release on the machine above and 254.78 s on the weekly
+  runner. On the runner the test and compilation together took 275 s, and
+  the job took 4.9 minutes with toolchain setup included. In that run
+  `published`, `deep` and `deep-perft` took 13.5, 15.4 and 17.8 minutes.
+  [Weekly run 46883473171](https://github.com/fernandobandeira/fisher/actions/runs/46883473171).
+- **With the search active**, `deep-table` runs three whole-corpus checks
+  and the staged root scores of the openings. `deep-table-kept` runs the
+  other three whole-corpus checks and the knights' game. Each check runs in
+  its own release process. The openings supply the earlier positions of the
+  game, which the stand-in never exercised. The openings took 4.38 s and
+  the knights' game took 0.62 s, measured by the test runner. The full jobs
+  took 17m 30s for `published`, 17m 25s for `deep`, 16m 40s for
+  `deep-perft`, 3m 18s for `deep-table` and 1m 07s for `deep-table-kept`,
+  all at the same depths.
+  [fisher-esh.5 weekly run at `b42449b`](https://github.com/fernandobandeira/fisher/actions/runs/47133336502).
 
 ## The Syzygy values (fisher-esh.8)
 
@@ -1348,9 +1349,10 @@ to the crate, from the tests of `search` without new code.
 Broken copies that probe at the position at the horizon only when its lower
 bound is finite, only when its upper bound is finite, only when both are, or
 only on a null window fail both tests, each with the result used and with it
-dropped. The copy gated on both bounds finite fails the root-based test at a
-single root, but the companion test fails it on the first line's position
-with no help from the order of moves. See [Seen failing](#seen-failing-1).
+dropped. The copy gated on both bounds finite fails the root-based test on
+`8/4Pk2/...` and `8/K7/Q3q3/...`, both at depth 2 with one variation.
+The companion test fails it on the first line's position with no help
+from the order of moves. See [Seen failing](#seen-failing-1).
 
 **The roots,** with a line from each to a position the committed tables
 hold, its ply, and the depths searched. The test checks each line: the
@@ -1384,10 +1386,9 @@ the end, and no position inside the deepest depth meets D128's conditions.
 - `8/Kr6/...` came from the third review: at depth 2 with one variation the
   position after Kxb7 cxb1=Q is entered with a finite lower bound.
 - `8/4Pk2/...` came from a seeded search over 3,000 random six-piece roots
-  with at least three two-capture lines to four pieces. It is the only root
-  where the copy that probes only with both bounds finite fails the
-  root-based test, at depth 2 with one variation. The companion test does
-  not depend on it.
+  with at least three two-capture lines to four pieces. It is the first
+  root where the copy that probes only with both bounds finite fails the
+  root-based test, at depth 2 with one variation.
 - `8/K7/Q3q3/...` came from the fourth review: at depth 2 with one
   variation the search enters ply 2 with the null window (499, 500), and
   Rxe4 Qxe4 reaches king and queen against king and queen there.
@@ -1468,14 +1469,14 @@ each root to the end, the roots that fail each gated copy are listed too.
 
 | Where the broken copy probes | First failure | Roots that fail it |
 |---|---|---|
-| Lower bound finite, result used | `5k2/7K/5q2/2p3Q1/3r4/8/8/8 b - - 0 1 at depth 3, 255 variations asked: successful probes`, 2 | that root at depth 3, every root move; `8/Kr6/...` and `8/4Pk2/...` at depth 2, one variation |
-| Lower bound finite, result dropped | the same: `a table was read: ... KQRvK.rtbw has a bad magic number` | the same three |
-| Upper bound finite, result used | the same root at depth 3, one variation: 11 | that root; `7k/8/3p4/...` at depth 1, one variation; `8/Kr6/...` and `8/4Pk2/...` at depth 2 |
-| Upper bound finite, result dropped | the same: `KRPvK.rtbw has a bad magic number` | the same four |
-| Both finite, result used | `8/4Pk2/5bR1/8/6p1/8/8/6K1 b - - 0 1 at depth 2, 1 variations asked: successful probes`, 1 | that root alone |
-| Both finite, result dropped | the same: `KRvKB.rtbw has a bad magic number` | that root alone |
-| Null window, result used | `8/K7/Q3q3/8/4r3/1k6/8/4R3 w - - 0 1 at depth 2, 1 variations asked: successful probes`, 1 | |
-| Null window, result dropped | the same: `KQvKQ.rtbw has a bad magic number` | |
+| Lower bound finite, result used | `5k2/7K/5q2/2p3Q1/3r4/8/8/8 b - - 0 1 at depth 3, 255 variations asked: successful probes`, 2 | that root at depth 3, every root move; `8/Kr6/...`, `8/4Pk2/...` and `8/K7/Q3q3/...` at depth 2, one variation |
+| Lower bound finite, result dropped | the same: `a table was read: ... KQRvK.rtbw has a bad magic number` | the same four |
+| Upper bound finite, result used | the same root at depth 3, one variation: 11 | that root at depth 3 and `7k/8/3p4/...` at depth 1, one variation; `8/Kr6/...` at depth 2, every root move; `8/4Pk2/...` and `8/K7/Q3q3/...` at depth 2, both variation settings |
+| Upper bound finite, result dropped | the same: `KRPvK.rtbw has a bad magic number` | the same five |
+| Both finite, result used | `8/4Pk2/5bR1/8/6p1/8/8/6K1 b - - 0 1 at depth 2, 1 variations asked: successful probes`, 1 | that root and `8/K7/Q3q3/...` at depth 2, one variation |
+| Both finite, result dropped | the same: `KRvKB.rtbw has a bad magic number` | the same two |
+| Null window, result used | `8/K7/Q3q3/8/4r3/1k6/8/4R3 w - - 0 1 at depth 2, 1 variations asked: successful probes`, 1 | that root alone at depth 2, one variation |
+| Null window, result dropped | the same: `KQvKQ.rtbw has a bad magic number` | the same root |
 | At every position it searches | `8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1 at depth 1, 255 variations asked: successful probes`, 10 | |
 | Only below the position at the horizon | the same root, 9 | |
 | Only four-piece positions at ply 4 | `4r1k1/8/8/4p3/3P4/8/8/3R2K1 w - - 0 1 at depth 2, 255 variations asked: successful probes`, 1 | |

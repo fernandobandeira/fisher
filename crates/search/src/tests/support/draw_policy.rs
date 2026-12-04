@@ -1,8 +1,8 @@
 #![cfg(test)]
 //! The policy of fisher-r6y D121, the second occurrence after the root,
 //! decided by shakmaty with the sameness of `draw_rules`. It uses no part of
-//! fisher. Only the tests inside `search` use it, so it is not shared with
-//! the integration tests.
+//! fisher. The unit tests and the integration replay in `tests/search.rs`
+//! share this policy.
 
 use shakmaty::Chess;
 

@@ -1,0 +1,5 @@
+# 2026-12-04. First root variation from plain_minimax::past_the_horizon_answer
+# at ddab861df469cd38954ab063cea6665644b7fa77, Rules::SecondOccurrenceAfter(0),
+# Horizon::LookPast, no earlier positions. D161 (fisher-esh.12).
+# FEN	depth	score in centipawns	principal variation
+k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1	5	0	h1g2 a8b8 g2f1 b8a8 f1g2

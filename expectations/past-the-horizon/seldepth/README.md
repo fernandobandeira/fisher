@@ -76,14 +76,15 @@ variation's length also fails. Two tests of the runner cover the allowance
 
 ## Where N is exact
 
-The reference walks every move, so its deepest ply is the most a search with
-cutoffs can reach over the same moves, not what it reaches. It is exact in two
-cases, whatever the order of moves:
+The reference walks every move, so its deepest ply bounds what a search with
+cutoffs can reach over the same moves. D160 gives an exact count when this
+upper bound and the principal variation's length agree.
 
-- **Nothing is played past the horizon.** No position at the horizon has a
-  capture, a promotion to a queen or a check (D145), so every line that
-  reaches the horizon stops there, and the first root move's line always
-  reaches it: N is the depth.
+- **No moves past the horizon.** N is at most the requested depth. It equals
+  the requested depth if a searched line reaches the horizon. In the
+  blocked-pawn test, every line reaches a draw by rule at ply 2, so N is 2
+  at requested depth 3.
+  [See the search test](../../../crates/search/src/tests/past_the_horizon/moved.rs#L477).
 - **Every root move ends the variation.** Every root move reaches checkmate,
   stalemate or a draw by rule at ply 1. Both bounds give N = 1 even when
   the horizon is deeper (D151).

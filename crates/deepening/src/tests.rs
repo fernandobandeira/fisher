@@ -190,6 +190,9 @@ fn reports_totals_from_the_start_of_go() -> std::io::Result<()> {
     Ok(())
 }
 
+/// With the same carried memory on both sides, the comparison would miss a
+/// count carried within search, which currently starts a fresh count at each
+/// depth.
 #[test]
 fn reports_the_selective_depth_of_each_finished_depth() -> Result<(), Box<dyn std::error::Error>> {
     // At perft position 2 the second search can reach fewer plies than

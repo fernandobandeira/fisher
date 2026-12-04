@@ -67,7 +67,7 @@ class EventIsolation(unittest.TestCase):
     def test_root_manifest_is_discovered_by_the_entry_point(self):
         self.write("scripts/check-mutation-event", (ROOT / "scripts/check-mutation-event").read_text())
         env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-        subprocess.run(("git", "init", "-q", str(self.root)), check=True, env=env)
+        subprocess.run(("git", "-C", str(self.root), "init", "-q"), check=True, env=env)
         self.write("Cargo.toml", '[env]\nEVENT = "GITHUB_EVENT_NAME"\n')
         result = subprocess.run((sys.executable, str(self.root / "scripts/check-mutation-event")),
                                 capture_output=True, text=True, env=env)

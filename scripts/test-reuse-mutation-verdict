@@ -53,6 +53,13 @@ class Transport(unittest.TestCase):
             MODULE["git"]("status")
         self.assertEqual(command.call_args.kwargs["timeout"], 12)
 
+    def test_fetch_requests_only_the_commit_without_changing_history_depth(self):
+        fetch = Mock()
+        sha = "a" * 40
+        with patch.dict(SOURCE, git=fetch):
+            MODULE["fetch"](sha)
+        fetch.assert_called_once_with("fetch", "--no-tags", "--no-recurse-submodules", "origin", sha)
+
     def test_workflow_token_authenticates_requests(self):
         with patch.dict(os.environ, {"GITHUB_TOKEN": "fixture-only"}), patch.dict(SOURCE) as scope:
             def open_request(request, *, timeout):
@@ -67,8 +74,11 @@ class Transport(unittest.TestCase):
 
 class Verdict(unittest.TestCase):
     def git(self, *args, input=None):
-        return subprocess.check_output(("git", *args), input=input, text=True, stderr=subprocess.PIPE,
-                                       env=GIT_ENV).strip()
+        return subprocess.check_output(
+            ("git", "-C", str(self.root), "-c", "user.name=Fisher fixture",
+             "-c", "user.email=fisher@example.invalid", "-c", "commit.gpgsign=false", *args),
+            input=input, text=True, stderr=subprocess.PIPE, env=GIT_ENV,
+        ).strip()
 
     def commit(self, tree, *parents):
         args = [item for parent in parents for item in ("-p", parent)]
@@ -76,19 +86,17 @@ class Verdict(unittest.TestCase):
         return self.git("commit-tree", tree, *args, input=f"Fixture commit {self.commits}")
 
     def stage(self, path, content):
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        Path(path).write_text(content, encoding="utf-8")
+        destination = self.root / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(content, encoding="utf-8")
         self.git("add", path)
         return self.git("write-tree")
 
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.addCleanup(os.chdir, os.getcwd())
-        os.chdir(directory.name)
+        self.root = Path(directory.name)
         self.git("init", "-q")
-        self.git("config", "user.name", "Fisher fixture")
-        self.git("config", "user.email", "fisher@example.invalid")
         self.commits = 0
         self.base = self.commit(self.stage("README.md", "Base"))
         self.before = self.base

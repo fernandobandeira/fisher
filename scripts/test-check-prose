@@ -89,11 +89,6 @@ class PullRequestFixture(unittest.TestCase):
         self.output = self.root / ".git" / "output"
         self.event = self.root / ".git" / "event.json"
         self.git("init", "-q")
-        self.git("config", "user.name", "Fisher CI")
-        self.git("config", "user.email", "ci@example.invalid")
-        self.git("config", "commit.gpgsign", "false")
-        self.git("config", "core.hooksPath", "/dev/null")
-        self.git("config", "core.fileMode", "true")
         self.write(CLASSIFIER, (ROOT / CLASSIFIER).read_text(encoding="utf-8"))
         self.write(MUTATION_CLASSIFIER, (ROOT / MUTATION_CLASSIFIER).read_text(encoding="utf-8"))
         for path in (GLOSSARY, *GUARDRAIL_DOCS, "tests/test.rs"):
@@ -102,7 +97,10 @@ class PullRequestFixture(unittest.TestCase):
 
     def git(self, *args):
         return subprocess.check_output(
-            ("git", *args), cwd=self.root, env=GIT_ENV, text=True,
+            ("git", "-C", str(self.root), "-c", "user.name=Fisher CI",
+             "-c", "user.email=ci@example.invalid", "-c", "commit.gpgsign=false",
+             "-c", "core.hooksPath=/dev/null", "-c", "core.fileMode=true", *args),
+            env=GIT_ENV, text=True,
         ).strip()
 
     def write(self, path, content="changed\n"):
@@ -531,7 +529,7 @@ class Gate(unittest.TestCase):
     def test_lookup_runs_only_the_previous_tip_script(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
-            subprocess.run(["git", "init", "-q", directory], env=GIT_ENV, check=True)
+            subprocess.run(["git", "-C", directory, "init", "-q"], env=GIT_ENV, check=True)
             subprocess.run(["git", "-C", directory, "-c", "user.name=Fixture",
                             "-c", "user.email=fixture@example.invalid", "commit",
                             "--allow-empty", "--no-gpg-sign", "-qm", "trusted base"], env=GIT_ENV, check=True)

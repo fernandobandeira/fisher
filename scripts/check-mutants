@@ -220,11 +220,15 @@ def baseline_test_counts(item, output):
 def require_compile_error(lines, mutant, log):
     # Check every invocation's diagnostics, even after finding a source error.
     package, source_file = mutant["package"], mutant["file"]
+    compiler_crash = (
+        f"{mutant['name']}: Rustc reported an internal compiler error. "
+        f"Reproduce the mutant locally and inspect {log}. Report a reproducible crash to rustc."
+    )
     source_error = False
-    outside_source_error = False
+    reported_errors = False
     for line in lines:
         if line.startswith("error: the compiler unexpectedly panicked"):
-            raise ValueError(f"Rustc reported an internal compiler error. Inspect {log}.")
+            raise ValueError(compiler_crash)
         if not line.startswith("{"):
             continue
         try:
@@ -235,9 +239,10 @@ def require_compile_error(lines, mutant, log):
             continue
         diagnostic = record["message"]
         if diagnostic["level"] == "error: internal compiler error":
-            raise ValueError(f"Rustc reported an internal compiler error. Inspect {log}.")
+            raise ValueError(compiler_crash)
         if diagnostic["level"] != "error":
             continue
+        reported_errors = True
         message = diagnostic["message"]
         if re.search(r"\bsignal: \d+\b", diagnostic.get("rendered") or message):
             raise ValueError(f"Rustc reported a build tool failure. Inspect {log}.")
@@ -245,9 +250,11 @@ def require_compile_error(lines, mutant, log):
         if not spans:
             raise ValueError(f"Rustc reported an error without a source span. Inspect {log}.")
         code = (diagnostic.get("code") or {}).get("code")
-        if code in {"E0463", "E0786"}:
-            raise ValueError(f"Rustc could not load a dependency ({code}). Inspect {log}.")
+        if (code in {"E0460", "E0461", "E0462", "E0463", "E0464", "E0514", "E0786"}
+                or re.match(r"^extern location for \S+ does not exist: ", message)):
+            raise ValueError(f"Rustc could not load a dependency ({code or message}). Inspect {log}.")
         if (code == "E0583" or message.startswith("couldn't read ")
+                or re.fullmatch(r"`.+` wasn't a utf-8 file", message, flags=re.DOTALL)
                 or (code is None and re.search(r"`[^`]+\.rs`", message))):
             raise ValueError(f"Rustc could not read a source file. Inspect {log}.")
         package_id = record["package_id"]
@@ -256,12 +263,13 @@ def require_compile_error(lines, mutant, log):
         if package_id.startswith("path+") and name == package:
             primary_files = {span["file_name"] for span in spans if span["is_primary"]}
             source_error |= source_file in primary_files
-            outside_source_error |= bool(primary_files - {source_file})
     if not source_error:
-        if outside_source_error:
+        if reported_errors:
             raise ValueError(
-                f"{mutant['name']}: rustc reported its errors outside the mutated file {source_file}. "
-                f"Reproduce the mutant locally and inspect {log}."
+                f"{mutant['name']}: rustc reported errors, but none from the mutant's crate with a primary "
+                f"span in the mutated file {source_file}. Apply the mutation diff locally and rerun the "
+                f"build command, both recorded in {log}. If the mutant is unviable, reshape the code or "
+                f"use the reproduction to change the mutation gate in a reviewed pull request."
             )
         raise ValueError(f"Cargo did not report a compile error in {source_file}. Inspect {log}.")
 

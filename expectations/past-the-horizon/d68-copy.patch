@@ -1,0 +1,171 @@
+diff --git a/crates/search/src/lib.rs b/crates/search/src/lib.rs
+index 1c3a3745..75ceb9b8 100644
+--- a/crates/search/src/lib.rs
++++ b/crates/search/src/lib.rs
+@@ -459,9 +459,9 @@ fn search_root_moves(
+     if ranks.is_none()
+         && let Some(best) = ranked.first()
+     {
+-        progress.table.remember(
++        progress.table.remember_whole(
+             hash,
+-            best.moves.first().map(MoveKey::from),
++            best.moves.first().copied(),
+             (0, depth),
+             position.halfmove_clock(),
+             (best.score, (-i32::MAX, i32::MAX)),
+@@ -587,9 +587,16 @@ fn search(
+     };
+     let ply_index = usize::from(ply);
+     let killers = progress.killers.get(ply_index).copied().unwrap_or_default();
++    let whole = progress.table.entry(hash).and_then(transposition_table::Entry::whole);
+     let ordered = ordered_moves(position, &moves, previous, killers, table_move);
+     let mut improved_move = None;
+     for (index, movement, priority, previous_reply) in ordered {
++        // The D68 copy: the remembered move is played as stored.
++        let movement = if priority == MovePriority::Table {
++            whole.unwrap_or(movement)
++        } else {
++            movement
++        };
+         let wins_tie = best.wins_tie(alpha, index, priority);
+         let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
+         let score = -search_move(
+@@ -613,12 +620,12 @@ fn search(
+                 cutoff_priority,
+             );
+             best.score = score;
+-            improved_move = Some(MoveKey::from(&movement));
++            improved_move = Some(movement);
+             break;
+         }
+         if score > best.score || (score == best.score && wins_tie) {
+             best.score = score;
+-            improved_move = (score > alpha).then(|| MoveKey::from(&movement));
++            improved_move = (score > alpha).then_some(movement);
+             best.killer_index = priority.is_killer().then_some(index);
+             best.table_order = if priority == MovePriority::Table {
+                 let without_table = if previous_reply.is_some() {
+@@ -640,7 +647,7 @@ fn search(
+         best.score = probe.value;
+         best_variation.clear();
+     }
+-    progress.table.remember(
++    progress.table.remember_whole(
+         hash,
+         improved_move,
+         (ply, remaining_depth),
+diff --git a/crates/search/src/transposition_table.rs b/crates/search/src/transposition_table.rs
+index 54d621b5..1dd390c3 100644
+--- a/crates/search/src/transposition_table.rs
++++ b/crates/search/src/transposition_table.rs
+@@ -1,5 +1,7 @@
+ use std::mem::size_of;
+ 
++use rules::Move;
++
+ use crate::{
+     CHECKMATE,
+     draws::FIFTY_MOVE_PLIES,
+@@ -19,6 +21,7 @@ const AGE_WEIGHT: i32 = 8;
+ pub(super) struct Entry {
+     hash: u64,
+     movement: Option<MoveKey>,
++    whole: Option<Move>,
+     pub(super) remaining_depth: u8,
+     score: Option<StoredScore>,
+     generation: u8,
+@@ -33,6 +36,10 @@ impl Entry {
+     pub(super) fn movement(self) -> Option<MoveKey> {
+         self.movement
+     }
++
++    pub(super) fn whole(self) -> Option<Move> {
++        self.whole
++    }
+ }
+ 
+ #[derive(Clone, Copy, PartialEq)]
+@@ -181,6 +188,7 @@ impl TranspositionTable {
+         (entry.movement(), cutoff)
+     }
+ 
++    #[cfg(test)]
+     pub(super) fn remember(
+         &mut self,
+         hash: u64,
+@@ -191,13 +199,33 @@ impl TranspositionTable {
+     ) {
+         let stored = score_can_be_reused(halfmove_clock, remaining_depth)
+             .then(|| StoredScore::from_search(score, window, ply));
+-        self.store(hash, movement, remaining_depth, stored);
++        self.store(hash, movement, None, remaining_depth, stored);
++    }
++
++    pub(super) fn remember_whole(
++        &mut self,
++        hash: u64,
++        whole: Option<Move>,
++        (ply, remaining_depth): (u8, u8),
++        halfmove_clock: u64,
++        (score, window): (i32, (i32, i32)),
++    ) {
++        let stored = score_can_be_reused(halfmove_clock, remaining_depth)
++            .then(|| StoredScore::from_search(score, window, ply));
++        self.store(
++            hash,
++            whole.as_ref().map(MoveKey::from),
++            whole,
++            remaining_depth,
++            stored,
++        );
+     }
+ 
+     pub(super) fn remember_probe(&mut self, hash: u64, (ply, depth): (u8, u8), probe: Probe) {
+         self.store(
+             hash,
+             None,
++            None,
+             depth.saturating_add(6).min(u8::MAX - 1),
+             Some(StoredScore {
+                 value: StoredScore::shift_distance(probe.value, i32::from(ply)),
+@@ -211,6 +239,7 @@ impl TranspositionTable {
+         &mut self,
+         hash: u64,
+         movement: Option<MoveKey>,
++        whole: Option<Move>,
+         remaining_depth: u8,
+         score: Option<StoredScore>,
+     ) {
+@@ -226,7 +255,14 @@ impl TranspositionTable {
+         if let Some(slot) = slot {
+             let matching = slot.filter(|entry| entry.hash == hash);
+             // A fail-low proves an upper bound and leaves any matching move in place.
+-            let movement = movement.or_else(|| matching.and_then(Entry::movement));
++            let (movement, whole) = if movement.is_some() {
++                (movement, whole)
++            } else {
++                (
++                    matching.and_then(Entry::movement),
++                    matching.and_then(Entry::whole),
++                )
++            };
+             if score.is_none()
+                 && let Some(entry) = matching
+                 && entry.score.is_some()
+@@ -234,6 +270,7 @@ impl TranspositionTable {
+                 // The retained score still belongs to its original remaining depth.
+                 *slot = Some(Entry {
+                     movement,
++                    whole,
+                     generation,
+                     ..entry
+                 });
+@@ -242,6 +279,7 @@ impl TranspositionTable {
+             *slot = Some(Entry {
+                 hash,
+                 movement,
++                whole,
+                 remaining_depth,
+                 score,
+                 generation,

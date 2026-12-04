@@ -1107,7 +1107,8 @@ positions changed:
   successor uses the fork, whose depth 1 plays 15 and whose best move
   changes at depth 2 (`the_interrupted_go_past_the_horizon_finishes_depth_one_first`
   checks both now).
-- **`TRANSPOSED`**, the knights' game from the starting position, the roots
+- **`TRANSPOSED`** (until fisher-esh.13 staged a smaller position, which
+  both forms judge), the knights' game from the starting position, the roots
   two plies after the corpus's, and the tie after c2c3 are judged by the
   third form: the form without cutoffs did not finish one of the two-ply
   roots in nine minutes. The tie after c2c3 holds past the horizon (b4a6,
@@ -1987,8 +1988,172 @@ fisher-esh.5's draft:
   fails on it ("a1a7 is not legal after 0 plies"). That check, whose two
   positions share a hash and no search chose, catches the copy either way;
   `TRANSPOSED` keeps it at the horizon, and the comment on it says so. No
-  position for the deepening check past the horizon was found: open for the
-  owner.
+  position for the deepening check past the horizon was found at depth 4;
+  fisher-esh.13 found one at depth 5 (see
+  [A witness for the D68 copy past the horizon](#a-witness-for-the-d68-copy-past-the-horizon-fisher-esh13)).
+
+## A witness for the D68 copy past the horizon (fisher-esh.13)
+
+The claim: a table that plays a remembered `Move` as stored (the D68 copy)
+fails a check that deepens one root from an empty table, with the search
+looking past the horizon. The observation that proves it wrong: the D68
+copy passes `the_transposed_position_from_an_empty_table_past_the_horizon`.
+The expected values come from plain minimax past the horizon in the tests:
+without cutoffs for `TRANSPOSED` on every commit, and with the third form
+(D153) for the seven roots below, five of them on every commit and all
+seven weekly.
+
+The owner accepted (D162) that the D68 copy, not the references, chose
+these roots: every expected value still comes from a reference. Because
+which root shows the copy depends on the move order, all seven run as
+checks.
+
+### What the copy needs
+
+A `Move` carries the position it leads to. The copy shows only where a
+variation passes a position that the table's entry was written for under
+the same position hash but other counters, and keeps the entry's move
+there. Three things follow:
+
+- **A transposition.** Two orders of the same moves reach one position
+  with another halfmove clock: a pawn move or a capture comes earlier in
+  one order. That takes at least three plies, so the position lies at
+  ply 3 or deeper.
+- **No stored score that ends the search there.** A stored score is used
+  only when its remaining depth equals the remaining depth in hand, and
+  then it ends the search of the position only when its bound settles the
+  window. When it does, no move is played there.
+- **A move played.** The position must be searched with plies left, not
+  reached at the horizon, where quiescence search plays captures of its
+  own and reads no move from the table.
+
+How `TRANSPOSED` meets these across finished depths: depth 3 reaches ply 3
+at the horizon and stores no move there, so depth 4 is the first depth that
+can store a move at the position after ...d3 Ka2 Kb5, and depth 5 the first
+that can meet it again with that move kept from an earlier finished depth.
+Depth 5 meets it by the other order at ply 3 with two plies left; the
+entry has one, so its stored score does not end the search, and its move
+is tried first and stays on the variation.
+
+That is the mechanism across finished depths, for this root. It is not a
+least depth for the copy in general: within depth 4 another order can
+reach a stored position with one ply left, where a stored score of the
+same remaining depth ends the search only when its bound settles the
+window, and otherwise its move is played. The scans below found the copy
+at depth 5 and none at depth 4; that is evidence about those scans, not a
+proof. The scan of fisher-esh.10 deepened 4,300 positions to depth 4 only.
+
+### What was tried
+
+The copy was rebuilt on main at `ddab861` (each stored best move kept whole
+in the entry, beside its origin, destination and promotion, and played as
+stored where the table's move comes first) and deepened from an empty
+table of 4,096 entries. A root counts when its first variation at some
+depth contains a move that is not one of the legal moves of the position it
+is played from.
+
+- **700 seeded endgames**, 100 each of KPP v KPP, KPPP v KPP, KP v KP,
+  KNP v KP, KBPP v KPP, KRP v KRP and KPP v KN, with random squares and
+  side to move, pawns off the first and last ranks, the side not to move
+  out of check: none at depth 4, 6 by depth 5, 11 by depth 6.
+- **The 300 positions of `strength/ordering-sample.tsv`** at depth 5: 22.
+  Nine of the last ten printed repeat a position by a piece going out and
+  back, so the entry is the earlier occurrence's, with other counters.
+
+`TRANSPOSED` is the depth 5 find with the fewest pieces. Seven of the
+finds were judged with the deepening check against plain minimax past the
+horizon; each fails on the copy and passes on main.
+
+### The seven checks (D162)
+
+| Root | Depth | Where it runs | Nodes | Debug, third form | Release, without cutoffs |
+|---|---|---|---|---|---|
+| `8/8/k7/8/3pP3/8/8/1K6 b - - 0 30` (`TRANSPOSED`) | 5 | each commit, both forms; weekly | 793 | 0.01 s | 0.03 s |
+| `8/8/1P4p1/6kp/P7/7P/8/5K2 b - - 0 30` | 5 | each commit; weekly | 1,223 | 0.04 s | 0.06 s |
+| `8/4p3/N6P/1k6/8/5K2/8/8 b - - 0 30` | 5 | each commit; weekly | 1,625 | 0.06 s | 0.22 s |
+| `8/3p4/7P/4K2P/4p3/8/8/4k3 w - - 0 30` | 6 | each commit; weekly | 3,492 | 0.15 s | 0.75 s |
+| `8/8/1K1PP2p/8/2p5/8/7k/8 w - - 0 30` | 6 | each commit; weekly | 5,681 | 0.26 s | 1.3 s |
+| `3k4/7R/8/8/8/p1P5/5r2/1K6 w - - 0 30` | 6 | weekly | 10,407 | 0.98 s | 207 s |
+| `8/3k3B/8/3P3p/1P6/5Kp1/8/8 w - - 0 30` | 6 | weekly | 11,963 | 0.35 s | 5.5 s |
+
+Nodes are the search's, over all depths from an empty table. The times are
+the whole check, search and reference, on one machine.
+
+- **Each commit:** `the_transposed_position_from_an_empty_table_past_the_horizon`
+  judges `TRANSPOSED` without cutoffs (793 nodes), and
+  `five_transposed_positions_from_an_empty_table_past_the_horizon` judges
+  the first five with the third form (12,814 nodes, 0.5 s in debug; the
+  form without cutoffs takes 6 s on the same five).
+- **Weekly:** `all_seven_transposed_positions_from_an_empty_table_past_the_horizon`
+  judges all seven with the third form (35,184 nodes, 0.5 s in release),
+  in the part `deep-table` of `scripts/check-published-suite`.
+- **Seven positions:** `the_seven_transposed_positions_are_distinct`
+  checks on each commit that no root is listed twice, compared without
+  the move counters, so the check on all seven deepens seven positions.
+- **Why two are weekly only:** the rook and the bishop roots search 10,407
+  and 11,963 nodes, together more than the other five (12,814), and took
+  1.3 s of the 1.9 s that all seven took in debug. The rook root without
+  cutoffs takes 207 s in release, so no check judges it that way.
+
+### After a change to the move order
+
+Any change to the move order reruns the D68 copy against the seven, and
+replaces in `crates/search/src/tests/table_positions.rs` any root that no
+longer catches it, with a root found by the scans above run again. From
+the repository root:
+
+    expectations/past-the-horizon/d68-copy
+
+It copies `HEAD` and the uncommitted changes to tracked files into a
+throwaway worktree, applies `d68-copy.patch` (the copy described above),
+builds into `target/d68-copy`, and runs on the copy the dedicated D68
+check, the two checks on every commit and the weekly one. Each must fail.
+A check on several roots deepens every root, and with
+`FISHER_NAME_PASSED_ROOTS` set, as the script sets it, prints the roots
+that passed (`roots passed: 1 of 7: [...]`) whether it fails or not. The
+script exits 0 only when each check ran to libtest's summary
+(`test result: FAILED. 0 passed; 1 failed`, cargo exiting 101) and failed
+with the copy's illegal move at every one of its roots (1, 1, 5 and 7 of
+them), the roots it names all different FENs; 1, naming them, when a check
+or a root passes on the copy; and 2, printing the cargo log, on anything
+else: a build error, a test not found, a run cut off before the summary or
+ending with another exit code, a failure other than an illegal move,
+another count of roots, or one root named twice. If the patch no longer applies,
+rebuild the copy by hand as described under "What was tried" and update
+the patch.
+
+Rerun on 2026-12-04 on the commit that added the script (after `49c9a58`,
+on main at `ddab861`): the copy fails all seven.
+
+| Root | The copy's first illegal move |
+|---|---|
+| `8/8/k7/8/3pP3/8/8/1K6 b - - 0 30` (`TRANSPOSED`) | a2b1 after 3 plies |
+| `8/8/1P4p1/6kp/P7/7P/8/5K2 b - - 0 30` | h3g2 after 4 plies |
+| `8/4p3/N6P/1k6/8/5K2/8/8 b - - 0 30` | b5a4 after 4 plies |
+| `8/3p4/7P/4K2P/4p3/8/8/4k3 w - - 0 30` | c1b2 after 5 plies |
+| `8/8/1K1PP2p/8/2p5/8/7k/8 w - - 0 30` | d8c7 after 4 plies |
+| `3k4/7R/8/8/8/p1P5/5r2/1K6 w - - 0 30` | c2c3 after 3 plies |
+| `8/3k3B/8/3P3p/1P6/5Kp1/8/8 w - - 0 30` | d6d5 after 3 plies |
+
+`TRANSPOSED` fails the same way without cutoffs, and
+`a_remembered_move_is_played_from_the_position_in_hand_past_the_horizon`
+still fails ("a1a7 is not legal after 0 plies"). Without the copy every
+check passes.
+
+### The witness
+
+Black to move with a king and a d-pawn against a king and an e-pawn. At
+depth 4 the table keeps the position after ...d3 Ka2 Kb5 (halfmove clock 2)
+with its best move a2b1. At depth 5 the variation runs ...Kb5 Ka2 d3 to the
+same position with clock 0, plays the table's move first, and keeps it.
+`the_two_orders_reach_one_hash_with_other_counters` checks the two orders on
+shakmaty's position hash and their clocks. `../searchmoves/reference.py
+--past-the-horizon '8/8/k7/8/3pP3/8/8/1K6 b - - 0 30' 5` (python-chess
+1.11.2, Python 3.9.6) agrees on the score at every depth, cp 0. At depth 5
+five root moves are equal best at cp 0, the five king moves a6b7, a6a7,
+a6b6, a6b5 and a6a5, and d4d3 scores cp -100. The variation is the
+search's choice among those five, so what makes the position a witness
+depends on the move order, which is why all seven run as checks.
 
 ## Reproducing
 

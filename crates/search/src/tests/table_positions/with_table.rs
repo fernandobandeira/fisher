@@ -43,7 +43,12 @@
 //! the broken copies listed at the top of `with_scores.rs`, one for each
 //! clause of D93.
 
-use std::{cmp::Reverse, num::NonZeroU8};
+use std::{
+    cmp::Reverse,
+    env,
+    io::{self, Write},
+    num::NonZeroU8,
+};
 
 use rules::{Move, Position};
 
@@ -52,8 +57,8 @@ use super::{
         comparison::{move_text, score_value},
         several_variations::check_first_variation,
     },
-    MateAtTwoPlies, Reference, SAME_HASH, SHARED_SLOT, TRANSPOSED, WINDOW_AT_THE_ROOT,
-    WINDOW_BELOW_THE_ROOT, is_quiet,
+    MORE_TRANSPOSED_ON_EACH_COMMIT, MORE_TRANSPOSED_WEEKLY, MateAtTwoPlies, Reference, SAME_HASH,
+    SHARED_SLOT, TRANSPOSED, WINDOW_AT_THE_ROOT, WINDOW_BELOW_THE_ROOT, is_quiet,
 };
 use crate::tests::{MemoryWithTable, search_depth};
 use crate::{CHECKMATE, FinishedResult, Score, SearchProgress, move_order::KillerMoves};
@@ -412,17 +417,81 @@ fn the_corpus_from_an_empty_table_past_the_horizon() -> TestResult {
     check_the_corpus_from_an_empty_table(Reference::PastTheHorizon)
 }
 
-/// The whole corpus at today's depths and `TRANSPOSED`, judged by the third
-/// form (D153), as the test at the horizon judges them. The search of
-/// fisher-esh.5 sends `TRANSPOSED`'s variation another way, so past the
-/// horizon the position no longer shows the D68 copy, and no other position
-/// scanned does (`TRANSPOSED` says where the copy is caught instead).
+/// `TRANSPOSED` from an empty table, judged by the reference without
+/// cutoffs. fisher-esh.13: the D68 copy, a table that plays the remembered
+/// `Move` as stored, fails it at depth 5.
+#[test]
+fn the_transposed_position_from_an_empty_table_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(793, 535);
+    check_the_transposed_positions(
+        Reference::PastTheHorizon,
+        &[(TRANSPOSED.fen, TRANSPOSED.depth)],
+    )
+}
+
+/// D162: `TRANSPOSED` and `MORE_TRANSPOSED_ON_EACH_COMMIT` from an empty
+/// table, judged by the third form (D153). The reference without cutoffs
+/// takes 6 s on these five in debug, the third form 0.5 s.
+#[test]
+fn five_transposed_positions_from_an_empty_table_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(12_814, 3_169);
+    let mut roots = vec![(TRANSPOSED.fen, TRANSPOSED.depth)];
+    roots.extend(MORE_TRANSPOSED_ON_EACH_COMMIT);
+    check_the_transposed_positions(Reference::PastTheHorizonWithCutoffsInside, &roots)
+}
+
+/// The whole corpus at today's depths, judged by the third form (D153), as
+/// the test at the horizon judges it.
 #[test]
 #[ignore = "run in release mode by the weekly published suite"]
 fn the_corpus_from_an_empty_table_on_the_whole_corpus_past_the_horizon() -> TestResult {
     let _budget = crate::tests::node_budget::release_budget(1_000_000);
-    check_the_corpus_from_an_empty_table(Reference::PastTheHorizonWithCutoffsInside)?;
-    check_the_transposed_position(Reference::PastTheHorizonWithCutoffsInside)
+    check_the_corpus_from_an_empty_table(Reference::PastTheHorizonWithCutoffsInside)
+}
+
+/// D162: all seven roots that showed the D68 copy, `TRANSPOSED`,
+/// `MORE_TRANSPOSED_ON_EACH_COMMIT` and `MORE_TRANSPOSED_WEEKLY`, each from
+/// an empty table and judged by the third form. The weekly suite runs it,
+/// and `expectations/past-the-horizon/d68-copy` runs it on the copy, where
+/// each root should fail.
+#[test]
+#[ignore = "run in release mode by the weekly published suite"]
+fn all_seven_transposed_positions_from_an_empty_table_past_the_horizon() -> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(1_000_000);
+    check_the_transposed_positions(
+        Reference::PastTheHorizonWithCutoffsInside,
+        &all_seven_transposed_positions(),
+    )
+}
+
+/// fisher-esh.13, from the review of pull request #267: the seven roots
+/// are seven positions. A root listed twice deepens one position twice, and
+/// the check on all seven, on main or on the D68 copy, would count it as
+/// two. The positions are compared on their placement, side to move,
+/// castling rights and en passant square, without the move counters.
+#[test]
+fn the_seven_transposed_positions_are_distinct() -> TestResult {
+    let roots = all_seven_transposed_positions();
+    let mut positions = Vec::new();
+    for (fen, _) in &roots {
+        let fen = Position::from_fen(fen)?.to_fen();
+        let position: Vec<String> = fen.split(' ').take(4).map(str::to_owned).collect();
+        if positions.contains(&position) {
+            return Err(format!("{fen} is listed twice among the roots").into());
+        }
+        positions.push(position);
+    }
+    if positions.len() != 7 {
+        return Err(format!("{} roots, not 7", positions.len()).into());
+    }
+    Ok(())
+}
+
+fn all_seven_transposed_positions() -> Vec<(&'static str, u8)> {
+    let mut roots = vec![(TRANSPOSED.fen, TRANSPOSED.depth)];
+    roots.extend(MORE_TRANSPOSED_ON_EACH_COMMIT);
+    roots.extend(MORE_TRANSPOSED_WEEKLY);
+    roots
 }
 
 fn check_the_corpus_from_an_empty_table(reference: Reference) -> TestResult {
@@ -431,15 +500,49 @@ fn check_the_corpus_from_an_empty_table(reference: Reference) -> TestResult {
     })
 }
 
-fn check_the_transposed_position(reference: Reference) -> TestResult {
-    let root = Position::from_fen(TRANSPOSED.fen)?;
-    deepen_and_check(
-        reference,
-        &root,
-        TRANSPOSED.depth,
-        &mut memory(ROOMY),
-        "an empty table",
+/// Deepens every root, even after one fails, and names the roots that
+/// passed beside the failures, so that a run on the D68 copy shows which
+/// roots no longer catch it. With `FISHER_NAME_PASSED_ROOTS` set, as
+/// `expectations/past-the-horizon/d68-copy` sets it, it also prints them,
+/// failures or none, on a line starting with `roots passed:`. The outcome
+/// is the same either way.
+fn check_the_transposed_positions(reference: Reference, roots: &[(&str, u8)]) -> TestResult {
+    let mut passed = Vec::new();
+    let mut failures = Vec::new();
+    for &(fen, depth) in roots {
+        let root = Position::from_fen(fen)?;
+        match deepen_and_check(
+            reference,
+            &root,
+            depth,
+            &mut memory(ROOMY),
+            "an empty table",
+        ) {
+            Ok(()) => passed.push(fen),
+            Err(error) => failures.push(error.to_string()),
+        }
+    }
+    if env::var_os("FISHER_NAME_PASSED_ROOTS").is_some() {
+        // Best effort: an error writing the line, such as a closed pipe,
+        // must not decide the outcome. The script rejects a run without it.
+        writeln!(
+            io::stdout().lock(),
+            "roots passed: {} of {}: {passed:?}",
+            passed.len(),
+            roots.len()
+        )
+        .unwrap_or_default();
+    }
+    if failures.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{} of {} roots failed\npassed: {passed:?}\n{}",
+        failures.len(),
+        roots.len(),
+        failures.join("\n")
     )
+    .into())
 }
 
 #[test]

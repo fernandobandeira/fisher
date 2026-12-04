@@ -504,6 +504,7 @@ def timeout_cost_cases(timeouts, times):
 def generate(failures, baseline, current_priorities, save_timings=None, omit_tests=(), *, current_path=CONFIG):
     measured = baseline_times(baseline)
     requested_omissions = set(omit_tests)
+    ranked_omissions = set()
     unmatched_omissions = requested_omissions - current_priorities.keys()
     # An explicitly removed test may still be named in the reference file.
     current_priorities = {test: priority for test, priority in current_priorities.items()
@@ -530,7 +531,7 @@ def generate(failures, baseline, current_priorities, save_timings=None, omit_tes
         crate_timeouts = timeouts.get(package, {})
         cost_cases = catches + timeout_cost_cases(crate_timeouts, times)
         ranked = greedy(catches, times, crate_timeouts)
-        unmatched_omissions.difference_update(test for test, _, _ in ranked)
+        ranked_omissions.update(test for test, _, _ in ranked if test in requested_omissions)
         priorities = {test: 100-index for index, (test, _, _) in enumerate(ranked) if test not in requested_omissions}
         order = sorted(default, key=lambda test: -priorities.get(test, 0))
         estimate = prefix_milliseconds(order, times, cost_cases)
@@ -570,10 +571,15 @@ def generate(failures, baseline, current_priorities, save_timings=None, omit_tes
     for package, count in sorted(unmatched.items()):
         print(f"{package}: {count} unmapped catches", file=sys.stderr)
     if restored := selected_priorities.keys() & requested_omissions:
-        raise ValueError(f"Selected order retains requested omissions: {sorted(restored)}. "
-                         f"Delete those overrides from {current_path} and rerun with --omit-test.")
-    if unmatched_omissions:
-        raise ValueError(f"No generated overrides for requested omissions: {sorted(unmatched_omissions)}")
+        steps = [f"Delete those overrides from {current_path} and rerun."]
+        for binary, test in sorted(restored):
+            action = "Keep" if (binary, test) in ranked_omissions else "Remove"
+            steps.append(f"{action} --omit-test {binary} {test}.")
+        raise ValueError(f"Selected order retains requested omissions: {sorted(restored)}. " + " ".join(steps))
+    if unmatched := unmatched_omissions - ranked_omissions:
+        flags = ", ".join(f"--omit-test {binary} {test}" for binary, test in sorted(unmatched))
+        raise ValueError(f"No generated overrides for requested omissions: {sorted(unmatched)}. "
+                         f"Remove {flags} and rerun with the same --current file ({current_path}).")
     print("# Generated with scripts/mutation_order.py. Only test priorities may be set here.")
     for (binary, test), priority in selected_priorities.items():
         print(f"\n{OVERRIDE}\nfilter = 'binary_id(={binary}) & test(={test})'\npriority = {priority}")

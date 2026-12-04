@@ -1245,30 +1245,48 @@ class HeavyCheckTests(unittest.TestCase):
         self.assertIn("test(=retained)'\npriority = 87", output.getvalue())
         self.assertNotIn("test(=removed)", output.getvalue())
 
-    def test_ranking_rejects_an_omission_that_matches_no_override(self):
-        removed = ("fixture", "unknown_test")
-        with patch.object(mutation_order, "baseline_times", return_value={}), patch.object(
-            mutation_order, "observations", return_value=({}, Counter(), {}),
-        ), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-            with self.assertRaisesRegex(ValueError, "No generated overrides.*unknown_test"):
-                mutation_order.generate(Path("failures"), Path("baseline"), {}, omit_tests=[removed])
-
-    def test_ranking_rejects_an_omission_restored_by_the_current_order(self):
-        noise, removed = ("search", "a_noise"), ("search", "b_catch")
-        observed = {"search": [mutation_order.CaughtTests({removed}, {})]}
-        with patch.object(mutation_order, "baseline_times", return_value={noise: 1000, removed: 50}), patch.object(
-            mutation_order, "observations", return_value=(observed, Counter(), {}),
-        ), redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
-            with self.assertRaisesRegex(
-                ValueError, "Selected order retains requested omissions.*b_catch.*"
-                "Delete those overrides from reference.toml and rerun with --omit-test",
-            ):
-                mutation_order.generate(Path("."), Path("baseline"), {removed: 100}, omit_tests=[removed],
-                                        current_path=Path("reference.toml"))
-            self.assertEqual(output.getvalue(), "")
-            mutation_order.generate(Path("."), Path("baseline"), {}, omit_tests=[removed],
-                                    current_path=Path("reference.toml"))
-        self.assertNotIn("[[profile.default.overrides]]", output.getvalue())
+    def test_ranking_recovers_every_kept_override_in_the_committed_sample(self):
+        config = SCRIPTS.parent / ".config"
+        reference = SCRIPTS / "fixtures/nextest-priorities-6da57f6.toml"
+        reference_text = reference.read_text()
+        priorities = mutation_order.read_priorities(reference)
+        failures = config / "nextest-failures.json"
+        timings = config / "nextest-timings.tsv"
+        recovered = Counter()
+        with TemporaryDirectory() as temporary:
+            current = Path(temporary) / "reference.toml"
+            for binary, test in priorities:
+                with self.subTest(binary=binary, test=test), redirect_stderr(StringIO()):
+                    omitted = (binary, test)
+                    flag = f"--omit-test {binary} {test}"
+                    with redirect_stdout(StringIO()):
+                        try:
+                            mutation_order.generate(failures, timings, priorities, omit_tests=[omitted],
+                                                    current_path=current)
+                        except ValueError as error:
+                            message = str(error)
+                        else:
+                            continue
+                    self.assertIn("Selected order retains requested omissions", message)
+                    self.assertIn(f"Delete those overrides from {current} and rerun.", message)
+                    kept_flag = f"Keep {flag}." in message
+                    self.assertNotEqual(kept_flag, f"Remove {flag}." in message)
+                    blocks = reference_text.split(mutation_order.OVERRIDE)
+                    selector = f"binary_id(={binary}) & test(={test})"
+                    current.write_text(mutation_order.OVERRIDE.join(block for block in blocks if selector not in block))
+                    edited = mutation_order.read_priorities(current)
+                    self.assertEqual(edited, {key: value for key, value in priorities.items() if key != omitted})
+                    if not kept_flag:
+                        with redirect_stdout(StringIO()), self.assertRaisesRegex(
+                            ValueError, re.escape(f"Remove {flag} and rerun with the same --current file ({current})."),
+                        ):
+                            mutation_order.generate(failures, timings, edited, omit_tests=[omitted], current_path=current)
+                    with redirect_stdout(StringIO()) as output:
+                        mutation_order.generate(failures, timings, edited, omit_tests=[omitted] if kept_flag else (),
+                                                current_path=current)
+                    self.assertNotIn(selector, output.getvalue())
+                    recovered["keep flag" if kept_flag else "remove flag"] += 1
+        self.assertEqual(recovered, {"keep flag": 9, "remove flag": 13})
 
     def test_ranking_checks_tablebase_timeouts_without_baseline_or_current_overrides(self):
         names = ("Handles::reserve returning false", "Handles::reserve comparison", "Reservation::drop with ()")

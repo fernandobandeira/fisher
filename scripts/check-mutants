@@ -17,7 +17,8 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 from heavy_check import check_output, heavy_check_lock, run
-from mutation_watchdog import require_direct_test_launch, supervise
+from mutation_order import binary_id
+from mutation_watchdog import KILL_LOG, require_direct_test_launch, supervise, test_artifact
 
 ROOT = Path(__file__).resolve().parent.parent
 BINDINGS_MANIFEST = ROOT / "scripts/mutation-bindings/Cargo.toml"
@@ -338,7 +339,109 @@ def read_results(output, allow_empty=False):
     return results
 
 
-def merge_parts(directory, parts, expected, scope=()):
+KILL_MESSAGE = re.compile(
+    r"Mutation watchdog killed (.+) \(PID \d+, memory \d+ KiB\) with SIGKILL\. "
+    r"(?:per-process|combined) limit \d+ KiB, combined memory \d+ KiB\."
+)
+KILLED_TEST = re.compile(r"^\s+SIGKILL \[[^\]]+\] \(\s*\d+/\d+\) (\S+) ")
+
+
+def kill_record(line):
+    message, _, payload = line.partition("\t")
+    match = KILL_MESSAGE.fullmatch(message)
+    if not match:
+        return None
+    try:
+        record = json.loads(payload)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(record, dict) or not isinstance(record.get("baseline"), bool):
+        return None
+    executable, scenario = record.get("executable"), record.get("scenario")
+    if (not isinstance(executable, str) or match[1] != (Path(executable).name or "unknown executable")
+            or (scenario is not None and not isinstance(scenario, str))):
+        return None
+    return record
+
+
+def killed_binary(record, lines, crate):
+    artifact = test_artifact(record["executable"], lines)
+    if artifact is None:
+        return None
+    package_id = artifact.get("package_id", "")
+    fragment = package_id.rsplit("#", 1)[-1]
+    package = fragment.split("@", 1)[0] if "@" in fragment else Path(artifact.get("manifest_path", "")).parent.name
+    if not package_id.startswith("path+") or package != crate:
+        return None
+    target = artifact["target"]
+    return binary_id(package, target["kind"][0], target["name"])
+
+
+def report_watchdog_kills(paths, crates):
+    counts = Counter(dict.fromkeys(crates, 0))
+    named = defaultdict(list)
+    total = baseline = 0
+    unattributed = []
+    for path in paths:
+        with (path / KILL_LOG).open(encoding="utf-8", errors="backslashreplace") as stream:
+            records = [line.rstrip("\n") for line in stream]
+        if not records:
+            continue
+        total += len(records)
+        outcomes = path / "outcomes.json"
+        scenarios = {item["log_path"]: item for item in json.loads(outcomes.read_text())["outcomes"]} \
+            if outcomes.exists() else {}
+        charged = defaultdict(Counter)
+        for line in records:
+            record = kill_record(line)
+            item = scenarios.get(record["scenario"]) if record is not None else None
+            if record is not None and (record["baseline"] or (item and item["scenario"] == "Baseline")):
+                baseline += 1
+            elif item is not None:
+                crate = item["scenario"]["Mutant"]["package"]
+                _, lines = read_scenario_log(item, path)
+                if binary := killed_binary(record, lines, crate):
+                    counts[crate] += 1
+                    charged[item["log_path"]][binary] += 1
+                else:
+                    unattributed.append((path.name, line))
+            else:
+                unattributed.append((path.name, line))
+        for scenario, kills in charged.items():
+            item = scenarios[scenario]
+            mutant = item["scenario"]["Mutant"]
+            count = sum(kills.values())
+            kill_only = False
+            if item["summary"] == "CaughtMutant":
+                log, lines = read_scenario_log(item, path)
+                _, summary = test_summary(log, lines)
+                failed = re.search(r", (\d+) failed\b", summary)
+                signals = Counter(match[1] for line in lines if (match := KILLED_TEST.match(line)))
+                kill_only = bool(failed and int(failed[1]) == count and signals == kills)
+            named[mutant["package"]].append((mutant["name"], count, kill_only))
+    lines = ["Mutation watchdog kills", "", f"Total: {total}", f"Charged to mutants: {sum(counts.values())}",
+             f"During baseline: {baseline}", f"Not attributable: {len(unattributed)}", ""]
+    for crate, count in sorted(counts.items()):
+        lines.append(f"- {crate}: {count}")
+        for name, count, kill_only in sorted(named[crate]):
+            label = "Caught only by watchdog: " if kill_only else ""
+            lines.append(f"  - {label}{name} ({count})")
+    for part, line in unattributed:
+        lines.append(f"- Not attributable in {part}: {line!r}")
+    return "\n".join(lines) + "\n"
+
+
+def publish_watchdog_report(report, summary_path):
+    print(report, end="")
+    if summary_path:
+        try:
+            with Path(summary_path).open("a", encoding="utf-8") as stream:
+                stream.write(report)
+        except OSError as error:
+            print(f"Could not write the mutation watchdog summary: {error}", file=sys.stderr)
+
+
+def merge_parts(directory, parts, expected, scope=(), *, summary_path=None):
     paths = [directory / f"mutation-part-{part}" for part in range(parts)]
     missing = [path.name for path in paths if not path.is_dir()]
     if missing:
@@ -346,9 +449,17 @@ def merge_parts(directory, parts, expected, scope=()):
     unexpected = sorted(path.name for path in set(directory.glob("mutation-part-*")) - set(paths))
     if unexpected:
         raise ValueError(f"Unexpected mutation parts: {', '.join(unexpected)}")
+    missing_logs = [path.name for path in paths if not (path / KILL_LOG).is_file()]
+    if missing_logs:
+        raise ValueError(f"Missing {KILL_LOG} in mutation parts: {', '.join(missing_logs)}")
     results = [result for path in paths for result in read_results(path, allow_empty=bool(scope))]
     verify_mutants(expected, (mutant for mutant, _ in results), "Mutation scope")
     print(f"Verified {len(results)} mutants across {parts} parts against the unsplit list.")
+    try:
+        report = report_watchdog_kills(paths, set(scope) | {mutant["package"] for mutant, _ in results})
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
+        report = f"Could not build the mutation watchdog kill report: {error}\n"
+    publish_watchdog_report(report, summary_path)
     return results
 
 
@@ -368,6 +479,7 @@ def reviewed_results(results, bindings):
 
 def write_test_part(path, mutant, summary="CaughtMutant"):
     path.mkdir(exist_ok=True)
+    (path / KILL_LOG).touch()
     mutant = {"package": "fixture", **mutant}
     (path / "mutants.json").write_text(json.dumps([{**mutant, "diff": "diff\n"}]))
     (path / "change.diff").write_text("diff\n")
@@ -1169,7 +1281,8 @@ def check_mutants(args, lock_fd):
         ))
         if not expected and not args.scope:
             raise ValueError("The whole-workspace mutant list is empty.")
-        results = merge_parts(args.merge, args.parts, expected, args.scope)
+        results = merge_parts(args.merge, args.parts, expected, args.scope,
+                              summary_path=os.environ.get("GITHUB_STEP_SUMMARY"))
         return check_results(results, "the mutation-part artifacts under log/", args.scope)
     check_nextest_version()
     require_direct_test_launch(ROOT, Path(gettempdir()), os.environ)

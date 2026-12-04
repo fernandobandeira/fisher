@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -185,25 +186,28 @@ class Verdict(unittest.TestCase):
                 "baseline", str(self.root), str(checkout))
             git(checkout, "worktree", "add", "--detach", str(linked), self.base)
             admin = Path(git(linked, "rev-parse", "--absolute-git-dir").stdout.strip())
-            fetch_head = admin / "FETCH_HEAD"
-            fetch_head.write_bytes(b"fixture fetch record\n")
-            config = checkout / ".git" / "config"
+            (admin / "FETCH_HEAD").write_bytes(b"fixture fetch record\n")
+            git_dir = checkout / ".git"
+            config = git_dir / "config"
+            for key, value in (
+                ("fetch.writeCommitGraph", "true"),
+                ("maintenance.auto", "true"),
+                ("maintenance.autoDetach", "false"),
+                ("maintenance.commit-graph.enabled", "true"),
+                ("maintenance.commit-graph.auto", "1"),
+            ):
+                git(checkout, "config", "--file", str(config), key, value)
 
-            def metadata():
+            def snapshot():
                 return {
-                    "config": config.read_bytes(),
-                    "bare": git(linked, "rev-parse", "--is-bare-repository").stdout,
-                    "shallow": git(linked, "rev-parse", "--is-shallow-repository").stdout,
-                    "refs": git(linked, "for-each-ref", "--format=%(refname) %(objectname)").stdout,
-                    "HEAD": (admin / "HEAD").read_bytes(),
-                    "index": (admin / "index").read_bytes(),
-                    "FETCH_HEAD": fetch_head.read_bytes() if fetch_head.exists() else None,
+                    path.relative_to(directory).as_posix(): path.read_bytes()
+                    for root in (checkout, linked) for path in root.rglob("*") if path.is_file()
                 }
 
             self.assertNotEqual(git(linked, "cat-file", "-e", self.landed, check=False).returncode, 0)
-            before = metadata()
-            self.assertEqual(before["bare"], "false\n")
-            self.assertEqual(before["shallow"], "false\n")
+            self.assertEqual(git(linked, "rev-parse", "--is-bare-repository").stdout, "false\n")
+            self.assertEqual(git(linked, "rev-parse", "--is-shallow-repository").stdout, "false\n")
+            before = snapshot()
             endpoint = f"actions/workflows/check.yml/runs?event=pull_request&head_sha={self.head}&per_page=100"
             responses = {
                 f"commits/{self.landed}/pulls?per_page=100": self.pulls,
@@ -229,7 +233,14 @@ main(*sys.argv[2:])
             self.assertEqual(result.stdout.strip(), f"100 {self.tested} {self.tree}", result.stderr)
             git(linked, "cat-file", "-e", self.landed)
             git(linked, "cat-file", "-e", self.tested)
-            self.assertEqual(metadata(), before)
+            after = snapshot()
+            self.assertEqual({path: after.get(path) for path in before}, before)
+            added = after.keys() - before.keys()
+            self.assertTrue(added)
+            object_file = re.compile(
+                r"checkout/\.git/objects/(?:[0-9a-f]{2}/[0-9a-f]{38}|pack/pack-[0-9a-f]{40}\.(?:pack|idx|rev))"
+            )
+            self.assertEqual(sorted(path for path in added if not object_file.fullmatch(path)), [])
 
     def test_reuse_identical_full_verdict(self):
         self.add_run(id=99, run_number=9, conclusion="failure")

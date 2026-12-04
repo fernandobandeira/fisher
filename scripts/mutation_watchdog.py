@@ -15,6 +15,7 @@ from process_memory import WorkloadProcesses
 
 
 MEMORY_POLL_SECONDS = 0.1
+KILL_LOG = "memory-kills.log"
 
 
 def cargo_runner_variable(key):
@@ -97,26 +98,32 @@ def baseline_succeeded(report, previous_report):
                for item in outcomes)
 
 
-def is_test_binary(executable, logs):
-    # Nextest forwards Cargo's artifact records to stdout before running tests.
-    # Cargo-mutants directs both nextest streams to the scenario log.
-    # Scenario logs can contain diagnostics and test output alongside JSON.
+def test_artifact(executable, lines):
+    for line in lines:
+        if not line.startswith("{"):
+            continue
+        try:
+            artifact = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if (artifact.get("reason") == "compiler-artifact"
+                and artifact.get("executable") == executable
+                and artifact["profile"]["test"] is True):
+            return artifact
+    return None
+
+
+def test_binary_log(executable, logs):
+    # Nextest forwards Cargo's artifacts to the scenario log before testing.
     if not executable:
-        return False
-    for path in logs.glob("*.log"):
+        return None
+    # A worker can reuse the executable path in successive scenarios. Only
+    # that worker emits this absolute path, so prefer its newest matching log.
+    for path in sorted(logs.glob("*.log"), key=lambda path: path.stat().st_mtime_ns, reverse=True):
         with path.open(errors="replace") as stream:
-            for line in stream:
-                if not line.startswith("{"):
-                    continue
-                try:
-                    artifact = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if (artifact.get("reason") == "compiler-artifact"
-                        and artifact.get("executable") == executable
-                        and artifact["profile"]["test"] is True):
-                    return True
-    return False
+            if test_artifact(executable, stream) is not None:
+                return path.relative_to(logs.parent).as_posix()
+    return None
 
 
 def enforce_limits(processes, limits, report, previous_report, log):
@@ -133,12 +140,16 @@ def enforce_limits(processes, limits, report, previous_report, log):
             f"memory {process.memory_kib} KiB) with SIGKILL. "
             f"{cap} limit {limit} KiB, combined memory {combined} KiB."
         )
+        scenario = test_binary_log(executable, report.parent / "log")
+        passed_baseline = baseline_succeeded(report, previous_report)
+        record = {"scenario": scenario, "executable": executable, "baseline": not passed_baseline}
+        message += "\t" + json.dumps(record, sort_keys=True)
         print(message, file=sys.stderr, flush=True)
         with log.open("a") as stream:
             print(message, file=stream)
-        if not baseline_succeeded(report, previous_report):
+        if not passed_baseline:
             raise ValueError(f"Mutation watchdog killed a process before baseline success. See {log}.")
-        if not is_test_binary(executable, report.parent / "log"):
+        if scenario is None:
             raise ValueError(f"Mutation watchdog killed a non-test process. See {log}.")
 
 
@@ -158,8 +169,12 @@ def watch(command, output, limits, owner, lock_fd):
         previous_report = (stat.st_dev, stat.st_ino)
     except FileNotFoundError:
         previous_report = None
-    log = output / "memory-kills.log"
-    log.unlink(missing_ok=True)
+    log = output / KILL_LOG
+    try:
+        log.unlink(missing_ok=True)
+        log.open("x").close()
+    except OSError as error:
+        raise ValueError(f"Could not create a fresh watchdog kill log in {output}: {error}") from error
 
     def check_owner():
         if stop_signal is not None:

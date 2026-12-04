@@ -2,7 +2,7 @@
 """Exercise verdict reuse with real Git objects and GitHub response fixtures."""
 
 from contextlib import redirect_stderr, redirect_stdout
-from io import StringIO
+from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
@@ -10,7 +10,8 @@ import runpy
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, Mock, patch
+from urllib.error import HTTPError
 
 
 MODULE = runpy.run_path(str(Path(__file__).resolve().with_name("reuse-mutation-verdict")))
@@ -25,6 +26,33 @@ GIT_ENV = {
 
 
 class Transport(unittest.TestCase):
+    def test_retries_only_one_server_failure(self):
+        for status, terminal, calls in ((502, False, 2), (503, True, 2), (403, True, 1)):
+            with self.subTest(status=status, terminal=terminal):
+                failure = HTTPError("https://api.github.com", status, "fixture", {}, BytesIO())
+                response = MagicMock()
+                response.__enter__.return_value = response
+                response.read.return_value = b"[]"
+                response.headers = {}
+                open_request = Mock(side_effect=[failure, failure if terminal else response])
+                pause = Mock()
+                with patch.dict(SOURCE, urlopen=open_request, sleep=pause):
+                    if terminal:
+                        with self.assertRaises(HTTPError):
+                            MODULE["api"](REPO, "actions/jobs")
+                    else:
+                        self.assertEqual(MODULE["api"](REPO, "actions/jobs"), ("[]", ""))
+                self.assertEqual(open_request.call_count, calls)
+                self.assertEqual(pause.call_count, calls - 1)
+                if calls == 2:
+                    pause.assert_called_once_with(1)
+
+    def test_git_subprocess_is_bounded(self):
+        command = Mock(return_value="fixture")
+        with patch.object(subprocess, "check_output", command):
+            MODULE["git"]("status")
+        self.assertEqual(command.call_args.kwargs["timeout"], 12)
+
     def test_workflow_token_authenticates_requests(self):
         with patch.dict(os.environ, {"GITHUB_TOKEN": "fixture-only"}), patch.dict(SOURCE) as scope:
             def open_request(request, *, timeout):
@@ -335,6 +363,10 @@ class Verdict(unittest.TestCase):
         for field, bad in (("run_id", 99), ("head_sha", self.before)):
             with self.subTest(field=field), patch.dict(self.job, {field: bad}):
                 self.reject("Mutation job belongs to another run or head")
+
+    def test_mutation_job_cannot_finish_before_its_run_created(self):
+        self.job["completed_at"] = "2026-12-03T13:03:59Z"
+        self.reject("Mutation job did not pass before merge")
 
     def test_job_must_pass_at_merge(self):
         for field, bad in (("status", "in_progress"), ("conclusion", "failure"),

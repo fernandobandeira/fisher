@@ -209,6 +209,7 @@ jobs:
       contents: read
     outputs:
       verdict: ${{ steps.lookup.outcome == 'success' && steps.lookup.outputs.verdict || '' }}
+      reason: ${{ steps.lookup.outputs.reason || (steps.checkout.outcome == 'failure' && 'previous-tip checkout failed') || '' }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         id: checkout
@@ -231,11 +232,18 @@ jobs:
           if [[ ! "$BEFORE" =~ ^[0-9a-f]{40}$ ]] ||
              [ "$(git rev-parse HEAD)" != "$BEFORE" ] ||
              [ ! -f scripts/reuse-mutation-verdict ]; then
-            echo 'Run full mutation: no decision script from the previous tip.'
-          elif ! verdict=$(timeout 90s python3 -I scripts/reuse-mutation-verdict "$GITHUB_REPOSITORY" "$BEFORE" "$GITHUB_SHA"); then
-            echo 'Run full mutation: verdict lookup did not finish successfully.' >&2
-          elif [ -n "$verdict" ]; then
-            printf 'verdict=%s\n' "$verdict" >> "$GITHUB_OUTPUT"
+            result='Run full mutation: no decision script from the previous tip.'
+          elif ! result=$(timeout 90s python3 -I scripts/reuse-mutation-verdict "$GITHUB_REPOSITORY" "$BEFORE" "$GITHUB_SHA" 2>&1); then
+            result='Run full mutation: verdict lookup did not finish successfully.'
+          fi
+          if [[ "$result" =~ ^[1-9][0-9]*\ [0-9a-f]{40}\ [0-9a-f]{40}$ ]]; then
+            printf 'verdict=%s\n' "$result" >> "$GITHUB_OUTPUT"
+          else
+            reason=${result#Run full mutation: }
+            reason=${reason//$'\n'/ }
+            reason=${reason//$'\r'/ }
+            printf 'Run full mutation: %s\n' "${reason:-lookup returned no verdict}"
+            printf 'reason=%s\n' "${reason:-lookup returned no verdict}" >> "$GITHUB_OUTPUT"
           fi
 
   mutation-part:
@@ -299,7 +307,16 @@ jobs:
         run: |
           read -r run tested tree <<< "$REUSED_VERDICT"
           printf 'Reused full mutation verdict from %s/%s/actions/runs/%s, tested commit %s, tree %s.\n' \
-            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$run" "$tested" "$tree"
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$run" "$tested" "$tree" |
+            tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
+      - name: Report full mutation on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.REUSED_VERDICT == ''
+        continue-on-error: true
+        env:
+          LOOKUP_REASON: ${{ needs.reuse-mutation.outputs.reason }}
+          LOOKUP_RESULT: ${{ needs.reuse-mutation.result }}
+        run: |
+          printf 'Full mutation on main: %s\n' "${LOOKUP_REASON:-no lookup verdict (lookup status: ${LOOKUP_RESULT:-unavailable})}" >> "$GITHUB_STEP_SUMMARY"
       - name: Check mutation shard result
         if: ${{ !(env.REUSED_VERDICT != '' && env.PARTS_RESULT == 'skipped') }}
         run: |

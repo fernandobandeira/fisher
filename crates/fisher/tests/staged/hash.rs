@@ -59,9 +59,12 @@ const GO: &str = "go depth 4\n";
 const SIZE_POSITION: &str = "position fen 4k3/p1pppppp/8/8/8/8/P1PPPPPP/4K3 w - - 0 1\n";
 const SIZE_GO: &str = "go depth 10\n";
 
-// This search has to fill the 1 MiB table. It exhausted the 30-second
-// wait in hosted coverage. Allow four times that wait for instrumentation,
-// concurrent transcripts, and the 1.7× spread between hosted runners.
+// The first depth-ten searches exhausted 30 s in hosted coverage while up
+// to three searches and bench shared four vCPUs. Hosted transcript times
+// varied 3.1× and bench times 3.8×. With four CPUs and a quota in Linux
+// coverage, Opus measured 35.4 s at 0.4 CPU and 51.8 s at 0.3 CPU. Astra
+// measured 41.1 and 43.9 s at 0.9 CPU with four test workers. The timeout
+// allows those searches to finish and still fails a hung search.
 const SIZE_SEARCH_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The first search of a process that searches `SIZE_GO` second. It only
@@ -167,11 +170,15 @@ fn fresh(commands: &[&str], go: &str) -> io::Result<Search> {
 
 /// What a fresh process reports for `SIZE_GO` from `SIZE_POSITION` after
 /// `Hash` is set to `mib`, or left at the default for `None`. A search is
-/// the same in every fresh process, so each is run once for all the checks.
+/// the same in every fresh process. Keep the lock through the bounded search
+/// so concurrent checks can reuse its result. An error leaves no entry, and
+/// a panic poisons the lock so subsequent checks fail.
 fn fresh_at_size(mib: Option<u32>) -> io::Result<Search> {
     static FRESH: Mutex<BTreeMap<Option<u32>, Search>> = Mutex::new(BTreeMap::new());
-    let poisoned = |_| io::Error::other("another check panicked while searching");
-    if let Some(found) = FRESH.lock().map_err(poisoned)?.get(&mib) {
+    let mut fresh_results = FRESH
+        .lock()
+        .map_err(|_| io::Error::other("another check panicked while searching"))?;
+    if let Some(found) = fresh_results.get(&mib) {
         return Ok(found.clone());
     }
     let set = mib.map(hash);
@@ -181,7 +188,7 @@ fn fresh_at_size(mib: Option<u32>) -> io::Result<Search> {
         .chain([SIZE_POSITION])
         .collect();
     let result = fresh(&commands, SIZE_GO)?;
-    FRESH.lock().map_err(poisoned)?.insert(mib, result.clone());
+    fresh_results.insert(mib, result.clone());
     Ok(result)
 }
 

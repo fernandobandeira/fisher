@@ -10,10 +10,11 @@
 # target/d68-copy. If the patch no longer applies, rebuild the copy by hand
 # as the README describes and update the patch.
 #
-# It exits 0 only when each check ran and failed with the copy's illegal
-# move at every root it deepens; 1, naming them, when a check or a root
-# passes on the copy; and 2, with the cargo log, on anything else (a build
-# error, a test not found, another failure, another count of roots).
+# It exits 0 only when each check ran to libtest's summary and failed with
+# the copy's illegal move at every root it deepens, each root a different
+# position; 1, naming them, when a check or a root passes on the copy; and
+# 2, with the cargo log, on anything else (a build error, a test not found,
+# a run cut off, another failure, another count of roots, a root twice).
 set -eu
 
 cd "$(dirname "$0")/../.."
@@ -44,8 +45,9 @@ fi
 prefix=tests::table_positions::with_table
 
 # Anything but the expected outcome of the test named in $name: a build
-# error, no test of that name, a failure other than the copy's illegal
-# move, or a count of roots other than the expected.
+# error, no test of that name, a run cut off before libtest's summary, a
+# failure other than the copy's illegal move, a count of roots other than
+# the expected, or one root reported twice.
 broken() {
     printf '\n%s\nThe cargo log follows.\n\n' "$1" >&2
     cat "$log" >&2
@@ -67,6 +69,16 @@ run() {
         >"$log" 2>&1 || status=$?
     if ! grep -qx 'running 1 test' "$log"; then
         broken "cargo did not run $name (exit $status): a build error, or no test of that name."
+    fi
+    # cargo exits 0 when the test passes and 101 when it fails; anything
+    # else, such as 137 for a killed run, is not an outcome of the test.
+    case $status in
+    0) summary='test result: ok\. 1 passed; 0 failed; ' ;;
+    101) summary='test result: FAILED\. 0 passed; 1 failed; ' ;;
+    *) broken "cargo exited $status running $name, neither a pass (0) nor a test failure (101)." ;;
+    esac
+    if ! grep -Eq "^$summary" "$log"; then
+        broken "cargo exited $status without libtest's summary of one test run and $([ "$status" -eq 0 ] && echo passed || echo failed): the run was cut off, or ran another count of tests."
     fi
     passed_line=$(grep '^roots passed: ' "$log" || true)
     if [ "$roots" -gt 0 ]; then
@@ -117,6 +129,21 @@ run() {
     fi
     if [ "$illegal" -ne "$failed" ]; then
         broken "$name: $failed roots failed, $illegal of them with an illegal move."
+    fi
+    # Every root a different position: the roots that failed with an
+    # illegal move, named in the error one per line as "<root> at depth <n>
+    # from an empty table: ...", and those that passed, named on the
+    # 'roots passed:' line.
+    awk '/^Error: / { gsub(/\\n/, "\n"); print }' "$log" |
+        sed -n 's/^\(Error: "\)\{0,1\}\(.*\) at depth [0-9][0-9]* from an empty table: .* is not legal after [0-9][0-9]* plies"\{0,1\}$/\2/p' \
+            >"$work/$name.roots"
+    printf '%s\n' "$passed_line" | sed 's/^roots passed: [0-9]* of [0-9]*: //' |
+        grep -o '"[^"]*"' | tr -d '"' >>"$work/$name.roots" || true
+    # Compared without the move counters, as the_seven_transposed_positions_are_distinct does.
+    named=$(wc -l <"$work/$name.roots" | tr -d ' ')
+    distinct=$(cut -d ' ' -f 1-4 "$work/$name.roots" | sort -u | wc -l | tr -d ' ')
+    if [ "$named" -ne "$roots" ] || [ "$distinct" -ne "$roots" ]; then
+        broken "$name named $named roots, $distinct of them distinct, not $roots. Named more than once: $(cut -d ' ' -f 1-4 "$work/$name.roots" | sort | uniq -d | tr '\n' ';')"
     fi
     if [ "$passed" -gt 0 ]; then
         printf '%s\n' "$passed_line"

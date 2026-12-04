@@ -2076,6 +2076,9 @@ the whole check, search and reference, on one machine.
 - **Weekly:** `all_seven_transposed_positions_from_an_empty_table_past_the_horizon`
   judges all seven with the third form (35,184 nodes, 0.5 s in release),
   in the part `deep-table` of `scripts/check-published-suite`.
+- **Seven positions:** `the_seven_transposed_positions_are_distinct`
+  checks on each commit that no root is listed twice, compared without
+  the move counters, so the check on all seven deepens seven positions.
 - **Why two are weekly only:** the rook and the bishop roots search 10,407
   and 11,963 nodes, together more than the other five (12,814), and took
   1.3 s of the 1.9 s that all seven took in debug. The rook root without
@@ -2097,11 +2100,14 @@ check, the two checks on every commit and the weekly one. Each must fail.
 A check on several roots deepens every root, and with
 `FISHER_NAME_PASSED_ROOTS` set, as the script sets it, prints the roots
 that passed (`roots passed: 1 of 7: [...]`) whether it fails or not. The
-script exits 0 only when each check ran and failed with the copy's illegal
-move at every one of its roots (1, 1, 5 and 7 of them); 1, naming them,
-when a check or a root passes on the copy; and 2, printing the cargo log,
-on anything else: a build error, a test not found, a failure other than an
-illegal move, or another count of roots. If the patch no longer applies,
+script exits 0 only when each check ran to libtest's summary
+(`test result: FAILED. 0 passed; 1 failed`, cargo exiting 101) and failed
+with the copy's illegal move at every one of its roots (1, 1, 5 and 7 of
+them), the roots it names all different FENs; 1, naming them, when a check
+or a root passes on the copy; and 2, printing the cargo log, on anything
+else: a build error, a test not found, a run cut off before the summary or
+ending with another exit code, a failure other than an illegal move,
+another count of roots, or one root named twice. If the patch no longer applies,
 rebuild the copy by hand as described under "What was tried" and update
 the patch.
 

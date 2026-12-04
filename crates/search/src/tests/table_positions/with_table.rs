@@ -464,6 +464,29 @@ fn all_seven_transposed_positions_from_an_empty_table_past_the_horizon() -> Test
     )
 }
 
+/// fisher-esh.13, from the review of pull request #267: the seven roots
+/// are seven positions. A root listed twice deepens one position twice, and
+/// the check on all seven, on main or on the D68 copy, would count it as
+/// two. The positions are compared on their placement, side to move,
+/// castling rights and en passant square, without the move counters.
+#[test]
+fn the_seven_transposed_positions_are_distinct() -> TestResult {
+    let roots = all_seven_transposed_positions();
+    let mut positions = Vec::new();
+    for (fen, _) in &roots {
+        let fen = Position::from_fen(fen)?.to_fen();
+        let position: Vec<String> = fen.split(' ').take(4).map(str::to_owned).collect();
+        if positions.contains(&position) {
+            return Err(format!("{fen} is listed twice among the roots").into());
+        }
+        positions.push(position);
+    }
+    if positions.len() != 7 {
+        return Err(format!("{} roots, not 7", positions.len()).into());
+    }
+    Ok(())
+}
+
 fn all_seven_transposed_positions() -> Vec<(&'static str, u8)> {
     let mut roots = vec![(TRANSPOSED.fen, TRANSPOSED.depth)];
     roots.extend(MORE_TRANSPOSED_ON_EACH_COMMIT);
@@ -500,12 +523,15 @@ fn check_the_transposed_positions(reference: Reference, roots: &[(&str, u8)]) ->
         }
     }
     if env::var_os("FISHER_NAME_PASSED_ROOTS").is_some() {
+        // Best effort: an error writing the line, such as a closed pipe,
+        // must not decide the outcome. The script rejects a run without it.
         writeln!(
             io::stdout().lock(),
             "roots passed: {} of {}: {passed:?}",
             passed.len(),
             roots.len()
-        )?;
+        )
+        .unwrap_or_default();
     }
     if failures.is_empty() {
         return Ok(());

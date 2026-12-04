@@ -21,7 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{Engine, HANG_TIMEOUT, TranscriptIo, search_info};
+use super::{Engine, HANG_TIMEOUT, TranscriptIo, name_read_timeout, search_info};
 
 /// A position with enough moves that a kept table changes the node total.
 const POSITION: &str = "position startpos moves e2e4 e7e5 g1f3 b8c6\n";
@@ -29,8 +29,9 @@ const POSITION: &str = "position startpos moves e2e4 e7e5 g1f3 b8c6\n";
 const MULTIPV: &str = "setoption name MultiPV value 2\n";
 const GO: &str = "go depth 4\n";
 
-// The 36-variation search took 26.5 s in the slowest #256 replay.
-// Give it at least the 120 s / 51.8 s margin of that PR's depth-ten search.
+// Each of the three 36-variation reads gets 65 s. The strongest #256 replay
+// measured 26.5 s for this search. Use the 120 s / 51.8 s margin from the
+// depth-ten read in #256's 0.3-CPU replay.
 const ALL_VARIATIONS_TIMEOUT: Duration = Duration::from_secs(65);
 
 /// What a searched `info` line reports, apart from nps and time.
@@ -69,13 +70,17 @@ fn start() -> io::Result<Engine> {
 }
 
 /// Sends `go` and reads to its `bestmove`.
-fn search(engine: &mut Engine, go: &str) -> io::Result<Search> {
+fn search(engine: &mut impl TranscriptIo, go: &str) -> io::Result<Search> {
     search_with_timeout(engine, go, HANG_TIMEOUT)
 }
 
-fn search_with_timeout(engine: &mut Engine, go: &str, timeout: Duration) -> io::Result<Search> {
+fn search_with_timeout(
+    engine: &mut impl TranscriptIo,
+    go: &str,
+    timeout: Duration,
+) -> io::Result<Search> {
     engine.send(go.as_bytes())?;
-    let deadline = Instant::now() + timeout;
+    let deadline = engine.now() + timeout;
     let mut lines = Vec::new();
     while let Some(reply) = engine.read_reply(deadline)? {
         if let Some(bestmove) = reply.strip_prefix("bestmove ") {
@@ -103,7 +108,7 @@ fn line(reply: &str) -> Option<Line> {
     })
 }
 
-fn quit(mut engine: Engine) -> io::Result<()> {
+fn quit(mut engine: impl TranscriptIo) -> io::Result<()> {
     engine.send(b"quit\n")?;
     engine.wait_for_success(HANG_TIMEOUT)
 }
@@ -142,20 +147,135 @@ fn repeating_the_position_command_after_ucinewgame_matches_a_fresh_process() -> 
         .ok_or_else(|| io::Error::other("opening 4 has no position command"))?;
     let commands = format!("{position}\n{GO}");
 
-    let mut fresh = Engine::start()?;
-    fresh.send(b"setoption name MultiPV value 36\n")?;
-    let expected = search_with_timeout(&mut fresh, &commands, ALL_VARIATIONS_TIMEOUT)?;
-    quit(fresh)?;
-
-    let mut engine = Engine::start()?;
-    engine.send(b"setoption name MultiPV value 36\n")?;
-    let first = search_with_timeout(&mut engine, &commands, ALL_VARIATIONS_TIMEOUT)?;
-    engine.send(b"ucinewgame\n")?;
-    let second = search_with_timeout(&mut engine, &commands, ALL_VARIATIONS_TIMEOUT)?;
-    quit(engine)?;
+    let (expected, first, second) = repeated_position_searches(&commands, Engine::start)?;
     assert_eq!(first, expected);
     assert_eq!(second, expected);
     Ok(())
+}
+
+fn repeated_position_searches<I: TranscriptIo>(
+    commands: &str,
+    start_engine: impl FnMut() -> io::Result<I>,
+) -> io::Result<(Search, Search, Search)> {
+    repeated_position_searches_with_timeout(commands, start_engine, ALL_VARIATIONS_TIMEOUT)
+}
+
+fn repeated_position_searches_with_timeout<I: TranscriptIo>(
+    commands: &str,
+    mut start_engine: impl FnMut() -> io::Result<I>,
+    timeout: Duration,
+) -> io::Result<(Search, Search, Search)> {
+    let mut fresh = start_engine()?;
+    fresh.send(b"setoption name MultiPV value 36\n")?;
+    let expected = search_with_timeout(&mut fresh, commands, timeout)
+        .map_err(|error| name_read_timeout(error, "36-variation search in a fresh process"))?;
+    quit(fresh)?;
+
+    let mut engine = start_engine()?;
+    engine.send(b"setoption name MultiPV value 36\n")?;
+    let first = search_with_timeout(&mut engine, commands, timeout)
+        .map_err(|error| name_read_timeout(error, "first 36-variation search"))?;
+    engine.send(b"ucinewgame\n")?;
+    let second = search_with_timeout(&mut engine, commands, timeout)
+        .map_err(|error| name_read_timeout(error, "36-variation search after ucinewgame"))?;
+    quit(engine)?;
+    Ok((expected, first, second))
+}
+
+mod search_read_tests {
+    use std::cell::RefCell;
+
+    use super::super::{Ending, read_timeout};
+    use super::{
+        Duration, GO, Instant, TranscriptIo, io, repeated_position_searches,
+        repeated_position_searches_with_timeout, search,
+    };
+
+    struct DeadlineProbe<'a> {
+        started: Instant,
+        reads: &'a RefCell<Vec<Duration>>,
+        silent_at: Option<usize>,
+    }
+
+    impl TranscriptIo for DeadlineProbe<'_> {
+        fn send(&mut self, _: &[u8]) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn close_input(&mut self) {}
+
+        fn now(&self) -> Instant {
+            self.started
+        }
+
+        fn read_reply(&mut self, deadline: Instant) -> io::Result<Option<String>> {
+            let mut reads = self.reads.borrow_mut();
+            reads.push(deadline.duration_since(self.started));
+            if Some(reads.len()) == self.silent_at {
+                Err(read_timeout())
+            } else {
+                Ok(Some("bestmove e1d1".to_owned()))
+            }
+        }
+
+        fn wait_for_exit(&mut self, _: Duration) -> io::Result<Ending> {
+            Ok(Ending::Code(0))
+        }
+    }
+
+    #[test]
+    fn only_the_three_36_variation_reads_get_the_longer_timeout() -> io::Result<()> {
+        let reads = RefCell::new(Vec::new());
+        let probe = || {
+            Ok(DeadlineProbe {
+                started: Instant::now(),
+                reads: &reads,
+                silent_at: None,
+            })
+        };
+        search(&mut probe()?, GO)?;
+        repeated_position_searches(GO, probe)?;
+        assert_eq!(
+            reads.into_inner(),
+            [30, 65, 65, 65].map(Duration::from_secs)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_timed_out_36_variation_read_names_its_phase() -> io::Result<()> {
+        let timeout = Duration::from_secs(1);
+        for (index, phase) in [
+            "36-variation search in a fresh process",
+            "first 36-variation search",
+            "36-variation search after ucinewgame",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let reads = RefCell::new(Vec::new());
+            let error = repeated_position_searches_with_timeout(
+                GO,
+                || {
+                    Ok(DeadlineProbe {
+                        started: Instant::now(),
+                        reads: &reads,
+                        silent_at: Some(index + 1),
+                    })
+                },
+                timeout,
+            )
+            .err()
+            .ok_or_else(|| io::Error::other("expected the scripted read to time out"))?;
+            assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+            assert_eq!(
+                error.to_string(),
+                format!("{phase}: timed out reading fisher stdout")
+            );
+            assert_eq!(reads.into_inner(), vec![timeout; index + 1]);
+        }
+        Ok(())
+    }
 }
 
 /// Without `ucinewgame`, the same `go` again reports the same score at every

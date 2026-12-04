@@ -1580,6 +1580,14 @@ fn read_timeout() -> io::Error {
     io::Error::new(io::ErrorKind::TimedOut, "timed out reading fisher stdout")
 }
 
+fn name_read_timeout(error: io::Error, read: impl std::fmt::Display) -> io::Error {
+    if error.kind() == io::ErrorKind::TimedOut {
+        io::Error::new(error.kind(), format!("{read}: {error}"))
+    } else {
+        error
+    }
+}
+
 fn exit_timeout() -> io::Error {
     io::Error::new(
         io::ErrorKind::TimedOut,

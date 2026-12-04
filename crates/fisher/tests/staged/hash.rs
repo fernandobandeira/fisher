@@ -59,13 +59,10 @@ const GO: &str = "go depth 4\n";
 const SIZE_POSITION: &str = "position fen 4k3/p1pppppp/8/8/8/8/P1PPPPPP/4K3 w - - 0 1\n";
 const SIZE_GO: &str = "go depth 10\n";
 
-// The first depth-ten searches exhausted 30 s in hosted coverage while up
-// to three searches and bench shared four vCPUs. Hosted transcript times
-// varied 3.1× and bench times 3.8×. With four CPUs and a quota in Linux
-// coverage, Opus measured 35.4 s at 0.4 CPU and 51.8 s at 0.3 CPU. Astra
-// measured 41.1 and 43.9 s at 0.9 CPU with four test workers. The timeout
-// allows those searches to finish and still fails a hung search.
-const SIZE_SEARCH_TIMEOUT: Duration = Duration::from_secs(120);
+// Each depth-ten read gets 300 s, in fresh references and comparisons.
+// The longest read took 126.0 s in contended Linux coverage at a 0.203-CPU
+// quota. Round up from 126.0 × (120 / 51.8), using the margin from #256.
+const SIZE_SEARCH_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// The first search of a process that searches `SIZE_GO` second. It only
 /// leaves entries in the table, so it is shallow: each check that relies on
@@ -96,7 +93,10 @@ fn hash(mib: u32) -> String {
 /// Starts fisher and sends `commands`, then `isready`, and reads `readyok`:
 /// whatever the commands changed has taken effect (D105).
 fn start(commands: &[&str]) -> io::Result<Engine> {
-    let mut engine = Engine::start()?;
+    configure(Engine::start()?, commands)
+}
+
+fn configure(mut engine: Engine, commands: &[&str]) -> io::Result<Engine> {
     for command in commands {
         engine.send(command.as_bytes())?;
     }
@@ -117,13 +117,25 @@ fn ready(engine: &mut Engine) -> io::Result<()> {
 
 /// Sends `go` and reads to its `bestmove`.
 fn search(engine: &mut Engine, go: &str) -> io::Result<Search> {
-    let timeout = if go == SIZE_GO {
-        SIZE_SEARCH_TIMEOUT
-    } else {
-        HANG_TIMEOUT
-    };
+    search_with_timeout(engine, go, HANG_TIMEOUT)
+}
+
+fn search_with_timeout(engine: &mut Engine, go: &str, timeout: Duration) -> io::Result<Search> {
     engine.send(go.as_bytes())?;
     read_search(engine, timeout)
+}
+
+fn size_search(engine: &mut Engine, mib: Option<u32>) -> io::Result<Search> {
+    search_with_timeout(engine, SIZE_GO, SIZE_SEARCH_TIMEOUT)
+        .map_err(|error| depth_ten_error(&error, mib))
+}
+
+fn depth_ten_error(error: &io::Error, mib: Option<u32>) -> io::Error {
+    let size = mib.map_or_else(
+        || "default Hash size (16 MiB)".to_owned(),
+        |mib| format!("Hash {mib} MiB"),
+    );
+    io::Error::new(error.kind(), format!("depth-ten search at {size}: {error}"))
 }
 
 fn read_search(engine: &mut Engine, timeout: Duration) -> io::Result<Search> {
@@ -173,51 +185,200 @@ struct FreshSearches {
     first_failure: Option<String>,
 }
 
+impl FreshSearches {
+    const fn new() -> Self {
+        Self {
+            by_size: BTreeMap::new(),
+            first_failure: None,
+        }
+    }
+}
+
 /// What a fresh process reports for `SIZE_GO` from `SIZE_POSITION` after
 /// `Hash` is set to `mib`, or left at the default for `None`. A search is
 /// the same in every fresh process. Keep the lock through the bounded search
-/// so concurrent checks can reuse its result. If a fresh search fails, the
-/// remaining comparisons lack a reliable reference. Report the first failure
-/// to every waiter. A panic poisons the lock.
+/// so concurrent checks can reuse its result. A failed fresh search leaves
+/// earlier results available. Report the first failure to callers that still
+/// need a reference. A panic poisons the lock.
 fn fresh_at_size(mib: Option<u32>) -> io::Result<Search> {
-    static FRESH: Mutex<FreshSearches> = Mutex::new(FreshSearches {
-        by_size: BTreeMap::new(),
-        first_failure: None,
-    });
-    let mut fresh_results = FRESH
+    static FRESH: Mutex<FreshSearches> = Mutex::new(FreshSearches::new());
+    fresh_at_size_with(&FRESH, mib, SIZE_SEARCH_TIMEOUT, Engine::start)
+}
+
+fn fresh_at_size_with(
+    cache: &Mutex<FreshSearches>,
+    mib: Option<u32>,
+    timeout: Duration,
+    start_engine: impl FnOnce() -> io::Result<Engine>,
+) -> io::Result<Search> {
+    let mut fresh_results = cache
         .lock()
         .map_err(|_| io::Error::other("another check panicked while searching"))?;
+    if let Some(found) = fresh_results.by_size.get(&mib) {
+        return Ok(found.clone());
+    }
     if let Some(failure) = &fresh_results.first_failure {
         return Err(io::Error::other(format!(
             "first fresh Hash search failed: {failure}"
         )));
     }
-    if let Some(found) = fresh_results.by_size.get(&mib) {
-        return Ok(found.clone());
+    match fresh_size_search(mib, timeout, start_engine)
+        .map_err(|error| depth_ten_error(&error, mib))
+    {
+        Ok(result) => {
+            fresh_results.by_size.insert(mib, result.clone());
+            Ok(result)
+        }
+        Err(error) => {
+            fresh_results.first_failure = Some(error.to_string());
+            Err(error)
+        }
     }
+}
+
+fn fresh_size_search(
+    mib: Option<u32>,
+    timeout: Duration,
+    start_engine: impl FnOnce() -> io::Result<Engine>,
+) -> io::Result<Search> {
     let set = mib.map(hash);
     let commands: Vec<&str> = set
         .iter()
         .map(String::as_str)
         .chain([SIZE_POSITION])
         .collect();
-    match fresh(&commands, SIZE_GO) {
-        Ok(result) => {
-            fresh_results.by_size.insert(mib, result.clone());
-            Ok(result)
-        }
-        Err(error) => {
-            let size = set.as_deref().unwrap_or("default Hash size").trim();
-            fresh_results.first_failure = Some(format!("{size}: {error}"));
-            Err(error)
-        }
+    let mut engine = configure(start_engine()?, &commands)?;
+    let result = search_with_timeout(&mut engine, SIZE_GO, timeout)?;
+    quit(engine)?;
+    Ok(result)
+}
+
+mod fresh_search_tests {
+    use std::{
+        sync::{
+            atomic::{AtomicUsize, Ordering},
+            mpsc,
+        },
+        thread,
+    };
+
+    use super::{
+        Command, Duration, Engine, FreshSearches, HANG_TIMEOUT, Mutex, Search, fresh_at_size_with,
+        io,
+    };
+
+    const SHORT_TIMEOUT: Duration = Duration::from_secs(1);
+
+    fn stand_in(mode: &str) -> io::Result<Engine> {
+        Engine::spawn(Command::new("sh").args([
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/support/fresh_search_engine.sh"
+            ),
+            mode,
+        ]))
+    }
+
+    #[test]
+    fn a_silent_fresh_search_fails_its_waiters_after_one_attempt() -> io::Result<()> {
+        check_shared_failure(
+            "silent",
+            io::ErrorKind::TimedOut,
+            "timed out reading fisher stdout",
+        )
+    }
+
+    #[test]
+    fn an_invalid_fresh_search_reply_is_also_shared() -> io::Result<()> {
+        check_shared_failure(
+            "invalid",
+            io::ErrorKind::Other,
+            "expected a searched info line, got \"unexpected reply\"",
+        )
+    }
+
+    fn check_shared_failure(mode: &str, kind: io::ErrorKind, cause: &str) -> io::Result<()> {
+        let cache = Mutex::new(FreshSearches::new());
+        let attempts = AtomicUsize::new(0);
+        let start_engine = || {
+            attempts.fetch_add(1, Ordering::Relaxed);
+            stand_in(mode)
+        };
+        let cache = &cache;
+
+        thread::scope(|scope| -> io::Result<()> {
+            let (started, wait_for_start) = mpsc::sync_channel(0);
+            let holder = scope.spawn(move || {
+                fresh_at_size_with(cache, Some(1), SHORT_TIMEOUT, || {
+                    let engine = start_engine();
+                    started.send(()).map_err(io::Error::other)?;
+                    engine
+                })
+            });
+            wait_for_start
+                .recv_timeout(HANG_TIMEOUT)
+                .map_err(io::Error::other)?;
+            let waiters = [Some(1), Some(16)].map(|mib| {
+                scope.spawn(move || fresh_at_size_with(cache, mib, SHORT_TIMEOUT, start_engine))
+            });
+            let first = worker_failure(holder)?;
+            assert_eq!(first.kind(), kind);
+            assert_eq!(
+                first.to_string(),
+                format!("depth-ten search at Hash 1 MiB: {cause}")
+            );
+            for waiter in waiters {
+                let failure = worker_failure(waiter)?;
+                assert_eq!(
+                    failure.to_string(),
+                    format!("first fresh Hash search failed: {first}")
+                );
+            }
+            Ok(())
+        })?;
+        assert_eq!(attempts.load(Ordering::Relaxed), 1);
+        Ok(())
+    }
+
+    fn worker_failure(
+        worker: thread::ScopedJoinHandle<'_, io::Result<Search>>,
+    ) -> io::Result<io::Error> {
+        worker
+            .join()
+            .map_err(|_| io::Error::other("search worker panicked"))?
+            .err()
+            .ok_or_else(|| io::Error::other("expected the worker's search to fail"))
+    }
+
+    #[test]
+    fn a_cached_hash_size_survives_a_failure_at_another_size() -> io::Result<()> {
+        let cache = Mutex::new(FreshSearches::new());
+        let search_at = |mib| {
+            fresh_at_size_with(&cache, Some(mib), SHORT_TIMEOUT, || {
+                stand_in("silent-at-64")
+            })
+        };
+        let one = search_at(1)?;
+        let failure = search_at(64)
+            .err()
+            .ok_or_else(|| io::Error::other("expected the 64 MiB search to time out"))?;
+        assert_eq!(failure.kind(), io::ErrorKind::TimedOut);
+        assert_eq!(
+            failure.to_string(),
+            "depth-ten search at Hash 64 MiB: timed out reading fisher stdout"
+        );
+        let reused = fresh_at_size_with(&cache, Some(1), SHORT_TIMEOUT, || {
+            Err(io::Error::other("the cached size must not start a process"))
+        })?;
+        assert_eq!(reused, one);
+        Ok(())
     }
 }
 
 /// The second of two identical searches of `GO` from `POSITION` with
 /// `MULTIPV`, in one process, with `between` sent between them.
 fn searched_twice(between: &[&str]) -> io::Result<Search> {
-    second_of_two(&[POSITION, MULTIPV], [GO, GO], between)
+    second_of_two(&[POSITION, MULTIPV], [GO, GO], between, None)
 }
 
 /// The second of two searches, `first` then `second`, in one process
@@ -227,6 +388,7 @@ fn second_of_two(
     commands: &[&str],
     [first, second]: [&str; 2],
     between: &[&str],
+    mib: Option<u32>,
 ) -> io::Result<Search> {
     let mut engine = start(commands)?;
     search(&mut engine, first)?;
@@ -234,7 +396,11 @@ fn second_of_two(
         engine.send(command.as_bytes())?;
     }
     ready(&mut engine)?;
-    let result = search(&mut engine, second)?;
+    let result = if second == SIZE_GO {
+        size_search(&mut engine, mib)?
+    } else {
+        search(&mut engine, second)?
+    };
     quit(engine)?;
     Ok(result)
 }
@@ -344,13 +510,18 @@ fn a_hash_change_sizes_the_next_search() -> io::Result<()> {
             .chain([SIZE_POSITION])
             .collect();
         assert_ne!(
-            &second_of_two(&commands, [FILL_GO, SIZE_GO], &[])?,
+            &second_of_two(&commands, [FILL_GO, SIZE_GO], &[], from)?,
             expected,
             "control: from {from:?} MiB with no Hash change, the second search reports \
              what a fresh process at {to} MiB does"
         );
         assert_eq!(
-            &second_of_two(&commands, [FILL_GO, SIZE_GO], &[hash(to).as_str()])?,
+            &second_of_two(
+                &commands,
+                [FILL_GO, SIZE_GO],
+                &[hash(to).as_str()],
+                Some(to)
+            )?,
             expected,
             "Hash {to} after a search from {from:?} MiB"
         );
@@ -370,7 +541,7 @@ fn ucinewgame_keeps_the_size() -> io::Result<()> {
     search(&mut engine, FILL_GO)?;
     engine.send(b"ucinewgame\n")?;
     ready(&mut engine)?;
-    let after = search(&mut engine, SIZE_GO)?;
+    let after = size_search(&mut engine, Some(1))?;
     quit(engine)?;
     assert_eq!(after, expected);
     Ok(())

@@ -14,13 +14,24 @@ A full run is required for `Cargo.lock`, either Rust toolchain file, any `Cargo.
 
 Sixteen round-robin parts upload their reports. The required `mutation` job checks that successful reports contain every mutant from the unsplit list for the selected scope exactly once. It reconciles surviving mutants against the reviewed equivalents in that scope. Full runs, including the weekly recheck, reconcile the entire registry.
 
-An equivalent in [the registry](../../.cargo/mutation-gate.json) can list `dependencies` as records with `file`, `function`, and `function_sha256`. Use the repository-relative file and the function name reported by cargo-mutants. Each digest covers the exact source in that function's span, including the body, and the file's module-level `use`, `mod`, `const` and `static` items. This includes declaration attributes and items in inline modules. The parser includes conditional items such as those marked `#[cfg(test)]` without evaluating their attributes. Reconciliation fails if it cannot read or parse a reviewed file. A changed dependency or one whose span cannot be located uniquely fails the gate, including on scoped runs. Entries without `dependencies` use their enclosing function's digest.
+An equivalent in [the registry](../../.cargo/mutation-gate.json) can list `dependencies` as records with `file`, `function`, and `function_sha256`. Use the repository-relative file and the function name reported by cargo-mutants. Each digest covers the exact source in that function's span, including the body, and the file's module-level `use`, `mod`, `const`, `static` and type alias items, macro invocations and `macro_rules!` definitions, and associated constants and types in module-level `impl` blocks and traits. Associated items contribute their own item spans. This includes item attributes and items in inline modules. The parser includes conditional items such as those marked `#[cfg(test)]` without evaluating their attributes. Reconciliation fails if it cannot read or parse a reviewed file. A changed dependency or one whose span cannot be located uniquely fails the gate, including on scoped runs. Entries without `dependencies` use their enclosing function's digest.
 
 Each listed function must belong to the mutant's crate or to a workspace crate reachable through normal edges in Cargo's resolved dependency graph. Development and build edges give the mutation classifier a wider test scope and cannot make a crate eligible as a proof dependency.
 
 A dependency can instead specify `file` and `file_sha256` to pin an entire file. The gate hashes the exact bytes and rejects a missing, unreadable or changed file.
 
-Trait implementations selected by type, macro definitions elsewhere, and constants or other bindings resolved through unlisted files can affect a proof without changing the digest. Review those assumptions when assessing whether equivalence still holds.
+For example, if a future proof for a function in `crates/search/src/lib.rs` relies on the contents of `EN_PASSANT_SQUARES` in `move_order.rs`, run `shasum -a 256 crates/search/src/move_order.rs` from the repository root. Put the first field of its output in the entry's `dependencies` array as shown below. An edit to the table then makes the proof stale, even when the function and its imports are identical.
+
+```json
+{
+  "file": "crates/search/src/move_order.rs",
+  "file_sha256": "<digest from shasum>"
+}
+```
+
+Outside the listed spans, a function digest leaves out same-file `struct` and `enum` definitions and their derives, trait implementations selected by type, items in other files (including macro definitions), separate `const fn` bodies, and `impl` blocks inside function bodies. A change to any of these can invalidate the proof while its digest stays the same. If the proof relies on one of them, list the relevant function as a dependency where possible. Otherwise pin the whole defining file with `file_sha256`. Pin the relevant type definitions and implementations when a proof depends on which implementation or associated item is selected.
+
+For example, a proof that relies on the order of `MovePriority` in `ordered_moves` needs the same `move_order.rs` file dependency shown above. Reordering the enum variants can change the derived `Ord` and the sort order while the `ordered_moves` digest stays the same. The file pin makes that edit fail reconciliation.
 
 When a dependency's crate is in scope and the mutant's crate is outside it, reconciliation checks the enclosing function and all listed dependencies using the current source. Only mutants in scope need an outcome from the shards.
 

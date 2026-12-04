@@ -1,6 +1,6 @@
-use std::{env, error::Error, fs, io, path::PathBuf};
+use std::{env, error::Error, fs, io, ops::Range, path::PathBuf};
 
-use syn::{Item, spanned::Spanned};
+use syn::{ImplItem, Item, TraitItem, spanned::Spanned};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut files = Vec::new();
@@ -31,8 +31,27 @@ fn bindings(source: &str) -> Result<Vec<String>, Box<dyn Error>> {
 fn collect(source: &str, items: &[Item], bindings: &mut Vec<String>) -> Result<(), &'static str> {
     for item in items {
         let mut range = match item {
-            Item::Use(_) | Item::Mod(_) | Item::Const(_) | Item::Static(_) => {
-                item.span().byte_range()
+            Item::Use(_)
+            | Item::Mod(_)
+            | Item::Const(_)
+            | Item::Static(_)
+            | Item::Type(_)
+            | Item::Macro(_) => item.span().byte_range(),
+            Item::Impl(item) => {
+                for member in &item.items {
+                    if matches!(member, ImplItem::Const(_) | ImplItem::Type(_)) {
+                        push_binding(source, member.span().byte_range(), bindings)?;
+                    }
+                }
+                continue;
+            }
+            Item::Trait(item) => {
+                for member in &item.items {
+                    if matches!(member, TraitItem::Const(_) | TraitItem::Type(_)) {
+                        push_binding(source, member.span().byte_range(), bindings)?;
+                    }
+                }
+                continue;
             }
             _ => continue,
         };
@@ -45,15 +64,24 @@ fn collect(source: &str, items: &[Item], bindings: &mut Vec<String>) -> Result<(
             // unrelated functions in the inline module.
             range.end = brace.span.open().byte_range().end;
         }
-        let text = source
-            .get(range)
-            .filter(|text| !text.is_empty())
-            .ok_or("invalid Rust binding span")?;
-        bindings.push(text.to_owned());
+        push_binding(source, range, bindings)?;
         if let Some((_, items)) = nested {
             collect(source, items, bindings)?;
             bindings.push("}".to_owned());
         }
     }
+    Ok(())
+}
+
+fn push_binding(
+    source: &str,
+    range: Range<usize>,
+    bindings: &mut Vec<String>,
+) -> Result<(), &'static str> {
+    let text = source
+        .get(range)
+        .filter(|text| !text.is_empty())
+        .ok_or("invalid Rust binding span")?;
+    bindings.push(text.to_owned());
     Ok(())
 }

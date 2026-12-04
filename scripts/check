@@ -70,6 +70,9 @@ check 'Crate source path fixtures' 'scripts/check-source-paths --self-test' \
 check 'Guard-Change fixtures' 'scripts/check-guard-change --self-test' \
     scripts/check-guard-change --self-test
 check 'Await merge fixtures' 'scripts/test-await-merge' scripts/test-await-merge
+check 'Mutation event isolation' 'scripts/check-mutation-event' scripts/check-mutation-event
+check 'Mutation event isolation fixtures' 'scripts/test-mutation-event' scripts/test-mutation-event
+check 'Mutation reuse fixtures' 'scripts/test-reuse-mutation-verdict' scripts/test-reuse-mutation-verdict
 check 'Mutation timing fixtures' 'scripts/test-mutation-timing' scripts/test-mutation-timing
 check 'Heavy check fixtures' 'scripts/test-heavy-checks' scripts/test-heavy-checks
 check 'Prose CI fixtures' 'scripts/test-check-prose' scripts/test-check-prose

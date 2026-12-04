@@ -92,6 +92,7 @@ class ClockMatchTests(unittest.TestCase):
         self.assertEqual(verdict, 0, summary)
         self.assertIn("Repetition warnings: 1\n", summary)
         self.assertIn("Fifty-move warnings: 1\n", summary)
+        self.assertIn(f"Match deadline reached ({MATCH.MATCH_SECONDS} seconds): no\n", summary)
 
     def test_warnings_reject_invalid_positions(self):
         info, _, moves = DIAGNOSTICS
@@ -247,11 +248,11 @@ sys.stdin.buffer.read(1)
                 if timeout is None:
                     return original_wait(timeout=hang_timeout)
                 waits.append(timeout)
-                if waits == [3600]:
+                if waits == [4500]:
                     if parent_exit == "Ctrl-C":
                         raise KeyboardInterrupt
                     raise subprocess.TimeoutExpired(args, timeout)
-                self.assertEqual(waits, [3600, 10])
+                self.assertEqual(waits, [4500, 10])
                 if parent_exit == "stays":
                     raise subprocess.TimeoutExpired(args, timeout)
                 if parent_exit == "grace":
@@ -272,12 +273,12 @@ sys.stdin.buffer.read(1)
             if parent_exit == "Ctrl-C":
                 with self.assertRaises(KeyboardInterrupt):
                     MATCH.run_match(command, self.directory)
-                self.assertEqual(waits, [3600])
+                self.assertEqual(waits, [4500])
             else:
                 status, deadline, _ = MATCH.run_match(command, self.directory)
                 self.assertTrue(deadline)
                 self.assertEqual(status, {"stays": -signal.SIGKILL, "grace": 0, "SIGINT": -signal.SIGINT}[parent_exit])
-                self.assertEqual(waits, [3600, 10])
+                self.assertEqual(waits, [4500, 10])
 
         timeout = hang_timeout if kill_group.called else 0
         self.assertTrue(select.select([self.process_output], [], [], timeout)[0],
@@ -302,7 +303,7 @@ sys.stdin.buffer.read(1)
         job_minutes = int(re.search(r"(?m)^    timeout-minutes: (\d+)$", workflow)[1])
         steps = re.split(r"(?m)^      - ", workflow.split("    steps:\n", 1)[1])[1:]
         self.assertEqual(len(steps), 7)
-        self.assertEqual(MATCH.MATCH_SECONDS, 3600, "approved Arm B play deadline")
+        self.assertEqual(MATCH.MATCH_SECONDS, 4500, "approved play deadline")
         self.assertEqual(MATCH.STOP_SECONDS, 10, "grace after SIGINT")
         self.assertIn("if: always()", steps[-1], "upload must run after failure")
         self.assertIn("actions/upload-artifact@", steps[-1])
@@ -314,7 +315,7 @@ sys.stdin.buffer.read(1)
         self.assertEqual(limits[:5], [180] * 5)
         self.assertEqual(limits[-1], 180)
         self.assertIn("check-clock-match", steps[5])
-        self.assertGreater(limits[5], 3600 + 10, "leave time for build and replay")
+        self.assertGreater(limits[5], 4500 + 10, "leave time for build and replay")
         self.assertGreater(job_minutes * 60, sum(limits), "all step limits must fit with time to spare")
 
     def test_pgn_requires_explicit_header_and_one_top_level_result(self):

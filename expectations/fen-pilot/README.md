@@ -449,7 +449,8 @@ for session in sessions:
 
 Saved as `derive.py`, it runs from `expectations/uci/fen-pilot/` as
 `python3 derive.py [--evaluation=tables] field-counts.uci move-letter-case.uci` with
-python-chess 1.11.2, and prints one line for each of the 26 searches: the
+python-chess 1.11.2, and prints one line for each of the 27 searches (the
+position from `rejected-position.uci` opens both sessions): the
 session, the command that set the position, the node total, the score, the
 best move or the number tied, and the root moves drawn by rule. Its output
 is the table below and the staged lines of both sessions.

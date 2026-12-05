@@ -255,13 +255,42 @@ each shows a material/tables difference:
 |---|---|---|---|
 | `../draws/draws.py sessions` | in a copy of the tree | `reference.txt`, `root-scores.tsv` as committed | both differ, and all 4 sessions it writes |
 | `../syzygy/search/search.py sessions [--past-the-horizon] test-data/syzygy` | in a copy | outputs as committed | stops at its own D137 check: `c6c5 scores cp 65, not cp 100; nothing written` (below) |
-| `../syzygy/options/options.py sessions [--past-the-horizon]` | in a copy | outputs as committed | `reference.txt`, `root-scores.tsv` and 30 sessions differ, both forms |
+| `../syzygy/options/options.py sessions [--past-the-horizon]` | in a copy | outputs as committed | stops before writing, in both forms (below); with that stop bypassed in a scratch copy, see below |
 | `../pondering/second-moves.py '8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1' 1` | prints | `best cp 800` | `best cp 871` |
 | `../past-the-horizon/root-scores.py ../searchmoves` | prints | `root-scores.tsv` as committed | 33 of its lines differ |
 | `../past-the-horizon/second-occurrence.py` | asserts the fixture | passes | `fortress: ply 1: expected 0, got -206` |
 | `../past-the-horizon/sessions.py ../searchmoves mate-in-one.uci` | prints | `OFF-MISMATCH score cp 900` | `OFF-MISMATCH score cp 1070` |
 | `startpos.py`, `startpos5.py` in `../go-mate/reference.txt` | first lines | depth 1 `cp 0`; g1h3 `0` | depth 1 `cp 36`; g1h3 `9` |
 | `derive.py` in `../fen-pilot/README.md`, from `../uci/fen-pilot/` | prints 27 lines | the 27 lines HEAD's script prints | 25 of 27 differ; `7k/8/5K1Q/8/8/8/8/8 b` scores `cp -1022` (the root move h8g8 leaves White a position `pesto.py` gives 1022) |
+
+`options.py sessions` refuses `--evaluation=tables` in both horizon forms
+before writing anything. Its defaults sessions copy the committed search
+transcripts of `../uci/syzygy/search/`, which are scored by material; and
+its run past the horizon compares against the sessions the ordinary run
+wrote, so it cannot run either. fisher-b2e.3 restages the search
+transcripts with the tables first, then lifts the stop
+(`require_material_sources`). Every other session it writes now takes its
+scores from the reference. The three during-search sessions also take the
+opening score of their `go infinite`: `cp -900` by material, `cp -1022`
+under the tables, in the record and its header comment.
+
+To check that, the stop was bypassed in a scratch copy of the tree on
+2026-12-05: `require_material_sources` did nothing and the defaults step
+wrote nothing. Baseline: the same script's output with material, also
+generated in a scratch copy.
+
+- Ordinary output directory: 14 of its 25 generated sessions differ (the 6
+  defaults sessions excluded), together with `reference.txt` and
+  `root-scores.tsv`.
+- `past-the-horizon/`: 10 of its 10 sessions differ, together with
+  `reference.txt` and `root-scores.tsv`.
+
+The other 11 ordinary sessions are the same under both evaluations. Ten
+hold only table scores (`cp 20000`, `cp 1`, `cp 0`, `cp -1`, `cp -20000`),
+which the evaluation does not change. In `probe-depth-3-fewer-pieces`,
+depth 1 scores h1h2 `cp 500`, and the tables happen to give the same: the
+position after it, `4k3/8/8/8/8/8/7R/4K3 b`, is −12010 / 24, truncated to
+−500.
 
 Two drivers ask the Rust reference in the tests of `search`, which shares
 fisher's own evaluation (D35), the material count until fisher-b2e.4:
@@ -281,6 +310,36 @@ No other Python file under `expectations/` scores a position: `syzygy.py`,
 `self-play.py`, `tactical-puzzles.py` and the go-mate `interrupt.py` and
 `find.py` count nothing, and `board_material` in `search.py` names a set of
 pieces.
+
+**The sweep for scores that bypass the switch** (2026-12-05, after two
+review rounds each found one). Every Python file under `expectations/` was
+parsed, and every string in its code was searched for a score (`cp N`,
+`mate N`) and for a session record with a literal score or move. Every file
+read was listed, to find committed transcripts copied into output. What
+remains, and why it is safe:
+
+- `search.py`'s D137 values (`cp 100`, `cp 19999`) stop a tables run before
+  anything is written.
+- `options.py` writes `< bestmove h8g8`, the sole legal move of the `go
+  infinite` position, which `infinite_opening` asserts.
+- The defaults sessions of `options.py` are copies of committed
+  transcripts; the run refuses the tables, as above.
+- The past-the-horizon runs of `search.py` and `options.py` compare against
+  the ordinary run's output. Neither can run under the tables until
+  fisher-b2e.3 restages their stops.
+- `sessions.py --write` keeps a committed literal only where the selected
+  evaluation gives the same value; it replaces the rest or marks them
+  REVIEW.
+- `draws-root-scores.py` reads `../draws/root-scores.tsv` for its roots and
+  depths alone. `second-occurrence.py` asserts a fixture and fails under
+  the tables. `draws.py` reads games and PGNs, and `syzygy.py`,
+  `self-play.py` and `search.py ranks`/`won` read table rows; none of these
+  is a score.
+
+Prose is not regenerated: the hand-written header comments of the
+`options.py` and `search.py` sessions explain each case with the values
+of the time, some of them material counts such as `cp 300` and `cp 400`.
+fisher-b2e.3 rewrites those headers when it restages.
 
 **What reproduces today's output.** With the switch on material, rerun on
 2026-12-05 with python-chess 1.11.2 and Python 3.9.6, against HEAD:

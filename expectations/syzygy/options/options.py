@@ -289,15 +289,31 @@ DURING = [
 ]
 REPEATED = ("<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps}"
             " time {time} pv {pv}")
-INFINITE = [
-    "> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1",
-    "> go infinite",
-    "< info depth 1 multipv 1 score cp -900 nodes {nodes} nps {nps} time {time} pv h8g8",
-]
+INFINITE_FEN = "7k/8/5K1Q/8/8/8/8/8 b - - 0 1"
+
+
+def infinite_opening():
+    """The depth-1 score of the go infinite position, h8g8 its sole root move,
+    from the reference with no table loaded and the selected evaluation (cp
+    -900 by material; fisher-b2e.2)."""
+    results = reference.root_scores(chess.Board(INFINITE_FEN), 1, reference.Tables([]))
+    if [move.uci() for _, move, _ in results] != ["h8g8"]:
+        raise SystemExit(f"{INFINITE_FEN}: h8g8 is not the sole root move; nothing written")
+    return reference.uci_score(results[0][0])
+
+
+def infinite_lines(score):
+    return [
+        f"> position fen {INFINITE_FEN}",
+        "> go infinite",
+        f"< info depth 1 multipv 1 score {score} nodes {{nodes}} nps {{nps}} time {{time}} pv h8g8",
+    ]
+
+
 DURING_HEADER = """
 D46 and D159: {option} sent during a search gets the busy diagnostic and
 changes nothing. The search runs with no table loaded, at the first position
-of ../../uci/go-infinite.uci (sole root move h8g8, cp -900 at depth 1). After
+of ../../uci/go-infinite.uci (sole root move h8g8, {opening} at depth 1). After
 stop the path is set, and the search after it tells the value kept from the
 one rejected: with the value kept it gives the records below, and with the
 value applied {applied} (reference.txt). Each option has its own session,
@@ -881,7 +897,7 @@ def options_label(options):
 def during_session(name, before, sent, path, fen, depth, kept, applied, text, scores):
     """The session, and as its last element what the search after stop would
     give with the value applied, to name in the header."""
-    session = list(before) + INFINITE + [
+    session = list(before) + infinite_lines(infinite_opening()) + [
         sent, "> isready", REPEATED, "< info string setoption rejected: waiting for stop",
         REPEATED, "< readyok", "> stop", REPEATED, "< bestmove h8g8",
         f"> setoption name SyzygyPath value {PATHS[path][0]}", FOUND[path],
@@ -936,6 +952,7 @@ def records(text):
 
 
 def command_sessions(past):
+    require_material_sources()
     check_pair()
     reference.PAST_THE_HORIZON = past
     home = HERE / "past-the-horizon" if past else HERE
@@ -976,7 +993,8 @@ def command_sessions(past):
         applied_text = session.pop()
         common = COMMON.replace("Produced by options.py sessions;",
                                 "Produced by options.py sessions --past-the-horizon;") if past else COMMON
-        body = relocate(DURING_HEADER.format(option=option, applied=applied_text) + common,
+        body = relocate(DURING_HEADER.format(option=option, applied=applied_text,
+                                             opening=infinite_opening()) + common,
                         2 if past else 1)
         if past:
             body = PAST_PREFACE.format(name=f"{name}.uci") + body
@@ -1024,7 +1042,25 @@ responses.
 """
 
 
+def require_material_sources():
+    """Stops a run under --evaluation=tables (fisher-b2e.2) before anything is
+    written. The defaults sessions copy committed search transcripts, scored
+    by material, and would put their scores beside the tables'; and a run past
+    the horizon compares against the sessions the ordinary run wrote, which
+    therefore cannot exist under the tables either. fisher-b2e.3 restages the
+    search transcripts with the tables first."""
+    if reference.EVALUATION != "material":
+        raise SystemExit(
+            "the defaults sessions copy the committed search transcripts of "
+            f"{DEFAULTS_FROM.relative_to(ROOT)} and {DEFAULTS_PAST_FROM.relative_to(ROOT)}, "
+            f"which are scored by material, not by --evaluation={reference.EVALUATION}, "
+            "and the run past the horizon needs the ordinary run's sessions: restage "
+            "the search transcripts with the tables first (fisher-b2e.3); nothing written"
+        )
+
+
 def defaults_sessions():
+    require_material_sources()
     out = {}
     for directory, target, source_dir in (
         (DEFAULTS_FROM, HERE / "uci" / "defaults", "../../../../uci/syzygy/search"),

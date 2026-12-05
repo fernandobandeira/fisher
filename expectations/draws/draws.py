@@ -17,6 +17,11 @@ fernandobandeira/fisher -D <artifacts>` fills, while GitHub keeps the
 artifacts. games.tsv keeps the moves, so the other three commands need only
 this directory. <probe> is the shakmaty-probe binary built from
 shakmaty-probe/ (see README.md).
+
+--evaluation=tables (fisher-b2e.2, 2026-12-05) is passed to reference.py: every
+score then comes from PeSTO's evaluation where it came from material
+(../piece-square-tables/README.md). It may stand anywhere among the
+arguments. --evaluation=material, the default, changes nothing.
 """
 
 import hashlib
@@ -362,6 +367,7 @@ def command_sessions():
 
 
 def main():
+    sys.argv[1:] = reference.evaluation_switch(sys.argv[1:])
     command = sys.argv[1]
     if command == "games":
         command_games(sys.argv[2])

@@ -24,6 +24,11 @@ For each depth it prints each root move with its exact score, best first,
 and the set of replies that reach that score below it. A root move whose
 score ends the game at once (a reply set of "none") has a principal
 variation of one move, so it carries no ponder move.
+
+--evaluation=tables (fisher-b2e.2, 2026-12-05) is passed to ../searchmoves/reference.py: every
+score then comes from PeSTO's evaluation where it came from material
+(../piece-square-tables/README.md). It may stand anywhere among the
+arguments. --evaluation=material, the default, changes nothing.
 """
 
 import importlib.util
@@ -63,7 +68,7 @@ def replies_reaching(board, depth):
 
 
 def main():
-    arguments = sys.argv[1:]
+    arguments = reference.evaluation_switch(sys.argv[1:])
     if arguments and arguments[0] == "--past-the-horizon":
         reference.PAST_THE_HORIZON = True
         arguments = arguments[1:]

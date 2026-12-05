@@ -31,8 +31,8 @@
 # The switch --past-the-horizon was added by fisher-esh.2 on 2026-12-01 (see
 # expectations/past-the-horizon/README.md). Without it, the five small
 # positions below were run again and print the same lines.
-#   venv/bin/python -I startpos.py <directory of minimax.py>
-#   venv/bin/python -I startpos5.py <directory of minimax.py>
+#   venv/bin/python -I startpos.py <directory of minimax.py> [--evaluation=tables]
+#   venv/bin/python -I startpos5.py <directory of minimax.py> [--evaluation=tables]
 #   venv/bin/python -I interrupt.py
 
 ## minimax.py
@@ -280,10 +280,14 @@
 
 ## Starting position, depths 1-5 (startpos.py)
 
-    """Plain minimax from the starting position to depths 1-5, scores and node counts only."""
+    """Plain minimax from the starting position to depths 1-5, scores and node counts only.
+
+    --evaluation=tables after the directory (fisher-b2e.2) is passed to minimax.py."""
     import sys, time, chess
     sys.path.insert(0, sys.argv[1])
+    import minimax
     from minimax import search, uci_score
+    minimax.evaluation_switch(sys.argv[2:])
     board = chess.Board()
     total = 0
     for depth in range(1, 6):
@@ -302,10 +306,14 @@
 
 Columns: root move, its depth-5 minimax score in centipawns from White's view, nodes below it.
 
-    """Score of each root move of the starting position at depth 5 (plain minimax)."""
+    """Score of each root move of the starting position at depth 5 (plain minimax).
+
+    --evaluation=tables after the directory (fisher-b2e.2) is passed to minimax.py."""
     import sys, chess
     sys.path.insert(0, sys.argv[1])
+    import minimax
     from minimax import search
+    minimax.evaluation_switch(sys.argv[2:])
     board = chess.Board()
     for move in board.legal_moves:
         board.push(move)

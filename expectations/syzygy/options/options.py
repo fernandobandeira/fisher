@@ -25,6 +25,11 @@ Commands, run from this directory:
         and reference.txt (or their namesakes under past-the-horizon/), and
         the defaults sessions of uci/defaults/. Every command checks what it
         writes and writes nothing when a check fails.
+
+--evaluation=tables (fisher-b2e.2, 2026-12-05) is passed to ../search/reference.py: every
+score then comes from PeSTO's evaluation where it came from material
+(../../piece-square-tables/README.md). It may stand anywhere among the
+arguments. --evaluation=material, the default, changes nothing.
 """
 
 from pathlib import Path
@@ -1042,7 +1047,7 @@ def defaults_sessions():
 
 
 def main():
-    arguments = sys.argv[1:]
+    arguments = reference.evaluation_switch(sys.argv[1:])
     if arguments[:1] == ["positions"] and len(arguments) == 2:
         command_positions(arguments[1])
     elif arguments[:1] == ["sessions"] and arguments[1:] in ([], ["--past-the-horizon"]):

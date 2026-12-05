@@ -346,11 +346,20 @@ row and gives a six-field FEN. python-chess then listed the legal moves (their c
   fisher-2aj rule 2's values: pawn 100, knight 300, bishop 300, rook 500,
   queen 900.
 
+The switch `--evaluation=tables`, added by fisher-b2e.2 on 2026-12-05
+(fisher-r6y D162), scores a root move that is no draw by PeSTO's
+evaluation instead of its material: `pesto.py` of
+[`../piece-square-tables/`](../piece-square-tables/README.md) evaluates
+the position after the move for its side to move, the other color, so the
+root move's score is its negation. `--evaluation=material`, the default,
+leaves the output unchanged. The draws by rule come first either way.
+
 The root itself is never scored as a draw (D119). The depth-1 score is the
 best of the root moves' scores.
 
 ```python
 import chess
+from pathlib import Path
 VALUES = {chess.PAWN: 100, chess.KNIGHT: 300, chess.BISHOP: 300,
           chess.ROOK: 500, chess.QUEEN: 900, chess.KING: 0}
 DEFAULTS = ["w", "-", "-", "0", "1"]
@@ -358,6 +367,17 @@ DEFAULTS = ["w", "-", "-", "0", "1"]
 def material(board, color):
     return sum(VALUES[p.piece_type] * (1 if p.color == color else -1)
                for p in board.piece_map().values())
+
+EVALUATION = "material"  # or "tables", by --evaluation=
+
+def root_move_score(board):
+    # The position after a root move, scored for the color that moved.
+    if EVALUATION == "tables":
+        # Run from expectations/uci/fen-pilot/: pesto.py is two levels up.
+        sys.path.insert(0, str(Path.cwd().parents[1] / "piece-square-tables"))
+        import pesto
+        return -pesto.evaluate(board)
+    return material(board, not board.turn)
 
 def draw_by_rule(board):
     return (board.is_insufficient_material()
@@ -389,7 +409,7 @@ def depth_one(command):
             scores[move.uci()] = 0
             drawn.append(move.uci())
         else:
-            scores[move.uci()] = material(board, not board.turn)
+            scores[move.uci()] = root_move_score(board)
         board.pop()
     best = max(scores.values())
     return (len(scores), best,
@@ -411,7 +431,15 @@ def searches(session):
             yield command + kept, command
 
 import sys
-for session in sys.argv[1:]:
+sessions = []
+for argument in sys.argv[1:]:
+    if argument.startswith("--evaluation="):
+        EVALUATION = argument.split("=", 1)[1]
+        if EVALUATION not in ("material", "tables"):
+            sys.exit(f"unknown evaluation {EVALUATION!r}")
+    else:
+        sessions.append(argument)
+for session in sessions:
     for label, command in searches(session):
         nodes, score, best, drawn = depth_one(command)
         print(session, label, f"nodes {nodes}", f"cp {score}",
@@ -420,7 +448,7 @@ for session in sys.argv[1:]:
 ```
 
 Saved as `derive.py`, it runs from `expectations/uci/fen-pilot/` as
-`python3 derive.py field-counts.uci move-letter-case.uci` with
+`python3 derive.py [--evaluation=tables] field-counts.uci move-letter-case.uci` with
 python-chess 1.11.2, and prints one line for each of the 26 searches: the
 session, the command that set the position, the node total, the score, the
 best move or the number tied, and the root moves drawn by rule. Its output

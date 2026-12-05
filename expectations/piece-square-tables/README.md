@@ -86,8 +86,8 @@ line *n* + 20 there.
    are 0 (a pawn never stands on rank 1 or 8), the second row is the
    largest (`mg_pawn_table` 98, 134, …; `eg_pawn_table` 178, 173, …, a
    White pawn one step from promotion), and the opening king table's last
-   row rewards b1 (36) and g1 (24), where a White king stands after
-   castling.
+   row rewards g1 (24) and c1 (12), where a White king stands after
+   castling, over e1 (8) and d1 (−54).
 5. **Which square, for Black.** A Black piece on `sq` reads entry
    `FLIP(sq)` (223–224), where `FLIP(sq)` is `sq ^ 56` (51): the same file,
    the rank mirrored (rank 1 for rank 8, rank 2 for rank 7). A Black piece
@@ -233,11 +233,10 @@ through this directory, behind a switch that keeps today's material output.
 fisher-b2e.3 uses the switch to restage; fisher-b2e.4 flips the Rust
 replays.
 
-**Python.** Each reference that scored a position by its material gains
-`--evaluation=tables`, which scores it by `pesto.py` instead, for the side
-to move: at the horizon, and past it in standing pat. `--evaluation=material`
-is the default. The switch may stand anywhere among the arguments. A script
-that imports a reference sets `reference.EVALUATION = "tables"`.
+**Python references.** Each reference that scored a position by its
+material gains `--evaluation=tables`, which scores it by `pesto.py`
+instead, for the side to move. `--evaluation=material` is the default. The
+switch may stand anywhere among the arguments.
 
 | Reference | Where it counted material |
 |---|---|
@@ -245,30 +244,77 @@ that imports a reference sets `reference.EVALUATION = "tables"`.
 | `../draws/reference.py` | the horizon |
 | `../syzygy/search/reference.py` | the horizon, and standing pat with `--past-the-horizon` |
 | `minimax.py` in `../go-mate/reference.txt` | the horizon, and standing pat with `--past-the-horizon`; it imports `pesto.py` from its own directory, so the commands in its header link it there |
-| `../past-the-horizon/sessions.py` | the horizon of its form that stops there (`R.material`, now `R.evaluation`); it passes `--evaluation=tables` to the reference |
+| `derive.py` in `../fen-pilot/README.md` | each root move that is no draw by rule, for the color that moved: `-pesto.evaluate(board)` on the position after it |
 
-No other Python file under `expectations/` counts material: the other scripts
-call these references (`draws.py`, `root-scores.py`, `draws-root-scores.py`,
-`second-occurrence.py`, `second-moves.py`, `search.py`, `options.py`), and
-`board_material` in `search.py` names a set of pieces, not a score.
+**Drivers.** Every script under `expectations/` that imports one of those
+references and writes or prints scores passes the switch on to it, at every
+command, before its own arguments are read. Run through the driver itself,
+each shows a material/tables difference:
 
-With the switch on material, every reference reproduced today's committed
-output, byte for byte, on 2026-12-05 (python-chess 1.11.2, Python 3.9.6):
+| Driver | Run | Material | Tables |
+|---|---|---|---|
+| `../draws/draws.py sessions` | in a copy of the tree | `reference.txt`, `root-scores.tsv` as committed | both differ, and all 4 sessions it writes |
+| `../syzygy/search/search.py sessions [--past-the-horizon] test-data/syzygy` | in a copy | outputs as committed | stops at its own D137 check: `c6c5 scores cp 65, not cp 100; nothing written` (below) |
+| `../syzygy/options/options.py sessions [--past-the-horizon]` | in a copy | outputs as committed | `reference.txt`, `root-scores.tsv` and 30 sessions differ, both forms |
+| `../pondering/second-moves.py '8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1' 1` | prints | `best cp 800` | `best cp 871` |
+| `../past-the-horizon/root-scores.py ../searchmoves` | prints | `root-scores.tsv` as committed | 33 of its lines differ |
+| `../past-the-horizon/second-occurrence.py` | asserts the fixture | passes | `fortress: ply 1: expected 0, got -206` |
+| `../past-the-horizon/sessions.py ../searchmoves mate-in-one.uci` | prints | `OFF-MISMATCH score cp 900` | `OFF-MISMATCH score cp 1070` |
+| `startpos.py`, `startpos5.py` in `../go-mate/reference.txt` | first lines | depth 1 `cp 0`; g1h3 `0` | depth 1 `cp 36`; g1h3 `9` |
+| `derive.py` in `../fen-pilot/README.md`, from `../uci/fen-pilot/` | prints 27 lines | the 27 lines HEAD's script prints | 25 of 27 differ; `7k/8/5K1Q/8/8/8/8/8 b` scores `cp -1022` (the root move h8g8 leaves White a position `pesto.py` gives 1022) |
 
-| Output | Rerun | Result |
+Two drivers ask the Rust reference in the tests of `search`, which shares
+fisher's own evaluation (D35), the material count until fisher-b2e.4:
+`sessions.py --rust=<script>`, and `draws-root-scores.py` for its roots of
+more than eight pieces. With `--evaluation=tables` both stop with a message
+instead of mixing the two evaluations.
+
+Two material values inside the scripts stop a tables run, and fisher-b2e.3
+restages them rather than this ticket: the `cp 100` of `search.py`'s D137
+check (now marked in its comment), and the scores of
+`test-data/second-occurrence-fortress.tsv` that `second-occurrence.py`
+asserts. Sessions written by hand also carry literal scores no driver
+regenerates, such as `cp 0` and `cp -900` in
+`../uci/syzygy/options/accepted-values.uci` and `during-search.uci`.
+
+No other Python file under `expectations/` scores a position: `syzygy.py`,
+`self-play.py`, `tactical-puzzles.py` and the go-mate `interrupt.py` and
+`find.py` count nothing, and `board_material` in `search.py` names a set of
+pieces.
+
+**What reproduces today's output.** With the switch on material, rerun on
+2026-12-05 with python-chess 1.11.2 and Python 3.9.6, against HEAD:
+
+| Committed output | Regenerated by | Against HEAD |
 |---|---|---|
-| `../searchmoves/reference.txt` | its 14 commands, without the switch and with `--evaluation=material` | 14 of 14 the same, both ways |
-| `../past-the-horizon/reference.txt` | its 15 commands of `../searchmoves/reference.py`, both ways | 15 of 15 the same, both ways |
-| `../pondering/second-moves.txt` | its 6 commands of `second-moves.py`, which imports the searchmoves reference | 6 of 6 the same |
-| `../go-mate/reference.txt`, "Small positions" | `minimax.py` extracted, its 4 positions at their depths, both ways | 4 of 4 the same, both ways |
-| `../draws/reference.txt`, `../draws/root-scores.tsv` | `draws.py sessions` | unchanged; its 4 sessions equal those it last wrote (15eb6bd8; fisher-esh.5 restaged 3 of them since, on purpose) |
-| `../syzygy/search/reference.txt`, `root-scores.tsv`, `../past-the-horizon/syzygy/` | `search.py sessions` and `search.py sessions --past-the-horizon` with `test-data/syzygy` | unchanged; each of the 21 sessions written equals a committed version |
+| `../searchmoves/reference.txt` | its 14 `$` commands | 14 of 14 the same, with and without `--evaluation=material` |
+| `../past-the-horizon/reference.txt` | its 15 `$` commands, from `../searchmoves/` | 15 of 15 the same, both ways |
+| `../pondering/second-moves.txt` | its 6 `$` commands | 6 of 6 the same |
+| `../go-mate/reference.txt`, "Small positions" | `minimax.py`, its 4 positions at their depths | 4 of 4 the same, both ways |
+| `../go-mate/reference.txt`, starting position | `startpos.py`, `startpos5.py` | depths 1–3 and the first two root moves the same; the rest not rerun (minutes in Python) |
+| `../draws/reference.txt`, `../draws/root-scores.tsv` | `draws.py sessions` | the same |
+| `../uci/draws/fifty-moves.uci` | `draws.py sessions` | the same |
+| `../syzygy/search/reference.txt`, `root-scores.tsv` | `search.py sessions test-data/syzygy` | the same |
+| `../past-the-horizon/syzygy/reference.txt`, `root-scores.tsv` | `search.py sessions --past-the-horizon test-data/syzygy` | the same |
+| `../uci/syzygy/search/` (12 sessions) | `search.py sessions`, one form or the other | 12 of 12 byte for byte |
+| `../syzygy/options/reference.txt`, `root-scores.tsv`, and `past-the-horizon/` | `options.py sessions [--past-the-horizon]` | the same |
+| `../uci/syzygy/options/` (31 of its 46 sessions) | `options.py sessions`, one form or the other | 31 of 31 the same records; the header comments differ, since their relative links were rewritten when the sessions moved into `../uci/` |
+| `../past-the-horizon/root-scores.tsv` | `root-scores.py ../searchmoves` | the same |
+| The derivation of `../fen-pilot/README.md` | `derive.py` | its 27 lines the same as HEAD's `derive.py` prints |
 
-Not rerun: the starting-position runs of `../go-mate/reference.txt`
-(`startpos.py`, `startpos5.py`, `interrupt.py`), which take minutes in
-Python and go through the same `minimax.py`, and the drivers of
-`../syzygy/options/` and `../past-the-horizon/` other than those above,
-which import the same references.
+Not regenerated by any command, so not compared at HEAD:
+
+- `../uci/draws/insufficient-material.uci`, `opening-4-fen.uci` and
+  `opening-4-moves.uci`: fisher-esh.3 restaged them with `sessions.py` and
+  fixes by hand (`../past-the-horizon/README.md`, "Restaged sessions"), and
+  fisher-esh.5 moved them in. Compared with history instead: what `draws.py
+  sessions` writes equals the versions it last committed, at 15eb6bd8.
+- The other 15 sessions of `../uci/syzygy/options/`, which test option
+  parsing and were written by hand.
+- The outputs that need the shakmaty probe (`options.py positions`,
+  `search.py ranks` and `won`, `draws.py insufficient`), whose scores do
+  not come from a reference, and `draws-root-scores.tsv`, whose two openings
+  need the Rust script.
 
 **Rust.** Both shakmaty replays of a principal variation gain the switch
 `EVALUATE_BY_TABLES`, false today:

@@ -11,6 +11,11 @@ check the reference written in Rust, which shares no code with this one.
 
     python3 -m venv venv && venv/bin/pip install chess==1.11.2
     venv/bin/python -I root-scores.py ../searchmoves > root-scores.tsv
+
+--evaluation=tables (fisher-b2e.2, 2026-12-05) is passed to the reference: every
+score then comes from PeSTO's evaluation where it came from material
+(../piece-square-tables/README.md). It may stand anywhere among the
+arguments after the reference's directory. --evaluation=material, the default, changes nothing.
 """
 
 import sys
@@ -45,6 +50,7 @@ POSITIONS = [
 
 
 def main():
+    reference.evaluation_switch(sys.argv[2:])
     reference.PAST_THE_HORIZON = True
     print("# Written by root-scores.py from ../searchmoves/reference.py --past-the-horizon,")
     print("# python-chess 1.11.2. Fields: name, FEN, depth, the root's score, exhaustive")

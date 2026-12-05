@@ -41,8 +41,9 @@ changed principal variation reads {pv} and no ponder move is kept.
 
 --evaluation=tables (fisher-b2e.2, 2026-12-05) passes the switch of the same
 name to the reference: both forms then score by PeSTO's evaluation where they
-scored by material. It does not reach --rust, whose reference shares fisher's
-own evaluation (D35).
+scored by material. Given with --rust it stops the run with a message: the
+Rust reference shares fisher's own evaluation (D35), the material count until
+fisher-b2e.4.
 """
 
 import re
@@ -292,6 +293,11 @@ def main():
         elif paths[0].startswith("--evaluation="):
             R.evaluation_switch(paths[:1])
         paths = paths[1:]
+    if RUST and R.EVALUATION != "material":
+        raise SystemExit(
+            "--rust asks the Rust reference, which scores by fisher's own evaluation "
+            f"(material until fisher-b2e.4), not by --evaluation={R.EVALUATION}"
+        )
     for path in paths:
         replacements = {}
         searches = parse(path)

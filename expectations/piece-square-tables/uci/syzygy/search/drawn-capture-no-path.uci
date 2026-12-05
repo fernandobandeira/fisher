@@ -1,0 +1,117 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/syzygy/search/. The search then
+# evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
+# the scores below that are not table results come from them, not from the
+# material count. expectations/piece-square-tables/uci/README.md lists each
+# changed value, old and new.
+#
+# Restaged by fisher-esh.8 on 2026-12-02 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/syzygy/search/, where the
+# transcript runner plays it. The search then looks past the horizon
+# (fisher-r6y D141 to D143, D151), where no table is probed (D142) and nothing
+# is remembered.
+# expectations/past-the-horizon/README.md lists each changed value, old and
+# new, and its source.
+# Successor of drawn-capture-no-path.uci, staged by fisher-wkh.4 on 2026-11-30 for fisher-wkh.5
+# and fisher-a2q.7, whose sources stand: fisher-r6y D128, D130, D131, D137.
+#
+# Black to move, two knights against a pawn. d3e5 (Nxe5) wins the pawn and
+# leaves two knights against a king: at depth 1, where nothing is probed, the
+# best move (cp 551), but a draw in the table, so D128 scores it cp 0 from
+# depth 2 and the variation ends there. With the tables, the moves that keep
+# White's pawn on the board, 5 pieces and outside the tables, score by the
+# evaluation: d3c5 and d3f4 share cp 448 at depth 2, and d3c5 alone is best
+# at depths 3 and 4 (cp 486).
+#
+# The same root with no SyzygyPath: no table is loaded, nothing is probed, and
+# every score, variation and bestmove is the one plain minimax with the draws
+# gives, looking past the horizon (fisher-wkh's claim "With no path set,
+# nothing changes", once fisher-esh.5 has changed the search). No tbhits.
+# Root moves: every legal root move in its own variation (MultiPV, D12, D13),
+# so every root move's score is shown, best first. Ties leave the moves open
+# (D48); a literal pv only where one root move holds the score and one
+# variation reaches it. A variation may run past the depth (D143). {nodes} at
+# every depth, as for MultiPV above 1.
+#
+# Scores: reference.py --past-the-horizon, plain minimax with the draws of
+# D119 and the tables of D128 probed by python-chess 1.11.2 inside the depth
+# only, and its output in ../reference.txt. The reference in the tests of
+# search that looks past the horizon, probing by shakmaty-syzygy 0.28.1, gives
+# every score of ../root-scores.tsv.
+# Produced by search.py sessions --past-the-horizon
+# --evaluation=tables; do not edit by hand.
+
+> setoption name MultiPV value 17
+> position fen 8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1
+> go depth 4
+< info depth 1 multipv 1 score cp 551 nodes {nodes} nps {nps} time {time} pv d3e5
+< info depth 1 multipv 2 score cp 456 nodes {nodes} nps {nps} time {time} pv d3c5
+< info depth 1 multipv 3 score cp 448 nodes {nodes} nps {nps} time {time} pv d3f4 e2e3
+< info depth 1 multipv 4 score cp 445 nodes {nodes} nps {nps} time {time} pv d3b4
+< info depth 1 multipv 5 score cp 430 nodes {nodes} nps {nps} time {time} pv d3b2
+< info depth 1 multipv 6 score cp 418 nodes {nodes} nps {nps} time {time} pv d3c1 e2e3
+< info depth 1 multipv 7 score cp 189 nodes {nodes} nps {nps} time {time} pv d3e1 e2e1
+< info depth 1 multipv 8 score cp 184 nodes {nodes} nps {nps} time {time} pv a5c4 e2d3
+< info depth 1 multipv 9 score cp 162 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 10 score cp 162 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 11 score cp 160 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 12 score cp 160 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 13 score cp 150 nodes {nodes} nps {nps} time {time} pv h6g7 e2d3
+< info depth 1 multipv 14 score cp 146 nodes {nodes} nps {nps} time {time} pv a5b3 e2d3
+< info depth 1 multipv 15 score cp 142 nodes {nodes} nps {nps} time {time} pv h6h5 e2d3
+< info depth 1 multipv 16 score cp 141 nodes {nodes} nps {nps} time {time} pv a5b7 e2d3
+< info depth 1 multipv 17 score cp 138 nodes {nodes} nps {nps} time {time} pv h6h7 e2d3
+< info depth 2 multipv 1 score cp 542 nodes {nodes} nps {nps} time {time} pv d3e5 e2e3
+< info depth 2 multipv 2 score cp 448 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 3 score cp 448 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 4 score cp 418 nodes {nodes} nps {nps} time {time} pv d3c1 e2e3
+< info depth 2 multipv 5 score cp 388 nodes {nodes} nps {nps} time {time} pv d3b4 e5e6
+< info depth 2 multipv 6 score cp 373 nodes {nodes} nps {nps} time {time} pv d3b2 e5e6
+< info depth 2 multipv 7 score cp 189 nodes {nodes} nps {nps} time {time} pv d3e1 e2e1
+< info depth 2 multipv 8 score cp 184 nodes {nodes} nps {nps} time {time} pv a5c4 e2d3
+< info depth 2 multipv 9 score cp 162 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 10 score cp 162 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 11 score cp 160 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 12 score cp 160 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 13 score cp 150 nodes {nodes} nps {nps} time {time} pv h6g7 e2d3
+< info depth 2 multipv 14 score cp 146 nodes {nodes} nps {nps} time {time} pv a5b3 e2d3
+< info depth 2 multipv 15 score cp 142 nodes {nodes} nps {nps} time {time} pv h6h5 e2d3
+< info depth 2 multipv 16 score cp 141 nodes {nodes} nps {nps} time {time} pv a5b7 e2d3
+< info depth 2 multipv 17 score cp 138 nodes {nodes} nps {nps} time {time} pv h6h7 e2d3
+< info depth 3 multipv 1 score cp 578 nodes {nodes} nps {nps} time {time} pv d3e5 e2e3 a5c4 e3e4
+< info depth 3 multipv 2 score cp 486 nodes {nodes} nps {nps} time {time} pv d3c5 e2e3 a5c4 e3d4
+< info depth 3 multipv 3 score cp 464 nodes {nodes} nps {nps} time {time} pv d3f4 e2e3 h6g5
+< info depth 3 multipv 4 score cp 427 nodes {nodes} nps {nps} time {time} pv d3b4 e5e6 a5c4
+< info depth 3 multipv 5 score cp 422 nodes {nodes} nps {nps} time {time} pv d3c1 e2d2 a5b3 d2e3
+< info depth 3 multipv 6 score cp 412 nodes {nodes} nps {nps} time {time} pv d3b2 e5e6 a5c4
+< info depth 3 multipv 7 score cp 229 nodes {nodes} nps {nps} time {time} pv d3e1 e2e1 a5c4
+< info depth 3 multipv 8 score cp 199 nodes {nodes} nps {nps} time {time} pv d3f2 e2f2 a5c4
+< info depth 3 multipv 9 score cp 185 nodes {nodes} nps {nps} time {time} pv h6g5 e2d3 g5f4
+< info depth 3 multipv 10 score cp 179 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 11 score cp 179 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 12 score cp 178 nodes {nodes} nps {nps} time {time} pv h6g6 e2d3 a5c6
+< info depth 3 multipv 13 score cp 175 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 14 score cp 175 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 15 score cp 167 nodes {nodes} nps {nps} time {time} pv h6g7 e2d3 a5c6
+< info depth 3 multipv 16 score cp 160 nodes {nodes} nps {nps} time {time} pv h6h7 e2d3 h7g6
+< info depth 3 multipv 17 score cp 159 nodes {nodes} nps {nps} time {time} pv a5c4 e2d3 c4b6
+< info depth 4 multipv 1 score cp 578 nodes {nodes} nps {nps} time {time} pv d3e5 e2e3 a5c4 e3e4
+< info depth 4 multipv 2 score cp 486 nodes {nodes} nps {nps} time {time} pv d3c5 e2e3 a5c4 e3d4
+< info depth 4 multipv 3 score cp 461 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 4 score cp 405 nodes {nodes} nps {nps} time {time} pv d3c1 e2f3 a5c4 e5e6
+< info depth 4 multipv 5 score cp 402 nodes {nodes} nps {nps} time {time} pv d3b4 e5e6 b4d5 e2d3
+< info depth 4 multipv 6 score cp 383 nodes {nodes} nps {nps} time {time} pv d3b2 e5e6 a5c6 e2e3
+< info depth 4 multipv 7 score cp 175 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 8 score cp 175 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 9 score cp 172 nodes {nodes} nps {nps} time {time} pv d3e1 e2e1 a5c4 e5e6
+< info depth 4 multipv 10 score cp 160 nodes {nodes} nps {nps} time {time} pv a5c6 e2d3 c6b4 d3e4
+< info depth 4 multipv 11 score cp 147 nodes {nodes} nps {nps} time {time} pv a5c4 e2d3 c4b2 d3e4
+< info depth 4 multipv 12 score cp 142 nodes {nodes} nps {nps} time {time} pv d3f2 e2f2 a5c4 e5e6
+< info depth 4 multipv 13 score cp 128 nodes {nodes} nps {nps} time {time} pv h6g5 e2d3 g5f4 e5e6
+< info depth 4 multipv 14 score cp 121 nodes {nodes} nps {nps} time {time} pv h6h5 e2d3 h5g4 e5e6
+< info depth 4 multipv 15 score cp 120 nodes {nodes} nps {nps} time {time} pv h6g6 e2d3 a5c6 e5e6
+< info depth 4 multipv 16 score cp 111 nodes {nodes} nps {nps} time {time} pv h6g7 e2d3 g7f7 e5e6 f7f6
+< info depth 4 multipv 17 score cp 103 nodes {nodes} nps {nps} time {time} pv h6h7 e2d3 h7g6 e5e6
+< bestmove d3e5
+> quit
+! exit

@@ -34,12 +34,15 @@ Rows are best first, and equal scores keep python-chess's legal order, as
 to the reference: its scores then come from PeSTO's evaluation where they
 came from material (../piece-square-tables/README.md). <script> asks the
 Rust reference, which shares fisher's own evaluation (D35), the material
-count until fisher-b2e.4, so a root the script would score stops the run
-with a message instead of mixing the two evaluations.
+count until fisher-b2e.4. Under the tables (fisher-b2e.3, 2026-12-05) such a
+root is scored by ../piece-square-tables/restage.py's search with cutoffs
+instead, whose every root move's score is exact, with D119 alone; <script> is
+then not run, and may be given as "-".
 """
 
 import subprocess
 import sys
+from pathlib import Path
 
 for _argument in sys.argv[1:]:
     # Exactly --evaluation=material or --evaluation=tables, checked before the
@@ -117,13 +120,29 @@ def python_rows(board, depth):
     return rows
 
 
+def restage_rows(board, depth):
+    """Under --evaluation=tables (fisher-b2e.3), a root with more than eight
+    pieces is scored by ../piece-square-tables/restage.py's search with
+    cutoffs, every root move searched with a full window, so every root move's
+    score is exact, as the Rust reference's is (D152); with D119 alone, as the
+    other rows. It lists the variations that reach a score (up to four), so a
+    variation is written where exactly one does, as python_rows writes it."""
+    import importlib.util
+    path = Path(__file__).resolve().parent.parent / "piece-square-tables" / "restage.py"
+    spec = importlib.util.spec_from_file_location("restage", path)
+    restage = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(restage)
+    restage.use_evaluation(R.EVALUATION)
+    rows = []
+    for root in restage.root_moves(board, depth, second_occurrence=False):
+        variation = " ".join(m.uci() for m in root.variations[0]) if len(root.variations) == 1 else "{pv}"
+        rows.append((root.score, root.move, R.uci_score(root.score), variation))
+    return rows
+
+
 def rust_rows(fen, moves, board, depth):
     if R.EVALUATION != "material":
-        raise SystemExit(
-            f"{fen} {moves} at depth {depth}: this root needs <script>, whose Rust reference "
-            "scores by fisher's own evaluation (material until fisher-b2e.4), not by "
-            f"--evaluation={R.EVALUATION}"
-        )
+        return restage_rows(board, depth)
     out = subprocess.run([SCRIPT, fen, moves, str(depth)], capture_output=True, text=True,
                          check=True).stdout.splitlines()
     rows = []
@@ -152,6 +171,10 @@ def main():
     print("# moves (- for none), depth, root move, score as UCI writes it, and the principal")
     print("# variation when exactly one reaches the score ({pv} otherwise).")
     print("# Written by fisher-qd7 on 2026-12-01 with draws-root-scores.py; see the README.")
+    if R.EVALUATION == "tables":
+        print("# Restaged by fisher-b2e.3 on 2026-12-05 with draws-root-scores.py --evaluation=tables:")
+        print("# scores from PeSTO's tables (../piece-square-tables/README.md); the two openings")
+        print("# from ../piece-square-tables/restage.py's search with cutoffs (D152).")
     for session, fen, moves, depth in staged_depths():
         board = board_after(fen, moves)
         if len(board.piece_map()) <= 8:

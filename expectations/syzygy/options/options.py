@@ -440,6 +440,57 @@ depths 2 and 3, shared by several.
 }
 
 
+# fisher-b2e.3, 2026-12-05: under --evaluation=tables, the paragraphs above
+# that quote a material count give way to these, with the values of
+# reference.txt under the tables. Keyed by session; the form past the horizon
+# reads TABLES_PAST_HEADERS, the ordinary form TABLES_SESSION_HEADERS.
+TABLES_PREFACE = """
+Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+file over its namesake in expectations/uci/syzygy/options/. The search then
+evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
+the scores that are not table results come from them, not from the material
+count. expectations/piece-square-tables/uci/README.md lists each changed
+value, old and new.
+"""
+TABLES_PAST_HEADERS = {
+    "probe-depth-2": """
+won-capture with SyzygyProbeLimit 4 and SyzygyProbeDepth 2, as in
+../../uci/probe-depth-2.uci. d4e5 (Kxe5) leaves 4 pieces, the limit in use,
+and is probed only with 2 plies of depth below it: from depth 3 (cp 19999).
+At depths 1 and 2 nothing is probed, and f2d3 is best, cp 314 and cp 398.
+""",
+    "limit-3": """
+won-capture with SyzygyProbeLimit 3: the position after d4e5 (Kxe5), 4
+pieces, is never probed. At depth 2 f2d3 is chosen at cp 398, where the
+successor of won-capture.uci past the horizon chooses d4e5 at cp 19999. The
+session stops at depth 2, as ../../uci/limit-3.uci does.
+""",
+    "cursed-capture": """
+The root of ../../uci/cursed-capture.uci. g7g5 (Rxg5) enters a cursed win
+for White in the committed pair: cp 1 from depth 2, with the default
+Syzygy50MoveRule. Under the tables d7f5 scores more at depths 2 and 3 (cp
+33), so the best variation is d7f5's and g7g5's cp 1 is not shown here;
+../root-scores.tsv holds it, and cursed-capture-rule-off.uci shows the same
+capture scored as a win.
+""",
+    "cursed-capture-rule-off": """
+../../uci/cursed-capture-rule-off.uci past the horizon: g7g5 scores cp
+19999 from depth 2 and is chosen. At depth 1 g7g5 is best too, at cp 289.
+""",
+    "blessed-capture-rule-off": """
+../../uci/blessed-capture-rule-off.uci past the horizon: f3f4 (Rxf4) scores
+cp -19999 from depth 2, and the best of the other moves is f1f2, cp -583 at
+depth 2 and cp -572 at depth 3.
+""",
+}
+TABLES_SESSION_HEADERS = {
+    "limit-0-ranked-root": """
+random-3:320 of ../search/root-ranks.tsv, a won root the tables rank (D154
+scores it cp 20000 there), with SyzygyProbeLimit 0: the root is not ranked,
+every root move is searched, and the scores are by the evaluation.
+""",
+}
+
 def comment(text):
     return "".join(f"# {line}\n" if line else "#\n" for line in text.strip("\n").split("\n"))
 
@@ -952,7 +1003,8 @@ def records(text):
 
 
 def command_sessions(past):
-    require_material_sources()
+    if past:
+        require_same_evaluation()
     check_pair()
     reference.PAST_THE_HORIZON = past
     home = HERE / "past-the-horizon" if past else HERE
@@ -970,14 +1022,19 @@ def command_sessions(past):
     written = {}
     for name, fen, depth, path, options, shown, header in SESSIONS:
         session = search_session(name, fen, depth, path, options, shown, past, text, scores)
+        tables_evaluated = reference.EVALUATION == "tables"
+        if tables_evaluated:
+            header = TABLES_SESSION_HEADERS.get(name, header)
         if past:
             # PAST_PREFACE and PAST_HEADERS name files from where the session lies.
-            body = (PAST_PREFACE.format(name=f"{name}.uci")
-                    + PAST_HEADERS.get(name, relocate(header, 2))
+            body = ((TABLES_PREFACE if tables_evaluated else "")
+                    + PAST_PREFACE.format(name=f"{name}.uci")
+                    + ((tables_evaluated and TABLES_PAST_HEADERS.get(name))
+                       or PAST_HEADERS.get(name, relocate(header, 2)))
                     + relocate(COMMON.replace("Produced by options.py sessions;",
                                               "Produced by options.py sessions --past-the-horizon;"), 2))
         else:
-            body = relocate(header + COMMON, 1)
+            body = (TABLES_PREFACE if tables_evaluated else "") + relocate(header + COMMON, 1)
         content = source + comment(body) + "\n" + "\n".join(session) + "\n"
         if past:
             before = HERE / "uci" / f"{name}.uci"
@@ -998,6 +1055,8 @@ def command_sessions(past):
                         2 if past else 1)
         if past:
             body = PAST_PREFACE.format(name=f"{name}.uci") + body
+        if reference.EVALUATION == "tables":
+            body = TABLES_PREFACE + body
         content = source + comment(body) + "\n" + "\n".join(session) + "\n"
         if past and records(content) == records((HERE / "uci" / f"{name}.uci").read_text()):
             text.append(f"(uci/{name}.uci holds past the horizon: not written)\n")
@@ -1012,12 +1071,17 @@ def command_sessions(past):
             content = SOURCE + comment(body) + "\n" + "\n".join(session) + "\n"
             written[HERE / "uci" / f"{name}.uci"] = content
         written.update(defaults_sessions())
+    if reference.EVALUATION == "tables":
+        # The switch may stand anywhere among the arguments.
+        written = {path: content.replace("Produced by options.py sessions",
+                                         "Produced by options.py --evaluation=tables sessions")
+                   for path, content in written.items()}
     (home / "uci").mkdir(parents=True, exist_ok=True)
     for path, content in written.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
     (home / "root-scores.tsv").write_text("\n".join(scores) + "\n")
-    (home / "reference.txt").write_text("\n".join(text))
+    (home / "reference.txt").write_text(evaluation_line() + "\n".join(text))
     print(f"{len(written)} sessions; {sum(1 for s in scores if not s.startswith('#'))} root moves")
 
 
@@ -1042,32 +1106,52 @@ responses.
 """
 
 
-def require_material_sources():
-    """Stops a run under --evaluation=tables (fisher-b2e.2) before anything is
-    written. The defaults sessions copy committed search transcripts, scored
-    by material, and would put their scores beside the tables'; and a run past
-    the horizon compares against the sessions the ordinary run wrote, which
-    therefore cannot exist under the tables either. fisher-b2e.3 restages the
-    search transcripts with the tables first."""
-    if reference.EVALUATION != "material":
+# Under --evaluation=tables (fisher-b2e.3, 2026-12-05) the defaults sessions
+# copy the successors of the search sessions that fisher-b2e.3 staged for the
+# tables, where one exists; the other search sessions hold under the tables as
+# committed (search.py sessions --past-the-horizon --evaluation=tables writes
+# the same records).
+TABLES_DEFAULTS_FROM = ROOT / "expectations" / "piece-square-tables" / "uci" / "syzygy" / "search"
+# Under the tables the first line of reference.txt says so, so that a run
+# past the horizon never compares against an ordinary run scored otherwise.
+# Under material nothing is added, and the output stays as committed.
+EVALUATION_LINE = "# Evaluation: {}"
+
+
+def evaluation_line():
+    return "" if reference.EVALUATION == "material" else EVALUATION_LINE.format(reference.EVALUATION) + "\n"
+
+
+def require_same_evaluation():
+    """A run past the horizon compares its sessions with those the ordinary
+    run wrote beside this script: both must use the same evaluation."""
+    written = HERE / "reference.txt"
+    text = written.read_text() if written.exists() else ""
+    marked = text.split("\n", 1)[0] if text.startswith("# Evaluation: ") else ""
+    if not text or marked != evaluation_line().rstrip("\n"):
         raise SystemExit(
-            "the defaults sessions copy the committed search transcripts of "
-            f"{DEFAULTS_FROM.relative_to(ROOT)} and {DEFAULTS_PAST_FROM.relative_to(ROOT)}, "
-            f"which are scored by material, not by --evaluation={reference.EVALUATION}, "
-            "and the run past the horizon needs the ordinary run's sessions: restage "
-            "the search transcripts with the tables first (fisher-b2e.3); nothing written"
-        )
+            f"{written} was not written by options.py sessions --evaluation={reference.EVALUATION}: "
+            "run sessions with the same evaluation first; nothing written")
+
+
+def search_sources(directory):
+    """The search sessions to copy: under the tables, the staged successor of
+    a session where one exists, the active session otherwise."""
+    sessions = sorted(directory.glob("*.uci"))
+    if reference.EVALUATION == "tables" and directory == DEFAULTS_FROM:
+        return [(TABLES_DEFAULTS_FROM / s.name) if (TABLES_DEFAULTS_FROM / s.name).exists() else s
+                for s in sessions]
+    return sessions
 
 
 def defaults_sessions():
-    require_material_sources()
     out = {}
     for directory, target, source_dir in (
         (DEFAULTS_FROM, HERE / "uci" / "defaults", "../../../../uci/syzygy/search"),
         (DEFAULTS_PAST_FROM, HERE / "past-the-horizon" / "uci" / "defaults",
          "../../../../../past-the-horizon/syzygy/uci"),
     ):
-        for session in sorted(directory.glob("*.uci")):
+        for session in search_sources(directory):
             if session.name.endswith("-no-path.uci"):
                 continue
             original = session.read_text()

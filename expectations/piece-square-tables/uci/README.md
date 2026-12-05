@@ -1,0 +1,529 @@
+# Successors under the piece-square tables
+
+Staged by fisher-b2e.3 on 2026-12-05, by an author who implements none of
+fisher-b2e.4 (fisher-r6y D162, D163, D168). Each session here is the
+successor of its namesake in [`../../uci/`](../../uci/): fisher-b2e.4 moves
+it over that file in the change that makes the search evaluate by PeSTO's
+tables. No test reads these files until then. None of their values came from
+fisher.
+
+## How they were made
+
+[`../restage.py`](../restage.py) `--evaluation=tables --write` wrote every
+record of these sessions from their namesakes, under the rules in
+[Restaging sessions](../README.md#restaging-sessions-fisher-b2e3). It
+accepted each of them in full. `draws/fifty-moves.uci` is the exception:
+its header says `../../draws/draws.py sessions` writes it, so it is that
+script's output under `--evaluation=tables`. `draws.py` uses reference.py
+without cutoffs, and `restage.py` gives the same score on every record of
+that file. `draws.py` also makes literal the variations of c1c2 at depths 2
+and 3, which are now the only ones that reach its score. `restage.py` keeps
+an allowance as it is, so it would have left them `{pv}`.
+
+Run on the files here, `restage.py --evaluation=tables` changes no record:
+every successor is its own fixed point. Each file starts with a note naming
+this README, and a paragraph with the values that changed. The older
+comments below the note are kept; any score they quote was counted by
+material.
+
+## A new search in `startpos-depth-2.uci`
+
+Under the tables the moves of the blocked pawns `4k3/8/8/p7/P7/8/8/4K3 w` no
+longer all score cp 0. A reply after the first root move then need not cut
+off at once, so their depth-2 total of 19 depends on the order of the
+replies (requirement 3 of the fisher-b2e.2 comments) and reads `{nodes}`.
+Their depth-1 total, 5, stays.
+
+The session gains a root with one legal move to keep an exact depth-2 total:
+`7k/5K2/8/8/8/3R2P1/8/8 b - - 0 1`. A seeded search over small positions
+found it, and the restager's own checks confirmed it.
+
+- Black's only move is h8h7.
+- No position within three plies has a capture, a promotion or a check.
+- Depth 1 plays 1 node. Depth 2 plays the root move and all 18 replies,
+  since the root bounds none of them: 20 nodes since the `go`, whatever the
+  evaluation.
+- `reference.py --past-the-horizon --evaluation=tables` gives cp -651 and
+  cp -671, with the one variation h8h7 d3d8, so the ponder move is d3d8.
+- Today's search reports 1 and 20 nodes there, and cp -600 (material).
+
+## Every changed value, old and new
+
+Line numbers are those of the namesake in `../../uci/`. Every change is a
+score, except `startpos-depth-2.uci` line 53, a node total that becomes
+`{nodes}` for the reason above. No literal variation, bestmove or ponder
+move of these sessions changes: where a session had one, it is still the
+only one under the tables.
+
+#### `draws/fifty-moves.uci`
+
+| Line | Change |
+|---|---|
+| 22 | score cp 1400 → cp 1385 (c1c2, depth 1) |
+| 44 | score cp 1400 → cp 1375 (depth 2); pv `{pv}` → c1c2 e5f4 |
+| 66 | score cp 1400 → cp 1448 (depth 3); pv `{pv}` → c1c2 e5f4 h1d5 |
+
+#### `castling-letters/kingside-k.uci`
+
+| Line | Change |
+|---|---|
+| 26 | score cp 500 → cp 522 |
+
+#### `draws/insufficient-material.uci`
+
+| Line | Change |
+|---|---|
+| 38 | score cp 200 → cp 86 |
+| 39 | score cp 200 → cp 77 |
+| 40 | score cp 200 → cp 76 |
+| 41 | score cp 200 → cp 50 |
+| 45 | score cp -100 → cp -240 |
+| 46 | score cp -100 → cp -251 |
+| 47 | score cp -100 → cp -269 |
+| 48 | score cp 200 → cp 14 |
+| 49 | score cp 200 → cp 5 |
+| 50 | score cp 200 → cp 5 |
+| 51 | score cp 200 → cp 0 |
+| 54 | score cp 0 → cp -20 |
+| 55 | score cp -100 → cp -240 |
+| 56 | score cp -100 → cp -251 |
+| 57 | score cp -100 → cp -269 |
+
+#### `draws/opening-4-moves.uci`
+
+<details><summary>The records</summary>
+
+| Line | Change |
+|---|---|
+| 39 | score cp 1400 → cp 1443 |
+| 40 | score cp 1400 → cp 1443 |
+| 41 | score cp 1400 → cp 1439 |
+| 42 | score cp 1400 → cp 1434 |
+| 43 | score cp 1400 → cp 1433 |
+| 44 | score cp 1400 → cp 1425 |
+| 45 | score cp 1400 → cp 1420 |
+| 46 | score cp 1400 → cp 1414 |
+| 47 | score cp 1400 → cp 1411 |
+| 48 | score cp 1400 → cp 1410 |
+| 49 | score cp 1400 → cp 1410 |
+| 50 | score cp 1400 → cp 1410 |
+| 51 | score cp 1400 → cp 1405 |
+| 52 | score cp 1400 → cp 1404 |
+| 53 | score cp 1400 → cp 1404 |
+| 54 | score cp 1400 → cp 1402 |
+| 56 | score cp 1400 → cp 1398 |
+| 57 | score cp 1400 → cp 1398 |
+| 58 | score cp 1400 → cp 1394 |
+| 59 | score cp 1400 → cp 1394 |
+| 60 | score cp 1400 → cp 1389 |
+| 61 | score cp 1400 → cp 1389 |
+| 62 | score cp 1400 → cp 1388 |
+| 63 | score cp 1400 → cp 1387 |
+| 64 | score cp 1400 → cp 1386 |
+| 65 | score cp 1400 → cp 1382 |
+| 66 | score cp 1400 → cp 1376 |
+| 67 | score cp 1300 → cp 1305 |
+| 68 | score cp 1300 → cp 1304 |
+| 69 | score cp 1300 → cp 1301 |
+| 70 | score cp 1300 → cp 1296 |
+| 71 | score cp 1300 → cp 1295 |
+| 72 | score cp 1300 → cp 1295 |
+| 73 | score cp 600 → cp 496 |
+| 75 | score cp 1400 → cp 1438 |
+| 76 | score cp 1400 → cp 1435 |
+| 77 | score cp 1400 → cp 1426 |
+| 78 | score cp 1400 → cp 1424 |
+| 79 | score cp 1400 → cp 1417 |
+| 80 | score cp 1400 → cp 1412 |
+| 81 | score cp 1400 → cp 1410 |
+| 82 | score cp 1400 → cp 1406 |
+| 83 | score cp 1400 → cp 1403 |
+| 84 | score cp 1400 → cp 1403 |
+| 85 | score cp 1400 → cp 1402 |
+| 86 | score cp 1400 → cp 1397 |
+| 87 | score cp 1400 → cp 1396 |
+| 88 | score cp 1400 → cp 1394 |
+| 89 | score cp 1400 → cp 1392 |
+| 90 | score cp 1400 → cp 1390 |
+| 91 | score cp 1400 → cp 1390 |
+| 92 | score cp 1400 → cp 1387 |
+| 93 | score cp 1400 → cp 1386 |
+| 94 | score cp 1400 → cp 1384 |
+| 95 | score cp 1400 → cp 1384 |
+| 96 | score cp 1400 → cp 1381 |
+| 97 | score cp 1400 → cp 1381 |
+| 98 | score cp 1400 → cp 1380 |
+| 99 | score cp 1400 → cp 1377 |
+| 100 | score cp 1400 → cp 1373 |
+| 101 | score cp 1400 → cp 1372 |
+| 102 | score cp 1400 → cp 1354 |
+| 103 | score cp 1300 → cp 1305 |
+| 104 | score cp 1300 → cp 1304 |
+| 105 | score cp 1300 → cp 1301 |
+| 106 | score cp 1300 → cp 1296 |
+| 107 | score cp 1300 → cp 1295 |
+| 108 | score cp 1300 → cp 1295 |
+| 109 | score cp 600 → cp 496 |
+| 111 | score cp 1400 → cp 1476 |
+| 112 | score cp 1400 → cp 1458 |
+| 113 | score cp 1400 → cp 1451 |
+| 114 | score cp 1400 → cp 1444 |
+| 115 | score cp 1400 → cp 1442 |
+| 116 | score cp 1400 → cp 1438 |
+| 117 | score cp 1400 → cp 1432 |
+| 118 | score cp 1400 → cp 1428 |
+| 119 | score cp 1400 → cp 1426 |
+| 120 | score cp 1400 → cp 1426 |
+| 121 | score cp 1400 → cp 1419 |
+| 122 | score cp 1400 → cp 1413 |
+| 123 | score cp 1400 → cp 1410 |
+| 124 | score cp 1400 → cp 1409 |
+| 125 | score cp 1400 → cp 1407 |
+| 126 | score cp 1400 → cp 1401 |
+| 127 | score cp 1400 → cp 1401 |
+| 128 | score cp 1400 → cp 1398 |
+| 129 | score cp 1400 → cp 1397 |
+| 130 | score cp 1400 → cp 1395 |
+| 131 | score cp 1400 → cp 1393 |
+| 132 | score cp 1400 → cp 1393 |
+| 133 | score cp 1400 → cp 1388 |
+| 134 | score cp 1400 → cp 1388 |
+| 135 | score cp 1400 → cp 1388 |
+| 136 | score cp 1400 → cp 1385 |
+| 137 | score cp 1400 → cp 1380 |
+| 138 | score cp 1400 → cp 1376 |
+| 139 | score cp 1300 → cp 1345 |
+| 140 | score cp 1300 → cp 1342 |
+| 141 | score cp 1300 → cp 1337 |
+| 142 | score cp 1300 → cp 1337 |
+| 143 | score cp 1300 → cp 1336 |
+| 144 | score cp 1300 → cp 1330 |
+| 145 | score cp 600 → cp 539 |
+| 147 | score cp 1400 → cp 1459 |
+| 148 | score cp 1400 → cp 1450 |
+| 149 | score cp 1400 → cp 1450 |
+| 150 | score cp 1400 → cp 1450 |
+| 151 | score cp 1400 → cp 1431 |
+| 152 | score cp 1400 → cp 1429 |
+| 153 | score cp 1400 → cp 1424 |
+| 154 | score cp 1400 → cp 1421 |
+| 155 | score cp 1400 → cp 1420 |
+| 156 | score cp 1400 → cp 1416 |
+| 157 | score cp 1400 → cp 1414 |
+| 158 | score cp 1400 → cp 1410 |
+| 159 | score cp 1400 → cp 1405 |
+| 160 | score cp 1400 → cp 1404 |
+| 161 | score cp 1400 → cp 1401 |
+| 162 | score cp 1400 → cp 1395 |
+| 163 | score cp 1400 → cp 1393 |
+| 164 | score cp 1400 → cp 1389 |
+| 165 | score cp 1400 → cp 1389 |
+| 166 | score cp 1400 → cp 1389 |
+| 167 | score cp 1400 → cp 1384 |
+| 168 | score cp 1400 → cp 1384 |
+| 169 | score cp 1400 → cp 1380 |
+| 170 | score cp 1400 → cp 1379 |
+| 171 | score cp 1400 → cp 1379 |
+| 172 | score cp 1400 → cp 1376 |
+| 173 | score cp 1400 → cp 1373 |
+| 174 | score cp 1400 → cp 1367 |
+| 175 | score cp 1300 → cp 1343 |
+| 176 | score cp 1300 → cp 1334 |
+| 177 | score cp 1300 → cp 1332 |
+| 178 | score cp 1300 → cp 1332 |
+| 179 | score cp 1300 → cp 1327 |
+| 180 | score cp 1300 → cp 1325 |
+| 181 | score cp 600 → cp 518 |
+
+</details>
+
+#### `draws/opening-4-fen.uci`
+
+<details><summary>The records</summary>
+
+| Line | Change |
+|---|---|
+| 42 | score cp 1400 → cp 1443 |
+| 43 | score cp 1400 → cp 1443 |
+| 44 | score cp 1400 → cp 1439 |
+| 45 | score cp 1400 → cp 1434 |
+| 46 | score cp 1400 → cp 1433 |
+| 47 | score cp 1400 → cp 1425 |
+| 48 | score cp 1400 → cp 1420 |
+| 49 | score cp 1400 → cp 1414 |
+| 50 | score cp 1400 → cp 1411 |
+| 51 | score cp 1400 → cp 1410 |
+| 52 | score cp 1400 → cp 1410 |
+| 53 | score cp 1400 → cp 1410 |
+| 54 | score cp 1400 → cp 1405 |
+| 55 | score cp 1400 → cp 1404 |
+| 56 | score cp 1400 → cp 1404 |
+| 57 | score cp 1400 → cp 1402 |
+| 59 | score cp 1400 → cp 1398 |
+| 60 | score cp 1400 → cp 1398 |
+| 61 | score cp 1400 → cp 1394 |
+| 62 | score cp 1400 → cp 1394 |
+| 63 | score cp 1400 → cp 1389 |
+| 64 | score cp 1400 → cp 1389 |
+| 65 | score cp 1400 → cp 1388 |
+| 66 | score cp 1400 → cp 1387 |
+| 67 | score cp 1400 → cp 1386 |
+| 68 | score cp 1400 → cp 1382 |
+| 69 | score cp 1400 → cp 1376 |
+| 70 | score cp 1300 → cp 1321 |
+| 71 | score cp 1300 → cp 1305 |
+| 72 | score cp 1300 → cp 1304 |
+| 73 | score cp 1300 → cp 1301 |
+| 74 | score cp 1300 → cp 1296 |
+| 75 | score cp 1300 → cp 1295 |
+| 76 | score cp 1300 → cp 1295 |
+| 77 | score cp 600 → cp 496 |
+| 78 | score cp 1400 → cp 1438 |
+| 79 | score cp 1400 → cp 1435 |
+| 80 | score cp 1400 → cp 1426 |
+| 81 | score cp 1400 → cp 1424 |
+| 82 | score cp 1400 → cp 1417 |
+| 83 | score cp 1400 → cp 1412 |
+| 84 | score cp 1400 → cp 1410 |
+| 85 | score cp 1400 → cp 1406 |
+| 86 | score cp 1400 → cp 1403 |
+| 87 | score cp 1400 → cp 1403 |
+| 88 | score cp 1400 → cp 1402 |
+| 89 | score cp 1400 → cp 1397 |
+| 90 | score cp 1400 → cp 1396 |
+| 91 | score cp 1400 → cp 1394 |
+| 92 | score cp 1400 → cp 1392 |
+| 93 | score cp 1400 → cp 1390 |
+| 94 | score cp 1400 → cp 1390 |
+| 95 | score cp 1400 → cp 1387 |
+| 96 | score cp 1400 → cp 1386 |
+| 97 | score cp 1400 → cp 1384 |
+| 98 | score cp 1400 → cp 1384 |
+| 99 | score cp 1400 → cp 1381 |
+| 100 | score cp 1400 → cp 1381 |
+| 101 | score cp 1400 → cp 1380 |
+| 102 | score cp 1400 → cp 1377 |
+| 103 | score cp 1400 → cp 1373 |
+| 104 | score cp 1400 → cp 1372 |
+| 105 | score cp 1400 → cp 1354 |
+| 106 | score cp 1300 → cp 1321 |
+| 107 | score cp 1300 → cp 1305 |
+| 108 | score cp 1300 → cp 1304 |
+| 109 | score cp 1300 → cp 1301 |
+| 110 | score cp 1300 → cp 1296 |
+| 111 | score cp 1300 → cp 1295 |
+| 112 | score cp 1300 → cp 1295 |
+| 113 | score cp 600 → cp 496 |
+| 114 | score cp 1400 → cp 1476 |
+| 115 | score cp 1400 → cp 1458 |
+| 116 | score cp 1400 → cp 1451 |
+| 117 | score cp 1400 → cp 1444 |
+| 118 | score cp 1400 → cp 1442 |
+| 119 | score cp 1400 → cp 1438 |
+| 120 | score cp 1400 → cp 1432 |
+| 121 | score cp 1400 → cp 1428 |
+| 122 | score cp 1400 → cp 1426 |
+| 123 | score cp 1400 → cp 1426 |
+| 124 | score cp 1400 → cp 1419 |
+| 125 | score cp 1400 → cp 1413 |
+| 126 | score cp 1400 → cp 1410 |
+| 127 | score cp 1400 → cp 1409 |
+| 128 | score cp 1400 → cp 1407 |
+| 129 | score cp 1400 → cp 1401 |
+| 130 | score cp 1400 → cp 1401 |
+| 131 | score cp 1400 → cp 1398 |
+| 132 | score cp 1400 → cp 1397 |
+| 133 | score cp 1400 → cp 1395 |
+| 134 | score cp 1400 → cp 1393 |
+| 135 | score cp 1400 → cp 1393 |
+| 136 | score cp 1400 → cp 1388 |
+| 137 | score cp 1400 → cp 1388 |
+| 138 | score cp 1400 → cp 1388 |
+| 139 | score cp 1400 → cp 1385 |
+| 140 | score cp 1400 → cp 1380 |
+| 141 | score cp 1400 → cp 1376 |
+| 142 | score cp 1300 → cp 1362 |
+| 143 | score cp 1300 → cp 1345 |
+| 144 | score cp 1300 → cp 1342 |
+| 145 | score cp 1300 → cp 1337 |
+| 146 | score cp 1300 → cp 1337 |
+| 147 | score cp 1300 → cp 1336 |
+| 148 | score cp 1300 → cp 1330 |
+| 149 | score cp 600 → cp 539 |
+| 150 | score cp 1400 → cp 1459 |
+| 151 | score cp 1400 → cp 1450 |
+| 152 | score cp 1400 → cp 1450 |
+| 153 | score cp 1400 → cp 1450 |
+| 154 | score cp 1400 → cp 1431 |
+| 155 | score cp 1400 → cp 1429 |
+| 156 | score cp 1400 → cp 1424 |
+| 157 | score cp 1400 → cp 1421 |
+| 158 | score cp 1400 → cp 1420 |
+| 159 | score cp 1400 → cp 1416 |
+| 160 | score cp 1400 → cp 1414 |
+| 161 | score cp 1400 → cp 1410 |
+| 162 | score cp 1400 → cp 1405 |
+| 163 | score cp 1400 → cp 1404 |
+| 164 | score cp 1400 → cp 1401 |
+| 165 | score cp 1400 → cp 1395 |
+| 166 | score cp 1400 → cp 1393 |
+| 167 | score cp 1400 → cp 1389 |
+| 168 | score cp 1400 → cp 1389 |
+| 169 | score cp 1400 → cp 1389 |
+| 170 | score cp 1400 → cp 1384 |
+| 171 | score cp 1400 → cp 1384 |
+| 172 | score cp 1400 → cp 1380 |
+| 173 | score cp 1400 → cp 1379 |
+| 174 | score cp 1400 → cp 1379 |
+| 175 | score cp 1400 → cp 1376 |
+| 176 | score cp 1400 → cp 1373 |
+| 177 | score cp 1400 → cp 1367 |
+| 178 | score cp 1300 → cp 1357 |
+| 179 | score cp 1300 → cp 1343 |
+| 180 | score cp 1300 → cp 1334 |
+| 181 | score cp 1300 → cp 1332 |
+| 182 | score cp 1300 → cp 1332 |
+| 183 | score cp 1300 → cp 1327 |
+| 184 | score cp 1300 → cp 1325 |
+| 185 | score cp 600 → cp 518 |
+
+</details>
+
+#### `equal-scores.uci`
+
+| Line | Change |
+|---|---|
+| 35 | score cp 0 → cp 36 |
+| 37 | score cp 0 → cp 35 |
+
+#### `multipv/finished-depths.uci`
+
+| Line | Change |
+|---|---|
+| 33 | score cp 900 → cp 1070 |
+| 34 | score cp 900 → cp 1059 |
+| 36 | score cp 900 → cp 1049 |
+| 37 | score cp 900 → cp 1041 |
+
+#### `multipv/root-move-count.uci`
+
+| Line | Change |
+|---|---|
+| 23 | score cp -900 → cp -1022 |
+| 28 | score cp 0 → cp 36 |
+| 29 | score cp 0 → cp 35 |
+| 30 | score cp 0 → cp 33 |
+| 31 | score cp 0 → cp 32 |
+| 32 | score cp 0 → cp 18 |
+| 33 | score cp 0 → cp 16 |
+| 34 | score cp 0 → cp 15 |
+| 35 | score cp 0 → cp 13 |
+| 36 | score cp 0 → cp 10 |
+| 37 | score cp 0 → cp 9 |
+| 38 | score cp 0 → cp 8 |
+| 39 | score cp 0 → cp 3 |
+| 40 | score cp 0 → cp -1 |
+| 41 | score cp 0 → cp -2 |
+| 42 | score cp 0 → cp -3 |
+| 43 | score cp 0 → cp -3 |
+| 44 | score cp 0 → cp -5 |
+| 45 | score cp 0 → cp -18 |
+| 46 | score cp 0 → cp -21 |
+| 47 | score cp 0 → cp -28 |
+
+#### `multipv/retained-setting.uci`
+
+| Line | Change |
+|---|---|
+| 31 | score cp 0 → cp 36 |
+| 32 | score cp 0 → cp 35 |
+| 33 | score cp 0 → cp 33 |
+| 38 | score cp 0 → cp 30 |
+| 39 | score cp 0 → cp 24 |
+| 40 | score cp 0 → cp 12 |
+
+#### `pondering/depths.uci`
+
+| Line | Change |
+|---|---|
+| 45 | score cp 300 → cp 443 |
+| 49 | score cp 300 → cp 443 |
+| 50 | score cp 500 → cp 523 |
+| 54 | score cp 300 → cp 443 |
+| 55 | score cp 500 → cp 523 |
+| 56 | score cp 500 → cp 523 |
+| 59 | score cp 300 → cp 443 |
+| 60 | score cp 500 → cp 523 |
+| 61 | score cp 500 → cp 523 |
+| 64 | score cp 600 → cp 723 |
+| 70 | score cp -900 → cp -1022 |
+| 74 | score cp -900 → cp -1022 |
+| 81 | score cp -900 → cp -1022 |
+| 88 | score cp -900 → cp -1022 |
+| 98 | score cp 0 → cp 36 |
+
+#### `new-game.uci`
+
+| Line | Change |
+|---|---|
+| 45 | score cp -900 → cp -1022 |
+
+#### `pondering/multipv.uci`
+
+| Line | Change |
+|---|---|
+| 40 | score cp 300 → cp 443 |
+| 41 | score cp 0 → cp 171 |
+| 42 | score cp 500 → cp 523 |
+| 43 | score cp 200 → cp 230 |
+| 44 | score cp 500 → cp 523 |
+| 45 | score cp 200 → cp 230 |
+| 50 | score cp 300 → cp 443 |
+| 51 | score cp 0 → cp 171 |
+| 52 | score cp 0 → cp 169 |
+| 53 | score cp 500 → cp 523 |
+| 54 | score cp 200 → cp 230 |
+| 55 | score cp 0 → cp 156 |
+
+#### `pondering/scores-go.uci`
+
+| Line | Change |
+|---|---|
+| 39 | score cp 300 → cp 443 |
+| 40 | score cp 500 → cp 523 |
+| 41 | score cp 500 → cp 523 |
+| 42 | score cp 600 → cp 723 |
+| 46 | score cp -900 → cp -1022 |
+| 53 | score cp 0 → cp 36 |
+| 55 | score cp 0 → cp 35 |
+
+#### `startpos.uci`
+
+| Line | Change |
+|---|---|
+| 37 | score cp 0 → cp 36 |
+| 39 | score cp 0 → cp 35 |
+| 47 | score cp 0 → cp 36 |
+| 49 | score cp 0 → cp 35 |
+
+#### `startpos-depth-2.uci`
+
+| Line | Change |
+|---|---|
+| 45 | score cp 0 → cp 36 |
+| 52 | score cp 0 → cp 42 |
+| 53 | nodes 19 → `{nodes}` (D145 or the order of cutoffs) |
+
+#### `position-moves.uci`
+
+| Line | Change |
+|---|---|
+| 55 | score cp -2500 → cp -2679 |
+| 80 | score cp -1700 → cp -1716 |
+| 102 | score cp 0 → cp -91 |
+| 113 | score cp 0 → cp 36 |
+| 115 | score cp 0 → cp 35 |
+| 125 | score cp -900 → cp -1049 |
+| 134 | score cp 0 → cp 36 |
+| 136 | score cp 0 → cp 35 |
+

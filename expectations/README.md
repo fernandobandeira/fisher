@@ -702,7 +702,9 @@ positions of `strength/ordering-sample.tsv` and the 2,000 of
 `strength/series-openings.epd`; `counted.tsv` nine positions counted by hand,
 with the counts in the README. The Python references, the scripts that
 drive them, and both shakmaty replays of a principal variation read the
-tables behind a switch that keeps today's material output. The README lists
+tables behind a switch that keeps today's material output; the session
+restager `past-the-horizon/sessions.py` refuses the tables, which
+fisher-b2e.3 handles. The README lists
 which committed outputs a command regenerates and matched at HEAD with the
 switch on material, and which no command regenerates. The check of fisher's
 evaluation in the tests of `search` is ignored until fisher-b2e.4.

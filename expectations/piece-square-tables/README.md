@@ -259,7 +259,7 @@ each shows a material/tables difference:
 | `../pondering/second-moves.py '8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1' 1` | prints | `best cp 800` | `best cp 871` |
 | `../past-the-horizon/root-scores.py ../searchmoves` | prints | `root-scores.tsv` as committed | 33 of its lines differ |
 | `../past-the-horizon/second-occurrence.py` | asserts the fixture | passes | `fortress: ply 1: expected 0, got -206` |
-| `../past-the-horizon/sessions.py ../searchmoves mate-in-one.uci` | prints | `OFF-MISMATCH score cp 900` | `OFF-MISMATCH score cp 1070` |
+| `../past-the-horizon/sessions.py ../searchmoves mate-in-one.uci` | prints | as before | refuses before reading any session (below) |
 | `startpos.py`, `startpos5.py` in `../go-mate/reference.txt` | first lines | depth 1 `cp 0`; g1h3 `0` | depth 1 `cp 36`; g1h3 `9` |
 | `derive.py` in `../fen-pilot/README.md`, from `../uci/fen-pilot/` | prints 27 lines | the 27 lines HEAD's script prints | 25 of 27 differ; `7k/8/5K1Q/8/8/8/8/8 b` scores `cp -1022` (the root move h8g8 leaves White a position `pesto.py` gives 1022) |
 
@@ -292,11 +292,12 @@ depth 1 scores h1h2 `cp 500`, and the tables happen to give the same: the
 position after it, `4k3/8/8/8/8/8/7R/4K3 b`, is −12010 / 24, truncated to
 −500.
 
-Two drivers ask the Rust reference in the tests of `search`, which shares
-fisher's own evaluation (D35), the material count until fisher-b2e.4:
-`sessions.py --rust=<script>`, and `draws-root-scores.py` for its roots of
-more than eight pieces. With `--evaluation=tables` both stop with a message
-instead of mixing the two evaluations.
+`draws-root-scores.py` asks the Rust reference in the tests of `search` for
+its roots of more than eight pieces. That reference shares fisher's own
+evaluation (D35), the material count until fisher-b2e.4, so with
+`--evaluation=tables` it stops with a message instead of mixing the two
+evaluations. `sessions.py`, whose `--rust` asks the same reference, refuses
+the tables altogether (below).
 
 Two material values inside the scripts stop a tables run, and fisher-b2e.3
 restages them rather than this ticket: the `cp 100` of `search.py`'s D137
@@ -327,43 +328,20 @@ remains, and why it is safe:
 - The past-the-horizon runs of `search.py` and `options.py` compare against
   the ordinary run's output. Neither can run under the tables until
   fisher-b2e.3 restages their stops.
-- `sessions.py --write` (`../past-the-horizon/`) replaces a literal record
-  it reads where the selected evaluation gives another value. Under the
-  tables it first checks every session given, before writing any
-  (`preflight`), and refuses each one it cannot score, naming the file, the
-  line and the reason. The third review of #271 found two such cases. Its
-  parser skips records with `tbhits` and copies them through. Its position
-  tracking adopts a `position` the engine rejected while searching, and it
-  misses a `go` behind unknown words.
-  - **What is refused.** Syzygy commands or records; a command sent or
-    rejected while a search runs; a command after unknown words; a literal
-    score or move record the parser does not read, or one outside any
-    search. Then a material pre-pass: scored by material, the selected
-    reference must reproduce every literal value the session holds, with
-    nothing left for review by hand. The terminal `info depth 0 score mate
-    0` (or `cp 0`), a `bestmove 0000` with no legal move, and a bestmove
-    that is the root's only legal move are allowed, since no evaluation
-    changes them.
-  - **Over the 168 sessions of `../uci/`, one at a time, on 2026-12-05.**
-    81 are accepted; 77 are refused (47 for Syzygy, 39 for records the
-    parser does not read, such as `seldepth` or `tbhits` fields, 14 for the
-    busy state, 2 for a command after unknown words, and 2 by the material
-    pre-pass alone: `fen-boards/promoted-marker.uci` and
-    `fen-pilot/field-counts.uci`); 10 did not finish within five minutes.
-    Some sessions are refused for more than one reason. fisher-b2e.3
-    restages the refused ones by other means.
-  - **Checked against the reference.** `go-depth.uci`, accepted, is
-    rewritten with `cp -1022` for h8g8 and `cp 36` for the starting position
-    at depth 1, and keeps `cp 0` at depth 2. That is what
-    `../searchmoves/reference.py --past-the-horizon --evaluation=tables`
-    gives.
-  - **Material output.** It is unchanged: the original and the new script
-    print the same for 157 of the 168 sessions, and the 34 sessions both
-    write are byte for byte the same. The other 11, the large positions
-    `--rust` exists for, did not finish within two minutes per run, nor six
-    of them within fifteen, so they were not compared. On the material path
-    the script differs from the original only in printing through `say`
-    and collecting what it does not reproduce.
+- `../past-the-horizon/sessions.py` refuses `--evaluation=tables` outright,
+  with or without `--write` and before reading any session. It keeps its
+  material behaviour unchanged. Reviews of #271 found values it cannot
+  establish under the tables:
+  - records with `tbhits` that its parser skips and copies through;
+  - a `position` the engine rejected while searching, which it adopts;
+  - a `go` or `stop` behind unknown words, which it misses;
+  - a rejected `position startpos Moves e2e4`, which it plays;
+  - node counts that depend on the order of cutoffs;
+  - a literal bestmove checked at the wrong depth;
+  - literal moves in record shapes its parser does not read.
+
+  Restaging sessions with the tables is fisher-b2e.3's work, and that
+  ticket records these findings as requirements on whatever it uses.
 - `draws-root-scores.py` reads `../draws/root-scores.tsv` for its roots and
   depths alone. `second-occurrence.py` asserts a fixture and fails under
   the tables. `draws.py` reads games and PGNs, and `syzygy.py`,

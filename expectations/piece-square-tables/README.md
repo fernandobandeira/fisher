@@ -20,6 +20,8 @@ ignored until then; see [Activation](#activation).
 | [`evaluations.tsv`](evaluations.tsv) | The evaluation of the 300 positions of `strength/ordering-sample.tsv` and the 2,000 of `strength/series-openings.epd` | `pesto.py` | `python3 -I stage.py evaluations` |
 | [`counted.tsv`](counted.tsv) | Nine positions chosen and counted by hand | [Counted by hand](#counted-by-hand) | By hand; `stage.py check` confirms them |
 | [`stage.py`](stage.py) | Writes `pesto.tsv` and `evaluations.tsv`, checks all three files, runs the broken copies | — | Written for this ticket |
+| [`restage.py`](restage.py) | Restages the literal searched values of a session under the tables, or refuses it | [Restaging sessions](#restaging-sessions-fisher-b2e3) | Written by fisher-b2e.3 |
+| [`test-restage.py`](test-restage.py) | The six requirements on restaging, as cases, and a broken copy of `restage.py` for each | — | Written by fisher-b2e.3 |
 
 Run every command from this directory with python-chess 1.11.2 and Python
 3.9.6, the versions the other references use:
@@ -479,6 +481,118 @@ tables:
 
 The values here are not edited. The literal scores of the sessions are
 restaged first, by fisher-b2e.3, with `--evaluation=tables`.
+
+## Restaging sessions (fisher-b2e.3)
+
+Written on 2026-12-05 by fisher-b2e.3, by an author who implements none of
+fisher-b2e.4. [`restage.py`](restage.py) restages the literal searched values
+of a session of `../uci/` under an evaluation, for the successors fisher-b2e.4
+moves over the active sessions. It replaces `../past-the-horizon/sessions.py`
+for that work, which still refuses the tables: the reviews of fisher-b2e.2
+found six ways that driver wrote values it had not established, and recorded
+them as requirements on fisher-b2e.3. `restage.py` is built the other way
+round: it reads a narrow grammar in full, refuses a whole session the moment
+a record falls outside it, and only then derives values. A refused session is
+restaged by hand from the references, and the README of its successors says
+how.
+
+```sh
+venv/bin/python -I restage.py --evaluation=tables ../uci/startpos.uci              # report
+venv/bin/python -I restage.py --evaluation=tables --write=<dir> ../uci/<s>.uci...  # write successors
+venv/bin/python -I restage.py --evaluation=material ../uci/<s>.uci...             # the confidence check
+venv/bin/python -I restage.py --evaluation=tables --self-test ../uci/<s>.uci...   # against reference.py
+venv/bin/python -I test-restage.py            # the six requirements; all cases pass
+venv/bin/python -I test-restage.py --broken   # every broken copy fails a case
+```
+
+Its docstring gives the grammar and the rule for each value. In short:
+
+- **What it reads.** The sends `uci`, `isready`, `ucinewgame`, `quit`,
+  `setoption name MultiPV|Hash|Ponder value V`, `position startpos|fen <six
+  fields> [moves ...]` and `go` or `go depth N`, each one command of ASCII
+  words and single spaces; the replies `uciok`, `readyok`, `id`, `option`,
+  the full-spelling searched record with `{nps}`, `{time}` and no literal
+  seldepth, the depth-0 record and `bestmove`. A `go` must be answered by
+  every depth from 1 to N, each with every variation, and one `bestmove`,
+  before anything else is sent or read.
+- **What it refuses.** Anything else: `go infinite`, `go nodes`, `go ponder`,
+  `stop`, `ponderhit`, Syzygy options, `>CR`, escaped bytes, repeated
+  records, `tbhits`, a FEN that python-chess does not read back field for
+  field, a castling field other than KQkq letters, and every session with an
+  `info string` reply, since that reply is how fisher rejects a command.
+- **The values.** Every root move's exact score comes from a negamax with
+  cutoffs written in `restage.py` on the rules of `../searchmoves/reference.py`
+  (whose evaluation, draws by rule and capture group it imports), with D119
+  and the second occurrence after the root (D121, as
+  `../past-the-horizon/second-occurrence.py` tests it), searched from each
+  root move with a full window. A score is always literal. A principal
+  variation stays literal only where one root move holds the place and one
+  variation reaches its score; a `bestmove` only where one root move is best
+  at the last depth of its `go`, and its ponder move only where every
+  variation of that move shares the second move. A node total stays literal
+  only at depth 1, or at depth 2 below a root with one legal move, where no
+  position at the horizon has a capture, a queen promotion, a check or no
+  legal move (D145), and must equal the count without cutoffs. Every other
+  literal becomes the allowance of `../README.md` with the reason printed.
+  An allowance never becomes a literal.
+- **Comments** are not rewritten. Each comment that names a value that
+  changed is printed as `PROSE`, for a rewrite by hand.
+
+### The six requirements
+
+From the fisher-b2e.2 comments on fisher-b2e.3 (2026-12-05). Each has a case
+in `test-restage.py`, and `--broken` undoes each in a copy of `restage.py`:
+
+| Requirement | How `restage.py` meets it | Case | Broken copy fails |
+|---|---|---|---|
+| 1. Records the parser skips are copied through (`tbhits`) | A reply that is not one of its shapes refuses the session | `1 tbhits record` | yes |
+| 2. A position rejected while searching is adopted; `unknown go infinite` is missed | No send is read between a `go` and its `bestmove`; `go infinite` and every unknown word refuse; an `info string` refuses | `2 go infinite`, `2 prefixed go`, `2 position while searching`, `2 info string ...` | yes |
+| 3. Node totals that depend on the order of cutoffs | A total stays literal only where every move is played whatever the evaluation (above); `go nodes` refuses | `3 cutoff-order nodes` (the blocked pawns' 19 becomes `{nodes}`, their 5 stays), `3 go nodes` | yes |
+| 4. A rejected `position startpos Moves e2e4` is played | `moves` exactly, each move lowercase and legal, or the session is refused | `4 Moves`, `4 uppercase move` | yes |
+| 5. A literal `bestmove` judged at a stale depth | The `bestmove` is judged at the go's own depth N, after the shape check has required every depth up to N | `5 bestmove at the last depth` (a5a4 at depth 1, c7e6 at depth 2), `5 a missing depth` | yes |
+| 6. Literal moves in unread shapes, records after `bestmove` | `{seldepth}` is read; a literal seldepth, a repeated record, and any searched record after `bestmove` refuse | `6 seldepth placeholder with a literal pv` (b1a3 becomes g1f3), `6 literal seldepth`, `6 record after bestmove`, `6 repeated record` | yes |
+
+### The confidence check
+
+With `--evaluation=material`, on every session of `../uci/` (2026-12-05, at
+ec5c37f): 29 of the 168 accepted, 139 refused. Of the 119 sessions that
+hold a literal searched value, 26 accepted and 93 refused (41 of them
+Syzygy sessions). On the 29 accepted, `restage.py` reproduces every record
+as committed but one: the blocked pawns' depth-2 total of 19 in
+`startpos-depth-2.uci`, which it writes `{nodes}`. That total is settled by
+an argument that holds under material alone (every reply scores cp 0, so the
+first reply cuts off; `../past-the-horizon/README.md`), and requirement 3 is
+that it does not hold under the tables, so `restage.py` does not encode it.
+
+`--self-test` compares every root move's score and its variations (at most
+four, as reference.py lists them) with reference.py's search without
+cutoffs, with this script's draws handed to it, at the positions of each
+accepted session, to depth 3 where at most 12 pieces stand and depth 2
+otherwise (D152). On 2026-12-05, under both evaluations, 25 of the 28 accepted sessions that
+search agree on every root move at every position (50 runs). Three hold
+positions too large for the search without cutoffs: `draws/opening-4-fen.uci`
+and `draws/opening-4-moves.uci` (36 root moves with many captures past the
+horizon) and `multipv/retained-setting.uci`. Their runs did not finish in an
+hour; for them the check is the material reproduction above, which matched
+all 144 literal scores of each opening session.
+
+### Sessions refused with the material check
+
+| First refusal | Sessions |
+|---|---|
+| a position this script does not read back exactly | 13: `castling-letters/kingside-h`, `castling-letters/kingside-kk`, `fen-boards/excess-material-black`, `fen-boards/excess-material-white`, `fen-boards/nine-pawns`, `fen-boards/promoted-marker`, `fen-pilot/field-counts`, `fen-pilot/move-letter-case`, `halfmove-clock`, `position-fen-five-fields`, `position-fen-four-fields`, `rejected-position-opposite-check`, `rejected-position` |
+| `go infinite` | 12: `end-of-input-while-held`, `go-infinite-terminal`, `hash/during-search`, `multipv/setoption-during-search`, `pondering/during-search`, `pondering/held-move`, `quit-while-held`, `stop-position-go`, `syzygy/during-search`, `syzygy/options/during-search-limit`, `syzygy/options/during-search-rule`, `syzygy/options/during-search` |
+| a clock | 2: `go-black-clock-exhausted`, `go-clock-terminal` |
+| `go depth` with another limit or 0 | 2: `go-depth`, `go-infinite` |
+| `go movetime` | 1: `go-movetime` |
+| `go nodes` | 5: `go-nodes`, `go-parameters`, `pondering/no-ponder-move`, `pondering/unchanged-false`, `pondering/unchanged-true` |
+| a setoption spelling fisher reads but this script does not | 7: `hash/accepted-values`, `multipv/option-values`, `multipv/settings`, `pondering/option-values`, `setoption-name/any-word`, `setoption-name/missing-name-word`, `setoption-name/value-in-name-position` |
+| `go ponder` | 10: `pondering/end-of-input-while-deepening`, `pondering/end-of-input-while-held`, `pondering/infinite`, `pondering/limit-held`, `pondering/quit-while-deepening`, `pondering/quit-while-held`, `pondering/rejected`, `pondering/scores-ponder`, `pondering/terminal`, `pondering/wrong-guess` |
+| a command this script does not follow | 1: `pondering/ponderhit-ignored` |
+| a literal seldepth | 1: `selective-depth` |
+| a send this script does not split | 2: `setoption-name/no-break-space-name`, `whitespace/no-break-space-in-fen` |
+| a Syzygy option | 37: `syzygy/options/accepted-values`, `syzygy/options/blessed-capture-rule-off`, `syzygy/options/blessed-capture`, `syzygy/options/blessed-root-rule-off`, `syzygy/options/blessed-root`, `syzygy/options/cursed-capture-rule-off`, `syzygy/options/cursed-capture`, `syzygy/options/cursed-root-clock-99-rule-off`, `syzygy/options/cursed-root-clock-99-wdl-only-rule-off`, `syzygy/options/cursed-root-clock-99-wdl-only`, `syzygy/options/cursed-root-clock-99`, `syzygy/options/cursed-root-rule-off`, `syzygy/options/cursed-root-wdl-only-rule-off`, `syzygy/options/cursed-root-wdl-only`, `syzygy/options/cursed-root`, `syzygy/options/defaults/castling-right-kept`, `syzygy/options/defaults/drawn-capture`, `syzygy/options/defaults/lost-capture`, `syzygy/options/defaults/won-capture-castling`, `syzygy/options/defaults/won-capture-mate`, `syzygy/options/defaults/won-capture`, `syzygy/options/during-search-probe-depth`, `syzygy/options/fifty-moves-rule-off`, `syzygy/options/limit-0-ranked-root`, `syzygy/options/limit-0`, `syzygy/options/limit-3-ranked-root`, `syzygy/options/limit-3`, `syzygy/options/probe-depth-2-limit-above`, `syzygy/options/probe-depth-2`, `syzygy/options/probe-depth-3-fewer-pieces`, `syzygy/search/castling-right-kept`, `syzygy/search/drawn-capture`, `syzygy/search/lost-capture`, `syzygy/search/won-capture-castling`, `syzygy/search/won-capture-mate`, `syzygy/search/won-capture`, `syzygy/tbhits` |
+
 
 ## Open questions
 

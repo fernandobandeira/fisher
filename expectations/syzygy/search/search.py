@@ -212,6 +212,53 @@ instead. Past the horizon the best of those scores cp -1000 at depth 3, not
 cp -700, and cp -1500 at depth 4, as before.
 """
 
+# fisher-b2e.3: the comments of the sessions --past-the-horizon
+# --evaluation=tables writes, where a score of the paragraphs above would be a
+# material count. The values are those of reference.txt under the tables.
+TABLES_PREFACE = """
+Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+file over its namesake in expectations/uci/syzygy/search/. The search then
+evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
+the scores below that are not table results come from them, not from the
+material count. expectations/piece-square-tables/uci/README.md lists each
+changed value, old and new.
+"""
+TABLES_HEADERS = dict(PAST_HEADERS)
+TABLES_HEADERS["won-capture"] = """
+Black to move, a knight and a pawn against a pawn: 5 pieces, outside the
+3 and 4 piece tables. d4e5 (Kxe5) leaves a king, knight and pawn against a
+king, a win in the table, so with the tables d4e5 scores cp 19999 from
+depth 2, the win at ply 1, as before. At depth 1 nothing is probed, and
+past the horizon White's king takes the knight after d4e5 (g3f2): d4e5
+scores cp 117, with d4d5 and d4e4, and f2d3 alone is best (cp 314).
+"""
+TABLES_HEADERS["won-capture-mate"] = """
+White to move, two rooks against a pawn: 5 pieces. h5h7 (Rxh7+) leaves two
+rooks against a king, a win in the table, and mates on the next move but
+one. At depth 2 the mate lies past the horizon, where only captures,
+promotions to a queen and replies to check are tried, and h5h7 scores cp
+19999, the win at ply 1. From depth 3 the checkmate at ply 3 is found on
+the horizon (D141), beyond the table's bound, and h5h7 scores mate 2. At
+depth 1 nothing is probed: h5h7 scores cp 1062 and f6f7 cp 1053.
+"""
+TABLES_HEADERS["drawn-capture"] = """
+Black to move, two knights against a pawn. d3e5 (Nxe5) wins the pawn and
+leaves two knights against a king: at depth 1, where nothing is probed, the
+best move (cp 551), but a draw in the table, so D128 scores it cp 0 from
+depth 2 and the variation ends there. With the tables, the moves that keep
+White's pawn on the board, 5 pieces and outside the tables, score by the
+evaluation: d3c5 and d3f4 share cp 448 at depth 2, and d3c5 alone is best
+at depths 3 and 4 (cp 486).
+"""
+TABLES_HEADERS["lost-capture"] = """
+Black to move with king alone against rook and two pawns. c5c6 (Kxc6) takes
+the rook and leaves a king against two pawns: the best move at depth 1,
+where nothing is probed (cp -277), but a loss in the table, so D128 scores
+it cp -19999 from depth 2, the loss at ply 1, and a move that keeps 5
+pieces on the board is chosen instead: cp -851 at depth 2, cp -1010 at
+depth 3 and cp -1517 at depth 4.
+"""
+
 PAST_WITHOUT_TABLES = """
 The same root with no SyzygyPath: no table is loaded, nothing is probed, and
 every score, variation and bestmove is the one plain minimax with the draws
@@ -382,15 +429,19 @@ def tbhits_token(board, depth, tables, probes):
 
 # D137's check, on a root the tables hold (fisher-wkh.4's review): random-3:320
 # of root-ranks.tsv at depth 2. With DTZ, nothing is probed below it and
-# c6c5 scores cp 100 by material; with the WDL files alone the root is won,
-# probing stays on, and c6c5 scores cp 19999. The cp 100 is a material count:
-# under --evaluation=tables (fisher-b2e.2) c6c5 scores cp 65 and this check
-# stops `sessions` until fisher-b2e.3 restages the value.
+# c6c5 is scored by the evaluation with nothing probed; with the WDL files
+# alone the root is won, probing stays on, and c6c5 scores cp 19999. With
+# nothing probed, c6c5 is the plain minimax score of the evaluation:
+# cp 100 by material, and cp 65 under --evaluation=tables (fisher-b2e.3,
+# 2026-12-05, from ../../searchmoves/reference.py at depth 2 with and
+# without --past-the-horizon, both --evaluation=tables; no capture or check
+# is in reach, so both forms agree).
 D137_ROOT = "8/8/2p5/8/8/8/k7/4K3 b - - 0 1"
+D137_UNPROBED = {"material": "cp 100", "tables": "cp 65"}
 D137_CASES = [
-    # (DTZ loaded, c6c5's score, tbhits at depth 2)
-    (True, "cp 100", TBHITS_NONE),
-    (False, "cp 19999", TBHITS_POSITIVE),
+    # (DTZ loaded, c6c5's score by evaluation, tbhits at depth 2)
+    (True, D137_UNPROBED, TBHITS_NONE),
+    (False, {"material": "cp 19999", "tables": "cp 19999"}, TBHITS_POSITIVE),
 ]
 
 
@@ -416,8 +467,9 @@ def check_d137(tables_dir):
                     f"{reference.uci_score(score)}, outside its interval "
                     f"[{reference.uci_score(low)}, {reference.uci_score(high)}]; nothing written")
         scored = {move.uci(): reference.uci_score(score) for score, move, _ in results}
-        if scored["c6c5"] != c6c5:
-            raise SystemExit(f"D137 ({kind}): c6c5 scores {scored['c6c5']}, not {c6c5}; nothing written")
+        expected = c6c5[reference.EVALUATION]
+        if scored["c6c5"] != expected:
+            raise SystemExit(f"D137 ({kind}): c6c5 scores {scored['c6c5']}, not {expected}; nothing written")
         token = tbhits_token(board, 2, tables, probes)
         if token != hits:
             raise SystemExit(f"D137 ({kind}): tbhits {token} at depth 2, not {hits}; nothing written")
@@ -538,13 +590,17 @@ def command_sessions(tables_dir, past=False):
             session.append(f"< bestmove {best}")
             session += ["> quit", "! exit"]
             if past:
+                tables_evaluated = reference.EVALUATION == "tables"
                 header = (
-                    PAST_PREFACE.format(name=f"{session_name}.uci")
-                    + PAST_HEADERS[name]
+                    (TABLES_PREFACE if tables_evaluated else "")
+                    + PAST_PREFACE.format(name=f"{session_name}.uci")
+                    + (TABLES_HEADERS if tables_evaluated else PAST_HEADERS)[name]
                     + (WITH_TABLES if with_tables else PAST_WITHOUT_TABLES)
                     .replace("../../uci/found-files.uci", "../../../uci/syzygy/found-files.uci")
                     .replace("(README.md,", "(../../../syzygy/search/README.md,")
-                    + PAST_COMMON
+                    + (PAST_COMMON.replace("--past-the-horizon; do not edit",
+                                           "--past-the-horizon\n--evaluation=tables; do not edit")
+                       if tables_evaluated else PAST_COMMON)
                 )
             else:
                 header = (

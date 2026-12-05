@@ -170,6 +170,82 @@ at every search of the 27 other sessions of this part.
   `kingside-kk`, `H` and `KK` grant the kingside right (owner decision on
   fisher-4h7), so the search starts from `kingside-k.uci`'s position.
 
+## The Syzygy sessions
+
+The 34 successors under `syzygy/` come from the two generators of those
+sessions, with the switch of fisher-b2e.2, and four by hand:
+
+- **`syzygy/search/` (11).** `../../syzygy/search/search.py sessions
+  --evaluation=tables`, then `sessions --past-the-horizon --evaluation=tables`,
+  each with `test-data/syzygy`, as the committed ones were made. Its D137
+  check expected c6c5 at cp 100, a material count; it now expects the value
+  of the evaluation in use: cp 100 by material, cp 65 under the tables. That
+  value comes from `../../searchmoves/reference.py` at depth 2 with
+  `--evaluation=tables`, with and without `--past-the-horizon` (no capture or
+  check is in reach, so both agree). Its four paragraphs that quote a
+  material count have tables versions (`TABLES_HEADERS`). The comments are
+  as the generator writes them, which is how fisher-esh.5 moved the committed
+  ones. `won-capture-castling.uci` keeps every record, so it has no
+  successor. On the six no-path sessions the restager, a search with
+  cutoffs, gives the same 337 scores as `search.py`'s search without
+  cutoffs, and the same variation wherever both write one literally.
+- **`syzygy/options/` (14 and 5 defaults).** `../../syzygy/options/options.py
+  sessions [--past-the-horizon] --evaluation=tables`.
+  - Its stop under the tables is lifted. The defaults sessions now copy the
+    search successors above where one exists, and the active session
+    otherwise. A run past the horizon checks that the ordinary run it
+    compares against used the same evaluation; `reference.txt` says
+    `# Evaluation: tables` on its first line, and nothing is added under
+    material.
+  - Each successor is the committed session with the tables run's records
+    in place of its own, a fisher-b2e.3 preface, and the sentences that
+    quoted a material count rewritten. That keeps the comment links the
+    committed sessions got when they moved into `uci/`. The builder asserts
+    that every successor's records equal the generator's.
+- **By hand (4).** `syzygy/during-search.uci`, `syzygy/tbhits.uci`,
+  `syzygy/options/accepted-values.uci` and `syzygy/options/during-search.uci`
+  search only the starting position at depth 1 (cp 36; nothing within depth
+  1 has four pieces or fewer, so nothing is probed and `tbhits 0` stands)
+  and `7k/8/5K1Q/8/8/8/8/8 b` at depth 1 (cp -1022). Plan mode refuses a
+  `tbhits` record, so their scores were set by hand from `reference.py`.
+
+Scored by material, both generators reproduce every record of the
+committed sessions, and the four root-score tables, byte for byte.
+
+**One weaker transcript.** In `syzygy/options/cursed-capture.uci`, g7g5
+enters a cursed win (cp 1 from depth 2, D128). Under the tables d7f5 scores
+cp 33, so the session's single best line no longer shows the cp 1. The
+session still fails if the cursed win is scored as a win, since then g7g5 at
+cp 19999 is best. It no longer fails if the cursed win is scored as a draw.
+`../syzygy/options/past-the-horizon/root-scores.tsv` keeps g7g5 at cp 1 at
+depths 2 and 3, so the tests of `search` still pin it.
+`during-search-rule.uci` still tells the kept rule from the rejected one
+(cp 33 by d7f5 against cp 19999 by g7g5).
+
+## The root-score tables
+
+Staged at their paths under `../` (that is, under `expectations/` once moved):
+
+| Table | Rows | Changed | Written by |
+|---|---|---|---|
+| `syzygy/search/root-scores.tsv` | 688 | 598 | `search.py sessions --evaluation=tables` |
+| `past-the-horizon/syzygy/root-scores.tsv` | 688 | 594 | `search.py sessions --past-the-horizon --evaluation=tables` |
+| `syzygy/options/root-scores.tsv` | 655 | 534 | `options.py sessions --evaluation=tables` |
+| `syzygy/options/past-the-horizon/root-scores.tsv` | 655 | 532 | `options.py sessions --past-the-horizon --evaluation=tables` |
+| `draws/root-scores.tsv` | 374 | 303 | `draws.py sessions --evaluation=tables` |
+| `past-the-horizon/draws-root-scores.tsv` | 374 | 301 | `draws-root-scores.py ../searchmoves - --evaluation=tables` |
+| `past-the-horizon/root-scores.tsv` | 42 | 33 | `root-scores.py ../searchmoves --evaluation=tables` |
+
+Each `reference.txt` beside a table is the same run's.
+`draws-root-scores.py` scored its two openings (more than eight pieces)
+with the Rust reference, which counts material until fisher-b2e.4. Under the
+tables it now asks `../restage.py`'s search with cutoffs, with D119 alone,
+as the other rows are written. To check that form against the Rust
+reference, it was run under material on every row: it gives all 374
+committed scores, including the 288 of the openings the Rust reference
+wrote. Under the tables every row also holds with D121, as
+`the_staged_root_scores_hold_with_the_second_occurrence` will require.
+
 ## Every changed value, old and new
 
 Line numbers are those of the namesake in `../../uci/`. Every change is a
@@ -1057,4 +1133,710 @@ replaced.
 | 45 | score cp -900 → cp -1022 |
 | 52 | score cp -900 → cp -1022 |
 | 68 | score cp -900 → cp -1049 |
+
+#### `syzygy/during-search.uci`
+
+<details><summary>2 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 19 | `info depth 1 multipv 1 score cp -900 pv h8g8` | `info depth 1 multipv 1 score cp -1022 pv h8g8` |
+| 37 | `info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} pv {pv}` | `info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} pv {pv}` |
+
+</details>
+
+#### `syzygy/options/accepted-values.uci`
+
+<details><summary>1 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 29 | `info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} pv {pv}` | `info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} pv {pv}` |
+
+</details>
+
+#### `syzygy/options/blessed-capture-rule-off.uci`
+
+<details><summary>4 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 35 | `info depth 1 multipv 1 score cp -300 tbhits 0 pv f3f4` | `info depth 1 multipv 1 score cp -283 tbhits 0 pv f3f4` |
+| 36 | `info depth 2 multipv 1 score cp -600 tbhits {tbhits} pv {pv}` | `info depth 2 multipv 1 score cp -583 tbhits {tbhits} pv f1f2 f4d5` |
+| 37 | `info depth 3 multipv 1 score cp -600 tbhits {tbhits} pv {pv}` | `info depth 3 multipv 1 score cp -572 tbhits {tbhits} pv f1f2 f4d5 f2g3` |
+| 38 | `bestmove {legal}` | `bestmove f1f2` |
+
+</details>
+
+#### `syzygy/options/blessed-capture.uci`
+
+<details><summary>1 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 31 | `info depth 1 multipv 1 score cp -300 tbhits 0 pv f3f4` | `info depth 1 multipv 1 score cp -283 tbhits 0 pv f3f4` |
+
+</details>
+
+#### `syzygy/options/cursed-capture-rule-off.uci`
+
+<details><summary>1 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 34 | `info depth 1 multipv 1 score cp 300 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 289 tbhits 0 pv g7g5 g1f1` |
+
+</details>
+
+#### `syzygy/options/cursed-capture.uci`
+
+<details><summary>4 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 35 | `info depth 1 multipv 1 score cp 300 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 289 tbhits 0 pv g7g5 g1f1` |
+| 36 | `info depth 2 multipv 1 score cp 1 tbhits {tbhits} pv g7g5` | `info depth 2 multipv 1 score cp 33 tbhits {tbhits} pv d7f5 c4c3 e3d4` |
+| 37 | `info depth 3 multipv 1 score cp 1 tbhits {tbhits} pv g7g5` | `info depth 3 multipv 1 score cp 33 tbhits {tbhits} pv d7f5 c4c3 e3d4` |
+| 38 | `bestmove g7g5` | `bestmove d7f5` |
+
+</details>
+
+#### `syzygy/options/defaults/castling-right-kept.uci`
+
+<details><summary>3 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 46 | `info depth 1 multipv 1 score cp -400 tbhits 0 pv b3a2` | `info depth 1 multipv 1 score cp -224 tbhits 0 pv b3a2` |
+| 47 | `info depth 2 multipv 1 score cp -400 tbhits 0 pv {pv}` | `info depth 2 multipv 1 score cp -258 tbhits 0 pv b3a2 e1e2` |
+| 48 | `info depth 3 multipv 1 score cp -400 tbhits 0 pv {pv}` | `info depth 3 multipv 1 score cp -224 tbhits 0 pv b3a2 e1e2 e8e7` |
+
+</details>
+
+#### `syzygy/options/defaults/drawn-capture.uci`
+
+<details><summary>5 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 45 | `info depth 1 multipv 1 score cp 600 tbhits 0 pv d3e5` | `info depth 1 multipv 1 score cp 551 tbhits 0 pv d3e5` |
+| 46 | `info depth 2 multipv 1 score cp 500 tbhits {tbhits} pv {pv}` | `info depth 2 multipv 1 score cp 448 tbhits {tbhits} pv {pv}` |
+| 47 | `info depth 3 multipv 1 score cp 500 tbhits {tbhits} pv {pv}` | `info depth 3 multipv 1 score cp 486 tbhits {tbhits} pv d3c5 e2e3 a5c4 e3d4` |
+| 48 | `info depth 4 multipv 1 score cp 500 tbhits {tbhits} pv {pv}` | `info depth 4 multipv 1 score cp 486 tbhits {tbhits} pv d3c5 e2e3 a5c4 e3d4` |
+| 49 | `bestmove {legal}` | `bestmove d3c5` |
+
+</details>
+
+#### `syzygy/options/defaults/lost-capture.uci`
+
+<details><summary>4 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 55 | `info depth 1 multipv 1 score cp -200 tbhits 0 pv c5c6` | `info depth 1 multipv 1 score cp -277 tbhits 0 pv c5c6` |
+| 56 | `info depth 2 multipv 1 score cp -700 tbhits {tbhits} pv {pv}` | `info depth 2 multipv 1 score cp -851 tbhits {tbhits} pv c5d4 a6a7` |
+| 57 | `info depth 3 multipv 1 score cp -1000 tbhits {tbhits} pv {pv}` | `info depth 3 multipv 1 score cp -1010 tbhits {tbhits} pv {pv}` |
+| 58 | `info depth 4 multipv 1 score cp -1500 tbhits {tbhits} pv {pv}` | `info depth 4 multipv 1 score cp -1517 tbhits {tbhits} pv {pv}` |
+
+</details>
+
+#### `syzygy/options/defaults/won-capture-mate.uci`
+
+<details><summary>1 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 57 | `info depth 1 multipv 1 score cp 1000 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 1062 tbhits 0 pv h5h7 a7b8` |
+
+</details>
+
+#### `syzygy/options/defaults/won-capture.uci`
+
+<details><summary>1 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 56 | `info depth 1 multipv 1 score cp 300 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 314 tbhits 0 pv f2d3` |
+
+</details>
+
+#### `syzygy/options/during-search-limit.uci`
+
+<details><summary>2 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 36 | `info depth 1 multipv 1 score cp -900 pv h8g8` | `info depth 1 multipv 1 score cp -1022 pv h8g8` |
+| 50 | `info depth 1 multipv 1 score cp 300 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 314 tbhits 0 pv f2d3` |
+
+</details>
+
+#### `syzygy/options/during-search-probe-depth.uci`
+
+<details><summary>2 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 37 | `info depth 1 multipv 1 score cp -900 pv h8g8` | `info depth 1 multipv 1 score cp -1022 pv h8g8` |
+| 51 | `info depth 1 multipv 1 score cp 300 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 314 tbhits 0 pv f2d3` |
+
+</details>
+
+#### `syzygy/options/during-search-rule.uci`
+
+<details><summary>4 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 36 | `info depth 1 multipv 1 score cp -900 pv h8g8` | `info depth 1 multipv 1 score cp -1022 pv h8g8` |
+| 50 | `info depth 1 multipv 1 score cp 300 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 289 tbhits 0 pv g7g5 g1f1` |
+| 51 | `info depth 2 multipv 1 score cp 1 tbhits {tbhits} pv g7g5` | `info depth 2 multipv 1 score cp 33 tbhits {tbhits} pv d7f5 c4c3 e3d4` |
+| 52 | `bestmove g7g5` | `bestmove d7f5` |
+
+</details>
+
+#### `syzygy/options/during-search.uci`
+
+<details><summary>1 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 17 | `info depth 1 multipv 1 score cp -900 pv h8g8` | `info depth 1 multipv 1 score cp -1022 pv h8g8` |
+
+</details>
+
+#### `syzygy/options/fifty-moves-rule-off.uci`
+
+<details><summary>1 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 33 | `info depth 1 multipv 1 score cp 1400 tbhits 0 pv c1c2` | `info depth 1 multipv 1 score cp 1385 tbhits 0 pv c1c2` |
+
+</details>
+
+#### `syzygy/options/limit-0-ranked-root.uci`
+
+<details><summary>4 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 30 | `info depth 1 multipv 1 score cp 100 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 133 tbhits 0 pv {pv}` |
+| 31 | `info depth 2 multipv 1 score cp 100 tbhits 0 pv {pv}` | `info depth 2 multipv 1 score cp 91 tbhits 0 pv {pv}` |
+| 32 | `info depth 3 multipv 1 score cp 100 tbhits 0 pv {pv}` | `info depth 3 multipv 1 score cp 98 tbhits 0 pv a2b3 e1e2 b3c4` |
+| 33 | `bestmove {legal}` | `bestmove a2b3` |
+
+</details>
+
+#### `syzygy/options/limit-0.uci`
+
+<details><summary>6 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 35 | `info depth 1 multipv 1 score cp 300 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 314 tbhits 0 pv f2d3` |
+| 36 | `info depth 2 multipv 1 score cp 400 tbhits 0 pv {pv}` | `info depth 2 multipv 1 score cp 398 tbhits 0 pv {pv}` |
+| 37 | `info depth 3 multipv 1 score cp 400 tbhits 0 pv {pv}` | `info depth 3 multipv 1 score cp 398 tbhits 0 pv {pv}` |
+| 38 | `info depth 4 multipv 1 score cp 400 tbhits 0 pv {pv}` | `info depth 4 multipv 1 score cp 403 tbhits 0 pv {pv}` |
+| 39 | `bestmove {legal}` | `bestmove f2e4` |
+| 44 | `info depth 1 multipv 1 score cp 300 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 314 tbhits 0 pv f2d3` |
+
+</details>
+
+#### `syzygy/options/limit-3-ranked-root.uci`
+
+<details><summary>1 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 32 | `info depth 1 multipv 1 score cp 100 tbhits 0 pv c4b4` | `info depth 1 multipv 1 score cp 146 tbhits 0 pv c4b4` |
+
+</details>
+
+#### `syzygy/options/limit-3.uci`
+
+<details><summary>2 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 36 | `info depth 1 multipv 1 score cp 300 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 314 tbhits 0 pv f2d3` |
+| 37 | `info depth 2 multipv 1 score cp 400 tbhits 0 pv {pv}` | `info depth 2 multipv 1 score cp 398 tbhits 0 pv {pv}` |
+
+</details>
+
+#### `syzygy/options/probe-depth-2-limit-above.uci`
+
+<details><summary>1 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 36 | `info depth 1 multipv 1 score cp 300 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 314 tbhits 0 pv f2d3` |
+
+</details>
+
+#### `syzygy/options/probe-depth-2.uci`
+
+<details><summary>2 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 38 | `info depth 1 multipv 1 score cp 300 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 314 tbhits 0 pv f2d3` |
+| 39 | `info depth 2 multipv 1 score cp 400 tbhits 0 pv {pv}` | `info depth 2 multipv 1 score cp 398 tbhits 0 pv {pv}` |
+
+</details>
+
+#### `syzygy/search/castling-right-kept-no-path.uci`
+
+<details><summary>21 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 38 | `info depth 1 multipv 1 score cp -400 pv b3a2` | `info depth 1 multipv 1 score cp -224 pv b3a2` |
+| 39 | `info depth 1 multipv 2 score cp -500 pv b3b2` | `info depth 1 multipv 2 score cp -327 pv b3b2` |
+| 40 | `info depth 1 multipv 3 score cp -600 pv {pv}` | `info depth 1 multipv 3 score cp -553 pv e8e7 a2b3` |
+| 41 | `info depth 1 multipv 4 score cp -600 pv {pv}` | `info depth 1 multipv 4 score cp -556 pv e8d7 a2b3` |
+| 42 | `info depth 1 multipv 5 score cp -600 pv {pv}` | `info depth 1 multipv 5 score cp -560 pv e8f7 a2b3` |
+| 43 | `info depth 1 multipv 6 score cp -600 pv {pv}` | `info depth 1 multipv 6 score cp -577 pv {pv}` |
+| 44 | `info depth 1 multipv 7 score cp -600 pv {pv}` | `info depth 1 multipv 7 score cp -577 pv {pv}` |
+| 45 | `info depth 2 multipv 1 score cp -400 pv {pv}` | `info depth 2 multipv 1 score cp -258 pv b3a2 e1e2` |
+| 46 | `info depth 2 multipv 2 score cp -500 pv {pv}` | `info depth 2 multipv 2 score cp -362 pv b3b2 e1e2` |
+| 47 | `info depth 2 multipv 3 score cp -600 pv {pv}` | `info depth 2 multipv 3 score cp -560 pv e8f7 a2b3` |
+| 48 | `info depth 2 multipv 4 score cp -600 pv {pv}` | `info depth 2 multipv 4 score cp -572 pv {pv}` |
+| 49 | `info depth 2 multipv 5 score cp -600 pv {pv}` | `info depth 2 multipv 5 score cp -572 pv {pv}` |
+| 50 | `info depth 2 multipv 6 score cp -600 pv {pv}` | `info depth 2 multipv 6 score cp -577 pv e8f8 a2b3` |
+| 51 | `info depth 2 multipv 7 score cp -600 pv {pv}` | `info depth 2 multipv 7 score cp -582 pv e8d8 h1h8 d8e7 a2b3` |
+| 52 | `info depth 3 multipv 1 score cp -400 pv {pv}` | `info depth 3 multipv 1 score cp -224 pv b3a2 e1e2 e8e7` |
+| 53 | `info depth 3 multipv 2 score cp -500 pv {pv}` | `info depth 3 multipv 2 score cp -327 pv b3b2 e1e2 e8e7` |
+| 54 | `info depth 3 multipv 3 score cp -600 pv {pv}` | `info depth 3 multipv 3 score cp -559 pv e8f7 e1g1 f7e6 a2b3` |
+| 55 | `info depth 3 multipv 4 score cp -600 pv {pv}` | `info depth 3 multipv 4 score cp -567 pv e8f8 e1g1 f8e7 a2b3` |
+| 56 | `info depth 3 multipv 5 score cp -600 pv {pv}` | `info depth 3 multipv 5 score cp -572 pv {pv}` |
+| 57 | `info depth 3 multipv 6 score cp -600 pv {pv}` | `info depth 3 multipv 6 score cp -572 pv {pv}` |
+| 58 | `info depth 3 multipv 7 score cp -600 pv {pv}` | `info depth 3 multipv 7 score cp -582 pv e8d8 h1h8 d8e7 a2b3` |
+
+</details>
+
+#### `syzygy/search/castling-right-kept.uci`
+
+<details><summary>3 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 35 | `info depth 1 multipv 1 score cp -400 tbhits 0 pv b3a2` | `info depth 1 multipv 1 score cp -224 tbhits 0 pv b3a2` |
+| 36 | `info depth 2 multipv 1 score cp -400 tbhits 0 pv {pv}` | `info depth 2 multipv 1 score cp -258 tbhits 0 pv b3a2 e1e2` |
+| 37 | `info depth 3 multipv 1 score cp -400 tbhits 0 pv {pv}` | `info depth 3 multipv 1 score cp -224 tbhits 0 pv b3a2 e1e2 e8e7` |
+
+</details>
+
+#### `syzygy/search/drawn-capture-no-path.uci`
+
+<details><summary>68 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 37 | `info depth 1 multipv 1 score cp 600 pv d3e5` | `info depth 1 multipv 1 score cp 551 pv d3e5` |
+| 38 | `info depth 1 multipv 2 score cp 500 pv {pv}` | `info depth 1 multipv 2 score cp 456 pv d3c5` |
+| 39 | `info depth 1 multipv 3 score cp 500 pv {pv}` | `info depth 1 multipv 3 score cp 448 pv d3f4 e2e3` |
+| 40 | `info depth 1 multipv 4 score cp 500 pv {pv}` | `info depth 1 multipv 4 score cp 445 pv d3b4` |
+| 41 | `info depth 1 multipv 5 score cp 500 pv {pv}` | `info depth 1 multipv 5 score cp 430 pv d3b2` |
+| 42 | `info depth 1 multipv 6 score cp 500 pv {pv}` | `info depth 1 multipv 6 score cp 418 pv d3c1 e2e3` |
+| 43 | `info depth 1 multipv 7 score cp 200 pv {pv}` | `info depth 1 multipv 7 score cp 189 pv d3e1 e2e1` |
+| 44 | `info depth 1 multipv 8 score cp 200 pv {pv}` | `info depth 1 multipv 8 score cp 184 pv a5c4 e2d3` |
+| 45 | `info depth 1 multipv 9 score cp 200 pv {pv}` | `info depth 1 multipv 9 score cp 162 pv {pv}` |
+| 46 | `info depth 1 multipv 10 score cp 200 pv {pv}` | `info depth 1 multipv 10 score cp 162 pv {pv}` |
+| 47 | `info depth 1 multipv 11 score cp 200 pv {pv}` | `info depth 1 multipv 11 score cp 160 pv {pv}` |
+| 48 | `info depth 1 multipv 12 score cp 200 pv {pv}` | `info depth 1 multipv 12 score cp 160 pv {pv}` |
+| 49 | `info depth 1 multipv 13 score cp 200 pv {pv}` | `info depth 1 multipv 13 score cp 150 pv h6g7 e2d3` |
+| 50 | `info depth 1 multipv 14 score cp 200 pv {pv}` | `info depth 1 multipv 14 score cp 146 pv a5b3 e2d3` |
+| 51 | `info depth 1 multipv 15 score cp 200 pv {pv}` | `info depth 1 multipv 15 score cp 142 pv h6h5 e2d3` |
+| 52 | `info depth 1 multipv 16 score cp 200 pv {pv}` | `info depth 1 multipv 16 score cp 141 pv a5b7 e2d3` |
+| 53 | `info depth 1 multipv 17 score cp 200 pv {pv}` | `info depth 1 multipv 17 score cp 138 pv h6h7 e2d3` |
+| 54 | `info depth 2 multipv 1 score cp 600 pv {pv}` | `info depth 2 multipv 1 score cp 542 pv d3e5 e2e3` |
+| 55 | `info depth 2 multipv 2 score cp 500 pv {pv}` | `info depth 2 multipv 2 score cp 448 pv {pv}` |
+| 56 | `info depth 2 multipv 3 score cp 500 pv {pv}` | `info depth 2 multipv 3 score cp 448 pv {pv}` |
+| 57 | `info depth 2 multipv 4 score cp 500 pv {pv}` | `info depth 2 multipv 4 score cp 418 pv d3c1 e2e3` |
+| 58 | `info depth 2 multipv 5 score cp 500 pv {pv}` | `info depth 2 multipv 5 score cp 388 pv d3b4 e5e6` |
+| 59 | `info depth 2 multipv 6 score cp 500 pv {pv}` | `info depth 2 multipv 6 score cp 373 pv d3b2 e5e6` |
+| 60 | `info depth 2 multipv 7 score cp 200 pv {pv}` | `info depth 2 multipv 7 score cp 189 pv d3e1 e2e1` |
+| 61 | `info depth 2 multipv 8 score cp 200 pv {pv}` | `info depth 2 multipv 8 score cp 184 pv a5c4 e2d3` |
+| 62 | `info depth 2 multipv 9 score cp 200 pv {pv}` | `info depth 2 multipv 9 score cp 162 pv {pv}` |
+| 63 | `info depth 2 multipv 10 score cp 200 pv {pv}` | `info depth 2 multipv 10 score cp 162 pv {pv}` |
+| 64 | `info depth 2 multipv 11 score cp 200 pv {pv}` | `info depth 2 multipv 11 score cp 160 pv {pv}` |
+| 65 | `info depth 2 multipv 12 score cp 200 pv {pv}` | `info depth 2 multipv 12 score cp 160 pv {pv}` |
+| 66 | `info depth 2 multipv 13 score cp 200 pv {pv}` | `info depth 2 multipv 13 score cp 150 pv h6g7 e2d3` |
+| 67 | `info depth 2 multipv 14 score cp 200 pv {pv}` | `info depth 2 multipv 14 score cp 146 pv a5b3 e2d3` |
+| 68 | `info depth 2 multipv 15 score cp 200 pv {pv}` | `info depth 2 multipv 15 score cp 142 pv h6h5 e2d3` |
+| 69 | `info depth 2 multipv 16 score cp 200 pv {pv}` | `info depth 2 multipv 16 score cp 141 pv a5b7 e2d3` |
+| 70 | `info depth 2 multipv 17 score cp 200 pv {pv}` | `info depth 2 multipv 17 score cp 138 pv h6h7 e2d3` |
+| 71 | `info depth 3 multipv 1 score cp 600 pv {pv}` | `info depth 3 multipv 1 score cp 578 pv d3e5 e2e3 a5c4 e3e4` |
+| 72 | `info depth 3 multipv 2 score cp 500 pv {pv}` | `info depth 3 multipv 2 score cp 486 pv d3c5 e2e3 a5c4 e3d4` |
+| 73 | `info depth 3 multipv 3 score cp 500 pv {pv}` | `info depth 3 multipv 3 score cp 464 pv d3f4 e2e3 h6g5` |
+| 74 | `info depth 3 multipv 4 score cp 500 pv {pv}` | `info depth 3 multipv 4 score cp 427 pv d3b4 e5e6 a5c4` |
+| 75 | `info depth 3 multipv 5 score cp 500 pv {pv}` | `info depth 3 multipv 5 score cp 422 pv d3c1 e2d2 a5b3 d2e3` |
+| 76 | `info depth 3 multipv 6 score cp 500 pv {pv}` | `info depth 3 multipv 6 score cp 412 pv d3b2 e5e6 a5c4` |
+| 77 | `info depth 3 multipv 7 score cp 200 pv {pv}` | `info depth 3 multipv 7 score cp 229 pv d3e1 e2e1 a5c4` |
+| 78 | `info depth 3 multipv 8 score cp 200 pv {pv}` | `info depth 3 multipv 8 score cp 199 pv d3f2 e2f2 a5c4` |
+| 79 | `info depth 3 multipv 9 score cp 200 pv {pv}` | `info depth 3 multipv 9 score cp 185 pv h6g5 e2d3 g5f4` |
+| 80 | `info depth 3 multipv 10 score cp 200 pv {pv}` | `info depth 3 multipv 10 score cp 179 pv {pv}` |
+| 81 | `info depth 3 multipv 11 score cp 200 pv {pv}` | `info depth 3 multipv 11 score cp 179 pv {pv}` |
+| 82 | `info depth 3 multipv 12 score cp 200 pv {pv}` | `info depth 3 multipv 12 score cp 178 pv h6g6 e2d3 a5c6` |
+| 83 | `info depth 3 multipv 13 score cp 200 pv {pv}` | `info depth 3 multipv 13 score cp 175 pv {pv}` |
+| 84 | `info depth 3 multipv 14 score cp 200 pv {pv}` | `info depth 3 multipv 14 score cp 175 pv {pv}` |
+| 85 | `info depth 3 multipv 15 score cp 200 pv {pv}` | `info depth 3 multipv 15 score cp 167 pv h6g7 e2d3 a5c6` |
+| 86 | `info depth 3 multipv 16 score cp 200 pv {pv}` | `info depth 3 multipv 16 score cp 160 pv h6h7 e2d3 h7g6` |
+| 87 | `info depth 3 multipv 17 score cp 200 pv {pv}` | `info depth 3 multipv 17 score cp 159 pv a5c4 e2d3 c4b6` |
+| 88 | `info depth 4 multipv 1 score cp 600 pv {pv}` | `info depth 4 multipv 1 score cp 578 pv d3e5 e2e3 a5c4 e3e4` |
+| 89 | `info depth 4 multipv 2 score cp 500 pv {pv}` | `info depth 4 multipv 2 score cp 486 pv d3c5 e2e3 a5c4 e3d4` |
+| 90 | `info depth 4 multipv 3 score cp 500 pv {pv}` | `info depth 4 multipv 3 score cp 461 pv {pv}` |
+| 91 | `info depth 4 multipv 4 score cp 500 pv {pv}` | `info depth 4 multipv 4 score cp 405 pv d3c1 e2f3 a5c4 e5e6` |
+| 92 | `info depth 4 multipv 5 score cp 500 pv {pv}` | `info depth 4 multipv 5 score cp 402 pv d3b4 e5e6 b4d5 e2d3` |
+| 93 | `info depth 4 multipv 6 score cp 500 pv {pv}` | `info depth 4 multipv 6 score cp 383 pv d3b2 e5e6 a5c6 e2e3` |
+| 94 | `info depth 4 multipv 7 score cp 200 pv {pv}` | `info depth 4 multipv 7 score cp 175 pv {pv}` |
+| 95 | `info depth 4 multipv 8 score cp 200 pv {pv}` | `info depth 4 multipv 8 score cp 175 pv {pv}` |
+| 96 | `info depth 4 multipv 9 score cp 200 pv {pv}` | `info depth 4 multipv 9 score cp 172 pv d3e1 e2e1 a5c4 e5e6` |
+| 97 | `info depth 4 multipv 10 score cp 200 pv {pv}` | `info depth 4 multipv 10 score cp 160 pv a5c6 e2d3 c6b4 d3e4` |
+| 98 | `info depth 4 multipv 11 score cp 200 pv {pv}` | `info depth 4 multipv 11 score cp 147 pv a5c4 e2d3 c4b2 d3e4` |
+| 99 | `info depth 4 multipv 12 score cp 200 pv {pv}` | `info depth 4 multipv 12 score cp 142 pv d3f2 e2f2 a5c4 e5e6` |
+| 100 | `info depth 4 multipv 13 score cp 200 pv {pv}` | `info depth 4 multipv 13 score cp 128 pv h6g5 e2d3 g5f4 e5e6` |
+| 101 | `info depth 4 multipv 14 score cp 200 pv {pv}` | `info depth 4 multipv 14 score cp 121 pv h6h5 e2d3 h5g4 e5e6` |
+| 102 | `info depth 4 multipv 15 score cp 200 pv {pv}` | `info depth 4 multipv 15 score cp 120 pv h6g6 e2d3 a5c6 e5e6` |
+| 103 | `info depth 4 multipv 16 score cp 200 pv {pv}` | `info depth 4 multipv 16 score cp 111 pv h6g7 e2d3 g7f7 e5e6 f7f6` |
+| 104 | `info depth 4 multipv 17 score cp 200 pv {pv}` | `info depth 4 multipv 17 score cp 103 pv h6h7 e2d3 h7g6 e5e6` |
+
+</details>
+
+#### `syzygy/search/drawn-capture.uci`
+
+<details><summary>5 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 34 | `info depth 1 multipv 1 score cp 600 tbhits 0 pv d3e5` | `info depth 1 multipv 1 score cp 551 tbhits 0 pv d3e5` |
+| 35 | `info depth 2 multipv 1 score cp 500 tbhits {tbhits} pv {pv}` | `info depth 2 multipv 1 score cp 448 tbhits {tbhits} pv {pv}` |
+| 36 | `info depth 3 multipv 1 score cp 500 tbhits {tbhits} pv {pv}` | `info depth 3 multipv 1 score cp 486 tbhits {tbhits} pv d3c5 e2e3 a5c4 e3d4` |
+| 37 | `info depth 4 multipv 1 score cp 500 tbhits {tbhits} pv {pv}` | `info depth 4 multipv 1 score cp 486 tbhits {tbhits} pv d3c5 e2e3 a5c4 e3d4` |
+| 38 | `bestmove {legal}` | `bestmove d3c5` |
+
+</details>
+
+#### `syzygy/search/lost-capture-no-path.uci`
+
+<details><summary>20 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 38 | `info depth 1 multipv 1 score cp -200 pv c5c6` | `info depth 1 multipv 1 score cp -277 pv c5c6` |
+| 39 | `info depth 1 multipv 2 score cp -700 pv {pv}` | `info depth 1 multipv 2 score cp -766 pv c5d4` |
+| 40 | `info depth 1 multipv 3 score cp -700 pv {pv}` | `info depth 1 multipv 3 score cp -769 pv c5d5` |
+| 41 | `info depth 1 multipv 4 score cp -700 pv {pv}` | `info depth 1 multipv 4 score cp -770 pv c5b4` |
+| 42 | `info depth 1 multipv 5 score cp -700 pv {pv}` | `info depth 1 multipv 5 score cp -792 pv c5b5` |
+| 43 | `info depth 2 multipv 1 score cp -200 pv {pv}` | `info depth 2 multipv 1 score cp -361 pv c5c6 a6a7` |
+| 44 | `info depth 2 multipv 2 score cp -700 pv {pv}` | `info depth 2 multipv 2 score cp -851 pv c5d4 a6a7` |
+| 45 | `info depth 2 multipv 3 score cp -700 pv {pv}` | `info depth 2 multipv 3 score cp -855 pv {pv}` |
+| 46 | `info depth 2 multipv 4 score cp -700 pv {pv}` | `info depth 2 multipv 4 score cp -855 pv {pv}` |
+| 47 | `info depth 2 multipv 5 score cp -700 pv {pv}` | `info depth 2 multipv 5 score cp -878 pv c5b5 a6a7` |
+| 48 | `info depth 3 multipv 1 score cp -200 pv {pv}` | `info depth 3 multipv 1 score cp -383 pv c5c6 a6a7 c6b7` |
+| 49 | `info depth 3 multipv 2 score cp -1000 pv {pv}` | `info depth 3 multipv 2 score cp -1010 pv {pv}` |
+| 50 | `info depth 3 multipv 3 score cp -1000 pv {pv}` | `info depth 3 multipv 3 score cp -1010 pv {pv}` |
+| 51 | `info depth 3 multipv 4 score cp -1500 pv {pv}` | `info depth 3 multipv 4 score cp -1517 pv {pv}` |
+| 52 | `info depth 3 multipv 5 score cp -1500 pv {pv}` | `info depth 3 multipv 5 score cp -1524 pv c5d4 a6a7 d4e4 a7a8q` |
+| 53 | `info depth 4 multipv 1 score cp -200 pv {pv}` | `info depth 4 multipv 1 score cp -434 pv c5c6 h5h6 c6d5 h6h7` |
+| 54 | `info depth 4 multipv 2 score cp -1000 pv {pv}` | `info depth 4 multipv 2 score cp -1010 pv {pv}` |
+| 55 | `info depth 4 multipv 3 score cp -1000 pv {pv}` | `info depth 4 multipv 3 score cp -1010 pv {pv}` |
+| 56 | `info depth 4 multipv 4 score cp -1500 pv {pv}` | `info depth 4 multipv 4 score cp -1517 pv {pv}` |
+| 57 | `info depth 4 multipv 5 score cp -1500 pv {pv}` | `info depth 4 multipv 5 score cp -1524 pv c5d4 a6a7 d4e4 a7a8q` |
+
+</details>
+
+#### `syzygy/search/lost-capture.uci`
+
+<details><summary>4 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 44 | `info depth 1 multipv 1 score cp -200 tbhits 0 pv c5c6` | `info depth 1 multipv 1 score cp -277 tbhits 0 pv c5c6` |
+| 45 | `info depth 2 multipv 1 score cp -700 tbhits {tbhits} pv {pv}` | `info depth 2 multipv 1 score cp -851 tbhits {tbhits} pv c5d4 a6a7` |
+| 46 | `info depth 3 multipv 1 score cp -1000 tbhits {tbhits} pv {pv}` | `info depth 3 multipv 1 score cp -1010 tbhits {tbhits} pv {pv}` |
+| 47 | `info depth 4 multipv 1 score cp -1500 tbhits {tbhits} pv {pv}` | `info depth 4 multipv 1 score cp -1517 tbhits {tbhits} pv {pv}` |
+
+</details>
+
+#### `syzygy/search/won-capture-castling-no-path.uci`
+
+<details><summary>26 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 40 | `info depth 1 multipv 2 score cp 400 pv {pv}` | `info depth 1 multipv 2 score cp 259 pv e1e2` |
+| 41 | `info depth 1 multipv 3 score cp 400 pv {pv}` | `info depth 1 multipv 3 score cp 256 pv e1d2` |
+| 42 | `info depth 1 multipv 4 score cp 400 pv {pv}` | `info depth 1 multipv 4 score cp 252 pv e1f2` |
+| 43 | `info depth 1 multipv 5 score cp 400 pv {pv}` | `info depth 1 multipv 5 score cp 235 pv e1d1` |
+| 44 | `info depth 1 multipv 6 score cp 400 pv {pv}` | `info depth 1 multipv 6 score cp 234 pv {pv}` |
+| 45 | `info depth 1 multipv 7 score cp 400 pv {pv}` | `info depth 1 multipv 7 score cp 234 pv {pv}` |
+| 46 | `info depth 1 multipv 8 score cp -900 pv {pv}` | `info depth 1 multipv 8 score cp -939 pv h1g1 h2g1q e1e2` |
+| 47 | `info depth 2 multipv 1 score cp 500 pv {pv}` | `info depth 2 multipv 1 score cp 500 pv e1e2 e8e7 h1h2` |
+| 48 | `info depth 2 multipv 2 score cp 500 pv {pv}` | `info depth 2 multipv 2 score cp 497 pv e1d2 e8e7 h1h2` |
+| 49 | `info depth 2 multipv 3 score cp 500 pv {pv}` | `info depth 2 multipv 3 score cp 493 pv e1f2 e8e7 h1h2` |
+| 50 | `info depth 2 multipv 4 score cp 500 pv {pv}` | `info depth 2 multipv 4 score cp 476 pv {pv}` |
+| 51 | `info depth 2 multipv 5 score cp 500 pv {pv}` | `info depth 2 multipv 5 score cp 476 pv {pv}` |
+| 52 | `info depth 2 multipv 6 score cp 500 pv {pv}` | `info depth 2 multipv 6 score cp 466 pv h1h2 e8e7` |
+| 53 | `info depth 2 multipv 7 score cp 400 pv {pv}` | `info depth 2 multipv 7 score cp 200 pv h1f1 e8e7` |
+| 54 | `info depth 2 multipv 8 score cp -900 pv {pv}` | `info depth 2 multipv 8 score cp -939 pv h1g1 h2g1q e1e2` |
+| 57 | `info depth 3 multipv 3 score cp 500 pv {pv}` | `info depth 3 multipv 3 score cp 497 pv e1d2 e8e7 h1h2` |
+| 58 | `info depth 3 multipv 4 score cp 500 pv {pv}` | `info depth 3 multipv 4 score cp 493 pv e1f2 e8e7 h1h2` |
+| 59 | `info depth 3 multipv 5 score cp 500 pv {pv}` | `info depth 3 multipv 5 score cp 476 pv {pv}` |
+| 60 | `info depth 3 multipv 6 score cp 500 pv {pv}` | `info depth 3 multipv 6 score cp 476 pv {pv}` |
+| 61 | `info depth 3 multipv 7 score cp 400 pv {pv}` | `info depth 3 multipv 7 score cp 234 pv h1f1 e8e7 e1e2` |
+| 62 | `info depth 3 multipv 8 score cp -900 pv {pv}` | `info depth 3 multipv 8 score cp -939 pv h1g1 h2g1q e1e2` |
+| 66 | `info depth 4 multipv 4 score cp 500 pv {pv}` | `info depth 4 multipv 4 score cp 492 pv {pv}` |
+| 67 | `info depth 4 multipv 5 score cp 500 pv {pv}` | `info depth 4 multipv 5 score cp 492 pv {pv}` |
+| 68 | `info depth 4 multipv 6 score cp 500 pv {pv}` | `info depth 4 multipv 6 score cp 492 pv {pv}` |
+| 69 | `info depth 4 multipv 7 score cp 500 pv {pv}` | `info depth 4 multipv 7 score cp 454 pv {pv}` |
+| 70 | `info depth 4 multipv 8 score cp -900 pv {pv}` | `info depth 4 multipv 8 score cp -966 pv h1g1 h2g1q e1e2 e8e7` |
+
+</details>
+
+#### `syzygy/search/won-capture-mate-no-path.uci`
+
+<details><summary>138 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 40 | `info depth 1 multipv 1 score cp 1000 pv {pv}` | `info depth 1 multipv 1 score cp 1062 pv h5h7 a7b8` |
+| 41 | `info depth 1 multipv 2 score cp 1000 pv {pv}` | `info depth 1 multipv 2 score cp 1053 pv f6f7 a7b6 h5h7` |
+| 42 | `info depth 1 multipv 3 score cp 900 pv {pv}` | `info depth 1 multipv 3 score cp 982 pv h5c5` |
+| 43 | `info depth 1 multipv 4 score cp 900 pv {pv}` | `info depth 1 multipv 4 score cp 976 pv h5f5` |
+| 44 | `info depth 1 multipv 5 score cp 900 pv {pv}` | `info depth 1 multipv 5 score cp 975 pv {pv}` |
+| 45 | `info depth 1 multipv 6 score cp 900 pv {pv}` | `info depth 1 multipv 6 score cp 975 pv {pv}` |
+| 46 | `info depth 1 multipv 7 score cp 900 pv {pv}` | `info depth 1 multipv 7 score cp 975 pv {pv}` |
+| 47 | `info depth 1 multipv 8 score cp 900 pv {pv}` | `info depth 1 multipv 8 score cp 973 pv {pv}` |
+| 48 | `info depth 1 multipv 9 score cp 900 pv {pv}` | `info depth 1 multipv 9 score cp 973 pv {pv}` |
+| 49 | `info depth 1 multipv 10 score cp 900 pv {pv}` | `info depth 1 multipv 10 score cp 973 pv {pv}` |
+| 50 | `info depth 1 multipv 11 score cp 900 pv {pv}` | `info depth 1 multipv 11 score cp 973 pv {pv}` |
+| 51 | `info depth 1 multipv 12 score cp 900 pv {pv}` | `info depth 1 multipv 12 score cp 970 pv {pv}` |
+| 52 | `info depth 1 multipv 13 score cp 900 pv {pv}` | `info depth 1 multipv 13 score cp 970 pv {pv}` |
+| 53 | `info depth 1 multipv 14 score cp 900 pv {pv}` | `info depth 1 multipv 14 score cp 970 pv {pv}` |
+| 54 | `info depth 1 multipv 15 score cp 900 pv {pv}` | `info depth 1 multipv 15 score cp 970 pv {pv}` |
+| 55 | `info depth 1 multipv 16 score cp 900 pv {pv}` | `info depth 1 multipv 16 score cp 969 pv {pv}` |
+| 56 | `info depth 1 multipv 17 score cp 900 pv {pv}` | `info depth 1 multipv 17 score cp 969 pv {pv}` |
+| 57 | `info depth 1 multipv 18 score cp 900 pv {pv}` | `info depth 1 multipv 18 score cp 968 pv h5g5` |
+| 58 | `info depth 1 multipv 19 score cp 900 pv {pv}` | `info depth 1 multipv 19 score cp 965 pv c4d3` |
+| 59 | `info depth 1 multipv 20 score cp 900 pv {pv}` | `info depth 1 multipv 20 score cp 963 pv f6h6` |
+| 60 | `info depth 1 multipv 21 score cp 900 pv {pv}` | `info depth 1 multipv 21 score cp 961 pv c4c3` |
+| 61 | `info depth 1 multipv 22 score cp 900 pv {pv}` | `info depth 1 multipv 22 score cp 957 pv {pv}` |
+| 62 | `info depth 1 multipv 23 score cp 900 pv {pv}` | `info depth 1 multipv 23 score cp 957 pv {pv}` |
+| 63 | `info depth 1 multipv 24 score cp 900 pv {pv}` | `info depth 1 multipv 24 score cp 957 pv {pv}` |
+| 64 | `info depth 1 multipv 25 score cp 900 pv {pv}` | `info depth 1 multipv 25 score cp 955 pv {pv}` |
+| 65 | `info depth 1 multipv 26 score cp 900 pv {pv}` | `info depth 1 multipv 26 score cp 955 pv {pv}` |
+| 66 | `info depth 1 multipv 27 score cp 900 pv {pv}` | `info depth 1 multipv 27 score cp 953 pv {pv}` |
+| 67 | `info depth 1 multipv 28 score cp 900 pv {pv}` | `info depth 1 multipv 28 score cp 953 pv {pv}` |
+| 68 | `info depth 1 multipv 29 score cp 900 pv {pv}` | `info depth 1 multipv 29 score cp 952 pv c4b4` |
+| 69 | `info depth 1 multipv 30 score cp 900 pv {pv}` | `info depth 1 multipv 30 score cp 951 pv h5h3` |
+| 70 | `info depth 1 multipv 31 score cp 900 pv {pv}` | `info depth 1 multipv 31 score cp 950 pv c4b3` |
+| 71 | `info depth 1 multipv 32 score cp 900 pv {pv}` | `info depth 1 multipv 32 score cp 949 pv h5h1` |
+| 72 | `info depth 1 multipv 33 score cp 500 pv {pv}` | `info depth 1 multipv 33 score cp 551 pv f6a6 a7a6 h5h7` |
+| 73 | `info depth 1 multipv 34 score cp 500 pv {pv}` | `info depth 1 multipv 34 score cp 536 pv f6b6 a7b6 h5h7` |
+| 74 | `info depth 1 multipv 35 score cp 400 pv f6g6 h7g6` | `info depth 1 multipv 35 score cp 456 pv f6g6 h7g6` |
+| 75 | `info depth 2 multipv 1 score cp 1000 pv {pv}` | `info depth 2 multipv 1 score cp 1062 pv h5h7 a7b8` |
+| 76 | `info depth 2 multipv 2 score cp 1000 pv {pv}` | `info depth 2 multipv 2 score cp 1058 pv f6d6 h7h6 h5h6` |
+| 77 | `info depth 2 multipv 3 score cp 1000 pv {pv}` | `info depth 2 multipv 3 score cp 1057 pv {pv}` |
+| 78 | `info depth 2 multipv 4 score cp 1000 pv {pv}` | `info depth 2 multipv 4 score cp 1057 pv {pv}` |
+| 79 | `info depth 2 multipv 5 score cp 1000 pv {pv}` | `info depth 2 multipv 5 score cp 1055 pv h5h6 a7b7 h6h7 b7c8` |
+| 80 | `info depth 2 multipv 6 score cp 1000 pv {pv}` | `info depth 2 multipv 6 score cp 1054 pv {pv}` |
+| 81 | `info depth 2 multipv 7 score cp 1000 pv {pv}` | `info depth 2 multipv 7 score cp 1054 pv {pv}` |
+| 82 | `info depth 2 multipv 8 score cp 1000 pv {pv}` | `info depth 2 multipv 8 score cp 1053 pv {pv}` |
+| 83 | `info depth 2 multipv 9 score cp 1000 pv {pv}` | `info depth 2 multipv 9 score cp 1053 pv {pv}` |
+| 84 | `info depth 2 multipv 10 score cp 1000 pv {pv}` | `info depth 2 multipv 10 score cp 1051 pv {pv}` |
+| 85 | `info depth 2 multipv 11 score cp 1000 pv {pv}` | `info depth 2 multipv 11 score cp 1051 pv {pv}` |
+| 86 | `info depth 2 multipv 12 score cp 1000 pv {pv}` | `info depth 2 multipv 12 score cp 1051 pv {pv}` |
+| 87 | `info depth 2 multipv 13 score cp 1000 pv {pv}` | `info depth 2 multipv 13 score cp 1051 pv {pv}` |
+| 88 | `info depth 2 multipv 14 score cp 1000 pv {pv}` | `info depth 2 multipv 14 score cp 1049 pv c4d3 h7h6 h5h6` |
+| 89 | `info depth 2 multipv 15 score cp 1000 pv {pv}` | `info depth 2 multipv 15 score cp 1045 pv c4c3 h7h6 h5h6` |
+| 90 | `info depth 2 multipv 16 score cp 1000 pv {pv}` | `info depth 2 multipv 16 score cp 1041 pv f6f8 a7b7 h5h7 b7c6` |
+| 91 | `info depth 2 multipv 17 score cp 1000 pv {pv}` | `info depth 2 multipv 17 score cp 1036 pv {pv}` |
+| 92 | `info depth 2 multipv 18 score cp 1000 pv {pv}` | `info depth 2 multipv 18 score cp 1036 pv {pv}` |
+| 93 | `info depth 2 multipv 19 score cp 1000 pv {pv}` | `info depth 2 multipv 19 score cp 1035 pv c4b3 h7h6 h5h6` |
+| 94 | `info depth 2 multipv 20 score cp 1000 pv {pv}` | `info depth 2 multipv 20 score cp 1028 pv f6h6 a7b7 h6h7 b7c6` |
+| 95 | `info depth 2 multipv 21 score cp 1000 pv {pv}` | `info depth 2 multipv 21 score cp 1024 pv f6f2 a7b7 h5h7 b7c6` |
+| 96 | `info depth 2 multipv 22 score cp 1000 pv {pv}` | `info depth 2 multipv 22 score cp 1023 pv f6f4 a7b7 h5h7 b7c6` |
+| 97 | `info depth 2 multipv 23 score cp 1000 pv {pv}` | `info depth 2 multipv 23 score cp 1020 pv f6f1 a7b7 h5h7 b7c6` |
+| 98 | `info depth 2 multipv 24 score cp 1000 pv {pv}` | `info depth 2 multipv 24 score cp 1019 pv f6f3 a7b7 h5h7 b7c6` |
+| 99 | `info depth 2 multipv 25 score cp 900 pv {pv}` | `info depth 2 multipv 25 score cp 995 pv h5b5 a7a8` |
+| 100 | `info depth 2 multipv 26 score cp 900 pv {pv}` | `info depth 2 multipv 26 score cp 967 pv h5c5 a7b7` |
+| 101 | `info depth 2 multipv 27 score cp 900 pv {pv}` | `info depth 2 multipv 27 score cp 962 pv h5f5 a7b7` |
+| 102 | `info depth 2 multipv 28 score cp 900 pv {pv}` | `info depth 2 multipv 28 score cp 961 pv {pv}` |
+| 103 | `info depth 2 multipv 29 score cp 900 pv {pv}` | `info depth 2 multipv 29 score cp 961 pv {pv}` |
+| 104 | `info depth 2 multipv 30 score cp 900 pv {pv}` | `info depth 2 multipv 30 score cp 959 pv f6c6 a7b7` |
+| 105 | `info depth 2 multipv 31 score cp 900 pv {pv}` | `info depth 2 multipv 31 score cp 955 pv h5a5 a7b7` |
+| 106 | `info depth 2 multipv 32 score cp 900 pv {pv}` | `info depth 2 multipv 32 score cp 953 pv h5g5 a7b7` |
+| 107 | `info depth 2 multipv 33 score cp 500 pv {pv}` | `info depth 2 multipv 33 score cp 551 pv f6a6 a7a6 h5h7` |
+| 108 | `info depth 2 multipv 34 score cp 500 pv {pv}` | `info depth 2 multipv 34 score cp 536 pv f6b6 a7b6 h5h7` |
+| 109 | `info depth 2 multipv 35 score cp 400 pv f6g6 h7g6` | `info depth 2 multipv 35 score cp 456 pv f6g6 h7g6` |
+| 111 | `info depth 3 multipv 2 score cp 1000 pv {pv}` | `info depth 3 multipv 2 score cp 1071 pv f6f7 a7b8 h5h7` |
+| 112 | `info depth 3 multipv 3 score cp 1000 pv {pv}` | `info depth 3 multipv 3 score cp 1066 pv c4c5 h7h6 f6f7 a7b8 h5h6` |
+| 113 | `info depth 3 multipv 4 score cp 1000 pv {pv}` | `info depth 3 multipv 4 score cp 1063 pv c4b5 h7h6 f6f7 a7b8 h5h6` |
+| 114 | `info depth 3 multipv 5 score cp 1000 pv {pv}` | `info depth 3 multipv 5 score cp 1062 pv h5h6 a7b8 h6h7` |
+| 115 | `info depth 3 multipv 6 score cp 1000 pv {pv}` | `info depth 3 multipv 6 score cp 1060 pv f6d6 a7b7 h5h7 b7c8` |
+| 116 | `info depth 3 multipv 7 score cp 1000 pv {pv}` | `info depth 3 multipv 7 score cp 1057 pv c4d5 h7h6 h5h6` |
+| 117 | `info depth 3 multipv 8 score cp 1000 pv {pv}` | `info depth 3 multipv 8 score cp 1056 pv f6e6 a7b7 h5h7 b7c8` |
+| 118 | `info depth 3 multipv 9 score cp 1000 pv {pv}` | `info depth 3 multipv 9 score cp 1053 pv c4d4 h7h6 h5h6` |
+| 119 | `info depth 3 multipv 10 score cp 1000 pv {pv}` | `info depth 3 multipv 10 score cp 1051 pv {pv}` |
+| 120 | `info depth 3 multipv 11 score cp 1000 pv {pv}` | `info depth 3 multipv 11 score cp 1051 pv {pv}` |
+| 121 | `info depth 3 multipv 12 score cp 1000 pv {pv}` | `info depth 3 multipv 12 score cp 1051 pv {pv}` |
+| 122 | `info depth 3 multipv 13 score cp 1000 pv {pv}` | `info depth 3 multipv 13 score cp 1051 pv {pv}` |
+| 123 | `info depth 3 multipv 14 score cp 1000 pv {pv}` | `info depth 3 multipv 14 score cp 1049 pv c4d3 h7h6 h5h6` |
+| 124 | `info depth 3 multipv 15 score cp 1000 pv {pv}` | `info depth 3 multipv 15 score cp 1048 pv h5b5 h7h6 f6h6` |
+| 125 | `info depth 3 multipv 16 score cp 1000 pv {pv}` | `info depth 3 multipv 16 score cp 1045 pv c4c3 h7h6 h5h6` |
+| 126 | `info depth 3 multipv 17 score cp 1000 pv {pv}` | `info depth 3 multipv 17 score cp 1043 pv {pv}` |
+| 127 | `info depth 3 multipv 18 score cp 1000 pv {pv}` | `info depth 3 multipv 18 score cp 1043 pv {pv}` |
+| 128 | `info depth 3 multipv 19 score cp 1000 pv {pv}` | `info depth 3 multipv 19 score cp 1043 pv {pv}` |
+| 129 | `info depth 3 multipv 20 score cp 1000 pv {pv}` | `info depth 3 multipv 20 score cp 1043 pv {pv}` |
+| 130 | `info depth 3 multipv 21 score cp 1000 pv {pv}` | `info depth 3 multipv 21 score cp 1043 pv {pv}` |
+| 131 | `info depth 3 multipv 22 score cp 1000 pv {pv}` | `info depth 3 multipv 22 score cp 1043 pv {pv}` |
+| 132 | `info depth 3 multipv 23 score cp 1000 pv {pv}` | `info depth 3 multipv 23 score cp 1039 pv c4b4 a7b7 h5h7 b7c8` |
+| 133 | `info depth 3 multipv 24 score cp 1000 pv {pv}` | `info depth 3 multipv 24 score cp 1035 pv c4b3 h7h6 h5h6` |
+| 134 | `info depth 3 multipv 25 score cp 1000 pv {pv}` | `info depth 3 multipv 25 score cp 1028 pv f6h6 a7b7 h6h7 b7c6` |
+| 135 | `info depth 3 multipv 26 score cp 900 pv {pv}` | `info depth 3 multipv 26 score cp 990 pv h5c5 a7b8 f6f7` |
+| 136 | `info depth 3 multipv 27 score cp 900 pv {pv}` | `info depth 3 multipv 27 score cp 989 pv h5d5 a7b8 d5d7` |
+| 137 | `info depth 3 multipv 28 score cp 900 pv {pv}` | `info depth 3 multipv 28 score cp 985 pv h5f5 a7b8 f6f7` |
+| 138 | `info depth 3 multipv 29 score cp 900 pv {pv}` | `info depth 3 multipv 29 score cp 984 pv h5e5 a7b8 f6f7` |
+| 139 | `info depth 3 multipv 30 score cp 900 pv {pv}` | `info depth 3 multipv 30 score cp 982 pv h5g5 a7b8 g5c5` |
+| 140 | `info depth 3 multipv 31 score cp 900 pv {pv}` | `info depth 3 multipv 31 score cp 973 pv f6c6 a7b7 h5c5` |
+| 141 | `info depth 3 multipv 32 score cp 900 pv {pv}` | `info depth 3 multipv 32 score cp 967 pv h5a5 a7b7 a5c5` |
+| 142 | `info depth 3 multipv 33 score cp 500 pv {pv}` | `info depth 3 multipv 33 score cp 551 pv f6a6 a7a6 h5h7` |
+| 143 | `info depth 3 multipv 34 score cp 500 pv {pv}` | `info depth 3 multipv 34 score cp 536 pv f6b6 a7b6 h5h7` |
+| 144 | `info depth 3 multipv 35 score cp 400 pv {pv}` | `info depth 3 multipv 35 score cp 468 pv f6g6 h7g6 h5c5` |
+| 146 | `info depth 4 multipv 2 score cp 1000 pv {pv}` | `info depth 4 multipv 2 score cp 1069 pv {pv}` |
+| 147 | `info depth 4 multipv 3 score cp 1000 pv {pv}` | `info depth 4 multipv 3 score cp 1067 pv f6f7 a7b8 f7d7 h7h6 h5h6` |
+| 148 | `info depth 4 multipv 4 score cp 1000 pv {pv}` | `info depth 4 multipv 4 score cp 1064 pv h5h6 a7b8 f6f7 b8c8 h6h7` |
+| 149 | `info depth 4 multipv 5 score cp 1000 pv {pv}` | `info depth 4 multipv 5 score cp 1063 pv c4b5 a7b8 f6f7 h7h6 h5h6` |
+| 150 | `info depth 4 multipv 6 score cp 1000 pv {pv}` | `info depth 4 multipv 6 score cp 1060 pv f6d6 a7b7 h5h7 b7c8` |
+| 151 | `info depth 4 multipv 7 score cp 1000 pv {pv}` | `info depth 4 multipv 7 score cp 1056 pv {pv}` |
+| 152 | `info depth 4 multipv 8 score cp 1000 pv {pv}` | `info depth 4 multipv 8 score cp 1056 pv {pv}` |
+| 153 | `info depth 4 multipv 9 score cp 1000 pv {pv}` | `info depth 4 multipv 9 score cp 1055 pv {pv}` |
+| 154 | `info depth 4 multipv 10 score cp 1000 pv {pv}` | `info depth 4 multipv 10 score cp 1055 pv {pv}` |
+| 155 | `info depth 4 multipv 11 score cp 1000 pv {pv}` | `info depth 4 multipv 11 score cp 1054 pv {pv}` |
+| 156 | `info depth 4 multipv 12 score cp 1000 pv {pv}` | `info depth 4 multipv 12 score cp 1051 pv c4d4 h7h6 h5b5 h6h5 b5h5` |
+| 157 | `info depth 4 multipv 13 score cp 1000 pv {pv}` | `info depth 4 multipv 13 score cp 1050 pv {pv}` |
+| 158 | `info depth 4 multipv 14 score cp 1000 pv {pv}` | `info depth 4 multipv 14 score cp 1047 pv c4d3 h7h6 h5b5 h6h5 b5h5` |
+| 159 | `info depth 4 multipv 15 score cp 1000 pv {pv}` | `info depth 4 multipv 15 score cp 1045 pv {pv}` |
+| 160 | `info depth 4 multipv 16 score cp 1000 pv {pv}` | `info depth 4 multipv 16 score cp 1043 pv {pv}` |
+| 161 | `info depth 4 multipv 17 score cp 1000 pv {pv}` | `info depth 4 multipv 17 score cp 1043 pv {pv}` |
+| 162 | `info depth 4 multipv 18 score cp 1000 pv {pv}` | `info depth 4 multipv 18 score cp 1043 pv {pv}` |
+| 163 | `info depth 4 multipv 19 score cp 1000 pv {pv}` | `info depth 4 multipv 19 score cp 1043 pv {pv}` |
+| 164 | `info depth 4 multipv 20 score cp 1000 pv {pv}` | `info depth 4 multipv 20 score cp 1043 pv {pv}` |
+| 165 | `info depth 4 multipv 21 score cp 1000 pv {pv}` | `info depth 4 multipv 21 score cp 1043 pv {pv}` |
+| 166 | `info depth 4 multipv 22 score cp 1000 pv {pv}` | `info depth 4 multipv 22 score cp 1043 pv {pv}` |
+| 167 | `info depth 4 multipv 23 score cp 1000 pv {pv}` | `info depth 4 multipv 23 score cp 1042 pv {pv}` |
+| 168 | `info depth 4 multipv 24 score cp 1000 pv {pv}` | `info depth 4 multipv 24 score cp 1042 pv {pv}` |
+| 169 | `info depth 4 multipv 25 score cp 1000 pv {pv}` | `info depth 4 multipv 25 score cp 1042 pv {pv}` |
+| 170 | `info depth 4 multipv 26 score cp 1000 pv {pv}` | `info depth 4 multipv 26 score cp 1042 pv {pv}` |
+| 171 | `info depth 4 multipv 27 score cp 1000 pv {pv}` | `info depth 4 multipv 27 score cp 1042 pv {pv}` |
+| 172 | `info depth 4 multipv 28 score cp 1000 pv {pv}` | `info depth 4 multipv 28 score cp 1042 pv {pv}` |
+| 173 | `info depth 4 multipv 29 score cp 1000 pv {pv}` | `info depth 4 multipv 29 score cp 1042 pv {pv}` |
+| 174 | `info depth 4 multipv 30 score cp 1000 pv {pv}` | `info depth 4 multipv 30 score cp 1038 pv {pv}` |
+| 175 | `info depth 4 multipv 31 score cp 1000 pv {pv}` | `info depth 4 multipv 31 score cp 1038 pv {pv}` |
+| 176 | `info depth 4 multipv 32 score cp 1000 pv {pv}` | `info depth 4 multipv 32 score cp 1038 pv {pv}` |
+| 177 | `info depth 4 multipv 33 score cp 500 pv {pv}` | `info depth 4 multipv 33 score cp 538 pv f6a6 a7a6 c4c5 h7h6 h5h6 a6b7` |
+| 178 | `info depth 4 multipv 34 score cp 500 pv {pv}` | `info depth 4 multipv 34 score cp 527 pv f6b6 a7b6 c4d5 h7h6 h5h6 b6c7` |
+| 179 | `info depth 4 multipv 35 score cp 500 pv {pv}` | `info depth 4 multipv 35 score cp 523 pv f6g6 h7g6 h5g5 a7b6 g5g6 b6c7` |
+
+</details>
+
+#### `syzygy/search/won-capture-mate.uci`
+
+<details><summary>1 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 46 | `info depth 1 multipv 1 score cp 1000 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 1062 tbhits 0 pv h5h7 a7b8` |
+
+</details>
+
+#### `syzygy/search/won-capture-no-path.uci`
+
+<details><summary>57 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 39 | `info depth 1 multipv 1 score cp 300 pv {pv}` | `info depth 1 multipv 1 score cp 314 pv f2d3` |
+| 40 | `info depth 1 multipv 2 score cp 300 pv {pv}` | `info depth 1 multipv 2 score cp 311 pv f2e4 g3f4` |
+| 41 | `info depth 1 multipv 3 score cp 300 pv {pv}` | `info depth 1 multipv 3 score cp 275 pv d4e3` |
+| 42 | `info depth 1 multipv 4 score cp 300 pv {pv}` | `info depth 1 multipv 4 score cp 274 pv f2d1` |
+| 43 | `info depth 1 multipv 5 score cp 300 pv {pv}` | `info depth 1 multipv 5 score cp 189 pv f2h1 g3f4` |
+| 44 | `info depth 1 multipv 6 score cp 100 pv {pv}` | `info depth 1 multipv 6 score cp 130 pv f2h3 g3h3 d4e5` |
+| 45 | `info depth 1 multipv 7 score cp 100 pv {pv}` | `info depth 1 multipv 7 score cp 117 pv {pv}` |
+| 46 | `info depth 1 multipv 8 score cp 100 pv {pv}` | `info depth 1 multipv 8 score cp 117 pv {pv}` |
+| 47 | `info depth 1 multipv 9 score cp 100 pv {pv}` | `info depth 1 multipv 9 score cp 117 pv {pv}` |
+| 48 | `info depth 1 multipv 10 score cp 100 pv {pv}` | `info depth 1 multipv 10 score cp 112 pv f2g4 g3g4 d4e5` |
+| 49 | `info depth 1 multipv 11 score cp 0 pv {pv}` | `info depth 1 multipv 11 score cp 22 pv d4c4 g3f2` |
+| 50 | `info depth 1 multipv 12 score cp 0 pv {pv}` | `info depth 1 multipv 12 score cp 21 pv d4c3 g3f2` |
+| 51 | `info depth 1 multipv 13 score cp 0 pv {pv}` | `info depth 1 multipv 13 score cp 19 pv d4c5 g3f2` |
+| 52 | `info depth 1 multipv 14 score cp 0 pv {pv}` | `info depth 1 multipv 14 score cp 13 pv d4d3 g3f2` |
+| 53 | `info depth 2 multipv 1 score cp 400 pv {pv}` | `info depth 2 multipv 1 score cp 398 pv {pv}` |
+| 54 | `info depth 2 multipv 2 score cp 300 pv {pv}` | `info depth 2 multipv 2 score cp 311 pv f2e4 g3f4` |
+| 55 | `info depth 2 multipv 3 score cp 300 pv {pv}` | `info depth 2 multipv 3 score cp 285 pv d4e3 g3g2` |
+| 56 | `info depth 2 multipv 4 score cp 300 pv {pv}` | `info depth 2 multipv 4 score cp 260 pv f2d1 g3f4` |
+| 57 | `info depth 2 multipv 5 score cp 300 pv {pv}` | `info depth 2 multipv 5 score cp 189 pv f2h1 g3f4` |
+| 58 | `info depth 2 multipv 6 score cp 100 pv {pv}` | `info depth 2 multipv 6 score cp 130 pv f2h3 g3h3 d4e5` |
+| 59 | `info depth 2 multipv 7 score cp 100 pv {pv}` | `info depth 2 multipv 7 score cp 117 pv {pv}` |
+| 60 | `info depth 2 multipv 8 score cp 100 pv {pv}` | `info depth 2 multipv 8 score cp 117 pv {pv}` |
+| 61 | `info depth 2 multipv 9 score cp 100 pv {pv}` | `info depth 2 multipv 9 score cp 117 pv {pv}` |
+| 62 | `info depth 2 multipv 10 score cp 100 pv {pv}` | `info depth 2 multipv 10 score cp 112 pv f2g4 g3g4 d4e5` |
+| 63 | `info depth 2 multipv 11 score cp 0 pv {pv}` | `info depth 2 multipv 11 score cp 22 pv d4c4 g3f2` |
+| 64 | `info depth 2 multipv 12 score cp 0 pv {pv}` | `info depth 2 multipv 12 score cp 21 pv d4c3 g3f2` |
+| 65 | `info depth 2 multipv 13 score cp 0 pv {pv}` | `info depth 2 multipv 13 score cp 19 pv d4c5 g3f2` |
+| 66 | `info depth 2 multipv 14 score cp 0 pv {pv}` | `info depth 2 multipv 14 score cp 13 pv d4d3 g3f2` |
+| 67 | `info depth 3 multipv 1 score cp 400 pv {pv}` | `info depth 3 multipv 1 score cp 398 pv {pv}` |
+| 68 | `info depth 3 multipv 2 score cp 300 pv {pv}` | `info depth 3 multipv 2 score cp 329 pv d4e3 g3g2 f2e4` |
+| 69 | `info depth 3 multipv 3 score cp 300 pv {pv}` | `info depth 3 multipv 3 score cp 308 pv f2e4 g3f4 d4d5` |
+| 70 | `info depth 3 multipv 4 score cp 300 pv {pv}` | `info depth 3 multipv 4 score cp 300 pv f2d1 g3f4 d1c3` |
+| 71 | `info depth 3 multipv 5 score cp 100 pv {pv}` | `info depth 3 multipv 5 score cp 164 pv {pv}` |
+| 72 | `info depth 3 multipv 6 score cp 100 pv {pv}` | `info depth 3 multipv 6 score cp 130 pv f2h3 g3h3 d4e5` |
+| 73 | `info depth 3 multipv 7 score cp 100 pv {pv}` | `info depth 3 multipv 7 score cp 123 pv d4e5 g3f2 e5f4` |
+| 74 | `info depth 3 multipv 8 score cp 100 pv {pv}` | `info depth 3 multipv 8 score cp 117 pv {pv}` |
+| 75 | `info depth 3 multipv 9 score cp 100 pv {pv}` | `info depth 3 multipv 9 score cp 117 pv {pv}` |
+| 76 | `info depth 3 multipv 10 score cp 100 pv {pv}` | `info depth 3 multipv 10 score cp 112 pv f2g4 g3g4 d4e5` |
+| 77 | `info depth 3 multipv 11 score cp 0 pv {pv}` | `info depth 3 multipv 11 score cp 25 pv {pv}` |
+| 78 | `info depth 3 multipv 12 score cp 0 pv {pv}` | `info depth 3 multipv 12 score cp 25 pv {pv}` |
+| 79 | `info depth 3 multipv 13 score cp 0 pv {pv}` | `info depth 3 multipv 13 score cp 25 pv {pv}` |
+| 80 | `info depth 3 multipv 14 score cp 0 pv {pv}` | `info depth 3 multipv 14 score cp 25 pv {pv}` |
+| 81 | `info depth 4 multipv 1 score cp 400 pv {pv}` | `info depth 4 multipv 1 score cp 403 pv {pv}` |
+| 82 | `info depth 4 multipv 2 score cp 400 pv {pv}` | `info depth 4 multipv 2 score cp 393 pv {pv}` |
+| 83 | `info depth 4 multipv 3 score cp 400 pv {pv}` | `info depth 4 multipv 3 score cp 387 pv {pv}` |
+| 84 | `info depth 4 multipv 4 score cp 400 pv {pv}` | `info depth 4 multipv 4 score cp 347 pv {pv}` |
+| 85 | `info depth 4 multipv 5 score cp 100 pv {pv}` | `info depth 4 multipv 5 score cp 164 pv {pv}` |
+| 86 | `info depth 4 multipv 6 score cp 100 pv {pv}` | `info depth 4 multipv 6 score cp 113 pv d4e5 g3f2 e5f4 f2e2` |
+| 87 | `info depth 4 multipv 7 score cp 100 pv {pv}` | `info depth 4 multipv 7 score cp 112 pv {pv}` |
+| 88 | `info depth 4 multipv 8 score cp 100 pv {pv}` | `info depth 4 multipv 8 score cp 107 pv {pv}` |
+| 89 | `info depth 4 multipv 9 score cp 100 pv {pv}` | `info depth 4 multipv 9 score cp 107 pv {pv}` |
+| 90 | `info depth 4 multipv 10 score cp 100 pv {pv}` | `info depth 4 multipv 10 score cp 107 pv {pv}` |
+| 91 | `info depth 4 multipv 11 score cp 100 pv {pv}` | `info depth 4 multipv 11 score cp 105 pv {pv}` |
+| 92 | `info depth 4 multipv 12 score cp 100 pv {pv}` | `info depth 4 multipv 12 score cp 105 pv {pv}` |
+| 93 | `info depth 4 multipv 13 score cp 100 pv {pv}` | `info depth 4 multipv 13 score cp 105 pv {pv}` |
+| 94 | `info depth 4 multipv 14 score cp 100 pv {pv}` | `info depth 4 multipv 14 score cp 95 pv {pv}` |
+| 95 | `bestmove {legal}` | `bestmove f2e4` |
+
+</details>
+
+#### `syzygy/search/won-capture.uci`
+
+<details><summary>1 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 45 | `info depth 1 multipv 1 score cp 300 tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 314 tbhits 0 pv f2d3` |
+
+</details>
+
+#### `syzygy/tbhits.uci`
+
+<details><summary>3 records</summary>
+
+| Line | Old | New |
+|---|---|---|
+| 17 | `info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} pv {pv}` | `info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} pv {pv}` |
+| 22 | `info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} tbhits 0 pv {pv}` | `info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} tbhits 0 pv {pv}` |
+| 26 | `info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} pv {pv}` | `info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} pv {pv}` |
+
+</details>
 

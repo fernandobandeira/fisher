@@ -179,11 +179,14 @@ def print_count(board):
 
 
 def main():
+    # Exactly '<fen>' or --count '<fen>', before anything is scored.
     arguments = sys.argv[1:]
-    if arguments and arguments[0] == "--count":
+    if len(arguments) == 2 and arguments[0] == "--count":
         print_count(chess.Board(arguments[1]))
-    else:
+    elif len(arguments) == 1 and not arguments[0].startswith("--"):
         print(evaluate(chess.Board(arguments[0])))
+    else:
+        sys.exit(f"usage: python3 -I pesto.py [--count] '<fen>'; got {arguments!r}")
 
 
 if __name__ == "__main__":

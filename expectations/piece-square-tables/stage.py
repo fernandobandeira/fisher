@@ -178,7 +178,13 @@ def broken():
     return caught
 
 
+COMMANDS = ("tables", "evaluations", "check", "broken")
+
+
 def main():
+    # Exactly one known command and nothing else, before any file is written.
+    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
+        sys.exit(f"usage: python3 -I stage.py {{{'|'.join(COMMANDS)}}}; got {sys.argv[1:]!r}")
     command = sys.argv[1]
     if command == "tables":
         (HERE / "pesto.tsv").write_text(transcribe((HERE / "pesto.c").read_text()))
@@ -186,10 +192,8 @@ def main():
         (HERE / "evaluations.tsv").write_text(evaluations_text())
     elif command == "check":
         sys.exit(0 if check() else 1)
-    elif command == "broken":
-        sys.exit(0 if broken() else 1)
     else:
-        sys.exit(f"unknown command {command!r}")
+        sys.exit(0 if broken() else 1)
 
 
 if __name__ == "__main__":

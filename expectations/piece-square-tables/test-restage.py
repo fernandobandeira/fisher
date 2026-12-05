@@ -11,8 +11,11 @@ the value the tables give. Run from this directory with python-chess 1.11.2:
 
 --broken runs the cases against broken copies of restage.py, one for each
 requirement, in a scratch copy of the files it reads; each must fail a case.
-It needs python-chess, which scripts/check does not install, so it is run by
-hand; the README records its output.
+It needs python-chess, which scripts/check does not install, so
+.github/workflows/restage.yml runs both forms on every pull request that
+touches the restager, its tests, the reference, the tables or the D121
+fixture. --broken first requires the unchanged suite to pass in a scratch copy,
+so a suite that cannot run fails rather than passing.
 """
 
 import shutil
@@ -25,23 +28,35 @@ HERE = Path(__file__).resolve().parent
 INFO = "nps {nps} time {time}"
 
 
-def run(session, evaluation="tables"):
-    """(exit status, output, the written session or None)."""
+def run_many(sessions, evaluation="tables"):
+    """(exit status, output, {name: written session}) for sessions given as
+    {name: text or bytes}, run in one batch in that order."""
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory) / "uci"
         out = Path(directory) / "out"
         root.mkdir()
-        path = root / "case.uci"
-        path.write_text(session, encoding="utf-8")
+        paths = []
+        for name, session in sessions.items():
+            path = root / name
+            if isinstance(session, bytes):
+                path.write_bytes(session)
+            else:
+                path.write_bytes(session.encode("utf-8"))
+            paths.append(str(path))
         done = subprocess.run(
             [sys.executable, "-I", str(HERE / "restage.py"), f"--evaluation={evaluation}",
-             f"--write={out}", f"--sessions={root}", str(path)],
+             f"--write={out}", f"--sessions={root}", *paths],
             capture_output=True, text=True)
-        written = out / "case.uci"
-        text = written.read_text(encoding="utf-8") if written.exists() else None
-        if any(out.rglob("*")) and text is None:
-            raise AssertionError("something other than the session was written")
-        return done.returncode, done.stdout + done.stderr, text
+        written = {p.name: p.read_text(encoding="utf-8") for p in out.rglob("*.uci")}
+        if any(p.is_file() and p.name not in sessions for p in out.rglob("*")):
+            raise AssertionError("something other than the sessions was written")
+        return done.returncode, done.stdout + done.stderr, written
+
+
+def run(session, evaluation="tables"):
+    """(exit status, output, the written session or None)."""
+    status, output, written = run_many({"case.uci": session}, evaluation)
+    return status, output, written.get("case.uci")
 
 
 FAILURES = []
@@ -105,7 +120,7 @@ def main():
 > go depth 1
 < info depth 1 multipv 1 score cp 0 nodes 20 {INFO} pv {{pv}}
 < bestmove {{legal}}
-""", refused="python-chess rejects the FEN")
+""", refused="a FEN fisher rejects (each rank must have eight files)")
     case("2 info string after a position python-chess reads", f"""> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1 moves h8g8
 < info string position rejected: illegal move
 > go depth 1
@@ -179,6 +194,125 @@ def main():
 < bestmove {{legal}}
 """, refused="a repeated record")
 
+    # The review of #272 (GPT-6.2 Astra, a9a3468).
+    # 1. A root with no legal move keeps its score, checked against check.
+    stalemate, mate = "fen 7k/5K2/6Q1/8/8/8/8/8 b - - 0 1", "fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1"
+    case("review 1 terminal scores swapped", f"""> position startpos
+> go depth 1
+< info depth 1 multipv 1 score cp 0 nodes 20 {INFO} pv {{pv}}
+< bestmove {{legal}}
+> position {stalemate}
+> go depth 1
+< info depth 0 score mate 0
+< bestmove 0000
+> position {mate}
+> go depth 1
+< info depth 0 score cp 0
+< bestmove 0000
+""", written=[f"< info depth 1 multipv 1 score cp 36 nodes 20 {INFO} pv {{pv}}",
+              "< info depth 0 score cp 0", "< info depth 0 score mate 0"])
+    status, output, text = run(f"""> position {stalemate}
+> go depth 1
+< info depth 0 score mate 0
+< bestmove 0000
+> position {mate}
+> go depth 1
+< info depth 0 score cp 0
+< bestmove 0000
+""")
+    lines = (text or "").split("\n")
+    stalemate_first = ("< info depth 0 score cp 0" in lines and "< info depth 0 score mate 0" in lines
+                       and lines.index("< info depth 0 score cp 0") < lines.index("< info depth 0 score mate 0"))
+    if status == 0 and stalemate_first:
+        print("ok   review 1 terminal scores written right")
+    else:
+        FAILURES.append("review 1 terminal scores written right")
+        print(f"FAIL review 1 terminal scores written right: {output}")
+    # 2. FEN counters past u64, and the other rules of fen.rs.
+    big = (1 << 64) - 1
+    for name, fen, refused in [
+            ("review 2 fullmove u64::MAX", f"4k3/8/8/p7/P7/8/8/4K3 w - - 0 {big}", None),
+            ("review 2 fullmove past u64", f"4k3/8/8/p7/P7/8/8/4K3 w - - 0 {big + 1}", "move counter"),
+            ("review 2 halfmove u64::MAX", f"4k3/8/8/p7/P7/8/8/4K3 w - - {big} 1", None),
+            ("review 2 halfmove past u64", f"4k3/8/8/p7/P7/8/8/4K3 w - - {big + 1} 1", "move counter"),
+            ("review 2 fullmove 0", "4k3/8/8/p7/P7/8/8/4K3 w - - 0 0", "move counter"),
+            ("review 2 adjacent kings", "8/8/8/8/8/8/8/3kK3 w - - 0 1", "adjacent kings"),
+            ("review 2 castling without its rook", "4k3/8/8/8/8/8/8/4K3 w K - 0 1", "castling rights"),
+            ("review 2 en passant without its pawn", "4k3/8/8/8/8/8/8/4K3 w - d6 0 1", "en passant")]:
+        case(name, f"""> position fen {fen}
+> go depth 1
+< info depth 1 multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}
+< bestmove {{legal}}
+""", refused=refused)
+    # 3. A CR byte: a lone CR in a comment, or a CRLF line ending.
+    lone = f"# a comment\r> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\n> position startpos\n> go depth 1\n" \
+           f"< info depth 1 multipv 1 score cp 0 nodes 20 {INFO} pv {{pv}}\n< bestmove {{legal}}\n"
+    case("review 3 lone CR", lone.encode(), refused="a CR byte")
+    case("review 3 CRLF", lone.replace("\r", "\n").replace("\n", "\r\n").encode(), refused="a CR byte")
+    # 4. Option values past fisher's limits.
+    for name, option, refused in [
+            ("review 4 MultiPV 255", "MultiPV value 255", None),
+            ("review 4 MultiPV 256", "MultiPV value 256", "setoption"),
+            ("review 4 Hash 33554432", "Hash value 33554432", None),
+            ("review 4 Hash 33554433", "Hash value 33554433", "setoption"),
+            ("review 4 Ponder TRUE", "Ponder value TRUE", "setoption"),
+            ("review 4 SyzygyProbeDepth", "SyzygyProbeDepth value 1", "setoption")]:
+        width = 20 if "MultiPV" in option and refused is None else 1
+        records = "\n".join(f"< info depth 1 multipv {k} score {{score}} nodes {{nodes}} {INFO} pv {{pv}}"
+                             for k in range(1, width + 1))
+        case(name, f"""> setoption name {option}
+> position startpos
+> go depth 1
+{records}
+< bestmove {{legal}}
+""", refused=refused)
+    # 5. Replies tied to the command that asks, and nothing after input closes.
+    for name, after, refused in [
+            ("review 5 readyok after bestmove", "< readyok\n", "answers no command"),
+            ("review 5 option after bestmove", "< option name stale tbhits 12\n", "answers no command"),
+            ("review 5 go after quit", "> quit\n> go depth 1\n", "after quit or end of input"),
+            ("review 5 go after end of input", "! eof\n> go depth 1\n", "after quit or end of input"),
+            ("review 5 isready answered", "> isready\n< readyok\n! eof\n! exit\n", None)]:
+        case(name, f"""> position startpos
+> go depth 1
+< info depth 1 multipv 1 score cp 0 nodes 20 {INFO} pv {{pv}}
+< bestmove {{legal}}
+""" + after, refused=refused)
+    # 8. A bad move refuses its session alone; the next one is still read.
+    status, output, written = run_many({
+        "bad.uci": "> position startpos moves a1a1\n> go depth 1\n"
+                   f"< info depth 1 multipv 1 score cp 0 nodes 20 {INFO} pv {{pv}}\n< bestmove {{legal}}\n",
+        "good.uci": f"> position startpos\n> go depth 1\n"
+                    f"< info depth 1 multipv 1 score cp 0 nodes 20 {INFO} pv {{pv}}\n< bestmove {{legal}}\n"})
+    if status == 1 and "REFUSED" in output and "bad.uci: line 1" in output and "good.uci" in written:
+        print("ok   review 8 a bad move, then a good session")
+    else:
+        FAILURES.append("review 8 a bad move, then a good session")
+        print(f"FAIL review 8 a bad move, then a good session: {output}")
+    # 7. The second occurrence of Rules against the D121 verdicts of
+    # test-data/second-occurrence-fortress.tsv, written apart from it (D161).
+    sys.path.insert(0, str(HERE))
+    import restage
+    import chess
+    verdicts = 0
+    for line in (HERE.parents[1] / "test-data" / "second-occurrence-fortress.tsv").read_text().splitlines():
+        fields = line.split("\t")
+        if line.startswith("#") or fields[0] != "verdict":
+            continue
+        _, name, fen, earlier, after, root, verdict = fields
+        board = chess.Board(fen)
+        for move in ([] if earlier == "-" else earlier.split()) + after.split():
+            board.push_uci(move)
+        mine = restage.Rules(int(root)).second_occurrence(board)
+        verdicts += 1
+        if mine != (verdict == "yes"):
+            FAILURES.append(f"verdict {name}")
+            print(f"FAIL verdict {name}: Rules says {mine}, the fixture {verdict}")
+    print(f"ok   review 7 Rules gives the {verdicts} D121 verdicts of the fixture" if verdicts == 8
+          else f"FAIL review 7: {verdicts} verdicts read")
+    if verdicts != 8:
+        FAILURES.append("review 7 verdicts")
+
     # And a value that holds: material is reproduced.
     status, output, text = run(f"""> position startpos
 > go depth 1
@@ -196,47 +330,90 @@ def main():
     print("all cases pass")
 
 
-# Each broken copy undoes one requirement: (text of restage.py, replacement).
+# Each broken copy undoes one requirement: (text of restage.py, replacement,
+# the cases that must catch it).
 BROKEN = {
     "1 copies a reply it does not read": (
-        '            raise Refused(number, f"a reply this script does not read: {raw!r}")', "            continue"),
+        '            raise Refused(number, f"a reply this script does not read: {raw!r}")', "            continue",
+        ["1 tbhits record"]),
     "2 reads on while a search runs": (
-        '                raise Refused(number, "a command sent while a search runs")', "                search = None"),
+        '                raise Refused(number, "a command sent while a search runs")', "                search = None",
+        ["2 position while searching"]),
     "3 keeps every node total": (
-        "            settled = (depth == 1 or (depth == 2 and single)) and all(", "            settled = True or all("),
-    "4 reads Moves as moves": ('        if rest[0] != "moves":', '        if rest[0].lower() != "moves":'),
-    "5 judges bestmove at depth 1": ("    ranked = at(search.depth)\n    top", "    ranked = at(1)\n    top"),
+        "            settled = (depth == 1 or (depth == 2 and single)) and all(", "            settled = True or all(",
+        ["3 cutoff-order nodes"]),
+    "4 reads Moves as moves": ('        if rest[0] != "moves":', '        if rest[0].lower() != "moves":',
+                               ["4 Moves"]),
+    "5 judges bestmove at depth 1": ("    ranked = at(search.depth)\n    top", "    ranked = at(1)\n    top",
+                                     ["5 bestmove at the last depth"]),
     "6 leaves the search open after bestmove": (
         "                search.best = (number, best)\n                search = None",
-        "                search.best = (number, best)"),
-    "6 reads a literal seldepth": ('                    raise Refused(number, "a literal seldepth")', "                    pass"),
+        "                search.best = (number, best)", ["6 record after bestmove"]),
+    "6 reads a literal seldepth": ('                    raise Refused(number, "a literal seldepth")', "                    pass",
+                                   ["6 literal seldepth"]),
+    "review 1 keeps the terminal score": ("        if new != old:\n            changes.append(Change(number, old, new, [f\"terminal",
+                                          "        if False:\n            changes.append(Change(number, old, new, [f\"terminal",
+                                          ["review 1 terminal scores written right"]),
+    "review 2 takes any counter": ('        if not re.fullmatch(r"[0-9]+", text) or int(text) > U64_MAX or int(text) < least:',
+                                   '        if not re.fullmatch(r"[0-9]+", text):',
+                                   ["review 2 fullmove past u64", "review 2 halfmove past u64"]),
+    "review 3 reads a CR": ('    if b"\\r" in data:', '    if False:', ["review 3 lone CR"]),
+    "review 4 takes any MultiPV": ("and MULTIPV_RANGE[0] <= number_value <= MULTIPV_RANGE[1]:", "and number_value > 0:",
+                                   ["review 4 MultiPV 256"]),
+    "review 5 copies any reply": ('                    raise Refused(number, f"{raw!r} answers no command sent")',
+                                  "                    pass", ["review 5 readyok after bestmove"]),
+    "review 5 reads on after quit": ('                raise Refused(number, "a command after quit or end of input")',
+                                     "                pass", ["review 5 go after quit"]),
 }
+FILES = [("piece-square-tables", "restage.py"), ("piece-square-tables", "test-restage.py"),
+         ("piece-square-tables", "pesto.py"), ("piece-square-tables", "pesto.tsv"),
+         ("searchmoves", "reference.py"), ("past-the-horizon", "second-occurrence.py")]
+
+
+def scratch_copy(directory):
+    root = Path(directory) / "expectations"
+    for folder, file in FILES:
+        (root / folder).mkdir(parents=True, exist_ok=True)
+        shutil.copy(HERE.parent / folder / file, root / folder / file)
+    (Path(directory) / "test-data").mkdir()
+    shutil.copy(HERE.parents[1] / "test-data" / "second-occurrence-fortress.tsv",
+                Path(directory) / "test-data" / "second-occurrence-fortress.tsv")
+    return root / "piece-square-tables"
+
+
+def suite(folder):
+    done = subprocess.run([sys.executable, "-I", str(folder / "test-restage.py")], capture_output=True, text=True)
+    failed = {line.split(":")[0][5:] for line in done.stdout.splitlines() if line.startswith("FAIL")}
+    return done, failed
 
 
 def broken():
+    # The unchanged copy must pass first: a suite that cannot run at all
+    # (python-chess missing, a file not copied) would make every broken copy
+    # "fail" (review of #272).
+    with tempfile.TemporaryDirectory() as directory:
+        done, failed = suite(scratch_copy(directory))
+        if done.returncode or "all cases pass" not in done.stdout:
+            raise SystemExit(f"the unchanged suite does not pass in a scratch copy:\n{done.stdout}{done.stderr}")
+    print("the unchanged suite passes in a scratch copy")
     missed = []
-    for name, (old, new) in BROKEN.items():
+    for name, (old, new, cases) in BROKEN.items():
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "expectations"
-            (root / "piece-square-tables").mkdir(parents=True)
-            (root / "searchmoves").mkdir()
-            for file in ("restage.py", "test-restage.py", "pesto.py", "pesto.tsv"):
-                shutil.copy(HERE / file, root / "piece-square-tables" / file)
-            shutil.copy(HERE.parent / "searchmoves" / "reference.py", root / "searchmoves" / "reference.py")
-            copy = root / "piece-square-tables" / "restage.py"
+            folder = scratch_copy(directory)
+            copy = folder / "restage.py"
             text = copy.read_text(encoding="utf-8")
             if text.count(old) != 1:
                 raise SystemExit(f"{name}: the text to break is not in restage.py once")
             copy.write_text(text.replace(old, new), encoding="utf-8")
-            done = subprocess.run([sys.executable, "-I", str(root / "piece-square-tables" / "test-restage.py")],
-                                  capture_output=True, text=True)
-            failed = [line.split(":")[0][5:] for line in done.stdout.splitlines() if line.startswith("FAIL")]
-            print(f"{name}: {'fails ' + ', '.join(failed) if done.returncode else 'PASSES'}")
-            if not done.returncode:
+            done, failed = suite(folder)
+            caught = [c for c in cases if c in failed]
+            print(f"{name}: {'caught by ' + ', '.join(caught) if caught else 'NOT CAUGHT'}"
+                  f" (failing: {', '.join(sorted(failed)) or 'none'})")
+            if not caught or "Traceback" in done.stderr:
                 missed.append(name)
     if missed:
-        raise SystemExit(f"{len(missed)} broken copies pass")
-    print("every broken copy fails")
+        raise SystemExit(f"{len(missed)} broken copies are not caught by their case: {', '.join(missed)}")
+    print("every broken copy fails its case")
 
 
 if __name__ == "__main__":

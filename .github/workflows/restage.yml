@@ -1,0 +1,57 @@
+name: Session restager
+# expectations/piece-square-tables/test-restage.py needs python-chess, which
+# scripts/check does not install, so it runs here (fisher-b2e.3, review of
+# #272): the cases, then --broken, which first requires the unchanged suite
+# to pass in a scratch copy and then each broken copy of restage.py to fail
+# its case. python-chess is installed from the same hash-pinned requirements
+# as the real-clock match.
+on:
+  pull_request:
+    paths:
+      - 'expectations/piece-square-tables/**'
+      - 'expectations/searchmoves/reference.py'
+      - 'expectations/past-the-horizon/second-occurrence.py'
+      - 'test-data/second-occurrence-fortress.tsv'
+      - 'scripts/clock-match-requirements.txt'
+      - 'scripts/clock-match-build-requirements.txt'
+      - '.github/workflows/restage.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'expectations/piece-square-tables/**'
+      - 'expectations/searchmoves/reference.py'
+      - 'expectations/past-the-horizon/second-occurrence.py'
+      - 'test-data/second-occurrence-fortress.tsv'
+      - 'scripts/clock-match-requirements.txt'
+      - 'scripts/clock-match-build-requirements.txt'
+      - '.github/workflows/restage.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  restage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        timeout-minutes: 3
+        with:
+          persist-credentials: false
+      - name: Download and install python-chess
+        timeout-minutes: 3
+        run: |
+          python3 -m venv "$RUNNER_TEMP/restage-venv"
+          pip="$RUNNER_TEMP/restage-venv/bin/pip"
+          if ! "$pip" install --timeout 15 --retries 2 --only-binary :all: --require-hashes -r scripts/clock-match-build-requirements.txt ||
+             ! "$pip" install --timeout 15 --retries 2 --no-build-isolation --no-deps --require-hashes -r scripts/clock-match-requirements.txt; then
+            echo "::error::python-chess download or installation failed."
+            exit 1
+          fi
+      - name: The restager's cases
+        timeout-minutes: 10
+        run: '"$RUNNER_TEMP/restage-venv/bin/python" -I expectations/piece-square-tables/test-restage.py'
+      - name: Every broken copy of the restager fails its case
+        timeout-minutes: 15
+        run: '"$RUNNER_TEMP/restage-venv/bin/python" -I expectations/piece-square-tables/test-restage.py --broken'

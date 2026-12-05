@@ -429,6 +429,27 @@ def main():
 < bestmove a5a4
 """, plan=[(2, 5, rook, "-", 1, "1-2")], written=["< bestmove {legal}"])
 
+    # In a plan a literal seldepth stays only where the horizon is quiet and
+    # every leaf lies at its ply; otherwise it reads {seldepth}.
+    kings = "fen 7k/8/8/8/8/8/8/K7 w - - 0 1"
+    case("plan settled seldepth", f"""> position {kings}
+> go depth 3
+< info depth 3 seldepth 1 multipv 1 score cp 0 nodes {{nodes}} {INFO} pv {{pv}}
+< bestmove {{legal}}
+""", plan=[(2, 4, kings, "-", 1, "3")])
+    case("plan seldepth at the wrong ply", f"""> position {kings}
+> go depth 3
+< info depth 3 seldepth 3 multipv 1 score cp 0 nodes {{nodes}} {INFO} pv {{pv}}
+< bestmove {{legal}}
+""", plan=[(2, 4, kings, "-", 1, "3")], refused="every leaf lies at ply 1")
+    pawns = "fen 4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1"
+    case("plan seldepth past a capture", f"""> position {pawns}
+> go depth 1
+< info depth 1 seldepth 1 multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}
+< bestmove {{legal}}
+""", plan=[(2, 4, pawns, "-", 1, "1")],
+         written=[f"< info depth 1 seldepth {{seldepth}} multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}"])
+
     # And a value that holds: material is reproduced.
     status, output, text = run(f"""> position startpos
 > go depth 1
@@ -466,6 +487,8 @@ BROKEN = {
     "6 leaves the search open after bestmove": (
         "                search.best = (number, best)\n                search = None",
         "                search.best = (number, best)", ["6 record after bestmove"]),
+    "plan keeps every literal seldepth": ("            if quiet and low == high:", "            if True:",
+                                          ["plan seldepth past a capture"]),
     "6 reads a literal seldepth": (
         '                    raise Refused(number, "a literal seldepth")\n                search.records.append',
         "                    pass\n                search.records.append", ["6 literal seldepth"]),

@@ -22,6 +22,7 @@ ignored until then; see [Activation](#activation).
 | [`stage.py`](stage.py) | Writes `pesto.tsv` and `evaluations.tsv`, checks all three files, runs the broken copies | — | Written for this ticket |
 | [`restage.py`](restage.py) | Restages the literal searched values of a session under the tables, or refuses it | [Restaging sessions](#restaging-sessions-fisher-b2e3) | Written by fisher-b2e.3 |
 | [`uci/`](uci/README.md) | The successors of the sessions of `../uci/` that the tables change | [`uci/README.md`](uci/README.md) | `restage.py --evaluation=tables --write`, or the script the session names |
+| [`plan-successors.tsv`](plan-successors.tsv) | Rows for a staged successor's own lines where they differ from its namesake's (the hand-written block of `uci/go-nodes.uci`) | Read from the successor by hand | Written by fisher-b2e.3 |
 | [`plan.tsv`](plan.tsv) | For each search of a session `restage.py` refuses, its lines, position, MultiPV and bestmove depths, and why | Read from each session by hand | Written by fisher-b2e.3 |
 | [`test-restage.py`](test-restage.py) | The six requirements on restaging, as cases, and a broken copy of `restage.py` for each | — | Written by fisher-b2e.3 |
 
@@ -801,7 +802,7 @@ ends at its `bestmove`: a search reply after it in the same row refuses the
 session (second review of #276), a repeated `<*` record too. At a root with
 no legal move every `bestmove` reply in the row must read `bestmove 0000`,
 as outside a plan, since only the terminal score is derived there (third
-review of #276). `test-restage.py` has 14 cases for plan mode, and seven
+review of #276). `test-restage.py` has 17 cases for plan mode, and eight
 broken copies.
 
 ### The six requirements

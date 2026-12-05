@@ -120,11 +120,11 @@ stop-position-go.uci	51	67	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go infinite
 stop-position-go.uci	68	73	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	4	go from the position sent after stop, which fisher reads once the stopped search ends
 go-nodes.uci	74	76	startpos	-	1	1	go nodes 20: depth 1 enters its 20 legal moves (D145) and no node is left for depth 2
 go-nodes.uci	79	81	startpos	-	1	1	go nodes 21: depth 1, then one node of depth 2, which cannot finish
-go-nodes.uci	88	90	fen 4k3/8/8/p7/P7/8/8/4K3 w - - 0 1	-	1	1	replaced by hand in the successor (uci/README.md)
-go-nodes.uci	94	97	fen 4k3/8/8/p7/P7/8/8/4K3 w - - 0 1	-	1	2	replaced by hand in the successor (uci/README.md)
+go-nodes.uci	88	90	fen 4k3/8/8/p7/P7/8/8/4K3 w - - 0 1	-	1	1	replaced by hand in the successor, whose own rows are in plan-successors.tsv (uci/README.md)
+go-nodes.uci	94	97	fen 4k3/8/8/p7/P7/8/8/4K3 w - - 0 1	-	1	2	replaced by hand in the successor, whose own rows are in plan-successors.tsv (uci/README.md)
 go-nodes.uci	101	102	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go nodes 0: no depth finishes; h8g8 is the one legal move
 go-nodes.uci	108	115	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go nodes 3276: depth 5 finishes within the count without cutoffs (1 + 32 + 52 + 990 + 2201), whatever the evaluation; h8g8 is the one legal move
-go-nodes.uci	118	130	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go infinite nodes 1, stopped; the position and go sent while searching are rejected; h8g8 is the one legal move
+go-nodes.uci	118	130	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go infinite nodes 1, stopped: one node, h8g8 alone, finishes depth 1 and leaves none for depth 2; the position and go sent while searching are rejected
 go-nodes.uci	131	131	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go nodes 0 from the kept position; h8g8 is the one legal move
 go-nodes.uci	133	134	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	any	go nodes 0; h8h7 is the one legal move
 fen-pilot/field-counts.uci	38	40	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go depth 1

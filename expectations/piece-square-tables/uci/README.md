@@ -116,8 +116,12 @@ Four rule-level points:
   So `go-nodes.uci`'s boundary moves to `7k/5K2/8/8/8/3R2P1/8/8 b` (see
   `startpos-depth-2.uci` above), at 19 and 20 nodes. Today's search stops
   after depth 1 at 19 and finishes depth 2 with 20 nodes at 20. The block was
-  written by hand, and `restage.py --plan` accepts it unchanged with
-  `--self-test`.
+  written by hand. [`../plan-successors.tsv`](../plan-successors.tsv) holds
+  rows for the successor's own lines, and with them `restage.py
+  --evaluation=tables --plan=../plan-successors.tsv --sessions=. go-nodes.uci`
+  changes no record of it, `--self-test` included. In both files the `go
+  infinite nodes 1` search judges its bestmove at depth 1: one node, h8g8
+  alone, finishes depth 1 and leaves none for depth 2 (values review of #276).
 - **Seldepth.** In plan mode a literal seldepth stays only where the horizon
   is quiet and every leaf of the tree lies at that ply. Then no order of
   moves changes the deepest ply. That holds for all four literals of

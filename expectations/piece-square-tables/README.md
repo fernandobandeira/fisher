@@ -572,9 +572,9 @@ otherwise (D152). On 2026-12-05, under both evaluations, 25 of the 28 accepted s
 search agree on every root move at every position (50 runs). Three hold
 positions too large for the search without cutoffs: `draws/opening-4-fen.uci`
 and `draws/opening-4-moves.uci` (36 root moves with many captures past the
-horizon) and `multipv/retained-setting.uci`. Their runs did not finish in an
-hour; for them the check is the material reproduction above, which matched
-all 144 literal scores of each opening session.
+horizon) and `multipv/retained-setting.uci`. Their runs did not finish in the
+40 minutes they were given; for them the check is the material reproduction
+above, which matched all 144 literal scores of each opening session.
 
 ### Sessions refused with the material check
 

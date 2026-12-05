@@ -222,6 +222,14 @@ depths 2 and 3, so the tests of `search` still pin it.
 `during-search-rule.uci` still tells the kept rule from the rejected one
 (cp 33 by d7f5 against cp 19999 by g7g5).
 
+**Which is right under the tables: both, and they agree.** The session
+shows only the best line (MultiPV 1). Under the tables that line is d7f5 at
+cp 33, above g7g5's cursed win at cp 1, so the session rightly shows no
+cp 1. `root-scores.tsv` holds every root move, so it rightly keeps g7g5 at
+cp 1 at depths 2 and 3. Neither is stale: both come from the same run of
+`options.py --evaluation=tables`. GPT-6.2 Astra's second values review
+recomputed both and found them right.
+
 ## The root-score tables
 
 Staged at their paths under `../` (that is, under `expectations/` once moved):

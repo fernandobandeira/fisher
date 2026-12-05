@@ -15,8 +15,10 @@
 # legal move 7k/5K2/8/8/8/3R2P1/8/8 b, at 19 and 20 nodes: under the tables
 # a reply after the first root move of the blocked pawns need not cut off at
 # once, so their depth-2 total depends on the order of the replies. The new
-# block was written by hand; restage.py --plan accepts it unchanged
-# (uci/README.md).
+# block was written by hand. With the rows of
+# expectations/piece-square-tables/plan-successors.tsv, written for this file
+# itself, restage.py --evaluation=tables --plan --sessions changes no record of
+# it (uci/README.md).
 # Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
 # file over its namesake in expectations/uci/. The search now looks past the
 # horizon (fisher-r6y D141 to D143); a node total stays exact only where no

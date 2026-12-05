@@ -50,15 +50,21 @@ What it accepts (anything else refuses the whole session):
   fisher-b2e.2 comments on fisher-b2e.3). `ucinewgame` keeps a position set
   up without moves; after moves it leaves the position unknown until the
   next `position`, and a `go` from an unknown position is refused.
-- Replies: `id`, `option` and `uciok` answer an earlier `uci`, `readyok` an
-  earlier `isready`, each once and in the order sent; any other is refused.
+- Replies: after `uci`, fisher's whole handshake, line for line and in
+  order (`id name fisher {version}`, `id author`, its seven `option` lines,
+  `uciok`); after `isready`, `readyok`; any other reply is refused. A move
+  in a `position` command must be the UCI text of a legal move (`e1g1`
+  castles; `e1h1` is refused, as fisher refuses it).
   After `quit` or `! eof` no command may follow (`! exit` and `! fail` may).
 - Searches: after a `go`, no send until its `bestmove` reply. The replies of
   a `go depth N` (bare `go` is depth 4, D28) are exactly, in order, for each
   depth from 1 to N, one full-spelling searched info record for each
   variation 1 to min(MultiPV, legal moves), then one `bestmove`. A root with
   no legal move answers `info depth 0 score mate 0` (checkmate) or `cp 0`
-  (stalemate), then `bestmove 0000`; the score is checked and written right. Any other shape, any reply after the `bestmove`, or a
+  (stalemate), then `bestmove 0000`. The score is checked, and a wrong one
+  (a stalemate reported as `mate 0`, or a checkmate as `cp 0`) is written
+  right rather than refused: it does not depend on the evaluation, and the
+  position it is checked against is the one the session establishes. Any other shape, any reply after the `bestmove`, or a
   searched record outside a search, is refused (requirements 5 and 6).
 - Searched records: `info depth D [seldepth {seldepth}] multipv K score S
   nodes N nps {nps} time {time} pv P`. A literal seldepth, nps or time, a
@@ -505,13 +511,13 @@ def set_position(words, number):
         for text in rest[1:]:
             if not MOVE.match(text):
                 raise Refused(number, f"move {text!r} is not lowercase UCI")
-            try:
-                move = chess.Move.from_uci(text)
-            except ValueError:
-                raise Refused(number, f"move {text!r} is not a UCI move")
-            if move not in board.legal_moves:
-                raise Refused(number, f"move {text} is illegal")
-            board.push(move)
+            # fisher matches a move by its UCI text (e1g1 castles; e1h1, which
+            # python-chess also takes as castling, is an illegal move to
+            # fisher), so compare with the legal moves' own UCI strings.
+            legal = {move.uci(): move for move in board.legal_moves}
+            if text not in legal:
+                raise Refused(number, f"move {text} is not one of fisher's legal moves")
+            board.push(legal[text])
     return board
 
 
@@ -542,6 +548,20 @@ def session_lines(path):
 # The options fisher declares (crates/uci/src/lib.rs), with the values it
 # accepts; any other value or option, or another spelling, refuses the session.
 MULTIPV_RANGE = (1, 255)
+# fisher's whole reply to uci, in order (crates/uci/src/session.rs and lib.rs),
+# with the runner's version placeholder.
+HANDSHAKE = [
+    "< id name fisher {version}",
+    "< id author Fernando Bandeira",
+    "< option name Hash type spin default 16 min 1 max 33554432",
+    "< option name Ponder type check default false",
+    "< option name MultiPV type spin default 1 min 1 max 255",
+    "< option name SyzygyPath type string default <empty>",
+    "< option name SyzygyProbeDepth type spin default 1 min 1 max 100",
+    "< option name Syzygy50MoveRule type check default true",
+    "< option name SyzygyProbeLimit type spin default 7 min 0 max 7",
+    "< uciok",
+]
 HASH_RANGE = (1, 33_554_432)
 
 
@@ -579,8 +599,11 @@ def read(path):
             if not all(WORD.match(w) for w in words):
                 raise Refused(number, f"a send with bytes other than printable ASCII: {command!r}")
             verb = words[0]
-            if verb in ("uci", "isready") and len(words) == 1:
-                owed.append(verb)
+            if verb == "uci" and len(words) == 1:
+                owed.append(list(HANDSHAKE))
+                continue
+            if verb == "isready" and len(words) == 1:
+                owed.append(["< readyok"])
                 continue
             if verb == "quit" and len(words) == 1:
                 closed = True
@@ -610,7 +633,7 @@ def read(path):
                 continue
             if verb == "go":
                 if owed:
-                    raise Refused(number, f"a go before the reply to {owed[0]}")
+                    raise Refused(number, f"a go before the reply {owed[0][0]!r}")
                 if len(words) == 1:
                     depth = DEFAULT_DEPTH
                 elif len(words) == 3 and words[1] == "depth" and re.fullmatch(r"[1-9][0-9]?", words[2]):
@@ -652,12 +675,14 @@ def read(path):
             if QUIET_REPLY.match(raw):
                 if search is not None:
                     raise Refused(number, "a reply inside a search")
-                # Each reply answers the oldest command still owed one.
-                handshake = raw.startswith(("< id ", "< option ")) or raw == "< uciok"
-                expected = "uci" if handshake else "isready"
-                if not owed or owed[0] != expected:
-                    raise Refused(number, f"{raw!r} answers no command sent")
-                if raw in ("< uciok", "< readyok"):
+                # Each reply is the next line owed to the oldest command still
+                # owed one: fisher's whole handshake after uci, in order, and
+                # readyok after isready.
+                if not owed or owed[0][0] != raw:
+                    expected = owed[0][0] if owed else "nothing"
+                    raise Refused(number, f"{raw!r} answers no command sent (expected {expected})")
+                owed[0].pop(0)
+                if not owed[0]:
                     owed.pop(0)
                 continue
             raise Refused(number, f"a reply this script does not read: {raw!r}")
@@ -673,7 +698,7 @@ def read(path):
     if search is not None:
         raise Refused(search.number, "a search without bestmove")
     if owed:
-        raise Refused(0, f"no reply to {owed[0]}")
+        raise Refused(0, f"no reply {owed[0][0]!r}")
     for search in searches:
         check_shape(search)
     return searches

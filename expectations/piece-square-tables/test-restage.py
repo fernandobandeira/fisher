@@ -278,6 +278,27 @@ def main():
 < info depth 1 multipv 1 score cp 0 nodes 20 {INFO} pv {{pv}}
 < bestmove {{legal}}
 """ + after, refused=refused)
+    # Astra's second review of #272: a move fisher reads by its UCI text, and
+    # fisher's whole handshake.
+    rook = "fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1"
+    for name, move, refused in [("review2 e1h1 refused", "e1h1", "not one of fisher's legal moves"),
+                                ("review2 e1g1 castles", "e1g1", None)]:
+        case(name, f"""> position {rook} moves {move}
+> go depth 1
+< info depth 1 multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}
+< bestmove {{legal}}
+""", refused=refused)
+    handshake = open(HERE.parent / "uci" / "multipv" / "handshake.uci", encoding="utf-8").read()
+    replies = [line for line in handshake.split("\n") if line.startswith("< ") and "readyok" not in line]
+    search = f"> position startpos\n> go depth 1\n< info depth 1 multipv 1 score cp 0 nodes 20 {INFO} pv {{pv}}\n< bestmove {{legal}}\n"
+    for name, lines, refused in [
+            ("review2 the whole handshake", replies, None),
+            ("review2 an invented option", replies[:3] + ["< option name Threads type spin default 1 min 1 max 1"] + replies[3:],
+             "answers no command"),
+            ("review2 a missing option", replies[:3] + replies[4:], "answers no command"),
+            ("review2 a duplicated option", replies[:4] + replies[3:], "answers no command")]:
+        case(name, "> uci\n" + "\n".join(lines) + "\n" + search, refused=refused)
+
     # 8. A bad move refuses its session alone; the next one is still read.
     status, output, written = run_many({
         "bad.uci": "> position startpos moves a1a1\n> go depth 1\n"
@@ -357,17 +378,27 @@ BROKEN = {
     "review 2 takes any counter": ('        if not re.fullmatch(r"[0-9]+", text) or int(text) > U64_MAX or int(text) < least:',
                                    '        if not re.fullmatch(r"[0-9]+", text):',
                                    ["review 2 fullmove past u64", "review 2 halfmove past u64"]),
+    "review2 takes any move python-chess reads": (
+        "            if text not in legal:", "            if text not in legal and chess.Move.from_uci(text) not in board.legal_moves:",
+        ["review2 e1h1 refused"]),
+    "review2 takes any option line": (
+        "                if not owed or owed[0][0] != raw:",
+        "                if owed and raw.startswith(\"< option \"):\n                    continue\n"
+        "                if not owed or owed[0][0] != raw:",
+        ["review2 an invented option", "review2 the whole handshake"]),
     "review 3 reads a CR": ('    if b"\\r" in data:', '    if False:', ["review 3 lone CR"]),
     "review 4 takes any MultiPV": ("and MULTIPV_RANGE[0] <= number_value <= MULTIPV_RANGE[1]:", "and number_value > 0:",
                                    ["review 4 MultiPV 256"]),
-    "review 5 copies any reply": ('                    raise Refused(number, f"{raw!r} answers no command sent")',
-                                  "                    pass", ["review 5 readyok after bestmove"]),
+    "review 5 copies any reply": (
+        '                    raise Refused(number, f"{raw!r} answers no command sent (expected {expected})")',
+        "                    continue", ["review 5 readyok after bestmove"]),
     "review 5 reads on after quit": ('                raise Refused(number, "a command after quit or end of input")',
                                      "                pass", ["review 5 go after quit"]),
 }
 FILES = [("piece-square-tables", "restage.py"), ("piece-square-tables", "test-restage.py"),
          ("piece-square-tables", "pesto.py"), ("piece-square-tables", "pesto.tsv"),
-         ("searchmoves", "reference.py"), ("past-the-horizon", "second-occurrence.py")]
+         ("searchmoves", "reference.py"), ("past-the-horizon", "second-occurrence.py"),
+         ("uci/multipv", "handshake.uci")]
 
 
 def scratch_copy(directory):

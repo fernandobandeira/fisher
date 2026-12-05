@@ -829,6 +829,20 @@ broken copy that fails it:
    `--broken` with python-chess from the hash-pinned requirements of the
    real-clock match.
 
+Astra's second review (at 112619c) added three:
+
+- **A move is fisher's UCI text.** It must equal the `.uci()` text of a
+  legal move. `e1h1`, which python-chess also reads as castling, is
+  refused, as fisher refuses it.
+- **The handshake is fisher's, line for line.** After `uci` come
+  `id name fisher {version}`, `id author`, the seven `option` lines in
+  fisher's order, and `uciok`. An invented, missing or duplicated line
+  refuses the session.
+- **A wrong terminal score is written right, not refused.** A stalemate
+  reported as `mate 0`, or a checkmate as `cp 0`, is corrected: it does not
+  depend on the evaluation, and it is checked against the position the
+  session establishes.
+
 After the fixes, scored by material, the script still accepts the same 29
 sessions and reproduces them as before. Under the tables it writes every
 session it wrote before, byte for byte.

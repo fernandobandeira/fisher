@@ -22,6 +22,7 @@ ignored until then; see [Activation](#activation).
 | [`stage.py`](stage.py) | Writes `pesto.tsv` and `evaluations.tsv`, checks all three files, runs the broken copies | — | Written for this ticket |
 | [`restage.py`](restage.py) | Restages the literal searched values of a session under the tables, or refuses it | [Restaging sessions](#restaging-sessions-fisher-b2e3) | Written by fisher-b2e.3 |
 | [`uci/`](uci/README.md) | The successors of the sessions of `../uci/` that the tables change | [`uci/README.md`](uci/README.md) | `restage.py --evaluation=tables --write`, or the script the session names |
+| [`plan-successors.tsv`](plan-successors.tsv) | Rows for a staged successor's own lines where they differ from its namesake's (the hand-written block of `uci/go-nodes.uci`) | Read from the successor by hand | Written by fisher-b2e.3 |
 | [`plan.tsv`](plan.tsv) | For each search of a session `restage.py` refuses, its lines, position, MultiPV and bestmove depths, and why | Read from each session by hand | Written by fisher-b2e.3 |
 | [`test-restage.py`](test-restage.py) | The six requirements on restaging, as cases, and a broken copy of `restage.py` for each | — | Written by fisher-b2e.3 |
 
@@ -550,12 +551,14 @@ for following the commands: each row names one search's record lines, its
 position and moves, its MultiPV and the depths its bestmove may come from
 (`N`, `A-B`, `any` or `-`), with the reason, all read from the session by
 hand. Every value is then derived as above. The session is refused if a
-literal searched value lies outside every row, a row has a literal seldepth,
-nps, time or `tbhits`, or a literal sits inside a repeated record. It is also
+literal searched value lies outside every row, a row has a literal nps, time
+or `tbhits`, or a literal sits inside a repeated record. A literal seldepth
+stays only where the horizon is quiet and every leaf of the tree lies at that
+ply; otherwise it reads `{seldepth}`. It is also
 refused if `any` stands at a root with more than one legal move, or a literal
 bestmove has no depth. A literal bestmove over a range of depths needs the
 same answer at each. Scored by material, the plan reproduces every session it
-covers as committed. `test-restage.py` has seven cases for it, and three broken
+covers as committed. `test-restage.py` has ten cases for it, and four broken
 copies.
 
 ### The six requirements

@@ -20,6 +20,13 @@
 #   python3 -m venv venv && venv/bin/pip install chess==1.11.2
 #   venv/bin/python -I minimax.py "<FEN>" <depth>
 #   venv/bin/python -I minimax.py --past-the-horizon "<FEN>" <depth>
+#   ln -s <repository>/expectations/piece-square-tables/pesto.py .
+#   venv/bin/python -I minimax.py --evaluation=tables [--past-the-horizon] "<FEN>" <depth>
+#
+# The switch --evaluation=tables was added by fisher-b2e.2 on 2026-12-05 (see
+# expectations/piece-square-tables/README.md); it reads pesto.py from the
+# directory of minimax.py, hence the link. Without it, or with
+# --evaluation=material, the output is unchanged.
 #
 # The switch --past-the-horizon was added by fisher-esh.2 on 2026-12-01 (see
 # expectations/past-the-horizon/README.md). Without it, the five small
@@ -54,7 +61,16 @@
     insufficient material scores 0 before anything else. Every move played is a
     node. Standing pat keeps a tie with every move. The report adds the deepest
     ply any move reached. Without the switch the output is unchanged.
+
+    With --evaluation=tables (fisher-b2e.2, 2026-12-05, by an author who
+    implements none of fisher-b2e.4; fisher-r6y D162) every position scored by
+    its material above, at the horizon and in standing pat past it, is scored
+    by PeSTO's evaluation for the side to move instead, through pesto.py
+    (expectations/piece-square-tables/), which must be in the directory of
+    this script. --evaluation=material, the default, leaves the output
+    unchanged. The switch may stand anywhere among the arguments.
     """
+    from pathlib import Path
     import sys
     import chess
 
@@ -73,6 +89,34 @@
         return total
 
 
+    EVALUATION = "material"
+
+
+    def evaluation(board):
+        """The material count, or with --evaluation=tables PeSTO's evaluation."""
+        if EVALUATION == "tables":
+            directory = str(Path(__file__).resolve().parent)
+            if directory not in sys.path:
+                sys.path.insert(0, directory)
+            import pesto
+            return pesto.evaluate(board)
+        return material(board)
+
+
+    def evaluation_switch(arguments):
+        """Applies and removes --evaluation=material or --evaluation=tables."""
+        global EVALUATION
+        rest = []
+        for argument in arguments:
+            if argument.startswith("--evaluation="):
+                EVALUATION = argument.split("=", 1)[1]
+                if EVALUATION not in ("material", "tables"):
+                    raise SystemExit(f"unknown evaluation {EVALUATION!r}")
+            else:
+                rest.append(argument)
+        return rest
+
+
     def drawn_by_rule(board):
         """D119 at a position other than the root."""
         return (board.is_repetition(3)
@@ -88,7 +132,7 @@
         if board.is_check():
             best = None
         else:
-            best = material(board)
+            best = evaluation(board)
             moves = [m for m in moves
                      if board.is_capture(m) or m.promotion == chess.QUEEN]
         nodes = 0
@@ -117,7 +161,7 @@
         if PAST_THE_HORIZON and ply >= depth:
             return past_the_horizon(board, ply)
         if ply == depth:
-            return material(board), 0, []
+            return evaluation(board), 0, []
         moves = list(board.legal_moves)
         if not moves:
             return (-(MATE - ply) if board.is_check() else 0), 0, []
@@ -190,7 +234,7 @@
 
 
     if __name__ == "__main__":
-        arguments = sys.argv[1:]
+        arguments = evaluation_switch(sys.argv[1:])
         if arguments and arguments[0] == "--past-the-horizon":
             PAST_THE_HORIZON = True
             arguments = arguments[1:]

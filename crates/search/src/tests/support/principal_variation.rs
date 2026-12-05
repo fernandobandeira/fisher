@@ -6,14 +6,38 @@
 //! The forms named `..._past_the_horizon` replay a variation of a search
 //! that looks past the horizon (fisher-esh.2, D141 to D143); the others
 //! replay one that stops at it.
+//!
+//! A variation that ends at neither a draw, a table position, a checkmate
+//! nor a stalemate ends where the evaluation equals the score (D5's fourth
+//! check, as D166 words it). [`EVALUATE_BY_TABLES`] says which: the
+//! material count until fisher-b2e.4 switches it to `PeSTO`'s tables
+//! (fisher-b2e.2, D162).
 
 use shakmaty::{Chess, EnPassantMode, Move, Position as _, Role, fen::Fen, uci::UciMove};
 
 use super::draw_rules::drawn_by_rule;
 
+#[path = "piece_square_tables.rs"]
+pub(crate) mod piece_square_tables;
+
+/// The switch of fisher-b2e.2: false while the search evaluates by the
+/// material count, as today; fisher-b2e.4 sets it when the search evaluates
+/// by `PeSTO`'s tables, read from `expectations/piece-square-tables/pesto.tsv`.
+const EVALUATE_BY_TABLES: bool = false;
+
+/// The evaluation a variation's end is checked against, for its side to
+/// move, and the word a failure uses for it.
+fn evaluation(position: &Chess) -> Result<(i32, &'static str), String> {
+    if EVALUATE_BY_TABLES {
+        Ok((piece_square_tables::evaluation(position)?, "evaluation"))
+    } else {
+        Ok((material(position), "material"))
+    }
+}
+
 /// The magnitude of a score for checkmate at the root. A score for checkmate
 /// `plies` away is `MATE_SCORE - plies`, signed for the root's side to move.
-/// It is greater than any material difference, even with promotions.
+/// It is greater than any evaluation, even with promotions.
 pub(super) const MATE_SCORE: i32 = 100_000;
 
 /// Checks `variation` from a position given alone, with no earlier positions.
@@ -32,8 +56,8 @@ pub(super) fn verify(
 ///
 /// - a variation that ends at a draw by rule (fisher-r6y D119), at the depth
 ///   or before it, has a score of 0;
-/// - any other variation of `depth` plies ends where the material count
-///   equals the score;
+/// - any other variation of `depth` plies ends where the evaluation
+///   ([`evaluation`]) equals the score;
 /// - a shorter one ends in checkmate at the reported distance, or in stalemate
 ///   with a score of 0.
 pub(super) fn verify_after(
@@ -107,7 +131,7 @@ pub(super) fn verify_drawn_by(
 ///   it too, and a stalemate with a score of 0;
 /// - any other variation of `depth` plies or more ends at a position whose
 ///   side to move is not in check, since a side in check may not stand pat,
-///   where the material count equals the score.
+///   where the evaluation ([`evaluation`]) equals the score.
 ///
 /// A draw by rule and a table position end it as in `verify_drawn_by`.
 pub(super) fn verify_past_the_horizon_drawn_by(
@@ -239,7 +263,7 @@ fn replay(
 
 /// The end of a variation that is no draw by rule and no table position:
 /// a checkmate at the reported distance, a stalemate with a score of 0, or
-/// the position whose material is the score.
+/// the position whose evaluation ([`evaluation`]) is the score.
 fn verify_end(
     horizon: Horizon,
     fen: &Fen,
@@ -287,7 +311,7 @@ fn verify_end(
                  where the side to move may not stand pat"
             ));
         }
-        let at_end = material(position);
+        let (at_end, name) = evaluation(position)?;
         let from_start = if ply.is_multiple_of(2) {
             at_end
         } else {
@@ -295,7 +319,7 @@ fn verify_end(
         };
         if from_start != score {
             return Err(format!(
-                "{fen}: principal variation ends with material {from_start}, not the score {score}"
+                "{fen}: principal variation ends with {name} {from_start}, not the score {score}"
             ));
         }
     }

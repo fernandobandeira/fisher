@@ -6,6 +6,7 @@
 mod captures;
 mod comparison;
 mod draws;
+mod evaluation;
 mod game;
 mod killer_moves;
 mod move_order_memory;

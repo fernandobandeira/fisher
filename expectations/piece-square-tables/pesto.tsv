@@ -1,0 +1,141 @@
+# PeSTO's piece values, piece-square tables and phase weights (fisher-b2e.2).
+#
+# Source: the code block of https://www.chessprogramming.org/PeSTO%27s_Evaluation_Function
+# ("Source Code"), fetched on 2026-12-05 (UTC) from the wiki's read-only
+# recovery, which shows no revision number; kept unchanged in pesto.c, whose
+# header gives the block's SHA-256. Values by Ronald Friederich (RofChade);
+# code based on Pawel Koziol's PeSTO version of TSCP by Tom Kerrigan.
+# Licence: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), as
+# the whole wiki; this file is an adaptation of the published code and is
+# under the same licence. Changes: the numbers are laid out as records below.
+#
+# Written by `python3 -I stage.py tables`, which reads every number from
+# pesto.c; `python3 -I stage.py check` fails if this file differs from it.
+# README.md in this directory says how PeSTO computes the evaluation from
+# these numbers, with the lines of pesto.c.
+#
+# Records, fields split at tabs:
+#   value <phase> <piece kind> <centipawns>     mg_value / eg_value, pesto.c 54-55
+#   table <phase> <piece kind> <rank> <8 entries, files a to h>
+#                                               the 12 *_table arrays, pesto.c 60-190
+#   weight <piece kind> <phase weight>          gamephaseInc, pesto.c 212
+#   maximum <game phase>                        the cap and divisor 24, pesto.c 254-256
+# <phase> is opening (PeSTO's mg) or endgame (PeSTO's eg). <rank> is the rank
+# whose entry a White piece reads; the tables are laid out from a8, as
+# published, so rank 8 comes first. A Black piece reads the entry of its
+# square mirrored from rank to rank (pesto.c 51 and 223-224).
+value	opening	pawn	82
+value	opening	knight	337
+value	opening	bishop	365
+value	opening	rook	477
+value	opening	queen	1025
+value	opening	king	0
+value	endgame	pawn	94
+value	endgame	knight	281
+value	endgame	bishop	297
+value	endgame	rook	512
+value	endgame	queen	936
+value	endgame	king	0
+table	opening	pawn	8	0	0	0	0	0	0	0	0
+table	opening	pawn	7	98	134	61	95	68	126	34	-11
+table	opening	pawn	6	-6	7	26	31	65	56	25	-20
+table	opening	pawn	5	-14	13	6	21	23	12	17	-23
+table	opening	pawn	4	-27	-2	-5	12	17	6	10	-25
+table	opening	pawn	3	-26	-4	-4	-10	3	3	33	-12
+table	opening	pawn	2	-35	-1	-20	-23	-15	24	38	-22
+table	opening	pawn	1	0	0	0	0	0	0	0	0
+table	opening	knight	8	-167	-89	-34	-49	61	-97	-15	-107
+table	opening	knight	7	-73	-41	72	36	23	62	7	-17
+table	opening	knight	6	-47	60	37	65	84	129	73	44
+table	opening	knight	5	-9	17	19	53	37	69	18	22
+table	opening	knight	4	-13	4	16	13	28	19	21	-8
+table	opening	knight	3	-23	-9	12	10	19	17	25	-16
+table	opening	knight	2	-29	-53	-12	-3	-1	18	-14	-19
+table	opening	knight	1	-105	-21	-58	-33	-17	-28	-19	-23
+table	opening	bishop	8	-29	4	-82	-37	-25	-42	7	-8
+table	opening	bishop	7	-26	16	-18	-13	30	59	18	-47
+table	opening	bishop	6	-16	37	43	40	35	50	37	-2
+table	opening	bishop	5	-4	5	19	50	37	37	7	-2
+table	opening	bishop	4	-6	13	13	26	34	12	10	4
+table	opening	bishop	3	0	15	15	15	14	27	18	10
+table	opening	bishop	2	4	15	16	0	7	21	33	1
+table	opening	bishop	1	-33	-3	-14	-21	-13	-12	-39	-21
+table	opening	rook	8	32	42	32	51	63	9	31	43
+table	opening	rook	7	27	32	58	62	80	67	26	44
+table	opening	rook	6	-5	19	26	36	17	45	61	16
+table	opening	rook	5	-24	-11	7	26	24	35	-8	-20
+table	opening	rook	4	-36	-26	-12	-1	9	-7	6	-23
+table	opening	rook	3	-45	-25	-16	-17	3	0	-5	-33
+table	opening	rook	2	-44	-16	-20	-9	-1	11	-6	-71
+table	opening	rook	1	-19	-13	1	17	16	7	-37	-26
+table	opening	queen	8	-28	0	29	12	59	44	43	45
+table	opening	queen	7	-24	-39	-5	1	-16	57	28	54
+table	opening	queen	6	-13	-17	7	8	29	56	47	57
+table	opening	queen	5	-27	-27	-16	-16	-1	17	-2	1
+table	opening	queen	4	-9	-26	-9	-10	-2	-4	3	-3
+table	opening	queen	3	-14	2	-11	-2	-5	2	14	5
+table	opening	queen	2	-35	-8	11	2	8	15	-3	1
+table	opening	queen	1	-1	-18	-9	10	-15	-25	-31	-50
+table	opening	king	8	-65	23	16	-15	-56	-34	2	13
+table	opening	king	7	29	-1	-20	-7	-8	-4	-38	-29
+table	opening	king	6	-9	24	2	-16	-20	6	22	-22
+table	opening	king	5	-17	-20	-12	-27	-30	-25	-14	-36
+table	opening	king	4	-49	-1	-27	-39	-46	-44	-33	-51
+table	opening	king	3	-14	-14	-22	-46	-44	-30	-15	-27
+table	opening	king	2	1	7	-8	-64	-43	-16	9	8
+table	opening	king	1	-15	36	12	-54	8	-28	24	14
+table	endgame	pawn	8	0	0	0	0	0	0	0	0
+table	endgame	pawn	7	178	173	158	134	147	132	165	187
+table	endgame	pawn	6	94	100	85	67	56	53	82	84
+table	endgame	pawn	5	32	24	13	5	-2	4	17	17
+table	endgame	pawn	4	13	9	-3	-7	-7	-8	3	-1
+table	endgame	pawn	3	4	7	-6	1	0	-5	-1	-8
+table	endgame	pawn	2	13	8	8	10	13	0	2	-7
+table	endgame	pawn	1	0	0	0	0	0	0	0	0
+table	endgame	knight	8	-58	-38	-13	-28	-31	-27	-63	-99
+table	endgame	knight	7	-25	-8	-25	-2	-9	-25	-24	-52
+table	endgame	knight	6	-24	-20	10	9	-1	-9	-19	-41
+table	endgame	knight	5	-17	3	22	22	22	11	8	-18
+table	endgame	knight	4	-18	-6	16	25	16	17	4	-18
+table	endgame	knight	3	-23	-3	-1	15	10	-3	-20	-22
+table	endgame	knight	2	-42	-20	-10	-5	-2	-20	-23	-44
+table	endgame	knight	1	-29	-51	-23	-15	-22	-18	-50	-64
+table	endgame	bishop	8	-14	-21	-11	-8	-7	-9	-17	-24
+table	endgame	bishop	7	-8	-4	7	-12	-3	-13	-4	-14
+table	endgame	bishop	6	2	-8	0	-1	-2	6	0	4
+table	endgame	bishop	5	-3	9	12	9	14	10	3	2
+table	endgame	bishop	4	-6	3	13	19	7	10	-3	-9
+table	endgame	bishop	3	-12	-3	8	10	13	3	-7	-15
+table	endgame	bishop	2	-14	-18	-7	-1	4	-9	-15	-27
+table	endgame	bishop	1	-23	-9	-23	-5	-9	-16	-5	-17
+table	endgame	rook	8	13	10	18	15	12	12	8	5
+table	endgame	rook	7	11	13	13	11	-3	3	8	3
+table	endgame	rook	6	7	7	7	5	4	-3	-5	-3
+table	endgame	rook	5	4	3	13	1	2	1	-1	2
+table	endgame	rook	4	3	5	8	4	-5	-6	-8	-11
+table	endgame	rook	3	-4	0	-5	-1	-7	-12	-8	-16
+table	endgame	rook	2	-6	-6	0	2	-9	-9	-11	-3
+table	endgame	rook	1	-9	2	3	-1	-5	-13	4	-20
+table	endgame	queen	8	-9	22	22	27	27	19	10	20
+table	endgame	queen	7	-17	20	32	41	58	25	30	0
+table	endgame	queen	6	-20	6	9	49	47	35	19	9
+table	endgame	queen	5	3	22	24	45	57	40	57	36
+table	endgame	queen	4	-18	28	19	47	31	34	39	23
+table	endgame	queen	3	-16	-27	15	6	9	17	10	5
+table	endgame	queen	2	-22	-23	-30	-16	-16	-23	-36	-32
+table	endgame	queen	1	-33	-28	-22	-43	-5	-32	-20	-41
+table	endgame	king	8	-74	-35	-18	-18	-11	15	4	-17
+table	endgame	king	7	-12	17	14	17	17	38	23	11
+table	endgame	king	6	10	17	23	15	20	45	44	13
+table	endgame	king	5	-8	22	24	27	26	33	26	3
+table	endgame	king	4	-18	-4	21	24	27	23	9	-11
+table	endgame	king	3	-19	-3	11	21	23	16	7	-9
+table	endgame	king	2	-27	-11	4	13	14	4	-5	-17
+table	endgame	king	1	-53	-34	-21	-11	-28	-14	-24	-43
+weight	pawn	0
+weight	knight	1
+weight	bishop	1
+weight	rook	2
+weight	queen	4
+weight	king	0
+maximum	24

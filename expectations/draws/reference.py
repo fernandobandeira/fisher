@@ -34,8 +34,18 @@ For each depth from 1 to <depth> it prints every root move with its exact
 score, sorted best first, and the principal variation of each root move
 when exactly one variation reaches its score ("{pv}" otherwise). It is a
 module too: draws.py imports `root_scores`.
+
+The switch --evaluation=tables, added by fisher-b2e.2 on 2026-12-05 by an
+author who implements none of fisher-b2e.4 (fisher-r6y D162), scores the
+horizon by PeSTO's evaluation for the side to move instead of its material.
+It reads the tables through ../piece-square-tables/pesto.py
+(expectations/piece-square-tables/README.md). It may stand anywhere among the
+arguments, and combines with the other switches. --evaluation=material, the
+default, keeps the output what it was before, byte for byte. A script that
+imports this module sets EVALUATION = "tables" instead.
 """
 
+from pathlib import Path
 import sys
 
 import chess
@@ -65,6 +75,41 @@ def material(board):
     return total
 
 
+# The switch --evaluation=tables (fisher-b2e.2, fisher-r6y D162) scores a
+# position by PeSTO's tables wherever it was scored by its material.
+EVALUATION = "material"
+
+
+def evaluation(board):
+    """The material count, or with --evaluation=tables PeSTO's evaluation
+    (../piece-square-tables/pesto.py), for the side to move."""
+    if EVALUATION == "tables":
+        return _pesto().evaluate(board)
+    return material(board)
+
+
+def _pesto():
+    directory = str(Path(__file__).resolve().parents[1] / "piece-square-tables")
+    if directory not in sys.path:
+        sys.path.insert(0, directory)
+    import pesto
+    return pesto
+
+
+def evaluation_switch(arguments):
+    """Applies and removes --evaluation=material or --evaluation=tables."""
+    global EVALUATION
+    rest = []
+    for argument in arguments:
+        if argument.startswith("--evaluation="):
+            EVALUATION = argument.split("=", 1)[1]
+            if EVALUATION not in ("material", "tables"):
+                raise SystemExit(f"unknown evaluation {EVALUATION!r}")
+        else:
+            rest.append(argument)
+    return rest
+
+
 def draw_by_rule(board):
     """D119 at a position other than the root: True when it scores 0."""
     if board.is_repetition(3):
@@ -86,7 +131,7 @@ def negamax(board, remaining, ply):
     if draw_by_rule(board):
         return 0, [[]]
     if remaining == 0:
-        return material(board), [[]]
+        return evaluation(board), [[]]
     moves = list(board.legal_moves)
     if not moves:
         return (-(MATE - ply) if board.is_check() else 0), [[]]
@@ -138,7 +183,8 @@ def root_scores(board, depth):
 
 
 def main():
-    fen, depth, moves = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
+    arguments = evaluation_switch(sys.argv[1:])
+    fen, depth, moves = arguments[0], int(arguments[1]), arguments[2:]
     board = board_after(fen, moves)
     print(f"python-chess {chess.__version__}")
     print(f"start {fen}")

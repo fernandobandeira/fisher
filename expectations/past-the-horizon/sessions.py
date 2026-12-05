@@ -38,6 +38,11 @@ tests::past_the_horizon::print::the_reference_for_a_root -- --ignored --exact
 scored by material, PRINT_MATERIAL set, and prints the lines that start with
 PRINT without that word. It gives one variation per root move, so every
 changed principal variation reads {pv} and no ponder move is kept.
+
+--evaluation=tables (fisher-b2e.2, 2026-12-05) passes the switch of the same
+name to the reference: both forms then score by PeSTO's evaluation where they
+scored by material. It does not reach --rust, whose reference shares fisher's
+own evaluation (D35).
 """
 
 import re
@@ -168,8 +173,9 @@ def parse(path):
 
 
 def _stop_at_the_horizon(board, ply):
-    """Today's rule 3: the horizon by material, legal moves unasked."""
-    return R.material(board), [[]], 0
+    """Today's rule 3: the horizon by material, legal moves unasked (by
+    PeSTO's evaluation under --evaluation=tables)."""
+    return R.evaluation(board), [[]], 0
 
 
 def walk(board, depth, on, eligible=None):
@@ -283,6 +289,8 @@ def main():
             RUST = paths[0][len("--rust="):]
         elif paths[0].startswith("--write="):
             write = paths[0][len("--write="):]
+        elif paths[0].startswith("--evaluation="):
+            R.evaluation_switch(paths[:1])
         paths = paths[1:]
     for path in paths:
         replacements = {}

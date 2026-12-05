@@ -127,7 +127,7 @@ fn a_new_game_searches_as_a_fresh_game() -> Result<(), Box<dyn Error>> {
 /// `AFTER_NF3` on PR #182).
 #[test]
 fn the_variation_of_an_earlier_go_does_not_break_ties() -> Result<(), Box<dyn Error>> {
-    earlier_go_does_not_break_ties(PROMOTION, "a3b2", -500)
+    earlier_go_does_not_break_ties(PROMOTION, ["a3b2", "e3e2"], -500)
 }
 
 /// The check above at `TABLES_TIE`, ignored until fisher-b2e.4 activates
@@ -136,15 +136,16 @@ fn the_variation_of_an_earlier_go_does_not_break_ties() -> Result<(), Box<dyn Er
 #[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_variation_of_an_earlier_go_does_not_break_ties_under_the_tables()
 -> Result<(), Box<dyn Error>> {
-    earlier_go_does_not_break_ties(TABLES_TIE, "c1b2", -203)
+    earlier_go_does_not_break_ties(TABLES_TIE, ["c1b2", "c1d2"], -203)
 }
 
-/// At `fen`, `go depth 3` sends a move other than `first`, the first legal
-/// move, and a later `go depth 1` of the same game sends `first` at cp
-/// `score`, where it ties.
+/// At `fen`, `go depth 3` sends `earlier`, which ties `first`, the first
+/// legal move, to depth 1; a later `go depth 1` of the same game sends
+/// `first` at cp `score`. `earlier` is e3e2 at `PROMOTION` and c1d2 at
+/// `TABLES_TIE`, each best alone to depth 3 (the references above).
 fn earlier_go_does_not_break_ties(
     fen: &str,
-    first: &str,
+    [first, earlier_move]: [&str; 2],
     score: i32,
 ) -> Result<(), Box<dyn Error>> {
     let position = Position::from_fen(fen)?;
@@ -159,10 +160,10 @@ fn earlier_go_does_not_break_ties(
 
     let mut game = Game::default();
     let (_, earlier) = go(&mut game, fen, 3)?;
-    assert_ne!(
+    assert_eq!(
         move_text(earlier).as_deref(),
-        Some(first),
-        "the earlier go's best move is the first legal move, so this check cannot see it"
+        Some(earlier_move),
+        "the earlier go's best move"
     );
     let (depths, best_move) = go(&mut game, fen, 1)?;
     assert_eq!(move_text(best_move).as_deref(), Some(first));

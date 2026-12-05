@@ -535,7 +535,10 @@ and one minor piece, Black to move, with reference.py under the tables: to
 depth 1 c1b2 and c1d2 tie at cp -203 (c1d1 -237, e6e5 -242), and to depth 3
 c1d2 alone is best at cp -200. So `go depth 3` sends c1d2, and a later `go
 depth 1` must send c1b2, the first legal move; a copy that keeps the move
-order memory for the game sends c1d2. By the material count every move ties
+order memory for the game sends c1d2. The check names the earlier `go`'s
+move exactly, e3e2 at `PROMOTION` and c1d2 here: only a move that ties the
+first legal move to depth 1 can carry the tie into the next `go` (c1d1 and
+e6e5 score -237 and -242). By the material count every move ties
 to depth 3, so the successor fails on today's search at its first check
 that the earlier `go` sends another move.
 

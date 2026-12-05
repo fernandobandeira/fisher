@@ -453,10 +453,11 @@ for session in sessions:
 the horizon, as fisher's search did when this was written. Since D141 the
 search looks past the horizon, and `derive.py` was never brought up to that
 rule. By material it still gives the values below. Under
-`--evaluation=tables` it agrees with the references at 24 of the 27
-searches and differs at the three where a check or a capture follows a root
-move past the horizon (`4k2r/8/8/8/8/8/8/4K2R`, the same after e1g1, and
-1.e4 d5). The successors of both sessions are produced by
+`--evaluation=tables` it agrees with the references at 21 of the 27
+searches and differs at the six where a check or a capture follows a root
+move past the horizon: the four searches of `4k2r/8/8/8/8/8/8/4K2R` (517
+against 483, the position kept after a rejected command included), the
+same after e1g1 (15 against 9), and 1.e4 d5 (95 against 30). The successors of both sessions are produced by
 [`../piece-square-tables/restage.py`](../piece-square-tables/README.md#restaging-sessions-fisher-b2e3)
 `--plan`, whose rows in `../piece-square-tables/plan.tsv` give each search's
 position from the decisions above. They are listed in

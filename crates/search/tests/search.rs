@@ -39,8 +39,8 @@ type TestResult = Result<(), Box<dyn Error>>;
 const BLOCKED_PAWNS: &str = "4k3/8/8/p7/P7/8/8/4K3 w - - 98 50";
 
 /// The blocked pawns one ply nearer the fifty-move rule: every root move
-/// reaches a halfmove clock of 100 and scores 0, so all five tie at every
-/// depth under any evaluation (fisher-b2e.3; expectations/searchmoves/
+/// reaches a halfmove clock of 100 and scores 0, so all five tie under any
+/// evaluation (fisher-b2e.3; expectations/searchmoves/
 /// reference.py `--past-the-horizon`, under each `--evaluation`).
 const BLOCKED_PAWNS_AT_THE_RULE: &str = "4k3/8/8/p7/P7/8/8/4K3 w - - 99 50";
 
@@ -554,22 +554,26 @@ fn search_variations(
 
 #[test]
 fn several_variations_keep_legal_move_order_on_ties() -> TestResult {
-    // Every root move reaches a halfmove clock of 100 and scores 0 by D119,
-    // whatever the evaluation; at the starting position, which this check
-    // used before, the moves tied by the material count alone (fisher-b2e.3).
-    let root = Position::from_fen(BLOCKED_PAWNS_AT_THE_RULE)?;
-    let legal_moves = root.legal_moves();
-    assert_eq!(legal_moves.len(), 5);
-    for requested in [2, 3, 255] {
-        let requested = NonZeroU8::new(requested).ok_or("expected a positive setting")?;
-        // Every root move scores 0 at depths 1 and 2. D48 keeps legal move
-        // order on these ties.
-        let expected: Vec<_> = legal_moves
-            .iter()
-            .take(usize::from(requested.get()))
-            .map(Some)
-            .collect();
-        for depth in [1, 2] {
+    // Whatever the evaluation, every root move ties at 0 (fisher-b2e.3): at
+    // depth 1 from the blocked pawns at a halfmove clock of 99, where each
+    // root move reaches a clock of 100 and is a draw by D119; at depth 2 from
+    // the blocked pawns at 98, where each reply is that draw, so every root
+    // move is searched through its replies and scores 0 (reference.py
+    // `--past-the-horizon` under each `--evaluation`: 30 moves). At the
+    // starting position, which this check used before, the moves tied by the
+    // material count alone.
+    for (fen, depth) in [(BLOCKED_PAWNS_AT_THE_RULE, 1), (BLOCKED_PAWNS, 2)] {
+        let root = Position::from_fen(fen)?;
+        let legal_moves = root.legal_moves();
+        assert_eq!(legal_moves.len(), 5);
+        for requested in [2, 3, 255] {
+            let requested = NonZeroU8::new(requested).ok_or("expected a positive setting")?;
+            // D48 keeps legal move order on these ties.
+            let expected: Vec<_> = legal_moves
+                .iter()
+                .take(usize::from(requested.get()))
+                .map(Some)
+                .collect();
             let result = search_variations(&root, depth, requested, || false)
                 .ok_or("expected a finished result")?;
             let actual: Vec<_> = result
@@ -577,7 +581,7 @@ fn several_variations_keep_legal_move_order_on_ties() -> TestResult {
                 .iter()
                 .map(|(_, moves)| moves.first())
                 .collect();
-            assert_eq!(actual, expected);
+            assert_eq!(actual, expected, "{fen} at depth {depth}");
         }
     }
     Ok(())

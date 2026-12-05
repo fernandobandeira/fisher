@@ -24,9 +24,22 @@ pub(super) type ScoredVariation<'a> = (Score, &'a [Move]);
 /// no first variation. A closure returning `None` failed to finish.
 fn check_comparison_corpus(
     first_variation: impl Fn(&Position, u8) -> Option<(Score, Vec<Move>)>,
+    search: impl FnMut(&Position, u8, u8) -> Option<Vec<(Score, Vec<Move>)>>,
+) -> TestResult {
+    check_corpus(
+        |visit| visit_comparison_corpus(visit),
+        first_variation,
+        search,
+    )
+}
+
+/// `check_comparison_corpus` over the roots and depths `visit` gives.
+fn check_corpus(
+    visit: impl FnOnce(&mut dyn FnMut(&Position, u8) -> TestResult) -> TestResult,
+    first_variation: impl Fn(&Position, u8) -> Option<(Score, Vec<Move>)>,
     mut search: impl FnMut(&Position, u8, u8) -> Option<Vec<(Score, Vec<Move>)>>,
 ) -> TestResult {
-    visit_comparison_corpus(|root, depth| {
+    visit(&mut |root, depth| {
         let single = first_variation(root, depth);
         let first = single
             .as_ref()
@@ -637,42 +650,46 @@ fn corpus_rejects_a_duplicate_at_setting_three() -> TestResult {
     )
 }
 
+/// The runner visits `TIED_AT_DEPTH_ONE` first, then the corpus (fisher-b2e.3).
+/// There c1b2, the first legal move, and c1d2 tie to depth 1 under either
+/// evaluation: at cp -200 with every move by the material count, at cp -203
+/// alone under `PeSTO`'s tables (expectations/searchmoves/reference.py at the
+/// horizon, as `plain_minimax`, under each `--evaluation`). Swapping the two
+/// keeps every variation's rank, so only the comparison with setting 1
+/// catches it. The starting position, which the corpus visits first, tied
+/// its best moves by the material count alone; under the tables the rank
+/// would catch the swap there first.
 #[test]
 fn corpus_rejects_a_different_first_variation_at_setting_255() -> TestResult {
-    different_first_variation_at_setting_255(
-        "at depth 1, setting 255: first variation differs from the result at setting 1",
+    let tied = Position::from_fen(TIED_AT_DEPTH_ONE)?;
+    let result = check_corpus(
+        |visit| {
+            visit(&tied, 1)?;
+            visit_comparison_corpus(visit)
+        },
+        plain_first_variation,
+        |root, depth, requested| {
+            let mut variations = scored_variations(root, depth, requested);
+            if requested == 255
+                && let [first, second, ..] = variations.as_mut_slice()
+            {
+                std::mem::swap(first, second);
+            }
+            Some(variations)
+        },
+    );
+    assert_rejected(
+        result,
+        &format!(
+            "{TIED_AT_DEPTH_ONE} at depth 1, setting 255: \
+             first variation differs from the result at setting 1"
+        ),
     )
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3), with a changed
-/// assertion. The swap reaches the starting position first, whose best two
-/// moves tied at cp 0 by the material count, so the variations kept their
-/// ranks and only the comparison with setting 1 caught it. Under the tables
-/// g1f3 is best alone at cp 36 and d2d4 second at cp 35 to depth 1
-/// (reference.py `--evaluation=tables`), so the rank catches it first.
-/// `first_variation_must_match_the_single_score_and_all_moves` keeps the
-/// comparison with setting 1.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn corpus_rejects_a_different_first_variation_at_setting_255_under_the_tables() -> TestResult {
-    different_first_variation_at_setting_255(concat!(
-        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 at depth 1, setting 255: ",
-        "variation 1: expected score Centipawns(36) at this rank, got Centipawns(35)"
-    ))
-}
-
-fn different_first_variation_at_setting_255(reason: &str) -> TestResult {
-    let result = check_comparison_corpus(plain_first_variation, |root, depth, requested| {
-        let mut variations = scored_variations(root, depth, requested);
-        if requested == 255
-            && let [first, second, ..] = variations.as_mut_slice()
-        {
-            std::mem::swap(first, second);
-        }
-        Some(variations)
-    });
-    assert_rejected(result, reason)
-}
+/// The tie of deepening/tests/game.rs under the tables: c1b2 and c1d2 tie to
+/// depth 1 whatever the evaluation.
+const TIED_AT_DEPTH_ONE: &str = "8/8/4p3/8/8/3B4/5K2/2k5 b - - 0 1";
 
 #[test]
 fn corpus_requires_a_finished_result_at_a_terminal_root() -> TestResult {

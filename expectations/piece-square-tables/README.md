@@ -555,13 +555,15 @@ today's checks moved to them:
   with one reply, which cuts off. With the clock at 0, the replies scored 0
   by the material count alone.
 - **The blocked pawns at a halfmove clock of 99**: every root move is a
-  draw by rule, so all five tie at cp 0 at every depth (reference.py
-  `--past-the-horizon`, both evaluations).
+  draw by rule, so all five tie at cp 0 (reference.py `--past-the-horizon`,
+  both evaluations). Used at depth 1 only: at depth 2 every line would end
+  at ply 1, so the check uses the clock of 98 there, where all five root
+  moves still score 0 after their replies are searched (30 moves).
 
 | Check (successor: `_under_the_tables` added, unless named) | Before | Today | Successor under the tables |
 |---|---|---|---|
 | `search.rs` `depth_two_counts_only_moves_played`, `checks_for_an_interrupt_before_each_node` | blocked pawns, clock 0: 14 | clock 98: 14, the same interrupts | none: holds either way |
-| `search.rs` `several_variations_keep_legal_move_order_on_ties` | starting position, depths 1 and 2 | blocked pawns at clock 99, the five moves in legal order | none |
+| `search.rs` `several_variations_keep_legal_move_order_on_ties` | starting position, depths 1 and 2 | the five moves in legal order: blocked pawns at clock 99 to depth 1, at clock 98 to depth 2 | none |
 | `search.rs` `tied_root_moves_keep_legal_order_across_the_last_requested_place` | `7k/n7/8/8/8/8/8/R6K w`: a1a7 cp 500, then two at cp 200 | `k7/8/1QK5/8/8/8/8/8 w - - 99 50`: b6b7 mate 1, then the first two others in legal order at cp 0 (draws by rule; 23 nodes) | none |
 | `search.rs` `stalemate_on_the_horizon_scores_0_past_it` | b5a6 cp 900 at depths 1 and 2 | unchanged | b5a6 alone, cp 935 at both |
 | `search.rs` `free_capture_scores_the_material_left` | cp 500 | unchanged | cp 521 |
@@ -590,7 +592,7 @@ g1f3 g8f6), d2d4 second at cp 35 and cp -1; e2e4 scores cp 32 to depth 1.
 | `rejects_an_exact_root_score_that_the_moves_do_not_support` | a1a7 b5a7 at cp -200; "ends with material 300" | cp -156; "ends with evaluation 303" (pesto.py after a1a7 h8g8) |
 | `rejects_a_reply_copied_from_a_different_variation` | d2d4 e7e5, then e2e4 with that e7e5, at cp 0 | g1f3 g8f6 at cp 0, then d2d4 at cp -1 with that g8f6 |
 | `rejects_a_later_variation_with_a_worse_reply` | perft position 2: d5d6 h3g2 e2a6 at cp 200; 800 after h3g2 | a new root, below |
-| `corpus_rejects_a_different_first_variation_at_setting_255` | "first variation differs from the result at setting 1" | changed assertion, below |
+| `corpus_rejects_a_different_first_variation_at_setting_255` | the starting position: "first variation differs from the result at setting 1" | today and after: the runner visits `8/8/4p3/8/8/3B4/5K2/2k5 b` first, below; no successor |
 
 - **A later variation with a worse reply.** At perft position 2, d5d6 is
   still second to depth 3 under the tables (cp 343; e2a6 first at cp 415),
@@ -604,13 +606,18 @@ g1f3 g8f6), d2d4 second at cp 35 and cp -1; e2e4 scores cp 32 to depth 1.
   the principal variation, plain minimax scores Centipawns(-162), not
   Centipawns(-438)".
 - **A different first variation at setting 255.** The broken copy swaps the
-  first two variations. By the material count the starting position's best
-  two tie, so the swapped variations keep their ranks and only the
-  comparison with setting 1 caught them. Under the tables g1f3 (cp 36) and
-  d2d4 (cp 35) do not tie, so the rank catches the swap first, at the same
-  position. The successor expects that message.
-  `first_variation_must_match_the_single_score_and_all_moves` still checks
-  the comparison with setting 1.
+  first two variations at setting 255. By the material count the starting
+  position, which the corpus visits first, tied its best two moves, so the
+  swapped variations kept their ranks and only the comparison with setting 1
+  caught them. Under the tables g1f3 (cp 36) and d2d4 (cp 35) do not tie,
+  and the rank would catch the swap first. So the runner now visits
+  `8/8/4p3/8/8/3B4/5K2/2k5 b` at depth 1 before the corpus. There c1b2, the
+  first legal move, and c1d2 tie under either evaluation (cp -200 with every
+  move by the material count, cp -203 alone under the tables; reference.py
+  at the horizon), and the check expects the comparison with setting 1 to
+  catch the swap there. A copy of the runner that no longer makes that
+  comparison fails it on today's search and on the scratch tables tree (from
+  GPT-6.2 Astra's review of #281).
 
 ## Activation
 

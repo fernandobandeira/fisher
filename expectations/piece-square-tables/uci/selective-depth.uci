@@ -1,0 +1,70 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
+# The literal seldepths stand: at each of those depths no position at the
+# horizon has a capture, a promotion or a check, and every leaf of the tree
+# lies at the same ply, so no order of moves changes the deepest ply. The
+# blocked pawns' depth-2 total of 19 reads {nodes}: it depends on the order of
+# the replies under the tables.
+# Staged by fisher-esh.3 on 2026-12-01 for fisher-esh.6, which moves this file
+# into expectations/uci/ and registers it in crates/fisher/tests/transcripts.rs
+# when it sets SEARCH_SENDS_SELDEPTH. See expectations/past-the-horizon/seldepth/.
+# Claim (fisher-r6y D144, D151): every searched info line carries seldepth N
+# right after depth D, where N is the deepest ply the finished depth reached,
+# past the horizon included, and may be below D.
+# Spelling and place: Stockfish 19 (sf_19, edb0d9d), probes.txt in that
+# directory. N is stated where the reference gives it exactly, whatever the order
+# of moves: where nothing is played past the horizon (no position at the
+# horizon has a capture, a promotion to a queen or a check, D145), or where
+# every variation ends before the horizon. Elsewhere the record leaves it out,
+# which the runner reads as seldepth {seldepth}. The values count as the
+# glossary's Selective depth and the reference do: the root move is ply 1
+# (expectations/searchmoves/reference.py --past-the-horizon, "deepest ply").
+# Stockfish reports one more than that (its root counts as ply 1); see
+# its README.md, which leaves the count to fisher-esh.6.
+#
+# The starting position at depth 1: 20 root moves, none of which allows a
+# capture or gives check, so nothing is tried past the horizon and every
+# variation stops at ply 1. reference.py --past-the-horizon: deepest ply 1.
+> position startpos
+> go depth 1
+< info depth 1 seldepth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+< bestmove {legal}
+# A king against a king: every root move reaches insufficient material, a
+# draw by rule at ply 1 (D119, D120), so every variation ends there and the
+# selective depth stays 1 below depths 2 and 3 (D151). reference.py
+# --past-the-horizon: cp 0, 3 nodes and deepest ply 1 at every depth from 1
+# to 5. Totals after depth 1 read {nodes}, as in material-zero.uci.
+> position fen 7k/8/8/8/8/8/8/K7 w - - 0 1
+> go depth 3
+< info depth 1 seldepth 1 multipv 1 score cp 0 nodes 3 nps {nps} time {time} pv {pv}
+< info depth 2 seldepth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 seldepth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove {legal}
+# Kings far apart and blocked pawns: no capture or check within two plies,
+# so the selective depth is the depth, and the totals are the ones derived by
+# hand in startpos-depth-2.uci (5, then 19). reference.py
+# --past-the-horizon: deepest ply 1 and 2.
+> ucinewgame
+> position fen 4k3/8/8/p7/P7/8/8/4K3 w - - 0 1
+> go depth 2
+< info depth 1 seldepth 1 multipv 1 score cp 42 nodes 5 nps {nps} time {time} pv {pv}
+< info depth 2 seldepth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove {legal}
+# The mate past the horizon of mate-past-the-horizon.uci: the checkmate
+# is three plies from the root at depth 1, so N is at least 3, the length of
+# the variation, which the runner checks. How far the search went past the
+# horizon on other lines depends on its cutoffs; the reference without
+# cutoffs reaches ply 13, an upper bound. So N is open here.
+> position fen q6k/8/4Q1K1/p2p4/8/8/1p6/B7 w - - 0 1
+> go depth 1
+< info depth 1 seldepth {seldepth} multipv 1 score mate 2 nodes {nodes} nps {nps} time {time} pv a1b2 d5d4 b2d4
+< bestmove a1b2 ponder d5d4
+> quit
+! exit

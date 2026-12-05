@@ -1,0 +1,165 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
+# h8g8, the one legal move of 7k/8/5K1Q/8/8/8/8/8 b, scores cp -1022 at
+# depth 1 (the position after it is 1022 for White).
+# h8h7, the one legal move of 7k/8/5K2/6Q1/8/8/8/8 b, scores cp -1049 at
+# depth 1.
+# The blocked pawns' boundary of 18 and 19 nodes moves to the root with one
+# legal move 7k/5K2/8/8/8/3R2P1/8/8 b, at 19 and 20 nodes: under the tables
+# a reply after the first root move of the blocked pawns need not cut off at
+# once, so their depth-2 total depends on the order of the replies. The new
+# block was written by hand; restage.py --plan accepts it unchanged
+# (uci/README.md).
+# Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/. The search now looks past the
+# horizon (fisher-r6y D141 to D143); a node total stays exact only where no
+# position at the horizon has a capture, a promotion to a queen or a check
+# (D145). expectations/past-the-horizon/README.md lists each changed value,
+# old and new, and its source.
+# fisher-esh.3, 2026-12-01. Past the horizon the starting position's depth-2
+# total of 79 depends on the order of moves: after 1.e4 d5, for example, exd5
+# is tried past the horizon (D145). Its two cases move to a position where
+# no capture or check is possible within two plies, 4k3/8/8/p7/P7/8/8/4K3 w,
+# derived by hand as the 79 was: depth 1 plays the 5 king moves; depth 2
+# plays the first root move and its 5 replies (6 nodes), and each of the
+# other 4 root moves and one reply, which already scores cp 0 and cuts off
+# (2 nodes each): 5 + 6 + 4 * 2 = 19. Every position two plies in has
+# material 0 and nothing to try past the horizon, so the count does not
+# depend on the order of moves. reference.py --past-the-horizon plays 5 and
+# 30 nodes without cutoffs (deepest ply 1 and 2). The depth-5 bound below
+# rises from 3138 to 3276.
+#
+# Staged by fisher-4yn.1 on 2026-11-25 for a search that makes cutoffs.
+# Successor of uci/go-nodes.uci (fisher-5sg.5, 2026-11-25), whose sources stand:
+# April 2006 UCI specification https://backscattering.de/chess/uci/,
+# fisher-8ie, fisher-r6y D20, D24, D28 and D41, fisher-5sg decisions 2–6 and 10.
+# Perft: expectations/perft.epd. Full info spelling: Stockfish sf_19 (edb0d9d),
+# as cited in expectations/README.md. See README.md beside this session.
+#
+# Every node total at depth 2 or more reads {nodes}, as in uci/, except the
+# starting position at depth 2 (79) and the depth-2 total below the forced
+# position's sole legal move (23: no bound on the replies, so every one is
+# played; owner decision on PR #74). The startpos limits 439 and 440 change, the
+# 3137 case is dropped and the 3138 case accepts further depths.
+#
+# 439 and 440 become 78 and 79 (fisher-4yn, "Nodes" and "Expected sessions").
+# From the starting position, depth 1 enters the 20 root moves. Depth 2
+# enters 59 nodes: every root move has 20 replies and no capture is possible
+# within two plies, so every position two plies in has material 0. The
+# first root move costs 1 + 20 nodes and sets the root's score to cp 0.
+# Each of the other 19 costs 1 + 1, because its first reply already scores
+# cp 0, which proves the root move no better than the first: a cutoff. The
+# count does not depend on the order of moves. Total 20 + 59 = 79. A limit
+# of 78 interrupts depth 2 before its last node; 79 lets it finish. A search
+# without cutoffs enters 440 and fails the 79 case.
+#
+# The depth-5 boundary of the forced position (3137 and 3138) has no
+# total a search with cutoffs must reach: at depths 3 to 5 its count depends
+# on the order of moves. The 3137 case is dropped. The 3138 case stays, because
+# a search with cutoffs plays a subset of the moves the search without
+# cutoffs plays at each depth (Knuth and Moore, "An analysis of alpha-beta
+# pruning", Artificial Intelligence 6, 1975), so its total through depth 5 is
+# at most 3138 and depth 5 must finish. Deeper depths may also finish; the
+# repeated record accepts them. bestmove stays h8g8, the only legal move.
+# The owner decided this on 2026-11-25 (PR #74): drop 3137, keep 3138 and
+# accept depth 5 or deeper. Whether the score at each depth is correct is
+# left to the comparison with plain minimax in fisher-4yn.4.
+#
+# fisher-cba.8, 2026-11-29: every go from the starting position follows a
+# ucinewgame (owner decision D99). The totals above are derived for an empty
+# table; once the table lasts a game (D83), an earlier go would leave entries
+# that cut off depth 2 sooner. After ucinewgame a search equals one in a fresh
+# process (D91), so every expected value stands. The forced position needs no
+# ucinewgame: its go nodes 0 searches nothing, so go nodes 3276 is its first
+# search, and no earlier go reaches its positions; the nodes 1 that follows is
+# its own limit, and the root's only move must be entered for depth 1 to finish.
+> position startpos
+> ucinewgame
+> go nodes 0
+< bestmove {legal}
+
+> ucinewgame
+> go nodes 19
+< bestmove {legal}
+
+> ucinewgame
+> go nodes 20
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+< bestmove {legal}
+
+> ucinewgame
+> go nodes 21
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+< bestmove {legal}
+
+# One node short of depth 2 (fisher-4yn: 439 became 78; fisher-esh.3: the
+# blocked pawns' 18; fisher-b2e.3: under the tables the blocked pawns'
+# depth-2 total depends on the order of the replies, so the boundary moves to
+# a root with one legal move, whose depth 2 ends at 20 whatever the
+# evaluation: h8h7, then all 18 replies; uci/README.md).
+> position fen 7k/5K2/8/8/8/3R2P1/8/8 b - - 0 1
+> ucinewgame
+> go nodes 19
+< info depth 1 multipv 1 score cp -651 nodes 1 nps {nps} time {time} pv h8h7
+< bestmove h8h7
+
+# The exact cumulative limit (fisher-4yn: 440 became 79; fisher-esh.3: 19;
+# fisher-b2e.3: 20 at the root with one legal move).
+> ucinewgame
+> go nodes 20
+< info depth 1 multipv 1 score cp -651 nodes 1 nps {nps} time {time} pv h8h7
+< info depth 2 multipv 1 score cp -671 nodes 20 nps {nps} time {time} pv h8h7 d3d8
+< bestmove h8h7 ponder d3d8
+
+> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+# The only legal move pins the zero-limit answer (D20).
+> go nodes 0
+< bestmove h8g8
+
+# A limit of 3276 finishes at least depth 5 (Knuth and Moore 1975, above;
+# fisher-esh.3: 3138 was the total without cutoffs that stops at the horizon,
+# 3276 = 1 + 32 + 52 + 990 + 2201 the total of reference.py --past-the-horizon,
+# which plays every move inside the depth and every move it tries past it).
+> go nodes 3276
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
+< info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
+< info depth 5 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove h8g8
+
+# The sole node of depth 1 uses the entire limit. Hold the move (decision 5).
+> go infinite nodes 1
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv {pv}
+> isready
+< readyok
+# Rule 8. Reject both commands and keep the original position.
+> position fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1
+< info string {message:position rejected: waiting for stop}
+> go nodes 1
+< info string {message:go rejected: waiting for stop}
+> stop
+# D24. The following go uses the retained position.
+> go nodes 0
+< bestmove h8g8
+< bestmove h8g8
+> position fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1
+> go nodes 0
+< bestmove h8h7
+
+# The terminal response precedes the zero limit.
+> position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1
+> go nodes 0
+< info depth 0 score mate 0
+< bestmove 0000
+
+> quit
+! exit

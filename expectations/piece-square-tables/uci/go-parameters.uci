@@ -1,0 +1,173 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
+# h8g8, the one legal move of 7k/8/5K1Q/8/8/8/8/8 b, scores cp -1022 at
+# depth 1 (the position after it is 1022 for White).
+# h8h7, the one legal move of 7k/8/5K2/6Q1/8/8/8/8 b, scores cp -1049 at
+# depth 1.
+# Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/. The search now looks past the
+# horizon (fisher-r6y D141 to D143); a node total stays exact only where no
+# position at the horizon has a capture, a promotion to a queen or a check
+# (D145). expectations/past-the-horizon/README.md lists each changed value,
+# old and new, and its source.
+# Staged by fisher-5sg.9 on 2026-11-25. See README.md for derivation.
+# Sources: April 2006 UCI specification https://backscattering.de/chess/uci/
+# (go, info, bestmove and quit), and the owner's 2026-11-25 D17 answers
+# on fisher-5sg.10, recorded as fisher-r6y D49–D52 and D56.
+# fisher-5sg, "The go-parameters transcript", specifies the full successor.
+# D41 supplies the searched info spelling. D28 and fisher-5sg decision 10
+# specify the default and cumulative nodes. python-chess 1.11.2 and
+# published perft (expectations/perft.epd) supply the fixed-depth counts.
+# Scores follow fisher-2aj rules 1–7. The README beside this session shows
+# the working. The last four searches retain the active session's setup.
+# fisher-4yn.1, 2026-11-25: a node total at depth 2 or more reads {nodes},
+# except below a root with one legal move. Once the search makes cutoffs,
+# such a total depends on the order Position::legal_moves returns moves in,
+# which nobody chose (fisher-4yn, D36 and D38). A root with one legal move
+# puts no bound on the replies, so depth 2 there plays every one and its
+# total stays exact (owner decision on PR #74). Scores, depths, principal
+# variations, bestmove and the depth-1 totals (the number of legal moves at
+# the root) stay exact. A node count in these comments describes the search
+# without cutoffs before it.
+# fisher-2ha.5: go ponder holds its move until ponderhit (fisher-8ie rules 2 and 11).
+> position startpos
+> go depth 1
+# UCI go depth and fisher-5sg.5: one finished depth with 20 nodes.
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+# UCI bestmove and D5.
+< bestmove {legal}
+
+> go nodes 20
+# UCI go nodes and fisher-5sg.5: the twentieth node finishes depth 1.
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+# UCI bestmove and D5.
+< bestmove {legal}
+
+> go movetime 50
+# UCI go movetime and fisher-5sg.7: the time for the move is 50 ms.
+# D22/D31 leave 40 ms for the search after the margin.
+# D41 spells each finished-depth report. UCI bestmove and D5 give the move.
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove {legal}
+
+> go wtime 60000
+# D49 and D56 allow any finished depths in order. D41 spells info.
+# UCI bestmove requires one legal move. See README.md for D50 and the margin.
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove {legal}
+
+> go btime 60000
+# D51/D28 and fisher-5sg decision 10. See the README for the per-ply counts.
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+# UCI bestmove and D5. D51 supplies no limit from the clocks here.
+< bestmove {legal}
+> go winc 1000
+# D51/D28 and fisher-5sg decision 10. See the README for the per-ply counts.
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+# UCI bestmove and D5. D51 supplies no limit from the clocks here.
+< bestmove {legal}
+> go binc 1000
+# D51/D28 and fisher-5sg decision 10. See the README for the per-ply counts.
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+# UCI bestmove and D5. D51 supplies no limit from the clocks here.
+< bestmove {legal}
+> go movestogo 40
+# D51/D28 and fisher-5sg decision 10. See the README for the per-ply counts.
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+# UCI bestmove and D5. D51 supplies no limit from the clocks here.
+< bestmove {legal}
+> go mate 1
+# D28 and fisher-5sg decision 10. See the README for the per-ply counts.
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+# UCI bestmove and D5. D28 and fisher-5sg leave this parameter deferred.
+< bestmove {legal}
+> go searchmoves e2e4 d2d4
+# D28 and fisher-5sg decision 10. See the README for the per-ply counts.
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+# UCI bestmove and D5. D28 and fisher-5sg leave this parameter deferred.
+< bestmove {legal}
+> go ponder
+# D28 and fisher-5sg decision 10. See the README for the per-ply counts.
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+# Rule 2 as amended (fisher-2ha.5): the move of depth 4 is held until ponderhit.
+> isready
+< readyok
+> ponderhit
+# Rule 11: the search is go's, whose depth 4 already finished. UCI bestmove and D5.
+< bestmove {legal}
+# UCI position after an unknown prefix replaces a position with one legal move.
+> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+> go
+# D28 and fisher-5sg decision 10. See the README for the per-ply counts.
+# Past the horizon (fisher-r6y D141), a checkmate that stands on the horizon
+# is a mate, so the mate shows from depth 2; depth 1 shows material.
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
+# UCI bestmove and D5. Enumeration gives h8g8 as the sole legal move.
+< bestmove h8g8
+> \xff unknown position fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1
+> go
+# D28 and fisher-5sg decision 10. See the README for the per-ply counts.
+# Past the horizon (fisher-r6y D141), a checkmate that stands on the horizon
+# is a mate, so the mate shows from depth 2; depth 1 shows material.
+< info depth 1 multipv 1 score cp -1049 nodes 1 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
+# UCI bestmove and D5. Enumeration gives h8h7 as the sole legal move.
+< bestmove h8h7
+# The ignored command consumes its arguments, including position.
+> unknown setoption name Path value position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+> go
+# D28 and fisher-5sg decision 10. See the README for the per-ply counts.
+# Past the horizon (fisher-r6y D141), a checkmate that stands on the horizon
+# is a mate, so the mate shows from depth 2; depth 1 shows material.
+< info depth 1 multipv 1 score cp -1049 nodes 1 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
+# UCI bestmove and D5. Enumeration gives h8h7 as the sole legal move.
+< bestmove h8h7
+> go
+# D28 and fisher-5sg decision 10. See the README for the per-ply counts.
+# Past the horizon (fisher-r6y D141), a checkmate that stands on the horizon
+# is a mate, so the mate shows from depth 2; depth 1 shows material.
+< info depth 1 multipv 1 score cp -1049 nodes 1 nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
+# UCI bestmove and D5. The reference follows the prefixed position and skips the setoption value.
+< bestmove {legal}
+# UCI quit and D25 require clean exit with no further output.
+> quit
+! exit

@@ -681,9 +681,15 @@ tables:
 3. removes the `ignore` of every successor in [Successors in the tests of
    `search` and `deepening`](#successors-in-the-tests-of-search-and-deepening-fisher-b2e3),
    deletes the check each replaces, and drops the `MaterialCount` values no
-   check uses any more; it moves `past-the-horizon/exchanges.tsv` here over
-   `../past-the-horizon/exchanges.tsv` and deletes the exchanges checks that
-   read it from here.
+   check uses any more. The exchanges are the one exception, since their
+   values are data: it moves `past-the-horizon/exchanges.tsv` here over
+   `../past-the-horizon/exchanges.tsv`, keeps the two active checks that
+   read that file (`the_reference_meets_every_exchange`,
+   `the_search_meets_every_exchange`), and deletes the staged readers
+   (`the_reference_meets_every_exchange_under_the_tables`,
+   `the_search_meets_every_exchange_under_the_tables`), the constant
+   `EXCHANGES_UNDER_THE_TABLES` and the check that compares the two files
+   (`the_staged_exchanges_under_the_tables_keep_the_moves_of_today`).
 
 The values here are not edited. The literal scores of the sessions are
 restaged first, by fisher-b2e.3, with `--evaluation=tables`.

@@ -44,6 +44,14 @@ name to the reference: both forms then score by PeSTO's evaluation where they
 scored by material. Given with --rust it stops the run with a message: the
 Rust reference shares fisher's own evaluation (D35), the material count until
 fisher-b2e.4.
+
+Under --evaluation=tables it also checks every session before writing any
+(preflight): it refuses, naming the file, line and reason, a session with
+Syzygy commands or records, a command sent or rejected while a search runs,
+a command after unknown words, or a literal record its parser does not read;
+and a session whose literal values the reference does not reproduce when
+scored by material, which the material run settled by hand. Material output
+is unchanged.
 """
 
 import re
@@ -63,7 +71,7 @@ _MEMO = {}
 
 def _memo_past_the_horizon(board, ply):
     history = tuple(board.move_stack[-board.halfmove_clock:]) if board.halfmove_clock else ()
-    key = (board.fen(), history, ply)
+    key = (R.EVALUATION, board.fen(), history, ply)
     if key not in _MEMO:
         before = R.DEEPEST[0]
         R.DEEPEST[0] = 0
@@ -281,6 +289,82 @@ def describe(results, k):
     return R.uci_score(score), move.uci(), [" ".join(m.uci() for m in pv) for pv in pvs]
 
 
+UCI_COMMANDS = {"uci", "debug", "isready", "setoption", "register", "ucinewgame",
+                "position", "go", "stop", "ponderhit", "quit"}
+LITERAL_RECORD = re.compile(r"^<\*? .*\bscore (cp|mate) -?\d+|^< bestmove [a-h1-8]{4}")
+# A root with no legal move: checkmate or stalemate, which no evaluation changes.
+TERMINAL_RECORD = re.compile(r"^< info depth 0 score (mate 0|cp 0)$")
+
+
+def static_refusals(path):
+    """The reasons this driver cannot score `path` under --evaluation=tables,
+    found by reading it: what its parser and position tracking do not model."""
+    reasons = []
+    searching = False
+    in_search = False
+    for number, raw in enumerate(open(path, encoding="utf-8").read().split("\n"), 1):
+        where = f"{path}:{number}"
+        if raw.startswith("> ") or raw.startswith(">CR "):
+            text = decode(raw.split(" ", 1)[1])
+            if "syzygy" in text.lower():
+                reasons.append(f"{where}: a Syzygy option; the reference here probes no table")
+            for command in re.split(r"\r\n|\r|\n", text):
+                words = tokens(command)
+                if not words or not words[0]:
+                    continue
+                if words[0] not in UCI_COMMANDS and any(w in UCI_COMMANDS for w in words[1:]):
+                    reasons.append(f"{where}: a command after unknown words ({command.strip()!r}); "
+                                   "the parser reads only a command in first place")
+                if words[0] == "go":
+                    if searching:
+                        reasons.append(f"{where}: go sent while a search runs (busy state)")
+                    searching = in_search = True
+                elif words[0] in ("position", "setoption", "ucinewgame") and searching:
+                    reasons.append(f"{where}: {words[0]} sent while a search runs (busy state); "
+                                   "the parser would adopt it")
+        elif raw.startswith("<"):
+            if "waiting for stop" in raw:
+                reasons.append(f"{where}: a command rejected while searching")
+            if "tbhits" in raw or raw.startswith("< info string Found"):
+                reasons.append(f"{where}: a Syzygy record; the reference here probes no table")
+            if LITERAL_RECORD.search(raw) and not TERMINAL_RECORD.match(raw):
+                if not (INFO.match(raw) or BEST.match(raw)):
+                    reasons.append(f"{where}: a literal record the parser does not read")
+                elif not in_search:
+                    reasons.append(f"{where}: a literal record outside any search")
+            if raw.startswith("< bestmove"):
+                searching = False
+    return reasons
+
+
+def preflight(paths):
+    """Under --evaluation=tables (fisher-b2e.2), stop before anything is
+    written unless every session can be scored correctly: none of the cases
+    static_refusals finds, and, scored by material, the reference here must
+    reproduce every literal value the session holds now, with nothing left to
+    review by hand. A session that fails is a limit of this driver, which the
+    material run met with fixes by hand; fisher-b2e.3 restages it otherwise."""
+    reasons = []
+    for path in paths:
+        reasons += static_refusals(path)
+    if not reasons:
+        chosen = R.EVALUATION
+        R.EVALUATION = "material"
+        disagreements = []
+        try:
+            run(paths, None, report=False, disagreements=disagreements)
+        finally:
+            R.EVALUATION = chosen
+        reasons += [f"{path}:{number}: scored by material, the driver gives {note}, "
+                    "not the session's value" if "->" in note else
+                    f"{path}:{number}: {note}, which the driver leaves to a hand review"
+                    for path, number, note in disagreements]
+    if reasons:
+        raise SystemExit(
+            f"--evaluation={R.EVALUATION}: nothing written; this driver cannot score:\n  "
+            + "\n  ".join(reasons))
+
+
 def main():
     global RUST
     paths = sys.argv[2:]
@@ -298,6 +382,18 @@ def main():
             "--rust asks the Rust reference, which scores by fisher's own evaluation "
             f"(material until fisher-b2e.4), not by --evaluation={R.EVALUATION}"
         )
+    if R.EVALUATION != "material":
+        preflight(paths)
+    run(paths, write)
+
+
+def run(paths, write, report=True, disagreements=None):
+    """Examine each session, print what changes, and with `write` write the
+    changed sessions. Without `report` nothing is printed or written, and
+    every record the selected reference does not reproduce is appended to
+    `disagreements` as (path, line, reason)."""
+    say = print if report else (lambda *args, **kwargs: None)
+    disagreements = [] if disagreements is None else disagreements
     for path in paths:
         replacements = {}
         searches = parse(path)
@@ -327,12 +423,13 @@ def main():
                     if move in search.board.legal_moves:
                         listed.append(move)
                 eligible = set(listed) or None
-            print(f"## {path}:{search.line} go {' '.join(search.go)} | {search.board.fen()} | moves {len(search.board.move_stack)} | multipv {search.multipv}")
+            say(f"## {path}:{search.line} go {' '.join(search.go)} | {search.board.fen()} | moves {len(search.board.move_stack)} | multipv {search.multipv}")
             cache = {}
             last_depth = None
             for number, raw, what in literal:
                 if what == "REPEATED-LITERAL":
-                    print(f"  {number}: REVIEW repeated literal: {raw}")
+                    say(f"  {number}: REVIEW repeated literal: {raw}")
+                    disagreements.append((path, number, "a repeated record with a literal value"))
                     continue
                 if isinstance(what, re.Match) and "depth" in what.re.groupindex:
                     depth = int(what.group("depth"))
@@ -363,7 +460,9 @@ def main():
                         quiet = all(horizon_quiet(search.board, d) for d in range(1, depth + 1))
                         if not quiet:
                             notes.append(f"NODES {nodes} -> {{nodes}} (D145)")
-                    print(f"  {number}: {'CHANGE ' if notes else 'same   '}{raw[:110]}{' :: ' + '; '.join(notes) if notes else ''}")
+                    say(f"  {number}: {'CHANGE ' if notes else 'same   '}{raw[:110]}{' :: ' + '; '.join(notes) if notes else ''}")
+                    disagreements.extend((path, number, note) for note in notes
+                                         if not note.startswith("OFF-MISMATCH"))
                     if notes and new:
                         line = raw
                         if score != "{score}":
@@ -378,7 +477,11 @@ def main():
                     move = what.group("move")
                     ponder = what.group("ponder")
                     if last_depth is None or move == "0000" or not list(search.board.legal_moves):
-                        print(f"  {number}: REVIEW bestmove without literal depth: {raw}")
+                        say(f"  {number}: REVIEW bestmove without literal depth: {raw}")
+                        legal = [m.uci() for m in search.board.legal_moves]
+                        # No legal move (0000), or the only one: no evaluation changes it.
+                        if not (move == "0000" and not legal) and legal != [move.lower()]:
+                            disagreements.append((path, number, "a bestmove with no literal depth before it"))
                         continue
                     depth = last_depth
                     if (depth, True) not in cache:
@@ -393,7 +496,8 @@ def main():
                         seconds = {pv.split()[1] if len(pv.split()) > 1 else None for s, m, pvs in new if m.uci() == move for pv in [" ".join(x.uci() for x in p) for p in pvs]}
                         if seconds != {ponder}:
                             notes.append(f"PONDER {ponder} -> {seconds}")
-                    print(f"  {number}: {'CHANGE ' if notes else 'same   '}{raw}{' :: ' + '; '.join(notes) if notes else ''} (depth {depth})")
+                    say(f"  {number}: {'CHANGE ' if notes else 'same   '}{raw}{' :: ' + '; '.join(notes) if notes else ''} (depth {depth})")
+                    disagreements.extend((path, number, note) for note in notes)
                     if notes:
                         if len(best_moves) == 1:
                             line = f"< bestmove {best_moves[0]}"
@@ -403,7 +507,7 @@ def main():
                             line = "< bestmove {legal}"
                         replacements[number] = line
             sys.stdout.flush()
-        if write and replacements:
+        if write and replacements and report:
             import os
             lines = open(path, encoding="utf-8").read().split("\n")
             for number, line in replacements.items():

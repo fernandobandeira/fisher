@@ -327,9 +327,43 @@ remains, and why it is safe:
 - The past-the-horizon runs of `search.py` and `options.py` compare against
   the ordinary run's output. Neither can run under the tables until
   fisher-b2e.3 restages their stops.
-- `sessions.py --write` keeps a committed literal only where the selected
-  evaluation gives the same value; it replaces the rest or marks them
-  REVIEW.
+- `sessions.py --write` (`../past-the-horizon/`) replaces a literal record
+  it reads where the selected evaluation gives another value. Under the
+  tables it first checks every session given, before writing any
+  (`preflight`), and refuses each one it cannot score, naming the file, the
+  line and the reason. The third review of #271 found two such cases. Its
+  parser skips records with `tbhits` and copies them through. Its position
+  tracking adopts a `position` the engine rejected while searching, and it
+  misses a `go` behind unknown words.
+  - **What is refused.** Syzygy commands or records; a command sent or
+    rejected while a search runs; a command after unknown words; a literal
+    score or move record the parser does not read, or one outside any
+    search. Then a material pre-pass: scored by material, the selected
+    reference must reproduce every literal value the session holds, with
+    nothing left for review by hand. The terminal `info depth 0 score mate
+    0` (or `cp 0`), a `bestmove 0000` with no legal move, and a bestmove
+    that is the root's only legal move are allowed, since no evaluation
+    changes them.
+  - **Over the 168 sessions of `../uci/`, one at a time, on 2026-12-05.**
+    81 are accepted; 77 are refused (47 for Syzygy, 39 for records the
+    parser does not read, such as `seldepth` or `tbhits` fields, 14 for the
+    busy state, 2 for a command after unknown words, and 2 by the material
+    pre-pass alone: `fen-boards/promoted-marker.uci` and
+    `fen-pilot/field-counts.uci`); 10 did not finish within five minutes.
+    Some sessions are refused for more than one reason. fisher-b2e.3
+    restages the refused ones by other means.
+  - **Checked against the reference.** `go-depth.uci`, accepted, is
+    rewritten with `cp -1022` for h8g8 and `cp 36` for the starting position
+    at depth 1, and keeps `cp 0` at depth 2. That is what
+    `../searchmoves/reference.py --past-the-horizon --evaluation=tables`
+    gives.
+  - **Material output.** It is unchanged: the original and the new script
+    print the same for 157 of the 168 sessions, and the 34 sessions both
+    write are byte for byte the same. The other 11, the large positions
+    `--rust` exists for, did not finish within two minutes per run, nor six
+    of them within fifteen, so they were not compared. On the material path
+    the script differs from the original only in printing through `say`
+    and collecting what it does not reproduce.
 - `draws-root-scores.py` reads `../draws/root-scores.tsv` for its roots and
   depths alone. `second-occurrence.py` asserts a fixture and fails under
   the tables. `draws.py` reads games and PGNs, and `syzygy.py`,

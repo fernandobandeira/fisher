@@ -212,6 +212,19 @@ fn with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same(
 /// #223). The comparison under either form of the reference sees it.
 #[test]
 fn a_wrong_score_for_an_unchosen_root_move_fails() -> TestResult {
+    wrong_score_for_an_unchosen_root_move("cp -100")
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): the reference
+/// scores d1d5 cp -87 (reference.py `--past-the-horizon
+/// --evaluation=tables`).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_wrong_score_for_an_unchosen_root_move_fails_under_the_tables() -> TestResult {
+    wrong_score_for_an_unchosen_root_move("cp -87")
+}
+
+fn wrong_score_for_an_unchosen_root_move(reference: &str) -> TestResult {
     const QUEEN: &str = "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1";
     let honest = standing_in(Draws::ByRule, Horizon::LookPast);
     let wrong = move |earlier: &[Position], position: &Position, depth, requested| {
@@ -234,7 +247,7 @@ fn a_wrong_score_for_an_unchosen_root_move_fails() -> TestResult {
             compare(&wrong, Draws::ByRule, horizon, &[], &position, 1),
             Err(format!(
                 "{QUEEN} after 0 earlier positions at depth 1: \
-                 the search scores d1d5 cp -9999, the reference cp -100"
+                 the search scores d1d5 cp -9999, the reference {reference}"
             )),
             "{horizon:?}"
         );

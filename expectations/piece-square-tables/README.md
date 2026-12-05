@@ -619,6 +619,56 @@ g1f3 g8f6), d2d4 second at cp 35 and cp -1; e2e4 scores cp 32 to depth 1.
   comparison fails it on today's search and on the scratch tables tree (from
   GPT-6.2 Astra's review of #281).
 
+### `search`: past the horizon, quiescence and killer moves
+
+| Check (successor: `_under_the_tables` added, unless named) | Before | Successor under the tables | From |
+|---|---|---|---|
+| `past_the_horizon::replay::a_capture_taken_back_past_the_depth_ends_where_the_material_is_the_score` (successor `…_ends_where_the_evaluation_is_the_score`) | d1d5 c6d5 ends at -100 ("material") | -87 ("evaluation") | pesto.py, `7k/8/8/3p4/8/8/8/7K w` |
+| `past_the_horizon::replay::past_the_depth_a_side_in_check_plays_any_move_and_may_not_stand_pat` | h1d5 g8h7 d5a8 at 500 | 555 | pesto.py, -555 for Black |
+| `past_the_horizon::replay::past_the_depth_a_stalemate_scores_0` | the stalemate at the horizon, 900 | 966 | pesto.py, -966 for Black |
+| `quiescence::quiescence_scores_check_as_a_draw_and_otherwise_uses_material_at_the_maximum_ply` (successor `…_uses_the_evaluation_at_the_maximum_ply`) | 800 and -900 | 921 and -1055; the two in check stay 0 | pesto.py |
+| `killer_moves::a_quiet_cutoff_fills_only_the_killer_slot_at_its_ply` | window (-501, -500), -500 | window (-581, -580), -580 | pesto.py: 580 for White after Kh7 |
+| `past_the_horizon::staged::a_wrong_score_for_an_unchosen_root_move_fails` | the reference scores d1d5 cp -100 | cp -87 | reference.py `--past-the-horizon --evaluation=tables` |
+| `past_the_horizon::mates::stopping_at_the_horizon_misses_the_rook_mate_at_depth_three` | d3c2 cp 500 (twenty moves tied) | d3c4 cp 546, alone | reference.py `--evaluation=tables`, at the horizon |
+| `past_the_horizon::mates::every_broken_reference_is_seen_by_the_rook_mate` | the mate scored as material: d3c2 cp 500 | d3c4 cp 546; the other three still find the mate | the copy of reference.py below |
+| `past_the_horizon::exchanges::the_reference_meets_every_exchange`, `the_search_meets_every_exchange` | `../past-the-horizon/exchanges.tsv` | [`past-the-horizon/exchanges.tsv`](past-the-horizon/exchanges.tsv) | below |
+
+**The exchanges.** [`past-the-horizon/exchanges.tsv`](past-the-horizon/exchanges.tsv)
+is the successor of `../past-the-horizon/exchanges.tsv`, in its fields.
+Under the tables reference.py at the horizon still chooses each move of
+today alone, and past the horizon one root move reaches the best score in
+each position: d1g4 cp 809, e2d4 cp -83, e4c5 cp 36, h1d5 cp 541, d3c5
+cp 153, d4d5 cp 718 (depth 2), b5a6 cp 935. The check
+`the_staged_exchanges_under_the_tables_keep_the_moves_of_today` runs now:
+the names, positions, depths and moves of today are those of the file it
+replaces, and no listed best move is the move of today.
+
+**The rook mate scored as material.** The broken reference `MateAsMaterial`
+scores a checkmate at the horizon or past it by the evaluation. The value
+came from this copy of reference.py's search, run from
+`../searchmoves/`:
+
+```python
+import chess, reference as R
+R.PAST_THE_HORIZON, R.EVALUATION = True, "tables"
+searched = R.past_the_horizon
+def mate_as_evaluation(board, ply):
+    if board.is_check() and not any(board.legal_moves):
+        return R.evaluation(board), [[]], 0
+    return searched(board, ply)
+R.past_the_horizon = mate_as_evaluation
+results, _ = R.root(chess.Board("8/8/5R2/k7/8/3K4/8/8 w - - 0 1"), 3, set())
+# best cp 546, by d3c4 alone; by the material count twenty moves tie at cp 500
+```
+
+**Not restaged here.** `past_the_horizon::exchanges::every_broken_reference_fails_an_exchange`
+pins the first error of each broken reference at each exchange, 28
+messages formed by the comparison of `past_the_horizon.rs` (scores, chosen
+move, node bounds, replay, prefixes). Under the tables those messages need a
+reference with each breakage and that comparison's order of checks. It
+fails once the search evaluates by the tables, and is left for a later part
+(see the ticket).
+
 ## Activation
 
 fisher-b2e.4, in the same change that makes the search evaluate by the
@@ -631,7 +681,9 @@ tables:
 3. removes the `ignore` of every successor in [Successors in the tests of
    `search` and `deepening`](#successors-in-the-tests-of-search-and-deepening-fisher-b2e3),
    deletes the check each replaces, and drops the `MaterialCount` values no
-   check uses any more.
+   check uses any more; it moves `past-the-horizon/exchanges.tsv` here over
+   `../past-the-horizon/exchanges.tsv` and deletes the exchanges checks that
+   read it from here.
 
 The values here are not edited. The literal scores of the sessions are
 restaged first, by fisher-b2e.3, with `--evaluation=tables`.

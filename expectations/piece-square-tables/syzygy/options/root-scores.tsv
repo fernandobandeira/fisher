@@ -4,6 +4,7 @@
 # it, the principal variation when exactly one reaches the score ({pv}
 # otherwise), and robust: yes when no remembered score can change it.
 # Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
+# Restaged by fisher-b2e.3 on 2026-12-05 with options.py sessions --evaluation=tables (PeSTO's tables, expectations/piece-square-tables/README.md).
 probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	d4e5	cp 373	d4e5	yes
 probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	f2e4	cp 325	f2e4	yes
 probe-depth-2	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	SyzygyProbeDepth=2 SyzygyProbeLimit=4	1	f2d3	cp 314	f2d3	yes

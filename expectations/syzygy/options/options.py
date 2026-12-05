@@ -1019,6 +1019,11 @@ def command_sessions(past):
         "# otherwise), and robust: yes when no remembered score can change it.",
         source.rstrip("\n"),
     ]
+    if reference.EVALUATION == "tables":
+        # fisher-b2e.3: say how a table scored by the tables was written.
+        scores.append("# Restaged by fisher-b2e.3 on 2026-12-05 with options.py sessions"
+                      + (" --past-the-horizon" if past else "")
+                      + " --evaluation=tables (PeSTO's tables, expectations/piece-square-tables/README.md).")
     written = {}
     for name, fen, depth, path, options, shown, header in SESSIONS:
         session = search_session(name, fen, depth, path, options, shown, past, text, scores)
@@ -1155,6 +1160,12 @@ def defaults_sessions():
             if session.name.endswith("-no-path.uci"):
                 continue
             original = session.read_text()
+            if reference.EVALUATION == "tables":
+                # The copied fisher-b2e.3 preface names where its successor
+                # goes; this copy goes to uci/syzygy/options/defaults/.
+                original = original.replace(
+                    "file over its namesake in expectations/uci/syzygy/search/. The search then",
+                    "file over its namesake in expectations/uci/syzygy/options/defaults/. The search then", 1)
             lines = original.split("\n")
             found = [i for i, line in enumerate(lines) if line.startswith("< info string Found ")]
             if len(found) != 1:

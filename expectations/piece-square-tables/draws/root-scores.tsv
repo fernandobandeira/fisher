@@ -4,6 +4,7 @@
 # it, and the principal variation when exactly one reaches the score ({pv}
 # otherwise).
 # Written by fisher-01c.1 on 2026-11-29 with draws.py on python-chess 1.11.2.
+# Restaged by fisher-b2e.3 on 2026-12-05 with draws.py sessions --evaluation=tables (PeSTO's tables, ../piece-square-tables/README.md).
 opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	a2d2	cp 1522	a2d2
 opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	g8f6	cp 1443	g8f6
 opening-4-moves	1nb1k1nr/1pp2pp1/4p2p/8/3p1P2/5N2/2qPPKPP/5BR1 b k - 1 22	c2b1 g1h1 b1a2 h1g1 a2b1 g1h1 b1a2 h1g1	1	b8c6	cp 1443	b8c6

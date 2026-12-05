@@ -6,6 +6,7 @@
 # score, no when a position below is probed on one path and not on
 # another (../../syzygy/search/README.md, Remembered scores).
 # Written by fisher-esh.8 on 2026-12-02 with search.py sessions --past-the-horizon on python-chess 1.11.2.
+# Restaged by fisher-b2e.3 on 2026-12-05 with search.py sessions --past-the-horizon --evaluation=tables (PeSTO's tables, expectations/piece-square-tables/README.md).
 won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	f2d3	cp 314	f2d3	yes
 won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	f2e4	cp 311	f2e4 g3f4	yes
 won-capture	8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1	test-data/syzygy	1	d4e3	cp 275	d4e3	yes

@@ -510,6 +510,11 @@ def command_sessions(tables_dir, past=False):
         "# another (" + ("../../syzygy/search/" if past else "") + "README.md, Remembered scores).",
         source.rstrip("\n"),
     ]
+    if reference.EVALUATION == "tables":
+        # fisher-b2e.3: say how a table scored by the tables was written.
+        scores.append("# Restaged by fisher-b2e.3 on 2026-12-05 with search.py sessions"
+                      + (" --past-the-horizon" if past else "")
+                      + " --evaluation=tables (PeSTO's tables, expectations/piece-square-tables/README.md).")
     text = []
     home = PAST if past else HERE
     out = home / "uci"

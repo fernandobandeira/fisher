@@ -248,11 +248,17 @@ wrote. Under the tables every row also holds with D121, as
 
 ## Every changed value, old and new
 
-Line numbers are those of the namesake in `../../uci/`. Every change is a
-score, except `startpos-depth-2.uci` line 53, a node total that becomes
-`{nodes}` for the reason above. No literal variation, bestmove or ponder
-move of these sessions changes: where a session had one, it is still the
-only one under the tables.
+Line numbers are those of the namesake in `../../uci/`. In the sessions
+outside `syzygy/` every change is a score, except the node totals that become
+`{nodes}` for the reasons above (`startpos-depth-2.uci` line 53, and the
+blocked pawns of `go-nodes.uci` and `selective-depth.uci`). No literal
+variation, bestmove or ponder move of those sessions changes: where a session
+had one, it is still the only one under the tables. The Syzygy sessions,
+written afresh by their generators, also change literal variations and
+bestmoves. In `syzygy/options/cursed-capture.uci` and
+`syzygy/options/during-search-rule.uci`, for example, d7f5 (cp 33) replaces
+g7g5 (cp 1) at depths 2 and 3, variation and bestmove alike. Their tables
+below list each record.
 
 #### `draws/fifty-moves.uci`
 

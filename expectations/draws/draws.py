@@ -329,6 +329,10 @@ def command_sessions():
         "# otherwise).",
         SOURCE.rstrip("\n"),
     ]
+    if reference.EVALUATION == "tables":
+        # fisher-b2e.3: say how a table scored by the tables was written.
+        scores.append("# Restaged by fisher-b2e.3 on 2026-12-05 with draws.py sessions --evaluation=tables "
+                      "(PeSTO's tables, ../piece-square-tables/README.md).")
     text = []
     for name, start, moves, multipv, depth in SESSIONS:
         board = reference.board_after(start, moves.split())

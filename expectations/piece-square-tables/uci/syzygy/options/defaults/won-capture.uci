@@ -7,7 +7,7 @@
 # responses.
 #
 # Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
-# file over its namesake in expectations/uci/syzygy/search/. The search then
+# file over its namesake in expectations/uci/syzygy/options/defaults/. The search then
 # evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
 # the scores below that are not table results come from them, not from the
 # material count. expectations/piece-square-tables/uci/README.md lists each

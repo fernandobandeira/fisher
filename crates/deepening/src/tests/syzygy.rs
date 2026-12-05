@@ -350,6 +350,22 @@ fn a_failed_root_rank_reports_the_table_read_error_before_the_search() -> TestRe
 
 #[test]
 fn changing_the_probe_limit_discards_scores_from_the_previous_limit() -> TestResult {
+    probe_limit_sequence([(7, 19_999), (0, 400), (7, 19_999)])
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05): at limit 0 the depth-two score is cp 398, the score of the
+/// staged successor of `expectations/uci/syzygy/options/limit-0.uci`
+/// (`expectations/syzygy/options/options.py --evaluation=tables`); the table
+/// win at limit 7 is unchanged. fisher-b2e.4 removes the `ignore` and deletes
+/// the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_probe_limit_change_discards_scores_under_the_tables() -> TestResult {
+    probe_limit_sequence([(7, 19_999), (0, 398), (7, 19_999)])
+}
+
+fn probe_limit_sequence(limits: [(usize, i32); 3]) -> TestResult {
     let mut game = Game::default();
     game.set_tablebase_directories(&[DIRECTORY])?;
     let request = staged_request(WON_CAPTURE)?;
@@ -358,8 +374,9 @@ fn changing_the_probe_limit_discards_scores_from_the_previous_limit() -> TestRes
     // At limit 0 the table and its generation are reset. This gives the
     // same starting state as loading the catalog after setting the limit in
     // expectations/uci/syzygy/options/limit-0.uci:29–36. Its depth-two
-    // score is cp 400. The score at limit 7 comes from won-capture.uci.
-    for (probe_limit, expected) in [(7, 19_999), (0, 400), (7, 19_999)] {
+    // score is cp 400 (cp 398 under the tables). The score at limit 7 comes
+    // from won-capture.uci.
+    for (probe_limit, expected) in limits {
         let options = TablebaseProbing {
             syzygy_probe_limit: probe_limit,
             ..TablebaseProbing::default()

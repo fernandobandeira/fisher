@@ -349,6 +349,18 @@ tables (`the_reference_gives_every_staged_root_score` and its namesakes in
 `options` and `draws` pass). The search with remembered entries meets every
 robust row the two count tests read; only the count is pinned.
 
+The three that the values review of #277 named pin a literal of their own,
+which no staged table holds:
+
+| Successor | Replaces | Expected under the tables | From |
+|---|---|---|---|
+| `search` `tests::syzygy::the_replay_follows_d137_below_a_root_in_the_tables_under_the_tables` | `the_replay_follows_d137_below_a_root_in_the_tables` | with DTZ, c6c5 e1e2 at cp 65 (was c6c5 e1d2 at cp 100) | `reference.py --past-the-horizon --evaluation=tables`, depth 2: the one variation |
+| `search` `tests::syzygy::with_dtz_random_3_320_scores_c6c5_by_the_tables` | the last assertion of `with_dtz_a_root_in_the_tables_probes_nothing_below_it` | c6c5 cp 65 at depth 2 (was cp 100) | the same, and `search.py`'s D137 check |
+| `deepening` `tests::syzygy::a_probe_limit_change_discards_scores_under_the_tables` | `changing_the_probe_limit_discards_scores_from_the_previous_limit` | 19999, 398, 19999 (was 19999, 400, 19999) | the staged successor of `syzygy/options/limit-0.uci` at depth 2 |
+
+The other tests of `search` and `deepening` that depend on the evaluation
+are listed on the ticket and are not yet staged here.
+
 ## Every changed value, old and new
 
 Line numbers are those of the namesake in `../../uci/`. In the sessions

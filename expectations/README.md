@@ -709,6 +709,14 @@ which committed outputs a command regenerates and matched at HEAD with the
 switch on material, and which no command regenerates. The check of fisher's
 evaluation in the tests of `search` is ignored until fisher-b2e.4.
 
+fisher-b2e.3 wrote [`piece-square-tables/restage.py`](piece-square-tables/README.md#restaging-sessions-fisher-b2e3)
+on 2026-12-05 to restage sessions under the tables in its place. It reads a
+narrow grammar in full and refuses a whole session whose records fall outside
+it, so it meets the six requirements the reviews of fisher-b2e.2 recorded;
+`piece-square-tables/test-restage.py` holds each, and a broken copy of the
+script fails each case. Scored by material it reproduces the sessions it
+accepts as committed, but for one node total that holds by material alone.
+
 ## FEN pilot decisions
 
 fisher-cke.2 staged the [expected values for the five FEN pilot decisions](fen-pilot/README.md)

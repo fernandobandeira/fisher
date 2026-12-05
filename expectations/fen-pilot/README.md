@@ -449,6 +449,20 @@ for session in sessions:
               "drawn: " + (" ".join(drawn) or "none"), sep="\t")
 ```
 
+**Historical (fisher-b2e.3, 2026-12-05).** `derive.py` scores depth 1 at
+the horizon, as fisher's search did when this was written. Since D141 the
+search looks past the horizon, and `derive.py` was never brought up to that
+rule. By material it still gives the values below. Under
+`--evaluation=tables` it agrees with the references at 24 of the 27
+searches and differs at the three where a check or a capture follows a root
+move past the horizon (`4k2r/8/8/8/8/8/8/4K2R`, the same after e1g1, and
+1.e4 d5). The successors of both sessions are produced by
+[`../piece-square-tables/restage.py`](../piece-square-tables/README.md#restaging-sessions-fisher-b2e3)
+`--plan`, whose rows in `../piece-square-tables/plan.tsv` give each search's
+position from the decisions above. They are listed in
+[`../piece-square-tables/uci/README.md`](../piece-square-tables/uci/README.md).
+Use that, not `derive.py`, for these sessions' values.
+
 Saved as `derive.py`, it runs from `expectations/uci/fen-pilot/` as
 `python3 derive.py [--evaluation=tables] field-counts.uci move-letter-case.uci` with
 python-chess 1.11.2, and prints one line for each of the 27 searches (the

@@ -450,6 +450,29 @@ def main():
 """, plan=[(2, 4, pawns, "-", 1, "1")],
          written=[f"< info depth 1 seldepth {{seldepth}} multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}"])
 
+    # The second review of #276: go-depth.uci with only its line 79 changed
+    # from mate 0 to cp 0. With the plan's rows the checkmate is written
+    # right; without the row that covers it the session is refused.
+    session = (HERE.parent / "uci" / "go-depth.uci").read_text(encoding="utf-8").split("\n")
+    assert session[78] == "< info depth 0 score mate 0", session[78]
+    session[78] = "< info depth 0 score cp 0"
+    rows = [tuple(line.split("\t")[1:7]) for line in (HERE / "plan.tsv").read_text(encoding="utf-8").splitlines()
+            if line.startswith("go-depth.uci\t")]
+    status, output, written = run_many({"go-depth.uci": "\n".join(session)}, plan=rows)
+    text = written.get("go-depth.uci", "").split("\n")
+    if status == 0 and len(text) > 78 and text[78] == "< info depth 0 score mate 0":
+        print("ok   review2 go-depth.uci line 79 written right")
+    else:
+        FAILURES.append("review2 go-depth.uci line 79 written right")
+        print(f"FAIL review2 go-depth.uci line 79 written right: {output}")
+    uncovered = [row for row in rows if row[0] != "78"]
+    status, output, written = run_many({"go-depth.uci": "\n".join(session)}, plan=uncovered)
+    if status == 1 and "line 79: a literal searched value outside every row" in output:
+        print("ok   review2 go-depth.uci line 79 needs its row")
+    else:
+        FAILURES.append("review2 go-depth.uci line 79 needs its row")
+        print(f"FAIL review2 go-depth.uci line 79 needs its row: {output}")
+
     # And a value that holds: material is reproduced.
     status, output, text = run(f"""> position startpos
 > go depth 1
@@ -545,7 +568,7 @@ BROKEN = {
 FILES = [("piece-square-tables", "restage.py"), ("piece-square-tables", "test-restage.py"),
          ("piece-square-tables", "pesto.py"), ("piece-square-tables", "pesto.tsv"),
          ("searchmoves", "reference.py"), ("past-the-horizon", "second-occurrence.py"),
-         ("uci/multipv", "handshake.uci")]
+         ("uci/multipv", "handshake.uci"), ("uci", "go-depth.uci"), ("piece-square-tables", "plan.tsv")]
 
 
 def scratch_copy(directory):

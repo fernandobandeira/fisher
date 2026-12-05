@@ -12,3 +12,4 @@ go-nodes.uci	132	139	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go nodes 3276: de
 go-nodes.uci	142	154	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go infinite nodes 1, stopped: one node, h8g8 alone, finishes depth 1 and leaves no node for depth 2
 go-nodes.uci	155	155	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go nodes 0 from the kept position; h8g8 is the one legal move
 go-nodes.uci	157	158	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	any	go nodes 0; h8h7 is the one legal move
+go-nodes.uci	162	164	fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1	-	1	1	go nodes 0 at a checkmate: the terminal report precedes the zero limit

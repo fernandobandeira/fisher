@@ -42,7 +42,9 @@ pondering/unchanged-true.uci	47	53	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	
 pondering/unchanged-true.uci	55	60	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	2	2	go depth 2 with MultiPV 2
 pondering/unchanged-true.uci	63	68	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go depth 4
 castling-letters/kingside-h.uci	15	27	fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1	-	1	1	go depth 1; H grants the kingside right as K does (owner decision on fisher-4h7), so this is kingside-k.uci's position
+castling-letters/kingside-h.uci	39	43	fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1	e1g1 e8d8 g1f2 d8c8 f2e3 c8b7 e3d4 b7a6 d4c5 a6a5 f1a1	1	1	go depth 1 at the checkmate the moves reach (H grants the kingside right): depth 0 reports mate 0
 castling-letters/kingside-kk.uci	15	27	fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1	-	1	1	go depth 1; KK grants the kingside right as K does (owner decision on fisher-4h7), so this is kingside-k.uci's position
+castling-letters/kingside-kk.uci	39	43	fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1	e1g1 e8d8 g1f2 d8c8 f2e3 c8b7 e3d4 b7a6 d4c5 a6a5 f1a1	1	1	go depth 1 at the checkmate the moves reach (KK grants the kingside right): depth 0 reports mate 0
 fen-boards/excess-material-black.uci	35	44	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go depth 1 from the position kept after the three rejected FENs
 fen-boards/excess-material-black.uci	52	59	fen rrr1k3/ppppppp1/8/8/8/8/8/4K3 b - - 0 1	-	1	1	go depth 1 from the accepted FEN
 fen-boards/excess-material-white.uci	37	45	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go depth 1 from the position kept after the three rejected FENs
@@ -83,6 +85,8 @@ go-depth.uci	61	63	startpos	-	1	1	go depth 1 nodes 497: the depth limit
 go-depth.uci	64	66	startpos	-	1	1	go nodes 497 depth 1: the depth limit
 go-depth.uci	69	71	startpos	-	1	1	go depth 2 nodes 20: depth 1 enters its 20 legal moves (no capture, promotion or check at its horizon, D145), and no node is left for depth 2
 go-depth.uci	72	74	startpos	-	1	1	go nodes 20 depth 2: as above
+go-depth.uci	78	80	fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1	-	1	1	go depth 2 at a checkmate: depth 0 reports mate 0
+go-depth.uci	83	85	fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1	-	1	1	go depth 0 at the same checkmate: the terminal report precedes the zero limit
 go-movetime.uci	41	44	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	any	go movetime 0: no depth is known; h8h7 is the one legal move
 go-infinite.uci	33	41	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go depth infinite: an infinite search; h8g8 is the one legal move
 go-infinite.uci	47	64	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	the go behind an unknown word; the go and position sent while searching are rejected; h8g8 is the one legal move
@@ -127,6 +131,7 @@ go-nodes.uci	108	115	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go nodes 3276: de
 go-nodes.uci	118	130	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go infinite nodes 1, stopped: one node, h8g8 alone, finishes depth 1 and leaves none for depth 2; the position and go sent while searching are rejected
 go-nodes.uci	131	131	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go nodes 0 from the kept position; h8g8 is the one legal move
 go-nodes.uci	133	134	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	any	go nodes 0; h8h7 is the one legal move
+go-nodes.uci	138	140	fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1	-	1	1	go nodes 0 at a checkmate: the terminal report precedes the zero limit
 fen-pilot/field-counts.uci	38	40	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go depth 1
 fen-pilot/field-counts.uci	48	50	fen 4k2r/8/8/8/8/8/8/4K2R w - - 0 1	-	1	1	two fields: no castling, no en passant, clocks 0 and 1 (fisher-aii)
 fen-pilot/field-counts.uci	53	55	fen 4k2r/8/8/8/8/8/8/4K2R b - - 0 1	-	1	1	two fields, Black to move

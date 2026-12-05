@@ -104,6 +104,14 @@ cp -1022. `go-parameters.uci` applies the position behind `\xff unknown` at
 line 125 (the bestmove h8h7 at line 135 shows it), and the setoption of an
 undeclared option at line 137 consumes the rest of its line.
 
+Each terminal record (a depth-0 score and `bestmove 0000`) sits in a row
+that establishes its checkmate or stalemate, as plan mode now requires
+(second review of #276). The rows added for that are in
+`castling-letters/kingside-h` and `-kk`, two in `go-depth`, one in
+`go-nodes`, and two in `pondering/no-ponder-move` (layer 3). With only its
+line 79 changed from `mate 0` to `cp 0`, `go-depth.uci` is written back with
+`mate 0`, and refused when that row is missing: `test-restage.py` holds both.
+
 Four rule-level points:
 
 - **Node limits.** A `go nodes` row is kept only where the limit decides

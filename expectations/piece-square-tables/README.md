@@ -739,8 +739,8 @@ venv/bin/python -I restage.py --evaluation=tables ../uci/startpos.uci           
 venv/bin/python -I restage.py --evaluation=tables --write=<dir> ../uci/<s>.uci...  # write successors
 venv/bin/python -I restage.py --evaluation=material ../uci/<s>.uci...             # the confidence check
 venv/bin/python -I restage.py --evaluation=tables --self-test ../uci/<s>.uci...   # against reference.py
-venv/bin/python -I test-restage.py            # the six requirements; all cases pass
-venv/bin/python -I test-restage.py --broken   # every broken copy fails a case
+venv/bin/python -I test-restage.py            # the six requirements and the review's; all cases pass
+venv/bin/python -I test-restage.py --broken   # every broken copy fails its case
 ```
 
 Its docstring gives the grammar and the rule for each value. In short:
@@ -789,6 +789,49 @@ in `test-restage.py`, and `--broken` undoes each in a copy of `restage.py`:
 | 4. A rejected `position startpos Moves e2e4` is played | `moves` exactly, each move lowercase and legal, or the session is refused | `4 Moves`, `4 uppercase move` | yes |
 | 5. A literal `bestmove` judged at a stale depth | The `bestmove` is judged at the go's own depth N, after the shape check has required every depth up to N | `5 bestmove at the last depth` (a5a4 at depth 1, c7e6 at depth 2), `5 a missing depth` | yes |
 | 6. Literal moves in unread shapes, records after `bestmove` | `{seldepth}` is read; a literal seldepth, a repeated record, and any searched record after `bestmove` refuse | `6 seldepth placeholder with a literal pv` (b1a3 becomes g1f3), `6 literal seldepth`, `6 record after bestmove`, `6 repeated record` | yes |
+
+### From the review of pull request #272
+
+GPT-6.2 Astra's review (at a9a3468) found the cutoff search in agreement
+with the reference wherever it compared. Its findings were about which
+position or record gets read, and each has a case in `test-restage.py` and a
+broken copy that fails it:
+
+1. **The terminal score.** A root with no legal move keeps its score, which
+   is checked against check: `mate 0` for checkmate and `cp 0` for stalemate,
+   written right where a session swaps them.
+2. **FENs fisher rejects.** `fisher_fen_error` follows
+   `crates/rules/src/fen.rs` rule by rule. It covers move counters within
+   u64 (and a fullmove number of at least 1), eight ranks of eight files, one
+   king each and not adjacent, the side not to move not in check, no pawn on
+   rank 1 or 8, excess material, castling pieces at home, and an en passant
+   square with its pawn. A FEN it rejects refuses the session, since fisher
+   would keep its old position.
+3. **Line endings.** The session is read as bytes and split at LF, as the
+   runner's `lines()` splits it. A CR anywhere refuses the session, since
+   Python's text mode would read a lone CR as a line of its own. The written
+   successor comes from the same lines.
+4. **Option limits.** `MultiPV` 1 to 255, `Hash` 1 to 33554432 and `Ponder`
+   `true` or `false`, as `crates/uci/src/lib.rs` declares them. Any other
+   value, option or spelling refuses the session.
+5. **Replies tied to their commands.** `id`, `option` and `uciok` must answer
+   an earlier `uci`, and `readyok` an earlier `isready`, once each. After
+   `quit` or `! eof` no command may follow.
+6. **`--broken`** first requires the unchanged suite to pass in a scratch
+   copy, and then each broken copy to fail the case named for it.
+7. **`--self-test`** gives reference.py its own D119 and the D121 of
+   `../past-the-horizon/second-occurrence.py`, not this script's rule.
+   `test-restage.py` checks `Rules.second_occurrence` against the eight D121
+   verdicts of `test-data/second-occurrence-fortress.tsv`.
+8. **A malformed move** (`a1a1`) is a line-numbered refusal. An unexpected
+   error refuses its session alone, and the batch goes on.
+9. **CI.** `.github/workflows/restage.yml` runs `test-restage.py` and
+   `--broken` with python-chess from the hash-pinned requirements of the
+   real-clock match.
+
+After the fixes, scored by material, the script still accepts the same 29
+sessions and reproduces them as before. Under the tables it writes every
+session it wrote before, byte for byte.
 
 ### The confidence check
 

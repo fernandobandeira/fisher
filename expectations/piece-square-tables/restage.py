@@ -25,31 +25,40 @@ on an accepted session it must reproduce every record as committed.
 What it accepts (anything else refuses the whole session):
 
 - Lines: blank lines, comments (#), `> ` sends, `< ` replies, `! eof`,
-  `! exit`, `! fail`. A repeated record (`<* `), `>CR`, and a send whose
+  `! exit`, `! fail`, split at LF as the runner splits them; a session with a
+  CR byte anywhere is refused. A repeated record (`<* `), `>CR`, and a send whose
   decoded text holds anything but printable ASCII words separated by single
   spaces are refused: the runner splits such sends in ways this script does
   not follow.
 - Commands: `uci`, `isready`, `ucinewgame`, `quit`, `setoption name MultiPV
-  value N`, `setoption name Hash value N`, `setoption name Ponder value
-  true|false`, `position startpos [moves ...]`, `position fen <six fields>
+  value N` (1 to 255), `setoption name Hash value N` (1 to 33554432),
+  `setoption name Ponder value true|false` (fisher's limits,
+  crates/uci/src/lib.rs), `position startpos [moves ...]`, `position fen <six fields>
   [moves ...]` and `go` or `go depth N`. A command the engine would reject,
   or any other command (`go infinite`, `go nodes`, `go ponder`, `stop`,
   `ponderhit`, Syzygy options, unknown words), refuses the session.
 - Positions: the castling field is `-` or letters of KQkq in that order; the
-  six fields are what python-chess 1.11.2 reads, is_valid, with no more
-  pieces than promotions allow; the word `moves` exactly, each move in
+  six fields pass every rule of fisher's Position::from_fen
+  (crates/rules/src/fen.rs: move counters within u64, the fullmove number at
+  least 1, eight ranks of eight files, one king each and not adjacent, the
+  side not to move not in check, no pawn on rank 1 or 8, no excess material,
+  castling pieces at home, an en passant square with its pawn), and are what
+  python-chess 1.11.2 reads back field for field, is_valid; the word `moves` exactly, each move in
   lowercase UCI and legal. A session with any `info string` reply is refused,
   because such a reply is how fisher rejects a command, so the position that
   a later search starts from is not certain (requirements 2 and 4 of the
   fisher-b2e.2 comments on fisher-b2e.3). `ucinewgame` keeps a position set
   up without moves; after moves it leaves the position unknown until the
   next `position`, and a `go` from an unknown position is refused.
+- Replies: `id`, `option` and `uciok` answer an earlier `uci`, `readyok` an
+  earlier `isready`, each once and in the order sent; any other is refused.
+  After `quit` or `! eof` no command may follow (`! exit` and `! fail` may).
 - Searches: after a `go`, no send until its `bestmove` reply. The replies of
   a `go depth N` (bare `go` is depth 4, D28) are exactly, in order, for each
   depth from 1 to N, one full-spelling searched info record for each
   variation 1 to min(MultiPV, legal moves), then one `bestmove`. A root with
-  no legal move answers `info depth 0 score mate 0` or `cp 0`, then
-  `bestmove 0000`. Any other shape, any reply after the `bestmove`, or a
+  no legal move answers `info depth 0 score mate 0` (checkmate) or `cp 0`
+  (stalemate), then `bestmove 0000`; the score is checked and written right. Any other shape, any reply after the `bestmove`, or a
   searched record outside a search, is refused (requirements 5 and 6).
 - Searched records: `info depth D [seldepth {seldepth}] multipv K score S
   nodes N nps {nps} time {time} pv P`. A literal seldepth, nps or time, a
@@ -170,8 +179,10 @@ class Rules:
         self.root_length = root_length
 
     def drawn(self, board):
-        if BY_RULE(board):
-            return True
+        return BY_RULE(board) or self.second_occurrence(board)
+
+    def second_occurrence(self, board):
+        """D121 alone."""
         after = len(board.move_stack) - self.root_length
         # A position recurs at least four plies later, all of them reversible,
         # and the earlier one must lie at ply 1 or later: so after >= 5 and a
@@ -394,6 +405,75 @@ def excess_material(board):
     return False
 
 
+U64_MAX = (1 << 64) - 1
+
+
+def fisher_fen_error(fields):
+    """Why crates/rules/src/fen.rs (Position::from_fen) rejects these six
+    fields, or None: the same rules, in its order. fisher keeps its position
+    after a rejection, so a session that sends such a FEN is refused."""
+    placement, color, castling, en_passant, halfmove, fullmove = fields
+    if color not in ("w", "b"):
+        return "side to move must be w or b"
+    if castling != "-":
+        if any(letter not in "KQkq" for letter in castling) or len(set(castling)) != len(castling):
+            return "castling rights must use K, Q, k, q, or - without duplicates"
+    if en_passant != "-":
+        if not re.fullmatch(r"[a-h][1-8]", en_passant):
+            return "invalid en passant square"
+        if en_passant[1] != ("6" if color == "w" else "3"):
+            return "en passant square has the wrong rank for the side to move"
+    for text, least in ((halfmove, 0), (fullmove, 1)):
+        # Unsigned decimal digits that fit u64 (fen.rs decimal); the fullmove
+        # number is a NonZeroU64.
+        if not re.fullmatch(r"[0-9]+", text) or int(text) > U64_MAX or int(text) < least:
+            return "a move counter outside fisher's u64 limits"
+    ranks = placement.split("/")
+    if len(ranks) != 8:
+        return "piece placement must have eight ranks"
+    for rank in ranks:
+        files = 0
+        for character in rank:
+            if files >= 8:
+                return "each rank must have eight files"
+            if character in "12345678":
+                files += int(character)
+            elif character.lower() in "pnbrqk":
+                files += 1
+            else:
+                return "unknown piece letter in FEN"
+        if files != 8:
+            return "each rank must have eight files"
+    board = chess.Board(None)
+    board.set_board_fen(placement)
+    board.turn = chess.WHITE if color == "w" else chess.BLACK
+    kings = {c: list(board.pieces(chess.KING, c)) for c in chess.COLORS}
+    if len(kings[chess.WHITE]) != 1 or len(kings[chess.BLACK]) != 1:
+        return "FEN must have exactly one king for each color"
+    if chess.square_distance(kings[chess.WHITE][0], kings[chess.BLACK][0]) <= 1:
+        return "a position cannot have adjacent kings"
+    if board.is_attacked_by(board.turn, kings[not board.turn][0]):
+        return "the color that is not the side to move cannot be in check"
+    if any(chess.square_rank(s) in (0, 7) for s in board.pieces(chess.PAWN, chess.WHITE) | board.pieces(chess.PAWN, chess.BLACK)):
+        return "a position cannot have a pawn on rank 1 or rank 8"
+    if excess_material(board):
+        return "a position cannot have excess material"
+    homes = {"K": (chess.E1, chess.H1, chess.WHITE), "Q": (chess.E1, chess.A1, chess.WHITE),
+             "k": (chess.E8, chess.H8, chess.BLACK), "q": (chess.E8, chess.A8, chess.BLACK)}
+    for letter in castling.replace("-", ""):
+        king, rook, side = homes[letter]
+        if board.piece_at(king) != chess.Piece(chess.KING, side) or board.piece_at(rook) != chess.Piece(chess.ROOK, side):
+            return "castling rights require the king and rook on their home squares"
+    if en_passant != "-":
+        target = chess.parse_square(en_passant)
+        mover = not board.turn
+        step = 8 if mover == chess.WHITE else -8
+        origin, destination = target - step, target + step
+        if board.piece_at(target) or board.piece_at(origin) or board.piece_at(destination) != chess.Piece(chess.PAWN, mover):
+            return "en passant requires a pawn on its destination and empty origin and target squares"
+    return None
+
+
 def set_position(words, number):
     """The position of an accepted `position` command, or Refused."""
     if words[:1] == ["startpos"]:
@@ -406,6 +486,9 @@ def set_position(words, number):
             raise Refused(number, "a FEN of fewer than six fields")
         if fields[2] != "-" and not re.fullmatch(r"K?Q?k?q?", fields[2]):
             raise Refused(number, f"castling field {fields[2]!r} is not - or KQkq letters")
+        error = fisher_fen_error(fields)
+        if error:
+            raise Refused(number, f"a FEN fisher rejects ({error}), keeping its position")
         try:
             board = chess.Board(" ".join(fields))
         except ValueError as error:
@@ -422,7 +505,10 @@ def set_position(words, number):
         for text in rest[1:]:
             if not MOVE.match(text):
                 raise Refused(number, f"move {text!r} is not lowercase UCI")
-            move = chess.Move.from_uci(text)
+            try:
+                move = chess.Move.from_uci(text)
+            except ValueError:
+                raise Refused(number, f"move {text!r} is not a UCI move")
             if move not in board.legal_moves:
                 raise Refused(number, f"move {text} is illegal")
             board.push(move)
@@ -439,16 +525,39 @@ class Search:
         self.best = None  # (line number, match)
 
 
+def session_lines(path):
+    """The lines of a session as the transcript runner reads them, split at
+    LF alone. A CR anywhere is refused: Python's text mode would turn a lone
+    CR into a line of its own where the runner's lines() keeps it inside the
+    line, so the two could read different records (review of #272)."""
+    data = Path(path).read_bytes()
+    if b"\r" in data:
+        raise Refused(data[: data.index(b"\r")].count(b"\n") + 1, "a CR byte in the session")
+    try:
+        return data.decode("utf-8").split("\n")
+    except UnicodeDecodeError as error:
+        raise Refused(0, f"the session is not UTF-8: {error}")
+
+
+# The options fisher declares (crates/uci/src/lib.rs), with the values it
+# accepts; any other value or option, or another spelling, refuses the session.
+MULTIPV_RANGE = (1, 255)
+HASH_RANGE = (1, 33_554_432)
+
+
 def read(path):
     """Every search of the session, or Refused."""
-    text = Path(path).read_text(encoding="utf-8")
-    if text.endswith("\n"):
-        text = text[:-1]
+    lines = session_lines(path)
+    text = "\n".join(lines[:-1] if lines[-1] == "" else lines)
     board = chess.Board()
     multipv = 1
     searches = []
     search = None  # the search whose replies are being read
     ended = False
+    closed = False  # after quit or ! eof no command reaches fisher
+    # Replies owed to the commands that ask for them, oldest first: "uci"
+    # (id, option lines, then uciok) and "isready" (readyok).
+    owed = []
     for number, raw in enumerate(text.split("\n"), 1):
         if raw == "" or raw.startswith("#"):
             continue
@@ -461,6 +570,8 @@ def read(path):
         if raw.startswith("> "):
             if search is not None:
                 raise Refused(number, "a command sent while a search runs")
+            if closed:
+                raise Refused(number, "a command after quit or end of input")
             command = raw[2:]
             if "\\" in command or not command or command != command.strip() or "  " in command:
                 raise Refused(number, f"a send this script does not split: {command!r}")
@@ -468,7 +579,11 @@ def read(path):
             if not all(WORD.match(w) for w in words):
                 raise Refused(number, f"a send with bytes other than printable ASCII: {command!r}")
             verb = words[0]
-            if verb in ("uci", "isready", "quit") and len(words) == 1:
+            if verb in ("uci", "isready") and len(words) == 1:
+                owed.append(verb)
+                continue
+            if verb == "quit" and len(words) == 1:
+                closed = True
                 continue
             if verb == "ucinewgame" and len(words) == 1:
                 # Sent while idle it keeps the position (the runner retains
@@ -479,10 +594,13 @@ def read(path):
                 continue
             if verb == "setoption":
                 if len(words) == 5 and words[1] == "name" and words[3] == "value":
-                    if words[2] == "MultiPV" and re.fullmatch(r"[1-9][0-9]*", words[4]) and int(words[4]) <= 500:
-                        multipv = int(words[4])
+                    number_value = int(words[4]) if re.fullmatch(r"[1-9][0-9]*", words[4]) else None
+                    if words[2] == "MultiPV" and number_value is not None \
+                            and MULTIPV_RANGE[0] <= number_value <= MULTIPV_RANGE[1]:
+                        multipv = number_value
                         continue
-                    if words[2] == "Hash" and re.fullmatch(r"[1-9][0-9]*", words[4]):
+                    if words[2] == "Hash" and number_value is not None \
+                            and HASH_RANGE[0] <= number_value <= HASH_RANGE[1]:
                         continue
                     if words[2] == "Ponder" and words[4] in ("true", "false"):
                         continue
@@ -491,6 +609,8 @@ def read(path):
                 board = set_position(words[1:], number)
                 continue
             if verb == "go":
+                if owed:
+                    raise Refused(number, f"a go before the reply to {owed[0]}")
                 if len(words) == 1:
                     depth = DEFAULT_DEPTH
                 elif len(words) == 3 and words[1] == "depth" and re.fullmatch(r"[1-9][0-9]?", words[2]):
@@ -520,7 +640,7 @@ def read(path):
             if TERMINAL.match(raw):
                 if search is None:
                     raise Refused(number, "a depth-0 record outside a search")
-                search.records.append((number, "terminal"))
+                search.records.append((number, raw))
                 continue
             best = BEST.match(raw)
             if best:
@@ -532,17 +652,28 @@ def read(path):
             if QUIET_REPLY.match(raw):
                 if search is not None:
                     raise Refused(number, "a reply inside a search")
+                # Each reply answers the oldest command still owed one.
+                handshake = raw.startswith(("< id ", "< option ")) or raw == "< uciok"
+                expected = "uci" if handshake else "isready"
+                if not owed or owed[0] != expected:
+                    raise Refused(number, f"{raw!r} answers no command sent")
+                if raw in ("< uciok", "< readyok"):
+                    owed.pop(0)
                 continue
             raise Refused(number, f"a reply this script does not read: {raw!r}")
         if raw in ("! eof", "! exit", "! fail"):
             if search is not None:
                 raise Refused(number, "the session ends while a search runs")
-            if raw != "! eof":
+            if raw == "! eof":
+                closed = True
+            else:
                 ended = True
             continue
         raise Refused(number, f"a record this script does not read: {raw!r}")
     if search is not None:
         raise Refused(search.number, "a search without bestmove")
+    if owed:
+        raise Refused(0, f"no reply to {owed[0]}")
     for search in searches:
         check_shape(search)
     return searches
@@ -551,15 +682,15 @@ def read(path):
 def check_shape(search):
     legal = list(search.board.legal_moves)
     if not legal:
-        if [kind for _, kind in search.records] != ["terminal"] or search.best[1].group("move") != "0000" \
-                or search.best[1].group("ponder"):
+        if len(search.records) != 1 or isinstance(search.records[0][1], re.Match) \
+                or search.best[1].group("move") != "0000" or search.best[1].group("ponder"):
             raise Refused(search.number, "a root with no legal move needs depth 0 and bestmove 0000")
         return
     width = min(search.multipv, len(legal))
     expected = [(d, k) for d in range(1, search.depth + 1) for k in range(1, width + 1)]
     found = []
     for number, info in search.records:
-        if info == "terminal":
+        if not isinstance(info, re.Match):
             raise Refused(number, "a depth-0 record at a root with legal moves")
         found.append((int(info.group("depth")), int(info.group("multipv"))))
     if found != expected:
@@ -583,6 +714,12 @@ class Change:
 def restage(search, changes, mentions):
     board = search.board
     if not list(board.legal_moves):
+        # A root with no legal move: checkmate is mate 0, stalemate cp 0
+        # (D41), whatever the evaluation. A wrong one is written right.
+        number, old = search.records[0]
+        new = "< info depth 0 score " + ("mate 0" if board.is_check() else "cp 0")
+        if new != old:
+            changes.append(Change(number, old, new, [f"terminal {old[2:]} -> {new[2:]}"]))
         return
     rules = Rules(len(board.move_stack))
     single = board.legal_moves.count() == 1
@@ -674,11 +811,19 @@ def second_moves(board, rules, depth, root):
 
 def self_test(board, depth):
     """Raises if any root move's score or variations differ from reference.py."""
-    rules = Rules(len(board.move_stack))
+    # reference.py's own D119, and D121 from ../past-the-horizon/
+    # second-occurrence.py, written apart from this script, so that an error
+    # in Rules shows as a difference rather than in both (review of #272).
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "second_occurrence", HERE.parent / "past-the-horizon" / "second-occurrence.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    root = len(board.move_stack)
     original = R.drawn_by_rule
 
     def drawn(position):
-        return rules.drawn(position)
+        return original(position) or module.second_occurrence(position, root)
 
     R.drawn_by_rule = drawn
     R.PAST_THE_HORIZON = True
@@ -715,12 +860,16 @@ def main():
             refused += 1
             print(f"REFUSED {path}: {refusal}")
             continue
+        except Exception as error:  # noqa: BLE001 - one bad session must not stop the batch
+            refused += 1
+            print(f"REFUSED {path}: an error this script did not expect: {error!r}")
+            continue
         print(f"ACCEPTED {path}: {len(searches)} searches, {len(changes)} records change")
         for change in changes:
             print(f"  {change.number}: {'; '.join(change.reasons)}")
             print(f"      - {change.old}")
             print(f"      + {change.new}")
-        lines_of = Path(path).read_text(encoding="utf-8").split("\n")
+        lines_of = session_lines(path)
         for number, raw in enumerate(lines_of, 1):
             if raw.startswith("#") and changes:
                 said = [m for m in sorted(mentions) if re.search(r"(?<![\w-])" + re.escape(m) + r"(?![\w])", raw)]

@@ -47,6 +47,28 @@ found it, and the restager's own checks confirmed it.
   cp -671, with the one variation h8h7 d3d8, so the ponder move is d3d8.
 - Today's search reports 1 and 20 nodes there, and cp -600 (material).
 
+## Sessions restaged from positions settled by hand
+
+`../restage.py` refuses 15 sessions of `pondering/` (`go ponder`, `go infinite`,
+`go nodes`, `ponderhit`, rejected commands, option spellings). For them
+[`../plan.tsv`](../plan.tsv) gives, for each search, the lines of its records,
+its position, its MultiPV and the depths its bestmove may come from, each
+with the reason. `restage.py --plan` derives every value from there, the same
+way as for an accepted session, and refuses a session that leaves a literal
+outside every row. A bestmove judged at "any" depth (a clock or an infinite
+search, whose last finished depth is not known) is literal only at a root
+with one legal move, h8g8 here. Scored by material, the plan reproduces all
+16 sessions as committed. `no-ponder-move.uci` changes nothing under the
+tables (`mate 1` stands), and `terminal.uci` holds no value the evaluation
+sets, so neither has a successor.
+
+In those 15 sessions only scores change, 69 of them, at the promotion
+position, h8g8, the starting position, and after 1.e4 e5 and 1.e4 c5. In
+`limit-held.uci`, `go ponder nodes 10` still finishes depth 1 alone: its
+10 legal moves leave no capture, promotion or check at the horizon (D145), so
+depth 1 enters exactly 10 nodes whatever the evaluation, and depth 2 cannot
+start.
+
 ## Every changed value, old and new
 
 Line numbers are those of the namesake in `../../uci/`. Every change is a
@@ -526,4 +548,148 @@ only one under the tables.
 | 125 | score cp -900 → cp -1049 |
 | 134 | score cp 0 → cp 36 |
 | 136 | score cp 0 → cp 35 |
+
+#### `pondering/during-search.uci`
+
+| Line | Change |
+|---|---|
+| 18 | score cp -900 → cp -1022 |
+
+#### `pondering/end-of-input-while-deepening.uci`
+
+| Line | Change |
+|---|---|
+| 23 | score cp -900 → cp -1022 |
+
+#### `pondering/end-of-input-while-held.uci`
+
+| Line | Change |
+|---|---|
+| 33 | score cp 300 → cp 443 |
+| 34 | score cp 500 → cp 523 |
+| 35 | score cp 500 → cp 523 |
+| 36 | score cp 600 → cp 723 |
+
+#### `pondering/held-move.uci`
+
+| Line | Change |
+|---|---|
+| 37 | score cp 300 → cp 443 |
+| 38 | score cp 500 → cp 523 |
+| 39 | score cp 500 → cp 523 |
+| 52 | score cp -900 → cp -1022 |
+
+#### `pondering/infinite.uci`
+
+| Line | Change |
+|---|---|
+| 37 | score cp 300 → cp 443 |
+| 38 | score cp 500 → cp 523 |
+| 50 | score cp -900 → cp -1022 |
+
+#### `pondering/limit-held.uci`
+
+| Line | Change |
+|---|---|
+| 45 | score cp 300 → cp 443 |
+| 46 | score cp 500 → cp 523 |
+| 59 | score cp 300 → cp 443 |
+| 74 | score cp 300 → cp 443 |
+| 75 | score cp 500 → cp 523 |
+| 85 | score cp 300 → cp 443 |
+| 86 | score cp 500 → cp 523 |
+| 94 | score cp 300 → cp 443 |
+| 95 | score cp 500 → cp 523 |
+| 96 | score cp 500 → cp 523 |
+| 97 | score cp 600 → cp 723 |
+| 117 | score cp -900 → cp -1022 |
+
+#### `pondering/option-values.uci`
+
+| Line | Change |
+|---|---|
+| 75 | score cp -900 → cp -1022 |
+
+#### `pondering/ponderhit-ignored.uci`
+
+| Line | Change |
+|---|---|
+| 50 | score cp 300 → cp 443 |
+| 51 | score cp 500 → cp 523 |
+| 59 | score cp 300 → cp 443 |
+| 60 | score cp 500 → cp 523 |
+| 76 | score cp -900 → cp -1022 |
+
+#### `pondering/quit-while-deepening.uci`
+
+| Line | Change |
+|---|---|
+| 23 | score cp -900 → cp -1022 |
+
+#### `pondering/quit-while-held.uci`
+
+| Line | Change |
+|---|---|
+| 33 | score cp 300 → cp 443 |
+| 34 | score cp 500 → cp 523 |
+| 35 | score cp 500 → cp 523 |
+| 36 | score cp 600 → cp 723 |
+
+#### `pondering/rejected.uci`
+
+| Line | Change |
+|---|---|
+| 35 | score cp 300 → cp 443 |
+| 36 | score cp 500 → cp 523 |
+| 51 | score cp 300 → cp 443 |
+| 56 | score cp 300 → cp 443 |
+
+#### `pondering/scores-ponder.uci`
+
+| Line | Change |
+|---|---|
+| 39 | score cp 300 → cp 443 |
+| 40 | score cp 500 → cp 523 |
+| 41 | score cp 500 → cp 523 |
+| 42 | score cp 600 → cp 723 |
+| 49 | score cp -900 → cp -1022 |
+| 59 | score cp 0 → cp 36 |
+| 61 | score cp 0 → cp 35 |
+
+#### `pondering/unchanged-false.uci`
+
+| Line | Change |
+|---|---|
+| 39 | score cp 300 → cp 443 |
+| 40 | score cp 500 → cp 523 |
+| 41 | score cp 500 → cp 523 |
+| 48 | score cp 300 → cp 443 |
+| 49 | score cp 500 → cp 523 |
+| 56 | score cp 300 → cp 443 |
+| 57 | score cp 0 → cp 171 |
+| 58 | score cp 500 → cp 523 |
+| 59 | score cp 200 → cp 230 |
+| 64 | score cp -900 → cp -1022 |
+
+#### `pondering/unchanged-true.uci`
+
+| Line | Change |
+|---|---|
+| 39 | score cp 300 → cp 443 |
+| 40 | score cp 500 → cp 523 |
+| 41 | score cp 500 → cp 523 |
+| 48 | score cp 300 → cp 443 |
+| 49 | score cp 500 → cp 523 |
+| 56 | score cp 300 → cp 443 |
+| 57 | score cp 0 → cp 171 |
+| 58 | score cp 500 → cp 523 |
+| 59 | score cp 200 → cp 230 |
+| 64 | score cp -900 → cp -1022 |
+
+#### `pondering/wrong-guess.uci`
+
+| Line | Change |
+|---|---|
+| 32 | score cp 0 → cp 36 |
+| 40 | score cp 0 → cp 53 |
 

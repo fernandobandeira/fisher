@@ -716,6 +716,10 @@ it, so it meets the six requirements the reviews of fisher-b2e.2 recorded;
 `piece-square-tables/test-restage.py` holds each, and a broken copy of the
 script fails each case. Scored by material it reproduces the sessions it
 accepts as committed, but for one node total that holds by material alone.
+It wrote the [successors](piece-square-tables/uci/README.md) of the 16
+sessions outside Syzygy that it accepts and the tables change, in
+`piece-square-tables/uci/` at the same paths, for fisher-b2e.4 to move over
+the active ones.
 
 ## FEN pilot decisions
 

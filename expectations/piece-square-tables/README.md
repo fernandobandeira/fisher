@@ -21,6 +21,7 @@ ignored until then; see [Activation](#activation).
 | [`counted.tsv`](counted.tsv) | Nine positions chosen and counted by hand | [Counted by hand](#counted-by-hand) | By hand; `stage.py check` confirms them |
 | [`stage.py`](stage.py) | Writes `pesto.tsv` and `evaluations.tsv`, checks all three files, runs the broken copies | — | Written for this ticket |
 | [`restage.py`](restage.py) | Restages the literal searched values of a session under the tables, or refuses it | [Restaging sessions](#restaging-sessions-fisher-b2e3) | Written by fisher-b2e.3 |
+| [`uci/`](uci/README.md) | The successors of the sessions of `../uci/` that the tables change | [`uci/README.md`](uci/README.md) | `restage.py --evaluation=tables --write`, or the script the session names |
 | [`test-restage.py`](test-restage.py) | The six requirements on restaging, as cases, and a broken copy of `restage.py` for each | — | Written by fisher-b2e.3 |
 
 Run every command from this directory with python-chess 1.11.2 and Python
@@ -477,7 +478,9 @@ tables:
 1. points `fisher_evaluation` in `crates/search/src/tests/evaluation.rs` at
    the new evaluation and removes the `#[ignore]` of
    `fisher_s_evaluation_meets_every_staged_value`;
-2. sets `EVALUATE_BY_TABLES` to true in both replays.
+2. sets `EVALUATE_BY_TABLES` to true in both replays;
+3. moves every session of [`uci/`](uci/README.md) over its namesake in
+   `../uci/`, as written, and deletes `uci/`.
 
 The values here are not edited. The literal scores of the sessions are
 restaged first, by fisher-b2e.3, with `--evaluation=tables`.

@@ -6,6 +6,11 @@ Reuse the plain minimax on python-chess (D119 and looking past the horizon).
 Add D121 by asking for a second occurrence on a copy whose move stack
 only reaches back to the first position after the root. D119 still sees
 the full history.
+
+--evaluation=tables (fisher-b2e.2, 2026-12-05) is passed to ../searchmoves/reference.py: every
+score then comes from PeSTO's evaluation where it came from material
+(../piece-square-tables/README.md). It may stand anywhere among the
+arguments. --evaluation=material, the default, changes nothing.
 """
 
 from pathlib import Path
@@ -51,6 +56,7 @@ def verify_replay(board, root, moves, depth, score):
 
 
 def main():
+    reference.evaluation_switch(sys.argv[1:])
     for line in FIXTURE.read_text().splitlines():
         if not line or line.startswith("#"):
             continue

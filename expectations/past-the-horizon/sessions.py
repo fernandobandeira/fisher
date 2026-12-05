@@ -38,12 +38,35 @@ tests::past_the_horizon::print::the_reference_for_a_root -- --ignored --exact
 scored by material, PRINT_MATERIAL set, and prints the lines that start with
 PRINT without that word. It gives one variation per root move, so every
 changed principal variation reads {pv} and no ponder move is kept.
+
+--evaluation=tables (fisher-b2e.2, 2026-12-05) stops the run before any
+session is read, with or without --write. Four reviews of fisher-b2e.2 found
+values this driver cannot establish under the tables: records its parser
+skips, positions the engine rejected, node counts that depend on the order of
+cutoffs, a bestmove checked at the wrong depth. Restaging sessions with the
+tables is fisher-b2e.3's work, which records those findings as requirements.
+--evaluation=material, the default, changes nothing.
 """
 
 import re
 import sys
 
-sys.path.insert(0, sys.argv[1])
+# Any argument that starts with --evaluation and is not exactly
+# --evaluation=material is refused wherever it stands on the command line: the
+# tables, a bare --evaluation (with or without a value after it) or any other
+# spelling. The refusal comes before python-chess or the reference is imported
+# and before any session is read or written (fisher-b2e.2); test-sessions.py,
+# which scripts/check runs, holds it.
+REFUSED = [a for a in sys.argv[1:] if a.startswith("--evaluation") and a != "--evaluation=material"]
+if REFUSED:
+    raise SystemExit(
+        f"{REFUSED[0]}: this driver accepts only --evaluation=material. It cannot establish "
+        "every value of a session under the tables (see its docstring); restaging sessions "
+        "with the tables is fisher-b2e.3's work. Nothing read or written."
+    )
+ARGUMENTS = [a for a in sys.argv[1:] if not a.startswith("--evaluation")]
+
+sys.path.insert(0, ARGUMENTS[0])
 import chess  # noqa: E402
 import reference as R  # noqa: E402
 
@@ -168,8 +191,9 @@ def parse(path):
 
 
 def _stop_at_the_horizon(board, ply):
-    """Today's rule 3: the horizon by material, legal moves unasked."""
-    return R.material(board), [[]], 0
+    """Today's rule 3: the horizon by material, legal moves unasked (by
+    PeSTO's evaluation under --evaluation=tables)."""
+    return R.evaluation(board), [[]], 0
 
 
 def walk(board, depth, on, eligible=None):
@@ -276,7 +300,7 @@ def describe(results, k):
 
 def main():
     global RUST
-    paths = sys.argv[2:]
+    paths = ARGUMENTS[1:]
     write = None
     while paths and paths[0].startswith("--"):
         if paths[0].startswith("--rust="):

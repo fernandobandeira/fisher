@@ -15,6 +15,13 @@
 //! `verify_past_the_horizon_after` and `verify_past_the_horizon_with_tables`
 //! replay a variation of a search that looks past the horizon (fisher-esh.2,
 //! fisher-r6y D141 to D143); the other forms replay one that stops at it.
+//!
+//! A variation that ends at neither a draw, a table position, a checkmate
+//! nor a stalemate ends where the evaluation equals the score (D5's fourth
+//! check, as D166 words it). [`EVALUATE_BY_TABLES`] says which: the
+//! material count until fisher-b2e.4 switches it to `PeSTO`'s tables
+//! (fisher-b2e.2, D162), which [`piece_square_tables`] reads from the staged
+//! data file.
 
 use std::{io, num::NonZeroU32, path::Path};
 
@@ -25,8 +32,23 @@ use super::reference_move;
 
 /// The magnitude of a score for checkmate at the root. A score for checkmate
 /// `plies` away is `MATE_SCORE - plies`, signed for the root's side to move.
-/// It is greater than any material difference, even with promotions.
+/// It is greater than any evaluation, even with promotions.
 pub(super) const MATE_SCORE: i32 = 100_000;
+
+/// The switch of fisher-b2e.2: false while the search evaluates by the
+/// material count, as today; fisher-b2e.4 sets it when the search evaluates
+/// by `PeSTO`'s tables, read from `expectations/piece-square-tables/pesto.tsv`.
+const EVALUATE_BY_TABLES: bool = false;
+
+/// The evaluation a variation's end is checked against, for its side to
+/// move, and the word a failure uses for it.
+fn evaluation(position: &Chess) -> Result<(i32, &'static str), String> {
+    if EVALUATE_BY_TABLES {
+        Ok((piece_square_tables::evaluation(position)?, "evaluation"))
+    } else {
+        Ok((material(position), "material"))
+    }
+}
 
 /// A win the tables give at `ply` plies from the root scores
 /// `TABLE_WIN - ply`, as Stockfish 19 writes it (`TB_CP`, `src/uci.cpp` line
@@ -355,8 +377,8 @@ pub(super) fn verify(
 /// - a variation that ends at a draw by rule or at a second occurrence after
 ///   the root (D121), at the depth or before it, has
 ///   a score of 0;
-/// - any other variation of `depth` plies ends where the material count
-///   equals the score;
+/// - any other variation of `depth` plies ends where the evaluation
+///   ([`evaluation`]) equals the score;
 /// - a shorter one ends in checkmate at the reported distance, or in stalemate
 ///   with a score of 0.
 pub(super) fn verify_after(
@@ -387,7 +409,7 @@ pub(super) fn verify_after(
 ///   it too, and a stalemate with a score of 0;
 /// - any other variation of `depth` plies or more ends at a position whose
 ///   side to move is not in check, since a side in check may not stand pat,
-///   where the material count equals the score.
+///   where the evaluation ([`evaluation`]) equals the score.
 ///
 /// A draw by rule ends it as in `verify_after`.
 pub(super) fn verify_past_the_horizon_after(
@@ -569,7 +591,7 @@ fn verify_under(
 
 /// The end of a variation that is no draw by rule and no table position:
 /// a checkmate at the reported distance, a stalemate with a score of 0, or
-/// the position whose material is the score.
+/// the position whose evaluation ([`evaluation`]) is the score.
 fn verify_end(
     horizon: Horizon,
     fen: &Fen,
@@ -614,7 +636,7 @@ fn verify_end(
                  where the side to move may not stand pat"
             ));
         }
-        let at_end = material(position);
+        let (at_end, name) = evaluation(position)?;
         let from_start = if ply.is_multiple_of(2) {
             at_end
         } else {
@@ -622,7 +644,7 @@ fn verify_end(
         };
         if from_start != score {
             return Err(format!(
-                "{fen}: principal variation ends with material {from_start}, not the score {score}"
+                "{fen}: principal variation ends with {name} {from_start}, not the score {score}"
             ));
         }
     }
@@ -931,4 +953,231 @@ fn drawn_by_rule(game: &[Chess]) -> bool {
     occurrences >= 3
         || (newest.halfmoves() >= 100 && !newest.is_checkmate())
         || newest.is_insufficient_material()
+}
+
+/// `PeSTO`'s evaluation on shakmaty, read from the staged data file
+/// `expectations/piece-square-tables/pesto.tsv` (fisher-b2e.2, fisher-r6y
+/// D162 and D163), with none of its numbers kept here: they come from the
+/// file, read when the tests are built. The computation is the one
+/// `expectations/piece-square-tables/README.md` records from `PeSTO`'s code.
+/// The tests of `search` keep a second copy, with the broken copies the
+/// staged values catch; the test below holds this one to every staged value.
+mod piece_square_tables {
+    use std::sync::OnceLock;
+
+    use shakmaty::{Chess, Color, Position as _, Role, Square};
+
+    const TABLES: &str = include_str!("../../../../expectations/piece-square-tables/pesto.tsv");
+
+    /// The records `pesto.tsv` holds: 12 piece values, 12 tables of 8 ranks,
+    /// 6 phase weights and the maximum.
+    const RECORDS: usize = 12 + 12 * 8 + 6 + 1;
+
+    /// `PeSTO`'s evaluation of `position` for its side to move, in
+    /// centipawns: each piece adds its piece value and table entry to its
+    /// color's opening and endgame sums (a White piece reading its own
+    /// square, a Black piece the square mirrored from rank to rank); the game
+    /// phase is the sum of the phase weights, at most the maximum; the
+    /// opening and endgame scores, side to move less the other color, are
+    /// mixed by it and divided by the maximum, rounding toward zero.
+    pub(super) fn evaluation(position: &Chess) -> Result<i32, String> {
+        let tables = tables()?;
+        let (mut opening, mut endgame, mut phase) = (0, 0, 0);
+        for (square, piece) in position.board() {
+            let entry = match piece.color {
+                Color::White => from_a8(square),
+                Color::Black => from_a8(square.flip_vertical()),
+            };
+            let kind = tables.kind(piece.role);
+            let sign = if position.us().contains(square) {
+                1
+            } else {
+                -1
+            };
+            opening += sign * entry_of(&kind.opening, entry)?;
+            endgame += sign * entry_of(&kind.endgame, entry)?;
+            phase += kind.weight;
+        }
+        let phase = phase.min(tables.maximum);
+        Ok((opening * phase + endgame * (tables.maximum - phase)) / tables.maximum)
+    }
+
+    /// The index, in a table laid out from a8 (rank 8 first, file a first),
+    /// of the entry a White piece on `square` reads.
+    fn from_a8(square: Square) -> usize {
+        (7 - square.rank().to_usize()) * 8 + square.file().to_usize()
+    }
+
+    fn entry_of(squares: &[i32; 64], entry: usize) -> Result<i32, String> {
+        squares
+            .get(entry)
+            .copied()
+            .ok_or_else(|| format!("no table entry {entry}"))
+    }
+
+    /// One piece kind's numbers: for each square, laid out from a8, the
+    /// piece value plus the table entry, for the opening and for the endgame;
+    /// and its phase weight.
+    struct Kind {
+        opening: [i32; 64],
+        endgame: [i32; 64],
+        weight: i32,
+    }
+
+    /// The numbers of `pesto.tsv`.
+    struct Tables {
+        pawn: Kind,
+        knight: Kind,
+        bishop: Kind,
+        rook: Kind,
+        queen: Kind,
+        king: Kind,
+        /// The maximum game phase, which is also the divisor.
+        maximum: i32,
+    }
+
+    impl Tables {
+        fn kind(&self, role: Role) -> &Kind {
+            match role {
+                Role::Pawn => &self.pawn,
+                Role::Knight => &self.knight,
+                Role::Bishop => &self.bishop,
+                Role::Rook => &self.rook,
+                Role::Queen => &self.queen,
+                Role::King => &self.king,
+            }
+        }
+    }
+
+    fn tables() -> Result<&'static Tables, String> {
+        static PARSED: OnceLock<Result<Tables, String>> = OnceLock::new();
+        PARSED
+            .get_or_init(|| parse(TABLES))
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
+    /// Reads `pesto.tsv`. Every record must be one of those `Tables` needs,
+    /// and each must appear once.
+    fn parse(text: &str) -> Result<Tables, String> {
+        let records = data_records(text);
+        if records.len() != RECORDS {
+            return Err(format!(
+                "pesto.tsv: {} records, not {RECORDS}",
+                records.len()
+            ));
+        }
+        let kind = |name| parse_kind(&records, name);
+        Ok(Tables {
+            pawn: kind("pawn")?,
+            knight: kind("knight")?,
+            bishop: kind("bishop")?,
+            rook: kind("rook")?,
+            queen: kind("queen")?,
+            king: kind("king")?,
+            maximum: field(only(&records, &["maximum"])?, 1)?,
+        })
+    }
+
+    /// The data lines of a staged file, split at tabs.
+    fn data_records(text: &str) -> Vec<Vec<&str>> {
+        text.lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(|line| line.split('\t').collect())
+            .collect()
+    }
+
+    fn parse_kind(records: &[Vec<&str>], name: &str) -> Result<Kind, String> {
+        Ok(Kind {
+            opening: squares(records, "opening", name)?,
+            endgame: squares(records, "endgame", name)?,
+            weight: field(only(records, &["weight", name])?, 2)?,
+        })
+    }
+
+    /// The piece value plus the entry of each square, laid out from a8.
+    fn squares(records: &[Vec<&str>], phase: &str, kind: &str) -> Result<[i32; 64], String> {
+        let value = field(only(records, &["value", phase, kind])?, 3)?;
+        let mut squares = [0; 64];
+        for (ranks_above, squares_of_rank) in squares.as_chunks_mut::<8>().0.iter_mut().enumerate()
+        {
+            let rank = (8 - ranks_above).to_string();
+            let record = only(records, &["table", phase, kind, &rank])?;
+            let entries = record
+                .get(4..)
+                .filter(|entries| entries.len() == 8)
+                .ok_or_else(|| format!("pesto.tsv: {record:?} has not eight entries"))?;
+            for (square, entry) in squares_of_rank.iter_mut().zip(entries) {
+                *square = value + number(entry)?;
+            }
+        }
+        Ok(squares)
+    }
+
+    /// The one record whose first fields are `prefix`.
+    fn only<'a>(records: &'a [Vec<&'a str>], prefix: &[&str]) -> Result<&'a [&'a str], String> {
+        let mut found = records.iter().filter(|record| record.starts_with(prefix));
+        match (found.next(), found.next()) {
+            (Some(record), None) => Ok(record),
+            (None, _) => Err(format!("pesto.tsv: no record {prefix:?}")),
+            (Some(_), Some(_)) => Err(format!("pesto.tsv: more than one record {prefix:?}")),
+        }
+    }
+
+    fn field(record: &[&str], index: usize) -> Result<i32, String> {
+        let text = record
+            .get(index)
+            .ok_or_else(|| format!("pesto.tsv: {record:?} has no field {index}"))?;
+        if record.len() == index + 1 {
+            number(text)
+        } else {
+            Err(format!("pesto.tsv: {record:?} has more fields"))
+        }
+    }
+
+    fn number(text: &str) -> Result<i32, String> {
+        text.parse()
+            .map_err(|error| format!("pesto.tsv: {text}: {error}"))
+    }
+
+    /// The Python evaluation and this one agree on every staged position:
+    /// the 2,300 nobody picked and the examples counted by hand
+    /// (`expectations/piece-square-tables/`).
+    #[test]
+    fn the_replay_s_evaluation_meets_every_staged_value() -> Result<(), String> {
+        const EVALUATIONS: &str =
+            include_str!("../../../../expectations/piece-square-tables/evaluations.tsv");
+        const COUNTED: &str =
+            include_str!("../../../../expectations/piece-square-tables/counted.tsv");
+        let staged = data_records(EVALUATIONS)
+            .into_iter()
+            .map(|record| record.get(2..).map(<[&str]>::to_vec))
+            .chain(
+                data_records(COUNTED)
+                    .into_iter()
+                    .map(|record| record.get(1..).map(<[&str]>::to_vec)),
+            );
+        let mut checked = 0;
+        let mut missed = Vec::new();
+        for record in staged {
+            let Some(&[fen, expected]) = record.as_deref() else {
+                return Err(format!(
+                    "a staged row is not a FEN and an evaluation: {record:?}"
+                ));
+            };
+            let position: Chess = fen
+                .parse::<shakmaty::fen::Fen>()
+                .map_err(|error| format!("{fen}: {error}"))?
+                .into_position(shakmaty::CastlingMode::Standard)
+                .map_err(|error| format!("{fen}: {error}"))?;
+            let got = evaluation(&position)?;
+            if got != number(expected)? {
+                missed.push(format!("{fen}: staged {expected}, got {got}"));
+            }
+            checked += 1;
+        }
+        assert_eq!(checked, 2_309);
+        assert!(missed.is_empty(), "{}", missed.join("\n"));
+        Ok(())
+    }
 }

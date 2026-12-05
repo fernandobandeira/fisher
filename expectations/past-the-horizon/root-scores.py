@@ -11,13 +11,26 @@ check the reference written in Rust, which shares no code with this one.
 
     python3 -m venv venv && venv/bin/pip install chess==1.11.2
     venv/bin/python -I root-scores.py ../searchmoves > root-scores.tsv
+
+--evaluation=tables (fisher-b2e.2, 2026-12-05) is passed to the reference: every
+score then comes from PeSTO's evaluation where it came from material
+(../piece-square-tables/README.md). It may stand anywhere among the
+arguments. --evaluation=material, the default, changes nothing.
 """
 
 import sys
 
 import chess
 
-sys.path.insert(0, sys.argv[1])
+for _argument in sys.argv[1:]:
+    # Exactly --evaluation=material or --evaluation=tables, checked before the
+    # reference's directory is taken from the other arguments.
+    if _argument.startswith("--evaluation") and (
+            _argument.partition("=")[0] != "--evaluation"
+            or _argument.partition("=")[2] not in ("material", "tables")):
+        raise SystemExit(f"{_argument!r}: use --evaluation=material or --evaluation=tables")
+# The reference's directory, wherever --evaluation= stands.
+sys.path.insert(0, next(a for a in sys.argv[1:] if not a.startswith("--evaluation")))
 import reference  # noqa: E402
 
 # (name, FEN, depths): the staged exchanges, the hand-reasoned examples of
@@ -45,6 +58,7 @@ POSITIONS = [
 
 
 def main():
+    reference.evaluation_switch(sys.argv[1:])
     reference.PAST_THE_HORIZON = True
     print("# Written by root-scores.py from ../searchmoves/reference.py --past-the-horizon,")
     print("# python-chess 1.11.2. Fields: name, FEN, depth, the root's score, exhaustive")

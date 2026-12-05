@@ -30,6 +30,11 @@ fills, PROBE the shakmaty-probe binary of ../shakmaty-probe/.
 - won: won-roots.tsv, the won roots self-play.py plays.
 
 Each command checks what it writes and writes nothing if a check fails.
+
+--evaluation=tables (fisher-b2e.2, 2026-12-05) is passed to reference.py: every
+score then comes from PeSTO's evaluation where it came from material
+(../../piece-square-tables/README.md). It may stand anywhere among the
+arguments. --evaluation=material, the default, changes nothing.
 """
 
 import random
@@ -378,7 +383,9 @@ def tbhits_token(board, depth, tables, probes):
 # D137's check, on a root the tables hold (fisher-wkh.4's review): random-3:320
 # of root-ranks.tsv at depth 2. With DTZ, nothing is probed below it and
 # c6c5 scores cp 100 by material; with the WDL files alone the root is won,
-# probing stays on, and c6c5 scores cp 19999.
+# probing stays on, and c6c5 scores cp 19999. The cp 100 is a material count:
+# under --evaluation=tables (fisher-b2e.2) c6c5 scores cp 65 and this check
+# stops `sessions` until fisher-b2e.3 restages the value.
 D137_ROOT = "8/8/2p5/8/8/8/k7/4K3 b - - 0 1"
 D137_CASES = [
     # (DTZ loaded, c6c5's score, tbhits at depth 2)
@@ -825,6 +832,7 @@ def board_material(board):
 
 
 def main():
+    sys.argv[1:] = reference.evaluation_switch(sys.argv[1:])
     command = sys.argv[1] if len(sys.argv) > 1 else ""
     if command == "sessions" and len(sys.argv) == 3:
         command_sessions(sys.argv[2])

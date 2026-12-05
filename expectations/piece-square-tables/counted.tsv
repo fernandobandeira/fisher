@@ -1,0 +1,18 @@
+# PeSTO's evaluation of positions chosen and counted by hand (fisher-b2e.2).
+#
+# Chosen and counted on 2026-12-05 by an author who implements none of
+# fisher-b2e.4, from the numbers of pesto.c (pesto.tsv) and the computation
+# README.md records. README.md, "Counted by hand", shows every count, with the
+# lines of pesto.c each entry comes from; `python3 -I stage.py check` confirms
+# that pesto.py gives the same values. Nothing here came from fisher.
+#
+# Columns, split at tabs: name, FEN, evaluation (centipawns, side to move).
+start	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	0
+mirrored-white	4k3/8/8/8/8/5N2/8/4K3 w - - 0 1	281
+mirrored-black	4k3/8/8/8/8/5N2/8/4K3 b - - 0 1	-281
+mirrored-colors-black	4k3/8/5n2/8/8/8/8/4K3 b - - 0 1	281
+mirrored-colors-white	4k3/8/5n2/8/8/8/8/4K3 w - - 0 1	-281
+phase-above-maximum	qqq3k1/8/8/8/8/8/8/QQQQ2K1 w - - 0 1	1035
+kings-and-pawns-white	8/8/4k3/8/3P4/4K3/8/8 w - - 0 1	87
+kings-and-pawns-black	8/8/4k3/8/3P4/4K3/8/8 b - - 0 1	-87
+negative-mix	6k1/8/8/8/8/8/8/R5K1 b - - 0 1	-499

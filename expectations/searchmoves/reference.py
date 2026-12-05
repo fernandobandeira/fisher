@@ -34,8 +34,19 @@ fisher-r6y D141 and D142, and adds the draws by rule of D119:
 - A root with no legal move prints its checkmate or stalemate score.
 
 Without the switch the output is what it was before, byte for byte.
+
+The switch --evaluation=tables, added by fisher-b2e.2 on 2026-12-05 by an
+author who implements none of fisher-b2e.4 (fisher-r6y D162), scores every
+position this script scored by its material by PeSTO's evaluation instead,
+for the side to move: at the horizon and, past it, in standing pat. It reads
+the tables through ../piece-square-tables/pesto.py
+(expectations/piece-square-tables/README.md). It may stand anywhere among the
+arguments, and combines with the other switches. --evaluation=material, the
+default, keeps the output what it was before, byte for byte. A script that
+imports this module sets EVALUATION = "tables" instead.
 """
 
+from pathlib import Path
 import sys
 
 import chess
@@ -59,6 +70,44 @@ def material(board):
         value = VALUES[piece.piece_type]
         total += value if piece.color == board.turn else -value
     return total
+
+
+# The switch --evaluation=tables (fisher-b2e.2, fisher-r6y D162) scores a
+# position by PeSTO's tables wherever it was scored by its material.
+EVALUATION = "material"
+
+
+def evaluation(board):
+    """The material count, or with --evaluation=tables PeSTO's evaluation
+    (../piece-square-tables/pesto.py), for the side to move."""
+    if EVALUATION == "tables":
+        return _pesto().evaluate(board)
+    return material(board)
+
+
+def _pesto():
+    directory = str(Path(__file__).resolve().parents[1] / "piece-square-tables")
+    if directory not in sys.path:
+        sys.path.insert(0, directory)
+    import pesto
+    return pesto
+
+
+def evaluation_switch(arguments):
+    """Applies and removes --evaluation=material or --evaluation=tables."""
+    global EVALUATION
+    rest = []
+    for argument in arguments:
+        if argument.startswith("--evaluation"):
+            # Exactly --evaluation=material or --evaluation=tables: a bare
+            # --evaluation, or one spelled otherwise, is never read as a path.
+            name, _, value = argument.partition("=")
+            if name != "--evaluation" or value not in ("material", "tables"):
+                raise SystemExit(f"{argument!r}: use --evaluation=material or --evaluation=tables")
+            EVALUATION = value
+        else:
+            rest.append(argument)
+    return rest
 
 
 PAST_THE_HORIZON = False
@@ -88,7 +137,7 @@ def past_the_horizon(board, ply):
     if in_check:
         best, pvs = None, []
     else:
-        best, pvs = material(board), [[]]
+        best, pvs = evaluation(board), [[]]
         moves = [move for move in moves if in_capture_group(board, move)]
     nodes = 0
     for move in moves:
@@ -117,7 +166,7 @@ def negamax(board, remaining, ply):
         return past_the_horizon(board, ply)
     if remaining == 0:
         # Rule 3: the horizon is scored by material, legal moves unasked.
-        return material(board), [[]], 0
+        return evaluation(board), [[]], 0
     moves = list(board.legal_moves)
     if not moves:
         # Rule 4: checkmate is worse the sooner it comes; stalemate is 0.
@@ -169,7 +218,7 @@ def root(board, depth, eligible):
 
 def main():
     global PAST_THE_HORIZON
-    arguments = sys.argv[1:]
+    arguments = evaluation_switch(sys.argv[1:])
     if arguments and arguments[0] == "--past-the-horizon":
         PAST_THE_HORIZON = True
         arguments = arguments[1:]

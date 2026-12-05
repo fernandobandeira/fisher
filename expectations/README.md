@@ -689,6 +689,26 @@ and ponder move stay unique past the horizon. It also staged the
 The [past-the-horizon README](past-the-horizon/README.md#restaged-sessions-fisher-esh3)
 lists every changed value, old and new.
 
+## Piece-square tables
+
+fisher-b2e.2 staged [PeSTO's piece-square tables and the evaluations they give](piece-square-tables/README.md)
+on 2026-12-05 for fisher-b2e.4, under fisher-r6y D162 to D166. The data
+file `piece-square-tables/pesto.tsv` holds PeSTO's piece values, tables and
+phase weights, transcribed by a script from the code the Chess Programming
+Wiki publishes (CC BY-SA 3.0), which `pesto.c` keeps with its source and
+date. `pesto.py` computes the evaluation from it as that code does, with the
+lines cited in the README. `evaluations.tsv` gives the evaluation of the 300
+positions of `strength/ordering-sample.tsv` and the 2,000 of
+`strength/series-openings.epd`; `counted.tsv` nine positions counted by hand,
+with the counts in the README. The Python references, the scripts that
+drive them, and both shakmaty replays of a principal variation read the
+tables behind a switch that keeps today's material output; the session
+restager `past-the-horizon/sessions.py` refuses the tables, which
+fisher-b2e.3 handles. The README lists
+which committed outputs a command regenerates and matched at HEAD with the
+switch on material, and which no command regenerates. The check of fisher's
+evaluation in the tests of `search` is ignored until fisher-b2e.4.
+
 ## FEN pilot decisions
 
 fisher-cke.2 staged the [expected values for the five FEN pilot decisions](fen-pilot/README.md)

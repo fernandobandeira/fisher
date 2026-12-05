@@ -29,16 +29,33 @@ positions, in the same seven fields.
 
 Rows are best first, and equal scores keep python-chess's legal order, as
 ../draws/root-scores.tsv does.
+
+--evaluation=tables (fisher-b2e.2, 2026-12-05), anywhere, is passed
+to the reference: its scores then come from PeSTO's evaluation where they
+came from material (../piece-square-tables/README.md). <script> asks the
+Rust reference, which shares fisher's own evaluation (D35), the material
+count until fisher-b2e.4, so a root the script would score stops the run
+with a message instead of mixing the two evaluations.
 """
 
 import subprocess
 import sys
 
-sys.path.insert(0, sys.argv[1])
+for _argument in sys.argv[1:]:
+    # Exactly --evaluation=material or --evaluation=tables, checked before the
+    # reference's directory is taken from the other arguments.
+    if _argument.startswith("--evaluation") and (
+            _argument.partition("=")[0] != "--evaluation"
+            or _argument.partition("=")[2] not in ("material", "tables")):
+        raise SystemExit(f"{_argument!r}: use --evaluation=material or --evaluation=tables")
+# The reference's directory and the script, wherever --evaluation= stands.
+ARGUMENTS = [a for a in sys.argv[1:] if not a.startswith("--evaluation")]
+sys.path.insert(0, ARGUMENTS[0])
 import chess  # noqa: E402
 import reference as R  # noqa: E402
 
-SCRIPT = sys.argv[2]
+SCRIPT = ARGUMENTS[1]
+R.evaluation_switch(sys.argv[1:])
 SOURCE = "../draws/root-scores.tsv"
 
 # The walk past the horizon remembers a position with its history since the
@@ -101,6 +118,12 @@ def python_rows(board, depth):
 
 
 def rust_rows(fen, moves, board, depth):
+    if R.EVALUATION != "material":
+        raise SystemExit(
+            f"{fen} {moves} at depth {depth}: this root needs <script>, whose Rust reference "
+            "scores by fisher's own evaluation (material until fisher-b2e.4), not by "
+            f"--evaluation={R.EVALUATION}"
+        )
     out = subprocess.run([SCRIPT, fen, moves, str(depth)], capture_output=True, text=True,
                          check=True).stdout.splitlines()
     rows = []

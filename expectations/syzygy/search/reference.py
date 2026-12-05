@@ -98,6 +98,16 @@ them, follow Stockfish 19's Tablebases::rank_root_moves (tbprobe.cpp lines
   probed by DTZ rather than taken as a draw, as root_probe does (line 1819).
 
 With the defaults every output is what it was before, byte for byte.
+
+The switch --evaluation=tables, added by fisher-b2e.2 on 2026-12-05 by an
+author who implements none of fisher-b2e.4 (fisher-r6y D162), scores every
+position this script scored by its material by PeSTO's evaluation instead,
+for the side to move: at the horizon and, past it, in standing pat. It reads
+the tables through ../../piece-square-tables/pesto.py
+(expectations/piece-square-tables/README.md). It may stand anywhere among the
+arguments, and combines with the other switches. --evaluation=material, the
+default, keeps the output what it was before, byte for byte. A script that
+imports this module sets EVALUATION = "tables" instead.
 """
 
 from pathlib import Path
@@ -237,6 +247,44 @@ def material(board):
     return total
 
 
+# The switch --evaluation=tables (fisher-b2e.2, fisher-r6y D162) scores a
+# position by PeSTO's tables wherever it was scored by its material.
+EVALUATION = "material"
+
+
+def evaluation(board):
+    """The material count, or with --evaluation=tables PeSTO's evaluation
+    (../piece-square-tables/pesto.py), for the side to move."""
+    if EVALUATION == "tables":
+        return _pesto().evaluate(board)
+    return material(board)
+
+
+def _pesto():
+    directory = str(Path(__file__).resolve().parents[2] / "piece-square-tables")
+    if directory not in sys.path:
+        sys.path.insert(0, directory)
+    import pesto
+    return pesto
+
+
+def evaluation_switch(arguments):
+    """Applies and removes --evaluation=material or --evaluation=tables."""
+    global EVALUATION
+    rest = []
+    for argument in arguments:
+        if argument.startswith("--evaluation"):
+            # Exactly --evaluation=material or --evaluation=tables: a bare
+            # --evaluation, or one spelled otherwise, is never read as a path.
+            name, _, value = argument.partition("=")
+            if name != "--evaluation" or value not in ("material", "tables"):
+                raise SystemExit(f"{argument!r}: use --evaluation=material or --evaluation=tables")
+            EVALUATION = value
+        else:
+            rest.append(argument)
+    return rest
+
+
 def draw_by_rule(board):
     """D119 at a position other than the root: True when it scores 0.
 
@@ -268,7 +316,7 @@ def past_the_horizon(board, ply):
     if board.is_check():
         best, variations = None, []
     else:
-        best, variations = material(board), [[]]
+        best, variations = evaluation(board), [[]]
         moves = [move for move in moves if in_capture_group(board, move)]
     for move in moves:
         board.push(move)
@@ -292,7 +340,7 @@ def at_the_horizon(board, ply):
     """Step 2: the material, or with --past-the-horizon the rule past it."""
     if PAST_THE_HORIZON:
         return past_the_horizon(board, ply)
-    return material(board), [[]]
+    return evaluation(board), [[]]
 
 
 def negamax(board, remaining, ply, tables):
@@ -373,7 +421,7 @@ def options_text(tables):
 
 def main():
     global PAST_THE_HORIZON
-    arguments = sys.argv[1:]
+    arguments = evaluation_switch(sys.argv[1:])
     if arguments[:1] == ["--past-the-horizon"]:
         PAST_THE_HORIZON = True
         arguments = arguments[1:]

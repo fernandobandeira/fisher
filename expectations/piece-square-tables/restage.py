@@ -771,9 +771,12 @@ def searched_line(raw):
 def literal_in(raw):
     """Whether a searched or bestmove record holds a value the evaluation sets."""
     if raw.startswith("< bestmove"):
-        return raw != "< bestmove {legal}" and raw != "< bestmove 0000"
+        # bestmove 0000 too: it says the position has no legal move.
+        return raw != "< bestmove {legal}"
     if TERMINAL.match(raw):
-        return False
+        # A terminal score says checkmate or stalemate, so it needs the
+        # position a row establishes (values review of #276).
+        return True
     return bool(re.search(r" score (?:cp|mate) ", raw) or re.search(r" nodes [0-9]", raw)
                 or re.search(r" seldepth [0-9]", raw) or not raw.endswith(" pv {pv}"))
 
@@ -821,6 +824,10 @@ def read_planned(path, rows):
                 if literal_in(raw) or re.search(r" seldepth [0-9]", raw):
                     raise Refused(number, "a literal in a repeated record")
                 continue
+            if search.best is not None and (INFO.match(raw) or TERMINAL.match(raw) or BEST.match(raw)
+                                            or raw.startswith("<* ")):
+                # The row's search ended at its bestmove (values review of #276).
+                raise Refused(number, "a searched record after the row's bestmove")
             info = INFO.match(raw)
             if info:
                 for field in ("nps", "time"):
@@ -843,7 +850,8 @@ def read_planned(path, rows):
                     raise Refused(number, "bestmove 0000 at a root with legal moves")
                 if search.best is not None:
                     raise Refused(number, "two bestmove replies in one row")
-                if literal_in(raw) and not search.best_depths:
+                # 0000 at a root with no legal move depends on no depth.
+                if literal_in(raw) and best.group("move") != "0000" and not search.best_depths:
                     raise Refused(number, "a literal bestmove where the plan names no depth")
                 search.best = (number, best)
                 continue

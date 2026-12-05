@@ -793,8 +793,11 @@ nps, time or `tbhits`, or a literal sits inside a repeated record. It is also
 refused if `any` stands at a root with more than one legal move, or a literal
 bestmove has no depth. A literal bestmove over a range of depths needs the
 same answer at each. Scored by material, the plan reproduces every session it
-covers as committed. `test-restage.py` has seven cases for it, and three broken
-copies.
+covers as committed. A terminal score and `bestmove 0000` count as literals
+too, so each must sit in a row that establishes its position. A row's search
+ends at its `bestmove`: a search reply after it in the same row refuses the
+session (second review of #276). `test-restage.py` has 11 cases for plan
+mode, and five broken copies.
 
 ### The six requirements
 

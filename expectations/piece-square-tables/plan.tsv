@@ -17,6 +17,8 @@ pondering/limit-held.uci	84	90	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go
 pondering/limit-held.uci	93	103	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	4	go ponder: the default depth 4 (D28)
 pondering/limit-held.uci	116	124	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go ponder movetime 1: no depth is known; h8g8 is the one legal move
 pondering/no-ponder-move.uci	51	54	fen 7k/8/5KQ1/8/8/8/8/8 w - - 0 1	-	1	2	go depth 2
+pondering/no-ponder-move.uci	58	60	fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1	-	1	1	go depth 3 at a checkmate: depth 0 reports mate 0 and bestmove 0000
+pondering/no-ponder-move.uci	62	64	fen 7k/5K2/6Q1/8/8/8/8/8 b - - 0 1	-	1	1	go depth 3 at a stalemate: depth 0 reports cp 0 and bestmove 0000
 pondering/option-values.uci	74	78	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	3	go depth 3; the accepted and rejected Ponder values change no search
 pondering/ponderhit-ignored.uci	49	52	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go depth 2; ponderhit outside go ponder is ignored
 pondering/ponderhit-ignored.uci	58	65	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go infinite depth 2: the move of depth 2, held until stop

@@ -384,6 +384,27 @@ def main():
 > stop
 < bestmove 0000
 """, plan=[(2, 5, "fen 7k/5K2/6Q1/8/8/8/8/8 b - - 0 1", "-", 1, "-")], written=["< info depth 0 score cp 0"])
+    # Astra's second review of #276: a terminal score needs a row; a row's
+    # search ends at its bestmove; a plan's moves are fisher's UCI texts.
+    mated = "fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1"
+    case("plan terminal score outside every row", infinite + f"""> position {mated}
+> go depth 1
+< info depth 0 score cp 0
+< bestmove 0000
+""", plan=[(2, 9, king, "-", 1, "any")], refused="outside every row")
+    case("plan record after the row's bestmove", f"""> position startpos
+> go depth 1
+< bestmove {{legal}}
+< info depth 1 multipv 1 score cp 0 nodes 20 {INFO} pv {{pv}}
+""", plan=[(2, 4, "startpos", "-", 1, "1")], refused="after the row's bestmove")
+    for name, move, refused in [("plan e1h1 refused", "e1h1", "not one of fisher's legal moves"),
+                                ("plan e1g1 castles", "e1g1", None)]:
+        case(name, f"""> position fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1 moves {move}
+> go infinite
+< info depth 1 multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}
+> stop
+< bestmove {{legal}}
+""", plan=[(2, 5, "fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1", move, 1, "1")], refused=refused)
     case("plan bestmove over a range of depths", f"""> position {rook}
 > go infinite depth 2
 < info depth 1 multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}
@@ -437,6 +458,16 @@ BROKEN = {
     "plan reads a literal seldepth as no literal": (
         '                or re.search(r" seldepth [0-9]", raw) or not raw.endswith(" pv {pv}"))',
         '                or not raw.endswith(" pv {pv}"))', ["plan literal seldepth outside every row"]),
+    "plan exempts terminal scores": (
+        '        return raw != "< bestmove {legal}"\n    if TERMINAL.match(raw):\n'
+        "        # A terminal score says checkmate or stalemate, so it needs the\n"
+        "        # position a row establishes (values review of #276).\n        return True",
+        '        return raw not in ("< bestmove {legal}", "< bestmove 0000")\n    if TERMINAL.match(raw):\n'
+        "        return False",
+        ["plan terminal score outside every row"]),
+    "plan reads on after the row's bestmove": (
+        '                raise Refused(number, "a searched record after the row\'s bestmove")',
+        "                pass", ["plan record after the row's bestmove"]),
     "plan takes any depth at any root": (
         '                raise Refused(first, f"plan line {row[\'line\']}: any depth, but more than one legal move")',
         "                pass", ["plan any depth with several moves"]),

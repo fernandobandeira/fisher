@@ -108,10 +108,13 @@
         global EVALUATION
         rest = []
         for argument in arguments:
-            if argument.startswith("--evaluation="):
-                EVALUATION = argument.split("=", 1)[1]
-                if EVALUATION not in ("material", "tables"):
-                    raise SystemExit(f"unknown evaluation {EVALUATION!r}")
+            if argument.startswith("--evaluation"):
+                # Exactly --evaluation=material or --evaluation=tables: a bare
+                # --evaluation, or one spelled otherwise, is never read as a path.
+                name, _, value = argument.partition("=")
+                if name != "--evaluation" or value not in ("material", "tables"):
+                    raise SystemExit(f"{argument!r}: use --evaluation=material or --evaluation=tables")
+                EVALUATION = value
             else:
                 rest.append(argument)
         return rest
@@ -284,7 +287,14 @@
 
     --evaluation=tables anywhere (fisher-b2e.2) is passed to minimax.py."""
     import sys, time, chess
-    sys.path.insert(0, next(a for a in sys.argv[1:] if not a.startswith("--evaluation=")))
+    for _argument in sys.argv[1:]:
+        # Exactly --evaluation=material or --evaluation=tables, checked before the
+        # reference's directory is taken from the other arguments.
+        if _argument.startswith("--evaluation") and (
+                _argument.partition("=")[0] != "--evaluation"
+                or _argument.partition("=")[2] not in ("material", "tables")):
+            raise SystemExit(f"{_argument!r}: use --evaluation=material or --evaluation=tables")
+    sys.path.insert(0, next(a for a in sys.argv[1:] if not a.startswith("--evaluation")))
     import minimax
     from minimax import search, uci_score
     minimax.evaluation_switch(sys.argv[1:])
@@ -310,7 +320,14 @@ Columns: root move, its depth-5 minimax score in centipawns from White's view, n
 
     --evaluation=tables anywhere (fisher-b2e.2) is passed to minimax.py."""
     import sys, chess
-    sys.path.insert(0, next(a for a in sys.argv[1:] if not a.startswith("--evaluation=")))
+    for _argument in sys.argv[1:]:
+        # Exactly --evaluation=material or --evaluation=tables, checked before the
+        # reference's directory is taken from the other arguments.
+        if _argument.startswith("--evaluation") and (
+                _argument.partition("=")[0] != "--evaluation"
+                or _argument.partition("=")[2] not in ("material", "tables")):
+            raise SystemExit(f"{_argument!r}: use --evaluation=material or --evaluation=tables")
+    sys.path.insert(0, next(a for a in sys.argv[1:] if not a.startswith("--evaluation")))
     import minimax
     from minimax import search
     minimax.evaluation_switch(sys.argv[1:])

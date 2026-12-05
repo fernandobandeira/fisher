@@ -41,8 +41,15 @@ with a message instead of mixing the two evaluations.
 import subprocess
 import sys
 
+for _argument in sys.argv[1:]:
+    # Exactly --evaluation=material or --evaluation=tables, checked before the
+    # reference's directory is taken from the other arguments.
+    if _argument.startswith("--evaluation") and (
+            _argument.partition("=")[0] != "--evaluation"
+            or _argument.partition("=")[2] not in ("material", "tables")):
+        raise SystemExit(f"{_argument!r}: use --evaluation=material or --evaluation=tables")
 # The reference's directory and the script, wherever --evaluation= stands.
-ARGUMENTS = [a for a in sys.argv[1:] if not a.startswith("--evaluation=")]
+ARGUMENTS = [a for a in sys.argv[1:] if not a.startswith("--evaluation")]
 sys.path.insert(0, ARGUMENTS[0])
 import chess  # noqa: E402
 import reference as R  # noqa: E402

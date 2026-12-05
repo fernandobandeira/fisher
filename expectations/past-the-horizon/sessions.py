@@ -51,17 +51,20 @@ tables is fisher-b2e.3's work, which records those findings as requirements.
 import re
 import sys
 
-# --evaluation=tables is refused wherever it stands on the command line, before
-# python-chess or the reference is imported and before any session is read or
-# written (fisher-b2e.2); test-sessions.py, which scripts/check runs, holds it.
-EVALUATIONS = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--evaluation=")]
-if any(evaluation != "material" for evaluation in EVALUATIONS):
+# Any argument that starts with --evaluation and is not exactly
+# --evaluation=material is refused wherever it stands on the command line: the
+# tables, a bare --evaluation (with or without a value after it) or any other
+# spelling. The refusal comes before python-chess or the reference is imported
+# and before any session is read or written (fisher-b2e.2); test-sessions.py,
+# which scripts/check runs, holds it.
+REFUSED = [a for a in sys.argv[1:] if a.startswith("--evaluation") and a != "--evaluation=material"]
+if REFUSED:
     raise SystemExit(
-        f"--evaluation={next(e for e in EVALUATIONS if e != 'material')}: this driver cannot "
-        "establish every value of a session under the tables (see its docstring); "
-        "restaging sessions with the tables is fisher-b2e.3's work. Nothing read or written."
+        f"{REFUSED[0]}: this driver accepts only --evaluation=material. It cannot establish "
+        "every value of a session under the tables (see its docstring); restaging sessions "
+        "with the tables is fisher-b2e.3's work. Nothing read or written."
     )
-ARGUMENTS = [a for a in sys.argv[1:] if not a.startswith("--evaluation=")]
+ARGUMENTS = [a for a in sys.argv[1:] if not a.startswith("--evaluation")]
 
 sys.path.insert(0, ARGUMENTS[0])
 import chess  # noqa: E402

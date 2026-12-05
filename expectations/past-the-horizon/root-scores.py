@@ -22,8 +22,15 @@ import sys
 
 import chess
 
+for _argument in sys.argv[1:]:
+    # Exactly --evaluation=material or --evaluation=tables, checked before the
+    # reference's directory is taken from the other arguments.
+    if _argument.startswith("--evaluation") and (
+            _argument.partition("=")[0] != "--evaluation"
+            or _argument.partition("=")[2] not in ("material", "tables")):
+        raise SystemExit(f"{_argument!r}: use --evaluation=material or --evaluation=tables")
 # The reference's directory, wherever --evaluation= stands.
-sys.path.insert(0, next(a for a in sys.argv[1:] if not a.startswith("--evaluation=")))
+sys.path.insert(0, next(a for a in sys.argv[1:] if not a.startswith("--evaluation")))
 import reference  # noqa: E402
 
 # (name, FEN, depths): the staged exchanges, the hand-reasoned examples of

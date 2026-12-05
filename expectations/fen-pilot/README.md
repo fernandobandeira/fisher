@@ -433,10 +433,12 @@ def searches(session):
 import sys
 sessions = []
 for argument in sys.argv[1:]:
-    if argument.startswith("--evaluation="):
-        EVALUATION = argument.split("=", 1)[1]
-        if EVALUATION not in ("material", "tables"):
-            sys.exit(f"unknown evaluation {EVALUATION!r}")
+    if argument.startswith("--evaluation"):
+        # Exactly --evaluation=material or --evaluation=tables, never a path.
+        name, _, value = argument.partition("=")
+        if name != "--evaluation" or value not in ("material", "tables"):
+            sys.exit(f"{argument!r}: use --evaluation=material or --evaluation=tables")
+        EVALUATION = value
     else:
         sessions.append(argument)
 for session in sessions:

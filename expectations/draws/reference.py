@@ -101,10 +101,13 @@ def evaluation_switch(arguments):
     global EVALUATION
     rest = []
     for argument in arguments:
-        if argument.startswith("--evaluation="):
-            EVALUATION = argument.split("=", 1)[1]
-            if EVALUATION not in ("material", "tables"):
-                raise SystemExit(f"unknown evaluation {EVALUATION!r}")
+        if argument.startswith("--evaluation"):
+            # Exactly --evaluation=material or --evaluation=tables: a bare
+            # --evaluation, or one spelled otherwise, is never read as a path.
+            name, _, value = argument.partition("=")
+            if name != "--evaluation" or value not in ("material", "tables"):
+                raise SystemExit(f"{argument!r}: use --evaluation=material or --evaluation=tables")
+            EVALUATION = value
         else:
             rest.append(argument)
     return rest

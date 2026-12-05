@@ -788,8 +788,10 @@ for following the commands: each row names one search's record lines, its
 position and moves, its MultiPV and the depths its bestmove may come from
 (`N`, `A-B`, `any` or `-`), with the reason, all read from the session by
 hand. Every value is then derived as above. The session is refused if a
-literal searched value lies outside every row, a row has a literal seldepth,
-nps, time or `tbhits`, or a literal sits inside a repeated record. It is also
+literal searched value lies outside every row, a row has a literal nps, time
+or `tbhits`, or a literal sits inside a repeated record. A literal seldepth
+stays only where the horizon is quiet and every leaf of the tree lies at that
+ply; otherwise it reads `{seldepth}`. It is also
 refused if `any` stands at a root with more than one legal move, or a literal
 bestmove has no depth. A literal bestmove over a range of depths needs the
 same answer at each. Scored by material, the plan reproduces every session it

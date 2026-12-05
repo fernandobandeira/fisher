@@ -733,8 +733,10 @@ tables:
    and replaces `BROKEN` by `BROKEN_UNDER_THE_TABLES`.
 4. moves every file staged under `uci/`, `syzygy/`, `draws/` and
    `past-the-horizon/` here over its namesake at the same path under
-   `expectations/` (`uci/README.md` lists them), as written, and deletes
-   those four directories here;
+   `expectations/` (`uci/README.md` lists them), as written. It moves
+   `test-data/second-occurrence-fortress.tsv` here over the repository's
+   `test-data/second-occurrence-fortress.tsv`, and deletes those five
+   directories here;
 5. removes the `ignore` of each staged successor test that
    `uci/README.md`, "Staged successors in the tests of `search` and
    `deepening`", lists, and deletes the test it replaces.

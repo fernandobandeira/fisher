@@ -361,6 +361,47 @@ which no staged table holds:
 The other tests of `search` and `deepening` that depend on the evaluation
 are listed on the ticket and are not yet staged here.
 
+## The second-occurrence fortress under the tables
+
+Under the tables the king-and-pawns fortress of
+`test-data/second-occurrence-fortress.tsv` no longer repeats. White's king
+walks to the centre for the endgame king table, so the file's replay rows
+fail (`second-occurrence.py --evaluation=tables`: "ply 1: expected 0, got
+-206"). Its successor,
+[`../test-data/second-occurrence-fortress.tsv`](../test-data/second-occurrence-fortress.tsv),
+replaces the three replay rows with a perpetual check, built by hand:
+`6k1/5pp1/8/5P2/8/8/rr6/3Q3K w - - 0 1`.
+
+- **The position.** White has a queen against two rooks; PeSTO's tables
+  score it cp -209 for White.
+- **The checks.** Qd8+ leaves the king on g8 only h7, since f8 and h8 lie on
+  the queen's rank. Qh4+ leaves h7 only g8, since the pawn on f5 covers g6
+  and the queen holds the h-file. Neither rook can interpose or take.
+- **The repetition.** The position after Qd8+ recurs four plies later.
+
+| Row | Under the tables (D121 / D119 alone) | By material (D121 / D119 alone) |
+|---|---|---|
+| `fortress`, depth 5, line d1d8 g8h7 d8h4 h7g8 h4d8 | 0 / -142 | 0 / -200 |
+| `fortress-with-history`, earlier d1d8 g8h7, depth 4 (the line returns to the root, which does not count) | -169 / -169 | -200 / -200 |
+| `fortress-black-to-move`, earlier d1d8, depth 5 | 0 / 169 | 0 / 200 |
+
+`second-occurrence.py --evaluation=tables --fixture=` on the successor
+replays every row with the reference without cutoffs and D121 (4.5 minutes).
+Its verdict rows are the old file's, which no evaluation changes. Under
+material the same check fails at `fortress-with-history` (200, not 169), as
+a successor staged for the tables should. The two checks that read the
+fixture, `checks_the_staged_second_occurrence` in `search` and in fisher's
+transcripts, pass with the successor on a scratch build that searches by the
+tables, and fail with it on today's search.
+
+**Not staged yet.** The 16 other fortress tests of `search` and `fisher`
+(`draws/second_occurrence.rs`, `second_occurrence/staged.rs`, `moved.rs`,
+`witness.rs`, `table_positions/with_table.rs`, `tests/search.rs` and
+fisher's replay tests) work out by hand, for a fortress where only the kings
+move, the score and variation lengths of every root move at depths 4 to 6.
+Their successors must be worked out again for the perpetual, whose root
+moves are many more. The ticket lists them.
+
 ## Every changed value, old and new
 
 Line numbers are those of the namesake in `../../uci/`. In the sessions

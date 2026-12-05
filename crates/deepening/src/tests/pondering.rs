@@ -37,12 +37,13 @@ fn run_schedule(
     );
 }
 
-/// As `run_schedule`, on the blocked pawns (`blocked_pawns`), for the
-/// schedules that read the clock at the end of depth 2 or inside depth 3:
-/// the starting position's nodes 20, 79, 80 and 81 are their 5, 19, 20 and
-/// 21, whether the search stops at the horizon or looks past it
-/// (fisher-qd7).
-fn run_blocked_pawns_schedule(
+/// As `run_schedule`, on the root with one legal move (`one_reply`), for
+/// the schedules that read the clock at the end of depth 2 or inside depth
+/// 3: the starting position's nodes 20, 79, 80 and 81, which were the
+/// blocked pawns' 5, 19, 20 and 21 (fisher-qd7), are its 1, 20, 21 and 22,
+/// whether the search stops at the horizon or looks past it, and under
+/// either evaluation (fisher-b2e.3). These schedules check no score.
+fn run_one_reply_schedule(
     limits: Limits,
     readings: &[Reading],
     depths: &[(u8, u64, Option<u64>)],
@@ -51,7 +52,7 @@ fn run_blocked_pawns_schedule(
     attempted_next_node: bool,
 ) {
     run_schedule_reading_every::<1>(
-        blocked_pawns(Color::White),
+        one_reply(Color::White, Evaluation::MaterialCount).position,
         limits,
         readings,
         depths,
@@ -193,12 +194,12 @@ fn ponderhit_keeps_the_clock_from_go_before_expiry() {
 
 #[test]
 fn ponderhit_keeps_the_clock_from_go_after_expiry() {
-    run_blocked_pawns_schedule(
+    run_one_reply_schedule(
         white_clock(1500),
-        &[node(5, 5), node(19, 30), hit_at_node(21, 1000)],
-        &[(1, 5, Some(5)), (2, 30, Some(19))],
+        &[node(1, 5), node(20, 30), hit_at_node(22, 1000)],
+        &[(1, 5, Some(1)), (2, 30, Some(20))],
         1000,
-        Some(20),
+        Some(21),
         true,
     );
 }
@@ -224,15 +225,15 @@ fn ponderhit_between_depths_applies_the_depth_growth_factor() {
 
 #[test]
 fn depth_limit_ends_the_work_while_pondering() {
-    run_blocked_pawns_schedule(
+    run_one_reply_schedule(
         Limits {
             depth: Some(2),
             ..white_clock(1500)
         },
-        &[node(5, 5), node(19, 10)],
-        &[(1, 5, Some(5)), (2, 10, Some(19))],
+        &[node(1, 5), node(20, 10)],
+        &[(1, 5, Some(1)), (2, 10, Some(20))],
         10,
-        Some(19),
+        Some(20),
         false,
     );
 }
@@ -269,22 +270,22 @@ fn ponderhit_keeps_the_node_count_from_go() {
 
 #[test]
 fn ponderhit_keeps_movetime_from_go_after_expiry() {
-    run_blocked_pawns_schedule(
+    run_one_reply_schedule(
         Limits {
             movetime: Some(Duration::from_millis(50)),
             ..Limits::default()
         },
         &[
-            node(5, 5),
-            node(19, 10),
-            node(20, 300),
+            node(1, 5),
+            node(20, 10),
+            node(21, 300),
             Reading {
                 at: At::BeforeNodeAfterDepth(3, 2),
                 millis: 1000,
                 hit: true,
             },
         ],
-        &[(1, 5, Some(5)), (2, 10, Some(19)), (3, 300, None)],
+        &[(1, 5, Some(1)), (2, 10, Some(20)), (3, 300, None)],
         1000,
         None,
         true,

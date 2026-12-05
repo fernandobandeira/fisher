@@ -65,30 +65,94 @@ fn puzzle() -> Result<Position, rules::FenError> {
     Position::from_fen("5r1k/pp4pp/5p2/1BbQp1r1/7K/7P/1PP3P1/3R3R b - - 3 26")
 }
 
-/// The kings far apart and the pawns blocked: no capture, promotion or
-/// check within five plies, so a search that looks past the horizon plays
-/// nothing there and its totals are those of today's search (fisher-r6y
-/// D145). Depth 1 plays the 5 king moves; depth 2 plays 14 more, whatever
-/// the order of moves: the first root move and its 5 replies, then each
-/// other root move and one reply, which scores 0 and cuts off. Plain
-/// minimax plays 200 moves at depth 3 and 1356 at depth 4, with and without
-/// looking past the horizon. Both colors to move give the same counts. It
-/// replaces the starting position where a check needs the total of depth 2,
-/// 79 since the `go`, which depends on the order of moves once a capture
-/// two plies in is tried past the horizon (fisher-qd7;
-/// expectations/past-the-horizon/README.md).
-fn blocked_pawns(color: Color) -> Position {
-    let fen = match color {
-        Color::White => "4k3/8/8/p7/P7/8/8/4K3 w - - 0 1",
-        Color::Black => "4k3/8/8/p7/P7/8/8/4K3 b - - 0 1",
-    };
-    Position::from_fen(fen).unwrap_or_else(|error| unreachable!("{fen}: {error}"))
+/// The evaluation a check's expected scores assume (fisher-b2e.3): the
+/// material count fisher evaluates by today, or `PeSTO`'s piece-square
+/// tables, which fisher-b2e.4 brings in (fisher-r6y D162 to D166). A check
+/// whose scores depend on it runs with `MaterialCount`, and its successor,
+/// ignored until fisher-b2e.4, runs the same body with `PieceSquareTables`.
+/// fisher-b2e.4 removes the `ignore` of each successor and deletes the check
+/// it replaces (expectations/piece-square-tables/README.md, "Activation").
+#[derive(Clone, Copy)]
+enum Evaluation {
+    MaterialCount,
+    PieceSquareTables,
 }
 
-/// The blocked pawns' totals since the `go` at depths 1 and 2, and the most
-/// moves plain minimax plays at depths 3 and 4.
-const BLOCKED_PAWNS_TOTALS: [u64; 2] = [5, 19];
-const BLOCKED_PAWNS_PLAIN_MINIMAX: [u64; 2] = [200, 1356];
+/// A root whose scores the checks pin: its position, and the score of the
+/// first variation at each depth from 1 that the checks reach.
+#[derive(Clone, Copy)]
+struct Root {
+    position: Position,
+    scores: &'static [Score],
+}
+
+/// The root with one legal move (fisher-b2e.3): Black's king on h8 can go
+/// only to h7, and after it none of White's 18 moves gives a capture, a
+/// promotion or a check, so nothing is tried past the horizon at depths 1
+/// and 2. Depth 1 plays the one move and depth 2 plays it and the 18
+/// replies, every one of them whatever the evaluation and the order of
+/// moves: 1 and 20 since the `go`. White to move, with the board mirrored
+/// and the colors swapped (`8/8/3r2p1/8/8/8/5k2/7K w`), gives the same
+/// counts and the same scores.
+///
+/// The counts and scores come from expectations/searchmoves/reference.py
+/// `--past-the-horizon`, run under each `--evaluation` on 2026-12-05: depth
+/// 1 plays 1 move, depth 2 19, depth 3 64 and depth 4 1027, the same under
+/// both. The scores at depths 1 to 4 are cp -600, -600, -600 and mate -2
+/// (h8h7 d3d6 h7h8 d6h6) by the material count, and cp -651, -671, -684 and
+/// the same mate under the tables.
+///
+/// It replaces the blocked pawns, `4k3/8/8/p7/P7/8/8/4K3`, whose depth 2
+/// of 14 moves holds by the material count alone: every reply scores 0
+/// there, so the first one cuts off. Under the tables the replies score
+/// apart, and the total depends on the order of moves (19 or 23 since the
+/// `go`, as fisher-b2e.3 found for expectations/uci/startpos-depth-2.uci).
+fn one_reply(color: Color, evaluation: Evaluation) -> Root {
+    let fen = match color {
+        Color::White => "8/8/3r2p1/8/8/8/5k2/7K w - - 0 1",
+        Color::Black => "7k/5K2/8/8/8/3R2P1/8/8 b - - 0 1",
+    };
+    const MATED_AT_PLY_FOUR: Score = Score::Mate {
+        plies: 4,
+        winning: false,
+    };
+    Root {
+        position: Position::from_fen(fen).unwrap_or_else(|error| unreachable!("{fen}: {error}")),
+        scores: match evaluation {
+            Evaluation::MaterialCount => &[
+                Score::Centipawns(-600),
+                Score::Centipawns(-600),
+                Score::Centipawns(-600),
+                MATED_AT_PLY_FOUR,
+            ],
+            Evaluation::PieceSquareTables => &[
+                Score::Centipawns(-651),
+                Score::Centipawns(-671),
+                Score::Centipawns(-684),
+                MATED_AT_PLY_FOUR,
+            ],
+        },
+    }
+}
+
+/// The root with one legal move's totals since the `go` at depths 1 and 2,
+/// and the most moves plain minimax plays at depths 3 and 4.
+const ONE_REPLY_TOTALS: [u64; 2] = [1, 20];
+const ONE_REPLY_PLAIN_MINIMAX: [u64; 2] = [64, 1027];
+
+/// The starting position at depth 1, where every root move is played and
+/// nothing past the horizon: cp 0 by the material count, and cp 36 (g1f3
+/// alone) under the tables (expectations/searchmoves/reference.py
+/// `--past-the-horizon`, each `--evaluation`).
+fn starting(evaluation: Evaluation) -> Root {
+    Root {
+        position: Position::starting(),
+        scores: match evaluation {
+            Evaluation::MaterialCount => &[Score::Centipawns(0)],
+            Evaluation::PieceSquareTables => &[Score::Centipawns(36)],
+        },
+    }
+}
 
 /// A puzzle whose best move changes from depth 1 to depth 2 once the search
 /// looks past the horizon, for the checks of `puzzle` that need it there
@@ -101,13 +165,30 @@ const BLOCKED_PAWNS_PLAIN_MINIMAX: [u64; 2] = [200, 1356];
 /// king and the rook, and d8d3 alone is best, cp 100; the reference without
 /// cutoffs plays 647 moves there. Today's search, which stops at the
 /// horizon, keeps b5a4 at depth 2.
+///
+/// Under `PeSTO`'s tables (fisher-b2e.3; reference.py `--past-the-horizon
+/// --evaluation=tables`, 2026-12-05) the same moves are best and the counts
+/// are the same: b5a4 alone at cp 337 to depth 1, d8d3 alone at cp 103 to
+/// depth 2, with a4c5 the one reply that holds White to cp -103.
 fn fork() -> Result<Position, rules::FenError> {
     Position::from_fen("3r3k/6p1/8/1p4N1/N7/3P4/8/7K b - - 0 1")
 }
 
+/// The fork's scores to depths 1 and 2, and the replies to d8d3 that score
+/// best for White at depth 2, under `evaluation`.
+fn fork_values(evaluation: Evaluation) -> ([i32; 2], &'static [&'static str]) {
+    match evaluation {
+        Evaluation::MaterialCount => ([300, 100], &["a4b2", "a4b6", "a4c5", "g5f7"]),
+        Evaluation::PieceSquareTables => ([337, 103], &["a4c5"]),
+    }
+}
+
 /// The fork's first finished depth, the same whether the search stops at
 /// the horizon or looks past it.
-fn assert_fork_depth_one(report: &SearchReport) -> Result<(), Box<dyn std::error::Error>> {
+fn assert_fork_depth_one(
+    report: &SearchReport,
+    evaluation: Evaluation,
+) -> Result<(), Box<dyn std::error::Error>> {
     let SearchReport::FinishedDepth(report) = report else {
         return Err(format!("unexpected depth report: {report:?}").into());
     };
@@ -116,7 +197,8 @@ fn assert_fork_depth_one(report: &SearchReport) -> Result<(), Box<dyn std::error
     let [(score, moves)] = report.variations.as_slice() else {
         return Err("expected one variation".into());
     };
-    assert_eq!(*score, Score::Centipawns(300));
+    let ([at_one, _], _) = fork_values(evaluation);
+    assert_eq!(*score, Score::Centipawns(at_one));
     let variation: Vec<_> = moves.iter().copied().map(move_name).collect();
     assert_eq!(variation, ["b5a4"]);
     Ok(())
@@ -132,13 +214,24 @@ fn move_name(movement: Move) -> String {
 
 #[test]
 fn reports_totals_from_the_start_of_go() -> std::io::Result<()> {
+    totals_from_the_start_of_go(Evaluation::MaterialCount)
+}
+
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn reports_totals_from_the_start_of_go_under_the_tables() -> std::io::Result<()> {
+    totals_from_the_start_of_go(Evaluation::PieceSquareTables)
+}
+
+fn totals_from_the_start_of_go(evaluation: Evaluation) -> std::io::Result<()> {
     use std::cell::Cell;
 
+    let root = one_reply(Color::White, evaluation);
     let started = Instant::now();
     let request = SearchRequest {
         earlier: Arc::default(),
         requested_variations: std::num::NonZeroU8::MIN,
-        position: blocked_pawns(Color::White),
+        position: root.position,
         limits: Limits {
             infinite: true,
             ..Limits::default()
@@ -173,17 +266,21 @@ fn reports_totals_from_the_start_of_go() -> std::io::Result<()> {
         )));
     };
     // The frozen schedule in expectations/uci-deepen-until-stop/README.md,
-    // on the blocked pawns, whose totals hold past the horizon too.
-    let [first_total, second_total] = BLOCKED_PAWNS_TOTALS;
+    // on the root with one legal move, whose totals hold past the horizon
+    // and under either evaluation.
+    let [first_total, second_total] = ONE_REPLY_TOTALS;
     assert_eq!(node_checks, second_total);
-    for (report, depth, nodes, millis) in [(first, 1, first_total, 2), (second, 2, second_total, 5)]
+    for ((report, depth, nodes, millis), score) in
+        [(first, 1, first_total, 2), (second, 2, second_total, 5)]
+            .into_iter()
+            .zip(root.scores)
     {
         assert_eq!(report.depth, depth);
         assert_eq!(report.nodes, nodes);
         assert_eq!(report.elapsed, Duration::from_millis(millis));
         assert_eq!(
             report.variations.first().map(|&(score, _)| score),
-            Some(Score::Centipawns(0))
+            Some(*score)
         );
     }
     assert_eq!(principal_root_move(second), *best_move);
@@ -258,16 +355,30 @@ fn reports_the_selective_depth_of_each_finished_depth() -> Result<(), Box<dyn st
 /// between 15 + 15 and 15 + 647, the moves the reference without cutoffs
 /// plays (D145); its variation starts with d8d3, and its second move, which
 /// is the ponder move, is one of the four replies the reference scores
-/// best after d8d3 (cp -100 for White): a4b2, a4b6, a4c5 and g5f7.
+/// best after d8d3 (cp -100 for White): a4b2, a4b6, a4c5 and g5f7. Under
+/// the tables the successor expects cp 337, cp 103 and a4c5 alone (`fork`).
 #[test]
 fn the_fork_keeps_the_last_finished_depth_past_the_horizon()
 -> Result<(), Box<dyn std::error::Error>> {
+    fork_keeps_the_last_finished_depth(Evaluation::MaterialCount)
+}
+
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_fork_keeps_the_last_finished_depth_under_the_tables()
+-> Result<(), Box<dyn std::error::Error>> {
+    fork_keeps_the_last_finished_depth(Evaluation::PieceSquareTables)
+}
+
+fn fork_keeps_the_last_finished_depth(
+    evaluation: Evaluation,
+) -> Result<(), Box<dyn std::error::Error>> {
     let (reports, checks, entered) = fork_to_depth_two(Some(20))?;
     let Some((SearchReport::BestMove(best_move, ponder_move), [first])) = reports.split_last()
     else {
         return Err(format!("unexpected reports: {reports:?}").into());
     };
-    assert_fork_depth_one(first)?;
+    assert_fork_depth_one(first, evaluation)?;
     assert_eq!((checks, entered), (20, 19));
     assert_eq!(move_text(*best_move).as_deref(), Some("b5a4"));
     assert_eq!(*ponder_move, None);
@@ -280,24 +391,25 @@ fn the_fork_keeps_the_last_finished_depth_past_the_horizon()
     else {
         return Err(format!("unexpected reports: {reports:?}").into());
     };
-    assert_fork_depth_one(first)?;
+    assert_fork_depth_one(first, evaluation)?;
     assert_eq!((checks, entered), (second.nodes, second.nodes));
-    assert_fork_depth_two(second, *best_move, ponder_move.as_deref())
+    assert_fork_depth_two(second, (*best_move, ponder_move.as_deref()), evaluation)
 }
 
 /// The fork's depth 2 past the horizon, and the `bestmove` and ponder move
 /// sent from it.
 fn assert_fork_depth_two(
     second: &FinishedDepth,
-    best_move: Option<Move>,
-    ponder_move: Option<&Move>,
+    (best_move, ponder_move): (Option<Move>, Option<&Move>),
+    evaluation: Evaluation,
 ) -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(second.depth, 2);
     assert!((15 + 15..=15 + 647).contains(&second.nodes), "{second:?}");
     let [(score, moves)] = second.variations.as_slice() else {
         return Err("expected one variation".into());
     };
-    assert_eq!(*score, Score::Centipawns(100));
+    let ([_, at_two], replies) = fork_values(evaluation);
+    assert_eq!(*score, Score::Centipawns(at_two));
     assert_eq!(
         moves.first().copied().map(move_name).as_deref(),
         Some("d8d3")
@@ -307,7 +419,7 @@ fn assert_fork_depth_two(
         .get(1)
         .ok_or("depth 2's variation has no second move")?;
     assert!(
-        ["a4b2", "a4b6", "a4c5", "g5f7"].contains(&move_name(*reply).as_str()),
+        replies.contains(&move_name(*reply).as_str()),
         "{}",
         move_name(*reply)
     );
@@ -393,20 +505,32 @@ fn infinite_search_reaches_the_production_depth_cap() -> Result<(), Box<dyn std:
 
 #[test]
 fn node_limit_counts_entries_even_when_a_depth_is_interrupted() {
+    node_limit_counts_entries(Evaluation::MaterialCount);
+}
+
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn node_limit_counts_entries_under_the_tables() {
+    node_limit_counts_entries(Evaluation::PieceSquareTables);
+}
+
+fn node_limit_counts_entries(evaluation: Evaluation) {
     // The boundaries of expectations/uci-depth-and-nodes/README.md, moved
     // from the starting position's 20 and 79 to the blocked pawns' 5 and
-    // 19, as go-nodes.uci was (expectations/past-the-horizon/README.md).
-    let position = blocked_pawns(Color::White);
+    // 19, as go-nodes.uci was (expectations/past-the-horizon/README.md),
+    // then to the root with one legal move's 1 and 20 (fisher-b2e.3). Its
+    // depth 1 has one node, so no limit falls inside it here; the puzzle's
+    // limit of 14 below does.
+    let root = one_reply(Color::White, evaluation);
     for (limit, totals) in [
         (0, &[][..]),
-        (4, &[][..]),
-        (5, &[5][..]),
-        (6, &[5][..]),
-        (18, &[5][..]),
-        (19, &[5, 19][..]),
+        (1, &[1][..]),
+        (2, &[1][..]),
+        (19, &[1][..]),
+        (20, &[1, 20][..]),
     ] {
         let (entered, reports) = run_with_limits(
-            position,
+            root.position,
             Limits {
                 nodes: Some(limit),
                 ..Limits::default()
@@ -414,33 +538,53 @@ fn node_limit_counts_entries_even_when_a_depth_is_interrupted() {
             3,
         );
         assert_eq!(entered, limit);
-        assert_reports(&reports, totals, position);
+        assert_reports(&reports, totals, root);
     }
 }
 
 #[test]
 fn depth_is_clamped_before_narrowing() {
+    depth_is_clamped(Evaluation::MaterialCount);
+}
+
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn depth_is_clamped_under_the_tables() {
+    depth_is_clamped(Evaluation::PieceSquareTables);
+}
+
+fn depth_is_clamped(evaluation: Evaluation) {
     for depth in [3, 256, u64::MAX] {
-        let position = blocked_pawns(Color::White);
+        let root = one_reply(Color::White, evaluation);
         let (entered, reports) = run_with_limits(
-            position,
+            root.position,
             Limits {
                 depth: Some(depth),
                 ..Limits::default()
             },
             2,
         );
-        assert_eq!(entered, 19, "go depth {depth}");
-        assert_reports(&reports, &BLOCKED_PAWNS_TOTALS, position);
+        assert_eq!(entered, 20, "go depth {depth}");
+        assert_reports(&reports, &ONE_REPLY_TOTALS, root);
     }
 }
 
 #[test]
 fn the_first_limit_reached_ends_search() {
-    for (depth, nodes) in [(1, 19), (2, 5)] {
-        let position = blocked_pawns(Color::White);
+    first_limit_reached(Evaluation::MaterialCount);
+}
+
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_first_limit_reached_ends_search_under_the_tables() {
+    first_limit_reached(Evaluation::PieceSquareTables);
+}
+
+fn first_limit_reached(evaluation: Evaluation) {
+    for (depth, nodes) in [(1, 20), (2, 1)] {
+        let root = one_reply(Color::White, evaluation);
         let (entered, reports) = run_with_limits(
-            position,
+            root.position,
             Limits {
                 depth: Some(depth),
                 nodes: Some(nodes),
@@ -448,8 +592,8 @@ fn the_first_limit_reached_ends_search() {
             },
             3,
         );
-        assert_eq!(entered, 5);
-        assert_reports(&reports, &[5], position);
+        assert_eq!(entered, 1);
+        assert_reports(&reports, &[1], root);
     }
 }
 
@@ -466,7 +610,14 @@ fn node_limit_before_the_first_finished_depth_uses_the_first_legal_move()
         2,
     );
     assert_eq!(entered, 14);
-    assert_reports(&reports, &[], position);
+    assert_reports(
+        &reports,
+        &[],
+        Root {
+            position,
+            scores: &[],
+        },
+    );
     Ok(())
 }
 
@@ -549,12 +700,15 @@ fn run_with_limits(position: Position, limits: Limits, depth_cap: u8) -> (u64, V
     (entered, reports)
 }
 
-fn assert_reports(reports: &[SearchReport], totals: &[u64], position: Position) {
+/// The finished depths have `totals` since the `go`, and the scores of
+/// `root` at each; the best move is the principal variation's first move,
+/// or the first legal move with no finished depth.
+fn assert_reports(reports: &[SearchReport], totals: &[u64], root: Root) {
     let Some((SearchReport::BestMove(best_move, ..), depths)) = reports.split_last() else {
         unreachable!("expected depth reports and a best move")
     };
     assert_eq!(depths.len(), totals.len());
-    let mut expected_move = position.legal_moves().into_iter().next();
+    let mut expected_move = root.position.legal_moves().into_iter().next();
     for ((depth, nodes), report) in (1..).zip(totals).zip(depths) {
         let SearchReport::FinishedDepth(report) = report else {
             unreachable!("expected a depth report")
@@ -563,7 +717,8 @@ fn assert_reports(reports: &[SearchReport], totals: &[u64], position: Position) 
         assert_eq!(report.nodes, *nodes);
         assert_eq!(
             report.variations.first().map(|&(score, _)| score),
-            Some(Score::Centipawns(0))
+            root.scores.get(usize::from(depth) - 1).copied(),
+            "depth {depth}"
         );
         expected_move = principal_root_move(report);
     }

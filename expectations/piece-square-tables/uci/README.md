@@ -130,16 +130,24 @@ Four rule-level points:
   blocked pawns at depths 1 and 2.
 - **`derive.py`.** The script in `../../fen-pilot/README.md` scores depth 1
   without looking past the horizon (it predates D141). Under the tables it
-  agrees with these records at 24 of the 27 searches of the two `fen-pilot/`
-  sessions. It differs at the three where a check or a capture follows a root
-  move: `4k2r/8/8/8/8/8/8/4K2R` (517 against 483), the same after e1g1 (15
-  against 9), and 1.e4 d5 (95 against 30). `reference.py` without the switch
-  gives `derive.py`'s values, and with `--past-the-horizon` it gives these
-  records. That was checked for the first two. The third, 1.e4 d5, is too
-  large for `reference.py` past the horizon (D152): its walk did not finish in
-  ten minutes, even with the memory of `../../past-the-horizon/sessions.py`.
-  Its values come from `restage.py` alone, as fisher-esh.3 took such
-  positions from the form with cutoffs. Scored by material, `restage.py`
+  agrees with these records at 21 of the 27 searches of the two `fen-pilot/`
+  sessions. It differs at the six where a check or a capture follows a root
+  move:
+  - the four searches of `4k2r/8/8/8/8/8/8/4K2R` with White or Black to move,
+    the kingside right, and the position kept after a rejected command (517
+    against 483);
+  - the same after e1g1 (15 against 9);
+  - 1.e4 d5 (95 against 30).
+
+  `reference.py` without the switch gives `derive.py`'s values, and with
+  `--past-the-horizon` it gives these records. That was checked for the
+  rook position and e1g1. 1.e4 d5 is too large for `reference.py` past the
+  horizon (D152): its walk did not finish in ten minutes, even with the
+  memory of `../../past-the-horizon/sessions.py`. Its values come from
+  `restage.py`, as fisher-esh.3 took such positions from the form with
+  cutoffs. The independent values review of #276 found the same values with a
+  search of its own on shakmaty. (Corrected after that review: an earlier
+  version of this paragraph said 24 agreed and 3 differed.) Scored by material, `restage.py`
   reproduces every literal of the large positions it reads (both
   `draws/opening-4-*` sessions, `position-moves.uci`, the starting position
   to depth 4).

@@ -720,6 +720,9 @@ It wrote the [successors](piece-square-tables/uci/README.md) of the 16
 sessions outside Syzygy that it accepts and the tables change, in
 `piece-square-tables/uci/` at the same paths, for fisher-b2e.4 to move over
 the active ones.
+The sessions it refuses are restaged from positions settled by hand in
+[`piece-square-tables/plan.tsv`](piece-square-tables/plan.tsv), starting with
+15 of `uci/pondering/`.
 
 ## FEN pilot decisions
 

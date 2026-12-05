@@ -28,9 +28,11 @@ HERE = Path(__file__).resolve().parent
 INFO = "nps {nps} time {time}"
 
 
-def run_many(sessions, evaluation="tables"):
+def run_many(sessions, evaluation="tables", plan=None):
     """(exit status, output, {name: written session}) for sessions given as
-    {name: text or bytes}, run in one batch in that order."""
+    {name: text or bytes}, run in one batch in that order. A plan is a list of
+    rows (first, last, position, moves, multipv, bestmove depths) for the
+    first session."""
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory) / "uci"
         out = Path(directory) / "out"
@@ -43,9 +45,16 @@ def run_many(sessions, evaluation="tables"):
             else:
                 path.write_bytes(session.encode("utf-8"))
             paths.append(str(path))
+        extra = []
+        if plan is not None:
+            rows = Path(directory) / "plan.tsv"
+            first = next(iter(sessions))
+            rows.write_text("".join("\t".join([first, *map(str, row), "a test"]) + "\n" for row in plan),
+                            encoding="utf-8")
+            extra = [f"--plan={rows}"]
         done = subprocess.run(
             [sys.executable, "-I", str(HERE / "restage.py"), f"--evaluation={evaluation}",
-             f"--write={out}", f"--sessions={root}", *paths],
+             f"--write={out}", f"--sessions={root}", *extra, *paths],
             capture_output=True, text=True)
         written = {p.name: p.read_text(encoding="utf-8") for p in out.rglob("*.uci")}
         if any(p.is_file() and p.name not in sessions for p in out.rglob("*")):
@@ -53,17 +62,17 @@ def run_many(sessions, evaluation="tables"):
         return done.returncode, done.stdout + done.stderr, written
 
 
-def run(session, evaluation="tables"):
+def run(session, evaluation="tables", plan=None):
     """(exit status, output, the written session or None)."""
-    status, output, written = run_many({"case.uci": session}, evaluation)
+    status, output, written = run_many({"case.uci": session}, evaluation, plan)
     return status, output, written.get("case.uci")
 
 
 FAILURES = []
 
 
-def case(name, session, refused=None, written=None, absent=None):
-    status, output, text = run(session)
+def case(name, session, refused=None, written=None, absent=None, plan=None):
+    status, output, text = run(session, plan=plan)
     try:
         if refused is not None:
             assert status == 1, f"exit status {status}, not 1"
@@ -334,6 +343,54 @@ def main():
     if verdicts != 8:
         FAILURES.append("review 7 verdicts")
 
+    # A plan settles by hand the position of each search the grammar refuses.
+    # It may not leave a literal uncovered, claim any depth at a root with
+    # more than one legal move, or keep a literal bestmove without a depth.
+    king = "fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1"
+    infinite = f"""> position {king}
+> go infinite
+< info depth 1 multipv 1 score cp -900 nodes 1 {INFO} pv h8g8
+> isready
+<* info depth {{depth}} multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}
+< readyok
+> stop
+<* info depth {{depth}} multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}
+< bestmove h8g8
+"""
+    case("plan go infinite", infinite, plan=[(2, 9, king, "-", 1, "any")],
+         written=[f"< info depth 1 multipv 1 score cp -1022 nodes 1 {INFO} pv h8g8", "< bestmove h8g8"])
+    case("plan literal outside every row", infinite, plan=[(2, 8, king, "-", 1, "any")],
+         refused="outside every row")
+    case("plan any depth with several moves", f"""> position startpos
+> go infinite
+< info depth 1 multipv 1 score cp 0 nodes 20 {INFO} pv {{pv}}
+> stop
+< bestmove {{legal}}
+""", plan=[(2, 5, "startpos", "-", 1, "any")], refused="more than one legal move")
+    case("plan literal bestmove without a depth", infinite, plan=[(2, 9, king, "-", 1, "-")],
+         refused="a literal bestmove where the plan names no depth")
+    rook = "fen 3r4/2n2k2/7p/r6P/P7/4K3/1B6/8 b - - 2 68"
+    # The values review of #273 to #276: a literal seldepth outside every row
+    # is a literal too, even when score, nodes and pv are placeholders.
+    case("plan literal seldepth outside every row", infinite + f"""> position {king}
+> go infinite
+< info depth 1 seldepth 7 multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}
+> stop
+< bestmove {{legal}}
+""", plan=[(2, 9, king, "-", 1, "any")], refused="outside every row")
+    case("plan terminal score inside a row", f"""> position fen 7k/5K2/6Q1/8/8/8/8/8 b - - 0 1
+> go infinite
+< info depth 0 score mate 0
+> stop
+< bestmove 0000
+""", plan=[(2, 5, "fen 7k/5K2/6Q1/8/8/8/8/8 b - - 0 1", "-", 1, "-")], written=["< info depth 0 score cp 0"])
+    case("plan bestmove over a range of depths", f"""> position {rook}
+> go infinite depth 2
+< info depth 1 multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}
+> stop
+< bestmove a5a4
+""", plan=[(2, 5, rook, "-", 1, "1-2")], written=["< bestmove {legal}"])
+
     # And a value that holds: material is reproduced.
     status, output, text = run(f"""> position startpos
 > go depth 1
@@ -365,15 +422,26 @@ BROKEN = {
         ["3 cutoff-order nodes"]),
     "4 reads Moves as moves": ('        if rest[0] != "moves":', '        if rest[0].lower() != "moves":',
                                ["4 Moves"]),
-    "5 judges bestmove at depth 1": ("    ranked = at(search.depth)\n    top", "    ranked = at(1)\n    top",
-                                     ["5 bestmove at the last depth"]),
+    "5 judges bestmove at depth 1": (
+        "        self.best_depths = [depth]  # the depths the bestmove may come from", "        self.best_depths = [1]",
+        ["5 bestmove at the last depth"]),
     "6 leaves the search open after bestmove": (
         "                search.best = (number, best)\n                search = None",
         "                search.best = (number, best)", ["6 record after bestmove"]),
-    "6 reads a literal seldepth": ('                    raise Refused(number, "a literal seldepth")', "                    pass",
-                                   ["6 literal seldepth"]),
-    "review 1 keeps the terminal score": ("        if new != old:\n            changes.append(Change(number, old, new, [f\"terminal",
-                                          "        if False:\n            changes.append(Change(number, old, new, [f\"terminal",
+    "6 reads a literal seldepth": (
+        '                    raise Refused(number, "a literal seldepth")\n                search.records.append',
+        "                    pass\n                search.records.append", ["6 literal seldepth"]),
+    "plan leaves a literal uncovered": (
+        '            raise Refused(number, "a literal searched value outside every row of the plan")', "            pass",
+        ["plan literal outside every row"]),
+    "plan reads a literal seldepth as no literal": (
+        '                or re.search(r" seldepth [0-9]", raw) or not raw.endswith(" pv {pv}"))',
+        '                or not raw.endswith(" pv {pv}"))', ["plan literal seldepth outside every row"]),
+    "plan takes any depth at any root": (
+        '                raise Refused(first, f"plan line {row[\'line\']}: any depth, but more than one legal move")',
+        "                pass", ["plan any depth with several moves"]),
+    "review 1 keeps the terminal score": ("            if new != old:\n                changes.append(Change(number, old, new, [f\"terminal",
+                                          "            if False:\n                changes.append(Change(number, old, new, [f\"terminal",
                                           ["review 1 terminal scores written right"]),
     "review 2 takes any counter": ('        if not re.fullmatch(r"[0-9]+", text) or int(text) > U64_MAX or int(text) < least:',
                                    '        if not re.fullmatch(r"[0-9]+", text):',

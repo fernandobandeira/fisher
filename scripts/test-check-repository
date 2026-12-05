@@ -72,7 +72,8 @@ class RepositoryCheck(unittest.TestCase):
         for name in real:
             shutil.copyfile(SCRIPTS / name, scripts / name)
         (scripts / "check").chmod(0o755)
-        for path in ("scripts/run-clock-match-fixtures", "scripts/run-ponder-match", "strength/test-ordering.py"):
+        for path in ("scripts/run-clock-match-fixtures", "scripts/run-ponder-match", "strength/test-ordering.py",
+                     "expectations/past-the-horizon/test-sessions.py"):
             helper = cls.checkout / path
             helper.parent.mkdir(parents=True, exist_ok=True)
             helper.unlink(missing_ok=True)

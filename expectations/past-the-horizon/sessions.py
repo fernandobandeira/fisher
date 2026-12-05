@@ -51,7 +51,19 @@ tables is fisher-b2e.3's work, which records those findings as requirements.
 import re
 import sys
 
-sys.path.insert(0, sys.argv[1])
+# --evaluation=tables is refused wherever it stands on the command line, before
+# python-chess or the reference is imported and before any session is read or
+# written (fisher-b2e.2); test-sessions.py, which scripts/check runs, holds it.
+EVALUATIONS = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--evaluation=")]
+if any(evaluation != "material" for evaluation in EVALUATIONS):
+    raise SystemExit(
+        f"--evaluation={next(e for e in EVALUATIONS if e != 'material')}: this driver cannot "
+        "establish every value of a session under the tables (see its docstring); "
+        "restaging sessions with the tables is fisher-b2e.3's work. Nothing read or written."
+    )
+ARGUMENTS = [a for a in sys.argv[1:] if not a.startswith("--evaluation=")]
+
+sys.path.insert(0, ARGUMENTS[0])
 import chess  # noqa: E402
 import reference as R  # noqa: E402
 
@@ -285,22 +297,14 @@ def describe(results, k):
 
 def main():
     global RUST
-    paths = sys.argv[2:]
+    paths = ARGUMENTS[1:]
     write = None
     while paths and paths[0].startswith("--"):
         if paths[0].startswith("--rust="):
             RUST = paths[0][len("--rust="):]
         elif paths[0].startswith("--write="):
             write = paths[0][len("--write="):]
-        elif paths[0].startswith("--evaluation="):
-            R.evaluation_switch(paths[:1])
         paths = paths[1:]
-    if R.EVALUATION != "material":
-        raise SystemExit(
-            f"--evaluation={R.EVALUATION}: this driver cannot establish every value of a "
-            "session under the tables (see its docstring); restaging sessions with the "
-            "tables is fisher-b2e.3's work. Nothing read or written."
-        )
     for path in paths:
         replacements = {}
         searches = parse(path)

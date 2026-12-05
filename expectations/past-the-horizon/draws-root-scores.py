@@ -30,7 +30,7 @@ positions, in the same seven fields.
 Rows are best first, and equal scores keep python-chess's legal order, as
 ../draws/root-scores.tsv does.
 
---evaluation=tables (fisher-b2e.2, 2026-12-05), after <script>, is passed
+--evaluation=tables (fisher-b2e.2, 2026-12-05), anywhere, is passed
 to the reference: its scores then come from PeSTO's evaluation where they
 came from material (../piece-square-tables/README.md). <script> asks the
 Rust reference, which shares fisher's own evaluation (D35), the material
@@ -41,12 +41,14 @@ with a message instead of mixing the two evaluations.
 import subprocess
 import sys
 
-sys.path.insert(0, sys.argv[1])
+# The reference's directory and the script, wherever --evaluation= stands.
+ARGUMENTS = [a for a in sys.argv[1:] if not a.startswith("--evaluation=")]
+sys.path.insert(0, ARGUMENTS[0])
 import chess  # noqa: E402
 import reference as R  # noqa: E402
 
-SCRIPT = sys.argv[2]
-R.evaluation_switch(sys.argv[3:])
+SCRIPT = ARGUMENTS[1]
+R.evaluation_switch(sys.argv[1:])
 SOURCE = "../draws/root-scores.tsv"
 
 # The walk past the horizon remembers a position with its history since the

@@ -113,7 +113,8 @@ esac
             if script.is_file() and os.access(script, os.X_OK):
                 self.executable(f"scripts/{script.name}", "#!/bin/sh\nexit 0\n")
         # These fixture helpers run through Python rather than as executables.
-        for name in ("scripts/run-clock-match-fixtures", "scripts/run-ponder-match", "strength/test-ordering.py"):
+        for name in ("scripts/run-clock-match-fixtures", "scripts/run-ponder-match", "strength/test-ordering.py",
+                     "expectations/past-the-horizon/test-sessions.py"):
             helper = self.root / name
             helper.parent.mkdir(parents=True, exist_ok=True)
             helper.write_text("raise SystemExit(0)\n")

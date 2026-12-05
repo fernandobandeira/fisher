@@ -108,6 +108,8 @@ check 'Ponder match fixtures' 'python3 -I scripts/run-ponder-match --fixtures' \
     python3 -I scripts/run-ponder-match --fixtures
 check 'Ordering fixtures' 'python3 -I strength/test-ordering.py' \
     python3 -I strength/test-ordering.py
+check 'Session restager refusal' 'python3 -I expectations/past-the-horizon/test-sessions.py' \
+    python3 -I expectations/past-the-horizon/test-sessions.py
 check 'Advisory database fixtures' 'scripts/test-advisory-db' scripts/test-advisory-db
 check 'Clocked SPRT fixtures' 'scripts/test-clocked-sprt' scripts/test-clocked-sprt
 check 'Hosted SPRT fixtures' 'scripts/test-hosted-sprt' scripts/test-hosted-sprt

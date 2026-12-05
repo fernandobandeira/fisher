@@ -329,8 +329,14 @@ remains, and why it is safe:
   the ordinary run's output. Neither can run under the tables until
   fisher-b2e.3 restages their stops.
 - `../past-the-horizon/sessions.py` refuses `--evaluation=tables` outright,
-  with or without `--write` and before reading any session. It keeps its
-  material behaviour unchanged. Reviews of #271 found values it cannot
+  wherever the switch stands, with or without `--write`. It refuses before it
+  imports python-chess or reads any session, and keeps its material behaviour
+  unchanged. `../past-the-horizon/test-sessions.py`, which `scripts/check`
+  runs, holds the refusal with the switch after the sessions, between them,
+  before them and before the reference's directory, and checks that nothing
+  is written. `root-scores.py`, `draws-root-scores.py` and the go-mate
+  `startpos.py` and `startpos5.py` likewise take their directory and script
+  from the arguments that are not the switch. Reviews of #271 found values it cannot
   establish under the tables:
   - records with `tbhits` that its parser skips and copies through;
   - a `position` the engine rejected while searching, which it adopts;

@@ -143,8 +143,8 @@ The search fisher makes past the horizon, before it trusts a score. When the sid
 _Avoid_: qsearch, quiescent search, capture search, tactical search
 
 **Standing pat**:
-In quiescence search, the side to move keeping the score by material the position has as it stands, instead of making a move. Only a side to move that is not in check and has a legal move may stand pat, and the position then scores at least that much.
-_Avoid_: stand-pat score, null move, passing, static evaluation
+In quiescence search, the side to move keeping the evaluation of the position as it stands, instead of making a move. Only a side to move that is not in check and has a legal move may stand pat, and the position then scores at least that much.
+_Avoid_: stand-pat score, null move, passing
 
 **Remaining depth**:
 The number of plies left between a position and the horizon. At the root it is the depth in hand, and it falls by one with each ply the search plays.
@@ -249,6 +249,20 @@ _Avoid_: maximum depth, cap on its own
 **Interrupt**:
 To end the work of a search before the depth in hand has finished. A `stop`, a limit, `quit` and the end of input all interrupt, and the unfinished depth is thrown away.
 _Avoid_: cancel, abort, stop (which names only the UCI command)
+
+### Evaluation
+
+**Evaluation**:
+What fisher says a position is worth to its side to move without searching it: a number of centipawns worked out from the pieces on the board alone. Quiescence search stands pat on it. A score is something else: what a search says after trying moves. A checkmate, a stalemate, a draw by rule and a result from the tablebase are scored without the evaluation.
+_Avoid_: static evaluation, eval, static score, material (for the evaluation), score (for the evaluation)
+
+**Piece-square table**:
+A value in centipawns for each piece kind on each square, added to the piece kind's own value to give what a piece is worth standing there. Each piece kind has one table for the opening and one for the endgame, and its own value differs between the two as well. The tables are written from White's side: a black piece takes the value of the square on the same file with the rank mirrored, so a black knight on f6 is worth what a white knight is worth on f3. An evaluation by piece-square tables makes two totals, one with the opening values and one with the endgame values, each what the side to move's pieces are worth less what the other color's pieces are worth, and mixes them by the game phase.
+_Avoid_: PST, positional table, square table, bonus table
+
+**Game phase**:
+How much of the opening a position still has, counted from the pieces on the board as PeSTO counts it: 1 for each knight and each bishop, 2 for each rook and 4 for each queen, of both colors. Pawns and kings count nothing. The starting position counts 24, and a count above 24, which only promotions reach, is taken as 24. An evaluation by piece-square tables gives the opening total a weight of the game phase out of 24 and the endgame total the rest, so a game phase of 24 is valued by the opening tables alone and a position of kings and pawns by the endgame tables alone.
+_Avoid_: tapered evaluation (for the mix), taper, phase (on its own), game stage, material left (for the game phase)
 
 ### The book
 

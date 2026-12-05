@@ -1,0 +1,68 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/syzygy/search/. The search then
+# evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
+# the scores below that are not table results come from them, not from the
+# material count. expectations/piece-square-tables/uci/README.md lists each
+# changed value, old and new.
+#
+# Restaged by fisher-esh.8 on 2026-12-02 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/syzygy/search/, where the
+# transcript runner plays it. The search then looks past the horizon
+# (fisher-r6y D141 to D143, D151), where no table is probed (D142) and nothing
+# is remembered.
+# expectations/past-the-horizon/README.md lists each changed value, old and
+# new, and its source.
+# Successor of lost-capture-no-path.uci, staged by fisher-wkh.4 on 2026-11-30 for fisher-wkh.5
+# and fisher-a2q.7, whose sources stand: fisher-r6y D128, D130, D131, D137.
+#
+# Black to move with king alone against rook and two pawns. c5c6 (Kxc6) takes
+# the rook and leaves a king against two pawns: the best move at depth 1,
+# where nothing is probed (cp -277), but a loss in the table, so D128 scores
+# it cp -19999 from depth 2, the loss at ply 1, and a move that keeps 5
+# pieces on the board is chosen instead: cp -851 at depth 2, cp -1010 at
+# depth 3 and cp -1517 at depth 4.
+#
+# The same root with no SyzygyPath: no table is loaded, nothing is probed, and
+# every score, variation and bestmove is the one plain minimax with the draws
+# gives, looking past the horizon (fisher-wkh's claim "With no path set,
+# nothing changes", once fisher-esh.5 has changed the search). No tbhits.
+# Root moves: every legal root move in its own variation (MultiPV, D12, D13),
+# so every root move's score is shown, best first. Ties leave the moves open
+# (D48); a literal pv only where one root move holds the score and one
+# variation reaches it. A variation may run past the depth (D143). {nodes} at
+# every depth, as for MultiPV above 1.
+#
+# Scores: reference.py --past-the-horizon, plain minimax with the draws of
+# D119 and the tables of D128 probed by python-chess 1.11.2 inside the depth
+# only, and its output in ../reference.txt. The reference in the tests of
+# search that looks past the horizon, probing by shakmaty-syzygy 0.28.1, gives
+# every score of ../root-scores.tsv.
+# Produced by search.py sessions --past-the-horizon
+# --evaluation=tables; do not edit by hand.
+
+> setoption name MultiPV value 5
+> position fen 8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1
+> go depth 4
+< info depth 1 multipv 1 score cp -277 nodes {nodes} nps {nps} time {time} pv c5c6
+< info depth 1 multipv 2 score cp -766 nodes {nodes} nps {nps} time {time} pv c5d4
+< info depth 1 multipv 3 score cp -769 nodes {nodes} nps {nps} time {time} pv c5d5
+< info depth 1 multipv 4 score cp -770 nodes {nodes} nps {nps} time {time} pv c5b4
+< info depth 1 multipv 5 score cp -792 nodes {nodes} nps {nps} time {time} pv c5b5
+< info depth 2 multipv 1 score cp -361 nodes {nodes} nps {nps} time {time} pv c5c6 a6a7
+< info depth 2 multipv 2 score cp -851 nodes {nodes} nps {nps} time {time} pv c5d4 a6a7
+< info depth 2 multipv 3 score cp -855 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 4 score cp -855 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 5 score cp -878 nodes {nodes} nps {nps} time {time} pv c5b5 a6a7
+< info depth 3 multipv 1 score cp -383 nodes {nodes} nps {nps} time {time} pv c5c6 a6a7 c6b7
+< info depth 3 multipv 2 score cp -1010 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 3 score cp -1010 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 4 score cp -1517 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 5 score cp -1524 nodes {nodes} nps {nps} time {time} pv c5d4 a6a7 d4e4 a7a8q
+< info depth 4 multipv 1 score cp -434 nodes {nodes} nps {nps} time {time} pv c5c6 h5h6 c6d5 h6h7
+< info depth 4 multipv 2 score cp -1010 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 3 score cp -1010 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 4 score cp -1517 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 5 score cp -1524 nodes {nodes} nps {nps} time {time} pv c5d4 a6a7 d4e4 a7a8q
+< bestmove c5c6
+> quit
+! exit

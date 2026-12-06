@@ -29,7 +29,20 @@ type TestResult = Result<(), Box<dyn Error>>;
 /// its node totals are the same whether the search stops at the horizon or
 /// looks past it (fisher-r6y D145; expectations/past-the-horizon/README.md,
 /// "What replaces the 59 of D38").
-const BLOCKED_PAWNS: &str = "4k3/8/8/p7/P7/8/8/4K3 w - - 0 1";
+///
+/// The halfmove clock of 98 makes the totals hold under any evaluation too
+/// (fisher-b2e.3): every move is a king move, so each reply at ply 2 reaches
+/// a halfmove clock of 100 and scores 0 by D119, whatever the evaluation.
+/// With the clock at 0 the replies scored 0 by the material count alone;
+/// under `PeSTO`'s tables they score apart and the total depends on the
+/// order of moves (expectations/piece-square-tables/README.md).
+const BLOCKED_PAWNS: &str = "4k3/8/8/p7/P7/8/8/4K3 w - - 98 50";
+
+/// The blocked pawns one ply nearer the fifty-move rule: every root move
+/// reaches a halfmove clock of 100 and scores 0, so all five tie under any
+/// evaluation (fisher-b2e.3; expectations/searchmoves/
+/// reference.py `--past-the-horizon`, under each `--evaluation`).
+const BLOCKED_PAWNS_AT_THE_RULE: &str = "4k3/8/8/p7/P7/8/8/4K3 w - - 99 50";
 
 /// The same once the search looks past the horizon (fisher-esh.5): each
 /// published position at depth 1 scores every legal move, one variation
@@ -54,8 +67,9 @@ fn depth_one_searches_each_legal_move_past_the_horizon() -> TestResult {
 #[test]
 fn depth_two_counts_only_moves_played() -> TestResult {
     // The first root move costs 1 + 5 nodes. Each of the other 4 costs
-    // 1 + 1: its first reply already scores 0 and cuts off. Whatever the
-    // order of moves, 14 (expectations/past-the-horizon/README.md).
+    // 1 + 1: its first reply already scores 0, a draw by the fifty-move
+    // rule, and cuts off. Whatever the order of moves and the evaluation, 14
+    // (expectations/past-the-horizon/README.md; fisher-b2e.3).
     assert_eq!(
         checked_minimax(&Position::from_fen(BLOCKED_PAWNS)?, 2)?.nodes,
         14
@@ -137,14 +151,28 @@ fn score_value(score: Score) -> i32 {
 
 #[test]
 fn replay_rejects_a_variation_that_does_not_support_the_score() -> TestResult {
+    replay_rejects_an_unsupported_variation(500)
+}
+
+/// The check above once the replay evaluates by `PeSTO`'s tables
+/// (fisher-b2e.3): after Rxa7, `7k/R7/8/8/8/8/8/7K b` evaluates to -521
+/// for Black (expectations/piece-square-tables/pesto.py), so cp 521 for
+/// White.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn replay_rejects_a_variation_that_does_not_support_the_score_under_the_tables() -> TestResult {
+    replay_rejects_an_unsupported_variation(521)
+}
+
+fn replay_rejects_an_unsupported_variation(after_the_capture: i32) -> TestResult {
     let start = reference_position("7k/q7/8/8/8/8/8/R6K w - - 0 1")?;
     // After Rxa7 White is a rook ahead. A variation that keeps the queen on
     // the board, or stops short of the depth, does not support that score.
-    principal_variation::verify(&start, 1, 500, ["a1a7"])?;
-    assert!(principal_variation::verify(&start, 1, 500, ["a1a2"]).is_err());
+    principal_variation::verify(&start, 1, after_the_capture, ["a1a7"])?;
+    assert!(principal_variation::verify(&start, 1, after_the_capture, ["a1a2"]).is_err());
     assert!(principal_variation::verify(&start, 1, -400, ["a1a7"]).is_err());
-    assert!(principal_variation::verify(&start, 2, 500, ["a1a7"]).is_err());
-    assert!(principal_variation::verify(&start, 1, 500, ["a1a8"]).is_err());
+    assert!(principal_variation::verify(&start, 2, after_the_capture, ["a1a7"]).is_err());
+    assert!(principal_variation::verify(&start, 1, after_the_capture, ["a1a8"]).is_err());
     Ok(())
 }
 
@@ -211,10 +239,23 @@ fn mate_in_one_scores_as_a_win() -> TestResult {
 /// cutoffs: 53 and 209 nodes).
 #[test]
 fn stalemate_on_the_horizon_scores_0_past_it() -> TestResult {
+    stalemate_on_the_horizon(900)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): b5a6 alone is
+/// best at depths 1 and 2, cp 935 (expectations/searchmoves/reference.py
+/// `--past-the-horizon --evaluation=tables`, 53 and 209 nodes).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn stalemate_on_the_horizon_scores_0_past_it_under_the_tables() -> TestResult {
+    stalemate_on_the_horizon(935)
+}
+
+fn stalemate_on_the_horizon(score: i32) -> TestResult {
     let fen = "k7/8/1p6/1Q6/8/8/8/7K w - - 0 1";
     for depth in [1, 2] {
         let result = search_and_replay_past_the_horizon(fen, depth)?;
-        assert_eq!(result.score, Score::Centipawns(900), "depth {depth}");
+        assert_eq!(result.score, Score::Centipawns(score), "depth {depth}");
         assert_eq!(
             result.best_move.map(move_text).as_deref(),
             Some("b5a6"),
@@ -226,9 +267,21 @@ fn stalemate_on_the_horizon_scores_0_past_it() -> TestResult {
 
 #[test]
 fn free_capture_scores_the_material_left() -> TestResult {
+    free_capture(500)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): a1a7 alone, cp
+/// 521 (reference.py `--past-the-horizon --evaluation=tables`).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn free_capture_scores_the_material_left_under_the_tables() -> TestResult {
+    free_capture(521)
+}
+
+fn free_capture(score: i32) -> TestResult {
     // Rxa7 wins the queen, leaving White a rook ahead.
     let result = search_and_replay("7k/q7/8/8/8/8/8/R6K w - - 0 1", 1)?;
-    assert_eq!(result.score, Score::Centipawns(500));
+    assert_eq!(result.score, Score::Centipawns(score));
     Ok(())
 }
 
@@ -238,8 +291,21 @@ fn free_capture_scores_the_material_left() -> TestResult {
 /// Rxa7 after the depth.
 #[test]
 fn free_knight_capture_keeps_the_remaining_material_past_the_horizon() -> TestResult {
+    free_knight_capture(1_500)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): cp 1577 at depth
+/// 2, d1d4 alone (reference.py `--past-the-horizon --evaluation=tables`,
+/// 2854 nodes).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn free_knight_capture_keeps_the_remaining_material_under_the_tables() -> TestResult {
+    free_knight_capture(1_577)
+}
+
+fn free_knight_capture(score: i32) -> TestResult {
     let result = search_and_replay_past_the_horizon("7k/n7/6r1/8/8/8/8/RNBQ3K w - - 0 1", 2)?;
-    assert_eq!(result.score, Score::Centipawns(1_500));
+    assert_eq!(result.score, Score::Centipawns(score));
     Ok(())
 }
 
@@ -250,12 +316,26 @@ fn free_knight_capture_keeps_the_remaining_material_past_the_horizon() -> TestRe
 /// in the tests of `search`, `print`, without cutoffs: d1c2 d5d4 c2c6).
 #[test]
 fn quiet_move_beats_a_capture_taken_back_past_the_horizon() -> TestResult {
+    quiet_move_beats_a_capture_taken_back([700, 800])
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): at depth 1 d1g4
+/// alone, cp 809; at depth 2 d1c2 or d1c1, cp 840, which still win the
+/// pawn on c6 past the horizon (reference.py `--past-the-horizon
+/// --evaluation=tables`: d1c2 h8g7 c2c6, d1c1 h8g7 c1c6).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn quiet_move_beats_a_capture_taken_back_under_the_tables() -> TestResult {
+    quiet_move_beats_a_capture_taken_back([809, 840])
+}
+
+fn quiet_move_beats_a_capture_taken_back([at_one, at_two]: [i32; 2]) -> TestResult {
     let fen = "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1";
     let first = search_and_replay_past_the_horizon(fen, 1)?;
-    assert_eq!(first.score, Score::Centipawns(700));
+    assert_eq!(first.score, Score::Centipawns(at_one));
     assert_ne!(first.best_move.map(move_text).as_deref(), Some("d1d5"));
     let second = search_and_replay_past_the_horizon(fen, 2)?;
-    assert_eq!(second.score, Score::Centipawns(800));
+    assert_eq!(second.score, Score::Centipawns(at_two));
     assert!(
         matches!(
             second.best_move.map(move_text).as_deref(),
@@ -324,6 +404,33 @@ fn equal_scores_keep_the_first_legal_move() -> TestResult {
     assert_eq!(result.best_move, first);
     assert_eq!(result.score, Score::Centipawns(0));
     assert_eq!(result.nodes, 20);
+    Ok(())
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3), where the
+/// starting position's moves no longer tie: g1f3 alone is best, cp 36, and
+/// depth 1 still plays the 20 published moves and nothing past the horizon.
+/// The tie comes from `8/8/4p3/8/8/3B4/5K2/2k5 b`, found by a seeded search
+/// with the reference: to depth 1 c1b2, the first legal move, and c1d2 tie
+/// at cp -203, in 4 nodes (reference.py `--past-the-horizon
+/// --evaluation=tables`; the same position witnesses the tie of
+/// deepening/tests/game.rs). By the material count g1f3 ties at cp 0 and is
+/// not the first legal move, so this fails on today's search.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn equal_scores_keep_the_first_legal_move_under_the_tables() -> TestResult {
+    let starting = checked_minimax(&Position::starting(), 1)?;
+    assert_eq!(starting.best_move.map(move_text).as_deref(), Some("g1f3"));
+    assert_eq!(starting.score, Score::Centipawns(36));
+    assert_eq!(starting.nodes, 20);
+
+    let position = Position::from_fen("8/8/4p3/8/8/3B4/5K2/2k5 b - - 0 1")?;
+    let first = position.legal_moves().into_iter().next();
+    assert_eq!(first.map(move_text).as_deref(), Some("c1b2"));
+    let result = checked_minimax(&position, 1)?;
+    assert_eq!(result.best_move, first);
+    assert_eq!(result.score, Score::Centipawns(-203));
+    assert_eq!(result.nodes, 4);
     Ok(())
 }
 
@@ -447,18 +554,26 @@ fn search_variations(
 
 #[test]
 fn several_variations_keep_legal_move_order_on_ties() -> TestResult {
-    let root = Position::starting();
-    let legal_moves = root.legal_moves();
-    for requested in [2, 3, 255] {
-        let requested = NonZeroU8::new(requested).ok_or("expected a positive setting")?;
-        // No move changes the material in the first two plies from the
-        // starting position. D48 keeps legal move order on these ties.
-        let expected: Vec<_> = legal_moves
-            .iter()
-            .take(usize::from(requested.get()))
-            .map(Some)
-            .collect();
-        for depth in [1, 2] {
+    // Whatever the evaluation, every root move ties at 0 (fisher-b2e.3): at
+    // depth 1 from the blocked pawns at a halfmove clock of 99, where each
+    // root move reaches a clock of 100 and is a draw by D119; at depth 2 from
+    // the blocked pawns at 98, where each reply is that draw, so every root
+    // move is searched through its replies and scores 0 (reference.py
+    // `--past-the-horizon` under each `--evaluation`: 30 moves). At the
+    // starting position, which this check used before, the moves tied by the
+    // material count alone.
+    for (fen, depth) in [(BLOCKED_PAWNS_AT_THE_RULE, 1), (BLOCKED_PAWNS, 2)] {
+        let root = Position::from_fen(fen)?;
+        let legal_moves = root.legal_moves();
+        assert_eq!(legal_moves.len(), 5);
+        for requested in [2, 3, 255] {
+            let requested = NonZeroU8::new(requested).ok_or("expected a positive setting")?;
+            // D48 keeps legal move order on these ties.
+            let expected: Vec<_> = legal_moves
+                .iter()
+                .take(usize::from(requested.get()))
+                .map(Some)
+                .collect();
             let result = search_variations(&root, depth, requested, || false)
                 .ok_or("expected a finished result")?;
             let actual: Vec<_> = result
@@ -466,7 +581,7 @@ fn several_variations_keep_legal_move_order_on_ties() -> TestResult {
                 .iter()
                 .map(|(_, moves)| moves.first())
                 .collect();
-            assert_eq!(actual, expected);
+            assert_eq!(actual, expected, "{fen} at depth {depth}");
         }
     }
     Ok(())
@@ -474,27 +589,35 @@ fn several_variations_keep_legal_move_order_on_ties() -> TestResult {
 
 #[test]
 fn tied_root_moves_keep_legal_order_across_the_last_requested_place() -> TestResult {
-    let root = Position::from_fen("7k/n7/8/8/8/8/8/R6K w - - 0 1")?;
-    // At depth one, Rxa7 is worth 500 cp. Every other move leaves the rook
-    // and the knight on the board, worth 200 cp for White, and the knight
-    // can take nothing, so the same holds past the horizon (fisher-qd7: the
-    // reference in the tests of `search`, `print`, both ways, 15 nodes). The
-    // free queen this test used before takes a rook left on the a-file
-    // past the horizon.
-    let (captures, quiet): (Vec<_>, Vec<_>) = root
+    let root = Position::from_fen("k7/8/1QK5/8/8/8/8/8 w - - 99 50")?;
+    // At depth one, Qb7 is checkmate, mate 1. Every other move reaches a
+    // halfmove clock of 100 without checkmate and scores 0 by D119, so 22
+    // moves tie at 0 whatever the evaluation (fisher-b2e.3; expectations/
+    // searchmoves/reference.py `--past-the-horizon` under each
+    // `--evaluation`, 23 nodes). `7k/n7/8/8/8/8/8/R6K w`, which this check
+    // used before, tied its quiet moves at 200 by the material count alone.
+    let (mates, others): (Vec<_>, Vec<_>) = root
         .legal_moves()
         .into_iter()
-        .partition(|&movement| move_text(movement) == "a1a7");
-    assert_eq!(captures.len(), 1);
-    assert!(quiet.len() > 2, "the tie must extend past rank three");
-    let expected: Vec<_> = captures
+        .partition(|&movement| move_text(movement) == "b6b7");
+    assert_eq!(mates.len(), 1);
+    assert!(others.len() > 2, "the tie must extend past rank three");
+    let expected: Vec<_> = mates
         .into_iter()
-        .map(|movement| (Score::Centipawns(500), vec![movement]))
+        .map(|movement| {
+            (
+                Score::Mate {
+                    plies: 1,
+                    winning: true,
+                },
+                vec![movement],
+            )
+        })
         .chain(
-            quiet
+            others
                 .into_iter()
                 .take(2)
-                .map(|movement| (Score::Centipawns(200), vec![movement])),
+                .map(|movement| (Score::Centipawns(0), vec![movement])),
         )
         .collect();
     let requested = NonZeroU8::new(3).ok_or("expected a positive setting")?;
@@ -586,12 +709,25 @@ fn the_replay_past_the_horizon_ends_a_variation_at_a_second_occurrence() -> Test
 
 #[test]
 fn the_replay_past_the_horizon_accepts_a_capture_taken_back() -> TestResult {
+    replay_accepts_a_capture_taken_back(-100)
+}
+
+/// The check above once the replay evaluates by `PeSTO`'s tables
+/// (fisher-b2e.3): after Qxd5 cxd5, `7k/8/8/3p4/8/8/8/7K w` evaluates to
+/// -87 for White (expectations/piece-square-tables/pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_replay_past_the_horizon_accepts_a_capture_taken_back_under_the_tables() -> TestResult {
+    replay_accepts_a_capture_taken_back(-87)
+}
+
+fn replay_accepts_a_capture_taken_back(score: i32) -> TestResult {
     // fisher-esh.2: Qxd5 cxd5 leaves no queen and one black pawn. The tests
     // inside the crate hold the other cases.
     let start: Chess = "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1"
         .parse::<Fen>()?
         .into_position(CastlingMode::Standard)?;
-    principal_variation::verify_past_the_horizon(&[], &start, 1, -100, ["d1d5", "c6d5"])?;
-    assert!(principal_variation::verify_after(&[], &start, 1, -100, ["d1d5", "c6d5"]).is_err());
+    principal_variation::verify_past_the_horizon(&[], &start, 1, score, ["d1d5", "c6d5"])?;
+    assert!(principal_variation::verify_after(&[], &start, 1, score, ["d1d5", "c6d5"]).is_err());
     Ok(())
 }

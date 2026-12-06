@@ -542,6 +542,83 @@ e6e5 score -237 and -242). By the material count every move ties
 to depth 3, so the successor fails on today's search at its first check
 that the earlier `go` sends another move.
 
+### `search`: the integration tests and the checks of several variations
+
+Two positions hold their values under any evaluation, by D119's draw at a
+halfmove clock of 100 (every position but the root, unless checkmate), so
+today's checks moved to them:
+
+- **The blocked pawns at a halfmove clock of 98**, `4k3/8/8/p7/P7/8/8/4K3 w
+  - - 98 50`. Every move is a king move, so every reply at ply 2 is a draw
+  by rule, cp 0. Depth 2 then plays 14 moves whatever the evaluation and the
+  order: the first root move and its 5 replies, and each other root move
+  with one reply, which cuts off. With the clock at 0, the replies scored 0
+  by the material count alone.
+- **The blocked pawns at a halfmove clock of 99**: every root move is a
+  draw by rule, so all five tie at cp 0 (reference.py `--past-the-horizon`,
+  both evaluations). Used at depth 1 only: at depth 2 every line would end
+  at ply 1, so the check uses the clock of 98 there, where all five root
+  moves still score 0 after their replies are searched (30 moves).
+
+| Check (successor: `_under_the_tables` added, unless named) | Before | Today | Successor under the tables |
+|---|---|---|---|
+| `search.rs` `depth_two_counts_only_moves_played`, `checks_for_an_interrupt_before_each_node` | blocked pawns, clock 0: 14 | clock 98: 14, the same interrupts | none: holds either way |
+| `search.rs` `several_variations_keep_legal_move_order_on_ties` | starting position, depths 1 and 2 | the five moves in legal order: blocked pawns at clock 99 to depth 1, at clock 98 to depth 2 | none |
+| `search.rs` `tied_root_moves_keep_legal_order_across_the_last_requested_place` | `7k/n7/8/8/8/8/8/R6K w`: a1a7 cp 500, then two at cp 200 | `k7/8/1QK5/8/8/8/8/8 w - - 99 50`: b6b7 mate 1, then the first two others in legal order at cp 0 (draws by rule; 23 nodes) | none |
+| `search.rs` `stalemate_on_the_horizon_scores_0_past_it` | b5a6 cp 900 at depths 1 and 2 | unchanged | b5a6 alone, cp 935 at both |
+| `search.rs` `free_capture_scores_the_material_left` | cp 500 | unchanged | cp 521 |
+| `search.rs` `free_knight_capture_keeps_the_remaining_material_past_the_horizon` (successor `free_knight_capture_keeps_the_remaining_material_under_the_tables`) | cp 1500 at depth 2 | unchanged | cp 1577 |
+| `search.rs` `quiet_move_beats_a_capture_taken_back_past_the_horizon` (successor `quiet_move_beats_a_capture_taken_back_under_the_tables`) | cp 700, not d1d5; cp 800 by d1c2 or d1c1 | unchanged | d1g4 cp 809; cp 840 by d1c2 or d1c1 |
+| `search.rs` `equal_scores_keep_the_first_legal_move` | starting position: first legal move, cp 0, 20 nodes | unchanged | the starting position: g1f3 alone, cp 36, 20 nodes; the tie of `deepening`'s `game.rs` witness: c1b2 at cp -203, 4 nodes |
+| `search.rs` `replay_rejects_a_variation_that_does_not_support_the_score` | a1a7 at cp 500 | unchanged | cp 521 (pesto.py: -521 for Black after Rxa7) |
+| `search.rs` `the_replay_past_the_horizon_accepts_a_capture_taken_back` | d1d5 c6d5 at cp -100 | unchanged | cp -87 (pesto.py) |
+
+The checks of several variations judge hand-written variations by
+`plain_minimax`, which stops at the horizon, so their values come from
+reference.py `--evaluation=tables` without `--past-the-horizon`. A
+variation must hold its rank before the check reaches what it tests, and
+the starting position's moves no longer tie, so most successors take the
+best moves there: g1f3 alone at cp 36 to depth 1 and cp 0 to depth 2 (by
+g1f3 g8f6), d2d4 second at cp 35 and cp -1; e2e4 scores cp 32 to depth 1.
+
+| Check in `several_variations.rs` | Before | Successor under the tables |
+|---|---|---|
+| `accepts_three_tied_root_moves_in_either_order` | starting position: e4, d4, c4 at cp 0 | today and after: `6k1/5ppp/8/8/8/8/8/QR1R2K1 w` at depth 2, Qa8, Rb8 and Rd8 each mate 1, under either evaluation; no successor |
+| `accepts_mate_before_centipawns_and_rejects_the_reversed_order` | g6h5 h8g8 at cp 900 | g6h5's place is g6g5's: g6g5 h8h7 at cp 1049 |
+| `rejects_the_wrong_count_for_the_setting_or_root` | h8g8 cp -900 | cp -1022 |
+| `rejects_a_repeated_missing_or_illegal_root_move` | e2e4 at cp 0 | g1f3 at cp 36, and g8f6 is not a root move |
+| `rejects_wrong_centipawns_mate_distance_and_mate_winner` | "plain minimax scores e2e4 as Centipawns(0)" | as Centipawns(32) |
+| `rejects_illegal_and_wrong_length_variations` | e2e4 at cp 0 | g1f3 at cp 0 (depth 2) and cp 36 (depth 1) |
+| `rejects_an_exact_root_score_that_the_moves_do_not_support` | a1a7 b5a7 at cp -200; "ends with material 300" | cp -156; "ends with evaluation 303" (pesto.py after a1a7 h8g8) |
+| `rejects_a_reply_copied_from_a_different_variation` | d2d4 e7e5, then e2e4 with that e7e5, at cp 0 | g1f3 g8f6 at cp 0, then d2d4 at cp -1 with that g8f6 |
+| `rejects_a_later_variation_with_a_worse_reply` | perft position 2: d5d6 h3g2 e2a6 at cp 200; 800 after h3g2 | a new root, below |
+| `corpus_rejects_a_different_first_variation_at_setting_255` | the starting position: "first variation differs from the result at setting 1" | today and after: the runner visits `8/8/4p3/8/8/3B4/5K2/2k5 b` first, below; no successor |
+
+- **A later variation with a worse reply.** At perft position 2, d5d6 is
+  still second to depth 3 under the tables (cp 343; e2a6 first at cp 415),
+  but none of its three-ply variations through a reply that is not best
+  ends at cp 343 (searched with pesto.py), so the replay rejects it before
+  the prefixes are reached. `8/5n2/8/5K2/8/7r/4B3/2k5 w` was found by a
+  seeded search with reference.py `--evaluation=tables` at the horizon:
+  e2c4 alone best at cp -436, f5f6 alone second at cp -438 to depth 3. f5f6
+  f7g5 f6g6 ends at -438 for White, but after f7g5 White takes the knight,
+  f6g5, cp -162 to depth 1. The successor expects "after f7g5, 2 plies into
+  the principal variation, plain minimax scores Centipawns(-162), not
+  Centipawns(-438)".
+- **A different first variation at setting 255.** The broken copy swaps the
+  first two variations at setting 255. By the material count the starting
+  position, which the corpus visits first, tied its best two moves, so the
+  swapped variations kept their ranks and only the comparison with setting 1
+  caught them. Under the tables g1f3 (cp 36) and d2d4 (cp 35) do not tie,
+  and the rank would catch the swap first. So the runner now visits
+  `8/8/4p3/8/8/3B4/5K2/2k5 b` at depth 1 before the corpus. There c1b2, the
+  first legal move, and c1d2 tie under either evaluation (cp -200 with every
+  move by the material count, cp -203 alone under the tables; reference.py
+  at the horizon), and the check expects the comparison with setting 1 to
+  catch the swap there. A copy of the runner that no longer makes that
+  comparison fails it on today's search and on the scratch tables tree (from
+  GPT-6.2 Astra's review of #281).
+
 ## Activation
 
 fisher-b2e.4, in the same change that makes the search evaluate by the

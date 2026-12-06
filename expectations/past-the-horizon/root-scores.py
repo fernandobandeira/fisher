@@ -64,6 +64,9 @@ def main():
     print("# python-chess 1.11.2. Fields: name, FEN, depth, the root's score, exhaustive")
     print("# nodes, deepest ply, then every root move and its score, in python-chess's")
     print("# order, as 'move score'.")
+    if reference.EVALUATION == "tables":
+        print("# Restaged by fisher-b2e.3 on 2026-12-05 with root-scores.py ../searchmoves --evaluation=tables")
+        print("# (PeSTO's tables, ../piece-square-tables/README.md).")
     for name, fen, depths in POSITIONS:
         board = chess.Board(fen)
         for depth in depths:

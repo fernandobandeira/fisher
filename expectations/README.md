@@ -722,7 +722,10 @@ sessions outside Syzygy that it accepts and the tables change, in
 the active ones.
 The sessions it refuses are restaged from positions settled by hand in
 [`piece-square-tables/plan.tsv`](piece-square-tables/plan.tsv): 15 of
-`uci/pondering/` and 26 more outside `uci/syzygy/`.
+`uci/pondering/` and 26 more outside `uci/syzygy/`. The 34 Syzygy successors
+come from `syzygy/search/search.py` and `syzygy/options/options.py` with
+`--evaluation=tables`, and four by hand, and the root-score tables the tests
+of `search` read are staged beside them, at their paths, for the same move.
 
 ## FEN pilot decisions
 

@@ -1,0 +1,70 @@
+# Staged by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03
+# (fisher-r6y D155). The session
+# ../../search/won-capture-mate.uci
+# with the three options set to their defaults after the path, which must
+# change nothing. Every other record is that session's, byte for byte; the
+# ../../../../syzygy/options/README.md names the test that compares the two sessions'
+# responses.
+#
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/syzygy/options/defaults/. The search then
+# evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
+# the scores below that are not table results come from them, not from the
+# material count. expectations/piece-square-tables/uci/README.md lists each
+# changed value, old and new.
+#
+# Restaged by fisher-esh.8 on 2026-12-02 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/syzygy/search/, where the
+# transcript runner plays it. The search then looks past the horizon
+# (fisher-r6y D141 to D143, D151), where no table is probed (D142) and nothing
+# is remembered.
+# expectations/past-the-horizon/README.md lists each changed value, old and
+# new, and its source.
+# Successor of won-capture-mate.uci, staged by fisher-wkh.4 on 2026-11-30 for fisher-wkh.5
+# and fisher-a2q.7, whose sources stand: fisher-r6y D128, D130, D131, D137.
+#
+# White to move, two rooks against a pawn: 5 pieces. h5h7 (Rxh7+) leaves two
+# rooks against a king, a win in the table, and mates on the next move but
+# one. At depth 2 the mate lies past the horizon, where only captures,
+# promotions to a queen and replies to check are tried, and h5h7 scores cp
+# 19999, the win at ply 1. From depth 3 the checkmate at ply 3 is found on
+# the horizon (D141), beyond the table's bound, and h5h7 scores mate 2. At
+# depth 1 nothing is probed: h5h7 scores cp 1062 and f6f7 cp 1053.
+#
+# Run from the repository root: SyzygyPath test-data/syzygy is the 3 and 4
+# piece set of D131. The Found line is Stockfish's (D130, as in
+# ../../found-files.uci). tbhits is written while tables are loaded
+# (D130), after nps, and totals the successful probes since go, as nodes
+# does. It is 0 at a depth where no position the search can reach is probed,
+# and {tbhits}, a positive count, from the depth where a root move enters a
+# table position: the search visits every root move, and probes the position
+# it reaches once a ply of depth remains below it.
+# MultiPV 1: the best variation alone. Its score is literal at every depth,
+# because no remembered score can change it (../../../../syzygy/search/README.md, Remembered scores).
+# The pv and bestmove are literal where one root move holds the best score
+# whatever is remembered and one variation reaches it, and {pv} and {legal}
+# otherwise. {nodes} at every depth: they depend on cutoffs.
+#
+# Scores: reference.py --past-the-horizon, plain minimax with the draws of
+# D119 and the tables of D128 probed by python-chess 1.11.2 inside the depth
+# only, and its output in ../../../../past-the-horizon/syzygy/reference.txt. The reference in the tests of
+# search that looks past the horizon, probing by shakmaty-syzygy 0.28.1, gives
+# every score of ../../../../past-the-horizon/syzygy/root-scores.tsv.
+# Produced by search.py sessions --past-the-horizon
+# --evaluation=tables; do not edit by hand.
+
+> setoption name MultiPV value 1
+> setoption name SyzygyPath value test-data/syzygy
+< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+> setoption name SyzygyProbeDepth value 1
+> setoption name Syzygy50MoveRule value true
+> setoption name SyzygyProbeLimit value 7
+> position fen 8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1
+> go depth 4
+< info depth 1 multipv 1 score cp 1062 nodes {nodes} nps {nps} tbhits 0 time {time} pv h5h7 a7b8
+< info depth 2 multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv h5h7
+< info depth 3 multipv 1 score mate 2 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 4 multipv 1 score mate 2 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< bestmove h5h7
+> quit
+! exit

@@ -1,0 +1,109 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/syzygy/options/. The search then
+# evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
+# the scores that are not table results come from them, not from the material
+# count. The records are those options.py --evaluation=tables sessions writes
+# (with --past-the-horizon where the session is past the horizon's);
+# expectations/piece-square-tables/uci/README.md lists each changed value.
+#
+# Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
+# The root of ../../draws/fifty-moves.uci, at a halfmove clock of 99, with
+# the tables and Syzygy50MoveRule false. Every root move but c1c2 (Rxc2)
+# reaches a halfmove clock of 100 and scores 0: the fifty-move draw by rule is
+# unchanged without the rule in the tables (D119, D159; Stockfish's
+# Position::is_draw does not read the option). c1c2 leaves 4 pieces, a win in
+# the table: cp 19999 from depth 2.
+#
+# Run from the repository root. The transcript tests replay this session.
+# The option lines are D155's. See ../../../syzygy/options/README.md for the option rules
+# (fisher-r6y D155 to D159).
+# Scores: ../../../syzygy/search/reference.py with the options (../../../syzygy/options/README.md, The rules),
+# plain minimax with the draws of D119 and the tables of D128 and D137
+# probed by python-chess 1.11.2; its output is in ../../../syzygy/options/reference.txt. The
+# reference in the tests of search, probing by shakmaty-syzygy 0.28.1, gives
+# every score of ../../../syzygy/options/root-scores.tsv.
+# MultiPV 1 unless said: the best variation alone, its score literal because
+# no remembered score can change it (../../../syzygy/search/README.md, Remembered scores;
+# options.py counts a position probed on one path and not on another,
+# including where its remaining depth decides). The pv and bestmove are
+# literal where one root move holds the best score whatever is remembered and
+# one variation reaches it, and {pv} and {legal} otherwise. tbhits is 0 where
+# no position the search can reach is probed, and {tbhits} where a root move
+# enters a probed table position. {nodes} at every depth.
+# Produced by options.py sessions; do not edit by hand.
+
+> setoption name MultiPV value 22
+> setoption name SyzygyPath value test-data/syzygy
+< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+> setoption name Syzygy50MoveRule value false
+> position fen 8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80
+> go depth 3
+< info depth 1 multipv 1 score cp 1385 nodes {nodes} nps {nps} tbhits 0 time {time} pv c1c2
+< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 4 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 5 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 6 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 7 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 8 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 9 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 10 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 11 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 12 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 13 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 14 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 15 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 16 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 17 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 18 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 19 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 20 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 21 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 22 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 2 multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c1c2
+< info depth 2 multipv 2 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 3 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 4 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 5 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 6 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 7 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 8 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 9 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 10 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 11 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 12 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 13 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 14 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 15 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 16 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 17 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 18 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 19 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 20 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 21 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 2 multipv 22 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c1c2
+< info depth 3 multipv 2 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 3 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 4 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 5 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 6 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 7 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 8 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 9 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 10 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 11 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 12 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 13 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 14 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 15 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 16 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 17 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 18 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 19 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 20 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 21 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 22 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< bestmove c1c2
+> quit
+! exit

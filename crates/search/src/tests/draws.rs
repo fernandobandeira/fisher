@@ -293,13 +293,29 @@ fn the_staged_root_scores_hold_with_the_second_occurrence() -> TestResult {
 /// positions misses the third occurrence after a2b1 in opening 4.
 #[test]
 fn a_reference_that_ignores_earlier_positions_fails_the_opening_4_value() {
+    ignoring_earlier_positions_fails_with(
+        "opening-4-moves at depth 1: a2b1 scores cp 1400, not cp 0",
+    );
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05): the staged score of a2b1 in
+/// `expectations/piece-square-tables/draws/root-scores.tsv` is still cp 0, and
+/// the reference that drops the earlier positions scores it cp 1433.
+/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_reference_that_ignores_earlier_positions_fails_the_opening_4_value_under_the_tables() {
+    ignoring_earlier_positions_fails_with(
+        "opening-4-moves at depth 1: a2b1 scores cp 1433, not cp 0",
+    );
+}
+
+fn ignoring_earlier_positions_fails_with(expected: &str) {
     let ignoring: &Reference = &|_, position, depth| every_variation(&[], position, depth);
     let error =
         check_root_scores(ignoring).map_or_else(|error| error.to_string(), |_| String::new());
-    assert_eq!(
-        error, "opening-4-moves at depth 1: a2b1 scores cp 1400, not cp 0",
-        "the check of the staged root scores"
-    );
+    assert_eq!(error, expected, "the check of the staged root scores");
 }
 
 /// From its FEN alone, the root before 26...Qb1 of opening 4 reaches no draw

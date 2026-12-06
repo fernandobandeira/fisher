@@ -707,6 +707,27 @@ fn root_scored_as_a_draw(roots: &[Root], [at_one, at_two]: [&str; 2]) {
 /// reports the score of the last variation fails the score of the first.
 #[test]
 fn a_search_that_puts_the_variations_out_of_order_fails() -> TestResult {
+    variations_out_of_order_fail_with(
+        "opening-4-moves at depth 1: a2b1 at cp 0 comes before h8h7 at cp 1400",
+        "opening-4-moves at depth 1: the score is cp 0, but the first variation scores cp 1500",
+    )
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05): in `expectations/piece-square-tables/draws/root-scores.tsv`
+/// opening 4 at depth 1 ranks e8d8 at cp 1376 just above a2b1 at cp 0, and its
+/// first variation, a2d2, scores cp 1522. fisher-b2e.4 removes the `ignore`
+/// and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_search_that_puts_the_variations_out_of_order_fails_under_the_tables() -> TestResult {
+    variations_out_of_order_fail_with(
+        "opening-4-moves at depth 1: a2b1 at cp 0 comes before e8d8 at cp 1376",
+        "opening-4-moves at depth 1: the score is cp 0, but the first variation scores cp 1522",
+    )
+}
+
+fn variations_out_of_order_fail_with(order: &str, score: &str) -> TestResult {
     let reference = reference_under(drawn_by_rule);
     let reversed = move |earlier: &[Position], position: &Position, depth, requested| {
         let mut result = reference(earlier, position, depth, requested)?;
@@ -727,13 +748,7 @@ fn a_search_that_puts_the_variations_out_of_order_fails() -> TestResult {
             .map_or_else(|error| error.to_string(), |()| String::new())
     };
     compare_staged_depth(&reference, &opening_4)?;
-    assert_eq!(
-        error_of(&reversed),
-        "opening-4-moves at depth 1: a2b1 at cp 0 comes before h8h7 at cp 1400"
-    );
-    assert_eq!(
-        error_of(&score_of_the_last),
-        "opening-4-moves at depth 1: the score is cp 0, but the first variation scores cp 1500"
-    );
+    assert_eq!(error_of(&reversed), order);
+    assert_eq!(error_of(&score_of_the_last), score);
     Ok(())
 }

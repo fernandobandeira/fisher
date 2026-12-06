@@ -818,11 +818,59 @@ fn the_remembered_move_keeps_the_reference_s_result_from_the_position_in_hand() 
 /// e3f2.
 const LOSES_PRIORITY: &str = "5n2/8/8/8/1K6/4b3/2k2B2/4R3 b - - 0 1";
 
+/// `LOSES_PRIORITY` under `PeSTO`'s tables (fisher-b2e.3), where by the
+/// material count the witness above ties otherwise. Chosen by a seeded search
+/// with expectations/searchmoves/reference.py `--past-the-horizon
+/// --evaluation=tables`: Black's d7c7 (taking the pawn) is the only best
+/// move at depth 1 (cp 209, b3b2 second at 39); at depth 2 b3b2 overtakes it
+/// alone (cp 257), and d7c8 comes before d7c7 in legal order at their tied
+/// cp 172. So at setting 2 the ranking is b3b2 then d7c8; a memory that kept
+/// d7c7's priority would give b3b2 then d7c7.
+const LOSES_PRIORITY_UNDER_THE_TABLES: &str = "8/2Pk4/8/8/7K/1p6/8/8 b - - 0 1";
+
+/// The best two moves at depth 1, the best three at depth 2, the previous
+/// best, and the first two of a ranking that kept its priority.
+type Rankings = (
+    [&'static str; 2],
+    [&'static str; 3],
+    &'static str,
+    [&'static str; 2],
+);
+const LOSES_PRIORITY_RANKINGS: Rankings = (
+    ["e3f2", "e3d2"],
+    ["e3d2", "e3c1", "e3f2"],
+    "e3f2",
+    ["e3d2", "e3f2"],
+);
+const LOSES_PRIORITY_RANKINGS_UNDER_THE_TABLES: Rankings = (
+    ["d7c7", "b3b2"],
+    ["b3b2", "d7c8", "d7c7"],
+    "d7c7",
+    ["b3b2", "d7c7"],
+);
+
 /// The reference gives `LOSES_PRIORITY` the ranking above, and a ranking that
 /// kept the previous best's priority in its tie differs from it.
 #[test]
 fn a_previous_best_loses_priority_in_the_reference_s_ranking() -> TestResult {
-    let position = Position::from_fen(LOSES_PRIORITY)?;
+    previous_best_loses_priority(LOSES_PRIORITY, LOSES_PRIORITY_RANKINGS)
+}
+
+/// The check above at `LOSES_PRIORITY_UNDER_THE_TABLES`.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_previous_best_loses_priority_in_the_reference_s_ranking_under_the_tables() -> TestResult {
+    previous_best_loses_priority(
+        LOSES_PRIORITY_UNDER_THE_TABLES,
+        LOSES_PRIORITY_RANKINGS_UNDER_THE_TABLES,
+    )
+}
+
+fn previous_best_loses_priority(
+    fen: &str,
+    (at_one, at_two, previous_best, kept): Rankings,
+) -> TestResult {
+    let position = Position::from_fen(fen)?;
     let rankings = carried_rankings(Horizon::LookPast, ALONE, &position, 2);
     let top = |ranked: &[(Move, Score)], count: usize| -> Vec<String> {
         ranked
@@ -834,16 +882,19 @@ fn a_previous_best_loses_priority_in_the_reference_s_ranking() -> TestResult {
     let [first, second] = &rankings[..] else {
         return Err("expected two depths".into());
     };
-    assert_eq!(top(first, 2), ["e3f2", "e3d2"]);
-    assert_eq!(top(second, 3), ["e3d2", "e3c1", "e3f2"]);
+    assert_eq!(top(first, 2), at_one);
+    assert_eq!(top(second, 3), at_two);
     let kept_priority: Vec<_> = {
         let mut ranked = second.clone();
         ranked.sort_by_key(|&(movement, score)| {
-            (Reverse(score_value(score)), move_text(movement) != "e3f2")
+            (
+                Reverse(score_value(score)),
+                move_text(movement) != previous_best,
+            )
         });
         top(&ranked, 2)
     };
-    assert_eq!(kept_priority, ["e3d2", "e3f2"]);
+    assert_eq!(kept_priority, kept);
     assert_ne!(kept_priority, top(second, 2));
     Ok(())
 }

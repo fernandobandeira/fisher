@@ -23,7 +23,8 @@ use std::num::NonZeroU8;
 use rules::Position;
 
 use super::{
-    DEEPER_ENTRY_PAST_THE_HORIZON, MateAtTwoPlies, Reference, TWO_CAPTURES, play_all,
+    DEEPER_ENTRY_PAST_THE_HORIZON, DEEPER_ENTRY_UNDER_THE_TABLES, DeeperEntry, MateAtTwoPlies,
+    Reference, TWO_CAPTURES, play_all,
     with_table::{FULL_WINDOW, PLY, ROOMY, at_ply, memory, search_to_the_end},
 };
 use crate::tests::{MemoryWithTable, search_depth};
@@ -182,7 +183,8 @@ past_the_horizon! {
 /// score, which is the first ranked variation's, not the last's. Plain
 /// minimax ranks the two variations with different scores in each case:
 /// `DEEPER_ENTRY` to one ply, the capture's +400 before a quiet move's
-/// +300, and `TWO_CAPTURES` to three, Nxg5's +800 before +700.
+/// +300, and `TWO_CAPTURES` to three, e6e7's +1500 before +800 (+1542 before
+/// +858 under `PeSTO`'s tables).
 /// fisher-cba.7: the copy that stores the last ranked variation's score.
 fn check_the_best_score_at_two_variations(reference: Reference) -> TestResult {
     for (fen, depth) in [(Reference::deeper_entry().fen, 1), (TWO_CAPTURES, 3)] {
@@ -259,7 +261,17 @@ past_the_horizon! {
 /// stores a bound on a fail low. Past the horizon the same with
 /// `DEEPER_ENTRY_PAST_THE_HORIZON`, +100 below +200.
 fn check_a_fail_low_keeps_the_move(reference: Reference) -> TestResult {
-    let entry = Reference::deeper_entry();
+    check_a_fail_low_keeps_the_move_of(reference, &Reference::deeper_entry())
+}
+
+/// `check_a_fail_low_keeps_the_move` at `DEEPER_ENTRY_UNDER_THE_TABLES` (fisher-b2e.3).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_fail_low_keeps_the_move_of_an_existing_entry_under_the_tables() -> TestResult {
+    check_a_fail_low_keeps_the_move_of(Reference::PastTheHorizon, &DEEPER_ENTRY_UNDER_THE_TABLES)
+}
+
+fn check_a_fail_low_keeps_the_move_of(reference: Reference, entry: &DeeperEntry) -> TestResult {
     let position = Position::from_fen(entry.fen)?;
     let deeper = reference.minimax_at(&position, (PLY, entry.deeper));
     let shallower = reference.minimax_at(&position, (PLY, entry.shallower));

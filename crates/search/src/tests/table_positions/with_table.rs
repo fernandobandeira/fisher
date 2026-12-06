@@ -57,8 +57,9 @@ use super::{
         comparison::{move_text, score_value},
         several_variations::check_first_variation,
     },
-    MORE_TRANSPOSED_ON_EACH_COMMIT, MORE_TRANSPOSED_WEEKLY, MateAtTwoPlies, Reference, SAME_HASH,
-    SHARED_SLOT, TRANSPOSED, WINDOW_AT_THE_ROOT, WINDOW_BELOW_THE_ROOT, is_quiet,
+    DEEPER_ENTRY_UNDER_THE_TABLES, DeeperEntry, MORE_TRANSPOSED_ON_EACH_COMMIT,
+    MORE_TRANSPOSED_WEEKLY, MateAtTwoPlies, Reference, SAME_HASH, SHARED_SLOT, TRANSPOSED,
+    WINDOW_AT_THE_ROOT, WINDOW_BELOW_THE_ROOT, is_quiet,
 };
 use crate::tests::{MemoryWithTable, search_depth};
 use crate::{CHECKMATE, FinishedResult, Score, SearchProgress, move_order::KillerMoves};
@@ -354,7 +355,17 @@ fn the_table_move_is_tried_before_a_capture_past_the_horizon() -> TestResult {
 }
 
 fn check_the_table_move_first(reference: Reference) -> TestResult {
-    let entry = Reference::deeper_entry();
+    check_the_table_move_first_of(reference, &Reference::deeper_entry())
+}
+
+/// `check_the_table_move_first` at `DEEPER_ENTRY_UNDER_THE_TABLES` (fisher-b2e.3).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_table_move_is_tried_before_a_capture_under_the_tables() -> TestResult {
+    check_the_table_move_first_of(Reference::PastTheHorizon, &DEEPER_ENTRY_UNDER_THE_TABLES)
+}
+
+fn check_the_table_move_first_of(reference: Reference, entry: &DeeperEntry) -> TestResult {
     let position = Position::from_fen(entry.fen)?;
     let deeper = reference.minimax_at(&position, (PLY, entry.deeper));
     let shallower = reference.minimax_at(&position, (PLY, entry.shallower));

@@ -829,6 +829,12 @@ fn check_nothing_false_below(reference: Reference) -> TestResult {
 
 #[test]
 fn an_interrupted_search_leaves_nothing_false_below_it_past_the_horizon() -> TestResult {
-    let _budget = crate::tests::node_budget::measured_budget(309_841, 133);
+    // Measured by GPT-6.2 Astra in the review of #284 (fisher-b2e.3): by the
+    // material count 309,841 nodes in all and at most 133 in one search;
+    // under `PeSTO`'s tables 1,272,360 in all and at most 278. The total
+    // grows past four times the material count's, so it takes the tables'
+    // total; the largest search keeps the material count's, 532 after the
+    // factor of four, which the tables' 278 stays within.
+    let _budget = crate::tests::node_budget::measured_budget(1_272_360, 133);
     check_nothing_false_below(Reference::PastTheHorizon)
 }

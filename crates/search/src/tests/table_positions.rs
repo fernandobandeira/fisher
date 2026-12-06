@@ -468,15 +468,32 @@ pub(super) const DEEPER_ENTRY_UNDER_THE_TABLES: DeeperEntry = DeeperEntry {
     capture_at_deeper: Score::Centipawns(0),
 };
 
-/// `LOSING_CAPTURE`'s score to its remaining depth, which the moves of
-/// `LOSING_CAPTURE_AFTER` reach.
-const LOSING_CAPTURE_SCORE: i32 = -400;
+/// `LOSING_CAPTURE`'s best moves to its remaining depth, with their score,
+/// and each move of `LOSING_CAPTURE_AFTER` with Black's best reply after it:
+/// both keep the pawn at cp -400 by the material count.
+const LOSING_CAPTURE_BEST: LosingCaptureScores = LosingCaptureScores {
+    best: &LOSING_CAPTURE_AFTER,
+    score: -400,
+    replies: [400, 400],
+};
 
-/// Under the tables Kc2 alone keeps the pawn best, cp -397 (Kb1 -402), and
-/// after it Rxb2+ is still Black's only capture and loses the rook.
-const LOSING_CAPTURE_SCORE_UNDER_THE_TABLES: i32 = -397;
-pub(super) const LOSING_CAPTURE_AFTER_UNDER_THE_TABLES: [&str; 1] = ["c1c2"];
-pub(super) const LOSING_CAPTURE_COLORS_SWAPPED_AFTER_UNDER_THE_TABLES: [&str; 1] = ["c8c7"];
+/// Under the tables Kc2 alone is best, cp -397, and Kb1 scores -402; after
+/// either, Rxb2+ is still Black's only capture and loses the rook (cp 0),
+/// and Black's best reply is cp 397 or 402. `LOSING_CAPTURE_AFTER` keeps
+/// both moves, which the sequences of `with_scores` read.
+const LOSING_CAPTURE_BEST_UNDER_THE_TABLES: LosingCaptureScores = LosingCaptureScores {
+    best: &["c1c2"],
+    score: -397,
+    replies: [402, 397],
+};
+
+/// What `check_the_losing_capture` expects of `LOSING_CAPTURE`.
+struct LosingCaptureScores {
+    best: &'static [&'static str],
+    score: i32,
+    /// Black's best reply after each move of `LOSING_CAPTURE_AFTER`.
+    replies: [i32; 2],
+}
 
 /// A search interrupted before it finishes its first position (D93).
 pub(super) struct Interrupted {
@@ -1043,11 +1060,7 @@ fn bound_position_has_a_full_length_variation(bound: &BelowTheRoot) -> TestResul
 #[test]
 fn black_s_only_capture_loses_the_rook_after_the_moves_that_keep_the_pawn() -> TestResult {
     let reference = Reference::PastTheHorizon;
-    check_the_losing_capture(
-        reference,
-        LOSING_CAPTURE_SCORE,
-        (&LOSING_CAPTURE_AFTER, &LOSING_CAPTURE_COLORS_SWAPPED_AFTER),
-    )?;
+    check_the_losing_capture(reference, &LOSING_CAPTURE_BEST)?;
     Ok(())
 }
 
@@ -1057,36 +1070,26 @@ fn black_s_only_capture_loses_the_rook_after_the_moves_that_keep_the_pawn_under_
 -> TestResult {
     check_the_losing_capture(
         Reference::PastTheHorizon,
-        LOSING_CAPTURE_SCORE_UNDER_THE_TABLES,
-        (
-            &LOSING_CAPTURE_AFTER_UNDER_THE_TABLES,
-            &LOSING_CAPTURE_COLORS_SWAPPED_AFTER_UNDER_THE_TABLES,
-        ),
+        &LOSING_CAPTURE_BEST_UNDER_THE_TABLES,
     )
 }
 
-/// The losing capture keeps the pawn with `after_moves` at cp `score`, and
-/// `swapped` are those moves with the colors swapped and the board upside
-/// down.
-fn check_the_losing_capture(
-    reference: Reference,
-    score: i32,
-    (after_moves, swapped): (&[&str], &[&str]),
-) -> TestResult {
-    let flipped: Vec<_> = after_moves.iter().map(|&text| upside_down(text)).collect();
-    assert_eq!(flipped, swapped);
+/// The losing capture's best moves and score are `expected`'s, and after
+/// each move of `LOSING_CAPTURE_AFTER` Black's only capture loses the rook
+/// and its best reply scores as `expected` says.
+fn check_the_losing_capture(reference: Reference, expected: &LosingCaptureScores) -> TestResult {
     let root = Position::from_fen(LOSING_CAPTURE.fen)?;
     let remaining = LOSING_CAPTURE.remaining;
     let plain = reference.minimax(&root, remaining);
-    assert_eq!(plain.score, Score::Centipawns(score));
+    assert_eq!(plain.score, Score::Centipawns(expected.score));
     let keeping: Vec<_> = plain
         .root_moves
         .iter()
         .filter(|&&(_, score)| score == plain.score)
         .map(|&(movement, _)| move_text(movement))
         .collect();
-    assert_eq!(keeping, after_moves);
-    for &text in after_moves {
+    assert_eq!(keeping, expected.best);
+    for (text, reply) in LOSING_CAPTURE_AFTER.into_iter().zip(expected.replies) {
         let after = play(&root, text)?.play();
         let replies = reference.minimax_after(std::slice::from_ref(&root), &after, remaining - 1);
         let captures: Vec<_> = replies
@@ -1102,7 +1105,7 @@ fn check_the_losing_capture(
         );
         assert_eq!(
             replies.score,
-            Score::Centipawns(-score),
+            Score::Centipawns(reply),
             "{reference:?}: after {text}"
         );
     }

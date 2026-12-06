@@ -65,7 +65,8 @@ struct EarlierRoot {
 /// - At settings of 2 and 255, `DEEPER_ENTRY` to one ply and
 ///   `TWO_CAPTURES` to three plies, where plain minimax ranks the first
 ///   variation above the last: the capture's +400 above the quiet moves at
-///   one ply, and Nxg5's +800 above the rest at three. For the copy that
+///   one ply, and e6e7's +1500 above the rest at three (+1542 under
+///   `PeSTO`'s tables). For the copy that
 ///   stores the last ranked variation's score.
 /// - At settings of 1 and 2, the positions `MATES` and `IS_MATED` reach
 ///   along their fast paths, where the side to move mates in one ply and is

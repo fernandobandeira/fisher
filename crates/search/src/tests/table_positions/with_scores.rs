@@ -829,12 +829,12 @@ fn check_nothing_false_below(reference: Reference) -> TestResult {
 
 #[test]
 fn an_interrupted_search_leaves_nothing_false_below_it_past_the_horizon() -> TestResult {
-    // The reference without cutoffs plays 1,561 moves below `LOSING_CAPTURE`
-    // to three plies, under either evaluation, so no search here plays more
-    // whatever its order of moves; the number of searches is bounded by the
-    // refused counts, which end when a search finishes (fisher-b2e.3). The
-    // budget measured before (309,841 in all, 133 in one search) held under
-    // the material count; under `PeSTO`'s tables a single search plays more.
-    let _budget = crate::tests::node_budget::release_budget(1_561);
+    // Measured by GPT-6.2 Astra in the review of #284 (fisher-b2e.3): by the
+    // material count 309,841 nodes in all and at most 133 in one search;
+    // under `PeSTO`'s tables 1,272,360 in all and at most 278. The total
+    // grows past four times the material count's, so it takes the tables'
+    // total; the largest search keeps the material count's, 532 after the
+    // factor of four, which the tables' 278 stays within.
+    let _budget = crate::tests::node_budget::measured_budget(1_272_360, 133);
     check_nothing_false_below(Reference::PastTheHorizon)
 }

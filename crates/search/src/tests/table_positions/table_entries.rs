@@ -183,7 +183,8 @@ past_the_horizon! {
 /// score, which is the first ranked variation's, not the last's. Plain
 /// minimax ranks the two variations with different scores in each case:
 /// `DEEPER_ENTRY` to one ply, the capture's +400 before a quiet move's
-/// +300, and `TWO_CAPTURES` to three, Nxg5's +800 before +700.
+/// +300, and `TWO_CAPTURES` to three, e6e7's +1500 before +800 (+1542 before
+/// +858 under `PeSTO`'s tables).
 /// fisher-cba.7: the copy that stores the last ranked variation's score.
 fn check_the_best_score_at_two_variations(reference: Reference) -> TestResult {
     for (fen, depth) in [(Reference::deeper_entry().fen, 1), (TWO_CAPTURES, 3)] {

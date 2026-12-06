@@ -253,9 +253,12 @@ def pin(slower, board, depth, breakage):
         return f"{case}: the root scores {B.uci(fast['score'])}, {slower} {B.uci(slow['score'])}"
     if slower == "LookPast" and fast["nodes"] > slow["nodes"]:
         return f"{case}: {fast['nodes']} nodes, more than the {slow['nodes']} of {slower}"
+    if len(fast["variations"]) != len(fast["root_moves"]):
+        return f"{case}: {len(fast['variations'])} variations for {len(fast['root_moves'])} root moves"
     for (move, score), variation in zip(fast["root_moves"], fast["variations"]):
         if not variation or variation[0] != move:
-            return f"{case}: the variation of {move.uci()} starts with something else"
+            actual = variation[0].uci() if variation else "nothing"
+            return f"{case}: the variation of {move.uci()} starts with {actual}"
         error = B.replay([], board, depth, score, variation, 0)
         if error:
             return f"{case}: {error}"

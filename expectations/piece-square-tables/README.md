@@ -734,7 +734,10 @@ tables:
 4. moves every file staged under `uci/`, `syzygy/`, `draws/` and
    `past-the-horizon/` here over its namesake at the same path under
    `expectations/` (`uci/README.md` lists them), as written, and deletes
-   those four directories here.
+   those four directories here;
+5. removes the `ignore` of each staged successor test that
+   `uci/README.md`, "Staged successors in the tests of `search` and
+   `deepening`", lists, and deletes the test it replaces.
 
 The values here are not edited. The literal scores of the sessions are
 restaged first, by fisher-b2e.3, with `--evaluation=tables`.

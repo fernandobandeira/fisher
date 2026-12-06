@@ -254,6 +254,41 @@ committed scores, including the 288 of the openings the Rust reference
 wrote. Under the tables every row also holds with D121, as
 `the_staged_root_scores_hold_with_the_second_occurrence` will require.
 
+## Staged successors in the tests of `search` and `deepening`
+
+Each is ignored until fisher-b2e.4 (`#[ignore = "fisher-b2e.4 activates it:
+..."]`, as `tests/evaluation.rs` does). It shares its body with the test it
+replaces through a helper, so only the values differ. Run with `--ignored`,
+each fails on today's search. On a scratch build whose search evaluates by
+the tables (not committed), with the tables above moved over their
+namesakes, each passes and the test it replaces fails.
+
+These tests read a root-score table above, but also pin a value of their
+own: the message a broken reference gives, or the count of robust rows.
+Each broken reference is still caught under the tables; only its own score,
+or the staged score it disagrees with, changes. No staged value changes.
+
+| Successor (`search`, `tests::`) | Replaces | Expected under the tables | From |
+|---|---|---|---|
+| `syzygy::a_reference_that_probes_at_the_horizon_fails_under_the_tables` | `a_reference_that_probes_at_the_horizon_fails` | won-capture, depth 1: d4e5 cp 19999, not cp 373 (was cp 400) | `syzygy/search/root-scores.tsv` |
+| `syzygy::a_reference_that_probes_at_any_halfmove_clock_fails_under_the_tables` | `a_reference_that_probes_at_any_halfmove_clock_fails` | won-capture-castling, depth 2: e1e2 cp 19999, not cp 225 (was e1f2, cp 400) | the same |
+| `syzygy::a_reference_that_probes_despite_a_castling_right_fails_under_the_tables` | `a_reference_that_probes_despite_a_castling_right_fails` | castling-right-kept, depth 2: b3a2 cp -19999, not cp -258 (was cp -400) | the same |
+| `syzygy::a_reference_that_ignores_a_drawn_table_fails_under_the_tables` | `a_reference_that_ignores_a_drawn_table_fails` | won-capture, depth 3: d4d5 cp 117, not cp 0 (was cp 100) | the same |
+| `syzygy::options::a_reference_that_applies_the_probe_depth_below_the_limit_fails_under_the_tables` | `a_reference_that_applies_the_probe_depth_below_the_limit_fails` | probe-depth-3-fewer-pieces, depth 2: h1h2 cp 466, not cp 19999 (was cp 500) | `syzygy/options/root-scores.tsv` |
+| `syzygy::options::a_reference_that_ignores_the_limit_fails_under_the_tables` | `a_reference_that_ignores_the_limit_fails` | limit-3, depth 2: d4e5 cp 19999, not cp 117 (was cp 100) | the same |
+| `syzygy::options::a_reference_that_ignores_the_probe_depth_fails_under_the_tables` | `a_reference_that_ignores_the_probe_depth_fails` | probe-depth-2, depth 2: d4e5 cp 19999, not cp 117 (was cp 100) | the same |
+| `syzygy::options::the_search_gives_the_robust_scores_with_remembered_entries_under_the_tables` | `the_search_gives_the_robust_scores_with_remembered_entries` | 647 robust rows (was 648) | `syzygy/options/past-the-horizon/root-scores.tsv`: f2d1 at depth 4 of probe-depth-2-limit-above scores cp 387 and is no longer robust |
+| `syzygy::past_the_horizon::the_search_gives_the_317_robust_scores_with_remembered_entries_past_the_horizon_under_the_tables` | `the_search_gives_the_318_robust_scores_with_remembered_entries_past_the_horizon` | 317 robust rows checked (was 318) | `past-the-horizon/syzygy/root-scores.tsv`: f2d1 at depth 4 of won-capture, likewise |
+| `draws::a_reference_that_ignores_earlier_positions_fails_the_opening_4_value_under_the_tables` | `a_reference_that_ignores_earlier_positions_fails_the_opening_4_value` | opening-4-moves, depth 1: a2b1 cp 1433, not cp 0 (was cp 1400) | `draws/root-scores.tsv` |
+| `draws::staged::a_search_that_puts_the_variations_out_of_order_fails_under_the_tables` | `a_search_that_puts_the_variations_out_of_order_fails` | a2b1 at cp 0 before e8d8 at cp 1376 (was h8h7 at cp 1400); the first variation scores cp 1522 (was cp 1500) | the same |
+
+In every row the broken reference's own score comes from the Rust reference
+on the scratch build, and the staged score comes from the Python generator.
+On that build the unbroken Rust reference gives every row of the three
+tables (`the_reference_gives_every_staged_root_score` and its namesakes in
+`options` and `draws` pass). The search with remembered entries meets every
+robust row the two count tests read; only the count is pinned.
+
 ## Every changed value, old and new
 
 Line numbers are those of the namesake in `../../uci/`. In the sessions

@@ -42,7 +42,22 @@ pass on both.
 
 ## Activation
 
-fisher-b2e.4 removes the `ignore` of each successor, deletes the check it
-replaces, and replaces `ROOTS` by `ROOTS_UNDER_THE_TABLES` (the small corpus
-of `past_the_horizon/staged.rs` reads only its positions and moves, which
-are the same).
+fisher-b2e.4, in `crates/search/src/tests/draws/staged.rs`:
+
+1. keeps the declaration `pub(in crate::tests) const ROOTS: [Root; 6]` and
+   its name, and replaces its initializer with the array of
+   `ROOTS_UNDER_THE_TABLES`. The small corpus of
+   `past_the_horizon/staged.rs` imports `ROOTS` and reads only its positions
+   and moves, which are the same; `ROOTS_UNDER_THE_TABLES` is private, so it
+   cannot be imported in its place;
+2. points the three draw successors at `&ROOTS`, deletes
+   `ROOTS_UNDER_THE_TABLES`, and moves the sources in its doc comment to
+   that of `ROOTS`;
+3. removes the `ignore` of each of the six successors and deletes the check
+   each replaces.
+
+Simulated on 2026-12-06 in a scratch copy of this branch whose search and
+replays evaluate by the tables: it compiles without a warning in the tests,
+the six successors and both Qg5 checks pass, and so does
+`the_reference_passes_the_comparison_on_the_small_corpus`, which reads
+`ROOTS`.

@@ -429,6 +429,64 @@ def main():
 < bestmove a5a4
 """, plan=[(2, 5, rook, "-", 1, "1-2")], written=["< bestmove {legal}"])
 
+    # In a plan a literal seldepth stays only where the horizon is quiet and
+    # every leaf lies at its ply; otherwise it reads {seldepth}.
+    kings = "fen 7k/8/8/8/8/8/8/K7 w - - 0 1"
+    case("plan settled seldepth", f"""> position {kings}
+> go depth 3
+< info depth 3 seldepth 1 multipv 1 score cp 0 nodes {{nodes}} {INFO} pv {{pv}}
+< bestmove {{legal}}
+""", plan=[(2, 4, kings, "-", 1, "3")])
+    case("plan seldepth at the wrong ply", f"""> position {kings}
+> go depth 3
+< info depth 3 seldepth 3 multipv 1 score cp 0 nodes {{nodes}} {INFO} pv {{pv}}
+< bestmove {{legal}}
+""", plan=[(2, 4, kings, "-", 1, "3")], refused="every leaf lies at ply 1")
+    pawns = "fen 4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1"
+    case("plan seldepth past a capture", f"""> position {pawns}
+> go depth 1
+< info depth 1 seldepth 1 multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}
+< bestmove {{legal}}
+""", plan=[(2, 4, pawns, "-", 1, "1")],
+         written=[f"< info depth 1 seldepth {{seldepth}} multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}"])
+
+    # The second review of #276: go-depth.uci with only its line 79 changed
+    # from mate 0 to cp 0. With the plan's rows the checkmate is written
+    # right; without the row that covers it the session is refused.
+    session = (HERE.parent / "uci" / "go-depth.uci").read_text(encoding="utf-8").split("\n")
+    assert session[78] == "< info depth 0 score mate 0", session[78]
+    session[78] = "< info depth 0 score cp 0"
+    rows = [tuple(line.split("\t")[1:7]) for line in (HERE / "plan.tsv").read_text(encoding="utf-8").splitlines()
+            if line.startswith("go-depth.uci\t")]
+    status, output, written = run_many({"go-depth.uci": "\n".join(session)}, plan=rows)
+    text = written.get("go-depth.uci", "").split("\n")
+    if status == 0 and len(text) > 78 and text[78] == "< info depth 0 score mate 0":
+        print("ok   review2 go-depth.uci line 79 written right")
+    else:
+        FAILURES.append("review2 go-depth.uci line 79 written right")
+        print(f"FAIL review2 go-depth.uci line 79 written right: {output}")
+    uncovered = [row for row in rows if row[0] != "78"]
+    status, output, written = run_many({"go-depth.uci": "\n".join(session)}, plan=uncovered)
+    if status == 1 and "line 79: a literal searched value outside every row" in output:
+        print("ok   review2 go-depth.uci line 79 needs its row")
+    else:
+        FAILURES.append("review2 go-depth.uci line 79 needs its row")
+        print(f"FAIL review2 go-depth.uci line 79 needs its row: {output}")
+    # Astra's third review of #276: go-depth.uci with only its line 80 changed
+    # from bestmove 0000, at the checkmate of the row for lines 78 to 80.
+    # The whole plan covers it, and the session is refused all the same.
+    for best in ("a1a2", "0000 ponder e2e4"):
+        name = f"review3 go-depth.uci line 80 bestmove {best}"
+        session = (HERE.parent / "uci" / "go-depth.uci").read_text(encoding="utf-8").split("\n")
+        assert session[79] == "< bestmove 0000", session[79]
+        session[79] = f"< bestmove {best}"
+        status, output, written = run_many({"go-depth.uci": "\n".join(session)}, plan=rows)
+        if status == 1 and "line 80: a root with no legal move needs bestmove 0000" in output and not written:
+            print(f"ok   {name}")
+        else:
+            FAILURES.append(name)
+            print(f"FAIL {name}: exit status {status}, wrote {sorted(written)}\n{output}")
+
     # And a value that holds: material is reproduced.
     status, output, text = run(f"""> position startpos
 > go depth 1
@@ -466,6 +524,8 @@ BROKEN = {
     "6 leaves the search open after bestmove": (
         "                search.best = (number, best)\n                search = None",
         "                search.best = (number, best)", ["6 record after bestmove"]),
+    "plan keeps every literal seldepth": ("            if quiet and low == high:", "            if True:",
+                                          ["plan seldepth past a capture"]),
     "6 reads a literal seldepth": (
         '                    raise Refused(number, "a literal seldepth")\n                search.records.append',
         "                    pass\n                search.records.append", ["6 literal seldepth"]),
@@ -489,7 +549,8 @@ BROKEN = {
     "plan takes any bestmove at a root with no legal move": (
         '                    raise Refused(number, "a root with no legal move needs bestmove 0000")',
         "                    pass",
-        ["plan a move at a root with no legal move", "plan a ponder move at a root with no legal move"]),
+        ["plan a move at a root with no legal move", "plan a ponder move at a root with no legal move",
+         "review3 go-depth.uci line 80 bestmove a1a2", "review3 go-depth.uci line 80 bestmove 0000 ponder e2e4"]),
     "plan reads on after the row's bestmove": (
         '                raise Refused(number, "a searched record after the row\'s bestmove")',
         "                pass", ["plan record after the row's bestmove"]),
@@ -522,7 +583,7 @@ BROKEN = {
 FILES = [("piece-square-tables", "restage.py"), ("piece-square-tables", "test-restage.py"),
          ("piece-square-tables", "pesto.py"), ("piece-square-tables", "pesto.tsv"),
          ("searchmoves", "reference.py"), ("past-the-horizon", "second-occurrence.py"),
-         ("uci/multipv", "handshake.uci")]
+         ("uci/multipv", "handshake.uci"), ("uci", "go-depth.uci"), ("piece-square-tables", "plan.tsv")]
 
 
 def scratch_copy(directory):

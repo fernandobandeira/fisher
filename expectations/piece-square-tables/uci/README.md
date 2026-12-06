@@ -69,6 +69,107 @@ position, h8g8, the starting position, and after 1.e4 e5 and 1.e4 c5. In
 depth 1 enters exactly 10 nodes whatever the evaluation, and depth 2 cannot
 start.
 
+## The other sessions restaged from positions settled by hand
+
+[`../plan.tsv`](../plan.tsv) also covers the 28 sessions of `../../uci/`
+outside `pondering/` and `syzygy/` that `restage.py` refuses and whose
+records hold a value the evaluation sets: `castling-letters/kingside-h` and
+`-kk` (castling letters), `fen-boards/` (rejected FENs),
+`fen-pilot/` (FENs of two to seven fields, moves in uppercase),
+`go-depth`, `go-nodes`, `go-infinite`, `go-movetime`,
+`go-parameters`, `go-black-clock-exhausted`, `halfmove-clock`,
+`hash/`, `multipv/option-values`, `setoption-during-search` and
+`settings`, `rejected-position`, `rejected-position-opposite-check`,
+`selective-depth`, `setoption-name/` and `stop-position-go`. Each row says
+which position a search starts from and why: the position a rejected command
+kept, the defaults of a short FEN, the case of a move, the word a setoption
+consumed. Scored by material the plan reproduces all 28 as committed, except
+the blocked pawns' depth-2 total of 19 in `go-nodes.uci` and
+`selective-depth.uci`, which holds by material alone (requirement 3).
+`go-black-clock-exhausted.uci` and `go-movetime.uci` change nothing under
+the tables: their only literals are the bestmove of a root with one legal
+move. The other terminal sessions (`go-clock-terminal`,
+`go-infinite-terminal`, `quit-while-held`, `end-of-input-while-held`,
+`position-fen-four-fields` and `-five-fields`,
+`whitespace/no-break-space-in-fen`) hold no value the evaluation sets.
+
+Where the material count cannot tell two positions apart, the material check
+cannot either. In `go-infinite.uci` and `go-parameters.uci` the kept
+position `7k/8/5K1Q/8/8/8/8/8 b` and its replacement
+`7k/8/5K2/6Q1/8/8/8/8 b` both score cp -900, but cp -1022 and cp -1049 under
+the tables. Their rows follow the sessions' own comments: `go-infinite.uci`
+keeps the original position until the `position` of its line 90, and
+requirement 2 of the fisher-b2e.2 comments names its lines 73 and 83 as
+cp -1022. `go-parameters.uci` applies the position behind `\xff unknown` at
+line 125 (the bestmove h8h7 at line 135 shows it), and the setoption of an
+undeclared option at line 137 consumes the rest of its line.
+
+Each terminal record (a depth-0 score and `bestmove 0000`) sits in a row
+that establishes its checkmate or stalemate, as plan mode now requires
+(second review of #276). The rows added for that are in
+`castling-letters/kingside-h` and `-kk`, two in `go-depth`, one in
+`go-nodes`, and two in `pondering/no-ponder-move` (layer 3). With only its
+line 79 changed from `mate 0` to `cp 0`, `go-depth.uci` is written back with
+`mate 0`, and refused when that row is missing: `test-restage.py` holds both.
+With only its line 80 changed from `bestmove 0000` to `bestmove a1a2`, or to
+`bestmove 0000 ponder e2e4`, it is refused under the whole plan, since a root
+with no legal move answers `bestmove 0000` alone (third review of #276).
+
+Four rule-level points:
+
+- **Node limits.** A `go nodes` row is kept only where the limit decides
+  whether a depth finishes whatever the evaluation. That holds at the
+  starting position's 20 and 21, because depth 1 enters its 20 legal moves
+  with no capture, promotion or check at its horizon. It holds at the forced
+  position's 3276, the count without cutoffs through depth 5. It holds at
+  the 10 of the promotion position. It does not hold at the blocked pawns'
+  19, which needs every reply after the first root move to cut off at once.
+  So `go-nodes.uci`'s boundary moves to `7k/5K2/8/8/8/3R2P1/8/8 b` (see
+  `startpos-depth-2.uci` above), at 19 and 20 nodes. Today's search stops
+  after depth 1 at 19 and finishes depth 2 with 20 nodes at 20. The block was
+  written by hand. [`../plan-successors.tsv`](../plan-successors.tsv) holds
+  rows for the successor's own lines, and with them `restage.py
+  --evaluation=tables --plan=../plan-successors.tsv --sessions=. go-nodes.uci`
+  changes no record of it, `--self-test` included. In both files the `go
+  infinite nodes 1` search judges its bestmove at depth 1: one node, h8g8
+  alone, finishes depth 1 and leaves none for depth 2 (values review of #276).
+- **Seldepth.** In plan mode a literal seldepth stays only where the horizon
+  is quiet and every leaf of the tree lies at that ply. Then no order of
+  moves changes the deepest ply. That holds for all four literals of
+  `selective-depth.uci`: the starting position at depth 1; kings alone at
+  depth 3, where every move reaches insufficient material at ply 1; and the
+  blocked pawns at depths 1 and 2.
+- **`derive.py`.** The script in `../../fen-pilot/README.md` scores depth 1
+  without looking past the horizon (it predates D141). Under the tables it
+  agrees with these records at 21 of the 27 searches of the two `fen-pilot/`
+  sessions. It differs at the six where a check or a capture follows a root
+  move:
+  - the four searches of `4k2r/8/8/8/8/8/8/4K2R` with White or Black to move,
+    the kingside right, and the position kept after a rejected command (517
+    against 483);
+  - the same after e1g1 (15 against 9);
+  - 1.e4 d5 (95 against 30).
+
+  `reference.py` without the switch gives `derive.py`'s values, and with
+  `--past-the-horizon` it gives these records. That was checked for the
+  rook position and e1g1. 1.e4 d5 is too large for `reference.py` past the
+  horizon (D152): its walk did not finish in ten minutes, even with the
+  memory of `../../past-the-horizon/sessions.py`. Its values come from
+  `restage.py`, as fisher-esh.3 took such positions from the form with
+  cutoffs. The independent values review of #276 found the same values with a
+  search of its own on shakmaty. (Corrected after that review: an earlier
+  version of this paragraph said 24 agreed and 3 differed.) Scored by material, `restage.py`
+  reproduces every literal of the large positions it reads (both
+  `draws/opening-4-*` sessions, `position-moves.uci`, the starting position
+  to depth 4).
+
+`restage.py --self-test` agrees with `reference.py` under both evaluations
+at every search of the 27 other sessions of this part.
+`move-letter-case.uci` did not finish, for the position above.
+- **Positions settled by the castling letters.** In `kingside-h` and
+  `kingside-kk`, `H` and `KK` grant the kingside right (owner decision on
+  fisher-4h7), so the search starts from `kingside-k.uci`'s position.
+
 ## Every changed value, old and new
 
 Line numbers are those of the namesake in `../../uci/`. Every change is a
@@ -692,4 +793,268 @@ only one under the tables.
 |---|---|
 | 32 | score cp 0 → cp 36 |
 | 40 | score cp 0 → cp 53 |
+
+#### `castling-letters/kingside-h.uci`
+
+| Line | Change |
+|---|---|
+| 26 | score cp 500 → cp 522 |
+
+#### `castling-letters/kingside-kk.uci`
+
+| Line | Change |
+|---|---|
+| 26 | score cp 500 → cp 522 |
+
+#### `fen-boards/excess-material-black.uci`
+
+| Line | Change |
+|---|---|
+| 40 | score cp -900 → cp -1022 |
+| 58 | score cp 2200 → cp 2170 |
+
+#### `fen-boards/excess-material-white.uci`
+
+| Line | Change |
+|---|---|
+| 42 | score cp -900 → cp -1022 |
+| 58 | score cp 2500 → cp 2546 |
+
+#### `fen-boards/nine-pawns.uci`
+
+| Line | Change |
+|---|---|
+| 30 | score cp -900 → cp -1022 |
+| 46 | score cp 1300 → cp 1292 |
+
+#### `fen-boards/promoted-marker.uci`
+
+| Line | Change |
+|---|---|
+| 32 | score cp -900 → cp -1022 |
+
+#### `fen-pilot/field-counts.uci`
+
+| Line | Change |
+|---|---|
+| 39 | score cp -900 → cp -1022 |
+| 49 | score cp 500 → cp 483 |
+| 54 | score cp 500 → cp 483 |
+| 61 | score cp 500 → cp 483 |
+| 72 | score cp 500 → cp 483 |
+| 78 | score cp 0 → cp 9 |
+| 84 | score cp 0 → cp 63 |
+| 89 | score cp 100 → cp 161 |
+| 94 | score cp 100 → cp 150 |
+| 99 | score cp 100 → cp 161 |
+| 104 | score cp 100 → cp 150 |
+| 112 | score cp 500 → cp 533 |
+| 117 | score cp -500 → cp -499 |
+| 129 | score cp -500 → cp -499 |
+| 152 | score cp -500 → cp -499 |
+
+#### `fen-pilot/move-letter-case.uci`
+
+| Line | Change |
+|---|---|
+| 40 | score cp -900 → cp -1022 |
+| 45 | score cp 0 → cp 4 |
+| 52 | score cp 0 → cp 30 |
+| 66 | score cp 0 → cp -12 |
+| 75 | score cp -900 → cp -912 |
+| 87 | score cp -900 → cp -912 |
+| 103 | score cp -900 → cp -912 |
+| 108 | score cp -500 → cp -468 |
+| 117 | score cp -500 → cp -468 |
+| 124 | score cp 900 → cp 938 |
+
+#### `go-depth.uci`
+
+| Line | Change |
+|---|---|
+| 31 | score cp -900 → cp -1022 |
+| 40 | score cp -900 → cp -1022 |
+| 48 | score cp 0 → cp 36 |
+| 51 | score cp 0 → cp 36 |
+| 62 | score cp 0 → cp 36 |
+| 65 | score cp 0 → cp 36 |
+| 70 | score cp 0 → cp 36 |
+| 73 | score cp 0 → cp 36 |
+
+#### `go-infinite.uci`
+
+| Line | Change |
+|---|---|
+| 34 | score cp -900 → cp -1022 |
+| 48 | score cp -900 → cp -1022 |
+| 73 | score cp -900 → cp -1022 |
+| 83 | score cp -900 → cp -1022 |
+| 95 | score cp -900 → cp -1049 |
+| 105 | score cp -900 → cp -1049 |
+
+#### `go-nodes.uci`
+
+Lines 83 to 97 (the blocked pawns at 18 and 19 nodes) are replaced by the
+block at `7k/5K2/8/8/8/3R2P1/8/8 b` described above; the rows below for 89,
+95 and 96 are what the restager gave for the old block before it was
+replaced.
+
+
+| Line | Change |
+|---|---|
+| 75 | score cp 0 → cp 36 |
+| 80 | score cp 0 → cp 36 |
+| 89 | score cp 0 → cp 42 |
+| 95 | score cp 0 → cp 42 |
+| 96 | nodes 19 → `{nodes}` (D145 or the order of cutoffs) |
+| 109 | score cp -900 → cp -1022 |
+| 119 | score cp -900 → cp -1022 |
+
+#### `go-parameters.uci`
+
+| Line | Change |
+|---|---|
+| 30 | score cp 0 → cp 36 |
+| 36 | score cp 0 → cp 36 |
+| 55 | score cp 0 → cp 36 |
+| 57 | score cp 0 → cp 35 |
+| 63 | score cp 0 → cp 36 |
+| 65 | score cp 0 → cp 35 |
+| 71 | score cp 0 → cp 36 |
+| 73 | score cp 0 → cp 35 |
+| 79 | score cp 0 → cp 36 |
+| 81 | score cp 0 → cp 35 |
+| 87 | score cp 0 → cp 36 |
+| 89 | score cp 0 → cp 35 |
+| 95 | score cp 0 → cp 36 |
+| 97 | score cp 0 → cp 35 |
+| 103 | score cp 0 → cp 36 |
+| 105 | score cp 0 → cp 35 |
+| 119 | score cp -900 → cp -1022 |
+| 130 | score cp -900 → cp -1049 |
+| 142 | score cp -900 → cp -1049 |
+| 152 | score cp -900 → cp -1049 |
+
+#### `halfmove-clock.uci`
+
+| Line | Change |
+|---|---|
+| 41 | score cp -900 → cp -1049 |
+| 54 | score cp -900 → cp -1022 |
+
+#### `hash/accepted-values.uci`
+
+| Line | Change |
+|---|---|
+| 20 | score cp 0 → cp 36 |
+
+#### `hash/during-search.uci`
+
+| Line | Change |
+|---|---|
+| 16 | score cp -900 → cp -1022 |
+
+#### `multipv/option-values.uci`
+
+| Line | Change |
+|---|---|
+| 25 | score cp 0 → cp 36 |
+| 26 | score cp 0 → cp 35 |
+| 27 | score cp 0 → cp 33 |
+| 35 | score cp 0 → cp 36 |
+| 36 | score cp 0 → cp 35 |
+| 37 | score cp 0 → cp 33 |
+| 45 | score cp 0 → cp 36 |
+| 46 | score cp 0 → cp 35 |
+| 47 | score cp 0 → cp 33 |
+| 55 | score cp 0 → cp 36 |
+| 56 | score cp 0 → cp 35 |
+| 57 | score cp 0 → cp 33 |
+| 65 | score cp 0 → cp 36 |
+| 66 | score cp 0 → cp 35 |
+| 67 | score cp 0 → cp 33 |
+| 75 | score cp 0 → cp 36 |
+| 76 | score cp 0 → cp 35 |
+| 77 | score cp 0 → cp 33 |
+
+#### `multipv/setoption-during-search.uci`
+
+| Line | Change |
+|---|---|
+| 24 | score cp -900 → cp -1022 |
+| 37 | score cp 0 → cp 36 |
+| 38 | score cp 0 → cp 35 |
+| 39 | score cp 0 → cp 33 |
+
+#### `multipv/settings.uci`
+
+| Line | Change |
+|---|---|
+| 15 | score cp 0 → cp 36 |
+| 21 | score cp 0 → cp 36 |
+| 22 | score cp 0 → cp 35 |
+| 23 | score cp 0 → cp 33 |
+| 28 | score cp 0 → cp 36 |
+
+#### `rejected-position-opposite-check.uci`
+
+| Line | Change |
+|---|---|
+| 49 | score cp -900 → cp -1022 |
+
+#### `rejected-position.uci`
+
+| Line | Change |
+|---|---|
+| 51 | score cp -900 → cp -1022 |
+| 67 | score cp -900 → cp -1022 |
+| 83 | score cp -900 → cp -1022 |
+| 99 | score cp -900 → cp -1022 |
+| 113 | score cp -900 → cp -1022 |
+| 126 | score cp -900 → cp -1022 |
+| 139 | score cp -900 → cp -1022 |
+
+#### `selective-depth.uci`
+
+| Line | Change |
+|---|---|
+| 23 | score cp 0 → cp 36 |
+| 43 | score cp 0 → cp 42 |
+| 44 | nodes 19 → `{nodes}` (D145 or the order of cutoffs) |
+
+#### `setoption-name/any-word.uci`
+
+| Line | Change |
+|---|---|
+| 24 | score cp 0 → cp 36 |
+| 25 | score cp 0 → cp 35 |
+
+#### `setoption-name/missing-name-word.uci`
+
+| Line | Change |
+|---|---|
+| 26 | score cp 0 → cp 36 |
+
+#### `setoption-name/no-break-space-name.uci`
+
+| Line | Change |
+|---|---|
+| 26 | score cp 0 → cp 36 |
+| 27 | score cp 0 → cp 35 |
+
+#### `setoption-name/value-in-name-position.uci`
+
+| Line | Change |
+|---|---|
+| 25 | score cp 0 → cp 36 |
+| 26 | score cp 0 → cp 35 |
+
+#### `stop-position-go.uci`
+
+| Line | Change |
+|---|---|
+| 32 | score cp -900 → cp -1022 |
+| 45 | score cp -900 → cp -1022 |
+| 52 | score cp -900 → cp -1022 |
+| 68 | score cp -900 → cp -1049 |
 

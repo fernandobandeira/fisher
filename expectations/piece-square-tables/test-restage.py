@@ -472,6 +472,20 @@ def main():
     else:
         FAILURES.append("review2 go-depth.uci line 79 needs its row")
         print(f"FAIL review2 go-depth.uci line 79 needs its row: {output}")
+    # Astra's third review of #276: go-depth.uci with only its line 80 changed
+    # from bestmove 0000, at the checkmate of the row for lines 78 to 80.
+    # The whole plan covers it, and the session is refused all the same.
+    for best in ("a1a2", "0000 ponder e2e4"):
+        name = f"review3 go-depth.uci line 80 bestmove {best}"
+        session = (HERE.parent / "uci" / "go-depth.uci").read_text(encoding="utf-8").split("\n")
+        assert session[79] == "< bestmove 0000", session[79]
+        session[79] = f"< bestmove {best}"
+        status, output, written = run_many({"go-depth.uci": "\n".join(session)}, plan=rows)
+        if status == 1 and "line 80: a root with no legal move needs bestmove 0000" in output and not written:
+            print(f"ok   {name}")
+        else:
+            FAILURES.append(name)
+            print(f"FAIL {name}: exit status {status}, wrote {sorted(written)}\n{output}")
 
     # And a value that holds: material is reproduced.
     status, output, text = run(f"""> position startpos
@@ -535,7 +549,8 @@ BROKEN = {
     "plan takes any bestmove at a root with no legal move": (
         '                    raise Refused(number, "a root with no legal move needs bestmove 0000")',
         "                    pass",
-        ["plan a move at a root with no legal move", "plan a ponder move at a root with no legal move"]),
+        ["plan a move at a root with no legal move", "plan a ponder move at a root with no legal move",
+         "review3 go-depth.uci line 80 bestmove a1a2", "review3 go-depth.uci line 80 bestmove 0000 ponder e2e4"]),
     "plan reads on after the row's bestmove": (
         '                raise Refused(number, "a searched record after the row\'s bestmove")',
         "                pass", ["plan record after the row's bestmove"]),

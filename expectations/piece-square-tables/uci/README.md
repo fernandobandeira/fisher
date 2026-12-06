@@ -111,6 +111,9 @@ that establishes its checkmate or stalemate, as plan mode now requires
 `go-nodes`, and two in `pondering/no-ponder-move` (layer 3). With only its
 line 79 changed from `mate 0` to `cp 0`, `go-depth.uci` is written back with
 `mate 0`, and refused when that row is missing: `test-restage.py` holds both.
+With only its line 80 changed from `bestmove 0000` to `bestmove a1a2`, or to
+`bestmove 0000 ponder e2e4`, it is refused under the whole plan, since a root
+with no legal move answers `bestmove 0000` alone (third review of #276).
 
 Four rule-level points:
 

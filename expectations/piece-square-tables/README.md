@@ -661,13 +661,32 @@ results, _ = R.root(chess.Board("8/8/5R2/k7/8/3K4/8/8 w - - 0 1"), 3, set())
 # best cp 546, by d3c4 alone; by the material count twenty moves tie at cp 500
 ```
 
-**Not restaged here.** `past_the_horizon::exchanges::every_broken_reference_fails_an_exchange`
+**The broken references at the exchanges.** `past_the_horizon::exchanges::every_broken_reference_fails_an_exchange`
 pins the first error of each broken reference at each exchange, 28
-messages formed by the comparison of `past_the_horizon.rs` (scores, chosen
-move, node bounds, replay, prefixes). Under the tables those messages need a
-reference with each breakage and that comparison's order of checks. It
-fails once the search evaluates by the tables, and is left for a later part
-(see the ticket).
+messages formed by `check_exchange` and the comparison of
+`past_the_horizon.rs`. Its successor,
+`every_broken_reference_fails_an_exchange_under_the_tables`, reads the
+staged exchanges and `BROKEN_UNDER_THE_TABLES`. The messages come from
+[`broken-exchanges.py`](broken-exchanges.py), which builds the reference
+past the horizon, its four broken copies and the checks of `errors` in
+Python, in the order the test runs them, from python-chess and `pesto.py`
+alone:
+
+```sh
+venv/bin/python -I broken-exchanges.py --evaluation=material ../past-the-horizon/exchanges.tsv  # BROKEN as committed
+venv/bin/python -I broken-exchanges.py --evaluation=tables past-the-horizon/exchanges.tsv       # BROKEN_UNDER_THE_TABLES
+```
+
+By the material count with the committed exchanges it prints `BROKEN`
+exactly, all 28 messages: that is the confidence check. Under the tables,
+standing pat in check no longer changes the first exchange (its best move,
+d1g4, gives no check), the other 27 cells keep their kind of error with the
+tables' moves and scores, and each of the first three breakages still fails
+at least one exchange. On the scratch tree that evaluates by the tables, the
+tests' own broken references give the same 28 messages, and the check it
+replaces fails. At activation the staged file and `BROKEN_UNDER_THE_TABLES`
+replace the exchanges and `BROKEN`, and the successor goes with the other
+readers of the staged file.
 
 ## Activation
 
@@ -687,9 +706,11 @@ tables:
    read that file (`the_reference_meets_every_exchange`,
    `the_search_meets_every_exchange`), and deletes the staged readers
    (`the_reference_meets_every_exchange_under_the_tables`,
-   `the_search_meets_every_exchange_under_the_tables`), the constant
-   `EXCHANGES_UNDER_THE_TABLES` and the check that compares the two files
-   (`the_staged_exchanges_under_the_tables_keep_the_moves_of_today`).
+   `the_search_meets_every_exchange_under_the_tables`,
+   `every_broken_reference_fails_an_exchange_under_the_tables`), the
+   constant `EXCHANGES_UNDER_THE_TABLES` and the check that compares the two
+   files (`the_staged_exchanges_under_the_tables_keep_the_moves_of_today`),
+   and replaces `BROKEN` by `BROKEN_UNDER_THE_TABLES`.
 
 The values here are not edited. The literal scores of the sessions are
 restaged first, by fisher-b2e.3, with `--evaluation=tables`.

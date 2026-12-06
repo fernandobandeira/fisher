@@ -4,6 +4,8 @@ A chess engine in Rust, built almost entirely by coding agents, and set up so th
 
 Fisher plays chess over UCI using iterative deepening, alpha-beta pruning and material evaluation. The [acceptance record](docs/uci-acceptance.md) documents the earlier random-play release's protocol sessions, perft counts and timed games.
 
+Fisher is licensed under the [MIT licence](LICENSE).
+
 ## Set up a fresh clone
 
 ```sh

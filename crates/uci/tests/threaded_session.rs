@@ -31,9 +31,31 @@ const PUZZLE: &str = "position fen 5r1k/pp4pp/5p2/1BbQp1r1/7K/7P/1PP3P1/3R3R b -
 /// answers b5a4 with Ng5f7+: d8d3 alone is best at cp 100, and the reply is
 /// one of the four the reference scores best, a4b2, a4b6, a4c5 and g5f7.
 const FORK: &str = "position fen 3r3k/6p1/8/1p4N1/N7/3P4/8/7K b - - 0 1";
-/// The replies of `FORK`'s depth 2 past the horizon that the reference
-/// scores best after d8d3.
-const FORK_REPLIES: [&str; 4] = ["a4b2", "a4b6", "a4c5", "g5f7"];
+/// `FORK`'s scores to depths 1 and 2 past the horizon, and the replies the
+/// reference scores best after d8d3.
+#[derive(Clone, Copy)]
+struct ForkScores {
+    depth_one: i32,
+    depth_two: i32,
+    replies: &'static [&'static str],
+}
+
+/// By the material count: b5a4 cp 300; d8d3 cp 100, answered by any of four
+/// replies.
+const FORK_SCORES: ForkScores = ForkScores {
+    depth_one: 300,
+    depth_two: 100,
+    replies: &["a4b2", "a4b6", "a4c5", "g5f7"],
+};
+
+/// Under `PeSTO`'s tables (fisher-b2e.3): b5a4 alone cp 337; d8d3 alone cp
+/// 103, answered by a4c5 alone (expectations/searchmoves/reference.py
+/// `--past-the-horizon --evaluation=tables`).
+const FORK_SCORES_UNDER_THE_TABLES: ForkScores = ForkScores {
+    depth_one: 337,
+    depth_two: 103,
+    replies: &["a4c5"],
+};
 
 enum Recorded {
     Command(&'static str),
@@ -607,7 +629,7 @@ fn first_starting_move() -> io::Result<String> {
     Ok(format!("bestmove {}{}\n", best_move.from(), best_move.to()))
 }
 
-fn interrupt_real_search_on_exit(quit: bool) -> io::Result<()> {
+fn interrupt_real_search_on_exit(quit: bool, fork: ForkScores) -> io::Result<()> {
     let mut session = Session::start(|game, request, report| {
         let interrupt = Arc::clone(&request.interrupt);
         deepening::search(game, request, &mut |event| {
@@ -627,7 +649,10 @@ fn interrupt_real_search_on_exit(quit: bool) -> io::Result<()> {
     session.command("go infinite")?;
     let info = session.reply()?;
     assert!(
-        info.starts_with("info depth 1 seldepth 1 multipv 1 score cp 300 nodes 15 nps "),
+        info.starts_with(&format!(
+            "info depth 1 seldepth 1 multipv 1 score cp {} nodes 15 nps ",
+            fork.depth_one
+        )),
         "{info}"
     );
     assert!(info.ends_with(" pv b5a4\n"), "{info}");
@@ -642,12 +667,25 @@ fn interrupt_real_search_on_exit(quit: bool) -> io::Result<()> {
 
 #[test]
 fn quit_interrupts_real_search_and_exits_after_bestmove() -> io::Result<()> {
-    interrupt_real_search_on_exit(true)
+    interrupt_real_search_on_exit(true, FORK_SCORES)
 }
 
 #[test]
 fn eof_interrupts_real_search_and_exits_after_bestmove() -> io::Result<()> {
-    interrupt_real_search_on_exit(false)
+    interrupt_real_search_on_exit(false, FORK_SCORES)
+}
+
+/// The two checks above under `PeSTO`'s tables (fisher-b2e.3).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn quit_interrupts_real_search_and_exits_after_bestmove_under_the_tables() -> io::Result<()> {
+    interrupt_real_search_on_exit(true, FORK_SCORES_UNDER_THE_TABLES)
+}
+
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn eof_interrupts_real_search_and_exits_after_bestmove_under_the_tables() -> io::Result<()> {
+    interrupt_real_search_on_exit(false, FORK_SCORES_UNDER_THE_TABLES)
 }
 
 #[test]
@@ -944,18 +982,33 @@ mod movetime;
 /// 2 by c5f2 already at depth 1.
 #[test]
 fn commands_on_either_side_of_the_depth_limit_past_the_horizon() -> io::Result<()> {
+    commands_on_either_side_of_the_depth_limit(FORK_SCORES)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn commands_on_either_side_of_the_depth_limit_under_the_tables() -> io::Result<()> {
+    commands_on_either_side_of_the_depth_limit(FORK_SCORES_UNDER_THE_TABLES)
+}
+
+fn commands_on_either_side_of_the_depth_limit(fork: ForkScores) -> io::Result<()> {
     for command in [Some("stop"), Some("quit"), None] {
-        depth_limit_with_command(command, true)?;
-        depth_limit_with_command(command, false)?;
+        depth_limit_with_command(command, true, fork)?;
+        depth_limit_with_command(command, false, fork)?;
     }
     Ok(())
 }
 
-fn depth_limit_with_command(command: Option<&'static str>, command_first: bool) -> io::Result<()> {
+fn depth_limit_with_command(
+    command: Option<&'static str>,
+    command_first: bool,
+    fork: ForkScores,
+) -> io::Result<()> {
     let mut session = search_to_depth_limit(command_first);
-    let depth_one_move = search_to_depth_one(&session)?;
+    let depth_one_move = search_to_depth_one(&session, fork)?;
     if !command_first {
-        expect_depth_two(&session)?;
+        expect_depth_two(&session, fork)?;
     }
 
     send_release_command(&mut session, command)?;
@@ -972,15 +1025,15 @@ fn depth_limit_with_command(command: Option<&'static str>, command_first: bool) 
 }
 
 /// Reads depth 2 and the `bestmove` sent from it.
-fn expect_depth_two(session: &Session) -> io::Result<()> {
-    expect_fork_depth_two(session)
+fn expect_depth_two(session: &Session, fork: ForkScores) -> io::Result<()> {
+    expect_fork_depth_two(session, fork)
 }
 
 /// Sends the position and `go depth 2`, reads depth 1, and returns its move.
-fn search_to_depth_one(session: &Session) -> io::Result<&'static str> {
+fn search_to_depth_one(session: &Session, fork: ForkScores) -> io::Result<&'static str> {
     session.command(FORK)?;
     session.command("go depth 2")?;
-    expect_puzzle_depth(session, 1, 300, 15..=15, "b5a4")?;
+    expect_puzzle_depth(session, 1, fork.depth_one, 15..=15, "b5a4")?;
     Ok("b5a4")
 }
 
@@ -1016,11 +1069,12 @@ fn search_to_depth_limit(command_first: bool) -> Session {
 /// `the_fork_keeps_the_last_finished_depth_past_the_horizon` reads it: a
 /// total between 15 + 15 and 15 + 647, the moves the reference without
 /// cutoffs plays (D145), cp 100, a variation that starts with d8d3 and one
-/// of `FORK_REPLIES`, and that reply as the ponder move.
-fn expect_fork_depth_two(session: &Session) -> io::Result<()> {
+/// of `fork.replies`, and that reply as the ponder move.
+fn expect_fork_depth_two(session: &Session, fork: ForkScores) -> io::Result<()> {
     let line = session.reply()?;
+    let prefix = format!("multipv 1 score cp {} nodes ", fork.depth_two);
     let Some((total, rest)) = after_selective_depth(&line, 2)
-        .and_then(|rest| rest.strip_prefix("multipv 1 score cp 100 nodes "))
+        .and_then(|rest| rest.strip_prefix(prefix.as_str()))
         .and_then(|rest| rest.split_once(" nps "))
     else {
         return Err(io::Error::other(format!(
@@ -1036,7 +1090,7 @@ fn expect_fork_depth_two(session: &Session) -> io::Result<()> {
     let mut moves = variation.split(' ');
     assert_eq!(moves.next(), Some("d8d3"), "{line}");
     let reply = moves.next().unwrap_or_default();
-    assert!(FORK_REPLIES.contains(&reply), "{line}");
+    assert!(fork.replies.contains(&reply), "{line}");
     assert_eq!(session.reply()?, format!("bestmove d8d3 ponder {reply}\n"));
     Ok(())
 }

@@ -45,27 +45,37 @@ values above. Run with `--ignored`, all 26 fail on today's search. On a
 scratch tree whose search and replays evaluate by the tables (not
 committed), all 26 pass and the checks they replace fail.
 
-- `crates/fisher/tests/transcripts.rs` (22):
-  - the replays of hand-written variations: `a_record_with_seldepth_…`,
+- `crates/fisher/tests/transcripts.rs` (20):
+  - the replays of hand-written variations (18): `a_record_with_seldepth_…`,
     `bestmove_comparison_…`, `checks_every_variation_…`,
     `rejects_variations_in_the_wrong_score_order`, `a_command_sent_during_…`,
     the three replays of `QUIET_VARIATION` (with
     `QUIET_VARIATION_SCORES_UNDER_THE_TABLES`), the third occurrence, the
     halfmove clock of 100, the four Syzygy replays, the root above the
     probe limit, and the three replays past the horizon;
-  - fisher's real search: `multipv_setoption_uses_stockfish_whitespace` and
-    the castling alias.
+  - fisher's real search (2): `multipv_setoption_uses_stockfish_whitespace`
+    and the castling alias.
 
   Under the tables the starting position's e2e4 and d2d4 no longer tie, so
   `checks_every_variation_…` puts d2d4 (cp 35) first and e2e4 (cp 32)
-  second.
+  second. It keeps the tie that the check rests on, a bestmove naming the
+  second of two equal variations, with b2b3 and h2h4, which both score cp
+  -3.
 - `crates/fisher/tests/support/scripted_transcripts.rs` (2): the fixture
-  files staged in [`uci-runner/`](uci-runner/). In `ponder-move.json` the
-  four cases that replay e2e4 at depth 1 score it cp 32. In
-  `ponder-move-from-variation-one` the depth-1 variations swap places, d2d4
-  first, since they no longer tie. In `repeated-searched-info.json`,
-  `full-spelling` scores e2e4 cp 32. Every other case is unchanged. Each
-  file's `source` says the same.
+  files staged in [`uci-runner/`](uci-runner/). Every scripted line the
+  runner replays scores its variation as the evaluation at its end, and each
+  literal score of the transcripts follows it: e2e4 cp 32, d2d4 cp 35, e2e4
+  e7e5 and d2d4 d7d5 cp 0, e2e4 d7d5 cp -3. In `ponder-move.json` that is
+  every case with a variation (ten); in the two MultiPV cases the depth-1
+  variations swap places, d2d4 first, since they no longer tie. In
+  `repeated-searched-info.json` it is five cases; lines above depth 4 or
+  without a variation are unchanged. Each rejected case of both files also
+  names the error it must be rejected with (`error`), and the harness now
+  checks it: a case that is rejected, but for another reason, fails. GPT-6.2
+  Astra found six ponder cases that passed under the tables only because
+  their first e2e4 line scored 0; with a scripted line of one of them put
+  back at 0, the staged check fails. The errors were read from the runner's
+  rejections on the scratch tree and each matches its case's `reason`.
 - `crates/uci/tests/threaded_session.rs` (3): the fork at depths 1 and 2
   (`FORK_SCORES_UNDER_THE_TABLES`), as `deepening`'s successors of #280 have
   it.
@@ -73,15 +83,23 @@ committed), all 26 pass and the checks they replace fail.
   the four pieces are not probed, so depth 2 is the search's own score, cp
   398.
 
+In all, 20 + 2 + 3 + 1 = 26 successors.
+
 ## Activation
 
 fisher-b2e.4, in the same change that makes the search evaluate by the
-tables, moves `uci-runner/ponder-move.json` and
-`uci-runner/repeated-searched-info.json` here over their namesakes in
-`../uci-runner/`, removes the `ignore` of each successor above, and deletes
-the check it replaces and the values only that check reads
-(`QUIET_VARIATION_SCORES`, `FORK_SCORES`, the `UNDER_THE_TABLES` directory of
-`scripted_transcripts.rs`).
+tables:
+
+1. moves `uci-runner/ponder-move.json` and
+   `uci-runner/repeated-searched-info.json` here over their namesakes in
+   `../uci-runner/`; for these two files the original wrappers
+   (`ponder_move_fixtures`, `repeated_searched_info_fixtures`) stay and then
+   read the moved files, and fisher-b2e.4 deletes the staged wrappers
+   (`..._under_the_tables`) and the constant `UNDER_THE_TABLES` of
+   `scripted_transcripts.rs`;
+2. for every other successor above, removes its `ignore`, deletes the check
+   it replaces, and deletes the values only that check reads
+   (`QUIET_VARIATION_SCORES`, `FORK_SCORES`).
 
 ## Not here
 

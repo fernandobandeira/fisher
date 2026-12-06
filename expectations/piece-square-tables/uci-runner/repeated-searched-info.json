@@ -1,5 +1,5 @@
 {
-  "source": "Independent examples from fisher-5sg.1, fisher-r6y D15, and fisher-5sg decision 1 (owner approval 2026-11-24). The full spelling follows fisher-r6y D41 and Stockfish sf_19 (edb0d9d), read 2026-11-24: UCIEngine::on_update_full in src/uci.cpp and SearchManager::output_pv in src/search.cpp. Under fisher-r6y D5, the principal variation is as long as the depth searched, shorter only when it ends in checkmate or stalemate. Successor staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3 (fisher-r6y D106): a bestmove after a principal variation with a second move names it as the ponder move (expectations/pondering/bestmove-record.md), so the scripted output of full-spelling and full-spelling-literals sends \"bestmove e2e4 ponder e7e5\" where the active file sends \"bestmove e2e4\". Every other case is unchanged. Successor staged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4 (fisher-r6y D162 to D166): under PeSTO's tables the scripted scores of the cases full-spelling are the evaluations at the end of their variations (expectations/piece-square-tables/pesto.py; ../searchmoves/reference.py --evaluation=tables gives the same at depth 1): e2e4 cp 32 and d2d4 cp 35 at depth 1, e2e4 e7e5 and d2d4 d7d5 cp 0 at depth 2. In full-spelling the depth-5 line, which the runner does not replay, is unchanged. Every other case is unchanged.",
+  "source": "Independent examples from fisher-5sg.1, fisher-r6y D15, and fisher-5sg decision 1 (owner approval 2026-11-24). The full spelling follows fisher-r6y D41 and Stockfish sf_19 (edb0d9d), read 2026-11-24: UCIEngine::on_update_full in src/uci.cpp and SearchManager::output_pv in src/search.cpp. Under fisher-r6y D5, the principal variation is as long as the depth searched, shorter only when it ends in checkmate or stalemate. Successor staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3 (fisher-r6y D106): a bestmove after a principal variation with a second move names it as the ponder move (expectations/pondering/bestmove-record.md), so the scripted output of full-spelling and full-spelling-literals sends \"bestmove e2e4 ponder e7e5\" where the active file sends \"bestmove e2e4\". Every other case is unchanged. Successor staged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4 (fisher-r6y D162 to D166): under PeSTO's tables every scripted line that the runner replays scores its variation as the evaluation at its end (expectations/piece-square-tables/pesto.py; ../searchmoves/reference.py --evaluation=tables gives the same at depth 1): e2e4 cp 32 and d2d4 cp 35 at depth 1, e2e4 e7e5 and d2d4 d7d5 cp 0, e2e4 d7d5 cp -3 at depth 2, and each literal score of the transcripts with them. Lines the runner does not replay (above depth 4, or without a variation) are unchanged. Each rejected case also names the error the runner must give (`error`), so that a case rejected for another reason fails.",
   "cases": [
     {
       "name": "zero-matches",
@@ -225,7 +225,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "EOF precedes the required reply."
+        "reason": "EOF precedes the required reply.",
+        "error": "stdout closed while expecting \"readyok\""
       }
     },
     {
@@ -291,7 +292,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The first nonmatch differs from the required readyok reply."
+        "reason": "The first nonmatch differs from the required readyok reply.",
+        "error": "expected \"readyok\", got \"info string unexpected diagnostic\""
       }
     },
     {
@@ -357,7 +359,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The first nonmatch differs from the required readyok reply."
+        "reason": "The first nonmatch differs from the required readyok reply.",
+        "error": "expected \"readyok\", got \"bestmove e2e4\""
       }
     },
     {
@@ -423,7 +426,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The first nonmatch differs from the required readyok reply."
+        "reason": "The first nonmatch differs from the required readyok reply.",
+        "error": "expected \"readyok\", got \"info depth 0 score cp 0 nodes 20\""
       }
     },
     {
@@ -489,7 +493,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The first nonmatch differs from the required readyok reply."
+        "reason": "The first nonmatch differs from the required readyok reply.",
+        "error": "expected \"readyok\", got \"info depth 01 score cp 0 nodes 20\""
       }
     },
     {
@@ -555,7 +560,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The first nonmatch differs from the required readyok reply."
+        "reason": "The first nonmatch differs from the required readyok reply.",
+        "error": "expected \"readyok\", got \"info depth  1 score cp 0 nodes 20\""
       }
     },
     {
@@ -621,7 +627,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The first nonmatch differs from the required readyok reply."
+        "reason": "The first nonmatch differs from the required readyok reply.",
+        "error": "expected \"readyok\", got \"info depth 1 score cp 0 nodes 20 extra\""
       }
     },
     {
@@ -682,7 +689,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The repetition ended at readyok. The info line differs from bestmove."
+        "reason": "The repetition ended at readyok. The info line differs from bestmove.",
+        "error": "expected \"bestmove e2e4\", got \"info depth 1 score cp 0 nodes 20\" (invalid bestmove)"
       }
     },
     {
@@ -804,7 +812,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "Depth 3 differs from the literal and reaches the readyok comparison."
+        "reason": "Depth 3 differs from the literal and reaches the readyok comparison.",
+        "error": "expected \"readyok\", got \"info depth 3 score cp 0 nodes 900\""
       }
     },
     {
@@ -1053,7 +1062,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The two moves exceed the matched depth of one."
+        "reason": "The two moves exceed the matched depth of one.",
+        "error": "expected \"readyok\", got \"info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4 e7e5\""
       }
     },
     {
@@ -1114,7 +1124,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The full spelling requires multipv, nps, time, and pv."
+        "reason": "The full spelling requires multipv, nps, time, and pv.",
+        "error": "expected \"readyok\", got \"info depth 1 score cp 0 nodes 20\""
       }
     },
     {
@@ -1138,7 +1149,7 @@
             [
               0,
               "stdout",
-              "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 0 pv e2e4"
+              "info depth 1 multipv 1 score cp 32 nodes 20 nps 20000 time 0 pv e2e4"
             ],
             [
               0,
@@ -1175,7 +1186,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The full spelling requires a time of at least 1."
+        "reason": "The full spelling requires a time of at least 1.",
+        "error": "searched info reported time 0"
       }
     },
     {
@@ -1236,7 +1248,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The full spelling requires multipv after depth."
+        "reason": "The full spelling requires multipv after depth.",
+        "error": "expected \"readyok\", got \"info depth 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4\""
       }
     },
     {
@@ -1260,7 +1273,7 @@
             [
               0,
               "stdout",
-              "info depth 1 multipv 2 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"
+              "info depth 1 multipv 2 score cp 32 nodes 20 nps 20000 time 1 pv e2e4"
             ],
             [
               0,
@@ -1297,7 +1310,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The full spelling requires multipv to be the literal 1."
+        "reason": "The full spelling requires multipv to be the literal 1.",
+        "error": "expected \"readyok\", got \"info depth 1 multipv 2 score cp 32 nodes 20 nps 20000 time 1 pv e2e4\""
       }
     },
     {
@@ -1321,7 +1335,7 @@
             [
               0,
               "stdout",
-              "info depth 1 multipv 1 score cp 0 time 1 nodes 20 nps 20000 pv e2e4"
+              "info depth 1 multipv 1 score cp 32 time 1 nodes 20 nps 20000 pv e2e4"
             ],
             [
               0,
@@ -1358,7 +1372,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The full spelling requires nodes, nps and time in Stockfish's order."
+        "reason": "The full spelling requires nodes, nps and time in Stockfish's order.",
+        "error": "expected \"readyok\", got \"info depth 1 multipv 1 score cp 32 time 1 nodes 20 nps 20000 pv e2e4\""
       }
     },
     {
@@ -1382,7 +1397,7 @@
             [
               0,
               "stdout",
-              "info depth 1 multipv 1 score cp 0 nodes 20 nps 20001 time 1 pv e2e4"
+              "info depth 1 multipv 1 score cp 32 nodes 20 nps 20001 time 1 pv e2e4"
             ],
             [
               0,
@@ -1419,7 +1434,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The nps is not 1000 times the nodes divided by the time, rounded down."
+        "reason": "The nps is not 1000 times the nodes divided by the time, rounded down.",
+        "error": "reported nps 20001, expected 20000 from nodes 20 and time 1"
       }
     },
     {
@@ -1573,7 +1589,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The read timeout expires before the required reply."
+        "reason": "The read timeout expires before the required reply.",
+        "error": "timed out reading fisher stdout"
       }
     },
     {
@@ -1940,7 +1957,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The read timeout expires despite a matching line every 100 ms."
+        "reason": "The read timeout expires despite a matching line every 100 ms.",
+        "error": "timed out reading fisher stdout"
       }
     },
     {
@@ -2065,7 +2083,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The repetition consumes depth 4. Readyok fails the mandatory depth 4 comparison."
+        "reason": "The repetition consumes depth 4. Readyok fails the mandatory depth 4 comparison.",
+        "error": "expected \"info depth 4 score {score} nodes {nodes}\", got \"readyok\""
       }
     },
     {
@@ -2175,7 +2194,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The process exits with status 1."
+        "reason": "The process exits with status 1.",
+        "error": "fisher exited with status 1"
       }
     },
     {
@@ -2220,7 +2240,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The first nonmatch before exit must be stdout EOF."
+        "reason": "The first nonmatch before exit must be stdout EOF.",
+        "error": "unexpected output \"info string unexpected diagnostic\""
       }
     },
     {
@@ -2402,7 +2423,8 @@
       ],
       "expected": {
         "verdict": "load-reject",
-        "reason": "Unknown allowance."
+        "reason": "Unknown allowance.",
+        "error": "invalid repeated searched info pattern"
       }
     },
     {
@@ -2456,7 +2478,8 @@
       ],
       "expected": {
         "verdict": "load-reject",
-        "reason": "The nodes slot is missing."
+        "reason": "The nodes slot is missing.",
+        "error": "invalid repeated searched info pattern"
       }
     },
     {
@@ -2510,7 +2533,8 @@
       ],
       "expected": {
         "verdict": "load-reject",
-        "reason": "Depth allowance is outside the depth slot."
+        "reason": "Depth allowance is outside the depth slot.",
+        "error": "invalid repeated searched info pattern"
       }
     },
     {
@@ -2564,7 +2588,8 @@
       ],
       "expected": {
         "verdict": "load-reject",
-        "reason": "Neither searched spelling starts with info string."
+        "reason": "Neither searched spelling starts with info string.",
+        "error": "invalid repeated searched info pattern"
       }
     },
     {
@@ -2618,7 +2643,8 @@
       ],
       "expected": {
         "verdict": "load-reject",
-        "reason": "The terminal report has depth zero and lacks a nodes slot."
+        "reason": "The terminal report has depth zero and lacks a nodes slot.",
+        "error": "invalid repeated searched info pattern"
       }
     },
     {
@@ -2672,7 +2698,8 @@
       ],
       "expected": {
         "verdict": "load-reject",
-        "reason": "The literal score needs a cp or mate form."
+        "reason": "The literal score needs a cp or mate form.",
+        "error": "invalid repeated searched info pattern"
       }
     },
     {
@@ -2726,7 +2753,8 @@
       ],
       "expected": {
         "verdict": "load-reject",
-        "reason": "The depth slot requires a positive decimal."
+        "reason": "The depth slot requires a positive decimal.",
+        "error": "invalid repeated searched info pattern"
       }
     },
     {
@@ -2780,7 +2808,8 @@
       ],
       "expected": {
         "verdict": "load-reject",
-        "reason": "The literal principal variation is longer than the literal depth."
+        "reason": "The literal principal variation is longer than the literal depth.",
+        "error": "invalid repeated searched info pattern"
       }
     },
     {
@@ -2795,7 +2824,8 @@
       "script": [],
       "expected": {
         "verdict": "load-reject",
-        "reason": "A send follows the repetition."
+        "reason": "A send follows the repetition.",
+        "error": "repeated searched info requires a reply, ! exit or ! fail"
       }
     },
     {
@@ -2810,7 +2840,8 @@
       "script": [],
       "expected": {
         "verdict": "load-reject",
-        "reason": "A CR send follows the repetition."
+        "reason": "A CR send follows the repetition.",
+        "error": "repeated searched info requires a reply, ! exit or ! fail"
       }
     },
     {
@@ -2825,7 +2856,8 @@
       "script": [],
       "expected": {
         "verdict": "load-reject",
-        "reason": "Closing stdin is not a delimiter."
+        "reason": "Closing stdin is not a delimiter.",
+        "error": "repeated searched info requires a reply, ! exit or ! fail"
       }
     },
     {
@@ -2838,7 +2870,8 @@
       "script": [],
       "expected": {
         "verdict": "load-reject",
-        "reason": "Transcript ends without a delimiter."
+        "reason": "Transcript ends without a delimiter.",
+        "error": "repeated searched info requires a reply, ! exit or ! fail"
       }
     },
     {
@@ -2857,7 +2890,8 @@
       "script": [],
       "expected": {
         "verdict": "load-reject",
-        "reason": "Another repetition follows the repetition."
+        "reason": "Another repetition follows the repetition.",
+        "error": "repeated searched info requires a reply, ! exit or ! fail"
       }
     }
   ]

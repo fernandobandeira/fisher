@@ -29,7 +29,7 @@ def emit(*fields):
 with open(sys.argv[1], encoding="utf-8") as source:
     for case in json.load(source)["cases"]:
         verdict = case["expected"]
-        emit(case["name"], verdict["verdict"], verdict["reason"])
+        emit(case["name"], verdict["verdict"], verdict["reason"], verdict.get("error", ""))
         emit("".join(line + "\n" for line in case["transcript"]))
         emit(len(case["script"]))
         for batch in case["script"]:
@@ -100,6 +100,9 @@ fn run_fixtures_in(directory: &str, file: &str) -> io::Result<()> {
     while let Some(name) = fields.next() {
         let verdict = field(&mut fields)?;
         let reason = field(&mut fields)?;
+        // A rejected case may name the error it must be rejected with
+        // (fisher-b2e.3), so that a case rejected for another reason fails.
+        let error = field(&mut fields)?;
         let transcript = field(&mut fields)?;
         let mut script = Script::new(&mut fields)?;
         let mut started = false;
@@ -118,6 +121,12 @@ fn run_fixtures_in(directory: &str, file: &str) -> io::Result<()> {
         if observed != verdict {
             failures.push(format!(
                 "{name}: expected {verdict} ({reason}), got {observed}: {result:?}"
+            ));
+        } else if let Err(rejected) = &result
+            && !rejected.to_string().contains(error)
+        {
+            failures.push(format!(
+                "{name}: expected {verdict} with {error:?} ({reason}), got {rejected}"
             ));
         }
         failures.extend(timeout_failure(name, &result, &script));

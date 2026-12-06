@@ -1,5 +1,5 @@
 {
-  "source": "Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3, in the format of expectations/uci-runner/repeated-searched-info.json. The verdicts follow the bestmove record of expectations/pondering/bestmove-record.md, written from the April 2006 UCI specification (bestmove <move1> [ ponder <move2> ]) and fisher-r6y D106: a bestmove names a ponder move exactly when variation 1 of the last finished depth has a second move, and it is that move, legal after the best move by shakmaty. The scripted output is invented for each case; each case starts in the starting position, whose 20 legal moves are published perft, or in the checkmated position of expectations/uci/terminal-positions.uci. Nothing here came from fisher. Successor staged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4 (fisher-r6y D162 to D166): under PeSTO's tables the scripted scores of the cases ponder-move-present, literal-ponder-move, ponder-move-from-variation-one, ponder-move-of-a-held-move are the evaluations at the end of their variations (expectations/piece-square-tables/pesto.py; ../searchmoves/reference.py --evaluation=tables gives the same at depth 1): e2e4 cp 32 and d2d4 cp 35 at depth 1, e2e4 e7e5 and d2d4 d7d5 cp 0 at depth 2. In ponder-move-from-variation-one the two variations of depth 1 swap places, d2d4 first, since they no longer tie; depth 2 and the bestmove are unchanged. Every other case is unchanged.",
+  "source": "Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.3, in the format of expectations/uci-runner/repeated-searched-info.json. The verdicts follow the bestmove record of expectations/pondering/bestmove-record.md, written from the April 2006 UCI specification (bestmove <move1> [ ponder <move2> ]) and fisher-r6y D106: a bestmove names a ponder move exactly when variation 1 of the last finished depth has a second move, and it is that move, legal after the best move by shakmaty. The scripted output is invented for each case; each case starts in the starting position, whose 20 legal moves are published perft, or in the checkmated position of expectations/uci/terminal-positions.uci. Nothing here came from fisher. Successor staged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4 (fisher-r6y D162 to D166): under PeSTO's tables every scripted line that the runner replays scores its variation as the evaluation at its end (expectations/piece-square-tables/pesto.py; ../searchmoves/reference.py --evaluation=tables gives the same at depth 1): e2e4 cp 32 and d2d4 cp 35 at depth 1, e2e4 e7e5 and d2d4 d7d5 cp 0, e2e4 d7d5 cp -3 at depth 2, and each literal score of the transcripts with them. In ponder-move-from-variation-one and ponder-move-from-variation-two the depth-1 variations swap places, d2d4 first, since they no longer tie; depth 2 and the bestmoves are unchanged. Each rejected case also names the error the runner must give (`error`), so that a case rejected for another reason fails.",
   "cases": [
     {
       "name": "ponder-move-present",
@@ -57,7 +57,7 @@
       "name": "ponder-move-missing",
       "transcript": [
         "> go depth 2",
-        "< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}",
+        "< info depth 1 multipv 1 score cp 32 nodes 20 nps {nps} time {time} pv {pv}",
         "< info depth 2 multipv 1 score cp 0 nodes 79 nps {nps} time {time} pv {pv}",
         "< bestmove {legal}",
         "> quit",
@@ -70,7 +70,7 @@
             [
               0,
               "stdout",
-              "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"
+              "info depth 1 multipv 1 score cp 32 nodes 20 nps 20000 time 1 pv e2e4"
             ],
             [
               0,
@@ -102,14 +102,15 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The variation of the last finished depth has a second move, so the bestmove must name it."
+        "reason": "The variation of the last finished depth has a second move, so the bestmove must name it.",
+        "error": "missing ponder move e7e5"
       }
     },
     {
       "name": "ponder-move-not-the-second-move",
       "transcript": [
         "> go depth 2",
-        "< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}",
+        "< info depth 1 multipv 1 score cp 32 nodes 20 nps {nps} time {time} pv {pv}",
         "< info depth 2 multipv 1 score cp 0 nodes 79 nps {nps} time {time} pv {pv}",
         "< bestmove {legal}",
         "> quit",
@@ -122,7 +123,7 @@
             [
               0,
               "stdout",
-              "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"
+              "info depth 1 multipv 1 score cp 32 nodes 20 nps 20000 time 1 pv e2e4"
             ],
             [
               0,
@@ -154,14 +155,15 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "d7d5 is legal after e2e4 but is not the second move of the variation, e7e5."
+        "reason": "d7d5 is legal after e2e4 but is not the second move of the variation, e7e5.",
+        "error": "variation 1 has ponder move e7e5, got d7d5"
       }
     },
     {
       "name": "ponder-move-after-depth-one",
       "transcript": [
         "> go depth 1",
-        "< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}",
+        "< info depth 1 multipv 1 score cp 32 nodes 20 nps {nps} time {time} pv {pv}",
         "< bestmove {legal}",
         "> quit",
         "! exit"
@@ -173,7 +175,7 @@
             [
               0,
               "stdout",
-              "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"
+              "info depth 1 multipv 1 score cp 32 nodes 20 nps 20000 time 1 pv e2e4"
             ],
             [
               0,
@@ -200,7 +202,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The variation of depth 1 has one move, so the bestmove names no ponder move (fisher-r6y D106)."
+        "reason": "The variation of depth 1 has one move, so the bestmove names no ponder move (fisher-r6y D106).",
+        "error": "unexpected ponder move e7e5"
       }
     },
     {
@@ -240,7 +243,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "No info line reports a finished depth, so the bestmove names no ponder move (fisher-r6y D20 and D106)."
+        "reason": "No info line reports a finished depth, so the bestmove names no ponder move (fisher-r6y D20 and D106).",
+        "error": "unexpected ponder move e7e5"
       }
     },
     {
@@ -327,7 +331,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "A position with no legal move gets 0000 and no ponder move (fisher-r6y D106)."
+        "reason": "A position with no legal move gets 0000 and no ponder move (fisher-r6y D106).",
+        "error": "unexpected ponder move h8g8"
       }
     },
     {
@@ -386,8 +391,8 @@
       "name": "literal-ponder-move-differs",
       "transcript": [
         "> go depth 2",
-        "< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}",
-        "< info depth 2 multipv 1 score cp 0 nodes 79 nps {nps} time {time} pv {pv}",
+        "< info depth 1 multipv 1 score cp 32 nodes 20 nps {nps} time {time} pv {pv}",
+        "< info depth 2 multipv 1 score cp -3 nodes 79 nps {nps} time {time} pv {pv}",
         "< bestmove e2e4 ponder e7e5",
         "> quit",
         "! exit"
@@ -399,12 +404,12 @@
             [
               0,
               "stdout",
-              "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"
+              "info depth 1 multipv 1 score cp 32 nodes 20 nps 20000 time 1 pv e2e4"
             ],
             [
               0,
               "stdout",
-              "info depth 2 multipv 1 score cp 0 nodes 79 nps 79000 time 1 pv e2e4 d7d5"
+              "info depth 2 multipv 1 score cp -3 nodes 79 nps 79000 time 1 pv e2e4 d7d5"
             ],
             [
               0,
@@ -431,7 +436,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The ponder move is the variation's second move, but the record names e7e5."
+        "reason": "The ponder move is the variation's second move, but the record names e7e5.",
+        "error": "expected \"bestmove e2e4 ponder e7e5\", got \"bestmove e2e4 ponder d7d5\""
       }
     },
     {
@@ -477,7 +483,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The runner does not replay a variation at depth 5, so only the legality check catches e2e5, which Black cannot play after e2e4."
+        "reason": "The runner does not replay a variation at depth 5, so only the legality check catches e2e5, which Black cannot play after e2e4.",
+        "error": "ponder move e2e5 is illegal after e2e4"
       }
     },
     {
@@ -550,8 +557,8 @@
       "transcript": [
         "> setoption name MultiPV value 2",
         "> go depth 2",
-        "< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}",
-        "< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}",
+        "< info depth 1 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}",
+        "< info depth 1 multipv 2 score cp 32 nodes {nodes} nps {nps} time {time} pv {pv}",
         "< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}",
         "< info depth 2 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}",
         "< bestmove {legal}",
@@ -565,12 +572,12 @@
             [
               0,
               "stdout",
-              "info depth 1 multipv 1 score cp 0 nodes 40 nps 40000 time 1 pv e2e4"
+              "info depth 1 multipv 1 score cp 35 nodes 40 nps 40000 time 1 pv d2d4"
             ],
             [
               0,
               "stdout",
-              "info depth 1 multipv 2 score cp 0 nodes 40 nps 40000 time 1 pv d2d4"
+              "info depth 1 multipv 2 score cp 32 nodes 40 nps 40000 time 1 pv e2e4"
             ],
             [
               0,
@@ -607,7 +614,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "d7d5 is the second move of variation 2; the ponder move comes from variation 1."
+        "reason": "d7d5 is the second move of variation 2; the ponder move comes from variation 1.",
+        "error": "variation 1 has ponder move e7e5, got d7d5"
       }
     },
     {
@@ -693,7 +701,7 @@
             [
               0,
               "stdout",
-              "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4"
+              "info depth 1 multipv 1 score cp 32 nodes 20 nps 20000 time 1 pv e2e4"
             ],
             [
               0,
@@ -735,7 +743,8 @@
       ],
       "expected": {
         "verdict": "run-reject",
-        "reason": "The held move must be released with its ponder move."
+        "reason": "The held move must be released with its ponder move.",
+        "error": "missing ponder move e7e5"
       }
     }
   ]

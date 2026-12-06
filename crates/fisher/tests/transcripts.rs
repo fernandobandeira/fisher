@@ -2263,16 +2263,23 @@ fn checks_every_variation_and_uses_the_first_for_bestmove() {
     });
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3), where the first
-/// two moves no longer tie: d2d4 at cp 35 comes first and e2e4 at cp 32
-/// second, and the depth-2 line d2d4 d7d5 ends at 0, its own mirror
-/// (pesto.py; reference.py `--evaluation=tables` at depth 1).
+/// The check above under `PeSTO`'s tables (fisher-b2e.3), where e2e4 and
+/// d2d4 no longer tie: d2d4 at cp 35 comes first and e2e4 at cp 32 second,
+/// and the depth-2 line d2d4 d7d5 ends at 0, its own mirror. The tie the
+/// check above rests on, a bestmove that names the second of two equal
+/// variations, is kept with b2b3 and h2h4, which both score cp -3 (pesto.py;
+/// reference.py `--evaluation=tables` at depth 1).
 #[test]
 #[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn checks_every_variation_and_uses_the_first_for_bestmove_under_the_tables() {
     every_variation_and_the_first_for_bestmove(&Variations {
         first: ("d2d4", 35),
         second: ("e2e4", 32),
+        depth_two: ("d2d4 d7d5", 0),
+    });
+    every_variation_and_the_first_for_bestmove(&Variations {
+        first: ("b2b3", -3),
+        second: ("h2h4", -3),
         depth_two: ("d2d4 d7d5", 0),
     });
 }

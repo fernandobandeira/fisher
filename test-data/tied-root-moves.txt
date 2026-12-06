@@ -1,12 +1,22 @@
-# D73. Each entry gives the setting followed by a FEN. Both positions were
-# reasoned by hand from the rules and material.
+# D73. Each entry gives the setting followed by a FEN.
 #
-# Ba8 pins the d5 pawn to Kh1. c4xd5 wins a pawn at depth 1 and comes before
-# Ba8xd5 in legal order. At depth 2 e6xd5 takes the pawn back, so c4xd5 ties
-# quiet king moves that preserve the material. The tie spans places 2 and 3.
-2 B7/8/4p3/3p4/2P5/8/8/K6k w - - 0 1
+# Replaced by fisher-b2e.3 on 2026-12-05: under PeSTO's tables (fisher-r6y
+# D162, D163) the two earlier positions no longer tie at depth 2. Both new
+# ones tie by draws by rule, which no evaluation changes, so they hold with
+# the material count and with the tables alike. Found by a seeded search;
+# every score is expectations/searchmoves/reference.py --past-the-horizon,
+# with --evaluation=material and with --evaluation=tables, and the legal
+# order is fisher's (Position::legal_moves), as the tests play it.
 #
-# Rd8 pins the d5 pawn to Kd1. c4xd5 wins a pawn at depth 1 and comes before
-# Rd8xd5. At depth 2 e6xd5 takes the pawn back, and quiet king moves again
-# preserve the material. Setting 255 asks for every legal root move.
-255 3R4/8/4p3/3p4/2P5/8/8/K2k4 w - - 0 1
+# b3b4 takes the pawn and leaves a king and knight against a king: a draw by
+# insufficient material (D119), cp 0, the best score at depth 1, where every
+# other move leaves White a knight and a pawn down. At depth 2 the pawn falls
+# past the horizon after b3a4 and b3c4 too: three tie at cp 0, in legal order
+# b3a4, b3c4, b3b4. The tie spans places 2 and 3.
+2 8/8/4n3/8/1p6/1K6/4k3/8 w - - 0 1
+#
+# g3g4 takes the pawn and leaves a king and bishop against a king, cp 0, the
+# best at depth 1. At depth 2 g3f4 and g3h4 reach the same draw past the
+# horizon: three tie at cp 0, in legal order g3f4, g3h4, g3g4. Setting 255
+# asks for every legal root move.
+255 8/2b5/3k4/8/6p1/6K1/8/8 w - - 0 1

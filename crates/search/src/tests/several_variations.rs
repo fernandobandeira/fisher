@@ -677,17 +677,27 @@ fn plain_first_variation(root: &Position, depth: u8) -> Option<(Score, Vec<Move>
     scored_variations(root, depth, 1).pop()
 }
 
-/// Plain minimax with the draws by rule of D119 passes its own check of the
-/// corpus, where the reference and the D5 replay apply the same draws
-/// (fisher-b2e.3, the owner's decision of 2026-12-06). Plain minimax without
-/// them passed the same check only while the evaluation was the material
-/// count: under `PeSTO`'s tables `k7/8/1QK5/8/8/8/8/8 w - - 0 1` at depths 2
-/// and 3 reaches king against king, which the replay scores 0 and plain
-/// minimax by the tables (`the_draws_change_the_staged_scores_under_the_tables`
-/// in `draws.rs`).
 #[test]
 #[ignore = "run once in release mode by scripts/check"]
 fn plain_minimax_passes_the_comparison_corpus() -> TestResult {
+    check_comparison_corpus(plain_first_variation, |root, depth, requested| {
+        Some(scored_variations(root, depth, requested))
+    })
+}
+
+/// The check above with the draws by rule of D119 on both sides (fisher-b2e.3,
+/// the owner's decisions of 2026-12-06): plain minimax with the draws, given
+/// no earlier positions, produces and judges the variations, so the
+/// reference and the D5 replay apply the same draws. Under `PeSTO`'s tables the
+/// check above fails at `k7/8/1QK5/8/8/8/8/8 w - - 0 1`, depth 2: after b6a7
+/// a8a7 the replay scores king against king 0 and plain minimax by the tables
+/// (`the_draws_change_the_staged_scores_under_the_tables` in `draws.rs`). By
+/// the material count the two plain minimaxes agree on the whole corpus, so
+/// this passes today too. fisher-b2e.4 moves this body into the check above,
+/// which `scripts/check` runs by name, and deletes this one.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn plain_minimax_passes_the_comparison_corpus_under_the_tables() -> TestResult {
     check_corpus(
         Judge::WithTheDraws,
         |visit| visit_comparison_corpus(visit),

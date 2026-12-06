@@ -42,16 +42,10 @@ evaluation, checkmate and stalemate below it. With the draws, every
 position but the root first scores 0 at a third occurrence in the game, a
 halfmove clock of 100 or more without checkmate, or insufficient material.
 
-**Which roots are searched.** A root and depth can differ only if some
-position after the root and within the depth is a draw by rule. With no
-earlier positions a third occurrence needs eight plies, beyond every depth
-here. A halfmove clock of 100 needs the root's clock to be at least 100 less
-the depth. Insufficient material needs every pawn, rook and queen gone, so at
-least that many captures, and promotions only add pieces. A root where
-neither can happen gives the same scores both ways; this script searches
-every other root, both ways. `--every-root` searches every root of the
-corpus instead; on 2026-12-06 that took five minutes and printed the same
-lines as the two seconds without it.
+It searches every root and depth of the corpus both ways: about five
+minutes on 2026-12-06. No bound on which roots can reach a draw is safe to
+rely on: a capture that promotes to a knight or a bishop removes two pawns,
+rooks or queens in one ply.
 """
 
 import sys
@@ -169,14 +163,6 @@ def root_scores(board, depth, draws):
     return scores
 
 
-def may_reach_a_draw(board, depth):
-    if board.halfmove_clock + depth >= 100:
-        return True
-    heavy = sum(1 for p in board.piece_map().values()
-                if p.piece_type in (chess.PAWN, chess.ROOK, chess.QUEEN))
-    return heavy <= depth
-
-
 def corpus():
     lines = [line for line in (HERE.parent / "perft.epd").read_text().splitlines()
              if line.strip() and not line.startswith("#")]
@@ -221,19 +207,13 @@ HEADER = """\
 
 def main():
     global EVALUATION
-    every_root = False
     for argument in sys.argv[1:]:
         name, _, value = argument.partition("=")
-        if argument == "--every-root":
-            every_root = True
-        elif name == "--evaluation" and value in ("material", "tables"):
-            EVALUATION = value
-        else:
+        if name != "--evaluation" or value not in ("material", "tables"):
             raise SystemExit(__doc__)
+        EVALUATION = value
     print(HEADER, flush=True)
     for board, depth in corpus():
-        if not every_root and not may_reach_a_draw(board, depth):
-            continue
         without = root_scores(board, depth, False)
         with_draws = root_scores(board, depth, True)
         if without != with_draws:

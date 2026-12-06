@@ -818,7 +818,7 @@ tables:
    deletes the check each replaces with the constants only that check reads
    (`PROMOTION` of `deepening/tests/game.rs` and `BROKEN` of
    `past_the_horizon/mates.rs`), and drops the `MaterialCount` values no
-   check uses any more. The exchanges are the one exception, since their
+   check uses any more. The exchanges are one exception, since their
    values are data: it moves `past-the-horizon/exchanges.tsv` here over
    `../past-the-horizon/exchanges.tsv`, keeps the three active checks that
    read that file (`the_reference_meets_every_exchange`,

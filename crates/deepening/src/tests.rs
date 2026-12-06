@@ -65,16 +65,10 @@ fn puzzle() -> Result<Position, rules::FenError> {
     Position::from_fen("5r1k/pp4pp/5p2/1BbQp1r1/7K/7P/1PP3P1/3R3R b - - 3 26")
 }
 
-/// The evaluation a check's expected scores assume (fisher-b2e.3): the
-/// material count fisher evaluates by today, or `PeSTO`'s piece-square
-/// tables, which fisher-b2e.4 brings in (fisher-r6y D162 to D166). A check
-/// whose scores depend on it runs with `MaterialCount`, and its successor,
-/// ignored until fisher-b2e.4, runs the same body with `PieceSquareTables`.
-/// fisher-b2e.4 removes the `ignore` of each successor and deletes the check
-/// it replaces (expectations/piece-square-tables/README.md, "Activation").
+/// The evaluation these checks' expected scores assume (fisher-r6y D162
+/// to D166). The values for `PieceSquareTables` were staged in fisher-b2e.3.
 #[derive(Clone, Copy)]
 enum Evaluation {
-    MaterialCount,
     PieceSquareTables,
 }
 
@@ -119,12 +113,6 @@ fn one_reply(color: Color, evaluation: Evaluation) -> Root {
     Root {
         position: Position::from_fen(fen).unwrap_or_else(|error| unreachable!("{fen}: {error}")),
         scores: match evaluation {
-            Evaluation::MaterialCount => &[
-                Score::Centipawns(-600),
-                Score::Centipawns(-600),
-                Score::Centipawns(-600),
-                MATED_AT_PLY_FOUR,
-            ],
             Evaluation::PieceSquareTables => &[
                 Score::Centipawns(-651),
                 Score::Centipawns(-671),
@@ -148,7 +136,6 @@ fn starting(evaluation: Evaluation) -> Root {
     Root {
         position: Position::starting(),
         scores: match evaluation {
-            Evaluation::MaterialCount => &[Score::Centipawns(0)],
             Evaluation::PieceSquareTables => &[Score::Centipawns(36)],
         },
     }
@@ -178,7 +165,6 @@ fn fork() -> Result<Position, rules::FenError> {
 /// best for White at depth 2, under `evaluation`.
 fn fork_values(evaluation: Evaluation) -> ([i32; 2], &'static [&'static str]) {
     match evaluation {
-        Evaluation::MaterialCount => ([300, 100], &["a4b2", "a4b6", "a4c5", "g5f7"]),
         Evaluation::PieceSquareTables => ([337, 103], &["a4c5"]),
     }
 }
@@ -213,12 +199,6 @@ fn move_name(movement: Move) -> String {
 }
 
 #[test]
-fn reports_totals_from_the_start_of_go() -> std::io::Result<()> {
-    totals_from_the_start_of_go(Evaluation::MaterialCount)
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn reports_totals_from_the_start_of_go_under_the_tables() -> std::io::Result<()> {
     totals_from_the_start_of_go(Evaluation::PieceSquareTables)
 }
@@ -348,23 +328,7 @@ fn reports_the_selective_depth_of_each_finished_depth() -> Result<(), Box<dyn st
     Ok(())
 }
 
-/// `puzzle_keeps_the_last_finished_depth` once the search looks past the
-/// horizon, on the fork, whose best move changes from depth 1 to depth 2
-/// there. Depth 1 finishes at node 15; the 20th node asked falls inside
-/// depth 2, which plays at least its 15 root moves. Depth 2's total lies
-/// between 15 + 15 and 15 + 647, the moves the reference without cutoffs
-/// plays (D145); its variation starts with d8d3, and its second move, which
-/// is the ponder move, is one of the four replies the reference scores
-/// best after d8d3 (cp -100 for White): a4b2, a4b6, a4c5 and g5f7. Under
-/// the tables the successor expects cp 337, cp 103 and a4c5 alone (`fork`).
 #[test]
-fn the_fork_keeps_the_last_finished_depth_past_the_horizon()
--> Result<(), Box<dyn std::error::Error>> {
-    fork_keeps_the_last_finished_depth(Evaluation::MaterialCount)
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_fork_keeps_the_last_finished_depth_under_the_tables()
 -> Result<(), Box<dyn std::error::Error>> {
     fork_keeps_the_last_finished_depth(Evaluation::PieceSquareTables)
@@ -504,12 +468,6 @@ fn infinite_search_reaches_the_production_depth_cap() -> Result<(), Box<dyn std:
 }
 
 #[test]
-fn node_limit_counts_entries_even_when_a_depth_is_interrupted() {
-    node_limit_counts_entries(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn node_limit_counts_entries_under_the_tables() {
     node_limit_counts_entries(Evaluation::PieceSquareTables);
 }
@@ -543,12 +501,6 @@ fn node_limit_counts_entries(evaluation: Evaluation) {
 }
 
 #[test]
-fn depth_is_clamped_before_narrowing() {
-    depth_is_clamped(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn depth_is_clamped_under_the_tables() {
     depth_is_clamped(Evaluation::PieceSquareTables);
 }
@@ -570,12 +522,6 @@ fn depth_is_clamped(evaluation: Evaluation) {
 }
 
 #[test]
-fn the_first_limit_reached_ends_search() {
-    first_limit_reached(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_first_limit_reached_ends_search_under_the_tables() {
     first_limit_reached(Evaluation::PieceSquareTables);
 }

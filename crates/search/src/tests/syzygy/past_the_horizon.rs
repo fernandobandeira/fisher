@@ -535,19 +535,10 @@ fn kept_lower_rank_with_more_material() -> TestResult {
     Ok(())
 }
 
-/// `an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound`: no
-/// move searched below the won table position reaches 19999, so the bound
-/// decides the score and ends the variation.
-#[test]
-fn kept_unbeaten_table_win() -> TestResult {
-    unbeaten_table_win(900)
-}
-
 /// The check above under `PeSTO`'s tables (fisher-b2e.3): h7h1 is best at
 /// cp 908 (expectations/searchmoves/reference.py `--past-the-horizon
 /// --evaluation=tables`), still below 19999.
 #[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn kept_unbeaten_table_win_under_the_tables() -> TestResult {
     unbeaten_table_win(908)
 }
@@ -588,18 +579,9 @@ fn kept_root_above_the_piece_limit() -> TestResult {
     Ok(())
 }
 
-/// `depth_zero_neither_ranks_nor_reads_the_tables`: White has no capture and
-/// is not in check, so standing pat gives the material, cp 200, and no move
-/// is played.
-#[test]
-fn kept_depth_zero() -> TestResult {
-    depth_zero_stands_pat(200)
-}
-
 /// The check above under `PeSTO`'s tables (fisher-b2e.3): standing pat gives
 /// the evaluation, 234 (expectations/piece-square-tables/pesto.py).
 #[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn kept_depth_zero_under_the_tables() -> TestResult {
     depth_zero_stands_pat(234)
 }
@@ -635,19 +617,12 @@ fn the_search_gives_all_344_staged_scores_without_remembered_entries_past_the_ho
     check_staged_search(PAST_ROOT_SCORES, 0, 344)
 }
 
-#[test]
-fn the_search_gives_the_318_robust_scores_with_remembered_entries_past_the_horizon() -> TestResult {
-    let _budget = crate::tests::node_budget::measured_budget(16_726, 3_821);
-    check_staged_search(PAST_ROOT_SCORES, 1 << 16, 318)
-}
-
 /// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
 /// 2026-12-05): `expectations/piece-square-tables/past-the-horizon/syzygy/root-scores.tsv`
 /// checks 317 robust root moves, one fewer than today, because f2d1 at depth 4
 /// in won-capture scores cp 387 and a remembered score can change it.
 /// fisher-b2e.4 removes the `ignore` and deletes the test above.
 #[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_search_gives_the_317_robust_scores_with_remembered_entries_past_the_horizon_under_the_tables()
 -> TestResult {
     let _budget = crate::tests::node_budget::measured_budget(16_726, 3_821);

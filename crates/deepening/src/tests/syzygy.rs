@@ -204,7 +204,7 @@ fn catalog_replacement_preserves_the_current_tables_on_error_and_clears_scores_o
 }
 
 #[test]
-fn an_empty_directory_leaves_the_bench_at_368554_nodes() -> TestResult {
+fn an_empty_directory_leaves_the_bench_at_608223_nodes() -> TestResult {
     let mut total = 0;
     for line in include_str!("../../../../expectations/perft.epd").lines() {
         let line = line.trim();
@@ -224,7 +224,7 @@ fn an_empty_directory_leaves_the_bench_at_368554_nodes() -> TestResult {
         })?;
         total += latest_nodes;
     }
-    assert_eq!(total, 368_554);
+    assert_eq!(total, 608_223);
     Ok(())
 }
 
@@ -348,11 +348,6 @@ fn a_failed_root_rank_reports_the_table_read_error_before_the_search() -> TestRe
     Ok(())
 }
 
-#[test]
-fn changing_the_probe_limit_discards_scores_from_the_previous_limit() -> TestResult {
-    probe_limit_sequence([(7, 19_999), (0, 400), (7, 19_999)])
-}
-
 /// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
 /// 2026-12-05): at limit 0 the depth-two score is cp 398, the score of the
 /// staged successor of `expectations/uci/syzygy/options/limit-0.uci`
@@ -360,7 +355,6 @@ fn changing_the_probe_limit_discards_scores_from_the_previous_limit() -> TestRes
 /// win at limit 7 is unchanged. fisher-b2e.4 removes the `ignore` and deletes
 /// the test above.
 #[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_probe_limit_change_discards_scores_under_the_tables() -> TestResult {
     probe_limit_sequence([(7, 19_999), (0, 398), (7, 19_999)])
 }

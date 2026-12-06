@@ -379,26 +379,12 @@ fn with_no_table_the_tables_form_is_the_form_with_the_draws_on(roots: &[(Positio
     }
 }
 
-/// The table forms with the second occurrence apply it: at the fortress of
-/// `draws::second_occurrence`, White to move, at depth 5 every root move
-/// repeats its position at ply 5 and scores 0 under D121, where D119 alone
-/// gives -200 (`CHOSEN`, worked out by hand). The table forms that lack D121
-/// give -200, so the check sees a table form that drops it.
-#[test]
-fn the_table_forms_with_the_second_occurrence_score_the_fortress_draw() -> TestResult {
-    table_forms_with_the_second_occurrence_score_the_draw(
-        "k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1",
-        "cp -200",
-    )
-}
-
 /// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
 /// 2026-12-05), at `FORTRESS_UNDER_THE_TABLES`: D121 gives 0 at depth 5, and
 /// D119 alone cp -19, h1g2's score
 /// (`expectations/piece-square-tables/fortress.py --evaluation=tables`).
 /// fisher-b2e.4 removes the `ignore` and deletes the test above.
 #[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_table_forms_with_the_second_occurrence_score_the_fortress_draw_under_the_tables()
 -> TestResult {
     table_forms_with_the_second_occurrence_score_the_draw(

@@ -1,3 +1,11 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/syzygy/options/. The search then
+# evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
+# the scores that are not table results come from them, not from the material
+# count. The records are those options.py --evaluation=tables sessions writes
+# (with --past-the-horizon where the session is past the horizon's);
+# expectations/piece-square-tables/uci/README.md lists each changed value.
+#
 # Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py sessions --past-the-horizon on python-chess 1.11.2.
 # Successor of the depth-limited session for a search that looks past the horizon
 # (fisher-esh.5, fisher-r6y D141 to D143, D151): staged with it, to replace it
@@ -6,10 +14,10 @@
 #
 # D46 and D159: SyzygyProbeDepth sent during a search gets the busy diagnostic and
 # changes nothing. The search runs with no table loaded, at the first position
-# of ../../go-infinite.uci (sole root move h8g8, cp -900 at depth 1). After
+# of ../../go-infinite.uci (sole root move h8g8, cp -1022 at depth 1). After
 # stop the path is set, and the search after it tells the value kept from the
 # one rejected: with the value kept it gives the records below, and with the
-# value applied gives cp 300 at depth 1, cp 400 at depth 2 (../../../syzygy/options/past-the-horizon/reference.txt). Each option has its own session,
+# value applied gives cp 314 at depth 1, cp 398 at depth 2 (../../../syzygy/options/past-the-horizon/reference.txt). Each option has its own session,
 # so no other option can hide the one rejected. The session during-search.uci
 # beside this one holds the values that would end fisher when idle.
 #
@@ -34,7 +42,7 @@
 > setoption name SyzygyProbeLimit value 4
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 > go infinite
-< info depth 1 multipv 1 score cp -900 nodes {nodes} nps {nps} time {time} pv h8g8
+< info depth 1 multipv 1 score cp -1022 nodes {nodes} nps {nps} time {time} pv h8g8
 > setoption name SyzygyProbeDepth value 2
 > isready
 <* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
@@ -48,7 +56,7 @@
 < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
 > position fen 8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1
 > go depth 2
-< info depth 1 multipv 1 score cp 300 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 1 score cp 314 nodes {nodes} nps {nps} tbhits 0 time {time} pv f2d3
 < info depth 2 multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d4e5
 < bestmove d4e5
 > quit

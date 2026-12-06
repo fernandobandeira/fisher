@@ -358,14 +358,6 @@ fn every_broken_cutoff_fails_against_each_slower_form() -> TestResult {
     broken_cutoffs_against_each_slower_form(&BROKEN)
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3), with
-/// `BROKEN_UNDER_THE_TABLES`; in release, as the check above runs.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn every_broken_cutoff_fails_against_each_slower_form_under_the_tables() -> TestResult {
-    broken_cutoffs_against_each_slower_form(&BROKEN_UNDER_THE_TABLES)
-}
-
 fn broken_cutoffs_against_each_slower_form(expected: &[&str; 4]) -> TestResult {
     let mut failures = Vec::new();
     for breakage in CutoffBreakage::ALL {
@@ -385,22 +377,6 @@ fn broken_cutoffs_against_each_slower_form(expected: &[&str; 4]) -> TestResult {
 /// against the form with no cutoffs on the small corpus, then against the
 /// form with cutoffs past the horizon on the comparison corpus.
 const BROKEN: [&str; 4] = [
-    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 earlier positions at depth 1: \
-     g2g3 scores cp 0, LookPast cp -100",
-    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1 after 0 earlier \
-     positions at depth 1: e1d1 scores cp -200, LookPastWithCutoffs cp -300",
-    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
-     depth 2: b1c3 scores cp -200, LookPast cp 0",
-    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
-     depth 2: b1c3 scores cp -200, LookPastWithCutoffs cp 0",
-];
-
-/// `BROKEN` under `PeSTO`'s tables (fisher-b2e.3), from
-/// expectations/piece-square-tables/broken-small-corpus.py, which builds this
-/// form, its two broken copies and `pin` in Python and prints `BROKEN` as
-/// committed when run by the material count. Both copies now first fail at
-/// the starting position at depth 2, against either slower form.
-const BROKEN_UNDER_THE_TABLES: [&str; 4] = [
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
      depth 2: g1h3 scores cp -6, LookPast cp -33",
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \

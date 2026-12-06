@@ -1,3 +1,14 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables; a score quoted in an older comment below
+# was counted by material. expectations/piece-square-tables/uci/README.md
+# lists each changed value, old and new.
+# Under the tables d8f8 is still the only best move (cp 443 at depth 1, cp 523
+# at depths 2 and 3); the second and third places are c1c2 cp 171 and c1d2
+# cp 169 at depth 1, then d8a8 cp 230 and d8e8 cp 156. The literal variations
+# stand.
 # Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
 # file over its namesake in expectations/uci/. The search now looks past the
 # horizon (fisher-r6y D141 to D143); a node total stays exact only where no
@@ -37,22 +48,22 @@
 > setoption name MultiPV value 2
 > position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1
 > go depth 3
-< info depth 1 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv d8f8
-< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv d8f8 g5e6 d7d8q e6d8 f8d8
-< info depth 2 multipv 2 score cp 200 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 3 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 3 multipv 2 score cp 200 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 443 nodes {nodes} nps {nps} time {time} pv d8f8
+< info depth 1 multipv 2 score cp 171 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 523 nodes {nodes} nps {nps} time {time} pv d8f8 g5e6 d7d8q e6d8 f8d8
+< info depth 2 multipv 2 score cp 230 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 523 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 2 score cp 230 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove d8f8 ponder g5e6
 
 > setoption name MultiPV value 3
 > go depth 2
-< info depth 1 multipv 1 score cp 300 nodes {nodes} nps {nps} time {time} pv d8f8
-< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv d8f8 g5e6 d7d8q e6d8 f8d8
-< info depth 2 multipv 2 score cp 200 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 2 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 443 nodes {nodes} nps {nps} time {time} pv d8f8
+< info depth 1 multipv 2 score cp 171 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 3 score cp 169 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 523 nodes {nodes} nps {nps} time {time} pv d8f8 g5e6 d7d8q e6d8 f8d8
+< info depth 2 multipv 2 score cp 230 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 3 score cp 156 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove d8f8 ponder g5e6
 > quit
 ! exit

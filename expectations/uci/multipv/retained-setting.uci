@@ -1,3 +1,14 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables; a score quoted in an older comment below
+# was counted by material. expectations/piece-square-tables/uci/README.md
+# lists each changed value, old and new.
+# Under the tables the three best scores of the starting position at depth 1
+# are g1f3 cp 36, d2d4 cp 35 and b1c3 cp 33; after 1.e4 d5 they are b1c3
+# cp 30, f1d3 cp 24 and e4d5 cp 12. The variations and bestmove stay open,
+# as before.
 # Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
 # file over its namesake in expectations/uci/. The search now looks past the
 # horizon (fisher-r6y D141 to D143); a node total stays exact only where no
@@ -28,16 +39,16 @@
 > setoption name MultiPV value 3
 > ucinewgame
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 2 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 3 score cp 33 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
 > position startpos moves e2e4 d7d5
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 30 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 2 score cp 24 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 3 score cp 12 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 > quit
 ! exit

@@ -1,3 +1,19 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
+# h8g8, the one legal move of 7k/8/5K1Q/8/8/8/8/8 b, scores cp -1022 at
+# depth 1 (the position after it is 1022 for White).
+# The derive.py of expectations/fen-pilot/README.md scores depth 1 without
+# looking past the horizon, so under the tables it differs where a check or a
+# capture follows a root move (h1h8 here: cp 517 against cp 483 past the
+# horizon; e1g1: 15 against 9). reference.py --past-the-horizon gives these
+# records.
 # Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
 # file over its namesake in expectations/uci/. The search now looks past the
 # horizon (fisher-r6y D141 to D143); a node total stays exact only where no
@@ -36,7 +52,7 @@
 # The earlier position, from rejected-position.uci: Black's only move is h8g8.
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 > go depth 1
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv h8g8
 < bestmove h8g8
 # commands.tsv aii-two-fields-rooks-white. Two fields: no castling rights, so
 # e1g1 is not among the 14 legal moves (15 with K). Only h1h8 takes a rook.
@@ -46,19 +62,19 @@
 # castling right in view.
 > position fen 4k2r/8/8/8/8/8/8/4K2R w
 > go depth 1
-< info depth 1 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 483 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove h1h8
 # commands.tsv aii-two-fields-rooks-black. The second field sets Black to move.
 > position fen 4k2r/8/8/8/8/8/8/4K2R b
 > go depth 1
-< info depth 1 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 483 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove h8h1
 # commands.tsv aii-three-fields-castling. The third field is read as castling
 # rights: e1g1 is legal, 15 moves. The total reads {nodes} as above; the
 # accepted e1g1 further down shows the right.
 > position fen 4k2r/8/8/8/8/8/8/4K2R w K
 > go depth 1
-< info depth 1 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 483 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove h1h8
 # commands.tsv aii-two-fields-no-castling. Without castling rights e1g1 is
 # illegal. Stockfish 19: "Illegal move: e1g1".
@@ -69,39 +85,39 @@
 < readyok
 # The rejected command leaves the three-field position in place: 15 moves.
 > go depth 1
-< info depth 1 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 483 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove h1h8
 # commands.tsv aii-three-fields-castling-then-moves: castled, Black to move,
 # 12 legal moves, no capture.
 > position fen 4k2r/8/8/8/8/8/8/4K2R w K moves e1g1
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 9 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # commands.tsv aii-three-fields-no-en-passant. Three fields: no en passant
 # square, so e5d6 is not among the 6 legal moves.
 > position fen 4k3/8/8/3pP3/8/8/8/4K3 w -
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes 6 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 63 nodes 6 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # commands.tsv aii-four-fields. The fourth field is read: e5d6 en passant.
 > position fen 4k3/8/8/3pP3/8/8/8/4K3 w - d6
 > go depth 1
-< info depth 1 multipv 1 score cp 100 nodes 7 nps {nps} time {time} pv e5d6
+< info depth 1 multipv 1 score cp 161 nodes 7 nps {nps} time {time} pv e5d6
 < bestmove e5d6
 # commands.tsv aii-five-fields-black-en-passant. Five fields, Black takes on e3.
 > position fen 4k3/8/8/8/3pP3/8/8/4K3 b - e3 0
 > go depth 1
-< info depth 1 multipv 1 score cp 100 nodes 7 nps {nps} time {time} pv d4e3
+< info depth 1 multipv 1 score cp 150 nodes 7 nps {nps} time {time} pv d4e3
 < bestmove d4e3
 # commands.tsv aii-six-fields.
 > position fen 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1
 > go depth 1
-< info depth 1 multipv 1 score cp 100 nodes 7 nps {nps} time {time} pv e5d6
+< info depth 1 multipv 1 score cp 161 nodes 7 nps {nps} time {time} pv e5d6
 < bestmove e5d6
 # commands.tsv aii-seven-fields-black-en-passant. The seventh token is ignored.
 > position fen 4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1 7
 > go depth 1
-< info depth 1 multipv 1 score cp 100 nodes 7 nps {nps} time {time} pv d4e3
+< info depth 1 multipv 1 score cp 150 nodes 7 nps {nps} time {time} pv d4e3
 < bestmove d4e3
 # commands.tsv aii-misspelled-Moves-rook. Moves is not the word moves, so it
 # and e1e2 are ignored tokens: White to move, 15 legal moves, a rook up. Had
@@ -109,12 +125,12 @@
 # give check, so the total reads {nodes} (D145); the score tells the two apart.
 > position fen 4k3/8/8/8/8/8/8/R3K3 w - - 0 1 Moves e1e2
 > go depth 1
-< info depth 1 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 533 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # commands.tsv aii-two-fields-then-moves. A move list after two fields is played.
 > position fen 4k3/8/8/8/8/8/8/R3K3 w moves e1e2
 > go depth 1
-< info depth 1 multipv 1 score cp -500 nodes 5 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -499 nodes 5 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # commands.tsv aii-seven-fields-kings, the minimized input of the fuzzing pilot.
 # Every root move leaves king against king, insufficient material: 0.
@@ -126,7 +142,7 @@
 # ignored, and the move list after moves is played.
 > position fen 4k3/8/8/8/8/8/8/R3K3 w - - 0 1 junk moves e1e2
 > go depth 1
-< info depth 1 multipv 1 score cp -500 nodes 5 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -499 nodes 5 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # commands.tsv aii-one-field. Stockfish 19: "Invalid FEN. Unexpected end of stream."
 > position fen 4k3/8/8/8/8/8/8/4K3
@@ -149,7 +165,7 @@
 < readyok
 # The three rejected commands leave the position after junk moves e1e2.
 > go depth 1
-< info depth 1 multipv 1 score cp -500 nodes 5 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -499 nodes 5 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 > quit
 ! exit

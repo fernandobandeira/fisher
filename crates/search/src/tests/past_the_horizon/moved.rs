@@ -807,26 +807,15 @@ fn the_remembered_move_keeps_the_reference_s_result_from_the_position_in_hand() 
     Ok(())
 }
 
-/// `move_order_memory.rs`'s `a_previous_best_loses_priority_when_it_is_no_longer_equal_best`
-/// past the horizon. Its position, `4kb2/8/7B/8/8/N7/8/R3K3 b`, no longer
-/// shows the rule: past the horizon f8h6 is the only best move at depths 1
-/// and 2. Chosen against the reference (`print`, and reference.py
-/// `--past-the-horizon`): Black's e3f2 is the only best move at depth 1 (cp
-/// 100); at depth 2 e3d2 overtakes it alone (cp 0), and e3c1 comes before
-/// e3f2 in legal order at their tied cp -200. So at setting 2 the ranking is
-/// e3d2 then e3c1; a memory that kept e3f2's priority would give e3d2 then
-/// e3f2.
-const LOSES_PRIORITY: &str = "5n2/8/8/8/1K6/4b3/2k2B2/4R3 b - - 0 1";
-
-/// `LOSES_PRIORITY` under `PeSTO`'s tables (fisher-b2e.3), where by the
-/// material count the witness above ties otherwise. Chosen by a seeded search
+/// A move that loses priority under `PeSTO`'s tables (fisher-b2e.3).
+/// Chosen by a seeded search
 /// with expectations/searchmoves/reference.py `--past-the-horizon
 /// --evaluation=tables`: Black's d7c7 (taking the pawn) is the only best
 /// move at depth 1 (cp 209, b3b2 second at 39); at depth 2 b3b2 overtakes it
 /// alone (cp 257), and d7c8 comes before d7c7 in legal order at their tied
 /// cp 172. So at setting 2 the ranking is b3b2 then d7c8; a memory that kept
 /// d7c7's priority would give b3b2 then d7c7.
-const LOSES_PRIORITY_UNDER_THE_TABLES: &str = "8/2Pk4/8/8/7K/1p6/8/8 b - - 0 1";
+const LOSES_PRIORITY: &str = "8/2Pk4/8/8/7K/1p6/8/8 b - - 0 1";
 
 /// The best two moves at depth 1, the best three at depth 2, the previous
 /// best, and the first two of a ranking that kept its priority.
@@ -837,33 +826,16 @@ type Rankings = (
     [&'static str; 2],
 );
 const LOSES_PRIORITY_RANKINGS: Rankings = (
-    ["e3f2", "e3d2"],
-    ["e3d2", "e3c1", "e3f2"],
-    "e3f2",
-    ["e3d2", "e3f2"],
-);
-const LOSES_PRIORITY_RANKINGS_UNDER_THE_TABLES: Rankings = (
     ["d7c7", "b3b2"],
     ["b3b2", "d7c8", "d7c7"],
     "d7c7",
     ["b3b2", "d7c7"],
 );
-
 /// The reference gives `LOSES_PRIORITY` the ranking above, and a ranking that
 /// kept the previous best's priority in its tie differs from it.
 #[test]
 fn a_previous_best_loses_priority_in_the_reference_s_ranking() -> TestResult {
     previous_best_loses_priority(LOSES_PRIORITY, LOSES_PRIORITY_RANKINGS)
-}
-
-/// The check above at `LOSES_PRIORITY_UNDER_THE_TABLES`.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn a_previous_best_loses_priority_in_the_reference_s_ranking_under_the_tables() -> TestResult {
-    previous_best_loses_priority(
-        LOSES_PRIORITY_UNDER_THE_TABLES,
-        LOSES_PRIORITY_RANKINGS_UNDER_THE_TABLES,
-    )
 }
 
 fn previous_best_loses_priority(
@@ -908,21 +880,6 @@ fn a_previous_best_loses_priority_when_it_is_no_longer_equal_best_past_the_horiz
     Ok(())
 }
 
-/// fisher-esh.11: the carried rankings take the second occurrence after the
-/// root (D121), as the search on main does. At the fortress of
-/// `draws::second_occurrence`, White to move, at depth 5 every root move
-/// repeats its position at ply 5 (h1g1 a8b8 g1h1 b8a8 h1g1), so the ranking
-/// with carried memory expects cp 0 for each, the score worked out by hand
-/// there. Staged with D119 alone, it expected cp -200, which a search that
-/// applies D121 cannot give.
-#[test]
-fn the_carried_rankings_take_the_second_occurrence_at_the_fortress() -> TestResult {
-    carried_rankings_take_the_second_occurrence(
-        "k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1",
-        [-200; 3],
-    )
-}
-
 /// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
 /// 2026-12-05), at `draws::second_occurrence`'s `FORTRESS_UNDER_THE_TABLES`:
 /// at depth 5 every root move still repeats its position at ply 5 and scores
@@ -930,7 +887,6 @@ fn the_carried_rankings_take_the_second_occurrence_at_the_fortress() -> TestResu
 /// (`expectations/piece-square-tables/fortress.py --evaluation=tables`).
 /// fisher-b2e.4 removes the `ignore` and deletes the test above.
 #[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_carried_rankings_take_the_second_occurrence_at_the_fortress_under_the_tables() -> TestResult
 {
     carried_rankings_take_the_second_occurrence(

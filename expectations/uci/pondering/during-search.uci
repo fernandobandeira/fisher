@@ -1,3 +1,14 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
+# h8g8, the one legal move of 7k/8/5K1Q/8/8/8/8/8 b, scores cp -1022 at
+# depth 1 (the position after it is 1022 for White).
 # Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.4. See ../../pondering/README.md.
 # Claim: setoption name Ponder during a search is rejected as MultiPV is,
 # and changes nothing (fisher-r6y D46 and D110; fisher-2ha.4: "During a
@@ -15,7 +26,7 @@
 
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 > go infinite
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv h8g8
 > setoption name Ponder value true
 > isready
 <* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}

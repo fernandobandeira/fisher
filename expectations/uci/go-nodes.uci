@@ -1,3 +1,24 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
+# h8g8, the one legal move of 7k/8/5K1Q/8/8/8/8/8 b, scores cp -1022 at
+# depth 1 (the position after it is 1022 for White).
+# h8h7, the one legal move of 7k/8/5K2/6Q1/8/8/8/8 b, scores cp -1049 at
+# depth 1.
+# The blocked pawns' boundary of 18 and 19 nodes moves to the root with one
+# legal move 7k/5K2/8/8/8/3R2P1/8/8 b, at 19 and 20 nodes: under the tables
+# a reply after the first root move of the blocked pawns need not cut off at
+# once, so their depth-2 total depends on the order of the replies. The new
+# block was written by hand. With the rows of
+# expectations/piece-square-tables/plan-successors.tsv, written for this file
+# itself, restage.py --evaluation=tables --plan --sessions changes no record of
+# it (uci/README.md).
 # Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
 # file over its namesake in expectations/uci/. The search now looks past the
 # horizon (fisher-r6y D141 to D143); a node total stays exact only where no
@@ -72,29 +93,32 @@
 
 > ucinewgame
 > go nodes 20
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
 > ucinewgame
 > go nodes 21
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
 # One node short of depth 2 (fisher-4yn: 439 became 78; fisher-esh.3: the
-# starting position's 79 is no longer exact, so the boundary moves to the
-# blocked pawns, whose depth 2 ends at 19).
-> position fen 4k3/8/8/p7/P7/8/8/4K3 w - - 0 1
-> ucinewgame
-> go nodes 18
-< info depth 1 multipv 1 score cp 0 nodes 5 nps {nps} time {time} pv {pv}
-< bestmove {legal}
-
-# The exact cumulative limit (fisher-4yn: 440 became 79; fisher-esh.3: 19).
+# blocked pawns' 18; fisher-b2e.3: under the tables the blocked pawns'
+# depth-2 total depends on the order of the replies, so the boundary moves to
+# a root with one legal move, whose depth 2 ends at 20 whatever the
+# evaluation: h8h7, then all 18 replies; uci/README.md).
+> position fen 7k/5K2/8/8/8/3R2P1/8/8 b - - 0 1
 > ucinewgame
 > go nodes 19
-< info depth 1 multipv 1 score cp 0 nodes 5 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp 0 nodes 19 nps {nps} time {time} pv {pv}
-< bestmove {legal}
+< info depth 1 multipv 1 score cp -651 nodes 1 nps {nps} time {time} pv h8h7
+< bestmove h8h7
+
+# The exact cumulative limit (fisher-4yn: 440 became 79; fisher-esh.3: 19;
+# fisher-b2e.3: 20 at the root with one legal move).
+> ucinewgame
+> go nodes 20
+< info depth 1 multipv 1 score cp -651 nodes 1 nps {nps} time {time} pv h8h7
+< info depth 2 multipv 1 score cp -671 nodes 20 nps {nps} time {time} pv h8h7 d3d8
+< bestmove h8h7 ponder d3d8
 
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 # The only legal move pins the zero-limit answer (D20).
@@ -106,7 +130,7 @@
 # 3276 = 1 + 32 + 52 + 990 + 2201 the total of reference.py --past-the-horizon,
 # which plays every move inside the depth and every move it tries past it).
 > go nodes 3276
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv h8g8
 < info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
@@ -116,7 +140,7 @@
 
 # The sole node of depth 1 uses the entire limit. Hold the move (decision 5).
 > go infinite nodes 1
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv {pv}
 > isready
 < readyok
 # Rule 8. Reject both commands and keep the original position.

@@ -1,3 +1,12 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables; a score quoted in an older comment below
+# was counted by material. expectations/piece-square-tables/uci/README.md
+# lists each changed value, old and new.
+# Under the tables g6g7 still mates (mate 1); the next two places are g6g5
+# and g6f5, cp 1070 and cp 1059 at depth 1, cp 1049 and cp 1041 at depth 2.
 # Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
 # file over its namesake in expectations/uci/. The search now looks past the
 # horizon (fisher-r6y D141 to D143); a node total stays exact only where no
@@ -30,11 +39,11 @@
 > position fen 7k/8/5KQ1/8/8/8/8/8 w - - 0 1
 > go depth 2
 < info depth 1 multipv 1 score mate 1 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 2 score cp 900 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 3 score cp 900 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 2 score cp 1070 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 3 score cp 1059 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score mate 1 nodes {nodes} nps {nps} time {time} pv g6g7
-< info depth 2 multipv 2 score cp 900 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 2 multipv 3 score cp 900 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 2 score cp 1049 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 3 score cp 1041 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove g6g7
 > quit
 ! exit

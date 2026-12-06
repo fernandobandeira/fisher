@@ -52,7 +52,7 @@ fn run_one_reply_schedule(
     attempted_next_node: bool,
 ) {
     run_schedule_reading_every::<1>(
-        one_reply(Color::White, Evaluation::MaterialCount).position,
+        one_reply(Color::White, Evaluation::PieceSquareTables).position,
         limits,
         readings,
         depths,

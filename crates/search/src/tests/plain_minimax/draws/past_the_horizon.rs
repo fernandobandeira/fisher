@@ -11,7 +11,7 @@
 //! - A position at the horizon with no legal move is a checkmate or a
 //!   stalemate (D141).
 //! - Otherwise, not in check, the side to move takes the best of standing
-//!   pat on its material score and every move of the Capture group:
+//!   pat on its evaluation and every move of the Capture group:
 //!   shakmaty's captures, en passant included, and every promotion to a
 //!   queen. In check it takes the best of every legal move, and may not stand
 //!   pat. The same holds at every position past the horizon, until the side
@@ -42,7 +42,7 @@
 //! corpus take hours (perft position 2 at depth 1 did not finish its first
 //! root move in six minutes).
 //!
-//! With `Horizon::Material` the walk scores the horizon by material without
+//! With `Horizon::Material` the walk uses only the evaluation at the horizon without
 //! asking for legal moves, as the forms above do; `walk_witness` in the tests
 //! of `past_the_horizon` checks that it then gives their every score, root
 //! move and node count.
@@ -73,7 +73,7 @@ use super::{
     Decide, TableSearch, by_rule, chess_position, play,
 };
 use crate::{
-    Score, material,
+    Score, evaluate,
     tests::{
         comparison::move_text,
         draw_policy::{drawn_by_rule_or_second_occurrence, occurred_at_or_after},
@@ -86,7 +86,7 @@ use crate::{
 /// What the walk does at the horizon.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(in crate::tests) enum Horizon {
-    /// Scores the position by material, as fisher-2aj's rule 3 did.
+    /// Uses only the evaluation at the horizon, as fisher-2aj's rule 3 did.
     Material,
     /// Looks past it by D141 and D142.
     LookPast,
@@ -136,7 +136,7 @@ pub(in crate::tests) enum Breakage {
     StandingPatInCheck,
     /// Not in check, the side to move stands pat and tries nothing.
     CapturesNotTried,
-    /// A checkmate at the horizon or past it is scored by material.
+    /// A checkmate at the horizon or past it uses the evaluation.
     MateAsMaterial,
 }
 
@@ -160,7 +160,7 @@ pub(in crate::tests) struct PastTheHorizon {
     /// The variation of each root move, in the order of `root_moves`: the
     /// first in legal order that reaches its score. It may run past the
     /// depth, to a checkmate, a stalemate, a draw by rule, or the position
-    /// whose material is the score.
+    /// whose evaluation is the score.
     pub(in crate::tests) variations: Vec<Vec<Move>>,
     /// The deepest ply any move reached, past the horizon included. A search
     /// with cutoffs over the same moves reaches no deeper.
@@ -562,7 +562,7 @@ impl<'a> Walk<'a> {
     /// root.
     fn horizon(&mut self, position: &Position, ply: u8) -> (i32, Vec<Move>) {
         match self.horizon {
-            Horizon::Material => (material(position), Vec::new()),
+            Horizon::Material => (evaluate(position), Vec::new()),
             Horizon::LookPast | Horizon::Broken(_) => self.look_past(position, ply),
             Horizon::LookPastWithCutoffs
             | Horizon::LookPastWithCutoffsInside
@@ -725,7 +725,7 @@ impl<'a> Walk<'a> {
                 .into_iter()
                 .filter(|&movement| in_capture_group(newest, movement))
                 .collect();
-            let standing_pat = material(position);
+            let standing_pat = evaluate(position);
             let dropped = self.horizon
                 == Horizon::BrokenCutoffs(CutoffBreakage::StandingPatDroppedAtACutoff)
                 && standing_pat >= beta
@@ -813,7 +813,7 @@ impl<'a> Walk<'a> {
             .last()
             .unwrap_or_else(|| unreachable!("the game holds the root"));
         let in_check = newest.is_check();
-        let standing_pat = material(position);
+        let standing_pat = evaluate(position);
         if legal.is_empty() {
             return if in_check && self.horizon == Horizon::Broken(Breakage::MateAsMaterial) {
                 (standing_pat, Vec::new())

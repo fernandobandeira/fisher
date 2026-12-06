@@ -1,3 +1,15 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables and draws.py sessions --evaluation=tables, which wrote this file;
+# restage.py gives the same score on every record; a score quoted in an older comment below
+# was counted by material. expectations/piece-square-tables/uci/README.md
+# lists each changed value, old and new.
+# Under the tables c1c2 is still the one root move that is no draw: cp 1385,
+# cp 1375 and cp 1448 at depths 1 to 3; every other root move scores 0 by
+# D119. Its variation is now the only one at every depth (c1c2, c1c2 e5f4,
+# c1c2 e5f4 h1d5), so draws.py writes it literal.
 # Staged by fisher-01c.1 on 2026-11-29 for fisher-01c.4 and fisher-01c.5.
 # White, a queen ahead, to move with the halfmove clock at 99. Every root move
 # but c1c2 is neither a capture nor a pawn move: it makes the clock 100 with
@@ -19,7 +31,7 @@
 > setoption name MultiPV value 22
 > position fen 8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80
 > go depth 3
-< info depth 1 multipv 1 score cp 1400 nodes {nodes} nps {nps} time {time} pv c1c2
+< info depth 1 multipv 1 score cp 1385 nodes {nodes} nps {nps} time {time} pv c1c2
 < info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 1 multipv 4 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
@@ -41,7 +53,7 @@
 < info depth 1 multipv 20 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 1 multipv 21 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 1 multipv 22 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp 1400 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 2 multipv 1 score cp 1375 nodes {nodes} nps {nps} time {time} pv c1c2 e5f4
 < info depth 2 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 2 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 2 multipv 4 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
@@ -63,7 +75,7 @@
 < info depth 2 multipv 20 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 2 multipv 21 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 2 multipv 22 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 3 multipv 1 score cp 1400 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 1448 nodes {nodes} nps {nps} time {time} pv c1c2 e5f4 h1d5
 < info depth 3 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 4 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}

@@ -17,18 +17,6 @@ use rules::{Move, Position};
 /// Black to move after 1. e4 e5 2. Nf3. No black move captures anything.
 const AFTER_NF3: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2";
 
-/// Black to move, a king and a pawn against a king, a knight and a bishop.
-/// No black move captures or gives check, and after none can White take
-/// anything, so to depth 1 every move leaves the material as it is, -500,
-/// whether the search stops at the horizon or looks past it. To depth 3
-/// e3e2 alone is best, +300, since the pawn promotes, with both
-/// references (fisher-qd7: the reference in the tests of `search`, `print`,
-/// and reference.py with and without `--past-the-horizon`). It replaces
-/// `AFTER_NF3` in the check of ties below: past the horizon Nxe5 is seen
-/// at depth 1 there, so a7a6 is no longer equal best, and d7d6 is equal best
-/// at depths 1 to 3, so the earlier `go` could send the first move itself.
-const PROMOTION: &str = "8/8/8/3K4/4N3/k3p3/6B1/8 b - - 0 1";
-
 /// `PROMOTION`'s successor under `PeSTO`'s tables (fisher-b2e.3), where a
 /// finer evaluation leaves `PROMOTION`'s moves apart at depth 1 (e3e2 alone
 /// best). Black to move, a king and a pawn against a king and a bishop; no
@@ -117,23 +105,9 @@ fn a_new_game_searches_as_a_fresh_game() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// D91: the principal variation of the last finished depth stays with one
-/// `go`. D73: among equal-best root moves at the first depth of a `go`,
-/// which has no depth before it, legal order decides. At `PROMOTION` every
-/// move scores -500 to depth 1, and the best move is the first legal move,
-/// a3b2. After a `go depth 3` of the same game, which sends e3e2, `go depth
-/// 1` still sends a3b2. Rejects a copy that keeps the move order memory for
-/// the game, which sends the earlier `go`'s best move instead (d8f6 at
-/// `AFTER_NF3` on PR #182).
-#[test]
-fn the_variation_of_an_earlier_go_does_not_break_ties() -> Result<(), Box<dyn Error>> {
-    earlier_go_does_not_break_ties(PROMOTION, ["a3b2", "e3e2"], -500)
-}
-
 /// The check above at `TABLES_TIE`, ignored until fisher-b2e.4 activates
 /// it and deletes the check above.
 #[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_variation_of_an_earlier_go_does_not_break_ties_under_the_tables()
 -> Result<(), Box<dyn Error>> {
     earlier_go_does_not_break_ties(TABLES_TIE, ["c1b2", "c1d2"], -203)

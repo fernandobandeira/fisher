@@ -293,22 +293,12 @@ fn the_staged_root_scores_hold_with_the_second_occurrence() -> TestResult {
     Ok(())
 }
 
-/// The check above, seen failing once: a reference that drops the earlier
-/// positions misses the third occurrence after a2b1 in opening 4.
-#[test]
-fn a_reference_that_ignores_earlier_positions_fails_the_opening_4_value() {
-    ignoring_earlier_positions_fails_with(
-        "opening-4-moves at depth 1: a2b1 scores cp 1400, not cp 0",
-    );
-}
-
 /// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
 /// 2026-12-05): the staged score of a2b1 in
 /// `expectations/piece-square-tables/draws/root-scores.tsv` is still cp 0, and
 /// the reference that drops the earlier positions scores it cp 1433.
 /// fisher-b2e.4 removes the `ignore` and deletes the test above.
 #[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_reference_that_ignores_earlier_positions_fails_the_opening_4_value_under_the_tables() {
     ignoring_earlier_positions_fails_with(
         "opening-4-moves at depth 1: a2b1 scores cp 1433, not cp 0",
@@ -340,27 +330,6 @@ fn opening_4_from_its_fen_alone_keeps_the_scores_of_the_revision_before() -> Tes
     Ok(())
 }
 
-/// The draws by rule change no score in fisher-4yn's corpus, given no
-/// earlier positions: every root move keeps the score plain minimax gives it.
-/// Some trees reach a draw, such as king against king after the queen is
-/// taken in `k7/8/1QK5/8/8/8/8/8 w`, where the material is 0 anyway. So the
-/// comparisons with `plain_minimax` keep their expected scores once the
-/// search knows the draws.
-#[test]
-fn the_draws_change_no_score_in_the_corpus() -> TestResult {
-    visit_comparison_corpus(|position, depth| {
-        let with_draws = plain_minimax_after(&[], position, depth);
-        let before = plain_minimax(position, depth);
-        let case = format!("{} at depth {depth}", position.to_fen());
-        assert_eq!(with_draws.score, before.score, "score of {case}");
-        assert_eq!(
-            with_draws.root_moves, before.root_moves,
-            "root moves of {case}"
-        );
-        Ok(())
-    })
-}
-
 /// Where the draws by rule change a score in fisher-4yn's corpus under
 /// `PeSTO`'s tables, given no earlier positions (fisher-b2e.3, the owner's
 /// decision of 2026-12-06). The check above holds only while a draw by rule
@@ -371,7 +340,6 @@ fn the_draws_change_no_score_in_the_corpus() -> TestResult {
 /// in `k7/8/1QK5/8/8/8/8/8 w`, at depths 2 and 3. A change to either rule,
 /// or to the corpus, still shows here.
 #[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_draws_change_the_staged_scores_under_the_tables() -> TestResult {
     let mut changed = Vec::new();
     visit_comparison_corpus(|position, depth| {

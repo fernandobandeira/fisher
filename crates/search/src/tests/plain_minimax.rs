@@ -6,7 +6,7 @@
 //! `minimax`, `search_depth`, `mate_within_depth_or_centipawns` and `search`
 //! are the copy. They keep their own mate constant, so a change to the
 //! constants of the exported search does not change them. They share the
-//! evaluation, `material`, with the exported search. `plain_minimax` is new:
+//! evaluation, `evaluate`, with the exported search. `plain_minimax` is new:
 //! it plays each root move with the copied `search` to score every root move.
 //!
 //! `plain_minimax_after` is the form with the draws by rule, given the
@@ -18,7 +18,7 @@
 //! (fisher-wkh.4); see `draws`.
 //!
 //! `past_the_horizon_*` look past the horizon instead of scoring it by
-//! material (fisher-esh.2, D140 to D143 and D151), with the draws and, if
+//! evaluation (fisher-esh.2, D140 to D143 and D151), with the draws and, if
 //! asked, the tables; see `draws::past_the_horizon`. The forms above stay as
 //! they were, for the search that stops at the horizon.
 
@@ -32,7 +32,7 @@ use std::{
 
 use rules::{Move, Position};
 
-use crate::{Score, SearchResult, material};
+use crate::{Score, SearchResult, evaluate};
 
 mod draws;
 
@@ -232,7 +232,7 @@ fn search<E>(
     before_node: &mut impl FnMut() -> Result<(), E>,
 ) -> Result<i32, E> {
     let Some((best_variation, replies)) = variations.split_first_mut() else {
-        return Ok(material(position));
+        return Ok(evaluate(position));
     };
     best_variation.clear();
     let mut best_score = i32::MIN;

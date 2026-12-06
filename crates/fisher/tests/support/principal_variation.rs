@@ -18,10 +18,8 @@
 //!
 //! A variation that ends at neither a draw, a table position, a checkmate
 //! nor a stalemate ends where the evaluation equals the score (D5's fourth
-//! check, as D166 words it). [`EVALUATE_BY_TABLES`] says which: the
-//! material count until fisher-b2e.4 switches it to `PeSTO`'s tables
-//! (fisher-b2e.2, D162), which [`piece_square_tables`] reads from the staged
-//! data file.
+//! check, as D166 words it). The replay reads `PeSTO`'s tables from the
+//! staged data file (fisher-b2e.2, D162).
 
 use std::{io, num::NonZeroU32, path::Path};
 
@@ -35,10 +33,8 @@ use super::reference_move;
 /// It is greater than any evaluation, even with promotions.
 pub(super) const MATE_SCORE: i32 = 100_000;
 
-/// The switch of fisher-b2e.2: false while the search evaluates by the
-/// material count, as today; fisher-b2e.4 sets it when the search evaluates
-/// by `PeSTO`'s tables, read from `expectations/piece-square-tables/pesto.tsv`.
-const EVALUATE_BY_TABLES: bool = false;
+/// Selects the staged `PeSTO` tables for replay.
+const EVALUATE_BY_TABLES: bool = true;
 
 /// The evaluation a variation's end is checked against, for its side to
 /// move, and the word a failure uses for it.

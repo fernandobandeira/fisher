@@ -355,6 +355,18 @@ fn with_cutoffs_inside_the_reference_scores_the_corpus_as_with_cutoffs_past_the_
 #[test]
 #[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn every_broken_cutoff_fails_against_each_slower_form() -> TestResult {
+    broken_cutoffs_against_each_slower_form(&BROKEN)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3), with
+/// `BROKEN_UNDER_THE_TABLES`; in release, as the check above runs.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn every_broken_cutoff_fails_against_each_slower_form_under_the_tables() -> TestResult {
+    broken_cutoffs_against_each_slower_form(&BROKEN_UNDER_THE_TABLES)
+}
+
+fn broken_cutoffs_against_each_slower_form(expected: &[&str; 4]) -> TestResult {
     let mut failures = Vec::new();
     for breakage in CutoffBreakage::ALL {
         let broken = Horizon::BrokenCutoffs(breakage);
@@ -365,7 +377,7 @@ fn every_broken_cutoff_fails_against_each_slower_form() -> TestResult {
         failures.push(first_difference_on_the_corpus(broken)?);
     }
     let failures: Vec<_> = failures.iter().map(Option::as_deref).collect();
-    assert_eq!(failures, BROKEN.map(Some));
+    assert_eq!(failures, expected.map(Some));
     Ok(())
 }
 
@@ -381,4 +393,20 @@ const BROKEN: [&str; 4] = [
      depth 2: b1c3 scores cp -200, LookPast cp 0",
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
      depth 2: b1c3 scores cp -200, LookPastWithCutoffs cp 0",
+];
+
+/// `BROKEN` under `PeSTO`'s tables (fisher-b2e.3), from
+/// expectations/piece-square-tables/broken-small-corpus.py, which builds this
+/// form, its two broken copies and `pin` in Python and prints `BROKEN` as
+/// committed when run by the material count. Both copies now first fail at
+/// the starting position at depth 2, against either slower form.
+const BROKEN_UNDER_THE_TABLES: [&str; 4] = [
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
+     depth 2: g1h3 scores cp -6, LookPast cp -33",
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
+     depth 2: g1h3 scores cp -6, LookPastWithCutoffs cp -33",
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
+     depth 2: d2d3 scores cp -278, LookPast cp -23",
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
+     depth 2: d2d3 scores cp -278, LookPastWithCutoffs cp -23",
 ];

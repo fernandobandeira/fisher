@@ -136,9 +136,22 @@ fn the_reference_passes_the_comparison_on_the_small_corpus() -> TestResult {
 
 #[test]
 fn stopping_at_the_horizon_fails_the_comparison_on_the_small_corpus() -> TestResult {
+    stopping_at_the_horizon_fails(STOPPING)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3), with the message
+/// of `STOPPING_UNDER_THE_TABLES`.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn stopping_at_the_horizon_fails_the_comparison_on_the_small_corpus_under_the_tables() -> TestResult
+{
+    stopping_at_the_horizon_fails(STOPPING_UNDER_THE_TABLES)
+}
+
+fn stopping_at_the_horizon_fails(expected: &str) -> TestResult {
     assert_eq!(
         first_error_standing_in(Horizon::Material)?.as_deref(),
-        Some(STOPPING)
+        Some(expected)
     );
     Ok(())
 }
@@ -150,12 +163,25 @@ const STOPPING: &str = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1: principal var
 #[test]
 #[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn every_broken_reference_fails_the_comparison_on_the_small_corpus() -> TestResult {
+    broken_references_on_the_small_corpus(&BROKEN)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3), with
+/// `BROKEN_UNDER_THE_TABLES`; in release, as the check above runs.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn every_broken_reference_fails_the_comparison_on_the_small_corpus_under_the_tables() -> TestResult
+{
+    broken_references_on_the_small_corpus(&BROKEN_UNDER_THE_TABLES)
+}
+
+fn broken_references_on_the_small_corpus(expected: &[&str; 4]) -> TestResult {
     let failures = Breakage::ALL
         .into_iter()
         .map(|breakage| first_error_standing_in(Horizon::Broken(breakage)))
         .collect::<Result<Vec<_>, _>>()?;
     let failures: Vec<_> = failures.iter().map(Option::as_deref).collect();
-    assert_eq!(failures, BROKEN.map(Some));
+    assert_eq!(failures, expected.map(Some));
     Ok(())
 }
 
@@ -169,6 +195,26 @@ const BROKEN: [&str; 4] = [
      the search scores g2g4 cp 0, the reference cp -100",
     "7k/n7/6r1/8/8/8/8/RNBQ3K w - - 0 1 at depth 3: after g6c6, 2 plies into the variation, \
      the reference scores mate 2, not cp 1500",
+];
+
+/// `STOPPING` and `BROKEN` under `PeSTO`'s tables (fisher-b2e.3), from
+/// expectations/piece-square-tables/broken-small-corpus.py, which builds the
+/// references, their broken copies and the comparison in Python and prints
+/// `STOPPING` and `BROKEN` as committed when run by the material count. The
+/// first case each fails moves: standing pat in check now first fails at the
+/// free queen at depth 2, and scoring a checkmate by the evaluation at the
+/// free knight's root, a score of its own rather than a prefix.
+const STOPPING_UNDER_THE_TABLES: &str = "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 \
+     earlier positions at depth 1: the search scores cp 128, the reference cp 85";
+const BROKEN_UNDER_THE_TABLES: [&str; 4] = [
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 after 0 earlier positions at \
+     depth 2: the search scores b1c3 cp -236, the reference cp -3",
+    "7k/q7/8/8/8/8/8/R6K w - - 0 1 after 0 earlier positions at depth 2: \
+     the search scores a1b1 cp -499, the reference cp -935",
+    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1 after 0 earlier positions at depth 1: \
+     the search scores g2g4 cp 33, the reference cp -85",
+    "7k/n7/6r1/8/8/8/8/RNBQ3K w - - 0 1 after 0 earlier positions at depth 3: \
+     the search scores a1a7 cp 1589, the reference cp 1594",
 ];
 
 #[test]

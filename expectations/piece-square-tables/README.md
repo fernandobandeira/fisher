@@ -20,6 +20,7 @@ ignored until then; see [Activation](#activation).
 | [`evaluations.tsv`](evaluations.tsv) | The evaluation of the 300 positions of `strength/ordering-sample.tsv` and the 2,000 of `strength/series-openings.epd` | `pesto.py` | `python3 -I stage.py evaluations` |
 | [`counted.tsv`](counted.tsv) | Nine positions chosen and counted by hand | [Counted by hand](#counted-by-hand) | By hand; `stage.py check` confirms them |
 | [`stage.py`](stage.py) | Writes `pesto.tsv` and `evaluations.tsv`, checks all three files, runs the broken copies | — | Written for this ticket |
+| [`draws-in-the-corpus.tsv`](draws-in-the-corpus.tsv) | The roots and depths of the comparison corpus where the draws by rule change a score under the tables | `draws-in-the-corpus.py` | `python3 -I draws-in-the-corpus.py --evaluation=tables > draws-in-the-corpus.tsv` |
 
 Run every command from this directory with python-chess 1.11.2 and Python
 3.9.6, the versions the other references use:
@@ -689,6 +690,36 @@ tests' own broken references give the same 28 messages, and the check it
 replaces fails. At activation the staged file and `BROKEN_UNDER_THE_TABLES`
 replace the exchanges and `BROKEN`, and the successor goes with the other
 readers of the staged file.
+
+### `search`: the draws by rule in the comparison corpus
+
+Two checks read the corpus of `visit_comparison_corpus` (fisher-4yn) with
+the draws by rule of D119 on one side and not the other. Both held only
+because a draw by rule scores 0 and so did the material count wherever the
+corpus reaches one: king against king after the queen is taken in
+`k7/8/1QK5/8/8/8/8/8 w - - 0 1`. PeSTO's tables score that position by the
+kings' squares, so at depths 2 and 3 the two sides part. The owner decided
+both on 2026-12-06.
+
+| Check | Before | Under the tables | From |
+|---|---|---|---|
+| `several_variations::plain_minimax_passes_the_comparison_corpus` | `plain_minimax` and `scored_variations`, which know no draw, against the D5 replay, which scores the draw 0 | Changed now: `plain_minimax_after` and `scored_variations_after` with no earlier positions, and the prefix check of `draws::staged`, so the reference and the replay apply the same draws | — |
+| `draws::the_draws_change_no_score_in_the_corpus` (successor `the_draws_change_the_staged_scores_under_the_tables`) | no root or depth where the draws change a score | exactly the roots and depths of [`draws-in-the-corpus.tsv`](draws-in-the-corpus.tsv): `k7/8/1QK5/8/8/8/8/8 w - - 0 1` at depths 2 and 3 | `draws-in-the-corpus.py` |
+
+[`draws-in-the-corpus.py`](draws-in-the-corpus.py) rebuilds the corpus with
+python-chess (the seeded walks by fisher's legal order) and runs plain
+minimax at the horizon with and without the draws, from python-chess and
+`pesto.py` alone. By the material count it prints the header and no root:
+that is the confidence check, and the reason the check of today holds.
+
+The corpus check passes with either evaluation, so it changed now rather
+than waiting as a successor that fails today. Its old form fails on the
+scratch tree that evaluates by the tables: `k7/8/1QK5/8/8/8/8/8 w - - 0 1 at
+depth 2, setting 255: variation 15: … principal variation ends at a draw by
+rule after 2 plies, so the score is 0, not 57`. On that tree
+`the_draws_change_no_score_in_the_corpus` fails at the same root (root
+moves at depth 2) and the successor passes; today the successor fails, with
+no root found against the two staged.
 
 ## Activation
 

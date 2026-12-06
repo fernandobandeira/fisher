@@ -29,7 +29,7 @@ def emit(*fields):
 with open(sys.argv[1], encoding="utf-8") as source:
     for case in json.load(source)["cases"]:
         verdict = case["expected"]
-        emit(case["name"], verdict["verdict"], verdict["reason"])
+        emit(case["name"], verdict["verdict"], verdict["reason"], verdict.get("error", ""))
         emit("".join(line + "\n" for line in case["transcript"]))
         emit(len(case["script"]))
         for batch in case["script"]:
@@ -52,6 +52,26 @@ fn ponder_move_fixtures() -> io::Result<()> {
     run_fixtures("ponder-move.json")
 }
 
+/// The two fixture files above as staged under `PeSTO`'s tables
+/// (fisher-b2e.3) in expectations/piece-square-tables/uci-runner/, which
+/// fisher-b2e.4 moves over expectations/uci-runner/.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn repeated_searched_info_fixtures_under_the_tables() -> io::Result<()> {
+    with_horizon(false, || {
+        run_fixtures_in(UNDER_THE_TABLES, "repeated-searched-info.json")
+    })
+}
+
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn ponder_move_fixtures_under_the_tables() -> io::Result<()> {
+    run_fixtures_in(UNDER_THE_TABLES, "ponder-move.json")
+}
+
+/// The staged successors of the fixture files under `PeSTO`'s tables.
+const UNDER_THE_TABLES: &str = "../../expectations/piece-square-tables/uci-runner";
+
 /// The `! fail` record of fisher-a2q.1.1 (D102).
 #[test]
 fn failed_exit_fixtures() -> io::Result<()> {
@@ -59,8 +79,12 @@ fn failed_exit_fixtures() -> io::Result<()> {
 }
 
 fn run_fixtures(file: &str) -> io::Result<()> {
+    run_fixtures_in("../../expectations/uci-runner", file)
+}
+
+fn run_fixtures_in(directory: &str, file: &str) -> io::Result<()> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../expectations/uci-runner")
+        .join(directory)
         .join(file);
     let decoded = Command::new("python3")
         .args(["-c", DECODE_FIXTURES])
@@ -76,6 +100,9 @@ fn run_fixtures(file: &str) -> io::Result<()> {
     while let Some(name) = fields.next() {
         let verdict = field(&mut fields)?;
         let reason = field(&mut fields)?;
+        // A rejected case may name the error it must be rejected with
+        // (fisher-b2e.3), so that a case rejected for another reason fails.
+        let error = field(&mut fields)?;
         let transcript = field(&mut fields)?;
         let mut script = Script::new(&mut fields)?;
         let mut started = false;
@@ -94,6 +121,12 @@ fn run_fixtures(file: &str) -> io::Result<()> {
         if observed != verdict {
             failures.push(format!(
                 "{name}: expected {verdict} ({reason}), got {observed}: {result:?}"
+            ));
+        } else if let Err(rejected) = &result
+            && !rejected.to_string().contains(error)
+        {
+            failures.push(format!(
+                "{name}: expected {verdict} with {error:?} ({reason}), got {rejected}"
             ));
         }
         failures.extend(timeout_failure(name, &result, &script));

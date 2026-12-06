@@ -1128,12 +1128,28 @@ fn seldepth_follows_depth_once_fisher_sends_it() {
 /// A session that states `seldepth` loads only once fisher sends it.
 #[test]
 fn a_record_with_seldepth_loads_only_once_fisher_sends_it() -> io::Result<()> {
-    let record =
-        "info depth 1 seldepth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv e2e4";
-    let info = "info depth 1 seldepth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4";
+    record_with_seldepth("cp 0")
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): e2e4 scores cp 32
+/// at depth 1 (expectations/piece-square-tables/pesto.py; reference.py
+/// `--evaluation=tables`).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_record_with_seldepth_loads_only_once_fisher_sends_it_under_the_tables() -> io::Result<()> {
+    record_with_seldepth("cp 32")
+}
+
+fn record_with_seldepth(score: &str) -> io::Result<()> {
+    let record = format!(
+        "info depth 1 seldepth 1 multipv 1 score {score} nodes 20 nps {{nps}} time {{time}} pv e2e4"
+    );
+    let info = format!(
+        "info depth 1 seldepth 1 multipv 1 score {score} nodes 20 nps 20000 time 1 pv e2e4"
+    );
     let transcript =
         format!("> position startpos\n> go depth 1\n< {record}\n< bestmove e2e4\n! exit\n");
-    let replies = || vec![vec![], vec![info, "bestmove e2e4"]];
+    let replies = || vec![vec![], vec![info.as_str(), "bestmove e2e4"]];
     with_seldepth(true, || {
         run_against_fake_with_allowances(&transcript, replies())
     })?;
@@ -1144,14 +1160,14 @@ fn a_record_with_seldepth_loads_only_once_fisher_sends_it() -> io::Result<()> {
         error,
         format!("fake.uci:3: expected {record:?}, got {info:?}")
     );
-    let missing = "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4";
+    let missing = format!("info depth 1 multipv 1 score {score} nodes 20 nps 20000 time 1 pv e2e4");
     let error = with_seldepth(true, || {
         rejection(run_against_fake_with_allowances(
             &transcript,
-            vec![vec![], vec![missing, "bestmove e2e4"]],
+            vec![vec![], vec![missing.as_str(), "bestmove e2e4"]],
         ))
     });
-    assert!(error.contains(missing), "{error}");
+    assert!(error.contains(&missing), "{error}");
     Ok(())
 }
 
@@ -2240,72 +2256,133 @@ fn rejection(result: io::Result<Vec<String>>) -> String {
 
 #[test]
 fn checks_every_variation_and_uses_the_first_for_bestmove() {
+    every_variation_and_the_first_for_bestmove(&Variations {
+        first: ("e2e4", 0),
+        second: ("d2d4", 0),
+        depth_two: ("d2d4 d7d5", 0),
+    });
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3), where e2e4 and
+/// d2d4 no longer tie: d2d4 at cp 35 comes first and e2e4 at cp 32 second,
+/// and the depth-2 line d2d4 d7d5 ends at 0, its own mirror. The tie the
+/// check above rests on, a bestmove that names the second of two equal
+/// variations, is kept with b2b3 and h2h4, which both score cp -3 (pesto.py;
+/// reference.py `--evaluation=tables` at depth 1).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn checks_every_variation_and_uses_the_first_for_bestmove_under_the_tables() {
+    every_variation_and_the_first_for_bestmove(&Variations {
+        first: ("d2d4", 35),
+        second: ("e2e4", 32),
+        depth_two: ("d2d4 d7d5", 0),
+    });
+    every_variation_and_the_first_for_bestmove(&Variations {
+        first: ("b2b3", -3),
+        second: ("h2h4", -3),
+        depth_two: ("d2d4 d7d5", 0),
+    });
+}
+
+/// Two depth-1 variations from the starting position, best first, and a
+/// depth-2 line, each with its score in centipawns.
+struct Variations {
+    first: (&'static str, i32),
+    second: (&'static str, i32),
+    depth_two: (&'static str, i32),
+}
+
+fn every_variation_and_the_first_for_bestmove(variations: &Variations) {
     // D5 and the MultiPV section of expectations/README.md.
-    let first = "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4";
-    let second = "info depth 1 multipv 2 score cp 0 nodes 20 nps 20000 time 1 pv d2d4";
-    for (depth, multipv, other, bestmove, error) in [
-        (1, 2, second, "bestmove e2e4", ""),
+    let ((first_move, first_cp), (second_move, second_cp)) = (variations.first, variations.second);
+    let (depth_two, depth_two_cp) = variations.depth_two;
+    let line = |multipv: u8, score: i32, nodes: &str, pv: &str| {
+        format!("info depth 1 multipv {multipv} score cp {score} {nodes} pv {pv}")
+    };
+    let first = line(1, first_cp, "nodes 20 nps 20000 time 1", first_move);
+    let second = line(2, second_cp, "nodes 20 nps 20000 time 1", second_move);
+    let cases = [
         (
             1,
             2,
-            second,
-            "bestmove d2d4",
-            "principal variation starts with e2e4",
+            second.clone(),
+            format!("bestmove {first_move}"),
+            String::new(),
         ),
         (
             1,
             2,
-            "info depth 1 multipv 2 score cp 0 nodes 20 nps 20000 time 1 pv e2e4",
-            "bestmove e2e4",
-            "repeated root move",
+            second.clone(),
+            format!("bestmove {second_move}"),
+            format!("principal variation starts with {first_move}"),
         ),
         (
             1,
             2,
-            "info depth 1 multipv 2 score cp 0 nodes 20 nps 20000 time 1 pv e2e5",
-            "bestmove e2e4",
-            "illegal principal variation move",
+            line(2, first_cp, "nodes 20 nps 20000 time 1", first_move),
+            format!("bestmove {first_move}"),
+            "repeated root move".to_owned(),
         ),
         (
             1,
             2,
-            "info depth 1 multipv 2 score cp 0 nodes 20 nps 10000 time 2 pv d2d4",
-            "bestmove e2e4",
-            "disagree on depth, nodes, time or nps",
+            line(2, second_cp, "nodes 20 nps 20000 time 1", "e2e5"),
+            format!("bestmove {first_move}"),
+            "illegal principal variation move".to_owned(),
         ),
         (
             1,
             2,
-            "info depth 1 multipv 2 score cp 0 nodes 21 nps 21000 time 1 pv d2d4",
-            "bestmove e2e4",
-            "disagree on depth, nodes, time or nps",
+            line(2, second_cp, "nodes 20 nps 10000 time 2", second_move),
+            format!("bestmove {first_move}"),
+            "disagree on depth, nodes, time or nps".to_owned(),
+        ),
+        (
+            1,
+            2,
+            line(2, second_cp, "nodes 21 nps 21000 time 1", second_move),
+            format!("bestmove {first_move}"),
+            "disagree on depth, nodes, time or nps".to_owned(),
         ),
         (
             2,
             2,
-            "info depth 2 multipv 2 score cp 0 nodes 20 nps 20000 time 1 pv d2d4 d7d5",
-            "bestmove e2e4",
-            "disagree on depth, nodes, time or nps",
+            format!(
+                "info depth 2 multipv 2 score cp {depth_two_cp} nodes 20 nps 20000 time 1 pv {depth_two}"
+            ),
+            format!("bestmove {first_move}"),
+            "disagree on depth, nodes, time or nps".to_owned(),
         ),
         (
             1,
             3,
-            "info depth 1 multipv 3 score cp 0 nodes 20 nps 20000 time 1 pv d2d4",
-            "bestmove e2e4",
-            "expected multipv 2",
+            format!(
+                "info depth 1 multipv 3 score cp {second_cp} nodes 20 nps 20000 time 1 pv {second_move}"
+            ),
+            format!("bestmove {first_move}"),
+            "expected multipv 2".to_owned(),
         ),
-    ] {
+    ];
+    for (depth, multipv, other, bestmove, error) in cases {
+        let other_cp = other
+            .split(" score cp ")
+            .nth(1)
+            .and_then(|rest| rest.split(' ').next())
+            .unwrap_or_default();
         let transcript = format!(
             "> go depth 1\n< {first}\n\
-             < info depth {depth} multipv {multipv} score cp 0 nodes {{nodes}} nps {{nps}} time {{time}} pv {{pv}}\n\
+             < info depth {depth} multipv {multipv} score cp {other_cp} nodes {{nodes}} nps {{nps}} time {{time}} pv {{pv}}\n\
              < bestmove {{legal}}\n! exit\n"
         );
-        let result = run_against_fake(&transcript, vec![vec![first, other, bestmove]]);
+        let result = run_against_fake(
+            &transcript,
+            vec![vec![first.as_str(), other.as_str(), bestmove.as_str()]],
+        );
         if error.is_empty() {
             assert!(result.is_ok(), "{result:?}");
         } else {
             let rejected = rejection(result);
-            assert!(rejected.contains(error), "{rejected:?}");
+            assert!(rejected.contains(&error), "{rejected:?}");
         }
     }
 }
@@ -2330,14 +2407,27 @@ fn bestmove_uses_the_documented_spelling() {
 
 #[test]
 fn bestmove_comparison_uses_only_the_best_move() -> io::Result<()> {
-    for ponder in ["e7e5", "d7d5"] {
-        let info =
-            format!("info depth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv e2e4 {ponder}");
+    bestmove_comparison([("e7e5", 0), ("d7d5", 0)])
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): e2e4 e7e5 ends
+/// at 0, its own mirror, and e2e4 d7d5 at -3 (pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn bestmove_comparison_uses_only_the_best_move_under_the_tables() -> io::Result<()> {
+    bestmove_comparison([("e7e5", 0), ("d7d5", -3)])
+}
+
+fn bestmove_comparison(ponders: [(&str, i32); 2]) -> io::Result<()> {
+    for (ponder, score) in ponders {
+        let info = format!(
+            "info depth 2 multipv 1 score cp {score} nodes 1 nps 1000 time 1 pv e2e4 {ponder}"
+        );
         let bestmove = format!("bestmove e2e4 ponder {ponder}");
-        let moves = run_against_fake(
-            "> go depth 2\n< info depth 2 multipv 1 score cp 0 nodes 1 nps 1000 time 1 pv {pv}\n< bestmove {legal}\n! exit\n",
-            vec![vec![&info, &bestmove]],
-        )?;
+        let transcript = format!(
+            "> go depth 2\n< info depth 2 multipv 1 score cp {score} nodes 1 nps 1000 time 1 pv {{pv}}\n< bestmove {{legal}}\n! exit\n"
+        );
+        let moves = run_against_fake(&transcript, vec![vec![&info, &bestmove]])?;
         assert_eq!(moves, ["e2e4"]);
     }
     Ok(())
@@ -2345,6 +2435,18 @@ fn bestmove_comparison_uses_only_the_best_move() -> io::Result<()> {
 
 #[test]
 fn rejects_variations_in_the_wrong_score_order() {
+    variations_in_the_wrong_score_order([100, 0]);
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): e2e4 d7d5 e4d5
+/// ends at 95 and d2d4 d7d5 g1f3 at 36 (pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn rejects_variations_in_the_wrong_score_order_under_the_tables() {
+    variations_in_the_wrong_score_order([95, 36]);
+}
+
+fn variations_in_the_wrong_score_order([capture, quiet]: [i32; 2]) {
     // D13 ranks the scores. Both starting-position variations pass D5:
     // exd5 wins a pawn, and the line ending Nf3 leaves material equal.
     let transcript = "> go depth 3\n\
@@ -2354,8 +2456,12 @@ fn rejects_variations_in_the_wrong_score_order() {
     let ordered = run_against_fake(
         transcript,
         vec![vec![
-            "info depth 3 multipv 1 score cp 100 nodes 60 nps 60000 time 1 pv e2e4 d7d5 e4d5",
-            "info depth 3 multipv 2 score cp 0 nodes 60 nps 60000 time 1 pv d2d4 d7d5 g1f3",
+            &format!(
+                "info depth 3 multipv 1 score cp {capture} nodes 60 nps 60000 time 1 pv e2e4 d7d5 e4d5"
+            ),
+            &format!(
+                "info depth 3 multipv 2 score cp {quiet} nodes 60 nps 60000 time 1 pv d2d4 d7d5 g1f3"
+            ),
             "bestmove e2e4 ponder d7d5",
         ]],
     );
@@ -2364,8 +2470,12 @@ fn rejects_variations_in_the_wrong_score_order() {
     let reversed = run_against_fake(
         transcript,
         vec![vec![
-            "info depth 3 multipv 1 score cp 0 nodes 60 nps 60000 time 1 pv d2d4 d7d5 g1f3",
-            "info depth 3 multipv 2 score cp 100 nodes 60 nps 60000 time 1 pv e2e4 d7d5 e4d5",
+            &format!(
+                "info depth 3 multipv 1 score cp {quiet} nodes 60 nps 60000 time 1 pv d2d4 d7d5 g1f3"
+            ),
+            &format!(
+                "info depth 3 multipv 2 score cp {capture} nodes 60 nps 60000 time 1 pv e2e4 d7d5 e4d5"
+            ),
             "bestmove d2d4 ponder d7d5",
         ]],
     );
@@ -2661,6 +2771,19 @@ fn the_runner_uses_stockfish_whitespace() {
 
 #[test]
 fn multipv_setoption_uses_stockfish_whitespace() -> io::Result<()> {
+    multipv_setoption_whitespace([0, 0])
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): at depth 1 from
+/// the starting position g1f3 alone is best at cp 36 and d2d4 second at cp
+/// 35 (reference.py `--past-the-horizon --evaluation=tables`).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn multipv_setoption_uses_stockfish_whitespace_under_the_tables() -> io::Result<()> {
+    multipv_setoption_whitespace([36, 35])
+}
+
+fn multipv_setoption_whitespace([first, second]: [i32; 2]) -> io::Result<()> {
     // option-values.uci requires a diagnostic and retains the setting
     // when a declared option receives a malformed value.
     for (name, separator, value) in [
@@ -2677,14 +2800,16 @@ fn multipv_setoption_uses_stockfish_whitespace() -> io::Result<()> {
         let (diagnostic, second_variation) = if value == "2" {
             (
                 "",
-                "< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}\n",
+                format!(
+                    "< info depth 1 multipv 2 score cp {second} nodes {{nodes}} nps {{nps}} time {{time}} pv {{pv}}\n"
+                ),
             )
         } else {
-            ("< info string {message:MultiPV}\n", "")
+            ("< info string {message:MultiPV}\n", String::new())
         };
         let transcript = format!(
             "> {command}\n> isready\n{diagnostic}< readyok\n> go depth 1\n\
-             < info depth 1 multipv 1 score cp 0 nodes {{nodes}} nps {{nps}} time {{time}} pv {{pv}}\n\
+             < info depth 1 multipv 1 score cp {first} nodes {{nodes}} nps {{nps}} time {{time}} pv {{pv}}\n\
              {second_variation}< bestmove {{legal}}\n> quit\n! exit\n"
         );
         run_transcript(name, &transcript, HANG_TIMEOUT, Engine::start)?;
@@ -2738,6 +2863,20 @@ fn the_runner_tracks_kingside_castling_spellings() -> Result<(), String> {
 
 #[test]
 fn the_runner_keeps_the_position_after_a_malformed_fen_with_a_castling_alias() -> io::Result<()> {
+    position_kept_after_a_castling_alias(-900)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): h8g8, the one
+/// legal move, scores cp -1022 at depth 1 (reference.py
+/// `--past-the-horizon --evaluation=tables`).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_runner_keeps_the_position_after_a_malformed_fen_with_a_castling_alias_under_the_tables()
+-> io::Result<()> {
+    position_kept_after_a_castling_alias(-1022)
+}
+
+fn position_kept_after_a_castling_alias(score: i32) -> io::Result<()> {
     for (field, castling_error) in [
         ("KK", "castling rights must not contain duplicates"),
         ("H", "castling rights must use K, Q, k, q, or -"),
@@ -2773,7 +2912,7 @@ fn the_runner_keeps_the_position_after_a_malformed_fen_with_a_castling_alias() -
                  > position fen {fen}\n> isready\n\
                  < info string position rejected: invalid FEN: {diagnostic}\n< readyok\n\
                  > go depth 1\n\
-                 < info depth 1 multipv 1 score cp -900 nodes 1 nps {{nps}} time {{time}} pv h8g8\n\
+                 < info depth 1 multipv 1 score cp {score} nodes 1 nps {{nps}} time {{time}} pv h8g8\n\
                  < bestmove {{legal}}\n> quit\n! exit\n"
             );
             run_transcript(&fen, &transcript, HANG_TIMEOUT, Engine::start)?;
@@ -2799,21 +2938,32 @@ fn a_position_fisher_rejects_leaves_the_position_in_place() {
 
 #[test]
 fn a_command_sent_during_a_finite_search_makes_the_position_unknown() {
+    command_during_a_finite_search(0);
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): e2e4 scores cp
+/// 32 at depth 1 (pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_command_sent_during_a_finite_search_makes_the_position_unknown_under_the_tables() {
+    command_during_a_finite_search(32);
+}
+
+fn command_during_a_finite_search(e4: i32) {
     // fisher may have finished depth 1 and accepted the position, or not.
     let transcript = |score: &str| {
         format!(
             "> go depth 1\n> position startpos\n\
-             < info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4\n\
+             < info depth 1 multipv 1 score cp {e4} nodes 20 nps 20000 time 1 pv e2e4\n\
              < bestmove e2e4\n> go depth 4\n< info depth 4 score {score} nodes {{nodes}}\n\
              < bestmove e2e4\n! exit\n"
         )
     };
+    let depth_one =
+        format!("info depth 1 multipv 1 score cp {e4} nodes 20 nps 20000 time 1 pv e2e4");
     let replies = || {
         vec![
-            vec![
-                "info depth 1 multipv 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4",
-                "bestmove e2e4",
-            ],
+            vec![depth_one.as_str(), "bestmove e2e4"],
             vec![],
             vec!["info depth 4 score cp 0 nodes 99", "bestmove e2e4"],
         ]
@@ -2996,6 +3146,13 @@ fn a_rejected_go_loses_attribution_for_the_rest_of_the_session() {
 // prefix has a material score of 0.
 const QUIET_VARIATION: [&str; 4] = ["e2e4", "e7e5", "g1f3", "b8c6"];
 
+/// The score of each prefix of `QUIET_VARIATION`, from White: the
+/// evaluation at its end. By the material count every prefix leaves the
+/// material level; under `PeSTO`'s tables (fisher-b2e.3) they end at 32, 0
+/// (e2e4 e7e5 is its own mirror), 36 and 3 (pesto.py).
+const QUIET_VARIATION_SCORES: [i32; 4] = [0; 4];
+const QUIET_VARIATION_SCORES_UNDER_THE_TABLES: [i32; 4] = [32, 0, 36, 3];
+
 fn replay_startpos_line(variation: &[&str], score: i32) -> io::Result<Vec<String>> {
     replay_line(
         "startpos",
@@ -3050,15 +3207,33 @@ fn rejects_illegal_principal_variation_moves_at_depths_one_to_four() {
 
 #[test]
 fn rejects_principal_variation_score_mismatches_at_depths_one_to_four() -> io::Result<()> {
+    score_mismatches_at_depths_one_to_four(QUIET_VARIATION_SCORES, "material")
+}
+
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn rejects_principal_variation_score_mismatches_at_depths_one_to_four_under_the_tables()
+-> io::Result<()> {
+    score_mismatches_at_depths_one_to_four(QUIET_VARIATION_SCORES_UNDER_THE_TABLES, "evaluation")
+}
+
+fn score_mismatches_at_depths_one_to_four(scores: [i32; 4], name: &str) -> io::Result<()> {
     let mut variation = Vec::new();
     for movement in QUIET_VARIATION {
         variation.push(movement);
         let depth = variation.len();
-        replay_startpos_line(&variation, 0)?;
-        let error = rejection(replay_startpos_line(&variation, 100));
+        let score = *scores
+            .get(depth - 1)
+            .ok_or_else(|| io::Error::other("no score for the depth"))?;
+        replay_startpos_line(&variation, score)?;
+        let error = rejection(replay_startpos_line(&variation, score + 100));
+        let expected = format!(
+            "principal variation ends with {name} {score}, not the score {}",
+            score + 100
+        );
         assert!(
-            error.contains("principal variation ends with material 0, not the score 100"),
-            "depth {depth}: expected a material mismatch, got {error:?}"
+            error.contains(&expected),
+            "depth {depth}: expected a mismatch, got {error:?}"
         );
     }
     Ok(())
@@ -3091,6 +3266,16 @@ fn assert_replay_rejection(result: io::Result<Vec<String>>, depth: usize, expect
 
 #[test]
 fn rejects_short_nonterminal_variations() -> io::Result<()> {
+    short_nonterminal_variations(QUIET_VARIATION_SCORES)
+}
+
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn rejects_short_nonterminal_variations_under_the_tables() -> io::Result<()> {
+    short_nonterminal_variations(QUIET_VARIATION_SCORES_UNDER_THE_TABLES)
+}
+
+fn short_nonterminal_variations(scores: [i32; 4]) -> io::Result<()> {
     let short = ["e2e4"];
     assert!(
         !reference_line_end("startpos", &short)?
@@ -3101,9 +3286,15 @@ fn rejects_short_nonterminal_variations() -> io::Result<()> {
     for movement in QUIET_VARIATION.into_iter().skip(1) {
         full.push(movement);
         let depth = full.len();
-        replay_line("startpos", depth, "cp 0", &full)?;
+        let score = format!(
+            "cp {}",
+            scores
+                .get(depth - 1)
+                .ok_or_else(|| io::Error::other("no score for the depth"))?
+        );
+        replay_line("startpos", depth, &score, &full)?;
         assert_replay_rejection(
-            replay_line("startpos", depth, "cp 0", &short),
+            replay_line("startpos", depth, &score, &short),
             depth,
             &format!("principal variation expected {depth} plies, got 1"),
         );
@@ -3113,6 +3304,16 @@ fn rejects_short_nonterminal_variations() -> io::Result<()> {
 
 #[test]
 fn rejects_variations_longer_than_the_depth() -> io::Result<()> {
+    variations_longer_than_the_depth(QUIET_VARIATION_SCORES)
+}
+
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn rejects_variations_longer_than_the_depth_under_the_tables() -> io::Result<()> {
+    variations_longer_than_the_depth(QUIET_VARIATION_SCORES_UNDER_THE_TABLES)
+}
+
+fn variations_longer_than_the_depth(scores: [i32; 4]) -> io::Result<()> {
     // The replay of a search that stops at the horizon (fisher-esh.2).
     with_horizon(false, || {
         let mut variation = Vec::new();
@@ -3131,7 +3332,10 @@ fn rejects_variations_longer_than_the_depth() -> io::Result<()> {
                 );
             }
             if length <= usize::from(REPLAY_DEPTH) {
-                replay_startpos_line(&variation, 0)?;
+                let score = scores
+                    .get(length - 1)
+                    .ok_or_else(|| io::Error::other("no score for the length"))?;
+                replay_startpos_line(&variation, *score)?;
             }
         }
         Ok(())
@@ -3293,6 +3497,19 @@ fn chess_from_fen(fen: &str) -> io::Result<Chess> {
 
 #[test]
 fn with_tables_a_variation_may_end_at_a_table_position_with_its_score() -> io::Result<()> {
+    variation_ends_at_a_table_position(400)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): at the horizon
+/// d4e5 ends at 373 for Black, where the material count gave 400 (pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn with_tables_a_variation_may_end_at_a_table_position_with_its_score_under_the_tables()
+-> io::Result<()> {
+    variation_ends_at_a_table_position(373)
+}
+
+fn variation_ends_at_a_table_position(at_the_horizon: i32) -> io::Result<()> {
     let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
     let empty = principal_variation::Tables::open([syzygy_directory("empty").as_path()])?;
     for (fen, movement, score) in [
@@ -3356,7 +3573,7 @@ fn with_tables_a_variation_may_end_at_a_table_position_with_its_score() -> io::R
         &[],
         &chess_from_fen(WON_CAPTURE)?,
         1,
-        400,
+        at_the_horizon,
         ["d4e5"],
     )
     .map_err(io::Error::other)?;
@@ -3812,6 +4029,18 @@ const LOST_CAPTURE_LINE: [&str; 5] = ["c5b5", "a6a7", "b5c6", "a7a8q", "c6b5"];
 
 #[test]
 fn past_the_horizon_with_tables_a_line_may_run_past_the_depth() -> io::Result<()> {
+    line_may_run_past_the_depth([-1000, 1000, 100])
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): the three lines
+/// end at -1026, 1062 and 117 for the root's side (pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn past_the_horizon_with_tables_a_line_may_run_past_the_depth_under_the_tables() -> io::Result<()> {
+    line_may_run_past_the_depth([-1026, 1062, 117])
+}
+
+fn line_may_run_past_the_depth([lost_line, mate_line, won_line]: [i32; 3]) -> io::Result<()> {
     let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
     let lost = chess_from_fen(LOST_CAPTURE)?;
     let mate = chess_from_fen(WON_CAPTURE_MATE)?;
@@ -3823,7 +4052,7 @@ fn past_the_horizon_with_tables_a_line_may_run_past_the_depth() -> io::Result<()
         &[],
         &lost,
         3,
-        -1000,
+        lost_line,
         LOST_CAPTURE_LINE,
     )
     .map_err(io::Error::other)?;
@@ -3833,7 +4062,7 @@ fn past_the_horizon_with_tables_a_line_may_run_past_the_depth() -> io::Result<()
         &[],
         &mate,
         1,
-        1000,
+        mate_line,
         ["h5h7", "a7b8"],
     )
     .map_err(io::Error::other)?;
@@ -3844,7 +4073,7 @@ fn past_the_horizon_with_tables_a_line_may_run_past_the_depth() -> io::Result<()
         &[],
         &won,
         1,
-        100,
+        won_line,
         ["d4e5", "g3f2"],
     )
     .map_err(io::Error::other)?;
@@ -3865,7 +4094,7 @@ fn past_the_horizon_with_tables_a_line_may_run_past_the_depth() -> io::Result<()
             &[],
             &lost,
             3,
-            -1000,
+            lost_line,
             LOST_CAPTURE_LINE
         ),
         Err(format!(
@@ -3873,7 +4102,14 @@ fn past_the_horizon_with_tables_a_line_may_run_past_the_depth() -> io::Result<()
         ))
     );
     assert_eq!(
-        principal_variation::verify_with_tables(&committed, &[], &mate, 1, 1000, ["h5h7", "a7b8"]),
+        principal_variation::verify_with_tables(
+            &committed,
+            &[],
+            &mate,
+            1,
+            mate_line,
+            ["h5h7", "a7b8"]
+        ),
         Err(format!(
             "{WON_CAPTURE_MATE}: principal variation exceeds depth 1"
         ))
@@ -3883,6 +4119,20 @@ fn past_the_horizon_with_tables_a_line_may_run_past_the_depth() -> io::Result<()
 
 #[test]
 fn past_the_horizon_with_tables_a_wrong_line_fails() -> io::Result<()> {
+    wrong_line_fails(([-1000, 1000, 400], "material"))
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): the lines end at
+/// -1026 and 1062, and d4e5 at the horizon at 373 (pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn past_the_horizon_with_tables_a_wrong_line_fails_under_the_tables() -> io::Result<()> {
+    wrong_line_fails(([-1026, 1062, 373], "evaluation"))
+}
+
+fn wrong_line_fails(
+    ([lost_line, mate_line, won_at_the_horizon], name): ([i32; 3], &str),
+) -> io::Result<()> {
     let committed = principal_variation::Tables::open([syzygy_directory("").as_path()])?;
     let lost = chess_from_fen(LOST_CAPTURE)?;
     let mate = chess_from_fen(WON_CAPTURE_MATE)?;
@@ -3899,7 +4149,7 @@ fn past_the_horizon_with_tables_a_wrong_line_fails() -> io::Result<()> {
     };
     // After a7b8 Black is to move no more.
     assert_eq!(
-        replay(&mate, 1, 1000, &["h5h7", "a7b8", "b8c8"]),
+        replay(&mate, 1, mate_line, &["h5h7", "a7b8", "b8c8"]),
         Err(format!(
             "{WON_CAPTURE_MATE}: illegal principal variation move b8c8 after 2 plies"
         ))
@@ -3908,18 +4158,18 @@ fn past_the_horizon_with_tables_a_wrong_line_fails() -> io::Result<()> {
     assert_eq!(
         replay(&mate, 1, 900, &["h5h7", "a7b8"]),
         Err(format!(
-            "{WON_CAPTURE_MATE}: principal variation ends with material 1000, not the score 900"
+            "{WON_CAPTURE_MATE}: principal variation ends with {name} {mate_line}, not the score 900"
         ))
     );
     assert_eq!(
         replay(&lost, 3, -700, &LOST_CAPTURE_LINE),
         Err(format!(
-            "{LOST_CAPTURE}: principal variation ends with material -1000, not the score -700"
+            "{LOST_CAPTURE}: principal variation ends with {name} {lost_line}, not the score -700"
         ))
     );
     // A quiet move past the horizon, out of check.
     assert_eq!(
-        replay(&lost, 3, -1000, &["c5b5", "a6a7", "b5c6", "h4g4"]),
+        replay(&lost, 3, lost_line, &["c5b5", "a6a7", "b5c6", "h4g4"]),
         Err(format!(
             "{LOST_CAPTURE}: principal variation plays h4g4 after 3 plies, past the horizon, \
              which is neither a capture nor a promotion to a queen, out of check"
@@ -3927,7 +4177,7 @@ fn past_the_horizon_with_tables_a_wrong_line_fails() -> io::Result<()> {
     );
     // A line that stops where its side is in check, which may not stand pat.
     assert_eq!(
-        replay(&mate, 1, 1000, &["h5h7"]),
+        replay(&mate, 1, mate_line, &["h5h7"]),
         Err(format!(
             "{WON_CAPTURE_MATE}: principal variation ends in check after 1 plies, \
              where the side to move may not stand pat"
@@ -3938,7 +4188,7 @@ fn past_the_horizon_with_tables_a_wrong_line_fails() -> io::Result<()> {
     assert_eq!(
         replay(&won, 1, 19_999, &["d4e5"]),
         Err(format!(
-            "{WON_CAPTURE}: principal variation ends with material 400, not the score 19999"
+            "{WON_CAPTURE}: principal variation ends with {name} {won_at_the_horizon}, not the score 19999"
         ))
     );
     Ok(())
@@ -4027,9 +4277,22 @@ fn replay_line_with_tables(
 #[test]
 fn the_runner_replays_a_syzygy_session_past_the_horizon_when_it_expects_that_search()
 -> io::Result<()> {
+    syzygy_session_past_the_horizon(["cp -1000", "cp 1000"])
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): the two lines end
+/// at -1026 and 1062 (pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_runner_replays_a_syzygy_session_past_the_horizon_when_it_expects_that_search_under_the_tables()
+-> io::Result<()> {
+    syzygy_session_past_the_horizon(["cp -1026", "cp 1062"])
+}
+
+fn syzygy_session_past_the_horizon([lost_line, mate_line]: [&str; 2]) -> io::Result<()> {
     for (position, depth, score, line) in [
-        (LOST_CAPTURE, 3, "cp -1000", &LOST_CAPTURE_LINE[..]),
-        (WON_CAPTURE_MATE, 1, "cp 1000", &["h5h7", "a7b8"]),
+        (LOST_CAPTURE, 3, lost_line, &LOST_CAPTURE_LINE[..]),
+        (WON_CAPTURE_MATE, 1, mate_line, &["h5h7", "a7b8"]),
     ] {
         with_horizon(true, || {
             replay_line_with_tables(position, depth, score, line)
@@ -4081,12 +4344,25 @@ fn accepts_a_variation_that_ends_at_a_third_occurrence_with_score_0() -> io::Res
 #[test]
 fn the_replay_sees_a_third_occurrence_only_with_the_moves_of_the_position_command() -> io::Result<()>
 {
+    third_occurrence_only_with_the_moves(1400, "material")
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): from the FEN
+/// alone, a2b1 ends at 1433 for Black (pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_replay_sees_a_third_occurrence_only_with_the_moves_of_the_position_command_under_the_tables()
+-> io::Result<()> {
+    third_occurrence_only_with_the_moves(1433, "evaluation")
+}
+
+fn third_occurrence_only_with_the_moves(score: i32, name: &str) -> io::Result<()> {
     // From the FEN alone, a2b1 leaves material of 1400 and no draw.
-    replay_line(OPENING_4_FEN, 1, "cp 1400", &["a2b1"])?;
+    replay_line(OPENING_4_FEN, 1, &format!("cp {score}"), &["a2b1"])?;
     assert_replay_rejection(
         replay_line(OPENING_4_FEN, 1, "cp 0", &["a2b1"]),
         1,
-        "principal variation ends with material 1400, not the score 0",
+        &format!("principal variation ends with {name} {score}, not the score 0"),
     );
     for depth in 2..=4 {
         assert_replay_rejection(
@@ -4100,9 +4376,22 @@ fn the_replay_sees_a_third_occurrence_only_with_the_moves_of_the_position_comman
 
 #[test]
 fn accepts_a_variation_that_ends_at_a_halfmove_clock_of_100_with_score_0() -> io::Result<()> {
+    ends_at_a_halfmove_clock_of_100(1400)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): after c1c2 the
+/// evaluation is 1385 for White (pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn accepts_a_variation_that_ends_at_a_halfmove_clock_of_100_with_score_0_under_the_tables()
+-> io::Result<()> {
+    ends_at_a_halfmove_clock_of_100(1385)
+}
+
+fn ends_at_a_halfmove_clock_of_100(capture: i32) -> io::Result<()> {
     let root = "fen 8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80";
     // The capture resets the halfmove clock: material decides.
-    replay_line(root, 1, "cp 1400", &["c1c2"])?;
+    replay_line(root, 1, &format!("cp {capture}"), &["c1c2"])?;
     for depth in 1..=3 {
         replay_line(root, depth, "cp 0", &["c1b1"])?;
         assert_replay_rejection(
@@ -4326,11 +4615,24 @@ mod past_the_horizon {
     #[test]
     fn a_capture_taken_back_past_the_depth_ends_where_the_material_is_the_score() -> io::Result<()>
     {
-        assert_eq!(replay(QUEEN, 1, -100, &["d1d5", "c6d5"])?, Ok(()));
+        capture_taken_back(-100, "material")
+    }
+
+    /// The check above under `PeSTO`'s tables (fisher-b2e.3): after Qxd5
+    /// cxd5 the evaluation is -87 for White (pesto.py).
+    #[test]
+    #[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+    fn a_capture_taken_back_past_the_depth_ends_where_the_evaluation_is_the_score() -> io::Result<()>
+    {
+        capture_taken_back(-87, "evaluation")
+    }
+
+    fn capture_taken_back(end: i32, name: &str) -> io::Result<()> {
+        assert_eq!(replay(QUEEN, 1, end, &["d1d5", "c6d5"])?, Ok(()));
         assert_eq!(
             replay(QUEEN, 1, 800, &["d1d5", "c6d5"])?,
             Err(format!(
-                "{QUEEN}: principal variation ends with material -100, not the score 800"
+                "{QUEEN}: principal variation ends with {name} {end}, not the score 800"
             ))
         );
         assert_eq!(
@@ -4338,7 +4640,7 @@ mod past_the_horizon {
                 &[],
                 &chess_from_fen(QUEEN)?,
                 1,
-                -100,
+                end,
                 ["d1d5", "c6d5"]
             ),
             Err(format!("{QUEEN}: principal variation exceeds depth 1"))
@@ -4360,7 +4662,20 @@ mod past_the_horizon {
 
     #[test]
     fn past_the_depth_a_side_in_check_plays_any_move_and_may_not_stand_pat() -> io::Result<()> {
-        assert_eq!(replay(CHECK, 1, 500, &["h1d5", "g8h7", "d5a8"])?, Ok(()));
+        side_in_check_plays_any_move(500)
+    }
+
+    /// The check above under `PeSTO`'s tables (fisher-b2e.3): after Qxd5+
+    /// Kh7 Qxa8 the evaluation is -555 for Black (pesto.py).
+    #[test]
+    #[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+    fn past_the_depth_a_side_in_check_plays_any_move_and_may_not_stand_pat_under_the_tables()
+    -> io::Result<()> {
+        side_in_check_plays_any_move(555)
+    }
+
+    fn side_in_check_plays_any_move(end: i32) -> io::Result<()> {
+        assert_eq!(replay(CHECK, 1, end, &["h1d5", "g8h7", "d5a8"])?, Ok(()));
         assert_eq!(
             replay(CHECK, 1, 0, &["h1d5"])?,
             Err(format!(
@@ -4388,15 +4703,29 @@ mod past_the_horizon {
     /// passes the `{pv}` allowance and the replay.
     #[test]
     fn the_runner_accepts_a_variation_past_the_depth_under_the_pv_allowance() -> io::Result<()> {
-        let info = "info depth 1 multipv 1 score cp -100 nodes 2 nps 2000 time 1 pv d1d5 c6d5";
+        variation_past_the_depth_under_the_pv_allowance(-100)
+    }
+
+    /// The check above under `PeSTO`'s tables (fisher-b2e.3): the line ends
+    /// at -87 (pesto.py).
+    #[test]
+    #[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+    fn the_runner_accepts_a_variation_past_the_depth_under_the_pv_allowance_under_the_tables()
+    -> io::Result<()> {
+        variation_past_the_depth_under_the_pv_allowance(-87)
+    }
+
+    fn variation_past_the_depth_under_the_pv_allowance(score: i32) -> io::Result<()> {
+        let info =
+            format!("info depth 1 multipv 1 score cp {score} nodes 2 nps 2000 time 1 pv d1d5 c6d5");
         let bestmove = "bestmove d1d5 ponder c6d5";
         let transcript = format!(
             "> position fen {QUEEN}\n> go depth 1\n\
-             < info depth 1 multipv 1 score cp -100 nodes {{nodes}} nps {{nps}} time {{time}} pv {{pv}}\n\
+             < info depth 1 multipv 1 score cp {score} nodes {{nodes}} nps {{nps}} time {{time}} pv {{pv}}\n\
              < {bestmove}\n! exit\n"
         );
         super::with_horizon(true, || {
-            super::run_against_fake(&transcript, vec![vec![], vec![info, bestmove]])
+            super::run_against_fake(&transcript, vec![vec![], vec![info.as_str(), bestmove]])
         })?;
         Ok(())
     }
@@ -4583,6 +4912,18 @@ fn below_the_limit_or_the_probe_depth_a_position_is_no_table_position() -> io::R
 
 #[test]
 fn a_root_with_more_pieces_than_the_limit_is_not_ranked() -> io::Result<()> {
+    more_pieces_than_the_limit(100)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): after c6c5 the
+/// evaluation is 107 for Black (pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_root_with_more_pieces_than_the_limit_is_not_ranked_under_the_tables() -> io::Result<()> {
+    more_pieces_than_the_limit(107)
+}
+
+fn more_pieces_than_the_limit(after_c6c5: i32) -> io::Result<()> {
     let start = chess_from_fen(RANKED_WON)?;
     let limited = principal_variation::Tables::open([syzygy_directory("").as_path()])?
         .with_options(options(1, true, 0));
@@ -4593,7 +4934,7 @@ fn a_root_with_more_pieces_than_the_limit_is_not_ranked() -> io::Result<()> {
             "{RANKED_WON}: principal variation expected 2 plies, got 1"
         ))
     );
-    principal_variation::verify_with_tables(&limited, &[], &start, 1, 100, ["c6c5"])
+    principal_variation::verify_with_tables(&limited, &[], &start, 1, after_c6c5, ["c6c5"])
         .map_err(io::Error::other)
 }
 

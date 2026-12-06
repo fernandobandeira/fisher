@@ -83,6 +83,20 @@ fn ranked_root_hits_reach_the_gui() -> io::Result<()> {
 
 #[test]
 fn the_probe_limit_changes_the_real_workers_search() -> io::Result<()> {
+    probe_limit_changes_the_real_workers_search(400)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): with a limit of 3
+/// the four pieces are not probed, and depth 2 scores cp 398
+/// (expectations/searchmoves/reference.py `--past-the-horizon
+/// --evaluation=tables`, f2d3 alone).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_probe_limit_changes_the_real_workers_search_under_the_tables() -> io::Result<()> {
+    probe_limit_changes_the_real_workers_search(398)
+}
+
+fn probe_limit_changes_the_real_workers_search(depth_two: i32) -> io::Result<()> {
     // expectations/uci/syzygy/options/limit-3.uci:37 stages cp 400 with
     // no hits and the same catalog, limit and position on the first go.
     // The session defaults to MultiPV 1, which the transcript sets explicitly.
@@ -98,7 +112,7 @@ fn the_probe_limit_changes_the_real_workers_search() -> io::Result<()> {
     assert!(
         output.lines().any(|line| {
             line.starts_with("info depth 2 seldepth ")
-                && line.contains(" multipv 1 score cp 400 ")
+                && line.contains(&format!(" multipv 1 score cp {depth_two} "))
                 && line.contains(" tbhits 0 ")
         }),
         "{output}"

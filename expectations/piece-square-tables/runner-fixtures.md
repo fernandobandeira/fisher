@@ -13,8 +13,9 @@ of fisher-b2e.3 restage, and are not here.
 Every value is either the evaluation at the end of a hand-written variation,
 from `pesto.py`, or the score of fisher's real search at depth 1 or 2, from
 `../searchmoves/reference.py --past-the-horizon --evaluation=tables`. None
-came from fisher. `pesto.py` gives the material column below for the
-material count too, which reproduces every literal of today.
+came from fisher. The material column below is the material count at the
+end of each variation, from `material` in `../searchmoves/reference.py`, and
+reproduces every literal of today.
 
 | Position and variation | Material count | Tables |
 |---|---|---|
@@ -38,8 +39,9 @@ material count too, which reproduces every literal of today.
 
 ## Successors
 
-Each is named `<check>_under_the_tables` (the two checks whose names say
-"material" say "evaluation" instead). Each carries `#[ignore = "fisher-b2e.4
+Each is named `<check>_under_the_tables`, except one: the successor of
+`past_the_horizon::a_capture_taken_back_past_the_depth_ends_where_the_material_is_the_score`
+is `…_ends_where_the_evaluation_is_the_score`. Each carries `#[ignore = "fisher-b2e.4
 activates it: ..."]` and runs the body of the check it replaces with the
 values above. Run with `--ignored`, all 26 fail on today's search. On a
 scratch tree whose search and replays evaluate by the tables (not

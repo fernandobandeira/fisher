@@ -42,22 +42,31 @@ pass on both.
 
 ## Activation
 
-fisher-b2e.4, in `crates/search/src/tests/draws/staged.rs`:
+This is step 5 of the [README's activation](README.md#activation). In
+`crates/search/src/tests/draws/staged.rs`, fisher-b2e.4:
 
 1. keeps the declaration `pub(in crate::tests) const ROOTS: [Root; 6]` and
-   its name, and replaces its initializer with the array of
-   `ROOTS_UNDER_THE_TABLES`. The small corpus of
-   `past_the_horizon/staged.rs` imports `ROOTS` and reads only its positions
-   and moves, which are the same; `ROOTS_UNDER_THE_TABLES` is private, so it
-   cannot be imported in its place;
-2. points the three draw successors at `&ROOTS`, deletes
-   `ROOTS_UNDER_THE_TABLES`, and moves the sources in its doc comment to
-   that of `ROOTS`;
-3. removes the `ignore` of each of the six successors and deletes the check
-   each replaces.
+   its name, gives it the array of `ROOTS_UNDER_THE_TABLES`, and adds the
+   doc comment of `ROOTS_UNDER_THE_TABLES` below its own, after a `///`
+   line. The small corpus of `past_the_horizon/staged.rs` imports `ROOTS`
+   and reads only its positions and moves, which are the same.
+   `ROOTS_UNDER_THE_TABLES` is private, so it cannot be imported in its
+   place;
+2. points the three draw successors at `&ROOTS`, in place of
+   `&ROOTS_UNDER_THE_TABLES`;
+3. deletes `ROOTS_UNDER_THE_TABLES`.
 
-Simulated on 2026-12-06 in a scratch copy of this branch whose search and
-replays evaluate by the tables: it compiles without a warning in the tests,
-the six successors and both Qg5 checks pass, and so does
+The six successors then follow the rule for a successor, in step 9 of the
+README:
+- three in `draws/staged.rs`;
+- `depth_zero_neither_ranks_nor_reads_the_tables_under_the_tables` in
+  `crates/search/src/tests/syzygy.rs`;
+- `kept_unbeaten_table_win_under_the_tables` and
+  `kept_depth_zero_under_the_tables` in
+  `crates/search/src/tests/syzygy/past_the_horizon.rs`.
+
+Rehearsed with the whole activation on 2026-12-06 (the README has the
+counts). The tests compile without a warning, the six successors and both
+Qg5 checks pass, and so does
 `the_reference_passes_the_comparison_on_the_small_corpus`, which reads
 `ROOTS`.

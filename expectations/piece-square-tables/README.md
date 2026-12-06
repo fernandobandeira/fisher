@@ -559,7 +559,8 @@ move exactly, e3e2 at `PROMOTION` and c1d2 here: only a move that ties the
 first legal move to depth 1 can carry the tie into the next `go` (c1d1 and
 e6e5 score -237 and -242). By the material count every move ties
 to depth 3, so the successor fails on today's search at its first check
-that the earlier `go` sends another move.
+that the earlier `go` sends another move. Only the check it replaces reads
+the constant `PROMOTION`, so [step 10](#activation) deletes it.
 
 ### `search`: the integration tests and the checks of several variations
 
@@ -680,6 +681,12 @@ results, _ = R.root(chess.Board("8/8/5R2/k7/8/3K4/8/8 w - - 0 1"), 3, set())
 # best cp 546, by d3c4 alone; by the material count twenty moves tie at cp 500
 ```
 
+Only `every_broken_reference_is_seen_by_the_rook_mate` reads the constant
+`BROKEN` of `past_the_horizon/mates.rs`, so [step 10](#activation) deletes it
+once that check is replaced. The `BROKEN` of `past_the_horizon/exchanges.rs`
+is another constant, which takes the value of `BROKEN_UNDER_THE_TABLES` in
+step 7.
+
 **The broken references at the exchanges.** `past_the_horizon::exchanges::every_broken_reference_fails_an_exchange`
 pins the first error of each broken reference at each exchange, 28
 messages formed by `check_exchange` and the comparison of
@@ -707,18 +714,22 @@ least one exchange. On the scratch tree that evaluates by the tables, the
 tests' own broken references give the same 28 messages, and the check it
 replaces fails. At activation the staged file and `BROKEN_UNDER_THE_TABLES`
 replace the exchanges and `BROKEN`, and the successor goes with the other
-readers of the staged file.
+readers of the staged file ([steps 3 and 7](#activation)).
 
 ### The broken references and cutoffs on the small corpus
 
-Three release-mode checks of `past_the_horizon/` pin the first error a broken
-form gives on the small corpus of `staged.rs` (and, for the cutoffs, on the
-comparison corpus): `staged::stopping_at_the_horizon_fails_the_comparison_on_the_small_corpus`
-(`STOPPING`), `staged::every_broken_reference_fails_the_comparison_on_the_small_corpus`
-(`BROKEN`, four broken references) and
-`cutoffs_inside::every_broken_cutoff_fails_against_each_slower_form`
-(`BROKEN`, two broken copies of the form with cutoffs inside the depth,
-against each slower form). The small corpus is written inline in `staged.rs`
+Three checks of `past_the_horizon/` pin the first error a broken form gives
+on the small corpus of `staged.rs` (and, for the cutoffs, on the comparison
+corpus):
+
+- `staged::stopping_at_the_horizon_fails_the_comparison_on_the_small_corpus`
+  (`STOPPING`), which runs in debug with the other tests;
+- `staged::every_broken_reference_fails_the_comparison_on_the_small_corpus`
+  (`BROKEN`, four broken references), a release check of `scripts/check`;
+- `cutoffs_inside::every_broken_cutoff_fails_against_each_slower_form`
+  (`BROKEN`, two broken copies of the form with cutoffs inside the depth,
+  against each slower form), a release check of `scripts/check`.
+ The small corpus is written inline in `staged.rs`
 and reads nothing the session stack restages. Each first error comes before
 its cases with earlier positions.
 
@@ -747,13 +758,15 @@ is the confidence check. Under the tables:
 
 Each check gets a successor, `<check>_under_the_tables`, ignored until
 fisher-b2e.4, that reads `STOPPING_UNDER_THE_TABLES` or
-`BROKEN_UNDER_THE_TABLES`. Run with `--ignored` (the two release-mode ones
-in release), each fails on today's search. On the scratch tree that
+`BROKEN_UNDER_THE_TABLES`. Run with `--ignored` (the successors of the two
+release checks in release), each fails on today's search. On the scratch tree that
 evaluates by the tables, each passes, so the tests' own references and
 broken forms give the same messages as the script, and each check it replaces
-fails. Since `scripts/check` runs the release-mode checks by name, at
+fails. Since `scripts/check` runs the two release checks by name, at
 activation fisher-b2e.4 replaces `STOPPING` and the two `BROKEN` by their
-`_UNDER_THE_TABLES` values and deletes the three successors.
+`_UNDER_THE_TABLES` values and deletes the three successors ([step 7](#activation)).
+The rule for a successor would instead delete the checks, and
+`scripts/check` would then find 12 of its 14 release checks.
 
 ### `search`: the draws by rule in the comparison corpus
 
@@ -789,7 +802,7 @@ the scratch tree that evaluates by the tables the check of today fails:
 principal variation ends at a draw by rule after 2 plies, so the score is
 0, not 57`. `scripts/check` runs the check of today by name, so at
 activation fisher-b2e.4 moves the successor's body into it and deletes the
-successor.
+successor ([step 7](#activation)).
 
 **The draws successor fails today**, with no root found against the two
 staged. On the scratch tree it passes, and
@@ -798,64 +811,153 @@ moves at depth 2).
 
 ## Activation
 
-fisher-b2e.4, in the same change that makes the search evaluate by the
-tables:
+fisher-b2e.4 follows this list from top to bottom, in the change that makes
+the search evaluate by PeSTO's tables. Paths are from the root of the
+repository, and `PST/` stands for `expectations/piece-square-tables/`. Where
+a step names a page, the "Activation" section of that page is the whole
+step. No staged value is edited.
 
-1. points `fisher_evaluation` in `crates/search/src/tests/evaluation.rs` at
-   the new evaluation and removes the `#[ignore]` of
-   `fisher_s_evaluation_meets_every_staged_value`;
-2. sets `EVALUATE_BY_TABLES` to true in both replays;
-3. removes the `ignore` of every successor in [Successors in the tests of
-   `search` and `deepening`](#successors-in-the-tests-of-search-and-deepening-fisher-b2e3),
-   deletes the check each replaces, and drops the `MaterialCount` values no
-   check uses any more. The exchanges are the one exception, since their
-   values are data: it moves `past-the-horizon/exchanges.tsv` here over
-   `../past-the-horizon/exchanges.tsv`, keeps the three active checks that
-   read that file (`the_reference_meets_every_exchange`,
-   `the_search_meets_every_exchange`,
-   `every_broken_reference_fails_an_exchange`), and deletes the staged readers
-   (`the_reference_meets_every_exchange_under_the_tables`,
-   `the_search_meets_every_exchange_under_the_tables`,
-   `every_broken_reference_fails_an_exchange_under_the_tables`), the
-   constant `EXCHANGES_UNDER_THE_TABLES` and the check that compares the two
-   files (`the_staged_exchanges_under_the_tables_keep_the_moves_of_today`),
-   and replaces `BROKEN` by `BROKEN_UNDER_THE_TABLES`. The corpus check
-   `plain_minimax_passes_the_comparison_corpus` is the other: `scripts/check`
-   runs it by name, so the body of
-   `plain_minimax_passes_the_comparison_corpus_under_the_tables` moves into
-   it and the successor is deleted.
-4. moves every file staged under `uci/`, `syzygy/`, `draws/` and
-   `past-the-horizon/` here over its namesake at the same path under
-   `expectations/` (`uci/README.md` lists them), as written; `uci/README.md`
-   itself has no namesake and is not moved. It moves
-   `test-data/second-occurrence-fortress.tsv` here over the repository's
-   `test-data/second-occurrence-fortress.tsv`;
-5. removes the `ignore` of each staged successor test that `uci/README.md`
-   lists in two places, "Staged successors in the tests of `search` and
-   `deepening`" and "The fortress tests of `search` and `fisher`" (under
-   "The second-occurrence fortress under the tables"), and deletes the test
-   it replaces, or the one assertion the table names;
-6. removes what only the deleted fortress tests used, or the test build
-   fails under `deny(warnings)`:
-   - from the `use super::{...}` of
-     `crates/search/src/tests/draws/second_occurrence/staged.rs`, the
-     imports `CHOSEN`, `COUNTING_BEFORE_THE_ROOT`, `FORTRESS_BLACK_TO_MOVE`
-     and `WITHOUT_THE_SECOND_OCCURRENCE`;
-   - from `crates/search/src/tests/draws/second_occurrence.rs`, the
-     material arrays `WITHOUT_THE_SECOND_OCCURRENCE` and
-     `COUNTING_BEFORE_THE_ROOT`, and the links to them in the comments of
-     their successors;
-   - from `crates/fisher/tests/transcripts.rs`, the old `FORTRESS`
-     constant.
+**The rule for a successor.** A successor is a test marked
+`#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]`.
+To activate it, remove that line, then delete the test it replaces, with the
+doc comment and attributes above it. The successor keeps its name and its
+body. The test it replaces is in the same file. Its name is the successor's
+without `_under_the_tables`. If no test has that name, it is the
+successor's with `_past_the_horizon` in place of `_under_the_tables`. These
+successors name the test they replace differently:
 
-   `cargo check --workspace --tests` and `cargo clippy --workspace
-   --all-targets -- -D warnings` must then pass. Last, since step 5 reads
-   `uci/README.md`, it deletes the five directories here whose files step
-   4 moved: `uci/`, `syzygy/`, `draws/`, `past-the-horizon/` and
-   `test-data/`.
+| Successor | File | Replaces |
+|---|---|---|
+| `node_limit_counts_entries_under_the_tables` | `crates/deepening/src/tests.rs` | `node_limit_counts_entries_even_when_a_depth_is_interrupted` |
+| `depth_is_clamped_under_the_tables` | `crates/deepening/src/tests.rs` | `depth_is_clamped_before_narrowing` |
+| `a_probe_limit_change_discards_scores_under_the_tables` | `crates/deepening/src/tests/syzygy.rs` | `changing_the_probe_limit_discards_scores_from_the_previous_limit` |
+| `a_capture_taken_back_past_the_depth_ends_where_the_evaluation_is_the_score` | `crates/search/src/tests/past_the_horizon/replay.rs`, and again in `crates/fisher/tests/transcripts.rs` | `a_capture_taken_back_past_the_depth_ends_where_the_material_is_the_score` in the same file |
+| `quiescence_scores_check_as_a_draw_and_otherwise_uses_the_evaluation_at_the_maximum_ply` | `crates/search/src/tests/quiescence.rs` | `quiescence_scores_check_as_a_draw_and_otherwise_uses_material_at_the_maximum_ply` |
+| `the_draws_change_the_staged_scores_under_the_tables` | `crates/search/src/tests/draws.rs` | `the_draws_change_no_score_in_the_corpus` |
+| `the_search_gives_the_317_robust_scores_with_remembered_entries_past_the_horizon_under_the_tables` | `crates/search/src/tests/syzygy/past_the_horizon.rs` | `the_search_gives_the_318_robust_scores_with_remembered_entries_past_the_horizon` |
 
-The values here are not edited. The literal scores of the sessions are
-restaged first, by fisher-b2e.3, with `--evaluation=tables`.
+Two more successors replace no whole test. `fisher_s_evaluation_meets_every_staged_value`
+replaces nothing (step 1), and `with_dtz_random_3_320_scores_c6c5_by_the_tables`
+replaces one assertion (step 8).
+
+1. **The evaluation.** In `crates/search/src/tests/evaluation.rs`, point
+   `fisher_evaluation` at the search's new evaluation. Then remove the
+   `#[ignore …]` line of `fisher_s_evaluation_meets_every_staged_value`.
+2. **The replays.** Set `EVALUATE_BY_TABLES` to `true` in
+   `crates/search/src/tests/support/principal_variation.rs` and in
+   `crates/fisher/tests/support/principal_variation.rs`.
+3. **The staged files.** Move each of these 107 files over its namesake
+   (`git mv -f`):
+   - every file under `PST/uci/` except `PST/uci/README.md`, to the same
+     path under `expectations/uci/` (91 sessions);
+   - every file under `PST/syzygy/`, `PST/draws/` and `PST/past-the-horizon/`,
+     to the same path under `expectations/` (13 files, among them
+     `past-the-horizon/exchanges.tsv`);
+   - `PST/test-data/second-occurrence-fortress.tsv`, to
+     `test-data/second-occurrence-fortress.tsv`;
+   - `PST/uci-runner/ponder-move.json` and
+     `PST/uci-runner/repeated-searched-info.json`, to `expectations/uci-runner/`.
+
+   `PST/uci/README.md` stays where it is. Every moved session names it by
+   that path as the record of how it was restaged. No other file moves in a
+   later step.
+4. **The witnesses of the table checks:** [table-witnesses.md](table-witnesses.md#activation).
+5. **The roots of the draws checks:** [inline-roots.md](inline-roots.md#activation).
+6. **The scripted runner fixtures:** [runner-fixtures.md](runner-fixtures.md#activation).
+7. **The checks of this README whose successor is deleted instead.** The
+   checks below keep their names and take their successors' values:
+   - **The exchanges** ([above](#search-past-the-horizon-quiescence-and-killer-moves)),
+     in `crates/search/src/tests/past_the_horizon/exchanges.rs`:
+     1. delete the successors `the_reference_meets_every_exchange_under_the_tables`,
+        `the_search_meets_every_exchange_under_the_tables` and
+        `every_broken_reference_fails_an_exchange_under_the_tables`;
+     2. delete the test `the_staged_exchanges_under_the_tables_keep_the_moves_of_today`;
+     3. give `BROKEN` the value of `BROKEN_UNDER_THE_TABLES`;
+     4. delete the constants `BROKEN_UNDER_THE_TABLES` and `EXCHANGES_UNDER_THE_TABLES`.
+
+     The three checks that read `EXCHANGES` stay, and read the file step 3
+     moved.
+   - **The small corpus** ([above](#the-broken-references-and-cutoffs-on-the-small-corpus)):
+     1. in `crates/search/src/tests/past_the_horizon/staged.rs`, give
+        `STOPPING` and `BROKEN` the values of `STOPPING_UNDER_THE_TABLES`
+        and `BROKEN_UNDER_THE_TABLES`;
+     2. in `crates/search/src/tests/past_the_horizon/cutoffs_inside.rs`,
+        give `BROKEN` the value of `BROKEN_UNDER_THE_TABLES`;
+     3. delete the three successors:
+        - `stopping_at_the_horizon_fails_the_comparison_on_the_small_corpus_under_the_tables`;
+        - `every_broken_reference_fails_the_comparison_on_the_small_corpus_under_the_tables`;
+        - `every_broken_cutoff_fails_against_each_slower_form_under_the_tables`;
+     4. delete the three `_UNDER_THE_TABLES` constants that steps 1 and 2 read.
+
+     `scripts/check` runs two of the three checks by name in release.
+   - **The corpus check** ([above](#search-the-draws-by-rule-in-the-comparison-corpus)),
+     in `crates/search/src/tests/several_variations.rs`:
+     1. give `plain_minimax_passes_the_comparison_corpus` the body of
+        `plain_minimax_passes_the_comparison_corpus_under_the_tables`;
+     2. delete that successor.
+
+     `scripts/check` runs the check by name in release.
+8. **The Syzygy and fortress successors:** [uci/README.md](uci/README.md#activation).
+9. **Every successor still ignored** follows the rule above. After steps 1
+   to 8 that is 106 successors in 25 files. Afterwards
+   `grep -rF 'fisher-b2e.4 activates it' crates` finds nothing.
+10. **What only the deleted tests read.** Delete each of these, or the test
+    build fails under `deny(warnings)`:
+    - the constant `PROMOTION` in `crates/deepening/tests/game.rs`;
+    - the constant `BROKEN` in `crates/search/src/tests/past_the_horizon/mates.rs`.
+      The `BROKEN` of `exchanges.rs` stays, with the value from step 7;
+    - the constants `WITHOUT_THE_SECOND_OCCURRENCE` and
+      `COUNTING_BEFORE_THE_ROOT` in `crates/search/src/tests/draws/second_occurrence.rs`.
+      Two doc comments there open with links to them, those of
+      `WITHOUT_THE_SECOND_OCCURRENCE_UNDER_THE_TABLES` and
+      `COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES`. Turn each link into a
+      plain code span;
+    - the imports `CHOSEN`, `COUNTING_BEFORE_THE_ROOT`,
+      `FORTRESS_BLACK_TO_MOVE` and `WITHOUT_THE_SECOND_OCCURRENCE`, from the
+      `use super::{…}` of `crates/search/src/tests/draws/second_occurrence/staged.rs`;
+    - the constants `QUIET_VARIATION_SCORES` and `FORTRESS` in
+      `crates/fisher/tests/transcripts.rs`;
+    - the constant `FORK_SCORES` in `crates/uci/tests/threaded_session.rs`.
+11. **The material values of `deepening`.** In `crates/deepening/src/tests.rs`:
+    1. delete the variant `MaterialCount` of `enum Evaluation`;
+    2. delete its three match arms, in `one_reply`, `starting` and
+       `fork_values`.
+
+    Five calls still pass `Evaluation::MaterialCount`. Change each to pass
+    `Evaluation::PieceSquareTables`:
+    - in `crates/deepening/src/tests/clocks.rs`, one in
+      `running_out_of_search_time_inside_depth_one_keeps_the_fallback` and
+      two in `clock_and_nodes_can_each_end_the_search`;
+    - in `crates/deepening/src/tests/movetime.rs`, one in
+      `reads_elapsed_time_at_depth_boundaries_and_every_1024_nodes`;
+    - in `crates/deepening/src/tests/pondering.rs`, one in
+      `run_one_reply_schedule`.
+
+    None of these calls checks a score.
+12. **The checks.** These must pass:
+    - `cargo check --workspace --tests`;
+    - `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`,
+      as `scripts/check` runs it;
+    - `cargo test --locked --workspace`. The exceptions are the two
+      bench-node tests that fisher-b2e.4 restages under D39:
+      - `reports_the_depth_five_signature_within_the_published_bounds` in
+        `crates/bench/tests/signature.rs`;
+      - `tests::syzygy::an_empty_directory_leaves_the_bench_at_368554_nodes`
+        in `deepening`;
+    - the 14 release checks named in `scripts/check`, which keep their names
+      through step 7;
+    - `cargo test -p fisher --test transcripts`.
+
+**Rehearsed** on 2026-12-06 by fisher-b2e.3, in a scratch copy of this
+branch (not committed). `material()` in `crates/search/src/lib.rs` was
+replaced by PeSTO's evaluation, which meets all 2,309 staged values. The
+steps were followed as written, in order: 107 files moved, and step 9
+activated 106 successors in 25 files. Results:
+- `cargo check` and the Clippy command of step 12 passed;
+- `cargo test --locked --workspace` passed 958 tests and ignored 38; the two
+  bench-node tests above failed;
+- the 14 release checks named in `scripts/check` all passed;
+- the transcript tests passed 266 of 266.
 
 ## Restaging sessions (fisher-b2e.3)
 

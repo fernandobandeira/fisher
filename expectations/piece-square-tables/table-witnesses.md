@@ -52,22 +52,56 @@ plays at most 8,143 whatever its order of moves.
 
 ## Activation
 
-fisher-b2e.4, in the same change that makes the search evaluate by the
-tables, replaces each constant of the table above by its successor:
-`DEEPER_ENTRY_PAST_THE_HORIZON` by `DEEPER_ENTRY_UNDER_THE_TABLES`, and
-each other constant `X` by `X_UNDER_THE_TABLES`. `LOSING_CAPTURE_AFTER` and
-its upside-down copy keep both moves. It sets the expected value of the sequence
-check to 435, deletes the successors (`..._under_the_tables`), and
-deletes the `_UNDER_THE_TABLES` constants. The checks then read the new
-witnesses under their old names. With that done on the scratch tree, every
-check of `table_positions` and `moved.rs` passes in debug, and the nine
-checks that `scripts/check` runs in release pass too. The exceptions are
-the fortress check `with_table::below_the_root_the_position_entered_counts_for_the_second_occurrence`
-and `moved.rs`'s two checks that read `test-data/tied-root-moves.txt`,
-which other parts of fisher-b2e.3 restage.
+This is step 4 of the [README's activation](README.md#activation). These
+checks keep their names and take their successors' values; the rule for a
+successor does not apply to them. In `crates/search/src/tests/`, fisher-b2e.4:
+
+1. gives each constant the value of its successor, and keeps its name:
+
+   | Constant | File | Takes the value of |
+   |---|---|---|
+   | `DEEPER_ENTRY_PAST_THE_HORIZON` | `table_positions.rs` | `DEEPER_ENTRY_UNDER_THE_TABLES` |
+   | `LOSING_CAPTURE_BEST` | `table_positions.rs` | `LOSING_CAPTURE_BEST_UNDER_THE_TABLES` |
+   | `TIE_AFTER_THE_PREVIOUS_VARIATION` | `table_positions.rs` | `TIE_AFTER_THE_PREVIOUS_VARIATION_UNDER_THE_TABLES` |
+   | `KEPT_PREFIX` | `table_positions.rs` | `KEPT_PREFIX_UNDER_THE_TABLES` |
+   | `EARLIER_TIED_REPLY` | `table_positions.rs` | `EARLIER_TIED_REPLY_UNDER_THE_TABLES` |
+   | `LOSES_PRIORITY` | `past_the_horizon/moved.rs` | `LOSES_PRIORITY_UNDER_THE_TABLES` |
+   | `LOSES_PRIORITY_RANKINGS` | `past_the_horizon/moved.rs` | `LOSES_PRIORITY_RANKINGS_UNDER_THE_TABLES` |
+
+   `LOSING_CAPTURE_AFTER` and its upside-down copy stay as they are, with
+   both moves;
+2. in `table_positions.rs`, gives `the_table_move_that_follows_the_previous_variation_keeps_its_place_in_a_tie`
+   its successor's budget: `release_budget(8_143)` in place of
+   `measured_budget(202_537, 166_974)`, which was measured at the old
+   witness;
+3. in `table_positions/with_scores/sequence.rs`, makes
+   `a_variation_that_passes_through_a_draw_by_rule_is_checked_after_it`
+   pass 435, not 400;
+4. deletes the ten successors:
+   - in `table_positions.rs`: `a_deeper_entry_scores_its_position_differently_under_the_tables`,
+     `black_s_only_capture_loses_the_rook_after_the_moves_that_keep_the_pawn_under_the_tables`,
+     `after_the_root_move_an_earlier_quiet_reply_ties_the_previous_variation_s_reply_under_the_tables`
+     and `the_table_move_that_follows_the_previous_variation_keeps_its_place_in_a_tie_under_the_tables`;
+   - in `table_positions/table_entries.rs`: `a_fail_low_keeps_the_move_of_an_existing_entry_under_the_tables`;
+   - in `table_positions/table_move_cutoff.rs`: `a_quiet_table_move_that_causes_a_cutoff_becomes_a_killer_move_under_the_tables`
+     and `a_table_move_that_captures_does_not_become_a_killer_move_under_the_tables`;
+   - in `table_positions/with_table.rs`: `the_table_move_is_tried_before_a_capture_under_the_tables`;
+   - in `table_positions/with_scores/sequence.rs`: `a_variation_that_passes_through_a_draw_by_rule_is_checked_after_it_under_the_tables`;
+   - in `past_the_horizon/moved.rs`: `a_previous_best_loses_priority_in_the_reference_s_ranking_under_the_tables`;
+5. deletes the seven `_UNDER_THE_TABLES` constants of step 1;
+6. removes `DEEPER_ENTRY_UNDER_THE_TABLES` from the `use super::{…}` of
+   `table_positions/table_entries.rs`, `table_positions/table_move_cutoff.rs`
+   and `table_positions/with_table.rs`.
+
+The checks then read the new witnesses under their old names. The fortress
+successors of `with_table.rs` and `moved.rs` are not among the ten: they
+follow the rule for a successor (step 9 of the README). Rehearsed with the
+whole activation on 2026-12-06 (the README has the counts): every check of
+`table_positions` and `moved.rs` passes in debug, and so do the 14 release
+checks that `scripts/check` names.
 
 ## Not here
 
 - `with_table::below_the_root_the_position_entered_counts_for_the_second_occurrence`
-  rests on the second-occurrence fortress, which another thread of
-  fisher-b2e.3 restages.
+  rests on the second-occurrence fortress, restaged in
+  [uci/README.md](uci/README.md#the-fortress-tests-of-search-and-fisher).

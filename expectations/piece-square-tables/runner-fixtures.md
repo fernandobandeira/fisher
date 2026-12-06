@@ -89,24 +89,29 @@ In all, 20 + 2 + 3 + 1 = 26 successors.
 
 ## Activation
 
-fisher-b2e.4, in the same change that makes the search evaluate by the
-tables:
+This is step 6 of the [README's activation](README.md#activation). Step 3 of
+the README moved `uci-runner/ponder-move.json` and
+`uci-runner/repeated-searched-info.json` over their namesakes in
+`expectations/uci-runner/`. In
+`crates/fisher/tests/support/scripted_transcripts.rs`, fisher-b2e.4 deletes:
+- the staged wrappers `ponder_move_fixtures_under_the_tables` and
+  `repeated_searched_info_fixtures_under_the_tables`;
+- the constant `UNDER_THE_TABLES`.
 
-1. moves `uci-runner/ponder-move.json` and
-   `uci-runner/repeated-searched-info.json` here over their namesakes in
-   `../uci-runner/`; for these two files the original wrappers
-   (`ponder_move_fixtures`, `repeated_searched_info_fixtures`) stay and then
-   read the moved files, and fisher-b2e.4 deletes the staged wrappers
-   (`..._under_the_tables`) and the constant `UNDER_THE_TABLES` of
-   `scripted_transcripts.rs`;
-2. for every other successor above, removes its `ignore`, deletes the check
-   it replaces, and deletes the values only that check reads
-   (`QUIET_VARIATION_SCORES`, `FORK_SCORES`).
+The original wrappers `ponder_move_fixtures` and
+`repeated_searched_info_fixtures` stay, and read the moved files.
+
+The other 24 successors above follow the rule for a successor, in step 9 of
+the README. Step 10 then deletes the values that only the checks they
+replace read: `QUIET_VARIATION_SCORES` in `transcripts.rs` and `FORK_SCORES`
+in `threaded_session.rs`.
 
 ## Not here
 
 - `a_second_occurrence_after_the_root_ends_a_variation_with_score_0` and
   `checks_the_staged_second_occurrence` rest on the second-occurrence
-  fortress, which another thread of fisher-b2e.3 restages.
+  fortress, restaged in
+  [uci/README.md](uci/README.md#the-fortress-tests-of-search-and-fisher).
 - The 85 tests of `transcript_documents` read the sessions of
-  `../uci/`, restaged in the session stack (#272 to #279).
+  `../uci/`, restaged in [uci/](uci/README.md) and moved by step 3 of the
+  README.

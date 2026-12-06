@@ -23,7 +23,8 @@ use std::num::NonZeroU8;
 use rules::Position;
 
 use super::{
-    DEEPER_ENTRY_PAST_THE_HORIZON, MateAtTwoPlies, Reference, TWO_CAPTURES, play_all,
+    DEEPER_ENTRY_PAST_THE_HORIZON, DEEPER_ENTRY_UNDER_THE_TABLES, DeeperEntry, MateAtTwoPlies,
+    Reference, TWO_CAPTURES, play_all,
     with_table::{FULL_WINDOW, PLY, ROOMY, at_ply, memory, search_to_the_end},
 };
 use crate::tests::{MemoryWithTable, search_depth};
@@ -259,7 +260,17 @@ past_the_horizon! {
 /// stores a bound on a fail low. Past the horizon the same with
 /// `DEEPER_ENTRY_PAST_THE_HORIZON`, +100 below +200.
 fn check_a_fail_low_keeps_the_move(reference: Reference) -> TestResult {
-    let entry = Reference::deeper_entry();
+    check_a_fail_low_keeps_the_move_of(reference, &Reference::deeper_entry())
+}
+
+/// `check_a_fail_low_keeps_the_move` at `DEEPER_ENTRY_UNDER_THE_TABLES` (fisher-b2e.3).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_fail_low_keeps_the_move_of_an_existing_entry_under_the_tables() -> TestResult {
+    check_a_fail_low_keeps_the_move_of(Reference::PastTheHorizon, &DEEPER_ENTRY_UNDER_THE_TABLES)
+}
+
+fn check_a_fail_low_keeps_the_move_of(reference: Reference, entry: &DeeperEntry) -> TestResult {
     let position = Position::from_fen(entry.fen)?;
     let deeper = reference.minimax_at(&position, (PLY, entry.deeper));
     let shallower = reference.minimax_at(&position, (PLY, entry.shallower));

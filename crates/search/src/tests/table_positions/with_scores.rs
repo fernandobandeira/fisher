@@ -829,6 +829,12 @@ fn check_nothing_false_below(reference: Reference) -> TestResult {
 
 #[test]
 fn an_interrupted_search_leaves_nothing_false_below_it_past_the_horizon() -> TestResult {
-    let _budget = crate::tests::node_budget::measured_budget(309_841, 133);
+    // The reference without cutoffs plays 1,561 moves below `LOSING_CAPTURE`
+    // to three plies, under either evaluation, so no search here plays more
+    // whatever its order of moves; the number of searches is bounded by the
+    // refused counts, which end when a search finishes (fisher-b2e.3). The
+    // budget measured before (309,841 in all, 133 in one search) held under
+    // the material count; under `PeSTO`'s tables a single search plays more.
+    let _budget = crate::tests::node_budget::release_budget(1_561);
     check_nothing_false_below(Reference::PastTheHorizon)
 }

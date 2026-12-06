@@ -809,18 +809,38 @@ fn a_variation_past_a_draw_by_rule_is_legal_and_within_the_depth() {
 /// move `b7b6` sets it back to 0: a rook against a pawn, not drawn.
 const CLOCK_SET_BACK: &str = "4k3/1p6/8/8/8/8/8/R3K3 w - - 99 80";
 
-/// As `CLOCK_SET_BACK` with a rook and a pawn on each side, so material is
-/// level and White has no capture once the clock is set back.
-const CLOCK_SET_BACK_LEVEL: &str = "4k1r1/1p6/8/8/8/8/7P/R3K3 w - - 99 80";
+/// As `CLOCK_SET_BACK` with a rook, a bishop and a pawn on each side, so
+/// plain minimax holds 0 with one ply left once the clock is set back, and
+/// White has no capture there, under either evaluation (fisher-b2e.3: found
+/// by a seeded search with expectations/searchmoves/reference.py, at the
+/// horizon and past it, under each `--evaluation`). The rook and pawn on
+/// each side that it used before held 0 by the material count alone; under
+/// `PeSTO`'s tables they hold 4.
+const CLOCK_SET_BACK_LEVEL: &str = "B3k3/1p6/8/3P4/2r5/3b4/8/R3K3 w - - 99 80";
 
 /// After `a1a2 b7b6` the clock is 0 again, so plain minimax scores the
 /// position, and a variation may not stop there because it passed through
 /// a draw by rule: with level material it is too short.
 #[test]
 fn a_variation_that_passes_through_a_draw_by_rule_is_checked_after_it() {
+    passes_through_a_draw_by_rule(400);
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): after a1a2 b7b6
+/// plain minimax holds 435 with one ply left (reference.py
+/// `--evaluation=tables`, at the horizon and past it, e1e2 alone).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_variation_that_passes_through_a_draw_by_rule_is_checked_after_it_under_the_tables() {
+    passes_through_a_draw_by_rule(435);
+}
+
+fn passes_through_a_draw_by_rule(held: i32) {
     assert_eq!(
         check_moves(CLOCK_SET_BACK, (0, 3), 0, &["a1a2", "b7b6"]),
-        Err("after 2 plies of the variation plain minimax holds 400, not 0".to_owned())
+        Err(format!(
+            "after 2 plies of the variation plain minimax holds {held}, not 0"
+        ))
     );
     assert_eq!(
         check_moves(CLOCK_SET_BACK_LEVEL, (0, 3), 0, &["a1a2", "b7b6"]),

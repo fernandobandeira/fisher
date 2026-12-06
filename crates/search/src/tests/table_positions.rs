@@ -257,13 +257,24 @@ impl Reference {
     }
 }
 
-/// Reasoned by hand. White's rook on d1 and knight on h3 can each take a
-/// pawn, for +700 at depth 1 against +600 for any other move. The rook's
-/// capture comes first in legal order, and the search tries the capture by
-/// the lesser piece first, so it lowers alpha by one at the root for the
-/// rook's capture to prove the tie. At depth 3 Nxg5 alone scores +800, and
-/// the second place ties at +700 among seven moves.
-const TWO_CAPTURES: &str = "4k3/8/8/3p2p1/8/7N/8/3RK3 w - - 0 1";
+/// White's rook on a6 and knight on b6 can each take the pawn on a4, and
+/// the two captures alone score best at depth 1. The rook's capture comes
+/// first in legal order, and the search tries the capture by the lesser
+/// piece first, so it lowers alpha by one at the root for the rook's capture
+/// to prove the tie. At depth 3 e6e7 alone is best, and the two captures tie
+/// for the second place. This holds under either evaluation
+/// (expectations/searchmoves/reference.py `--past-the-horizon`, each
+/// `--evaluation`): cp 800 for both captures at depth 1 and cp 1500, then
+/// 800, at depth 3 by the material count; cp 834, then cp 1542 and 858,
+/// under `PeSTO`'s tables. The first variation to three plies is three
+/// plies long either way. Chosen by fisher-b2e.3 with a seeded search over
+/// that reference under the tables: the position used before,
+/// `4k3/8/8/3p2p1/8/7N/8/3RK3 w`, tied its captures and its quiet moves by
+/// the material count alone.
+const TWO_CAPTURES: &str = "8/8/RN2P3/8/p3p1K1/8/8/5k2 w - - 0 1";
+
+/// The two captures that tie at depth 1, in legal order.
+const TWO_CAPTURES_TIE: [&str; 2] = ["a6a4", "b6a4"];
 
 /// Positions where the search as it stands lowers alpha by one so that an
 /// earlier move can prove a tie (D93), as (setting, depth, FEN).
@@ -272,14 +283,23 @@ pub(super) const WINDOW_AT_THE_ROOT: [(u8, u8, &str); 2] =
 
 /// Below the root, two quiet moves tie on a reported variation, where the
 /// search can move alpha down by one for an earlier quiet move against a
-/// killer move. The second is the free-queen example of the corpus. The
-/// test below checks only the tie on plain minimax's variations; it does
-/// not show the search's killer move or a stored bound there. The staged
-/// check of that bound, `a_bound_at_alpha_does_not_answer_alpha_minus_one`
-/// in `with_scores.rs`, probes `BOUND_AT_ALPHA` directly instead.
+/// killer move. The test below checks only the tie on plain minimax's
+/// variations; it does not show the search's killer move or a stored bound
+/// there. The staged check of that bound,
+/// `a_bound_at_alpha_does_not_answer_alpha_minus_one` in `with_scores.rs`,
+/// probes `BOUND_AT_ALPHA` directly instead.
+///
+/// Chosen by fisher-b2e.3 with a seeded search over
+/// expectations/searchmoves/reference.py `--past-the-horizon
+/// --evaluation=tables`, and holding by the material count too: in the
+/// first, after g6g7, one of the best two root moves to depth 3, Black's
+/// quiet e3e4 and e3d3 tie with two plies left; in the second, after b4c3,
+/// Black's quiet g7g2 and g7g1 tie. The two captures and the free-queen
+/// example of the corpus, used before, tied their quiet moves by the
+/// material count alone.
 pub(super) const WINDOW_BELOW_THE_ROOT: [(u8, u8, &str); 2] = [
-    (2, 3, TWO_CAPTURES),
-    (2, 3, "7k/q7/8/8/8/8/8/R6K w - - 0 1"),
+    (2, 3, "8/8/1P4P1/8/3P4/4k3/8/K7 w - - 0 1"),
+    (2, 3, "8/6r1/8/K7/1B2k3/8/1P6/8 w - - 0 1"),
 ];
 
 /// A forced mate reached at two plies of one search (D93).
@@ -422,6 +442,41 @@ pub(super) const LOSING_CAPTURE_COLORS_SWAPPED_AFTER: [&str; 2] = ["c8b8", "c8c7
 /// score there (`the_sequence_positions_return_bounds_away_from_their_scores`),
 /// so a table that stores a bound wrongly can be seen to.
 pub(super) const MINOR_PIECES: &str = "4k3/3p4/8/1n6/8/2B5/3P4/4K3 w - - 0 1";
+
+// The witnesses under `PeSTO`'s tables (fisher-b2e.3). By the material
+// count the witnesses `DEEPER_ENTRY_PAST_THE_HORIZON`, `LOSING_CAPTURE` and
+// `TIE_AFTER_THE_PREVIOUS_VARIATION` hold with the values above; under the
+// tables their scores change or their ties go. Each successor is chosen
+// with expectations/searchmoves/reference.py `--past-the-horizon
+// --evaluation=tables` and checked with the references of these tests under
+// the tables (expectations/piece-square-tables/table-witnesses.md).
+// fisher-b2e.4 replaces each constant by its successor, named with
+// `_UNDER_THE_TABLES` in place of `_PAST_THE_HORIZON` or added, and deletes
+// the successors of the checks that read them (`..._under_the_tables`).
+
+/// `DEEPER_ENTRY_PAST_THE_HORIZON` under the tables, the same position: to
+/// two plies d1f1 alone is best, cp 104, quiet, and leaves Black no capture
+/// and no check; to one ply Rxd4 alone is best, cp 222, and d1f1 scores
+/// 109; Rxd4 scores 0 to two plies (Ne2+ and Nxd4, a knight against a king).
+pub(super) const DEEPER_ENTRY_UNDER_THE_TABLES: DeeperEntry = DeeperEntry {
+    fen: "7k/8/8/8/3p1n2/8/8/3R2K1 w - - 0 1",
+    deeper: 2,
+    shallower: 1,
+    deeper_score: Score::Centipawns(104),
+    shallower_score: Score::Centipawns(222),
+    quiet_at_shallower: Score::Centipawns(109),
+    capture_at_deeper: Score::Centipawns(0),
+};
+
+/// `LOSING_CAPTURE`'s score to its remaining depth, which the moves of
+/// `LOSING_CAPTURE_AFTER` reach.
+const LOSING_CAPTURE_SCORE: i32 = -400;
+
+/// Under the tables Kc2 alone keeps the pawn best, cp -397 (Kb1 -402), and
+/// after it Rxb2+ is still Black's only capture and loses the rook.
+const LOSING_CAPTURE_SCORE_UNDER_THE_TABLES: i32 = -397;
+pub(super) const LOSING_CAPTURE_AFTER_UNDER_THE_TABLES: [&str; 1] = ["c1c2"];
+pub(super) const LOSING_CAPTURE_COLORS_SWAPPED_AFTER_UNDER_THE_TABLES: [&str; 1] = ["c8c7"];
 
 /// A search interrupted before it finishes its first position (D93).
 pub(super) struct Interrupted {
@@ -608,8 +663,12 @@ fn ranked_scores(reference: Reference, root: &Position, depth: u8) -> Vec<Score>
 
 #[test]
 fn the_root_positions_tie_across_the_last_requested_place() -> TestResult {
+    root_positions_tie(WINDOW_AT_THE_ROOT)
+}
+
+fn root_positions_tie(windows: [(u8, u8, &str); 2]) -> TestResult {
     let reference = Reference::PastTheHorizon;
-    for (setting, depth, fen) in WINDOW_AT_THE_ROOT {
+    for (setting, depth, fen) in windows {
         let scores = ranked_scores(reference, &Position::from_fen(fen)?, depth);
         let last = usize::from(setting);
         assert!(
@@ -624,7 +683,11 @@ fn the_root_positions_tie_across_the_last_requested_place() -> TestResult {
 
 #[test]
 fn the_two_captures_tie_at_depth_one_with_the_rook_first() -> TestResult {
-    let root = Position::from_fen(TWO_CAPTURES)?;
+    two_captures_tie(TWO_CAPTURES, TWO_CAPTURES_TIE)
+}
+
+fn two_captures_tie(fen: &str, tie: [&str; 2]) -> TestResult {
+    let root = Position::from_fen(fen)?;
     let reference = Reference::PastTheHorizon;
     let found = reference.minimax(&root, 1);
     let best: Vec<_> = found
@@ -633,14 +696,18 @@ fn the_two_captures_tie_at_depth_one_with_the_rook_first() -> TestResult {
         .filter(|&&(_, score)| score == found.score)
         .map(|&(movement, _)| move_text(movement))
         .collect();
-    assert_eq!(best, ["d1d5", "h3g5"], "{reference:?}");
+    assert_eq!(best, tie, "{reference:?}");
     Ok(())
 }
 
 #[test]
 fn a_reported_variation_passes_through_two_tied_quiet_moves() -> TestResult {
+    tied_quiet_moves_on_a_reported_variation(WINDOW_BELOW_THE_ROOT)
+}
+
+fn tied_quiet_moves_on_a_reported_variation(windows: [(u8, u8, &str); 2]) -> TestResult {
     let reference = Reference::PastTheHorizon;
-    for (setting, depth, fen) in WINDOW_BELOW_THE_ROOT {
+    for (setting, depth, fen) in windows {
         let root = Position::from_fen(fen)?;
         let found = reference
             .variations(&root, depth, setting)
@@ -844,8 +911,17 @@ fn the_shared_slot_positions_differ_in_hash_move_and_score() -> TestResult {
 
 #[test]
 fn a_deeper_entry_scores_its_position_differently() -> TestResult {
+    deeper_entry_scores_differently(&Reference::deeper_entry())
+}
+
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_deeper_entry_scores_its_position_differently_under_the_tables() -> TestResult {
+    deeper_entry_scores_differently(&DEEPER_ENTRY_UNDER_THE_TABLES)
+}
+
+fn deeper_entry_scores_differently(entry: &DeeperEntry) -> TestResult {
     let reference = Reference::PastTheHorizon;
-    let entry = Reference::deeper_entry();
     let root = Position::from_fen(entry.fen)?;
     let deeper = reference.minimax(&root, entry.deeper);
     let shallower = reference.minimax(&root, entry.shallower);
@@ -857,7 +933,7 @@ fn a_deeper_entry_scores_its_position_differently() -> TestResult {
         score_value(entry.shallower_score) > score_value(entry.deeper_score),
         "{reference:?}"
     );
-    check_the_deeper_entry_s_moves(reference, &entry, &root, &deeper, &shallower)?;
+    check_the_deeper_entry_s_moves(reference, entry, &root, &deeper, &shallower)?;
     Ok(())
 }
 
@@ -947,8 +1023,12 @@ fn score_of(found: &PlainMinimax, movement: Move) -> Option<Score> {
 
 #[test]
 fn the_bound_position_has_a_full_length_variation() -> TestResult {
-    let root = Position::from_fen(BOUND_AT_ALPHA.fen)?;
-    let remaining = BOUND_AT_ALPHA.remaining;
+    bound_position_has_a_full_length_variation(&BOUND_AT_ALPHA)
+}
+
+fn bound_position_has_a_full_length_variation(bound: &BelowTheRoot) -> TestResult {
+    let root = Position::from_fen(bound.fen)?;
+    let remaining = bound.remaining;
     let reference = Reference::PastTheHorizon;
     let variations = reference.variations(&root, remaining, 1);
     let (score, moves) = variations.first().ok_or("no variation")?;
@@ -963,23 +1043,50 @@ fn the_bound_position_has_a_full_length_variation() -> TestResult {
 #[test]
 fn black_s_only_capture_loses_the_rook_after_the_moves_that_keep_the_pawn() -> TestResult {
     let reference = Reference::PastTheHorizon;
-    check_the_losing_capture(reference)?;
+    check_the_losing_capture(
+        reference,
+        LOSING_CAPTURE_SCORE,
+        (&LOSING_CAPTURE_AFTER, &LOSING_CAPTURE_COLORS_SWAPPED_AFTER),
+    )?;
     Ok(())
 }
 
-fn check_the_losing_capture(reference: Reference) -> TestResult {
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn black_s_only_capture_loses_the_rook_after_the_moves_that_keep_the_pawn_under_the_tables()
+-> TestResult {
+    check_the_losing_capture(
+        Reference::PastTheHorizon,
+        LOSING_CAPTURE_SCORE_UNDER_THE_TABLES,
+        (
+            &LOSING_CAPTURE_AFTER_UNDER_THE_TABLES,
+            &LOSING_CAPTURE_COLORS_SWAPPED_AFTER_UNDER_THE_TABLES,
+        ),
+    )
+}
+
+/// The losing capture keeps the pawn with `after_moves` at cp `score`, and
+/// `swapped` are those moves with the colors swapped and the board upside
+/// down.
+fn check_the_losing_capture(
+    reference: Reference,
+    score: i32,
+    (after_moves, swapped): (&[&str], &[&str]),
+) -> TestResult {
+    let flipped: Vec<_> = after_moves.iter().map(|&text| upside_down(text)).collect();
+    assert_eq!(flipped, swapped);
     let root = Position::from_fen(LOSING_CAPTURE.fen)?;
     let remaining = LOSING_CAPTURE.remaining;
     let plain = reference.minimax(&root, remaining);
-    assert_eq!(plain.score, Score::Centipawns(-400));
+    assert_eq!(plain.score, Score::Centipawns(score));
     let keeping: Vec<_> = plain
         .root_moves
         .iter()
         .filter(|&&(_, score)| score == plain.score)
         .map(|&(movement, _)| move_text(movement))
         .collect();
-    assert_eq!(keeping, LOSING_CAPTURE_AFTER);
-    for text in LOSING_CAPTURE_AFTER {
+    assert_eq!(keeping, after_moves);
+    for &text in after_moves {
         let after = play(&root, text)?.play();
         let replies = reference.minimax_after(std::slice::from_ref(&root), &after, remaining - 1);
         let captures: Vec<_> = replies
@@ -995,7 +1102,7 @@ fn check_the_losing_capture(reference: Reference) -> TestResult {
         );
         assert_eq!(
             replies.score,
-            Score::Centipawns(400),
+            Score::Centipawns(-score),
             "{reference:?}: after {text}"
         );
     }
@@ -1006,14 +1113,6 @@ fn check_the_losing_capture(reference: Reference) -> TestResult {
 fn the_losing_capture_with_colors_swapped_scores_the_same() -> TestResult {
     let losing = Position::from_fen(LOSING_CAPTURE.fen)?;
     let swapped = Position::from_fen(LOSING_CAPTURE_COLORS_SWAPPED)?;
-    let upside_down = |text: String| -> String {
-        text.chars()
-            .map(|character| match character.to_digit(10) {
-                Some(rank @ 1..=8) => char::from_digit(9 - rank, 10).unwrap_or(character),
-                _ => character,
-            })
-            .collect()
-    };
     let reference = Reference::PastTheHorizon;
     for depth in 1..=LOSING_CAPTURE.remaining + 1 {
         let expected = reference.minimax(&losing, depth);
@@ -1022,7 +1121,7 @@ fn the_losing_capture_with_colors_swapped_scores_the_same() -> TestResult {
         let mut expected: Vec<_> = expected
             .root_moves
             .into_iter()
-            .map(|(movement, score)| (upside_down(move_text(movement)), score))
+            .map(|(movement, score)| (upside_down(&move_text(movement)), score))
             .collect();
         let mut actual: Vec<_> = actual
             .root_moves
@@ -1037,9 +1136,19 @@ fn the_losing_capture_with_colors_swapped_scores_the_same() -> TestResult {
         .into_iter()
         .zip(LOSING_CAPTURE_COLORS_SWAPPED_AFTER)
     {
-        assert_eq!(upside_down(text.to_owned()), swapped_text);
+        assert_eq!(upside_down(text), swapped_text);
     }
     Ok(())
+}
+
+/// A move's text with the board upside down: each rank mirrored.
+fn upside_down(text: &str) -> String {
+    text.chars()
+        .map(|character| match character.to_digit(10) {
+            Some(rank @ 1..=8) => char::from_digit(9 - rank, 10).unwrap_or(character),
+            _ => character,
+        })
+        .collect()
 }
 
 /// The search as it stands, without a table, of `position` one ply below a
@@ -1326,17 +1435,61 @@ const KEPT_PREFIX: [&str; 2] = ["d1h5", "e8d8"];
 /// comes earlier in legal order.
 const EARLIER_TIED_REPLY: &str = "g7f7";
 
+/// `TIE_AFTER_THE_PREVIOUS_VARIATION` under `PeSTO`'s tables (fisher-b2e.3),
+/// where by the material count every quiet king move ties there. Found by a
+/// seeded search over small endgames with expectations/searchmoves/
+/// reference.py `--past-the-horizon --evaluation=tables`:
+///
+/// - D73 keeps h1f2 at depths 3 and 4: h1f2 and h1g3 tie at depth 1 (cp
+///   158) with h1f2 first in legal order, h1g3 alone is best at depth 2
+///   (cp 150), h1f2 alone at depth 3 (cp 184), and both tie at depth 4 (cp
+///   181);
+/// - after h1f2, e7e6 is the only best reply with two plies left (cp 184
+///   for White);
+/// - with three plies left the quiet king moves e7d6 and e7e6 both score
+///   best (cp 181), and e7d6 comes first in legal order.
+const TIE_AFTER_THE_PREVIOUS_VARIATION_UNDER_THE_TABLES: &str = "8/3pk3/8/8/6K1/8/8/7N w - - 0 1";
+const KEPT_PREFIX_UNDER_THE_TABLES: [&str; 2] = ["h1f2", "e7e6"];
+const EARLIER_TIED_REPLY_UNDER_THE_TABLES: &str = "e7d6";
+
 /// The same past the horizon, with the third form (D153), whose every root
 /// move's score is exact; too long in debug for every mutant.
 #[test]
 #[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn after_the_root_move_an_earlier_quiet_reply_ties_the_previous_variation_s_reply_past_the_horizon()
 -> TestResult {
-    check_the_tie_after_the_root_move(Reference::PastTheHorizonWithCutoffsInside)
+    check_the_tie_after_the_root_move(
+        Reference::PastTheHorizonWithCutoffsInside,
+        (
+            TIE_AFTER_THE_PREVIOUS_VARIATION,
+            KEPT_PREFIX,
+            EARLIER_TIED_REPLY,
+        ),
+    )
 }
 
-fn check_the_tie_after_the_root_move(reference: Reference) -> TestResult {
-    let root = Position::from_fen(TIE_AFTER_THE_PREVIOUS_VARIATION)?;
+/// The check above at `TIE_AFTER_THE_PREVIOUS_VARIATION_UNDER_THE_TABLES`,
+/// with the reference without cutoffs, which finishes that small endgame in
+/// every build.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn after_the_root_move_an_earlier_quiet_reply_ties_the_previous_variation_s_reply_under_the_tables()
+-> TestResult {
+    check_the_tie_after_the_root_move(
+        Reference::PastTheHorizon,
+        (
+            TIE_AFTER_THE_PREVIOUS_VARIATION_UNDER_THE_TABLES,
+            KEPT_PREFIX_UNDER_THE_TABLES,
+            EARLIER_TIED_REPLY_UNDER_THE_TABLES,
+        ),
+    )
+}
+
+fn check_the_tie_after_the_root_move(
+    reference: Reference,
+    (fen, kept, earlier): (&str, [&str; 2], &str),
+) -> TestResult {
+    let root = Position::from_fen(fen)?;
     let best = |found: &PlainMinimax| -> Vec<String> {
         found
             .root_moves
@@ -1356,15 +1509,15 @@ fn check_the_tie_after_the_root_move(reference: Reference) -> TestResult {
         if depth >= 3 {
             assert_eq!(
                 chosen.as_deref(),
-                Some(KEPT_PREFIX[0]),
+                Some(kept[0]),
                 "the root move at depth {depth}"
             );
         }
     }
-    let after = play_all(&root, &KEPT_PREFIX[..1])?;
+    let after = play_all(&root, &kept[..1])?;
     assert_eq!(
         best(&reference.minimax_after(&[root], &after, 2)),
-        [KEPT_PREFIX[1]],
+        [kept[1]],
         "the only best reply with two plies left"
     );
     let found = reference.minimax_after(&[root], &after, 3);
@@ -1377,11 +1530,7 @@ fn check_the_tie_after_the_root_move(reference: Reference) -> TestResult {
             .position(|&(each, score)| each == movement && score == found.score)
             .ok_or_else(|| format!("{text} does not score best, {:?}", found.score))
     };
-    assert!(
-        index(EARLIER_TIED_REPLY)? < index(KEPT_PREFIX[1])?,
-        "{} comes first",
-        KEPT_PREFIX[1]
-    );
+    assert!(index(earlier)? < index(kept[1])?, "{} comes first", kept[1]);
     Ok(())
 }
 
@@ -1397,11 +1546,30 @@ fn check_the_tie_after_the_root_move(reference: Reference) -> TestResult {
 #[test]
 fn the_table_move_that_follows_the_previous_variation_keeps_its_place_in_a_tie() -> TestResult {
     let _budget = crate::tests::node_budget::measured_budget(202_537, 166_974);
+    table_move_keeps_its_place(TIE_AFTER_THE_PREVIOUS_VARIATION, KEPT_PREFIX)
+}
+
+/// The check above at `TIE_AFTER_THE_PREVIOUS_VARIATION_UNDER_THE_TABLES`.
+/// The reference without cutoffs plays 10, 97, 950 and 7,086 moves at
+/// depths 1 to 4 there, so one `go` plays at most 8,143 whatever its order
+/// of moves, and the check makes two.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_table_move_that_follows_the_previous_variation_keeps_its_place_in_a_tie_under_the_tables()
+-> TestResult {
+    let _budget = crate::tests::node_budget::release_budget(8_143);
+    table_move_keeps_its_place(
+        TIE_AFTER_THE_PREVIOUS_VARIATION_UNDER_THE_TABLES,
+        KEPT_PREFIX_UNDER_THE_TABLES,
+    )
+}
+
+fn table_move_keeps_its_place(fen: &str, kept: [&str; 2]) -> TestResult {
     const DEPTH: u8 = 4;
-    let root = Position::from_fen(TIE_AFTER_THE_PREVIOUS_VARIATION)?;
+    let root = Position::from_fen(fen)?;
     let prefix = |result: &FinishedResult| -> Vec<String> {
         first_variation(result)
-            .map(|(_, moves)| moves.into_iter().take(KEPT_PREFIX.len()).collect())
+            .map(|(_, moves)| moves.into_iter().take(kept.len()).collect())
             .unwrap_or_default()
     };
     for setting in [1, 255] {
@@ -1411,11 +1579,11 @@ fn the_table_move_that_follows_the_previous_variation_keeps_its_place_in_a_tie()
         };
         assert_eq!(
             prefix(previous),
-            KEPT_PREFIX,
+            kept,
             "setting {setting}: depth 3 no longer begins with the previous variation this \
              check needs; choose the position again"
         );
-        assert_eq!(prefix(last), KEPT_PREFIX, "depth 4, setting {setting}");
+        assert_eq!(prefix(last), kept, "depth 4, setting {setting}");
     }
     Ok(())
 }

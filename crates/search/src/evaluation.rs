@@ -155,3 +155,6 @@ const KING: PieceValues = PieceValues {
         21, 23, 16, 7, -9, -27, -11, 4, 13, 14, 4, -5, -17, -53, -34, -21, -11, -28, -14, -24, -43,
     ],
 };
+
+#[cfg(test)]
+mod tests;

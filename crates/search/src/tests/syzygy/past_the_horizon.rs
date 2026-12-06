@@ -514,19 +514,24 @@ fn kept_repeated_won_root() -> TestResult {
     Ok(())
 }
 
-/// `a_lower_rank_with_more_material_keeps_the_remembered_best_move`: Qh5 has
+/// `a_lower_rank_with_more_material_keeps_the_remembered_best_move`: Qg5 has
 /// the best score of any root move, so of any of its rank too, and the
-/// remembered move keeps its place.
+/// remembered move keeps its place. It holds under either evaluation
+/// (fisher-b2e.3; expectations/searchmoves/reference.py `--past-the-horizon`
+/// at depth 1): by the material count the 16 winning moves tie at cp 400; under
+/// `PeSTO`'s tables Qe5 and Qg5 tie at cp 505, Qe5 first in legal order, so the
+/// remembered Qg5 keeps its place only by being remembered. Qh5, which this
+/// check named before, scores cp 490 there.
 #[test]
 fn kept_lower_rank_with_more_material() -> TestResult {
     let queen = Position::from_fen("2kr4/8/8/3Q4/8/8/6K1/8 w - - 0 1")?;
     let scores = past_the_horizon(true, &queen, 1);
     let best = scores.iter().map(|&(score, _)| score_value(score)).max();
-    let qh5 = scores
+    let qg5 = scores
         .iter()
-        .find(|(_, moves)| moves.first().map(|&first| move_text(first)).as_deref() == Some("d5h5"))
+        .find(|(_, moves)| moves.first().map(|&first| move_text(first)).as_deref() == Some("d5g5"))
         .map(|&(score, _)| score_value(score));
-    assert_eq!(qh5, best, "Qh5 at depth 1");
+    assert_eq!(qg5, best, "Qg5 at depth 1");
     Ok(())
 }
 
@@ -535,6 +540,19 @@ fn kept_lower_rank_with_more_material() -> TestResult {
 /// decides the score and ends the variation.
 #[test]
 fn kept_unbeaten_table_win() -> TestResult {
+    unbeaten_table_win(900)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): h7h1 is best at
+/// cp 908 (expectations/searchmoves/reference.py `--past-the-horizon
+/// --evaluation=tables`), still below 19999.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn kept_unbeaten_table_win_under_the_tables() -> TestResult {
+    unbeaten_table_win(908)
+}
+
+fn unbeaten_table_win(best_searched: i32) -> TestResult {
     let won = Position::from_fen("4k3/7Q/8/8/8/8/8/1K5r w - - 0 1")?;
     let searched = past_the_horizon(false, &won, 1)
         .iter()
@@ -542,7 +560,7 @@ fn kept_unbeaten_table_win() -> TestResult {
         .max();
     assert_eq!(
         searched,
-        Some(900),
+        Some(best_searched),
         "best searched score below the table win"
     );
     Ok(())
@@ -575,9 +593,21 @@ fn kept_root_above_the_piece_limit() -> TestResult {
 /// is played.
 #[test]
 fn kept_depth_zero() -> TestResult {
+    depth_zero_stands_pat(200)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): standing pat gives
+/// the evaluation, 234 (expectations/piece-square-tables/pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn kept_depth_zero_under_the_tables() -> TestResult {
+    depth_zero_stands_pat(234)
+}
+
+fn depth_zero_stands_pat(evaluation: i32) -> TestResult {
     let zero = Position::from_fen(BEFORE_BROKEN_POSITION)?;
     let at_zero = past_the_horizon_answer(search_rules(true), Horizon::LookPast, &[], &zero, 0);
-    assert_eq!(at_zero.minimax.score, Score::Centipawns(200));
+    assert_eq!(at_zero.minimax.score, Score::Centipawns(evaluation));
     assert_eq!(at_zero.minimax.nodes, 0);
     Ok(())
 }

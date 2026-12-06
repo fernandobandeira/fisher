@@ -259,6 +259,138 @@ pub(in crate::tests) const CHOSEN: [Chosen; 11] = [
     },
 ];
 
+/// The fortress under `PeSTO`'s tables (fisher-b2e.3, 2026-12-05). The tables
+/// value White's advanced pawns above Black's bishop, so in [`FORTRESS`]
+/// White is ahead and no longer takes the draw. Here Black has a second
+/// bishop on f8 and a pawn on g7, blocked by White's pawn on g6. The bishop
+/// is shut in by its own pawns on e7 and g7, and covers g7, as the bishop on
+/// d8 covers e7. So only the kings move, nothing can be captured, Black's
+/// moves are forced as before, and White is behind under the tables: cp -78
+/// at the root.
+pub(in crate::tests) const FORTRESS_UNDER_THE_TABLES: &str =
+    "k2b1b2/p1pPp1p1/P1P1P1P1/8/8/8/8/7K w - - 0 1";
+
+/// The same fortress with Black to move.
+const FORTRESS_UNDER_THE_TABLES_BLACK_TO_MOVE: &str =
+    "k2b1b2/p1pPp1p1/P1P1P1P1/8/8/8/8/7K b - - 0 1";
+
+/// [`CHOSEN`] for [`FORTRESS_UNDER_THE_TABLES`] under `PeSTO`'s tables
+/// (fisher-b2e.3, 2026-12-05), from
+/// `expectations/piece-square-tables/fortress.py --evaluation=tables`:
+/// `expectations/searchmoves/reference.py` past the horizon, without cutoffs,
+/// with `expectations/past-the-horizon/second-occurrence.py`'s D121. Run
+/// with `--evaluation=material` on [`FORTRESS`], the same script gives
+/// [`CHOSEN`] as worked out by hand. The kings move as in [`FORTRESS`], so
+/// every draw falls where it falls there, and every variation has the same
+/// lengths. Only the scores of the lines that end without a draw change:
+/// they follow the kings' squares, so they differ by root move.
+pub(in crate::tests) const CHOSEN_UNDER_THE_TABLES: [Chosen; 11] = [
+    Chosen {
+        name: "the fortress, White to move",
+        fen: FORTRESS_UNDER_THE_TABLES,
+        moves: "-",
+        depth: 4,
+        named: &[
+            ("h1g1", all("cp -38", &[4])),
+            ("h1g2", all("cp -28", &[4])),
+            ("h1h2", all("cp -35", &[4])),
+        ],
+        rest: all("cp -28", &[4]),
+    },
+    Chosen {
+        name: "the fortress, White to move",
+        fen: FORTRESS_UNDER_THE_TABLES,
+        moves: "-",
+        depth: 5,
+        named: &[],
+        rest: all("cp 0", &[5]),
+    },
+    Chosen {
+        name: "the fortress, White to move",
+        fen: FORTRESS_UNDER_THE_TABLES,
+        moves: "-",
+        depth: 6,
+        named: &[],
+        rest: all("cp 0", &[5]),
+    },
+    Chosen {
+        name: "the fortress, Black to move",
+        fen: FORTRESS_UNDER_THE_TABLES_BLACK_TO_MOVE,
+        moves: "-",
+        depth: 4,
+        named: &[],
+        rest: all("cp 28", &[4]),
+    },
+    Chosen {
+        name: "the fortress, Black to move",
+        fen: FORTRESS_UNDER_THE_TABLES_BLACK_TO_MOVE,
+        moves: "-",
+        depth: 5,
+        named: &[],
+        rest: all("cp 0", &[5]),
+    },
+    Chosen {
+        name: "the fortress, Black to move",
+        fen: FORTRESS_UNDER_THE_TABLES_BLACK_TO_MOVE,
+        moves: "-",
+        depth: 6,
+        named: &[],
+        rest: all("cp 0", &[5, 6]),
+    },
+    Chosen {
+        name: "the fortress after two returns",
+        fen: FORTRESS_UNDER_THE_TABLES,
+        moves: TWICE_ROUND,
+        depth: 1,
+        named: &[
+            ("g1f1", all("cp -77", &[1])),
+            ("g1f2", all("cp -59", &[1])),
+            ("g1g2", all("cp -65", &[1])),
+            ("g1h1", all("cp -100", &[1])),
+            ("g1h2", all("cp -76", &[1])),
+        ],
+        rest: all("cp -59", &[1]),
+    },
+    Chosen {
+        name: "the fortress after two returns",
+        fen: FORTRESS_UNDER_THE_TABLES,
+        moves: TWICE_ROUND,
+        depth: 2,
+        named: &[
+            ("g1f1", all("cp -55", &[2])),
+            ("g1f2", all("cp -38", &[2])),
+            ("g1g2", all("cp -44", &[2])),
+            ("g1h1", all("cp 0", &[2])),
+            ("g1h2", all("cp -55", &[2])),
+        ],
+        rest: all("cp -38", &[2]),
+    },
+    Chosen {
+        name: "the fortress after two returns",
+        fen: FORTRESS_UNDER_THE_TABLES,
+        moves: TWICE_ROUND,
+        depth: 3,
+        named: &[("g1h1", all("cp 0", &[2]))],
+        rest: all("cp 0", &[3]),
+    },
+    Chosen {
+        name: "the fortress after two returns",
+        fen: FORTRESS_UNDER_THE_TABLES,
+        moves: TWICE_ROUND,
+        depth: 4,
+        named: &[("g1h1", all("cp 0", &[2]))],
+        rest: all("cp 0", &[3]),
+    },
+    Chosen {
+        name: "the fortress after two returns",
+        fen: FORTRESS_UNDER_THE_TABLES,
+        moves: TWICE_ROUND,
+        depth: 5,
+        named: &[("g1h1", all("cp 0", &[2]))],
+        rest: all("cp 0", &[3, 5]),
+    },
+];
+
 /// A reference as these checks call it: every variation, best first.
 type Reference = dyn Fn(&[Position], &Position, u8) -> Vec<(Score, Vec<Move>)>;
 
@@ -347,8 +479,8 @@ fn is_error(error: &str, expected: &str) -> bool {
 
 /// The first error of `check_chosen` for each chosen root, or an empty
 /// string where it passes.
-fn errors_of(reference: &Reference) -> Vec<String> {
-    CHOSEN
+fn errors_of(chosen_roots: &[Chosen], reference: &Reference) -> Vec<String> {
+    chosen_roots
         .iter()
         .map(|chosen| check_chosen(reference, chosen).err().unwrap_or_default())
         .collect()
@@ -363,15 +495,41 @@ fn under(policy: DrawPolicy) -> impl Fn(&[Position], &Position, u8) -> Vec<(Scor
 
 #[test]
 fn the_reference_gives_the_chosen_scores() {
-    let errors = errors_of(&under(drawn_by_rule_or_second_occurrence));
-    assert_eq!(errors, [""; CHOSEN.len()]);
+    reference_gives_the_chosen_scores(&CHOSEN);
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05), on [`CHOSEN_UNDER_THE_TABLES`]. fisher-b2e.4 removes the
+/// `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_reference_gives_the_chosen_scores_under_the_tables() {
+    reference_gives_the_chosen_scores(&CHOSEN_UNDER_THE_TABLES);
+}
+
+fn reference_gives_the_chosen_scores(chosen_roots: &[Chosen]) {
+    let errors = errors_of(chosen_roots, &under(drawn_by_rule_or_second_occurrence));
+    assert_eq!(errors, vec![String::new(); chosen_roots.len()]);
 }
 
 /// The cached form that the comparisons call scores every root move as the
 /// variations above do, and its root score is the best of them.
 #[test]
 fn the_cached_form_agrees_with_the_variations() -> TestResult {
-    for chosen in &CHOSEN {
+    cached_form_agrees_with_the_variations(&CHOSEN)
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05), on [`CHOSEN_UNDER_THE_TABLES`]. fisher-b2e.4 removes the
+/// `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_cached_form_agrees_with_the_variations_under_the_tables() -> TestResult {
+    cached_form_agrees_with_the_variations(&CHOSEN_UNDER_THE_TABLES)
+}
+
+fn cached_form_agrees_with_the_variations(chosen_roots: &[Chosen]) -> TestResult {
+    for chosen in chosen_roots {
         let (earlier, root) = game_after(chosen.fen, chosen.moves)?;
         let answer = plain_minimax_second_occurrence(&earlier, &root, chosen.depth);
         let variations = scored_variations_under_policy(
@@ -423,10 +581,48 @@ pub(super) const WITHOUT_THE_SECOND_OCCURRENCE: [&[&str]; CHOSEN.len()] = [
     PASSES,
 ];
 
+/// [`WITHOUT_THE_SECOND_OCCURRENCE`] for [`CHOSEN_UNDER_THE_TABLES`], from
+/// `expectations/piece-square-tables/fortress.py --evaluation=tables` with
+/// D119 alone. Where every root move fails, each move's error is listed:
+/// which comes first depends on fisher's legal order.
+pub(super) const WITHOUT_THE_SECOND_OCCURRENCE_UNDER_THE_TABLES: [&[&str]; CHOSEN.len()] = [
+    PASSES,
+    &[
+        "the fortress, White to move at depth 5: h1g1 scores cp -22, not cp 0",
+        "the fortress, White to move at depth 5: h1g2 scores cp -19, not cp 0",
+        "the fortress, White to move at depth 5: h1h2 scores cp -22, not cp 0",
+    ],
+    &[
+        "the fortress, White to move at depth 6: h1g1 scores cp -44, not cp 0",
+        "the fortress, White to move at depth 6: h1g2 scores cp -41, not cp 0",
+        "the fortress, White to move at depth 6: h1h2 scores cp -44, not cp 0",
+    ],
+    PASSES,
+    &["the fortress, Black to move at depth 5: a8b8 scores cp 49, not cp 0"],
+    &["the fortress, Black to move at depth 6: a8b8 scores cp 41, not cp 0"],
+    PASSES,
+    PASSES,
+    PASSES,
+    PASSES,
+    PASSES,
+];
+
 #[test]
 fn the_reference_without_the_second_occurrence_fails_only_where_it_matters() {
-    let errors = errors_of(&under(|game, _| drawn_by_rule(game)));
+    let errors = errors_of(&CHOSEN, &under(|game, _| drawn_by_rule(game)));
     assert_errors(&errors, &WITHOUT_THE_SECOND_OCCURRENCE);
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05). fisher-b2e.4 removes the `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_reference_without_the_second_occurrence_fails_only_where_it_matters_under_the_tables() {
+    let errors = errors_of(
+        &CHOSEN_UNDER_THE_TABLES,
+        &under(|game, _| drawn_by_rule(game)),
+    );
+    assert_errors(&errors, &WITHOUT_THE_SECOND_OCCURRENCE_UNDER_THE_TABLES);
 }
 
 /// After two returns, every earlier occurrence a root move can reach lies
@@ -487,12 +683,52 @@ pub(super) const COUNTING_BEFORE_THE_ROOT: [&[&str]; CHOSEN.len()] = [
     &["the fortress after two returns at depth 5: g1h1 has a variation of 1 ply, not 2"],
 ];
 
+/// [`COUNTING_BEFORE_THE_ROOT`] for [`CHOSEN_UNDER_THE_TABLES`], from
+/// `expectations/piece-square-tables/fortress.py --evaluation=tables` with
+/// any second occurrence counted. As above, each root move's error is
+/// listed where the order decides which comes first.
+pub(super) const COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES: [&[&str]; CHOSEN.len()] = [
+    &[
+        "the fortress, White to move at depth 4: h1g1 scores cp 0, not cp -38",
+        "the fortress, White to move at depth 4: h1g2 scores cp 0, not cp -28",
+        "the fortress, White to move at depth 4: h1h2 scores cp 0, not cp -35",
+    ],
+    &[
+        "",
+        "the fortress, White to move at depth 5: * has a variation of 4 plies, not 5",
+    ],
+    &[
+        "",
+        "the fortress, White to move at depth 6: * has a variation of 4 plies, not 5",
+    ],
+    &["the fortress, Black to move at depth 4: a8b8 scores cp 0, not cp 28"],
+    &["the fortress, Black to move at depth 5: a8b8 has a variation of 4 plies, not 5"],
+    &[
+        "",
+        "the fortress, Black to move at depth 6: a8b8 has a variation of 4 plies, not 5 or 6",
+    ],
+    &["the fortress after two returns at depth 1: g1h1 scores cp 0, not cp -100"],
+    &["the fortress after two returns at depth 2: g1h1 has a variation of 1 ply, not 2"],
+    &["the fortress after two returns at depth 3: g1h1 has a variation of 1 ply, not 2"],
+    &["the fortress after two returns at depth 4: g1h1 has a variation of 1 ply, not 2"],
+    &["the fortress after two returns at depth 5: g1h1 has a variation of 1 ply, not 2"],
+];
+
 /// The check above, seen failing on a reference that counts a second
 /// occurrence before the root.
 #[test]
 fn a_reference_that_counts_a_second_occurrence_before_the_root_fails() {
-    let errors = errors_of(&under(any_second_occurrence));
+    let errors = errors_of(&CHOSEN, &under(any_second_occurrence));
     assert_errors(&errors, &COUNTING_BEFORE_THE_ROOT);
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05). fisher-b2e.4 removes the `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_reference_that_counts_a_second_occurrence_before_the_root_fails_under_the_tables() {
+    let errors = errors_of(&CHOSEN_UNDER_THE_TABLES, &under(any_second_occurrence));
+    assert_errors(&errors, &COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES);
 }
 
 /// A reference that counts an earlier occurrence at the root, Stockfish's
@@ -501,10 +737,29 @@ fn a_reference_that_counts_a_second_occurrence_before_the_root_fails() {
 /// occurrence has ended the variation.
 #[test]
 fn a_reference_that_counts_the_root_as_after_it_fails() {
+    reference_that_counts_the_root_as_after_it_fails(&CHOSEN, COUNTING_BEFORE_THE_ROOT);
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05); `fortress.py` with an earlier occurrence at the root counted
+/// gives these rows. fisher-b2e.4 removes the `ignore` and deletes the test
+/// above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_reference_that_counts_the_root_as_after_it_fails_under_the_tables() {
+    reference_that_counts_the_root_as_after_it_fails(
+        &CHOSEN_UNDER_THE_TABLES,
+        COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES,
+    );
+}
+
+fn reference_that_counts_the_root_as_after_it_fails(
+    chosen_roots: &[Chosen],
+    mut allowed: [&[&str]; CHOSEN.len()],
+) {
     let at_or_after_root: DrawPolicy =
         |game, root| drawn_by_rule(game) || occurred_at_or_after(game, root);
-    let errors = errors_of(&under(at_or_after_root));
-    let mut allowed = COUNTING_BEFORE_THE_ROOT;
+    let errors = errors_of(chosen_roots, &under(at_or_after_root));
     allowed[6..].fill(PASSES);
     assert_errors(&errors, &allowed);
 }

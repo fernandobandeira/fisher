@@ -11,6 +11,13 @@ the full history.
 score then comes from PeSTO's evaluation where it came from material
 (../piece-square-tables/README.md). It may stand anywhere among the
 arguments. --evaluation=material, the default, changes nothing.
+
+--fixture=<path> (fisher-b2e.3, 2026-12-05) checks another file of the same
+form; the successor under the tables is
+../piece-square-tables/test-data/second-occurrence-fortress.tsv:
+
+    uv run --no-project --with chess==1.11.2 python -B expectations/past-the-horizon/second-occurrence.py \
+        --evaluation=tables --fixture=expectations/piece-square-tables/test-data/second-occurrence-fortress.tsv
 """
 
 from pathlib import Path
@@ -56,8 +63,16 @@ def verify_replay(board, root, moves, depth, score):
 
 
 def main():
-    reference.evaluation_switch(sys.argv[1:])
-    for line in FIXTURE.read_text().splitlines():
+    arguments = reference.evaluation_switch(sys.argv[1:])
+    fixture = FIXTURE
+    for argument in arguments:
+        # --fixture=<path> checks another file of the same form, such as the
+        # successor fisher-b2e.3 staged under the tables (fisher-b2e.3).
+        if argument.startswith("--fixture="):
+            fixture = Path(argument[len("--fixture="):])
+        else:
+            raise SystemExit(f"{argument!r}: use --evaluation=material|tables and --fixture=<path>")
+    for line in fixture.read_text().splitlines():
         if not line or line.startswith("#"):
             continue
         kind, name, fen, earlier, after, number, expected = line.split("\t")

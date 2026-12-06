@@ -917,7 +917,30 @@ fn a_previous_best_loses_priority_when_it_is_no_longer_equal_best_past_the_horiz
 /// applies D121 cannot give.
 #[test]
 fn the_carried_rankings_take_the_second_occurrence_at_the_fortress() -> TestResult {
-    let fortress = Position::from_fen("k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1")?;
+    carried_rankings_take_the_second_occurrence(
+        "k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1",
+        [-200; 3],
+    )
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05), at `draws::second_occurrence`'s `FORTRESS_UNDER_THE_TABLES`:
+/// at depth 5 every root move still repeats its position at ply 5 and scores
+/// 0, and D119 alone gives h1g1 cp -22, h1g2 cp -19 and h1h2 cp -22
+/// (`expectations/piece-square-tables/fortress.py --evaluation=tables`).
+/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_carried_rankings_take_the_second_occurrence_at_the_fortress_under_the_tables() -> TestResult
+{
+    carried_rankings_take_the_second_occurrence(
+        crate::tests::draws::second_occurrence::FORTRESS_UNDER_THE_TABLES,
+        [-22, -19, -22],
+    )
+}
+
+fn carried_rankings_take_the_second_occurrence(fen: &str, by_rule_alone: [i32; 3]) -> TestResult {
+    let fortress = Position::from_fen(fen)?;
     let last = |draws| -> Result<Vec<(String, Score)>, String> {
         let ranked = carried_rankings(Horizon::LookPast, draws, &fortress, 5)
             .pop()
@@ -931,13 +954,15 @@ fn the_carried_rankings_take_the_second_occurrence_at_the_fortress() -> TestResu
         scores.sort_by(|left, right| left.0.cmp(&right.0));
         Ok(scores)
     };
-    let every = |score| {
+    let each = |scores: [i32; 3]| {
         ["h1g1", "h1g2", "h1h2"]
-            .map(|root_move| (root_move.to_owned(), Score::Centipawns(score)))
-            .to_vec()
+            .into_iter()
+            .zip(scores)
+            .map(|(root_move, score)| (root_move.to_owned(), Score::Centipawns(score)))
+            .collect::<Vec<_>>()
     };
-    assert_eq!(last(ALONE)?, every(0));
-    assert_eq!(last(Draws::ByRule)?, every(-200));
+    assert_eq!(last(ALONE)?, each([0; 3]));
+    assert_eq!(last(Draws::ByRule)?, each(by_rule_alone));
     Ok(())
 }
 

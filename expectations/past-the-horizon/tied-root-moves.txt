@@ -6,21 +6,23 @@
 # --past-the-horizon, and the legal order is fisher's, as the reference in the
 # tests of search plays it (Position::legal_moves).
 #
-# Setting 2 replaces B7/8/4p3/3p4/2P5/8/8/K6k w - - 0 1. Past the horizon
-# e6xd5 takes the pawn back already at depth 1, so seven root moves tie at
-# cp 200 there, and the depth-1 choice stays first in legal order at depth 2:
-# the position no longer shows D73.
+# Replaced by fisher-b2e.3 on 2026-12-05: under PeSTO's tables (fisher-r6y
+# D162, D163) the two earlier positions no longer tie at depth 2. Both new
+# ones tie by draws by rule, which no evaluation changes, so they hold with
+# the material count and with the tables alike. Found by a seeded search;
+# every score is expectations/searchmoves/reference.py --past-the-horizon,
+# with --evaluation=material and with --evaluation=tables, and the legal
+# order is fisher's (Position::legal_moves), as the tests play it.
 #
-# Here Bc8xg4 wins the pawn on g4 at depth 1, cp 300 against cp 200 for every
-# other move but c8d7 (cp -100, Kxd7). At depth 2 the pawn on g4 falls past
-# the horizon after five other root moves too: six tie at cp 300, and c8g4
-# comes sixth of them in legal order, after h2g3, h2g2, h4h5, c8e6 and c8f5.
-# The tie spans places 2 and 3.
-2 2B1k3/8/1p6/8/6pP/8/7K/8 w - - 0 1
+# b3b4 takes the pawn and leaves a king and knight against a king: a draw by
+# insufficient material (D119), cp 0, the best score at depth 1, where every
+# other move leaves White a knight and a pawn down. At depth 2 the pawn falls
+# past the horizon after b3a4 and b3c4 too: three tie at cp 0, in legal order
+# b3a4, b3c4, b3b4. The tie spans places 2 and 3.
+2 8/8/4n3/8/1p6/1K6/4k3/8 w - - 0 1
 #
-# Unchanged. Rd8 pins the d5 pawn to Kd1. c4xd5 wins a pawn at depth 1, cp
-# 500 against cp 400 or less, the only move at that score past the horizon.
-# At depth 2 the pawn on d5 falls past the horizon after five other root moves
-# too: six tie at cp 500, and c4d5 comes fourth of them in legal order, after
-# a1b2, a1a2 and a1b1. Setting 255 asks for every legal root move.
-255 3R4/8/4p3/3p4/2P5/8/8/K2k4 w - - 0 1
+# g3g4 takes the pawn and leaves a king and bishop against a king, cp 0, the
+# best at depth 1. At depth 2 g3f4 and g3h4 reach the same draw past the
+# horizon: three tie at cp 0, in legal order g3f4, g3h4, g3g4. Setting 255
+# asks for every legal root move.
+255 8/2b5/3k4/8/6p1/6K1/8/8 w - - 0 1

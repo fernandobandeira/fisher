@@ -254,6 +254,66 @@ committed scores, including the 288 of the openings the Rust reference
 wrote. Under the tables every row also holds with D121, as
 `the_staged_root_scores_hold_with_the_second_occurrence` will require.
 
+## Test data, and what is not restaged here
+
+- **The tied-move witnesses (D73).** Under the tables none of the three
+  positions of `test-data/tied-root-moves.txt` and
+  `../../past-the-horizon/tied-root-moves.txt` ties at depth 2 any more.
+  Both files now hold two new positions, found by a seeded search, whose tie
+  comes from draws by insufficient material, which no evaluation changes:
+  `8/8/4n3/8/1p6/1K6/4k3/8 w` (setting 2) and `8/2b5/3k4/8/6p1/6K1/8/8 w`
+  (setting 255).
+  - At depth 1 the pawn capture alone scores cp 0.
+  - At depth 2 two king moves reach the same draw past the horizon, so three
+    moves tie at cp 0, the depth-1 move last in fisher's legal order.
+  - Every score is `../../searchmoves/reference.py --past-the-horizon` with
+    either evaluation. The legal order is fisher's `Position::legal_moves`,
+    printed by a scratch program on `rules`, as the tests play it.
+  - The witnesses hold under the material count and the tables alike, so
+    they replace the files in place, as fisher-qd7's "values that hold either
+    way" did. `the_tied_positions_tie_past_the_horizon`,
+    `ties_keep_the_previous_best_then_follow_legal_order_past_the_horizon`
+    and `deepening`'s test of the file pass with them today. They also pass
+    on a scratch build whose search evaluates by the tables, where the old
+    witnesses fail.
+- **`test-data/open-scores.txt`** lists positions where `{score}` may stand
+  at depths 1 to 4. It needs no change: the successors keep their
+  namesakes' positions, and the one new position
+  (`7k/5K2/8/8/8/3R2P1/8/8 b`) carries literal scores. The search's
+  comparison with plain minimax there follows the evaluation (D35).
+- **`derive.py`** of `../../fen-pilot/README.md` is marked historical there.
+  It predates D141, and the plan rows of `../plan.tsv` produce both
+  sessions' successors.
+- **Not restaged here, with the reason:**
+  - **The staged `../../go-mate/` and `../../searchmoves/` sessions.** They
+    were never restaged past the horizon (D141): `go-mate/stops-mating.uci`
+    still expects cp 900 at depth 1 where today's search sees mate 1, and
+    the depths where `go mate` stops change. Restaging them for the tables
+    alone would give values for a search that no longer exists.
+    fisher-ycgn, filed and assigned to the owner, restages them for both
+    before fisher-6fu and fisher-7vo, which it blocks.
+  - **The second-occurrence fortress** (`test-data/second-occurrence-fortress.tsv`,
+    D121). Under the tables White's king walks to the centre instead of
+    repeating, so the fortress no longer repeats, and its replay rows fail
+    (`second-occurrence.py --evaluation=tables`: "ply 1: expected 0, got
+    -206"). A replacement must keep a material imbalance that the weaker
+    side holds by repetition under both evaluations. A search over blocked
+    pawns found positions where D121 changes a score under the tables, but
+    none of that kind, so the replacement needs construction. It goes with
+    the fortress tests of `search` (below).
+  - **Literal values in the tests of `search`, `deepening`, `uci` and fisher's
+    runner fixtures.** A scratch build whose search evaluates by the tables
+    (not committed; it only finds the tests) fails about 155 of them outside
+    the transcripts:
+    - node totals and depths at the blocked pawns, in `deepening`'s clock
+      and movetime tests;
+    - fixed scores in `search.rs`, `several_variations` and `table_positions`;
+    - the fortress tests;
+    - the runner fixtures that replay material scores.
+
+    They need successors ignored until fisher-b2e.4, as fisher-qd7 made for
+    the look past the horizon. The list is on the ticket, as the next part.
+
 ## Staged successors in the tests of `search` and `deepening`
 
 Each is ignored until fisher-b2e.4 (`#[ignore = "fisher-b2e.4 activates it:

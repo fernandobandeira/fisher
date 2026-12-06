@@ -467,6 +467,81 @@ more than the pieces of the starting position.
 `fisher_s_evaluation_meets_every_staged_value`, run today with `--ignored`,
 fails as it must: fisher's material count misses 2291 of the 2309 values.
 
+## Successors in the tests of `search` and `deepening` (fisher-b2e.3)
+
+Written on 2026-12-05 by fisher-b2e.3, by an author who implements none of
+fisher-b2e.4. These are the tests of `search` and `deepening` outside the
+sessions and root-score tables whose literal scores, node totals, best moves
+or principal variations hold under the material count and not under the
+tables. Each new value came from `../searchmoves/reference.py
+--past-the-horizon --evaluation=tables` (python-chess 1.11.2, Python 3.9.6),
+from a count that holds under either evaluation, or from the rules crate;
+none came from fisher's search.
+
+**The form.** A check whose values depend on the evaluation takes an
+`Evaluation`: `MaterialCount` or `PieceSquareTables`. The check keeps its
+name and runs with `MaterialCount`; its successor, named `<check>_under_the_tables`
+and ignored until fisher-b2e.4 (`#[ignore = "fisher-b2e.4 activates it:
+..."]`, as `tests/evaluation.rs` does), runs the same body with
+`PieceSquareTables`. Only the values differ. Where a position's counts hold
+under either evaluation, today's check moved to it now, so the successor
+differs from it in its scores alone.
+
+**How it was checked.** Run with `--ignored`, every successor fails on
+today's search. On a scratch tree whose search evaluates by the tables
+(`material()` in `crates/search/src/lib.rs` replaced by `PeSTO`'s evaluation
+read from `pesto.tsv`, and `EVALUATE_BY_TABLES` on in both replays; it
+meets all 2,309 values of `tests::evaluation`; not committed), every
+successor passes and every check it replaces fails.
+
+### `deepening`
+
+**The root with one legal move**, `7k/5K2/8/8/8/3R2P1/8/8 b` and, with the
+board mirrored and the colors swapped, `8/8/3r2p1/8/8/8/5k2/7K w`, replaces
+the blocked pawns `4k3/8/8/p7/P7/8/8/4K3` wherever a check needs the total
+of depth 2, in today's checks too. The blocked pawns' depth 2 of 14 moves
+holds by the material count alone: every reply scores 0, so the first one
+cuts off. Under the tables the replies score apart, and the total depends on
+the order of moves (19 or 23 since the `go`). At the new root the king's one
+move h8h7 is followed by White's 18 moves, none a capture, a promotion or a
+check, so depths 1 and 2 play every move and nothing past the horizon
+whatever the evaluation and the order: 1 and 20 since the `go`. reference.py
+plays 1, 19, 64 and 1027 moves at depths 1 to 4 under both evaluations. Its
+scores at depths 1 to 4 are cp -600, -600, -600 and mate -2 by the material
+count, and cp -651, -671, -684 and mate -2 under the tables (h8h7 d3d6 h7h8
+d6h6 both ways). The blocked pawns' nodes 5, 19, 20 and 21 of the schedules
+are its 1, 20, 21 and 22.
+
+| Check (successor: `_under_the_tables` added, unless named) | Before | Today | Successor under the tables |
+|---|---|---|---|
+| `reports_totals_from_the_start_of_go` | blocked pawns: 5 and 19, cp 0 | one reply: 1 and 20, cp -600 | cp -651 and -671 |
+| `node_limit_counts_entries_even_when_a_depth_is_interrupted` (successor `node_limit_counts_entries_under_the_tables`) | limits 0, 4, 5, 6, 18, 19 | 0, 1, 2, 19, 20; no limit falls inside a depth 1 of one node (the puzzle's limit of 14 does) | the scores |
+| `depth_is_clamped_before_narrowing` (successor `depth_is_clamped_under_the_tables`) | 19; [5, 19] | 20; [1, 20] | the scores |
+| `the_first_limit_reached_ends_search` | (1, 19), (2, 5): 5 | (1, 20), (2, 1): 1 | the scores |
+| clocks: `missing_clock_keeps_the_default_or_explicit_depth`, `the_other_colors_clock_does_not_limit_white`, `the_other_colors_clock_does_not_limit_black`, `a_request_without_any_limits_finishes_the_default_depth` | 5, 19, then up to 200 and 1356 more; cp 0 | 1, 20, then up to 64 and 1027 more; cp -600 to depth 3, mate -2 at 4 | cp -651, -671, -684, mate -2 |
+| clocks: `forecasts_with_the_duration_of_the_last_depth`, `longer_second_depth_refuses_depth_three`, `shorter_second_depth_admits_depth_three` | readings at 5, 19, 21; 20, 19, 20 entered | at 1, 20, 22; 21, 20, 21 entered | the scores |
+| clocks at the starting position: `starts_next_depth_at_equality_but_stops_one_microsecond_later`, `clock_forecast_applies_beside_each_finite_limit`, `clock_and_depth_can_each_end_the_search`, `clock_and_movetime_can_each_end_the_search`, `movetime_alone_does_not_forecast_the_next_depth` | depth 1 at cp 0 | unchanged | cp 36 (g1f3 alone; 20 nodes under both) |
+| movetime at the starting position: `expiry_after_a_root_move_does_not_report_an_unfinished_depth`, `largest_movetime_survives_thirty_nine_milliseconds`, `explicit_depth_ends_search_before_movetime` | depth 1 at cp 0 | unchanged | cp 36 |
+| `expiry_inside_depth_three_keeps_the_second_variation` | blocked pawns, read every 21 nodes, expiry at node 21: 20 entered; 5 and 19 | one reply, every 22, at node 22: 21 entered; 1 and 20 | the scores |
+| `counts_entries_until_nodes_or_movetime_refuses_entry` | read every 21 nodes; blocked pawns, expiry at 21: 20 | every 22; one reply, at 22: 21 | cp 36 and the scores |
+| the fork: `the_fork_keeps_the_last_finished_depth_past_the_horizon` (successor `the_fork_keeps_the_last_finished_depth_under_the_tables`), `running_out_of_search_time_inside_depth_two_keeps_the_puzzle_move`, `expiry_or_interrupt_inside_depth_two_keeps_the_puzzle_move` | b5a4 cp 300 to depth 1; d8d3 cp 100 to depth 2, reply a4b2, a4b6, a4c5 or g5f7 | unchanged | b5a4 cp 337; d8d3 cp 103, reply a4c5 alone (the one variation reaching cp -103 for White); same counts |
+| `deepening/tests/game.rs` `the_variation_of_an_earlier_go_does_not_break_ties` | `8/8/8/3K4/4N3/k3p3/6B1/8 b`: a3b2 at cp -500 | unchanged | `8/8/4p3/8/8/3B4/5K2/2k5 b`: c1b2, the first legal move, at cp -203 |
+| pondering: `ponderhit_keeps_the_clock_from_go_after_expiry`, `depth_limit_ends_the_work_while_pondering`, `ponderhit_keeps_movetime_from_go_after_expiry` | blocked pawns at 5, 19, 20, 21 | one reply at 1, 20, 21, 22 | none: no score is checked |
+| `reads_elapsed_time_at_depth_boundaries_and_every_1024_nodes` | starts with 5, 19 | starts with 1, 20 | none: no score is checked |
+
+The tie at `PROMOTION` goes under the tables: e3e2 alone is best at depth 1.
+`8/8/4p3/8/8/3B4/5K2/2k5 b` was found by a seeded search over kings, pawns
+and one minor piece, Black to move, with reference.py under the tables: to
+depth 1 c1b2 and c1d2 tie at cp -203 (c1d1 -237, e6e5 -242), and to depth 3
+c1d2 alone is best at cp -200. So `go depth 3` sends c1d2, and a later `go
+depth 1` must send c1b2, the first legal move; a copy that keeps the move
+order memory for the game sends c1d2. The check names the earlier `go`'s
+move exactly, e3e2 at `PROMOTION` and c1d2 here: only a move that ties the
+first legal move to depth 1 can carry the tie into the next `go` (c1d1 and
+e6e5 score -237 and -242). By the material count every move ties
+to depth 3, so the successor fails on today's search at its first check
+that the earlier `go` sends another move.
+
 ## Activation
 
 fisher-b2e.4, in the same change that makes the search evaluate by the
@@ -475,7 +550,11 @@ tables:
 1. points `fisher_evaluation` in `crates/search/src/tests/evaluation.rs` at
    the new evaluation and removes the `#[ignore]` of
    `fisher_s_evaluation_meets_every_staged_value`;
-2. sets `EVALUATE_BY_TABLES` to true in both replays.
+2. sets `EVALUATE_BY_TABLES` to true in both replays;
+3. removes the `ignore` of every successor in [Successors in the tests of
+   `search` and `deepening`](#successors-in-the-tests-of-search-and-deepening-fisher-b2e3),
+   deletes the check each replaces, and drops the `MaterialCount` values no
+   check uses any more.
 
 The values here are not edited. The literal scores of the sessions are
 restaged first, by fisher-b2e.3, with `--evaluation=tables`.

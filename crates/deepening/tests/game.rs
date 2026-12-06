@@ -29,6 +29,18 @@ const AFTER_NF3: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQk
 /// at depths 1 to 3, so the earlier `go` could send the first move itself.
 const PROMOTION: &str = "8/8/8/3K4/4N3/k3p3/6B1/8 b - - 0 1";
 
+/// `PROMOTION`'s successor under `PeSTO`'s tables (fisher-b2e.3), where a
+/// finer evaluation leaves `PROMOTION`'s moves apart at depth 1 (e3e2 alone
+/// best). Black to move, a king and a pawn against a king and a bishop; no
+/// black move captures. To depth 1 c1b2, the first legal move, and c1d2
+/// tie at cp -203; to depth 3 c1d2 alone is best, cp -200
+/// (expectations/searchmoves/reference.py `--past-the-horizon
+/// --evaluation=tables`, 2026-12-05). Found by a seeded search over kings,
+/// pawns and one minor piece with that reference, not with fisher. By the
+/// material count every move ties at cp -200 to depth 3, so the earlier
+/// `go` sends c1b2 itself, and the successor fails on today's search.
+const TABLES_TIE: &str = "8/8/4p3/8/8/3B4/5K2/2k5 b - - 0 1";
+
 /// What a finished depth says, without its elapsed time, with its moves as
 /// text.
 type Depth = (u8, u64, Vec<(Score, Vec<String>)>);
@@ -115,32 +127,52 @@ fn a_new_game_searches_as_a_fresh_game() -> Result<(), Box<dyn Error>> {
 /// `AFTER_NF3` on PR #182).
 #[test]
 fn the_variation_of_an_earlier_go_does_not_break_ties() -> Result<(), Box<dyn Error>> {
-    let position = Position::from_fen(PROMOTION)?;
+    earlier_go_does_not_break_ties(PROMOTION, ["a3b2", "e3e2"], -500)
+}
+
+/// The check above at `TABLES_TIE`, ignored until fisher-b2e.4 activates
+/// it and deletes the check above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_variation_of_an_earlier_go_does_not_break_ties_under_the_tables()
+-> Result<(), Box<dyn Error>> {
+    earlier_go_does_not_break_ties(TABLES_TIE, ["c1b2", "c1d2"], -203)
+}
+
+/// At `fen`, `go depth 3` sends `earlier`, which ties `first`, the first
+/// legal move, to depth 1; a later `go depth 1` of the same game sends
+/// `first` at cp `score`. `earlier` is e3e2 at `PROMOTION` and c1d2 at
+/// `TABLES_TIE`, each best alone to depth 3 (the references above).
+fn earlier_go_does_not_break_ties(
+    fen: &str,
+    [first, earlier_move]: [&str; 2],
+    score: i32,
+) -> Result<(), Box<dyn Error>> {
+    let position = Position::from_fen(fen)?;
     let legal = position.legal_moves();
     assert!(
         legal
             .iter()
             .all(|movement| position.piece_at(movement.to()).is_none()),
-        "a black move captures at {PROMOTION}"
+        "a black move captures at {fen}"
     );
-    let first = legal.first().copied();
-    assert_eq!(move_text(first).as_deref(), Some("a3b2"));
+    assert_eq!(move_text(legal.first().copied()).as_deref(), Some(first));
 
     let mut game = Game::default();
-    let (_, earlier) = go(&mut game, PROMOTION, 3)?;
-    assert_ne!(
+    let (_, earlier) = go(&mut game, fen, 3)?;
+    assert_eq!(
         move_text(earlier).as_deref(),
-        Some("a3b2"),
-        "the earlier go's best move is the first legal move, so this check cannot see it"
+        Some(earlier_move),
+        "the earlier go's best move"
     );
-    let (depths, best_move) = go(&mut game, PROMOTION, 1)?;
-    assert_eq!(move_text(best_move).as_deref(), Some("a3b2"));
+    let (depths, best_move) = go(&mut game, fen, 1)?;
+    assert_eq!(move_text(best_move).as_deref(), Some(first));
     let [(1, _, variations)] = depths.as_slice() else {
         return Err(format!("expected depth 1 alone: {depths:?}").into());
     };
     assert_eq!(
         variations.first().map(|(score, _)| *score),
-        Some(Score::Centipawns(-500))
+        Some(Score::Centipawns(score))
     );
     Ok(())
 }

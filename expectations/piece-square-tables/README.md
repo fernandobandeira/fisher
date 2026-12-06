@@ -559,7 +559,9 @@ move exactly, e3e2 at `PROMOTION` and c1d2 here: only a move that ties the
 first legal move to depth 1 can carry the tie into the next `go` (c1d1 and
 e6e5 score -237 and -242). By the material count every move ties
 to depth 3, so the successor fails on today's search at its first check
-that the earlier `go` sends another move.
+that the earlier `go` sends another move. At activation fisher-b2e.4 deletes
+the constant `PROMOTION` of `deepening/tests/game.rs` with the check it
+replaces: only that check reads it, and the tests build with warnings denied.
 
 ### `search`: the integration tests and the checks of several variations
 
@@ -679,6 +681,12 @@ R.past_the_horizon = mate_as_evaluation
 results, _ = R.root(chess.Board("8/8/5R2/k7/8/3K4/8/8 w - - 0 1"), 3, set())
 # best cp 546, by d3c4 alone; by the material count twenty moves tie at cp 500
 ```
+
+At activation fisher-b2e.4 deletes the constant `BROKEN` of
+`past_the_horizon/mates.rs` with `every_broken_reference_is_seen_by_the_rook_mate`:
+only that check reads it, and the tests build with warnings denied. The
+`BROKEN` of `past_the_horizon/exchanges.rs` is another constant, which
+`BROKEN_UNDER_THE_TABLES` replaces.
 
 **The broken references at the exchanges.** `past_the_horizon::exchanges::every_broken_reference_fails_an_exchange`
 pins the first error of each broken reference at each exchange, 28
@@ -807,7 +815,9 @@ tables:
 2. sets `EVALUATE_BY_TABLES` to true in both replays;
 3. removes the `ignore` of every successor in [Successors in the tests of
    `search` and `deepening`](#successors-in-the-tests-of-search-and-deepening-fisher-b2e3),
-   deletes the check each replaces, and drops the `MaterialCount` values no
+   deletes the check each replaces with the constants only that check reads
+   (`PROMOTION` of `deepening/tests/game.rs` and `BROKEN` of
+   `past_the_horizon/mates.rs`), and drops the `MaterialCount` values no
    check uses any more. The exchanges are the one exception, since their
    values are data: it moves `past-the-horizon/exchanges.tsv` here over
    `../past-the-horizon/exchanges.tsv`, keeps the three active checks that

@@ -734,13 +734,31 @@ tables:
    and replaces `BROKEN` by `BROKEN_UNDER_THE_TABLES`.
 4. moves every file staged under `uci/`, `syzygy/`, `draws/` and
    `past-the-horizon/` here over its namesake at the same path under
-   `expectations/` (`uci/README.md` lists them), as written. It moves
+   `expectations/` (`uci/README.md` lists them), as written; `uci/README.md`
+   itself has no namesake and is not moved. It moves
    `test-data/second-occurrence-fortress.tsv` here over the repository's
    `test-data/second-occurrence-fortress.tsv`, and deletes those five
    directories here;
-5. removes the `ignore` of each staged successor test that
-   `uci/README.md`, "Staged successors in the tests of `search` and
-   `deepening`", lists, and deletes the test it replaces.
+5. removes the `ignore` of each staged successor test that `uci/README.md`
+   lists in two places, "Staged successors in the tests of `search` and
+   `deepening`" and "The fortress tests of `search` and `fisher`" (under
+   "The second-occurrence fortress under the tables"), and deletes the test
+   it replaces, or the one assertion the table names;
+6. removes what only the deleted fortress tests used, or the test build
+   fails under `deny(warnings)`:
+   - from the `use super::{...}` of
+     `crates/search/src/tests/draws/second_occurrence/staged.rs`, the
+     imports `CHOSEN`, `COUNTING_BEFORE_THE_ROOT`, `FORTRESS_BLACK_TO_MOVE`
+     and `WITHOUT_THE_SECOND_OCCURRENCE`;
+   - from `crates/search/src/tests/draws/second_occurrence.rs`, the
+     material arrays `WITHOUT_THE_SECOND_OCCURRENCE` and
+     `COUNTING_BEFORE_THE_ROOT`, and the links to them in the comments of
+     their successors;
+   - from `crates/fisher/tests/transcripts.rs`, the old `FORTRESS`
+     constant.
+
+   `cargo check --workspace --tests` and `cargo clippy --workspace
+   --all-targets -- -D warnings` must then pass.
 
 The values here are not edited. The literal scores of the sessions are
 restaged first, by fisher-b2e.3, with `--evaluation=tables`.

@@ -708,6 +708,52 @@ replaces fails. At activation the staged file and `BROKEN_UNDER_THE_TABLES`
 replace the exchanges and `BROKEN`, and the successor goes with the other
 readers of the staged file.
 
+### The broken references and cutoffs on the small corpus
+
+Three release-mode checks of `past_the_horizon/` pin the first error a broken
+form gives on the small corpus of `staged.rs` (and, for the cutoffs, on the
+comparison corpus): `staged::stopping_at_the_horizon_fails_the_comparison_on_the_small_corpus`
+(`STOPPING`), `staged::every_broken_reference_fails_the_comparison_on_the_small_corpus`
+(`BROKEN`, four broken references) and
+`cutoffs_inside::every_broken_cutoff_fails_against_each_slower_form`
+(`BROKEN`, two broken copies of the form with cutoffs inside the depth,
+against each slower form). The small corpus is written inline in `staged.rs`
+and reads nothing the session stack restages. Each first error comes before
+its cases with earlier positions.
+
+The new messages come from [`broken-small-corpus.py`](broken-small-corpus.py),
+which imports [`broken-exchanges.py`](broken-exchanges.py) and adds the
+reference that stops at the horizon, the form with cutoffs inside the depth
+(its move order, its quiet moves that caused a cutoff, and its two
+breakages) and `pin`, from python-chess and `pesto.py` alone:
+
+```sh
+venv/bin/python -I broken-small-corpus.py --evaluation=material  # STOPPING and both BROKEN as committed
+venv/bin/python -I broken-small-corpus.py --evaluation=tables    # the successors' values
+```
+
+By the material count it prints the three committed values exactly; that
+is the confidence check. Under the tables:
+
+- the reference that stops at the horizon first fails at perft position 3
+  at depth 1, on its score (cp 128 against cp 85), where its variation ended
+  in check before;
+- of the broken references, standing pat in check first fails at the free
+  queen at depth 2, and scoring a checkmate by the evaluation fails at the
+  free knight's root on a root move's score, where a prefix caught it before;
+- both broken cutoff forms first fail at the starting position at depth 2,
+  against either slower form.
+
+Each check gets a successor, `<check>_under_the_tables`, ignored until
+fisher-b2e.4, that reads `STOPPING_UNDER_THE_TABLES` or
+`BROKEN_UNDER_THE_TABLES`. Run with `--ignored` (the two release-mode ones
+in release), each fails on today's search. On the scratch tree that
+evaluates by the tables, each passes, so the tests' own references and
+broken forms give the same messages as the script, and each check it replaces
+fails. Since `scripts/check` runs the release-mode checks by name, at
+activation fisher-b2e.4 replaces `STOPPING` and the two `BROKEN` by their
+`_UNDER_THE_TABLES` values and deletes the three successors.
+
 ## Activation
 
 fisher-b2e.4, in the same change that makes the search evaluate by the

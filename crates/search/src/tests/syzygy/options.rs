@@ -353,6 +353,19 @@ fn a_reference_that_ignores_the_limit_fails() {
     );
 }
 
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05): the broken reference is still caught, and the staged score
+/// it disagrees with is cp 117, from `expectations/piece-square-tables/syzygy/options/root-scores.tsv`.
+/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_reference_that_ignores_the_limit_fails_under_the_tables() {
+    assert_eq!(
+        first_disagreement(ignores_the_limit),
+        "limit-3 at depth 2: d4e5 scores cp 19999, not cp 117"
+    );
+}
+
 #[test]
 fn a_reference_that_ignores_the_probe_depth_fails() {
     assert_eq!(
@@ -361,11 +374,37 @@ fn a_reference_that_ignores_the_probe_depth_fails() {
     );
 }
 
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05): the broken reference is still caught, and the staged score
+/// it disagrees with is cp 117, from `expectations/piece-square-tables/syzygy/options/root-scores.tsv`.
+/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_reference_that_ignores_the_probe_depth_fails_under_the_tables() {
+    assert_eq!(
+        first_disagreement(ignores_the_probe_depth),
+        "probe-depth-2 at depth 2: d4e5 scores cp 19999, not cp 117"
+    );
+}
+
 #[test]
 fn a_reference_that_applies_the_probe_depth_below_the_limit_fails() {
     assert_eq!(
         first_disagreement(probe_depth_everywhere),
         "probe-depth-3-fewer-pieces at depth 2: h1h2 scores cp 500, not cp 19999"
+    );
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05): the broken reference is still caught, and the staged score
+/// it disagrees with is still cp 19999, and the reference's own score is cp 466, from `expectations/piece-square-tables/syzygy/options/root-scores.tsv`.
+/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_reference_that_applies_the_probe_depth_below_the_limit_fails_under_the_tables() {
+    assert_eq!(
+        first_disagreement(probe_depth_everywhere),
+        "probe-depth-3-fewer-pieces at depth 2: h1h2 scores cp 466, not cp 19999"
     );
 }
 
@@ -397,6 +436,19 @@ fn the_search_gives_the_robust_scores_with_remembered_entries() -> TestResult {
     // Four times the measured total and largest call with remembered entries.
     let _budget = crate::tests::node_budget::measured_budget(14_845, 1_377);
     check_search(1 << 16, 648)
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05): `expectations/piece-square-tables/syzygy/options/past-the-horizon/root-scores.tsv`
+/// marks 647 root moves robust, one fewer than today, because f2d1 at depth 4
+/// in probe-depth-2-limit-above scores cp 387 and a remembered score can change
+/// it. fisher-b2e.4 removes the `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_search_gives_the_robust_scores_with_remembered_entries_under_the_tables() -> TestResult {
+    // Four times the measured total and largest call with remembered entries.
+    let _budget = crate::tests::node_budget::measured_budget(14_845, 1_377);
+    check_search(1 << 16, 647)
 }
 
 fn check_search(entries: usize, expected: usize) -> TestResult {

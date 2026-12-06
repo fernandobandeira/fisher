@@ -204,14 +204,19 @@ class Rules:
     when the earlier one lies after the root (../past-the-horizon/
     second-occurrence.py has the same test)."""
 
-    def __init__(self, root_length):
+    def __init__(self, root_length, second_occurrence=True):
         self.root_length = root_length
+        # False gives D119 alone, as ../past-the-horizon/draws-root-scores.py's
+        # rows are written (fisher-qd7); every session uses D121 too.
+        self.use_second_occurrence = second_occurrence
 
     def drawn(self, board):
         return BY_RULE(board) or self.second_occurrence(board)
 
     def second_occurrence(self, board):
-        """D121 alone."""
+        """D121 alone (never, where the rules are D119's alone)."""
+        if not self.use_second_occurrence:
+            return False
         after = len(board.move_stack) - self.root_length
         # A position recurs at least four plies later, all of them reversible,
         # and the earlier one must lie at ply 1 or later: so after >= 5 and a
@@ -332,10 +337,10 @@ CAP = 4  # reference.py's PV_CAP
 PONDER_CAP = 64  # more variations than this leave a ponder move unsettled
 
 
-def root_moves(board, depth):
+def root_moves(board, depth, second_occurrence=True):
     """Every root move, in legal order, with its exact score and the
     variations that reach it (at most CAP)."""
-    rules = Rules(len(board.move_stack))
+    rules = Rules(len(board.move_stack), second_occurrence)
     result = []
     for move in board.legal_moves:
         board.push(move)

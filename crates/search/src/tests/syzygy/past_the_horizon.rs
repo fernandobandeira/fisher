@@ -641,6 +641,19 @@ fn the_search_gives_the_318_robust_scores_with_remembered_entries_past_the_horiz
     check_staged_search(PAST_ROOT_SCORES, 1 << 16, 318)
 }
 
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05): `expectations/piece-square-tables/past-the-horizon/syzygy/root-scores.tsv`
+/// checks 317 robust root moves, one fewer than today, because f2d1 at depth 4
+/// in won-capture scores cp 387 and a remembered score can change it.
+/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_search_gives_the_317_robust_scores_with_remembered_entries_past_the_horizon_under_the_tables()
+-> TestResult {
+    let _budget = crate::tests::node_budget::measured_budget(16_726, 3_821);
+    check_staged_search(PAST_ROOT_SCORES, 1 << 16, 317)
+}
+
 #[test]
 fn below_the_staged_table_roots_the_search_follows_d137_past_the_horizon() -> TestResult {
     let _budget = crate::tests::node_budget::measured_budget(16_748, 1_857);

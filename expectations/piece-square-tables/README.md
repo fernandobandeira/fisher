@@ -23,6 +23,7 @@ ignored until then; see [Activation](#activation).
 | [`restage.py`](restage.py) | Restages the literal searched values of a session under the tables, or refuses it | [Restaging sessions](#restaging-sessions-fisher-b2e3) | Written by fisher-b2e.3 |
 | [`uci/`](uci/README.md) | The successors of the sessions of `../uci/` that the tables change | [`uci/README.md`](uci/README.md) | `restage.py --evaluation=tables --write`, or the script the session names |
 | [`plan-successors.tsv`](plan-successors.tsv) | Rows for a staged successor's own lines where they differ from its namesake's (the hand-written block of `uci/go-nodes.uci`) | Read from the successor by hand | Written by fisher-b2e.3 |
+| `syzygy/`, `draws/`, `past-the-horizon/` | The successors of the root-score tables of `../syzygy/`, `../draws/` and `../past-the-horizon/`, with their `reference.txt` | [`uci/README.md`](uci/README.md), "The root-score tables" | The script that wrote each, with `--evaluation=tables` |
 | [`plan.tsv`](plan.tsv) | For each search of a session `restage.py` refuses, its lines, position, MultiPV and bestmove depths, and why | Read from each session by hand | Written by fisher-b2e.3 |
 | [`test-restage.py`](test-restage.py) | The six requirements on restaging, as cases, and a broken copy of `restage.py` for each | — | Written by fisher-b2e.3 |
 
@@ -268,7 +269,18 @@ each shows a material/tables difference:
 | `startpos.py`, `startpos5.py` in `../go-mate/reference.txt` | first lines | depth 1 `cp 0`; g1h3 `0` | depth 1 `cp 36`; g1h3 `9` |
 | `derive.py` in `../fen-pilot/README.md`, from `../uci/fen-pilot/` | prints 27 lines | the 27 lines HEAD's script prints | 25 of 27 differ; `7k/8/5K1Q/8/8/8/8/8 b` scores `cp -1022` (the root move h8g8 leaves White a position `pesto.py` gives 1022) |
 
-`options.py sessions` refuses `--evaluation=tables` in both horizon forms
+**Since fisher-b2e.3 (2026-12-05).** `search.py`'s D137 check expects
+c6c5 at the value of the evaluation in use (cp 100 by material, cp 65
+under the tables). `options.py` no longer refuses the tables: its defaults
+sessions copy the search successors staged in `uci/syzygy/search/` where
+one exists, and a run past the horizon checks that the ordinary run used the
+same evaluation. Both are run that way to write the successors in `uci/` and
+the tables beside it. `draws-root-scores.py` scores its two openings with
+`restage.py` under the tables. See `uci/README.md`, "The Syzygy sessions"
+and "The root-score tables". The paragraphs below describe the state
+fisher-b2e.2 left.
+
+`options.py sessions` refused `--evaluation=tables` in both horizon forms
 before writing anything. Its defaults sessions copy the committed search
 transcripts of `../uci/syzygy/search/`, which are scored by material; and
 its run past the horizon compares against the sessions the ordinary run
@@ -719,8 +731,13 @@ tables:
    constant `EXCHANGES_UNDER_THE_TABLES` and the check that compares the two
    files (`the_staged_exchanges_under_the_tables_keep_the_moves_of_today`),
    and replaces `BROKEN` by `BROKEN_UNDER_THE_TABLES`.
-4. moves every session of [`uci/`](uci/README.md) over its namesake in
-   `../uci/`, as written, and deletes `uci/`.
+4. moves every file staged under `uci/`, `syzygy/`, `draws/` and
+   `past-the-horizon/` here over its namesake at the same path under
+   `expectations/` (`uci/README.md` lists them), as written, and deletes
+   those four directories here;
+5. removes the `ignore` of each staged successor test that
+   `uci/README.md`, "Staged successors in the tests of `search` and
+   `deepening`", lists, and deletes the test it replaces.
 
 The values here are not edited. The literal scores of the sessions are
 restaged first, by fisher-b2e.3, with `--evaluation=tables`.

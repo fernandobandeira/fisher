@@ -299,8 +299,10 @@ wrote. Under the tables every row also holds with D121, as
     -206"). A replacement must keep a material imbalance that the weaker
     side holds by repetition under both evaluations. A search over blocked
     pawns found positions where D121 changes a score under the tables, but
-    none of that kind, so the replacement needs construction. It goes with
-    the fortress tests of `search` (below).
+    none of that kind, so the replacement was built by hand. It is staged
+    with the fortress tests in
+    [The second-occurrence fortress under the tables](#the-second-occurrence-fortress-under-the-tables),
+    below, not by `restage.py`.
   - **Literal values in the tests of `search`, `deepening`, `uci` and fisher's
     runner fixtures.** A scratch build whose search evaluates by the tables
     (not committed; it only finds the tests) fails about 155 of them outside
@@ -311,8 +313,12 @@ wrote. Under the tables every row also holds with D121, as
     - the fortress tests;
     - the runner fixtures that replay material scores.
 
-    They need successors ignored until fisher-b2e.4, as fisher-qd7 made for
-    the look past the horizon. The list is on the ticket, as the next part.
+    Each has a successor ignored until fisher-b2e.4, as fisher-qd7 made for
+    the look past the horizon. The fortress tests are below. The others are
+    in the README's sections on the successors in the tests of `search` and
+    `deepening`, and in `../table-witnesses.md`, `../runner-fixtures.md` and
+    `../inline-roots.md`. The [README's activation](../README.md#activation)
+    schedules all of them.
 
 ## Staged successors in the tests of `search` and `deepening`
 
@@ -359,8 +365,8 @@ which no staged table holds:
 | `deepening` `tests::syzygy::a_probe_limit_change_discards_scores_under_the_tables` | `changing_the_probe_limit_discards_scores_from_the_previous_limit` | 19999, 398, 19999 (was 19999, 400, 19999) | the staged successor of `syzygy/options/limit-0.uci` at depth 2 |
 
 The fortress tests are below. The other tests of `search`, `deepening`,
-`uci` and fisher that depend on the evaluation are listed on the ticket and
-are not yet staged here.
+`uci` and fisher that depend on the evaluation are staged in the pages the
+[README's activation](../README.md#activation) schedules.
 
 ## The second-occurrence fortress under the tables
 
@@ -461,6 +467,24 @@ place, as the tie witnesses did: `a_search_that_scores_the_second_occurrence_by_
 and `a_variation_that_goes_on_after_the_second_occurrence_fails_the_prefixes`.
 On the new fortress the same line draws at ply 5 by material and under the
 tables alike.
+
+## Activation
+
+This is step 8 of the [README's activation](../README.md#activation). Step 3
+of the README moved every session, table and fixture staged here over its
+namesake, and kept this page where it is: every moved session names it by
+its path. Then fisher-b2e.4:
+
+1. in `crates/search/src/tests/syzygy.rs`, deletes the last assertion of
+   `with_dtz_a_root_in_the_tables_probes_nothing_below_it`, the one on c6c5
+   at `random_3_320`, with the `let random_3_320` above it. It removes the
+   `#[ignore …]` line of `with_dtz_random_3_320_scores_c6c5_by_the_tables`.
+   The test keeps its other assertions;
+2. leaves the other successors in the tables of [Staged successors in the
+   tests of `search` and `deepening`](#staged-successors-in-the-tests-of-search-and-deepening)
+   and [The fortress tests of `search` and `fisher`](#the-fortress-tests-of-search-and-fisher)
+   to the rule for a successor, in step 9 of the README. Step 10 deletes
+   what only the fortress tests they replace read.
 
 ## Every changed value, old and new
 

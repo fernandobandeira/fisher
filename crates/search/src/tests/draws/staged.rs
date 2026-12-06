@@ -309,6 +309,70 @@ pub(in crate::tests) const ROOTS: [Root; 6] = [
     },
 ];
 
+/// `ROOTS` under `PeSTO`'s tables (fisher-b2e.3): the same roots and moves,
+/// the checkmates and draws by rule as they were, and the evaluation where
+/// the material count scored. At the horizon Ra8 ends at 585 for White
+/// (expectations/piece-square-tables/pesto.py); Rxc2 scores cp 1385 to depth
+/// 1 and cp 1375 to depth 2 (c1c2 e5f4), from the clock of 100 and from the
+/// third occurrence alike (expectations/searchmoves/reference.py
+/// `--evaluation=tables`, at the horizon, as `reference_under`).
+const ROOTS_UNDER_THE_TABLES: [Root; 6] = [
+    Root {
+        name: "checkmate on the hundredth ply",
+        fen: "6k1/8/6K1/8/8/8/8/R7 w - - 99 71",
+        moves: "-",
+        depth: 2,
+        best: ("a1a8", "mate 1"),
+        named: &[],
+        rest: Some("cp 0"),
+    },
+    Root {
+        name: "checkmate on the hundredth ply at the horizon",
+        fen: "6k1/8/6K1/8/8/8/8/R7 w - - 99 71",
+        moves: "-",
+        depth: 1,
+        best: ("a1a8", "cp 585"),
+        named: &[],
+        rest: Some("cp 0"),
+    },
+    Root {
+        name: "a halfmove clock of 100 at the root",
+        fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 100 80",
+        moves: "-",
+        depth: 1,
+        best: ("c1c2", "cp 1385"),
+        named: &[],
+        rest: Some("cp 0"),
+    },
+    Root {
+        name: "a halfmove clock of 100 at the root",
+        fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 100 80",
+        moves: "-",
+        depth: 2,
+        best: ("c1c2", "cp 1375"),
+        named: &[],
+        rest: Some("cp 0"),
+    },
+    Root {
+        name: "a third occurrence at the root",
+        fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 0 72",
+        moves: "e1d1 e5f5 d1e1 f5e5 e1d1 e5f5 d1e1 f5e5",
+        depth: 1,
+        best: ("c1c2", "cp 1385"),
+        named: &[("e1d1", "cp 0")],
+        rest: None,
+    },
+    Root {
+        name: "a third occurrence at the root",
+        fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 0 72",
+        moves: "e1d1 e5f5 d1e1 f5e5 e1d1 e5f5 d1e1 f5e5",
+        depth: 2,
+        best: ("c1c2", "cp 1375"),
+        named: &[("e1d1", "cp 0")],
+        rest: None,
+    },
+];
+
 /// Every root move of `root`, requested all at once: one variation for each
 /// root move, best first, the root's score and best move, each root move's
 /// score, and the replay and prefixes of every variation.
@@ -505,8 +569,19 @@ fn the_staged_root_scores_of_the_openings_past_the_horizon() -> TestResult {
 
 #[test]
 fn the_reference_passes_the_checks_of_the_roots() -> TestResult {
+    reference_passes_the_checks_of(&ROOTS)
+}
+
+/// The check above at `ROOTS_UNDER_THE_TABLES`.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_reference_passes_the_checks_of_the_roots_under_the_tables() -> TestResult {
+    reference_passes_the_checks_of(&ROOTS_UNDER_THE_TABLES)
+}
+
+fn reference_passes_the_checks_of(roots: &[Root]) -> TestResult {
     let reference = reference_under(drawn_by_rule);
-    for root in &ROOTS {
+    for root in roots {
         compare_root(&reference, root)?;
         let (earlier, position) = game_after(root.fen, root.moves)?;
         compare_with_one_variation(&reference, &earlier, &position, root.depth)?;
@@ -516,8 +591,8 @@ fn the_reference_passes_the_checks_of_the_roots() -> TestResult {
 
 /// The first error of `compare_root` for each root, or an empty string
 /// where it passes.
-fn errors_of_roots(search: &Search) -> Vec<String> {
-    ROOTS
+fn errors_of_roots(search: &Search, roots: &[Root]) -> Vec<String> {
+    roots
         .iter()
         .map(|root| compare_root(search, root).err().unwrap_or_default())
         .collect()
@@ -527,22 +602,37 @@ fn errors_of_roots(search: &Search) -> Vec<String> {
 /// for checkmate fails at Ra8, on the hundredth ply and at the horizon.
 #[test]
 fn a_search_that_draws_at_a_clock_of_100_before_checkmate_fails() {
+    clock_of_100_before_checkmate(&ROOTS, "cp 500");
+}
+
+/// The check above at `ROOTS_UNDER_THE_TABLES`, where Ra8 at the horizon
+/// scores cp 585.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_search_that_draws_at_a_clock_of_100_before_checkmate_fails_under_the_tables() {
+    clock_of_100_before_checkmate(&ROOTS_UNDER_THE_TABLES, "cp 585");
+}
+
+fn clock_of_100_before_checkmate(roots: &[Root], at_the_horizon: &str) {
     let clock_first: DrawRule = |game| {
         drawn_by_rule(game)
             || game
                 .last()
                 .is_some_and(|position| position.halfmoves() >= 100)
     };
-    let errors = errors_of_roots(&reference_under(clock_first));
+    let errors = errors_of_roots(&reference_under(clock_first), roots);
     assert_eq!(
         errors,
         [
-            "checkmate on the hundredth ply at depth 2: the score is cp 0, not mate 1",
-            "checkmate on the hundredth ply at the horizon at depth 1: the score is cp 0, not cp 500",
-            "",
-            "",
-            "",
-            "",
+            "checkmate on the hundredth ply at depth 2: the score is cp 0, not mate 1".to_owned(),
+            format!(
+                "checkmate on the hundredth ply at the horizon at depth 1: the score is cp 0, \
+                 not {at_the_horizon}"
+            ),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
         ]
     );
 }
@@ -551,6 +641,18 @@ fn a_search_that_draws_at_a_clock_of_100_before_checkmate_fails() {
 /// root, whether it scores every root move 0 or reports none.
 #[test]
 fn a_search_that_scores_the_root_as_a_draw_fails() {
+    root_scored_as_a_draw(&ROOTS, ["cp 1400", "cp 1400"]);
+}
+
+/// The check above at `ROOTS_UNDER_THE_TABLES`, where Rxc2 scores cp 1385
+/// to depth 1 and cp 1375 to depth 2.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_search_that_scores_the_root_as_a_draw_fails_under_the_tables() {
+    root_scored_as_a_draw(&ROOTS_UNDER_THE_TABLES, ["cp 1385", "cp 1375"]);
+}
+
+fn root_scored_as_a_draw(roots: &[Root], [at_one, at_two]: [&str; 2]) {
     let reference = reference_under(drawn_by_rule);
     let every_root_move_0 = move |earlier: &[Position], position: &Position, depth, requested| {
         let mut result = reference(earlier, position, depth, requested)?;
@@ -570,21 +672,25 @@ fn a_search_that_scores_the_root_as_a_draw_fails() {
         }
         Some(result)
     };
-    let errors = errors_of_roots(&every_root_move_0);
+    let errors = errors_of_roots(&every_root_move_0, roots);
     assert_eq!(
         errors,
         [
-            "",
-            "",
-            "a halfmove clock of 100 at the root at depth 1: the score is cp 0, not cp 1400",
-            "a halfmove clock of 100 at the root at depth 2: the score is cp 0, not cp 1400",
-            "a third occurrence at the root at depth 1: the score is cp 0, not cp 1400",
-            "a third occurrence at the root at depth 2: the score is cp 0, not cp 1400",
+            String::new(),
+            String::new(),
+            format!(
+                "a halfmove clock of 100 at the root at depth 1: the score is cp 0, not {at_one}"
+            ),
+            format!(
+                "a halfmove clock of 100 at the root at depth 2: the score is cp 0, not {at_two}"
+            ),
+            format!("a third occurrence at the root at depth 1: the score is cp 0, not {at_one}"),
+            format!("a third occurrence at the root at depth 2: the score is cp 0, not {at_two}"),
         ]
     );
     let none = ": 0 variations, not one for each of the 22 root moves";
     assert_eq!(
-        errors_of_roots(&no_root_move),
+        errors_of_roots(&no_root_move, roots),
         [
             String::new(),
             String::new(),

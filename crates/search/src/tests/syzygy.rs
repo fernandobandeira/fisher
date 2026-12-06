@@ -1723,13 +1723,17 @@ fn two_kings_are_ranked_as_a_draw() -> TestResult {
 fn a_lower_rank_with_more_material_keeps_the_remembered_best_move() -> TestResult {
     let tables = Tablebase::open(COMMITTED)?;
     // python-chess 1.11.2 finds 16 wins with DTZ below 100, including
-    // Qh5. Qxd8 gains material at depth one but draws after Kxd8.
+    // Qg5. Qxd8 gains material at depth one but draws after Kxd8. Qg5 has the
+    // best score of any root move under either evaluation, tied with Qe5,
+    // which comes first in legal order (`kept_lower_rank_with_more_material`);
+    // Qh5, which this check remembered before, is best by the material count
+    // alone (fisher-b2e.3).
     let root = Position::from_fen("2kr4/8/8/3Q4/8/8/6K1/8 w - - 0 1")?;
     let remembered = root
         .legal_moves()
         .into_iter()
-        .find(|&movement| move_text(movement) == "d5h5")
-        .ok_or("missing Qh5")?;
+        .find(|&movement| move_text(movement) == "d5g5")
+        .ok_or("missing Qg5")?;
     let mut memory = MoveOrderMemory {
         principal_variation: vec![remembered],
         ..MoveOrderMemory::default()
@@ -1767,13 +1771,25 @@ fn a_corrupt_wdl_needed_after_dtz_fallback_reaches_the_caller() -> TestResult {
 
 #[test]
 fn depth_zero_neither_ranks_nor_reads_the_tables() -> TestResult {
+    depth_zero_neither_ranks_nor_reads(200)
+}
+
+/// The check above under `PeSTO`'s tables (fisher-b2e.3): the position
+/// evaluates to 234 for White (expectations/piece-square-tables/pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn depth_zero_neither_ranks_nor_reads_the_tables_under_the_tables() -> TestResult {
+    depth_zero_neither_ranks_nor_reads(234)
+}
+
+fn depth_zero_neither_ranks_nor_reads(evaluation: i32) -> TestResult {
     let [committed] = COMMITTED else {
         return Err("expected one committed table directory".into());
     };
     let tables = Tablebase::open(&[CORRUPT_WDL, committed])?;
     let position = Position::from_fen(BEFORE_BROKEN_POSITION)?;
     let (result, hits) = search_once_with_tables(&position, 0, &tables)?;
-    assert_eq!(result.score, Score::Centipawns(200));
+    assert_eq!(result.score, Score::Centipawns(evaluation));
     assert_eq!(result.variations.as_slice(), &[]);
     assert_eq!(result.nodes, 0);
     assert_eq!(hits, 0);

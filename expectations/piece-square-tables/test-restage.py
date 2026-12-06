@@ -72,12 +72,13 @@ FAILURES = []
 
 
 def case(name, session, refused=None, written=None, absent=None, plan=None):
-    status, output, text = run(session, plan=plan)
+    status, output, files = run_many({"case.uci": session}, plan=plan)
+    text = files.get("case.uci")
     try:
         if refused is not None:
             assert status == 1, f"exit status {status}, not 1"
             assert "REFUSED" in output and refused in output, f"no refusal naming {refused!r}"
-            assert text is None, "a refused session was written"
+            assert not files, f"a refused session wrote {sorted(files)}"
         else:
             assert status == 0, f"exit status {status}"
             assert "ACCEPTED" in output
@@ -397,6 +398,22 @@ def main():
 < bestmove {{legal}}
 < info depth 1 multipv 1 score cp 0 nodes 20 {INFO} pv {{pv}}
 """, plan=[(2, 4, "startpos", "-", 1, "1")], refused="after the row's bestmove")
+    # Astra's third review of #276: a repeated record after the row's bestmove
+    # ends the search too, and a root with no legal move answers bestmove 0000
+    # alone, as check_shape requires outside a plan.
+    case("plan repeated record after the row's bestmove", f"""> position startpos
+> go depth 1
+< info depth 1 multipv 1 score cp 0 nodes 20 {INFO} pv {{pv}}
+< bestmove {{legal}}
+<* info depth {{depth}} multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}
+""", plan=[(2, 5, "startpos", "-", 1, "1")], refused="after the row's bestmove")
+    for name, best in [("plan a move at a root with no legal move", "a1a2"),
+                       ("plan a ponder move at a root with no legal move", "0000 ponder e2e4")]:
+        case(name, f"""> position {mated}
+> go depth 2
+< info depth 0 score mate 0
+< bestmove {best}
+""", plan=[(2, 4, mated, "-", 1, "2")], refused="a root with no legal move needs bestmove 0000")
     for name, move, refused in [("plan e1h1 refused", "e1h1", "not one of fisher's legal moves"),
                                 ("plan e1g1 castles", "e1g1", None)]:
         case(name, f"""> position fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1 moves {move}
@@ -465,6 +482,14 @@ BROKEN = {
         '        return raw not in ("< bestmove {legal}", "< bestmove 0000")\n    if TERMINAL.match(raw):\n'
         "        return False",
         ["plan terminal score outside every row"]),
+    "plan reads a repeated record after the row's bestmove": (
+        '                                            or raw.startswith("<* ")):\n                # The row\'s search ended',
+        "                                            ):\n                # The row's search ended",
+        ["plan repeated record after the row's bestmove"]),
+    "plan takes any bestmove at a root with no legal move": (
+        '                    raise Refused(number, "a root with no legal move needs bestmove 0000")',
+        "                    pass",
+        ["plan a move at a root with no legal move", "plan a ponder move at a root with no legal move"]),
     "plan reads on after the row's bestmove": (
         '                raise Refused(number, "a searched record after the row\'s bestmove")',
         "                pass", ["plan record after the row's bestmove"]),

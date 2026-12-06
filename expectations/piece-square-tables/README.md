@@ -796,8 +796,11 @@ same answer at each. Scored by material, the plan reproduces every session it
 covers as committed. A terminal score and `bestmove 0000` count as literals
 too, so each must sit in a row that establishes its position. A row's search
 ends at its `bestmove`: a search reply after it in the same row refuses the
-session (second review of #276). `test-restage.py` has 11 cases for plan
-mode, and five broken copies.
+session (second review of #276), a repeated `<*` record too. At a root with
+no legal move every `bestmove` reply in the row must read `bestmove 0000`,
+as outside a plan, since only the terminal score is derived there (third
+review of #276). `test-restage.py` has 14 cases for plan mode, and seven
+broken copies.
 
 ### The six requirements
 

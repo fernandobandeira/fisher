@@ -110,7 +110,9 @@ any command may appear between the rows. Everything else is as above: every
 value is derived the same way; a literal seldepth, nps or time, a `tbhits`
 field or a literal inside a repeated record refuses the session; and so does
 any record with a literal searched value outside every row. A bestmove
-literal under a range of depths needs the same answer at each.
+literal under a range of depths needs the same answer at each. A row's search
+ends at its bestmove: any searched or repeated record after it refuses. At a
+root with no legal move the bestmove must read `bestmove 0000`.
 
 Comments are not rewritten. A comment that mentions a value that changed is
 listed as PROSE so that it can be rewritten by hand (the fifth item of the
@@ -820,14 +822,15 @@ def read_planned(path, rows):
             raw = lines[number - 1]
             if "tbhits" in raw:
                 raise Refused(number, "a tbhits field")
+            if search.best is not None and (INFO.match(raw) or TERMINAL.match(raw) or BEST.match(raw)
+                                            or raw.startswith("<* ")):
+                # The row's search ended at its bestmove (values review of #276),
+                # a repeated record too (third review of #276).
+                raise Refused(number, "a searched record after the row's bestmove")
             if raw.startswith("<* "):
                 if literal_in(raw) or re.search(r" seldepth [0-9]", raw):
                     raise Refused(number, "a literal in a repeated record")
                 continue
-            if search.best is not None and (INFO.match(raw) or TERMINAL.match(raw) or BEST.match(raw)
-                                            or raw.startswith("<* ")):
-                # The row's search ended at its bestmove (values review of #276).
-                raise Refused(number, "a searched record after the row's bestmove")
             info = INFO.match(raw)
             if info:
                 for field in ("nps", "time"):
@@ -846,6 +849,10 @@ def read_planned(path, rows):
                 continue
             best = BEST.match(raw)
             if best:
+                if not board.legal_moves.count() and raw != "< bestmove 0000":
+                    # As check_shape requires: restage() writes the terminal
+                    # score alone and never reads this move (third review of #276).
+                    raise Refused(number, "a root with no legal move needs bestmove 0000")
                 if best.group("move") == "0000" and board.legal_moves.count():
                     raise Refused(number, "bestmove 0000 at a root with legal moves")
                 if search.best is not None:

@@ -9,13 +9,50 @@ use shakmaty::{CastlingMode, Chess, fen::Fen};
 
 use super::{
     comparison::{check_each_prefix, move_text, score_value, visit_comparison_corpus},
-    plain_minimax::{plain_minimax, scored_variations},
+    draws::staged,
+    plain_minimax::{
+        PlainMinimax, plain_minimax, plain_minimax_after, scored_variations,
+        scored_variations_after,
+    },
     principal_variation,
 };
 use crate::Score;
 
 type TestResult = Result<(), Box<dyn Error>>;
 pub(super) type ScoredVariation<'a> = (Score, &'a [Move]);
+
+/// The plain minimax the variations are held to. The D5 replay
+/// (`principal_variation::verify`) scores a draw by rule 0 either way.
+#[derive(Clone, Copy)]
+enum Judge {
+    /// `plain_minimax`, which knows no draw by rule.
+    Plain,
+    /// `plain_minimax_after` with no earlier positions: the draws by rule of
+    /// D119, at every position but the root, as the replay applies them.
+    WithTheDraws,
+}
+
+impl Judge {
+    fn minimax(self, root: &Position, depth: u8) -> PlainMinimax {
+        match self {
+            Self::Plain => plain_minimax(root, depth),
+            Self::WithTheDraws => plain_minimax_after(&[], root, depth),
+        }
+    }
+
+    fn check_each_prefix(
+        self,
+        root: &Position,
+        depth: u8,
+        score: Score,
+        moves: &[Move],
+    ) -> Result<(), String> {
+        match self {
+            Self::Plain => check_each_prefix(root, depth, score, moves),
+            Self::WithTheDraws => staged::check_each_prefix(&[], root, depth, score, moves),
+        }
+    }
+}
 
 /// Checks the same positions and depths as the every-commit comparison.
 /// The closure searches without interruption. At a terminal root it must
@@ -27,14 +64,17 @@ fn check_comparison_corpus(
     search: impl FnMut(&Position, u8, u8) -> Option<Vec<(Score, Vec<Move>)>>,
 ) -> TestResult {
     check_corpus(
+        Judge::Plain,
         |visit| visit_comparison_corpus(visit),
         first_variation,
         search,
     )
 }
 
-/// `check_comparison_corpus` over the roots and depths `visit` gives.
+/// `check_comparison_corpus` over the roots and depths `visit` gives, with
+/// the variations held to `judge`.
 fn check_corpus(
+    judge: Judge,
     visit: impl FnOnce(&mut dyn FnMut(&Position, u8) -> TestResult) -> TestResult,
     first_variation: impl Fn(&Position, u8) -> Option<(Score, Vec<Move>)>,
     mut search: impl FnMut(&Position, u8, u8) -> Option<Vec<(Score, Vec<Move>)>>,
@@ -52,7 +92,7 @@ fn check_corpus(
                 .iter()
                 .map(|(score, moves)| (*score, moves.as_slice()))
                 .collect();
-            check_variations(root, depth, requested, &variations)
+            check_variations_judged(judge, root, depth, requested, &variations)
                 .and_then(|()| check_first_variation(&variations, first))
                 .map_err(|error| format!("{}: {error}", case()))?;
         }
@@ -71,7 +111,18 @@ pub(super) fn check_variations(
     requested: u8,
     variations: &[ScoredVariation<'_>],
 ) -> Result<(), String> {
-    let expected = plain_minimax(root, depth);
+    check_variations_judged(Judge::Plain, root, depth, requested, variations)
+}
+
+/// `check_variations` against `judge`'s plain minimax.
+fn check_variations_judged(
+    judge: Judge,
+    root: &Position,
+    depth: u8,
+    requested: u8,
+    variations: &[ScoredVariation<'_>],
+) -> Result<(), String> {
+    let expected = judge.minimax(root, depth);
     let count = usize::from(requested).min(expected.root_moves.len());
     let actual = variations.len();
     if actual != count {
@@ -106,13 +157,14 @@ pub(super) fn check_variations(
                 "variation {number}: expected score {ranked_score:?} at this rank, got {score:?}"
             ));
         }
-        check_variation(root, &chess, depth, score, moves)
+        check_variation(judge, root, &chess, depth, score, moves)
             .map_err(|error| format!("variation {number}: {error}"))?;
     }
     Ok(())
 }
 
 fn check_variation(
+    judge: Judge,
     root: &Position,
     chess: &Chess,
     depth: u8,
@@ -125,7 +177,7 @@ fn check_variation(
         score_value(score),
         moves.iter().copied().map(move_text),
     )?;
-    check_each_prefix(root, depth, score, moves)
+    judge.check_each_prefix(root, depth, score, moves)
 }
 
 fn check_root_move(
@@ -633,6 +685,34 @@ fn plain_minimax_passes_the_comparison_corpus() -> TestResult {
     })
 }
 
+/// The check above with the draws by rule of D119 on both sides (fisher-b2e.3,
+/// the owner's decisions of 2026-12-06): plain minimax with the draws, given
+/// no earlier positions, produces and judges the variations, so the
+/// reference and the D5 replay apply the same draws. Under `PeSTO`'s tables the
+/// check above fails at `k7/8/1QK5/8/8/8/8/8 w - - 0 1`, depth 2: after b6a7
+/// a8a7 the replay scores king against king 0 and plain minimax by the tables
+/// (`the_draws_change_the_staged_scores_under_the_tables` in `draws.rs`). By
+/// the material count the two plain minimaxes agree on the whole corpus, so
+/// this passes today too. fisher-b2e.4 moves this body into the check above,
+/// which `scripts/check` runs by name, and deletes this one.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn plain_minimax_passes_the_comparison_corpus_under_the_tables() -> TestResult {
+    check_corpus(
+        Judge::WithTheDraws,
+        |visit| visit_comparison_corpus(visit),
+        |root, depth| scored_variations_after(&[], root, depth, 1).pop(),
+        |root, depth, requested| {
+            Some(scored_variations_after(
+                &[],
+                root,
+                depth,
+                usize::from(requested),
+            ))
+        },
+    )
+}
+
 #[test]
 fn corpus_rejects_a_duplicate_at_setting_three() -> TestResult {
     let result = check_comparison_corpus(plain_first_variation, |root, depth, requested| {
@@ -663,6 +743,7 @@ fn corpus_rejects_a_duplicate_at_setting_three() -> TestResult {
 fn corpus_rejects_a_different_first_variation_at_setting_255() -> TestResult {
     let tied = Position::from_fen(TIED_AT_DEPTH_ONE)?;
     let result = check_corpus(
+        Judge::Plain,
         |visit| {
             visit(&tied, 1)?;
             visit_comparison_corpus(visit)

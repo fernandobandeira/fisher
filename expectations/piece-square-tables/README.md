@@ -680,9 +680,11 @@ venv/bin/python -I broken-exchanges.py --evaluation=tables past-the-horizon/exch
 By the material count with the committed exchanges it prints `BROKEN`
 exactly, all 28 messages: that is the confidence check. Under the tables,
 standing pat in check no longer changes the first exchange (its best move,
-d1g4, gives no check), the other 27 cells keep their kind of error with the
-tables' moves and scores, and each of the first three breakages still fails
-at least one exchange. On the scratch tree that evaluates by the tables, the
+d1g4, gives no check), the other 27 cells keep their pass or fail outcome
+(the kind of error may change: standing pat in check at the sixth exchange
+now gives a score mismatch, d3c3 cp 389 against cp 29, where a variation
+ended in check before), and each of the first three breakages still fails at
+least one exchange. On the scratch tree that evaluates by the tables, the
 tests' own broken references give the same 28 messages, and the check it
 replaces fails. At activation the staged file and `BROKEN_UNDER_THE_TABLES`
 replace the exchanges and `BROKEN`, and the successor goes with the other
@@ -702,9 +704,10 @@ tables:
    deletes the check each replaces, and drops the `MaterialCount` values no
    check uses any more. The exchanges are the one exception, since their
    values are data: it moves `past-the-horizon/exchanges.tsv` here over
-   `../past-the-horizon/exchanges.tsv`, keeps the two active checks that
+   `../past-the-horizon/exchanges.tsv`, keeps the three active checks that
    read that file (`the_reference_meets_every_exchange`,
-   `the_search_meets_every_exchange`), and deletes the staged readers
+   `the_search_meets_every_exchange`,
+   `every_broken_reference_fails_an_exchange`), and deletes the staged readers
    (`the_reference_meets_every_exchange_under_the_tables`,
    `the_search_meets_every_exchange_under_the_tables`,
    `every_broken_reference_fails_an_exchange_under_the_tables`), the

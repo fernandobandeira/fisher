@@ -737,8 +737,7 @@ tables:
    `expectations/` (`uci/README.md` lists them), as written; `uci/README.md`
    itself has no namesake and is not moved. It moves
    `test-data/second-occurrence-fortress.tsv` here over the repository's
-   `test-data/second-occurrence-fortress.tsv`, and deletes those five
-   directories here;
+   `test-data/second-occurrence-fortress.tsv`;
 5. removes the `ignore` of each staged successor test that `uci/README.md`
    lists in two places, "Staged successors in the tests of `search` and
    `deepening`" and "The fortress tests of `search` and `fisher`" (under
@@ -758,7 +757,10 @@ tables:
      constant.
 
    `cargo check --workspace --tests` and `cargo clippy --workspace
-   --all-targets -- -D warnings` must then pass.
+   --all-targets -- -D warnings` must then pass. Last, since step 5 reads
+   `uci/README.md`, it deletes the five directories here whose files step
+   4 moved: `uci/`, `syzygy/`, `draws/`, `past-the-horizon/` and
+   `test-data/`.
 
 The values here are not edited. The literal scores of the sessions are
 restaged first, by fisher-b2e.3, with `--evaluation=tables`.

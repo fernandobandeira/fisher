@@ -99,10 +99,9 @@ fn the_reference_past_the_horizon_gives_every_staged_root_score() -> TestResult 
     Ok(())
 }
 
-/// The successors judge the search on main, which scores the second
-/// occurrence after the root (D121) as well, against the staged rows: under
-/// its rules the third form gives every row too. No staged depth exceeds 3,
-/// and no position past the horizon repeats one after the root.
+/// The reference with cutoffs inside the depth agrees with every staged
+/// score under D121. No staged depth exceeds 3, and no position past the
+/// horizon repeats one after the root.
 #[test]
 fn the_staged_root_scores_hold_with_the_second_occurrence() -> TestResult {
     let third_form = |with_tables, position: &Position, depth| {
@@ -535,8 +534,7 @@ fn kept_lower_rank_with_more_material() -> TestResult {
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): h7h1 is best at
-/// cp 908 (expectations/searchmoves/reference.py `--past-the-horizon
+/// `h7h1` is best at cp 908 (expectations/searchmoves/reference.py `--past-the-horizon
 /// --evaluation=tables`), still below 19999.
 #[test]
 fn kept_unbeaten_table_win_under_the_tables() -> TestResult {
@@ -579,8 +577,7 @@ fn kept_root_above_the_piece_limit() -> TestResult {
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): standing pat gives
-/// the evaluation, 234 (expectations/piece-square-tables/pesto.py).
+/// Standing pat gives the evaluation, 234 (expectations/piece-square-tables/pesto.py).
 #[test]
 fn kept_depth_zero_under_the_tables() -> TestResult {
     depth_zero_stands_pat(234)
@@ -617,11 +614,9 @@ fn the_search_gives_all_344_staged_scores_without_remembered_entries_past_the_ho
     check_staged_search(PAST_ROOT_SCORES, 0, 344)
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): `expectations/piece-square-tables/past-the-horizon/syzygy/root-scores.tsv`
-/// checks 317 robust root moves, one fewer than today, because f2d1 at depth 4
-/// in won-capture scores cp 387 and a remembered score can change it.
-/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+/// `expectations/past-the-horizon/syzygy/root-scores.tsv` stages 317 robust
+/// root moves. In won-capture, a remembered score can change the cp 387 that f2d1 gets at depth
+/// 4.
 #[test]
 fn the_search_gives_the_317_robust_scores_with_remembered_entries_past_the_horizon_under_the_tables()
 -> TestResult {

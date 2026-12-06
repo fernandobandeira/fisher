@@ -17,16 +17,12 @@ use rules::{Move, Position};
 /// Black to move after 1. e4 e5 2. Nf3. No black move captures anything.
 const AFTER_NF3: &str = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2";
 
-/// `PROMOTION`'s successor under `PeSTO`'s tables (fisher-b2e.3), where a
-/// finer evaluation leaves `PROMOTION`'s moves apart at depth 1 (e3e2 alone
-/// best). Black to move, a king and a pawn against a king and a bishop; no
-/// black move captures. To depth 1 c1b2, the first legal move, and c1d2
-/// tie at cp -203; to depth 3 c1d2 alone is best, cp -200
-/// (expectations/searchmoves/reference.py `--past-the-horizon
-/// --evaluation=tables`, 2026-12-05). Found by a seeded search over kings,
-/// pawns and one minor piece with that reference, not with fisher. By the
-/// material count every move ties at cp -200 to depth 3, so the earlier
-/// `go` sends c1b2 itself, and the successor fails on today's search.
+/// Black to move, a king and a pawn against a king and a bishop. Black has
+/// no capture. To depth 1 c1b2, the first legal move, and c1d2 tie at cp
+/// -203. To depth 3 c1d2 alone is best at cp -200.
+/// A seeded search over kings, pawns and one minor piece found this position
+/// with expectations/searchmoves/reference.py
+/// `--past-the-horizon --evaluation=tables` (2026-12-05).
 const TABLES_TIE: &str = "8/8/4p3/8/8/3B4/5K2/2k5 b - - 0 1";
 
 /// What a finished depth says, without its elapsed time, with its moves as
@@ -105,8 +101,8 @@ fn a_new_game_searches_as_a_fresh_game() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// The check above at `TABLES_TIE`, ignored until fisher-b2e.4 activates
-/// it and deletes the check above.
+/// At `TABLES_TIE`, a later depth-1 search picks the first legal move even when a depth-3
+/// search picked the other tied move.
 #[test]
 fn the_variation_of_an_earlier_go_does_not_break_ties_under_the_tables()
 -> Result<(), Box<dyn Error>> {
@@ -115,8 +111,8 @@ fn the_variation_of_an_earlier_go_does_not_break_ties_under_the_tables()
 
 /// At `fen`, `go depth 3` sends `earlier`, which ties `first`, the first
 /// legal move, to depth 1; a later `go depth 1` of the same game sends
-/// `first` at cp `score`. `earlier` is e3e2 at `PROMOTION` and c1d2 at
-/// `TABLES_TIE`, each best alone to depth 3 (the references above).
+/// `first` at cp `score`. At `TABLES_TIE`, the reference gives c1d2 alone
+/// at depth 3.
 fn earlier_go_does_not_break_ties(
     fen: &str,
     [first, earlier_move]: [&str; 2],

@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use super::{BISHOP, KING, KNIGHT, MAX_GAME_PHASE, PAWN, QUEEN, ROOK};
+use super::pesto::{BISHOP, KING, KNIGHT, MAX_GAME_PHASE, PAWN, QUEEN, ROOK};
 
 /// Some entries are rarely used. Compare all the built-in data with the
 /// published values staged in pesto.tsv, independently of which positions

@@ -344,9 +344,7 @@ fn errors_of(chosen_roots: &[Chosen], search: &Search) -> Vec<String> {
         .collect()
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05), on `CHOSEN_UNDER_THE_TABLES`. fisher-b2e.4 removes the
-/// `ignore` and deletes the test above.
+/// The reference agrees with the staged outcomes of `CHOSEN_UNDER_THE_TABLES`.
 #[test]
 fn the_reference_passes_the_checks_of_the_chosen_roots_under_the_tables() -> TestResult {
     reference_passes_the_checks_of(&CHOSEN_UNDER_THE_TABLES)
@@ -361,8 +359,8 @@ fn reference_passes_the_checks_of(chosen_roots: &[Chosen]) -> TestResult {
     Ok(())
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05). fisher-b2e.4 removes the `ignore` and deletes the test above.
+/// The exported search without the second-occurrence rule disagrees with the staged outcomes on
+/// the chosen roots.
 #[test]
 fn a_search_without_the_second_occurrence_fails_under_the_tables() {
     let third_only: DrawPolicy = |game, _| drawn_by_rule(game);
@@ -372,8 +370,8 @@ fn a_search_without_the_second_occurrence_fails_under_the_tables() {
     );
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05). fisher-b2e.4 removes the `ignore` and deletes the test above.
+/// Counting an occurrence before the root makes the exported search disagree with the staged
+/// outcomes on the chosen roots.
 #[test]
 fn a_search_that_counts_a_second_occurrence_before_the_root_fails_under_the_tables() {
     assert_errors(
@@ -388,12 +386,9 @@ fn a_search_that_counts_a_second_occurrence_before_the_root_fails_under_the_tabl
 /// A search that ends a variation at a second occurrence but reports the
 /// material there fails the replay: such a variation scores 0.
 ///
-/// fisher-b2e.3 (2026-12-05) moved it to `FORTRESS_UNDER_THE_TABLES`, where
-/// the line draws at ply 5 under the material count and the tables alike
-/// (`expectations/piece-square-tables/fortress.py`), so it holds before and
-/// after fisher-b2e.4. In `FORTRESS` the tables put White ahead, and the
-/// draw is no longer the best line. Any score other than 0 is wrong here;
-/// cp -200 stands for the material.
+/// At `FORTRESS_UNDER_THE_TABLES` the line draws at ply 5
+/// (`expectations/piece-square-tables/fortress.py`). The test supplies cp
+/// -200 in place of cp 0 to exercise the rejection.
 #[test]
 fn a_search_that_scores_the_second_occurrence_by_material_fails_the_replay() -> TestResult {
     let reported = -200;
@@ -459,11 +454,8 @@ fn search_at_the_horizon_only(
     reference_under(policy)(earlier, position, depth, requested)
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): `expectations/piece-square-tables/fortress.py
-/// --evaluation=tables`, with the second occurrence scored only at the
-/// horizon, gives the same errors on `CHOSEN_UNDER_THE_TABLES`.
-/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+/// `expectations/piece-square-tables/fortress.py --evaluation=tables`, with the second
+/// occurrence scored only at the horizon, gives the same errors on `CHOSEN_UNDER_THE_TABLES`.
 #[test]
 fn a_search_that_scores_the_second_occurrence_only_at_the_horizon_fails_under_the_tables() {
     second_occurrence_only_at_the_horizon_fails(
@@ -499,9 +491,8 @@ fn second_occurrence_only_at_the_horizon_fails(chosen_roots: &[Chosen], black_to
 /// the prefixes even when its score and its end are right: the position at
 /// ply 5 scores 0, so the variation ends there.
 ///
-/// fisher-b2e.3 (2026-12-05) moved it to `FORTRESS_UNDER_THE_TABLES`, where
-/// the same line draws at ply 5 under the material count and the tables
-/// alike, so it holds before and after fisher-b2e.4.
+/// The line at `FORTRESS_UNDER_THE_TABLES` reaches its second occurrence
+/// at ply 5, before the last move supplied by the test.
 #[test]
 fn a_variation_that_goes_on_after_the_second_occurrence_fails_the_prefixes() -> TestResult {
     let fortress = FORTRESS_UNDER_THE_TABLES;

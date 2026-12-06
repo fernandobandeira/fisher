@@ -880,12 +880,9 @@ fn a_previous_best_loses_priority_when_it_is_no_longer_equal_best_past_the_horiz
     Ok(())
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05), at `draws::second_occurrence`'s `FORTRESS_UNDER_THE_TABLES`:
-/// at depth 5 every root move still repeats its position at ply 5 and scores
-/// 0, and D119 alone gives h1g1 cp -22, h1g2 cp -19 and h1h2 cp -22
-/// (`expectations/piece-square-tables/fortress.py --evaluation=tables`).
-/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+/// At `draws::second_occurrence`'s `FORTRESS_UNDER_THE_TABLES`: at depth 5 every root move
+/// repeats its position at ply 5 and scores 0, and D119 alone gives h1g1 cp -22, h1g2 cp -19
+/// and h1h2 cp -22 (`expectations/piece-square-tables/fortress.py --evaluation=tables`).
 #[test]
 fn the_carried_rankings_take_the_second_occurrence_at_the_fortress_under_the_tables() -> TestResult
 {

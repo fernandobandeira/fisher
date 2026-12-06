@@ -270,10 +270,9 @@ fn accepts_three_tied_root_moves_in_either_order() -> TestResult {
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): to depth 2 the
-/// best move after the mate is g6g5 alone, cp 1049, by g6g5 h8h7
-/// (expectations/searchmoves/reference.py `--evaluation=tables`, at the
-/// horizon as `plain_minimax`).
+/// To depth 2 the best move after the mate is g6g5 alone, cp 1049, by g6g5 h8h7
+/// (expectations/searchmoves/reference.py `--evaluation=tables`, at the horizon as
+/// `plain_minimax`).
 #[test]
 fn accepts_mate_before_centipawns_and_rejects_the_reversed_order_under_the_tables() -> TestResult {
     mate_before_centipawns(["g6g5", "h8h7"], 1049)
@@ -342,9 +341,8 @@ fn rejects_a_faster_loss_before_a_slower_loss() -> TestResult {
     )
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): h8g8 scores cp
-/// -1022 at depth 1 (reference.py `--evaluation=tables`; the staged
-/// successor of go-infinite.uci gives the same).
+/// `h8g8` scores cp -1022 at depth 1 (reference.py `--evaluation=tables`;
+/// `expectations/uci/go-infinite.uci` gives the same).
 #[test]
 fn rejects_the_wrong_count_for_the_setting_or_root_under_the_tables() -> TestResult {
     wrong_count(-1022)
@@ -379,10 +377,9 @@ fn wrong_count(escape_score: i32) -> TestResult {
     )
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): the repeated
-/// move must hold the first place for the check to reach the second
-/// variation, so it is g1f3, best alone at cp 36 to depth 1 (reference.py
-/// `--evaluation=tables`; e2e4 scores cp 32 there).
+/// The repeated move must hold the first place for the check to reach the second variation, so
+/// it is g1f3, best alone at cp 36 to depth 1 (reference.py `--evaluation=tables`; e2e4 scores
+/// cp 32 there).
 #[test]
 fn rejects_a_repeated_missing_or_illegal_root_move_under_the_tables() -> TestResult {
     repeated_missing_or_illegal_root_move(["g1f3", "g8f6"], Score::Centipawns(36))
@@ -406,8 +403,7 @@ fn repeated_missing_or_illegal_root_move(texts: [&str; 2], best: Score) -> TestR
     )
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): e2e4 scores cp 32
-/// to depth 1 (reference.py `--evaluation=tables`).
+/// `e2e4` scores cp 32 to depth 1 (reference.py `--evaluation=tables`).
 #[test]
 fn rejects_wrong_centipawns_mate_distance_and_mate_winner_under_the_tables() -> TestResult {
     wrong_centipawns_mate_distance_and_mate_winner(32)
@@ -441,10 +437,9 @@ fn wrong_centipawns_mate_distance_and_mate_winner(e4_score: i32) -> TestResult {
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): the root move
-/// must hold the first place for the check to reach its moves, so it is
-/// g1f3, best alone at cp 36 to depth 1 and cp 0 to depth 2 (reference.py
-/// `--evaluation=tables`, by g1f3 g8f6).
+/// The root move must hold the first place for the check to reach its moves, so it is g1f3,
+/// best alone at cp 36 to depth 1 and cp 0 to depth 2 (reference.py `--evaluation=tables`, by
+/// g1f3 g8f6).
 #[test]
 fn rejects_illegal_and_wrong_length_variations_under_the_tables() -> TestResult {
     illegal_and_wrong_length(
@@ -471,10 +466,9 @@ fn illegal_and_wrong_length(texts: [&str; 2], [at_one, at_two]: [Score; 2]) -> T
     )
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): a1a7 b5a7 is
-/// best alone at cp -156 to depth 2 (reference.py `--evaluation=tables`),
-/// and the replay's evaluation after a1a7 h8g8, `6k1/R7/8/1n6/8/8/7P/7K
-/// w`, is 303 (expectations/piece-square-tables/pesto.py).
+/// `a1a7` b5a7 is best alone at cp -156 to depth 2 (reference.py `--evaluation=tables`),
+/// and the replay's evaluation after a1a7 h8g8, `6k1/R7/8/1n6/8/8/7P/7K w`, is 303
+/// (expectations/piece-square-tables/pesto.py).
 #[test]
 fn rejects_an_exact_root_score_that_the_moves_do_not_support_under_the_tables() -> TestResult {
     unsupported_exact_root_score(-156, "ends with evaluation 303, not the score -156")
@@ -492,10 +486,9 @@ fn unsupported_exact_root_score(score: i32, reason: &str) -> TestResult {
     )
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): both variations
-/// must hold their places for the check to reach the copied reply, so they
-/// are g1f3 g8f6, best alone at cp 0 to depth 2, and d2d4, second alone at
-/// cp -1 (reference.py `--evaluation=tables`).
+/// Both variations must hold their places for the check to reach the copied reply, so they are
+/// g1f3 g8f6, best alone at cp 0 to depth 2, and d2d4, second alone at cp -1 (reference.py
+/// `--evaluation=tables`).
 #[test]
 fn rejects_a_reply_copied_from_a_different_variation_under_the_tables() -> TestResult {
     reply_copied_from_a_different_variation(
@@ -527,15 +520,13 @@ fn reply_copied_from_a_different_variation(
     )
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3). At perft position
-/// 2, d5d6 is still second to depth 3 (cp 343, e2a6 first at cp 415), but
-/// none of its three-ply variations through a reply that is not best ends
-/// at cp 343, so the replay would reject it before the prefixes. The root
-/// is `8/5n2/8/5K2/8/7r/4B3/2k5 w`, found by a seeded search with
-/// expectations/searchmoves/reference.py `--evaluation=tables` at the
-/// horizon: e2c4 is best alone at cp -436 and f5f6 second alone at cp -438
-/// to depth 3. f5f6 f7g5 f6g6 ends at -438 for White (pesto.py), but after
-/// f7g5 White takes the knight with f6g5, cp -162 to depth 1.
+/// At perft position 2, d5d6 is still second to depth 3 (cp 343, e2a6 first at cp 415), but
+/// none of its three-ply variations through a reply that is not best ends at cp 343, so the
+/// replay would reject it before the prefixes. The root is `8/5n2/8/5K2/8/7r/4B3/2k5 w`, found
+/// by a seeded search with expectations/searchmoves/reference.py `--evaluation=tables` at the
+/// horizon: e2c4 is best alone at cp -436 and f5f6 second alone at cp -438 to depth 3. f5f6
+/// f7g5 f6g6 ends at -438 for White (pesto.py), but after f7g5 White takes the knight with
+/// f6g5, cp -162 to depth 1.
 #[test]
 fn rejects_a_later_variation_with_a_worse_reply_under_the_tables() -> TestResult {
     later_variation_with_a_worse_reply(

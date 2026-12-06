@@ -56,8 +56,7 @@ venv/bin/python -I pesto.py --count '<fen>'
   BY-SA 3.0 by its contributors." CC BY-SA 3.0 allows copying and adapting
   with attribution, the adaptation under the same licence. `pesto.c` is the
   block unchanged under an attribution header; `pesto.tsv` is an adaptation
-  and says it is under CC BY-SA 3.0. See [Open questions](#open-questions)
-  for what this means for fisher-b2e.4.
+  and says it is under CC BY-SA 3.0. See [Licence](#licence) for D169.
 - **A second copy.** Koziol's PeSTO version of TSCP,
   <http://www.tckerrigan.com/Chess/TSCP/Community/tscp_pesto.zip> (posted on
   2021-02-10; SHA-256 of the zip
@@ -1152,13 +1151,15 @@ above, which matched all 144 literal scores of each opening session.
 | a Syzygy option | 37: `syzygy/options/accepted-values`, `syzygy/options/blessed-capture-rule-off`, `syzygy/options/blessed-capture`, `syzygy/options/blessed-root-rule-off`, `syzygy/options/blessed-root`, `syzygy/options/cursed-capture-rule-off`, `syzygy/options/cursed-capture`, `syzygy/options/cursed-root-clock-99-rule-off`, `syzygy/options/cursed-root-clock-99-wdl-only-rule-off`, `syzygy/options/cursed-root-clock-99-wdl-only`, `syzygy/options/cursed-root-clock-99`, `syzygy/options/cursed-root-rule-off`, `syzygy/options/cursed-root-wdl-only-rule-off`, `syzygy/options/cursed-root-wdl-only`, `syzygy/options/cursed-root`, `syzygy/options/defaults/castling-right-kept`, `syzygy/options/defaults/drawn-capture`, `syzygy/options/defaults/lost-capture`, `syzygy/options/defaults/won-capture-castling`, `syzygy/options/defaults/won-capture-mate`, `syzygy/options/defaults/won-capture`, `syzygy/options/during-search-probe-depth`, `syzygy/options/fifty-moves-rule-off`, `syzygy/options/limit-0-ranked-root`, `syzygy/options/limit-0`, `syzygy/options/limit-3-ranked-root`, `syzygy/options/limit-3`, `syzygy/options/probe-depth-2-limit-above`, `syzygy/options/probe-depth-2`, `syzygy/options/probe-depth-3-fewer-pieces`, `syzygy/search/castling-right-kept`, `syzygy/search/drawn-capture`, `syzygy/search/lost-capture`, `syzygy/search/won-capture-castling`, `syzygy/search/won-capture-mate`, `syzygy/search/won-capture`, `syzygy/tbhits` |
 
 
+## Licence
+
+D169 puts fisher under the [MIT licence](../../LICENSE) and builds PeSTO's
+attributed values and tables into
+[`crates/search/src/evaluation/pesto.rs`](../../crates/search/src/evaluation/pesto.rs).
+CC BY-SA 3.0 covers `pesto.c` and `pesto.tsv` here.
+
 ## Open questions
 
-- **The licence and fisher's own code.** CC BY-SA 3.0 covers `pesto.c` and
-  `pesto.tsv` here. Whether numbers fisher-b2e.4 builds into fisher's
-  evaluation make fisher an adaptation under the same licence is for the
-  owner (the repository states no licence of its own). The tests read the
-  file and copy nothing.
 - The wiki is a read-only recovery with no revision numbers. If it comes
   back with a history, the revision of 2026-12-05 can be recorded in the
   header of `pesto.c`.

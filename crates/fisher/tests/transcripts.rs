@@ -1125,8 +1125,7 @@ fn seldepth_follows_depth_once_fisher_sends_it() {
     });
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): e2e4 scores cp 32
-/// at depth 1 (expectations/piece-square-tables/pesto.py; reference.py
+/// `e2e4` scores cp 32 at depth 1 (expectations/piece-square-tables/pesto.py; reference.py
 /// `--evaluation=tables`).
 #[test]
 fn a_record_with_seldepth_loads_only_once_fisher_sends_it_under_the_tables() -> io::Result<()> {
@@ -2247,12 +2246,10 @@ fn rejection(result: io::Result<Vec<String>>) -> String {
         .unwrap_or_default()
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3), where e2e4 and
-/// d2d4 no longer tie: d2d4 at cp 35 comes first and e2e4 at cp 32 second,
-/// and the depth-2 line d2d4 d7d5 ends at 0, its own mirror. The tie the
-/// check above rests on, a bestmove that names the second of two equal
-/// variations, is kept with b2b3 and h2h4, which both score cp -3 (pesto.py;
-/// reference.py `--evaluation=tables` at depth 1).
+/// `e2e4` and d2d4 have different scores. d2d4 at cp 35 comes first and e2e4 at cp 32
+/// second, and the depth-2 line d2d4 d7d5 ends at 0, its own mirror. The runner rejects
+/// choosing the second of two tied variations, b2b3 and h2h4 at cp -3 (pesto.py; reference.py
+/// `--evaluation=tables` at depth 1).
 #[test]
 fn checks_every_variation_and_uses_the_first_for_bestmove_under_the_tables() {
     every_variation_and_the_first_for_bestmove(&Variations {
@@ -2388,8 +2385,7 @@ fn bestmove_uses_the_documented_spelling() {
     }
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): e2e4 e7e5 ends
-/// at 0, its own mirror, and e2e4 d7d5 at -3 (pesto.py).
+/// `e2e4` e7e5 ends at 0, its own mirror, and e2e4 d7d5 at -3 (pesto.py).
 #[test]
 fn bestmove_comparison_uses_only_the_best_move_under_the_tables() -> io::Result<()> {
     bestmove_comparison([("e7e5", 0), ("d7d5", -3)])
@@ -2410,8 +2406,7 @@ fn bestmove_comparison(ponders: [(&str, i32); 2]) -> io::Result<()> {
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): e2e4 d7d5 e4d5
-/// ends at 95 and d2d4 d7d5 g1f3 at 36 (pesto.py).
+/// `e2e4` d7d5 e4d5 ends at 95 and d2d4 d7d5 g1f3 at 36 (pesto.py).
 #[test]
 fn rejects_variations_in_the_wrong_score_order_under_the_tables() {
     variations_in_the_wrong_score_order([95, 36]);
@@ -2740,9 +2735,8 @@ fn the_runner_uses_stockfish_whitespace() {
     }
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): at depth 1 from
-/// the starting position g1f3 alone is best at cp 36 and d2d4 second at cp
-/// 35 (reference.py `--past-the-horizon --evaluation=tables`).
+/// At depth 1 from the starting position g1f3 alone is best at cp 36 and d2d4 second at cp 35
+/// (reference.py `--past-the-horizon --evaluation=tables`).
 #[test]
 fn multipv_setoption_uses_stockfish_whitespace_under_the_tables() -> io::Result<()> {
     multipv_setoption_whitespace([36, 35])
@@ -2826,9 +2820,8 @@ fn the_runner_tracks_kingside_castling_spellings() -> Result<(), String> {
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): h8g8, the one
-/// legal move, scores cp -1022 at depth 1 (reference.py
-/// `--past-the-horizon --evaluation=tables`).
+/// `h8g8`, the one legal move, scores cp -1022 at depth 1 (reference.py `--past-the-horizon
+/// --evaluation=tables`).
 #[test]
 fn the_runner_keeps_the_position_after_a_malformed_fen_with_a_castling_alias_under_the_tables()
 -> io::Result<()> {
@@ -2895,8 +2888,7 @@ fn a_position_fisher_rejects_leaves_the_position_in_place() {
     assert!(run_against_fake(transcript, replies).is_ok());
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): e2e4 scores cp
-/// 32 at depth 1 (pesto.py).
+/// `e2e4` scores cp 32 at depth 1 (pesto.py).
 #[test]
 fn a_command_sent_during_a_finite_search_makes_the_position_unknown_under_the_tables() {
     command_during_a_finite_search(32);
@@ -3425,8 +3417,7 @@ fn chess_from_fen(fen: &str) -> io::Result<Chess> {
     )
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): at the horizon
-/// d4e5 ends at 373 for Black, where the material count gave 400 (pesto.py).
+/// At the horizon d4e5 ends at 373 for Black, where the material count gave 400 (pesto.py).
 #[test]
 fn with_tables_a_variation_may_end_at_a_table_position_with_its_score_under_the_tables()
 -> io::Result<()> {
@@ -3951,8 +3942,7 @@ fn a_variation_beyond_255_plies_is_refused_without_panicking() {
 const WON_CAPTURE_MATE: &str = "8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1";
 const LOST_CAPTURE_LINE: [&str; 5] = ["c5b5", "a6a7", "b5c6", "a7a8q", "c6b5"];
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): the three lines
-/// end at -1026, 1062 and 117 for the root's side (pesto.py).
+/// The three lines end at -1026, 1062 and 117 for the root's side (pesto.py).
 #[test]
 fn past_the_horizon_with_tables_a_line_may_run_past_the_depth_under_the_tables() -> io::Result<()> {
     line_may_run_past_the_depth([-1026, 1062, 117])
@@ -4035,8 +4025,7 @@ fn line_may_run_past_the_depth([lost_line, mate_line, won_line]: [i32; 3]) -> io
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): the lines end at
-/// -1026 and 1062, and d4e5 at the horizon at 373 (pesto.py).
+/// The lines end at -1026 and 1062, and d4e5 at the horizon at 373 (pesto.py).
 #[test]
 fn past_the_horizon_with_tables_a_wrong_line_fails_under_the_tables() -> io::Result<()> {
     wrong_line_fails(([-1026, 1062, 373], "evaluation"))
@@ -4186,8 +4175,7 @@ fn replay_line_with_tables(
     )
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): the two lines end
-/// at -1026 and 1062 (pesto.py).
+/// The two lines end at -1026 and 1062 (pesto.py).
 #[test]
 fn the_runner_replays_a_syzygy_session_past_the_horizon_when_it_expects_that_search_under_the_tables()
 -> io::Result<()> {
@@ -4246,8 +4234,7 @@ fn accepts_a_variation_that_ends_at_a_third_occurrence_with_score_0() -> io::Res
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): from the FEN
-/// alone, a2b1 ends at 1433 for Black (pesto.py).
+/// From the FEN alone, a2b1 ends at 1433 for Black (pesto.py).
 #[test]
 fn the_replay_sees_a_third_occurrence_only_with_the_moves_of_the_position_command_under_the_tables()
 -> io::Result<()> {
@@ -4272,8 +4259,7 @@ fn third_occurrence_only_with_the_moves(score: i32, name: &str) -> io::Result<()
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): after c1c2 the
-/// evaluation is 1385 for White (pesto.py).
+/// After c1c2 the evaluation is 1385 for White (pesto.py).
 #[test]
 fn accepts_a_variation_that_ends_at_a_halfmove_clock_of_100_with_score_0_under_the_tables()
 -> io::Result<()> {
@@ -4416,13 +4402,10 @@ fn check_second_occurrence_line(
     Ok(())
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05), at the fortress that holds under them (`search`'s
-/// `FORTRESS_UNDER_THE_TABLES`): the same lines draw and end where they did.
-/// Back at the root after four plies the tables score it cp -78 for White,
-/// and after h1g2 a8b8 g2f1 b8a8 f1g2 cp -44
-/// (`expectations/piece-square-tables/pesto.py`). fisher-b2e.4 removes the
-/// `ignore` and deletes the test above.
+/// At `search`'s staged fortress, the replay ends the variations as draws at the second
+/// occurrence after the root. Back at the root after four plies the tables score it cp -78 for
+/// White, and after h1g2 a8b8 g2f1 b8a8 f1g2 cp -44
+/// (`expectations/piece-square-tables/pesto.py`).
 #[test]
 fn a_second_occurrence_after_the_root_ends_a_variation_with_score_0_under_the_tables()
 -> io::Result<()> {
@@ -4522,8 +4505,7 @@ mod past_the_horizon {
         ))
     }
 
-    /// The check above under `PeSTO`'s tables (fisher-b2e.3): after Qxd5
-    /// cxd5 the evaluation is -87 for White (pesto.py).
+    /// After Qxd5 cxd5 the evaluation is -87 for White (pesto.py).
     #[test]
     fn a_capture_taken_back_past_the_depth_ends_where_the_evaluation_is_the_score() -> io::Result<()>
     {
@@ -4563,8 +4545,7 @@ mod past_the_horizon {
         Ok(())
     }
 
-    /// The check above under `PeSTO`'s tables (fisher-b2e.3): after Qxd5+
-    /// Kh7 Qxa8 the evaluation is -555 for Black (pesto.py).
+    /// After Qxd5+ Kh7 Qxa8 the evaluation is -555 for Black (pesto.py).
     #[test]
     fn past_the_depth_a_side_in_check_plays_any_move_and_may_not_stand_pat_under_the_tables()
     -> io::Result<()> {
@@ -4596,8 +4577,7 @@ mod past_the_horizon {
         Ok(())
     }
 
-    /// The check above under `PeSTO`'s tables (fisher-b2e.3): the line ends
-    /// at -87 (pesto.py).
+    /// The line ends at -87 (pesto.py).
     #[test]
     fn the_runner_accepts_a_variation_past_the_depth_under_the_pv_allowance_under_the_tables()
     -> io::Result<()> {
@@ -4799,8 +4779,7 @@ fn below_the_limit_or_the_probe_depth_a_position_is_no_table_position() -> io::R
         .map_err(io::Error::other)
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): after c6c5 the
-/// evaluation is 107 for Black (pesto.py).
+/// After c6c5 the evaluation is 107 for Black (pesto.py).
 #[test]
 fn a_root_with_more_pieces_than_the_limit_is_not_ranked_under_the_tables() -> io::Result<()> {
     more_pieces_than_the_limit(107)

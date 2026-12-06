@@ -238,14 +238,10 @@ pub(in crate::tests) struct Root {
 /// The roots that D119's exceptions reach. The checkmates and draws by rule
 /// were worked out by hand from the laws. The reference agrees in
 /// `the_reference_passes_the_checks_of_the_roots_under_the_tables`.
-///
-/// Under `PeSTO`'s tables (fisher-b2e.3), Ra8 at the horizon evaluates to
-/// 585 for White
-/// (expectations/piece-square-tables/pesto.py); Rxc2 scores cp 1385 to depth
-/// 1 and cp 1375 to depth 2 (c1c2 e5f4), from the clock of 100 and from the
-/// third occurrence alike (expectations/searchmoves/reference.py
-/// `--evaluation=tables`, at the horizon, as `reference_under`).
 pub(in crate::tests) const ROOTS: [Root; 6] = [
+    // Ra8 checkmates on the hundredth ply and takes precedence over the
+    // fifty-move draw (articles 5.1.1 and 9.3). Every other move reaches
+    // a halfmove clock of 100 without checkmate and scores cp 0.
     Root {
         name: "checkmate on the hundredth ply",
         fen: "6k1/8/6K1/8/8/8/8/R7 w - - 99 71",
@@ -255,6 +251,9 @@ pub(in crate::tests) const ROOTS: [Root; 6] = [
         named: &[],
         rest: Some("cp 0"),
     },
+    // Stockfish 19 (`edb0d9d`, `Position::is_draw`) checks for a legal
+    // move before declaring the fifty-move draw. At the horizon, the
+    // position after Ra8 evaluates to cp 585 for White (`pesto.py`).
     Root {
         name: "checkmate on the hundredth ply at the horizon",
         fen: "6k1/8/6K1/8/8/8/8/R7 w - - 99 71",
@@ -264,6 +263,10 @@ pub(in crate::tests) const ROOTS: [Root; 6] = [
         named: &[],
         rest: Some("cp 0"),
     },
+    // The halfmove clock of 100 makes the root claimable. D119 searches
+    // the root. Rxc2 wins the rook, resets the clock and evaluates to
+    // cp 1385 for White (`pesto.py`). Every other move reaches a clock
+    // of 101 and scores cp 0.
     Root {
         name: "a halfmove clock of 100 at the root",
         fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 100 80",
@@ -273,6 +276,9 @@ pub(in crate::tests) const ROOTS: [Root; 6] = [
         named: &[],
         rest: Some("cp 0"),
     },
+    // Rxc2 e5f4 reaches cp 1375 at depth 2 (reference.py
+    // `--evaluation=tables`). The same halfmove clock governs the
+    // other moves, which still score cp 0.
     Root {
         name: "a halfmove clock of 100 at the root",
         fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 100 80",
@@ -282,6 +288,11 @@ pub(in crate::tests) const ROOTS: [Root; 6] = [
         named: &[],
         rest: Some("cp 0"),
     },
+    // The moves make the root the third occurrence, so it is claimable.
+    // D119 searches the root. Rxc2 takes the rook and evaluates to cp
+    // 1385 for White (`pesto.py`). Kd1 produces its own third occurrence
+    // and scores cp 0. Other moves reach new positions and are checked
+    // against plain minimax.
     Root {
         name: "a third occurrence at the root",
         fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 0 72",
@@ -291,6 +302,9 @@ pub(in crate::tests) const ROOTS: [Root; 6] = [
         named: &[("e1d1", "cp 0")],
         rest: None,
     },
+    // Rxc2 e5f4 reaches cp 1375 at depth 2 (reference.py
+    // `--evaluation=tables`). Kd1 still makes its third occurrence
+    // at the first ply, and the other moves follow plain minimax.
     Root {
         name: "a third occurrence at the root",
         fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 0 72",
@@ -609,11 +623,8 @@ fn root_scored_as_a_draw(roots: &[Root], [at_one, at_two]: [&str; 2]) {
     );
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): in `expectations/piece-square-tables/draws/root-scores.tsv`
-/// opening 4 at depth 1 ranks e8d8 at cp 1376 just above a2b1 at cp 0, and its
-/// first variation, a2d2, scores cp 1522. fisher-b2e.4 removes the `ignore`
-/// and deletes the test above.
+/// In `expectations/draws/root-scores.tsv` opening 4 at depth 1 ranks e8d8
+/// at cp 1376 just above a2b1 at cp 0, and its first variation, a2d2, scores cp 1522.
 #[test]
 fn a_search_that_puts_the_variations_out_of_order_fails_under_the_tables() -> TestResult {
     variations_out_of_order_fail_with(

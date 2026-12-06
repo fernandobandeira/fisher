@@ -284,12 +284,9 @@ fn check_against_the_reference(
     }
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05), at `FORTRESS_UNDER_THE_TABLES`: entered at ply 1 with four
-/// plies left it still scores 0, and taken as the root at depth 4 it scores
-/// cp -28, h1g2's score (`expectations/piece-square-tables/fortress.py
-/// --evaluation=tables`). fisher-b2e.4 removes the `ignore` and deletes the
-/// test above.
+/// At `FORTRESS_UNDER_THE_TABLES`: entered at ply 1 with four plies left it still scores 0, and
+/// taken as the root at depth 4 it scores cp -28, h1g2's score
+/// (`expectations/piece-square-tables/fortress.py --evaluation=tables`).
 #[test]
 fn below_the_root_the_position_entered_counts_for_the_second_occurrence_under_the_tables()
 -> TestResult {

@@ -55,11 +55,9 @@ fn the_reference_finds_a_rook_mate_in_two_at_depth_three() {
     assert_eq!(check_mate(&reference, id, fen, published), Ok(()));
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): stopping at the
-/// horizon, d3c4 is best alone at cp 546 to depth 3, where the material
-/// count tied twenty moves at cp 500 (expectations/searchmoves/reference.py
-/// `--evaluation=tables`, without `--past-the-horizon`). It chooses the
-/// published move and still misses the mate.
+/// Stopping at the horizon, d3c4 is best alone at cp 546 to depth 3, where the material count
+/// tied twenty moves at cp 500 (expectations/searchmoves/reference.py `--evaluation=tables`,
+/// without `--past-the-horizon`). It chooses the published move and still misses the mate.
 #[test]
 fn stopping_at_the_horizon_misses_the_rook_mate_at_depth_three_under_the_tables() {
     misses_the_rook_mate("rook mate at depth 3: d3c4 cp 546, not d3c4 mate 2");
@@ -74,14 +72,12 @@ fn misses_the_rook_mate(error: &str) {
     );
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3). The three
-/// breakages that keep a checkmate's score still find the mate. Scoring the
-/// checkmate by the evaluation, d3c4 is best alone at cp 546 to depth 3: a
-/// copy of expectations/searchmoves/reference.py `--past-the-horizon
-/// --evaluation=tables` whose `past_the_horizon` returns the evaluation of a
-/// checkmated position gives it (the README of
-/// expectations/piece-square-tables/ has the copy), where the material count
-/// tied twenty moves at cp 500.
+/// The three breakages that keep a checkmate's score still find the mate. Scoring the checkmate
+/// by the evaluation, d3c4 is best alone at cp 546 to depth 3: a copy of
+/// expectations/searchmoves/reference.py `--past-the-horizon --evaluation=tables` whose
+/// `past_the_horizon` returns the evaluation of a checkmated position gives it (the README of
+/// expectations/piece-square-tables/ has the copy), where the material count tied twenty moves
+/// at cp 500.
 #[test]
 fn every_broken_reference_is_seen_by_the_rook_mate_under_the_tables() {
     broken_references_seen_by_the_rook_mate(&[

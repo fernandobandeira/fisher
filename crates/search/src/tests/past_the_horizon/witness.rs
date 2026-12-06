@@ -379,11 +379,8 @@ fn with_no_table_the_tables_form_is_the_form_with_the_draws_on(roots: &[(Positio
     }
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05), at `FORTRESS_UNDER_THE_TABLES`: D121 gives 0 at depth 5, and
-/// D119 alone cp -19, h1g2's score
+/// At `FORTRESS_UNDER_THE_TABLES`: D121 gives 0 at depth 5, and D119 alone cp -19, h1g2's score
 /// (`expectations/piece-square-tables/fortress.py --evaluation=tables`).
-/// fisher-b2e.4 removes the `ignore` and deletes the test above.
 #[test]
 fn the_table_forms_with_the_second_occurrence_score_the_fortress_draw_under_the_tables()
 -> TestResult {

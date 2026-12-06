@@ -16,8 +16,10 @@ pub use syzygy::TablebaseProbing;
 use transposition_table::Bound;
 pub use transposition_table::TranspositionTable;
 
-// Even 64 pieces at the largest absolute combined piece and square value (1084)
-// cannot reach the mate range.
+// The excess-material rule permits at most eight promotions per color,
+// each worth no more than a queen. The opening and endgame totals bound
+// the absolute evaluation by 12,751, below the tablebase band (19,745)
+// and the mate band.
 const CHECKMATE: i32 = 100_000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

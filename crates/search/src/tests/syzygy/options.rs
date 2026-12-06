@@ -345,10 +345,8 @@ fn rule_off_draws(tables: &Tables, position: &Chess, ply: u8, remaining: usize) 
     })
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): the broken reference is still caught, and the staged score
-/// it disagrees with is cp 117, from `expectations/piece-square-tables/syzygy/options/root-scores.tsv`.
-/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+/// The broken reference disagrees with the staged score of cp 117, from
+/// `expectations/syzygy/options/root-scores.tsv`.
 #[test]
 fn a_reference_that_ignores_the_limit_fails_under_the_tables() {
     assert_eq!(
@@ -357,10 +355,8 @@ fn a_reference_that_ignores_the_limit_fails_under_the_tables() {
     );
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): the broken reference is still caught, and the staged score
-/// it disagrees with is cp 117, from `expectations/piece-square-tables/syzygy/options/root-scores.tsv`.
-/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+/// The broken reference disagrees with the staged score of cp 117, from
+/// `expectations/syzygy/options/root-scores.tsv`.
 #[test]
 fn a_reference_that_ignores_the_probe_depth_fails_under_the_tables() {
     assert_eq!(
@@ -369,10 +365,8 @@ fn a_reference_that_ignores_the_probe_depth_fails_under_the_tables() {
     );
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): the broken reference is still caught, and the staged score
-/// it disagrees with is still cp 19999, and the reference's own score is cp 466, from `expectations/piece-square-tables/syzygy/options/root-scores.tsv`.
-/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+/// The broken reference disagrees with the staged score of cp 19999, and the reference's own
+/// score is cp 466, from `expectations/syzygy/options/root-scores.tsv`.
 #[test]
 fn a_reference_that_applies_the_probe_depth_below_the_limit_fails_under_the_tables() {
     assert_eq!(
@@ -404,11 +398,9 @@ fn the_search_gives_every_staged_score_under_the_options() -> TestResult {
     check_search(0, STAGED_ROWS)
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): `expectations/piece-square-tables/syzygy/options/past-the-horizon/root-scores.tsv`
-/// marks 647 root moves robust, one fewer than today, because f2d1 at depth 4
-/// in probe-depth-2-limit-above scores cp 387 and a remembered score can change
-/// it. fisher-b2e.4 removes the `ignore` and deletes the test above.
+/// `expectations/syzygy/options/past-the-horizon/root-scores.tsv` marks 647
+/// root moves robust. In probe-depth-2-limit-above, a remembered score can change the cp 387
+/// that f2d1 gets at depth 4.
 #[test]
 fn the_search_gives_the_robust_scores_with_remembered_entries_under_the_tables() -> TestResult {
     // Four times the measured total and largest call with remembered entries.

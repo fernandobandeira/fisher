@@ -25,9 +25,8 @@ const STALEMATE: &str = "k7/8/1p6/1Q6/8/8/8/7K w - - 0 1";
 /// The rook mate in two: d3c4, a5a4 forced, f6a6.
 const ROOK_MATE: &str = "8/8/5R2/k7/8/3K4/8/8 w - - 0 1";
 
-/// The check above once the replay evaluates by `PeSTO`'s tables
-/// (fisher-b2e.3): `7k/8/8/3p4/8/8/8/7K w`, after Qxd5 cxd5, evaluates to
-/// -87 (expectations/piece-square-tables/pesto.py).
+/// `7k/8/8/3p4/8/8/8/7K w`, after Qxd5 cxd5, evaluates to -87
+/// (expectations/piece-square-tables/pesto.py).
 #[test]
 fn a_capture_taken_back_past_the_depth_ends_where_the_evaluation_is_the_score() -> Result<(), String>
 {
@@ -63,9 +62,8 @@ fn past_the_depth_a_quiet_move_out_of_check_is_rejected() -> Result<(), String> 
     Ok(())
 }
 
-/// The check above once the replay evaluates by `PeSTO`'s tables
-/// (fisher-b2e.3): after Qxd5+ Kh7 Qxa8, `Q7/7k/8/6p1/7n/8/8/1K6 b`
-/// evaluates to -555 for Black, so cp 555 for White (pesto.py).
+/// After Qxd5+ Kh7 Qxa8, `Q7/7k/8/6p1/7n/8/8/1K6 b` evaluates to -555 for Black, so cp 555 for
+/// White (pesto.py).
 #[test]
 fn past_the_depth_a_side_in_check_plays_any_move_and_may_not_stand_pat_under_the_tables()
 -> Result<(), String> {
@@ -85,10 +83,8 @@ fn side_in_check_plays_any_move(end: i32) -> Result<(), String> {
     Ok(())
 }
 
-/// The check above once the replay evaluates by `PeSTO`'s tables
-/// (fisher-b2e.3): stopping at the horizon, the stalemate
-/// `k7/8/1Q6/8/8/8/8/7K b` is scored by its evaluation, -966 for Black, so
-/// cp 966 for White (pesto.py).
+/// Stopping at the horizon, the stalemate `k7/8/1Q6/8/8/8/8/7K b` is scored by its evaluation,
+/// -966 for Black, so cp 966 for White (pesto.py).
 #[test]
 fn past_the_depth_a_stalemate_scores_0_under_the_tables() -> Result<(), String> {
     stalemate_scores_0(966)

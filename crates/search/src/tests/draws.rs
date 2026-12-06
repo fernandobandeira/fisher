@@ -269,11 +269,10 @@ fn the_reference_past_the_horizon_gives_the_staged_root_scores_of_the_openings()
     Ok(())
 }
 
-/// The staged successors of `draws::staged` judge the search on main, which
-/// scores the second occurrence after the root (D121) as well, against these
-/// rows: with it the reference gives every row too, the small roots without
-/// cutoffs and the openings with the third form (D153). No root here searches
-/// five plies, and no position past the horizon repeats one after the root.
+/// The reference agrees with the staged scores when it applies D121, using
+/// no cutoffs on the small roots and the third form (D153) on the openings.
+/// No root searches five plies, and no position past the horizon repeats
+/// one after the root.
 #[test]
 #[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn the_staged_root_scores_hold_with_the_second_occurrence() -> TestResult {
@@ -293,11 +292,8 @@ fn the_staged_root_scores_hold_with_the_second_occurrence() -> TestResult {
     Ok(())
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): the staged score of a2b1 in
-/// `expectations/piece-square-tables/draws/root-scores.tsv` is still cp 0, and
-/// the reference that drops the earlier positions scores it cp 1433.
-/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+/// The staged score of a2b1 in `expectations/draws/root-scores.tsv` is cp
+/// 0, and the reference that drops the earlier positions scores it cp 1433.
 #[test]
 fn a_reference_that_ignores_earlier_positions_fails_the_opening_4_value_under_the_tables() {
     ignoring_earlier_positions_fails_with(

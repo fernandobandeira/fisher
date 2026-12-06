@@ -149,10 +149,8 @@ fn score_value(score: Score) -> i32 {
     }
 }
 
-/// The check above once the replay evaluates by `PeSTO`'s tables
-/// (fisher-b2e.3): after Rxa7, `7k/R7/8/8/8/8/8/7K b` evaluates to -521
-/// for Black (expectations/piece-square-tables/pesto.py), so cp 521 for
-/// White.
+/// After Rxa7, `7k/R7/8/8/8/8/8/7K b` evaluates to -521 for Black
+/// (expectations/piece-square-tables/pesto.py), so cp 521 for White.
 #[test]
 fn replay_rejects_a_variation_that_does_not_support_the_score_under_the_tables() -> TestResult {
     replay_rejects_an_unsupported_variation(521)
@@ -225,8 +223,7 @@ fn mate_in_one_scores_as_a_win() -> TestResult {
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): b5a6 alone is
-/// best at depths 1 and 2, cp 935 (expectations/searchmoves/reference.py
+/// `b5a6` alone is best at depths 1 and 2, cp 935 (expectations/searchmoves/reference.py
 /// `--past-the-horizon --evaluation=tables`, 53 and 209 nodes).
 #[test]
 fn stalemate_on_the_horizon_scores_0_past_it_under_the_tables() -> TestResult {
@@ -247,8 +244,7 @@ fn stalemate_on_the_horizon(score: i32) -> TestResult {
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): a1a7 alone, cp
-/// 521 (reference.py `--past-the-horizon --evaluation=tables`).
+/// Rxa7 alone is best at cp 521 (reference.py `--past-the-horizon --evaluation=tables`).
 #[test]
 fn free_capture_scores_the_material_left_under_the_tables() -> TestResult {
     free_capture(521)
@@ -261,9 +257,8 @@ fn free_capture(score: i32) -> TestResult {
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): cp 1577 at depth
-/// 2, d1d4 alone (reference.py `--past-the-horizon --evaluation=tables`,
-/// 2854 nodes).
+/// At depth 2, d1d4 alone is best at cp 1577 (reference.py `--past-the-horizon
+/// --evaluation=tables`, 2854 nodes).
 #[test]
 fn free_knight_capture_keeps_the_remaining_material_under_the_tables() -> TestResult {
     free_knight_capture(1_577)
@@ -293,10 +288,9 @@ fn quiet_move_beats_a_capture_taken_back([at_one, at_two]: [i32; 2]) -> TestResu
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): at depth 1 d1g4
-/// alone, cp 809; at depth 2 d1c2 or d1c1, cp 840, which still win the
-/// pawn on c6 past the horizon (reference.py `--past-the-horizon
-/// --evaluation=tables`: d1c2 h8g7 c2c6, d1c1 h8g7 c1c6).
+/// At depth 1 d1g4 alone, cp 809; at depth 2 d1c2 or d1c1, cp 840, which still win the pawn on
+/// c6 past the horizon (reference.py `--past-the-horizon --evaluation=tables`: d1c2 h8g7 c2c6,
+/// d1c1 h8g7 c1c6).
 #[test]
 fn quiet_move_beats_a_capture_taken_back_under_the_tables() -> TestResult {
     quiet_move_beats_a_capture_taken_back([809, 840])
@@ -350,15 +344,11 @@ fn depth_zero_has_no_move_or_variation() -> TestResult {
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3), where the
-/// starting position's moves no longer tie: g1f3 alone is best, cp 36, and
-/// depth 1 still plays the 20 published moves and nothing past the horizon.
-/// The tie comes from `8/8/4p3/8/8/3B4/5K2/2k5 b`, found by a seeded search
-/// with the reference: to depth 1 c1b2, the first legal move, and c1d2 tie
-/// at cp -203, in 4 nodes (reference.py `--past-the-horizon
-/// --evaluation=tables`; the same position witnesses the tie of
-/// deepening/tests/game.rs). By the material count g1f3 ties at cp 0 and is
-/// not the first legal move, so this fails on today's search.
+/// The starting position's moves have different scores. g1f3 alone is best, cp 36, and depth 1
+/// still plays the 20 published moves and nothing past the horizon. The tie comes from
+/// `8/8/4p3/8/8/3B4/5K2/2k5 b`, found by a seeded search with the reference: to depth 1 c1b2,
+/// the first legal move, and c1d2 tie at cp -203, in 4 nodes (reference.py `--past-the-horizon
+/// --evaluation=tables`; the same position witnesses the tie of deepening/tests/game.rs).
 #[test]
 fn equal_scores_keep_the_first_legal_move_under_the_tables() -> TestResult {
     let starting = checked_minimax(&Position::starting(), 1)?;
@@ -621,13 +611,10 @@ fn a_finished_root_can_have_no_variations() -> TestResult {
     Ok(())
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05), at the fortress that holds under them,
-/// `k2b1b2/p1pPp1p1/P1P1P1P1/8/8/8/8/7K w - - 0 1` (`FORTRESS_UNDER_THE_TABLES`
-/// of the tests inside the crate): the same line draws at ply 5, and back at
-/// the root after four plies the tables score it cp -78 for White
-/// (`expectations/piece-square-tables/pesto.py`). fisher-b2e.4 removes the
-/// `ignore` and deletes the test above.
+/// At the staged fortress `k2b1b2/p1pPp1p1/P1P1P1P1/8/8/8/8/7K w - - 0 1`
+/// (`FORTRESS_UNDER_THE_TABLES` of the tests inside the crate): the position repeats and the
+/// line draws at ply 5, and back at the root after four plies the tables score it cp -78 for
+/// White (`expectations/piece-square-tables/pesto.py`).
 #[test]
 fn the_replay_past_the_horizon_ends_a_variation_at_a_second_occurrence_under_the_tables()
 -> TestResult {
@@ -657,9 +644,8 @@ fn replay_ends_a_variation_at_a_second_occurrence(fen: &str, at_the_root: i32) -
     Ok(())
 }
 
-/// The check above once the replay evaluates by `PeSTO`'s tables
-/// (fisher-b2e.3): after Qxd5 cxd5, `7k/8/8/3p4/8/8/8/7K w` evaluates to
-/// -87 for White (expectations/piece-square-tables/pesto.py).
+/// After Qxd5 cxd5, `7k/8/8/3p4/8/8/8/7K w` evaluates to -87 for White
+/// (expectations/piece-square-tables/pesto.py).
 #[test]
 fn the_replay_past_the_horizon_accepts_a_capture_taken_back_under_the_tables() -> TestResult {
     replay_accepts_a_capture_taken_back(-87)

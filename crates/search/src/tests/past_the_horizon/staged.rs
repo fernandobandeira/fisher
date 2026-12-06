@@ -215,9 +215,7 @@ fn with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same(
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): the reference
-/// scores d1d5 cp -87 (reference.py `--past-the-horizon
-/// --evaluation=tables`).
+/// The reference scores d1d5 cp -87 (reference.py `--past-the-horizon --evaluation=tables`).
 #[test]
 fn a_wrong_score_for_an_unchosen_root_move_fails_under_the_tables() -> TestResult {
     wrong_score_for_an_unchosen_root_move("cp -87")

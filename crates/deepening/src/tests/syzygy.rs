@@ -348,12 +348,9 @@ fn a_failed_root_rank_reports_the_table_read_error_before_the_search() -> TestRe
     Ok(())
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): at limit 0 the depth-two score is cp 398, the score of the
-/// staged successor of `expectations/uci/syzygy/options/limit-0.uci`
-/// (`expectations/syzygy/options/options.py --evaluation=tables`); the table
-/// win at limit 7 is unchanged. fisher-b2e.4 removes the `ignore` and deletes
-/// the test above.
+/// At limit 0 the depth-two score is cp 398, as staged in
+/// `expectations/uci/syzygy/options/limit-0.uci` (`expectations/syzygy/options/options.py
+/// --evaluation=tables`); limit 7 gives a table win.
 #[test]
 fn a_probe_limit_change_discards_scores_under_the_tables() -> TestResult {
     probe_limit_sequence([(7, 19_999), (0, 398), (7, 19_999)])

@@ -81,10 +81,9 @@ fn ranked_root_hits_reach_the_gui() -> io::Result<()> {
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): with a limit of 3
-/// the four pieces are not probed, and depth 2 scores cp 398
-/// (expectations/searchmoves/reference.py `--past-the-horizon
-/// --evaluation=tables`, f2d3 alone).
+/// With a limit of 3 the four pieces are not probed, and depth 2 scores cp 398
+/// (expectations/searchmoves/reference.py `--past-the-horizon --evaluation=tables`, f2d3
+/// alone).
 #[test]
 fn the_probe_limit_changes_the_real_workers_search_under_the_tables() -> io::Result<()> {
     probe_limit_changes_the_real_workers_search(398)

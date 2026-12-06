@@ -657,7 +657,7 @@ fn interrupt_real_search_on_exit(quit: bool, fork: ForkScores) -> io::Result<()>
     Ok(())
 }
 
-/// The two checks above under `PeSTO`'s tables (fisher-b2e.3).
+/// Quit interrupts the real search and lets its last finished bestmove through before exit.
 #[test]
 fn quit_interrupts_real_search_and_exits_after_bestmove_under_the_tables() -> io::Result<()> {
     interrupt_real_search_on_exit(true, FORK_SCORES_UNDER_THE_TABLES)
@@ -965,7 +965,8 @@ fn commands_on_either_side_of_the_depth_limit(fork: ForkScores) -> io::Result<()
     Ok(())
 }
 
-/// The check above under `PeSTO`'s tables (fisher-b2e.3).
+/// Commands sent before or after the depth limit preserve the bestmove from the last finished
+/// depth.
 #[test]
 fn commands_on_either_side_of_the_depth_limit_under_the_tables() -> io::Result<()> {
     commands_on_either_side_of_the_depth_limit(FORK_SCORES_UNDER_THE_TABLES)

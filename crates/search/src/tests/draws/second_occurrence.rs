@@ -493,9 +493,7 @@ fn under(policy: DrawPolicy) -> impl Fn(&[Position], &Position, u8) -> Vec<(Scor
     }
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05), on [`CHOSEN_UNDER_THE_TABLES`]. fisher-b2e.4 removes the
-/// `ignore` and deletes the test above.
+/// The reference gives the staged scores of [`CHOSEN_UNDER_THE_TABLES`].
 #[test]
 fn the_reference_gives_the_chosen_scores_under_the_tables() {
     reference_gives_the_chosen_scores(&CHOSEN_UNDER_THE_TABLES);
@@ -506,9 +504,7 @@ fn reference_gives_the_chosen_scores(chosen_roots: &[Chosen]) {
     assert_eq!(errors, vec![String::new(); chosen_roots.len()]);
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05), on [`CHOSEN_UNDER_THE_TABLES`]. fisher-b2e.4 removes the
-/// `ignore` and deletes the test above.
+/// The cached form agrees with the variations on [`CHOSEN_UNDER_THE_TABLES`].
 #[test]
 fn the_cached_form_agrees_with_the_variations_under_the_tables() -> TestResult {
     cached_form_agrees_with_the_variations(&CHOSEN_UNDER_THE_TABLES)
@@ -575,8 +571,8 @@ pub(super) const WITHOUT_THE_SECOND_OCCURRENCE_UNDER_THE_TABLES: [&[&str]; CHOSE
     PASSES,
 ];
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05). fisher-b2e.4 removes the `ignore` and deletes the test above.
+/// Omitting the second occurrence changes only the staged scores and variations that depend on
+/// it.
 #[test]
 fn the_reference_without_the_second_occurrence_fails_only_where_it_matters_under_the_tables() {
     let errors = errors_of(
@@ -641,18 +637,15 @@ pub(super) const COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES: [&[&str]; CHOSEN.len
     &["the fortress after two returns at depth 5: g1h1 has a variation of 1 ply, not 2"],
 ];
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05). fisher-b2e.4 removes the `ignore` and deletes the test above.
+/// Counting occurrences before the root causes the staged disagreements.
 #[test]
 fn a_reference_that_counts_a_second_occurrence_before_the_root_fails_under_the_tables() {
     let errors = errors_of(&CHOSEN_UNDER_THE_TABLES, &under(any_second_occurrence));
     assert_errors(&errors, &COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES);
 }
 
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05); `fortress.py` with an earlier occurrence at the root counted
-/// gives these rows. fisher-b2e.4 removes the `ignore` and deletes the test
-/// above.
+/// `fortress.py` gives the staged disagreements when it counts the root as an occurrence after
+/// it.
 #[test]
 fn a_reference_that_counts_the_root_as_after_it_fails_under_the_tables() {
     reference_that_counts_the_root_as_after_it_fails(

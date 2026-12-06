@@ -1,0 +1,57 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
+# Under the tables the position after 1.e4 e5 scores cp 36 at depth 1 and
+# the one after 1.e4 c5 cp 53; the moves stay open, as before.
+# Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/. The search now looks past the
+# horizon (fisher-r6y D141 to D143); a node total stays exact only where no
+# position at the horizon has a capture, a promotion to a queen or a check
+# (D145). expectations/past-the-horizon/README.md lists each changed value,
+# old and new, and its source.
+# Staged by fisher-2ha.1 on 2026-11-29 for fisher-2ha.5. See ../../pondering/README.md.
+# Claim: a stop during pondering gets one bestmove, and the position and
+# go that follow are accepted (fisher-8ie rules 1, 3 and 8, applied to
+# pondering unchanged).
+# The session a GUI sends after a wrong guess: fisher played e2e4 and
+# named e7e5 as its ponder move; the GUI sent the position after both with
+# go ponder; the other color played c7c5 instead, so the GUI sends stop,
+# then the real position and go at once, before reading the bestmove.
+# Sources: April 2006 UCI specification, bestmove
+# (https://backscattering.de/chess/uci/#engine-bestmove): "this command
+# must always be sent if the engine stops searching, also in pondering
+# mode if there is a stop command, so for every go command a bestmove
+# command is needed!"; stop (#gui-stop): "don't forget the bestmove and
+# possibly the ponder token". Rule 8 and D24: a stop is finished before
+# the next command is read, so the position and go after it are not
+# during a search. Stockfish 19 answered the same commands with two
+# bestmove lines, the second for the new position (../../pondering/probes.txt,
+# wrong-guess).
+# Values: python-chess 1.11.2 lists 29 legal moves after e2e4 e7e5 and 30
+# after e2e4 c7c5, none of them a capture, so depth 1 scores cp 0 by
+# material (fisher-2aj rules 2, 3 and 7). D106: a variation of depth 1 has
+# no second move. Searched info spelling: fisher-r6y D41.
+
+> position startpos moves e2e4 e7e5
+> go ponder depth 1
+< info depth 1 multipv 1 score cp 36 nodes {nodes} nps {nps} time {time} pv {pv}
+> isready
+< readyok
+> stop
+> position startpos moves e2e4 c7c5
+> go depth 1
+# The bestmove of the stopped go comes first and is legal after e2e4 e7e5.
+< bestmove {legal}
+< info depth 1 multipv 1 score cp 53 nodes {nodes} nps {nps} time {time} pv {pv}
+# The second is legal after e2e4 c7c5: the position was accepted.
+< bestmove {legal}
+> isready
+< readyok
+> quit
+! exit

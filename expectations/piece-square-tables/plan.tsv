@@ -1,0 +1,43 @@
+# Positions of searches settled by hand, for restage.py --plan (fisher-b2e.3).
+# One row a search: the session (relative to expectations/uci/), the first and last line
+# of its records, its position and moves, its MultiPV, the depths its bestmove may come
+# from (N, A-B, any for a root with one legal move, or - for none), and why.
+# session	first	last	position	moves	multipv	bestmove depths	why
+pondering/end-of-input-while-deepening.uci	22	27	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go ponder movetime 1: no depth is known; h8g8 is the one legal move
+pondering/end-of-input-while-held.uci	32	40	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	4	go ponder without limits searches to the default depth 4 (D28) and holds its move
+pondering/held-move.uci	36	43	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	3	go infinite depth 3: the move of depth 3, held until stop
+pondering/held-move.uci	51	59	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go infinite: no depth is known; h8g8 is the one legal move
+pondering/infinite.uci	36	45	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go ponder infinite depth 2: the move of depth 2, held until stop
+pondering/infinite.uci	49	58	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go ponder infinite: no depth is known; h8g8 is the one legal move
+pondering/during-search.uci	17	35	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go infinite: no depth is known; h8g8 is the one legal move; the rejected setoption changes nothing
+pondering/limit-held.uci	44	50	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go ponder depth 2: the depth limit
+pondering/limit-held.uci	58	63	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	1	go ponder nodes 10: depth 1 enters its 10 legal moves (no position at its horizon has a capture, a promotion or a check, D145), so depth 2 cannot finish
+pondering/limit-held.uci	73	79	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go ponder movetime 1 depth 2: the session reads depth 2 before the bestmove
+pondering/limit-held.uci	84	90	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go ponder wtime 0 btime 60000 depth 2: the session reads depth 2 before the bestmove
+pondering/limit-held.uci	93	103	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	4	go ponder: the default depth 4 (D28)
+pondering/limit-held.uci	116	124	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go ponder movetime 1: no depth is known; h8g8 is the one legal move
+pondering/no-ponder-move.uci	51	54	fen 7k/8/5KQ1/8/8/8/8/8 w - - 0 1	-	1	2	go depth 2
+pondering/no-ponder-move.uci	58	60	fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1	-	1	1	go depth 3 at a checkmate: depth 0 reports mate 0 and bestmove 0000
+pondering/no-ponder-move.uci	62	64	fen 7k/5K2/6Q1/8/8/8/8/8 b - - 0 1	-	1	1	go depth 3 at a stalemate: depth 0 reports cp 0 and bestmove 0000
+pondering/option-values.uci	74	78	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	3	go depth 3; the accepted and rejected Ponder values change no search
+pondering/ponderhit-ignored.uci	49	52	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go depth 2; ponderhit outside go ponder is ignored
+pondering/ponderhit-ignored.uci	58	65	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go infinite depth 2: the move of depth 2, held until stop
+pondering/ponderhit-ignored.uci	74	80	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go depth 4
+pondering/quit-while-deepening.uci	22	27	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go ponder movetime 1: no depth is known; h8g8 is the one legal move
+pondering/quit-while-held.uci	32	40	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	4	go ponder: the default depth 4 (D28)
+pondering/rejected.uci	34	48	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go ponder depth 2; the position, go and setoption sent while searching are rejected (info string), so the position stays
+pondering/rejected.uci	50	52	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	1	go depth 1 from the retained position
+pondering/rejected.uci	55	62	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	1	go infinite depth 1 from the retained position; the go ponder sent while searching is rejected
+pondering/scores-ponder.uci	38	46	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	4	go ponder depth 4
+pondering/scores-ponder.uci	48	56	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go ponder depth 4
+pondering/scores-ponder.uci	58	66	startpos	-	1	4	go ponder depth 4 from the position sent after the bestmove
+pondering/wrong-guess.uci	31	39	startpos	e2e4 e7e5	1	1	go ponder depth 1, stopped; the bestmove at line 39 is this search's
+pondering/wrong-guess.uci	40	42	startpos	e2e4 c7c5	1	1	go depth 1 from the position sent after stop, which fisher reads once the stopped search ends
+pondering/unchanged-false.uci	38	42	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	3	go depth 3
+pondering/unchanged-false.uci	47	53	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go infinite depth 2: the move of depth 2, held until stop
+pondering/unchanged-false.uci	55	60	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	2	2	go depth 2 with MultiPV 2
+pondering/unchanged-false.uci	63	68	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go depth 4
+pondering/unchanged-true.uci	38	42	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	3	go depth 3
+pondering/unchanged-true.uci	47	53	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	1	2	go infinite depth 2: the move of depth 2, held until stop
+pondering/unchanged-true.uci	55	60	fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1	-	2	2	go depth 2 with MultiPV 2
+pondering/unchanged-true.uci	63	68	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	4	go depth 4

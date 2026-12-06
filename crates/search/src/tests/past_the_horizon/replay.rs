@@ -28,17 +28,31 @@ const ROOK_MATE: &str = "8/8/5R2/k7/8/3K4/8/8 w - - 0 1";
 #[test]
 fn a_capture_taken_back_past_the_depth_ends_where_the_material_is_the_score() -> Result<(), String>
 {
+    capture_taken_back(-100, "material")
+}
+
+/// The check above once the replay evaluates by `PeSTO`'s tables
+/// (fisher-b2e.3): `7k/8/8/3p4/8/8/8/7K w`, after Qxd5 cxd5, evaluates to
+/// -87 (expectations/piece-square-tables/pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_capture_taken_back_past_the_depth_ends_where_the_evaluation_is_the_score() -> Result<(), String>
+{
+    capture_taken_back(-87, "evaluation")
+}
+
+fn capture_taken_back(end: i32, name: &str) -> Result<(), String> {
     // Qxd5 cxd5: no queen, one black pawn left.
-    verify_past_the_horizon(&[], &chess(QUEEN)?, 1, -100, ["d1d5", "c6d5"])?;
+    verify_past_the_horizon(&[], &chess(QUEEN)?, 1, end, ["d1d5", "c6d5"])?;
     assert_eq!(
         verify_past_the_horizon(&[], &chess(QUEEN)?, 1, 800, ["d1d5", "c6d5"]),
         Err(format!(
-            "{QUEEN}: principal variation ends with material -100, not the score 800"
+            "{QUEEN}: principal variation ends with {name} {end}, not the score 800"
         ))
     );
     // A search that stops at the horizon may not run past it.
     assert_eq!(
-        verify_after(&[], &chess(QUEEN)?, 1, -100, ["d1d5", "c6d5"]),
+        verify_after(&[], &chess(QUEEN)?, 1, end, ["d1d5", "c6d5"]),
         Err(format!("{QUEEN}: principal variation exceeds depth 1"))
     );
     Ok(())
@@ -58,8 +72,22 @@ fn past_the_depth_a_quiet_move_out_of_check_is_rejected() -> Result<(), String> 
 
 #[test]
 fn past_the_depth_a_side_in_check_plays_any_move_and_may_not_stand_pat() -> Result<(), String> {
+    side_in_check_plays_any_move(500)
+}
+
+/// The check above once the replay evaluates by `PeSTO`'s tables
+/// (fisher-b2e.3): after Qxd5+ Kh7 Qxa8, `Q7/7k/8/6p1/7n/8/8/1K6 b`
+/// evaluates to -555 for Black, so cp 555 for White (pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn past_the_depth_a_side_in_check_plays_any_move_and_may_not_stand_pat_under_the_tables()
+-> Result<(), String> {
+    side_in_check_plays_any_move(555)
+}
+
+fn side_in_check_plays_any_move(end: i32) -> Result<(), String> {
     // Qxd5+ Kh7 Qxa8: the king's move is quiet, and in check.
-    verify_past_the_horizon(&[], &chess(CHECK)?, 1, 500, ["h1d5", "g8h7", "d5a8"])?;
+    verify_past_the_horizon(&[], &chess(CHECK)?, 1, end, ["h1d5", "g8h7", "d5a8"])?;
     assert_eq!(
         verify_past_the_horizon(&[], &chess(CHECK)?, 1, 0, ["h1d5"]),
         Err(format!(
@@ -72,6 +100,20 @@ fn past_the_depth_a_side_in_check_plays_any_move_and_may_not_stand_pat() -> Resu
 
 #[test]
 fn past_the_depth_a_stalemate_scores_0() -> Result<(), String> {
+    stalemate_scores_0(900)
+}
+
+/// The check above once the replay evaluates by `PeSTO`'s tables
+/// (fisher-b2e.3): stopping at the horizon, the stalemate
+/// `k7/8/1Q6/8/8/8/8/7K b` is scored by its evaluation, -966 for Black, so
+/// cp 966 for White (pesto.py).
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn past_the_depth_a_stalemate_scores_0_under_the_tables() -> Result<(), String> {
+    stalemate_scores_0(966)
+}
+
+fn stalemate_scores_0(at_the_horizon: i32) -> Result<(), String> {
     verify_past_the_horizon(&[], &chess(STALEMATE)?, 1, 0, ["b5b6"])?;
     assert_eq!(
         verify_past_the_horizon(&[], &chess(STALEMATE)?, 1, 900, ["b5b6"]),
@@ -80,8 +122,8 @@ fn past_the_depth_a_stalemate_scores_0() -> Result<(), String> {
              so the score is 0, not 900"
         ))
     );
-    // Stopping at the horizon, the stalemate is scored by material.
-    verify_after(&[], &chess(STALEMATE)?, 1, 900, ["b5b6"])?;
+    // Stopping at the horizon, the stalemate is scored by the evaluation.
+    verify_after(&[], &chess(STALEMATE)?, 1, at_the_horizon, ["b5b6"])?;
     Ok(())
 }
 

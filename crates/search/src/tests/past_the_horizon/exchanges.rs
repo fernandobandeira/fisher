@@ -21,6 +21,13 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 const EXCHANGES: &str = include_str!("../../../../../expectations/past-the-horizon/exchanges.tsv");
 
+/// The successor of `EXCHANGES` under `PeSTO`'s tables (fisher-b2e.3), staged
+/// for fisher-b2e.4 to move over it: the same positions and moves of today,
+/// with the scores and best moves of reference.py `--past-the-horizon
+/// --evaluation=tables`.
+const EXCHANGES_UNDER_THE_TABLES: &str =
+    include_str!("../../../../../expectations/piece-square-tables/past-the-horizon/exchanges.tsv");
+
 /// One staged exchange.
 struct Exchange<'a> {
     name: &'a str,
@@ -35,7 +42,11 @@ struct Exchange<'a> {
 }
 
 fn exchanges() -> Result<Vec<Exchange<'static>>, Box<dyn Error>> {
-    data_lines(EXCHANGES)
+    exchanges_of(EXCHANGES)
+}
+
+fn exchanges_of(staged: &'static str) -> Result<Vec<Exchange<'static>>, Box<dyn Error>> {
+    data_lines(staged)
         .map(|fields| match fields.as_slice() {
             [name, fen, depth, today, score, best] => Ok(Exchange {
                 name,
@@ -82,7 +93,11 @@ fn check_exchange(search: &Search, exchange: &Exchange<'_>) -> Result<(), String
 /// Every exchange's check and the comparison with the reference, the first
 /// error of each, or "" where both pass.
 fn errors(search: &Search) -> Result<Vec<String>, Box<dyn Error>> {
-    Ok(exchanges()?
+    errors_of(search, EXCHANGES)
+}
+
+fn errors_of(search: &Search, staged: &'static str) -> Result<Vec<String>, Box<dyn Error>> {
+    Ok(exchanges_of(staged)?
         .iter()
         .map(|exchange| {
             check_exchange(search, exchange)
@@ -121,6 +136,36 @@ fn exchanges_tsv_holds_seven_exchanges_none_choosing_the_move_of_today() -> Test
 #[test]
 fn the_reference_meets_every_exchange() -> TestResult {
     let errors = errors(&standing_in(Draws::SecondOccurrence, Horizon::LookPast))?;
+    assert_eq!(errors, [""; 7]);
+    Ok(())
+}
+
+/// The staged successor holds the same seven exchanges, none choosing the
+/// move of today, and a search that stops at the horizon still chooses
+/// each move of today there.
+#[test]
+fn the_staged_exchanges_under_the_tables_keep_the_moves_of_today() -> TestResult {
+    let today = exchanges()?;
+    let staged = exchanges_of(EXCHANGES_UNDER_THE_TABLES)?;
+    assert_eq!(staged.len(), 7);
+    for (before, after) in today.iter().zip(&staged) {
+        assert_eq!(
+            (before.name, before.fen, before.depth, before.today),
+            (after.name, after.fen, after.depth, after.today)
+        );
+        assert!(!after.best.contains(&after.today), "{}", after.name);
+    }
+    Ok(())
+}
+
+/// `the_reference_meets_every_exchange` on the staged successor.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_reference_meets_every_exchange_under_the_tables() -> TestResult {
+    let errors = errors_of(
+        &standing_in(Draws::SecondOccurrence, Horizon::LookPast),
+        EXCHANGES_UNDER_THE_TABLES,
+    )?;
     assert_eq!(errors, [""; 7]);
     Ok(())
 }
@@ -205,6 +250,15 @@ const BROKEN: [[&str; 7]; 4] = [
 #[test]
 fn the_search_meets_every_exchange() -> TestResult {
     let errors = errors(&exported)?;
+    assert_eq!(errors, [""; 7]);
+    Ok(())
+}
+
+/// `the_search_meets_every_exchange` on the staged successor.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_search_meets_every_exchange_under_the_tables() -> TestResult {
+    let errors = errors_of(&exported, EXCHANGES_UNDER_THE_TABLES)?;
     assert_eq!(errors, [""; 7]);
     Ok(())
 }

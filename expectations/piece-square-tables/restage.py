@@ -97,6 +97,23 @@ and the evaluation chosen, by the rules of ../searchmoves/reference.py
   the record reads `bestmove M` and the runner takes the ponder move from
   the search's own line.
 
+Sessions this grammar refuses (added by fisher-b2e.3 on 2026-12-05):
+
+    python3 -I expectations/piece-square-tables/restage.py --evaluation=tables --plan=<plan.tsv> \
+        --write=<dir> <session.uci>...
+
+A plan settles by hand what the grammar cannot: for each search of a listed
+session, the lines of its records, its position, its MultiPV and the depths
+its bestmove may come from (`N`, `A-B`, `any` for a root with one legal move,
+or `-`), with the reason. The plan stands in for following the commands, so
+any command may appear between the rows. Everything else is as above: every
+value is derived the same way; a literal seldepth, nps or time, a `tbhits`
+field or a literal inside a repeated record refuses the session; and so does
+any record with a literal searched value outside every row. A bestmove
+literal under a range of depths needs the same answer at each. A row's search
+ends at its bestmove: any searched or repeated record after it refuses. At a
+root with no legal move the bestmove must read `bestmove 0000`.
+
 Comments are not rewritten. A comment that mentions a value that changed is
 listed as PROSE so that it can be rewritten by hand (the fifth item of the
 fisher-b2e.2 comments).
@@ -107,7 +124,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-USAGE = ("usage: restage.py --evaluation=material|tables [--write=<dir>] [--sessions=<dir>] [--self-test] "
+USAGE = ("usage: restage.py --evaluation=material|tables [--write=<dir>] [--sessions=<dir>] [--plan=<file>] [--self-test] "
          "<session.uci>...")
 
 
@@ -115,6 +132,7 @@ def arguments(argv):
     evaluation = None
     write = None
     sessions = HERE.parent / "uci"  # --write keeps each session's path relative to it
+    plan = None
     self_test = False
     paths = []
     for argument in argv:
@@ -131,6 +149,8 @@ def arguments(argv):
                 raise SystemExit(USAGE)
         elif argument.startswith("--sessions="):
             sessions = Path(argument[len("--sessions="):])
+        elif argument.startswith("--plan="):
+            plan = argument[len("--plan="):]
         elif argument == "--self-test":
             self_test = True
         elif argument.startswith("--"):
@@ -141,12 +161,12 @@ def arguments(argv):
         raise SystemExit(f"--evaluation is required. {USAGE}")
     if not paths:
         raise SystemExit(USAGE)
-    return evaluation, write, sessions, self_test, paths
+    return evaluation, write, sessions, plan, self_test, paths
 
 
 # Imported (by the tests), nothing is read from the command line.
-EVALUATION, WRITE, SESSIONS, SELF_TEST, PATHS = (
-    arguments(sys.argv[1:]) if __name__ == "__main__" else (None, None, None, False, []))
+EVALUATION, WRITE, SESSIONS, PLAN, SELF_TEST, PATHS = (
+    arguments(sys.argv[1:]) if __name__ == "__main__" else (None, None, None, None, False, []))
 
 sys.path.insert(0, str(HERE.parent / "searchmoves"))
 import chess  # noqa: E402
@@ -529,6 +549,7 @@ class Search:
         self.multipv = multipv
         self.records = []  # (line number, match or "terminal", kind)
         self.best = None  # (line number, match)
+        self.best_depths = [depth]  # the depths the bestmove may come from
 
 
 def session_lines(path):
@@ -725,6 +746,134 @@ def check_shape(search):
 
 
 # ---------------------------------------------------------------------------
+# Sessions restaged from positions settled by hand (--plan).
+
+PLAN_FIELDS = ("session", "first", "last", "position", "moves", "multipv", "bestmove depths", "why")
+
+
+def read_plan(path):
+    """{session: [row, ...]} from a plan: one row a search, tab-separated."""
+    plan = {}
+    for number, raw in enumerate(Path(path).read_text(encoding="utf-8").split("\n"), 1):
+        if not raw or raw.startswith("#"):
+            continue
+        fields = raw.split("\t")
+        if len(fields) != len(PLAN_FIELDS):
+            raise SystemExit(f"{path}:{number}: {len(fields)} fields, not {len(PLAN_FIELDS)}")
+        row = dict(zip(PLAN_FIELDS, fields))
+        row["line"] = number
+        plan.setdefault(row["session"], []).append(row)
+    return plan
+
+
+def searched_line(raw):
+    return raw.startswith("< info depth") or raw.startswith("<* ") or raw.startswith("< bestmove")
+
+
+def literal_in(raw):
+    """Whether a searched or bestmove record holds a value the evaluation sets."""
+    if raw.startswith("< bestmove"):
+        # bestmove 0000 too: it says the position has no legal move.
+        return raw != "< bestmove {legal}"
+    if TERMINAL.match(raw):
+        # A terminal score says checkmate or stalemate, so it needs the
+        # position a row establishes (values review of #276).
+        return True
+    return bool(re.search(r" score (?:cp|mate) ", raw) or re.search(r" nodes [0-9]", raw)
+                or re.search(r" seldepth [0-9]", raw) or not raw.endswith(" pv {pv}"))
+
+
+def read_planned(path, rows):
+    """The searches of a session whose positions a plan settles, or Refused.
+
+    Each row names the lines of one search, its position, its MultiPV and the
+    depths its bestmove may come from. Every record with a literal searched
+    value must fall inside a row; nothing outside one is touched."""
+    lines = session_lines(path)
+    ranges = []
+    searches = []
+    for row in rows:
+        first, last = int(row["first"]), int(row["last"])
+        if not 1 <= first <= last <= len(lines):
+            raise Refused(first, f"plan line {row['line']}: lines {first} to {last} are not in the session")
+        if any(not (last < a or first > b) for a, b in ranges):
+            raise Refused(first, f"plan line {row['line']}: overlaps another row")
+        ranges.append((first, last))
+        words = row["position"].split(" ")
+        if row["moves"] != "-":
+            words += ["moves"] + row["moves"].split(" ")
+        board = set_position(words, first)
+        multipv = int(row["multipv"])
+        depths = row["bestmove depths"]
+        search = Search(first, board, 0, multipv)
+        if depths == "-":
+            search.best_depths = []
+        elif depths == "any":
+            # No depth is known (a clock or an infinite search); only a root
+            # with one legal move settles the bestmove at every depth.
+            if board.legal_moves.count() != 1:
+                raise Refused(first, f"plan line {row['line']}: any depth, but more than one legal move")
+            search.best_depths = [1]
+        else:
+            low, _, high = depths.partition("-")
+            search.best_depths = list(range(int(low), int(high or low) + 1))
+        width = min(multipv, board.legal_moves.count())
+        for number in range(first, last + 1):
+            raw = lines[number - 1]
+            if "tbhits" in raw:
+                raise Refused(number, "a tbhits field")
+            if search.best is not None and (INFO.match(raw) or TERMINAL.match(raw) or BEST.match(raw)
+                                            or raw.startswith("<* ")):
+                # The row's search ended at its bestmove (values review of #276),
+                # a repeated record too (third review of #276).
+                raise Refused(number, "a searched record after the row's bestmove")
+            if raw.startswith("<* "):
+                if literal_in(raw) or re.search(r" seldepth [0-9]", raw):
+                    raise Refused(number, "a literal in a repeated record")
+                continue
+            info = INFO.match(raw)
+            if info:
+                for field in ("nps", "time"):
+                    if info.group(field) != "{" + field + "}":
+                        raise Refused(number, f"a literal {field}")
+                if info.group("seldepth") not in (None, "{seldepth}"):
+                    raise Refused(number, "a literal seldepth")
+                if int(info.group("multipv")) > width:
+                    raise Refused(number, f"multipv {info.group('multipv')} of {width} variations")
+                search.records.append((number, info))
+                continue
+            if TERMINAL.match(raw):
+                if board.legal_moves.count():
+                    raise Refused(number, "a depth-0 record at a root with legal moves")
+                search.records.append((number, raw))
+                continue
+            best = BEST.match(raw)
+            if best:
+                if not board.legal_moves.count() and raw != "< bestmove 0000":
+                    # As check_shape requires: restage() writes the terminal
+                    # score alone and never reads this move (third review of #276).
+                    raise Refused(number, "a root with no legal move needs bestmove 0000")
+                if best.group("move") == "0000" and board.legal_moves.count():
+                    raise Refused(number, "bestmove 0000 at a root with legal moves")
+                if search.best is not None:
+                    raise Refused(number, "two bestmove replies in one row")
+                # 0000 at a root with no legal move depends on no depth.
+                if literal_in(raw) and best.group("move") != "0000" and not search.best_depths:
+                    raise Refused(number, "a literal bestmove where the plan names no depth")
+                search.best = (number, best)
+                continue
+            if searched_line(raw):
+                raise Refused(number, f"a searched record this script does not read: {raw!r}")
+        searches.append(search)
+    for number, raw in enumerate(lines, 1):
+        if searched_line(raw) and literal_in(raw) and not any(a <= number <= b for a, b in ranges):
+            raise Refused(number, "a literal searched value outside every row of the plan")
+        if "tbhits" in raw:
+            raise Refused(number, "a tbhits field")
+    return searches
+
+
+# ---------------------------------------------------------------------------
 # Deriving the values.
 
 
@@ -741,10 +890,10 @@ def restage(search, changes, mentions):
     if not list(board.legal_moves):
         # A root with no legal move: checkmate is mate 0, stalemate cp 0
         # (D41), whatever the evaluation. A wrong one is written right.
-        number, old = search.records[0]
         new = "< info depth 0 score " + ("mate 0" if board.is_check() else "cp 0")
-        if new != old:
-            changes.append(Change(number, old, new, [f"terminal {old[2:]} -> {new[2:]}"]))
+        for number, old in search.records:
+            if new != old:
+                changes.append(Change(number, old, new, [f"terminal {old[2:]} -> {new[2:]}"]))
         return
     rules = Rules(len(board.move_stack))
     single = board.legal_moves.count() == 1
@@ -793,6 +942,8 @@ def restage(search, changes, mentions):
         if reasons:
             changes.append(Change(number, info.group(0), line, reasons))
 
+    if search.best is None:
+        return
     number, best = search.best
     old = best.group(0)
     move, ponder = best.group("move"), best.group("ponder")
@@ -800,21 +951,32 @@ def restage(search, changes, mentions):
         if ponder:
             raise Refused(number, "a literal ponder move after {legal}")
         return
-    ranked = at(search.depth)
-    top = [root for root in ranked if root.score == ranked[0].score]
-    if len(top) == 1:
-        new = f"< bestmove {top[0].move.uci()}"
-        if ponder:
-            seconds = second_moves(board, rules, search.depth, top[0])
-            if seconds is not None and len(seconds) == 1:
-                new += f" ponder {seconds[0].uci()}"
+    # The bestmove comes from the last finished depth. Where a plan leaves
+    # that depth open within a range, a literal needs the same answer at each.
+    chosen, seconds = set(), set()
+    for depth in search.best_depths:
+        ranked = at(depth)
+        top = [root for root in ranked if root.score == ranked[0].score]
+        chosen.add(top[0].move if len(top) == 1 else None)
+        if len(top) == 1 and ponder:
+            found = second_moves(board, rules, depth, top[0])
+            seconds.add(found[0] if found is not None and len(found) == 1 else None)
+    depths = describe_depths(search.best_depths)
+    if len(chosen) == 1 and None not in chosen:
+        new = f"< bestmove {next(iter(chosen)).uci()}"
+        if ponder and len(seconds) == 1 and None not in seconds:
+            new += f" ponder {next(iter(seconds)).uci()}"
     else:
         new = "< bestmove {legal}"
     if new != old:
-        changes.append(Change(number, old, new, [f"bestmove at depth {search.depth}: {old[2:]} -> {new[2:]}"]))
+        changes.append(Change(number, old, new, [f"bestmove at depth {depths}: {old[2:]} -> {new[2:]}"]))
         mentions.add(move)
         if ponder:
             mentions.add(ponder)
+
+
+def describe_depths(depths):
+    return str(depths[0]) if len(depths) == 1 else f"{depths[0]} to {depths[-1]}"
 
 
 def second_moves(board, rules, depth, root):
@@ -868,10 +1030,12 @@ def self_test(board, depth):
 
 def main():
     use_evaluation(EVALUATION)
+    plan = read_plan(PLAN) if PLAN else {}
     refused = 0
     for path in PATHS:
+        name = Path(path).resolve().relative_to(SESSIONS.resolve()).as_posix()
         try:
-            searches = read(path)
+            searches = read_planned(path, plan[name]) if name in plan else read(path)
             changes = []
             mentions = set()
             for search in searches:
@@ -880,7 +1044,9 @@ def main():
                     # reference.py plays every move: depth 3 only where few
                     # pieces keep that within minutes (D152).
                     small = len(search.board.piece_map()) <= 12
-                    self_test(search.board, min(search.depth, 3 if small else 2))
+                    deepest = max([search.depth, *search.best_depths,
+                                   *(int(info.group("depth")) for _, info in search.records)])
+                    self_test(search.board, min(deepest, 3 if small else 2))
         except Refused as refusal:
             refused += 1
             print(f"REFUSED {path}: {refusal}")
@@ -889,7 +1055,8 @@ def main():
             refused += 1
             print(f"REFUSED {path}: an error this script did not expect: {error!r}")
             continue
-        print(f"ACCEPTED {path}: {len(searches)} searches, {len(changes)} records change")
+        how = "ACCEPTED by the plan" if name in plan else "ACCEPTED"
+        print(f"{how} {path}: {len(searches)} searches, {len(changes)} records change")
         for change in changes:
             print(f"  {change.number}: {'; '.join(change.reasons)}")
             print(f"      - {change.old}")
@@ -904,8 +1071,7 @@ def main():
             for change in changes:
                 assert lines_of[change.number - 1] == change.old
                 lines_of[change.number - 1] = change.new
-            relative = Path(path).resolve().relative_to(SESSIONS.resolve())
-            target = Path(WRITE) / relative
+            target = Path(WRITE) / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("\n".join(lines_of), encoding="utf-8")
             print(f"  WROTE {target}")

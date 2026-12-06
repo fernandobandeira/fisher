@@ -22,6 +22,7 @@ ignored until then; see [Activation](#activation).
 | [`stage.py`](stage.py) | Writes `pesto.tsv` and `evaluations.tsv`, checks all three files, runs the broken copies | — | Written for this ticket |
 | [`restage.py`](restage.py) | Restages the literal searched values of a session under the tables, or refuses it | [Restaging sessions](#restaging-sessions-fisher-b2e3) | Written by fisher-b2e.3 |
 | [`uci/`](uci/README.md) | The successors of the sessions of `../uci/` that the tables change | [`uci/README.md`](uci/README.md) | `restage.py --evaluation=tables --write`, or the script the session names |
+| [`plan.tsv`](plan.tsv) | For each search of a session `restage.py` refuses, its lines, position, MultiPV and bestmove depths, and why | Read from each session by hand | Written by fisher-b2e.3 |
 | [`test-restage.py`](test-restage.py) | The six requirements on restaging, as cases, and a broken copy of `restage.py` for each | — | Written by fisher-b2e.3 |
 
 Run every command from this directory with python-chess 1.11.2 and Python
@@ -742,7 +743,8 @@ venv/bin/python -I restage.py --evaluation=tables ../uci/startpos.uci           
 venv/bin/python -I restage.py --evaluation=tables --write=<dir> ../uci/<s>.uci...  # write successors
 venv/bin/python -I restage.py --evaluation=material ../uci/<s>.uci...             # the confidence check
 venv/bin/python -I restage.py --evaluation=tables --self-test ../uci/<s>.uci...   # against reference.py
-venv/bin/python -I test-restage.py            # the six requirements and the review's; all cases pass
+venv/bin/python -I restage.py --evaluation=tables --plan=plan.tsv --write=<dir> ../uci/<s>.uci...  # a refused session
+venv/bin/python -I test-restage.py            # the six requirements, the plan and the review's; all cases pass
 venv/bin/python -I test-restage.py --broken   # every broken copy fails its case
 ```
 
@@ -778,6 +780,27 @@ Its docstring gives the grammar and the rule for each value. In short:
   An allowance never becomes a literal.
 - **Comments** are not rewritten. Each comment that names a value that
   changed is printed as `PROSE`, for a rewrite by hand.
+
+### Sessions the grammar refuses
+
+`--plan=plan.tsv` restages a session the grammar refuses. The plan stands in
+for following the commands: each row names one search's record lines, its
+position and moves, its MultiPV and the depths its bestmove may come from
+(`N`, `A-B`, `any` or `-`), with the reason, all read from the session by
+hand. Every value is then derived as above. The session is refused if a
+literal searched value lies outside every row, a row has a literal seldepth,
+nps, time or `tbhits`, or a literal sits inside a repeated record. It is also
+refused if `any` stands at a root with more than one legal move, or a literal
+bestmove has no depth. A literal bestmove over a range of depths needs the
+same answer at each. Scored by material, the plan reproduces every session it
+covers as committed. A terminal score and `bestmove 0000` count as literals
+too, so each must sit in a row that establishes its position. A row's search
+ends at its `bestmove`: a search reply after it in the same row refuses the
+session (second review of #276), a repeated `<*` record too. At a root with
+no legal move every `bestmove` reply in the row must read `bestmove 0000`,
+as outside a plan, since only the terminal score is derived there (third
+review of #276). `test-restage.py` has 14 cases for plan mode, and seven
+broken copies.
 
 ### The six requirements
 

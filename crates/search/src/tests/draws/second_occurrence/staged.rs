@@ -14,8 +14,11 @@ use rules::{Move, Position};
 use shakmaty::Chess;
 
 use super::{
-    CHOSEN, COUNTING_BEFORE_THE_ROOT, Chosen, FORTRESS, FORTRESS_BLACK_TO_MOVE, PASSES,
-    WITHOUT_THE_SECOND_OCCURRENCE, any_second_occurrence, assert_errors, check_root_move,
+    CHOSEN, CHOSEN_UNDER_THE_TABLES, COUNTING_BEFORE_THE_ROOT,
+    COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES, Chosen, FORTRESS_BLACK_TO_MOVE,
+    FORTRESS_UNDER_THE_TABLES, FORTRESS_UNDER_THE_TABLES_BLACK_TO_MOVE, PASSES,
+    WITHOUT_THE_SECOND_OCCURRENCE, WITHOUT_THE_SECOND_OCCURRENCE_UNDER_THE_TABLES,
+    any_second_occurrence, assert_errors, check_root_move,
 };
 use crate::{
     FinishedResult, Score, SearchResult,
@@ -335,8 +338,8 @@ fn reference_under(
 
 /// The first error of `compare_chosen` for each chosen root, or an empty
 /// string where it passes.
-fn errors_of(search: &Search) -> Vec<String> {
-    CHOSEN
+fn errors_of(chosen_roots: &[Chosen], search: &Search) -> Vec<String> {
+    chosen_roots
         .iter()
         .map(|chosen| compare_chosen(search, chosen).err().unwrap_or_default())
         .collect()
@@ -344,8 +347,21 @@ fn errors_of(search: &Search) -> Vec<String> {
 
 #[test]
 fn the_reference_passes_the_checks_of_the_chosen_roots() -> TestResult {
+    reference_passes_the_checks_of(&CHOSEN)
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05), on `CHOSEN_UNDER_THE_TABLES`. fisher-b2e.4 removes the
+/// `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_reference_passes_the_checks_of_the_chosen_roots_under_the_tables() -> TestResult {
+    reference_passes_the_checks_of(&CHOSEN_UNDER_THE_TABLES)
+}
+
+fn reference_passes_the_checks_of(chosen_roots: &[Chosen]) -> TestResult {
     let reference = reference_under(drawn_by_rule_or_second_occurrence);
-    for chosen in &CHOSEN {
+    for chosen in chosen_roots {
         compare_chosen(&reference, chosen)?;
         compare_with_one_variation(&reference, chosen)?;
     }
@@ -359,8 +375,20 @@ fn the_reference_passes_the_checks_of_the_chosen_roots() -> TestResult {
 fn a_search_without_the_second_occurrence_fails() {
     let third_only: DrawPolicy = |game, _| drawn_by_rule(game);
     assert_errors(
-        &errors_of(&reference_under(third_only)),
+        &errors_of(&CHOSEN, &reference_under(third_only)),
         &WITHOUT_THE_SECOND_OCCURRENCE,
+    );
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05). fisher-b2e.4 removes the `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_search_without_the_second_occurrence_fails_under_the_tables() {
+    let third_only: DrawPolicy = |game, _| drawn_by_rule(game);
+    assert_errors(
+        &errors_of(&CHOSEN_UNDER_THE_TABLES, &reference_under(third_only)),
+        &WITHOUT_THE_SECOND_OCCURRENCE_UNDER_THE_TABLES,
     );
 }
 
@@ -371,16 +399,38 @@ fn a_search_without_the_second_occurrence_fails() {
 #[test]
 fn a_search_that_counts_a_second_occurrence_before_the_root_fails() {
     assert_errors(
-        &errors_of(&reference_under(any_second_occurrence)),
+        &errors_of(&CHOSEN, &reference_under(any_second_occurrence)),
         &COUNTING_BEFORE_THE_ROOT,
+    );
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05). fisher-b2e.4 removes the `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_search_that_counts_a_second_occurrence_before_the_root_fails_under_the_tables() {
+    assert_errors(
+        &errors_of(
+            &CHOSEN_UNDER_THE_TABLES,
+            &reference_under(any_second_occurrence),
+        ),
+        &COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES,
     );
 }
 
 /// A search that ends a variation at a second occurrence but reports the
 /// material there fails the replay: such a variation scores 0.
+///
+/// fisher-b2e.3 (2026-12-05) moved it to `FORTRESS_UNDER_THE_TABLES`, where
+/// the line draws at ply 5 under the material count and the tables alike
+/// (`expectations/piece-square-tables/fortress.py`), so it holds before and
+/// after fisher-b2e.4. In `FORTRESS` the tables put White ahead, and the
+/// draw is no longer the best line. Any score other than 0 is wrong here;
+/// cp -200 stands for the material.
 #[test]
 fn a_search_that_scores_the_second_occurrence_by_material_fails_the_replay() -> TestResult {
-    let chosen = CHOSEN
+    let reported = -200;
+    let chosen = CHOSEN_UNDER_THE_TABLES
         .iter()
         .find(|chosen| chosen.name == "the fortress, White to move" && chosen.depth == 5)
         .ok_or("no fortress at depth 5")?;
@@ -400,13 +450,15 @@ fn a_search_that_scores_the_second_occurrence_by_material_fails_the_replay() -> 
         &earlier,
         &root,
         chosen.depth,
-        Score::Centipawns(-200),
+        Score::Centipawns(reported),
         &variation,
     )
     .err()
     .unwrap_or_default();
     assert!(
-        error.ends_with("ends at a draw by rule after 5 plies, so the score is 0, not -200"),
+        error.ends_with(&format!(
+            "ends at a draw by rule after 5 plies, so the score is 0, not {reported}"
+        )),
         "{error}"
     );
     Ok(())
@@ -451,12 +503,30 @@ fn search_at_the_horizon_only(
 /// allows, so only the prefixes catch it.
 #[test]
 fn a_search_that_scores_the_second_occurrence_only_at_the_horizon_fails() {
+    second_occurrence_only_at_the_horizon_fails(&CHOSEN, FORTRESS_BLACK_TO_MOVE);
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05): `expectations/piece-square-tables/fortress.py
+/// --evaluation=tables`, with the second occurrence scored only at the
+/// horizon, gives the same errors on `CHOSEN_UNDER_THE_TABLES`.
+/// fisher-b2e.4 removes the `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_search_that_scores_the_second_occurrence_only_at_the_horizon_fails_under_the_tables() {
+    second_occurrence_only_at_the_horizon_fails(
+        &CHOSEN_UNDER_THE_TABLES,
+        FORTRESS_UNDER_THE_TABLES_BLACK_TO_MOVE,
+    );
+}
+
+fn second_occurrence_only_at_the_horizon_fails(chosen_roots: &[Chosen], black_to_move: &str) {
     let goes_on_after_ply_5 = format!(
-        "{FORTRESS_BLACK_TO_MOVE} at depth 6: after a8b8, 5 plies into the variation, \
+        "{black_to_move} at depth 6: after a8b8, 5 plies into the variation, \
          the position scores 0, but the variation goes on"
     );
     assert_errors(
-        &errors_of(&search_at_the_horizon_only),
+        &errors_of(chosen_roots, &search_at_the_horizon_only),
         &[
             PASSES,
             PASSES,
@@ -476,9 +546,14 @@ fn a_search_that_scores_the_second_occurrence_only_at_the_horizon_fails() {
 /// A variation that goes on after a second occurrence after the root fails
 /// the prefixes even when its score and its end are right: the position at
 /// ply 5 scores 0, so the variation ends there.
+///
+/// fisher-b2e.3 (2026-12-05) moved it to `FORTRESS_UNDER_THE_TABLES`, where
+/// the same line draws at ply 5 under the material count and the tables
+/// alike, so it holds before and after fisher-b2e.4.
 #[test]
 fn a_variation_that_goes_on_after_the_second_occurrence_fails_the_prefixes() -> TestResult {
-    let (earlier, root) = game_after(FORTRESS, "-")?;
+    let fortress = FORTRESS_UNDER_THE_TABLES;
+    let (earlier, root) = game_after(fortress, "-")?;
     let variation: Vec<_> = ["h1g1", "a8b8", "g1h1", "b8a8", "h1g1", "a8b8"]
         .into_iter()
         .scan(root, |position, text| {
@@ -499,7 +574,7 @@ fn a_variation_that_goes_on_after_the_second_occurrence_fails_the_prefixes() -> 
     assert_eq!(
         error,
         format!(
-            "{FORTRESS} at depth 6: after h1g1, 5 plies into the variation, \
+            "{fortress} at depth 6: after h1g1, 5 plies into the variation, \
              the position scores 0, but the variation goes on"
         )
     );

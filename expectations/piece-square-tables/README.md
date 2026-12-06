@@ -24,6 +24,7 @@ ignored until then; see [Activation](#activation).
 | [`uci/`](uci/README.md) | The successors of the sessions of `../uci/` that the tables change | [`uci/README.md`](uci/README.md) | `restage.py --evaluation=tables --write`, or the script the session names |
 | [`plan-successors.tsv`](plan-successors.tsv) | Rows for a staged successor's own lines where they differ from its namesake's (the hand-written block of `uci/go-nodes.uci`) | Read from the successor by hand | Written by fisher-b2e.3 |
 | `syzygy/`, `draws/`, `past-the-horizon/` | The successors of the root-score tables of `../syzygy/`, `../draws/` and `../past-the-horizon/`, with their `reference.txt` | [`uci/README.md`](uci/README.md), "The root-score tables" | The script that wrote each, with `--evaluation=tables` |
+| [`fortress.py`](fortress.py) | Every root move's score and variation lengths at the chosen roots of a kings-only fortress, and the errors of each broken draw rule | `../searchmoves/reference.py` with `../past-the-horizon/second-occurrence.py`'s D121 | Written by fisher-b2e.3 |
 | [`plan.tsv`](plan.tsv) | For each search of a session `restage.py` refuses, its lines, position, MultiPV and bestmove depths, and why | Read from each session by hand | Written by fisher-b2e.3 |
 | [`test-restage.py`](test-restage.py) | The six requirements on restaging, as cases, and a broken copy of `restage.py` for each | — | Written by fisher-b2e.3 |
 

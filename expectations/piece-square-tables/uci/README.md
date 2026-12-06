@@ -358,8 +358,9 @@ which no staged table holds:
 | `search` `tests::syzygy::with_dtz_random_3_320_scores_c6c5_by_the_tables` | the last assertion of `with_dtz_a_root_in_the_tables_probes_nothing_below_it` | c6c5 cp 65 at depth 2 (was cp 100) | the same, and `search.py`'s D137 check |
 | `deepening` `tests::syzygy::a_probe_limit_change_discards_scores_under_the_tables` | `changing_the_probe_limit_discards_scores_from_the_previous_limit` | 19999, 398, 19999 (was 19999, 400, 19999) | the staged successor of `syzygy/options/limit-0.uci` at depth 2 |
 
-The other tests of `search` and `deepening` that depend on the evaluation
-are listed on the ticket and are not yet staged here.
+The fortress tests are below. The other tests of `search`, `deepening`,
+`uci` and fisher that depend on the evaluation are listed on the ticket and
+are not yet staged here.
 
 ## The second-occurrence fortress under the tables
 
@@ -394,13 +395,72 @@ fixture, `checks_the_staged_second_occurrence` in `search` and in fisher's
 transcripts, pass with the successor on a scratch build that searches by the
 tables, and fail with it on today's search.
 
-**Not staged yet.** The 16 other fortress tests of `search` and `fisher`
-(`draws/second_occurrence.rs`, `second_occurrence/staged.rs`, `moved.rs`,
-`witness.rs`, `table_positions/with_table.rs`, `tests/search.rs` and
-fisher's replay tests) work out by hand, for a fortress where only the kings
-move, the score and variation lengths of every root move at depths 4 to 6.
-Their successors must be worked out again for the perpetual, whose root
-moves are many more. The ticket lists them.
+### The fortress tests of `search` and `fisher`
+
+The other 16 fortress tests work with the fortress of
+`crates/search/src/tests/draws/second_occurrence.rs`, where only the kings
+move. Under the tables White's advanced pawns outweigh Black's bishop, so
+White is ahead there and no longer takes the draw. These tests now use a
+second kings-only fortress that holds under the tables:
+`k2b1b2/p1pPp1p1/P1P1P1P1/8/8/8/8/7K w - - 0 1` (`FORTRESS_UNDER_THE_TABLES`).
+
+- **What is added.** Black has a second bishop on f8 and a pawn on g7,
+  blocked by White's pawn on g6. The bishop is shut in by its own pawns on
+  e7 and g7, and it covers g7, as the bishop on d8 covers e7.
+- **Why it still works.** Only the kings move, nothing can be captured, and
+  Black's moves are forced as before. White is behind under the tables:
+  cp -78 at the root (`../pesto.py`).
+- **What changes.** The kings move as in the old fortress, so every draw
+  falls where it fell, and every variation has the same lengths. Only the
+  scores of lines that end without a draw change. They follow the kings'
+  squares, so they differ by root move.
+
+[`../fortress.py`](../fortress.py) gives every value:
+- every root move's score and variation lengths at the eleven chosen roots;
+- the errors of each broken draw rule.
+
+It uses `../../searchmoves/reference.py` past the horizon, without cutoffs,
+with `../../past-the-horizon/second-occurrence.py`'s D121.
+- **On the old fortress, by material,** it gives `CHOSEN`,
+  `WITHOUT_THE_SECOND_OCCURRENCE` and `COUNTING_BEFORE_THE_ROOT` exactly as
+  they were worked out by hand.
+- **On the new one, under the tables:**
+
+| Root | Root moves: score, variation lengths |
+|---|---|
+| White to move, depth 4 | h1g1 cp -38, h1g2 cp -28, h1h2 cp -35; 4 plies |
+| White to move, depths 5 and 6 | every move cp 0; 5 plies |
+| Black to move, depth 4 | a8b8 cp 28; 4 plies |
+| Black to move, depths 5 and 6 | a8b8 cp 0; 5 plies, or 5 or 6 at depth 6 |
+| After two returns, depth 1 | g1f1 cp -77, g1f2 cp -59, g1g2 cp -65, g1h1 cp -100, g1h2 cp -76 |
+| After two returns, depth 2 | g1h1 cp 0; g1f1 cp -55, g1f2 cp -38, g1g2 cp -44, g1h2 cp -55 |
+| After two returns, depths 3 to 5 | every move cp 0; g1h1 2 plies, the others 3 (3 or 5 at depth 5) |
+
+D119 alone gives these scores:
+- at depth 5, h1g1 cp -22, h1g2 cp -19 and h1h2 cp -22, and a8b8 cp 49;
+- at depth 6, cp -44, -41 and -44, and a8b8 cp 41.
+
+Successors staged, each ignored until fisher-b2e.4 and sharing a helper
+with the test it replaces. All 14 fail on today's search and pass on the
+scratch build; the tests they replace fail there:
+
+| Successor (`_under_the_tables`) of | File | Expected under the tables |
+|---|---|---|
+| `the_reference_gives_the_chosen_scores`, `the_cached_form_agrees_with_the_variations` | `draws/second_occurrence.rs` | `CHOSEN_UNDER_THE_TABLES`, the table above |
+| `the_reference_without_the_second_occurrence_fails_only_where_it_matters` | the same | `WITHOUT_THE_SECOND_OCCURRENCE_UNDER_THE_TABLES` (D119 alone, above) |
+| `a_reference_that_counts_a_second_occurrence_before_the_root_fails`, `a_reference_that_counts_the_root_as_after_it_fails` | the same | `COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES` |
+| `the_reference_passes_the_checks_of_the_chosen_roots`, `a_search_without_the_second_occurrence_fails`, `a_search_that_counts_a_second_occurrence_before_the_root_fails`, `a_search_that_scores_the_second_occurrence_only_at_the_horizon_fails` | `draws/second_occurrence/staged.rs` | the same tables, and D121 at the horizon only fails White to move at depth 6 (6 plies, not 5) |
+| `the_carried_rankings_take_the_second_occurrence_at_the_fortress` | `past_the_horizon/moved.rs` | every move cp 0; by D119 alone cp -22, -19, -22 |
+| `the_table_forms_with_the_second_occurrence_score_the_fortress_draw` | `past_the_horizon/witness.rs` | cp 0; the forms without D121 cp -19 |
+| `below_the_root_the_position_entered_counts_for_the_second_occurrence` | `table_positions/with_table.rs` | cp 0 below the root; as the root at depth 4, cp -28 |
+| `the_replay_past_the_horizon_ends_a_variation_at_a_second_occurrence` | `crates/search/tests/search.rs` | the draw at ply 5; back at the root, cp -78 |
+| `a_second_occurrence_after_the_root_ends_a_variation_with_score_0` | `crates/fisher/tests/transcripts.rs` | the same lines; "ends with evaluation -78"; after g2f1 b8a8 f1g2, cp -44 |
+
+Two hold under either evaluation, so they moved to the new fortress in
+place, as the tie witnesses did: `a_search_that_scores_the_second_occurrence_by_material_fails_the_replay`
+and `a_variation_that_goes_on_after_the_second_occurrence_fails_the_prefixes`.
+On the new fortress the same line draws at ply 5 by material and under the
+tables alike.
 
 ## Every changed value, old and new
 

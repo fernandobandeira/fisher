@@ -272,12 +272,28 @@ fn every_staged_variation_replays() -> TestResult {
 /// 19999 replays. A replay that ignores D137 accepts c6c5 alone with DTZ.
 #[test]
 fn the_replay_follows_d137_below_a_root_in_the_tables() -> TestResult {
+    replay_follows_d137(100, "e1d2")
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05): with DTZ, c6c5 is followed by e1e2 alone and scores cp 65,
+/// from `expectations/searchmoves/reference.py --past-the-horizon
+/// --evaluation=tables` at depth 2 (`expectations/syzygy/search/search.py`'s
+/// D137 check expects the same). fisher-b2e.4 removes the `ignore` and
+/// deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_replay_follows_d137_below_a_root_in_the_tables_under_the_tables() -> TestResult {
+    replay_follows_d137(65, "e1e2")
+}
+
+fn replay_follows_d137(unprobed: i32, reply: &str) -> TestResult {
     const ROOT: &str = "8/8/2p5/8/8/8/k7/4K3 b - - 0 1";
     let root = chess_position(&Position::from_fen(ROOT)?);
     let game = [root.clone()];
     let committed = tables(COMMITTED);
     let with_dtz = replay_scores(&committed, &game);
-    principal_variation::verify_with_tables(&with_dtz, &[], &root, 2, 100, ["c6c5", "e1d2"])?;
+    principal_variation::verify_with_tables(&with_dtz, &[], &root, 2, unprobed, ["c6c5", reply])?;
     let one_ply =
         principal_variation::verify_with_tables(&with_dtz, &[], &root, 2, 19_999, ["c6c5"])
             .map_or_else(|error| error, |()| String::new());
@@ -746,6 +762,27 @@ fn with_dtz_a_root_in_the_tables_probes_nothing_below_it() -> TestResult {
     assert_eq!(
         root_move_score(&committed, &random_3_320, 2, "c6c5"),
         Some("cp 100".to_owned())
+    );
+    Ok(())
+}
+
+/// The successor of the last assertion of the test above under `PeSTO`'s
+/// tables (fisher-b2e.3, 2026-12-05): with DTZ nothing is probed below
+/// random-3:320, so c6c5 scores by the evaluation at depth 2, cp 65
+/// (`expectations/searchmoves/reference.py --past-the-horizon
+/// --evaluation=tables`). fisher-b2e.4 removes the `ignore` and deletes that
+/// assertion.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn with_dtz_random_3_320_scores_c6c5_by_the_tables() -> TestResult {
+    let committed = TableSearch {
+        tables: tables(COMMITTED),
+        rule: d128,
+    };
+    let random_3_320 = Position::from_fen("8/8/2p5/8/8/8/k7/4K3 b - - 0 1")?;
+    assert_eq!(
+        root_move_score(&committed, &random_3_320, 2, "c6c5"),
+        Some("cp 65".to_owned())
     );
     Ok(())
 }

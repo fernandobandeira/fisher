@@ -297,8 +297,33 @@ fn check_against_the_reference(
 /// does not count, gave cp -200, and `check_exact` failed with it.
 #[test]
 fn below_the_root_the_position_entered_counts_for_the_second_occurrence() -> TestResult {
-    const FORTRESS: &str = "k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1";
-    let fortress = Position::from_fen(FORTRESS)?;
+    position_entered_counts_for_the_second_occurrence(
+        "k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1",
+        -200,
+    )
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05), at `FORTRESS_UNDER_THE_TABLES`: entered at ply 1 with four
+/// plies left it still scores 0, and taken as the root at depth 4 it scores
+/// cp -28, h1g2's score (`expectations/piece-square-tables/fortress.py
+/// --evaluation=tables`). fisher-b2e.4 removes the `ignore` and deletes the
+/// test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn below_the_root_the_position_entered_counts_for_the_second_occurrence_under_the_tables()
+-> TestResult {
+    position_entered_counts_for_the_second_occurrence(
+        crate::tests::draws::second_occurrence::FORTRESS_UNDER_THE_TABLES,
+        -28,
+    )
+}
+
+fn position_entered_counts_for_the_second_occurrence(
+    fortress_fen: &str,
+    as_the_root: i32,
+) -> TestResult {
+    let fortress = Position::from_fen(fortress_fen)?;
     let at = (PLY, 4);
     let result = search_to_the_end(&mut memory(ROOMY), &fortress, at, FULL_WINDOW)?;
     assert_eq!(seen_from_the_node(result.score, PLY), Score::Centipawns(0));
@@ -306,7 +331,7 @@ fn below_the_root_the_position_entered_counts_for_the_second_occurrence() -> Tes
         Reference::PastTheHorizon,
         Reference::PastTheHorizonWithCutoffsInside,
     ] {
-        check_exact(reference, &fortress, at, &result, FORTRESS)?;
+        check_exact(reference, &fortress, at, &result, fortress_fen)?;
         assert_eq!(
             reference.minimax_at(&fortress, at).score,
             Score::Centipawns(0)
@@ -314,7 +339,7 @@ fn below_the_root_the_position_entered_counts_for_the_second_occurrence() -> Tes
         // Taken as the root, the fortress's own occurrence does not count.
         assert_eq!(
             reference.minimax(&fortress, 4).score,
-            Score::Centipawns(-200)
+            Score::Centipawns(as_the_root)
         );
     }
     Ok(())

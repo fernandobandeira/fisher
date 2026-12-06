@@ -4534,9 +4534,41 @@ fn check_second_occurrence_line(
 
 #[test]
 fn a_second_occurrence_after_the_root_ends_a_variation_with_score_0() -> io::Result<()> {
-    let start = chess_from_fen(FORTRESS)?;
+    second_occurrence_ends_a_variation(FORTRESS, -200, "material", -200)
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05), at the fortress that holds under them (`search`'s
+/// `FORTRESS_UNDER_THE_TABLES`): the same lines draw and end where they did.
+/// Back at the root after four plies the tables score it cp -78 for White,
+/// and after h1g2 a8b8 g2f1 b8a8 f1g2 cp -44
+/// (`expectations/piece-square-tables/pesto.py`). fisher-b2e.4 removes the
+/// `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn a_second_occurrence_after_the_root_ends_a_variation_with_score_0_under_the_tables()
+-> io::Result<()> {
+    second_occurrence_ends_a_variation(
+        "k2b1b2/p1pPp1p1/P1P1P1P1/8/8/8/8/7K w - - 0 1",
+        -78,
+        "evaluation",
+        -44,
+    )
+}
+
+/// The checks of the test above at `fortress`: `at_the_root` is the
+/// evaluation back at the root after four plies, `named` the word the replay
+/// gives it, and `after_g2f1` the evaluation after g2f1 b8a8 f1g2 from the
+/// position after h1g2 a8b8.
+fn second_occurrence_ends_a_variation(
+    fortress: &str,
+    at_the_root: i32,
+    named: &str,
+    after_g2f1: i32,
+) -> io::Result<()> {
+    let start = chess_from_fen(fortress)?;
     let after_the_root = ["h1g2", "a8b8", "g2f1", "b8a8", "f1g2"];
-    let at_the_root = ["h1g2", "a8b8", "g2h1", "b8a8"];
+    let at_the_root_line = ["h1g2", "a8b8", "g2h1", "b8a8"];
     for looks_past in [false, true] {
         let replay = |depth, score, line: &[&str]| {
             if looks_past {
@@ -4548,7 +4580,7 @@ fn a_second_occurrence_after_the_root_ends_a_variation_with_score_0() -> io::Res
         assert_eq!(
             replay(5, -200, &after_the_root),
             Err(format!(
-                "{FORTRESS}: principal variation ends at a draw by rule after 5 plies, \
+                "{fortress}: principal variation ends at a draw by rule after 5 plies, \
                  so the score is 0, not -200"
             ))
         );
@@ -4558,27 +4590,27 @@ fn a_second_occurrence_after_the_root_ends_a_variation_with_score_0() -> io::Res
         assert_eq!(
             replay(6, 0, &played_on),
             Err(format!(
-                "{FORTRESS}: principal variation continues after a second occurrence after \
+                "{fortress}: principal variation continues after a second occurrence after \
                  the root after 5 plies"
             ))
         );
-        assert_eq!(replay(4, -200, &at_the_root), Ok(()));
+        assert_eq!(replay(4, at_the_root, &at_the_root_line), Ok(()));
         assert_eq!(
-            replay(4, 0, &at_the_root),
+            replay(4, 0, &at_the_root_line),
             Err(format!(
-                "{FORTRESS}: principal variation ends with material -200, not the score 0"
+                "{fortress}: principal variation ends with {named} {at_the_root}, not the score 0"
             ))
         );
     }
     // Played by the position command, the root's earlier occurrence lies
     // before the root: the line that came back to it is still no draw.
-    let root = reference_line_end(&format!("fen {FORTRESS}"), &["h1g2", "a8b8"])?;
+    let root = reference_line_end(&format!("fen {fortress}"), &["h1g2", "a8b8"])?;
     let earlier = [
         start.clone(),
-        reference_line_end(&format!("fen {FORTRESS}"), &["h1g2"])?,
+        reference_line_end(&format!("fen {fortress}"), &["h1g2"])?,
     ];
     assert_eq!(
-        principal_variation::verify_after(&earlier, &root, 3, -200, ["g2f1", "b8a8", "f1g2"]),
+        principal_variation::verify_after(&earlier, &root, 3, after_g2f1, ["g2f1", "b8a8", "f1g2"]),
         Ok(())
     );
     Ok(())

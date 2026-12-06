@@ -688,7 +688,28 @@ fn a_finished_root_can_have_no_variations() -> TestResult {
 /// rejected it.
 #[test]
 fn the_replay_past_the_horizon_ends_a_variation_at_a_second_occurrence() -> TestResult {
-    let fortress = reference_position("k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1")?;
+    replay_ends_a_variation_at_a_second_occurrence("k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1", -200)
+}
+
+/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
+/// 2026-12-05), at the fortress that holds under them,
+/// `k2b1b2/p1pPp1p1/P1P1P1P1/8/8/8/8/7K w - - 0 1` (`FORTRESS_UNDER_THE_TABLES`
+/// of the tests inside the crate): the same line draws at ply 5, and back at
+/// the root after four plies the tables score it cp -78 for White
+/// (`expectations/piece-square-tables/pesto.py`). fisher-b2e.4 removes the
+/// `ignore` and deletes the test above.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_replay_past_the_horizon_ends_a_variation_at_a_second_occurrence_under_the_tables()
+-> TestResult {
+    replay_ends_a_variation_at_a_second_occurrence(
+        "k2b1b2/p1pPp1p1/P1P1P1P1/8/8/8/8/7K w - - 0 1",
+        -78,
+    )
+}
+
+fn replay_ends_a_variation_at_a_second_occurrence(fen: &str, at_the_root: i32) -> TestResult {
+    let fortress = reference_position(fen)?;
     let back_to_the_root = ["h1g1", "a8b8", "g1h1", "b8a8"];
     let draw = ["h1g1", "a8b8", "g1h1", "b8a8", "h1g1"];
     replay_past_the_horizon(&fortress, 5, 0, draw)?;
@@ -698,10 +719,10 @@ fn the_replay_past_the_horizon_ends_a_variation_at_a_second_occurrence() -> Test
     let mut on = draw.to_vec();
     on.push("a8b8");
     assert!(replay_past_the_horizon(&fortress, 6, 0, on).is_err());
-    // The root's own second occurrence, at ply 4, is no draw: Black is 200
-    // ahead at the end of the depth, and a variation that stops there short
+    // The root's own second occurrence, at ply 4, is no draw: the evaluation
+    // at the end of the depth decides, and a variation that stops there short
     // of depth 5 supports nothing.
-    replay_past_the_horizon(&fortress, 4, -200, back_to_the_root)?;
+    replay_past_the_horizon(&fortress, 4, at_the_root, back_to_the_root)?;
     assert!(replay_past_the_horizon(&fortress, 4, 0, back_to_the_root).is_err());
     assert!(replay_past_the_horizon(&fortress, 5, 0, back_to_the_root).is_err());
     Ok(())

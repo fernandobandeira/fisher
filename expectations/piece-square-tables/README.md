@@ -24,6 +24,7 @@ ignored until then; see [Activation](#activation).
 | [`uci/`](uci/README.md) | The successors of the sessions of `../uci/` that the tables change | [`uci/README.md`](uci/README.md) | `restage.py --evaluation=tables --write`, or the script the session names |
 | [`plan-successors.tsv`](plan-successors.tsv) | Rows for a staged successor's own lines where they differ from its namesake's (the hand-written block of `uci/go-nodes.uci`) | Read from the successor by hand | Written by fisher-b2e.3 |
 | `syzygy/`, `draws/`, `past-the-horizon/` | The successors of the root-score tables of `../syzygy/`, `../draws/` and `../past-the-horizon/`, with their `reference.txt` | [`uci/README.md`](uci/README.md), "The root-score tables" | The script that wrote each, with `--evaluation=tables` |
+| [`fortress.py`](fortress.py) | Every root move's score and variation lengths at the chosen roots of a kings-only fortress, and the errors of each broken draw rule | `../searchmoves/reference.py` with `../past-the-horizon/second-occurrence.py`'s D121 | Written by fisher-b2e.3 |
 | [`plan.tsv`](plan.tsv) | For each search of a session `restage.py` refuses, its lines, position, MultiPV and bestmove depths, and why | Read from each session by hand | Written by fisher-b2e.3 |
 | [`test-restage.py`](test-restage.py) | The six requirements on restaging, as cases, and a broken copy of `restage.py` for each | — | Written by fisher-b2e.3 |
 
@@ -733,11 +734,33 @@ tables:
    and replaces `BROKEN` by `BROKEN_UNDER_THE_TABLES`.
 4. moves every file staged under `uci/`, `syzygy/`, `draws/` and
    `past-the-horizon/` here over its namesake at the same path under
-   `expectations/` (`uci/README.md` lists them), as written, and deletes
-   those four directories here;
-5. removes the `ignore` of each staged successor test that
-   `uci/README.md`, "Staged successors in the tests of `search` and
-   `deepening`", lists, and deletes the test it replaces.
+   `expectations/` (`uci/README.md` lists them), as written; `uci/README.md`
+   itself has no namesake and is not moved. It moves
+   `test-data/second-occurrence-fortress.tsv` here over the repository's
+   `test-data/second-occurrence-fortress.tsv`;
+5. removes the `ignore` of each staged successor test that `uci/README.md`
+   lists in two places, "Staged successors in the tests of `search` and
+   `deepening`" and "The fortress tests of `search` and `fisher`" (under
+   "The second-occurrence fortress under the tables"), and deletes the test
+   it replaces, or the one assertion the table names;
+6. removes what only the deleted fortress tests used, or the test build
+   fails under `deny(warnings)`:
+   - from the `use super::{...}` of
+     `crates/search/src/tests/draws/second_occurrence/staged.rs`, the
+     imports `CHOSEN`, `COUNTING_BEFORE_THE_ROOT`, `FORTRESS_BLACK_TO_MOVE`
+     and `WITHOUT_THE_SECOND_OCCURRENCE`;
+   - from `crates/search/src/tests/draws/second_occurrence.rs`, the
+     material arrays `WITHOUT_THE_SECOND_OCCURRENCE` and
+     `COUNTING_BEFORE_THE_ROOT`, and the links to them in the comments of
+     their successors;
+   - from `crates/fisher/tests/transcripts.rs`, the old `FORTRESS`
+     constant.
+
+   `cargo check --workspace --tests` and `cargo clippy --workspace
+   --all-targets -- -D warnings` must then pass. Last, since step 5 reads
+   `uci/README.md`, it deletes the five directories here whose files step
+   4 moved: `uci/`, `syzygy/`, `draws/`, `past-the-horizon/` and
+   `test-data/`.
 
 The values here are not edited. The literal scores of the sessions are
 restaged first, by fisher-b2e.3, with `--evaluation=tables`.

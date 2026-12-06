@@ -64,7 +64,7 @@ impl Game {
 /// by rule, and otherwise by plain minimax with the draws over what is left of
 /// the depth, given every position before it. Seen from the root, the score
 /// must equal the reported one.
-fn check_each_prefix(
+pub(in crate::tests) fn check_each_prefix(
     earlier: &[Position],
     root: &Position,
     depth: u8,

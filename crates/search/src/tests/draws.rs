@@ -31,6 +31,10 @@ const GAMES: &str = include_str!("../../../../expectations/draws/games.tsv");
 const VERDICTS: &str = include_str!("../../../../expectations/draws/verdicts.tsv");
 const INSUFFICIENT_MATERIAL: &str =
     include_str!("../../../../expectations/draws/insufficient-material.tsv");
+/// The roots and depths of the corpus where the draws by rule change a score
+/// under `PeSTO`'s tables (fisher-b2e.3).
+const DRAWS_IN_THE_CORPUS: &str =
+    include_str!("../../../../expectations/piece-square-tables/draws-in-the-corpus.tsv");
 
 /// The data lines of a staged file, split at tabs.
 pub(super) fn data_lines(text: &str) -> impl Iterator<Item = Vec<&str>> {
@@ -355,6 +359,35 @@ fn the_draws_change_no_score_in_the_corpus() -> TestResult {
         );
         Ok(())
     })
+}
+
+/// Where the draws by rule change a score in fisher-4yn's corpus under
+/// `PeSTO`'s tables, given no earlier positions (fisher-b2e.3, the owner's
+/// decision of 2026-12-06). The check above holds only while a draw by rule
+/// and the evaluation it replaces are both 0. This one asserts the exact
+/// roots and depths where they differ, which
+/// `expectations/piece-square-tables/draws-in-the-corpus.py` finds with
+/// python-chess and `pesto.py`: king against king after the queen is taken
+/// in `k7/8/1QK5/8/8/8/8/8 w`, at depths 2 and 3. A change to either rule,
+/// or to the corpus, still shows here.
+#[test]
+#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
+fn the_draws_change_the_staged_scores_under_the_tables() -> TestResult {
+    let mut changed = Vec::new();
+    visit_comparison_corpus(|position, depth| {
+        let with_draws = plain_minimax_after(&[], position, depth);
+        let before = plain_minimax(position, depth);
+        if with_draws.score != before.score || with_draws.root_moves != before.root_moves {
+            changed.push(format!("{}\t{depth}", position.to_fen()));
+        }
+        Ok(())
+    })?;
+    let staged: Vec<_> = data_lines(DRAWS_IN_THE_CORPUS)
+        .map(|fields| fields.join("\t"))
+        .collect();
+    assert!(!staged.is_empty(), "draws-in-the-corpus.tsv lists no root");
+    assert_eq!(changed, staged, "the roots and depths whose scores change");
+    Ok(())
 }
 
 /// The positions of a game replayed by shakmaty from its start, as the

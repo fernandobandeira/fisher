@@ -1,0 +1,15 @@
+# Rows for staged successors that differ from their namesakes by more than
+# their records, for restage.py --plan --sessions=uci (fisher-b2e.3): the same
+# fields as plan.tsv, with lines and the session path of the successor in
+# uci/. Run on the successor, restage.py --evaluation=tables changes no record.
+# session	first	last	position	moves	multipv	bestmove depths	why
+go-nodes.uci	95	97	startpos	-	1	1	go nodes 20: depth 1 enters its 20 legal moves (D145) and no node is left for depth 2
+go-nodes.uci	100	102	startpos	-	1	1	go nodes 21: depth 1, then one node of depth 2, which cannot finish
+go-nodes.uci	111	113	fen 7k/5K2/8/8/8/3R2P1/8/8 b - - 0 1	-	1	1	go nodes 19: depth 1 is h8h7 alone, 1 node; depth 2 needs 1 + 19 = 20 whatever the evaluation, so it cannot finish
+go-nodes.uci	118	121	fen 7k/5K2/8/8/8/3R2P1/8/8 b - - 0 1	-	1	2	go nodes 20: depth 2 finishes at 20 nodes
+go-nodes.uci	125	126	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go nodes 0: no depth finishes; h8g8 is the one legal move
+go-nodes.uci	132	139	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go nodes 3276: depth 5 finishes within the count without cutoffs; h8g8 is the one legal move
+go-nodes.uci	142	154	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	1	go infinite nodes 1, stopped: one node, h8g8 alone, finishes depth 1 and leaves no node for depth 2
+go-nodes.uci	155	155	fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1	-	1	any	go nodes 0 from the kept position; h8g8 is the one legal move
+go-nodes.uci	157	158	fen 7k/8/5K2/6Q1/8/8/8/8 b - - 0 1	-	1	any	go nodes 0; h8h7 is the one legal move
+go-nodes.uci	162	164	fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1	-	1	1	go nodes 0 at a checkmate: the terminal report precedes the zero limit

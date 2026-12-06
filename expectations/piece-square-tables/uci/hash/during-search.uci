@@ -1,0 +1,46 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
+# h8g8, the one legal move of 7k/8/5K1Q/8/8/8/8/8 b, scores cp -1022 at
+# depth 1 (the position after it is 1022 for White).
+# Staged by fisher-a2q.1.1 on 2026-11-29 for fisher-a2q.1.2. See README.md.
+# D46 and D105 (fisher-r6y): a setoption for Hash during a search gets the
+# existing diagnostic and changes nothing, as for MultiPV
+# (uci/multipv/setoption-during-search.uci). The busy rejection comes first,
+# as it does for MultiPV and in the independent session checker
+# (crates/uci/tests/support/session_rules.rs): a value that would end fisher
+# when idle (D102) is rejected during a search like any other, and fisher
+# plays on. fisher-a2q.1.1 chose that order; the owner reads it before merge.
+# The position is the first of go-infinite.uci, with the sole root move h8g8.
+# It leaves Black down a queen, so Black scores cp -900 at the depth-1 horizon
+# (fisher-2aj rules 2 and 3). Further reports may come before each response,
+# as in go-infinite.uci.
+
+> position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+> go infinite
+< info depth 1 multipv 1 score cp -1022 nodes {nodes} nps {nps} time {time} pv h8g8
+> setoption name Hash value 1
+> isready
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< info string setoption rejected: waiting for stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< readyok
+> setoption name Hash value 0
+> isready
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< info string setoption rejected: waiting for stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< readyok
+> stop
+<* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
+< bestmove h8g8
+> isready
+< readyok
+> quit
+! exit

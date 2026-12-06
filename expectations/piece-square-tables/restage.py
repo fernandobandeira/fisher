@@ -107,9 +107,12 @@ session, the lines of its records, its position, its MultiPV and the depths
 its bestmove may come from (`N`, `A-B`, `any` for a root with one legal move,
 or `-`), with the reason. The plan stands in for following the commands, so
 any command may appear between the rows. Everything else is as above: every
-value is derived the same way; a literal seldepth, nps or time, a `tbhits`
-field or a literal inside a repeated record refuses the session; and so does
-any record with a literal searched value outside every row. A bestmove
+value is derived the same way; a literal nps or time, a `tbhits` field or a
+literal inside a repeated record refuses the session; and so does any record
+with a literal searched value outside every row. A literal seldepth stays
+only where the horizon is quiet (D145) and every leaf of the tree (a draw by
+rule, a position with no legal move, or the horizon) lies at that ply;
+otherwise it reads `{seldepth}`. A bestmove
 literal under a range of depths needs the same answer at each. A row's search
 ends at its bestmove: any searched or repeated record after it refuses. At a
 root with no legal move the bestmove must read `bestmove 0000`.
@@ -371,6 +374,30 @@ def quiescence_count(board, rules):
         total += 1 + (0 if rules.drawn(board) else quiescence_count(board, rules))
         board.pop()
     return total
+
+
+def leaf_plies(board, rules, depth):
+    """The shallowest and deepest ply of a leaf of the tree to depth: a draw
+    by rule, a position with no legal move, or the horizon. Where the horizon
+    is quiet (D145) and the two are equal, every search reaches that ply and
+    no deeper, whatever it cuts off: its seldepth is settled."""
+
+    def visit(remaining, ply):
+        if ply > 0 and rules.drawn(board):
+            return ply, ply
+        moves = list(board.legal_moves)
+        if remaining == 0 or not moves:
+            return ply, ply
+        low, high = None, None
+        for move in moves:
+            board.push(move)
+            a, b = visit(remaining - 1, ply + 1)
+            board.pop()
+            low = a if low is None else min(low, a)
+            high = b if high is None else max(high, b)
+        return low, high
+
+    return visit(depth, 0)
 
 
 def horizon_quiet(board, rules, depth):
@@ -836,8 +863,6 @@ def read_planned(path, rows):
                 for field in ("nps", "time"):
                     if info.group(field) != "{" + field + "}":
                         raise Refused(number, f"a literal {field}")
-                if info.group("seldepth") not in (None, "{seldepth}"):
-                    raise Refused(number, "a literal seldepth")
                 if int(info.group("multipv")) > width:
                     raise Refused(number, f"multipv {info.group('multipv')} of {width} variations")
                 search.records.append((number, info))
@@ -928,6 +953,18 @@ def restage(search, changes, mentions):
                 why = "" if unique else (" (tied root moves)" if len(tied) > 1 else " (several variations)")
                 reasons.append(f"pv {old_pv} -> {new_pv}{why}")
                 mentions.update(old_pv.split())
+        old_seldepth = info.group("seldepth")
+        if old_seldepth not in (None, "{seldepth}"):
+            # Only a plan lets a literal seldepth through (read refuses it).
+            quiet = all(horizon_quiet(board, rules, d) for d in range(1, depth + 1))
+            low, high = leaf_plies(board, rules, depth)
+            if quiet and low == high:
+                if str(high) != old_seldepth:
+                    raise Refused(number, f"literal seldepth {old_seldepth}, but every leaf lies at ply {high}")
+            else:
+                line = line.replace(f" seldepth {old_seldepth} ", " seldepth {seldepth} ", 1)
+                reasons.append(f"seldepth {old_seldepth} -> {{seldepth}} (leaves at plies {low} to {high}"
+                               f"{'' if quiet else ', or a horizon that is not quiet'})")
         old_nodes = info.group("nodes")
         if old_nodes != "{nodes}":
             settled = (depth == 1 or (depth == 2 and single)) and all(

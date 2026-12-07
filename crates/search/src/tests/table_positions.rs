@@ -1264,8 +1264,8 @@ fn fullmove(position: Position) -> String {
 /// rule of D48 and D73, the result at a setting of 1.
 ///
 /// The sample before fisher-b2e.4 (fisher-cba.4 and fisher-esh.10) was
-/// chosen the same way under the material count. Under the tables its ties
-/// are gone, and neither copy shows a difference on it. If the evaluation,
+/// chosen the same way under the material count. Under the tables neither
+/// mutant changes the first variation on the old sample. If the evaluation,
 /// the table's size in the tests or the move order changes, these may stop
 /// showing a difference too: scan again and say so in the report.
 pub(super) const FIRST_VARIATION_SAMPLE: [&str; 12] = [
@@ -1312,12 +1312,13 @@ fn first_variation(result: &FinishedResult) -> Option<(Score, Vec<String>)> {
 /// the principal variation at a setting of 1 from the same position and
 /// depth: its root move, its score and every move (D48, D73). Each search
 /// starts from a memory of its own, as each `go` does, so the table is in
-/// play. fisher-cba.4 at 9ad1cba fails it: the table's move can be searched
-/// before a move that comes earlier in the order without a table, and that
-/// earlier move then cannot prove a tie. Under `PeSTO`'s tables it kills the
-/// two mutants of that order that survived pull request #292's mutation run
-/// (`==` for `<` in `BestReply::wins_tie`, `!=` for `==` where `search` sets
-/// `best.table_order`): see `FIRST_VARIATION_SAMPLE`.
+/// play. fisher-cba.4 at 9ad1cba fails it with the old sample: the table's
+/// move can be searched before a move that comes earlier in the order
+/// without a table, and that earlier move then cannot prove a tie. Under
+/// `PeSTO`'s tables it kills the two mutants of that order that survived
+/// pull request #292's mutation run (`==` for `<` in `BestReply::wins_tie`,
+/// `!=` for `==` where `search` sets `best.table_order`): see
+/// `FIRST_VARIATION_SAMPLE`.
 #[test]
 fn the_first_variation_with_the_table_is_the_result_at_setting_one() -> TestResult {
     let _budget = crate::tests::node_budget::measured_budget(1_359_880, 72_400);

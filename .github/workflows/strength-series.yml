@@ -7,7 +7,7 @@ on:
         required: true
         type: string
       opponent:
-        description: Opponent revision (defaults to the last record under these conditions)
+        description: Opponent revision (required for identical games, defaults to last record for a series)
         required: false
         type: string
       conditions:
@@ -15,9 +15,13 @@ on:
         required: true
         type: choice
         options: ['3', '4']
+      identical_games:
+        description: Check identical games over the first 100 openings under conditions 3
+        type: boolean
+        default: false
 
 concurrency:
-  group: strength-series
+  group: ${{ inputs.identical_games && 'strength-identical-games' || 'strength-series' }}
   queue: max
 
 permissions:
@@ -25,6 +29,7 @@ permissions:
 
 env:
   CONDITIONS: ${{ inputs.conditions }}
+  IDENTICAL_GAMES: ${{ inputs.identical_games }}
 
 jobs:
   plan:
@@ -36,7 +41,8 @@ jobs:
       date: ${{ steps.ranges.outputs.date }}
       matrix: ${{ steps.ranges.outputs.matrix }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -52,7 +58,12 @@ jobs:
         env:
           MEASURED: ${{ inputs.measured }}
           OPPONENT: ${{ inputs.opponent }}
-        run: strength/series plan -- "$MEASURED" "$OPPONENT" "$CONDITIONS" >> "$GITHUB_OUTPUT"
+        run: |
+          args=()
+          if [[ "$IDENTICAL_GAMES" == true ]]; then
+            args+=(--identical-games)
+          fi
+          strength/series plan "${args[@]}" -- "$MEASURED" "$OPPONENT" "$CONDITIONS" >> "$GITHUB_OUTPUT"
 
   play:
     name: Play ${{ matrix.name }}
@@ -65,10 +76,7 @@ jobs:
       max-parallel: 11
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout
       - name: Install the PGN replay library
         run: *install_python
       - name: Install fastchess
@@ -94,7 +102,12 @@ jobs:
           OPPONENT: ${{ needs.plan.outputs.opponent }}
           FIRST: ${{ matrix.first }}
           COUNT: ${{ matrix.count }}
-        run: strength/series --bench --concurrency 4 -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$FIRST" "$COUNT" "$RUNNER_TEMP/series"
+        run: |
+          args=()
+          if [[ "$IDENTICAL_GAMES" != true ]]; then
+            args+=(--bench)
+          fi
+          strength/series "${args[@]}" --concurrency 4 -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$FIRST" "$COUNT" "$RUNNER_TEMP/series"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -102,19 +115,18 @@ jobs:
           overwrite: true
           path: |
             ${{ runner.temp }}/series/games.pgn
+            ${{ runner.temp }}/series/games.jsonl
             ${{ runner.temp }}/series/bench.json
             ${{ runner.temp }}/series/fastchess.log
 
-  record:
+  join:
+    name: ${{ inputs.identical_games && 'Compare identical games' || 'Print the strength record' }}
     needs: [plan, play]
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout
       - name: Install the PGN replay library
         run: *install_python
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -122,15 +134,22 @@ jobs:
         with:
           pattern: series-*
           path: ${{ runner.temp }}/ranges
-      - name: Check games and print the record
+      - name: Validate and join games
         env:
           MEASURED: ${{ needs.plan.outputs.measured }}
           OPPONENT: ${{ needs.plan.outputs.opponent }}
           DATE: ${{ needs.plan.outputs.date }}
           PLAY_RESULT: ${{ needs.play.result }}
-        run: strength/series join -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$DATE" "$PLAY_RESULT" "$RUNNER_TEMP/ranges" "$RUNNER_TEMP/joined"
+        run: |
+          args=()
+          if [[ "$IDENTICAL_GAMES" == true ]]; then
+            args+=(--identical-games)
+          fi
+          strength/series join "${args[@]}" -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$DATE" "$PLAY_RESULT" "$RUNNER_TEMP/ranges" "$RUNNER_TEMP/joined"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
         with:
-          name: strength-record
+          name: ${{ inputs.identical_games && 'identical-games' || 'strength-record' }}
           overwrite: true
+          if-no-files-found: ignore
           path: ${{ runner.temp }}/joined/

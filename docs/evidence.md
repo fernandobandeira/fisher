@@ -52,6 +52,7 @@ These are the starting examples. The grilling for each feature settles the real 
 | The incremental hash is right | It differs from the hash computed from scratch | Invariant |
 | A canonical FEN survives a round trip | Parsing then formatting changes the canonical string | Invariant |
 | This change does not alter behaviour (a refactor, a speedup) | The bench signature changes: the total node count of iterative deepening to depth 5 over fixed positions | The previous revision |
+| This change plays the same games under a node limit | Any two games in an opening pair differ in the [identical games check](../strength/README.md#identical-games-under-a-node-limit-d80) | The previous revision, playing the same opening with the colors exchanged |
 | This change plays stronger | The gain test does not pass | SPRT bounds of 0 and 10 Elo |
 | This change does not play weaker | The no-loss test does not pass | SPRT bounds of -10 and 0 Elo |
 | It never plays an illegal move, crashes or loses on time | A match of many games reports one | The match runner |

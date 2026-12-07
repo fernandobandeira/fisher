@@ -1,0 +1,106 @@
+#!/bin/sh
+# fisher-8mk.1: rebuild the swapped copy of rules, which lists a promotion
+# to a knight before the promotion to a bishop on the same squares, and run
+# on it the check of the staged order and two checks that miss the swap.
+# From the repository root:
+#
+#     expectations/legal-move-order/swapped-copy
+#
+# It copies HEAD and the uncommitted changes to tracked files into a
+# throwaway worktree, applies swapped-copy.patch there, and builds into
+# target/swapped-copy. If the patch no longer applies, swap two legal moves
+# by hand as README.md describes and update the patch.
+#
+# It exits 0 only when the check of the staged order fails on the copy,
+# naming a promotion at each position it reports, while the published perft
+# counts and the comparison with shakmaty on reference games pass; 1 when
+# the check of the staged order passes, or a check that should pass fails;
+# and 2, with the cargo log, on anything else (a build error, a test not
+# found, a run cut off).
+set -eu
+
+cd "$(dirname "$0")/../.."
+repo=$(pwd)
+here="$repo/expectations/legal-move-order"
+if ! command -v cargo >/dev/null 2>&1; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/fisher-swapped-copy.XXXXXX")
+tree="$work/tree"
+cleanup() {
+    git -C "$repo" worktree remove --force "$tree" >/dev/null 2>&1 || true
+    rm -rf "$work"
+}
+trap cleanup EXIT INT TERM
+
+git -C "$repo" worktree add --quiet --detach "$tree" HEAD
+git -C "$repo" diff --binary HEAD >"$work/local.diff"
+if [ -s "$work/local.diff" ]; then
+    git -C "$tree" apply "$work/local.diff"
+fi
+if ! git -C "$tree" apply "$here/swapped-copy.patch"; then
+    printf 'swapped-copy.patch does not apply here. Rebuild the copy by hand (README.md) and update the patch.\n' >&2
+    exit 2
+fi
+
+broken() {
+    printf '\n%s\nThe cargo log follows.\n\n' "$1" >&2
+    cat "$log" >&2
+    exit 2
+}
+
+# run <test binary> <test>: runs one test of rules on the copy and sets
+# $status to 0 when it passed and 101 when it failed.
+run() {
+    log="$work/$2.log"
+    printf '\n== %s\n' "$2"
+    status=0
+    (cd "$tree" && CARGO_TARGET_DIR="$repo/target/swapped-copy" \
+        cargo test --locked -p rules --test "$1" -- --exact "$2") >"$log" 2>&1 || status=$?
+    if ! grep -qx 'running 1 test' "$log"; then
+        broken "cargo did not run $2 (exit $status): a build error, or no test of that name."
+    fi
+    case $status in
+    0) summary='test result: ok\. 1 passed; 0 failed; ' ;;
+    101) summary='test result: FAILED\. 0 passed; 1 failed; ' ;;
+    *) broken "cargo exited $status running $2, neither a pass (0) nor a test failure (101)." ;;
+    esac
+    if ! grep -Eq "^$summary" "$log"; then
+        broken "cargo exited $status without libtest's summary of one test run."
+    fi
+}
+
+missed=0
+run legal_move_order legal_moves_keep_the_staged_order_and_positions
+if [ "$status" -eq 0 ]; then
+    printf 'PASSED on the copy: the check of the staged order does not catch the swap.\n'
+    missed=1
+else
+    # The test prints its error with Debug, so its line breaks are \n.
+    awk '/^Error: / { gsub(/\\n/, "\n"); print }' "$log" >"$work/differences"
+    cat "$work/differences"
+    reported=$(sed -n 's/^Error: "\([0-9][0-9]*\) of [0-9][0-9]* staged positions differ:$/\1/p' "$work/differences")
+    if [ -z "$reported" ]; then
+        broken "The check of the staged order failed without its count of positions that differ."
+    fi
+    # Every position reported differs at a promotion to a knight or a bishop.
+    swaps=$(grep -c ': move [0-9]* of [0-9]* is [a-h][1-8][a-h][1-8][nb] to ' "$work/differences" || true)
+    if [ "$swaps" -ne "$reported" ]; then
+        broken "$reported positions differ, $swaps of them at a promotion to a knight or a bishop."
+    fi
+fi
+
+for check in shallow_perft_matches_published_counts \
+    legal_moves_and_resulting_positions_match_reference_games; do
+    run positions "$check"
+    if [ "$status" -ne 0 ]; then
+        printf 'FAILED on the copy: %s was expected to miss the swap.\n' "$check"
+        missed=1
+    fi
+done
+
+if [ "$missed" -ne 0 ]; then
+    exit 1
+fi
+printf '\nThe check of the staged order fails on the copy at %s positions; perft and the comparison with shakmaty pass.\n' "$reported"

@@ -21,6 +21,7 @@ move, has to give the same one when the move is played.
 | [`refused.tsv`](refused.tsv) | 19 moves, each legal in one position and not legal in another, for fisher-8mk.2's check that playing a move refuses a move that is not legal there | The rules of chess, checked by shakmaty 0.30.3 and by fisher's `legal_move` at `09ee0854` |
 | [`derive`](derive) | Derives `moves.tsv` again from a revision and writes it to standard output | Written for this ticket |
 | [`derive.rs`](derive.rs) | The Rust test that `derive` runs in a throwaway worktree of that revision, which makes the checks with shakmaty | Written for this ticket |
+| [`swapped-copy`](swapped-copy), [`swapped-copy.patch`](swapped-copy.patch) | The broken copy of `rules` that swaps two legal moves, and the script that runs the checks on it | Written for this ticket |
 
 ## Where each position comes from
 
@@ -128,3 +129,61 @@ moves. `crates/rules/tests/legal_move_order.rs` checks today that
 `Position::legal_move` finds each move in its second position and not in
 its first, so the data stays consistent until fisher-8mk.2 adds the check
 that playing it is refused.
+
+## The test that reads it
+
+`crates/rules/tests/legal_move_order.rs` reads `moves.tsv` and
+`refused.tsv` on every commit:
+
+- `legal_moves_keep_the_staged_order_and_positions` lists the legal moves
+  of each staged position and fails, naming every position that differs,
+  when the position's own hash, the number of moves, a move in its place,
+  or the FEN or hash of the position a move leads to differs from the
+  staged value;
+- `the_staged_positions_are_all_there` checks that the file holds the 300
+  positions of the sample and the six published ones, each name once;
+- `every_kind_of_difference_is_reported` plants each of those differences
+  in a staged position and checks that each is reported;
+- `each_refused_move_is_legal_only_in_its_second_position` is described
+  above.
+
+One line plays a move: `let after = movement.play();` in `listed_moves`,
+marked with a comment. fisher-8mk.2 changes that line to play the move on
+the position, and nothing else in the test.
+
+## The swapped copy
+
+A check that has never been seen to fail is not evidence
+([docs/evidence.md](../../docs/evidence.md)). `swapped-copy.patch` lists
+the promotion to a knight before the promotion to a bishop on the same
+squares, which swaps two legal moves wherever a pawn can promote and
+changes nothing else: the set of legal moves, and so every perft count,
+stays the same. From the repository root:
+
+    expectations/legal-move-order/swapped-copy
+
+It copies `HEAD` and the uncommitted changes to tracked files into a
+throwaway worktree, applies the patch, builds into `target/swapped-copy`,
+and runs on the copy the check of the staged order and two checks that
+see only the set of moves: `shallow_perft_matches_published_counts` and
+`legal_moves_and_resulting_positions_match_reference_games`, which
+compares with shakmaty after sorting. It exits 0 only when the first fails
+at a promotion in every position it names and the other two pass; 1 when
+the check of the staged order passes or one of the other two fails; and 2,
+with the cargo log, on anything else. If the patch no longer applies, swap
+two legal moves by hand in `crates/rules/src/legal_moves.rs` and update
+the patch.
+
+Run on 2026-12-07 on the commit that added the test (after `5734d57b`, on
+`main` at `09ee0854`): the perft counts and the comparison with shakmaty
+pass on the copy, and the check of the staged order fails at six
+positions, four of them chosen by hand:
+
+| Position | The copy's first difference |
+|---|---|
+| `sample-105` | move 3 of 29 is b2b1n, staged b2b1b |
+| `perft-5` | move 43 of 44 is d7c8n, staged d7c8b |
+| `promotion-white` | move 8 of 21 is a7a8n, staged a7a8b |
+| `promotion-black` | move 3 of 21 is b2b1n, staged b2b1b |
+| `promotion-out-of-check` | move 7 of 8 is e7d8n, staged e7d8b |
+| `equal-priority-pawns` | move 14 of 19 is a7a8n, staged a7a8b |

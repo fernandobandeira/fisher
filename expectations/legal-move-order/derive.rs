@@ -78,7 +78,10 @@ fn position_records(id: &str, fen: &str, position: &Position) -> Outcome<String>
     listed.sort_unstable();
     expected.sort_unstable();
     if listed != expected {
-        return Err(format!("{id}: legal moves differ\nfisher: {listed:?}\nshakmaty: {expected:?}").into());
+        return Err(format!(
+            "{id}: legal moves differ\nfisher: {listed:?}\nshakmaty: {expected:?}"
+        )
+        .into());
     }
 
     let mut records = String::new();
@@ -96,8 +99,13 @@ fn position_records(id: &str, fen: &str, position: &Position) -> Outcome<String>
             .clone()
             .play(uci.parse::<UciMove>()?.to_move(&witness)?)?;
         let witness_fen = Fen::from_position(&witness_after, EnPassantMode::Always).to_string();
-        if after.to_fen() != witness_fen || after.position_hash() != reference_hash(&witness_after) {
-            return Err(format!("{id}: {uci} leads to {} for fisher, {witness_fen} for shakmaty", after.to_fen()).into());
+        if after.to_fen() != witness_fen || after.position_hash() != reference_hash(&witness_after)
+        {
+            return Err(format!(
+                "{id}: {uci} leads to {} for fisher, {witness_fen} for shakmaty",
+                after.to_fen()
+            )
+            .into());
         }
         writeln!(
             records,

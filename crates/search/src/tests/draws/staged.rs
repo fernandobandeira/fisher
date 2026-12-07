@@ -235,12 +235,13 @@ pub(in crate::tests) struct Root {
     rest: Option<&'static str>,
 }
 
-/// The roots that D119's exceptions reach. Each score was worked out by hand
-/// from the laws; the reference agrees (`the_reference_passes_the_checks_of_the_roots`).
+/// The roots that D119's exceptions reach. The checkmates and draws by rule
+/// were worked out by hand from the laws. The reference agrees in
+/// `the_reference_passes_the_checks_of_the_roots_under_the_tables`.
 pub(in crate::tests) const ROOTS: [Root; 6] = [
-    // Ra8 is checkmate on the hundredth ply. The checkmate stands (articles
-    // 5.1.1 and 9.3): mate in 1 move. Every other move reaches a halfmove
-    // clock of 100 without checkmate: 0.
+    // Ra8 checkmates on the hundredth ply and takes precedence over the
+    // fifty-move draw (articles 5.1.1 and 9.3). Every other move reaches
+    // a halfmove clock of 100 without checkmate and scores cp 0.
     Root {
         name: "checkmate on the hundredth ply",
         fen: "6k1/8/6K1/8/8/8/8/R7 w - - 99 71",
@@ -250,82 +251,9 @@ pub(in crate::tests) const ROOTS: [Root; 6] = [
         named: &[],
         rest: Some("cp 0"),
     },
-    // The same checkmate at the horizon. It is not a draw (Stockfish 19's
-    // `Position::is_draw` asks for a legal move first, revision `edb0d9d`),
-    // and the horizon scores it by material: the rook, 500.
-    Root {
-        name: "checkmate on the hundredth ply at the horizon",
-        fen: "6k1/8/6K1/8/8/8/8/R7 w - - 99 71",
-        moves: "-",
-        depth: 1,
-        best: ("a1a8", "cp 500"),
-        named: &[],
-        rest: Some("cp 0"),
-    },
-    // The root's halfmove clock is 100, so the root could be claimed, but
-    // the root is never scored as a draw. Rxc2 resets the clock and wins
-    // the rook: queen and rook against nothing, 1400. Every other move
-    // reaches a clock of 101: 0.
-    Root {
-        name: "a halfmove clock of 100 at the root",
-        fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 100 80",
-        moves: "-",
-        depth: 1,
-        best: ("c1c2", "cp 1400"),
-        named: &[],
-        rest: Some("cp 0"),
-    },
-    Root {
-        name: "a halfmove clock of 100 at the root",
-        fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 100 80",
-        moves: "-",
-        depth: 2,
-        best: ("c1c2", "cp 1400"),
-        named: &[],
-        rest: Some("cp 0"),
-    },
-    // The root is the third occurrence of the position after the moves, so
-    // it could be claimed, but it is never scored as a draw. Rxc2 wins the
-    // rook, 1400. Kd1 reaches the third occurrence of the position after
-    // Kd1: 0. The other root moves reach new positions and score as plain
-    // minimax does.
-    Root {
-        name: "a third occurrence at the root",
-        fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 0 72",
-        moves: "e1d1 e5f5 d1e1 f5e5 e1d1 e5f5 d1e1 f5e5",
-        depth: 1,
-        best: ("c1c2", "cp 1400"),
-        named: &[("e1d1", "cp 0")],
-        rest: None,
-    },
-    Root {
-        name: "a third occurrence at the root",
-        fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 0 72",
-        moves: "e1d1 e5f5 d1e1 f5e5 e1d1 e5f5 d1e1 f5e5",
-        depth: 2,
-        best: ("c1c2", "cp 1400"),
-        named: &[("e1d1", "cp 0")],
-        rest: None,
-    },
-];
-
-/// `ROOTS` under `PeSTO`'s tables (fisher-b2e.3): the same roots and moves,
-/// the checkmates and draws by rule as they were, and the evaluation where
-/// the material count scored. At the horizon Ra8 ends at 585 for White
-/// (expectations/piece-square-tables/pesto.py); Rxc2 scores cp 1385 to depth
-/// 1 and cp 1375 to depth 2 (c1c2 e5f4), from the clock of 100 and from the
-/// third occurrence alike (expectations/searchmoves/reference.py
-/// `--evaluation=tables`, at the horizon, as `reference_under`).
-const ROOTS_UNDER_THE_TABLES: [Root; 6] = [
-    Root {
-        name: "checkmate on the hundredth ply",
-        fen: "6k1/8/6K1/8/8/8/8/R7 w - - 99 71",
-        moves: "-",
-        depth: 2,
-        best: ("a1a8", "mate 1"),
-        named: &[],
-        rest: Some("cp 0"),
-    },
+    // Stockfish 19 (`edb0d9d`, `Position::is_draw`) checks for a legal
+    // move before declaring the fifty-move draw. At the horizon, the
+    // position after Ra8 evaluates to cp 585 for White (`pesto.py`).
     Root {
         name: "checkmate on the hundredth ply at the horizon",
         fen: "6k1/8/6K1/8/8/8/8/R7 w - - 99 71",
@@ -335,6 +263,10 @@ const ROOTS_UNDER_THE_TABLES: [Root; 6] = [
         named: &[],
         rest: Some("cp 0"),
     },
+    // The halfmove clock of 100 makes the root claimable. D119 searches
+    // the root. Rxc2 wins the rook, resets the clock and evaluates to
+    // cp 1385 for White (`pesto.py`). Every other move reaches a clock
+    // of 101 and scores cp 0.
     Root {
         name: "a halfmove clock of 100 at the root",
         fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 100 80",
@@ -344,6 +276,9 @@ const ROOTS_UNDER_THE_TABLES: [Root; 6] = [
         named: &[],
         rest: Some("cp 0"),
     },
+    // Rxc2 e5f4 reaches cp 1375 at depth 2 (reference.py
+    // `--evaluation=tables`). The same halfmove clock governs the
+    // other moves, which still score cp 0.
     Root {
         name: "a halfmove clock of 100 at the root",
         fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 100 80",
@@ -353,6 +288,11 @@ const ROOTS_UNDER_THE_TABLES: [Root; 6] = [
         named: &[],
         rest: Some("cp 0"),
     },
+    // The moves make the root the third occurrence, so it is claimable.
+    // D119 searches the root. Rxc2 takes the rook and evaluates to cp
+    // 1385 for White (`pesto.py`). Kd1 produces its own third occurrence
+    // and scores cp 0. Other moves reach new positions and are checked
+    // against plain minimax.
     Root {
         name: "a third occurrence at the root",
         fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 0 72",
@@ -362,6 +302,9 @@ const ROOTS_UNDER_THE_TABLES: [Root; 6] = [
         named: &[("e1d1", "cp 0")],
         rest: None,
     },
+    // Rxc2 e5f4 reaches cp 1375 at depth 2 (reference.py
+    // `--evaluation=tables`). Kd1 still makes its third occurrence
+    // at the first ply, and the other moves follow plain minimax.
     Root {
         name: "a third occurrence at the root",
         fen: "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 0 72",
@@ -567,16 +510,10 @@ fn the_staged_root_scores_of_the_openings_past_the_horizon() -> TestResult {
     Ok(())
 }
 
+/// The reference gives every outcome staged in `ROOTS`.
 #[test]
-fn the_reference_passes_the_checks_of_the_roots() -> TestResult {
-    reference_passes_the_checks_of(&ROOTS)
-}
-
-/// The check above at `ROOTS_UNDER_THE_TABLES`.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_reference_passes_the_checks_of_the_roots_under_the_tables() -> TestResult {
-    reference_passes_the_checks_of(&ROOTS_UNDER_THE_TABLES)
+    reference_passes_the_checks_of(&ROOTS)
 }
 
 fn reference_passes_the_checks_of(roots: &[Root]) -> TestResult {
@@ -598,19 +535,11 @@ fn errors_of_roots(search: &Search, roots: &[Root]) -> Vec<String> {
         .collect()
 }
 
-/// A search that scores a halfmove clock of 100 as a draw before it looks
-/// for checkmate fails at Ra8, on the hundredth ply and at the horizon.
+/// Checking for a draw before checkmate incorrectly scores Ra8 as a draw,
+/// both on the hundredth ply and at the horizon where Ra8 scores cp 585.
 #[test]
-fn a_search_that_draws_at_a_clock_of_100_before_checkmate_fails() {
-    clock_of_100_before_checkmate(&ROOTS, "cp 500");
-}
-
-/// The check above at `ROOTS_UNDER_THE_TABLES`, where Ra8 at the horizon
-/// scores cp 585.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_search_that_draws_at_a_clock_of_100_before_checkmate_fails_under_the_tables() {
-    clock_of_100_before_checkmate(&ROOTS_UNDER_THE_TABLES, "cp 585");
+    clock_of_100_before_checkmate(&ROOTS, "cp 585");
 }
 
 fn clock_of_100_before_checkmate(roots: &[Root], at_the_horizon: &str) {
@@ -637,19 +566,11 @@ fn clock_of_100_before_checkmate(roots: &[Root], at_the_horizon: &str) {
     );
 }
 
-/// A search that scores a root it could claim as a draw fails at every such
-/// root, whether it scores every root move 0 or reports none.
+/// A root that could claim a draw still has to search Rxc2, which scores
+/// cp 1385 to depth 1 and cp 1375 to depth 2.
 #[test]
-fn a_search_that_scores_the_root_as_a_draw_fails() {
-    root_scored_as_a_draw(&ROOTS, ["cp 1400", "cp 1400"]);
-}
-
-/// The check above at `ROOTS_UNDER_THE_TABLES`, where Rxc2 scores cp 1385
-/// to depth 1 and cp 1375 to depth 2.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_search_that_scores_the_root_as_a_draw_fails_under_the_tables() {
-    root_scored_as_a_draw(&ROOTS_UNDER_THE_TABLES, ["cp 1385", "cp 1375"]);
+    root_scored_as_a_draw(&ROOTS, ["cp 1385", "cp 1375"]);
 }
 
 fn root_scored_as_a_draw(roots: &[Root], [at_one, at_two]: [&str; 2]) {
@@ -702,24 +623,9 @@ fn root_scored_as_a_draw(roots: &[Root], [at_one, at_two]: [&str; 2]) {
     );
 }
 
-/// In opening 4, a search that puts a2b1 (`cp 0`) first and keeps the best
-/// score fails the order of the variations, and one that keeps the order but
-/// reports the score of the last variation fails the score of the first.
+/// In `expectations/draws/root-scores.tsv` opening 4 at depth 1 ranks e8d8
+/// at cp 1376 just above a2b1 at cp 0, and its first variation, a2d2, scores cp 1522.
 #[test]
-fn a_search_that_puts_the_variations_out_of_order_fails() -> TestResult {
-    variations_out_of_order_fail_with(
-        "opening-4-moves at depth 1: a2b1 at cp 0 comes before h8h7 at cp 1400",
-        "opening-4-moves at depth 1: the score is cp 0, but the first variation scores cp 1500",
-    )
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): in `expectations/piece-square-tables/draws/root-scores.tsv`
-/// opening 4 at depth 1 ranks e8d8 at cp 1376 just above a2b1 at cp 0, and its
-/// first variation, a2d2, scores cp 1522. fisher-b2e.4 removes the `ignore`
-/// and deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_search_that_puts_the_variations_out_of_order_fails_under_the_tables() -> TestResult {
     variations_out_of_order_fail_with(
         "opening-4-moves at depth 1: a2b1 at cp 0 comes before e8d8 at cp 1376",

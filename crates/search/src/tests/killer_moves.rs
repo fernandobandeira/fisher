@@ -68,17 +68,10 @@ fn remembered_variation_and_captures_take_priority_over_killer_slots() {
     );
 }
 
+/// After Kh7, `R7/7k/5K2/8/8/8/8/8 w` evaluates to 580 for White
+/// (expectations/piece-square-tables/pesto.py), so the window that the one reply fails high
+/// against is (-581, -580).
 #[test]
-fn a_quiet_cutoff_fills_only_the_killer_slot_at_its_ply() {
-    quiet_cutoff_fills_only_its_slot(-500);
-}
-
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): after Kh7,
-/// `R7/7k/5K2/8/8/8/8/8 w` evaluates to 580 for White
-/// (expectations/piece-square-tables/pesto.py), so the window that the one
-/// reply fails high against is (-581, -580).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_quiet_cutoff_fills_only_the_killer_slot_at_its_ply_under_the_tables() {
     quiet_cutoff_fills_only_its_slot(-580);
 }

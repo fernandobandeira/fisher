@@ -450,38 +450,47 @@ def main():
 """, plan=[(2, 4, pawns, "-", 1, "1")],
          written=[f"< info depth 1 seldepth {{seldepth}} multipv 1 score {{score}} nodes {{nodes}} {INFO} pv {{pv}}"])
 
-    # The second review of #276: go-depth.uci with only its line 79 changed
-    # from mate 0 to cp 0. With the plan's rows the checkmate is written
-    # right; without the row that covers it the session is refused.
+    # The plan was written before activation added the provenance header.
+    # Align its first row with the first go depth 0 in the live session.
     session = (HERE.parent / "uci" / "go-depth.uci").read_text(encoding="utf-8").split("\n")
-    assert session[78] == "< info depth 0 score mate 0", session[78]
-    session[78] = "< info depth 0 score cp 0"
-    rows = [tuple(line.split("\t")[1:7]) for line in (HERE / "plan.tsv").read_text(encoding="utf-8").splitlines()
-            if line.startswith("go-depth.uci\t")]
-    status, output, written = run_many({"go-depth.uci": "\n".join(session)}, plan=rows)
+    planned = [line.split("\t")[1:7] for line in (HERE / "plan.tsv").read_text(encoding="utf-8").splitlines()
+               if line.startswith("go-depth.uci\t")]
+    first, *_ = planned[0]
+    offset = session.index("> go depth 0") + 1 - int(first)
+    rows = [(int(first) + offset, int(last) + offset, *settings) for first, last, *settings in planned]
+
+    # The second review of #276: a corrupted terminal score is corrected
+    # with its plan row, and the session is refused without that row.
+    mate = session.index("< info depth 0 score mate 0")
+    bad_score = session.copy()
+    bad_score[mate] = "< info depth 0 score cp 0"
+    name = "review2 go-depth.uci terminal score written right"
+    status, output, written = run_many({"go-depth.uci": "\n".join(bad_score)}, plan=rows)
     text = written.get("go-depth.uci", "").split("\n")
-    if status == 0 and len(text) > 78 and text[78] == "< info depth 0 score mate 0":
-        print("ok   review2 go-depth.uci line 79 written right")
+    if status == 0 and len(text) > mate and text[mate] == "< info depth 0 score mate 0":
+        print(f"ok   {name}")
     else:
-        FAILURES.append("review2 go-depth.uci line 79 written right")
-        print(f"FAIL review2 go-depth.uci line 79 written right: {output}")
-    uncovered = [row for row in rows if row[0] != "78"]
-    status, output, written = run_many({"go-depth.uci": "\n".join(session)}, plan=uncovered)
-    if status == 1 and "line 79: a literal searched value outside every row" in output:
-        print("ok   review2 go-depth.uci line 79 needs its row")
+        FAILURES.append(name)
+        print(f"FAIL {name}: {output}")
+
+    name = "review2 go-depth.uci terminal score needs its row"
+    uncovered = [row for row in rows if row[0] != mate]
+    status, output, written = run_many({"go-depth.uci": "\n".join(bad_score)}, plan=uncovered)
+    if status == 1 and f"line {mate + 1}: a literal searched value outside every row" in output:
+        print(f"ok   {name}")
     else:
-        FAILURES.append("review2 go-depth.uci line 79 needs its row")
-        print(f"FAIL review2 go-depth.uci line 79 needs its row: {output}")
-    # Astra's third review of #276: go-depth.uci with only its line 80 changed
-    # from bestmove 0000, at the checkmate of the row for lines 78 to 80.
-    # The whole plan covers it, and the session is refused all the same.
+        FAILURES.append(name)
+        print(f"FAIL {name}: {output}")
+
+    # The third review of #276: the plan covers the terminal root, but
+    # any bestmove other than 0000 is still refused.
+    assert session[mate + 1] == "< bestmove 0000", session[mate + 1]
     for best in ("a1a2", "0000 ponder e2e4"):
-        name = f"review3 go-depth.uci line 80 bestmove {best}"
-        session = (HERE.parent / "uci" / "go-depth.uci").read_text(encoding="utf-8").split("\n")
-        assert session[79] == "< bestmove 0000", session[79]
-        session[79] = f"< bestmove {best}"
-        status, output, written = run_many({"go-depth.uci": "\n".join(session)}, plan=rows)
-        if status == 1 and "line 80: a root with no legal move needs bestmove 0000" in output and not written:
+        name = f"review3 go-depth.uci terminal bestmove {best}"
+        bad_bestmove = session.copy()
+        bad_bestmove[mate + 1] = f"< bestmove {best}"
+        status, output, written = run_many({"go-depth.uci": "\n".join(bad_bestmove)}, plan=rows)
+        if status == 1 and f"line {mate + 2}: a root with no legal move needs bestmove 0000" in output and not written:
             print(f"ok   {name}")
         else:
             FAILURES.append(name)
@@ -550,7 +559,7 @@ BROKEN = {
         '                    raise Refused(number, "a root with no legal move needs bestmove 0000")',
         "                    pass",
         ["plan a move at a root with no legal move", "plan a ponder move at a root with no legal move",
-         "review3 go-depth.uci line 80 bestmove a1a2", "review3 go-depth.uci line 80 bestmove 0000 ponder e2e4"]),
+         "review3 go-depth.uci terminal bestmove a1a2", "review3 go-depth.uci terminal bestmove 0000 ponder e2e4"]),
     "plan reads on after the row's bestmove": (
         '                raise Refused(number, "a searched record after the row\'s bestmove")',
         "                pass", ["plan record after the row's bestmove"]),

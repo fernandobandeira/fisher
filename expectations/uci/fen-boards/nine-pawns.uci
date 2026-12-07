@@ -1,3 +1,14 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
+# h8g8, the one legal move of 7k/8/5K1Q/8/8/8/8/8 b, scores cp -1022 at
+# depth 1 (the position after it is 1022 for White).
 # Staged by fisher-2ou on 2026-11-27. See README.md in this directory.
 # Rejection from Stockfish 19 (sf_19, edb0d9d), Homebrew arm64 bottle,
 # probed 2026-11-27: https://github.com/official-stockfish/Stockfish/releases/tag/sf_19
@@ -27,7 +38,7 @@
 # material: Black has a king against White's queen (cp -900). Rule 7 and the
 # depth-1 totals in expectations/README.md: one legal move, so nodes 1, as in
 # rejected-position.uci.
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv {pv}
 # Owner-approved example in rejected-position.uci: the original position
 # still has its sole legal move. On the black board Black would have pawn moves.
 < bestmove h8g8
@@ -43,7 +54,7 @@
 # captures, so every move leaves White eight pawns and a rook up (cp 1300).
 # The move stays open: rule 6 picks by the order of legal moves, which no
 # expectation fixes (D48).
-< info depth 1 multipv 1 score cp 1300 nodes 21 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 1292 nodes 21 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # UCI quit.
 > quit

@@ -1,3 +1,12 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
 # Staged by fisher-8hc.4 on 2026-11-26.
 # UCI setoption (April 2006): https://backscattering.de/chess/uci/#gui-setoption.
 # Searched info spelling: fisher-r6y D41 and Stockfish sf_19 (edb0d9d),
@@ -22,9 +31,9 @@
 < info string {message:MultiPV}
 < readyok
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 2 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 3 score cp 33 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
 > setoption name MultiPV value 256
@@ -32,9 +41,9 @@
 < info string {message:MultiPV}
 < readyok
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 2 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 3 score cp 33 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
 > setoption name MultiPV value 9999999999999999999999999999999999999999
@@ -42,9 +51,9 @@
 < info string {message:MultiPV}
 < readyok
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 2 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 3 score cp 33 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
 > setoption name MultiPV
@@ -52,9 +61,9 @@
 < info string {message:MultiPV}
 < readyok
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 2 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 3 score cp 33 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
 > setoption name MultiPV value banana
@@ -62,9 +71,9 @@
 < info string {message:MultiPV}
 < readyok
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 2 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 3 score cp 33 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
 # Consume the whole command. The value go would start a search on its own.
@@ -72,9 +81,9 @@
 > isready
 < readyok
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 2 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 3 score cp 33 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 > quit
 ! exit

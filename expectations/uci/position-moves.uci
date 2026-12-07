@@ -1,3 +1,14 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables; a score quoted in an older comment below
+# was counted by material. expectations/piece-square-tables/uci/README.md
+# lists each changed value, old and new.
+# Under the tables the scores at the literal depths change: cp -2679 after
+# e1g1 (depth 1), cp -1716 after a7a8n (depth 1), cp -91 for the promotion
+# position (depth 1, a7a8q), cp -1049 for the king and queen (depth 1), and
+# the starting position cp 36 and cp 35 at depths 1 and 3.
 # Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
 # file over its namesake in expectations/uci/. The search now looks past the
 # horizon (fisher-r6y D141 to D143); a node total stays exact only where no
@@ -52,7 +63,7 @@
 # Python-chess counts 1, 64, 58 and 3599 nodes at plies 1 to 4.
 # Past the horizon (fisher-r6y D141), the checkmate that stands on the
 # horizon of depth 2 is a mate, so mate -1 shows from depth 2.
-< info depth 1 multipv 1 score cp -2500 nodes 1 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -2679 nodes 1 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
@@ -77,7 +88,7 @@
 # Python-chess counts 1, 39, 48 and 1923 nodes at plies 1 to 4.
 # Past the horizon (fisher-r6y D141), the checkmate that stands on the
 # horizon of depth 2 is a mate, so mate -1 shows from depth 2.
-< info depth 1 multipv 1 score cp -1700 nodes 1 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -1716 nodes 1 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
@@ -99,7 +110,7 @@
 # Python-chess counts 4, 102, 848 and 20013 nodes at plies 1 to 4.
 # Past the horizon (fisher-r6y D141), the checkmate that stands on the
 # horizon of depth 2 is a mate, so mate -1 shows from depth 2.
-< info depth 1 multipv 1 score cp 0 nodes 4 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -91 nodes 4 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
@@ -110,9 +121,9 @@
 > position startpos moves
 > go
 # Rules 1 to 7 and 10. See the header for the published perft counts.
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 # The starting position replaces the prior position, whose only move is h8g8.
 < bestmove {legal}
@@ -122,7 +133,7 @@
 # Past the horizon (fisher-r6y D141), a checkmate that stands on the horizon
 # is a mate, so the mate shows from depth 2; depth 1 shows material.
 # Python-chess counts 1, 25, 45 and 1228 nodes at plies 1 to 4.
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -1049 nodes 1 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
@@ -131,9 +142,9 @@
 > position startpos
 > go
 # Rules 1 to 7 and 10. See the header for the published perft counts.
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 # The starting position replaces the prior position, whose only move is h8h7.
 < bestmove {legal}

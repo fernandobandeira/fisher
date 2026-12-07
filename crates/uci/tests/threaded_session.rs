@@ -40,14 +40,6 @@ struct ForkScores {
     replies: &'static [&'static str],
 }
 
-/// By the material count: b5a4 cp 300; d8d3 cp 100, answered by any of four
-/// replies.
-const FORK_SCORES: ForkScores = ForkScores {
-    depth_one: 300,
-    depth_two: 100,
-    replies: &["a4b2", "a4b6", "a4c5", "g5f7"],
-};
-
 /// Under `PeSTO`'s tables (fisher-b2e.3): b5a4 alone cp 337; d8d3 alone cp
 /// 103, answered by a4c5 alone (expectations/searchmoves/reference.py
 /// `--past-the-horizon --evaluation=tables`).
@@ -665,25 +657,13 @@ fn interrupt_real_search_on_exit(quit: bool, fork: ForkScores) -> io::Result<()>
     Ok(())
 }
 
+/// Quit interrupts the real search and lets its last finished bestmove through before exit.
 #[test]
-fn quit_interrupts_real_search_and_exits_after_bestmove() -> io::Result<()> {
-    interrupt_real_search_on_exit(true, FORK_SCORES)
-}
-
-#[test]
-fn eof_interrupts_real_search_and_exits_after_bestmove() -> io::Result<()> {
-    interrupt_real_search_on_exit(false, FORK_SCORES)
-}
-
-/// The two checks above under `PeSTO`'s tables (fisher-b2e.3).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn quit_interrupts_real_search_and_exits_after_bestmove_under_the_tables() -> io::Result<()> {
     interrupt_real_search_on_exit(true, FORK_SCORES_UNDER_THE_TABLES)
 }
 
 #[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn eof_interrupts_real_search_and_exits_after_bestmove_under_the_tables() -> io::Result<()> {
     interrupt_real_search_on_exit(false, FORK_SCORES_UNDER_THE_TABLES)
 }
@@ -977,27 +957,19 @@ fn hold_the_move_at_the_production_depth_cap(depth_one_cp: i32) -> io::Result<()
 #[path = "threaded_session/movetime.rs"]
 mod movetime;
 
-/// The same once the search looks past the horizon, on `FORK`, whose depths
-/// 1 and 2 the reference gives there (fisher-esh.10): the puzzle scores mate
-/// 2 by c5f2 already at depth 1.
-#[test]
-fn commands_on_either_side_of_the_depth_limit_past_the_horizon() -> io::Result<()> {
-    commands_on_either_side_of_the_depth_limit(FORK_SCORES)
-}
-
-/// The check above under `PeSTO`'s tables (fisher-b2e.3).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn commands_on_either_side_of_the_depth_limit_under_the_tables() -> io::Result<()> {
-    commands_on_either_side_of_the_depth_limit(FORK_SCORES_UNDER_THE_TABLES)
-}
-
 fn commands_on_either_side_of_the_depth_limit(fork: ForkScores) -> io::Result<()> {
     for command in [Some("stop"), Some("quit"), None] {
         depth_limit_with_command(command, true, fork)?;
         depth_limit_with_command(command, false, fork)?;
     }
     Ok(())
+}
+
+/// Commands sent before or after the depth limit preserve the bestmove from the last finished
+/// depth.
+#[test]
+fn commands_on_either_side_of_the_depth_limit_under_the_tables() -> io::Result<()> {
+    commands_on_either_side_of_the_depth_limit(FORK_SCORES_UNDER_THE_TABLES)
 }
 
 fn depth_limit_with_command(

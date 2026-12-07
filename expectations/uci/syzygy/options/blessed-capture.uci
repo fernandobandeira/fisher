@@ -1,3 +1,11 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/syzygy/options/. The search then
+# evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
+# the scores that are not table results come from them, not from the material
+# count. The records are those options.py --evaluation=tables sessions writes
+# (with --past-the-horizon where the session is past the horizon's);
+# expectations/piece-square-tables/uci/README.md lists each changed value.
+#
 # Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
 # Black to move with king and rook against king, rook, bishop and knight: 6
 # pieces, outside the tables. f3f4 (Rxf4) leaves KRBvKR with White to move,
@@ -28,7 +36,7 @@
 < info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).
 > position fen 8/3B4/8/1R6/5N2/5r2/3K4/5k2 b - - 0 1
 > go depth 3
-< info depth 1 multipv 1 score cp -300 nodes {nodes} nps {nps} tbhits 0 time {time} pv f3f4
+< info depth 1 multipv 1 score cp -283 nodes {nodes} nps {nps} tbhits 0 time {time} pv f3f4
 < info depth 2 multipv 1 score cp -1 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv f3f4
 < info depth 3 multipv 1 score cp -1 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv f3f4
 < bestmove f3f4

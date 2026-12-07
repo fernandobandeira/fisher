@@ -29,7 +29,7 @@ filter = 'binary_id(=deepening) & test(=tests::infinite_search_reaches_the_produ
 priority = 96
 
 [[profile.default.overrides]]
-filter = 'binary_id(=deepening) & test(=tests::clocks::shorter_second_depth_admits_depth_three)'
+filter = 'binary_id(=deepening) & test(=tests::clocks::shorter_second_depth_admits_depth_three_under_the_tables)'
 priority = 95
 
 [[profile.default.overrides]]
@@ -89,7 +89,7 @@ filter = 'binary_id(=search) & test(=tests::syzygy::options::ranks::the_search_g
 priority = 98
 
 [[profile.default.overrides]]
-filter = 'binary_id(=search) & test(=tests::syzygy::past_the_horizon::the_search_gives_the_318_robust_scores_with_remembered_entries_past_the_horizon)'
+filter = 'binary_id(=search) & test(=tests::syzygy::past_the_horizon::the_search_gives_the_317_robust_scores_with_remembered_entries_past_the_horizon_under_the_tables)'
 priority = 97
 
 [[profile.default.overrides]]

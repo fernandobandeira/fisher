@@ -1,3 +1,12 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
 # fisher-38w, 2026-11-27. Staged for fisher-38w before the engine changes.
 # Stockfish 19 (sf_19, edb0d9d), Homebrew arm64 bottle at /opt/homebrew/bin/stockfish,
 # probed 2026-11-27. OptionsMap::setoption consumes the token in the name
@@ -23,7 +32,7 @@
 # 1. A setting of 1 keeps the literal depth-1 node total: 20 root moves from
 # startpos (expectations/perft.epd).
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 > quit
 ! exit

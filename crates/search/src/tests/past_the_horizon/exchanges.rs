@@ -21,13 +21,6 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 const EXCHANGES: &str = include_str!("../../../../../expectations/past-the-horizon/exchanges.tsv");
 
-/// The successor of `EXCHANGES` under `PeSTO`'s tables (fisher-b2e.3), staged
-/// for fisher-b2e.4 to move over it: the same positions and moves of today,
-/// with the scores and best moves of reference.py `--past-the-horizon
-/// --evaluation=tables`.
-const EXCHANGES_UNDER_THE_TABLES: &str =
-    include_str!("../../../../../expectations/piece-square-tables/past-the-horizon/exchanges.tsv");
-
 /// One staged exchange.
 struct Exchange<'a> {
     name: &'a str,
@@ -140,36 +133,6 @@ fn the_reference_meets_every_exchange() -> TestResult {
     Ok(())
 }
 
-/// The staged successor holds the same seven exchanges, none choosing the
-/// move of today, and a search that stops at the horizon still chooses
-/// each move of today there.
-#[test]
-fn the_staged_exchanges_under_the_tables_keep_the_moves_of_today() -> TestResult {
-    let today = exchanges()?;
-    let staged = exchanges_of(EXCHANGES_UNDER_THE_TABLES)?;
-    assert_eq!(staged.len(), 7);
-    for (before, after) in today.iter().zip(&staged) {
-        assert_eq!(
-            (before.name, before.fen, before.depth, before.today),
-            (after.name, after.fen, after.depth, after.today)
-        );
-        assert!(!after.best.contains(&after.today), "{}", after.name);
-    }
-    Ok(())
-}
-
-/// `the_reference_meets_every_exchange` on the staged successor.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn the_reference_meets_every_exchange_under_the_tables() -> TestResult {
-    let errors = errors_of(
-        &standing_in(Draws::SecondOccurrence, Horizon::LookPast),
-        EXCHANGES_UNDER_THE_TABLES,
-    )?;
-    assert_eq!(errors, [""; 7]);
-    Ok(())
-}
-
 #[test]
 fn stopping_at_the_horizon_chooses_the_move_of_today_in_every_exchange() -> TestResult {
     let errors = errors(&standing_in(Draws::SecondOccurrence, Horizon::Material))?;
@@ -188,17 +151,6 @@ fn stopping_at_the_horizon_chooses_the_move_of_today_in_every_exchange() -> Test
 #[test]
 fn every_broken_reference_fails_an_exchange() -> TestResult {
     broken_references_at_the_exchanges(EXCHANGES, &BROKEN)
-}
-
-/// The check above on the staged successor of the exchanges, under
-/// `PeSTO`'s tables (fisher-b2e.3). Every message of `BROKEN_UNDER_THE_TABLES`
-/// comes from expectations/piece-square-tables/broken-exchanges.py, which
-/// builds each broken reference and the checks of `errors` in Python, and
-/// prints `BROKEN` as committed when run by the material count.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn every_broken_reference_fails_an_exchange_under_the_tables() -> TestResult {
-    broken_references_at_the_exchanges(EXCHANGES_UNDER_THE_TABLES, &BROKEN_UNDER_THE_TABLES)
 }
 
 fn broken_references_at_the_exchanges(
@@ -222,57 +174,6 @@ fn broken_references_at_the_exchanges(
 /// exchanges. No exchange ends in checkmate, so scoring one by material
 /// changes nothing here; the mates in two see it.
 const BROKEN: [[&str; 7]; 4] = [
-    // Without standing pat, the side past the horizon must take whatever it
-    // can: unchosen root moves change score, and Black must take back on e5
-    // and on d5 with the rooks.
-    [
-        "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1 after 0 earlier positions at depth 1: \
-         the search scores d1h5 cp -100, the reference cp 700",
-        "en passant opens a file: the search scores cp 300, not the hand count cp -100",
-        "",
-        "",
-        "7r/1P6/8/2p5/8/3N4/6K1/k7 w - - 0 1 after 0 earlier positions at depth 1: \
-         the search scores d3b2 cp -600, the reference cp -500",
-        "a capture at the second ply taken back: the search scores cp 600, not the hand count cp 700",
-        "k7/8/1p6/1Q6/8/8/8/7K w - - 0 1 after 0 earlier positions at depth 1: \
-         the search scores b5c6 cp 0, the reference cp 800",
-    ],
-    // Standing pat in check, Black need not answer Qxd5+, which forks king
-    // and rook, nor Qa6+, after which Qxb6+ wins the pawn; and variations
-    // end in check.
-    [
-        "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1: principal variation ends in check after 1 plies, \
-         where the side to move may not stand pat",
-        "",
-        "",
-        "a capture that gives check, so that every reply is searched: the search scores cp 0, not the hand count cp 500",
-        "",
-        "1k1r4/8/7p/3n4/3R4/3R4/8/2B3K1 w - - 0 1: principal variation ends in check after 3 plies, \
-         where the side to move may not stand pat",
-        "a capture that stalemates past the horizon (D151): the search scores cp 800, not the hand count cp 900",
-    ],
-    // Without captures past the horizon, every exchange looks as it does
-    // today.
-    [
-        "a queen takes a defended pawn: the search chooses d1d5, which is taken back past the horizon",
-        "en passant opens a file: the search chooses e5d6, which is taken back past the horizon",
-        "an exchange that comes out even: the search chooses e4f6, which is taken back past the horizon",
-        "a capture that gives check, so that every reply is searched: the search chooses h1h4, which is taken back past the horizon",
-        "a promotion to a queen taken at once: the search chooses b7b8q, which is taken back past the horizon",
-        "a capture at the second ply taken back: the search chooses c1h6, which is taken back past the horizon",
-        "a capture that stalemates past the horizon (D151): the search scores cp 800, not the hand count cp 900",
-    ],
-    [""; 7],
-];
-
-/// `BROKEN` under `PeSTO`'s tables, on the staged successor of the
-/// exchanges: `python3 -I broken-exchanges.py --evaluation=tables
-/// past-the-horizon/exchanges.tsv` in expectations/piece-square-tables/.
-/// Standing pat in check changes nothing at the first exchange under the
-/// tables, where d1g4, the best move, gives no check; each of the first
-/// three breakages still fails at least one exchange, and no exchange ends
-/// in checkmate, so scoring one by the evaluation changes nothing.
-const BROKEN_UNDER_THE_TABLES: [[&str; 7]; 4] = [
     [
         "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1 after 0 earlier positions at depth 1: the search scores d1d4 cp -113, the reference cp 793",
         "en passant opens a file: the search scores cp 331, not the hand count cp -83",
@@ -306,15 +207,6 @@ const BROKEN_UNDER_THE_TABLES: [[&str; 7]; 4] = [
 #[test]
 fn the_search_meets_every_exchange() -> TestResult {
     let errors = errors(&exported)?;
-    assert_eq!(errors, [""; 7]);
-    Ok(())
-}
-
-/// `the_search_meets_every_exchange` on the staged successor.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn the_search_meets_every_exchange_under_the_tables() -> TestResult {
-    let errors = errors_of(&exported, EXCHANGES_UNDER_THE_TABLES)?;
     assert_eq!(errors, [""; 7]);
     Ok(())
 }

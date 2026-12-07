@@ -1,3 +1,12 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
 # Staged by fisher-a2q.1.1 on 2026-11-29 for fisher-a2q.1.2. See README.md.
 # D100 (fisher-r6y, 2026-11-29): Hash takes an integer from 1 to 33554432
 # MiB, default 16. An accepted value gets no response (the April 2006 UCI
@@ -17,7 +26,7 @@
 > isready
 < readyok
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 > quit
 ! exit

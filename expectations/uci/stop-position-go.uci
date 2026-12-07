@@ -1,3 +1,16 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
+# h8g8, the one legal move of 7k/8/5K1Q/8/8/8/8/8 b, scores cp -1022 at
+# depth 1 (the position after it is 1022 for White).
+# h8h7, the one legal move of 7k/8/5K2/6Q1/8/8/8/8 b, scores cp -1049 at
+# depth 1.
 # Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
 # file over its namesake in expectations/uci/. The search now looks past the
 # horizon (fisher-r6y D141 to D143); a node total stays exact only where no
@@ -29,7 +42,7 @@
 # without cutoffs before it.
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 > go infinite
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 > isready
 <* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
@@ -42,14 +55,14 @@
 < bestmove h8g8
 # A fresh search still uses the original position.
 > go
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 
 > go infinite
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 # Read through depth 4 before queuing D24. The runner checks variations
 # through depth 4 against its reference position, which changes when the
@@ -65,7 +78,7 @@
 > go
 <* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove h8g8
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -1049 nodes 1 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}

@@ -14,11 +14,10 @@ use rules::{Move, Position};
 use shakmaty::Chess;
 
 use super::{
-    CHOSEN, CHOSEN_UNDER_THE_TABLES, COUNTING_BEFORE_THE_ROOT,
-    COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES, Chosen, FORTRESS_BLACK_TO_MOVE,
+    CHOSEN_UNDER_THE_TABLES, COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES, Chosen,
     FORTRESS_UNDER_THE_TABLES, FORTRESS_UNDER_THE_TABLES_BLACK_TO_MOVE, PASSES,
-    WITHOUT_THE_SECOND_OCCURRENCE, WITHOUT_THE_SECOND_OCCURRENCE_UNDER_THE_TABLES,
-    any_second_occurrence, assert_errors, check_root_move,
+    WITHOUT_THE_SECOND_OCCURRENCE_UNDER_THE_TABLES, any_second_occurrence, assert_errors,
+    check_root_move,
 };
 use crate::{
     FinishedResult, Score, SearchResult,
@@ -345,16 +344,8 @@ fn errors_of(chosen_roots: &[Chosen], search: &Search) -> Vec<String> {
         .collect()
 }
 
+/// The reference agrees with the staged outcomes of `CHOSEN_UNDER_THE_TABLES`.
 #[test]
-fn the_reference_passes_the_checks_of_the_chosen_roots() -> TestResult {
-    reference_passes_the_checks_of(&CHOSEN)
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05), on `CHOSEN_UNDER_THE_TABLES`. fisher-b2e.4 removes the
-/// `ignore` and deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_reference_passes_the_checks_of_the_chosen_roots_under_the_tables() -> TestResult {
     reference_passes_the_checks_of(&CHOSEN_UNDER_THE_TABLES)
 }
@@ -368,22 +359,9 @@ fn reference_passes_the_checks_of(chosen_roots: &[Chosen]) -> TestResult {
     Ok(())
 }
 
-/// The search of fisher-01c.4, which knows the third occurrence only, fails
-/// at depths 5 and 6 in the fortress, as the ignored test does before
-/// fisher-01c.7, and as the reference without the second occurrence does.
+/// The exported search without the second-occurrence rule disagrees with the staged outcomes on
+/// the chosen roots.
 #[test]
-fn a_search_without_the_second_occurrence_fails() {
-    let third_only: DrawPolicy = |game, _| drawn_by_rule(game);
-    assert_errors(
-        &errors_of(&CHOSEN, &reference_under(third_only)),
-        &WITHOUT_THE_SECOND_OCCURRENCE,
-    );
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05). fisher-b2e.4 removes the `ignore` and deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_search_without_the_second_occurrence_fails_under_the_tables() {
     let third_only: DrawPolicy = |game, _| drawn_by_rule(game);
     assert_errors(
@@ -392,22 +370,9 @@ fn a_search_without_the_second_occurrence_fails_under_the_tables() {
     );
 }
 
-/// A search that counts a second occurrence before the root, or at it, fails
-/// as the reference that does: the scores at the return to the root at
-/// ply 4 and after two returns at depth 1, and elsewhere the lengths of its
-/// variations, which end early at a second occurrence that does not count.
+/// Counting an occurrence before the root makes the exported search disagree with the staged
+/// outcomes on the chosen roots.
 #[test]
-fn a_search_that_counts_a_second_occurrence_before_the_root_fails() {
-    assert_errors(
-        &errors_of(&CHOSEN, &reference_under(any_second_occurrence)),
-        &COUNTING_BEFORE_THE_ROOT,
-    );
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05). fisher-b2e.4 removes the `ignore` and deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_search_that_counts_a_second_occurrence_before_the_root_fails_under_the_tables() {
     assert_errors(
         &errors_of(
@@ -421,12 +386,9 @@ fn a_search_that_counts_a_second_occurrence_before_the_root_fails_under_the_tabl
 /// A search that ends a variation at a second occurrence but reports the
 /// material there fails the replay: such a variation scores 0.
 ///
-/// fisher-b2e.3 (2026-12-05) moved it to `FORTRESS_UNDER_THE_TABLES`, where
-/// the line draws at ply 5 under the material count and the tables alike
-/// (`expectations/piece-square-tables/fortress.py`), so it holds before and
-/// after fisher-b2e.4. In `FORTRESS` the tables put White ahead, and the
-/// draw is no longer the best line. Any score other than 0 is wrong here;
-/// cp -200 stands for the material.
+/// At `FORTRESS_UNDER_THE_TABLES` the line draws at ply 5
+/// (`expectations/piece-square-tables/fortress.py`). The test supplies cp
+/// -200 in place of cp 0 to exercise the rejection.
 #[test]
 fn a_search_that_scores_the_second_occurrence_by_material_fails_the_replay() -> TestResult {
     let reported = -200;
@@ -492,27 +454,9 @@ fn search_at_the_horizon_only(
     reference_under(policy)(earlier, position, depth, requested)
 }
 
-/// A search that scores a second occurrence after the root only at the
-/// horizon gives every chosen score, but in the fortress with White to move
-/// at depth 6 it plays through the second occurrence at ply 5 and ends at
-/// ply 6, on the second occurrence of the position after Black's first
-/// reply, at the horizon. The length catches it, and so would the prefixes
-/// (shown below). With Black to move at depth 6 it may pass, or break the tie
-/// for `a8b8 h1g1 b8a8 g1h1 a8b8 h1g1`, which plays through the second
-/// occurrence at ply 5 to the one at ply 6: 6 plies is a length the root
-/// allows, so only the prefixes catch it.
+/// `expectations/piece-square-tables/fortress.py --evaluation=tables`, with the second
+/// occurrence scored only at the horizon, gives the same errors on `CHOSEN_UNDER_THE_TABLES`.
 #[test]
-fn a_search_that_scores_the_second_occurrence_only_at_the_horizon_fails() {
-    second_occurrence_only_at_the_horizon_fails(&CHOSEN, FORTRESS_BLACK_TO_MOVE);
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): `expectations/piece-square-tables/fortress.py
-/// --evaluation=tables`, with the second occurrence scored only at the
-/// horizon, gives the same errors on `CHOSEN_UNDER_THE_TABLES`.
-/// fisher-b2e.4 removes the `ignore` and deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_search_that_scores_the_second_occurrence_only_at_the_horizon_fails_under_the_tables() {
     second_occurrence_only_at_the_horizon_fails(
         &CHOSEN_UNDER_THE_TABLES,
@@ -547,9 +491,8 @@ fn second_occurrence_only_at_the_horizon_fails(chosen_roots: &[Chosen], black_to
 /// the prefixes even when its score and its end are right: the position at
 /// ply 5 scores 0, so the variation ends there.
 ///
-/// fisher-b2e.3 (2026-12-05) moved it to `FORTRESS_UNDER_THE_TABLES`, where
-/// the same line draws at ply 5 under the material count and the tables
-/// alike, so it holds before and after fisher-b2e.4.
+/// The line at `FORTRESS_UNDER_THE_TABLES` reaches its second occurrence
+/// at ply 5, before the last move supplied by the test.
 #[test]
 fn a_variation_that_goes_on_after_the_second_occurrence_fails_the_prefixes() -> TestResult {
     let fortress = FORTRESS_UNDER_THE_TABLES;

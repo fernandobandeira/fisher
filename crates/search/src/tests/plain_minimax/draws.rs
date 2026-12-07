@@ -22,7 +22,7 @@
 //! All three apply at the horizon too, and a variation ends at a draw. The
 //! root is never scored as a draw; its root moves are. A checkmated position
 //! at a halfmove clock of 100 or more is scored as the copy scores it: by
-//! material at the horizon, as a checkmate before it. Stockfish 19's
+//! the evaluation at the horizon, as a checkmate before it. Stockfish 19's
 //! `Position::is_draw` does the same (revision `edb0d9d`, as
 //! `expectations/draws/README.md` records).
 //!
@@ -68,7 +68,7 @@ pub(in crate::tests) use past_the_horizon::{
 
 use super::{CHECKMATE, PlainMinimax, mate_within_depth_or_centipawns, minimax, order};
 use crate::{
-    Score, material,
+    Score, evaluate,
     tests::{
         draw_policy::drawn_by_rule_or_second_occurrence,
         draw_rules::drawn_by_rule,
@@ -497,7 +497,7 @@ fn search_moves_below(
     variations: &mut [Vec<Move>],
 ) -> i32 {
     let Some((best_variation, replies)) = variations.split_first_mut() else {
-        return material(position);
+        return evaluate(position);
     };
     best_variation.clear();
     let mut best_score = i32::MIN;

@@ -493,16 +493,8 @@ fn under(policy: DrawPolicy) -> impl Fn(&[Position], &Position, u8) -> Vec<(Scor
     }
 }
 
+/// The reference gives the staged scores of [`CHOSEN_UNDER_THE_TABLES`].
 #[test]
-fn the_reference_gives_the_chosen_scores() {
-    reference_gives_the_chosen_scores(&CHOSEN);
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05), on [`CHOSEN_UNDER_THE_TABLES`]. fisher-b2e.4 removes the
-/// `ignore` and deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_reference_gives_the_chosen_scores_under_the_tables() {
     reference_gives_the_chosen_scores(&CHOSEN_UNDER_THE_TABLES);
 }
@@ -512,18 +504,8 @@ fn reference_gives_the_chosen_scores(chosen_roots: &[Chosen]) {
     assert_eq!(errors, vec![String::new(); chosen_roots.len()]);
 }
 
-/// The cached form that the comparisons call scores every root move as the
-/// variations above do, and its root score is the best of them.
+/// The cached form agrees with the variations on [`CHOSEN_UNDER_THE_TABLES`].
 #[test]
-fn the_cached_form_agrees_with_the_variations() -> TestResult {
-    cached_form_agrees_with_the_variations(&CHOSEN)
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05), on [`CHOSEN_UNDER_THE_TABLES`]. fisher-b2e.4 removes the
-/// `ignore` and deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_cached_form_agrees_with_the_variations_under_the_tables() -> TestResult {
     cached_form_agrees_with_the_variations(&CHOSEN_UNDER_THE_TABLES)
 }
@@ -563,25 +545,7 @@ fn cached_form_agrees_with_the_variations(chosen_roots: &[Chosen]) -> TestResult
     Ok(())
 }
 
-/// D119 alone, the reference of fisher-01c.3, fails only at depths 5 and 6
-/// in the fortress, where the second occurrence after the root changes the
-/// score. After two returns it passes at every depth: there only the third
-/// counts. Every root move of the fortress with White to move is affected.
-pub(super) const WITHOUT_THE_SECOND_OCCURRENCE: [&[&str]; CHOSEN.len()] = [
-    PASSES,
-    &["the fortress, White to move at depth 5: * scores cp -200, not cp 0"],
-    &["the fortress, White to move at depth 6: * scores cp -200, not cp 0"],
-    PASSES,
-    &["the fortress, Black to move at depth 5: a8b8 scores cp 200, not cp 0"],
-    &["the fortress, Black to move at depth 6: a8b8 scores cp 200, not cp 0"],
-    PASSES,
-    PASSES,
-    PASSES,
-    PASSES,
-    PASSES,
-];
-
-/// [`WITHOUT_THE_SECOND_OCCURRENCE`] for [`CHOSEN_UNDER_THE_TABLES`], from
+/// `WITHOUT_THE_SECOND_OCCURRENCE` for [`CHOSEN_UNDER_THE_TABLES`], from
 /// `expectations/piece-square-tables/fortress.py --evaluation=tables` with
 /// D119 alone. Where every root move fails, each move's error is listed:
 /// which comes first depends on fisher's legal order.
@@ -607,16 +571,9 @@ pub(super) const WITHOUT_THE_SECOND_OCCURRENCE_UNDER_THE_TABLES: [&[&str]; CHOSE
     PASSES,
 ];
 
+/// Omitting the second occurrence changes only the staged scores and variations that depend on
+/// it.
 #[test]
-fn the_reference_without_the_second_occurrence_fails_only_where_it_matters() {
-    let errors = errors_of(&CHOSEN, &under(|game, _| drawn_by_rule(game)));
-    assert_errors(&errors, &WITHOUT_THE_SECOND_OCCURRENCE);
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05). fisher-b2e.4 removes the `ignore` and deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_reference_without_the_second_occurrence_fails_only_where_it_matters_under_the_tables() {
     let errors = errors_of(
         &CHOSEN_UNDER_THE_TABLES,
@@ -649,41 +606,7 @@ fn any_second_occurrence(game: &[Chess], _root: usize) -> bool {
     drawn_by_rule(game) || occurred_at_or_after(game, 0)
 }
 
-/// What a reference or search gives that counts a second occurrence before
-/// the root, or at it.
-///
-/// It scores the return to the root at ply 4 as 0 and g1h1 after two returns
-/// as 0 at depth 1. Where its scores are right, its variations end early, at
-/// a second occurrence that does not count: forced after two returns, where
-/// every line of g1h1 reaches the position after the game's third ply at
-/// once, and with Black to move at depth 5, where White's only draw is the
-/// return to the root. In the fortress at depth 5 or 6, White may draw at
-/// the root at ply 4 or later as D121 does; which it reports depends on the
-/// order of the king's moves, so either error is allowed.
-pub(super) const COUNTING_BEFORE_THE_ROOT: [&[&str]; CHOSEN.len()] = [
-    &["the fortress, White to move at depth 4: * scores cp 0, not cp -200"],
-    &[
-        "",
-        "the fortress, White to move at depth 5: * has a variation of 4 plies, not 5",
-    ],
-    &[
-        "",
-        "the fortress, White to move at depth 6: * has a variation of 4 plies, not 5",
-    ],
-    &["the fortress, Black to move at depth 4: a8b8 scores cp 0, not cp 200"],
-    &["the fortress, Black to move at depth 5: a8b8 has a variation of 4 plies, not 5"],
-    &[
-        "",
-        "the fortress, Black to move at depth 6: a8b8 has a variation of 4 plies, not 5 or 6",
-    ],
-    &["the fortress after two returns at depth 1: g1h1 scores cp 0, not cp -200"],
-    &["the fortress after two returns at depth 2: g1h1 has a variation of 1 ply, not 2"],
-    &["the fortress after two returns at depth 3: g1h1 has a variation of 1 ply, not 2"],
-    &["the fortress after two returns at depth 4: g1h1 has a variation of 1 ply, not 2"],
-    &["the fortress after two returns at depth 5: g1h1 has a variation of 1 ply, not 2"],
-];
-
-/// [`COUNTING_BEFORE_THE_ROOT`] for [`CHOSEN_UNDER_THE_TABLES`], from
+/// `COUNTING_BEFORE_THE_ROOT` for [`CHOSEN_UNDER_THE_TABLES`], from
 /// `expectations/piece-square-tables/fortress.py --evaluation=tables` with
 /// any second occurrence counted. As above, each root move's error is
 /// listed where the order decides which comes first.
@@ -714,38 +637,16 @@ pub(super) const COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES: [&[&str]; CHOSEN.len
     &["the fortress after two returns at depth 5: g1h1 has a variation of 1 ply, not 2"],
 ];
 
-/// The check above, seen failing on a reference that counts a second
-/// occurrence before the root.
+/// Counting occurrences before the root causes the staged disagreements.
 #[test]
-fn a_reference_that_counts_a_second_occurrence_before_the_root_fails() {
-    let errors = errors_of(&CHOSEN, &under(any_second_occurrence));
-    assert_errors(&errors, &COUNTING_BEFORE_THE_ROOT);
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05). fisher-b2e.4 removes the `ignore` and deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_reference_that_counts_a_second_occurrence_before_the_root_fails_under_the_tables() {
     let errors = errors_of(&CHOSEN_UNDER_THE_TABLES, &under(any_second_occurrence));
     assert_errors(&errors, &COUNTING_BEFORE_THE_ROOT_UNDER_THE_TABLES);
 }
 
-/// A reference that counts an earlier occurrence at the root, Stockfish's
-/// rule with `<=` in place of `<`, fails the return to the root at ply 4,
-/// and passes after two returns, where the root recurs only after a third
-/// occurrence has ended the variation.
+/// `fortress.py` gives the staged disagreements when it counts the root as an occurrence after
+/// it.
 #[test]
-fn a_reference_that_counts_the_root_as_after_it_fails() {
-    reference_that_counts_the_root_as_after_it_fails(&CHOSEN, COUNTING_BEFORE_THE_ROOT);
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05); `fortress.py` with an earlier occurrence at the root counted
-/// gives these rows. fisher-b2e.4 removes the `ignore` and deletes the test
-/// above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_reference_that_counts_the_root_as_after_it_fails_under_the_tables() {
     reference_that_counts_the_root_as_after_it_fails(
         &CHOSEN_UNDER_THE_TABLES,

@@ -702,12 +702,11 @@ positions of `strength/ordering-sample.tsv` and the 2,000 of
 `strength/series-openings.epd`; `counted.tsv` nine positions counted by hand,
 with the counts in the README. The Python references, the scripts that
 drive them, and both shakmaty replays of a principal variation read the
-tables behind a switch that keeps today's material output; the session
-restager `past-the-horizon/sessions.py` refuses the tables, which
-fisher-b2e.3 handles. The README lists
-which committed outputs a command regenerates and matched at HEAD with the
-switch on material, and which no command regenerates. The check of fisher's
-evaluation in the tests of `search` is ignored until fisher-b2e.4.
+tables. Both shakmaty replays now check that the evaluation at the end of
+a principal variation equals the reported score, where D5's fourth check
+applies. The `search` tests compare fisher's own evaluation against all
+2,309 staged values. The session restager `past-the-horizon/sessions.py`
+refuses the tables, which fisher-b2e.3 handles.
 
 fisher-b2e.3 wrote [`piece-square-tables/restage.py`](piece-square-tables/README.md#restaging-sessions-fisher-b2e3)
 on 2026-12-05 to restage sessions under the tables in its place. It reads a

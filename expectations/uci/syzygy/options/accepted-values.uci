@@ -1,3 +1,14 @@
+# Restaged by hand by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves
+# this file over its namesake in expectations/uci/syzygy/. The search then
+# evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163).
+# restage.py refuses this session (Syzygy options, tbhits), so its scores were
+# set by hand from ../../../searchmoves/reference.py --past-the-horizon
+# --evaluation=tables at depth 1, with no table probed: the starting position
+# scores cp 36 (g1f3 alone; no position within depth 1 has 4 pieces or fewer,
+# so nothing is probed and the 20 nodes stay). Nothing else changes; a score
+# quoted in an older comment below was counted by material.
+# expectations/piece-square-tables/uci/README.md lists each changed value.
+#
 # Staged by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03. See
 # ../../../syzygy/options/README.md. Run from the repository root.
 # D155: SyzygyProbeDepth takes an integer from 1 to 100, SyzygyProbeLimit
@@ -26,7 +37,7 @@
 > isready
 < readyok
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 > quit
 ! exit

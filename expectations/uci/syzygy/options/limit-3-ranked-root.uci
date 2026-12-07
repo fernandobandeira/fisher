@@ -1,3 +1,11 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/syzygy/options/. The search then
+# evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
+# the scores that are not table results come from them, not from the material
+# count. The records are those options.py --evaluation=tables sessions writes
+# (with --past-the-horizon where the session is past the horizon's);
+# expectations/piece-square-tables/uci/README.md lists each changed value.
+#
 # Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
 # random-4:136 of ../../../syzygy/search/root-ranks.tsv, a 4-piece won root the tables rank,
 # with SyzygyProbeLimit 3: the root has more pieces than the limit, so it is
@@ -29,7 +37,7 @@
 > setoption name SyzygyProbeLimit value 3
 > position fen 8/8/8/6K1/1Nk5/4p3/8/8 b - - 0 1
 > go depth 3
-< info depth 1 multipv 1 score cp 100 nodes {nodes} nps {nps} tbhits 0 time {time} pv c4b4
+< info depth 1 multipv 1 score cp 146 nodes {nodes} nps {nps} tbhits 0 time {time} pv c4b4
 < info depth 2 multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c4b4
 < info depth 3 multipv 1 score cp 19999 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c4b4
 < bestmove c4b4

@@ -13,7 +13,7 @@
 use rules::{Move, Position};
 
 use super::{
-    DEEPER_ENTRY_UNDER_THE_TABLES, DeeperEntry, Reference, is_quiet,
+    DeeperEntry, Reference, is_quiet,
     with_table::{FULL_WINDOW, PLY, ROOMY, at_ply, memory, search_to_the_end},
 };
 use crate::tests::MemoryWithTable;
@@ -92,13 +92,6 @@ fn check_a_quiet_table_move(reference: Reference) -> TestResult {
     check_a_quiet_table_move_of(reference, &Reference::deeper_entry())
 }
 
-/// `check_a_quiet_table_move` at `DEEPER_ENTRY_UNDER_THE_TABLES` (fisher-b2e.3).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn a_quiet_table_move_that_causes_a_cutoff_becomes_a_killer_move_under_the_tables() -> TestResult {
-    check_a_quiet_table_move_of(Reference::PastTheHorizon, &DEEPER_ENTRY_UNDER_THE_TABLES)
-}
-
 fn check_a_quiet_table_move_of(reference: Reference, entry: &DeeperEntry) -> TestResult {
     let position = Position::from_fen(entry.fen)?;
     let deeper = reference.minimax_at(&position, (PLY, entry.deeper));
@@ -142,13 +135,6 @@ fn a_table_move_that_captures_does_not_become_a_killer_move_past_the_horizon() -
 
 fn check_a_capturing_table_move(reference: Reference) -> TestResult {
     check_a_capturing_table_move_of(reference, &Reference::deeper_entry())
-}
-
-/// `check_a_capturing_table_move` at `DEEPER_ENTRY_UNDER_THE_TABLES` (fisher-b2e.3).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn a_table_move_that_captures_does_not_become_a_killer_move_under_the_tables() -> TestResult {
-    check_a_capturing_table_move_of(Reference::PastTheHorizon, &DEEPER_ENTRY_UNDER_THE_TABLES)
 }
 
 fn check_a_capturing_table_move_of(reference: Reference, entry: &DeeperEntry) -> TestResult {

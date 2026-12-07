@@ -1,3 +1,11 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/syzygy/options/. The search then
+# evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
+# the scores that are not table results come from them, not from the material
+# count. The records are those options.py --evaluation=tables sessions writes
+# (with --past-the-horizon where the session is past the horizon's);
+# expectations/piece-square-tables/uci/README.md lists each changed value.
+#
 # Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py on python-chess 1.11.2.
 # The root of ../../draws/fifty-moves.uci, at a halfmove clock of 99, with
 # the tables and Syzygy50MoveRule false. Every root move but c1c2 (Rxc2)
@@ -30,7 +38,7 @@
 > setoption name Syzygy50MoveRule value false
 > position fen 8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80
 > go depth 3
-< info depth 1 multipv 1 score cp 1400 nodes {nodes} nps {nps} tbhits 0 time {time} pv c1c2
+< info depth 1 multipv 1 score cp 1385 nodes {nodes} nps {nps} tbhits 0 time {time} pv c1c2
 < info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
 < info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
 < info depth 1 multipv 4 score cp 0 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}

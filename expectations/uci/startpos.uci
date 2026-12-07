@@ -1,3 +1,12 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables; a score quoted in an older comment below
+# was counted by material. expectations/piece-square-tables/uci/README.md
+# lists each changed value, old and new.
+# Under the tables the starting position scores cp 36, 0, 35 and 0 at depths
+# 1 to 4; g1f3 and d2d4 tie at depths 3 and 4, so bestmove stays {legal}.
 # Iterative deepening expectations from fisher-5sg.13, 2026-11-24.
 # Scores and per-ply counts independently enumerated with python-chess 1.11.2
 # (https://pypi.org/project/chess/1.11.2/) using fisher-2aj rules 1 to 7.
@@ -34,9 +43,9 @@
 < readyok
 > go
 # Rules 1 to 7 and 10. See the header for the published perft counts.
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 # The owner uses the starting position before any position command.
 < bestmove {legal}
@@ -44,9 +53,9 @@
 > position startpos
 > go
 # Rules 1 to 7 and 10. See the header for the published perft counts.
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # UCI quit.

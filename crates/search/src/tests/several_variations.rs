@@ -270,17 +270,10 @@ fn accepts_three_tied_root_moves_in_either_order() -> TestResult {
     Ok(())
 }
 
+/// To depth 2 the best move after the mate is g6g5 alone, cp 1049, by g6g5 h8h7
+/// (expectations/searchmoves/reference.py `--evaluation=tables`, at the horizon as
+/// `plain_minimax`).
 #[test]
-fn accepts_mate_before_centipawns_and_rejects_the_reversed_order() -> TestResult {
-    mate_before_centipawns(["g6h5", "h8g8"], 900)
-}
-
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): to depth 2 the
-/// best move after the mate is g6g5 alone, cp 1049, by g6g5 h8h7
-/// (expectations/searchmoves/reference.py `--evaluation=tables`, at the
-/// horizon as `plain_minimax`).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn accepts_mate_before_centipawns_and_rejects_the_reversed_order_under_the_tables() -> TestResult {
     mate_before_centipawns(["g6g5", "h8h7"], 1049)
 }
@@ -348,16 +341,9 @@ fn rejects_a_faster_loss_before_a_slower_loss() -> TestResult {
     )
 }
 
+/// `h8g8` scores cp -1022 at depth 1 (reference.py `--evaluation=tables`;
+/// `expectations/uci/go-infinite.uci` gives the same).
 #[test]
-fn rejects_the_wrong_count_for_the_setting_or_root() -> TestResult {
-    wrong_count(-900)
-}
-
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): h8g8 scores cp
-/// -1022 at depth 1 (reference.py `--evaluation=tables`; the staged
-/// successor of go-infinite.uci gives the same).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn rejects_the_wrong_count_for_the_setting_or_root_under_the_tables() -> TestResult {
     wrong_count(-1022)
 }
@@ -391,17 +377,10 @@ fn wrong_count(escape_score: i32) -> TestResult {
     )
 }
 
+/// The repeated move must hold the first place for the check to reach the second variation, so
+/// it is g1f3, best alone at cp 36 to depth 1 (reference.py `--evaluation=tables`; e2e4 scores
+/// cp 32 there).
 #[test]
-fn rejects_a_repeated_missing_or_illegal_root_move() -> TestResult {
-    repeated_missing_or_illegal_root_move(["e2e4", "e7e5"], EVEN)
-}
-
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): the repeated
-/// move must hold the first place for the check to reach the second
-/// variation, so it is g1f3, best alone at cp 36 to depth 1 (reference.py
-/// `--evaluation=tables`; e2e4 scores cp 32 there).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn rejects_a_repeated_missing_or_illegal_root_move_under_the_tables() -> TestResult {
     repeated_missing_or_illegal_root_move(["g1f3", "g8f6"], Score::Centipawns(36))
 }
@@ -424,15 +403,8 @@ fn repeated_missing_or_illegal_root_move(texts: [&str; 2], best: Score) -> TestR
     )
 }
 
+/// `e2e4` scores cp 32 to depth 1 (reference.py `--evaluation=tables`).
 #[test]
-fn rejects_wrong_centipawns_mate_distance_and_mate_winner() -> TestResult {
-    wrong_centipawns_mate_distance_and_mate_winner(0)
-}
-
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): e2e4 scores cp 32
-/// to depth 1 (reference.py `--evaluation=tables`).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn rejects_wrong_centipawns_mate_distance_and_mate_winner_under_the_tables() -> TestResult {
     wrong_centipawns_mate_distance_and_mate_winner(32)
 }
@@ -465,17 +437,10 @@ fn wrong_centipawns_mate_distance_and_mate_winner(e4_score: i32) -> TestResult {
     Ok(())
 }
 
+/// The root move must hold the first place for the check to reach its moves, so it is g1f3,
+/// best alone at cp 36 to depth 1 and cp 0 to depth 2 (reference.py `--evaluation=tables`, by
+/// g1f3 g8f6).
 #[test]
-fn rejects_illegal_and_wrong_length_variations() -> TestResult {
-    illegal_and_wrong_length(["e2e4", "e7e5"], [EVEN, EVEN])
-}
-
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): the root move
-/// must hold the first place for the check to reach its moves, so it is
-/// g1f3, best alone at cp 36 to depth 1 and cp 0 to depth 2 (reference.py
-/// `--evaluation=tables`, by g1f3 g8f6).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn rejects_illegal_and_wrong_length_variations_under_the_tables() -> TestResult {
     illegal_and_wrong_length(
         ["g1f3", "g8f6"],
@@ -501,22 +466,10 @@ fn illegal_and_wrong_length(texts: [&str; 2], [at_one, at_two]: [Score; 2]) -> T
     )
 }
 
+/// `a1a7` b5a7 is best alone at cp -156 to depth 2 (reference.py `--evaluation=tables`),
+/// and the replay's evaluation after a1a7 h8g8, `6k1/R7/8/1n6/8/8/7P/7K w`, is 303
+/// (expectations/piece-square-tables/pesto.py).
 #[test]
-fn rejects_an_exact_root_score_that_the_moves_do_not_support() -> TestResult {
-    // After Rxa7, ...Nxa7 leaves Black a knight against a pawn. ...Kg8
-    // leaves White a rook and a pawn against that knight instead, so it
-    // cannot explain cp -200. The pawn keeps the recapture out of the draws
-    // by rule: a king and knight against a king is insufficient material
-    // (fisher-01c.3).
-    unsupported_exact_root_score(-200, "ends with material 300, not the score -200")
-}
-
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): a1a7 b5a7 is
-/// best alone at cp -156 to depth 2 (reference.py `--evaluation=tables`),
-/// and the replay's evaluation after a1a7 h8g8, `6k1/R7/8/1n6/8/8/7P/7K
-/// w`, is 303 (expectations/piece-square-tables/pesto.py).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn rejects_an_exact_root_score_that_the_moves_do_not_support_under_the_tables() -> TestResult {
     unsupported_exact_root_score(-156, "ends with evaluation 303, not the score -156")
 }
@@ -533,17 +486,10 @@ fn unsupported_exact_root_score(score: i32, reason: &str) -> TestResult {
     )
 }
 
+/// Both variations must hold their places for the check to reach the copied reply, so they are
+/// g1f3 g8f6, best alone at cp 0 to depth 2, and d2d4, second alone at cp -1 (reference.py
+/// `--evaluation=tables`).
 #[test]
-fn rejects_a_reply_copied_from_a_different_variation() -> TestResult {
-    reply_copied_from_a_different_variation((["d2d4", "e7e5"], EVEN), ("e2e4", EVEN))
-}
-
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): both variations
-/// must hold their places for the check to reach the copied reply, so they
-/// are g1f3 g8f6, best alone at cp 0 to depth 2, and d2d4, second alone at
-/// cp -1 (reference.py `--evaluation=tables`).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn rejects_a_reply_copied_from_a_different_variation_under_the_tables() -> TestResult {
     reply_copied_from_a_different_variation(
         (["g1f3", "g8f6"], Score::Centipawns(0)),
@@ -574,33 +520,14 @@ fn reply_copied_from_a_different_variation(
     )
 }
 
-/// Variation 1 comes from plain minimax, the reference `check_variations`
-/// judges by, so the check reaches variation 2 whatever horizon fisher's
-/// search has: fed fisher's own first variation, it stopped at variation 1
-/// once the search looked past the horizon (fisher-esh.10).
+/// At perft position 2, d5d6 is still second to depth 3 (cp 343, e2a6 first at cp 415), but
+/// none of its three-ply variations through a reply that is not best ends at cp 343, so the
+/// replay would reject it before the prefixes. The root is `8/5n2/8/5K2/8/7r/4B3/2k5 w`, found
+/// by a seeded search with expectations/searchmoves/reference.py `--evaluation=tables` at the
+/// horizon: e2c4 is best alone at cp -436 and f5f6 second alone at cp -438 to depth 3. f5f6
+/// f7g5 f6g6 ends at -438 for White (pesto.py), but after f7g5 White takes the knight with
+/// f6g5, cp -162 to depth 1.
 #[test]
-fn rejects_a_later_variation_with_a_worse_reply() -> TestResult {
-    later_variation_with_a_worse_reply(
-        "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
-        (["d5d6", "h3g2", "e2a6"], 200),
-        concat!(
-            "after h3g2, 2 plies into the principal variation, ",
-            "plain minimax scores Centipawns(800), not Centipawns(200)"
-        ),
-    )
-}
-
-/// The check above under `PeSTO`'s tables (fisher-b2e.3). At perft position
-/// 2, d5d6 is still second to depth 3 (cp 343, e2a6 first at cp 415), but
-/// none of its three-ply variations through a reply that is not best ends
-/// at cp 343, so the replay would reject it before the prefixes. The root
-/// is `8/5n2/8/5K2/8/7r/4B3/2k5 w`, found by a seeded search with
-/// expectations/searchmoves/reference.py `--evaluation=tables` at the
-/// horizon: e2c4 is best alone at cp -436 and f5f6 second alone at cp -438
-/// to depth 3. f5f6 f7g5 f6g6 ends at -438 for White (pesto.py), but after
-/// f7g5 White takes the knight with f6g5, cp -162 to depth 1.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn rejects_a_later_variation_with_a_worse_reply_under_the_tables() -> TestResult {
     later_variation_with_a_worse_reply(
         "8/5n2/8/5K2/8/7r/4B3/2k5 w - - 0 1",
@@ -680,24 +607,6 @@ fn plain_first_variation(root: &Position, depth: u8) -> Option<(Score, Vec<Move>
 #[test]
 #[ignore = "run once in release mode by scripts/check"]
 fn plain_minimax_passes_the_comparison_corpus() -> TestResult {
-    check_comparison_corpus(plain_first_variation, |root, depth, requested| {
-        Some(scored_variations(root, depth, requested))
-    })
-}
-
-/// The check above with the draws by rule of D119 on both sides (fisher-b2e.3,
-/// the owner's decisions of 2026-12-06): plain minimax with the draws, given
-/// no earlier positions, produces and judges the variations, so the
-/// reference and the D5 replay apply the same draws. Under `PeSTO`'s tables the
-/// check above fails at `k7/8/1QK5/8/8/8/8/8 w - - 0 1`, depth 2: after b6a7
-/// a8a7 the replay scores king against king 0 and plain minimax by the tables
-/// (`the_draws_change_the_staged_scores_under_the_tables` in `draws.rs`). By
-/// the material count the two plain minimaxes agree on the whole corpus, so
-/// this passes today too. fisher-b2e.4 moves this body into the check above,
-/// which `scripts/check` runs by name, and deletes this one.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn plain_minimax_passes_the_comparison_corpus_under_the_tables() -> TestResult {
     check_corpus(
         Judge::WithTheDraws,
         |visit| visit_comparison_corpus(visit),

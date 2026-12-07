@@ -1,40 +1,59 @@
-# Staged by fisher-wkh.4 on 2026-11-30 for fisher-wkh.5 and fisher-a2q.7.
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/syzygy/search/. The search then
+# evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
+# the scores below that are not table results come from them, not from the
+# material count. expectations/piece-square-tables/uci/README.md lists each
+# changed value, old and new.
+#
+# Restaged by fisher-esh.8 on 2026-12-02 for fisher-esh.5, which moves this
+# file over its namesake in expectations/uci/syzygy/search/, where the
+# transcript runner plays it. The search then looks past the horizon
+# (fisher-r6y D141 to D143, D151), where no table is probed (D142) and nothing
+# is remembered.
+# expectations/past-the-horizon/README.md lists each changed value, old and
+# new, and its source.
+# Successor of drawn-capture.uci, staged by fisher-wkh.4 on 2026-11-30 for fisher-wkh.5
+# and fisher-a2q.7, whose sources stand: fisher-r6y D128, D130, D131, D137.
 #
 # Black to move, two knights against a pawn. d3e5 (Nxe5) wins the pawn and
-# leaves two knights against a king: by material the best move (cp 600), but a
-# draw in the table, so D128 scores it cp 0 from depth 2 and the variation
-# ends there. With the tables, the moves that keep White's pawn on the board,
-# 5 pieces and outside the tables, score by material.
+# leaves two knights against a king: at depth 1, where nothing is probed, the
+# best move (cp 551), but a draw in the table, so D128 scores it cp 0 from
+# depth 2 and the variation ends there. With the tables, the moves that keep
+# White's pawn on the board, 5 pieces and outside the tables, score by the
+# evaluation: d3c5 and d3f4 share cp 448 at depth 2, and d3c5 alone is best
+# at depths 3 and 4 (cp 486).
 #
 # Run from the repository root: SyzygyPath test-data/syzygy is the 3 and 4
 # piece set of D131. The Found line is Stockfish's (D130, as in
-# ../../uci/found-files.uci). tbhits is written while tables are loaded
+# ../../../uci/syzygy/found-files.uci). tbhits is written while tables are loaded
 # (D130), after nps, and totals the successful probes since go, as nodes
 # does. It is 0 at a depth where no position the search can reach is probed,
 # and {tbhits}, a positive count, from the depth where a root move enters a
 # table position: the search visits every root move, and probes the position
 # it reaches once a ply of depth remains below it.
 # MultiPV 1: the best variation alone. Its score is literal at every depth,
-# because no remembered score can change it (README.md, Remembered scores).
+# because no remembered score can change it (../../../syzygy/search/README.md, Remembered scores).
 # The pv and bestmove are literal where one root move holds the best score
 # whatever is remembered and one variation reaches it, and {pv} and {legal}
 # otherwise. {nodes} at every depth: they depend on cutoffs.
 #
-# Scores: reference.py, plain minimax with the draws of D119 and the tables of
-# D128 probed by python-chess 1.11.2, and its output in reference.txt. The
-# reference in the tests of search, probing by shakmaty-syzygy 0.28.1, gives
-# every score of root-scores.tsv.
-# Produced by search.py sessions; do not edit by hand.
+# Scores: reference.py --past-the-horizon, plain minimax with the draws of
+# D119 and the tables of D128 probed by python-chess 1.11.2 inside the depth
+# only, and its output in ../reference.txt. The reference in the tests of
+# search that looks past the horizon, probing by shakmaty-syzygy 0.28.1, gives
+# every score of ../root-scores.tsv.
+# Produced by search.py sessions --past-the-horizon
+# --evaluation=tables; do not edit by hand.
 
 > setoption name MultiPV value 1
 > setoption name SyzygyPath value test-data/syzygy
 < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
 > position fen 8/8/7k/n3P3/8/3n4/4K3/8 b - - 0 1
 > go depth 4
-< info depth 1 multipv 1 score cp 600 nodes {nodes} nps {nps} tbhits 0 time {time} pv d3e5
-< info depth 2 multipv 1 score cp 500 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
-< info depth 3 multipv 1 score cp 500 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
-< info depth 4 multipv 1 score cp 500 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
-< bestmove {legal}
+< info depth 1 multipv 1 score cp 551 nodes {nodes} nps {nps} tbhits 0 time {time} pv d3e5
+< info depth 2 multipv 1 score cp 448 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 486 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d3c5 e2e3 a5c4 e3d4
+< info depth 4 multipv 1 score cp 486 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv d3c5 e2e3 a5c4 e3d4
+< bestmove d3c5
 > quit
 ! exit

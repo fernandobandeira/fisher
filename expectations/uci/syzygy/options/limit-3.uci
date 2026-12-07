@@ -1,3 +1,11 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/syzygy/options/. The search then
+# evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
+# the scores that are not table results come from them, not from the material
+# count. The records are those options.py --evaluation=tables sessions writes
+# (with --past-the-horizon where the session is past the horizon's);
+# expectations/piece-square-tables/uci/README.md lists each changed value.
+#
 # Written by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03 with options.py sessions --past-the-horizon on python-chess 1.11.2.
 # Successor of the depth-limited session for a search that looks past the horizon
 # (fisher-esh.5, fisher-r6y D141 to D143, D151): staged with it, to replace it
@@ -5,7 +13,7 @@
 # activated. No table is probed at the horizon or past it (D142).
 #
 # won-capture with SyzygyProbeLimit 3: the position after d4e5 (Kxe5), 4
-# pieces, is never probed. At depth 2 f2d3 is chosen at cp 400, where the
+# pieces, is never probed. At depth 2 f2d3 is chosen at cp 398, where the
 # successor of won-capture.uci past the horizon chooses d4e5 at cp 19999. The
 # session stops at depth 2, as the depth-limited session does.
 #
@@ -33,8 +41,8 @@
 > setoption name SYZYGYPROBELIMIT value 3
 > position fen 8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1
 > go depth 2
-< info depth 1 multipv 1 score cp 300 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
-< info depth 2 multipv 1 score cp 400 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
+< info depth 1 multipv 1 score cp 314 nodes {nodes} nps {nps} tbhits 0 time {time} pv f2d3
+< info depth 2 multipv 1 score cp 398 nodes {nodes} nps {nps} tbhits 0 time {time} pv {pv}
 < bestmove f2d3
 > quit
 ! exit

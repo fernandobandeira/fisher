@@ -264,25 +264,10 @@ fn every_staged_variation_replays() -> TestResult {
     Ok(())
 }
 
-/// D137 in the replay (fisher-wkh.4's review): random-3:320 of
-/// `root-ranks.tsv`, a root the committed tables hold, at depth 2. With DTZ
-/// nothing below it is probed, so c6c5 needs White's reply and scores cp 100
-/// by material, and c6c5 alone with cp 19999 is rejected. With the WDL
-/// files alone the root is won and probing stays on, so c6c5 alone with cp
-/// 19999 replays. A replay that ignores D137 accepts c6c5 alone with DTZ.
+/// With DTZ, c6c5 is followed by e1e2 alone and scores cp 65, from
+/// `expectations/searchmoves/reference.py --past-the-horizon --evaluation=tables` at depth 2
+/// (`expectations/syzygy/search/search.py`'s D137 check expects the same).
 #[test]
-fn the_replay_follows_d137_below_a_root_in_the_tables() -> TestResult {
-    replay_follows_d137(100, "e1d2")
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): with DTZ, c6c5 is followed by e1e2 alone and scores cp 65,
-/// from `expectations/searchmoves/reference.py --past-the-horizon
-/// --evaluation=tables` at depth 2 (`expectations/syzygy/search/search.py`'s
-/// D137 check expects the same). fisher-b2e.4 removes the `ignore` and
-/// deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_replay_follows_d137_below_a_root_in_the_tables_under_the_tables() -> TestResult {
     replay_follows_d137(65, "e1e2")
 }
@@ -758,22 +743,12 @@ fn with_dtz_a_root_in_the_tables_probes_nothing_below_it() -> TestResult {
         checked += 1;
     }
     assert_eq!(checked, 57, "roots of 3 and 4 pieces");
-    let random_3_320 = Position::from_fen("8/8/2p5/8/8/8/k7/4K3 b - - 0 1")?;
-    assert_eq!(
-        root_move_score(&committed, &random_3_320, 2, "c6c5"),
-        Some("cp 100".to_owned())
-    );
     Ok(())
 }
 
-/// The successor of the last assertion of the test above under `PeSTO`'s
-/// tables (fisher-b2e.3, 2026-12-05): with DTZ nothing is probed below
-/// random-3:320, so c6c5 scores by the evaluation at depth 2, cp 65
-/// (`expectations/searchmoves/reference.py --past-the-horizon
-/// --evaluation=tables`). fisher-b2e.4 removes the `ignore` and deletes that
-/// assertion.
+/// With DTZ nothing is probed below random-3:320, so c6c5 scores by the evaluation at depth 2,
+/// cp 65 (`expectations/searchmoves/reference.py --past-the-horizon --evaluation=tables`).
 #[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn with_dtz_random_3_320_scores_c6c5_by_the_tables() -> TestResult {
     let committed = TableSearch {
         tables: tables(COMMITTED),
@@ -842,20 +817,9 @@ fn at_the_horizon(tables: &Tables, position: &Chess, ply: u8, _: usize) -> Optio
     d128(tables, position, ply, 1)
 }
 
+/// The broken reference disagrees with the staged score of cp 373, from
+/// `expectations/syzygy/search/root-scores.tsv`.
 #[test]
-fn a_reference_that_probes_at_the_horizon_fails() {
-    assert_eq!(
-        first_disagreement(at_the_horizon),
-        "won-capture at depth 1: d4e5 scores cp 19999, not cp 400"
-    );
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): the broken reference is still caught, and the staged score
-/// it disagrees with is cp 373, from `expectations/piece-square-tables/syzygy/search/root-scores.tsv`.
-/// fisher-b2e.4 removes the `ignore` and deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_reference_that_probes_at_the_horizon_fails_under_the_tables() {
     assert_eq!(
         first_disagreement(at_the_horizon),
@@ -894,20 +858,10 @@ fn at_any_clock(tables: &Tables, position: &Chess, ply: u8, remaining: usize) ->
         .flatten()
 }
 
+/// The broken reference disagrees with the staged score of e1e2's cp 225 (the first root move
+/// it disagrees on is e1e2, not e1f2), from
+/// `expectations/syzygy/search/root-scores.tsv`.
 #[test]
-fn a_reference_that_probes_at_any_halfmove_clock_fails() {
-    assert_eq!(
-        first_disagreement(at_any_clock),
-        "won-capture-castling at depth 2: e1f2 scores cp 19999, not cp 400"
-    );
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): the broken reference is still caught, and the staged score
-/// it disagrees with is e1e2's cp 225 (the first root move it disagrees on is e1e2, not e1f2), from `expectations/piece-square-tables/syzygy/search/root-scores.tsv`.
-/// fisher-b2e.4 removes the `ignore` and deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_reference_that_probes_at_any_halfmove_clock_fails_under_the_tables() {
     assert_eq!(
         first_disagreement(at_any_clock),
@@ -929,20 +883,9 @@ fn despite_castling(tables: &Tables, position: &Chess, ply: u8, remaining: usize
     tables.wdl(&without).map(|wdl| probe_score(wdl, ply))
 }
 
+/// The broken reference disagrees with the staged score of cp -258, from
+/// `expectations/syzygy/search/root-scores.tsv`.
 #[test]
-fn a_reference_that_probes_despite_a_castling_right_fails() {
-    assert_eq!(
-        first_disagreement(despite_castling),
-        "castling-right-kept at depth 2: b3a2 scores cp -19999, not cp -400"
-    );
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): the broken reference is still caught, and the staged score
-/// it disagrees with is cp -258, from `expectations/piece-square-tables/syzygy/search/root-scores.tsv`.
-/// fisher-b2e.4 removes the `ignore` and deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_reference_that_probes_despite_a_castling_right_fails_under_the_tables() {
     assert_eq!(
         first_disagreement(despite_castling),
@@ -975,20 +918,9 @@ fn draws_as_material(
     d128(tables, position, ply, remaining).filter(|&probe| probe != Probe::Exact(0))
 }
 
+/// The broken reference disagrees with the staged score of cp 0, and the reference's own score
+/// is cp 117, from `expectations/syzygy/search/root-scores.tsv`.
 #[test]
-fn a_reference_that_ignores_a_drawn_table_fails() {
-    assert_eq!(
-        first_disagreement(draws_as_material),
-        "won-capture at depth 3: d4d5 scores cp 100, not cp 0"
-    );
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05): the broken reference is still caught, and the staged score
-/// it disagrees with is still cp 0, and the reference's own score is cp 117, from `expectations/piece-square-tables/syzygy/search/root-scores.tsv`.
-/// fisher-b2e.4 removes the `ignore` and deletes the test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_reference_that_ignores_a_drawn_table_fails_under_the_tables() {
     assert_eq!(
         first_disagreement(draws_as_material),
@@ -1858,15 +1790,8 @@ fn a_corrupt_wdl_needed_after_dtz_fallback_reaches_the_caller() -> TestResult {
     Ok(())
 }
 
+/// The position evaluates to 234 for White (expectations/piece-square-tables/pesto.py).
 #[test]
-fn depth_zero_neither_ranks_nor_reads_the_tables() -> TestResult {
-    depth_zero_neither_ranks_nor_reads(200)
-}
-
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): the position
-/// evaluates to 234 for White (expectations/piece-square-tables/pesto.py).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn depth_zero_neither_ranks_nor_reads_the_tables_under_the_tables() -> TestResult {
     depth_zero_neither_ranks_nor_reads(234)
 }

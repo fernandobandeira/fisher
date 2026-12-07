@@ -81,18 +81,7 @@ fn eleven_milliseconds_allows_a_node_at_zero_elapsed() {
     );
 }
 
-/// On the fork of `fork`, whose depth 1 plays its 15 legal moves whether the
-/// search stops at the horizon or looks past it (fisher-qd7). The clock is
-/// read every 20 nodes and at each finished depth; node 20 falls inside
-/// depth 2.
 #[test]
-fn expiry_or_interrupt_inside_depth_two_keeps_the_puzzle_move()
--> Result<(), Box<dyn std::error::Error>> {
-    expiry_or_interrupt_inside_depth_two(Evaluation::MaterialCount)
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn expiry_or_interrupt_inside_depth_two_keeps_the_puzzle_move_under_the_tables()
 -> Result<(), Box<dyn std::error::Error>> {
     expiry_or_interrupt_inside_depth_two(Evaluation::PieceSquareTables)
@@ -149,17 +138,7 @@ fn expiry_or_interrupt_inside_depth_two(
     Ok(())
 }
 
-/// On the root with one legal move (`one_reply`), whose depth 2 ends at
-/// node 20 whether the search stops at the horizon or looks past it, and
-/// under either evaluation; node 22 is the second of depth 3, as node 21
-/// was on the blocked pawns (fisher-qd7, fisher-b2e.3).
 #[test]
-fn expiry_inside_depth_three_keeps_the_second_variation() -> std::io::Result<()> {
-    expiry_inside_depth_three(Evaluation::MaterialCount)
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn expiry_inside_depth_three_keeps_the_second_variation_under_the_tables() -> std::io::Result<()> {
     expiry_inside_depth_three(Evaluation::PieceSquareTables)
 }
@@ -205,12 +184,6 @@ fn expiry_inside_depth_three(evaluation: Evaluation) -> std::io::Result<()> {
 }
 
 #[test]
-fn expiry_after_a_root_move_does_not_report_an_unfinished_depth() -> std::io::Result<()> {
-    expiry_after_a_root_move(Evaluation::MaterialCount)
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn expiry_after_a_root_move_does_not_report_an_unfinished_depth_under_the_tables()
 -> std::io::Result<()> {
     expiry_after_a_root_move(Evaluation::PieceSquareTables)
@@ -259,12 +232,6 @@ fn expiry_after_a_root_move(evaluation: Evaluation) -> std::io::Result<()> {
 }
 
 #[test]
-fn largest_movetime_survives_thirty_nine_milliseconds() -> std::io::Result<()> {
-    largest_movetime(Evaluation::MaterialCount)
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn largest_movetime_survives_thirty_nine_milliseconds_under_the_tables() -> std::io::Result<()> {
     largest_movetime(Evaluation::PieceSquareTables)
 }
@@ -333,7 +300,7 @@ fn assert_depth(root: Root, report: &FinishedDepth, (depth, nodes, millis): (u8,
 fn reads_elapsed_time_at_depth_boundaries_and_every_1024_nodes() {
     // Only the totals are checked, which hold under either evaluation.
     let request = timed_request(
-        one_reply(Color::White, Evaluation::MaterialCount).position,
+        one_reply(Color::White, Evaluation::PieceSquareTables).position,
         50,
         false,
     );
@@ -446,19 +413,7 @@ fn assert_expired_terminal_root(fen: &str, score: Score) -> Result<(), rules::Fe
     Ok(())
 }
 
-/// The third case reads the clock at the second node of depth 3, on the
-/// root with one legal move (`one_reply`), whose depth 2 ends at node 20
-/// whether the search stops at the horizon or looks past it, and under
-/// either evaluation; on the blocked pawns it read it at node 21
-/// (fisher-qd7), and on the starting position at node 81. The clock is read
-/// every 22 nodes; the first two cases end before node 22 either way.
 #[test]
-fn counts_entries_until_nodes_or_movetime_refuses_entry() {
-    counts_entries_until_refused(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn counts_entries_until_nodes_or_movetime_refuses_entry_under_the_tables() {
     counts_entries_until_refused(Evaluation::PieceSquareTables);
 }
@@ -498,12 +453,6 @@ fn counts_entries_until_refused(evaluation: Evaluation) {
 }
 
 #[test]
-fn explicit_depth_ends_search_before_movetime() {
-    explicit_depth_before_movetime(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn explicit_depth_ends_search_before_movetime_under_the_tables() {
     explicit_depth_before_movetime(Evaluation::PieceSquareTables);
 }

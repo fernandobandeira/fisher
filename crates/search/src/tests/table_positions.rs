@@ -370,23 +370,16 @@ pub(super) struct DeeperEntry {
     pub(super) capture_at_deeper: Score,
 }
 
-/// Chosen by the check author of fisher-qd7 against the reference past the horizon
-/// (`print`, and reference.py `--past-the-horizon`). White's rook can take
-/// the pawn on d4, which nothing takes back: +200 to one ply, where every
-/// other move but Rd3 (which the knight takes) keeps +100. To two plies
-/// Black answers Rxd4 with Ne2+, a check that forks the king and the rook,
-/// so the rook is lost after the king moves and only kings and a knight are
-/// left, a draw by rule: 0. A quiet check is not tried past the horizon
-/// (D142), so one ply does not see it. The best moves to two plies are the
-/// quiet rook and king moves that keep +100 (Rc1 is forked by Ne2+ too),
-/// and after each Black has no capture and is not in check.
+/// Under `PeSTO`'s tables, to two plies d1f1 alone is best, cp 104, quiet, and leaves Black no capture
+/// and no check; to one ply Rxd4 alone is best, cp 222, and d1f1 scores
+/// 109; Rxd4 scores 0 to two plies (Ne2+ and Nxd4, a knight against a king).
 pub(super) const DEEPER_ENTRY_PAST_THE_HORIZON: DeeperEntry = DeeperEntry {
     fen: "7k/8/8/8/3p1n2/8/8/3R2K1 w - - 0 1",
     deeper: 2,
     shallower: 1,
-    deeper_score: Score::Centipawns(100),
-    shallower_score: Score::Centipawns(200),
-    quiet_at_shallower: Score::Centipawns(100),
+    deeper_score: Score::Centipawns(104),
+    shallower_score: Score::Centipawns(222),
+    quiet_at_shallower: Score::Centipawns(109),
     capture_at_deeper: Score::Centipawns(0),
 };
 
@@ -443,45 +436,11 @@ pub(super) const LOSING_CAPTURE_COLORS_SWAPPED_AFTER: [&str; 2] = ["c8b8", "c8c7
 /// so a table that stores a bound wrongly can be seen to.
 pub(super) const MINOR_PIECES: &str = "4k3/3p4/8/1n6/8/2B5/3P4/4K3 w - - 0 1";
 
-// The witnesses under `PeSTO`'s tables (fisher-b2e.3). By the material
-// count the witnesses `DEEPER_ENTRY_PAST_THE_HORIZON`, `LOSING_CAPTURE` and
-// `TIE_AFTER_THE_PREVIOUS_VARIATION` hold with the values above; under the
-// tables their scores change or their ties go. Each successor is chosen
-// with expectations/searchmoves/reference.py `--past-the-horizon
-// --evaluation=tables` and checked with the references of these tests under
-// the tables (expectations/piece-square-tables/table-witnesses.md).
-// fisher-b2e.4 replaces each constant by its successor, named with
-// `_UNDER_THE_TABLES` in place of `_PAST_THE_HORIZON` or added, and deletes
-// the successors of the checks that read them (`..._under_the_tables`).
-
-/// `DEEPER_ENTRY_PAST_THE_HORIZON` under the tables, the same position: to
-/// two plies d1f1 alone is best, cp 104, quiet, and leaves Black no capture
-/// and no check; to one ply Rxd4 alone is best, cp 222, and d1f1 scores
-/// 109; Rxd4 scores 0 to two plies (Ne2+ and Nxd4, a knight against a king).
-pub(super) const DEEPER_ENTRY_UNDER_THE_TABLES: DeeperEntry = DeeperEntry {
-    fen: "7k/8/8/8/3p1n2/8/8/3R2K1 w - - 0 1",
-    deeper: 2,
-    shallower: 1,
-    deeper_score: Score::Centipawns(104),
-    shallower_score: Score::Centipawns(222),
-    quiet_at_shallower: Score::Centipawns(109),
-    capture_at_deeper: Score::Centipawns(0),
-};
-
-/// `LOSING_CAPTURE`'s best moves to its remaining depth, with their score,
-/// and each move of `LOSING_CAPTURE_AFTER` with Black's best reply after it:
-/// both keep the pawn at cp -400 by the material count.
-const LOSING_CAPTURE_BEST: LosingCaptureScores = LosingCaptureScores {
-    best: &LOSING_CAPTURE_AFTER,
-    score: -400,
-    replies: [400, 400],
-};
-
 /// Under the tables Kc2 alone is best, cp -397, and Kb1 scores -402; after
 /// either, Rxb2+ is still Black's only capture and loses the rook (cp 0),
 /// and Black's best reply is cp 397 or 402. `LOSING_CAPTURE_AFTER` keeps
 /// both moves, which the sequences of `with_scores` read.
-const LOSING_CAPTURE_BEST_UNDER_THE_TABLES: LosingCaptureScores = LosingCaptureScores {
+const LOSING_CAPTURE_BEST: LosingCaptureScores = LosingCaptureScores {
     best: &["c1c2"],
     score: -397,
     replies: [402, 397],
@@ -931,12 +890,6 @@ fn a_deeper_entry_scores_its_position_differently() -> TestResult {
     deeper_entry_scores_differently(&Reference::deeper_entry())
 }
 
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn a_deeper_entry_scores_its_position_differently_under_the_tables() -> TestResult {
-    deeper_entry_scores_differently(&DEEPER_ENTRY_UNDER_THE_TABLES)
-}
-
 fn deeper_entry_scores_differently(entry: &DeeperEntry) -> TestResult {
     let reference = Reference::PastTheHorizon;
     let root = Position::from_fen(entry.fen)?;
@@ -1062,16 +1015,6 @@ fn black_s_only_capture_loses_the_rook_after_the_moves_that_keep_the_pawn() -> T
     let reference = Reference::PastTheHorizon;
     check_the_losing_capture(reference, &LOSING_CAPTURE_BEST)?;
     Ok(())
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn black_s_only_capture_loses_the_rook_after_the_moves_that_keep_the_pawn_under_the_tables()
--> TestResult {
-    check_the_losing_capture(
-        Reference::PastTheHorizon,
-        &LOSING_CAPTURE_BEST_UNDER_THE_TABLES,
-    )
 }
 
 /// The losing capture's best moves and score are `expected`'s, and after
@@ -1303,48 +1246,43 @@ fn fullmove(position: Position) -> String {
         .to_owned()
 }
 
-/// The positions of `strength/ordering-sample.tsv` (drawn 2026-11-27) on
-/// which, deepening to depth 4 with the move order memory of one `go`, the
-/// first variation at a setting of 2, 3 or 255 differed from the result at a
-/// setting of 1 at some depth: every such position among the 300, at 9ad1cba
-/// (fisher-cba.4, the table's move tried first), with the table of 4,096
-/// entries that `MemoryWithTable::default()` builds for these tests. The
-/// search chose only which positions; the expected value is the rule of D48
-/// and D73, the result at a setting of 1. At 0ea2f52 (fisher-cba.3, no table)
-/// every setting gives the same first variation on each. The first is the one
-/// both reviews of fisher-cba.4 reported. If the table's size in the tests or
-/// the move order changes, these may stop showing a difference: run the
-/// check over the whole sample again and say so in the report.
+/// The positions on which, deepening to depth 4 with the move order memory
+/// of one `go`, the first variation at a setting of 2, 3 or 255 differs from
+/// the result at a setting of 1 at some depth when the table's move loses its
+/// order in a tie. Chosen under `PeSTO`'s tables (fisher-b2e.4) with the
+/// table of 4,096 entries that `MemoryWithTable::default()` builds for these
+/// tests, among 4,293 positions: the 300 of `strength/ordering-sample.tsv`
+/// (drawn 2026-11-27) and 3,993 of 4,000 seeded walks from the starting
+/// position (`SplitMix64`, seed 20261206, 6 to 35 plies, each move drawn
+/// uniformly from the legal moves; the 7 walks that end where no legal move
+/// is left are skipped). Two broken copies show a difference at the same 12
+/// positions, and these are all of them: `BestReply::wins_tie` comparing the
+/// table's order with `==` in place of `<`, and `search` keeping that order
+/// for every best move but the table's (`!=` in place of `==` where it sets
+/// `best.table_order`). Without either, no setting differs on any of the
+/// 4,293. The search chose only which positions; the expected value is the
+/// rule of D48 and D73, the result at a setting of 1.
 ///
-/// Past the horizon they do not (fisher-esh.10): with fisher-esh.5's search
-/// and the same fault (the table's move without its order in a tie, the
-/// copy of 9ad1cba), none of the 300 shows a difference. Of 4,300 positions
-/// (the sample and 4,000 of seeded walks from the starting position, seed
-/// 20261203, 6 to 35 plies) the copy shows one at 74 today and at 10 past
-/// the horizon, none of them both. The last four below are four of those
-/// 10, the ones where it shows at most settings; the first twelve show it
-/// today. So the sample catches the copy either way.
-pub(super) const FIRST_VARIATION_SAMPLE: [&str; 16] = [
-    // Sample line 139: e7e6 a1b1 f8a3 b2a3 at setting 1, e7e6 a3b1 a6a5 b1a3
-    // at setting 3.
-    "r1bqkbnr/1ppppp1p/p1n3p1/8/5P2/N5PN/PPPPP2P/R1BQKB1R b KQkq - 1 4",
-    // Sample lines 52, 189, 199, 240, 245, 253, 276, 280, 286, 291 and 310.
-    "r1b1kbnr/1p2ppp1/p1n3qp/3B4/5P2/PQN1P3/RBPP2PP/4K1NR w Kkq - 7 14",
-    "2r5/4kNpp/8/4N3/2P5/4P3/PK1P1PPP/4R3 b - - 8 28",
-    "rnb1kbnr/ppq1pppp/8/8/P1p2P2/4P3/NPQP2PP/R1B1KBNR w KQkq - 0 9",
-    "r1bqkbnr/pppp1pp1/4p2p/n7/8/3P2PB/PPPNPP1P/R1BQK1NR w Kkq - 10 9",
-    "rnQ2bnr/1R1ppk1p/8/8/q7/N1P1PNP1/1B1P1KPP/3R4 w - - 18 26",
-    "rnbqkb1r/pp2pppp/2pp4/8/4P1n1/1P6/PBPPQPPP/RN2KBNR w KQkq - 2 5",
-    "r1bqkbnr/pp2pppp/2np4/8/P1p5/R1N2NP1/1PPPPPBP/2B1QK1R w kq - 12 11",
-    "rnbqkb1r/2pppp1p/p5p1/8/1P4n1/P1N2N2/1BPPPPPP/R2QKB1R w KQkq - 2 8",
-    "rnb1k1nr/pp2bppp/1qp5/8/3p4/6P1/PP1PPPBP/RNBQK1NR b KQkq - 3 8",
-    "rnb1k1nr/6pp/1p6/2p2p2/p1Pp4/P2P2P1/P1KBBP1P/1R4NR b kq - 1 21",
-    "rnb1k2r/3p1p2/1p3n2/2p5/2R4p/p1P1P3/P1KBBPPP/6NR b kq - 1 18",
-    // Past the horizon (fisher-esh.10): differences at settings 2, 3 and 255.
-    "rn4nr/2kpb2p/2b3pP/pp2pp2/6q1/3P2NR/2PKPPP1/2RQ1BN1 w - a6 0 18",
-    "rnbqk2r/pp1p1pQ1/2p1p2p/6B1/1n1b2P1/8/P1P1PP1P/RN2KBNR b kq - 1 10",
-    "2bq1b2/2pkpQ2/p2p1n1p/2B2pp1/p3PnPP/2P5/1P1K1P2/RN3BNR w - - 1 18",
-    "rnb1kbnr/2p5/3q1pp1/pp1pp2p/1P6/2NP1PP1/PBP1P2P/R2QKBNR w kq - 2 13",
+/// The sample before fisher-b2e.4 (fisher-cba.4 and fisher-esh.10) was
+/// chosen the same way under the material count. Under the tables neither
+/// mutant changes the first variation on the old sample. If the evaluation,
+/// the table's size in the tests or the move order changes, these may stop
+/// showing a difference too: scan again and say so in the report.
+pub(super) const FIRST_VARIATION_SAMPLE: [&str; 12] = [
+    // Sample line 209: depth 4 at settings 2, 3 and 255.
+    "1nb1kbnr/1p1r3p/1R2p3/p7/N2N4/2PP1PP1/P4KPP/5BR1 b k - 3 31",
+    // Walks 122, 388, 450, 1430, 1436, 2449, 2653, 3015, 3161, 3699 and 3785.
+    "rnbq1knr/pppp1ppp/8/2b1p3/7P/P5P1/1PPPPPB1/RNBQK1NR b KQ - 2 4",
+    "rnb1k1nr/pppqpp1p/7b/3p2p1/1B6/NPP5/P2PPPPP/R2QKBNR b KQkq - 5 5",
+    "rnb2bnr/pp1kpppp/3p4/2p5/4P3/1P1PK2N/PBP2PPR/RN1Q1B2 b - - 2 9",
+    "r2qkbnr/p2ppppp/b1p5/1pP5/P7/B6P/2PPPPP1/RN1QKBNR w KQkq - 0 6",
+    "1r1qkbnr/2p1ppp1/ppbp3p/5Kn1/6P1/1PNP4/P1P1PB1P/R2Q1BN1 b k - 1 13",
+    "1nb2bnr/1ppqppp1/r3k2p/p2p4/6P1/NPP1P3/PB1P1P1P/R2QK1NR w KQ - 0 8",
+    "1nb1kbnr/1p1ppppp/r1p5/p3q3/4Q3/3P3P/PPP1PPP1/RNB1KBNR b KQk - 2 7",
+    "2rqkb1r/p1p1pppp/n1b4n/1p1p4/2PP1B1P/3Q4/PP2PPP1/RN2KBNR w KQk - 0 10",
+    "rnb1kbnr/pp1p2pp/2p1p3/5pq1/P3P3/1P5N/R1PP1PPP/1NBQKB1R b Kkq - 2 5",
+    "rnbqkbnr/pp2p2p/2pp1p2/6p1/1P6/2B2P2/P1PPP1PP/RN1QKBNR w KQkq g6 0 5",
+    "rnbqkbnr/p1p1pp2/8/1p1p1Ppp/8/2PP4/PP2P1PP/RNBQKBNR b kq - 1 6",
 ];
 
 /// Every depth from 1 to `depth` at `setting`, with one move order memory,
@@ -1374,12 +1312,16 @@ fn first_variation(result: &FinishedResult) -> Option<(Score, Vec<String>)> {
 /// the principal variation at a setting of 1 from the same position and
 /// depth: its root move, its score and every move (D48, D73). Each search
 /// starts from a memory of its own, as each `go` does, so the table is in
-/// play. fisher-cba.4 at 9ad1cba fails it: the table's move can be searched
-/// before a move that comes earlier in the order without a table, and that
-/// earlier move then cannot prove a tie.
+/// play. fisher-cba.4 at 9ad1cba fails it with the old sample: the table's
+/// move can be searched before a move that comes earlier in the order
+/// without a table, and that earlier move then cannot prove a tie. Under
+/// `PeSTO`'s tables it kills the two mutants of that order that survived
+/// pull request #292's mutation run (`==` for `<` in `BestReply::wins_tie`,
+/// `!=` for `==` where `search` sets `best.table_order`): see
+/// `FIRST_VARIATION_SAMPLE`.
 #[test]
 fn the_first_variation_with_the_table_is_the_result_at_setting_one() -> TestResult {
-    let _budget = crate::tests::node_budget::measured_budget(2_646_994, 217_937);
+    let _budget = crate::tests::node_budget::measured_budget(1_359_880, 72_400);
     const DEPTH: u8 = 4;
     let mut differences = Vec::new();
     for fen in FIRST_VARIATION_SAMPLE {
@@ -1401,45 +1343,8 @@ fn the_first_variation_with_the_table_is_the_result_at_setting_one() -> TestResu
     Ok(())
 }
 
-/// A position where the move that follows the previous variation ties an
-/// earlier quiet move (fisher-9qg), chosen by fisher-esh.10 with the
-/// references alone, so that it holds whether the search stops at the
-/// horizon or looks past it. With plain minimax and with the reference past
-/// the horizon:
-///
-/// - D73 keeps d1h5 as the root move at depths 3 and 4 (the previous best
-///   while it is equal best, otherwise the first best in legal order);
-/// - after d1h5, which gives check, e8d8 is the only best reply with two
-///   plies left, so depth 3's first variation begins d1h5 e8d8 in any search
-///   that reports a best variation;
-/// - with three plies left, as at depth 4, the quiet moves g7f7 and e8d8
-///   both score best, and g7f7 comes first in legal order.
-///
-/// So at depth 4 the move that follows the previous variation after d1h5 is
-/// e8d8, and the table holds it for that position too. A copy of
-/// fisher-cba.4 that ranks the table's move in a tie as the quiet move it
-/// is, even when it follows the previous variation, lets g7f7 take its
-/// place: at depth 4 it reports d1h5 g7f7, at the horizon and past it (seen
-/// on fisher-esh.5's search). Found among 4,000 positions of seeded random
-/// walks from the starting position (seed 20261203, 6 to 35 plies), the
-/// only one with all three properties under both references. It replaces
-/// sample line 76 (`rnb1kb1r/ppqppppp/8/2p5/1nB4P/N3PN2/PPPP1PP1/R1BQK2R w`),
-/// whose first variation past the horizon begins a1b1 b4a6. If a check
-/// below fails on its first assertion, the references have changed: scan
-/// again.
-const TIE_AFTER_THE_PREVIOUS_VARIATION: &str =
-    "r3kbn1/ppqbp1r1/2pp3p/1B3Pp1/P2K4/2PP2PP/RP1B1P2/1N1Q2NR w - - 3 18";
-
-/// The previous variation's first two moves, which the check below needs at
-/// depth 3 and which the decisions keep at depth 4.
-const KEPT_PREFIX: [&str; 2] = ["d1h5", "e8d8"];
-
-/// The quiet reply that ties `KEPT_PREFIX[1]` with three plies left, and
-/// comes earlier in legal order.
-const EARLIER_TIED_REPLY: &str = "g7f7";
-
-/// `TIE_AFTER_THE_PREVIOUS_VARIATION` under `PeSTO`'s tables (fisher-b2e.3),
-/// where by the material count every quiet king move ties there. Found by a
+/// A tie after the previous variation under `PeSTO`'s tables (fisher-b2e.3).
+/// Found by a
 /// seeded search over small endgames with expectations/searchmoves/
 /// reference.py `--past-the-horizon --evaluation=tables`:
 ///
@@ -1451,9 +1356,11 @@ const EARLIER_TIED_REPLY: &str = "g7f7";
 ///   for White);
 /// - with three plies left the quiet king moves e7d6 and e7e6 both score
 ///   best (cp 181), and e7d6 comes first in legal order.
-const TIE_AFTER_THE_PREVIOUS_VARIATION_UNDER_THE_TABLES: &str = "8/3pk3/8/8/6K1/8/8/7N w - - 0 1";
-const KEPT_PREFIX_UNDER_THE_TABLES: [&str; 2] = ["h1f2", "e7e6"];
-const EARLIER_TIED_REPLY_UNDER_THE_TABLES: &str = "e7d6";
+const TIE_AFTER_THE_PREVIOUS_VARIATION: &str = "8/3pk3/8/8/6K1/8/8/7N w - - 0 1";
+
+const KEPT_PREFIX: [&str; 2] = ["h1f2", "e7e6"];
+
+const EARLIER_TIED_REPLY: &str = "e7d6";
 
 /// The same past the horizon, with the third form (D153), whose every root
 /// move's score is exact; too long in debug for every mutant.
@@ -1467,23 +1374,6 @@ fn after_the_root_move_an_earlier_quiet_reply_ties_the_previous_variation_s_repl
             TIE_AFTER_THE_PREVIOUS_VARIATION,
             KEPT_PREFIX,
             EARLIER_TIED_REPLY,
-        ),
-    )
-}
-
-/// The check above at `TIE_AFTER_THE_PREVIOUS_VARIATION_UNDER_THE_TABLES`,
-/// with the reference without cutoffs, which finishes that small endgame in
-/// every build.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn after_the_root_move_an_earlier_quiet_reply_ties_the_previous_variation_s_reply_under_the_tables()
--> TestResult {
-    check_the_tie_after_the_root_move(
-        Reference::PastTheHorizon,
-        (
-            TIE_AFTER_THE_PREVIOUS_VARIATION_UNDER_THE_TABLES,
-            KEPT_PREFIX_UNDER_THE_TABLES,
-            EARLIER_TIED_REPLY_UNDER_THE_TABLES,
         ),
     )
 }
@@ -1548,23 +1438,8 @@ fn check_the_tie_after_the_root_move(
 /// decision chooses among the equally exact continuations after it.
 #[test]
 fn the_table_move_that_follows_the_previous_variation_keeps_its_place_in_a_tie() -> TestResult {
-    let _budget = crate::tests::node_budget::measured_budget(202_537, 166_974);
-    table_move_keeps_its_place(TIE_AFTER_THE_PREVIOUS_VARIATION, KEPT_PREFIX)
-}
-
-/// The check above at `TIE_AFTER_THE_PREVIOUS_VARIATION_UNDER_THE_TABLES`.
-/// The reference without cutoffs plays 10, 97, 950 and 7,086 moves at
-/// depths 1 to 4 there, so one `go` plays at most 8,143 whatever its order
-/// of moves, and the check makes two.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn the_table_move_that_follows_the_previous_variation_keeps_its_place_in_a_tie_under_the_tables()
--> TestResult {
     let _budget = crate::tests::node_budget::release_budget(8_143);
-    table_move_keeps_its_place(
-        TIE_AFTER_THE_PREVIOUS_VARIATION_UNDER_THE_TABLES,
-        KEPT_PREFIX_UNDER_THE_TABLES,
-    )
+    table_move_keeps_its_place(TIE_AFTER_THE_PREVIOUS_VARIATION, KEPT_PREFIX)
 }
 
 fn table_move_keeps_its_place(fen: &str, kept: [&str; 2]) -> TestResult {

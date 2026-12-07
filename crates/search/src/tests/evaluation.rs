@@ -11,10 +11,8 @@
 //! `strength/series-openings.epd`, by the Python evaluation) and
 //! `counted.tsv` (counted by hand). Nothing here came from fisher.
 //!
-//! The check of fisher's evaluation is ignored until fisher-b2e.4 activates
-//! it. The checks that run now hold the same comparison to account: the
-//! shakmaty evaluation that the principal variation replay reads from the
-//! data file meets every staged value, and each broken copy of it fails.
+//! The shakmaty evaluation used in the principal variation replay also
+//! meets every staged value, and each broken copy of it fails.
 
 use std::error::Error;
 
@@ -116,10 +114,9 @@ const ENDGAME_IGNORED: Reading = Reading {
     ..PESTO
 };
 
-/// fisher's own evaluation of the position. fisher-b2e.4 points this at the
-/// evaluation by `PeSTO`'s tables when it activates the check below.
+/// fisher's evaluation of the position by `PeSTO`'s tables.
 fn fisher_evaluation(fen: &'static str) -> Result<i32, Box<dyn Error>> {
-    Ok(crate::material(&Position::from_fen(fen)?))
+    Ok(crate::evaluate(&Position::from_fen(fen)?))
 }
 
 #[test]
@@ -195,7 +192,6 @@ fn an_evaluation_that_ignores_the_endgame_table_fails_the_staged_values()
 }
 
 #[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn fisher_s_evaluation_meets_every_staged_value() -> Result<(), Box<dyn Error>> {
     let missed = misses(fisher_evaluation)?;
     assert!(missed.is_empty(), "{}", missed.join("\n"));

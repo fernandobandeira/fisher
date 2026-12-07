@@ -232,12 +232,6 @@ fn check_clock_case(position: Position, case: &ClockCase) {
 }
 
 #[test]
-fn missing_clock_keeps_the_default_or_explicit_depth() {
-    missing_clock(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn missing_clock_keeps_the_default_or_explicit_depth_under_the_tables() {
     missing_clock(Evaluation::PieceSquareTables);
 }
@@ -279,12 +273,6 @@ fn missing_clock(evaluation: Evaluation) {
 }
 
 #[test]
-fn the_other_colors_clock_does_not_limit_white() {
-    other_colors_clock_white(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_other_colors_clock_does_not_limit_white_under_the_tables() {
     other_colors_clock_white(Evaluation::PieceSquareTables);
 }
@@ -329,18 +317,7 @@ fn assert_default_depths(entered: u64, reports: &[SearchReport], root: Root) {
     assert_reports(reports, &[first, second, third.nodes, fourth.nodes], root);
 }
 
-/// Black to move with only White's clock. The position the check used
-/// before, `7k/8/5K1Q/8/8/8/8/8 b`, scores Qg7 as checkmate already at
-/// depth 2 once the search looks past the horizon (D141), and its totals
-/// change; the blocked pawns' did not (fisher-qd7), and the root with one
-/// legal move's do not under either evaluation (fisher-b2e.3).
 #[test]
-fn the_other_colors_clock_does_not_limit_black() {
-    other_colors_clock_black(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn the_other_colors_clock_does_not_limit_black_under_the_tables() {
     other_colors_clock_black(Evaluation::PieceSquareTables);
 }
@@ -353,12 +330,6 @@ fn other_colors_clock_black(evaluation: Evaluation) {
 }
 
 #[test]
-fn a_request_without_any_limits_finishes_the_default_depth() {
-    request_without_limits(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn a_request_without_any_limits_finishes_the_default_depth_under_the_tables() {
     request_without_limits(Evaluation::PieceSquareTables);
 }
@@ -453,12 +424,6 @@ fn check_schedule(
 }
 
 #[test]
-fn starts_next_depth_at_equality_but_stops_one_microsecond_later() {
-    next_depth_at_equality(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn starts_next_depth_at_equality_but_stops_one_microsecond_later_under_the_tables() {
     next_depth_at_equality(Evaluation::PieceSquareTables);
 }
@@ -484,7 +449,7 @@ fn next_depth_at_equality(evaluation: Evaluation) {
 fn running_out_of_search_time_inside_depth_one_keeps_the_fallback() {
     // No depth finishes, so the evaluation does not matter.
     check_starting_position(
-        Evaluation::MaterialCount,
+        Evaluation::PieceSquareTables,
         (
             white_clock(1500),
             Duration::ZERO,
@@ -495,18 +460,7 @@ fn running_out_of_search_time_inside_depth_one_keeps_the_fallback() {
     );
 }
 
-/// On the fork of `fork`, whose depth 1 plays its 15 legal moves whether the
-/// search stops at the horizon or looks past it: the puzzle this check used
-/// before plays more past the horizon (fisher-qd7). Depth 1 ends at node 15,
-/// at 1 ms, and node 20 falls inside depth 2.
 #[test]
-fn running_out_of_search_time_inside_depth_two_keeps_the_puzzle_move()
--> Result<(), Box<dyn std::error::Error>> {
-    out_of_time_inside_depth_two(Evaluation::MaterialCount)
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn running_out_of_search_time_inside_depth_two_keeps_the_puzzle_move_under_the_tables()
 -> Result<(), Box<dyn std::error::Error>> {
     out_of_time_inside_depth_two(Evaluation::PieceSquareTables)
@@ -540,12 +494,6 @@ fn out_of_time_inside_depth_two(evaluation: Evaluation) -> Result<(), Box<dyn st
 }
 
 #[test]
-fn forecasts_with_the_duration_of_the_last_depth() {
-    forecasts_with_the_last_duration(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn forecasts_with_the_duration_of_the_last_depth_under_the_tables() {
     forecasts_with_the_last_duration(Evaluation::PieceSquareTables);
 }
@@ -560,12 +508,6 @@ fn forecasts_with_the_last_duration(evaluation: Evaluation) {
 }
 
 #[test]
-fn longer_second_depth_refuses_depth_three() {
-    longer_second_depth(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn longer_second_depth_refuses_depth_three_under_the_tables() {
     longer_second_depth(Evaluation::PieceSquareTables);
 }
@@ -580,12 +522,6 @@ fn longer_second_depth(evaluation: Evaluation) {
 }
 
 #[test]
-fn shorter_second_depth_admits_depth_three() {
-    shorter_second_depth(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn shorter_second_depth_admits_depth_three_under_the_tables() {
     shorter_second_depth(Evaluation::PieceSquareTables);
 }
@@ -600,12 +536,6 @@ fn shorter_second_depth(evaluation: Evaluation) {
 }
 
 #[test]
-fn clock_forecast_applies_beside_each_finite_limit() {
-    forecast_beside_each_finite_limit(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn clock_forecast_applies_beside_each_finite_limit_under_the_tables() {
     forecast_beside_each_finite_limit(Evaluation::PieceSquareTables);
 }
@@ -642,12 +572,6 @@ fn forecast_beside_each_finite_limit(evaluation: Evaluation) {
 }
 
 #[test]
-fn clock_and_depth_can_each_end_the_search() {
-    clock_and_depth(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn clock_and_depth_can_each_end_the_search_under_the_tables() {
     clock_and_depth(Evaluation::PieceSquareTables);
 }
@@ -674,13 +598,13 @@ fn clock_and_nodes_can_each_end_the_search() {
         ..white_clock(1500)
     };
     check_starting_position(
-        Evaluation::MaterialCount,
+        Evaluation::PieceSquareTables,
         (limits.clone(), ms(1), &[]),
         19,
         &[],
     );
     check_starting_position(
-        Evaluation::MaterialCount,
+        Evaluation::PieceSquareTables,
         (limits, Duration::ZERO, &[(2, ms(40))]),
         1,
         &[],
@@ -688,12 +612,6 @@ fn clock_and_nodes_can_each_end_the_search() {
 }
 
 #[test]
-fn clock_and_movetime_can_each_end_the_search() {
-    clock_and_movetime(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn clock_and_movetime_can_each_end_the_search_under_the_tables() {
     clock_and_movetime(Evaluation::PieceSquareTables);
 }
@@ -721,12 +639,6 @@ fn clock_and_movetime(evaluation: Evaluation) {
 }
 
 #[test]
-fn movetime_alone_does_not_forecast_the_next_depth() {
-    movetime_alone(Evaluation::MaterialCount);
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn movetime_alone_does_not_forecast_the_next_depth_under_the_tables() {
     movetime_alone(Evaluation::PieceSquareTables);
 }

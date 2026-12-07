@@ -57,9 +57,8 @@ use super::{
         comparison::{move_text, score_value},
         several_variations::check_first_variation,
     },
-    DEEPER_ENTRY_UNDER_THE_TABLES, DeeperEntry, MORE_TRANSPOSED_ON_EACH_COMMIT,
-    MORE_TRANSPOSED_WEEKLY, MateAtTwoPlies, Reference, SAME_HASH, SHARED_SLOT, TRANSPOSED,
-    WINDOW_AT_THE_ROOT, WINDOW_BELOW_THE_ROOT, is_quiet,
+    DeeperEntry, MORE_TRANSPOSED_ON_EACH_COMMIT, MORE_TRANSPOSED_WEEKLY, MateAtTwoPlies, Reference,
+    SAME_HASH, SHARED_SLOT, TRANSPOSED, WINDOW_AT_THE_ROOT, WINDOW_BELOW_THE_ROOT, is_quiet,
 };
 use crate::tests::{MemoryWithTable, search_depth};
 use crate::{CHECKMATE, FinishedResult, Score, SearchProgress, move_order::KillerMoves};
@@ -285,32 +284,10 @@ fn check_against_the_reference(
     }
 }
 
-/// fisher-esh.11, from the review of pull request #236: a position the
-/// search enters below the root lies after the root, so its own second
-/// occurrence is a draw (D121). The white fortress of
-/// `draws::second_occurrence`, entered at ply 1 with four plies left: every
-/// move of White's king steps out, Black's forced replies come back, and
-/// White's king steps back at ply 4 below it, so the fortress occurs again
-/// at ply 5. The search on main scores it cp 0 (`search_node`), and the
-/// reference below the root agrees, score and variation (`check_exact`).
-/// The reference that took the position as the root, where an occurrence
-/// does not count, gave cp -200, and `check_exact` failed with it.
+/// At `FORTRESS_UNDER_THE_TABLES`: entered at ply 1 with four plies left it still scores 0, and
+/// taken as the root at depth 4 it scores cp -28, h1g2's score
+/// (`expectations/piece-square-tables/fortress.py --evaluation=tables`).
 #[test]
-fn below_the_root_the_position_entered_counts_for_the_second_occurrence() -> TestResult {
-    position_entered_counts_for_the_second_occurrence(
-        "k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1",
-        -200,
-    )
-}
-
-/// The successor of the test above under `PeSTO`'s tables (fisher-b2e.3,
-/// 2026-12-05), at `FORTRESS_UNDER_THE_TABLES`: entered at ply 1 with four
-/// plies left it still scores 0, and taken as the root at depth 4 it scores
-/// cp -28, h1g2's score (`expectations/piece-square-tables/fortress.py
-/// --evaluation=tables`). fisher-b2e.4 removes the `ignore` and deletes the
-/// test above.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
 fn below_the_root_the_position_entered_counts_for_the_second_occurrence_under_the_tables()
 -> TestResult {
     position_entered_counts_for_the_second_occurrence(
@@ -381,13 +358,6 @@ fn the_table_move_is_tried_before_a_capture_past_the_horizon() -> TestResult {
 
 fn check_the_table_move_first(reference: Reference) -> TestResult {
     check_the_table_move_first_of(reference, &Reference::deeper_entry())
-}
-
-/// `check_the_table_move_first` at `DEEPER_ENTRY_UNDER_THE_TABLES` (fisher-b2e.3).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn the_table_move_is_tried_before_a_capture_under_the_tables() -> TestResult {
-    check_the_table_move_first_of(Reference::PastTheHorizon, &DEEPER_ENTRY_UNDER_THE_TABLES)
 }
 
 fn check_the_table_move_first_of(reference: Reference, entry: &DeeperEntry) -> TestResult {

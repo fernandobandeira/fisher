@@ -6,6 +6,13 @@
 # ../../../../syzygy/options/README.md names the test that compares the two sessions'
 # responses.
 #
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/syzygy/options/defaults/. The search then
+# evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
+# the scores below that are not table results come from them, not from the
+# material count. expectations/piece-square-tables/uci/README.md lists each
+# changed value, old and new.
+#
 # Restaged by fisher-esh.8 on 2026-12-02 for fisher-esh.5, which moves this
 # file over its namesake in expectations/uci/syzygy/search/, where the
 # transcript runner plays it. The search then looks past the horizon
@@ -17,11 +24,11 @@
 # and fisher-a2q.7, whose sources stand: fisher-r6y D128, D130, D131, D137.
 #
 # Black to move with king alone against rook and two pawns. c5c6 (Kxc6) takes
-# the rook and leaves a king against two pawns: by material the best move at
-# depth 1, but a loss in the table, so D128 scores it cp -19999 from depth 2,
-# the loss at ply 1, and a move that keeps 5 pieces on the board is chosen
-# instead. Past the horizon the best of those scores cp -1000 at depth 3, not
-# cp -700, and cp -1500 at depth 4, as before.
+# the rook and leaves a king against two pawns: the best move at depth 1,
+# where nothing is probed (cp -277), but a loss in the table, so D128 scores
+# it cp -19999 from depth 2, the loss at ply 1, and a move that keeps 5
+# pieces on the board is chosen instead: cp -851 at depth 2, cp -1010 at
+# depth 3 and cp -1517 at depth 4.
 #
 # Run from the repository root: SyzygyPath test-data/syzygy is the 3 and 4
 # piece set of D131. The Found line is Stockfish's (D130, as in
@@ -42,7 +49,8 @@
 # only, and its output in ../../../../past-the-horizon/syzygy/reference.txt. The reference in the tests of
 # search that looks past the horizon, probing by shakmaty-syzygy 0.28.1, gives
 # every score of ../../../../past-the-horizon/syzygy/root-scores.tsv.
-# Produced by search.py sessions --past-the-horizon; do not edit by hand.
+# Produced by search.py sessions --past-the-horizon
+# --evaluation=tables; do not edit by hand.
 
 > setoption name MultiPV value 1
 > setoption name SyzygyPath value test-data/syzygy
@@ -52,10 +60,10 @@
 > setoption name SyzygyProbeLimit value 7
 > position fen 8/8/P1R5/2k4P/7K/8/8/8 b - - 0 1
 > go depth 4
-< info depth 1 multipv 1 score cp -200 nodes {nodes} nps {nps} tbhits 0 time {time} pv c5c6
-< info depth 2 multipv 1 score cp -700 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
-< info depth 3 multipv 1 score cp -1000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
-< info depth 4 multipv 1 score cp -1500 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -277 nodes {nodes} nps {nps} tbhits 0 time {time} pv c5c6
+< info depth 2 multipv 1 score cp -851 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv c5d4 a6a7
+< info depth 3 multipv 1 score cp -1010 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
+< info depth 4 multipv 1 score cp -1517 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv {pv}
 < bestmove {legal}
 > quit
 ! exit

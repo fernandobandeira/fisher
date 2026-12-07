@@ -1,3 +1,15 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables; a score quoted in an older comment below
+# was counted by material. expectations/piece-square-tables/uci/README.md
+# lists each changed value, old and new.
+# Under the tables d8f8 is still the only best move at depths 1 to 4 (cp 443,
+# 523, 523, 723), and g5e6 still the only reply that reaches its score at
+# depths 2 to 4, so the literal variations and ponder moves stand. h8g8
+# scores cp -1022 at depth 1; the starting position cp 36 at depth 1 and
+# cp 0 at depth 2.
 # Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
 # file over its namesake in expectations/uci/. The search now looks past the
 # horizon (fisher-r6y D141 to D143); a node total stays exact only where no
@@ -42,50 +54,50 @@
 # 10 legal moves, and d8f8 the unique best root move at depths 1 to 4.
 > position fen 3R1b2/3P3k/8/6n1/8/8/8/2K5 w - - 0 1
 > go depth 1
-< info depth 1 multipv 1 score cp 300 nodes 10 nps {nps} time {time} pv d8f8
+< info depth 1 multipv 1 score cp 443 nodes 10 nps {nps} time {time} pv d8f8
 # D106: the variation of depth 1 has one move, so no ponder move.
 < bestmove d8f8
 > go depth 2
-< info depth 1 multipv 1 score cp 300 nodes 10 nps {nps} time {time} pv d8f8
-< info depth 2 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv d8f8 g5e6 d7d8q e6d8 f8d8
+< info depth 1 multipv 1 score cp 443 nodes 10 nps {nps} time {time} pv d8f8
+< info depth 2 multipv 1 score cp 523 nodes {nodes} nps {nps} time {time} pv d8f8 g5e6 d7d8q e6d8 f8d8
 # D106 and ../../pondering/second-moves.txt: g5e6 is the only reply that reaches cp 500.
 < bestmove d8f8 ponder g5e6
 > go depth 3
-< info depth 1 multipv 1 score cp 300 nodes 10 nps {nps} time {time} pv d8f8
-< info depth 2 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv d8f8 g5e6 d7d8q e6d8 f8d8
-< info depth 3 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 443 nodes 10 nps {nps} time {time} pv d8f8
+< info depth 2 multipv 1 score cp 523 nodes {nodes} nps {nps} time {time} pv d8f8 g5e6 d7d8q e6d8 f8d8
+< info depth 3 multipv 1 score cp 523 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove d8f8 ponder g5e6
 > go depth 4
-< info depth 1 multipv 1 score cp 300 nodes 10 nps {nps} time {time} pv d8f8
-< info depth 2 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv d8f8 g5e6 d7d8q e6d8 f8d8
-< info depth 3 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 443 nodes 10 nps {nps} time {time} pv d8f8
+< info depth 2 multipv 1 score cp 523 nodes {nodes} nps {nps} time {time} pv d8f8 g5e6 d7d8q e6d8 f8d8
+< info depth 3 multipv 1 score cp 523 nodes {nodes} nps {nps} time {time} pv {pv}
 # ../../pondering/second-moves.txt: every principal variation that reaches cp 600 at
 # depth 4 starts d8f8 g5e6; the later moves tie, so the line reads {pv}.
-< info depth 4 multipv 1 score cp 600 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 4 multipv 1 score cp 723 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove d8f8 ponder g5e6
 
 # The first position of ../../uci/go-infinite.uci: one legal move, h8g8.
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 > go depth 1
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv h8g8
 # D106: one move in the variation, so no ponder move.
 < bestmove h8g8
 > go depth 2
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv h8g8
 < info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 # Past the horizon the checkmate h6g7 stands on the horizon of depth 2
 # (D141), and it is the only reply that reaches mate -1, so the ponder move
 # is h6g7 from depth 2 on.
 < bestmove h8g8 ponder h6g7
 > go depth 3
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv h8g8
 < info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 # The mate h6g7 is the only reply that reaches mate -1 (../../pondering/second-moves.txt).
 # The variation ends in checkmate after two moves (fisher-r6y D5).
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
 < bestmove h8g8 ponder h6g7
 > go depth 4
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv h8g8
 < info depth 2 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
 < info depth 4 multipv 1 score mate -1 nodes {nodes} nps {nps} time {time} pv h8g8 h6g7
@@ -95,7 +107,7 @@
 # tie (../go-parameters.uci), so the ponder move is the info line's.
 > position startpos
 > go depth 2
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
 # fisher-4yn.1: 79 nodes through depth 2 with cutoffs.
 < info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}

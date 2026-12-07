@@ -52,26 +52,6 @@ fn ponder_move_fixtures() -> io::Result<()> {
     run_fixtures("ponder-move.json")
 }
 
-/// The two fixture files above as staged under `PeSTO`'s tables
-/// (fisher-b2e.3) in expectations/piece-square-tables/uci-runner/, which
-/// fisher-b2e.4 moves over expectations/uci-runner/.
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn repeated_searched_info_fixtures_under_the_tables() -> io::Result<()> {
-    with_horizon(false, || {
-        run_fixtures_in(UNDER_THE_TABLES, "repeated-searched-info.json")
-    })
-}
-
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn ponder_move_fixtures_under_the_tables() -> io::Result<()> {
-    run_fixtures_in(UNDER_THE_TABLES, "ponder-move.json")
-}
-
-/// The staged successors of the fixture files under `PeSTO`'s tables.
-const UNDER_THE_TABLES: &str = "../../expectations/piece-square-tables/uci-runner";
-
 /// The `! fail` record of fisher-a2q.1.1 (D102).
 #[test]
 fn failed_exit_fixtures() -> io::Result<()> {

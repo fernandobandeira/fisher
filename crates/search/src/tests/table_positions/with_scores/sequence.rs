@@ -823,15 +823,6 @@ const CLOCK_SET_BACK_LEVEL: &str = "B3k3/1p6/8/3P4/2r5/3b4/8/R3K3 w - - 99 80";
 /// a draw by rule: with level material it is too short.
 #[test]
 fn a_variation_that_passes_through_a_draw_by_rule_is_checked_after_it() {
-    passes_through_a_draw_by_rule(400);
-}
-
-/// The check above under `PeSTO`'s tables (fisher-b2e.3): after a1a2 b7b6
-/// plain minimax holds 435 with one ply left (reference.py
-/// `--evaluation=tables`, at the horizon and past it, e1e2 alone).
-#[test]
-#[ignore = "fisher-b2e.4 activates it: the search evaluates by PeSTO's tables"]
-fn a_variation_that_passes_through_a_draw_by_rule_is_checked_after_it_under_the_tables() {
     passes_through_a_draw_by_rule(435);
 }
 

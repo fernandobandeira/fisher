@@ -1,3 +1,17 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables --plan=expectations/piece-square-tables/plan.tsv, whose
+# rows for this session give each search's position and the depth of its
+# bestmove, with the reason; a score quoted in an older comment below was
+# counted by material. expectations/piece-square-tables/uci/README.md lists
+# each changed value, old and new.
+# h8g8, the one legal move of 7k/8/5K1Q/8/8/8/8/8 b, scores cp -1022 at
+# depth 1 (the position after it is 1022 for White).
+# The derive.py of expectations/fen-pilot/README.md scores depth 1 without
+# looking past the horizon, so under the tables it differs after 1.e4 d5,
+# where exd5 follows (cp 95 against cp 30 past the horizon).
 # Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
 # file over its namesake in expectations/uci/. The search now looks past the
 # horizon (fisher-r6y D141 to D143); a node total stays exact only where no
@@ -37,19 +51,19 @@
 # The earlier position, from rejected-position.uci: Black's only move is h8g8.
 > position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
 > go depth 1
-< info depth 1 multipv 1 score cp -900 nodes 1 nps {nps} time {time} pv h8g8
+< info depth 1 multipv 1 score cp -1022 nodes 1 nps {nps} time {time} pv h8g8
 < bestmove h8g8
 # commands.tsv vue-uppercase-squares: e2e4 played, Black to move, 20 moves.
 > position startpos moves E2E4
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 4 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # commands.tsv vue-mixed-case-squares. Only a pawn on e4 can take on d5, and
 # the move comes back in lowercase. Past the horizon the queen takes back, so
 # e4d5 ties at cp 0 (above).
 > position startpos moves e2E4 D7d5
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 30 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # fisher-esh.3, from the review of pull request #225: past the horizon the
 # reply above (cp 0, an open variation) is also the starting position's, so
@@ -63,7 +77,7 @@
 # and one that dropped D7d5 rejects E4D5 with a diagnostic.
 > position startpos moves e2E4 D7d5 E4D5
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv d8d5
+< info depth 1 multipv 1 score cp -12 nodes {nodes} nps {nps} time {time} pv d8d5
 < bestmove d8d5
 # commands.tsv vue-uppercase-promotion, the minimized input of the fuzzing
 # pilot. The new queen on a8 checks along the eighth rank, so Black has three
@@ -72,7 +86,7 @@
 # minor piece against a king is insufficient material (D120).
 > position fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1 moves a7a8Q
 > go depth 1
-< info depth 1 multipv 1 score cp -900 nodes 3 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -912 nodes 3 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # commands.tsv vue-uppercase-underpromotion: a knight, five moves. Each leaves
 # a king and a knight against a king, insufficient material, which scores 0
@@ -84,7 +98,7 @@
 # commands.tsv vue-all-uppercase-promotion.
 > position fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1 moves A7A8Q
 > go depth 1
-< info depth 1 multipv 1 score cp -900 nodes 3 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -912 nodes 3 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # commands.tsv vue-illegal-uppercase. Stockfish 19: "Illegal move: E2E5".
 > position startpos moves E2E5
@@ -100,12 +114,12 @@
 < readyok
 # Both rejected commands leave the position after A7A8Q.
 > go depth 1
-< info depth 1 multipv 1 score cp -900 nodes 3 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -912 nodes 3 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # commands.tsv vue-uppercase-castling: castled, Black to move, a rook down.
 > position fen 4k3/8/8/8/8/8/8/4K2R w K - 0 1 moves E1G1
 > go depth 1
-< info depth 1 multipv 1 score cp -500 nodes 3 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -468 nodes 3 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # commands.tsv vue-uppercase-castling-onto-rook. Lowercased it is e1h1, which
 # Stockfish 19 rejects with Chess960 off: "Illegal move: E1H1" (fisher-3mg).
@@ -114,14 +128,14 @@
 > isready
 < readyok
 > go depth 1
-< info depth 1 multipv 1 score cp -500 nodes 3 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp -468 nodes 3 nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # commands.tsv vue-uppercase-king-moves. White's only best move is the queen
 # promotion, and fisher writes it in lowercase. a7a8n and a7a8b leave
 # insufficient material and score 0.
 > position fen 4k3/P7/8/8/8/8/8/4K3 w - - 0 1 moves E1D2 E8D7
 > go depth 1
-< info depth 1 multipv 1 score cp 900 nodes 12 nps {nps} time {time} pv a7a8q
+< info depth 1 multipv 1 score cp 938 nodes 12 nps {nps} time {time} pv a7a8q
 < bestmove a7a8q
 > quit
 ! exit

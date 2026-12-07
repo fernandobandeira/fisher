@@ -1,3 +1,13 @@
+# Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
+# file over its namesake in expectations/uci/. The search now evaluates a
+# position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
+# records come from expectations/piece-square-tables/restage.py
+# --evaluation=tables; a score quoted in an older comment below
+# was counted by material. expectations/piece-square-tables/uci/README.md
+# lists each changed value, old and new.
+# Under the tables no move wins more either; e1e2 alone is best at depth 1
+# (cp 522; e1d2 cp 520). The depth-1 total stays {nodes} (h1h8 gives check)
+# and the bestmove {legal}, as before.
 # Restaged by fisher-esh.3 on 2026-12-01 for fisher-esh.5, which moves this
 # file over its namesake in expectations/uci/. The search now looks past the
 # horizon (fisher-r6y D141 to D143); a node total stays exact only where no
@@ -23,7 +33,7 @@
 # expectations/searchmoves/reference.py --past-the-horizon: no move wins
 # more, so every move leaves White up a rook (cp 500). The move stays open:
 # rule 6 picks by the order of legal moves, which no expectation fixes (D48).
-< info depth 1 multipv 1 score cp 500 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 522 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove {legal}
 # Stockfish accepts this position and applies e1g1. Without the right,
 # e1g1 is illegal, and the owner decision for a rejected position sends

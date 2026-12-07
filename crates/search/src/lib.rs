@@ -1,19 +1,25 @@
 use std::{cmp::Reverse, io, num::NonZeroU8};
 
-use rules::{Move, PieceKind, Position, Square};
+use rules::{Move, Position};
 use tablebase::Tablebase;
 
 mod draws;
+mod evaluation;
 mod move_order;
 mod syzygy;
 mod transposition_table;
 
 use draws::{EarlierPositions, fifty_move_draw};
+use evaluation::evaluate;
 use move_order::{KillerMoves, MoveKey, MovePriority, capture_priority, ordered_moves};
 pub use syzygy::TablebaseProbing;
 use transposition_table::Bound;
 pub use transposition_table::TranspositionTable;
 
+// The excess-material rule permits at most eight promotions per color,
+// each worth no more than a queen. The opening and endgame totals bound
+// the absolute evaluation by 12,751, below the tablebase band (19,745)
+// and the mate band.
 const CHECKMATE: i32 = 100_000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -378,7 +384,7 @@ fn search_root_moves(
 ) -> Result<FinishedResult, DepthError> {
     if depth == 0 {
         return Ok(FinishedResult {
-            score: Score::Centipawns(material(position)),
+            score: Score::Centipawns(evaluate(position)),
             nodes: 0,
             selective_depth: 0,
             variations: Vec::new(),
@@ -769,14 +775,14 @@ fn quiescence(
 ) -> Result<i32, DepthError> {
     variation.clear();
     // Stockfish 19 (edb0d9db, search.cpp:1694–1695) stops at 246 and draws
-    // in check, including checkmate. Otherwise use material, even when
+    // in check, including checkmate. Otherwise use the evaluation, even when
     // there are no legal moves. Fisher stops at 255 because the exported
     // mate distance is a u8.
     if ply == u8::MAX {
         return Ok(if position.is_in_check() {
             0
         } else {
-            material(position)
+            evaluate(position)
         });
     }
     let moves = position.legal_moves();
@@ -787,7 +793,7 @@ fn quiescence(
     let mut best = if in_check {
         -i32::MAX
     } else {
-        material(position)
+        evaluate(position)
     };
     if best >= beta {
         return Ok(best);
@@ -834,27 +840,6 @@ fn terminal_score(position: &Position, ply: u8) -> i32 {
     } else {
         0
     }
-}
-
-fn material(position: &Position) -> i32 {
-    let color = position.side_to_move();
-    Square::all()
-        .filter_map(|square| position.piece_at(square))
-        .map(|piece| {
-            let value = match piece.kind() {
-                PieceKind::Pawn => 100,
-                PieceKind::Knight | PieceKind::Bishop => 300,
-                PieceKind::Rook => 500,
-                PieceKind::Queen => 900,
-                PieceKind::King => 0,
-            };
-            if piece.color() == color {
-                value
-            } else {
-                -value
-            }
-        })
-        .sum()
 }
 
 #[cfg(test)]

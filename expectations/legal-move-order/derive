@@ -50,7 +50,13 @@ trap cleanup EXIT INT TERM
 } >"$work/positions.tsv"
 
 git -C "$repo" worktree add --quiet --detach "$tree" "$commit"
-cp "$here/derive.rs" "$tree/crates/rules/tests/derive_legal_move_order.rs"
+test_source="$tree/crates/rules/tests/derive_legal_move_order.rs"
+# Before D177, a legal move already held the position it led to.
+if grep -qF 'pub fn play(self) -> Position' "$tree/crates/rules/src/lib.rs"; then
+    sed 's/position\.play(movement)/Some(movement.play())/' "$here/derive.rs" >"$test_source"
+else
+    cp "$here/derive.rs" "$test_source"
+fi
 if ! (cd "$tree" &&
     FISHER_DERIVE_POSITIONS="$work/positions.tsv" \
         FISHER_DERIVE_REFUSED="$here/refused.tsv" \

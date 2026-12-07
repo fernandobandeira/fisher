@@ -12,6 +12,7 @@ from unittest.mock import patch
 ordering = runpy.run_path(str(Path(__file__).with_name("ordering")))
 compare = ordering["compare"]
 same_nodes = ordering["same_nodes"]
+nodes = ordering["nodes"]
 finished_depth = ordering["FINISHED_DEPTH"]
 
 
@@ -105,7 +106,10 @@ class SameNodesTest(unittest.TestCase):
     def same_nodes(self, base, measured):
         def run_sample(binary, positions):
             self.assertEqual(positions, self.POSITIONS)
-            return (base, measured)[binary], 0
+            counts = (base, measured)[binary]
+            if isinstance(counts, Exception):
+                raise counts
+            return counts, 0
 
         output = StringIO()
         error = None
@@ -137,6 +141,28 @@ class SameNodesTest(unittest.TestCase):
         self.assertIn("Different node count at fen-c: 30 base, 31 measured\n", output)
         self.assertEqual(error, "1 of 3 positions searched a different number of nodes")
 
+    def test_a_shortened_list_fails(self):
+        # Planted: the measured run stops one position short, so a
+        # comparison that pairs the lists would see only equal counts.
+        output, error = self.same_nodes([10, 20, 30], [10, 20])
+        self.assertNotIn("Same node count", output)
+        self.assertEqual(error, "Measured measured: 2 node counts for 3 positions")
+
+    def test_lists_shorter_than_the_sample_fail(self):
+        # Planted: both runs agree with each other but cover only two of the
+        # three positions.
+        output, error = self.same_nodes([10, 20], [10, 20])
+        self.assertNotIn("Same node count", output)
+        self.assertEqual(error, "Base base: 2 node counts for 3 positions")
+
+    def test_a_run_that_errors_fails(self):
+        # Planted: the measured build stops answering at a position.
+        output, error = self.same_nodes(
+            [10, 20, 30], ValueError("fen-b: no finished depth at depth 5"),
+        )
+        self.assertNotIn("Same node count", output)
+        self.assertEqual(error, "fen-b: no finished depth at depth 5")
+
 
 class LegalMoveOrderTest(unittest.TestCase):
     # crates/rules/tests/legal_move_order.rs checks the rest of moves.tsv's
@@ -156,6 +182,21 @@ class LegalMoveOrderTest(unittest.TestCase):
         ]
         self.assertEqual(len(sample), 300)
         self.assertEqual(staged, [[f"sample-{number:03}", fen] for number, fen in enumerate(sample, 1)])
+
+
+class NodesTest(unittest.TestCase):
+    def test_two_names_for_one_commit_are_refused(self):
+        def build(*_):
+            self.fail("nothing is built when the two revisions are one commit")
+
+        stubs = {
+            "read_sample": lambda: SameNodesTest.POSITIONS,
+            "revision": lambda _: "0" * 40,
+            "build": build,
+        }
+        with patch.dict(nodes.__globals__, stubs):
+            with self.assertRaisesRegex(ValueError, "must resolve to different commits"):
+                nodes("HEAD", "main", Path("unused"))
 
 
 if __name__ == "__main__":

@@ -296,6 +296,10 @@ def compare(revisions, binaries, positions):
 def same_nodes(revisions, binaries, positions):
     counts = [run_sample(binary, positions)[0] for binary in binaries]
     for label, commit, sample in zip(("Base", "Measured"), revisions, counts):
+        if len(sample) != len(positions):
+            raise ValueError(
+                f"{label} {commit}: {len(sample)} node counts for {len(positions)} positions"
+            )
         print(f"{label} {commit}: {sum(sample)} nodes", flush=True)
     differing = [
         (fen, base, measured)
@@ -314,6 +318,8 @@ def same_nodes(revisions, binaries, positions):
 def nodes(base, measured, directory):
     positions = read_sample()
     commits = (revision(base), revision(measured))
+    if commits[0] == commits[1]:
+        raise ValueError("Base and measured revisions must resolve to different commits")
     binaries = [build(commit, directory / str(index)) for index, commit in enumerate(commits)]
     same_nodes(commits, binaries, positions)
 

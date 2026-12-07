@@ -195,13 +195,14 @@ def check_identical_games(games, first, count, *, replay):
         for ply, (left, right) in enumerate(moves, 1):
             if left != right:
                 white_to_move = (ply % 2 == 1) == white_starts
-                engine, left_color, right_color = (
-                    ("measured engine", "White", "Black") if white_to_move
-                    else ("opponent", "Black", "White")
+                color = "White" if white_to_move else "Black"
+                left_engine, right_engine = (
+                    ("measured engine", "opponent") if white_to_move
+                    else ("opponent", "measured engine")
                 )
                 raise ValueError(
-                    f"Games differ at opening {opening}, ply {ply}, played by the {engine}: "
-                    f"{left} as {left_color} vs {right} as {right_color}{scope}"
+                    f"Games differ at opening {opening}, ply {ply} ({color} to move): "
+                    f"the {left_engine} played {left}, the {right_engine} played {right}{scope}"
                 )
     print(f"Identical games: PASS ({count} opening pairs, {2 * count} games){scope}")
 

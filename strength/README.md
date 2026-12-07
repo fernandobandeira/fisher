@@ -400,10 +400,9 @@ with `identical_games` enabled and conditions 3. Give the changed revision
 and the revision it is based on as the opponent. Use full commits or
 `origin/<branch>` for both. Ten hosted jobs play openings 1 through 100,
 ten openings per job, with four games at a time and one million nodes per
-move. The earlier run that finished 38 games in 150 minutes projects to about
-79 minutes per 20-game job, or 118 minutes at 1.5 times that runtime, against
-a 152-minute playing limit. The node limit keeps the games independent of
-runner speed.
+move. The slowest playing range in the hosted qualification took about
+90 minutes against a 152-minute playing limit. The node limit keeps the games
+independent of runner speed.
 The dispatch branch supplies the judge. Always select `main` so the PR
 under test supplies only the engine revision. Identical-games dispatches
 have their own queue.
@@ -411,7 +410,8 @@ have their own queue.
 The final job validates and joins all 200 games and compares the two UCI move sequences
 for each opening in order. The engines exchange colors between the games.
 On a difference, the check fails and prints the first opening and ply after
-the opening, with the engine that played it and its move as each color.
+the opening, the side to move, and the move each engine played for that side.
+If a game ended at the common prefix, its engine is shown with `<no move>`.
 Missing or invalid games fail validation. A pass means every pair played the
 same moves and the measured revision took exactly half the points.
 

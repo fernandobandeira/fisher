@@ -20,3 +20,4 @@
 ^strength/series$
 ^strength/ordering-threshold\.tsv$
 ^strength/test-ordering\.py$
+^strength/test-series\.py$

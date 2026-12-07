@@ -94,8 +94,8 @@ class IdenticalGamesTest(unittest.TestCase):
         alternate_mate = [*MATE[:54], "a7a8", "d8e7", "a8e8"]
         self.games[-1] = game(2, alternate_mate, False)
         self.assert_rejected(
-            "Games differ at opening 2, ply 55, played by the measured engine: "
-            "c3a5 as White vs a7a8 as Black"
+            "Games differ at opening 2, ply 55 (White to move): "
+            "the measured engine played c3a5, the opponent played a7a8"
         )
 
     def test_missing_game(self):
@@ -106,8 +106,8 @@ class IdenticalGamesTest(unittest.TestCase):
         # Continue the recorded rook and queen repetition by one ply.
         self.games[1] = game(1, [*DRAW, "a2a1"], False)
         self.assert_rejected(
-            "Games differ at opening 1, ply 59, played by the measured engine: "
-            "<no move> as White vs a2a1 as Black"
+            "Games differ at opening 1, ply 59 (White to move): "
+            "the measured engine played <no move>, the opponent played a2a1"
         )
 
     def test_conflicting_time_control(self):

@@ -40,6 +40,8 @@ impl Position {
         };
         let mut position = Self {
             pieces: [None; 64],
+            white_king: Color::White.king_home(),
+            black_king: Color::Black.king_home(),
             side_to_move,
             castling_rights: parse_castling_rights(castling)?,
             en_passant: parse_en_passant(en_passant, side_to_move)?,
@@ -136,7 +138,7 @@ impl Position {
         write_empty_squares(empty_squares, text);
     }
 
-    fn check_pieces(&self) -> Result<(), FenError> {
+    fn check_pieces(&mut self) -> Result<(), FenError> {
         let white_king = self.fen_king(Color::White)?;
         let black_king = self.fen_king(Color::Black)?;
         if white_king.is_adjacent_to(black_king) {
@@ -166,7 +168,10 @@ impl Position {
                 ));
             }
         }
-        self.check_en_passant()
+        self.check_en_passant()?;
+        self.white_king = white_king;
+        self.black_king = black_king;
+        Ok(())
     }
 
     fn check_material(&self) -> Result<(), FenError> {

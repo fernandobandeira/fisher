@@ -1,5 +1,9 @@
 use crate::{Castle, CastlingRights, Color, Move, Piece, PieceKind, Position, Promotion, Square};
 
+mod king_safety;
+
+use king_safety::KingSafety;
+
 const KNIGHT_OFFSETS: [(i8, i8); 8] = [
     (-2, -1),
     (-2, 1),
@@ -14,29 +18,47 @@ const DIAGONALS: [(i8, i8); 4] = [(-1, -1), (-1, 1), (1, -1), (1, 1)];
 const ORTHOGONALS: [(i8, i8); 4] = [(-1, 0), (0, -1), (0, 1), (1, 0)];
 const CASTLES: [Castle; 2] = [Castle::Kingside, Castle::Queenside];
 
+impl Square {
+    fn offset_to(self, to: Self) -> (i8, i8) {
+        (
+            to.file.0.cast_signed() - self.file.0.cast_signed(),
+            to.rank.0.cast_signed() - self.rank.0.cast_signed(),
+        )
+    }
+
+    fn direction_to(self, to: Self) -> Option<(i8, i8)> {
+        let (file, rank) = self.offset_to(to);
+        (self != to && (file == 0 || rank == 0 || file.abs() == rank.abs()))
+            .then_some((file.signum(), rank.signum()))
+    }
+}
+
 impl Position {
     /// Lists all moves that leave the mover's king out of check.
     #[must_use]
     pub fn legal_moves(&self) -> Vec<Move> {
         let mut legal = Vec::new();
-        let Some(king) = self.king_square() else {
-            return legal;
-        };
+        let king = self.king_square();
 
+        let safety = KingSafety::new(self, king);
         let mut pseudo_legal = Vec::new();
         for from in Square::all() {
             let Some(piece) = self.mover_at(from) else {
                 continue;
             };
             self.pseudo_legal_moves(from, piece, &mut pseudo_legal);
-            legal.extend(pseudo_legal.drain(..).filter_map(|movement| {
-                self.legal_from_pseudo_legal(from, piece, movement, king)?;
-                Some(Move {
-                    from,
-                    to: movement.to,
-                    promotion: movement.promotion(),
-                })
-            }));
+            legal.extend(
+                pseudo_legal
+                    .drain(..)
+                    .filter(|&movement| {
+                        self.leaves_king_safe(from, piece.kind, movement, king, &safety)
+                    })
+                    .map(|movement| Move {
+                        from,
+                        to: movement.to,
+                        promotion: movement.promotion(),
+                    }),
+            );
         }
         legal
     }
@@ -54,32 +76,125 @@ impl Position {
             to,
             promotion,
         };
-        self.after_legal_move(movement)?;
+        self.legal_move_details(movement)?;
         Some(movement)
     }
 
     /// Returns the position after playing the move, or `None` if it is illegal here.
     #[must_use]
     pub fn play(&self, movement: Move) -> Option<Self> {
-        let mut next = self.after_legal_move(movement)?;
+        let (piece, pseudo_legal) = self.legal_move_details(movement)?;
+        let mut next = self.play_pseudo_legal(movement.from, piece, pseudo_legal);
         next.hash_legal_en_passant();
         Some(next)
     }
 
-    fn after_legal_move(&self, movement: Move) -> Option<Self> {
+    fn legal_move_details(&self, movement: Move) -> Option<(Piece, PseudoLegalMove)> {
         let Move {
             from,
             to,
             promotion,
         } = movement;
         let piece = self.mover_at(from)?;
-        let king = self.king_square()?;
-        let mut moves = Vec::new();
-        self.pseudo_legal_moves(from, piece, &mut moves);
-        let movement = moves
-            .into_iter()
-            .find(|movement| movement.to == to && movement.promotion() == promotion)?;
-        self.legal_from_pseudo_legal(from, piece, movement, king)
+        let kind = self.move_kind(from, to, piece, promotion)?;
+        let king = self.king_square();
+        let safe = match kind {
+            MoveKind::Castling(castle) => {
+                !self.is_in_check() && self.castling_squares_are_safe(from, to, castle)
+            }
+            MoveKind::Ordinary if piece.kind == PieceKind::King => {
+                self.king_destination_is_safe(from, to)
+            }
+            MoveKind::EnPassant(captured) => self.en_passant_is_safe(king, from, to, captured),
+            MoveKind::Ordinary | MoveKind::Promotion(_) | MoveKind::DoublePawnAdvance(_) => {
+                self.non_king_move_is_safe(king, from, to, piece, to)
+            }
+        };
+        safe.then_some((piece, PseudoLegalMove { to, kind }))
+    }
+
+    fn move_kind(
+        &self,
+        from: Square,
+        to: Square,
+        piece: Piece,
+        promotion: Option<Promotion>,
+    ) -> Option<MoveKind> {
+        let target = self.piece_at(to);
+        if target.is_some_and(|target| !target.can_be_captured_by(piece.color)) {
+            return None;
+        }
+        if piece.kind == PieceKind::Pawn {
+            return self.pawn_move_kind(from, to, piece.color, target, promotion);
+        }
+        if promotion.is_some() {
+            return None;
+        }
+        match piece.kind {
+            PieceKind::Knight if KNIGHT_OFFSETS.contains(&from.offset_to(to)) => {
+                Some(MoveKind::Ordinary)
+            }
+            PieceKind::King if from.is_adjacent_to(to) => Some(MoveKind::Ordinary),
+            // Castling rights are set only with the king at home and are lost on its first move.
+            PieceKind::King => CASTLES
+                .into_iter()
+                .find(|&castle| {
+                    to == castle.king_destination(piece.color)
+                        && self.can_castle_from_home(piece.color, castle)
+                })
+                .map(MoveKind::Castling),
+            PieceKind::Bishop | PieceKind::Rook | PieceKind::Queen => {
+                let direction = from.direction_to(to)?;
+                (king_safety::slides_along(piece.kind, direction)
+                    && self.slider_path_is_clear(from, to, direction))
+                .then_some(MoveKind::Ordinary)
+            }
+            PieceKind::Pawn | PieceKind::Knight => None,
+        }
+    }
+
+    fn pawn_move_kind(
+        &self,
+        from: Square,
+        to: Square,
+        color: Color,
+        target: Option<Piece>,
+        promotion: Option<Promotion>,
+    ) -> Option<MoveKind> {
+        let (file, rank) = from.offset_to(to);
+        let advance = color.pawn_advance();
+        if file == 0 && rank == advance + advance && from.rank.0 == color.pawn_home_rank() {
+            let passed = from.offset(0, advance)?;
+            return (target.is_none() && self.piece_at(passed).is_none() && promotion.is_none())
+                .then_some(MoveKind::DoublePawnAdvance(passed));
+        }
+        if rank != advance || file.abs() > 1 {
+            return None;
+        }
+        if file != 0 && target.is_none() {
+            return self
+                .en_passant_capture(from, to, color)
+                .filter(|_| promotion.is_none())
+                .map(MoveKind::EnPassant);
+        }
+        if (file == 0) != target.is_none() || color.is_promotion_rank(to) != promotion.is_some() {
+            return None;
+        }
+        Some(promotion.map_or(MoveKind::Ordinary, MoveKind::Promotion))
+    }
+
+    fn slider_path_is_clear(&self, from: Square, to: Square, (file, rank): (i8, i8)) -> bool {
+        let mut square = from;
+        while let Some(next) = square.offset(file, rank) {
+            if next == to {
+                return true;
+            }
+            if self.piece_at(next).is_some() {
+                return false;
+            }
+            square = next;
+        }
+        false
     }
 
     fn mover_at(&self, square: Square) -> Option<Piece> {
@@ -89,12 +204,14 @@ impl Position {
 
     #[must_use]
     pub fn is_in_check(&self) -> bool {
-        self.king_square()
-            .is_some_and(|king| self.is_attacked(king, self.side_to_move.opposite()))
+        self.is_attacked(self.king_square(), self.side_to_move.opposite())
     }
 
-    fn king_square(&self) -> Option<Square> {
-        Square::all().find(|&square| self.has_piece_at(square, self.side_to_move, PieceKind::King))
+    fn king_square(&self) -> Square {
+        match self.side_to_move {
+            Color::White => self.white_king,
+            Color::Black => self.black_king,
+        }
     }
 
     fn pseudo_legal_moves(&self, from: Square, piece: Piece, moves: &mut Vec<PseudoLegalMove>) {
@@ -144,9 +261,8 @@ impl Position {
                     Some(target) if target.can_be_captured_by(color) => {
                         PseudoLegalMove::push_pawn_move(moves, to, color);
                     }
-                    None if self.en_passant == Some(to) => {
-                        let captured = Square::new(to.file.0, from.rank.0);
-                        if self.has_piece_at(captured, color.opposite(), PieceKind::Pawn) {
+                    None => {
+                        if let Some(captured) = self.en_passant_capture(from, to, color) {
                             moves.push(PseudoLegalMove {
                                 to,
                                 kind: MoveKind::EnPassant(captured),
@@ -157,6 +273,13 @@ impl Position {
                 }
             }
         }
+    }
+
+    fn en_passant_capture(&self, from: Square, to: Square, color: Color) -> Option<Square> {
+        let captured = Square::new(to.file.0, from.rank.0);
+        (self.en_passant == Some(to)
+            && self.has_piece_at(captured, color.opposite(), PieceKind::Pawn))
+        .then_some(captured)
     }
 
     fn leaper_moves(
@@ -201,16 +324,11 @@ impl Position {
 
     fn castling_moves(&self, from: Square, king: Piece, moves: &mut Vec<PseudoLegalMove>) {
         let color = king.color;
-        if from != color.king_home() || self.is_attacked(from, color.opposite()) {
+        if from != color.king_home() {
             return;
         }
         for castle in CASTLES {
-            if self.castling_rights.has(color, castle)
-                && self.has_piece_at(castle.rook_home(color), color, PieceKind::Rook)
-                && self.squares_between_king_and_rook_are_empty(color, castle)
-                && self.king_can_cross(from, castle.king_transit_square(color), king)
-            {
-                // legal_from_pseudo_legal checks the destination after both pieces move.
+            if self.can_castle_from_home(color, castle) {
                 moves.push(PseudoLegalMove {
                     to: castle.king_destination(color),
                     kind: MoveKind::Castling(castle),
@@ -219,37 +337,96 @@ impl Position {
         }
     }
 
-    fn squares_between_king_and_rook_are_empty(&self, color: Color, castle: Castle) -> bool {
-        castle.between_files().iter().all(|&file| {
-            self.piece_at(Square::new(file, color.home_rank()))
-                .is_none()
+    fn can_castle_from_home(&self, color: Color, castle: Castle) -> bool {
+        self.castling_rights.has(color, castle)
+            && self.has_piece_at(castle.rook_home(color), color, PieceKind::Rook)
+            && castle.between_files().iter().all(|&file| {
+                self.piece_at(Square::new(file, color.home_rank()))
+                    .is_none()
+            })
+    }
+
+    fn leaves_king_safe(
+        &self,
+        from: Square,
+        kind: PieceKind,
+        movement: PseudoLegalMove,
+        king: Square,
+        safety: &KingSafety,
+    ) -> bool {
+        match movement.kind {
+            MoveKind::Castling(castle) => {
+                !safety.in_check() && self.castling_squares_are_safe(from, movement.to, castle)
+            }
+            MoveKind::EnPassant(captured) => {
+                self.en_passant_is_safe(king, from, movement.to, captured)
+            }
+            MoveKind::Ordinary if kind == PieceKind::King => {
+                self.king_destination_is_safe(from, movement.to)
+            }
+            MoveKind::Ordinary | MoveKind::Promotion(_) | MoveKind::DoublePawnAdvance(_) => {
+                safety.allows(from, movement.to)
+            }
+        }
+    }
+
+    fn king_destination_is_safe(&self, from: Square, to: Square) -> bool {
+        // Attack tests start beyond the target square. Its occupant cannot attack it.
+        !king_safety::is_attacked(to, self.side_to_move.opposite(), |square| {
+            if square == from {
+                None
+            } else {
+                self.piece_at(square)
+            }
         })
     }
 
-    fn king_can_cross(&self, from: Square, transit: Square, king: Piece) -> bool {
-        let mut during_castling = *self;
-        during_castling.set_piece(from, None);
-        during_castling.put(transit, king);
-        !during_castling.is_attacked(transit, king.color.opposite())
+    fn castling_squares_are_safe(&self, from: Square, to: Square, castle: Castle) -> bool {
+        let color = self.side_to_move;
+        let transit = castle.king_transit_square(color);
+        // The rook starts at the edge. If it could shield the destination after
+        // moving, the same attack would reach the transit square as the king crosses.
+        self.king_destination_is_safe(from, transit) && self.king_destination_is_safe(from, to)
     }
 
-    fn legal_from_pseudo_legal(
+    fn en_passant_is_safe(&self, king: Square, from: Square, to: Square, captured: Square) -> bool {
+        self.non_king_move_is_safe(
+            king,
+            from,
+            to,
+            Piece {
+                color: self.side_to_move,
+                kind: PieceKind::Pawn,
+            },
+            captured,
+        )
+    }
+
+    fn non_king_move_is_safe(
         &self,
-        from: Square,
-        piece: Piece,
-        movement: PseudoLegalMove,
         king: Square,
-    ) -> Option<Self> {
-        let position = self.play_pseudo_legal(from, piece, movement);
-        let king_after_move = if piece.kind == PieceKind::King {
-            movement.to
-        } else {
-            king
-        };
-        (!position.is_attacked(king_after_move, piece.color.opposite())).then_some(position)
+        from: Square,
+        to: Square,
+        piece: Piece,
+        captured: Square,
+    ) -> bool {
+        // The destination blocks a ray. Vacating the source or removing the
+        // en passant pawn can open another one.
+        !king_safety::is_attacked(king, piece.color.opposite(), |square| {
+            if square == to {
+                Some(piece)
+            } else if square == from || square == captured {
+                None
+            } else {
+                self.piece_at(square)
+            }
+        })
     }
 
     fn play_pseudo_legal(&self, from: Square, piece: Piece, movement: PseudoLegalMove) -> Self {
+        #[cfg(test)]
+        crate::tests::POSITIONS_BUILT.update(|count| count + 1);
+
         let mut next = *self;
         if next.hashed_en_passant
             && let Some(target) = next.en_passant
@@ -286,23 +463,12 @@ impl Position {
         let Some(captured) = target.offset(0, behind) else {
             return false;
         };
-        let pawn = Piece {
-            color,
-            kind: PieceKind::Pawn,
-        };
+        let king = self.king_square();
         [-1, 1].into_iter().any(|file| {
-            let Some(from) = target.offset(file, behind) else {
-                return false;
-            };
-            if self.piece_at(from) != Some(pawn) {
-                return false;
-            }
-            // Remove both pawns before checking for a discovered attack.
-            let mut after = *self;
-            after.set_piece(from, None);
-            after.set_piece(captured, None);
-            after.put(target, pawn);
-            !after.is_in_check()
+            target.offset(file, behind).is_some_and(|from| {
+                self.has_piece_at(from, color, PieceKind::Pawn)
+                    && self.en_passant_is_safe(king, from, target, captured)
+            })
         })
     }
 
@@ -314,6 +480,12 @@ impl Position {
     ) -> Option<Piece> {
         let to = movement.to;
         let mut captured = self.piece_at(to);
+        if piece.kind == PieceKind::King {
+            match piece.color {
+                Color::White => self.white_king = to,
+                Color::Black => self.black_king = to,
+            }
+        }
         self.set_piece(from, None);
         self.en_passant = None;
 
@@ -360,63 +532,7 @@ impl Position {
     }
 
     pub(super) fn is_attacked(&self, target: Square, attacker: Color) -> bool {
-        let pawn_rank = -attacker.pawn_advance();
-        self.attacked_at_offsets(
-            target,
-            attacker,
-            PieceKind::Pawn,
-            &[(-1, pawn_rank), (1, pawn_rank)],
-        ) || self.attacked_at_offsets(target, attacker, PieceKind::Knight, &KNIGHT_OFFSETS)
-            || self.attacked_at_offsets(target, attacker, PieceKind::King, &DIAGONALS)
-            || self.attacked_at_offsets(target, attacker, PieceKind::King, &ORTHOGONALS)
-            || self.attacked_along(
-                target,
-                attacker,
-                &DIAGONALS,
-                [PieceKind::Bishop, PieceKind::Queen],
-            )
-            || self.attacked_along(
-                target,
-                attacker,
-                &ORTHOGONALS,
-                [PieceKind::Rook, PieceKind::Queen],
-            )
-    }
-
-    fn attacked_at_offsets(
-        &self,
-        target: Square,
-        attacker: Color,
-        kind: PieceKind,
-        offsets: &[(i8, i8)],
-    ) -> bool {
-        offsets.iter().any(|&(file, rank)| {
-            target
-                .offset(file, rank)
-                .is_some_and(|source| self.has_piece_at(source, attacker, kind))
-        })
-    }
-
-    fn attacked_along(
-        &self,
-        target: Square,
-        attacker: Color,
-        directions: &[(i8, i8)],
-        attacking_kinds: [PieceKind; 2],
-    ) -> bool {
-        for &(file, rank) in directions {
-            let mut square = target;
-            while let Some(source) = square.offset(file, rank) {
-                if let Some(piece) = self.piece_at(source) {
-                    if piece.color == attacker && attacking_kinds.contains(&piece.kind) {
-                        return true;
-                    }
-                    break;
-                }
-                square = source;
-            }
-        }
-        false
+        king_safety::is_attacked(target, attacker, |square| self.piece_at(square))
     }
 }
 
@@ -452,7 +568,7 @@ impl PseudoLegalMove {
     }
 
     fn push_pawn_move(moves: &mut Vec<Self>, to: Square, color: Color) {
-        if to.rank.0 == color.opposite().home_rank() {
+        if color.is_promotion_rank(to) {
             for promotion in [
                 Promotion::Queen,
                 Promotion::Rook,
@@ -490,6 +606,10 @@ impl Piece {
 }
 
 impl Color {
+    fn is_promotion_rank(self, to: Square) -> bool {
+        to.rank.0 == self.opposite().home_rank()
+    }
+
     const fn opposite(self) -> Self {
         match self {
             Self::White => Self::Black,

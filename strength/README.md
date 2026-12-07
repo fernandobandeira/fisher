@@ -108,7 +108,9 @@ between those revisions.
 
 All three calibrations rounded to **1%**. The largest self-comparison gap
 observed on AMD EPYC 7763 was **0.3931%** (0.39%). Both hosted base builds
-reported **114,642,076 nodes**, matching the local result.
+reported **114,642,076 nodes**, matching the local result. These runs used
+the sample's earlier depths, replaced on 2026-12-07 (see
+[The earlier depths](#the-earlier-depths)).
 
 | Hosted run | CPU model | Result |
 |---|---|---|
@@ -150,7 +152,7 @@ rejoin the original run, install the pinned Python dependencies as in
 gh run download 45876884742 -p 'series-*' -D /tmp/fisher-ordering-ranges
 strength/series join -- d15ccc2 8b9c254 3 2026-11-26 success \
   /tmp/fisher-ordering-ranges /tmp/fisher-ordering-joined
-strength/ordering draw /tmp/fisher-ordering-joined/games.jsonl 9772649 \
+strength/ordering draw /tmp/fisher-ordering-joined/games.jsonl 21772ab9 \
   > /tmp/fisher-ordering-sample.tsv
 cmp strength/ordering-sample.tsv /tmp/fisher-ordering-sample.tsv
 ```
@@ -161,6 +163,37 @@ Fetch that commit from GitHub if the checkout lacks it. Replay with CPython
 records its one-based game number in the joined JSONL and its ply after the
 opening. The first row is from the first third, the next from the middle
 third, the next from the last third, and the rotation repeats.
+
+#### The earlier depths
+
+The positions were drawn on 2026-11-27 with their depths from `9772649`,
+whose evaluation counted material only. fisher-b2e.4 (`21772ab9`) made
+fisher evaluate a position by PeSTO's piece-square tables, which reshapes
+the tree. On 2026-12-07 fisher-f1mu derived the depths again on `21772ab9`
+from the same joined games, so that D64 judges an ordering on that tree.
+Every FEN, game number and ply stayed the same. Only the depth column and
+the header's depth revision changed. The calibration and node totals under
+[Hosted qualification](#hosted-qualification) were measured on the earlier
+depths.
+
+The earlier depths ran from 4 to 7 (36 at 4, 197 at 5, 63 at 6, 4 at 7;
+1,535 in all). The new depths run from 5 to 10 (6 at 5, 126 at 6, 140 at 7,
+22 at 8, 4 at 9, 2 at 10; 1,998 in all). 279 of the 300 depths changed: one
+fell by 1, 122 rose by 1, 128 by 2, 26 by 3 and 2 by 4. On `21772ab9` the
+sample takes 25,484,434 nodes at the earlier depths and 160,011,057 at the new
+ones. A full pass at the new depths took about 12 times as long as a pass of
+the calibration base `950e06e` at the earlier depths, timed in turn on one
+machine; fisher-3y0i asks how to calibrate within the workflow's limit.
+
+The earlier sample is `strength/ordering-sample.tsv` at `09ee0854`. To
+reproduce it, draw with the revision that supplied its depths:
+
+```sh
+strength/ordering draw /tmp/fisher-ordering-joined/games.jsonl 9772649 \
+  > /tmp/fisher-ordering-earlier-sample.tsv
+git show 09ee0854:strength/ordering-sample.tsv | \
+  cmp - /tmp/fisher-ordering-earlier-sample.tsv
+```
 
 ## Tactical puzzles (D139)
 

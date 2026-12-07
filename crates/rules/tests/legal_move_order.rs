@@ -6,7 +6,9 @@
 //!
 //! One line plays a move: the call to `Move::play` in `listed_moves`.
 //! fisher-8mk.2 changes that line to play the move on the position, and
-//! nothing else here.
+//! nothing else in `listed_moves`. It also adds to
+//! `each_refused_move_is_legal_only_in_its_second_position` the check that
+//! playing a move is refused where it is not legal (see that test).
 
 use std::{error::Error, fmt};
 
@@ -16,6 +18,8 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 const MOVES: &str = include_str!("../../../expectations/legal-move-order/moves.tsv");
 const REFUSED: &str = include_str!("../../../expectations/legal-move-order/refused.tsv");
+const PERFT: &str = include_str!("../../../expectations/perft.epd");
+const CHOSEN: &str = include_str!("../../../expectations/legal-move-order/chosen.tsv");
 
 /// A legal move and the position it leads to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,7 +51,8 @@ fn listed_moves(position: &Position) -> Vec<Listed> {
         .legal_moves()
         .into_iter()
         .map(|movement| {
-            // fisher-8mk.2 changes this one call, to play `movement` on `position`.
+            // fisher-8mk.2 changes this one call, to play `movement` on
+            // `position`, and nothing else in this function.
             let after = movement.play();
             Listed {
                 uci: uci_move(movement),
@@ -87,22 +92,71 @@ fn legal_moves_keep_the_staged_order_and_positions() -> TestResult {
     }
 }
 
+/// `moves.tsv` stages, in this order and under these names, the 300
+/// positions of `strength/ordering-sample.tsv`, then every position of
+/// `expectations/perft.epd` and of `chosen.tsv` with the FEN its source
+/// gives, and nothing else. `scripts/check-source-paths` keeps this test
+/// from reading `strength/`, so `strength/test-ordering.py` checks the FENs
+/// of the sample positions against the sample, in the same order.
 #[test]
 fn the_staged_positions_are_all_there() -> TestResult {
-    let staged = staged_positions()?;
-    let from = |prefix: &str| {
+    let staged: Vec<_> = staged_positions()?
+        .iter()
+        .map(|position| (position.name.to_owned(), position.fen))
+        .collect();
+    let [sample, perft, chosen] = sources()?;
+    assert_eq!(perft.len(), 6, "positions of expectations/perft.epd");
+    assert_eq!(chosen.len(), 68, "positions of chosen.tsv");
+    let expected = [sample, perft, chosen].concat();
+    if let Some((place, (actual, wanted))) =
         staged
             .iter()
-            .filter(|position| position.name.starts_with(prefix))
-            .count()
-    };
-    assert_eq!(from("sample-"), 300, "positions of the ordering sample");
-    assert_eq!(from("perft-"), 6, "published perft positions");
-    let mut names: Vec<_> = staged.iter().map(|position| position.name).collect();
+            .zip(&expected)
+            .enumerate()
+            .find(|(_, ((name, fen), (wanted, source)))| {
+                name != wanted || source.is_some_and(|source| source != *fen)
+            })
+    {
+        return Err(format!(
+            "staged position {} is {actual:?}, its source gives {wanted:?}",
+            place + 1
+        )
+        .into());
+    }
+    assert_eq!(staged.len(), expected.len(), "positions of the sources");
+    assert_eq!(staged.len(), 374, "positions staged in moves.tsv");
+    let mut names: Vec<_> = staged.iter().map(|(name, _)| name).collect();
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), staged.len(), "a name is staged twice");
     Ok(())
+}
+
+/// A position's name in `moves.tsv`, and the FEN its source gives when
+/// this test may read the source.
+type Source = (String, Option<&'static str>);
+
+/// The name of each position `moves.tsv` stages, from its three sources as
+/// `derive` reads them, with the FEN its source gives except for the
+/// sample, whose FENs `strength/test-ordering.py` checks.
+fn sources() -> Result<[Vec<Source>; 3], Box<dyn Error>> {
+    let sample = (1..=300)
+        .map(|number| (format!("sample-{number:03}"), None))
+        .collect();
+    let perft = data_lines(PERFT)
+        .enumerate()
+        .map(|(index, line)| {
+            let fen = line.split(';').next().map(str::trim_end);
+            (format!("perft-{}", index + 1), fen)
+        })
+        .collect();
+    let chosen = data_lines(CHOSEN)
+        .map(|line| {
+            let [name, fen, _case] = fields(line)?;
+            Ok((name.to_owned(), Some(fen)))
+        })
+        .collect::<Result<_, String>>()?;
+    Ok([sample, perft, chosen])
 }
 
 /// The first way `listed` differs from what is staged for the position, if
@@ -195,8 +249,14 @@ fn every_kind_of_difference_is_reported() -> TestResult {
 }
 
 /// Each move of `refused.tsv` is legal in its second position and not in
-/// its first. fisher-8mk.2 adds here that playing it on the first position
-/// is refused.
+/// its first.
+///
+/// fisher-8mk.2 adds here, for each line: take the `Move` that
+/// `legal_move` gives in the second position, play it on the first
+/// position, and assert that the play is refused and that the first
+/// position is unchanged (its FEN and position hash). Checking only that
+/// `legal_move` finds no move in the first position, as this test does
+/// today, would still pass if playing a move skipped the check.
 #[test]
 fn each_refused_move_is_legal_only_in_its_second_position() -> TestResult {
     let mut cases = 0;
@@ -211,7 +271,7 @@ fn each_refused_move_is_legal_only_in_its_second_position() -> TestResult {
         }
         cases += 1;
     }
-    assert_eq!(cases, 19, "staged refused moves");
+    assert_eq!(cases, 25, "staged refused moves");
     Ok(())
 }
 

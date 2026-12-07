@@ -36,3 +36,42 @@ promotion-black	4k3/8/8/8/8/8/1p5p/R3K1N1 b - - 0 1	Two black pawns promote to e
 promotion-out-of-check	3r2k1/4P3/8/8/8/8/8/3K4 w - - 0 1	A rook gives check: the pawn may promote by taking it, but not by advancing.
 equal-priority-pawns	4k3/P6P/8/1p1p1p2/2P1P3/8/8/4K3 w - - 0 1	Four captures of a pawn by a pawn, and two promotions to a queen on empty squares: two groups of moves of equal ordering priority.
 equal-priority-knights	4k3/8/8/3r4/1N3N2/8/8/4K3 w - - 0 1	Two knights can take the same rook, two captures of equal ordering priority.
+en-passant-and-capture-d6	4k3/8/5n2/3pP3/8/8/8/4K3 w - d6 0 1	The pawn on e5 can take en passant on d6 and take the knight on f6: an en passant capture on one hand and an ordinary capture on the other.
+en-passant-and-capture-f6	4k3/8/3n4/4Pp2/8/8/8/4K3 w - f6 0 1	The pawn on e5 can take the knight on d6 and take en passant on f6, the other way round.
+en-passant-and-capture-d3	4k3/8/8/8/3Pp3/5N2/8/4K3 b - d3 0 1	The same for Black: the pawn on e4 can take en passant on d3 and take the knight on f3.
+en-passant-and-capture-f3	4k3/8/8/8/4pP2/3N4/8/4K3 b - f3 0 1	The same for Black the other way round: the pawn on e4 can take the knight on d3 and take en passant on f3.
+en-passant-pin-file-white	2r3k1/8/8/2PpP3/8/8/8/2K5 w - d6 0 2	Two pawns beside d5: the one on c5 is pinned along the c-file by the rook, so only e5 may take en passant.
+en-passant-pin-file-black	3k4/8/8/8/3pP3/8/8/3RK3 b - e3 0 1	The pawn on d4 is pinned along the d-file by the rook: it may not take en passant.
+en-passant-pin-diagonal-white	4k2b/8/8/3pP3/8/8/8/K7 w - d6 0 1	From expectations/position-hash-pairs.tsv: the pawn on e5 is pinned along h8-a1 by the bishop, and taking en passant leaves the diagonal.
+en-passant-pin-diagonal-black	7k/8/8/8/3pP3/8/8/B3K3 b - e3 0 1	From expectations/position-hash-pairs.tsv: the pawn on d4 is pinned along a1-h8 by the bishop, and taking en passant leaves the diagonal.
+en-passant-along-pin-white	1b2k3/8/8/3pP3/8/8/7K/8 w - d6 0 1	The pawn on e5 is pinned along b8-h2 by the bishop, and taking en passant on d6 stays on that diagonal, so it is legal.
+en-passant-along-pin-black	8/8/1k6/8/3pP3/8/8/4K1B1 b - e3 0 1	The pawn on d4 is pinned along g1-b6 by the bishop, and taking en passant on e3 stays on that diagonal, so it is legal.
+en-passant-other-check-white	2b1k3/8/8/3pP3/8/7K/8/8 w - d6 0 1	From expectations/position-hash-pairs.tsv: d7d5 uncovered a check from the bishop on c8, and taking en passant does not answer it.
+en-passant-other-check-black	8/8/k7/8/3pP3/8/8/4KB2 b - e3 0 1	e2e4 uncovered a check from the bishop on f1, and taking en passant does not answer it.
+en-passant-no-capturer-black	4k3/8/8/8/4P3/8/8/4K3 b - e3 0 1	From expectations/position-hash-pairs.tsv: an en passant target square, and no black pawn beside e4.
+en-passant-rank-black-short	8/8/8/8/k2pP2R/8/8/4K3 b - e3 0 1	From expectations/position-hash-pairs.tsv: taking en passant takes both pawns off the fourth rank and uncovers the rook's attack on the king.
+en-passant-two-capturers-black	7k/8/8/8/3pPp2/8/8/B3K3 b - e3 0 1	From expectations/position-hash-pairs.tsv: two pawns beside e4; the one on d4 is pinned along a1-h8, so only f4 may take en passant.
+en-passant-legal-black	4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1	From expectations/position-hash-pairs.tsv: a legal en passant capture for Black.
+en-passant-legal-white	4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1	From expectations/position-hash-pairs.tsv: a legal en passant capture for White.
+advance-to-no-capturer-black	4k3/8/8/8/8/8/4P3/4K3 w - - 0 1	Before e2e4, which leads to en-passant-no-capturer-black: the position hash of the position the advance leads to is pinned when the advance is played, not only when it is read from a FEN.
+advance-to-pin-diagonal-black	7k/8/8/8/3p4/8/4P3/B3K3 w - - 0 1	Before e2e4, which leads to en-passant-pin-diagonal-black: the en passant target square is written, but the hash counts no en passant capture.
+advance-to-rank-black-short	8/8/8/8/k2p3R/8/4P3/4K3 w - - 0 1	Before e2e4, which leads to en-passant-rank-black-short.
+advance-to-two-capturers-black	7k/8/8/8/3p1p2/8/4P3/B3K3 w - - 0 1	Before e2e4, which leads to en-passant-two-capturers-black.
+advance-to-legal-black	4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1	Before e2e4, which leads to en-passant-legal-black.
+advance-to-legal-white	4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1	Before d7d5, which leads to en-passant-legal-white.
+advance-to-pin-diagonal-white	4k2b/3p4/8/4P3/8/8/8/K7 b - - 0 1	Before d7d5, which leads to en-passant-pin-diagonal-white.
+advance-to-other-check-white	2b1k3/3p4/8/4P3/8/7K/8/8 b - - 0 1	Before d7d5, which uncovers the bishop's check and leads to en-passant-other-check-white.
+advance-to-rank-white	k7/5p2/8/r5PK/8/8/8/8 b - - 0 1	Before f7f5, which leads to en-passant-rank-white.
+promotion-pinned-file-white	3nr1k1/4P3/8/8/8/8/8/4K3 w - - 0 1	The pawn on e7 is pinned along the e-file by the rook: it may not promote by taking the knight on d8.
+promotion-pinned-file-black	4k3/8/8/8/8/8/4p3/3NR1K1 b - - 0 1	The same for Black: the pawn on e2 may not promote by taking the knight on d1.
+promotion-pinned-diagonal-white	2b3k1/1P6/K7/8/8/8/8/8 w - - 0 1	The pawn on b7 is pinned along a6-c8 by the bishop: it may promote by taking the bishop, but not by advancing.
+promotion-pinned-diagonal-black	8/8/8/8/8/k7/1p6/2B3K1 b - - 0 1	The same for Black: the pawn on b2 may promote by taking the bishop on c1, but not by advancing.
+promotion-blocks-check-white	r5K1/4P3/8/8/8/8/8/k7 w - - 0 1	The rook on a8 gives check along the eighth rank, and the pawn's advance to e8 blocks it, to each of the four piece kinds.
+promotion-blocks-check-black	K7/8/8/8/8/8/4p3/R5k1 b - - 0 1	The same for Black along the first rank.
+promotion-takes-castling-rook-black	r3k2r/8/8/8/8/8/1p4p1/R3K2R b KQkq - 0 1	The pawns on b2 and g2 can promote by taking the rooks on a1 and h1, each of which holds a castling right that the capture removes.
+promotion-takes-castling-rook-white	r3k2r/1P4P1/8/8/8/8/8/R3K2R w KQkq - 0 1	The same for White, taking the rooks on a8 and h8.
+castling-destination-attacked-black	r3k2r/8/B7/8/8/8/8/R3K1R1 b Qkq - 0 1	The rook attacks g8 and the bishop c8, the squares the black king would reach: neither castling is legal.
+castling-rook-path-attacked-black	r3k2r/8/N7/8/8/8/8/R3K2R b KQkq - 0 1	The knight attacks b8, which only the rook crosses: Black's queenside castling stays legal.
+double-check-knight	4k3/8/3N4/8/1q6/8/8/4R1K1 b - - 0 1	A double check by a knight and a rook: only king moves are legal, so the queen may take neither checking piece nor block the rook.
+check-file-behind	4r1k1/8/8/8/4K3/8/8/8 w - - 0 1	A check along the e-file: the king may not step back to e3, which the rook attacks through the square the king leaves.
+check-file-behind-black	8/8/8/4k3/8/8/8/4R1K1 b - - 0 1	The same for Black: the king may not step back to e6.

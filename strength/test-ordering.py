@@ -1,4 +1,5 @@
-"""Exercise finished-depth parsing, the timing comparison and the node comparison."""
+"""Exercise finished-depth parsing, the timing comparison and the node comparison,
+and check that the legal move order stages the sample's positions."""
 
 from contextlib import redirect_stdout
 from fractions import Fraction
@@ -135,6 +136,26 @@ class SameNodesTest(unittest.TestCase):
         output, error = self.same_nodes([10, 20, 30], [10, 20, 31])
         self.assertIn("Different node count at fen-c: 30 base, 31 measured\n", output)
         self.assertEqual(error, "1 of 3 positions searched a different number of nodes")
+
+
+class LegalMoveOrderTest(unittest.TestCase):
+    # crates/rules/tests/legal_move_order.rs checks the rest of moves.tsv's
+    # positions against their sources; scripts/check-source-paths keeps it
+    # from reading strength/, so the sample's FENs are checked here.
+    def test_the_legal_move_order_stages_the_sample_in_order(self):
+        sample = [
+            line.split("\t")[0]
+            for line in ordering["SAMPLE"].read_text(encoding="ascii").splitlines()
+            if not line.startswith("#")
+        ]
+        moves = ordering["ROOT"] / "expectations/legal-move-order/moves.tsv"
+        staged = [
+            line.split("\t")[1:3]
+            for line in moves.read_text(encoding="ascii").splitlines()
+            if line.startswith("position\tsample-")
+        ]
+        self.assertEqual(len(sample), 300)
+        self.assertEqual(staged, [[f"sample-{number:03}", fen] for number, fen in enumerate(sample, 1)])
 
 
 if __name__ == "__main__":

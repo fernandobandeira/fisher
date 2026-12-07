@@ -62,9 +62,20 @@ fn reference_hash(position: &Chess) -> u64 {
 }
 
 /// The position line and one move line per legal move, in fisher's order,
-/// once shakmaty agrees on the set of moves, each successor FEN and hash.
+/// once shakmaty agrees on the position's own FEN and hash, the set of
+/// moves, and each successor FEN and hash. The FEN fisher writes must also
+/// be the one the position was read from, so that `moves.tsv` stages each
+/// position under the FEN of its source.
 fn position_records(id: &str, fen: &str, position: &Position) -> Outcome<String> {
     let witness = reference(fen)?;
+    let witness_fen = Fen::from_position(&witness, EnPassantMode::Always).to_string();
+    if position.to_fen() != witness_fen || position.to_fen() != fen {
+        return Err(format!(
+            "{id}: read from {fen}, fisher writes {} and shakmaty {witness_fen}",
+            position.to_fen()
+        )
+        .into());
+    }
     if position.position_hash() != reference_hash(&witness) {
         return Err(format!("{id}: fisher and shakmaty give different hashes for {fen}").into());
     }

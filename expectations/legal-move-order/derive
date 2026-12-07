@@ -71,11 +71,12 @@ cat <<EOF
 #
 # Source: fisher's rules crate at the revision below, for the order, the
 # FENs and the position hashes. Before writing, derive checked every
-# position with shakmaty 0.30.3: the same set of legal moves, the same FEN
-# after each move (the en passant square written after every advance of
-# two squares, as Position::to_fen writes it), and the same position hash
-# (Zobrist64 with the en passant file counted only when a legal capture
-# exists, as D86 and D94 define fisher's).
+# position with shakmaty 0.30.3: the same FEN of the position itself, the
+# same set of legal moves, the same FEN after each move (the en passant
+# square written after every advance of two squares, as Position::to_fen
+# writes it), and the same position hash (Zobrist64 with the en passant
+# file counted only when a legal capture exists, as D86 and D94 define
+# fisher's).
 # Revision: $commit
 #
 # Positions, in this order: the 300 of strength/ordering-sample.tsv as

@@ -230,8 +230,8 @@ printed line to `records.tsv` in a pull request.
 Artifacts expire after 90 days. A new dispatch reproduces the games. “Re-run failed jobs” joins ranges from different attempts and keeps the first attempt's date.
 
 A series uses up to 11 hosted runners at once. The `plan` and `record`
-jobs run on either side of the playing jobs. All branches using this
-workflow share one queue. A second and third dispatch remain pending in
+jobs run on either side of the playing jobs. Ordinary series dispatches
+share one queue across branches. A second and third dispatch remain pending in
 Actions while the first runs. GitHub starts them one at a time, usually in
 queue-entry order, but does not guarantee that order. Up to 100 runs can
 wait. When the queue is full, additional dispatches show as canceled in
@@ -380,8 +380,8 @@ script writes to `games.jsonl`.
 
 To validate an existing PGN and print its digest, pass `--pgn path/to/games.pgn`
 before `--` with the same revisions and range and a fresh output directory.
-An incomplete range, abnormal ending, or result unsupported by the final
-position produces no digest.
+An incomplete range, a recorded clock control, an abnormal ending, or a result
+unsupported by the final position produces no digest.
 
 Pass `--bench` to time both builds before playing. The jobs that play for a
 series record always do this. Each job runs `fisher bench` on each build
@@ -395,18 +395,21 @@ range does not contribute. [Fishtest worker bench](https://github.com/official-s
 
 ## Identical games under a node limit (D80)
 
-For a change that must keep the bench signature, dispatch **Strength series**
+For a change that must keep the bench signature, dispatch **Strength series** from `main`
 with `identical_games` enabled and conditions 3. Give the changed revision
 and the revision it is based on as the opponent. Use full commits or
 `origin/<branch>` for both. One hosted runner plays openings 1 through 100,
 with four games at a time and one million nodes per move.
+The dispatch branch supplies the judge. Always select `main` so the PR
+under test supplies only the engine revision. Identical-games dispatches
+have their own queue.
 
 The check validates all 200 games and compares the two UCI move sequences
 for each opening in order. The engines exchange colors between the games.
-On a difference, the check fails and prints the first opening and ply
-after the opening, with the move for each game. Missing or invalid games
-fail validation. A pass means every pair played the same moves and the
-measured revision took exactly half the points.
+On a difference, the check fails and prints the first opening and ply after
+the opening, with the engine that played it and its move as each color.
+Missing or invalid games fail validation. A pass means every pair played the
+same moves and the measured revision took exactly half the points.
 
 Use the job verdict and link in the claims table. The workflow keeps the
 PGN, fastchess log and validated game data in the `identical-games` artifact.
@@ -419,8 +422,10 @@ strength/series --identical-games --concurrency 4 -- <measured> <opponent> 3 1 1
 ```
 
 Use `--pgn path/to/games.pgn` before `--` to replay a saved PGN with the
-same revisions and range. A shorter range can exercise the command
-locally. D80 uses all 100 openings.
+same revisions and range. Replay rejects a recorded clock control.
+The PGN does not record the node budget, and conditions 3 and 4 share
+the same openings. A replay verdict reports move equality on the given PGN.
+A shorter range can exercise the command locally. D80 uses all 100 openings.
 
 ## How far to trust the numbers
 

@@ -21,7 +21,7 @@ on:
         default: false
 
 concurrency:
-  group: strength-series
+  group: ${{ inputs.identical_games && 'strength-identical-games' || 'strength-series' }}
   queue: max
 
 permissions:

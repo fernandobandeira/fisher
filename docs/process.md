@@ -150,6 +150,14 @@ Run `fisher bench` for a change to search, evaluation or time management. Put `B
 
 A change that claims to preserve behaviour must keep the signature unchanged. A change intended to alter the search reports the old and new totals and explains why they differ.
 
+## Testing that a change preserves behaviour
+
+When a ticket requires the bench signature to stay the same, also name the
+[identical games check](../strength/README.md#identical-games-under-a-node-limit-d80)
+in its claims table (D80). Before merge, dispatch it by hand for the changed
+revision and the revision it is based on. Put the result and the run link in
+the claims table. GitHub does not require this check on every pull request.
+
 ## What the human reads, in order
 
 1. **Intent and expected outcomes.** The claims, and where each expected value comes from. Only the owner can say what was meant.

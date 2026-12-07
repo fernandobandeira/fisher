@@ -16,7 +16,7 @@ claims of strength. Both run separately from `scripts/check`. See
 | `summarise.py` | Counts results and queen-ahead games in a PGN. |
 | `openings.epd` | The 200 positions for conditions 1 and 2. |
 | `sprt-records.tsv` | One row per recorded clocked SPRT dispatch. |
-| `series` | Plays and validates ranges, measures speed, and joins the games for a record. |
+| `series` | Plays and validates ranges, checks for identical games, measures speed, and joins the games for a record. |
 | `series-openings.epd` | The 2,000 positions for conditions 3 and 4, in draw order. |
 | `ordering-sample.tsv` | 300 positions from real play and the finished depths used to judge move order under D64. |
 | `ordering` | Draws the sample, compares two revisions, and calibrates the time threshold. |
@@ -383,14 +383,44 @@ before `--` with the same revisions and range and a fresh output directory.
 An incomplete range, abnormal ending, or result unsupported by the final
 position produces no digest.
 
-Pass `--bench` to time both builds before playing. The workflow always does
-this. It runs `fisher bench` on each build once to warm up, then measures
-five samples per build, alternating which build goes first in each pair.
+Pass `--bench` to time both builds before playing. The jobs that play for a
+series record always do this. Each job runs `fisher bench` on each build
+once to warm up, then measures five samples per build, alternating which
+build goes first in each pair.
 Fishtest uses engine-reported milliseconds. Fisher’s bench reports only
 nodes, so each sample divides the node count by wall time. The job
 divides the measured median nodes per second by the opponent median.
 The final record uses the median of the 20 range ratios. The repeated
 range does not contribute. [Fishtest worker bench](https://github.com/official-stockfish/fishtest/blob/ea59d0c793613882480198bf5402401054046ad7/worker/games.py#L521-L538)
+
+## Identical games under a node limit (D80)
+
+For a change that must keep the bench signature, dispatch **Strength series**
+with `identical_games` enabled and conditions 3. Give the changed revision
+and the revision it is based on as the opponent. Use full commits or
+`origin/<branch>` for both. One hosted runner plays openings 1 through 100,
+with four games at a time and one million nodes per move.
+
+The check validates all 200 games and compares the two UCI move sequences
+for each opening in order. The engines exchange colors between the games.
+On a difference, the check fails and prints the first opening and ply
+after the opening, with the move for each game. Missing or invalid games
+fail validation. A pass means every pair played the same moves and the
+measured revision took exactly half the points.
+
+Use the job verdict and link in the claims table. The workflow keeps the
+PGN, fastchess log and validated game data in the `identical-games` artifact.
+
+With the [range dependencies](#play-a-range-by-hand) installed, run the
+same check locally in one command:
+
+```sh
+strength/series --identical-games --concurrency 4 -- <measured> <opponent> 3 1 100 /tmp/fisher-identical-games
+```
+
+Use `--pgn path/to/games.pgn` before `--` to replay a saved PGN with the
+same revisions and range. A shorter range can exercise the command
+locally. D80 uses all 100 openings.
 
 ## How far to trust the numbers
 

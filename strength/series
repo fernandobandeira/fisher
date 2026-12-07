@@ -5,6 +5,7 @@ import argparse
 import csv
 from datetime import date
 import hashlib
+from itertools import zip_longest
 import json
 from math import inf, isfinite, log10, sqrt
 import os
@@ -169,6 +170,20 @@ def game_bytes(games):
     ).encode("utf-8")
 
 
+def check_identical_games(games, first, count):
+    for opening in range(first, first + count):
+        measured_white = games[opening, 0][3]
+        opponent_white = games[opening, 1][3]
+        moves = zip_longest(measured_white, opponent_white, fillvalue="<end of game>")
+        for ply, (left, right) in enumerate(moves, 1):
+            if left != right:
+                raise ValueError(
+                    f"Games differ at opening {opening}, ply {ply}: "
+                    f"measured as White {left}, opponent as White {right}"
+                )
+    print(f"Identical games: PASS ({count} opening pairs, {2 * count} games)")
+
+
 def play(args, out, nodes, measured, opponent):
     if not shutil.which("fastchess"):
         raise ValueError("fastchess is not installed")
@@ -242,6 +257,10 @@ def play_range():
     parser.add_argument("--concurrency", type=int, default=1, help="games at a time (default: 1)")
     parser.add_argument("--bench", action="store_true", help="time the two builds before playing")
     parser.add_argument("--pgn", type=Path, help="validate and digest an existing PGN without playing")
+    parser.add_argument(
+        "--identical-games", action="store_true",
+        help="require the same moves after exchanging colors under conditions 3",
+    )
     args = parser.parse_args()
 
     nodes, limit = CONDITIONS[args.conditions]
@@ -249,6 +268,8 @@ def play_range():
         parser.error(f"the range must be within openings 1 through {limit}")
     if args.concurrency < 1:
         parser.error("concurrency must be positive")
+    if args.identical_games and args.conditions != 3:
+        parser.error("--identical-games requires conditions 3")
 
     measured, opponent = pair(args.measured, args.opponent)
     openings = OPENINGS.read_text(encoding="utf-8").splitlines()
@@ -267,6 +288,8 @@ def play_range():
     data = game_bytes(games[key] for key in sorted(games))
     (out / "games.jsonl").write_bytes(data)
     print(hashlib.sha256(data).hexdigest())
+    if args.identical_games:
+        check_identical_games(games, args.first, args.count)
 
 
 def ranges(conditions):

@@ -156,9 +156,10 @@ When a ticket requires the bench signature to stay the same, also name the
 [identical games check](../strength/README.md#identical-games-under-a-node-limit-d80)
 in its claims table (D80). Before merge, dispatch it by hand from `main` for the
 changed revision and the revision it is based on. Selecting `main` runs the
-reviewed judge independently of the branch under test. Put the result and the
-run link in the claims table. GitHub does not require this check on every pull
-request.
+reviewed judge independently of the branch under test. Ten jobs play the
+opening ranges in parallel, then one job validates all 200 games and compares
+every pair. Put the verdict and workflow run link in the claims table. GitHub
+does not require this check on every pull request.
 
 ## What the human reads, in order
 

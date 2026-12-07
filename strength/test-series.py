@@ -1,6 +1,8 @@
-"""Exercise the identical-games verdict through PGN replay."""
+"""Exercise the identical-games verdict through PGN replay and joined ranges."""
 
+from contextlib import redirect_stdout
 from importlib.util import find_spec
+from io import StringIO
 import os
 from pathlib import Path
 import runpy
@@ -8,6 +10,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 
 SERIES = Path(__file__).with_name("series").resolve()
@@ -113,6 +116,63 @@ class IdenticalGamesTest(unittest.TestCase):
         self.assert_rejected(
             "TimeControl '10+0.1' conflicts with node-limited series conditions"
         )
+
+
+class IdenticalGamesJoinTest(unittest.TestCase):
+    def test_ranges_cover_exactly_the_first_hundred_openings(self):
+        series = runpy.run_path(str(SERIES))
+        items = series["ranges"](3, identical_games=True)
+        openings = [
+            number for item in items
+            for number in range(item["first"], item["first"] + item["count"])
+        ]
+        self.assertEqual(openings, list(range(1, 101)))
+
+    def test_joined_ranges(self):
+        series = runpy.run_path(str(SERIES))
+        main = series["main"]
+        alternate_mate = [*MATE[:54], "a7a8", "d8e7", "a8e8"]
+        cases = {
+            "pass": (game(2, MATE, False), "success", None),
+            "different": (game(2, alternate_mate, False), "success",
+                          "Games differ at opening 2, ply 55"),
+            "missing": ("", "success", "range-02: missing opening 2, measured as Black"),
+            "failed job": (game(2, MATE, False), "failure",
+                           "Playing jobs ended with status failure"),
+        }
+        for name, (last_game, play_result, error) in cases.items():
+            with self.subTest(name=name), TemporaryDirectory() as directory:
+                root = Path(directory)
+                for number, games in enumerate(
+                    (game(1, DRAW, False) + game(1, DRAW), game(2, MATE) + last_game), 1
+                ):
+                    artifact = root / f"series-range-{number:02}"
+                    artifact.mkdir()
+                    (artifact / "games.pgn").write_text(games, encoding="utf-8")
+                output = root / "joined"
+                command = [
+                    str(SERIES), "join", "--identical-games", "--", MEASURED, OPPONENT,
+                    "3", "2026-12-07", play_result, str(root), str(output),
+                ]
+                stdout = StringIO()
+                with (
+                    patch.dict(main.__globals__, IDENTICAL_OPENINGS=2, IDENTICAL_RANGE_COUNT=2),
+                    patch.object(sys, "argv", command),
+                    redirect_stdout(stdout),
+                ):
+                    if error is None:
+                        main()
+                    else:
+                        with self.assertRaisesRegex(ValueError, error):
+                            main()
+                if error is None:
+                    self.assertIn("Identical games: PASS (2 opening pairs, 4 games)", stdout.getvalue())
+                else:
+                    self.assertNotIn("PASS", stdout.getvalue())
+                if name in ("pass", "different"):
+                    self.assertEqual(len((output / "games.jsonl").read_text().splitlines()), 4)
+                    self.assertEqual((output / "games.pgn").read_text().count("[Event "), 4)
+                    self.assertFalse((output / "record.tsv").exists())
 
 
 if __name__ == "__main__":

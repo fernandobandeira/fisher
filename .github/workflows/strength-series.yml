@@ -29,10 +29,10 @@ permissions:
 
 env:
   CONDITIONS: ${{ inputs.conditions }}
+  IDENTICAL_GAMES: ${{ inputs.identical_games }}
 
 jobs:
   plan:
-    if: ${{ !inputs.identical_games }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -58,7 +58,12 @@ jobs:
         env:
           MEASURED: ${{ inputs.measured }}
           OPPONENT: ${{ inputs.opponent }}
-        run: strength/series plan -- "$MEASURED" "$OPPONENT" "$CONDITIONS" >> "$GITHUB_OUTPUT"
+        run: |
+          args=()
+          if [[ "$IDENTICAL_GAMES" == true ]]; then
+            args+=(--identical-games)
+          fi
+          strength/series plan "${args[@]}" -- "$MEASURED" "$OPPONENT" "$CONDITIONS" >> "$GITHUB_OUTPUT"
 
   play:
     name: Play ${{ matrix.name }}
@@ -74,8 +79,7 @@ jobs:
       - *checkout
       - name: Install the PGN replay library
         run: *install_python
-      - &install_fastchess
-        name: Install fastchess
+      - name: Install fastchess
         run: |
           lscpu | sed -n '/^Model name:/p'
           scripts/install-fastchess "$RUNNER_TEMP/fastchess"
@@ -85,7 +89,7 @@ jobs:
         env:
           MEASURED: ${{ needs.plan.outputs.measured }}
           OPPONENT: ${{ needs.plan.outputs.opponent }}
-        run: &prepare_rust |
+        run: |
           SERIES_RUSTUP_HOME=$(mktemp -d "$RUNNER_TEMP/series-rustup.XXXXXX")
           export SERIES_RUSTUP_HOME
           strength/series prepare-rust -- "$MEASURED" "$OPPONENT"
@@ -98,7 +102,12 @@ jobs:
           OPPONENT: ${{ needs.plan.outputs.opponent }}
           FIRST: ${{ matrix.first }}
           COUNT: ${{ matrix.count }}
-        run: strength/series --bench --concurrency 4 -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$FIRST" "$COUNT" "$RUNNER_TEMP/series"
+        run: |
+          args=()
+          if [[ "$IDENTICAL_GAMES" != true ]]; then
+            args+=(--bench)
+          fi
+          strength/series "${args[@]}" --concurrency 4 -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$FIRST" "$COUNT" "$RUNNER_TEMP/series"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -106,10 +115,12 @@ jobs:
           overwrite: true
           path: |
             ${{ runner.temp }}/series/games.pgn
+            ${{ runner.temp }}/series/games.jsonl
             ${{ runner.temp }}/series/bench.json
             ${{ runner.temp }}/series/fastchess.log
 
-  record:
+  join:
+    name: ${{ inputs.identical_games && 'Compare identical games' || 'Print the strength record' }}
     needs: [plan, play]
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
@@ -123,50 +134,22 @@ jobs:
         with:
           pattern: series-*
           path: ${{ runner.temp }}/ranges
-      - name: Check games and print the record
+      - name: Validate and join games
         env:
           MEASURED: ${{ needs.plan.outputs.measured }}
           OPPONENT: ${{ needs.plan.outputs.opponent }}
           DATE: ${{ needs.plan.outputs.date }}
           PLAY_RESULT: ${{ needs.play.result }}
-        run: strength/series join -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$DATE" "$PLAY_RESULT" "$RUNNER_TEMP/ranges" "$RUNNER_TEMP/joined"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: strength-record
-          overwrite: true
-          path: ${{ runner.temp }}/joined/
-
-  identical-games:
-    if: inputs.identical_games
-    runs-on: ubuntu-latest
-    # Use the same setup and playing limits as a range of the series.
-    timeout-minutes: 157
-    env:
-      MEASURED: ${{ inputs.measured }}
-      OPPONENT: ${{ inputs.opponent }}
-    steps:
-      - name: Check inputs
         run: |
-          if [[ "$CONDITIONS" != 3 || -z "$OPPONENT" ]]; then
-            echo "::error::Identical games requires conditions 3 and an explicit opponent revision."
-            exit 1
+          args=()
+          if [[ "$IDENTICAL_GAMES" == true ]]; then
+            args+=(--identical-games)
           fi
-      - *checkout
-      - name: Install the PGN replay library
-        run: *install_python
-      - *install_fastchess
-      - name: Install the release Rust toolchains
-        timeout-minutes: 5
-        run: *prepare_rust
-      - name: Play and compare the games
-        timeout-minutes: 152
-        run: strength/series --identical-games --concurrency 4 -- "$MEASURED" "$OPPONENT" "$CONDITIONS" 1 100 "$RUNNER_TEMP/series"
+          strength/series join "${args[@]}" -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$DATE" "$PLAY_RESULT" "$RUNNER_TEMP/ranges" "$RUNNER_TEMP/joined"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: identical-games
+          name: ${{ inputs.identical_games && 'identical-games' || 'strength-record' }}
+          overwrite: true
           if-no-files-found: ignore
-          path: |
-            ${{ runner.temp }}/series/games.pgn
-            ${{ runner.temp }}/series/games.jsonl
-            ${{ runner.temp }}/series/fastchess.log
+          path: ${{ runner.temp }}/joined/

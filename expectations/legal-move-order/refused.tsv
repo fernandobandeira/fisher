@@ -1,0 +1,34 @@
+# Moves that are legal in one position and not legal in another, staged for
+# fisher-8mk.2 on 2026-12-07 by an agent that implements neither fisher-8mk.2
+# nor fisher-8mk.3. Under D177 (fisher-r6y), playing a move on a position
+# refuses a move that is not legal there; each line is one such case. A
+# move is written as UCI writes it: the two squares and the promotion.
+#
+# Each case was set up from the rules of chess (FIDE Laws of Chess, Article
+# 3). `derive` checks every line with shakmaty 0.30.3 (the move is legal in
+# the second FEN and not legal in the first) and with fisher at the revision
+# moves.tsv names (Position::legal_move agrees), and refuses to write
+# moves.tsv otherwise.
+#
+# Format: five fields split at tabs: a name, the FEN where the move is not
+# legal, the move, a FEN where the same move is legal, and why it is not
+# legal in the first.
+pinned-same-squares	4r1k1/8/8/8/8/8/4N3/4K3 w - - 0 1	e2c3	6k1/8/8/8/8/8/4N3/4K3 w - - 0 1	The knight's squares are occupied as in the second position, but here the rook on e8 pins it: the move would leave the king in check.
+king-into-attack	4k3/8/8/7b/8/8/8/4K3 w - - 0 1	e1e2	4k3/8/8/8/8/8/8/4K3 w - - 0 1	The bishop on h5 attacks e2.
+check-not-answered	4k3/8/8/8/8/8/P7/r3K3 w - - 0 1	a2a3	4k3/8/8/8/8/8/P7/4K3 w - - 0 1	The rook on a1 gives check, and the pawn's advance does not answer it.
+double-check-capture	4k3/8/8/8/1b6/8/4r2Q/R3K3 w Q - 0 1	h2e2	4k3/8/8/8/8/8/4r2Q/R3K3 w Q - 0 1	In the second position only the rook gives check and the queen may take it; here the bishop also gives check, and only a king move answers a double check.
+en-passant-uncovers-rank	k7/8/8/r4pPK/8/8/8/8 w - f6 0 1	g5f6	k7/8/8/5pPK/8/8/8/r7 w - f6 0 1	Taking en passant removes both pawns from the fifth rank and uncovers the rook's attack on the king.
+en-passant-stale	4k3/8/8/3pP3/8/8/8/4K3 w - - 4 3	e5d6	4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1	The same pieces on the same squares, two moves later: the pawn on d5 no longer has just advanced two squares, so the en passant target is gone.
+castling-kingside-right-gone	r3k2r/8/8/8/8/8/8/R3K2R w Qkq - 2 2	e1g1	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1	The same pieces on the same squares, but White has lost the kingside castling right.
+castling-queenside-right-gone-black	r3k2r/8/8/8/8/8/8/R3K2R b KQk - 0 1	e8c8	r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1	The same pieces on the same squares, but Black has lost the queenside castling right.
+castling-through-attack	r3k2r/8/8/8/2b5/2n5/8/R3K2R w KQkq - 0 1	e1g1	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1	The bishop on c4 attacks f1, which the king crosses.
+castling-into-attack	r3k1r1/8/8/8/8/b7/8/R3K2R w KQq - 0 1	e1c1	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1	The bishop on a3 attacks c1, where the king would stand.
+castling-in-check	4k3/8/8/8/1b6/3N4/2P5/R3K3 w Q - 0 1	e1c1	4k3/8/8/8/8/3N4/2P5/R3K3 w Q - 0 1	The bishop on b4 gives check, and a king may not castle out of check.
+castling-blocked	r3k2r/8/8/8/8/8/8/RN2K2R w KQkq - 0 1	e1c1	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1	A knight stands on b1, between the king and the rook.
+empty-square	6k1/8/8/8/8/8/8/4K3 w - - 0 1	e2c3	6k1/8/8/8/8/8/4N3/4K3 w - - 0 1	No piece stands on e2.
+other-color	6k1/8/8/8/8/8/4N3/4K3 b - - 0 1	e2c3	6k1/8/8/8/8/8/4N3/4K3 w - - 0 1	The same pieces on the same squares, but Black is to move and the knight is White's.
+own-piece-on-target	6k1/8/8/8/8/2P5/4N3/4K3 w - - 0 1	e2c3	6k1/8/8/8/8/8/4N3/4K3 w - - 0 1	A white pawn stands on c3.
+slider-blocked	6k1/8/8/8/p7/8/8/R3K3 w - - 0 1	a1a8	6k1/8/8/8/8/8/8/R3K3 w - - 0 1	A pawn on a4 stands between the rook and a8.
+double-advance-blocked	4k3/8/8/8/8/4n3/4P3/4K3 w - - 0 1	e2e4	rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1	A knight on e3 stands in the pawn's way.
+promotion-missing	k7/4P3/8/8/8/8/8/4K3 w - - 0 1	e7e8	k7/4R3/8/8/8/8/8/4K3 w - - 0 1	A pawn that reaches the last rank must promote; the rook in the second position needs no promotion.
+promotion-not-a-pawn	k7/4R3/8/8/8/8/8/4K3 w - - 0 1	e7e8q	k7/4P3/8/8/8/8/8/4K3 w - - 0 1	A rook does not promote; the pawn in the second position does.

@@ -1,0 +1,92 @@
+#!/bin/sh
+# fisher-8mk.1: derive moves.tsv again from fisher at a revision and write it
+# to standard output. With no argument it uses the revision moves.tsv names.
+# From the repository root:
+#
+#     expectations/legal-move-order/derive > "${TMPDIR:-/tmp}/moves.tsv"
+#     cmp expectations/legal-move-order/moves.tsv "${TMPDIR:-/tmp}/moves.tsv"
+#
+# It takes the positions from this checkout (the FEN column of
+# strength/ordering-sample.tsv, the FENs of expectations/perft.epd, and
+# chosen.tsv), adds a throwaway worktree of the revision, copies derive.rs
+# into its crates/rules/tests/, and runs it there in release, building into
+# target/legal-move-order. derive.rs checks every position and every line of
+# refused.tsv with shakmaty 0.30.3 and writes nothing when one disagrees.
+set -eu
+
+cd "$(dirname "$0")/../.."
+repo=$(pwd)
+here="$repo/expectations/legal-move-order"
+if ! command -v cargo >/dev/null 2>&1; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
+
+if [ $# -gt 0 ]; then
+    revision=$1
+else
+    revision=$(sed -n 's/^# Revision: \([0-9a-f]\{40\}\)$/\1/p' "$here/moves.tsv")
+fi
+if [ -z "$revision" ]; then
+    printf 'Name the revision to derive from: derive <revision>\n' >&2
+    exit 2
+fi
+commit=$(git -C "$repo" rev-parse --verify --end-of-options "$revision^{commit}")
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/fisher-legal-move-order.XXXXXX")
+tree="$work/tree"
+cleanup() {
+    git -C "$repo" worktree remove --force "$tree" >/dev/null 2>&1 || true
+    rm -rf "$work"
+}
+trap cleanup EXIT INT TERM
+
+# One line per position: its name and its FEN.
+{
+    grep -v '^#' "$repo/strength/ordering-sample.tsv" | cut -f 1 |
+        awk '{ printf "sample-%03d\t%s\n", NR, $0 }'
+    grep -v '^#' "$repo/expectations/perft.epd" | grep -v '^$' | cut -d ';' -f 1 |
+        sed 's/ *$//' | awk '{ printf "perft-%d\t%s\n", NR, $0 }'
+    grep -v '^#' "$here/chosen.tsv" | cut -f 1,2
+} >"$work/positions.tsv"
+
+git -C "$repo" worktree add --quiet --detach "$tree" "$commit"
+cp "$here/derive.rs" "$tree/crates/rules/tests/derive_legal_move_order.rs"
+if ! (cd "$tree" &&
+    FISHER_DERIVE_POSITIONS="$work/positions.tsv" \
+        FISHER_DERIVE_REFUSED="$here/refused.tsv" \
+        FISHER_DERIVE_OUTPUT="$work/records.tsv" \
+        CARGO_TARGET_DIR="$repo/target/legal-move-order" \
+        cargo test --locked --release -p rules --test derive_legal_move_order -- \
+        --exact --include-ignored derive_the_legal_move_order) >"$work/cargo.log" 2>&1; then
+    printf 'The derivation failed. The cargo log follows.\n\n' >&2
+    cat "$work/cargo.log" >&2
+    exit 1
+fi
+
+cat <<EOF
+# The legal moves of each position in the order Position::legal_moves()
+# lists them, each with the position it leads to, staged for fisher-8mk.1 on
+# 2026-12-07 by an agent that implements neither fisher-8mk.2 nor
+# fisher-8mk.3, before rules changes how it generates and plays moves.
+#
+# Source: fisher's rules crate at the revision below, for the order, the
+# FENs and the position hashes. Before writing, derive checked every
+# position with shakmaty 0.30.3: the same set of legal moves, the same FEN
+# after each move (the en passant square written after every advance of
+# two squares, as Position::to_fen writes it), and the same position hash
+# (Zobrist64 with the en passant file counted only when a legal capture
+# exists, as D86 and D94 define fisher's).
+# Revision: $commit
+#
+# Positions, in this order: the 300 of strength/ordering-sample.tsv as
+# sample-001 to sample-300 in the order of its data lines; the six of
+# expectations/perft.epd as perft-1 to perft-6; and those of chosen.tsv
+# by their names. README.md says why each chosen position is there.
+#
+# Format: tab-separated. A position line, then one move line for each of
+# its legal moves, in the order fisher lists them:
+#   position <name> <FEN> <position hash, 16 hex digits> <number of legal moves>
+#   move <UCI move> <FEN of the position it leads to> <its position hash>
+# Derive again with derive, beside this file (README.md).
+EOF
+cat "$work/records.tsv"

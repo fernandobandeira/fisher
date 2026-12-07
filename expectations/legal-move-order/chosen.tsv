@@ -1,0 +1,38 @@
+# Positions chosen by hand for the cases a new legality test can get wrong,
+# for fisher-8mk.1 on 2026-12-07, by an agent that implements neither
+# fisher-8mk.2 nor fisher-8mk.3. Each position was set up from the rules of
+# chess (FIDE Laws of Chess, Article 3: how each piece moves, castling, en
+# passant, promotion, and that no move may leave the mover's own king in
+# check). `derive` checks each with shakmaty 0.30.3 before it writes
+# moves.tsv: the same legal moves, the same position after each.
+#
+# Format: three fields split at tabs: a name, the FEN, and the case.
+pin-file	4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1	A rook pinned along the e-file by a rook: it moves only along the file, and may take the rook that pins it.
+pin-file-black	4k3/4p3/8/8/8/8/8/4R1K1 b - - 0 1	A black pawn pinned along the e-file: it may still advance one or two squares along the file.
+pin-rank	6k1/8/8/8/K2Q3r/8/8/8 w - - 0 1	A queen pinned along the fourth rank by a rook: it moves only along the rank, and may take the rook.
+pin-rank-bishop	6k1/8/8/8/K2B3r/8/8/8 w - - 0 1	A bishop pinned along the fourth rank: it has no legal move.
+pin-diagonal	4r1k1/8/8/q7/8/8/3BN3/4K3 w - - 0 1	A bishop pinned along the a5-e1 diagonal by a queen moves only along the diagonal; a knight pinned along the e-file has no legal move.
+pin-pawn-diagonal	4k3/8/8/8/8/6b1/5P2/4K3 w - - 0 1	A pawn pinned along a diagonal: it may take the bishop that pins it, but not advance.
+check	4k3/8/8/8/1b6/3N4/2P5/R3K3 w Q - 0 1	A check by a bishop: the king steps aside, the knight takes the checking piece, or the pawn blocks. The castling right stays, but castling out of check is not legal.
+check-slider-behind	4k3/8/8/8/8/8/8/r3K3 w - - 0 1	A check along the first rank: the king may not step to f1, which the rook attacks through the square the king leaves.
+check-defended-checker	4k3/8/8/8/8/2b5/3q4/4K3 w - - 0 1	A check by a queen beside the king, defended by a bishop: the king may not take it.
+double-check	4k3/8/8/8/1b6/8/4r2Q/R3K3 w Q - 0 1	A double check by a rook and a bishop: only king moves are legal, so the queen may not take the rook.
+checkmate	7k/6Q1/6K1/8/8/8/8/8 b - - 0 1	Black is checkmated: no legal move.
+stalemate	7k/5Q2/6K1/8/8/8/8/8 b - - 0 1	Black is stalemated: no legal move, and no check.
+en-passant-rank-white	k7/8/8/r4pPK/8/8/8/8 w - f6 0 1	The capture gxf6 en passant would uncover the rook's attack on the king along the fifth rank, so the target square has no legal capture.
+en-passant-rank-black	8/2p5/3p4/KP5r/1R2Pp1k/8/6P1/8 b - e3 0 1	Published position 3 after e2e4: fxe3 en passant would uncover the rook's attack on the king along the fourth rank.
+en-passant-out-of-check	8/8/8/2k5/3Pp3/8/8/4K3 b - d3 0 1	The pawn that advanced two squares gives check, and the capture exd3 en passant takes it.
+en-passant-both-sides	4k3/8/8/2PpP3/8/8/8/4K3 w - d6 0 1	Two pawns can each take en passant on d6, two captures of equal ordering priority.
+en-passant-no-capture	4k3/8/8/3p4/8/8/8/4K3 w - d6 0 1	The FEN names an en passant target square, but no pawn stands beside the pawn that advanced.
+castling-free-white	r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1	Both castlings for White: no square the king crosses or reaches is attacked, though both rooks are.
+castling-free-black	r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1	Both castlings for Black, the same way.
+castling-crossed-attacked-white	r3k2r/8/8/8/2b5/2n5/8/R3K2R w KQkq - 0 1	The bishop attacks f1 and the knight d1, squares the king would cross: neither castling is legal.
+castling-crossed-attacked-black	r3k2r/8/2N5/2B5/8/8/8/R3K2R b KQkq - 0 1	The bishop attacks f8 and the knight d8, squares the black king would cross: neither castling is legal.
+castling-destination-attacked	r3k1r1/8/8/8/8/b7/8/R3K2R w KQq - 0 1	The rook attacks g1 and the bishop c1, the squares the king would reach: neither castling is legal.
+castling-rook-path-attacked	r3k2r/8/8/8/8/n7/8/R3K2R w KQkq - 0 1	The knight attacks b1, which only the rook crosses: queenside castling stays legal.
+castling-rook-path-blocked	r3k2r/8/8/8/8/8/8/RN2K2R w KQkq - 0 1	A knight on b1 blocks queenside castling, though the king does not cross b1.
+promotion-white	1n2k3/P1P5/8/8/8/8/8/4K3 w - - 0 1	Two pawns promote to each of the four piece kinds, with and without a capture.
+promotion-black	4k3/8/8/8/8/8/1p5p/R3K1N1 b - - 0 1	Two black pawns promote to each of the four piece kinds, with and without a capture.
+promotion-out-of-check	3r2k1/4P3/8/8/8/8/8/3K4 w - - 0 1	A rook gives check: the pawn may promote by taking it, but not by advancing.
+equal-priority-pawns	4k3/P6P/8/1p1p1p2/2P1P3/8/8/4K3 w - - 0 1	Four captures of a pawn by a pawn, and two promotions to a queen on empty squares: two groups of moves of equal ordering priority.
+equal-priority-knights	4k3/8/8/3r4/1N3N2/8/8/4K3 w - - 0 1	Two knights can take the same rook, two captures of equal ordering priority.

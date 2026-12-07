@@ -75,3 +75,9 @@ castling-rook-path-attacked-black	r3k2r/8/N7/8/8/8/8/R3K2R b KQkq - 0 1	The knig
 double-check-knight	4k3/8/3N4/8/1q6/8/8/4R1K1 b - - 0 1	A double check by a knight and a rook: only king moves are legal, so the queen may take neither checking piece nor block the rook.
 check-file-behind	4r1k1/8/8/8/4K3/8/8/8 w - - 0 1	A check along the e-file: the king may not step back to e3, which the rook attacks through the square the king leaves.
 check-file-behind-black	8/8/8/4k3/8/8/8/4R1K1 b - - 0 1	The same for Black: the king may not step back to e6.
+en-passant-target-by-knight-white	4k3/8/8/3pP3/2N5/8/8/4K3 w - d6 0 1	The knight on c4 can move to d6, the en passant target square, beside the pawn on e5 that takes en passant there: the knight's move is not an en passant capture and removes no pawn.
+en-passant-target-by-knight-black	4k3/8/8/2n5/3Pp3/8/8/4K3 b - d3 0 1	The same for Black: the knight on c5 can move to d3 beside the pawn on e4 that takes en passant there.
+en-passant-rank-queen-black	8/8/8/8/k2pP2Q/8/8/4K3 b - e3 0 1	Taking en passant on e3 takes both pawns off the fourth rank and uncovers the queen's attack on the king along the rank, so the target square has no legal capture.
+en-passant-rank-queen-white	k7/8/8/q4pPK/8/8/8/8 w - f6 0 1	The same for White along the fifth rank: gxf6 en passant would uncover the queen's attack on the king.
+en-passant-rank-blocked-white	k7/8/8/r2N1pPK/8/8/8/8 w - f6 0 1	As en-passant-rank-white, but a knight on d5 stands between the rook and the pawns, so gxf6 en passant uncovers nothing and is legal.
+advance-to-out-of-check	8/8/8/2k5/4p3/8/3P4/4K3 w - - 0 1	Before d2d4, which gives check and leads to en-passant-out-of-check: the position the advance leads to is pinned when the advance is played.

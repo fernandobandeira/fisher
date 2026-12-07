@@ -16,9 +16,9 @@ move, has to give the same one when the move is played.
 
 | File | What it holds | Where its values come from |
 |---|---|---|
-| [`moves.tsv`](moves.tsv) | 374 positions, and for each its legal moves in the order `Position::legal_moves()` lists them, with the FEN and position hash each leads to: 9,826 moves | fisher at `09ee0854` for the order, the FENs and the hashes; shakmaty 0.30.3 agreed on each position's own FEN, the set of moves, every FEN and every hash |
-| [`chosen.tsv`](chosen.tsv) | The 68 positions chosen by hand for the cases a new legality test can get wrong, each with its case | The rules of chess, checked by shakmaty 0.30.3 |
-| [`refused.tsv`](refused.tsv) | 25 moves, each legal in one position and not legal in another, for fisher-8mk.2's check that playing a move refuses a move that is not legal there | The rules of chess, checked by shakmaty 0.30.3 and by fisher's `legal_move` at `09ee0854` |
+| [`moves.tsv`](moves.tsv) | 380 positions, and for each its legal moves in the order `Position::legal_moves()` lists them, with the FEN and position hash each leads to: 9,883 moves | fisher at `09ee0854` for the order, the FENs and the hashes; shakmaty 0.30.3 agreed on each position's own FEN, the set of moves, every FEN and every hash |
+| [`chosen.tsv`](chosen.tsv) | The 74 positions chosen by hand for the cases a new legality test can get wrong, each with its case | The rules of chess, checked by shakmaty 0.30.3 |
+| [`refused.tsv`](refused.tsv) | 26 moves, each legal in one position and not legal in another, for fisher-8mk.2's check that playing a move refuses a move that is not legal there | The rules of chess, checked by shakmaty 0.30.3 and by fisher's `legal_move` at `09ee0854` |
 | [`derive`](derive) | Derives `moves.tsv` again from a revision and writes it to standard output | Written for this ticket |
 | [`derive.rs`](derive.rs) | The Rust test that `derive` runs in a throwaway worktree of that revision, which makes the checks with shakmaty | Written for this ticket |
 | [`swapped-copy`](swapped-copy), [`swapped-copy.patch`](swapped-copy.patch) | The broken copy of `rules` that swaps two legal moves, and the script that runs the checks on it | Written for this ticket |
@@ -37,15 +37,16 @@ The positions are listed in this order in `moves.tsv`.
   [`perft.epd`](../perft.epd), the starting position and the five other
   published positions, in their published order. `perft-2` has both
   castlings legal, and `perft-5` the kingside castling and a promotion.
-- **The 68 positions of [`chosen.tsv`](chosen.tsv),** by name, in its
+- **The 74 positions of [`chosen.tsv`](chosen.tsv),** by name, in its
   order. Each was set up from the rules of chess (FIDE Laws of Chess,
   Article 3) for one case. Eight come from the en passant pairs of
   [`expectations/position-hash-pairs.tsv`](../position-hash-pairs.tsv),
-  whose first FENs they are, and nine are the positions before the advance
+  whose first FENs they are, and ten are the positions before the advance
   of two squares that leads to an en passant position, so that its position
   hash is pinned when the advance is played and not only when a FEN is
   read. Independent reviews of the first staging (Astra, Fable) proposed
-  most of the positions after the first 29.
+  most of the positions after the first 29, and Fable's re-check the last
+  six.
 
 | Case | Positions |
 |---|---|
@@ -55,12 +56,13 @@ The positions are listed in this order in `moves.tsv`.
 | A check | `check` (the king steps aside, a knight takes the checking piece, a pawn blocks; castling out of check is not legal), `check-slider-behind` (the king may not step away along the rank of the rook), `check-file-behind` and `check-file-behind-black` (nor back along the file), `check-defended-checker` (the king may not take a defended piece), `promotion-out-of-check`, `promotion-blocks-check-white` and `promotion-blocks-check-black` (a promotion that blocks the check), `en-passant-out-of-check`, `en-passant-other-check-white` and `en-passant-other-check-black` (an en passant capture does not answer a check from another piece) |
 | A double check | `double-check` (a rook and a bishop: only king moves, so the queen may not take a checking piece), `double-check-knight` (a knight and a rook, for Black: the queen may neither take nor block) |
 | No legal move | `checkmate`, `stalemate` |
-| An en passant capture that would uncover an attack along the rank | `en-passant-rank-white` (fifth rank), `en-passant-rank-black` (published position 3 after e2e4, fourth rank), `en-passant-rank-black-short` (the king and the rook on either side of the two pawns) |
-| An en passant target in the FEN with no legal capture | `en-passant-rank-white`, `en-passant-rank-black`, `en-passant-rank-black-short`, the pinned pawns of `en-passant-pin-file-black` and `en-passant-pin-diagonal-*`, `en-passant-other-check-*` (the capture is not legal), `en-passant-no-capture` and `en-passant-no-capturer-black` (no pawn could take) |
+| An en passant capture that would uncover an attack along the rank | `en-passant-rank-white` (fifth rank), `en-passant-rank-black` (published position 3 after e2e4, fourth rank), `en-passant-rank-black-short` (the king and the rook on either side of the two pawns), `en-passant-rank-queen-white` and `en-passant-rank-queen-black` (a queen instead of a rook), `en-passant-rank-blocked-white` (a knight stands between the rook and the pawns, so the capture uncovers nothing and is legal) |
+| An en passant target in the FEN with no legal capture | `en-passant-rank-white`, `en-passant-rank-black`, `en-passant-rank-black-short`, `en-passant-rank-queen-white`, `en-passant-rank-queen-black`, the pinned pawns of `en-passant-pin-file-black` and `en-passant-pin-diagonal-*`, `en-passant-other-check-*` (the capture is not legal), `en-passant-no-capture` and `en-passant-no-capturer-black` (no pawn could take) |
 | Two pawns beside the pawn that advanced, exactly one capture legal | `en-passant-pin-file-white` (c5 pinned along the c-file), `en-passant-two-capturers-black` (d4 pinned along a diagonal) |
-| A legal en passant capture | `en-passant-out-of-check` (it takes the checking pawn), `en-passant-both-sides` (two pawns can take), `en-passant-legal-white`, `en-passant-legal-black`, `en-passant-along-pin-white` and `en-passant-along-pin-black` (a pinned pawn takes along its pin) |
+| A legal en passant capture | `en-passant-out-of-check` (it takes the checking pawn), `en-passant-both-sides` (two pawns can take), `en-passant-legal-white`, `en-passant-legal-black`, `en-passant-along-pin-white` and `en-passant-along-pin-black` (a pinned pawn takes along its pin), `en-passant-rank-blocked-white` (a piece blocks the rank), `en-passant-target-by-knight-white` and `en-passant-target-by-knight-black` |
+| Another piece moving onto the en passant target square | `en-passant-target-by-knight-white` (Nc4-d6 beside e5xd6) and `en-passant-target-by-knight-black` (Nc5-d3 beside e4xd3): the knight's move to the target square takes nothing and leaves the pawn that advanced on the board |
 | An en passant capture and an ordinary capture by the same pawn | `en-passant-and-capture-d6` and `en-passant-and-capture-f6` (White, the en passant capture on each hand), `en-passant-and-capture-d3` and `en-passant-and-capture-f3` (Black). fisher lists the capture towards the a-file first in all four, so a change that lists en passant apart from the pawn's other captures fails at one of each pair |
-| The advance of two squares that leads to an en passant position | `advance-to-no-capturer-black`, `advance-to-pin-diagonal-black`, `advance-to-rank-black-short`, `advance-to-two-capturers-black`, `advance-to-legal-black` (e2e4), `advance-to-legal-white`, `advance-to-pin-diagonal-white`, `advance-to-other-check-white` (d7d5), `advance-to-rank-white` (f7f5): each names the position its advance leads to, and the move line pins that position's FEN and hash, with the en passant file counted only when a capture is legal |
+| The advance of two squares that leads to an en passant position | `advance-to-no-capturer-black`, `advance-to-pin-diagonal-black`, `advance-to-rank-black-short`, `advance-to-two-capturers-black`, `advance-to-legal-black` (e2e4), `advance-to-legal-white`, `advance-to-pin-diagonal-white`, `advance-to-other-check-white` (d7d5), `advance-to-rank-white` (f7f5), `advance-to-out-of-check` (d2d4, which gives check and leads to `en-passant-out-of-check`): each names the position its advance leads to, and the move line pins that position's FEN and hash, with the en passant file counted only when a capture is legal |
 | Both castlings, the king's squares not attacked | `castling-free-white`, `castling-free-black` (both rooks attacked), `castling-rook-path-attacked` and `castling-rook-path-attacked-black` (b1 or b8, which only the rook crosses, is attacked) |
 | Both castlings, the king's squares attacked | `castling-crossed-attacked-white`, `castling-crossed-attacked-black` (the square the king crosses), `castling-destination-attacked`, `castling-destination-attacked-black` (the square the king reaches) |
 | Castling with the rook's path blocked | `castling-rook-path-blocked` |
@@ -95,7 +97,8 @@ It also checks every line of `refused.tsv`: the move is legal in the second
 FEN and not legal in the first, for shakmaty and for fisher's
 `Position::legal_move`. When any check disagrees, it names the position
 and writes nothing. On 2026-12-07 at `09ee0854` every check agreed, for
-the first 335 positions and 19 refused moves and again for all 374 and 25.
+the first 335 positions and 19 refused moves, again for 374 and 25, and
+again for all 380 and 26 after Fable's re-check.
 A planted
 error (a `refused.tsv` line whose first position was made one where the
 move is legal) stopped it with
@@ -136,7 +139,8 @@ position. Among them:
 - moves that are wrong for the piece on the square, which a targeted
   legality test that trusts the move's squares could accept:
   `other-piece-kind` (a bishop asked to move as a knight), `pawn-backwards`,
-  `pawn-advance-onto-piece`;
+  `pawn-advance-onto-piece`, `double-advance-off-home-rank` (a pawn on e3
+  asked to advance two squares, which a rook on e3 may do);
 - `king-back-along-check`, `king-takes-defended` and `en-passant-pinned`;
 - the rest: a king stepping into an attack, a check left unanswered, a
   capture of a checking piece under a double check, an en passant capture
@@ -169,10 +173,23 @@ today, would still pass if playing a move skipped the check.
   when the position's own hash, the number of moves, a move in its place,
   or the FEN or hash of the position a move leads to differs from the
   staged value;
+- `played_positions_list_the_moves_of_their_fen` takes the second ply.
+  For each of the 9,883 positions reached by playing a move from a staged
+  position, it lists the legal moves of the played position (each move,
+  and the FEN and position hash it leads to, in order) and of the same
+  position read from its FEN, and fails when they or the two positions'
+  hashes differ. It needs no expected value of its own: reading a FEN is
+  the reference, and the staged values pin that. It catches a played
+  position that keeps the wrong state beside its FEN, which the staged
+  values alone miss because they play one move from a position read from
+  a FEN. On 2026-12-07 a copy of `rules` whose played positions forget
+  that they hashed an en passant target (`hashed_en_passant` left false
+  after `hash_legal_en_passant` in `legal_moves.rs`) failed it at 84
+  played positions, and passed the other four tests;
 - `the_staged_positions_are_all_there` checks that the file stages
   exactly the positions of its three sources, in order: `sample-001` to
-  `sample-300` by name, then the 6 of `perft.epd` and the 68 of
-  `chosen.tsv` by name and FEN, as `derive` reads them, 374 in all, each
+  `sample-300` by name, then the 6 of `perft.epd` and the 74 of
+  `chosen.tsv` by name and FEN, as `derive` reads them, 380 in all, each
   name once. `scripts/check-source-paths` keeps a test in `crates/` from
   reading `strength/`, so `strength/test-ordering.py`, which
   `scripts/check` runs, checks that the FENs of `sample-001` to
@@ -182,9 +199,9 @@ today, would still pass if playing a move skipped the check.
 - `each_refused_move_is_legal_only_in_its_second_position` is described
   above.
 
-One line plays a move: `let after = movement.play();` in `listed_moves`,
+One line plays a move: `let after = movement.play();` in `played`,
 marked with a comment. fisher-8mk.2 changes that line to play the move on
-the position, and nothing else in `listed_moves`; it adds to the test of
+the position, and nothing else in `played`; it adds to the test of
 refused moves the check described above. The test is a protected path
 (`.githooks/protected-paths`), so each of those edits needs a
 `Guard-Change:` line.
@@ -217,7 +234,9 @@ Run on 2026-12-07 on the commit that added the test (after `5734d57b`, on
 positions, four of them chosen by hand. Run again on the same day after the
 positions the reviews proposed were added: the perft counts and the
 comparison with shakmaty pass on the copy, and the check of the staged
-order fails at twelve positions, ten of them chosen by hand:
+order fails at twelve positions, ten of them chosen by hand. Run again
+after Fable's re-check added six positions, none with a promotion: the
+same twelve of 380, and perft and the comparison with shakmaty pass:
 
 | Position | The copy's first difference |
 |---|---|

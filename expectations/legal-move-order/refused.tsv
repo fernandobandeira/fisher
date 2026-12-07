@@ -38,3 +38,4 @@ pawn-advance-onto-piece	4k3/8/8/8/8/4n3/4P3/4K3 w - - 0 1	e2e3	4k3/8/8/8/8/8/4P3
 king-back-along-check	4k3/8/8/8/8/8/8/r3K3 w - - 0 1	e1f1	4k3/8/8/8/8/8/8/4K3 w - - 0 1	The rook on a1 gives check along the first rank and attacks f1 through the square the king leaves.
 en-passant-pinned	4k2b/8/8/3pP3/8/8/8/K7 w - d6 0 1	e5d6	4k3/8/8/3pP3/8/8/8/K7 w - d6 0 1	The bishop on h8 pins the pawn on e5 along h8-a1, and taking en passant leaves the diagonal.
 king-takes-defended	4k3/8/8/8/8/2b5/3q4/4K3 w - - 0 1	e1d2	4k3/8/8/8/8/8/3q4/4K3 w - - 0 1	The bishop on c3 defends the queen on d2, so the king may not take it.
+double-advance-off-home-rank	6k1/8/8/8/8/4P3/8/4K3 w - - 0 1	e3e5	6k1/8/8/8/8/4R3/8/4K3 w - - 0 1	A pawn advances two squares only from its own second rank; the pawn on e3 has left it. The rook in the second position moves from e3 to e5.

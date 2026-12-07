@@ -10223,3 +10223,66 @@ move	e5f4	8/8/8/8/5k2/8/8/4R1K1 w - - 1 2	4192b10a7447493e
 move	e5f6	8/8/5k2/8/8/8/8/4R1K1 w - - 1 2	e848aa6f3a6a7d6d
 move	e5d5	8/8/8/3k4/8/8/8/4R1K1 w - - 1 2	2ce70854e2cbecd3
 move	e5f5	8/8/8/5k2/8/8/8/4R1K1 w - - 1 2	2281ff943115856b
+position	en-passant-target-by-knight-white	4k3/8/8/3pP3/2N5/8/8/4K3 w - d6 0 1	378e13a836649e73	14
+move	e1d2	4k3/8/8/3pP3/2N5/8/3K4/8 b - - 1 1	9fc89ea24da29b7b
+move	e1f2	4k3/8/8/3pP3/2N5/8/5K2/8 b - - 1 1	9388a73c4617a1f7
+move	e1d1	4k3/8/8/3pP3/2N5/8/8/3K4 b - - 1 1	bcc4fe0e0b20241c
+move	e1e2	4k3/8/8/3pP3/2N5/8/4K3/8 b - - 1 1	7ccfcc6ec9460a99
+move	e1f1	4k3/8/8/3pP3/2N5/8/8/5K2 b - - 1 1	5730a40c4fa63a40
+move	c4a3	4k3/8/8/3pP3/8/N7/8/4K3 b - - 1 1	3cd852693225e51d
+move	c4a5	4k3/8/8/N2pP3/8/8/8/4K3 b - - 1 1	1200f69d085532f5
+move	c4b2	4k3/8/8/3pP3/8/8/1N6/4K3 b - - 1 1	4ca9870cac59eebc
+move	c4b6	4k3/8/1N6/3pP3/8/8/8/4K3 b - - 1 1	a619b271869d63d3
+move	c4d2	4k3/8/8/3pP3/8/8/3N4/4K3 b - - 1 1	62503a58458a62e3
+move	c4d6	4k3/8/3N4/3pP3/8/8/8/4K3 b - - 1 1	bf2b5d3d7f6d6f92
+move	c4e3	4k3/8/8/3pP3/8/4N3/8/4K3 b - - 1 1	82bb6da949d9e6e6
+move	e5e6	4k3/8/4P3/3p4/2N5/8/8/4K3 b - - 0 1	a8d2d144fa29041b
+move	e5d6	4k3/8/3P4/8/2N5/8/8/4K3 b - - 0 1	d618fd1ca90a8686
+position	en-passant-target-by-knight-black	4k3/8/8/2n5/3Pp3/8/8/4K3 b - d3 0 1	e3b133587ecf069c	14
+move	e4e3	4k3/8/8/2n5/3P4/4p3/8/4K3 w - - 0 2	31928b4ff7ff3e47
+move	e4d3	4k3/8/8/2n5/8/3p4/8/4K3 w - - 0 2	d764f62d0b705fc6
+move	c5a4	4k3/8/8/8/n2Pp3/8/8/4K3 w - - 1 2	36c2a04ec0335192
+move	c5a6	4k3/8/n7/8/3Pp3/8/8/4K3 w - - 1 2	a20d2770c358a207
+move	c5b3	4k3/8/8/8/3Pp3/1n6/8/4K3 w - - 1 2	969a91bc8e02e46a
+move	c5b7	4k3/1n6/8/8/3Pp3/8/8/4K3 w - - 1 2	2d3dd7edf9bd318f
+move	c5d3	4k3/8/8/8/3Pp3/3n4/8/4K3 w - - 1 2	d2fe38b7465c10a1
+move	c5d7	4k3/3n4/8/8/3Pp3/8/8/4K3 w - - 1 2	df6ef7bda50fd377
+move	c5e6	4k3/8/4n3/8/3Pp3/8/8/4K3 w - - 1 2	d2aeba54882edfe4
+move	e8d7	8/3k4/8/2n5/3Pp3/8/8/4K3 w - - 1 2	17222cdf264f72d2
+move	e8f7	8/5k2/8/2n5/3Pp3/8/8/4K3 w - - 1 2	2177db164479844c
+move	e8d8	3k4/8/8/2n5/3Pp3/8/8/4K3 w - - 1 2	cdb9760ea21137fd
+move	e8e7	8/4k3/8/2n5/3Pp3/8/8/4K3 w - - 1 2	d3a6f6810134ac02
+move	e8f8	5k2/8/8/2n5/3Pp3/8/8/4K3 w - - 1 2	6754c50376bb0f9c
+position	en-passant-rank-queen-black	8/8/8/8/k2pP2Q/8/8/4K3 b - e3 0 1	ace1ce1a0693667b	6
+move	a4b3	8/8/8/8/3pP2Q/1k6/8/4K3 w - - 1 2	3e97f3abd313b3fd
+move	a4b5	8/8/8/1k6/3pP2Q/8/8/4K3 w - - 1 2	82af936143e25d33
+move	a4a3	8/8/8/8/3pP2Q/k7/8/4K3 w - - 1 2	2e71aa3347e2c5db
+move	a4a5	8/8/8/k7/3pP2Q/8/8/4K3 w - - 1 2	e5c511f03827e230
+move	a4b4	8/8/8/8/1k1pP2Q/8/8/4K3 w - - 1 2	9144a93c3f3c15ee
+move	d4d3	8/8/8/8/k3P2Q/3p4/8/4K3 w - - 0 2	30d5e250b9ea6463
+position	en-passant-rank-queen-white	k7/8/8/q4pPK/8/8/8/8 w - f6 0 1	5dcd10db978dc02b	4
+move	g5g6	k7/8/6P1/q4p1K/8/8/8/8 b - - 0 1	0509bc6dfd7c9ed4
+move	h5g6	k7/8/6K1/q4pP1/8/8/8/8 b - - 1 1	1155e544e69aa777
+move	h5h4	k7/8/8/q4pP1/7K/8/8/8 b - - 1 1	e3566bc664aa0a89
+move	h5h6	k7/8/7K/q4pP1/8/8/8/8 b - - 1 1	f0cb6566e08d13f3
+position	en-passant-rank-blocked-white	k7/8/8/r2N1pPK/8/8/8/8 w - f6 0 1	62fe5060275ead8b	13
+move	d5b4	k7/8/8/r4pPK/1N6/8/8/8 b - - 1 1	85525d3bccb2be23
+move	d5b6	k7/8/1N6/r4pPK/8/8/8/8 b - - 1 1	14bf94dff3030275
+move	d5c3	k7/8/8/r4pPK/8/2N5/8/8 b - - 1 1	720fbc36680b29ac
+move	d5c7	k7/2N5/8/r4pPK/8/8/8/8 b - - 1 1	933bc69cbb0051de
+move	d5e3	k7/8/8/r4pPK/8/4N3/8/8 b - - 1 1	301d4b073c478740
+move	d5e7	k7/4N3/8/r4pPK/8/8/8/8 b - - 1 1	59c3933e2f93b5c6
+move	d5f4	k7/8/8/r4pPK/5N2/8/8/8 b - - 1 1	31bd17e354f2a740
+move	d5f6	k7/8/5N2/r4pPK/8/8/8/8 b - - 1 1	057450ed878eaa7a
+move	g5g6	k7/8/6P1/r2N1p1K/8/8/8/8 b - - 0 1	eadebeac18bb0806
+move	g5f6	k7/8/5P2/r2N3K/8/8/8/8 b - - 0 1	d34eeab949b5d6c7
+move	h5g6	k7/8/6K1/r2N1pP1/8/8/8/8 b - - 1 1	fe82e785035d31a5
+move	h5h4	k7/8/8/r2N1pP1/7K/8/8/8 b - - 1 1	0c816907816d9c5b
+move	h5h6	k7/8/7K/r2N1pP1/8/8/8/8 b - - 1 1	1f1c67a7054a8521
+position	advance-to-out-of-check	8/8/8/2k5/4p3/8/3P4/4K3 w - - 0 1	0ca56a941b132e53	6
+move	e1f2	8/8/8/2k5/4p3/8/3P1K2/8 b - - 1 1	b43a00d357d88176
+move	e1d1	8/8/8/2k5/4p3/8/3P4/3K4 b - - 1 1	9b7659e11aef049d
+move	e1e2	8/8/8/2k5/4p3/8/3PK3/8 b - - 1 1	5b7d6b81d8892a18
+move	e1f1	8/8/8/2k5/4p3/8/3P4/5K2 b - - 1 1	708203e35e691ac1
+move	d2d3	8/8/8/2k5/4p3/3P4/8/4K3 b - - 0 1	a201a9415f839587
+move	d2d4	8/8/8/2k5/3Pp3/8/8/4K3 b - d3 0 1	d5099bed366293b0

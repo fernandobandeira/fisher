@@ -4,9 +4,9 @@
 //! names, with shakmaty 0.30.3 agreeing on every set of moves, FEN and hash.
 //! D179 keeps that order through iteration 13.
 //!
-//! One line plays a move: the call to `Move::play` in `listed_moves`.
+//! One line plays a move: the call to `Move::play` in `played`.
 //! fisher-8mk.2 changes that line to play the move on the position, and
-//! nothing else in `listed_moves`. It also adds to
+//! nothing else in `played`. It also adds to
 //! `each_refused_move_is_legal_only_in_its_second_position` the check that
 //! playing a move is refused where it is not legal (see that test).
 
@@ -46,7 +46,7 @@ struct Staged {
 
 /// The legal moves of `position` in the order fisher lists them, each with
 /// the position it leads to.
-fn listed_moves(position: &Position) -> Vec<Listed> {
+fn played(position: &Position) -> Vec<(Move, Position)> {
     position
         .legal_moves()
         .into_iter()
@@ -54,11 +54,20 @@ fn listed_moves(position: &Position) -> Vec<Listed> {
             // fisher-8mk.2 changes this one call, to play `movement` on
             // `position`, and nothing else in this function.
             let after = movement.play();
-            Listed {
-                uci: uci_move(movement),
-                fen: after.to_fen(),
-                hash: after.position_hash(),
-            }
+            (movement, after)
+        })
+        .collect()
+}
+
+/// The legal moves of `position` in the order fisher lists them, each with
+/// the FEN and position hash of the position it leads to.
+fn listed_moves(position: &Position) -> Vec<Listed> {
+    played(position)
+        .into_iter()
+        .map(|(movement, after)| Listed {
+            uci: uci_move(movement),
+            fen: after.to_fen(),
+            hash: after.position_hash(),
         })
         .collect()
 }
@@ -92,6 +101,58 @@ fn legal_moves_keep_the_staged_order_and_positions() -> TestResult {
     }
 }
 
+/// A position reached by playing a move lists the same legal moves, in the
+/// same order and leading to the same FENs and position hashes, as the
+/// same position read from its FEN, and has the same position hash. The
+/// staged values pin only the first move from each staged position; this
+/// compares the second, so a played position that keeps the wrong state
+/// beside its FEN (such as an en passant target hashed but not remembered
+/// as hashed) fails here. It needs no expected value of its own: reading a
+/// FEN is the reference, and the staged values pin that.
+#[test]
+fn played_positions_list_the_moves_of_their_fen() -> TestResult {
+    let staged = staged_positions()?;
+    let mut differences = Vec::new();
+    let mut successors = 0;
+    for expected in &staged {
+        let position = Position::from_fen(expected.fen)
+            .map_err(|error| format!("{}: {error} in {}", expected.name, expected.fen))?;
+        for (movement, after) in played(&position) {
+            let fen = after.to_fen();
+            let read = Position::from_fen(&fen)
+                .map_err(|error| format!("{}: {error} in {fen}", expected.name))?;
+            let reference = Staged {
+                name: expected.name,
+                fen: expected.fen,
+                hash: read.position_hash(),
+                moves: listed_moves(&read),
+            };
+            if let Some(difference) =
+                first_difference(&reference, after.position_hash(), &listed_moves(&after))
+            {
+                differences.push(format!(
+                    "{} ({}) after {}, played to {fen}: {difference}",
+                    expected.name,
+                    expected.fen,
+                    uci_move(movement)
+                ));
+            }
+            successors += 1;
+        }
+    }
+    assert_eq!(successors, 9_883, "successors of the staged positions");
+    if differences.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} of {successors} played positions differ from their FEN:\n{}",
+            differences.len(),
+            differences.join("\n")
+        )
+        .into())
+    }
+}
+
 /// `moves.tsv` stages, in this order and under these names, the 300
 /// positions of `strength/ordering-sample.tsv`, then every position of
 /// `expectations/perft.epd` and of `chosen.tsv` with the FEN its source
@@ -106,7 +167,7 @@ fn the_staged_positions_are_all_there() -> TestResult {
         .collect();
     let [sample, perft, chosen] = sources()?;
     assert_eq!(perft.len(), 6, "positions of expectations/perft.epd");
-    assert_eq!(chosen.len(), 68, "positions of chosen.tsv");
+    assert_eq!(chosen.len(), 74, "positions of chosen.tsv");
     let expected = [sample, perft, chosen].concat();
     if let Some((place, (actual, wanted))) =
         staged
@@ -124,7 +185,7 @@ fn the_staged_positions_are_all_there() -> TestResult {
         .into());
     }
     assert_eq!(staged.len(), expected.len(), "positions of the sources");
-    assert_eq!(staged.len(), 374, "positions staged in moves.tsv");
+    assert_eq!(staged.len(), 380, "positions staged in moves.tsv");
     let mut names: Vec<_> = staged.iter().map(|(name, _)| name).collect();
     names.sort_unstable();
     names.dedup();
@@ -271,7 +332,7 @@ fn each_refused_move_is_legal_only_in_its_second_position() -> TestResult {
         }
         cases += 1;
     }
-    assert_eq!(cases, 25, "staged refused moves");
+    assert_eq!(cases, 26, "staged refused moves");
     Ok(())
 }
 

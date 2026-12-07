@@ -14,6 +14,7 @@
 ^deny\.toml$
 ^crates/uci/tests/support/session_rules\.rs$
 ^crates/uci/tests/session_rules\.rs$
+^crates/rules/tests/legal_move_order\.rs$
 ^test-data/
 ^strength/ordering-sample\.tsv$
 ^strength/ordering$

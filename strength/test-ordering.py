@@ -1,4 +1,5 @@
-"""Exercise finished-depth parsing and the timing comparison."""
+"""Exercise finished-depth parsing, the timing comparison and the node comparison,
+and check that the legal move order stages the sample's positions."""
 
 from contextlib import redirect_stdout
 from fractions import Fraction
@@ -10,6 +11,8 @@ from unittest.mock import patch
 
 ordering = runpy.run_path(str(Path(__file__).with_name("ordering")))
 compare = ordering["compare"]
+same_nodes = ordering["same_nodes"]
+nodes = ordering["nodes"]
 finished_depth = ordering["FINISHED_DEPTH"]
 
 
@@ -95,6 +98,105 @@ class ComparisonTest(unittest.TestCase):
                     self.assertIn(f"{label}: 79 nodes, {median:.6f} s median", output.getvalue())
                 self.assertEqual(gap, expected_gap)
                 self.assertEqual(order, [0, 1] + [0, 1, 1, 0] * 3)
+
+
+class SameNodesTest(unittest.TestCase):
+    POSITIONS = [("fen-a", 5), ("fen-b", 5), ("fen-c", 6)]
+
+    def same_nodes(self, base, measured):
+        def run_sample(binary, positions):
+            self.assertEqual(positions, self.POSITIONS)
+            counts = (base, measured)[binary]
+            if isinstance(counts, Exception):
+                raise counts
+            return counts, 0
+
+        output = StringIO()
+        error = None
+        with patch.dict(same_nodes.__globals__, run_sample=run_sample), redirect_stdout(output):
+            try:
+                same_nodes(("base", "measured"), (0, 1), self.POSITIONS)
+            except ValueError as raised:
+                error = str(raised)
+        return output.getvalue(), error
+
+    def test_the_same_count_at_each_position_passes(self):
+        output, error = self.same_nodes([10, 20, 30], [10, 20, 30])
+        self.assertIsNone(error)
+        self.assertIn("Same node count at each of the 3 positions\n", output)
+
+    def test_a_difference_hidden_by_equal_totals_fails(self):
+        # Planted: fen-b searches one node more and fen-c one fewer, so the
+        # totals the timing comparison prints agree.
+        output, error = self.same_nodes([10, 20, 30], [10, 21, 29])
+        self.assertIn("Base base: 60 nodes\n", output)
+        self.assertIn("Measured measured: 60 nodes\n", output)
+        self.assertNotIn("fen-a", output)
+        self.assertIn("Different node count at fen-b: 20 base, 21 measured\n", output)
+        self.assertIn("Different node count at fen-c: 30 base, 29 measured\n", output)
+        self.assertEqual(error, "2 of 3 positions searched a different number of nodes")
+
+    def test_one_position_that_differs_fails(self):
+        output, error = self.same_nodes([10, 20, 30], [10, 20, 31])
+        self.assertIn("Different node count at fen-c: 30 base, 31 measured\n", output)
+        self.assertEqual(error, "1 of 3 positions searched a different number of nodes")
+
+    def test_a_shortened_list_fails(self):
+        # Planted: the measured run stops one position short, so a
+        # comparison that pairs the lists would see only equal counts.
+        output, error = self.same_nodes([10, 20, 30], [10, 20])
+        self.assertNotIn("Same node count", output)
+        self.assertEqual(error, "Measured measured: 2 node counts for 3 positions")
+
+    def test_lists_shorter_than_the_sample_fail(self):
+        # Planted: both runs agree with each other but cover only two of the
+        # three positions.
+        output, error = self.same_nodes([10, 20], [10, 20])
+        self.assertNotIn("Same node count", output)
+        self.assertEqual(error, "Base base: 2 node counts for 3 positions")
+
+    def test_a_run_that_errors_fails(self):
+        # Planted: the measured build stops answering at a position.
+        output, error = self.same_nodes(
+            [10, 20, 30], ValueError("fen-b: no finished depth at depth 5"),
+        )
+        self.assertNotIn("Same node count", output)
+        self.assertEqual(error, "fen-b: no finished depth at depth 5")
+
+
+class LegalMoveOrderTest(unittest.TestCase):
+    # crates/rules/tests/legal_move_order.rs checks the rest of moves.tsv's
+    # positions against their sources; scripts/check-source-paths keeps it
+    # from reading strength/, so the sample's FENs are checked here.
+    def test_the_legal_move_order_stages_the_sample_in_order(self):
+        sample = [
+            line.split("\t")[0]
+            for line in ordering["SAMPLE"].read_text(encoding="ascii").splitlines()
+            if not line.startswith("#")
+        ]
+        moves = ordering["ROOT"] / "expectations/legal-move-order/moves.tsv"
+        staged = [
+            line.split("\t")[1:3]
+            for line in moves.read_text(encoding="ascii").splitlines()
+            if line.startswith("position\tsample-")
+        ]
+        self.assertEqual(len(sample), 300)
+        self.assertEqual(staged, [[f"sample-{number:03}", fen] for number, fen in enumerate(sample, 1)])
+
+
+class NodesTest(unittest.TestCase):
+    def test_two_names_for_one_commit_are_refused(self):
+        def build(*_):
+            self.fail("nothing is built when the two revisions are one commit")
+
+        stubs = {
+            "read_sample": lambda: SameNodesTest.POSITIONS,
+            "revision": lambda _: "0" * 40,
+            "build": build,
+        }
+        with patch.dict(nodes.__globals__, stubs):
+            with self.assertRaisesRegex(ValueError, "must resolve to different commits"):
+                nodes("HEAD", "main", Path("unused"))
 
 
 if __name__ == "__main__":

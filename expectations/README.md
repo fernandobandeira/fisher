@@ -726,6 +726,20 @@ come from `syzygy/search/search.py` and `syzygy/options/options.py` with
 `--evaluation=tables`, and four by hand, and the root-score tables the tests
 of `search` read are staged beside them, at their paths, for the same move.
 
+## The order of the legal moves
+
+fisher-8mk.1 staged [the order of the legal moves and the positions they lead to](legal-move-order/README.md)
+on 2026-12-07 for fisher-8mk.2 and fisher-8mk.3, under fisher-r6y D178
+and D179, before `rules` changes how it generates and plays moves.
+`legal-move-order/moves.tsv` lists, for the 300 positions of
+`strength/ordering-sample.tsv`, the six of `perft.epd` and 74 chosen by
+hand, every legal move in the order `Position::legal_moves()` gives it at
+`09ee0854`, with the FEN and position hash it leads to. shakmaty 0.30.3
+agreed on every set of moves, FEN and hash; only the order is fisher's
+alone. `legal-move-order/refused.tsv` stages 26 moves that are legal in
+one position and not in another, for the check that playing a move
+refuses one that is not legal there (D177).
+
 ## FEN pilot decisions
 
 fisher-cke.2 staged the [expected values for the five FEN pilot decisions](fen-pilot/README.md)

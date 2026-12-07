@@ -1,4 +1,4 @@
-"""Exercise the timing comparison and its time-change boundaries."""
+"""Exercise finished-depth parsing and the timing comparison."""
 
 from contextlib import redirect_stdout
 from fractions import Fraction
@@ -8,7 +8,42 @@ import runpy
 import unittest
 from unittest.mock import patch
 
-compare = runpy.run_path(str(Path(__file__).with_name("ordering")))["compare"]
+ordering = runpy.run_path(str(Path(__file__).with_name("ordering")))
+compare = ordering["compare"]
+finished_depth = ordering["FINISHED_DEPTH"]
+
+
+class FinishedDepthTest(unittest.TestCase):
+    def test_reads_finished_depth_and_nodes(self):
+        # First sample position at 21772ab9, and the historical formats in
+        # expectations/uci/rejected-position.uci and the pre-MultiPV sessions.
+        current = (
+            b"info depth 1 seldepth 7 multipv 1 score cp 57 nodes 271 "
+            b"nps 135500 time 2 pv g8f6 d3e4 c6e4"
+        )
+        for line, expected in (
+            (current, (b"1", b"271")),
+            (current.replace(b" multipv 1", b""), (b"1", b"271")),
+            (b"info depth 1 multipv 1 score cp -1022 nodes 1 nps 1000 time 1 pv h8g8",
+             (b"1", b"1")),
+            (b"info depth 1 score cp 0 nodes 20 nps 20000 time 1 pv e2e4", (b"1", b"20")),
+            # The mate past the horizon from expectations/uci/selective-depth.uci.
+            (b"info depth 1 seldepth 6 multipv 1 score mate 2 nodes 55 "
+             b"nps 55000 time 1 pv a1b2 d5d4 b2d4", (b"1", b"55")),
+        ):
+            with self.subTest(line=line):
+                match = finished_depth.match(line)
+                self.assertIsNotNone(match)
+                self.assertEqual(match.groups(), expected)
+
+    def test_refuses_lines_without_a_finished_primary_variation(self):
+        for line in (
+            b"info depth 1 seldepth 7 multipv 1 score cp 57",
+            b"info depth 1 seldepth x multipv 1 score cp 57 nodes 271 nps 135500",
+            b"info depth 1 seldepth 1 multipv 2 score cp 8 nodes 30 nps 15000 time 2 pv d2d4",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNone(finished_depth.match(line))
 
 
 class ComparisonTest(unittest.TestCase):

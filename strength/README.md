@@ -52,6 +52,29 @@ To repeat the node measurement locally, run
 `strength/ordering measure <base-commit> <measured-commit>` from the checkout
 that contains the sample. Use the hosted run's times for D64.
 
+### The same node count at each position
+
+A change that must leave the search as it was, such as iteration 13
+under D178, keeps the node count of every position of the sample, not
+only the total: equal totals can hide differences that cancel. Run
+`strength/ordering nodes <base-commit> <measured-commit>` from the
+checkout that contains the sample. It builds both revisions as `measure`
+does, searches each position once with each build at the sample's depth,
+prints each build's total, and names every position whose two counts
+differ, with both counts. It exits nonzero when any one position differs,
+and prints `Same node count at each of the 300 positions` otherwise. It
+times nothing. The counts come from the base revision when the comparison
+runs, so none are committed; node counts are exact across machines, so a
+local run decides. On 2026-12-07 it took 97 seconds for `09ee0854`
+against itself, which passed with 25,484,434 nodes each, and it failed
+`f04c029` against `09ee0854`, across the change to PeSTO's tables, at 297
+of the 300 positions.
+
+`strength/test-ordering.py` plants a difference in two positions whose
+totals agree, and one in a single position, and checks that each fails
+and names the positions; a copy of `nodes` that compares only totals fails
+the first.
+
 ### Time threshold
 
 The owner's agent settled the verdict rule on 2026-11-28. The recorded 1%

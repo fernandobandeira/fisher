@@ -617,8 +617,8 @@ fn check_the_corpus_a_deeper_search_filled(reference: Reference) -> TestResult {
 
 /// The first legal move and the first legal reply, in legal order.
 fn two_plies_after(position: &Position) -> Option<Position> {
-    let first = position.legal_moves().first()?.play();
-    Some(first.legal_moves().first()?.play())
+    let first = position.play(*position.legal_moves().first()?)?;
+    first.play(*first.legal_moves().first()?)
 }
 
 #[test]

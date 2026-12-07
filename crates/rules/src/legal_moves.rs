@@ -29,11 +29,14 @@ impl Position {
                 continue;
             };
             self.pseudo_legal_moves(from, piece, &mut pseudo_legal);
-            legal.extend(
-                pseudo_legal.drain(..).filter_map(|movement| {
-                    self.legal_from_pseudo_legal(from, piece, movement, king)
-                }),
-            );
+            legal.extend(pseudo_legal.drain(..).filter_map(|movement| {
+                self.legal_from_pseudo_legal(from, piece, movement, king)?;
+                Some(Move {
+                    from,
+                    to: movement.to,
+                    promotion: movement.promotion(),
+                })
+            }));
         }
         legal
     }
@@ -46,6 +49,29 @@ impl Position {
         to: Square,
         promotion: Option<Promotion>,
     ) -> Option<Move> {
+        let movement = Move {
+            from,
+            to,
+            promotion,
+        };
+        self.after_legal_move(movement)?;
+        Some(movement)
+    }
+
+    /// Returns the position after playing the move, or `None` if it is illegal here.
+    #[must_use]
+    pub fn play(&self, movement: Move) -> Option<Self> {
+        let mut next = self.after_legal_move(movement)?;
+        next.hash_legal_en_passant();
+        Some(next)
+    }
+
+    fn after_legal_move(&self, movement: Move) -> Option<Self> {
+        let Move {
+            from,
+            to,
+            promotion,
+        } = movement;
         let piece = self.mover_at(from)?;
         let king = self.king_square()?;
         let mut moves = Vec::new();
@@ -213,24 +239,14 @@ impl Position {
         piece: Piece,
         movement: PseudoLegalMove,
         king: Square,
-    ) -> Option<Move> {
-        let to = movement.to;
-        let mut position = self.play_pseudo_legal(from, piece, movement);
+    ) -> Option<Self> {
+        let position = self.play_pseudo_legal(from, piece, movement);
         let king_after_move = if piece.kind == PieceKind::King {
-            to
+            movement.to
         } else {
             king
         };
-        if position.is_attacked(king_after_move, piece.color.opposite()) {
-            return None;
-        }
-        position.hash_legal_en_passant();
-        Some(Move {
-            from,
-            to,
-            promotion: movement.promotion(),
-            position,
-        })
+        (!position.is_attacked(king_after_move, piece.color.opposite())).then_some(position)
     }
 
     fn play_pseudo_legal(&self, from: Square, piece: Piece, movement: PseudoLegalMove) -> Self {

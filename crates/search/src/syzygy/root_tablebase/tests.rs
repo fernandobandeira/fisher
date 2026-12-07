@@ -87,6 +87,7 @@ fn a_stalemating_move_at_a_tablebase_root_is_a_draw() -> Result<(), Box<dyn std:
     // Qf7 covers g8. The white king covers g7 and h7. Black has
     // no legal move and is not in check, so D151 scores a draw.
     assert_eq!(ranked.ranks.get(index).ok_or("Qf7 has no rank")?.score, 0);
-    assert!(!is_checkmate(&movement.play()), "Qf7 is stalemate");
+    let child = root.play(movement).ok_or("expected legal Qf7")?;
+    assert!(!is_checkmate(&child), "Qf7 is stalemate");
     Ok(())
 }

@@ -433,7 +433,9 @@ fn infinite_search_reaches_the_production_depth_cap() -> Result<(), Box<dyn std:
     assert_eq!(legal_moves.len(), 1);
     let best_move = legal_moves.into_iter().next();
     assert_eq!(move_text(best_move).as_deref(), Some("c3c2"));
-    let after_move = best_move.ok_or("expected c3c2")?.play();
+    let after_move = best_move
+        .and_then(|movement| position.play(movement))
+        .ok_or("expected c3c2")?;
     assert_eq!(after_move.legal_moves(), Vec::<Move>::new());
 
     let request = SearchRequest {

@@ -53,7 +53,7 @@ fn played(position: &Position) -> Vec<(Move, Position)> {
         .map(|movement| {
             // fisher-8mk.2 changes this one call, to play `movement` on
             // `position`, and nothing else in this function.
-            let after = movement.play();
+            let after = position.play(movement).unwrap_or_else(|| unreachable!());
             (movement, after)
         })
         .collect()
@@ -324,12 +324,22 @@ fn each_refused_move_is_legal_only_in_its_second_position() -> TestResult {
     for line in data_lines(REFUSED) {
         let [name, refused, uci, legal, _why] = fields(line)?;
         let (from, to, promotion) = squares(uci)?;
-        for (fen, expected) in [(refused, false), (legal, true)] {
-            let found = Position::from_fen(fen)?
-                .legal_move(from, to, promotion)
-                .is_some();
-            assert_eq!(found, expected, "{name}: {uci} at {fen}");
-        }
+        let movement = Position::from_fen(legal)?
+            .legal_move(from, to, promotion)
+            .ok_or_else(|| format!("{name}: expected {uci} to be legal at {legal}"))?;
+        let position = Position::from_fen(refused)?;
+        let fen = position.to_fen();
+        let hash = position.position_hash();
+        assert!(
+            position.play(movement).is_none(),
+            "{name}: {uci} at {refused}"
+        );
+        assert_eq!(position.to_fen(), fen, "{name}: FEN after refusing {uci}");
+        assert_eq!(
+            position.position_hash(),
+            hash,
+            "{name}: hash after refusing {uci}"
+        );
         cases += 1;
     }
     assert_eq!(cases, 26, "staged refused moves");

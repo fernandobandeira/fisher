@@ -25,22 +25,21 @@ type TestResult = Result<(), Box<dyn Error>>;
 #[test]
 fn the_same_quiet_reply_leads_to_different_positions_and_scores() -> TestResult {
     let root = Position::from_fen(ROOT)?;
-    let first = quiet_reply_after(&root, FIRST_ROOT_MOVE)?;
-    let second = quiet_reply_after(&root, SECOND_ROOT_MOVE)?;
-    assert_eq!(
-        (first.from(), first.to(), first.promotion()),
-        (second.from(), second.to(), second.promotion())
-    );
-    assert_ne!(first.play(), second.play());
+    let (first, first_position) = quiet_reply_after(&root, FIRST_ROOT_MOVE)?;
+    let (second, second_position) = quiet_reply_after(&root, SECOND_ROOT_MOVE)?;
+    assert_eq!(first, second);
+    assert_ne!(first_position, second_position);
     assert_ne!(
-        plain_minimax(&first.play(), 1).score,
-        plain_minimax(&second.play(), 1).score
+        plain_minimax(&first_position, 1).score,
+        plain_minimax(&second_position, 1).score
     );
     Ok(())
 }
 
-fn quiet_reply_after(root: &Position, root_move: &str) -> Result<Move, Box<dyn Error>> {
-    let position = legal_move(root, root_move)?.play();
+fn quiet_reply_after(root: &Position, root_move: &str) -> Result<(Move, Position), Box<dyn Error>> {
+    let position = root
+        .play(legal_move(root, root_move)?)
+        .ok_or("expected legal root move")?;
     let reply = legal_move(&position, SHARED_REPLY)?;
     let chess = position
         .to_fen()
@@ -49,11 +48,12 @@ fn quiet_reply_after(root: &Position, root_move: &str) -> Result<Move, Box<dyn E
     let reference = SHARED_REPLY.parse::<UciMove>()?.to_move(&chess)?;
     assert!(!reference.is_capture());
     assert_eq!(reference.promotion(), None);
+    let after = position.play(reply).ok_or("expected legal reply")?;
     assert_eq!(
-        reply.play().to_fen(),
+        after.to_fen(),
         Fen::from_position(&chess.play(reference)?, EnPassantMode::Always).to_string()
     );
-    Ok(reply)
+    Ok((reply, after))
 }
 
 fn legal_move(position: &Position, text: &str) -> Result<Move, String> {

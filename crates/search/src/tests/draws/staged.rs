@@ -7,6 +7,8 @@
 //! earlier positions. The original reference comparisons remain witnesses
 //! for the deliberate draw faults exercised here.
 
+use crate::play_legal_move;
+
 use std::{error::Error, num::NonZeroU8};
 
 use rules::{Move, Position};
@@ -85,7 +87,7 @@ pub(in crate::tests) fn check_each_prefix(
             ));
         }
         before.push(position);
-        position = movement.play();
+        position = play_legal_move(&position, movement);
         game.push(chess_position(&position));
         let remaining = depth
             .checked_sub(ply)

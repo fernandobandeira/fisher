@@ -77,7 +77,7 @@ fn killers_after_a_table_cutoff(
         killers: position
             .legal_moves()
             .into_iter()
-            .filter(|movement| killers.priority(movement).is_killer())
+            .filter(|movement| killers.priority(*movement).is_killer())
             .collect(),
         entry_move: memory.table_entry(hash).and_then(Entry::movement),
     })

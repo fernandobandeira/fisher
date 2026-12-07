@@ -44,6 +44,8 @@
 //! exercise the exported search against the reference with cutoffs inside
 //! the depth.
 
+use crate::play_legal_move;
+
 use std::{cmp::Reverse, error::Error, num::NonZeroU8};
 
 use rules::{Move, Position};
@@ -756,12 +758,12 @@ fn a_remembered_reply_keeps_the_reference_s_result() -> TestResult {
     let after = |root_move: &str| -> Result<Position, String> {
         let mut position = root;
         for text in [root_move, SHARED_REPLY] {
-            position = position
+            let movement = position
                 .legal_moves()
                 .into_iter()
                 .find(|&movement| move_text(movement) == text)
-                .ok_or_else(|| format!("{text} is not legal at {}", position.to_fen()))?
-                .play();
+                .ok_or_else(|| format!("{text} is not legal at {}", position.to_fen()))?;
+            position = play_legal_move(&position, movement);
         }
         Ok(position)
     };

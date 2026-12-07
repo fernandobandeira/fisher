@@ -2,6 +2,8 @@
 //! The D13 and D48 checks for fisher-8hc.9. The tests here supply
 //! hand-written variations before search can return several of them.
 
+use crate::play_legal_move;
+
 use std::{cmp::Reverse, error::Error, fmt::Display};
 
 use rules::{Move, Position};
@@ -149,6 +151,7 @@ fn check_variations_judged(
         let number = index + 1;
         let root_move = moves
             .first()
+            .copied()
             .ok_or_else(|| format!("variation {number} has no root move"))?;
         check_root_move(root_move, score, &expected.root_moves, &mut seen)
             .map_err(|error| format!("variation {number}: {error}"))?;
@@ -181,17 +184,17 @@ fn check_variation(
 }
 
 fn check_root_move(
-    root_move: &Move,
+    root_move: Move,
     score: Score,
     root_moves: &[(Move, Score)],
     seen: &mut Vec<Move>,
 ) -> Result<(), String> {
-    let text = move_text(*root_move);
+    let text = move_text(root_move);
     let (_, exact) = root_moves
         .iter()
-        .find(|(movement, _)| movement == root_move)
+        .find(|(movement, _)| *movement == root_move)
         .ok_or_else(|| format!("{text} is not a root move"))?;
-    if seen.contains(root_move) {
+    if seen.contains(&root_move) {
         return Err(format!("repeated root move {text}"));
     }
     if score != *exact {
@@ -199,7 +202,7 @@ fn check_root_move(
             "plain minimax scores {text} as {exact:?}, got {score:?}"
         ));
     }
-    seen.push(*root_move);
+    seen.push(root_move);
     Ok(())
 }
 
@@ -233,7 +236,7 @@ fn play<const N: usize>(root: &Position, texts: [&str; N]) -> Result<[Move; N], 
                 .into_iter()
                 .find(|&movement| move_text(movement) == text)
                 .ok_or_else(|| format!("{text} is not legal in {}", position.to_fen()))?;
-            position = movement.play();
+            position = play_legal_move(&position, movement);
             Ok(movement)
         })
         .collect::<Result<_, String>>()?;
@@ -486,38 +489,25 @@ fn unsupported_exact_root_score(score: i32, reason: &str) -> TestResult {
     )
 }
 
-/// Both variations must hold their places for the check to reach the copied reply, so they are
-/// g1f3 g8f6, best alone at cp 0 to depth 2, and d2d4, second alone at cp -1 (reference.py
-/// `--evaluation=tables`).
+/// The same reply is legal in both variations and preserves their scores
+/// (reference.py `--evaluation=tables`): g1f3 g8f6 at cp 0 and d2d4 g8f6
+/// at cp -1 to depth 2.
 #[test]
-fn rejects_a_reply_copied_from_a_different_variation_under_the_tables() -> TestResult {
-    reply_copied_from_a_different_variation(
-        (["g1f3", "g8f6"], Score::Centipawns(0)),
-        ("d2d4", Score::Centipawns(-1)),
-    )
-}
-
-fn reply_copied_from_a_different_variation(
-    (first, first_score): ([&str; 2], Score),
-    (second, second_score): (&str, Score),
-) -> TestResult {
+fn accepts_a_reply_that_is_legal_in_both_variations_under_the_tables() -> TestResult {
     let root = Position::starting();
-    let first_variation = play(&root, first)?;
-    let [_, reply] = first_variation;
-    let [second_move] = play(&root, [second])?;
-    let [_, reply_text] = first;
-    assert_rejected(
-        check_variations(
-            &root,
-            2,
-            2,
-            &[
-                (first_score, &first_variation),
-                (second_score, &[second_move, reply]),
-            ],
-        ),
-        &format!("{reply_text} is not legal after 1 plies"),
-    )
+    let first = play(&root, ["g1f3", "g8f6"])?;
+    let [_, reply] = first;
+    let [second_move] = play(&root, ["d2d4"])?;
+    check_variations(
+        &root,
+        2,
+        2,
+        &[
+            (Score::Centipawns(0), &first),
+            (Score::Centipawns(-1), &[second_move, reply]),
+        ],
+    )?;
+    Ok(())
 }
 
 /// At perft position 2, d5d6 is still second to depth 3 (cp 343, e2a6 first at cp 415), but

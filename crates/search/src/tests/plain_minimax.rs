@@ -22,6 +22,8 @@
 //! asked, the tables; see `draws::past_the_horizon`. The forms above stay as
 //! they were, for the search that stops at the horizon.
 
+use crate::play_legal_move;
+
 use std::{
     cmp::Reverse,
     collections::HashMap,
@@ -149,7 +151,7 @@ fn visit_root_moves(
     for movement in position.legal_moves() {
         nodes += 1;
         let Ok(score) = search(
-            &movement.play(),
+            &play_legal_move(position, movement),
             1,
             &mut nodes,
             &mut variations,
@@ -242,7 +244,14 @@ fn search<E>(
         .try_for_each(|movement| {
             before_node().and_then(|()| {
                 *nodes += 1;
-                search(&movement.play(), ply + 1, nodes, replies, before_node).map(|score| {
+                search(
+                    &play_legal_move(position, movement),
+                    ply + 1,
+                    nodes,
+                    replies,
+                    before_node,
+                )
+                .map(|score| {
                     let score = -score;
                     if score > best_score {
                         best_score = score;

@@ -21,7 +21,8 @@ fn recapture_result_is_from_the_capturing_side() -> TestResult {
         return Err("expected only Kxe5".into());
     };
     // White can recapture the knight, but the position is still lost.
-    assert_eq!(tables.capture_wdl(&capture.play(), -2, 3)?, Some(-2));
+    let child = position.play(*capture).ok_or("expected legal capture")?;
+    assert_eq!(tables.capture_wdl(&child, -2, 3)?, Some(-2));
     Ok(())
 }
 
@@ -35,7 +36,7 @@ fn en_passant_does_not_supersede_an_equal_capture() -> TestResult {
     let mut en_passant = Vec::new();
     for &movement in &moves {
         if is_capture(&position, movement) {
-            let child = movement.play();
+            let child = position.play(movement).ok_or("expected legal capture")?;
             let result = tables.probe_wdl(&child)?;
             if Some(movement.to()) == position.en_passant_square() {
                 en_passant.push(result);

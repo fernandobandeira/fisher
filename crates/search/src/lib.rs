@@ -433,7 +433,7 @@ fn search_root_moves(
         }
         let alpha = root_alpha(&ranked, count, legal_index, previous_best);
         let score = -search_move(
-            movement,
+            (position, movement),
             1,
             (-i32::MAX, -alpha),
             progress,
@@ -605,7 +605,7 @@ fn search(
         let wins_tie = best.wins_tie(alpha, index, priority);
         let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
         let score = -search_move(
-            movement,
+            (position, movement),
             ply + 1,
             (-beta, -reply_alpha),
             progress,
@@ -615,13 +615,13 @@ fn search(
         )?;
         if score >= beta {
             let cutoff_priority = if priority == MovePriority::Table {
-                capture_priority(position, &movement)
+                capture_priority(position, movement)
             } else {
                 priority
             };
             remember_cutoff(
                 progress.killers.get_mut(ply_index),
-                &movement,
+                movement,
                 cutoff_priority,
             );
             best.score = score;
@@ -636,7 +636,7 @@ fn search(
                 let without_table = if previous_reply.is_some() {
                     MovePriority::Remembered
                 } else {
-                    capture_priority(position, &movement)
+                    capture_priority(position, movement)
                 };
                 Some(tie_order(index, without_table))
             } else {
@@ -693,7 +693,7 @@ fn tie_order(index: usize, priority: MovePriority) -> (Reverse<MovePriority>, us
     )
 }
 
-fn remember_cutoff(killers: Option<&mut KillerMoves>, movement: &Move, priority: MovePriority) {
+fn remember_cutoff(killers: Option<&mut KillerMoves>, movement: Move, priority: MovePriority) {
     // A remembered variation is searched first with a full window, so
     // its remembered moves cannot cause a cutoff.
     if priority.is_quiet()
@@ -704,7 +704,7 @@ fn remember_cutoff(killers: Option<&mut KillerMoves>, movement: &Move, priority:
 }
 
 fn search_move(
-    movement: Move,
+    position_and_move: (&Position, Move),
     ply: u8,
     bounds: (i32, i32),
     progress: &mut SearchProgress<'_>,
@@ -717,7 +717,7 @@ fn search_move(
         .unwrap_or(&mut progress.horizon_variation)
         .clear();
     play_move(
-        movement,
+        position_and_move,
         ply,
         progress,
         before_node,
@@ -736,7 +736,7 @@ fn search_move(
 }
 
 fn play_move(
-    movement: Move,
+    (position, movement): (&Position, Move),
     ply: u8,
     progress: &mut SearchProgress<'_>,
     before_node: &mut dyn FnMut() -> Result<(), DepthError>,
@@ -749,7 +749,7 @@ fn play_move(
     before_node()?;
     progress.nodes += 1;
     progress.selective_depth = progress.selective_depth.max(ply);
-    let position = movement.play();
+    let position = play_legal_move(position, movement);
     if progress
         .earlier
         .is_repetition_draw(&position, usize::from(ply))
@@ -763,6 +763,13 @@ fn play_move(
     let score = search(&position, progress, before_node);
     progress.earlier.pop();
     score
+}
+
+/// For moves generated from this position.
+fn play_legal_move(position: &Position, movement: Move) -> Position {
+    position
+        .play(movement)
+        .unwrap_or_else(|| unreachable!("generated move must be legal"))
 }
 
 fn quiescence(
@@ -806,7 +813,7 @@ fn quiescence(
         }
         reply.clear();
         let score = -play_move(
-            movement,
+            (position, movement),
             ply + 1,
             progress,
             before_node,

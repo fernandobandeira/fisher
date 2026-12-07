@@ -854,7 +854,9 @@ fn scripted_variation(mut position: rules::Position, moves: &[&str]) -> Vec<rule
             let Some(movement) = movement else {
                 unreachable!("the controlled schedule uses legal moves")
             };
-            position = movement.play();
+            position = position
+                .play(movement)
+                .unwrap_or_else(|| unreachable!("generated move must be legal"));
             movement
         })
         .collect()

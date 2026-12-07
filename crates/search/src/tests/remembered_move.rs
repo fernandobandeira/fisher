@@ -1,5 +1,7 @@
 #![cfg(test)]
 
+use crate::play_legal_move;
+
 use std::error::Error;
 
 use rules::Position;
@@ -38,7 +40,7 @@ fn position_after_shared_move(fen: &str) -> Result<Position, Box<dyn Error>> {
     let reference_move = SHARED_MOVE.parse::<UciMove>()?.to_move(&chess)?;
     let reference = chess.play(reference_move)?;
 
-    let next = movement.play();
+    let next = play_legal_move(&root, movement);
     assert_eq!(
         next.to_fen(),
         Fen::from_position(&reference, EnPassantMode::Always).to_string(),

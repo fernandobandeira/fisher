@@ -140,12 +140,12 @@ fn halfmove_clock_matches_shakmaty() {
         );
         if let Some(chosen) = chosen {
             let uci = UciMove::from_standard(chosen).to_string();
-            let next = position
+            let movement = position
                 .legal_moves()
                 .into_iter()
                 .find(|movement| uci_move(*movement) == uci)
-                .unwrap()
-                .play();
+                .unwrap();
+            let next = position.play(movement).unwrap();
             let expected = reference.clone().play(chosen).unwrap().halfmoves();
             assert_eq!(next.halfmove_clock(), u64::from(expected), "{fen} + {uci}");
         }
@@ -198,7 +198,7 @@ fn castling_rights_match_shakmaty() -> Result<(), Box<dyn std::error::Error>> {
             .ok_or_else(|| format!("missing move {uci} at {fen}"))?;
         let reference_move = uci.parse::<UciMove>()?.to_move(&reference)?;
         compare_castling_rights(
-            &movement.play(),
+            &position.play(movement).ok_or("expected legal move")?,
             &reference.play(reference_move)?,
             format_args!("{fen} + {uci}"),
         );
@@ -247,12 +247,12 @@ fn compare_position_state_on_reference_games(
                 compare(&position, reference);
                 if let Some(chosen) = chosen {
                     let uci = UciMove::from_standard(chosen).to_string();
-                    position = position
+                    let movement = position
                         .legal_moves()
                         .into_iter()
                         .find(|movement| uci_move(*movement) == uci)
-                        .ok_or_else(|| format!("missing move {uci} at {}", position.to_fen()))?
-                        .play();
+                        .ok_or_else(|| format!("missing move {uci} at {}", position.to_fen()))?;
+                    position = position.play(movement).ok_or("expected legal move")?;
                 }
                 Ok(())
             })?;
@@ -606,7 +606,7 @@ fn compare_with_reference(reference: &Chess) -> Result<(), Box<dyn std::error::E
             .clone()
             .play(expected_move)
             .map_err(|error| format!("{error} at {fen} + {actual_uci}"))?;
-        let after_move = movement.play();
+        let after_move = position.play(movement).ok_or("expected legal move")?;
         compare_castling_rights(&after_move, &next, format_args!("{fen} + {actual_uci}"));
         let expected_fen = Fen::from_position(&next, EnPassantMode::Always).to_string();
         assert_eq!(after_move.to_fen(), expected_fen, "{fen} + {actual_uci}");
@@ -730,6 +730,13 @@ fn perft(position: &Position, depth: u8) -> u128 {
     }
     moves
         .into_iter()
-        .map(|movement| perft(&movement.play(), depth - 1))
+        .map(|movement| {
+            perft(
+                &position
+                    .play(movement)
+                    .unwrap_or_else(|| unreachable!("generated move must be legal")),
+                depth - 1,
+            )
+        })
         .sum()
 }

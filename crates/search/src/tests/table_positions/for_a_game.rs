@@ -39,6 +39,8 @@
 //! Each check has a successor judged by the reference past the horizon for
 //! fisher-esh.5 (fisher-qd7, `Reference`), with that reference's positions.
 
+use crate::play_legal_move;
+
 use std::num::NonZeroU8;
 
 use rules::Position;
@@ -306,7 +308,7 @@ fn the_knights_come_back_to_the_first_root() -> TestResult {
     let start = Position::from_fen(STARTING)?;
     let mut back = start;
     for text in ["g1f3", "g8f6", "f3g1", "f6g8"] {
-        back = play(&back, text)?.play();
+        back = play_legal_move(&back, play(&back, text)?);
     }
     assert_eq!(back.position_hash(), start.position_hash());
     assert_ne!(back, start);

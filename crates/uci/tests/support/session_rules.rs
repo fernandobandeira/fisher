@@ -230,8 +230,8 @@ impl Search {
                 .push_back(info(depth, index + 1, *score, variation));
         }
         let first = depth.variations.first().map(|(_, moves)| moves);
-        self.last_move = first.and_then(|moves| moves.first()).map(movement);
-        self.ponder_move = first.and_then(|moves| moves.get(1)).map(movement);
+        self.last_move = first.and_then(|moves| moves.first()).copied().map(movement);
+        self.ponder_move = first.and_then(|moves| moves.get(1)).copied().map(movement);
         self.finished_depth = depth.depth;
         Ok(())
     }
@@ -530,11 +530,7 @@ impl<'a> Session<'a> {
             // report; the checker takes the ponder move from the depths.
             SearchReport::BestMove(best_move, ..) => {
                 search.ended_while_pondering(best_move.as_ref(), self.exiting)?;
-                search.best_move = Some(
-                    best_move
-                        .as_ref()
-                        .map_or_else(|| "0000".to_owned(), movement),
-                );
+                search.best_move = Some(best_move.map_or_else(|| "0000".to_owned(), movement));
             }
         }
         Ok(())
@@ -1175,7 +1171,7 @@ fn standard_move(position: &Chess, text: &str) -> Option<Move> {
     (UciMove::from_standard(movement) == uci_move).then_some(movement)
 }
 
-fn movement(movement: &rules::Move) -> String {
+fn movement(movement: rules::Move) -> String {
     let promotion = movement
         .promotion()
         .map_or("", |promotion| match promotion {
@@ -1203,7 +1199,12 @@ fn info(depth: &FinishedDepth, multipv: usize, score: Score, variation: &[rules:
     let score = score_text(score);
     let time = depth.elapsed.as_millis().clamp(1, u128::from(u64::MAX));
     let nps = (u128::from(depth.nodes) * 1000 / time).min(u128::from(u64::MAX));
-    let pv = variation.iter().map(movement).collect::<Vec<_>>().join(" ");
+    let pv = variation
+        .iter()
+        .copied()
+        .map(movement)
+        .collect::<Vec<_>>()
+        .join(" ");
     format!(
         "info depth {} seldepth {} multipv {multipv} score {score} nodes {} nps {nps} time {time} pv {pv}",
         depth.depth, depth.selective_depth, depth.nodes

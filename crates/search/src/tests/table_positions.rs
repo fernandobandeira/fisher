@@ -10,6 +10,8 @@ mod table_move_cutoff;
 mod with_scores;
 mod with_table;
 
+use crate::play_legal_move;
+
 use std::{cmp::Reverse, error::Error, num::NonZeroU8};
 
 use rules::{Move, PieceKind, Position};
@@ -595,7 +597,7 @@ pub(super) fn play(position: &Position, text: &str) -> Result<Move, String> {
 
 fn play_all(root: &Position, moves: &[&str]) -> Result<Position, String> {
     moves.iter().try_fold(*root, |position, text| {
-        play(&position, text).map(Move::play)
+        play(&position, text).map(|movement| play_legal_move(&position, movement))
     })
 }
 
@@ -606,7 +608,7 @@ fn path_before(root: &Position, moves: &[&str]) -> Result<Vec<Position>, String>
     let mut position = *root;
     for text in moves {
         path.push(position);
-        position = play(&position, text)?.play();
+        position = play_legal_move(&position, play(&position, text)?);
     }
     Ok(path)
 }
@@ -724,7 +726,7 @@ fn has_tied_quiet_moves_below_the_root(
             }
         }
         earlier.push(position);
-        position = movement.play();
+        position = play_legal_move(&position, *movement);
     }
     false
 }
@@ -971,7 +973,7 @@ fn check_a_quiet_best_move(
         Some(entry.quiet_at_shallower),
         "{reference:?}: {text}"
     );
-    let after = movement.play();
+    let after = play_legal_move(root, movement);
     assert!(!after.is_in_check(), "{reference:?}: {text} gives check");
     assert!(
         after
@@ -1033,7 +1035,7 @@ fn check_the_losing_capture(reference: Reference, expected: &LosingCaptureScores
         .collect();
     assert_eq!(keeping, expected.best);
     for (text, reply) in LOSING_CAPTURE_AFTER.into_iter().zip(expected.replies) {
-        let after = play(&root, text)?.play();
+        let after = play_legal_move(&root, play(&root, text)?);
         let replies = reference.minimax_after(std::slice::from_ref(&root), &after, remaining - 1);
         let captures: Vec<_> = replies
             .root_moves
@@ -1173,7 +1175,7 @@ fn the_interrupted_position_has_more_moves_than_the_refusal() -> TestResult {
         "{reference:?}: {moves} legal moves"
     );
     for movement in root.legal_moves() {
-        let after = movement.play();
+        let after = play_legal_move(&root, movement);
         let replies = u32::try_from(after.legal_moves().len())?;
         assert!(
             replies + 1 >= interrupted.interrupt_at,
@@ -1204,11 +1206,13 @@ fn the_same_hash_positions_differ_only_in_their_counters() -> TestResult {
         [SHARED_MOVE; 2],
         "{reference:?}"
     );
-    // The same origin and destination, but not the same move: each
-    // carries the position it reaches, with its own counters.
-    assert!(!second.legal_moves().contains(&first_best));
+    // The same move keeps the counters of the position it is played on.
+    assert_eq!(first_best, second_best);
     assert_eq!(
-        [fullmove(first_best.play()), fullmove(second_best.play())],
+        [
+            fullmove(play_legal_move(&first, first_best)),
+            fullmove(play_legal_move(&second, first_best))
+        ],
         ["1", "30"]
     );
     Ok(())

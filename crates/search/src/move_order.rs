@@ -29,16 +29,16 @@ pub(super) struct KillerMoves {
 }
 
 impl KillerMoves {
-    pub(super) fn remember(&mut self, movement: &Move) {
-        let key = Some(MoveKey::from(movement));
+    pub(super) fn remember(&mut self, movement: Move) {
+        let key = Some(MoveKey::from(&movement));
         if self.latest != key {
             self.older = self.latest;
             self.latest = key;
         }
     }
 
-    pub(super) fn priority(self, movement: &Move) -> MovePriority {
-        let key = Some(MoveKey::from(movement));
+    pub(super) fn priority(self, movement: Move) -> MovePriority {
+        let key = Some(MoveKey::from(&movement));
         if self.latest == key {
             MovePriority::LatestKiller
         } else if self.older == key {
@@ -78,9 +78,9 @@ pub(super) fn ordered_moves<'a>(
             } else if follows_previous {
                 MovePriority::Remembered
             } else {
-                let priority = capture_priority(position, movement);
+                let priority = capture_priority(position, *movement);
                 if priority == MovePriority::Quiet {
-                    killers.priority(movement)
+                    killers.priority(*movement)
                 } else {
                     priority
                 }
@@ -97,7 +97,7 @@ pub(super) fn ordered_moves<'a>(
     )
 }
 
-pub(super) fn capture_priority(position: &Position, movement: &Move) -> MovePriority {
+pub(super) fn capture_priority(position: &Position, movement: Move) -> MovePriority {
     if let Some(taken) = piece_taken(position, movement) {
         let taking = position
             .piece_at(movement.from())
@@ -116,7 +116,7 @@ pub(super) fn capture_priority(position: &Position, movement: &Move) -> MovePrio
     }
 }
 
-pub(super) fn piece_taken(position: &Position, movement: &Move) -> Option<PieceKind> {
+pub(super) fn piece_taken(position: &Position, movement: Move) -> Option<PieceKind> {
     if let Some(piece) = position.piece_at(movement.to()) {
         return Some(piece.kind());
     }
@@ -158,7 +158,7 @@ static EN_PASSANT_SQUARES: LazyLock<[EnPassantSquares; 2]> = LazyLock::new(|| {
 
 /// A legal pawn move to an empty square on the en passant destination rank
 /// either advances from the same file or captures en passant from another.
-fn is_en_passant(movement: &Move, color: Color) -> bool {
+fn is_en_passant(movement: Move, color: Color) -> bool {
     let [white, black] = &*EN_PASSANT_SQUARES;
     let squares = match color {
         Color::White => white,

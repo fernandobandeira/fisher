@@ -5,6 +5,8 @@
 //! shakmaty. Nothing here runs the search that `search` exports; the
 //! comparison of that search is staged in `comparison::draws`.
 
+use crate::play_legal_move;
+
 use std::error::Error;
 
 use rules::{Move, Position};
@@ -58,7 +60,7 @@ pub(super) fn game_after(
             .find(|&movement| move_text(movement) == text)
             .ok_or_else(|| format!("{text} is not legal in {}", position.to_fen()))?;
         earlier.push(position);
-        position = movement.play();
+        position = play_legal_move(&position, movement);
     }
     Ok((earlier, position))
 }

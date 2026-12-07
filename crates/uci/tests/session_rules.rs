@@ -2384,7 +2384,7 @@ fn variation(fen: &str, moves: &[&str]) -> Vec<rules::Move> {
                 .legal_moves()
                 .into_iter()
                 .find(|movement| format!("{}{}", movement.from(), movement.to()) == *text)?;
-            position = Some(movement.play());
+            position = Some(position.as_ref()?.play(movement)?);
             Some(movement)
         })
         .collect();

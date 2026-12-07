@@ -294,8 +294,9 @@ fn forwards_only_whites_clock_with_black_to_move() -> io::Result<()> {
     let root =
         Position::from_fen(A.trim_start_matches("position fen ")).map_err(io::Error::other)?;
     let forced = first_move(root).ok_or_else(|| io::Error::other("expected h8g8"))?;
-    let mate = forced
-        .play()
+    let mate = root
+        .play(forced)
+        .ok_or_else(|| io::Error::other("expected legal h8g8"))?
         .legal_moves()
         .into_iter()
         .find(|&movement| move_text(movement) == "h6g7")

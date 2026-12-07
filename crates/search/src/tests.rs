@@ -40,6 +40,17 @@ use rules::Position;
 
 use crate::{FinishedResult, MoveOrderMemory, TranspositionTable, transposition_table::Entry};
 
+#[test]
+#[should_panic(expected = "generated move must be legal")]
+fn playing_a_move_generated_for_the_other_side_fails() {
+    let start = Position::starting();
+    let Some(movement) = start.legal_moves().into_iter().next() else {
+        return;
+    };
+    let after = crate::play_legal_move(&start, movement);
+    let _after = crate::play_legal_move(&after, movement);
+}
+
 /// Pairs the two memories for tests that search successive depths.
 struct MemoryWithTable {
     order: MoveOrderMemory,

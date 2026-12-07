@@ -47,6 +47,8 @@
 //! is `plain_minimax_after`'s. When the root itself is in the tables,
 //! `probes_inside` decides whether the rule is asked at all (D137).
 
+use crate::play_legal_move;
+
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, OnceLock},
@@ -410,7 +412,7 @@ fn visit_root_moves(
     let mut variations: Vec<_> = (0..reply_depth).map(|_| Vec::new()).collect();
     for movement in position.legal_moves() {
         walk.nodes += 1;
-        let score = search_with_draws(&movement, 1, &mut walk, &mut variations);
+        let score = search_with_draws(position, movement, 1, &mut walk, &mut variations);
         let replies = variations.first().map_or(&[][..], Vec::as_slice);
         visit(
             movement,
@@ -425,7 +427,8 @@ fn visit_root_moves(
 /// the root, with the draws by rule checked first. The newest position of
 /// the walk's game is the one `movement` is played from.
 fn search_with_draws(
-    movement: &Move,
+    position: &Position,
+    movement: Move,
     ply: u8,
     walk: &mut Walk<'_>,
     variations: &mut [Vec<Move>],
@@ -434,7 +437,8 @@ fn search_with_draws(
         .game
         .last()
         .unwrap_or_else(|| unreachable!("the game holds the root"));
-    walk.game.push(play(before, *movement));
+    let after = play_legal_move(position, movement);
+    walk.game.push(play(before, movement));
     let score = if (walk.rule)(&walk.game, walk.root) {
         // A variation ends at a draw.
         if let Some(best_variation) = variations.first_mut() {
@@ -442,7 +446,7 @@ fn search_with_draws(
         }
         0
     } else {
-        search_moves(&movement.play(), ply, walk, variations)
+        search_moves(&after, ply, walk, variations)
     };
     walk.game.pop();
     score
@@ -503,7 +507,7 @@ fn search_moves_below(
     let mut best_score = i32::MIN;
     for movement in position.legal_moves() {
         walk.nodes += 1;
-        let score = -search_with_draws(&movement, ply + 1, walk, replies);
+        let score = -search_with_draws(position, movement, ply + 1, walk, replies);
         if score > best_score {
             best_score = score;
             best_variation.clear();

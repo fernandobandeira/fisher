@@ -773,8 +773,8 @@ fn setup_position(command: PositionCommand) -> Result<(Position, Arc<[Position]>
         earlier.push(position);
         position = position
             .legal_move(from, to, promotion)
-            .ok_or_else(|| format!("illegal UCI move {}", position_move.token))?
-            .play();
+            .and_then(|movement| position.play(movement))
+            .ok_or_else(|| format!("illegal UCI move {}", position_move.token))?;
     }
     Ok((position, earlier.into()))
 }

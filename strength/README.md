@@ -76,7 +76,9 @@ Identify the run that supplied the verdict.
   (`calibrate_first`) whose calibration is at most the recorded threshold.
   Any follow-up to resolve a marginal first run must use one of these routes,
   even if its result is clear. Otherwise, bring the marginal run to the owner.
-  Do not dispatch again in search of a clear result.
+  Do not dispatch again in search of a clear result. At the sample's current
+  depths the paired route does not fit in a job; see
+  [On the depths from `21772ab9`](#on-the-depths-from-21772ab9).
 
 Use the classification printed beside the percentage. The script classifies
 the exact change before rounding the displayed percentage. If runs of the same
@@ -87,7 +89,8 @@ Dispatch **Ordering sample** with the measured revision blank to calibrate.
 The workflow builds the base twice and runs five self-comparisons. Divide each
 absolute median gap by the base median and round the largest up to a whole
 percent. Calibration takes 70 full-sample runs, including 10 warm-ups, and
-allows up to 300 minutes.
+allows up to 300 minutes. That was enough at the sample's earlier depths, not
+at the current ones.
 
 Set `calibrate_first` with a measured revision for a calibration check before
 measurement on the same runner. The recorded threshold still governs. If the
@@ -97,6 +100,31 @@ regardless of the measured time change and bring the run to the owner.
 The accepted risk is that a paired run measures noise on its own runner and
 cannot show whether the ordering costs more on another CPU. A real cost of up
 to about 2% can read inside the threshold even on the recorded CPU.
+
+#### On the depths from `21772ab9`
+
+The recorded threshold was calibrated on the sample's earlier depths (see
+[The earlier depths](#the-earlier-depths)). At the depths from `21772ab9` a
+hosted pass is estimated at about 630 s, so a calibration (70 runs) or
+`calibrate_first` with a measurement (84 runs) no longer fits in the 300-minute
+job. A measurement (14 runs) still fits.
+
+The owner's agent settled this on 2026-12-07 (D180). The recorded 1% stands on
+the new depths until five hosted self-comparisons say otherwise. Each is an
+**Ordering sample** run through the usual measurement, with the head of `main`
+after the new depths landed as both base and measured revision. The first runs
+before the first D64 verdict on the new depths, and also measures the time of a
+hosted pass. If every gap is at most 1%, the threshold stands. If any gap
+exceeds 1%, take no marginal time verdict on this sample and bring the runs to
+the owner. fisher-3y0i tracks the five runs.
+
+| Hosted run | CPU model | Base median | Gap |
+|---|---|---|---|
+| None yet | | | |
+
+Until `calibrate_first` fits in a job again, the paired route cannot settle a
+marginal run. Take a marginal time verdict only on the recorded CPU model, and
+bring a marginal result on any other CPU model to the owner.
 
 ### Hosted qualification
 
@@ -181,9 +209,11 @@ The earlier depths ran from 4 to 7 (36 at 4, 197 at 5, 63 at 6, 4 at 7;
 22 at 8, 4 at 9, 2 at 10; 1,998 in all). 279 of the 300 depths changed: one
 fell by 1, 122 rose by 1, 128 by 2, 26 by 3 and 2 by 4. On `21772ab9` the
 sample takes 25,484,434 nodes at the earlier depths and 160,011,057 at the new
-ones. A full pass at the new depths took about 12 times as long as a pass of
-the calibration base `950e06e` at the earlier depths, timed in turn on one
-machine; fisher-3y0i asks how to calibrate within the workflow's limit.
+ones; node totals are exact. A full pass at the new depths took roughly 12
+times as long as a pass of the calibration base `950e06e` at the earlier
+depths. That time is rough: the passes were timed in turn on one machine
+under load from other work. What this means for the time threshold is under
+[On the depths from `21772ab9`](#on-the-depths-from-21772ab9).
 
 The earlier sample is `strength/ordering-sample.tsv` at `09ee0854`. To
 reproduce it, draw with the revision that supplied its depths:

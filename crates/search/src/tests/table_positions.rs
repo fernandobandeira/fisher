@@ -1246,48 +1246,43 @@ fn fullmove(position: Position) -> String {
         .to_owned()
 }
 
-/// The positions of `strength/ordering-sample.tsv` (drawn 2026-11-27) on
-/// which, deepening to depth 4 with the move order memory of one `go`, the
-/// first variation at a setting of 2, 3 or 255 differed from the result at a
-/// setting of 1 at some depth: every such position among the 300, at 9ad1cba
-/// (fisher-cba.4, the table's move tried first), with the table of 4,096
-/// entries that `MemoryWithTable::default()` builds for these tests. The
-/// search chose only which positions; the expected value is the rule of D48
-/// and D73, the result at a setting of 1. At 0ea2f52 (fisher-cba.3, no table)
-/// every setting gives the same first variation on each. The first is the one
-/// both reviews of fisher-cba.4 reported. If the table's size in the tests or
-/// the move order changes, these may stop showing a difference: run the
-/// check over the whole sample again and say so in the report.
+/// The positions on which, deepening to depth 4 with the move order memory
+/// of one `go`, the first variation at a setting of 2, 3 or 255 differs from
+/// the result at a setting of 1 at some depth when the table's move loses its
+/// order in a tie. Chosen under `PeSTO`'s tables (fisher-b2e.4) with the
+/// table of 4,096 entries that `MemoryWithTable::default()` builds for these
+/// tests, among 4,293 positions: the 300 of `strength/ordering-sample.tsv`
+/// (drawn 2026-11-27) and 3,993 of 4,000 seeded walks from the starting
+/// position (`SplitMix64`, seed 20261206, 6 to 35 plies, each move drawn
+/// uniformly from the legal moves; the 7 walks that end where no legal move
+/// is left are skipped). Two broken copies show a difference at the same 12
+/// positions, and these are all of them: `BestReply::wins_tie` comparing the
+/// table's order with `==` in place of `<`, and `search` keeping that order
+/// for every best move but the table's (`!=` in place of `==` where it sets
+/// `best.table_order`). Without either, no setting differs on any of the
+/// 4,293. The search chose only which positions; the expected value is the
+/// rule of D48 and D73, the result at a setting of 1.
 ///
-/// Past the horizon they do not (fisher-esh.10): with fisher-esh.5's search
-/// and the same fault (the table's move without its order in a tie, the
-/// copy of 9ad1cba), none of the 300 shows a difference. Of 4,300 positions
-/// (the sample and 4,000 of seeded walks from the starting position, seed
-/// 20261203, 6 to 35 plies) the copy shows one at 74 today and at 10 past
-/// the horizon, none of them both. The last four below are four of those
-/// 10, the ones where it shows at most settings; the first twelve show it
-/// today. So the sample catches the copy either way.
-pub(super) const FIRST_VARIATION_SAMPLE: [&str; 16] = [
-    // Sample line 139: e7e6 a1b1 f8a3 b2a3 at setting 1, e7e6 a3b1 a6a5 b1a3
-    // at setting 3.
-    "r1bqkbnr/1ppppp1p/p1n3p1/8/5P2/N5PN/PPPPP2P/R1BQKB1R b KQkq - 1 4",
-    // Sample lines 52, 189, 199, 240, 245, 253, 276, 280, 286, 291 and 310.
-    "r1b1kbnr/1p2ppp1/p1n3qp/3B4/5P2/PQN1P3/RBPP2PP/4K1NR w Kkq - 7 14",
-    "2r5/4kNpp/8/4N3/2P5/4P3/PK1P1PPP/4R3 b - - 8 28",
-    "rnb1kbnr/ppq1pppp/8/8/P1p2P2/4P3/NPQP2PP/R1B1KBNR w KQkq - 0 9",
-    "r1bqkbnr/pppp1pp1/4p2p/n7/8/3P2PB/PPPNPP1P/R1BQK1NR w Kkq - 10 9",
-    "rnQ2bnr/1R1ppk1p/8/8/q7/N1P1PNP1/1B1P1KPP/3R4 w - - 18 26",
-    "rnbqkb1r/pp2pppp/2pp4/8/4P1n1/1P6/PBPPQPPP/RN2KBNR w KQkq - 2 5",
-    "r1bqkbnr/pp2pppp/2np4/8/P1p5/R1N2NP1/1PPPPPBP/2B1QK1R w kq - 12 11",
-    "rnbqkb1r/2pppp1p/p5p1/8/1P4n1/P1N2N2/1BPPPPPP/R2QKB1R w KQkq - 2 8",
-    "rnb1k1nr/pp2bppp/1qp5/8/3p4/6P1/PP1PPPBP/RNBQK1NR b KQkq - 3 8",
-    "rnb1k1nr/6pp/1p6/2p2p2/p1Pp4/P2P2P1/P1KBBP1P/1R4NR b kq - 1 21",
-    "rnb1k2r/3p1p2/1p3n2/2p5/2R4p/p1P1P3/P1KBBPPP/6NR b kq - 1 18",
-    // Past the horizon (fisher-esh.10): differences at settings 2, 3 and 255.
-    "rn4nr/2kpb2p/2b3pP/pp2pp2/6q1/3P2NR/2PKPPP1/2RQ1BN1 w - a6 0 18",
-    "rnbqk2r/pp1p1pQ1/2p1p2p/6B1/1n1b2P1/8/P1P1PP1P/RN2KBNR b kq - 1 10",
-    "2bq1b2/2pkpQ2/p2p1n1p/2B2pp1/p3PnPP/2P5/1P1K1P2/RN3BNR w - - 1 18",
-    "rnb1kbnr/2p5/3q1pp1/pp1pp2p/1P6/2NP1PP1/PBP1P2P/R2QKBNR w kq - 2 13",
+/// The sample before fisher-b2e.4 (fisher-cba.4 and fisher-esh.10) was
+/// chosen the same way under the material count. Under the tables its ties
+/// are gone, and neither copy shows a difference on it. If the evaluation,
+/// the table's size in the tests or the move order changes, these may stop
+/// showing a difference too: scan again and say so in the report.
+pub(super) const FIRST_VARIATION_SAMPLE: [&str; 12] = [
+    // Sample line 209: depth 4 at settings 2, 3 and 255.
+    "1nb1kbnr/1p1r3p/1R2p3/p7/N2N4/2PP1PP1/P4KPP/5BR1 b k - 3 31",
+    // Walks 122, 388, 450, 1430, 1436, 2449, 2653, 3015, 3161, 3699 and 3785.
+    "rnbq1knr/pppp1ppp/8/2b1p3/7P/P5P1/1PPPPPB1/RNBQK1NR b KQ - 2 4",
+    "rnb1k1nr/pppqpp1p/7b/3p2p1/1B6/NPP5/P2PPPPP/R2QKBNR b KQkq - 5 5",
+    "rnb2bnr/pp1kpppp/3p4/2p5/4P3/1P1PK2N/PBP2PPR/RN1Q1B2 b - - 2 9",
+    "r2qkbnr/p2ppppp/b1p5/1pP5/P7/B6P/2PPPPP1/RN1QKBNR w KQkq - 0 6",
+    "1r1qkbnr/2p1ppp1/ppbp3p/5Kn1/6P1/1PNP4/P1P1PB1P/R2Q1BN1 b k - 1 13",
+    "1nb2bnr/1ppqppp1/r3k2p/p2p4/6P1/NPP1P3/PB1P1P1P/R2QK1NR w KQ - 0 8",
+    "1nb1kbnr/1p1ppppp/r1p5/p3q3/4Q3/3P3P/PPP1PPP1/RNB1KBNR b KQk - 2 7",
+    "2rqkb1r/p1p1pppp/n1b4n/1p1p4/2PP1B1P/3Q4/PP2PPP1/RN2KBNR w KQk - 0 10",
+    "rnb1kbnr/pp1p2pp/2p1p3/5pq1/P3P3/1P5N/R1PP1PPP/1NBQKB1R b Kkq - 2 5",
+    "rnbqkbnr/pp2p2p/2pp1p2/6p1/1P6/2B2P2/P1PPP1PP/RN1QKBNR w KQkq g6 0 5",
+    "rnbqkbnr/p1p1pp2/8/1p1p1Ppp/8/2PP4/PP2P1PP/RNBQKBNR b kq - 1 6",
 ];
 
 /// Every depth from 1 to `depth` at `setting`, with one move order memory,
@@ -1319,10 +1314,13 @@ fn first_variation(result: &FinishedResult) -> Option<(Score, Vec<String>)> {
 /// starts from a memory of its own, as each `go` does, so the table is in
 /// play. fisher-cba.4 at 9ad1cba fails it: the table's move can be searched
 /// before a move that comes earlier in the order without a table, and that
-/// earlier move then cannot prove a tie.
+/// earlier move then cannot prove a tie. Under `PeSTO`'s tables it kills the
+/// two mutants of that order that survived pull request #292's mutation run
+/// (`==` for `<` in `BestReply::wins_tie`, `!=` for `==` where `search` sets
+/// `best.table_order`): see `FIRST_VARIATION_SAMPLE`.
 #[test]
 fn the_first_variation_with_the_table_is_the_result_at_setting_one() -> TestResult {
-    let _budget = crate::tests::node_budget::measured_budget(2_646_994, 217_937);
+    let _budget = crate::tests::node_budget::measured_budget(1_359_880, 72_400);
     const DEPTH: u8 = 4;
     let mut differences = Vec::new();
     for fen in FIRST_VARIATION_SAMPLE {

@@ -28,7 +28,9 @@ SEED = 20261127
 TIMED_PAIRS = 6
 CALIBRATIONS = 5
 SEARCH_TIMEOUT = 120
-FINISHED_DEPTH = re.compile(rb"info depth (\d+)(?: multipv 1)? score (?:cp|mate) -?\d+ nodes (\d+) ")
+FINISHED_DEPTH = re.compile(
+    rb"info depth (\d+)(?: seldepth \d+)?(?: multipv 1)? score (?:cp|mate) -?\d+ nodes (\d+) "
+)
 
 
 def revision(ref):

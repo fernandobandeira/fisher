@@ -153,6 +153,8 @@ impl Move {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Position {
     pieces: [Option<Piece>; 64],
+    white_king: Square,
+    black_king: Square,
     side_to_move: Color,
     castling_rights: CastlingRights,
     en_passant: Option<Square>,
@@ -169,6 +171,8 @@ impl Position {
 
         let mut position = Self {
             pieces: [None; 64],
+            white_king: Color::White.king_home(),
+            black_king: Color::Black.king_home(),
             side_to_move: Color::White,
             castling_rights: CastlingRights::ALL,
             en_passant: None,

@@ -137,23 +137,29 @@ to about 2% can read inside the threshold even on the recorded CPU.
 #### On the depths from `21772ab9`
 
 The recorded threshold was calibrated on the sample's earlier depths (see
-[The earlier depths](#the-earlier-depths)). At the depths from `21772ab9` a
-hosted pass is estimated at about 630 s, so a calibration (70 runs) or
-`calibrate_first` with a measurement (84 runs) no longer fits in the 300-minute
-job. A measurement (14 runs) still fits.
+[The earlier depths](#the-earlier-depths)). At the depths from `21772ab9`,
+the first hosted self-comparison measured about 555 s per pass on AMD EPYC
+9V74. A calibration (70 runs) or `calibrate_first` with a measurement (84 runs)
+no longer fits in the 300-minute job. A measurement (14 runs) still fits.
 
-The owner's agent settled this on 2026-12-07 (D180). The recorded 1% stands on
-the new depths until five hosted self-comparisons say otherwise. Each is an
-**Ordering sample** run through the usual measurement, with the head of `main`
-after the new depths landed as both base and measured revision. The first runs
-before the first D64 verdict on the new depths, and also measures the time of a
-hosted pass. If every gap is at most 1%, the threshold stands. If any gap
-exceeds 1%, take no marginal time verdict on this sample and bring the runs to
-the owner. fisher-3y0i tracks the five runs.
+Under D180, the recorded 1% threshold stands if all five hosted
+self-comparison gaps are at most 1%. If any gap exceeds 1%, take no marginal
+time verdict on this sample and bring the runs to the owner. Each
+**Ordering sample** run compared `5db01b76190286f6a0faa888e8fa2c3aff0e2465`
+against itself through the usual measurement. Both builds reported
+**160,011,057 nodes** in every run.
 
-| Hosted run | CPU model | Base median | Gap |
-|---|---|---|---|
-| None yet | | | |
+| Hosted run | CPU model | Base median | Measured median | Measured time change |
+|---|---|---|---|---|
+| [47890557497](https://github.com/fernandobandeira/fisher/actions/runs/47890557497) | AMD EPYC 9V74 | 555.407 s | 556.214 s | +0.1453% |
+| [47890576679](https://github.com/fernandobandeira/fisher/actions/runs/47890576679) | Intel Xeon 6975P-C | 505.315 s | 502.869 s | -0.4840% |
+| [47917004794](https://github.com/fernandobandeira/fisher/actions/runs/47917004794) | AMD EPYC 9V74 | 554.573 s | 554.109 s | -0.0838% |
+| [47917018605](https://github.com/fernandobandeira/fisher/actions/runs/47917018605) | AMD EPYC 9V74 | 554.923 s | 554.837 s | -0.0155% |
+| [47917034296](https://github.com/fernandobandeira/fisher/actions/runs/47917034296) | AMD EPYC 9V74 | 553.580 s | 553.900 s | +0.0577% |
+
+The largest absolute gap was **0.4840%**. Every gap was at or below 1%, so
+the recorded **1%** threshold stands on these depths. None of the five runs
+used the recorded CPU model (AMD EPYC 7763).
 
 Until `calibrate_first` fits in a job again, the paired route cannot settle a
 marginal run. Take a marginal time verdict only on the recorded CPU model, and

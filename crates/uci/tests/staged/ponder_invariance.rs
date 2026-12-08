@@ -352,7 +352,14 @@ fn report_scripted_result(
         .map(|(index, (movement, score))| {
             let mut variation = vec![movement];
             if index == 0 {
-                variation.extend(movement.play().legal_moves().into_iter().next());
+                variation.extend(
+                    position
+                        .play(movement)
+                        .unwrap_or_else(|| unreachable!("generated move must be legal"))
+                        .legal_moves()
+                        .into_iter()
+                        .next(),
+                );
             }
             (Score::Centipawns(score * 10), variation)
         })

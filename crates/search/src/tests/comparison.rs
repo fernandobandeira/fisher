@@ -4,6 +4,8 @@
 
 mod hash_size;
 
+use crate::play_legal_move;
+
 use std::error::Error;
 
 use rules::{Move, Position, Promotion};
@@ -54,7 +56,7 @@ pub(super) fn check_each_prefix(
                 ply - 1
             ));
         }
-        position = movement.play();
+        position = play_legal_move(&position, movement);
         let remaining = depth.checked_sub(ply).ok_or_else(|| {
             format!(
                 "{}: the principal variation exceeds depth {depth}",
@@ -131,7 +133,7 @@ pub(super) fn seeded_walk(mut seed: u64) -> Result<Vec<Position>, Box<dyn Error>
         }
         seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
         let index = usize::try_from((seed >> 32) % u64::try_from(moves.len())?)?;
-        position = moves.get(index).ok_or("missing legal move")?.play();
+        position = play_legal_move(&position, *moves.get(index).ok_or("missing legal move")?);
         walk.push(position);
     }
     Ok(walk)

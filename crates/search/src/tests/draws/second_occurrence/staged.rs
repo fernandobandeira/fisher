@@ -8,6 +8,8 @@
 //! past-the-horizon corpus. The tests here exercise the draw reference and
 //! show the faults that its replay rejects.
 
+use crate::play_legal_move;
+
 use std::{error::Error, num::NonZeroU8};
 
 use rules::{Move, Position};
@@ -170,7 +172,7 @@ fn check_each_prefix(
             ));
         }
         before.push(position);
-        position = movement.play();
+        position = play_legal_move(&position, movement);
         game.push(chess_position(&position));
         let remaining = depth
             .checked_sub(ply)
@@ -504,7 +506,7 @@ fn a_variation_that_goes_on_after_the_second_occurrence_fails_the_prefixes() -> 
                 .legal_moves()
                 .into_iter()
                 .find(|&legal| move_text(legal) == text)?;
-            *position = movement.play();
+            *position = position.play(movement)?;
             Some(movement)
         })
         .collect();

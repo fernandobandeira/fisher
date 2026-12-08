@@ -142,7 +142,9 @@ fn variation(mut position: Position, depth: u8) -> Vec<Move> {
             let Some(movement) = first_move(position) else {
                 unreachable!("the scripted variation has a legal move");
             };
-            position = movement.play();
+            position = position
+                .play(movement)
+                .unwrap_or_else(|| unreachable!("generated move must be legal"));
             movement
         })
         .collect()

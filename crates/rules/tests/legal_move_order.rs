@@ -4,11 +4,10 @@
 //! names, with shakmaty 0.30.3 agreeing on every set of moves, FEN and hash.
 //! D179 keeps that order through iteration 13.
 //!
-//! One line plays a move: the call to `Move::play` in `played`.
-//! fisher-8mk.2 changes that line to play the move on the position, and
-//! nothing else in `played`. It also adds to
-//! `each_refused_move_is_legal_only_in_its_second_position` the check that
-//! playing a move is refused where it is not legal (see that test).
+//! `played` uses `Position::play` to reach each listed position.
+//! `each_refused_move_is_legal_only_in_its_second_position` checks that both
+//! `legal_move` and `play` refuse moves that are illegal in the first
+//! position of each pair.
 
 use std::{error::Error, fmt};
 
@@ -51,9 +50,8 @@ fn played(position: &Position) -> Vec<(Move, Position)> {
         .legal_moves()
         .into_iter()
         .map(|movement| {
-            // fisher-8mk.2 changes this one call, to play `movement` on
-            // `position`, and nothing else in this function.
-            let after = movement.play();
+            // Each move listed for this position must play successfully here.
+            let after = position.play(movement).unwrap_or_else(|| unreachable!());
             (movement, after)
         })
         .collect()
@@ -312,24 +310,35 @@ fn every_kind_of_difference_is_reported() -> TestResult {
 /// Each move of `refused.tsv` is legal in its second position and not in
 /// its first.
 ///
-/// fisher-8mk.2 adds here, for each line: take the `Move` that
-/// `legal_move` gives in the second position, play it on the first
-/// position, and assert that the play is refused and that the first
-/// position is unchanged (its FEN and position hash). Checking only that
-/// `legal_move` finds no move in the first position, as this test does
-/// today, would still pass if playing a move skipped the check.
+/// Check that the first position refuses the move both by its squares and
+/// promotion and when playing the `Move` found in the second position.
+/// The first position keeps its FEN and position hash.
 #[test]
 fn each_refused_move_is_legal_only_in_its_second_position() -> TestResult {
     let mut cases = 0;
     for line in data_lines(REFUSED) {
         let [name, refused, uci, legal, _why] = fields(line)?;
         let (from, to, promotion) = squares(uci)?;
-        for (fen, expected) in [(refused, false), (legal, true)] {
-            let found = Position::from_fen(fen)?
-                .legal_move(from, to, promotion)
-                .is_some();
-            assert_eq!(found, expected, "{name}: {uci} at {fen}");
-        }
+        let movement = Position::from_fen(legal)?
+            .legal_move(from, to, promotion)
+            .ok_or_else(|| format!("{name}: expected {uci} to be legal at {legal}"))?;
+        let position = Position::from_fen(refused)?;
+        let fen = position.to_fen();
+        let hash = position.position_hash();
+        assert!(
+            position.legal_move(from, to, promotion).is_none(),
+            "{name}: legal_move accepted {uci} at {refused}"
+        );
+        assert!(
+            position.play(movement).is_none(),
+            "{name}: {uci} at {refused}"
+        );
+        assert_eq!(position.to_fen(), fen, "{name}: FEN after refusing {uci}");
+        assert_eq!(
+            position.position_hash(),
+            hash,
+            "{name}: hash after refusing {uci}"
+        );
         cases += 1;
     }
     assert_eq!(cases, 26, "staged refused moves");

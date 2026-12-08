@@ -12,6 +12,8 @@
 mod options;
 mod past_the_horizon;
 
+use crate::play_legal_move;
+
 use std::{collections::BTreeMap, error::Error, num::NonZeroU8, path::Path};
 
 use rules::{Move, Position};
@@ -669,7 +671,7 @@ fn nodes_within<'a>(
             Rules::SecondOccurrenceAfter(0),
             Horizon::LookPast,
             std::slice::from_ref(root),
-            &movement.play(),
+            &play_legal_move(root, movement),
             0,
         );
         nodes += 1 + below.minimax.nodes;
@@ -1611,12 +1613,12 @@ fn a_repeated_won_root_prefers_the_pawn_move_that_resets_the_clock() -> TestResu
     // random-3:320 has six equal best moves.
     for text in ["a2a1", "e1d1", "a1a2", "d1e1"] {
         earlier.push(root);
-        root = root
+        let movement = root
             .legal_moves()
             .into_iter()
             .find(|&movement| move_text(movement) == text)
-            .ok_or("illegal cycle")?
-            .play();
+            .ok_or("illegal cycle")?;
+        root = play_legal_move(&root, movement);
     }
     let (result, _) = minimax_variations_with_tablebase(
         &root,
@@ -1642,12 +1644,12 @@ fn a_root_move_creating_the_third_occurrence_ranks_as_a_draw() -> TestResult {
     let mut prior = Vec::new();
     for text in ["a2a1", "e1d1", "a1a2", "d1e1", "a2a1", "e1d1", "a1a2"] {
         prior.push(root);
-        root = root
+        let movement = root
             .legal_moves()
             .into_iter()
             .find(|&movement| move_text(movement) == text)
-            .ok_or("illegal repetition cycle")?
-            .play();
+            .ok_or("illegal repetition cycle")?;
+        root = play_legal_move(&root, movement);
     }
     let repeating_move = root
         .legal_moves()

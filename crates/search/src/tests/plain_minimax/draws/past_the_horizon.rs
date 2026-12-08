@@ -60,6 +60,8 @@
 //! ones and how many moves are played. The witnesses pin both forms to
 //! `Horizon::LookPast` where it finishes, and the third to the second.
 
+use crate::play_legal_move;
+
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, OnceLock},
@@ -465,7 +467,7 @@ impl<'a> Walk<'a> {
             // raises the lower bound to the best root score so far.
             let mut lower = -CHECKMATE;
             for movement in position.legal_moves() {
-                let (score, replies) = self.play(movement, 1, |walk, after| {
+                let (score, replies) = self.play(position, movement, 1, |walk, after| {
                     if walk.cuts_off_inside() {
                         walk.search_within(after, 1, remaining, -CHECKMATE, -lower)
                     } else {
@@ -509,6 +511,7 @@ impl<'a> Walk<'a> {
     /// ends the variation, and `below` otherwise.
     fn play(
         &mut self,
+        position: &Position,
         movement: Move,
         ply: u8,
         below: impl FnOnce(&mut Self, &Position) -> (i32, Vec<Move>),
@@ -524,7 +527,7 @@ impl<'a> Walk<'a> {
         let scored = if (self.rule)(&self.game, self.root) {
             (0, Vec::new())
         } else {
-            below(self, &movement.play())
+            below(self, &play_legal_move(position, movement))
         };
         self.game.pop();
         scored
@@ -633,7 +636,7 @@ impl<'a> Walk<'a> {
             if lower >= beta {
                 break;
             }
-            let (score, replies) = self.play(movement, ply + 1, |walk, after| {
+            let (score, replies) = self.play(position, movement, ply + 1, |walk, after| {
                 walk.search_within(after, ply + 1, remaining - 1, -beta, -lower)
             });
             let score = -score;
@@ -739,7 +742,7 @@ impl<'a> Walk<'a> {
             if best.0.is_some_and(|best| best >= beta) {
                 break;
             }
-            let (score, replies) = self.play(movement, ply + 1, |walk, after| {
+            let (score, replies) = self.play(position, movement, ply + 1, |walk, after| {
                 walk.look_past_within(after, ply + 1, -beta, -bound)
             });
             let score = -score;
@@ -866,7 +869,7 @@ impl<'a> Walk<'a> {
         }
         let mut best: Option<(i32, Vec<Move>)> = None;
         for movement in moves {
-            let (score, replies) = self.play(movement, ply + 1, &mut below);
+            let (score, replies) = self.play(position, movement, ply + 1, &mut below);
             let score = -score;
             if best.as_ref().is_none_or(|&(best, _)| score > best) {
                 best = Some((score, [movement].into_iter().chain(replies).collect()));

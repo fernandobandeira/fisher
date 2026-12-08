@@ -19,18 +19,18 @@
         "-.is_some_and(|order| tie_order(index, priority) < order)",
         "+.is_some_and(|order| tie_order(index, priority) <= /* ~ changed by cargo-mutants ~ */ order)"
       ],
-      "proof": "At each call to wins_tie, any stored order comes from an earlier best reply using the transposition table's move and includes its legal index. The candidate index belongs to a move the current loop has not searched. ordered_moves assigns an index to each legal move, sorts those entries and yields each distinct index once. The loop consumes each index at most once, stopping on a cutoff or error. An early score from a child, including a draw by rule or a tablebase probe, finishes the search of the current move within the same iteration. An exact or cutting tablebase probe can also return before the node's own loop starts. A non-cutting lower bound initializes no stored order and an upper bound caps the score after the loop. Neither affects which indices the loop consumes. The candidate and stored tuples therefore cannot compare equal, so < and <= agree. Under PeSTO, legal indices remain unique, so the candidate and stored tuples still cannot compare equal.",
+      "proof": "Each stored table order comes from an earlier iteration of search's move loop and includes that move's original legal index. ordered_moves enumerates the legal list once, sorts the entries and yields each index once. Playing a move on the current position does not change the iterator or the index. A child's early score, including a draw by rule or a tablebase probe, finishes that iteration. A cutoff breaks the loop and an interruption or error leaves it. A tablebase bound may return before the loop, initialize the score without a stored order, or cap the result afterward. The current and stored indices therefore differ, so the tie_order tuples cannot be equal and < and <= agree.",
       "function_sha256": "04c713e02275574c0e31a004e4660df197a75add740154806824a2641d5394c4",
       "dependencies": [
         {
           "file": "crates/search/src/move_order.rs",
           "function": "ordered_moves",
-          "function_sha256": "df5a03f249b8564be43225be419dddbe2abc25706ae6ae6cbc5668d06016f632"
+          "function_sha256": "23024e3fcc1035289a81ef1c894ab18c70ad5e3aaaa0e77b64e18cf7424ee940"
         },
         {
           "file": "crates/search/src/lib.rs",
           "function": "search",
-          "function_sha256": "f083a48d6adf975f2bfff2c899116369b14fa00c80772f129d73cdf0f8e7e1df"
+          "function_sha256": "060d7c64fa9548f1277e3a180de32f9d92ed9d15afdf02a6c705a9b6ecfb75d5"
         },
         {
           "file": "crates/search/src/lib.rs",

@@ -47,7 +47,7 @@ fn session_reports_the_scripted_search() -> io::Result<()> {
                 }
             );
             let best_move = legal_move(&request.position, "e7", "e5").unwrap();
-            let reply = legal_move(&best_move.play(), "g1", "f3").unwrap();
+            let reply = legal_move(&request.position.play(best_move).unwrap(), "g1", "f3").unwrap();
             report(SearchReport::FinishedDepth(FinishedDepth {
                 depth: 1,
                 selective_depth: 1,

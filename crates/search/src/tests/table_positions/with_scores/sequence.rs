@@ -27,6 +27,8 @@
 //! positions that reference names; there a variation is checked by
 //! `Reference::check_each_prefix`, which knows the draws by rule too.
 
+use crate::play_legal_move;
+
 use std::{cmp::Reverse, collections::HashMap, num::NonZeroU8};
 
 use rules::{Move, Position};
@@ -203,7 +205,7 @@ fn groups() -> Result<Vec<Vec<Place>>, String> {
         for path in [&fast[..], &slow[..]] {
             let mut position = root;
             for text in path {
-                position = play(&position, text)?.play();
+                position = play_legal_move(&position, play(&position, text)?);
                 group.push(Place {
                     position,
                     deepest: first_depth - 2,
@@ -234,7 +236,7 @@ fn groups() -> Result<Vec<Vec<Place>>, String> {
         });
         for text in after {
             group.push(Place {
-                position: play(&losing, text)?.play(),
+                position: play_legal_move(&losing, play(&losing, text)?),
                 deepest: LOSING_CAPTURE.remaining,
             });
         }
@@ -353,7 +355,7 @@ fn check_depth_limited_variation(
             ));
         }
         game.push(play_in(&game, movement)?);
-        reached = movement.play();
+        reached = play_legal_move(&reached, movement);
         let passed_back = if played % 2 == 0 { held } else { -held };
         ends_at_a_draw = drawn_by_rule(&game);
         if ends_at_a_draw {
@@ -548,7 +550,7 @@ fn visit(
     if let Some(movement) = draws.pick(&place.position.legal_moves()) {
         let fewer = u8::try_from(draws.below(2)).unwrap_or_default();
         asks.push((
-            movement.play(),
+            play_legal_move(&place.position, movement),
             (ply + 1, remaining.saturating_sub(fewer).max(1)),
         ));
     }
@@ -663,7 +665,7 @@ fn draw_root(
         let mut reached = position;
         for _ in 0..=draws.below(2) {
             if let Some(movement) = draws.pick(&reached.legal_moves()) {
-                reached = movement.play();
+                reached = play_legal_move(&reached, movement);
             }
         }
         if !reached.legal_moves().is_empty() {
@@ -748,7 +750,7 @@ fn check_moves(fen: &str, at: (u8, u8), held: i32, moves: &[&str]) -> Result<(),
     let mut variation = Vec::new();
     for text in moves {
         let movement = play(&reached, text)?;
-        reached = movement.play();
+        reached = play_legal_move(&reached, movement);
         variation.push(movement);
     }
     check_depth_limited_variation(&position, at, held, &variation)
@@ -758,7 +760,7 @@ fn check_moves(fen: &str, at: (u8, u8), held: i32, moves: &[&str]) -> Result<(),
 /// root with `remaining` plies left before it, as plain minimax holds it.
 fn held_after(fen: &str, text: &str, (ply, remaining): (u8, u8)) -> Result<i32, String> {
     let position = Position::from_fen(fen).map_err(|error| error.to_string())?;
-    let after = play(&position, text)?.play();
+    let after = play_legal_move(&position, play(&position, text)?);
     Ok(-at_ply(
         plain_minimax_after(&[], &after, remaining - 1).score,
         ply + 1,

@@ -72,7 +72,9 @@
 mod one_entry;
 mod sequence;
 
-use rules::{Move, Position};
+use crate::play_legal_move;
+
+use rules::Position;
 
 use super::{
     BOUND_AT_ALPHA, LOSING_CAPTURE, MateAtTwoPlies, Reference,
@@ -361,7 +363,7 @@ fn check_a_mate_restored(reference: Reference) -> TestResult {
     {
         let root = Position::from_fen(root)?;
         let position = fast.iter().try_fold(root, |position, text| {
-            super::play(&position, text).map(Move::play)
+            super::play(&position, text).map(|movement| play_legal_move(&position, movement))
         })?;
         let remaining = first_depth - 2;
         for (stored_ply, asked_ply) in [(2, 4), (4, 2)] {
@@ -611,7 +613,7 @@ fn fills() -> Result<Vec<Fill>, Box<dyn std::error::Error>> {
     {
         let root = Position::from_fen(root)?;
         let position = fast.iter().try_fold(root, |position, text| {
-            super::play(&position, text).map(Move::play)
+            super::play(&position, text).map(|movement| play_legal_move(&position, movement))
         })?;
         for ply in [2, 4] {
             fills.push(Fill {
@@ -700,7 +702,10 @@ fn asked(
     }
     for movement in position.legal_moves() {
         for asked_remaining in remaining.saturating_sub(1).max(1)..=remaining {
-            asked.push((movement.play(), (ply + 1, asked_remaining)));
+            asked.push((
+                play_legal_move(position, movement),
+                (ply + 1, asked_remaining),
+            ));
         }
     }
     asked
@@ -787,7 +792,7 @@ fn check_nothing_false_below(reference: Reference) -> TestResult {
     let plain = plain_at_ply(reference, &position, at);
     let mut asked = vec![(position, at, plain)];
     for movement in position.legal_moves() {
-        let below = movement.play();
+        let below = play_legal_move(&position, movement);
         let below_at = (PLY + 1, LOSING_CAPTURE.remaining - 1);
         asked.push((below, below_at, plain_at_ply(reference, &below, below_at)));
     }

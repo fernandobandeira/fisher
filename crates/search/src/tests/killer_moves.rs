@@ -18,20 +18,20 @@ fn the_latest_distinct_cutoff_replaces_the_older_killer() {
     let third = find("c2c3");
 
     let mut killers = KillerMoves::default();
-    killers.remember(&first);
-    killers.remember(&second);
-    killers.remember(&second);
-    assert!(killers.priority(&first) == MovePriority::OlderKiller);
-    assert!(killers.priority(&second) == MovePriority::LatestKiller);
+    killers.remember(first);
+    killers.remember(second);
+    killers.remember(second);
+    assert!(killers.priority(first) == MovePriority::OlderKiller);
+    assert!(killers.priority(second) == MovePriority::LatestKiller);
 
-    killers.remember(&first);
-    assert!(killers.priority(&first) == MovePriority::LatestKiller);
-    assert!(killers.priority(&second) == MovePriority::OlderKiller);
+    killers.remember(first);
+    assert!(killers.priority(first) == MovePriority::LatestKiller);
+    assert!(killers.priority(second) == MovePriority::OlderKiller);
 
-    killers.remember(&third);
-    assert!(killers.priority(&first) == MovePriority::OlderKiller);
-    assert!(killers.priority(&second) == MovePriority::Quiet);
-    assert!(killers.priority(&third) == MovePriority::LatestKiller);
+    killers.remember(third);
+    assert!(killers.priority(first) == MovePriority::OlderKiller);
+    assert!(killers.priority(second) == MovePriority::Quiet);
+    assert!(killers.priority(third) == MovePriority::LatestKiller);
 }
 
 #[test]
@@ -43,8 +43,8 @@ fn remembered_variation_and_captures_take_priority_over_killer_slots() {
     let quiet_rook = find_move(&quiet_moves, "a1a2");
     let knight = find_move(&moves, "a7a8n");
     let mut killers = KillerMoves::default();
-    killers.remember(&quiet_rook);
-    killers.remember(&knight);
+    killers.remember(quiet_rook);
+    killers.remember(knight);
 
     let priorities = |previous| {
         ordered_moves(&position, &moves, previous, killers, None)
@@ -97,9 +97,9 @@ fn quiet_cutoff_fills_only_its_slot(after_the_reply: i32) {
     .unwrap();
 
     assert_eq!(score, after_the_reply);
-    assert!(killers[0].priority(&reply) == MovePriority::Quiet);
-    assert!(killers[1].priority(&reply) == MovePriority::LatestKiller);
-    assert!(killers[2].priority(&reply) == MovePriority::Quiet);
+    assert!(killers[0].priority(reply) == MovePriority::Quiet);
+    assert!(killers[1].priority(reply) == MovePriority::LatestKiller);
+    assert!(killers[2].priority(reply) == MovePriority::Quiet);
 }
 
 #[test]
@@ -111,10 +111,10 @@ fn captures_do_not_fill_killer_slots() {
 
     remember_cutoff(
         Some(&mut killers),
-        &capture,
-        capture_priority(&position, &capture),
+        capture,
+        capture_priority(&position, capture),
     );
-    assert!(killers.priority(&capture) == MovePriority::Quiet);
+    assert!(killers.priority(capture) == MovePriority::Quiet);
     assert!(MovePriority::LatestKiller.is_quiet());
     assert!(!MovePriority::QueenPromotion.is_quiet());
     assert!(MovePriority::LatestKiller.is_killer());

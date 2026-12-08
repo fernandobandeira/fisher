@@ -292,7 +292,9 @@ fn assert_depth(root: Root, report: &FinishedDepth, (depth, nodes, millis): (u8,
                 .into_iter()
                 .any(|legal| legal == *movement)
         );
-        position = movement.play();
+        position = position
+            .play(*movement)
+            .unwrap_or_else(|| unreachable!("generated move must be legal"));
     }
 }
 

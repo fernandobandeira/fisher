@@ -23,6 +23,8 @@
 //! table read, on roots whose lines reach table positions at plies 1, 2 and
 //! 4, with every root move asked for and with one variation.
 
+use crate::play_legal_move;
+
 use super::*;
 
 const PAST_ROOT_SCORES: &str =
@@ -247,12 +249,12 @@ fn no_window_at_the_horizon_probes_the_tables() -> TestResult {
     for (fen, line, _) in PROBE_ROOTS {
         let mut position = Position::from_fen(fen)?;
         for (ply, text) in (1..).zip(line.split(' ')) {
-            position = position
+            let movement = position
                 .legal_moves()
                 .into_iter()
                 .find(|&movement| move_text(movement) == text)
-                .ok_or_else(|| format!("{fen}: {text} is not legal on {line}"))?
-                .play();
+                .ok_or_else(|| format!("{fen}: {text} is not legal on {line}"))?;
+            position = play_legal_move(&position, movement);
             let (score, _) = at_the_horizon(&position, ply, (-i32::MAX, i32::MAX), None)?;
             for window in windows(score) {
                 let case = format!("{} at ply {ply}, window {window:?}", position.to_fen());

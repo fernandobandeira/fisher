@@ -5,6 +5,7 @@ use tablebase::{Tablebase, Wdl};
 
 use crate::{
     draws::{EarlierPositions, fifty_move_draw},
+    play_legal_move,
     syzygy::{Probing, TABLEBASE_WIN, pieces},
 };
 
@@ -51,25 +52,28 @@ pub(crate) fn rank_moves(
         fifty_move_rule: probing.settings.fifty_move_rule,
     };
     let moves = root.legal_moves();
-    let (ranks, by_wdl) =
-        match probe_moves(&moves, earlier, dtz_ranking.fifty_move_rule, |child| {
-            Ok(dtz_from_root(probing.tables, child)?.map(|dtz| dtz_ranking.rank(dtz)))
-        })? {
-            Some(ranks) => (ranks, false),
-            None => {
-                // WDL-only ranking treats the fifty-move draw as a draw either way.
-                let Some(ranks) = probe_moves(&moves, earlier, true, |child| {
-                    Ok(probing
-                        .tables
-                        .probe_wdl(child)?
-                        .map(|wdl| rank_wdl(wdl, probing.settings.fifty_move_rule)))
-                })?
-                else {
-                    return Ok(None);
-                };
-                (ranks, true)
-            }
-        };
+    let (ranks, by_wdl) = match probe_moves(
+        root,
+        &moves,
+        earlier,
+        dtz_ranking.fifty_move_rule,
+        |child| Ok(dtz_from_root(probing.tables, child)?.map(|dtz| dtz_ranking.rank(dtz))),
+    )? {
+        Some(ranks) => (ranks, false),
+        None => {
+            // WDL-only ranking treats the fifty-move draw as a draw either way.
+            let Some(ranks) = probe_moves(root, &moves, earlier, true, |child| {
+                Ok(probing
+                    .tables
+                    .probe_wdl(child)?
+                    .map(|wdl| rank_wdl(wdl, probing.settings.fifty_move_rule)))
+            })?
+            else {
+                return Ok(None);
+            };
+            (ranks, true)
+        }
+    };
     // min_by_key keeps the first move in legal order on a tie.
     let Some((best, rank)) = moves
         .into_iter()
@@ -87,6 +91,7 @@ pub(crate) fn rank_moves(
 }
 
 fn probe_moves(
+    root: &Position,
     moves: &[Move],
     earlier: &EarlierPositions,
     clock_100_is_draw: bool,
@@ -94,7 +99,7 @@ fn probe_moves(
 ) -> io::Result<Option<Vec<Rank>>> {
     let mut ranks = Vec::with_capacity(moves.len());
     for movement in moves {
-        let child = movement.play();
+        let child = play_legal_move(root, *movement);
         let rank = if earlier.is_repetition_draw(&child, 1)
             || (clock_100_is_draw && fifty_move_draw(&child))
         {

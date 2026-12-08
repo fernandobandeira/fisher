@@ -33,6 +33,8 @@ mod replay;
 pub(super) mod staged;
 mod witness;
 
+use crate::play_legal_move;
+
 use std::num::NonZeroU8;
 
 use rules::{Move, Position};
@@ -423,7 +425,7 @@ pub(super) fn check_each_prefix(
             ));
         }
         before.push(position);
-        position = movement.play();
+        position = play_legal_move(&position, movement);
         game.push(chess_position(&position));
         let reached = if draws.drawn(&game, root_index) {
             Score::Centipawns(0)

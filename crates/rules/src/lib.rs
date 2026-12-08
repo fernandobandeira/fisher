@@ -125,12 +125,12 @@ pub enum Promotion {
     Queen,
 }
 
+/// A move identified by its two squares and optional promotion.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Move {
     from: Square,
     to: Square,
     promotion: Option<Promotion>,
-    position: Position,
 }
 
 impl Move {
@@ -147,12 +147,6 @@ impl Move {
     #[must_use]
     pub fn promotion(self) -> Option<Promotion> {
         self.promotion
-    }
-
-    /// Returns the position reached by playing this legal move.
-    #[must_use]
-    pub fn play(self) -> Position {
-        self.position
     }
 }
 

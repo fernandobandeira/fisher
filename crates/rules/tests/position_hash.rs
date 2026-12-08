@@ -129,7 +129,7 @@ fn play(position: &Position, text: &str) -> Result<Position, String> {
         .legal_moves()
         .into_iter()
         .find(|&movement| move_text(movement) == text)
-        .map(rules::Move::play)
+        .and_then(|movement| position.play(movement))
         .ok_or_else(|| format!("{text} is not legal in {}", position.to_fen()))
 }
 
@@ -182,7 +182,8 @@ fn seeded_walks(mut visit: impl FnMut(&Position, &Position) -> TestResult) -> Te
                 }
                 seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
                 let index = usize::try_from((seed >> 32) % u64::try_from(moves.len())?)?;
-                position = moves.get(index).ok_or("missing legal move")?.play();
+                let movement = *moves.get(index).ok_or("missing legal move")?;
+                position = position.play(movement).ok_or("expected legal move")?;
                 visit(&start, &position)?;
             }
         }

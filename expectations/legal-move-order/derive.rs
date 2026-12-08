@@ -2,9 +2,8 @@
 //! fisher at one revision, and checks them and `refused.tsv` with shakmaty
 //! 0.30.3 first. `derive`, beside this file, copies it into
 //! `crates/rules/tests/` of a throwaway worktree of that revision and runs
-//! it there; it is not part of fisher's own tests. It uses only what rules
-//! exported at 09ee0854: `Position::from_fen`, `legal_moves`, `legal_move`,
-//! `to_fen`, `position_hash` and `Move::play`.
+//! it there. For revisions with `Move::play`, the script adapts the call
+//! that plays each listed move.
 
 use std::{env, error::Error, fmt::Write as _, fs};
 
@@ -105,7 +104,8 @@ fn position_records(id: &str, fen: &str, position: &Position) -> Outcome<String>
     )?;
     for movement in moves {
         let uci = uci_move(movement);
-        let after = movement.play();
+        let after = position.play(movement);
+        let after = after.ok_or_else(|| format!("{id}: fisher refused listed move {uci}"))?;
         let witness_after = witness
             .clone()
             .play(uci.parse::<UciMove>()?.to_move(&witness)?)?;

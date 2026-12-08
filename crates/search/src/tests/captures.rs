@@ -1,5 +1,7 @@
 #![cfg(test)]
 
+use crate::play_legal_move;
+
 use std::{collections::BTreeMap, error::Error};
 
 use rules::{Color, PieceKind, Position};
@@ -25,7 +27,7 @@ fn captures_and_the_pieces_they_take_agree_with_shakmaty() -> Result<(), Box<dyn
         if depth == 1 {
             check_captures(position, &mut coverage)?;
             for movement in position.legal_moves() {
-                check_captures(&movement.play(), &mut coverage)?;
+                check_captures(&play_legal_move(position, movement), &mut coverage)?;
             }
         }
         Ok(())
@@ -33,12 +35,11 @@ fn captures_and_the_pieces_they_take_agree_with_shakmaty() -> Result<(), Box<dyn
     // The perft walks reach en passant for White at ply three.
     for record in records()? {
         let position = Position::from_fen(record.fen)?;
-        for reply in position
-            .legal_moves()
-            .into_iter()
-            .flat_map(|movement| movement.play().legal_moves())
-        {
-            check_captures(&reply.play(), &mut coverage)?;
+        for movement in position.legal_moves() {
+            let after = play_legal_move(&position, movement);
+            for reply in after.legal_moves() {
+                check_captures(&play_legal_move(&after, reply), &mut coverage)?;
+            }
         }
     }
     assert!(coverage.white_en_passant, "en passant for White");
@@ -80,8 +81,8 @@ fn check_captures(
     let actual: BTreeMap<_, _> = position
         .legal_moves()
         .into_iter()
-        .filter(|movement| capture_priority(position, movement) != MovePriority::Quiet)
-        .map(|movement| (move_text(movement), piece_taken(position, &movement)))
+        .filter(|movement| capture_priority(position, *movement) != MovePriority::Quiet)
+        .map(|movement| (move_text(movement), piece_taken(position, movement)))
         .collect();
     assert_eq!(actual, expected, "{fen}");
     Ok(())
@@ -129,6 +130,6 @@ fn priority(position: &Position, text: &str) -> Result<MovePriority, String> {
         .legal_moves()
         .iter()
         .find(|&&movement| move_text(movement) == text)
-        .map(|movement| capture_priority(position, movement))
+        .map(|movement| capture_priority(position, *movement))
         .ok_or_else(|| format!("{text} is not legal in {}", position.to_fen()))
 }

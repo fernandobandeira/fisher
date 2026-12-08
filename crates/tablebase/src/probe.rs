@@ -220,7 +220,9 @@ impl Tablebase {
             if !is_capture(position, movement) {
                 continue;
             }
-            let child = movement.play();
+            let child = position
+                .play(movement)
+                .unwrap_or_else(|| unreachable!("generated move must be legal"));
             let Some(value) = self.capture_wdl(&child, -2, -captures)? else {
                 return Ok(None);
             };
@@ -273,7 +275,10 @@ impl Tablebase {
             .into_iter()
             .filter(|&movement| is_capture(position, movement))
         {
-            let Some(value) = self.capture_wdl(&movement.play(), -beta, -alpha)? else {
+            let child = position
+                .play(movement)
+                .unwrap_or_else(|| unreachable!("generated move must be legal"));
+            let Some(value) = self.capture_wdl(&child, -beta, -alpha)? else {
                 return Ok(None);
             };
             let value = -value;
@@ -332,7 +337,9 @@ impl Tablebase {
         if value.is_positive() {
             for &movement in moves {
                 if is_pawn_move(position, movement) && !is_capture(position, movement) {
-                    let child = movement.play();
+                    let child = position
+                        .play(movement)
+                        .unwrap_or_else(|| unreachable!("generated move must be legal"));
                     let Some(wdl) = self.wdl(&child, &Board::new(&child))? else {
                         return Ok(None);
                     };
@@ -357,7 +364,9 @@ impl Tablebase {
             if is_pawn_move(position, movement) || is_capture(position, movement) {
                 continue;
             }
-            let child = movement.play();
+            let child = position
+                .play(movement)
+                .unwrap_or_else(|| unreachable!("generated move must be legal"));
             let Some(next) = self.dtz(&child, &Board::new(&child), false)? else {
                 return Ok(None);
             };

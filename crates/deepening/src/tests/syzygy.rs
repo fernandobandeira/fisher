@@ -204,7 +204,7 @@ fn catalog_replacement_preserves_the_current_tables_on_error_and_clears_scores_o
 }
 
 #[test]
-fn an_empty_directory_leaves_the_bench_at_608223_nodes() -> TestResult {
+fn an_empty_directory_leaves_the_bench_at_606513_nodes() -> TestResult {
     let mut total = 0;
     for line in include_str!("../../../../expectations/perft.epd").lines() {
         let line = line.trim();
@@ -224,7 +224,7 @@ fn an_empty_directory_leaves_the_bench_at_608223_nodes() -> TestResult {
         })?;
         total += latest_nodes;
     }
-    assert_eq!(total, 608_223);
+    assert_eq!(total, 606_513);
     Ok(())
 }
 

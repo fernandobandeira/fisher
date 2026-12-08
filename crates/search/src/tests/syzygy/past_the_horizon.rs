@@ -300,7 +300,9 @@ fn at_the_horizon(
 ) -> Result<(i32, u64), Box<dyn Error>> {
     let mut killers = [crate::KillerMoves::default(); 2];
     let mut table = TranspositionTable::with_entries(0);
-    let mut progress = crate::SearchProgress::new(&[], position, &mut killers, &mut table);
+    let mut history = crate::History::default();
+    let mut progress =
+        crate::SearchProgress::new(&[], position, &mut killers, &mut history, &mut table);
     progress.tablebase = tables
         .map(|tables| crate::syzygy::Probing::new(tables, crate::TablebaseProbing::default()));
     let value = crate::search(

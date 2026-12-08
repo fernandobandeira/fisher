@@ -1106,7 +1106,8 @@ fn upside_down(text: &str) -> String {
 fn search_without_a_table(position: &Position, remaining: u8, window: (i32, i32)) -> i32 {
     let mut killers = vec![KillerMoves::default(); usize::from(remaining) + 1];
     let mut table = crate::TranspositionTable::with_entries(0);
-    let mut progress = SearchProgress::new(&[], position, &mut killers, &mut table);
+    let mut history = crate::History::default();
+    let mut progress = SearchProgress::new(&[], position, &mut killers, &mut history, &mut table);
     let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
     crate::search(
         position,

@@ -30,3 +30,20 @@ fn a_remembered_move_without_a_legal_match_leaves_the_result_unchanged()
     assert_eq!(actual, Some(expected));
     Ok(())
 }
+
+#[test]
+fn an_interrupted_reply_keeps_the_last_finished_principal_variation() {
+    let position = Position::starting();
+    let mut memory = MemoryWithTable::default();
+    assert!(search_depth(&position, 1, NonZeroU8::MIN, &mut memory, || false).is_some());
+    let previous = memory.order.principal_variation.clone();
+    let mut checks = 0;
+    let result = search_depth(&position, 2, NonZeroU8::MIN, &mut memory, || {
+        checks += 1;
+        checks == 2
+    });
+
+    assert!(result.is_none());
+    assert_eq!(checks, 2);
+    assert_eq!(memory.order.principal_variation, previous);
+}

@@ -36,8 +36,8 @@ impl Game {
     }
 
     /// Starts the next `go` of the game: the table keeps every entry and
-    /// learns that a new `go` has started; the killer moves and the
-    /// principal variation of the last `go` are forgotten (D91).
+    /// learns that a new `go` has started. The principal variation of the last
+    /// `go` is forgotten (D91).
     pub(super) fn next_go(&mut self) {
         self.memory.next_go();
     }

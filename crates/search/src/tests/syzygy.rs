@@ -1469,8 +1469,7 @@ fn an_unbeaten_non_cutting_table_win_is_remembered_as_an_upper_bound() -> TestRe
     // rook, but no move mates in one. D128 scores the win at ply one as 19999.
     let position = Position::from_fen("4k3/7Q/8/8/8/8/8/1K5r w - - 0 1")?;
     let mut table = TranspositionTable::with_entries(4);
-    let mut killers = [crate::KillerMoves::default(); 2];
-    let mut progress = crate::SearchProgress::new(&[], &position, &mut killers, &mut table);
+    let mut progress = crate::SearchProgress::new(&[], &position, &mut table);
     progress.tablebase = Some(crate::syzygy::Probing::new(
         &tables,
         crate::TablebaseProbing::default(),

@@ -10,7 +10,7 @@ use crate::{SearchProgress, TranspositionTable, tests::draws::game_after};
 fn an_evasion_past_the_horizon_can_draw_by_second_occurrence() -> Result<(), Box<dyn Error>> {
     let (earlier, position) = game_after("7k/8/5K2/8/8/8/8/7R b - - 10 1", "h8g8 h1g1 g8h8 g1h1")?;
     let mut table = TranspositionTable::with_entries(0);
-    let mut progress = SearchProgress::new(&earlier, &position, &mut [], &mut table);
+    let mut progress = SearchProgress::new(&earlier, &position, &mut table);
     let mut variation = Vec::new();
     let score = crate::quiescence(
         &position,
@@ -50,7 +50,7 @@ fn at_the_maximum_ply([queen_ahead, stalemated]: [i32; 2]) -> Result<(), Box<dyn
     ] {
         let (_, position) = game_after(fen, "-")?;
         let mut table = TranspositionTable::with_entries(0);
-        let mut progress = SearchProgress::new(&[], &position, &mut [], &mut table);
+        let mut progress = SearchProgress::new(&[], &position, &mut table);
         let mut variation = Vec::new();
         let score = crate::quiescence(
             &position,

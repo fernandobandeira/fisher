@@ -5,8 +5,6 @@ use rules::{Color, Move, PieceKind, Position, Promotion, Square};
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) enum MovePriority {
     Quiet,
-    OlderKiller,
-    LatestKiller,
     QueenPromotion,
     Capture { taken: u8, taking: Reverse<u8> },
     Remembered,
@@ -22,48 +20,10 @@ impl From<&Move> for MoveKey {
     }
 }
 
-#[derive(Clone, Copy, Default)]
-pub(super) struct KillerMoves {
-    latest: Option<MoveKey>,
-    older: Option<MoveKey>,
-}
-
-impl KillerMoves {
-    pub(super) fn remember(&mut self, movement: Move) {
-        let key = Some(MoveKey::from(&movement));
-        if self.latest != key {
-            self.older = self.latest;
-            self.latest = key;
-        }
-    }
-
-    pub(super) fn priority(self, movement: Move) -> MovePriority {
-        let key = Some(MoveKey::from(&movement));
-        if self.latest == key {
-            MovePriority::LatestKiller
-        } else if self.older == key {
-            MovePriority::OlderKiller
-        } else {
-            MovePriority::Quiet
-        }
-    }
-}
-
-impl MovePriority {
-    pub(super) fn is_quiet(self) -> bool {
-        self <= Self::LatestKiller
-    }
-
-    pub(super) fn is_killer(self) -> bool {
-        matches!(self, Self::LatestKiller | Self::OlderKiller)
-    }
-}
-
 pub(super) fn ordered_moves<'a>(
     position: &Position,
     moves: &'a [Move],
     previous: &'a [Move],
-    killers: KillerMoves,
     table_move: Option<MoveKey>,
 ) -> impl Iterator<Item = (usize, Move, MovePriority, Option<&'a [Move]>)> + 'a {
     let previous_move = previous.first().map(MoveKey::from);
@@ -78,12 +38,7 @@ pub(super) fn ordered_moves<'a>(
             } else if follows_previous {
                 MovePriority::Remembered
             } else {
-                let priority = capture_priority(position, *movement);
-                if priority == MovePriority::Quiet {
-                    killers.priority(*movement)
-                } else {
-                    priority
-                }
+                capture_priority(position, *movement)
             };
             (Reverse(priority), index, movement, follows_previous)
         })

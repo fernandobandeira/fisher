@@ -11,7 +11,7 @@ use super::{
     comparison::{move_text, visit_comparison_corpus},
     perft::records,
 };
-use crate::move_order::{MovePriority, capture_priority, piece_taken};
+use crate::move_order::{MovePriority, capture_priority, ordered_moves, piece_taken};
 
 #[derive(Default)]
 struct CaptureCoverage {
@@ -132,4 +132,36 @@ fn priority(position: &Position, text: &str) -> Result<MovePriority, String> {
         .find(|&&movement| move_text(movement) == text)
         .map(|movement| capture_priority(position, *movement))
         .ok_or_else(|| format!("{text} is not legal in {}", position.to_fen()))
+}
+
+#[test]
+fn remembered_variation_and_captures_keep_their_priorities() {
+    let position = Position::from_fen("7k/P7/8/8/8/8/n7/R6K w - - 0 1").unwrap();
+    let moves = position.legal_moves();
+    let knight = moves
+        .iter()
+        .copied()
+        .find(|&movement| move_text(movement) == "a7a8n")
+        .unwrap();
+
+    let priorities = |previous| {
+        ordered_moves(&position, &moves, previous, None)
+            .map(|(_, movement, priority, _)| (move_text(movement), priority))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let without_previous = priorities(&[]);
+    assert!(matches!(
+        without_previous.get("a1a2"),
+        Some(MovePriority::Capture { .. })
+    ));
+    assert!(without_previous.get("a7a8q") == Some(&MovePriority::QueenPromotion));
+    assert!(without_previous.get("a7a8n") == Some(&MovePriority::Quiet));
+    assert!(without_previous.get("a7a8b") == Some(&MovePriority::Quiet));
+
+    let previous = [knight];
+    assert!(priorities(&previous).get("a7a8n") == Some(&MovePriority::Remembered));
+    assert_eq!(
+        ordered_moves(&position, &moves, &previous, None).count(),
+        moves.len()
+    );
 }

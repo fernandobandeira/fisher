@@ -61,7 +61,7 @@ use super::{
     SAME_HASH, SHARED_SLOT, TRANSPOSED, WINDOW_AT_THE_ROOT, WINDOW_BELOW_THE_ROOT, is_quiet,
 };
 use crate::tests::{MemoryWithTable, search_depth};
-use crate::{CHECKMATE, FinishedResult, Score, SearchProgress, move_order::KillerMoves};
+use crate::{CHECKMATE, FinishedResult, Score, SearchProgress};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -97,12 +97,7 @@ pub(super) fn search_node(
     window: (i32, i32),
     interrupted: impl FnMut() -> bool,
 ) -> Option<NodeResult> {
-    memory
-        .order
-        .killers
-        .resize(usize::from(ply + remaining), KillerMoves::default());
-    let mut progress =
-        SearchProgress::new(&[], position, &mut memory.order.killers, &mut memory.table);
+    let mut progress = SearchProgress::new(&[], position, &mut memory.table);
     let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
     let score = crate::search(
         position,

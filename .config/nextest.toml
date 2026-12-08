@@ -105,10 +105,6 @@ filter = 'binary_id(=search) & test(=tests::transposition_table::table_size::a_t
 priority = 94
 
 [[profile.default.overrides]]
-filter = 'binary_id(=search) & test(=tests::table_positions::table_move_cutoff::a_quiet_table_move_that_causes_a_cutoff_becomes_a_killer_move_past_the_horizon)'
-priority = 93
-
-[[profile.default.overrides]]
 filter = 'binary_id(=tablebase) & test(=table::tests::checkout_reports_an_unavailable_cache_when_nobody_can_release_a_slot)'
 priority = 100
 

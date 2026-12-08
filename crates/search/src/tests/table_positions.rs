@@ -6,7 +6,6 @@
 //! `expectations/past-the-horizon/README.md` records the fixtures.
 
 mod table_entries;
-mod table_move_cutoff;
 mod with_scores;
 mod with_table;
 
@@ -25,7 +24,7 @@ use super::{
     several_variations::ScoredVariation,
 };
 use crate::tests::{MemoryWithTable, search_depth};
-use crate::{FinishedResult, Score, SearchProgress, move_order::KillerMoves};
+use crate::{FinishedResult, Score, SearchProgress};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -283,11 +282,9 @@ const TWO_CAPTURES_TIE: [&str; 2] = ["a6a4", "b6a4"];
 pub(super) const WINDOW_AT_THE_ROOT: [(u8, u8, &str); 2] =
     [(1, 1, TWO_CAPTURES), (2, 3, TWO_CAPTURES)];
 
-/// Below the root, two quiet moves tie on a reported variation, where the
-/// search can move alpha down by one for an earlier quiet move against a
-/// killer move. The test below checks only the tie on plain minimax's
-/// variations; it does not show the search's killer move or a stored bound
-/// there. The staged check of that bound,
+/// Below the root, two quiet moves tie on a reported variation. The test
+/// below checks the tie on plain minimax's variations. The staged check
+/// of the bound at alpha,
 /// `a_bound_at_alpha_does_not_answer_alpha_minus_one` in `with_scores.rs`,
 /// probes `BOUND_AT_ALPHA` directly instead.
 ///
@@ -909,8 +906,8 @@ fn deeper_entry_scores_differently(entry: &DeeperEntry) -> TestResult {
     Ok(())
 }
 
-/// What the checks of the table move need of `entry` (`with_table.rs`,
-/// `table_move_cutoff.rs`, `table_entries.rs`): every best move to the
+/// What the checks of the table move need of `entry` (`with_table.rs` and
+/// `table_entries.rs`): every best move to the
 /// deeper depth is quiet, scores `quiet_at_shallower` to the shallower
 /// depth, and leaves the other side no capture and no check, so a search to
 /// one ply that plays it first plays nothing past the horizon; to the
@@ -1100,13 +1097,10 @@ fn upside_down(text: &str) -> String {
 }
 
 /// The search as it stands, without a table, of `position` one ply below a
-/// root to `remaining` plies with `window`. Once the search takes a table,
-/// the ticket that adds it hands this search an empty one, as it does in
-/// `killer_moves.rs`.
+/// root to `remaining` plies with `window`.
 fn search_without_a_table(position: &Position, remaining: u8, window: (i32, i32)) -> i32 {
-    let mut killers = vec![KillerMoves::default(); usize::from(remaining) + 1];
     let mut table = crate::TranspositionTable::with_entries(0);
-    let mut progress = SearchProgress::new(&[], position, &mut killers, &mut table);
+    let mut progress = SearchProgress::new(&[], position, &mut table);
     let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
     crate::search(
         position,

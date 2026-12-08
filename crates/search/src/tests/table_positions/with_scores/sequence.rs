@@ -68,7 +68,7 @@ const GOS: usize = 200;
 
 /// The one place the root sequence starts the next `go` on the same table:
 /// it empties what the move order memory remembers for one `go`, the
-/// principal variation and the killer moves, and keeps the table, as a
+/// principal variation, and keeps the table, as a
 /// table kept for a game is kept from one `go` to the next (D83). If
 /// fisher-cba.8 moves the table out of the move order memory, or the memory
 /// holds more for one `go`, change only this function and `memory`.

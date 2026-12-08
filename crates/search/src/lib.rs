@@ -11,7 +11,7 @@ mod transposition_table;
 
 use draws::{EarlierPositions, fifty_move_draw};
 use evaluation::evaluate;
-use move_order::{KillerMoves, MoveKey, MovePriority, capture_priority, ordered_moves};
+use move_order::{MoveKey, MovePriority, capture_priority, ordered_moves};
 pub use syzygy::TablebaseProbing;
 use transposition_table::Bound;
 pub use transposition_table::TranspositionTable;
@@ -75,7 +75,6 @@ impl From<FinishedResult> for SearchResult {
 #[derive(Default)]
 pub struct MoveOrderMemory {
     principal_variation: Vec<Move>,
-    killers: Vec<KillerMoves>,
     root_tablebase: RootTablebase,
     tablebase_probing: TablebaseProbing,
     #[cfg(test)]
@@ -151,12 +150,7 @@ pub fn minimax(position: &Position, depth: u8) -> SearchResult {
         depth,
         1,
         &[],
-        &mut SearchProgress::new(
-            &[],
-            position,
-            &mut vec![KillerMoves::default(); usize::from(depth)],
-            &mut TranspositionTable::with_entries(0),
-        ),
+        &mut SearchProgress::new(&[], position, &mut TranspositionTable::with_entries(0)),
         &mut || Ok(()),
     )
     .expect("an uninterrupted search without a tablebase always finishes")
@@ -254,10 +248,7 @@ pub fn minimax_variations_with_tablebase(
     };
     let probing = tables.map(|tables| syzygy::Probing::new(tables, memory.tablebase_probing));
     let previous = &memory.principal_variation;
-    memory
-        .killers
-        .resize(usize::from(depth), KillerMoves::default());
-    let mut progress = SearchProgress::new(earlier, position, &mut memory.killers, table);
+    let mut progress = SearchProgress::new(earlier, position, table);
     if let RootTablebase::Ranked(ranked) = &memory.root_tablebase {
         progress.root_ranks = Some(&ranked.ranks);
         if ranked.probes_inside {
@@ -303,7 +294,6 @@ struct SearchProgress<'a> {
     selective_depth: u8,
     // Replies from the horizon, reused when no main-search ply buffer remains.
     horizon_variation: Vec<Move>,
-    killers: &'a mut [KillerMoves],
     table: &'a mut TranspositionTable,
     earlier: EarlierPositions,
     tablebase: Option<syzygy::Probing<'a>>,
@@ -314,19 +304,13 @@ struct SearchProgress<'a> {
 }
 
 impl<'a> SearchProgress<'a> {
-    fn new(
-        earlier: &[Position],
-        root: &Position,
-        killers: &'a mut [KillerMoves],
-        table: &'a mut TranspositionTable,
-    ) -> Self {
+    fn new(earlier: &[Position], root: &Position, table: &'a mut TranspositionTable) -> Self {
         let mut earlier = EarlierPositions::new(earlier, root);
         earlier.push(root);
         Self {
             nodes: 0,
             selective_depth: 0,
             horizon_variation: Vec::new(),
-            killers,
             table,
             earlier,
             tablebase: None,
@@ -410,13 +394,7 @@ fn search_root_moves(
         .flatten()
         .and_then(transposition_table::Entry::movement);
     let ranks = progress.root_ranks;
-    let mut ordered = ordered_moves(
-        position,
-        &moves,
-        previous,
-        KillerMoves::default(),
-        table_move,
-    );
+    let mut ordered = ordered_moves(position, &moves, previous, table_move);
     let mut table_order = Vec::new();
     if ranks.is_some() {
         table_order.extend(ordered.by_ref());
@@ -594,12 +572,9 @@ fn search(
 
     let mut best = BestReply {
         score: lower.map_or(-i32::MAX, |probe| probe.value),
-        killer_index: None,
         table_order: None,
     };
-    let ply_index = usize::from(ply);
-    let killers = progress.killers.get(ply_index).copied().unwrap_or_default();
-    let ordered = ordered_moves(position, &moves, previous, killers, table_move);
+    let ordered = ordered_moves(position, &moves, previous, table_move);
     let mut improved_move = None;
     for (index, movement, priority, previous_reply) in ordered {
         let wins_tie = best.wins_tie(alpha, index, priority);
@@ -614,16 +589,6 @@ fn search(
             before_node,
         )?;
         if score >= beta {
-            let cutoff_priority = if priority == MovePriority::Table {
-                capture_priority(position, movement)
-            } else {
-                priority
-            };
-            remember_cutoff(
-                progress.killers.get_mut(ply_index),
-                movement,
-                cutoff_priority,
-            );
             best.score = score;
             improved_move = Some(MoveKey::from(&movement));
             break;
@@ -631,7 +596,6 @@ fn search(
         if score > best.score || (score == best.score && wins_tie) {
             best.score = score;
             improved_move = (score > alpha).then(|| MoveKey::from(&movement));
-            best.killer_index = priority.is_killer().then_some(index);
             best.table_order = if priority == MovePriority::Table {
                 let without_table = if previous_reply.is_some() {
                     MovePriority::Remembered
@@ -665,42 +629,22 @@ fn search(
 
 struct BestReply {
     score: i32,
-    killer_index: Option<usize>,
     table_order: Option<(Reverse<MovePriority>, usize)>,
 }
 
 impl BestReply {
     fn wins_tie(&self, alpha: i32, index: usize, priority: MovePriority) -> bool {
-        // A killer can move ahead of an earlier quiet move during search.
-        // Give the earlier move a chance to prove equality in the variation.
+        // A table move can jump ahead of a move that would otherwise win the
+        // tie. Give that move a chance to prove equality in the variation.
         self.score > alpha
-            && (self
+            && self
                 .table_order
                 .is_some_and(|order| tie_order(index, priority) < order)
-                || (priority.is_quiet() && self.killer_index.is_some_and(|killer| index < killer)))
     }
 }
 
-// Killer moves move ahead during search but tie with quiet moves in legal order.
 fn tie_order(index: usize, priority: MovePriority) -> (Reverse<MovePriority>, usize) {
-    (
-        Reverse(if priority.is_quiet() {
-            MovePriority::Quiet
-        } else {
-            priority
-        }),
-        index,
-    )
-}
-
-fn remember_cutoff(killers: Option<&mut KillerMoves>, movement: Move, priority: MovePriority) {
-    // A remembered variation is searched first with a full window, so
-    // its remembered moves cannot cause a cutoff.
-    if priority.is_quiet()
-        && let Some(killers) = killers
-    {
-        killers.remember(movement);
-    }
+    (Reverse(priority), index)
 }
 
 fn search_move(
@@ -805,10 +749,10 @@ fn quiescence(
     if best >= beta {
         return Ok(best);
     }
-    let ordered = ordered_moves(position, &moves, &[], KillerMoves::default(), None);
+    let ordered = ordered_moves(position, &moves, &[], None);
     let mut reply = Vec::new();
     for (_, movement, priority, _) in ordered {
-        if !in_check && priority.is_quiet() {
+        if !in_check && priority == MovePriority::Quiet {
             break;
         }
         reply.clear();

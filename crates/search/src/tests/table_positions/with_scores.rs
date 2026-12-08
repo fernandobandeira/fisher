@@ -767,7 +767,7 @@ fn check_a_filled_table(reference: Reference) -> TestResult {
 
 #[test]
 fn a_filled_table_says_only_what_is_true_past_the_horizon() -> TestResult {
-    let _budget = crate::tests::node_budget::measured_budget(333_598, 643);
+    let _budget = crate::tests::node_budget::measured_budget(1_080_298, 6_827);
     check_a_filled_table(Reference::PastTheHorizon)
 }
 

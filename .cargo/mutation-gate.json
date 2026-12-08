@@ -9,7 +9,7 @@
         "+winning: score >= /* ~ changed by cargo-mutants ~ */ 0,"
       ],
       "proof": "The mate branch requires 100000 - abs(score) to fit in u8 and be no greater than depth. At score zero this difference is 100000, so the conversion fails and neither comparison is evaluated. Under PeSTO, the excess-material rule bounds the absolute evaluation by 12,751 centipawns, below the tablebase and mate bands.",
-      "function_sha256": "e0a030320ff88d8a686dc2db6e6ff19d196476225c608915d81450e6b38560fc"
+      "function_sha256": "5682e904f2feb8f6750f9fd51380bbba5e5efdd5d66c79fb7da6cbebfa1fe9ea"
     },
     {
       "file": "crates/search/src/lib.rs",
@@ -20,22 +20,22 @@
         "+.is_some_and(|order| tie_order(index, priority) <= /* ~ changed by cargo-mutants ~ */ order)"
       ],
       "proof": "Each stored table order comes from an earlier iteration of search's move loop and includes that move's original legal index. ordered_moves enumerates the legal list once, sorts the entries and yields each index once. Playing a move on the current position does not change the iterator or the index. A child's early score, including a draw by rule or a tablebase probe, finishes that iteration. A cutoff breaks the loop and an interruption or error leaves it. A tablebase bound may return before the loop, initialize the score without a stored order, or cap the result afterward. The current and stored indices therefore differ, so the tie_order tuples cannot be equal and < and <= agree.",
-      "function_sha256": "04c713e02275574c0e31a004e4660df197a75add740154806824a2641d5394c4",
+      "function_sha256": "2e2c5575c0bcdf9bb3d1269a1bd24fea732845e5f94e4f3923be04344de7c020",
       "dependencies": [
         {
           "file": "crates/search/src/move_order.rs",
           "function": "ordered_moves",
-          "function_sha256": "23024e3fcc1035289a81ef1c894ab18c70ad5e3aaaa0e77b64e18cf7424ee940"
+          "function_sha256": "e024cf98d926a8005a29e35894221c6abace4521d039b6e8c64219f3bb3e5640"
         },
         {
           "file": "crates/search/src/lib.rs",
           "function": "search",
-          "function_sha256": "060d7c64fa9548f1277e3a180de32f9d92ed9d15afdf02a6c705a9b6ecfb75d5"
+          "function_sha256": "0e7a27d249b13ae86f9cc686b0560cfbbd4cd0ce42f50c62ab7d762f6ad23f26"
         },
         {
           "file": "crates/search/src/lib.rs",
           "function": "tie_order",
-          "function_sha256": "d3a2a6c79cdcc9e4510f1b4c3dbb87c5252cc40222ae1c079f7e855297aa5984"
+          "function_sha256": "0c678256a4cf5496cddd37e24f69ea78297d6dd85fa6c6d21a9f6c211ba871f7"
         }
       ]
     }

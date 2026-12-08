@@ -2,9 +2,12 @@ use std::{cmp::Reverse, sync::LazyLock};
 
 use rules::{Color, Move, PieceKind, Position, Promotion, Square};
 
+use crate::history::History;
+
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) enum MovePriority {
     Quiet,
+    History(i32),
     OlderKiller,
     LatestKiller,
     QueenPromotion,
@@ -65,7 +68,11 @@ pub(super) fn ordered_moves<'a>(
     previous: &'a [Move],
     killers: KillerMoves,
     table_move: Option<MoveKey>,
-) -> impl Iterator<Item = (usize, Move, MovePriority, Option<&'a [Move]>)> + 'a {
+    history: Option<&History>,
+) -> impl Iterator<Item = (usize, Move, MovePriority, Option<&'a [Move]>)> + use<'a> {
+    let color = position.side_to_move();
+    let mut origin = None;
+    let mut destinations = &[][..];
     let previous_move = previous.first().map(MoveKey::from);
     let mut order: Vec<_> = moves
         .iter()
@@ -80,7 +87,24 @@ pub(super) fn ordered_moves<'a>(
             } else {
                 let priority = capture_priority(position, *movement);
                 if priority == MovePriority::Quiet {
-                    killers.priority(*movement)
+                    let killer = killers.priority(*movement);
+                    if let Some(history) = history
+                        && !killer.is_killer()
+                    {
+                        let from = movement.from();
+                        if origin != Some(from) {
+                            origin = Some(from);
+                            destinations = history.destinations(color, from);
+                        }
+                        destinations
+                            .iter()
+                            .find(|(to, _)| *to == movement.to())
+                            .map_or(MovePriority::Quiet, |&(_, score)| {
+                                MovePriority::History(score)
+                            })
+                    } else {
+                        killer
+                    }
                 } else {
                     priority
                 }

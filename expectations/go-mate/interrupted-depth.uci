@@ -1,3 +1,11 @@
+# Restaged by fisher-ycgn on 2026-12-08 for the search that looks past the
+# horizon (fisher-r6y D141 to D143) and evaluates by PeSTO's tables (D162,
+# D163). Past the horizon the two-captures position of the first staging
+# shows its mate in one at depth 1, so no depth is interrupted with a mate
+# that depth 1 lacked. The position below was found by the search recorded
+# in reference.txt, and every value comes from the plain minimax there run
+# with --past-the-horizon --evaluation=tables. README.md beside this session
+# lists each change.
 # Staged by fisher-cyj.2 on 2026-11-28 for fisher-6fu (go mate N). Nothing
 # plays this session until fisher-6fu moves it into uci/go-mate/.
 # Sources: Stockfish 19 (sf_19, edb0d9d) src/search.cpp line 550, which
@@ -5,26 +13,36 @@
 # glossary's interrupt and finished depth: the unfinished depth is thrown
 # away, and the search keeps the result of the last finished depth;
 # fisher-5sg.5 for go nodes, where a limit equal to a finished depth's
-# total lets that depth finish. Depths, scores, moves and node bounds come
-# from plain minimax under fisher-2aj rules 1-7, run with python-chess
-# 1.11.2 (reference.txt). D41 spells the info line.
+# total lets that depth finish; the glossary's capture, killer move and
+# history: captures and promotions to a queen form one group, tried before
+# the killer moves and the quiet moves that history orders; Knuth and Moore
+# 1975, as in expectations/uci/go-nodes.uci: a search with cutoffs plays a
+# subset of the moves the search without cutoffs plays. D41 spells the
+# info line.
 # See README.md beside this session for the derivation of the node limit.
 
-# 24 legal moves. Two are captures: d8a5 takes the queen (cp 300 at depth 1,
-# the only best move), and e1e8 takes the bishop with checkmate (cp -300 at
-# depth 1, where the mate lies at the horizon; mate 1 from depth 2).
-> position fen 3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1
-> go mate 1 nodes 38
-# Reference depth 1: every root move, 24 nodes, d8a5 alone best.
-< info depth 1 multipv 1 score cp 300 nodes 24 nps {nps} time {time} pv d8a5
-# Depth 2 gets nodes 25 to 38. With the captures tried before the quiet
-# moves, e1e8 is entered, and scored as checkmate, by node 38: after d8a5
-# and its 12 replies at most, or first. Depth 2 cannot finish: it enters
-# each of the 24 root moves, more than the 14 nodes left. So the node limit
-# interrupts depth 2 after its mate was found.
-# A depth 2 line, or bestmove e1e8, here means the unfinished depth's mate
+# 34 legal moves. Two are captures: c6b7 takes the rook with check (cp 1306
+# at depth 1, the only best move), and h7c7 takes the bishop. Black's one
+# reply is a8a7, and c7b7 then takes the rook with checkmate on ply 3. That
+# capture lies past the horizon at depth 2, so the mate shows there (mate
+# 2); at depth 1 Black, not in check, stands pat past the horizon instead
+# (D142).
+> position fen k1K5/1rb4Q/2B5/8/8/8/6B1/8 w - - 0 1
+> go mate 2 nodes 48
+# Reference depth 1: 40 nodes without cutoffs, past the horizon included,
+# so depth 1 finishes within 48; c6b7 alone best. Its total depends on the
+# cutoffs past the horizon (D145).
+< info depth 1 multipv 1 score cp 1306 nodes {nodes} nps {nps} time {time} pv c6b7 a8a7
+# Depth 2 gets at least 8 nodes (48 - 40). The capture group, c6b7 and
+# h7c7, is tried before the 32 quiet moves; without cutoffs each takes 4
+# nodes with its replies, so in either order h7c7 is scored as mate 2 by
+# node 48. Depth 1 entered at least the 34 root moves, so depth 2 gets at
+# most 14 nodes, and it cannot finish: it enters each of the 34 root moves.
+# So the node limit interrupts depth 2 after its mate was found; 3 plies
+# <= 2N = 4, so a finished depth with it would stop the search.
+# A depth 2 line, or bestmove h7c7, here means the unfinished depth's mate
 # was taken. The search keeps depth 1's move.
-< bestmove d8a5
+< bestmove c6b7
 
 # UCI quit.
 > quit

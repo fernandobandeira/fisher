@@ -1,3 +1,9 @@
+# Restaged by fisher-ycgn on 2026-12-08 for the search that looks past the
+# horizon (fisher-r6y D141 to D143) and evaluates by PeSTO's tables (D162,
+# D163): every value below comes from the plain minimax of reference.txt run
+# with --past-the-horizon --evaluation=tables. The mate in one now shows at
+# depth 1, so the mate stops the deepening there. README.md beside this
+# session lists each change.
 # Staged by fisher-cyj.2 on 2026-11-28 for fisher-6fu (go mate N). Nothing
 # plays this session until fisher-6fu moves it into uci/go-mate/.
 # Sources: the stopping rule of Stockfish 19 (sf_19, edb0d9d) in
@@ -8,24 +14,24 @@
 # this mode!"). Stockfish 19 departs from it: it sends bestmove as soon as
 # the mate stops the search (probe mating-infinite-mate-1 in probes.txt).
 # Depths, scores and the move come from plain minimax under fisher-2aj
-# rules 1-7, run with python-chess 1.11.2 (reference.txt). D41 spells the
-# info line. fisher-4yn.1: a node total at depth 2 or more reads {nodes}.
+# rules 1-7, past the horizon (D141, D142) and under the tables, run with
+# python-chess 1.11.2 (reference.txt). D41 spells the info line. D145: Qg7
+# leaves Black with no legal move at the horizon, so the total reads {nodes}.
 # See README.md beside this session for the derivation.
 
 # The mate-in-one position of uci/mate-in-one.uci.
 > position fen 7k/8/5KQ1/8/8/8/8/8 w - - 0 1
 > go infinite mate 1
-< info depth 1 multipv 1 score cp 900 nodes 23 nps {nps} time {time} pv {pv}
-# Reference depth 2: mate 1, g6g7 the only best move. 1 ply <= 2N = 2, so
+# Reference depth 1: mate 1, g6g7 the only best move. 1 ply <= 2N = 2, so
 # the mate stops the search here.
-< info depth 2 multipv 1 score mate 1 nodes {nodes} nps {nps} time {time} pv g6g7
+< info depth 1 multipv 1 score mate 1 nodes {nodes} nps {nps} time {time} pv g6g7
 > isready
 # fisher-6fu and the specification: the move is held until stop, so the
 # reply to isready comes next. A bestmove here is Stockfish's early release.
-# A depth 3 line here means the mate did not stop the search.
+# A depth 2 line here means the mate did not stop the search.
 < readyok
 > stop
-# The held move: the move of the last finished depth, depth 2.
+# The held move: the move of the last finished depth, depth 1.
 < bestmove g6g7
 # No further output from the stopped search may precede readyok.
 > isready

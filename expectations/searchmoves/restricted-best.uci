@@ -1,40 +1,47 @@
+# Restaged by fisher-ycgn on 2026-12-08 for the search that looks past the
+# horizon (fisher-r6y D141 to D143) and evaluates by PeSTO's tables (D162,
+# D163). The promotion position of the first staging no longer serves: past
+# the horizon Black's king takes the rook on c5 at depth 1, so no depth-1
+# total there is exact (D145). The position below was found the same way,
+# by the seeded search in reference.txt. README.md beside this session lists
+# each change.
 # Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
 # Claim: the score and best move are the reference's best among the
 # eligible root moves.
 # Sources: the owner's decision on fisher-7vo (2026-11-28); reference.py,
 # plain minimax restricted at the root from fisher-2aj rules 1 to 7 on
-# python-chess 1.11.2, output in reference.txt; Stockfish 19 (sf_19,
-# edb0d9d), probe "restricted" in probes.txt, for the eligible root moves
-# only (its evaluation is not material, so its choice among them differs).
+# python-chess 1.11.2, run with --past-the-horizon --evaluation=tables,
+# output in reference.txt.
 # Node rule: fisher-2aj rule 7 and fisher-r6y D38; only the depth-1 total
-# (three eligible root moves) is exact.
+# (three eligible root moves) is exact: no position at the horizon of depth
+# 1 has a capture, a promotion to a queen, a check or no legal move (D145).
 # Searched info spelling: fisher-r6y D41. searchmoves comes last, as
 # Stockfish reads it.
 #
-# Black's king on b6 attacks the rook on c5. The overall best root move is
-# b7b8q at every depth (cp 800, 300, 600 at depths 1 to 3), and it is
-# excluded. Among the eligible root moves b7b8r, b7b8b and c5d5 the scores
-# are, at depths 1 to 3:
-#   b7b8r  cp 400, cp -100, cp 200
-#   b7b8b  cp 200, cp -300, cp 0
-#   c5d5   cp 0,   cp -500, cp -200
+# White's pawn on b7 can promote; White's king on a7 can step to b8. The
+# overall best root move is b7b8q at every depth (cp 1150, 1186, 1186 at
+# depths 1 to 3), and it is excluded. Among the eligible root moves b7b8r,
+# b7b8b and a7b8 the scores are, at depths 1 to 3:
+#   b7b8r  cp 688, cp 726, cp 726
+#   b7b8b  cp 444, cp 395, cp 437
+#   a7b8   cp 397, cp 348, cp 393
 # Each reaches its score by one principal variation. A search that only
-# drops b7b8q from all 21 root moves fails at depth 2 (c5g5 and c5c3 score
-# cp 200) and at depth 3 (c5b5 scores cp 300). One that matches the listed
-# moves by their squares alone lets b7b8q in.
+# drops b7b8q from all 11 root moves fails at depths 2 and 3 (d8e6 scores
+# cp 1150). One that matches the listed moves by their squares alone lets
+# b7b8q in.
 
-> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
-> go depth 3 searchmoves b7b8r b7b8b c5d5
-< info depth 1 multipv 1 score cp 400 nodes 3 nps {nps} time {time} pv b7b8r
-< info depth 2 multipv 1 score cp -100 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5
-< info depth 3 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5 f4g5
+> position fen 3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1
+> go depth 3 searchmoves b7b8r b7b8b a7b8
+< info depth 1 multipv 1 score cp 688 nodes 3 nps {nps} time {time} pv b7b8r
+< info depth 2 multipv 1 score cp 726 nodes {nodes} nps {nps} time {time} pv b7b8r e1f2 b8b5
+< info depth 3 multipv 1 score cp 726 nodes {nodes} nps {nps} time {time} pv b7b8r e1f2 b8b5
 < bestmove b7b8r
 
 # The order of the listed moves does not rank them (decision).
-> go depth 3 searchmoves c5d5 b7b8b b7b8r
-< info depth 1 multipv 1 score cp 400 nodes 3 nps {nps} time {time} pv b7b8r
-< info depth 2 multipv 1 score cp -100 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5
-< info depth 3 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5 f4g5
+> go depth 3 searchmoves a7b8 b7b8b b7b8r
+< info depth 1 multipv 1 score cp 688 nodes 3 nps {nps} time {time} pv b7b8r
+< info depth 2 multipv 1 score cp 726 nodes {nodes} nps {nps} time {time} pv b7b8r e1f2 b8b5
+< info depth 3 multipv 1 score cp 726 nodes {nodes} nps {nps} time {time} pv b7b8r e1f2 b8b5
 < bestmove b7b8r
 > quit
 ! exit

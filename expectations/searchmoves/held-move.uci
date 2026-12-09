@@ -1,3 +1,10 @@
+# Restaged by fisher-ycgn on 2026-12-08 for the search that looks past the
+# horizon (fisher-r6y D141 to D143) and evaluates by PeSTO's tables (D162,
+# D163): the promotion position is that of restricted-best.uci, with a7b8
+# in place of c5d5, and the scores below e2e4 are the tables'
+# (reference.txt). After e2e4 a capture can stand at the horizon of depth 2,
+# so that total reads {nodes} (D145). README.md beside this session lists
+# each change.
 # Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
 # Claim: only eligible root moves are searched, including the move fisher
 # answers with before depth 1 finishes.
@@ -15,8 +22,11 @@
 # root mean that at most one of them can pass by being the first legal
 # move anyway.
 # Searched info spelling: fisher-r6y D41. The go infinite case follows
-# expectations/uci/go-infinite.uci: depths 1 and 2 are exact below one
-# eligible root move (one-eligible-move.uci), and readyok comes before stop.
+# expectations/uci/go-infinite.uci: readyok comes before stop. The depth-1
+# total below one eligible root move is 1; the depth-2 total below e2e4
+# depends on the cutoffs past the horizon (D145). Scores and variations:
+# reference.py --past-the-horizon --evaluation=tables, output in
+# reference.txt.
 
 > position startpos
 > go nodes 0 searchmoves g1f3
@@ -24,17 +34,17 @@
 > go nodes 0 searchmoves b1c3
 < bestmove b1c3
 
-> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
-> go nodes 0 searchmoves c5d5
-< bestmove c5d5
+> position fen 3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1
+> go nodes 0 searchmoves a7b8
+< bestmove a7b8
 > go nodes 0 searchmoves b7b8b
 < bestmove b7b8b
 
 # Under go infinite the held move is the eligible root move too.
 > position startpos
 > go infinite searchmoves e2e4
-< info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} time {time} pv e2e4
-< info depth 2 multipv 1 score cp 0 nodes 22 nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 32 nodes 1 nps {nps} time {time} pv e2e4
+< info depth 2 multipv 1 score cp -4 nodes {nodes} nps {nps} time {time} pv e2e4 g8f6
 > isready
 <* info depth {depth} multipv 1 score {score} nodes {nodes} nps {nps} time {time} pv {pv}
 < readyok

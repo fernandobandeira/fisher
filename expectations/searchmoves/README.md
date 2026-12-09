@@ -4,6 +4,15 @@ Staged on 2026-11-28 by fisher-cyj.1, by an author who implements none of
 fisher-7vo. No test reads this directory yet: the transcript tests read only
 `expectations/uci/`. fisher-7vo activates it; see [Activation](#activation).
 
+Restaged on 2026-12-08 by fisher-ycgn, by an author who implements neither
+fisher-7vo nor fisher-6fu, for the search on main: it looks past the horizon
+(fisher-r6y D141 to D143) and evaluates by PeSTO's tables (D162, D163). The
+owner's decision below, [`probes.txt`](probes.txt) and the claims did not
+change. Every score and variation was re-derived, a depth-1 or depth-2 total
+stays literal only where the horizon is quiet (D145), the promotion position
+is new, and two cases moved to other moves of the starting position. See
+[Restaged past the horizon under the tables](#restaged-past-the-horizon-under-the-tables-fisher-ycgn).
+
 The behaviour is the owner's decision on fisher-7vo (2026-11-28). In short:
 `searchmoves` restricts the root moves only. Each listed move is resolved
 against the position; a listed move that is not legal is skipped, and a
@@ -17,7 +26,7 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | File | What it holds |
 |---|---|
 | [`eligible-root-moves.uci`](eligible-root-moves.uci) | Depth-1 totals for duplicates, illegal listed moves, no legal listed move, and the next `go`; promotion moves that differ only in the piece kind. |
-| [`one-eligible-move.uci`](one-eligible-move.uci) | The exact totals of `go depth 2` below one eligible root move: 22 for `searchmoves e2e4`, 21 for `searchmoves c5d5`. |
+| [`one-eligible-move.uci`](one-eligible-move.uci) | The exact totals of `go depth 2` below one eligible root move: 22 for `searchmoves c2c3`, 8 for `searchmoves a7b8`. |
 | [`restricted-best.uci`](restricted-best.uci) | Scores, principal variations and `bestmove` when the overall best root move is excluded. |
 | [`multipv.uci`](multipv.uci) | MultiPV over eligible root moves: the number of variations, their order, their scores, a duplicate. |
 | [`remembered-move.uci`](remembered-move.uci) | An excluded move the transposition table remembers from the `go` before, and the reverse. |
@@ -25,9 +34,10 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`held-move.uci`](held-move.uci) | The answer before depth 1 finishes (`go nodes 0`) and the held move under `go infinite`. |
 | [`tied-list-order.uci`](tied-list-order.uci) | Two tied eligible root moves listed in both orders. It can fail only with the runner assertions in [Activation](#activation). |
 | [`go-parameters-case.txt`](go-parameters-case.txt) | The successor of the ignored `searchmoves` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): one eligible root move, d2d4. |
+| [`restaged.py`](restaged.py) | fisher-ycgn: runs `reference.py --past-the-horizon --evaluation=tables` on every search of the sessions, compares it with a search with cutoffs that also applies D121, and checks D145 for the node totals. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every Stockfish-order session, one fresh process per probe. |
-| [`reference.py`](reference.py) | The plain minimax restricted at the root that gives the scores and principal variations. fisher-esh.2 added the switch `--past-the-horizon` for fisher-esh.3 ([`../past-the-horizon/`](../past-the-horizon/README.md)); without it the output is unchanged. |
-| [`reference.txt`](reference.txt) | Its output for every position, depth and list of moves used here. |
+| [`reference.py`](reference.py) | The plain minimax restricted at the root that gives the scores and principal variations. fisher-esh.2 added the switch `--past-the-horizon` for fisher-esh.3 ([`../past-the-horizon/`](../past-the-horizon/README.md)), and fisher-b2e.2 the switch `--evaluation=tables`; without them the output is unchanged. |
+| [`reference.txt`](reference.txt) | Its output for every position, depth and list of moves used here: the first staging's, then fisher-ycgn's with both switches, the search for the new promotion position and the output of `restaged.py`. |
 
 Every `.uci` file uses fisher's transcript format and allowances
 ([`expectations/README.md`](../README.md#uci-transcripts)) and the searched
@@ -73,6 +83,12 @@ The code the probes exercise, at that revision:
 - [`Search::Worker::search`](https://github.com/official-stockfish/Stockfish/blob/edb0d9db6731067ec50ce619ff372b463bc4dd5d/src/search.cpp#L1131-L1135)
   plays each legal move of the root once, skipping the ones not listed.
 
+The probes ran on the first staging's positions and are kept as they were:
+what they supply does not depend on the position or on fisher's search. The
+promotion position they name is no longer the sessions' one; on the new one
+the same moves (`b7b8` without a piece kind, `b7b8r`, `b7b8b`) play the same
+parts.
+
 What the probes supply: which root moves are eligible (duplicates, illegal
 listed moves, `b7b8` without a piece kind, no legal listed move), that the
 restriction ends at the next `go`, that each `bestmove` and every variation
@@ -83,6 +99,20 @@ used; on the promotion position its evaluation sees all three eligible moves
 as about equal and its choice varies.
 
 ### The reference minimax
+
+Since fisher-ycgn every value comes from `reference.py --past-the-horizon
+--evaluation=tables`: past the horizon a position with no legal move is a
+checkmate or a stalemate, in check every reply is tried, and otherwise the
+side to move takes the best of standing pat and its captures and promotions
+to a queen (D141, D142); every position it scored by material it scores by
+PeSTO's tables (D162). [`restaged.py`](restaged.py) compares each eligible
+root move's score and variations with `../piece-square-tables/restage.py`'s
+search with cutoffs, which also scores the second occurrence after the root
+(D121), as fisher's search on main does: every one agrees. From the
+starting position past depth 2 the search without cutoffs is too slow
+(D152), and those scores and variations come from `restage.py` alone, as
+fisher-b2e.3 restaged the starting position. The rest of this section
+describes the first staging.
 
 [`reference.py`](reference.py) is a plain minimax written for this staging
 from fisher-2aj rules 1 to 7 on python-chess 1.11.2, without reading
@@ -106,7 +136,11 @@ first move of the last finished depth's first variation, so a literal
 promotion position uses depths 1 to 3, where all its variations are unique,
 plus one depth-4 score.
 
-No session pins a choice between tied eligible root moves. D73 keeps them
+No session pins a choice between tied eligible root moves. Under the tables
+fewer moves tie: e2e4 and d2d4 no longer do (cp 32 and cp 35 at depth 1), so
+`eligible-root-moves.uci` uses the decision's own `e2e4 e2e4 d2d4`, and
+`tied-list-order.uci` takes b2b3 and h2h4, which tie at cp -3. The rest of
+this paragraph is the first staging's. D73 keeps them
 in the order of the legal moves (`rules::Position::legal_moves`), and that
 order has no source outside fisher: no document, ADR or published table
 states it, and the expected sessions leave it open on purpose ("which nobody
@@ -134,41 +168,71 @@ kinds of total are exact under cutoffs, as in
   legal move): depth 2 plays the move and every reply. After `e2e4` Black has
   20 replies (published perft of the starting position, 400 = 20 × 20), so
   `go depth 2 searchmoves e2e4` reports 1, then 1 + 1 + 20 = 22. After
-  `c5d5` on the promotion position Black has 19, so 1, then 21.
+  `c5d5` on the first staging's promotion position Black has 19, so 1,
+  then 21. Those were the first staging's cases; the next paragraph but one
+  gives the restaged ones.
 
 A remembered move or score changes neither: a node is counted when its move
 is played, also when its search ends in the table (D93). Every other total
 reads `{nodes}`, and so does every total at a MultiPV setting above 1, as in
 `uci/multipv/`.
 
+Past the horizon (fisher-ycgn) the two kinds stay exact only where no
+position at the horizon of any depth up to the record's has a capture, a
+promotion to a queen, a check or no legal move (D145): then nothing is
+played past the horizon, whatever the cutoffs. That holds at depth 1 for the
+starting position and for the new promotion position, and at depth 2 below
+c2c3 and below a7b8; `restaged.py` checks each. After e2e4 and d7d5 White
+can take on d5 at the horizon, so the depth-2 totals below e2e4 and d2d4
+read `{nodes}`, and the claim's exact total moved to c2c3: 1, then
+1 + 1 + 20 = 22, the same count. After a7b8 on the promotion position Black
+has 6 replies: 1, then 1 + 1 + 6 = 8.
+
 ## The positions
 
 The starting position carries the cases the owner's decision quotes and the
 specification's example moves.
 
-The promotion position `8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1` carries the
-scored claims. Black's king on b6 attacks White's rook on c5, and White's
-pawn on b7 can promote. A throwaway sampling script (seed 3, not kept) drew
-positions of two kings and four to six other pieces and kept the first in
-which, at depths 1 to 3 of the reference:
+The promotion position `3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1` carries the
+scored claims since fisher-ycgn. White's pawn on b7 can promote and White's
+king on a7 can step to b8. It was found as the first one was, by a seeded
+search (seed 3, now recorded in [`reference.txt`](reference.txt)), which kept
+the first position in which, past the horizon and under the tables, at
+depths 1 to 3:
 
 - one root move is the unique overall best at every depth (b7b8q);
 - three other root moves score strictly in the same order at every depth,
-  all below it (b7b8r, b7b8b, c5d5);
-- each of those three reaches its score by exactly one principal variation.
+  all below it (b7b8r, b7b8b, a7b8);
+- each of those three reaches its score by exactly one principal variation;
+- a root move outside the four scores above all three at some depth;
+- no position at the horizon of depth 1 has a capture, a promotion to a
+  queen, a check or no legal move after any root move, nor at depth 2 below
+  a7b8 (D145), so the depth-1 totals and the depth-2 total below a7b8 are
+  exact.
 
 | Root move | Depth 1 | Depth 2 | Depth 3 | Depth 4 |
 |---|---|---|---|---|
-| b7b8q (never eligible) | cp 800 | cp 300 | cp 600 | |
-| b7b8r | cp 400 | cp -100 | cp 200 | cp 200 |
-| b7b8b | cp 200 | cp -300 | cp 0 | cp -300 |
-| c5d5 | cp 0 | cp -500 | cp -200 | cp -500 |
+| b7b8q (never eligible) | cp 1150 | cp 1186 | cp 1186 | |
+| b7b8r | cp 688 | cp 726 | cp 726 | cp 762 |
+| b7b8b | cp 444 | cp 395 | cp 437 | cp 414 |
+| a7b8 | cp 397 | cp 348 | cp 393 | cp 1087 |
 
-It catches three plausible slips. A search that drops only b7b8q from all 21
-root moves picks c5g5 or c5c3 at depth 2 (cp 200) and c5b5 at depth 3
-(cp 300). A search that matches listed moves by their squares alone, without
+At depth 4 a7b8 overtakes the promotions: the king steps aside and the pawn
+queens past the horizon (`pv a7b8 b5b4 b8c7 b4b3 b7b8q`), which
+`searchmoves-first.uci` uses.
+
+It catches the same three plausible slips as the first. A search that
+drops only b7b8q from all 11 root moves picks d8e6 at depths 2 and 3
+(cp 1150). A search that matches listed moves by their squares alone, without
 the piece kind, lets b7b8q in. A search that takes the root move the table
 remembers without checking it plays b7b8q in `remembered-move.uci`.
+
+The first staging's promotion position, `8/1P6/1k6/2R3n1/5K2/2n5/8/8 w`, no
+longer serves: past the horizon a capture of the rook stands at the horizon
+after b7b8r, b7b8b, c5d5 and most other root moves, so none of its depth-1
+totals is exact, and `eligible-root-moves.uci` rests on one (the slip of a
+listed move matched to the wrong promotion shows only in the total). Its
+values are in [`reference.txt`](reference.txt).
 
 ## The claims
 
@@ -183,6 +247,15 @@ The claims and their falsifiers are the owner's table on fisher-7vo.
 | Tied eligible root moves keep the order of the legal moves, not the listed order (decision, D73; not a row of the owner's table) | Two searches that differ only in the order of the listed moves answer different tied moves | The owner's decision | `tied-list-order`, with the runner assertions in [Activation](#activation) |
 | After fisher-cba, an excluded remembered move is never played or reported | A transposition table best move outside the eligible moves appears in a variation or `bestmove` | The owner's decision | `remembered-move` |
 
+Past the horizon the third row no longer holds as written: after e2e4 and
+d7d5 White can take on d5 at the horizon of depth 2, so that total depends
+on the order of moves (D145). Since fisher-ycgn `one-eligible-move.uci` tests
+the row with `go depth 2 searchmoves c2c3`, where nothing can be taken or
+give check within two plies, and the same rule gives the same 22;
+`searchmoves-first.uci` and `held-move.uci` keep e2e4 with that total read
+`{nodes}`. The row's wording is the owner's, so it is left as it was; see
+[Restaged past the horizon under the tables](#restaged-past-the-horizon-under-the-tables-fisher-ycgn).
+
 ## Known differences from Stockfish
 
 - **Words after the list.** Stockfish reads every word after `searchmoves`
@@ -195,17 +268,44 @@ The claims and their falsifiers are the owner's table on fisher-7vo.
 - **`go nodes 0`.** Stockfish reads a node limit of 0 as no limit. fisher
   answers at once (D20), with the first eligible root move under the
   decision. `held-move.uci` is therefore not from Stockfish.
-- **A duplicate under MultiPV.** With MultiPV 3,
-  `go depth 1 searchmoves b7b8b b7b8b c5d5` made Stockfish print the two
+- **A duplicate under MultiPV.** With MultiPV 3, on the first staging's
+  promotion position, `go depth 1 searchmoves b7b8b b7b8b c5d5` made
+  Stockfish print the two
   variations of depth 1 twice (probe `multipv`). On the starting position
   (`e2e4 e2e4 d2d4`) it printed them once. fisher reports each finished
   depth once, with one variation per distinct eligible root move (D13).
 - **Scores, node counts and the choice among eligible moves**, where
   Stockfish's evaluation and search differ from fisher's by design.
 
-## Runs against fisher at 5a7d332
+## Runs against fisher at cd4b3a05 (fisher-ycgn)
 
-Both runs were made on 2026-11-28 and then removed. Neither supplied a value.
+On 2026-12-08, in a throwaway worktree of `origin/main` at `cd4b3a05`, the
+current runner played copies of the eight restaged sessions, and a copy of
+`uci/go-parameters.uci` with the restaged case in place, registered by a
+throwaway change to `crates/fisher/tests/transcripts.rs`; nothing of it was
+committed and no value came from it. fisher at `cd4b3a05` ignores
+`searchmoves`. Every one failed at its first restricted search:
+
+| Session | Failed at | fisher sent |
+|---|---|---|
+| `eligible-root-moves.uci` | line 31, `cp 35 nodes 2 ... pv d2d4` | `cp 36 nodes 20 ... pv g1f3` |
+| `one-eligible-move.uci` | line 30, `cp 16 nodes 1 ... pv c2c3` | `cp 36 nodes 20 ... pv g1f3` |
+| `restricted-best.uci` | line 35, `cp 688 nodes 3 ... pv b7b8r` | `cp 1150 nodes 11 ... pv b7b8q` |
+| `multipv.uci` | line 29, `cp 688 ... pv b7b8r` | `cp 1150 nodes 11 ... pv b7b8q` |
+| `remembered-move.uci` | line 40, `cp 688 nodes 3 ... pv b7b8r` | `cp 1150 nodes 11 ... pv b7b8q` |
+| `searchmoves-first.uci` | line 39, `cp 32 nodes 1 ... pv e2e4` | `cp 36 nodes 20 ... pv g1f3` |
+| `held-move.uci` | line 33, `bestmove g1f3` | `bestmove b1a3` |
+| `tied-list-order.uci` | line 37, `cp -3 nodes 2 ... pv {pv}` | `cp 36 nodes 20 ... pv g1f3` |
+| `go-parameters.uci` with the case | its depth-1 line, `cp 35 nodes 1 ... pv d2d4` | `cp 36 nodes 20 ... pv g1f3` |
+
+Every session depends on its limit, and none passes. Each earlier record
+(the unrestricted searches of `remembered-move.uci` among them) matched
+fisher, a check of the transcripts' form only.
+
+## Runs against fisher at 5a7d332 (the first staging)
+
+Kept as the record; the positions, values and line numbers below are those
+of the first staging. Both runs were made on 2026-11-28 and then removed. Neither supplied a value.
 
 - **The sessions fail today.** Copies of the sessions in
   `uci/searchmoves/`, and `go-parameters.uci` with the staged case in place,
@@ -241,12 +341,36 @@ Both runs were made on 2026-11-28 and then removed. Neither supplied a value.
 - **A word that looks like a move but cannot be one**, such as `0000` or
   `e2e9`, inside the list. The decision ends the list at the first word that
   is not a UCI move; no session sends one.
-- **The node totals beyond the two exact kinds**, and every total at MultiPV
-  above 1.
+- **The node totals beyond the two exact kinds**, those of the two kinds
+  where a position at the horizon has a capture, a promotion to a queen, a
+  check or no legal move (D145), and every total at MultiPV above 1.
 - **The table between `go` commands before fisher-cba.8.** Until the table
   survives from one `go` to the next, `remembered-move.uci` passes without
   testing the table. Within one restricted `go` the table can only remember
   eligible root moves for the root.
+
+## Restaged past the horizon under the tables (fisher-ycgn)
+
+fisher-cyj.1 staged these sessions for the search that stopped at the
+horizon and counted material. fisher-esh.3, fisher-qd7 and fisher-b2e.3
+restaged the active sessions for D141 to D143 and for the tables, but not
+this directory. fisher-ycgn restaged it once for both by running
+`reference.py --past-the-horizon --evaluation=tables` on each search
+directly ([`restaged.py`](restaged.py), output in [`reference.txt`](reference.txt));
+`../piece-square-tables/restage.py --plan` was not used, since its plan has
+no column for a restricted root, but its search with cutoffs checks every
+value under D121 and supplies the starting position past depth 2 (D152).
+The owner's eligibility rules, the probes and the claims did not change.
+
+| Session | Change | Why |
+|---|---|---|
+| `eligible-root-moves.uci` | The duplicate case is the decision's own `e2e4 e2e4 d2d4` on the starting position (`cp 35 nodes 2 pv d2d4`), in place of 1.e4 d5 with `e4d5 e4d5 d2d4`; scores of the starting position under the tables (`cp 36`, `pv g1f3` where no move is listed); the promotion case on the new position (`cp 688 nodes 2 pv b7b8r`, unrestricted `cp 1150 nodes 11 pv b7b8q`) | After 1.e4 d5 a capture stands at the horizon, so `nodes 2` there is no longer exact (D145); e2e4 and d2d4 no longer tie; the old promotion position has no exact depth-1 total |
+| `one-eligible-move.uci` | `go depth 2 searchmoves c2c3`, 1 then 22, in place of e2e4; a7b8 on the new position, 1 then 8, in place of c5d5 | After e2e4 a capture can stand at the horizon of depth 2 (D145); c2c3 is quiet to depth 2 and gives the same 22 |
+| `restricted-best.uci`, `multipv.uci`, `remembered-move.uci` | The new promotion position, with b7b8r, b7b8b and a7b8 in place of b7b8r, b7b8b and c5d5; every score and variation re-derived; b7b8q's depth-3 variation `{pv}` (two reach it) | The old position has no exact depth-1 total; the tables |
+| `searchmoves-first.uci` | e2e4's scores under the tables (`cp 32`, `-4`, `29`, `-4`, `21`), variations literal at depths 2 to 4, depth-2 totals `{nodes}`; on the new position a7b8 best at depth 4 (`cp 1087`); `go searchmoves a7b8 nodes 0` | The tables; D145; the new position |
+| `held-move.uci` | `go nodes 0 searchmoves a7b8` on the new position; e2e4 at `cp 32` and `cp -4`, depth-2 total `{nodes}` | As above |
+| `tied-list-order.uci` | b2b3 and h2h4, tied at `cp -3`, in place of e2e4 and d2d4 | e2e4 and d2d4 no longer tie under the tables |
+| `go-parameters-case.txt` | d2d4 at `cp 35`, `-1`, `35`, `0`, variations literal at depths 1 to 3, depth-2 total `{nodes}` | The tables; D145 |
 
 ## Activation
 
@@ -271,20 +395,21 @@ fisher-7vo, in the slice that makes `uci` obey `searchmoves`:
      none is kept. Fail if the first move of any variation of that search,
      or its `bestmove`, is not one of them. This applies wherever the
      transcript writes `{pv}` or `bestmove {legal}`: the `{pv}` lines below
-     one eligible root move at depths 2 and 3, the repeated records in
+     one eligible root move at depths 4 and 5, the repeated records in
      `held-move.uci`, and `tied-list-order.uci`. A copy of fisher that
      ignores `searchmoves` must fail `tied-list-order.uci` on this
-     assertion if its answer is neither e2e4 nor d2d4.
+     assertion if its answer is neither b2b3 nor h2h4 (since fisher-ycgn it
+     already fails on the score: g1f3, unrestricted, scores cp 36).
    - **The two tied searches agree.** In `tied-list-order.uci`, fail if the
      two `bestmove` replies differ, as the runner already compares the two
      runs of `uci/equal-scores.uci`. A copy that breaks ties by the listed
-     order answers e2e4, then d2d4, and must fail.
+     order answers b2b3, then h2h4, and must fail.
 4. Replace the `searchmoves` case in `expectations/uci/go-parameters.uci`
    with the lines of [`go-parameters-case.txt`](go-parameters-case.txt)
    below its marker, and add a line to that session's header naming
    fisher-7vo. The case it replaces sends `go searchmoves e2e4 d2d4` and
    expects 20 nodes at depth 1; the successor sends `go searchmoves d2d4`,
-   because any two eligible root moves tie there.
+   because under material any two eligible root moves tied there.
 5. Leave `README.md`, `probes.txt`, `reference.py` and `reference.txt` here,
    update the links in this README, and add a section to
    [`expectations/README.md`](../README.md) that points here, as for the

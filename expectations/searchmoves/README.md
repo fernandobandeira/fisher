@@ -32,7 +32,7 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`remembered-move.uci`](remembered-move.uci) | An excluded move the transposition table remembers from the `go` before, and the reverse. |
 | [`searchmoves-first.uci`](searchmoves-first.uci) | `searchmoves` before other words (`depth 5`, `nodes 0`), and `searchmoves` alone at the default depth of 4. Not from Stockfish. |
 | [`held-move.uci`](held-move.uci) | The answer before depth 1 finishes (`go nodes 0`) and the held move under `go infinite`. |
-| [`tied-list-order.uci`](tied-list-order.uci) | Two tied eligible root moves listed in both orders. It can fail only with the runner assertions in [Activation](#activation). |
+| [`tied-list-order.uci`](tied-list-order.uci) | Two tied eligible root moves listed in both orders. It fails on its own a search that ignores the restriction; the tie-breaking claim needs the runner assertions in [Activation](#activation). |
 | [`go-parameters-case.txt`](go-parameters-case.txt) | The successor of the ignored `searchmoves` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): one eligible root move, d2d4. |
 | [`restaged.py`](restaged.py) | fisher-ycgn: runs `reference.py --past-the-horizon --evaluation=tables` on every search of the sessions, compares it with a search with cutoffs that also applies D121, and checks D145 for the node totals. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every Stockfish-order session, one fresh process per probe. |
@@ -133,8 +133,12 @@ principal variation is literal only where exactly one reaches the score;
 elsewhere it reads `{pv}`. The runner already requires `bestmove` to be the
 first move of the last finished depth's first variation, so a literal
 `bestmove` also pins that variation's root move. Every scored claim on the
-promotion position uses depths 1 to 3, where all its variations are unique,
-plus one depth-4 score.
+promotion position uses depths 1 to 3, where the variations of the three
+eligible root moves the sessions list (b7b8r, b7b8b and a7b8) are each
+unique, plus depth 4 restricted to those three, where a7b8's is unique. The
+uniqueness does not extend to the unrestricted root: at depth 3 two
+variations reach b7b8q's cp 1186 (`b7b8q e1e2 b8e5 e2f3 e5b5` and
+`b7b8q e1e2 b8b5 e2f3`), so `remembered-move.uci` reads `{pv}` there.
 
 No session pins a choice between tied eligible root moves. Under the tables
 fewer moves tie: e2e4 and d2d4 no longer do (cp 32 and cp 35 at depth 1), so

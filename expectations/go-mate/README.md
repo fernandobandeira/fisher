@@ -331,7 +331,10 @@ check of the transcripts' form, not where any value came from.
   [The interrupted depth](#the-interrupted-depth)).
 - **A stop under `go infinite` that the race hides.** If the mate did not
   stop the deepening and fisher read `stop` before reporting depth 2,
-  `go-infinite-mate.uci` would pass. On main it failed at line 32.
+  `go-infinite-mate.uci` would pass. On main it failed at line 32; in the
+  review's 30 replays against main it failed 22 times at line 32 and 8 times
+  at line 35, each time on the extra depth-2 record. Only the deterministic
+  check in [Activation](#activation) closes the race.
 - **MultiPV.** Stockfish checks the first variation alone. No session
   sets `MultiPV` beside `mate`.
 - **N greater than the search reaches**, negative N, or a non-numeric N.
@@ -380,6 +383,16 @@ fisher-6fu activates the staging in the slice that implements `mate`:
   the two comments between them, by the lines below `# ---` in
   [`go-parameters-mate.txt`](go-parameters-mate.txt), unchanged. The
   existing `go_parameters` test then plays it.
+- Add the deterministic check that fisher-6fu carries from its comment of
+  2026-11-28, with the restaged depths: under `go infinite mate 1` on the
+  mate-in-one position, observe whether depth 2 starts after the qualifying
+  mate at depth 1, before `stop` is sent (for example through the injected
+  search in `uci`'s session tests, or a `deepening` unit test with a
+  scripted search), and fail if it does. Past the horizon the mate shows at
+  depth 1, so the depth that must not start is depth 2, not depth 3 as the
+  comment was written. `go-infinite-mate.uci` alone can miss an engine that
+  keeps searching when `stop` wins the race (see
+  [What the staging does not show](#what-the-staging-does-not-show)).
 - Show `interrupted-depth.uci` failing once against a broken copy of
   fisher that keeps, or reports, an interrupted depth's mate, before
   relying on it: the restaged fixture has not been seen failing (see

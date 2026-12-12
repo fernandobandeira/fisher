@@ -24,7 +24,11 @@ through acquisition while the attempt is live. A verified attempt end
 provides a tighter bound for a terminal read. It uses the pinned provenance
 checks for successful job steps, checkout, execution, upload and ZIP bytes.
 Each accepted report must preserve its exact extracted path and file hashes.
-A malformed watchdog payload rejects its part before invoking the guard.
+An empty `memory-kills.log` records zero kills. Unrelated diagnostic text
+is left unattributed. A missing log makes the part incomplete. A recognized
+kill message with a missing, empty or malformed payload rejects its part
+before the guard reads the reports. These evidence gaps leave independently
+verified sibling findings available.
 
 Consume the new output only after successful return. It contains
 `evidence.json`, `reports/mutation-part-N/` and `attestation.json`. The

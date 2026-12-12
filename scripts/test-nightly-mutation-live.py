@@ -110,6 +110,31 @@ class LiveParts(unittest.TestCase):
         (self.fixture.source / "artifacts/202.zip").unlink()
         self.assertEqual(self.verify()[1], [0, 2])
 
+    def test_watchdog_kill_requires_a_payload_with_or_without_newline(self):
+        message = (b"Mutation watchdog killed witness (PID 1, memory 1 KiB) with SIGKILL. "
+                   b"per-process limit 1 KiB, combined memory 1 KiB.")
+        for suffix in (b"", b"\n", b"\t", b"\t\n"):
+            with self.subTest(suffix=suffix):
+                report = {**FIXTURE["REPORT"], "memory-kills.log": message + suffix}
+                self.fixture.write_zip(1, report.items())
+                parts, accepted = self.verify()
+                self.assertEqual(accepted, [0, 2])
+                self.assertIn("malformed watchdog payload", parts[1]["reasons"][0])
+
+    def test_watchdog_log_must_exist_and_can_have_no_kill_records(self):
+        report = dict(FIXTURE["REPORT"])
+        for log in (b"", b"watchdog diagnostic\tno process attribution\n"):
+            with self.subTest(log=log):
+                report["memory-kills.log"] = log
+                self.fixture.write_zip(1, report.items())
+                self.assertEqual(self.verify()[1], [0, 1, 2])
+
+        del report["memory-kills.log"]
+        self.fixture.write_zip(1, report.items())
+        parts, accepted = self.verify()
+        self.assertEqual(accepted, [0, 2])
+        self.assertIn("ZIP lacks required report files", parts[1]["reasons"][0])
+
     def test_selection_bounds_and_queued_job_completeness(self):
         def rejected(reason):
             args, output = self.fixture.prepare_invocation()

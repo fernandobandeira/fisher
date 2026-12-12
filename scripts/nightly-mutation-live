@@ -65,9 +65,9 @@ def check_watchdog_shape(result, path, guard):
     """Reject malformed payloads before the pinned guard's native JSON conversion."""
     with path.open(encoding="utf-8") as stream:
         for index, line in enumerate(stream, 1):
-            message, separator, payload = line.partition("\t")
+            message, _, payload = line.removesuffix("\n").partition("\t")
             match = guard.KILL_MESSAGE.fullmatch(message)
-            if not separator or not match:
+            if not match:
                 continue
             value = result.complete_log_record(payload)
             if isinstance(value, result.LogObject) and len(value) == 3:

@@ -60,7 +60,8 @@ RESULT_MARKER = re.compile(rf"(?:^|\s)({RESULT})$")
 PGN_HEADERS = re.compile(r"(?:\[[^\n]*\]\n|[ \t]*\n)*")
 RESULT_HEADER = re.compile(r'(?m)^\[Result[ \t]+"([^"\n]*)"\][ \t]*$')
 PGN_TOKENS = re.compile(r"(?P<comment>\{[^}]*\})|[^\s{}]+|[{}]")
-SCHEDULE_HEADER = re.compile(r'(?m)^\[(GameId|Round|White|Black|FEN) "([^"\n]*)"\]$')
+# Count every occurrence the replay library might read, even with extra whitespace.
+SCHEDULE_HEADER = re.compile(r"(?m)^\[(?:GameId|Round|White|Black|FEN)\s[^\n]*$")
 # These are the console shapes reviewed for the pinned fastchess release.
 # Review the list when deliberately changing the pin. Everything else fails.
 CONSOLE = tuple(map(re.compile, (
@@ -316,9 +317,9 @@ def replay_mainline(game, tokens, moves):
 def matches_headers(record, number, part, openings):
     pair, fen, white = part.position_for(number, openings)
     fields = SCHEDULE_HEADER.findall(PGN_HEADERS.match(record)[0])
-    return len(fields) == 5 and dict(fields) == {
-        "GameId": str(number), "Round": str(pair - part.offset // 2),
-        "White": white, "Black": other_engine(white), "FEN": fen,
+    return len(fields) == 5 and set(fields) == {
+        f'[GameId "{number}"]', f'[Round "{pair - part.offset // 2}"]',
+        f'[White "{white}"]', f'[Black "{other_engine(white)}"]', f'[FEN "{fen}"]',
     }
 
 

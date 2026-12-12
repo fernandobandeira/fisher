@@ -500,6 +500,24 @@ sys.stdin.buffer.read(1)
                 self.assertEqual(part.global_id(local), number)
                 self.assertEqual(part.position_for(local, openings), (pair, openings[opening - 1], white))
 
+    def test_fastchess_command_for_each_part(self):
+        for part, start, cores, concurrency in ((1, 1, 1, 1), (2, 51, 5, 2)):
+            evidence = self.directory / f"clock-match-{part}"
+            args = ["check-clock-match", "--part", str(part), __file__, str(evidence)]
+            with self.subTest(part=part), patch.object(sys, "argv", args), \
+                    patch.object(MATCH, "runner_cores", return_value=cores), \
+                    patch.object(subprocess, "run"), patch.object(subprocess, "check_output", return_value="fixture"), \
+                    patch.object(platform, "platform", return_value="fixture"), \
+                    patch.object(MATCH, "run_match", return_value=(0, False, 1)) as run, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(MATCH.main(), 1, "The stand-in wrote no games")
+                command = run.call_args.args[0]
+                self.assertEqual(command[command.index("-each"):command.index("-pgnout")], [
+                    "-each", "proto=uci", "tc=10/1", "timemargin=0",
+                    "-openings", f"file={MATCH.OPENINGS}", "format=epd", "order=sequential", f"start={start}",
+                    "-rounds", "250", "-games", "2", "-concurrency", str(concurrency),
+                ])
+
     def write_part(self, part, games):
         directory = self.directory / "artifacts" / f"clock-match-{part}"
         directory.mkdir(parents=True)
@@ -546,6 +564,10 @@ sys.stdin.buffer.read(1)
         records = (joined / "games.pgn").read_text()
         self.assertEqual(re.findall(r'\[GameId "(\d+)"\]', records), list("12345678"))
         self.assertEqual(re.findall(r'\[Round "(\d+)"\]', records), list("11223344"))
+        stream = io.StringIO(records)
+        headers = [game.headers for game in iter(lambda: MATCH.chess.pgn.read_game(stream), None)]
+        self.assertEqual([h["GameId"] for h in headers], list("12345678"))
+        self.assertEqual([h["Round"] for h in headers], list("11223344"))
         self.assertIn('[GameId "1"]', (first / "games.pgn").read_text())
         self.assertIn('[GameId "1"]', (second / "games.pgn").read_text())
 
@@ -598,16 +620,26 @@ sys.stdin.buffer.read(1)
         self.write_part(1, [(START, "e5", "0.300")] * 4)
         other = self.write_part(2, [(START, "e5", "0.300")] * 2
                                 + [(WITHOUT_KNIGHT, "e5", "0.300")] * 2)
+        first_start = (other / "fastchess.log").read_text().splitlines(keepends=True)[1]
         for file, old, new in (
             ("games.pgn", f'[FEN "{WITHOUT_KNIGHT}"]', f'[FEN "{START}"]'),
             ("games.pgn", '[Round "2"]', '[Round "3"]'),
             ("games.pgn", '[White "fisher-b"]', '[White "fisher-a"]'),
             ("games.pgn", '[GameId "3"]', '[GameId "4"]'),
+            # The replay library accepts extra whitespace and uses the last value.
+            ("games.pgn", '[GameId "1"]', '[GameId "1"]\n[GameId  "1"]'),
+            ("games.pgn", f'[FEN "{START}"]', f'[FEN "{START}"]\n[FEN  "{WITHOUT_KNIGHT}"]'),
+            ("games.pgn", '[Round "1"]', '[Round "1"]\n[Round\t"3"]'),
+            ("fastchess.log", first_start, first_start * 2),
+            ("fastchess.log", first_start, ""),
+            ("fastchess.log", f'"start_fen": "{START}"', f'"start_fen": "{WITHOUT_KNIGHT}"'),
+            ("fastchess.log", '"white": "fisher-a"', '"white": "fisher-b"'),
+            ("fastchess.log", '"black": "fisher-b"', '"black": "fisher-a"'),
             ("fastchess.log", '"game_finished", "game": 3', '"game_finished", "game": 5'),
             ("fastchess.log", '"round": 2', '"round": 3'),
             ("fastchess.log", "Started game 1 of 4", "Started game 1 of 8"),
         ):
-            with self.subTest(file=file, old=old):
+            with self.subTest(file=file, old=old, new=new):
                 path = other / file
                 original = path.read_text()
                 path.write_text(original.replace(old, new, 1))

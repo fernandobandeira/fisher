@@ -23,13 +23,13 @@ The weekly published suite is independent of the merge gates. GitHub notifies th
 
 The weekly [real-clock match](../../.github/workflows/clock-match.yml) plays 1,000 release games with one fisher binary as both engines at `10/1`. Two runners each play 250 complete color pairs in parallel. They share the same sequence through the 200 checked-in openings. The first part starts at opening 1 and covers game IDs 1–500. The second starts at opening 51 and covers game IDs 501–1,000. Each runner uses half its available cores rounded down (at least one) and gives fastchess a time margin of zero.
 
-A pass requires both parts, the exact 1,000 game IDs in the PGN and finish events, the expected starting position and colors for each pair, normal endings, and legal replay with matching ply counts and results. Each PGN record needs an explicit `Result` header and accepts the pinned writer's movetext. This consists of move numbers, standard algebraic notation for legal moves, brace comments and one matching final result. A console finish must agree with the JSON finish on the result. A loss on time, illegal move or abnormal reason fails the match even if the JSON termination says `normal`.
+A hosted pass requires both parts, the exact 1,000 game IDs in the PGN and finish events, the expected starting position and colors for each pair, normal endings, and legal replay with matching ply counts and results. Each PGN record needs an explicit `Result` header and accepts the pinned writer's movetext. This consists of move numbers, standard algebraic notation for legal moves, brace comments and one matching final result. A console finish must agree with the JSON finish on the result. A loss on time, illegal move or abnormal reason fails the match even if the JSON termination says `normal`.
 
 ### Recognized JSON events
 
 `tournament_started`, `game_started`, `move`, `game_finished`, `tournament_finished`, and `game_aborted`.
 
-A `game_aborted` event fails the match and counts as an interruption. If its reason records a loss on time, it also counts as a loss on time. The other five kinds can contribute to a pass. There must be exactly one tournament finish, with reason `completed`.
+A `game_aborted` event fails the match and counts as an interruption. If its reason records a loss on time, it also counts as a loss on time. The other five kinds can contribute to a pass. Each part must have exactly one tournament finish, with reason `completed`.
 
 ### Diagnostics and evidence
 
@@ -45,7 +45,7 @@ The summary reports the sum of the available play durations and the longest part
 
 After a loss on time, fastchess sends `stop` to a started engine and makes a second read of up to ten seconds if the first read yielded no usable `bestmove`. What consumed the full allowance in individual games remains unknown. [Pinned timeout handler](https://github.com/Disservin/fastchess/blob/d7b47e8dec6b564aaf4cbb2922ab37e6c6761e75/app/src/matchmaking/match/match.cpp#L738-L763) · [Delayed run](https://github.com/fernandobandeira/fisher/actions/runs/45683651168)
 
-To repeat it locally, install the [pinned fastchess release](../../scripts/install-fastchess) and install the replay library in a virtual environment with the same hash checks and build isolation settings as [the workflow](../../.github/workflows/clock-match.yml). Run [the match script](../../scripts/check-clock-match) with the path to fastchess and a new evidence directory to play all 1,000 games on one runner. To repeat the hosted layout, use `--part 1` and `--part 2` with evidence directories named `clock-match-1` and `clock-match-2` under the same parent. Run `scripts/check-clock-match --join PART_ARTIFACTS NEW_EVIDENCE_DIRECTORY`, where `PART_ARTIFACTS` is the parent directory.
+To repeat it locally, install the [pinned fastchess release](../../scripts/install-fastchess) and install the replay library in a virtual environment with the same hash checks and build isolation settings as [the workflow](../../.github/workflows/clock-match.yml). Run [the match script](../../scripts/check-clock-match) with the path to fastchess and a new evidence directory to play all 1,000 games on one runner. To repeat the hosted layout, use `--part 1` and `--part 2` with evidence directories named `clock-match-1` and `clock-match-2` under the same parent. Run `scripts/check-clock-match --join PART_ARTIFACTS NEW_EVIDENCE_DIRECTORY`, where `PART_ARTIFACTS` is the parent directory. Put the new evidence directory outside that parent. The join checks the schedule and both parts. The single-runner command skips these checks.
 
 ### Real-clock match limits
 

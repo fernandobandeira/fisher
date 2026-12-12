@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""Report one supplied observation of the nightly mutation calendar."""
+
+from datetime import date, datetime, time, timedelta
+import json
+import re
+import sys
+
+
+DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+CLOCK = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
+INSTANT = re.compile(DAY.pattern + "T" + CLOCK.pattern + r":[0-5][0-9]Z")
+IDENTITY = ("run_id", "run_attempt")
+CHECKOUT = ("revision", "tree")
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key.")
+        result[key] = value
+    return result
+
+
+def reject_constant(_value):
+    raise ValueError("Expected a JSON value.")
+
+
+def fields(value, keys, label):
+    if not isinstance(value, dict) or value.keys() != set(keys):
+        raise ValueError(f"{label} requires exactly these keys: {', '.join(keys)}.")
+
+
+def integer(value, label, *, positive=True):
+    if type(value) is not int or (positive and value <= 0):
+        expected = "a positive integer" if positive else "an integer"
+        raise ValueError(f"{label} requires {expected}.")
+    return value
+
+
+def array(value, label):
+    if not isinstance(value, list):
+        raise ValueError(f"{label} requires an array.")
+    return value
+
+
+def boolean(value, label):
+    if type(value) is not bool:
+        raise ValueError(f"{label} requires a boolean.")
+
+
+def iso(value, pattern, parse, label):
+    if not isinstance(value, str) or not pattern.fullmatch(value):
+        raise ValueError(f"{label} has an invalid date or time format.")
+    return parse(value)
+
+
+def parse_instant(value, label):
+    return iso(value, INSTANT, lambda stamp: datetime.fromisoformat(stamp[:-1]), label)
+
+
+def validate_identity(value, label):
+    for key in IDENTITY:
+        integer(value[key], f"{label}.{key}")
+
+
+def validate_checkout(value, label):
+    validate_identity(value, label)
+    for key in CHECKOUT:
+        if not isinstance(value[key], str):
+            raise ValueError(f"{label}.{key} requires a string.")
+
+
+def validate_attempt(record):
+    fields(record, (*IDENTITY, "night", "slot", "selection", "first_execution_at", "ended",
+                    "result"), "attempt")
+    validate_identity(record, "attempt")
+    boolean(record["ended"], "ended")
+    if record["night"] is not None:
+        iso(record["night"], DAY, date.fromisoformat, "night")
+    if record["slot"] is not None:
+        integer(record["slot"], "slot", positive=False)
+    if record["first_execution_at"] is not None:
+        parse_instant(record["first_execution_at"], "first_execution_at")
+
+    selection = record["selection"]
+    if selection is not None:
+        fields(selection, (*IDENTITY, *CHECKOUT, "at", "main_tip_verified"), "selection")
+        validate_checkout(selection, "selection")
+        parse_instant(selection["at"], "selection.at")
+        boolean(selection["main_tip_verified"], "main_tip_verified")
+
+    result = record["result"]
+    if result is not None:
+        fields(result, (*IDENTITY, *CHECKOUT, "status"), "result")
+        validate_checkout(result, "result")
+        if result["status"] not in ("passed", "failed", "unknown"):
+            raise ValueError("Invalid result status.")
+
+
+def validate(observation):
+    fields(observation, ("policy", "now", "attempts"), "observation")
+    now = parse_instant(observation["now"], "now")
+    policy = observation["policy"]
+    fields(policy, ("first_night", "selection_time", "deadline_minutes", "retry_offsets_minutes"),
+           "policy")
+    first = iso(policy["first_night"], DAY, date.fromisoformat, "first_night")
+    selection_time = iso(policy["selection_time"], CLOCK, time.fromisoformat, "selection_time")
+    deadline = timedelta(minutes=integer(policy["deadline_minutes"], "deadline_minutes"))
+    offsets = [0]
+    for value in array(policy["retry_offsets_minutes"], "retry_offsets_minutes"):
+        if integer(value, "retry offset") <= offsets[-1]:
+            raise ValueError("Retry offsets must be strictly ascending.")
+        offsets.append(value)
+    retries = [timedelta(minutes=offset) for offset in offsets]
+
+    seen = set()
+    for record in array(observation["attempts"], "attempts"):
+        validate_attempt(record)
+        identity = tuple(record[key] for key in IDENTITY)
+        if identity in seen:
+            raise ValueError("Duplicate run and attempt.")
+        seen.add(identity)
+
+    return now, datetime.combine(first, selection_time), retries, deadline
+
+
+def utc(instant):
+    return instant.isoformat(timespec="seconds") + "Z"
+
+
+def expected_nights(now, first_due, offsets, deadline):
+    days = (now - first_due).days + 1
+    # Bound the instants of every expected night, or the first configured night
+    # if the observation is earlier than that.
+    last_due = first_due + timedelta(days=max(0, days - 1))
+    if max(offsets[-1], deadline) > datetime.max - last_due:
+        raise ValueError("A retry or deadline falls outside the four-digit year range.")
+
+    nights = {}
+    for day in range(days):
+        first_slot = first_due + timedelta(days=day)
+        night = first_slot.date().isoformat()
+        slots = []
+        for slot, offset in enumerate(offsets):
+            due = first_slot + offset
+            slots.append({"slot": slot, "due": utc(due),
+                          "status": "no-record" if due <= now else "not-due", "records": []})
+        nights[night] = {"night": night, "deadline": utc(first_slot + deadline),
+                         "slots": slots, "status": "pending", "reasons": [], "passes": []}
+    return nights
+
+
+def attribution_reason(record, nights, first_night, slot_count):
+    night, slot = record["night"], record["slot"]
+    if night is None:
+        return "no-night"
+    if slot is None:
+        return "no-slot"
+    if night < first_night:
+        return "night-before-first"
+    if night not in nights:
+        return "night-not-due"
+    if not 0 <= slot < slot_count:
+        return "slot-out-of-range"
+    return None
+
+
+def same_fields(left, right, keys):
+    return all(left[key] == right[key] for key in keys)
+
+
+def evidence(record, due, observed_at):
+    selection, result = record["selection"], record["result"]
+    reasons = []
+    if selection is None:
+        reasons.append("no-selection")
+    else:
+        if not selection["main_tip_verified"]:
+            reasons.append("tip-not-verified")
+        if not same_fields(selection, record, IDENTITY):
+            reasons.append("selection-other-attempt")
+        if selection["at"] > observed_at:
+            reasons.append("selection-after-observation")
+
+    if result is None:
+        reasons.append("no-result")
+    else:
+        if not same_fields(result, record, IDENTITY):
+            reasons.append("result-other-attempt")
+        if selection is not None and not same_fields(result, selection, CHECKOUT):
+            reasons.append("result-other-revision")
+    executed = record["first_execution_at"]
+    execution_skew = []
+    if executed is not None and executed > observed_at:
+        execution_skew.append("first-execution-after-observation")
+    if not reasons and result["status"] == "failed":
+        return True, False, execution_skew
+
+    if result is not None and result["status"] == "unknown":
+        reasons.append("result-unknown")
+    if not record["ended"]:
+        reasons.append("not-ended")
+    if selection is not None and due is not None and selection["at"] < due:
+        reasons.append("selection-before-due")
+    reasons.extend(execution_skew)
+    if executed is None:
+        reasons.append("no-first-execution")
+    elif selection is not None and selection["at"] >= executed:
+        reasons.append("selection-not-before-execution")
+
+    full_pass = due is not None and not reasons and result["status"] == "passed"
+    return False, full_pass, reasons
+
+
+def attempt_order(record):
+    # Use the reported labels even when they fall outside the calendar.
+    night, slot = record["night"], record["slot"]
+    return night is None, night, slot is None, slot, record["run_id"], record["run_attempt"]
+
+
+def latest_due_slot(selected, first_due, offsets):
+    # Each slot recurs daily. Find its last occurrence without extending the
+    # observed calendar when a selection timestamp is ahead of the clock.
+    latest = None
+    for slot, offset in enumerate(offsets):
+        days = (selected - first_due - offset).days
+        if days < 0:
+            break
+        night = first_due + timedelta(days=days)
+        candidate = (night + offset, night, slot)
+        if latest is None or candidate > latest:
+            latest = candidate
+    if latest is None:
+        return None
+    due, night, slot = latest
+    return {"night": night.date().isoformat(), "slot": slot, "due": utc(due)}
+
+
+def describe(record, reason, due, observed_at, first_due, offsets):
+    failure, full_pass, reasons = evidence(record, due, observed_at)
+    delay = latest = None
+    selection = record["selection"]
+    if selection is not None:
+        selected = datetime.fromisoformat(selection["at"][:-1])
+        if due is not None:
+            elapsed = selected - datetime.fromisoformat(due[:-1])
+            delay = int(elapsed.total_seconds())
+        latest = latest_due_slot(selected, first_due, offsets)
+    return {
+        "record": record, "attribution_reason": reason, "confirmed_failure": failure,
+        "full_pass": full_pass, "reasons": reasons, "selection_delay_seconds": delay,
+        "latest_due_slot": latest,
+    }
+
+
+def report(observation):
+    now, first_due, offsets, deadline = validate(observation)
+    nights = expected_nights(now, first_due, offsets, deadline)
+    output = {
+        "observed_at": observation["now"], "nights": list(nights.values()), "attempts": [],
+        "unattributed": [], "failures": [], "unconfirmed": [], "live": [],
+    }
+    for record in sorted(observation["attempts"], key=attempt_order):
+        reason = attribution_reason(record, nights, observation["policy"]["first_night"],
+                                    len(offsets))
+        night = nights[record["night"]] if reason is None else None
+        slot = night["slots"][record["slot"]] if night is not None else None
+        entry = describe(record, reason, slot["due"] if slot is not None else None,
+                         observation["now"], first_due, offsets)
+        if entry["confirmed_failure"]:
+            output["failures"].append(entry)
+        elif not entry["full_pass"] and record["result"] is not None:
+            if record["result"]["status"] in ("passed", "failed"):
+                output["unconfirmed"].append(entry)
+        if not record["ended"]:
+            output["live"].append(entry)
+        if night is None:
+            output["unattributed"].append(entry)
+            continue
+
+        output["attempts"].append(entry)
+        slot["status"] = "recorded"
+        identity = {key: record[key] for key in IDENTITY}
+        slot["records"].append(identity)
+        if entry["confirmed_failure"]:
+            night["status"] = "failed"
+        if entry["full_pass"]:
+            night["passes"].append({**identity, **{key: record["selection"][key] for key in CHECKOUT}})
+        night["reasons"].extend(entry["reasons"])
+
+    for night in nights.values():
+        if night["status"] == "failed":
+            night["reasons"] = []
+        elif night["passes"]:
+            night["status"] = "passed"
+            night["reasons"] = []
+        else:
+            if observation["now"] >= night["deadline"]:
+                night["status"] = "unknown"
+            night["reasons"] = sorted(set(night["reasons"])) or ["no-record"]
+    return output
+
+
+def main():
+    try:
+        if len(sys.argv) != 1:
+            raise ValueError("Supply one observation on standard input.")
+        raw = sys.stdin.buffer.read().decode("utf-8")
+        observation = json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant)
+        output = json.dumps(report(observation), allow_nan=False)
+    except (ValueError, OverflowError, RecursionError) as error:
+        print(f"Invalid observation: {error}", file=sys.stderr)
+        return 2
+    print(output)
+    return 0
+
+
+if __name__ == "__main__":
+    # The observation schema has no upper bound on identity or slot integers.
+    if hasattr(sys, "set_int_max_str_digits"):
+        sys.set_int_max_str_digits(0)
+    sys.exit(main())

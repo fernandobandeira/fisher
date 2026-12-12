@@ -85,6 +85,7 @@ class NightlyResultTest(unittest.TestCase):
         path = self.artifacts / f"mutation-part-{number}"
         first = {key: value for key, value in mutants[0].items() if key != "diff"}
         self.guard.write_test_part(path, first, summary)
+        (path / self.guard.KILL_LOG).write_text("")
         report_path = path / "outcomes.json"
         report = json.loads(report_path.read_text())
         baseline, scenario = report["outcomes"]
@@ -377,13 +378,14 @@ class NightlyResultTest(unittest.TestCase):
                         "spans": [{"file_name": mutant["file"], "is_primary": True}]},
         }) + "\n")
 
-    def add_watchdog_record(self, path, *, scenario="scenario.log", baseline=False):
-        executable = "/target/fixture-abc"
-        (path / self.guard.KILL_LOG).write_text(
-            "Mutation watchdog killed fixture-abc (PID 42, memory 30 KiB) with SIGKILL. "
-            "per-process limit 20 KiB, combined memory 30 KiB.\t"
-            + json.dumps({"baseline": baseline, "scenario": scenario, "executable": executable}) + "\n",
-        )
+    def add_watchdog_record(self, path, *, scenario="scenario.log", baseline=False,
+                            executable="/target/fixture-abc"):
+        with (path / self.guard.KILL_LOG).open("a") as stream:
+            stream.write(
+                f"Mutation watchdog killed {Path(executable).name} (PID 42, memory 30 KiB) with SIGKILL. "
+                "per-process limit 20 KiB, combined memory 30 KiB.\t"
+                + json.dumps({"baseline": baseline, "scenario": scenario, "executable": executable}) + "\n",
+            )
         with (path / scenario).open("a") as stream:
             stream.write(json.dumps({
                 "reason": "compiler-artifact", "package_id": "path+file:///fixture#fixture@0.1.0",
@@ -513,6 +515,123 @@ class NightlyResultTest(unittest.TestCase):
                         stream.write('{"reason":"compiler-artifact","profile":{"test":true,"test":false}}\n')
                 result = self.assert_verdict("failed", "first mutant survived")
                 self.assertEqual(result["verified_parts"], [0, 1])
+
+    def test_watched_log_output_preserves_each_verified_failure(self):
+        outputs = {
+            "deep": '{"test-output":' + "[" * 1600 + "]" * 1600 + "}\n",
+            "beyond parser limit": '{"test-output":' + "[" * 200000 + "]" * 200000 + "}\n",
+            "non-finite artifact": '{"reason":"compiler-artifact","data":NaN}\n',
+        }
+        for summary, reason in (
+            ("MissedMutant", "first mutant survived"),
+            ("CaughtMutant", "no longer survives"),
+            ("Timeout", "first mutant timed out"),
+        ):
+            self.registry.clear()
+            if summary == "CaughtMutant":
+                self.reviewed(0)
+            for kind, output in outputs.items():
+                for before in (False, True):
+                    for valid_sibling in (True, False):
+                        with self.subTest(summary=summary, kind=kind, before=before,
+                                          valid_sibling=valid_sibling):
+                            path = self.part(0, summary)
+                            self.add_watchdog_record(path)
+                            sibling = self.part(1)
+                            if not valid_sibling:
+                                (sibling / "outcomes.json").write_text('{"outcomes":[],"outcomes":[]}')
+                            target = path / "scenario.log"
+                            clean = target.read_text()
+                            target.write_text(output + clean if before else clean + output)
+                            if kind == "non-finite artifact" and before:
+                                result = self.assert_verdict("unknown", "Non-finite JSON number")
+                                self.assertEqual(result["verified_parts"], [1] if valid_sibling else [])
+                            else:
+                                result = self.assert_verdict("failed", reason)
+                                self.assertEqual(result["verified_parts"], [0, 1] if valid_sibling else [0])
+                                reasons = "\n".join(result["reasons"])
+                                if kind == "beyond parser limit" and before:
+                                    self.assertIn("Could not validate watchdog attribution", reasons)
+                                if not before:
+                                    self.assertNotIn("Could not validate watchdog attribution", reasons)
+
+    def test_watchdog_checks_ambiguous_artifacts_before_the_match(self):
+        self.part(1)
+        path = self.part(0)
+        self.add_watchdog_record(path)
+        target = path / "scenario.log"
+        complete = target.read_text()
+        for members, error in (
+            (r'"re\u0061son":"compiler-artifact","reason":"output"', "Duplicate JSON key 'reason'"),
+            (r'"reason":"output","re\u0061son":"co\u006dpiler-artifact"', "Duplicate JSON key 'reason'"),
+            ('"reason":"compiler-artifact","data":1e400', "Non-finite JSON number"),
+        ):
+            with self.subTest(members=members):
+                target.write_text("{" + members + "}\n" + complete)
+                result = self.assert_verdict("unknown", error)
+                self.assertEqual(result["verified_parts"], [1])
+
+    def test_watchdog_selector_resource_failure_cannot_supply_a_pass(self):
+        self.part(1)
+        path = self.part(0)
+        self.add_watchdog_record(path)
+        target = path / "scenario.log"
+        original = target.read_text()
+        deep = '{"test-output":' + "[" * 200000 + "]" * 200000 + "}\n"
+        with self.assertRaises(RecursionError):
+            self.guard.test_artifact("/target/fixture-abc", (deep,))
+        target.write_text(original + deep)
+        result = self.assert_verdict("passed")
+        self.assertEqual(result["verified_parts"], [0, 1])
+        self.assertIn("Charged to mutants: 1", self.log.getvalue())
+        target.write_text(deep + original)
+        result = self.assert_verdict("unknown", "Could not complete full mutation reconciliation")
+        self.assertEqual(result["verified_parts"], [0, 1])
+
+    def test_watchdog_checks_each_executable_through_its_first_match(self):
+        self.part(1)
+        path = self.part(0)
+        self.add_watchdog_record(path)
+        target = path / "scenario.log"
+        with_first_match = target.read_text()
+        self.add_watchdog_record(path, executable="/target/fixture-other")
+        with_both_matches = target.read_text()
+        deep = '{"test-output":' + "[" * 200000 + "]" * 200000 + "}\n"
+        target.write_text(with_both_matches + deep)
+        result = self.assert_verdict("passed")
+        self.assertEqual(result["verified_parts"], [0, 1])
+        self.assertIn("Charged to mutants: 2", self.log.getvalue())
+
+        second_match = with_both_matches[len(with_first_match):]
+        duplicate = second_match.replace('"test": true', r'"te\u0073t": false, "test": true')
+        target.write_text(with_first_match + duplicate + deep)
+        result = self.assert_verdict("unknown", "Duplicate JSON key 'test'")
+        self.assertEqual(result["verified_parts"], [1])
+
+        target.write_text(with_first_match + second_match.replace("fixture-other", "fixture-abc"))
+        self.log.truncate(0)
+        self.log.seek(0)
+        self.assert_verdict("passed")
+        self.assertIn("Charged to mutants: 1", self.log.getvalue())
+        self.assertIn("Not attributable: 1", self.log.getvalue())
+        target.write_text(with_first_match + duplicate.replace("fixture-other", "fixture-abc"))
+        result = self.assert_verdict("unknown", "Duplicate JSON key 'test'")
+        self.assertEqual(result["verified_parts"], [1])
+
+    def test_watchdog_match_does_not_stop_compiler_diagnostics(self):
+        self.part(1)
+        path = self.part(0, "Unviable")
+        self.add_compiler_error(path)
+        target = path / "scenario.log"
+        diagnostic = target.read_text()
+        self.add_watchdog_record(path)
+        watched = target.read_text()
+        target.write_text(watched + diagnostic)
+        self.assertEqual(self.assert_verdict("passed")["verified_parts"], [0, 1])
+        self.assertIn("Charged to mutants: 1", self.log.getvalue())
+        target.write_text(watched + diagnostic.replace('"level": "error"', '"level": "error", "level": "warning"'))
+        result = self.assert_verdict("unknown", "Duplicate JSON key 'level'")
+        self.assertEqual(result["verified_parts"], [1])
 
     def test_only_cargo_record_kinds_read_by_each_guard_are_strict(self):
         self.part(1)

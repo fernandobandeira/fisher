@@ -10,8 +10,9 @@ from pathlib import Path
 import re
 
 
-VERSION = 1
+VERSION = 1  # Offline draft. Earlier private snapshots are unsupported.
 ATTEMPT_KINDS = ("nightly", "full-mutation", "push-check")
+FAILURE_IDENTITY = ("run_id", "run_attempt", "revision", "tree")
 TERMINAL = ("passed", "failed", "cancelled")
 UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z")
 
@@ -138,13 +139,51 @@ def validate_event(record):
         raise ValueError("unknown history record kind")
 
 
+def failure_identity(record):
+    return tuple(record[key] for key in FAILURE_IDENTITY)
+
+
+def mutation_sightings(records):
+    return {canonical({**record, "findings": [finding]})
+            for record in records if record["kind"] in ("nightly", "full-mutation")
+            for finding in record["findings"]}
+
+
+def validate_failure_evidence(evidence, history, nightly_status):
+    object_fields(evidence, "observed_at failures events")
+    utc(evidence["observed_at"])
+    require(all(record["at"] <= evidence["observed_at"] for record in history),
+            "history observation follows the failure evidence read")
+    failures, events = evidence["failures"], evidence["events"]
+    require(isinstance(failures, list) and isinstance(events, list),
+            "expected calendar failures and retained mutation events")
+    for failure in failures:
+        object_fields(failure, " ".join(FAILURE_IDENTITY))
+        validate_run(failure)
+        validate_pin(failure)
+    require(nightly_status != "failed" or failures,
+            "failed nightly summary has no confirmed calendar failure")
+    for event in events:
+        validate_event(event)
+        require(event["kind"] in ("nightly", "full-mutation") and event["findings"],
+                "expected a retained mutation event with verified findings")
+        require(event["at"] <= evidence["observed_at"],
+                "retained mutation observation follows the failure evidence read")
+
+    retained = {failure_identity(event) for event in events if event["kind"] == "nightly"}
+    require(all(failure_identity(failure) in retained for failure in failures),
+            "confirmed calendar failure lacks verified retained evidence")
+    require(mutation_sightings(history) == mutation_sightings(events),
+            "mutation history does not match the complete verified retained sightings")
+
+
 def read_snapshot(path):
     with path.open(encoding="utf-8") as source:
         value = json.load(source, object_pairs_hook=unique_object,
                           parse_float=reject_number, parse_constant=reject_number)
     require(isinstance(value, dict) and type(value.get("version")) is int
             and value["version"] == VERSION, "unsupported recovery evidence version")
-    object_fields(value, "version history main candidate nightly_status")
+    object_fields(value, "version history main candidate nightly_status failure_evidence")
     require(value["nightly_status"] in ("passed", "failed", "unknown"), "unknown nightly status")
     main = object_fields(value["main"], "revision tree push_check")
     validate_pin(main)
@@ -172,6 +211,7 @@ def read_snapshot(path):
         require(record["at"] >= last, "history acquisition time moved backwards")
         last = record["at"]
         seen.add(encoded)
+    validate_failure_evidence(value["failure_evidence"], value["history"], value["nightly_status"])
     return value
 
 
@@ -181,6 +221,7 @@ class Attempts:
         self.runs = defaultdict(set)
         self.starts = defaultdict(set)
         self.terminals = defaultdict(set)
+        self.nonterminal_reads = {}
         self.findings = set()
         self.pushes = {}
 
@@ -196,8 +237,10 @@ class Attempts:
             self.terminals[identity].add((record["status"], record["completed_at"]))
             if identity not in self.records or self.records[identity]["status"] not in TERMINAL:
                 self.records[identity] = record
-        elif identity not in self.terminals:
-            self.records[identity] = record
+        else:
+            self.nonterminal_reads[identity] = max(record["at"], self.nonterminal_reads.get(identity, ""))
+            if identity not in self.terminals:
+                self.records[identity] = record
         if kind == "push-check":
             tip = pin(record)
             rank = record["created_at"], identity
@@ -205,8 +248,10 @@ class Attempts:
                 self.pushes[tip] = rank
 
     def conflict(self, identity):
+        terminals = self.terminals.get(identity, ())
         return (len(self.runs[identity[0]]) > 1 or len(self.starts[identity]) > 1
-                or len(self.terminals[identity]) > 1)
+                or len(terminals) > 1
+                or (bool(terminals) and self.nonterminal_reads.get(identity, "") >= self.records[identity]["at"]))
 
     def current_push(self, tip, pointer):
         if pointer is None:
@@ -298,11 +343,25 @@ class Recovery:
         self.resolutions.append({**resolution, "incident_ids": sorted(ids)})
         return None
 
+    def failure_bindings(self, evidence):
+        by_attempt = defaultdict(set)
+        for key, incident in self.incidents.items():
+            if incident["kind"] == "nightly":
+                by_attempt[failure_identity(incident)].add(key)
+        failures = {failure_identity(record): record for record in evidence["failures"]}
+        bindings = []
+        for identity in sorted(failures):
+            ids = by_attempt[identity]
+            bindings.append({**failures[identity], "incident_ids": sorted(ids),
+                             "resolved_incident_ids": sorted(ids & self.resolved)})
+        return {"observed_at": evidence["observed_at"], "failures": bindings}
+
     def decision(self, snapshot):
         main = snapshot["main"]
         outstanding = self.incidents.keys() - self.resolved
         push = self.attempts.current_push(pin(main), main["push_check"])
-        work = not outstanding and push != "failed"
+        conflicting_push = main["push_check"] is not None and self.attempts.conflict(run(main["push_check"]))
+        work = not outstanding and push != "failed" and not conflicting_push
         landing = "hold"
         candidate = snapshot["candidate"]
         if candidate and candidate["head"] == candidate["reviewed_head"] and candidate["checks_passed"]:
@@ -314,6 +373,7 @@ class Recovery:
             "version": VERSION, "valid": True, "main": main, "push_status": push,
             "nightly_status": snapshot["nightly_status"],
             "ordinary_work_allowed": work, "landing": landing,
+            "failure_bindings": self.failure_bindings(snapshot["failure_evidence"]),
             "outstanding_incident_ids": sorted(outstanding),
             "incidents": [self.incidents[key] for key in sorted(self.incidents)],
             "verified_resolutions": self.resolutions, "rejected_resolutions": self.rejected,

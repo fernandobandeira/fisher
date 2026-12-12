@@ -2,10 +2,13 @@
 """Tests for the isolated search mutation priority experiment."""
 
 from pathlib import Path
+import re
+import runpy
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
 import search_mutation_priority as experiment
 from mutation_order import CaughtTests
 
@@ -15,6 +18,22 @@ SLOW = ("search", "tests::slow")
 LATE = ("search", "tests::late")
 NEW = ("search", "tests::new")
 OTHER = ("uci", "tests::other")
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_part_timeout_matches_ready_pull_request(self):
+        check = runpy.run_path(str(SCRIPTS / "test-check-prose"))
+        timeout = check["job_expression"]("mutation-part", "timeout-minutes")
+        ready = {"event_name": "pull_request", "event": {"pull_request": {"draft": False}}}
+        expected = check["evaluate"](timeout, github=ready)
+
+        template = SCRIPTS.parent / "docs/guardrails/search-priority-experiment.yml"
+        part_timeout = re.search(
+            r"(?m)^  part:\n(?:    [^\n]*\n)*?    timeout-minutes: (\d+)$",
+            template.read_text(encoding="utf-8"),
+        )
+        self.assertIsNotNone(part_timeout, "The experiment part job needs a timeout")
+        self.assertEqual(int(part_timeout[1]), expected)
 
 
 class ReplayTests(unittest.TestCase):

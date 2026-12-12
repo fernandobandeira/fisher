@@ -1,0 +1,544 @@
+#!/usr/bin/env python3
+"""Validate trial evidence and stage reports for Fisher's production merger."""
+
+from collections import Counter
+from datetime import datetime, timezone
+from hashlib import sha256
+from http.client import IncompleteRead
+from pathlib import Path, PurePosixPath
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+import argparse
+import json
+import math
+import os
+import re
+import runpy
+import subprocess
+import sys
+import time
+
+SCOPE = ("fisher", "xtask")
+ARMS = (16, 4)
+PREFIX = "fisher-5gt-v2-"
+REPO = "fernandobandeira/fisher"
+REF = "refs/heads/trial/fisher-5gt-16-then-4-v2"
+BRANCH = REF.removeprefix("refs/heads/")
+WORKFLOW = ".github/workflows/fisher-5gt-16-then-4-v2.yml"
+WORKFLOW_NAME = "Fisher 5gt 16 then 4 trial v2"
+MUTANTS_VERSION = "27.1.0"
+NEXTEST_VERSION = "0.9.152"
+STARTING = re.compile(r"^    Starting (\d+) tests? across ([1-9]\d*) binar(?:y|ies)(?: \((\d+) tests? skipped\))?$")
+STATUS = re.compile(r"^\s*([A-Z][A-Z0-9 /+_-]*?)\s+\[([^\]]*)\](?:\s+(.*))?$")
+TEST_POSITION = re.compile(r"\(\s*(\d+)\s*/\s*(\d+)\) ([\w-]+)(::\S+)? (\S+)")
+DURATION = re.compile(r"\s*\d+\.\d{3}s")
+SUMMARY = re.compile(
+    r"^     Summary \[\s*\d+\.\d{3}s\] (\d+)(?:/(\d+))? tests? run: "
+    r"(\d+) passed(?: \((?:(\d+) slow(?:, )?)?(?:(\d+) leaky)?\))?"
+    r"(?:, (\d+) failed)?, (\d+) skipped$"
+)
+RETRY = re.compile(r"^\s*(?:TRY\s+\d+\b|FLAKY\b|RETRY(?:ING)?\b)|\d+ retried\b", re.I)
+TIMEOUT = re.compile(r"^\s*(?:TIMEOUT(?:-PASS)?(?=\s|$)|\*\*\* result: Timeout\b)")
+SIGNAL = re.compile(
+    r"^\s*(?:SIG[A-Z0-9 ]*|ABORT(?: SIG \d+)?|SEGFAULT|SIGNAL|KILL|TERM)\s+\["
+    r"|\bsignal\s*(?:[:#=]\s*|\s+)(?:\d+|SIG[A-Z0-9]+)\b|\bSIG(?:KILL|TERM|SEGV|ABRT|BUS|ILL|FPE)\b"
+)
+FOOTER = "This part of the mutation check gives no verdict. Run scripts/check-mutants without arguments for a verdict."
+CARGO_PROGRESS = re.compile(
+    r"    Blocking waiting for file lock on package cache|    Updating crates\.io index"
+    r"| Downloading crates \.\.\.|  Downloaded [\w-]+ v[0-9][\w.+-]*"
+)
+
+
+def only_branch_run(pages, run_id, head):
+    rows = [row for page in pages for row in page["workflow_runs"]]
+    if not pages or any(type(page["total_count"]) is not int or page["total_count"] != len(rows)
+                        for page in pages):
+        raise ValueError("Branch run listing is incomplete or changed during pagination.")
+    if len(rows) != 1:
+        raise ValueError("Expected exactly one run across the entire trial branch history.")
+    run, = rows
+    validate_run(run, run_id, head)
+    return run
+
+
+def validate_run(run, run_id, head):
+    if (type(run["id"]) is not int or type(run["workflow_id"]) is not int or run["workflow_id"] < 1
+            or type(run["run_attempt"]) is not int
+            or (run["id"], run["head_sha"], run["head_branch"], run["path"], run["event"], run["run_attempt"],
+                run["repository"]["full_name"], run["head_repository"]["full_name"], run["name"],
+                run["pull_requests"]) != (run_id, head, BRANCH, WORKFLOW, "push", 1, REPO, REPO, WORKFLOW_NAME, [])):
+        raise ValueError("Run does not identify the first Fisher trial push on the exact ref, head and workflow.")
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, newurl):
+        return None
+
+
+def api_page(opener, request):
+    for attempt in range(3):
+        try:
+            with opener.open(request, timeout=10) as response:
+                return json.load(response), response.headers.get("Link", "")
+        except HTTPError as error:
+            if error.code not in {408, 429, 500, 502, 503, 504}:
+                raise
+        except (URLError, TimeoutError, ConnectionResetError, IncompleteRead):
+            pass
+        if attempt < 2:
+            time.sleep(attempt + 1)
+    raise ValueError("GitHub branch history read exhausted its retry budget.")
+
+
+def branch_pages(token):
+    if not token:
+        raise ValueError("Branch history read requires the inventory job's Actions read token.")
+    opener = build_opener(NoRedirect())
+    pages = []
+    for page in range(1, 11):
+        # Request numeric pages on the same fixed host. Never follow a supplied URL with a token.
+        query = urlencode({"branch": BRANCH, "per_page": 100, "page": page})
+        request = Request(f"https://api.github.com/repos/{REPO}/actions/runs?{query}", headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+        })
+        payload, links = api_page(opener, request)
+        pages.append(payload)
+        if 'rel="next"' not in links:
+            return pages
+    raise ValueError("Branch history exceeded the pagination limit.")
+
+
+def timestamp(value):
+    match = re.fullmatch(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?Z", value)
+    if not match:
+        raise ValueError(f"Expected UTC timestamp: {value}")
+    fraction = (match[2] or "").ljust(6, "0")[:6]
+    return datetime.fromisoformat(match[1]).replace(microsecond=int(fraction), tzinfo=timezone.utc)
+
+
+def read_json(path):
+    def unique_object(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError(f"Duplicate JSON key in {path}.")
+        return result
+
+    return json.loads(path.read_bytes(), object_pairs_hook=unique_object)
+
+
+def load_guard(source):
+    sys.path.insert(0, str(source / "scripts"))
+    return runpy.run_path(str(source / "scripts/check-mutants"))
+
+
+def identity(mutant):
+    return json.dumps(mutant, sort_keys=True)
+
+
+def inventory_counts(expected):
+    counts = Counter(mutant["package"] for mutant in expected)
+    if counts.keys() != set(SCOPE):
+        raise ValueError(f"Expected both packages in the unsplit list. Found {dict(counts)}.")
+    if len({identity(mutant) for mutant in expected}) != len(expected):
+        raise ValueError("Duplicate mutants in the unsplit list.")
+    return counts
+
+
+def inventory(guard, source, destination):
+    guard["check_version"]()
+    command = guard["mutation_command"](4, SCOPE)
+    raw = subprocess.check_output([*command, "--list", "--json"], cwd=source, timeout=90)
+    inventory_counts(json.loads(raw))
+    with destination.open("xb") as output:
+        output.write(raw)
+
+
+def regular_file(directory, name):
+    relative = PurePosixPath(name)
+    path = directory / relative
+    if (relative.is_absolute() or ".." in relative.parts or relative.as_posix() != name
+            or path.resolve(strict=True) != path or not path.is_file()):
+        raise ValueError(f"Invalid or linked report path: {path}")
+    return path
+
+
+def nonempty_file(directory, name):
+    path = regular_file(directory, name)
+    if path.stat().st_size == 0:
+        raise ValueError(f"Empty evidence file: {path}")
+    return path
+
+
+def nextest_tests(lines, log, summary, allowed=None, skip_limit=None):
+    """Read verbose human nextest 0.9.152 output with one test thread and no retries."""
+    starts = [(index, STARTING.fullmatch(line)) for index, line in enumerate(lines)
+              if line.startswith("    Starting ")]
+    summaries = [(index, SUMMARY.fullmatch(line)) for index, line in enumerate(lines)
+                 if line.lstrip().startswith("Summary [")]
+    if (len(starts) != 1 or len(summaries) != 1 or not starts[0][1] or not summaries[0][1]
+            or starts[0][0] >= summaries[0][0]):
+        raise ValueError(f"Missing or ambiguous nextest start or summary in {log}.")
+    (begin, starting), (end, result) = starts[0], summaries[0]
+    total, binaries, skipped = (int(value or 0) for value in starting.groups())
+    ran, scheduled, passed, slow, leaky, failed, summary_skipped = (int(value or 0) for value in result.groups())
+    if (not 0 < ran <= total or scheduled != (total if ran < total else 0)
+            or skipped != summary_skipped or passed + failed != ran
+            or (allowed is not None and total != len(allowed))
+            or (skip_limit is not None and skipped > skip_limit)):
+        raise ValueError(f"Nextest summary contradicts the observed run or baseline in {log}.")
+    tests = {}
+    slow_tests = set()
+    active = None
+    for index, line in enumerate(lines):
+        if not (status := STATUS.fullmatch(line)):
+            continue
+        kind, duration, remainder = status.groups()
+        if kind not in {"START", "SLOW", "PASS", "LEAK", "FAIL"} or not begin < index < end:
+            raise ValueError(f"Unknown, misplaced or abnormal nextest status {kind!r} in {log}.")
+        if kind == "SLOW":
+            # Slow notices pad the counter with a dash and append the word "slow" to the duration.
+            if active is None or remainder is None or not remainder.endswith(" ".join(
+                (active[0] + active[1], active[2])
+            )):
+                raise ValueError(f"Unpaired nextest slow notice in {log}.")
+            slow_tests.add(active)
+            continue
+        position = TEST_POSITION.fullmatch(remainder or "")
+        if (not position or int(position[1]) != len(tests) + 1 or int(position[2]) != total):
+            raise ValueError(f"Invalid nextest test position in {log}: {line}")
+        test = position[3], position[4] or "", position[5]
+        if kind == "START":
+            if active is not None or duration.strip() or test in tests or (allowed is not None and test not in allowed):
+                raise ValueError(f"Unexpected nextest test start in {log}: {line}")
+            active = test
+        else:
+            if active != test or not DURATION.fullmatch(duration):
+                raise ValueError(f"Unpaired nextest test result in {log}: {line}")
+            tests[test] = kind
+            active = None
+    counts = Counter(tests.values())
+    if (active is not None or len(tests) != ran or len({test[:2] for test in tests}) > binaries
+            or counts["PASS"] + counts["LEAK"] != passed
+            or counts["LEAK"] != leaky or counts["FAIL"] != failed
+            or sum(tests[test] in {"PASS", "LEAK"} for test in slow_tests) != slow
+            or failed != int(summary == "CaughtMutant")
+            or (summary != "CaughtMutant" and ran != total)
+            or (failed and next(reversed(tests.values())) != "FAIL")):
+        raise ValueError(f"Nextest test rows contradict the summary or mutant outcome in {log}.")
+    cancellations = [(index, line.strip()) for index, line in enumerate(lines)
+                     if line.lstrip().startswith(("Cancelling due to ", "Killing due to "))]
+    if (len(cancellations) > int(bool(failed))
+            or any(reason != "Cancelling due to test failure" or not begin < index < end
+                   for index, reason in cancellations)
+            or (ran < total and not cancellations)):
+        raise ValueError(f"Nextest did not stop normally on its failed test in {log}.")
+    warnings = [re.fullmatch(r"warning: (\d+)/(\d+) tests were not run due to test failure "
+                             r"\(run with --no-fail-fast to run all tests, or run with --max-fail\)", line)
+                for line in lines if line.startswith("warning: ") and " not run" in line]
+    if (len(warnings) != int(ran < total)
+            or any(not note or (int(note[1]), int(note[2])) != (total - ran, total) for note in warnings)):
+        raise ValueError(f"Nextest fail-fast warning contradicts the summary in {log}.")
+    return tests, skipped
+
+
+def read_lab(guard, path, expected_mutants):
+    log = regular_file(path, guard["KILL_LOG"])
+    if log.stat().st_size > 0:
+        print(guard["report_watchdog_kills"]([path], SCOPE), end="")
+        raise ValueError(f"Watchdog logged a kill in {path.name}.")
+    planned = read_json(regular_file(path, "mutants.json"))
+    guard["verify_mutants"](expected_mutants, planned, path.name)
+    expected_packages = {mutant["package"] for mutant in expected_mutants}
+    if planned == [] and not (path / "outcomes.json").exists():
+        return [], None
+    report = read_json(regular_file(path, "outcomes.json"))
+    start, end = timestamp(report["start_time"]), timestamp(report["end_time"])
+    if end <= start or report["cargo_mutants_version"] != MUTANTS_VERSION or not planned:
+        raise ValueError(f"Invalid report timestamps or version in {path.name}.")
+    seen = set()
+    baseline = None
+    for index, item in enumerate(report["outcomes"]):
+        baseline_item = item["scenario"] == "Baseline"
+        if baseline_item != (index == 0):
+            raise ValueError(f"Expected exactly one leading baseline in {path.name}.")
+        log_path, diff_path = item["log_path"], item["diff_path"]
+        if baseline_item:
+            if diff_path is not None:
+                raise ValueError(f"Baseline has a diff path in {path.name}.")
+            evidence = [log_path]
+        else:
+            evidence = [log_path, diff_path]
+        for name in evidence:
+            if name in seen:
+                raise ValueError(f"Duplicate scenario log/diff path {name} in {path.name}.")
+            seen.add(name)
+        log = nonempty_file(path, log_path)
+        lines = log.read_text(errors="replace").splitlines()
+        if not baseline_item:
+            nonempty_file(path, diff_path)
+        if any(SIGNAL.search(line) for line in lines):
+            raise ValueError(f"Unexplained test or build signal in {path.name}/{log_path}.")
+        if any(RETRY.search(line) for line in lines):
+            raise ValueError(f"Retry marker in {path.name}/{log_path}.")
+        phases = [(phase["phase"], phase["process_status"]) for phase in item["phase_results"]]
+        durations = [phase["duration"] for phase in item["phase_results"]]
+        if any(type(duration) not in {int, float} or not math.isfinite(duration) or duration < 0
+               for duration in durations):
+            raise ValueError(f"Invalid phase duration in {log}.")
+        summary = item["summary"]
+        if summary == "Timeout":
+            raise ValueError(f"Mutant timeout in {path.name}/{log_path}.")
+        if any(TIMEOUT.match(line) for line in lines):
+            raise ValueError(f"Nextest or cargo-mutants timeout marker in {path.name}/{log_path}.")
+        if baseline_item:
+            expected = [("Build", "Success"), ("Test", "Success")]
+            tests, skipped = nextest_tests(lines, log, summary)
+            rosters = {package: set() for package in expected_packages}
+            for test in tests:
+                if test[0] not in rosters:
+                    raise ValueError(f"Unexpected baseline test scope in {log}.")
+                rosters[test[0]].add(test)
+            if not all(rosters.values()):
+                raise ValueError(f"Unexpected baseline test scope in {log}.")
+            baseline = rosters, skipped
+        else:
+            final = guard["NEXTEST_RESULTS"][summary]
+            expected = [("Build", "Success"), final] if final[0] == "Test" else [final]
+            if summary == "Unviable":
+                if any(STATUS.fullmatch(line) or line.lstrip().startswith(("Starting ", "Summary ["))
+                       for line in lines):
+                    raise ValueError(f"Unexpected nextest test rows in an unviable build: {log}.")
+            else:
+                rosters, skipped = baseline
+                package = item["scenario"]["Mutant"]["package"]
+                # A mixed baseline's skip count only bounds any one package from above.
+                nextest_tests(lines, log, summary, rosters[package], skip_limit=skipped)
+        if phases != expected:
+            raise ValueError(f"Unexpected phase results in {path.name}/{log_path}: {phases}")
+    results = guard["read_results"](path, allow_empty=True)
+    totals = Counter(outcome for _, outcome in results)
+    if (len(results) != report["total_mutants"] or report["success"] != 0
+            or any(report[field] != totals[outcome] for field, outcome in
+                   (("caught", "caught"), ("unviable", "unviable"), ("missed", "surviving"), ("timeout", "timeout")))):
+        raise ValueError(f"Mutation report count mismatch in {path.name}.")
+    return results, baseline
+
+
+def part_paths(reports, parts):
+    return [reports / f"{PREFIX}{parts}-{part}" for part in range(parts)]
+
+
+def verify_part_transcript(log, count):
+    lines = log.read_text().splitlines()
+    noun = "mutant" if count == 1 else "mutants"
+    discovery = [line for line in lines if re.fullmatch(r"Found \d+ mutants? to test", line)]
+    if (lines.count("Mutation scope: fisher, xtask") != 1 or lines[-1:] != [FOOTER]
+            or discovery != [f"Found {count} {noun} to test"]):
+        raise ValueError(f"Missing or incomplete production part transcript: {log}.")
+
+
+def verify_receipts(reports, digest, receipt, image, rust, *, comparison_present=False):
+    inventory_path = reports / f"{PREFIX}inventory"
+    paths = [path for parts in ARMS for path in part_paths(reports, parts)]
+    required = {inventory_path, *paths}
+    if comparison_present:
+        required.add(reports / f"{PREFIX}comparison")
+    if set(reports.iterdir()) != required or any(path.resolve() != path or not path.is_dir() for path in required):
+        raise ValueError("Unexpected, missing or linked inventory or part artifacts.")
+    raw = nonempty_file(inventory_path, "unsplit.json").read_bytes()
+    if sha256(raw).hexdigest() != digest:
+        raise ValueError("Unsplit listing differs from the pinned independent SHA-256.")
+    if nonempty_file(inventory_path, "receipt.txt").read_text().splitlines() != receipt:
+        raise ValueError("Inventory receipt does not match this run and source.")
+    listing = nonempty_file(inventory_path, "inventory.log").read_text().splitlines()
+    if listing.count("unsplit.json: OK") != 1:
+        raise ValueError("Inventory transcript lacks the pinned digest verification.")
+    runners = set()
+    for parts in ARMS:
+        for part, path in enumerate(part_paths(reports, parts)):
+            lines = nonempty_file(path, "receipt.txt").read_text().splitlines()
+            prefix = [*receipt, f"{part}/{parts}"]
+            if lines[:len(prefix)] != prefix or len(lines) != len(prefix) + 7:
+                raise ValueError(f"Stale, missing or malformed part receipt in {path.name}.")
+            runner = tuple(lines[len(prefix):])
+            platform, actual_image, cpu, memory, actual_rust, mutants, nextest = runner
+            if (platform != "Linux/X64" or actual_image != image or not cpu.isdecimal() or int(cpu) < 1
+                    or not memory.isdecimal() or int(memory) < 1 or actual_rust != rust
+                    or mutants != f"cargo-mutants {MUTANTS_VERSION}"
+                    or nextest.split()[:2] != ["cargo-nextest", NEXTEST_VERSION]):
+                raise ValueError(f"Runner image or tool receipt mismatch in {path.name}: {runner}")
+            runners.add(runner)
+    if len(runners) != 1:
+        raise ValueError(f"Runner CPU, memory or tool receipts differ: {sorted(runners)}.")
+    print(f"Runner and tools: {next(iter(runners))}")
+    return read_json(inventory_path / "unsplit.json")
+
+
+def file_digest(path):
+    with path.open("rb") as stream:
+        digest = sha256()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def report_digests(reports):
+    digests = {}
+    for path in sorted(reports.rglob("*")):
+        if path.is_dir() and not path.is_symlink():
+            continue
+        name = path.relative_to(reports).as_posix()
+        digests[name] = file_digest(regular_file(reports, name))
+    return digests
+
+
+def verify_reports(guard, reports, env, *, comparison_present=False):
+    source, tree = env["TRIAL_SOURCE"], env["TRIAL_TREE"]
+    run_id, attempt, head = env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"], env["GITHUB_SHA"]
+    digest = env["TRIAL_INVENTORY_SHA256"]
+    if (env["GITHUB_REPOSITORY"], env["GITHUB_REF"], env["GITHUB_EVENT_NAME"], attempt) != (
+        REPO, REF, "push", "1"
+    ) or not re.fullmatch(r"[1-9]\d*", run_id) or not all(
+        re.fullmatch(r"[0-9a-f]{40}", value) for value in (head, source, tree)
+    ) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("Expected the first attempt of the Fisher trial push.")
+    receipt = [REPO, REF, head, f"{run_id}/1", source, tree, ",".join(SCOPE), digest]
+    expected = verify_receipts(reports, digest, receipt, env["TRIAL_IMAGE"], env["TRIAL_RUST"],
+                               comparison_present=comparison_present)
+    print(f"Pinned unsplit counts for {source}: {dict(sorted(inventory_counts(expected).items()))}", flush=True)
+    arms = {}
+    baselines = {}
+    baseline_skips = {}
+    for parts in ARMS:
+        outcomes = {}
+        for part, path in enumerate(part_paths(reports, parts)):
+            expected_part = expected[part::parts]
+            verify_part_transcript(nonempty_file(path, "part.log"), len(expected_part))
+            results, baseline = read_lab(guard, path, expected_part)
+            outcomes.update((identity(mutant), outcome) for mutant, outcome in results)
+            if baseline is not None:
+                rosters, skipped = baseline
+                for package, tests in rosters.items():
+                    name, reference = baselines.setdefault(package, (path.name, tests))
+                    if tests != reference:
+                        raise ValueError(f"Baseline test identities differ for {package} between {name} and {path.name}.")
+                name, reference = baseline_skips.setdefault(frozenset(rosters), (path.name, skipped))
+                if skipped != reference:
+                    raise ValueError(f"Baseline skip counts differ between {name} and {path.name}.")
+        print(f"{parts} parts: {dict(sorted(Counter(outcomes.values()).items()))}. Watchdog kills: 0.")
+        arms[parts] = outcomes
+    changes = []
+    for mutant in expected:
+        key = identity(mutant)
+        if arms[16][key] != arms[4][key]:
+            changes.append((mutant["name"], arms[16][key], arms[4][key]))
+    if changes:
+        raise ValueError(f"Outcomes differ (name, 16 parts, 4 parts): {changes}.")
+    test_count = sum(len(tests) for _, tests in baselines.values())
+    print(f"Both arms matched all {len(expected)} identities and outcomes, and {test_count} baseline tests.")
+    artifacts = [reports / f"{PREFIX}inventory",
+                 *(path for parts in ARMS for path in part_paths(reports, parts))]
+    counts = {crate: dict(Counter(arms[16][identity(mutant)] for mutant in expected if mutant["package"] == crate))
+              for crate in SCOPE}
+    return {"trial": receipt, "outcomes": counts,
+            "inputs": {path.name: report_digests(path) for path in artifacts}}
+
+
+def write_json(path, data):
+    with path.open("x") as stream:
+        json.dump(data, stream, sort_keys=True, indent=2)
+        stream.write("\n")
+
+
+def stage(guard, reports, destination, env):
+    manifest = verify_reports(guard, reports, env)
+    for parts in ARMS:
+        root = destination / str(parts)
+        root.mkdir()
+        for part, path in enumerate(part_paths(reports, parts)):
+            (root / f"mutation-part-{part}").symlink_to(path, target_is_directory=True)
+    write_json(destination / "inputs.json", manifest)
+
+
+def verify_reconciliation(stdout, stderr, status, counts, parts, scope):
+    if status.read_bytes() != b"0\n":
+        raise ValueError(f"Production reconciliation did not exit successfully: {status}")
+    if any(not CARGO_PROGRESS.fullmatch(line) for line in stderr.read_text().splitlines()):
+        raise ValueError(f"Unexpected production reconciliation stderr: {stderr}")
+    total = sum(sum(values.values()) for values in counts.values())
+    expected = [
+        f"Mutation scope: {scope}",
+        f"Verified {total} mutants across {parts} parts against the unsplit list.",
+        "Mutation watchdog kills", "",
+        "Total: 0", "Charged to mutants: 0", "During baseline: 0", "Not attributable: 0", "",
+        *(f"- {crate}: 0" for crate in sorted(counts)),
+    ]
+    for crate, values in sorted(counts.items()):
+        expected.append(
+            f"{crate}: {values.get('caught', 0)} caught, {values.get('unviable', 0)} unviable, "
+            f"0 surviving, {values.get('surviving', 0)} equivalent, 0 timeout"
+        )
+    if stdout.read_bytes() != ("\n".join(expected) + "\n").encode():
+        raise ValueError(f"Production reconciliation does not match scope, counts and zero kills: {stdout}")
+
+
+def reconciliation_receipt(directory, manifest):
+    files = [nonempty_file(directory, name) for name in ("inputs.json", "evidence.txt")]
+    for parts in ARMS:
+        stdout = nonempty_file(directory, f"reconcile-{parts}.txt")
+        stderr = regular_file(directory, f"reconcile-{parts}-stderr.txt")
+        status = nonempty_file(directory, f"reconcile-{parts}-status.txt")
+        verify_reconciliation(stdout, stderr, status, manifest["outcomes"], parts, ", ".join(SCOPE))
+        files.extend((stdout, stderr, status))
+    return {"trial": manifest["trial"], "outputs": {path.name: file_digest(path) for path in files}}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    subcommands = parser.add_subparsers(dest="command", required=True)
+    listing = subcommands.add_parser("inventory")
+    listing.add_argument("source", type=Path)
+    listing.add_argument("destination", type=Path)
+    subcommands.add_parser("preflight")
+    seal = subcommands.add_parser("seal")
+    seal.add_argument("directory", type=Path)
+    comparison = subcommands.add_parser("stage")
+    comparison.add_argument("source", type=Path)
+    comparison.add_argument("reports", type=Path)
+    comparison.add_argument("destination", type=Path)
+    args = parser.parse_args()
+    try:
+        if args.command == "preflight":
+            run = only_branch_run(branch_pages(os.environ["GH_TOKEN"]), int(os.environ["GITHUB_RUN_ID"]),
+                                  os.environ["GITHUB_SHA"])
+            if run["status"] != "in_progress" or run["conclusion"] is not None:
+                raise ValueError("Expected the sole trial run to be in progress.")
+            print(f"Verified only branch run {run['id']} on attempt 1.")
+            return 0
+        if args.command == "seal":
+            root = args.directory.resolve()
+            manifest = read_json(nonempty_file(root, "inputs.json"))
+            write_json(root / "comparison.json", reconciliation_receipt(root, manifest))
+            return 0
+        source = args.source.resolve()
+        guard = load_guard(source)
+        if args.command == "inventory":
+            inventory(guard, source, args.destination)
+        else:
+            current, tree = subprocess.check_output(
+                ["git", "rev-parse", "HEAD", "HEAD^{tree}"], cwd=source, text=True, timeout=10,
+            ).splitlines()
+            if (current, tree) != (os.environ["TRIAL_SOURCE"], os.environ["TRIAL_TREE"]):
+                raise ValueError("Comparison checkout does not match the pinned source and tree.")
+            stage(guard, args.reports.resolve(), args.destination.resolve(), os.environ)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, subprocess.SubprocessError) as error:
+        print(f"Trial incomplete or divergent: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

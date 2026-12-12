@@ -1,0 +1,302 @@
+name: Fisher 5gt 16 then 4 trial v2
+"on":
+  push:
+    branches: [trial/fisher-5gt-16-then-4-v2]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TRIAL_SOURCE: 'a67267b130470927eb1e2940c12d64c5f5b04f81'
+  TRIAL_TREE: '9ea6b31ebcf00fb557eb5d614654df418546a0c4'
+  TRIAL_INVENTORY_SHA256: 'ebd778749744ec4076b91188c8fd85ef5a9ae634c5f1cefebb32e2fa41823691'
+  TRIAL_IMAGE: 'ubuntu26/20261129.15.1'
+  TRIAL_RUST: 'rustc 1.99.1 (58cf8f9c3 2026-10-13)'
+  TRIAL_SCOPE: fisher,xtask
+
+jobs:
+  trial5gt_inventory:
+    if: >-
+      github.repository == 'fernandobandeira/fisher' &&
+      github.ref == 'refs/heads/trial/fisher-5gt-16-then-4-v2' &&
+      github.event_name == 'push' &&
+      toJSON(github.event.created) == 'true' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.run_attempt == '1'
+    name: Fisher 5gt v2 inventory
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - &checkout-trial
+        name: Fisher 5gt v2 fetch trial files
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          path: trial
+      - name: Fisher 5gt v2 verify first push and current parent
+        working-directory: trial
+        run: |
+          set -euo pipefail
+          [[ "$TRIAL_SOURCE" =~ ^[0-9a-f]{40}$ && "$TRIAL_TREE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$TRIAL_INVENTORY_SHA256" =~ ^[0-9a-f]{64}$ && "$TRIAL_IMAGE" =~ ^ubuntu(24|26)/[0-9.]+$ ]]
+          python3 -I - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+          ref = "refs/heads/trial/fisher-5gt-16-then-4-v2"
+          repo = "fernandobandeira/fisher"
+          if (os.environ["GITHUB_EVENT_NAME"], os.environ["GITHUB_RUN_ATTEMPT"],
+              os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REF"],
+              event["repository"]["full_name"], event["ref"], event["before"],
+              event["after"]) != (
+                  "push", "1", repo, ref, repo, ref, "0" * 40, os.environ["GITHUB_SHA"]
+              ) or event["created"] is not True or event["deleted"] is not False or event["forced"] is not False:
+              raise SystemExit("Expected the sole first-attempt creation push to the Fisher trial ref.")
+          PY
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA $TRIAL_SOURCE"
+          test "$(git rev-parse "$TRIAL_SOURCE^{tree}")" = "$TRIAL_TREE"
+          git diff --name-status --no-renames "$TRIAL_SOURCE" HEAD > "$RUNNER_TEMP/fisher-5gt-v2-changes"
+          diff -u <(printf 'A\t.github/workflows/fisher-5gt-16-then-4-v2.yml\nA\tscripts/compare-fisher-5gt-v2\n') \
+            "$RUNNER_TEMP/fisher-5gt-v2-changes"
+          git log -1 --format=%B | grep -Fx 'Guard-Change: Add the one-off Fisher 5gt scoped mutation trial.'
+          main_ref="$(timeout 30s git ls-remote https://github.com/fernandobandeira/fisher.git refs/heads/main)"
+          test "$main_ref" = \
+            "$(printf '%s\trefs/heads/main' "$TRIAL_SOURCE")"
+      - name: Fisher 5gt v2 verify the timeout change is landed
+        run: |
+          set -euo pipefail
+          repo='https://api.github.com/repos/fernandobandeira/fisher'
+          merge="$(curl --fail --silent --show-error --max-time 10 --retry 2 --retry-max-time 25 "$repo/pulls/306" |
+            python3 -I -c '
+          import json, re, sys
+          pr = json.load(sys.stdin)
+          sha = pr.get("merge_commit_sha") or ""
+          if pr.get("merged") is not True or pr["base"]["ref"] != "main" or not re.fullmatch(r"[0-9a-f]{40}", sha):
+              raise SystemExit("Fisher #306 must have landed on main.")
+          print(sha)
+          ')"
+          curl --fail --silent --show-error --max-time 10 --retry 2 --retry-max-time 25 "$repo/compare/$merge...$TRIAL_SOURCE?per_page=1" |
+            python3 -I -c '
+          import json, sys
+          comparison = json.load(sys.stdin)
+          if comparison["status"] not in ("identical", "ahead") or comparison["merge_base_commit"]["sha"] != sys.argv[1]:
+              raise SystemExit("The trial source does not contain the landed timeout change.")
+          ' "$merge"
+      - name: Fisher 5gt v2 require a unique branch run
+        working-directory: trial
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/compare-fisher-5gt-v2 preflight
+      - &checkout-source
+        name: Fisher 5gt v2 fetch pinned source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ env.TRIAL_SOURCE }}
+          persist-credentials: false
+          path: source
+      - &install-rust
+        name: Fisher 5gt v2 install pinned Rust
+        timeout-minutes: 3
+        working-directory: source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TRIAL_SOURCE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$TRIAL_TREE"
+          checkout_status="$(git status --porcelain --untracked-files=all)"
+          test -z "$checkout_status"
+          test "$RUNNER_OS/$RUNNER_ARCH" = Linux/X64
+          test "${ImageOS:?}/${ImageVersion:?}" = "$TRIAL_IMAGE"
+          scripts/install-rust-toolchain
+      - &install-tools
+        name: Fisher 5gt v2 install pinned mutation tools
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-mutants@27.1.0,cargo-nextest@0.9.152
+          fallback: none
+      - &verify-rust
+        name: Fisher 5gt v2 verify Rust version
+        working-directory: source
+        run: test "$(rustc --version)" = "$TRIAL_RUST"
+      - name: Fisher 5gt v2 generate and verify inventory
+        working-directory: source
+        run: |
+          set -euo pipefail
+          inventory="$RUNNER_TEMP/fisher-5gt-v2-inventory"
+          mkdir "$inventory"
+          (
+            set -euo pipefail
+            python3 -I "$GITHUB_WORKSPACE/trial/scripts/compare-fisher-5gt-v2" inventory \
+              "$PWD" "$inventory/unsplit.json"
+            cd "$inventory"
+            printf '%s  unsplit.json\n' "$TRIAL_INVENTORY_SHA256" | sha256sum --check --strict
+            printf '%s\n' "$GITHUB_REPOSITORY" "$GITHUB_REF" "$GITHUB_SHA" \
+              "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" "$TRIAL_SOURCE" "$TRIAL_TREE" "$TRIAL_SCOPE" \
+              "$TRIAL_INVENTORY_SHA256" > receipt.txt
+            main_ref="$(timeout 30s git ls-remote https://github.com/fernandobandeira/fisher.git refs/heads/main)"
+            test "$main_ref" = \
+              "$(printf '%s\trefs/heads/main' "$TRIAL_SOURCE")"
+          ) 2>&1 | tee "$inventory/inventory.log"
+      - name: Fisher 5gt v2 retain inventory
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fisher-5gt-v2-inventory
+          path: ${{ runner.temp }}/fisher-5gt-v2-inventory/
+          if-no-files-found: error
+          retention-days: 7
+
+  trial5gt_sixteen:
+    needs: trial5gt_inventory
+    if: ${{ github.run_attempt == '1' }}
+    name: Fisher 5gt v2 16 part ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    env:
+      TRIAL_PARTS: '16'
+      TRIAL_PART: ${{ matrix.part }}
+    steps: &part-steps
+      - *checkout-source
+      - *install-rust
+      - *install-tools
+      - *verify-rust
+      - name: Fisher 5gt v2 report processor model
+        run: |
+          model="$(awk -F ':[[:space:]]*' '/^model name[[:space:]]*:/ { print $2; exit }' /proc/cpuinfo 2>/dev/null)" || model=''
+          printf 'Processor model: %s\n' "${model:-unknown}"
+      - name: Fisher 5gt v2 measure scoped mutation
+        working-directory: source
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/fisher-5gt-v2-part"
+          mkdir "$report"
+          {
+            printf '%s\n' "$GITHUB_REPOSITORY" "$GITHUB_REF" "$GITHUB_SHA" \
+              "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" "$TRIAL_SOURCE" "$TRIAL_TREE" "$TRIAL_SCOPE" \
+              "$TRIAL_INVENTORY_SHA256" "$TRIAL_PART/$TRIAL_PARTS"
+            printf '%s\n' "$RUNNER_OS/$RUNNER_ARCH" "${ImageOS:?}/${ImageVersion:?}" "$(nproc)"
+            awk '/^MemTotal:/ {print $2}' /proc/meminfo
+            rustc --version
+            cargo mutants --version
+            cargo nextest --version | sed -n '1p'
+          } > "$report/receipt.txt"
+          scripts/check-mutants --jobs 4 --scope "$TRIAL_SCOPE" \
+            --shard "$TRIAL_PART/$TRIAL_PARTS" --output "$report" 2>&1 | tee "$report/part.log"
+      - name: Fisher 5gt v2 preserve available report and diagnostics
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/fisher-5gt-v2-part"
+          mkdir -p "$report/mutants.out"
+          for file in receipt.txt memory-kills.log part.log; do
+            if [[ -f "$report/$file" ]]; then
+              cp "$report/$file" "$report/mutants.out/"
+            fi
+          done
+      - name: Fisher 5gt v2 retain part evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fisher-5gt-v2-${{ env.TRIAL_PARTS }}-${{ env.TRIAL_PART }}
+          path: ${{ runner.temp }}/fisher-5gt-v2-part/mutants.out/
+          if-no-files-found: warn
+          retention-days: 7
+
+  trial5gt_four:
+    needs: trial5gt_sixteen
+    if: ${{ github.run_attempt == '1' }}
+    name: Fisher 5gt v2 4 part ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    env:
+      TRIAL_PARTS: '4'
+      TRIAL_PART: ${{ matrix.part }}
+    steps: *part-steps
+
+  trial5gt_comparison:
+    needs: [trial5gt_inventory, trial5gt_sixteen, trial5gt_four]
+    if: ${{ github.run_attempt == '1' }}
+    name: Fisher 5gt v2 comparison
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - *checkout-source
+      - *checkout-trial
+      - *install-rust
+      - *install-tools
+      - *verify-rust
+      - name: Fisher 5gt v2 fetch first-attempt reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: fisher-5gt-v2-*
+          path: ${{ runner.temp }}/fisher-5gt-v2-reports
+      - name: Fisher 5gt v2 validate evidence and stage parts
+        id: stage
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/fisher-5gt-v2-verdicts"
+          python3 -I trial/scripts/compare-fisher-5gt-v2 stage "$GITHUB_WORKSPACE/source" \
+            "$RUNNER_TEMP/fisher-5gt-v2-reports" "$RUNNER_TEMP/fisher-5gt-v2-verdicts" 2>&1 |
+            tee "$RUNNER_TEMP/fisher-5gt-v2-verdicts/evidence.txt"
+      - name: Fisher 5gt v2 reconcile 16 reports
+        working-directory: source
+        run: |
+          set -euo pipefail
+          verdicts="$RUNNER_TEMP/fisher-5gt-v2-verdicts"
+          status=0
+          scripts/check-mutants --merge "$verdicts/16" --scope fisher,xtask --parts 16 \
+            > "$verdicts/reconcile-16.txt" 2> "$verdicts/reconcile-16-stderr.txt" || status=$?
+          printf '%s\n' "$status" > "$verdicts/reconcile-16-status.txt"
+          cat "$verdicts/reconcile-16.txt"
+          cat "$verdicts/reconcile-16-stderr.txt" >&2
+          exit "$status"
+      - name: Fisher 5gt v2 reconcile 4 reports
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
+        working-directory: source
+        run: |
+          set -euo pipefail
+          verdicts="$RUNNER_TEMP/fisher-5gt-v2-verdicts"
+          status=0
+          scripts/check-mutants --merge "$verdicts/4" --scope fisher,xtask --parts 4 \
+            > "$verdicts/reconcile-4.txt" 2> "$verdicts/reconcile-4-stderr.txt" || status=$?
+          printf '%s\n' "$status" > "$verdicts/reconcile-4-status.txt"
+          cat "$verdicts/reconcile-4.txt"
+          cat "$verdicts/reconcile-4-stderr.txt" >&2
+          exit "$status"
+      - name: Fisher 5gt v2 confirm main still matches
+        run: |
+          set -euo pipefail
+          main_ref="$(timeout 30s git ls-remote https://github.com/fernandobandeira/fisher.git refs/heads/main)"
+          test "$main_ref" = \
+            "$(printf '%s\trefs/heads/main' "$TRIAL_SOURCE")"
+      - name: Fisher 5gt v2 bind comparison inputs and outputs
+        run: python3 -I trial/scripts/compare-fisher-5gt-v2 seal "$RUNNER_TEMP/fisher-5gt-v2-verdicts"
+      - name: Fisher 5gt v2 retain comparisons
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fisher-5gt-v2-comparison
+          path: |
+            ${{ runner.temp }}/fisher-5gt-v2-verdicts/*.txt
+            ${{ runner.temp }}/fisher-5gt-v2-verdicts/*.json
+          if-no-files-found: warn
+          retention-days: 7

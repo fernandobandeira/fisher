@@ -1,0 +1,83 @@
+# Copy into .github/workflows/ on the experiment revision only.
+name: Search mutation priority experiment
+on:
+  push:
+    tags:
+      - 'fisher-search-priority-*/baseline'
+      - 'fisher-search-priority-*/eight'
+      - 'fisher-search-priority-*/forty-eight'
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      arm: ${{ steps.arm.outputs.value }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: arm
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          arm=${REF_NAME#*/}
+          case "$arm" in baseline|eight|forty-eight) ;; *) exit 1 ;; esac
+          echo "value=$arm" >> "$GITHUB_OUTPUT"
+      - name: Install the pinned Rust toolchain
+        timeout-minutes: 3
+        run: scripts/install-rust-toolchain
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-nextest@0.9.152
+          fallback: none
+      - run: python3 -B scripts/search_mutation_priority.py prepare target/search-prepared
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: search-prepared
+          path: target/search-prepared/
+          if-no-files-found: error
+          retention-days: 7
+
+  part:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        timeout-minutes: 3
+        run: scripts/install-rust-toolchain
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-mutants@27.1.0,cargo-nextest@0.9.152
+          fallback: none
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: search-prepared
+          path: target/search-prepared
+      - env:
+          ARM: ${{ needs.prepare.outputs.arm }}
+          PART: ${{ matrix.part }}
+        run: |
+          python3 -B scripts/search_mutation_priority.py part target/search-prepared "$ARM" "$PART" target/search-part
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mutation-part-${{ matrix.part }}
+          path: |
+            target/search-part/mutants.out/
+          if-no-files-found: error
+          retention-days: 7

@@ -388,8 +388,10 @@ For a clocked match by hand, check out the revision to measure and run
 `strength/measure stockfish /tmp/fisher-against-stockfish` with fastchess,
 Stockfish and Python 3 with `chess==1.11.2`. Give a new directory for the
 games. The script sets Stockfish's `UCI_Elo` to 1320 (conditions 2).
-For conditions 6, use the same fastchess settings with Stockfish 19
-and change only `UCI_Elo` to 1800.
+For conditions 6, use the same fastchess command with
+`option.UCI_Elo=1800`. Change the opponent name to `stockfish-1800`
+and record the new setting in the opponent field. The script itself
+only plays at 1320.
 
 ## What a record says
 
@@ -440,10 +442,11 @@ Both engines get 10 seconds plus 0.1 seconds a move. The other conditions are th
 
 The last recorded revision under conditions 1, `dbe9113`, is measured again under conditions 2 so both sets of records include it. It ignores its clock and may lose games on time. Those games count toward `abnormal_endings`.
 
-The 2026-12-07 clocked match between `21772ab9` and Stockfish 19 is
-absent from `records.tsv`. The machine was busy and Stockfish lost seven
-games on time. The decision in fisher-r6y was to replay the match on a
-quiet machine before recording a result.
+The 2026-12-11 row for `21772ab9` is a replay. On 2026-12-07 the same
+revision won 376 games, drew 9 and lost 15 against Stockfish 19 at 1320
+(95.1%). Stockfish lost seven games on time. The match note in fisher-r6y
+reported other work on the machine and called for a replay before adding
+a row. Stockfish lost one game on time in the replay.
 
 ### 3 and 4
 
@@ -502,24 +505,21 @@ divides the measured median nodes per second by the opponent median.
 The final record uses the median of the 20 range ratios. The repeated
 range does not contribute. [Fishtest worker bench](https://github.com/official-stockfish/fishtest/blob/ea59d0c793613882480198bf5402401054046ad7/worker/games.py#L521-L538)
 
-### 5 (Stockfish 19 at depth 1)
+### 5 (Stockfish at depth 1)
 
-On 2026-12-07, fisher `21772ab9` played Stockfish 19 locally on an Apple
-M5 Max (fisher-4b2). Each engine played both colors from the first 50
-positions in `series-openings.epd`, in order. fastchess alpha 1.8.3 ran
-eight games at a time.
+Play the first 50 positions in `series-openings.epd` in order, once with
+each color. Run eight games at a time. Give fisher 250,000 nodes per move
+and Stockfish a depth limit of 1, one thread and a 16 MB hash. Neither
+engine has a clock. Use no `UCI_Elo` setting, adjudication or resignation.
 
-fisher had 250,000 nodes per move. Stockfish had a depth limit of 1,
-one thread and a 16 MB hash. Neither engine had a clock. The match used
-no `UCI_Elo` setting, adjudication or resignation.
+The 2026-12-07 trial on an Apple M5 Max was first recorded in fisher-4b2.
+The runner version comes from that note. The saved match log omits the
+build string.
 
-fisher scored 84.5 points in 100 games. The Elo difference in the record
-is relative to Stockfish at depth 1 only.
+### 6 (Stockfish at UCI_Elo 1800)
 
-### 6 (Stockfish 19 at UCI_Elo 1800)
-
-Use conditions 2 with Stockfish 19 and change only `UCI_Elo` from 1320
-to 1800. Both engines get 10 seconds plus 0.1 seconds per move.
+Use conditions 2 and change only Stockfish's `UCI_Elo` from 1320 to 1800.
+Both engines get 10 seconds plus 0.1 seconds per move.
 
 ## Identical games under a node limit (D80)
 

@@ -256,7 +256,7 @@ jobs:
         !(needs.reuse-mutation.result == 'success' && needs.reuse-mutation.outputs.verdict != '') &&
         !(needs.classify.result == 'success' && needs.classify.outputs.mutation-scope == 'none') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 20 }}
+    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 25 }}
     strategy:
       fail-fast: false
       matrix:

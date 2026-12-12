@@ -452,6 +452,16 @@ class MutationScope(PullRequestFixture):
 
 
 class Gate(unittest.TestCase):
+    def test_mutation_part_job_timeout_by_event(self):
+        timeout = job_expression("mutation-part", "timeout-minutes")
+        for event, minutes in (
+            ({"event_name": "pull_request", "event": {"pull_request": {"draft": False}}}, 25),
+            ({"event_name": "push", "ref": "refs/heads/main"}, 25),
+            ({"event_name": "schedule"}, 60),
+        ):
+            with self.subTest(event=event["event_name"]):
+                self.assertEqual(evaluate(timeout, github=event), minutes)
+
     def test_mutation_requires_reports_or_an_explicit_exemption(self):
         for mode, parts, passes in (
             ("none", "skipped", True),

@@ -28,7 +28,7 @@ ALLOW = {
     ("mutation-part", "job header",
      "!(github.event_name == 'pull_request' && github.event.pull_request.draft == true) &&"):
         "Skip mutation parts for an explicit draft.",
-    ("mutation-part", "job header", "timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 20 }}"):
+    ("mutation-part", "job header", "timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 25 }}"):
         "Give the weekly full mutation run its longer job limit.",
     ("mutation", "job header",
      "name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true "

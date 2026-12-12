@@ -3,7 +3,7 @@
 
 import argparse
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import date
 from errno import EILSEQ, ENAMETOOLONG
 import hashlib
 import io
@@ -40,7 +40,7 @@ SIZE64 = Struct("<Q")
 DESCRIPTOR = Struct("<III")
 DESCRIPTOR64 = Struct("<IQQ")
 STEP_ORDER = ("checkout", "execute", "watchdog", "upload")
-UTC = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+UTC = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
 LOG_LINE = re.compile(rf"({UTC})(?:\.([0-9]{{1,9}}))?Z (.*)")
 COLOR = re.compile(r"\x1b\[[0-9;]*m")
 GIT = r"(?:\S*/)?git"
@@ -135,10 +135,18 @@ def read_plan(path):
     return plan
 
 
+def validate_utc_date(instant, reason):
+    try:
+        date.fromisoformat(instant[:10])
+    except ValueError as error:
+        raise ValueError(reason) from error
+
+
 def timestamp(record, key):
     value = record.get(key)
-    require(matches(UTC + "Z", value), f"Invalid {key}.")
-    datetime.fromisoformat(value[:-1])  # Check the date, then compare UTC times at API precision.
+    reason = f"Invalid {key}."
+    require(matches(UTC + "Z", value), reason)
+    validate_utc_date(value, reason)
     return value[:-1]
 
 
@@ -358,9 +366,11 @@ def verify_log(raw, plan, binding, label, job_log):
     names, windows, job_window = job_log
     lines, times = [], []
     last_timestamp = ""
+    invalid_timestamp = "Invalid timestamped job log line."
     for line in raw.decode("utf-8-sig").splitlines():
         match = LOG_LINE.fullmatch(line)
-        require(match is not None, "Invalid timestamped job log line.")
+        require(match is not None, invalid_timestamp)
+        validate_utc_date(match[1], invalid_timestamp)
         instant = match[1] + (match[2] or "").ljust(9, "0")
         require(last_timestamp <= instant, "Job log lines are out of time order.")
         last_timestamp = instant

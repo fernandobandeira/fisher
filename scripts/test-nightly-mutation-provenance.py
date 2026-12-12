@@ -2,6 +2,7 @@
 """Standalone fixtures for the offline attempt attestation."""
 
 from contextlib import ExitStack, contextmanager, redirect_stderr
+from datetime import datetime, timedelta
 from errno import EACCES, EEXIST, EILSEQ, EIO, ENAMETOOLONG, ENOSPC, ENOTDIR
 import hashlib
 import io
@@ -32,10 +33,24 @@ WATCHDOG = "mkdir -p target/mutation-part/mutants.out"
 COPY = "cp target/mutation-part/memory-kills.log target/mutation-part/mutants.out/"
 DONE = "This part of the mutation check gives no verdict. Run scripts/check-mutants without arguments for a verdict."
 REPORT = {"memory-kills.log": b"", "outcomes.json": b"{}", "mutants.json": b"[]"}
+INVALID_UTC = (
+    ("2023-02-28", "2023-03-01", "2023-02-29T00:00:00"),
+    ("2024-02-29", "2024-03-01", "2024-02-30T00:00:00"),
+    ("2024-02-29", "2024-03-01", "2024-02-29T24:00:00"),
+    ("2024-02-29", "2024-03-01", "2024-02-29T23:60:00"),
+    ("2024-02-29", "2024-03-01", "2024-02-29T23:59:60"),
+)
 
 
 def stamp(second):
     return f"2026-12-01T01:00:{second:02}Z"
+
+
+def spanning_times(first, last, split):
+    return {
+        stamp(second): f"{first if second <= split else last}T01:00:{second:02}Z"
+        for second in range(60)
+    }
 
 
 def completed(conclusion="success"):
@@ -133,6 +148,18 @@ class Provenance(unittest.TestCase):
         log.write_text("".join(f"{stamp(sec)[:-1]}.1234567Z {line}\n"
                                for sec, lines in groups.items() for line in lines))
 
+    def retime_part(self, part, times):
+        job = self.jobs[part]
+        for record in (job, *job["steps"]):
+            for key in ("started_at", "completed_at"):
+                record[key] = times[record[key]]
+        artifact = self.artifacts[part]
+        artifact["created_at"] = times[artifact["created_at"]]
+        log = self.source / "jobs" / f"{job['id']}.log"
+        log.write_text("".join(times[line[:19] + "Z"][:-1] + line[19:]
+                               for line in log.read_text().splitlines(keepends=True)))
+        return log
+
     def prepare_invocation(self, duplicates=None, job_pages=False):
         self.invocation += 1
         plan = self.root / "plan.json"
@@ -214,6 +241,63 @@ class Provenance(unittest.TestCase):
                 self.attempt[key] = wrong
                 self.run_verifier([], bad_input="attempt")
                 self.attempt[key] = correct
+
+    def test_invalid_attempt_timestamps(self):
+        for first, last, invalid in INVALID_UTC:
+            for start, end in ((invalid, last + "T01:00:00"), (first + "T01:00:00", invalid)):
+                with self.subTest(start=start, end=end):
+                    self.attempt.update(run_started_at=start + "Z", updated_at=end + "Z")
+                    self.run_verifier([], bad_input="attempt")
+
+    def test_invalid_part_api_timestamps(self):
+        self.attempt["run_started_at"] = "2023-01-01T00:00:00Z"
+        for part in (0, 1):
+            for first, last, invalid in INVALID_UTC:
+                for target, key, split, stage in (
+                    ("job", "started_at", 0, "job:"),
+                    ("job", "completed_at", 49, "job:"),
+                    ("checkout", "started_at", 1, "job: checkout:"),
+                    ("execute", "completed_at", 30, "job: execute:"),
+                    ("artifact", "created_at", 44, "artifact:"),
+                ):
+                    with self.subTest(part=part, invalid=invalid, target=target, key=key):
+                        self.populate_parts(2)
+                        self.retime_part(part, spanning_times(first, last, split))
+                        job = self.jobs[part]
+                        records = {"job": job, "checkout": job["steps"][0], "execute": job["steps"][1],
+                                   "artifact": self.artifacts[part]}
+                        records[target][key] = invalid + "Z"
+                        parts = self.run_verifier([1 - part])
+                        self.assertTrue(parts[str(part)]["reasons"][0].startswith(stage), parts)
+
+    def test_invalid_log_timestamps(self):
+        self.attempt["run_started_at"] = "2023-01-01T00:00:00Z"
+        for part in (0, 1):
+            for first, last, invalid in INVALID_UTC:
+                for split, location in ((0, "before the job name"), (2, "inside checkout"),
+                                        (59, "after cleanup")):
+                    with self.subTest(part=part, invalid=invalid, location=location):
+                        self.populate_parts(2)
+                        log = self.retime_part(part, spanning_times(first, last, split))
+                        raw = log.read_text()
+                        if location == "inside checkout":
+                            offset = raw.rindex("\n", 0, raw.index("[command]")) + 1
+                        else:
+                            offset = 0 if location == "before the job name" else len(raw)
+                        log.write_text(raw[:offset] + f"{invalid}.123456789Z Runner message\n" + raw[offset:])
+                        parts = self.run_verifier([1 - part])
+                        self.assertTrue(parts[str(part)]["reasons"][0].startswith("job log:"), parts)
+
+    def test_valid_leap_day_and_midnight(self):
+        for start in (datetime(2024, 2, 29, 1), datetime(2024, 2, 29, 23, 59, 30)):
+            with self.subTest(start=start):
+                self.populate_parts(2)
+                times = {stamp(second): (start + timedelta(seconds=second)).isoformat() + "Z"
+                         for second in range(60)}
+                self.attempt.update(run_started_at=times[stamp(0)], updated_at=times[stamp(59)])
+                for part in (0, 1):
+                    self.retime_part(part, times)
+                self.run_verifier([0, 1])
 
     def test_plan_has_unique_job_bindings(self):
         self.plan["parts"][1]["job_id"] = 101
@@ -373,6 +457,20 @@ class Provenance(unittest.TestCase):
         self.run_verifier([0, 1])
         log.write_text(raw)
         self.run_verifier([1])
+
+    def test_log_fraction_precision(self):
+        for part in (0, 1):
+            for end, verified in (("123456791", [0, 1]), ("123456789", [1 - part])):
+                with self.subTest(part=part, end=end):
+                    self.populate_parts(2)
+                    log = self.source / "jobs" / f"{101 + part}.log"
+                    first = stamp(1)[:-1]
+                    raw = log.read_text().replace(first + ".1234567Z", first + "Z")
+                    # The final upload records differ by one nanosecond.
+                    raw = raw.replace("45.1234567Z Artifact", "45.12345679Z Artifact", 1)
+                    raw = raw.replace("45.1234567Z Artifact", f"45.{end}Z Artifact", 1)
+                    log.write_text(f"{first}Z Runner start\n{first}.0Z Runner ready\n" + raw)
+                    self.run_verifier(verified)
 
     def test_extra_upload_receipt_for_another_label(self):
         log = self.source / "jobs/101.log"

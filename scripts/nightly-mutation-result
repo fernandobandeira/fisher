@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Derive an offline nightly mutation verdict for one selected revision and attempt."""
+
+import argparse
+from collections import Counter
+from contextlib import redirect_stderr, redirect_stdout
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from io import StringIO
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+EVIDENCE_ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError,
+                   RecursionError, subprocess.CalledProcessError)
+ATTEMPT_ERRORS = (*EVIDENCE_ERRORS, ImportError)
+
+
+def resolve_path(path):
+    try:
+        return path.resolve()
+    except RuntimeError as error:
+        # Older pathlib versions raise RuntimeError for a symlink loop.
+        raise ValueError(str(error)) from error
+
+
+def checkout_identity(checkout):
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=checkout, text=True).strip()
+
+    if resolve_path(Path(git("rev-parse", "--show-toplevel"))) != resolve_path(checkout):
+        raise ValueError("Use the root of the selected revision's checkout.")
+    head, tree = git("rev-parse", "HEAD", "HEAD^{tree}").splitlines()
+    if git("status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none"):
+        raise ValueError("The selected revision's checkout has local changes.")
+    return head, tree
+
+
+def load_guard(checkout):
+    scripts = resolve_path(checkout) / "scripts"
+    loader = SourceFileLoader("nightly_mutation_guard", str(scripts / "check-mutants"))
+    guard = module_from_spec(spec_from_loader(loader.name, loader))
+    sys.path.insert(0, str(scripts))
+    try:
+        loader.exec_module(guard)
+    finally:
+        sys.path.pop(0)
+    return guard
+
+
+def read_attestation(options):
+    record = json.loads(options.attempt.read_text())
+    identity = (record["revision"], record["run_id"], record["run_attempt"])
+    if identity != (options.revision, options.run_id, options.run_attempt):
+        raise ValueError("The attempt attestation does not match the selected revision, run and attempt.")
+    parts, verified = record["part_count"], record["verified_parts"]
+    if (type(parts) is not int or parts < 1 or not isinstance(verified, list)
+            or any(type(part) is not int or not 0 <= part < parts for part in verified)):
+        raise ValueError("Invalid part count or part number in the attempt attestation.")
+    if type(record["run_id"]) is not int or type(record["run_attempt"]) is not int:
+        raise ValueError("The attempt attestation requires integer run and attempt identifiers.")
+    return parts, Counter(verified)
+
+
+def require_artifact_files(path, kill_log):
+    root = resolve_path(path.parent) / path.name
+    if resolve_path(path) != root:
+        raise ValueError("The part directory must be inside the artifact directory.")
+
+    def require_file(name):
+        file = path / name
+        if Path(name).is_absolute() or not resolve_path(file).is_relative_to(root):
+            raise ValueError(f"Artifact file is outside its part directory: {name}")
+        if not file.is_file():
+            raise ValueError(f"Missing artifact file: {name}")
+        return file
+
+    require_file(kill_log)
+    require_file("mutants.json")
+    report = json.loads(require_file("outcomes.json").read_text())
+    for item in report["outcomes"]:
+        require_file(item["log_path"])
+        if diff := item.get("diff_path"):
+            require_file(diff)
+
+
+def read_parts(guard, directory, parts, verified, expected):
+    results = {}
+    reasons = []
+    expected_names = {f"mutation-part-{part}" for part in range(parts)}
+    extras = sorted(path.name for path in directory.glob("mutation-part-*")
+                    if path.name not in expected_names)
+    if extras:
+        reasons.append("Unexpected mutation parts: " + ", ".join(extras))
+    for part in range(parts):
+        label = f"mutation-part-{part}"
+        if verified[part] != 1:
+            reason = "duplicate attestation" if verified[part] else "execution and upload are unverified"
+            reasons.append(f"{label}: {reason}.")
+            continue
+        path = directory / label
+        try:
+            require_artifact_files(path, guard.KILL_LOG)
+            report = guard.read_results(path)
+            # cargo-mutants 27.1.0 assigns round-robin parts before any test-order shuffle.
+            guard.verify_mutants(expected[part::parts], (mutant for mutant, _ in report), label)
+            results[part] = report
+        except EVIDENCE_ERRORS as error:
+            reasons.append(f"Invalid {label}: {error}")
+    return results, reasons
+
+
+def full_reconciliation(guard, options, parts, expected, log):
+    errors = StringIO()
+    with redirect_stdout(log), redirect_stderr(errors):
+        results = guard.merge_parts(options.artifacts, parts, expected)
+        failed = guard.check_results(results, "the mutation-part artifacts under log/")
+    log.write(errors.getvalue())
+    return [errors.getvalue().strip()] if failed else []
+
+
+def observed_reconciliation(guard, results, reviewed, reasons):
+    logs = "the verified mutation-part artifacts under log/"
+    rows = list(guard.reviewed_results(results, {}))
+
+    def identity(row):
+        mutant, _, site = row
+        return guard.key(mutant, site)
+
+    observed = Counter(identity(row) for row in rows)
+    relevant = {key: reviewed[key] for key in observed.keys() & reviewed.keys()}
+    if relevant:
+        try:
+            metadata = json.loads(guard.check_output(
+                ["cargo", "metadata", "--locked", "--format-version", "1", "--all-features"],
+                cwd=guard.ROOT,
+            ))
+            scoped, dependencies = guard.scoped_entries(relevant, (), metadata)
+            bindings = guard.file_bindings({
+                item["file"] for entry in scoped.values()
+                for item in [entry, *entry.get("dependencies", [])] if "function" in item
+            })
+            _, violations = guard.reconcile(
+                guard.reviewed_results(results, bindings), scoped, logs,
+                stale_proofs=guard.stale_proofs(scoped, dependencies, bindings),
+            )
+            return violations
+        except EVIDENCE_ERRORS as error:
+            reasons.append(f"Could not check observed equivalent proofs: {error}")
+
+    # Keep violations established by outcomes and reviewed identities. A collision
+    # with a surviving reviewed identity makes its proof ambiguous regardless of
+    # the current digest. Leave proof freshness to the full checks above.
+    reviewed_survivors = {identity(row) for row in rows
+                          if row[1] == "surviving" and identity(row) in relevant}
+    independent = [row for row in rows if row[1] != "surviving" or identity(row) not in reviewed_survivors]
+    _, violations = guard.reconcile(
+        independent, {key: relevant[key] for key in relevant.keys() - reviewed_survivors}, logs,
+    )
+    violations.extend(
+        f"Ambiguous equivalent mutant {key}. Give it a distinct site."
+        for key in reviewed_survivors if observed[key] > 1
+    )
+    return sorted(violations)
+
+
+def reconcile_attempt(guard, options, parts, verified, log):
+    guard.check_version()
+    expected = json.loads(guard.check_output(
+        [*guard.mutation_command(1), "--list", "--json"], cwd=guard.ROOT,
+    ))
+    if not isinstance(expected, list) or len(expected) < parts:
+        raise ValueError("The whole-workspace inventory must contain mutants for every part.")
+    guard.verify_mutants(expected, expected, "Whole-workspace inventory")
+    reports, reasons = read_parts(guard, options.artifacts, parts, verified, expected)
+    if not reasons:
+        try:
+            violations = full_reconciliation(guard, options, parts, expected, log)
+            return sorted(reports), "failed" if violations else "passed", violations or [
+                "All parts, mutant outcomes and reviewed equivalents passed full reconciliation.",
+            ]
+        except EVIDENCE_ERRORS as error:
+            reasons.append(f"Could not complete full mutation reconciliation: {error}")
+
+    results = [result for report in reports.values() for result in report]
+    violations = []
+    if results:
+        try:
+            config = json.loads((guard.ROOT / guard.CONFIG).read_text())
+            reviewed = guard.reviewed_entries(config["equivalent"])
+        except EVIDENCE_ERRORS as error:
+            reasons.append(f"Could not read reviewed equivalents: {error}")
+            # A timeout is a guard violation regardless of the registry.
+            results = [result for result in results if result[1] == "timeout"]
+            reviewed = {}
+        violations = observed_reconciliation(guard, results, reviewed, reasons)
+    return sorted(reports), "failed" if violations else "unknown", [*violations, *reasons]
+
+
+def evaluate(options, guard=None, log=sys.stderr):
+    result = {
+        "revision": options.revision, "tree": None,
+        "run_id": options.run_id, "run_attempt": options.run_attempt,
+        "status": "unknown", "verified_parts": [], "reasons": [],
+    }
+    try:
+        head, tree = checkout_identity(options.checkout)
+        if head != options.revision:
+            raise ValueError(f"Source checkout is at {head}, expected {options.revision}.")
+        result["tree"] = tree
+        parts, verified = read_attestation(options)
+        guard = load_guard(options.checkout) if guard is None else guard
+        with guard.heavy_check_lock():
+            checked, status, reasons = reconcile_attempt(guard, options, parts, verified, log)
+        if checkout_identity(options.checkout) != (head, tree):
+            raise ValueError("The source checkout changed during verification.")
+        result.update(verified_parts=checked, status=status, reasons=reasons)
+    except ATTEMPT_ERRORS as error:
+        result["reasons"] = [f"Could not verify nightly mutation evidence: {error}"]
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--revision", required=True, help="Selected full commit SHA")
+    parser.add_argument("--run-id", required=True, type=int)
+    parser.add_argument("--run-attempt", required=True, type=int)
+    parser.add_argument("--checkout", required=True, type=Path, help="Clean checkout at the selected revision")
+    parser.add_argument("--artifacts", required=True, type=Path, help="Directory of extracted mutation parts")
+    parser.add_argument("--attempt", required=True, type=Path, help="Trusted caller's attempt attestation")
+    options = parser.parse_args()
+    if not re.fullmatch(r"[a-f0-9]{40}", options.revision) or min(options.run_id, options.run_attempt) < 1:
+        parser.error("Use a full lowercase SHA and positive run and attempt identifiers.")
+    os.environ["CARGO_NET_OFFLINE"] = "true"
+    result = evaluate(options)
+    exit_status = {"passed": 0, "failed": 1, "unknown": 2}[result["status"]]
+    print(json.dumps(result))
+    return exit_status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

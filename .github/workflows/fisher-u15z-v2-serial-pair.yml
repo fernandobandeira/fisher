@@ -1,0 +1,443 @@
+# FINAL Fisher u15z v2. This temporary branch is never merged.
+name: fisher-u15z-v2-serial-pair (never merge)
+on:
+  push:
+    branches: [trial/fisher-u15z-v2-serial-pair]
+permissions:
+  contents: read
+env:
+  TRIAL_MODE: final
+  TRIAL_REPO: fernandobandeira/fisher
+  TRIAL_REF: refs/heads/trial/fisher-u15z-v2-serial-pair
+  TRIAL_PATH: .github/workflows/fisher-u15z-v2-serial-pair.yml
+  TRIAL_SOURCE: 'a67267b130470927eb1e2940c12d64c5f5b04f81'
+  TRIAL_TREE: '9ea6b31ebcf00fb557eb5d614654df418546a0c4'
+  TRIAL_RUST: '1.99.1'
+  TRIAL_MUTANTS: '27.1.0'
+  TRIAL_NEXTEST: '0.9.152'
+jobs:
+  authenticate:
+    name: fisher-u15z-v2-serial-pair authenticate creation
+    if: ${{ github.repository == 'fernandobandeira/fisher' && github.event_name == 'push' && github.ref == 'refs/heads/trial/fisher-u15z-v2-serial-pair' && github.run_attempt == 1 && github.run_number == 1 && toJSON(github.event.created) == 'true' && toJSON(github.event.deleted) == 'false' && toJSON(github.event.forced) == 'false' && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Checkout pinned Fisher source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          clean: true
+      - name: Validate exact first push and source parent
+        shell: bash
+        run: |
+          test "$TRIAL_MODE" = final
+          python3 -I - <<'PYTHON'
+          import json
+          import os
+
+          env = os.environ
+          with open(env["GITHUB_EVENT_PATH"], encoding="utf-8") as stream:
+              event = json.load(stream)
+          if not (
+              env["GITHUB_EVENT_NAME"] == "push"
+              and env["GITHUB_RUN_ATTEMPT"] == "1"
+              and env["GITHUB_RUN_NUMBER"] == "1"
+              and env["GITHUB_REPOSITORY"] == env["TRIAL_REPO"] == event["repository"]["full_name"]
+              and env["GITHUB_REF"] == env["TRIAL_REF"] == event["ref"]
+              and event["created"] is True and event["deleted"] is False and event["forced"] is False
+              and event["before"] == "0" * 40
+              and env["GITHUB_SHA"] == event["after"] == event["head_commit"]["id"]
+          ):
+              raise SystemExit("Unexpected Fisher trial push.")
+          PYTHON
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA $TRIAL_SOURCE"
+          test "$(git diff --no-renames --name-status "$TRIAL_SOURCE" HEAD)" = "$(printf 'A\t%s' "$TRIAL_PATH")"
+          test "$(git rev-parse "$TRIAL_SOURCE^{tree}")" = "$TRIAL_TREE"
+          checkout_status=$(git status --porcelain --untracked-files=all --ignored)
+          test -z "$checkout_status"
+          printf 'FISHER_U15Z_CREATION %s %s %s %s %s %s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$TRIAL_SOURCE" "$TRIAL_TREE" "$TRIAL_REF"
+  x86-parts:
+    name: fisher-u15z-v2-serial-pair x86 part ${{ matrix.part }}
+    needs: [authenticate]
+    if: ${{ github.repository == 'fernandobandeira/fisher' && github.event_name == 'push' && github.ref == 'refs/heads/trial/fisher-u15z-v2-serial-pair' && github.run_attempt == 1 && github.run_number == 1 && toJSON(github.event.created) == 'true' && toJSON(github.event.deleted) == 'false' && toJSON(github.event.forced) == 'false' && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    env:
+      TRIAL_ARM: x86
+      EXPECTED_ARCH: x86_64
+      PART: ${{ matrix.part }}
+    steps:
+      - name: Set private trial report paths
+        shell: bash
+        run: |
+          printf 'OUT=%s/u15z-mutation\nREPORT=%s/u15z-evidence\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Checkout pinned Fisher source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.TRIAL_SOURCE }}
+          fetch-depth: 1
+          persist-credentials: false
+          clean: true
+      - name: Verify pristine pinned source
+        shell: bash
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_RUN_NUMBER" = 1
+          test "$TRIAL_MODE" = final
+          test "$(git rev-parse HEAD)" = "$TRIAL_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$TRIAL_TREE"
+          checkout_status=$(git status --porcelain --untracked-files=all --ignored)
+          test -z "$checkout_status"
+      - name: Install the pinned Rust toolchain
+        timeout-minutes: 3
+        run: scripts/install-rust-toolchain
+      - name: Install pinned x86 cargo-mutants
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
+        with:
+          tool: cargo-mutants@27.1.0
+          fallback: none
+      - name: Install pinned nextest
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
+        with:
+          tool: cargo-nextest@0.9.152
+          fallback: none
+      - name: Record pinned source and runner
+        shell: bash
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_RUN_NUMBER" = 1
+          test "$TRIAL_MODE" = final
+          test "$(git rev-parse HEAD)" = "$TRIAL_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$TRIAL_TREE"
+          checkout_status=$(git status --porcelain --untracked-files=all --ignored)
+          test -z "$checkout_status"
+          arch=$(uname -m)
+          test "$arch" = "$EXPECTED_ARCH"
+          test -n "$ImageOS"
+          test -n "$ImageVersion"
+          . /etc/os-release
+          test "$ID" = ubuntu
+          case "$arch:$VERSION_ID:$ImageOS" in
+            x86_64:24.04:ubuntu24|x86_64:26.04:ubuntu26|aarch64:24.04:ubuntu24-arm64) ;;
+            *:ubuntu24|*:ubuntu26|*:ubuntu24-arm64) exit 1 ;;
+            x86_64:24.04:*|x86_64:26.04:*|aarch64:24.04:*) echo "Additional runner image label: $ImageOS" ;;
+            *) exit 1 ;;
+          esac
+          rust_details=$(rustc --version --verbose)
+          printf '%s\n' "$rust_details"
+          rust_host=$(printf '%s\n' "$rust_details" | sed -n 's/^host: //p')
+          test "$rust_host" = "$arch-unknown-linux-gnu"
+          lscpu
+          rust=$(rustc --version)
+          mutants=$(cargo mutants --version)
+          nextest=$(cargo nextest --version | sed -n '1p')
+          test "${rust#rustc $TRIAL_RUST }" != "$rust"
+          test "$mutants" = "cargo-mutants $TRIAL_MUTANTS"
+          test "$(printf '%s\n' "$nextest" | awk '{print $1, $2}')" = "cargo-nextest $TRIAL_NEXTEST"
+          mkdir -p "$REPORT"
+          {
+            printf 'run=%s\nattempt=%s\nhead=%s\nsource=%s\ntree=%s\n' \
+              "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$TRIAL_SOURCE" "$TRIAL_TREE"
+            printf 'arm=%s\npart=%s\narch=%s\nos_id=%s\nimage_os=%s\nimage_version=%s\nos_version=%s\nrust_host=%s\n' \
+              "$TRIAL_ARM" "$PART" "$arch" "$ID" "$ImageOS" "$ImageVersion" "$VERSION_ID" "$rust_host"
+            printf 'rust=%s\nmutants=%s\nnextest=%s\n' "$rust" "$mutants" "$nextest"
+          } > "$REPORT/provenance.txt"
+          sed 's/^/FISHER_U15Z_PART /' "$REPORT/provenance.txt"
+      - name: List whole workspace independently
+        if: ${{ matrix.part == 0 }}
+        shell: bash
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import runpy
+          import subprocess
+
+          command = runpy.run_path("scripts/check-mutants")["mutation_command"](4)
+          output = Path(os.environ["REPORT"])
+          with (output / "unsplit.json.partial").open("xb") as stream:
+              subprocess.run([*command, "--list", "--json"], stdout=stream, check=True)
+          (output / "unsplit.json.partial").rename(output / "unsplit.json")
+          PYTHON
+      - name: Run whole-workspace mutation part
+        shell: bash
+        run: |
+          scripts/check-mutants --jobs 4 --scope full --shard "$PART/16" --output "$OUT"
+          echo FISHER_U15Z_PART_COMPLETED
+      - name: Keep available mutation evidence
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          mkdir -p "$REPORT"
+          if [ -d "$OUT/mutants.out" ]; then cp -a "$OUT/mutants.out/." "$REPORT/"; fi
+          if [ -f "$OUT/memory-kills.log" ]; then cp "$OUT/memory-kills.log" "$REPORT/"; fi
+      - name: Upload trial part evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fisher-u15z-v2-serial-pair-${{ github.run_id }}-a${{ github.run_attempt }}-x86-part-${{ matrix.part }}
+          path: ${{ env.REPORT }}
+          if-no-files-found: error
+          retention-days: 7
+  x86-verdict:
+    name: fisher-u15z-v2-serial-pair x86 verdict
+    needs: [authenticate, x86-parts]
+    if: ${{ github.repository == 'fernandobandeira/fisher' && github.event_name == 'push' && github.ref == 'refs/heads/trial/fisher-u15z-v2-serial-pair' && github.run_attempt == 1 && github.run_number == 1 && toJSON(github.event.created) == 'true' && toJSON(github.event.deleted) == 'false' && toJSON(github.event.forced) == 'false' && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TRIAL_ARM: x86
+    steps:
+      - name: Set private trial report paths
+        shell: bash
+        run: |
+          printf 'OUT=%s/u15z-downloads\nREPORT=%s/u15z-reconciliation\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Checkout pinned Fisher source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.TRIAL_SOURCE }}
+          fetch-depth: 1
+          persist-credentials: false
+          clean: true
+      - name: Verify pristine pinned source
+        shell: bash
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_RUN_NUMBER" = 1
+          test "$TRIAL_MODE" = final
+          test "$(git rev-parse HEAD)" = "$TRIAL_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$TRIAL_TREE"
+          checkout_status=$(git status --porcelain --untracked-files=all --ignored)
+          test -z "$checkout_status"
+      - name: Install the pinned Rust toolchain
+        timeout-minutes: 3
+        run: scripts/install-rust-toolchain
+      - name: Install pinned x86 cargo-mutants
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
+        with:
+          tool: cargo-mutants@27.1.0
+          fallback: none
+      - name: Run unchanged mutation self-test
+        shell: bash
+        run: |
+          scripts/check-mutants --self-test
+      - name: Download only this arm's trial reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: fisher-u15z-v2-serial-pair-${{ github.run_id }}-a${{ github.run_attempt }}-x86-part-*
+          path: ${{ env.OUT }}
+      - name: Restore the production part directory names
+        shell: bash
+        run: |
+          mkdir -p "$REPORT"
+          for part in {0..15}; do
+            mv "$OUT/fisher-u15z-v2-serial-pair-$GITHUB_RUN_ID-a1-$TRIAL_ARM-part-$part" "$REPORT/mutation-part-$part"
+          done
+          remaining=$(ls -A "$OUT")
+          test -z "$remaining"
+      - name: Run unchanged full mutation reconciliation
+        shell: bash
+        run: |
+          scripts/check-mutants --scope full --merge "$REPORT" --parts 16
+      - name: Record successful reconciliation
+        shell: bash
+        run: |
+          printf 'FISHER_U15Z_VERDICT %s %s %s %s %s %s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$TRIAL_SOURCE" "$TRIAL_TREE" "$TRIAL_ARM"
+  arm-parts:
+    name: fisher-u15z-v2-serial-pair arm part ${{ matrix.part }}
+    needs: [authenticate, x86-verdict]
+    if: ${{ github.repository == 'fernandobandeira/fisher' && github.event_name == 'push' && github.ref == 'refs/heads/trial/fisher-u15z-v2-serial-pair' && github.run_attempt == 1 && github.run_number == 1 && toJSON(github.event.created) == 'true' && toJSON(github.event.deleted) == 'false' && toJSON(github.event.forced) == 'false' && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    env:
+      TRIAL_ARM: arm
+      EXPECTED_ARCH: aarch64
+      PART: ${{ matrix.part }}
+    steps:
+      - name: Set private trial report paths
+        shell: bash
+        run: |
+          printf 'OUT=%s/u15z-mutation\nREPORT=%s/u15z-evidence\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Checkout pinned Fisher source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.TRIAL_SOURCE }}
+          fetch-depth: 1
+          persist-credentials: false
+          clean: true
+      - name: Verify pristine pinned source
+        shell: bash
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_RUN_NUMBER" = 1
+          test "$TRIAL_MODE" = final
+          test "$(git rev-parse HEAD)" = "$TRIAL_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$TRIAL_TREE"
+          checkout_status=$(git status --porcelain --untracked-files=all --ignored)
+          test -z "$checkout_status"
+      - name: Install the pinned Rust toolchain
+        timeout-minutes: 3
+        run: scripts/install-rust-toolchain
+      - name: Install locked ARM cargo-mutants
+        shell: bash
+        run: |
+          cargo install cargo-mutants --version '=27.1.0' --locked
+      - name: Install pinned nextest
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
+        with:
+          tool: cargo-nextest@0.9.152
+          fallback: none
+      - name: Record pinned source and runner
+        shell: bash
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_RUN_NUMBER" = 1
+          test "$TRIAL_MODE" = final
+          test "$(git rev-parse HEAD)" = "$TRIAL_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$TRIAL_TREE"
+          checkout_status=$(git status --porcelain --untracked-files=all --ignored)
+          test -z "$checkout_status"
+          arch=$(uname -m)
+          test "$arch" = "$EXPECTED_ARCH"
+          test -n "$ImageOS"
+          test -n "$ImageVersion"
+          . /etc/os-release
+          test "$ID" = ubuntu
+          case "$arch:$VERSION_ID:$ImageOS" in
+            x86_64:24.04:ubuntu24|x86_64:26.04:ubuntu26|aarch64:24.04:ubuntu24-arm64) ;;
+            *:ubuntu24|*:ubuntu26|*:ubuntu24-arm64) exit 1 ;;
+            x86_64:24.04:*|x86_64:26.04:*|aarch64:24.04:*) echo "Additional runner image label: $ImageOS" ;;
+            *) exit 1 ;;
+          esac
+          rust_details=$(rustc --version --verbose)
+          printf '%s\n' "$rust_details"
+          rust_host=$(printf '%s\n' "$rust_details" | sed -n 's/^host: //p')
+          test "$rust_host" = "$arch-unknown-linux-gnu"
+          lscpu
+          rust=$(rustc --version)
+          mutants=$(cargo mutants --version)
+          nextest=$(cargo nextest --version | sed -n '1p')
+          test "${rust#rustc $TRIAL_RUST }" != "$rust"
+          test "$mutants" = "cargo-mutants $TRIAL_MUTANTS"
+          test "$(printf '%s\n' "$nextest" | awk '{print $1, $2}')" = "cargo-nextest $TRIAL_NEXTEST"
+          mkdir -p "$REPORT"
+          {
+            printf 'run=%s\nattempt=%s\nhead=%s\nsource=%s\ntree=%s\n' \
+              "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$TRIAL_SOURCE" "$TRIAL_TREE"
+            printf 'arm=%s\npart=%s\narch=%s\nos_id=%s\nimage_os=%s\nimage_version=%s\nos_version=%s\nrust_host=%s\n' \
+              "$TRIAL_ARM" "$PART" "$arch" "$ID" "$ImageOS" "$ImageVersion" "$VERSION_ID" "$rust_host"
+            printf 'rust=%s\nmutants=%s\nnextest=%s\n' "$rust" "$mutants" "$nextest"
+          } > "$REPORT/provenance.txt"
+          sed 's/^/FISHER_U15Z_PART /' "$REPORT/provenance.txt"
+      - name: List whole workspace independently
+        if: ${{ matrix.part == 0 }}
+        shell: bash
+        run: |
+          PYTHONPATH=scripts python3 -B - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import runpy
+          import subprocess
+
+          command = runpy.run_path("scripts/check-mutants")["mutation_command"](4)
+          output = Path(os.environ["REPORT"])
+          with (output / "unsplit.json.partial").open("xb") as stream:
+              subprocess.run([*command, "--list", "--json"], stdout=stream, check=True)
+          (output / "unsplit.json.partial").rename(output / "unsplit.json")
+          PYTHON
+      - name: Run whole-workspace mutation part
+        shell: bash
+        run: |
+          scripts/check-mutants --jobs 4 --scope full --shard "$PART/16" --output "$OUT"
+          echo FISHER_U15Z_PART_COMPLETED
+      - name: Keep available mutation evidence
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          mkdir -p "$REPORT"
+          if [ -d "$OUT/mutants.out" ]; then cp -a "$OUT/mutants.out/." "$REPORT/"; fi
+          if [ -f "$OUT/memory-kills.log" ]; then cp "$OUT/memory-kills.log" "$REPORT/"; fi
+      - name: Upload trial part evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fisher-u15z-v2-serial-pair-${{ github.run_id }}-a${{ github.run_attempt }}-arm-part-${{ matrix.part }}
+          path: ${{ env.REPORT }}
+          if-no-files-found: error
+          retention-days: 7
+  arm-verdict:
+    name: fisher-u15z-v2-serial-pair arm verdict
+    needs: [authenticate, arm-parts]
+    if: ${{ github.repository == 'fernandobandeira/fisher' && github.event_name == 'push' && github.ref == 'refs/heads/trial/fisher-u15z-v2-serial-pair' && github.run_attempt == 1 && github.run_number == 1 && toJSON(github.event.created) == 'true' && toJSON(github.event.deleted) == 'false' && toJSON(github.event.forced) == 'false' && github.event.before == '0000000000000000000000000000000000000000' && github.event.after == github.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TRIAL_ARM: arm
+    steps:
+      - name: Set private trial report paths
+        shell: bash
+        run: |
+          printf 'OUT=%s/u15z-downloads\nREPORT=%s/u15z-reconciliation\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Checkout pinned Fisher source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.TRIAL_SOURCE }}
+          fetch-depth: 1
+          persist-credentials: false
+          clean: true
+      - name: Verify pristine pinned source
+        shell: bash
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_RUN_NUMBER" = 1
+          test "$TRIAL_MODE" = final
+          test "$(git rev-parse HEAD)" = "$TRIAL_SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$TRIAL_TREE"
+          checkout_status=$(git status --porcelain --untracked-files=all --ignored)
+          test -z "$checkout_status"
+      - name: Install the pinned Rust toolchain
+        timeout-minutes: 3
+        run: scripts/install-rust-toolchain
+      - name: Install pinned x86 cargo-mutants
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83
+        with:
+          tool: cargo-mutants@27.1.0
+          fallback: none
+      - name: Run unchanged mutation self-test
+        shell: bash
+        run: |
+          scripts/check-mutants --self-test
+      - name: Download only this arm's trial reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: fisher-u15z-v2-serial-pair-${{ github.run_id }}-a${{ github.run_attempt }}-arm-part-*
+          path: ${{ env.OUT }}
+      - name: Restore the production part directory names
+        shell: bash
+        run: |
+          mkdir -p "$REPORT"
+          for part in {0..15}; do
+            mv "$OUT/fisher-u15z-v2-serial-pair-$GITHUB_RUN_ID-a1-$TRIAL_ARM-part-$part" "$REPORT/mutation-part-$part"
+          done
+          remaining=$(ls -A "$OUT")
+          test -z "$remaining"
+      - name: Run unchanged full mutation reconciliation
+        shell: bash
+        run: |
+          scripts/check-mutants --scope full --merge "$REPORT" --parts 16
+      - name: Record successful reconciliation
+        shell: bash
+        run: |
+          printf 'FISHER_U15Z_VERDICT %s %s %s %s %s %s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" "$TRIAL_SOURCE" "$TRIAL_TREE" "$TRIAL_ARM"

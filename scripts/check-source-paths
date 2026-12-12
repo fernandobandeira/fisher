@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Check recorded compiler inputs and common runtime paths across crate boundaries."""
+"""Check crate source coverage, compiler inputs, and common runtime paths."""
 
 import argparse
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,8 @@ RUNTIME_PATH_TOKEN = re.compile(
 )
 FILE_READS = {"read", "read_to_string", "read_dir", "read_link", "metadata", "symlink_metadata"}
 MANIFEST_DIR = "CARGO_MANIFEST_DIR"
+SOURCE_PROBE = "// fisher source probe \u202e"
+SOURCE_PROBE_LINT = "text_direction_codepoint_in_comment"
 
 
 def path_literals(tokens):
@@ -112,9 +115,9 @@ def runtime_path_violations(root, crate, source):
                 )
 
 
-def cargo(root, *arguments):
+def cargo(root, *arguments, env=None):
     return subprocess.check_output(
-        [os.environ.get("CARGO", "cargo"), *arguments], cwd=root, text=True
+        [os.environ.get("CARGO", "cargo"), *arguments], cwd=root, env=env, text=True
     )
 
 
@@ -247,6 +250,7 @@ def violations(root, targets, records, all_features):
     seen = set()
     active_features = {}
     diagnostics = set()
+    crate_inputs = {}
     for artifact in records:
         if artifact["reason"] != "compiler-artifact":
             continue
@@ -266,6 +270,8 @@ def violations(root, targets, records, all_features):
                             f"{label}: rustc used {display_path(root, path)}. "
                             "Use inputs from the target's package, its own build output, or shared data directories without Rust source."
                         )
+                    elif path.suffix == ".rs" and path.is_relative_to(crate / "src"):
+                        crate_inputs.setdefault(crate, set()).add(path)
             seen.add(key)
         except ValueError as error:
             diagnostics.add(f"{label}: {error}")
@@ -276,7 +282,7 @@ def violations(root, targets, records, all_features):
         if not all_features and set(required) - active_features.get(package, set()):
             continue
         diagnostics.add(f"{source} ({'/'.join(kinds)} {name}): no usable rustc dep-info")
-    return sorted(diagnostics)
+    return sorted(diagnostics), crate_inputs
 
 
 def display_path(root, path):
@@ -295,16 +301,132 @@ def crate_symlinks(root):
     return sorted(links)
 
 
-def build_records(root, all_features, env=None):
+def build_records(root, all_features, env=None, probe=False):
     arguments = [
         os.environ.get("CARGO", "cargo"), "check", "--locked", "--workspace",
-        "--all-targets", "--message-format=json-render-diagnostics",
+        "--all-targets", "--message-format=json" if probe else "--message-format=json-render-diagnostics",
     ]
     if all_features:
         arguments.append("--all-features")
-    # Render rustc diagnostics on stderr while keeping the JSON stream on stdout.
-    messages = subprocess.check_output(arguments, cwd=root, text=True, env=env)
+    if probe:
+        arguments.append("--keep-going")
+        result = subprocess.run(arguments, cwd=root, env=env, capture_output=True, text=True)
+        messages = result.stdout
+        if result.returncode and not messages:
+            raise RuntimeError(result.stderr.strip())
+    else:
+        # Render rustc diagnostics on stderr while keeping the JSON stream on stdout.
+        messages = subprocess.check_output(arguments, cwd=root, text=True, env=env)
     return [json.loads(line) for line in messages.splitlines()]
+
+
+def source_probe_paths(root, targets, records):
+    for record in records:
+        if record["reason"] != "compiler-message":
+            continue
+        key = target_key(record["package_id"], record["target"])
+        message = record["message"]
+        if key not in targets or (message["code"] or {}).get("code") != SOURCE_PROBE_LINT:
+            continue
+        crate, _ = targets[key]
+        for span in message["spans"]:
+            if span["is_primary"] and any(line["text"] == SOURCE_PROBE for line in span["text"]):
+                path = (root / span["file_name"]).resolve(strict=True)
+                if path.is_relative_to(crate):
+                    yield path.relative_to(root)
+
+
+def source_probe_wrapper(root, temporary):
+    original = os.environ.get("RUSTC_WRAPPER", os.environ.get("CARGO_BUILD_RUSTC_WRAPPER"))
+    if original is None:
+        default_home = str(Path.home() / ".cargo")
+        cargo_home = root / os.environ.get("CARGO_HOME", default_home)
+        config_dirs = [cargo_home, *(path / ".cargo" for path in (root, *root.parents))]
+        if any(
+            config.is_file() and re.search(
+                r"rustc-wrapper|^\s*['\"]?include['\"]?\s*=",
+                config.read_text(encoding="utf-8"), re.MULTILINE,
+            )
+            for directory in config_dirs
+            for config in (directory / "config", directory / "config.toml")
+        ):
+            raise RuntimeError("the source probe cannot resolve rustc-wrapper from Cargo configuration; set RUSTC_WRAPPER")
+    wrapper = temporary / "rustc-probe"
+    wrapper.write_text(
+        '#!/bin/sh\n'
+        'if [ -n "$FISHER_SOURCE_PROBE_ORIGINAL_WRAPPER" ]; then\n'
+        '    set -- "$FISHER_SOURCE_PROBE_ORIGINAL_WRAPPER" "$@"\n'
+        'fi\n'
+        f'exec "$@" --force-warn {SOURCE_PROBE_LINT}\n',
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o700)
+    return wrapper, original or ""
+
+
+def run_source_probe(root, targets, configurations, env):
+    records = [
+        record for all_features in configurations
+        for record in build_records(root, all_features, env, probe=True)
+    ]
+    errors = {
+        record["message"]["message"] for record in records
+        if record["reason"] == "compiler-message" and record["message"]["level"] == "error"
+    }
+    return set(source_probe_paths(root, targets, records)), errors
+
+
+def probe_compiled_sources(root, metadata, sources):
+    # rustc records source and data together in dep-info. Its lexer reports
+    # this comment only when it parses the file as Rust, even for an empty
+    # module or an include! expression. Keep the original checks unmodified.
+    target_dir = Path(metadata["target_directory"]).resolve()
+    build_dir = Path(metadata.get("build_directory", target_dir)).resolve()
+    # A sibling sees the same ancestor Cargo configuration as the original.
+    with tempfile.TemporaryDirectory(prefix=".fisher-source-probe-", dir=root.parent) as directory, \
+         tempfile.TemporaryDirectory(prefix=".fisher-source-outputs-", dir=root.parent) as outputs:
+        probe_root = Path(directory).resolve()
+        private_outputs = Path(outputs).resolve()
+        shutil.copytree(
+            root, probe_root, symlinks=True, dirs_exist_ok=True,
+            ignore=lambda parent, names: [
+                name for name in names
+                if name in {".git", ".beads"} or Path(parent) / name in {root / "target", target_dir, build_dir}
+            ],
+        )
+        for source in sources:
+            with (probe_root / source).open("ab") as file:
+                file.write(f"\n{SOURCE_PROBE}\n".encode("utf-8"))
+
+        # Append the lint flag to each invocation without replacing Cargo's
+        # effective rustflags, which can select a different module graph.
+        wrapper, original = source_probe_wrapper(root, private_outputs)
+        env = {
+            **os.environ,
+            "CARGO_TARGET_DIR": str(private_outputs / "target"),
+            "CARGO_BUILD_BUILD_DIR": str(private_outputs / "build"),
+            "RUSTC_WRAPPER": str(wrapper),
+            "FISHER_SOURCE_PROBE_ORIGINAL_WRAPPER": original,
+        }
+        probe_metadata = json.loads(
+            cargo(probe_root, "metadata", "--locked", "--no-deps", "--format-version=1", env=env)
+        )
+        targets = workspace_targets(probe_metadata)
+        has_features = any(package["features"] for package in probe_metadata["packages"])
+        configurations = (False, True) if has_features else (False,)
+        compiled, errors = run_source_probe(probe_root, targets, configurations, env)
+        # The comment can change the length of an include_bytes! result even
+        # if the original build passed. Remove witnessed comments and give
+        # blocked targets one more batched chance to provide their witnesses.
+        if errors and sources & compiled and sources - compiled:
+            for source in sources & compiled:
+                shutil.copyfile(root / source, probe_root / source)
+            other_sources, errors = run_source_probe(probe_root, targets, configurations, env)
+            compiled.update(other_sources)
+        if sources - compiled:
+            for error in sorted(errors):
+                print(f"Source probe: {error}", file=sys.stderr)
+        return compiled
 
 
 def check_workspace(root):
@@ -323,12 +445,34 @@ def check_workspace(root):
     for diagnostic in runtime:
         print(diagnostic, file=sys.stderr)
     failed = bool(links or runtime)
+    inputs_by_crate = {crate: set() for crate in crates}
     for all_features in (False, True):
         config = "all features" if all_features else "default features"
-        for diagnostic in violations(root, targets, build_records(root, all_features), all_features):
+        diagnostics, crate_inputs = violations(root, targets, build_records(root, all_features), all_features)
+        for crate, inputs in crate_inputs.items():
+            inputs_by_crate[crate].update(inputs)
+        for diagnostic in diagnostics:
             print(f"{config}: {diagnostic}", file=sys.stderr)
             failed = True
-    return int(failed)
+    sources = {
+        source.relative_to(root) for source in root.glob("crates/*/src/**/*.rs") if source.is_file()
+    }
+    missing = {
+        source for source in sources
+        if root / source not in inputs_by_crate.get(root / Path(*source.parts[:2]), ())
+    }
+    if not failed and not missing:
+        # Cargo target roots are parsed as Rust by the successful checks above.
+        target_roots = {
+            Path(source).relative_to(root)
+            for _, _, _, source in targets if Path(source).is_relative_to(root)
+        }
+        candidates = sources - target_roots
+        if candidates:
+            missing = candidates - probe_compiled_sources(root, metadata, candidates)
+    for source in sorted(missing):
+        print(f"{source}: never compiled by its crate with default or all features.", file=sys.stderr)
+    return int(failed or bool(missing))
 
 
 class Workspace(unittest.TestCase):
@@ -560,6 +704,110 @@ pub fn reads() {
         self.rejects(result, "default features: crates/a/src/lib.rs", "crates/b/src/default.rs")
         self.rejects(result, "all features: crates/a/src/lib.rs", "crates/b/src/all.rs")
 
+    def test_compiles_source_with_either_feature_set(self):
+        manifest = self.root / "crates/a/Cargo.toml"
+        with manifest.open("a", encoding="utf-8") as handle:
+            handle.write('\n[features]\nx = []\n')
+        self.write("crates/a/src/lib.rs", '''
+#[cfg(not(feature = "x"))]
+#[path = "default inputs.rs"]
+mod default;
+#[cfg(all(test, feature = "x"))]
+mod all;
+''')
+        self.write("crates/a/src/default inputs.rs", "")
+        self.write("crates/a/src/all.rs", "")
+        self.write("crates/a/tests/staged/later.rs", "uncompiled staged integration test")
+        self.write("crates/a/fixtures/sample.rs", "uncompiled fixture")
+        self.write("crates/a/src/data.txt", "non-Rust file")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        self.write("crates/a/src/lib.rs", '#[cfg(all(test, feature = "x"))] mod all;')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("crates/a/src/default inputs.rs: never compiled", result.stderr)
+
+    def test_data_reads_do_not_count_as_compiled_source(self):
+        self.write("crates/a/src/lib.rs", '''
+use std::include_str as text;
+const _: &str = text!(
+    concat!("un", r#"compiled.rs"#)
+);
+const _: &[u8] = include_bytes!(r"also_uncompiled.rs");
+mod compiled;
+const _: u32 = include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/expression.rs"));
+const _: &[u8; 20] = include_bytes!("compiled.rs");
+''')
+        for name in ("uncompiled", "also_uncompiled"):
+            self.write(f"crates/a/src/{name}.rs", "")
+        self.write("crates/a/src/compiled.rs", "#![allow(dead_code)]")
+        self.write("crates/a/src/expression.rs", "42")
+        with (self.root / "crates/b/Cargo.toml").open("a", encoding="utf-8") as handle:
+            handle.write('\n[dependencies]\na = { path = "../a" }\n')
+        self.write("crates/b/src/lib.rs", "mod dependent;")
+        self.write("crates/b/src/dependent.rs", "")
+        subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=self.root, env=self.env, check=True)
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for name in ("uncompiled", "also_uncompiled"):
+            self.assertIn(f"crates/a/src/{name}.rs: never compiled", result.stderr)
+        self.assertNotIn("crates/a/src/compiled.rs: never compiled", result.stderr)
+        self.assertNotIn("crates/a/src/expression.rs: never compiled", result.stderr)
+
+        for name in ("uncompiled", "also_uncompiled"):
+            (self.root / f"crates/a/src/{name}.rs").unlink()
+        self.write("crates/a/src/lib.rs", '''
+mod compiled;
+const _: u32 = include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/expression.rs"));
+const _: &[u8; 20] = include_bytes!("compiled.rs");
+''')
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_cross_crate_reads_do_not_count_as_compiled_source(self):
+        self.write("crates/b/src/uncompiled.rs", "")
+        self.write("crates/a/src/lib.rs", 'const _: &str = include_str!("../../b/src/uncompiled.rs");')
+        result = self.check()
+        self.rejects(result, "crates/a/src/lib.rs", "crates/b/src/uncompiled.rs")
+        self.assertIn("crates/b/src/uncompiled.rs: never compiled", result.stderr)
+
+    def test_source_probe_preserves_cargo_rustflags(self):
+        for variable in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"):
+            self.env.pop(variable, None)
+        self.write("crates/a/src/lib.rs", '''
+#[cfg(not(skip_this_module))]
+mod only_data;
+const _: &str = include_str!("only_data.rs");
+''')
+        self.write("crates/a/src/only_data.rs", 'compile_error!("only data");')
+        self.env["CARGO_BUILD_RUSTFLAGS"] = "--cfg skip_this_module"
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("crates/a/src/only_data.rs: never compiled", result.stderr)
+
+        del self.env["CARGO_BUILD_RUSTFLAGS"]
+        self.write(".cargo/config.toml", '[build]\nrustflags = ["--cfg", "skip_this_module"]\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("crates/a/src/only_data.rs: never compiled", result.stderr)
+
+    @unittest.skipUnless(os.name == "posix", "requires symlinks")
+    def test_source_probe_keeps_its_files_outside_the_copy(self):
+        self.write("crates/a/src/lib.rs", "mod compiled;")
+        self.write("crates/a/src/compiled.rs", "")
+        unrelated_wrapper = self.directory / "unrelated-wrapper"
+        unrelated_wrapper.write_text("untouched", encoding="utf-8")
+        unrelated_build = self.directory / "unrelated-build"
+        unrelated_build.mkdir()
+        (self.root / "rustc-probe").symlink_to(unrelated_wrapper)
+        (self.root / "build").symlink_to(unrelated_build, target_is_directory=True)
+
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(unrelated_wrapper.read_text(encoding="utf-8"), "untouched")
+        self.assertFalse(any(unrelated_build.iterdir()))
+
     def test_own_generated_source_and_sibling_output(self):
         for package in ("a", "b"):
             self.write(f"crates/{package}/build.rs", r'''
@@ -608,7 +856,8 @@ fn main() {
     def test_missing_artifact_and_invalid_dep_info_fail(self):
         source = self.root / "crates/a/src/lib.rs"
         key = ("a", ("lib",), "a", str(source))
-        self.assertIn("no usable rustc dep-info", violations(self.root, {key: (source.parent.parent, [])}, [], True)[0])
+        diagnostics, _ = violations(self.root, {key: (source.parent.parent, [])}, [], True)
+        self.assertIn("no usable rustc dep-info", diagnostics[0])
         target = {"kind": ["lib"], "name": "a", "src_path": str(source)}
         artifact = {"reason": "compiler-artifact", "package_id": "a", "target": target, "filenames": [str(self.root / "liba-hash.rmeta")]}
         dep_path = self.root / "a-hash.d"
@@ -616,7 +865,7 @@ fn main() {
             with self.subTest(text=text):
                 if text is not None:
                     dep_path.write_text(text, encoding="utf-8")
-                diagnostics = violations(self.root, {key: (source.parent.parent, [])}, [artifact], True)
+                diagnostics, _ = violations(self.root, {key: (source.parent.parent, [])}, [artifact], True)
                 self.assertTrue(any("cannot read rustc dep-info" in item for item in diagnostics), diagnostics)
 
 

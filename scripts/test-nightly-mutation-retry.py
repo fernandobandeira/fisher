@@ -361,6 +361,132 @@ class Retry(unittest.TestCase):
                     self.assertEqual(list(saved), [used["reservation_id"]])
                     self.assertEqual(saved[used["reservation_id"]]["receipt"], used)
 
+    def test_receipt_timing_is_independent_of_observation_arrival_order(self):
+        for order in ("chronological", "delayed"):
+            for accept_first in (True, False):
+                for repeat in (False, True):
+                    for kind in ("selection", "execution", "both", "compatible"):
+                        with self.subTest(order=order, accept_first=accept_first, repeat=repeat, kind=kind):
+                            self.state = self.state.with_name(f"{order}-{accept_first}-{repeat}-{kind}.sqlite")
+                            self.check_receipt_arrival_order(order, accept_first, repeat, kind)
+
+    def check_receipt_arrival_order(self, order, accept_first, repeat, kind):
+        if accept_first:
+            live, used = self.accept_receipt_before_attempt_bounds()
+        else:
+            grant = self.run_read(observation("03:41:00"))["retry"]["reservation"]
+            live = dict(attempt(run=79, slot=1, result=None), selection=None, first_execution_at=None)
+            used = receipt(grant["reservation_id"], run=79, used="03:41:05")
+        selected = "03:41:05" if kind == "compatible" else "03:41:02"
+        selection = (attempt(run=79, slot=1, clock=selected)["selection"]
+                     if kind != "execution" else None)
+        execution = at("03:41:06" if kind == "compatible" else "03:41:03") if kind != "selection" else None
+        bounded = dict(live, selection=selection, first_execution_at=execution)
+        reads = [observation("03:43:00", [bounded]),
+                 observation("03:43:01", [live] if accept_first else [])]
+        if order == "delayed":
+            reads.reverse()
+        for read in reads:
+            self.crash_after_commit(read)
+
+        if not accept_first:
+            accepted = self.run_read(observation("03:44:00", [live], receipts=[used]))["retry"]
+            expected = ["live-attempt"]
+            if kind != "compatible":
+                expected = ["ambiguous-reservation", *expected, "reservation-unreconciled"]
+            self.assertEqual(accepted, {"status": "held", "reasons": expected})
+
+        terminal = dict(live, ended=True)
+        final = self.run_read(observation("05:29:00", [terminal], receipts=[used] if repeat else []))
+        saved, = final["attempt_history"]
+        self.assertEqual((saved["selection"], saved["first_execution_at"]), (selection, execution))
+        if kind == "compatible":
+            self.assertEqual(final["retry"]["reservation"]["slot"], 2)
+            self.assertEqual(self.run_read(observation("05:30:00"))["retry"]["reasons"],
+                             ["reservation-unreconciled"])
+        else:
+            expected = ["ambiguous-reservation"]
+            if not accept_first:
+                expected.append("reservation-unreconciled")
+            held = {"status": "held", "reasons": expected}
+            self.assertEqual(final["retry"], held)
+            self.assertEqual(self.run_read(observation("05:30:00"))["retry"], held)
+
+    def test_conflicting_verified_selections_retain_earliest_bound(self):
+        for delayed in (False, True):
+            with self.subTest(delayed=delayed):
+                self.state = self.state.with_name(f"conflicting-{delayed}.sqlite")
+                live, used = self.accept_receipt_before_attempt_bounds()
+                early = attempt(run=79, slot=1, clock="03:41:02")["selection"]
+                late = attempt(run=79, slot=1, clock="03:41:06")["selection"]
+                reads = [observation("03:43:00", [dict(live, selection=early)]),
+                         observation("03:43:01", [dict(live, selection=late, ended=True)])]
+                for read in reversed(reads) if delayed else reads:
+                    self.run_read(read)
+                later = self.run_read(observation("05:29:00"))
+                saved, = later["attempt_history"]
+                self.assertEqual((saved["selection"], saved["ended"], saved["conflict"]), (early, True, True))
+                self.assertEqual(later["retry"], {"status": "held", "reasons": [
+                    "ambiguous-attempt", "ambiguous-reservation",
+                ]})
+                self.assertEqual(later["alerts"], [])
+                pending = subprocess.run(self.command("--pending"), capture_output=True, check=True)
+                self.assertEqual(json.loads(pending.stdout), [])
+                with closing(sqlite3.connect(self.state)) as db:
+                    raw, = db.execute("SELECT data FROM retry_state").fetchone()
+                self.assertEqual(json.loads(raw)["reservations"][used["reservation_id"]]["receipt"], used)
+
+    def test_backward_read_only_retains_trusted_timing(self):
+        live, used = self.accept_receipt_before_attempt_bounds()
+        terminal = dict(live, ended=True, first_execution_at=at("05:28:59"))
+        self.run_read(observation("05:28:59", [terminal], incidents=[INCIDENT]))
+        self.run_read(observation("05:28:58", [live]))
+        current = self.run_read(observation("05:29:00", [terminal], incidents=[INCIDENT]))
+        self.assertEqual(current["retry"]["reasons"], ["confirmed-stop"])
+        rejected = self.run_read(observation("05:29:01", [terminal], receipts=[dict(used, night=None)]))
+        self.assertIn("ambiguous-reservation", rejected["retry"]["reasons"])
+        other_policy = dict(POLICY, deadline_minutes=89)
+        selection = attempt(run=79, slot=1, clock="03:41:02")["selection"]
+        cross_policy = observation("05:29:00", [dict(live, selection=selection)], policy=other_policy)
+        unseen = attempt(run=88, slot=1, clock="03:41:02", execution="03:41:03", result=None)
+        for read in (cross_policy, observation("05:29:00", [
+            dict(live, selection=dict(selection, main_tip_verified=False)),
+        ]), observation("05:29:00", [
+            dict(live, selection=dict(selection, at=at("05:29:01"))),
+        ]), observation("05:29:00", [
+            dict(live, selection=dict(selection, run_attempt=2), first_execution_at=at("05:29:01")),
+            unseen,
+        ], receipts=[used])):
+            older = self.run_read(read)
+            self.assertEqual(older["retry"], {"status": "held", "reasons": ["policy-or-observation-conflict"]})
+            self.assertEqual(older["alerts"], [])
+        read = self.run_read(observation("05:29:00", [terminal]))
+        self.assertEqual(read["retry"], {"status": "held", "reasons": ["policy-or-observation-conflict"]})
+        held = self.run_read(observation("05:29:02"))
+        self.assertEqual(held["retry"], {"status": "held", "reasons": ["ambiguous-reservation"]})
+        self.assertEqual(held["alert_history"], rejected["alert_history"])
+        corrected = self.run_read(observation("05:29:03", [terminal], receipts=[used]))
+        self.assertEqual(corrected["retry"]["reservation"]["slot"], 2)
+
+    def test_backward_read_cannot_consume_pending_receipt_or_propose_notice(self):
+        grant = self.run_read(observation("03:41:00"))["retry"]["reservation"]
+        used = receipt(grant["reservation_id"], run=79, used="03:41:05")
+        self.run_read(observation("03:43:01"))
+        row = dict(attempt(run=79, slot=1, result=None), selection=None, first_execution_at=at("03:41:06"))
+        delayed = self.run_read(observation("03:43:00", [row], receipts=[used]))
+        self.assertEqual(delayed["retry"], {"status": "held", "reasons": ["policy-or-observation-conflict"]})
+        pending = subprocess.run(self.command("--pending"), capture_output=True, check=True)
+        self.assertEqual(json.loads(pending.stdout), [grant])
+
+        # A newer full pass did not propose a notice for that night. An older
+        # missing-night view must not insert one after the fact.
+        green = attempt(run=201, night=NEXT, ended=True, result="passed")
+        self.run_read(observation("03:43:01", [green], night=NEXT))
+        missed = self.run_read(observation("03:43:00", night=NEXT))
+        self.assertEqual(missed["alerts"], [])
+        alerts = subprocess.run(self.command("--alerts"), capture_output=True, check=True)
+        self.assertEqual([row["night"] for row in json.loads(alerts.stdout)], [NIGHT])
+
     def test_earlier_execution_in_stale_reconciliation_remains_binding(self):
         live, _ = self.accept_receipt_before_attempt_bounds(execution=at("03:41:08"))
         earlier = dict(live, first_execution_at=at("03:41:03"), ended=True)
@@ -666,7 +792,7 @@ CONTROLS = [
     ('return precedes_attempt(used_at, saved, now) and precedes_attempt(used_at, current, now)',
      'return precedes_attempt(used_at, current, now)',
      "test_receipt_respects_retained_selection_and_execution"),
-    ('if not receipt_precedes_attempt(row, entries.get(key), known.get(key), now):',
+    ('if not precedes_attempt(row["used_at"], known.get(key), now):',
      'if False:', "test_retained_receipt_conflicts_with_late_attempt_bounds"),
     ('and (earliest is None or executed < earliest):', 'and earliest is None:',
      "test_earlier_execution_in_stale_reconciliation_remains_binding"),
@@ -677,6 +803,18 @@ CONTROLS = [
      "test_retained_receipt_does_not_correct_an_unresolved_receipt"),
     ('and "first_execution_at" in saved and not saved["conflict"]', 'and not saved["conflict"]',
      "test_legacy_attempt_execution_requires_fresh_bound"),
+    ('holds = retain_attempts(known, entries, fresh, now, backward=backward)',
+     'holds = retain_attempts(known, {} if backward else entries, fresh, now, backward=backward)',
+     "test_receipt_timing_is_independent_of_observation_arrival_order"),
+    ('if backward and selection is None and executed is None:',
+     'if backward:', "test_receipt_timing_is_independent_of_observation_arrival_order"),
+    ('selection = min(previous, selection,\n'
+     '                                key=lambda bound: (bound["at"], bound["revision"], bound["tree"]))',
+     'selection = previous', "test_conflicting_verified_selections_retain_earliest_bound"),
+    ('last_at if backward else now)', 'now)', "test_backward_read_only_retains_trusted_timing"),
+    ('fresh = not backward and fresh_snapshot(snapshot, now, entries)',
+     'fresh = fresh_snapshot(snapshot, now, entries)',
+     "test_backward_read_cannot_consume_pending_receipt_or_propose_notice"),
     ('return list(state["notices"].values())', 'return []', "test_alert_read_recovers_commit_before_acknowledgement"),
     ('return pending', 'return []', "test_pending_read_recovers_commit_before_response"),
 ]

@@ -67,17 +67,29 @@ precede or equal all observed selection and first execution bounds, including
 bounds retained when a later observation omits them. The helper checks
 journaled receipts against newly observed and retained bounds before every
 new grant, even when the caller omits the receipt or reconciliation is
-stale. A contradiction holds retries as `ambiguous-reservation` across
-restarts. The journal keeps the original receipt and the attempt timing.
-A new receipt for an attempt saved by an older helper without the execution
-field needs a fresh observation of that bound.
+stale. This check includes independently verified bounds from earlier
+same-policy calendar observations that arrive late. The journal retains
+those bounds even when the attempt has no other journal history yet, so a
+later receipt still has to satisfy them. A receipt that conflicts with a
+retained bound holds retries as `ambiguous-reservation` across restarts and
+nights. Repeating that receipt preserves the hold. The journal keeps the
+original accepted receipt and the timing. A fresh supplied receipt can
+resolve an ambiguity caused by a malformed receipt when the verified
+receipt satisfies all retained bounds. A new receipt for an attempt saved
+by an older helper without the execution field needs a fresh observation of
+that bound.
 
 ## Decisions and journal
 
 - `calendar` is the unmodified report for this observation. The
   `attempt_history` list retains each attributed attempt's slot, independently
   verified selection, earliest observed execution, terminal status and
-  full-pass flag across observations.
+  full-pass flag across observations. An attempt with conflicting verified
+  selections keeps its earliest selection bound and is marked ambiguous.
+  An attempt first seen in a backward observation has a `timing_only`
+  marker until an observation at or after the journal clock supplies its
+  attempt record. Until then, its timing does not establish a slot or
+  terminal state.
   A later pass belongs to its own selection. The retry journal stores these
   facts for deciding slot occupancy. The evidence and repair journals retain
   incident details and decide their resolution.
@@ -113,7 +125,11 @@ field needs a fresh observation of that bound.
   returned only to the invocation that commits it.
 - The SQLite version-1 journal serializes local decisions with
   `BEGIN IMMEDIATE`. All cooperating processes must share the same intact
-  journal. Policy changes and backward observations hold. A process lost
+  journal. Policy changes and backward observations hold. A different policy
+  contributes no journal evidence. Backward observations under the same
+  policy contribute timing and can invalidate an accepted receipt. They
+  leave the journal clock, terminal states, alert proposals and receipt
+  acceptance unchanged. A process lost
   after reserving but before any use leaves a pending reservation for
   operational reconciliation. Starting a run requires a local grant, shared
   exclusion with the original runner, and a fresh authenticated read inside

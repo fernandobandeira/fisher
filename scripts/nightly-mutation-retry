@@ -152,7 +152,7 @@ def fresh_snapshot(snapshot, now, entries):
     return verified == {key: entry["record"]["ended"] for key, entry in entries.items()}
 
 
-def retain_attempts(known, entries, fresh, now):
+def retain_attempts(known, entries, fresh, now, *, backward):
     holds = set()
     for key, entry in entries.items():
         row = entry["record"]
@@ -162,23 +162,39 @@ def retain_attempts(known, entries, fresh, now):
         if selection and (identity(selection) != key or selection["at"] > now
                           or not selection["main_tip_verified"]):
             selection = None
-        saved = known.setdefault(key, dict(zip(ATTEMPT, key), night=None, slot=None,
-                                           selection=None, first_execution_at=None, ended=None, passed=False,
-                                           conflict=False))
-        attributed_differently = (attributed and saved["night"] is not None
-                                   and scope(saved) != (night, slot))
-        selection_changed = selection is not None and saved["selection"] not in (None, selection)
-        if attributed_differently or selection_changed:
-            saved["conflict"] = True
-        if saved["night"] is None and attributed:
-            saved.update(night=night, slot=slot)
-        if saved["selection"] is None:
+        executed = row["first_execution_at"]
+        if executed is not None and executed > now:
+            executed = None
+        saved = known.get(key)
+        if saved is None:
+            if backward and selection is None and executed is None:
+                continue
+            saved = known[key] = dict(zip(ATTEMPT, key), night=None, slot=None,
+                                      selection=None, first_execution_at=None, ended=None,
+                                      passed=False, conflict=False)
+            if backward:
+                saved["timing_only"] = True
+
+        previous = saved["selection"]
+        if selection is not None:
+            if previous is not None and previous != selection:
+                saved["conflict"] = True
+                selection = min(previous, selection,
+                                key=lambda bound: (bound["at"], bound["revision"], bound["tree"]))
             saved["selection"] = selection
         # Keep the earliest observed execution bound when a later read omits it.
-        executed = row["first_execution_at"]
         earliest = saved.get("first_execution_at")
-        if executed is not None and executed <= now and (earliest is None or executed < earliest):
+        if executed is not None and (earliest is None or executed < earliest):
             saved["first_execution_at"] = executed
+        if backward:
+            continue
+
+        saved.pop("timing_only", None)
+        if attributed:
+            if saved["night"] is None:
+                saved.update(night=night, slot=slot)
+            elif scope(saved) != (night, slot):
+                saved["conflict"] = True
         if fresh or not row["ended"]:
             saved["ended"] = row["ended"]
         if entry["full_pass"] and not saved["conflict"]:
@@ -186,11 +202,12 @@ def retain_attempts(known, entries, fresh, now):
         if TIMING_REASONS.intersection(entry["reasons"]):
             holds.add("ambiguous-attempt-timing")
 
-    if any(row["conflict"] or row["night"] is None for row in known.values()):
+    tracked = [row for row in known.values() if not row.get("timing_only")]
+    if any(row["conflict"] or row["night"] is None for row in tracked):
         holds.add("ambiguous-attempt")
-    if any(row["ended"] is False for row in known.values()):
+    if any(row["ended"] is False for row in tracked):
         holds.add("live-attempt")
-    if any(row["ended"] is None for row in known.values()):
+    if any(row["ended"] is None for row in tracked):
         holds.add("unreconciled-attempt")
     return holds
 
@@ -226,13 +243,10 @@ def valid_receipt(row, current, known, slots, reservations, now):
     key = identity(row)
     saved = known.get(key)
     entry = current.get(key)
-    if not receipt_precedes_attempt(row, entry, saved, now):
-        return False
-
     previous = reservations.get(row["reservation_id"])
     if previous is not None:
         if previous["receipt"] is not None:
-            return previous["receipt"] == row
+            return previous["receipt"] == row and precedes_attempt(row["used_at"], saved, now)
         if scope(previous) != scope(row) or row["used_at"] < previous["reserved_at"]:
             return False
 
@@ -240,7 +254,8 @@ def valid_receipt(row, current, known, slots, reservations, now):
     # in such a journal needs that bound again before accepting a new receipt.
     return (entry is not None and "first_execution_at" in saved and not saved["conflict"]
             and entry["attribution_reason"] is None
-            and scope(entry["record"]) == scope(row))
+            and scope(entry["record"]) == scope(row)
+            and receipt_precedes_attempt(row, entry, saved, now))
 
 
 def reconcile_receipts(state, rows, entries, known, slots, now):
@@ -253,7 +268,7 @@ def reconcile_receipts(state, rows, entries, known, slots, now):
         row = reservation["receipt"]
         if row is not None:
             key = identity(row)
-            if not receipt_precedes_attempt(row, entries.get(key), known.get(key), now):
+            if not precedes_attempt(row["used_at"], known.get(key), now):
                 invalid.add(token)
 
     for row in rows:
@@ -308,7 +323,7 @@ def reserve_retry(state, slots, nights, known, holds, now):
         return {"status": "held", "reasons": ["ambiguous-slot-window"]}
     if window:
         night, slot = window[0]
-        occupied = {scope(row) for row in known.values()}
+        occupied = {scope(row) for row in known.values() if not row.get("timing_only")}
         occupied.update(scope(row) for row in state["reservations"].values())
         if slot > 0 and night in nights and (night, slot) not in occupied:
             token = uuid4().hex
@@ -327,16 +342,25 @@ def apply_observation(state, report, policy, incidents, open_failures, snapshot)
         "unknown_nights": [], "attempt_history": state["attempts"],
         "alert_history": list(state["notices"].values()),
     }
-    if state["policy"] != policy or (state["last_at"] is not None and now < state["last_at"]):
+    if state["policy"] != policy:
         decision["retry"] = {"status": "held", "reasons": ["policy-or-observation-conflict"]}
         return decision
 
     entries = {identity(entry["record"]): entry for entry in report["attempts"] + report["unattributed"]}
     slots = {(night["night"], slot["slot"]): slot for night in report["nights"] for slot in night["slots"]}
-    fresh = fresh_snapshot(snapshot, now, entries)
-    holds = retain_attempts(known, entries, fresh, now)
+    last_at = state["last_at"]
+    backward = last_at is not None and now < last_at
+    fresh = not backward and fresh_snapshot(snapshot, now, entries)
+    holds = retain_attempts(known, entries, fresh, now, backward=backward)
     rows = snapshot["reservations"] if fresh else ()
-    reconcile_receipts(state, rows, entries, known, slots, now)
+    # Retained bounds can come from later reads than this one.
+    reconcile_receipts(state, rows, entries, known, slots, last_at if backward else now)
+    state["attempts"] = [known[key] for key in sorted(known)]
+    decision["attempt_history"] = state["attempts"]
+    if backward:
+        decision["retry"] = {"status": "held", "reasons": ["policy-or-observation-conflict"]}
+        return decision
+
     if not fresh:
         holds.add("fresh-reconciliation-required")
     if decision["confirmed_stop"]:
@@ -354,8 +378,6 @@ def apply_observation(state, report, policy, incidents, open_failures, snapshot)
     decision["alert_history"] = list(state["notices"].values())
     decision["retry"] = reserve_retry(state, slots, set(nights), known, holds, now)
     state["last_at"] = now
-    state["attempts"] = [known[key] for key in sorted(known)]
-    decision["attempt_history"] = state["attempts"]
     return decision
 
 

@@ -43,9 +43,13 @@ STEP_ORDER = ("checkout", "execute", "watchdog", "upload")
 UTC = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
 LOG_LINE = re.compile(rf"({UTC})(?:\.([0-9]{{1,9}}))?Z (.*)")
 COLOR = re.compile(r"\x1b\[[0-9;]*m")
-GIT_COMMAND = r"\[command\](?:\S*/)?git\s+"
-CHECKOUT_COMMAND = re.compile(GIT_COMMAND + r"(?:checkout|switch|reset)(?:\s|$)")
-HEAD_COMMAND = re.compile(GIT_COMMAND + r"(?:log -1 --format=%H|rev-parse (?:--verify )?HEAD)")
+GIT = r"(?:\S*/)?git"
+GIT_RECORD = re.compile(rf"(?:\[command\]\s*|##\[group\]Run\s+)?{GIT}(?:\s|$)")
+CHECKOUT_GIT = "[command]/usr/bin/git "
+HEAD_COMMAND = re.compile(
+    rf"\[command\]{GIT} (?:-c protocol\.version=2 )?(?:log -1 --format=%H|rev-parse (?:--verify )?HEAD)")
+GIT_VERSION = re.compile(r"git version [0-9]+(?:\.[0-9]+)+")
+DETACHED_HEAD_ADVICE = {"  git switch -c <new-branch-name>", "  git switch -"}
 HEAD_SUMMARY = re.compile(r"HEAD is now at ([0-9a-f]{4,40})(?:\s|$)")
 
 
@@ -247,8 +251,8 @@ def step_log(lines, times, start, stop, window):
     require(window[0] <= times[start] <= window[1], "Log step starts outside its job step window.")
     end = next(index for index in range(start + 1, stop) if lines[index] == "##[endgroup]")
     require(times[end] <= window[1], "Log step header ends outside its job step window.")
-    body = [lines[index] for index in range(end + 1, stop) if window[0] <= times[index] <= window[1]]
-    return lines[start + 1:end], body
+    body_stop = next((index for index in range(end + 1, stop) if times[index] > window[1]), stop)
+    return lines[start + 1:end], slice(end + 1, body_stop)
 
 
 def upload_receipt(body, span, label):
@@ -271,25 +275,83 @@ def upload_receipt(body, span, label):
     return identity, "sha256:" + digest, int(final[1])
 
 
-def verify_checkout(block, span, plan):
-    checkout, checked_out = block
+def checkout_git_records(plan):
+    # Literal action records from the pinned Check archives. Only the selected
+    # repository, revision, and temporary credential filename vary.
+    revision, repository = plan["revision"], plan["repository"]
+    name = repository.split("/")[1]
+    workspace = f"/home/runner/work/{name}/{name}"
+    keys = (
+        (r"core\.sshCommand", "core.sshCommand"),
+        (r"http\.https\:\/\/github\.com\/\.extraheader", "http.https://github.com/.extraheader"),
+    )
+    auth = [r"config --local --name-only --get-regexp ^includeIf\.gitdir:",
+            "submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url"]
+    for pattern, key in keys:
+        query = f"config --local --name-only --get-regexp '{pattern}'"
+        unset = f"config --local --unset-all '{key}'"
+        auth.extend([
+            f"config --local --name-only --get-regexp {pattern}",
+            f'submodule foreach --recursive sh -c "git {query} && git {unset} || :"',
+        ])
+    setup = [re.escape(command) for command in [
+        *auth, "version", f"config --global --add safe.directory {workspace}", f"init {workspace}",
+        f"remote add origin https://github.com/{repository}", "config --local gc.auto 0",
+        f"-c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin {revision}",
+        f"rev-parse --verify --quiet {revision}^{{object}}", "sparse-checkout disable",
+        "config --local --unset-all extensions.worktreeConfig",
+    ]]
+    cleanup = [re.escape(command) for command in auth]
+    credential = r"git-credentials-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.config"
+    host_temp = "/home/runner/work/_temp/"
+    setup.append("config --file " + re.escape(host_temp) + credential
+                 + re.escape(" http.https://github.com/.extraheader AUTHORIZATION: basic ***"))
+    for directory, temp in ((workspace, host_temp), ("/github/workspace", "/github/runner_temp/")):
+        for key_path in (".git", ".git/worktrees/*"):
+            include = f"gitdir:{directory}/{key_path}.path"
+            config_file = re.escape(temp) + credential
+            setup.append(re.escape(f"config --local includeIf.{include} ") + config_file)
+            cleanup.extend([
+                re.escape(f"config --local --get-all includeif.{include}"),
+                re.escape(f"config --local --unset includeif.{include} ") + config_file,
+            ])
+    return re.compile("|".join(setup)), re.compile("|".join(cleanup))
+
+
+def verify_checkout(lines, block, span, plan):
+    checkout, body = block
+    checked_out = lines[body]
     revision = plan["revision"]
     log_position(checkout, "  ref:", f"  ref: {revision}")
     log_position(checkout, "  repository:", f"  repository: {plan['repository']}")
-    checkout_prefix = "[command]/usr/bin/git checkout "
+    checkout_prefix = CHECKOUT_GIT + "checkout "
     checked = log_position(checked_out, checkout_prefix, checkout_prefix + f"--progress --force {revision}")
-    head = log_position(checked_out, "[command]/usr/bin/git log -1 --format=%H",
-                        "[command]/usr/bin/git log -1 --format=%H")
+    head = log_position(checked_out, CHECKOUT_GIT + "log -1 --format=%H",
+                        CHECKOUT_GIT + "log -1 --format=%H")
     require(checked < head and checked_out[head + 1:head + 2] == [revision], "Checkout HEAD does not match.")
+    checked_at, head_at = body.start + checked, body.start + head
 
-    require(sum(CHECKOUT_COMMAND.match(line) is not None for line in span) == 1,
-            "Job log records an additional checkout or HEAD-changing command.")
-    for index, line in enumerate(span):
-        if HEAD_COMMAND.fullmatch(line):
-            require(span[index + 1:index + 2] == [revision], "Job log records a conflicting HEAD.")
-        if line.startswith("HEAD is now at "):
-            summary = HEAD_SUMMARY.match(line)
+    setup, cleanup = checkout_git_records(plan)
+    for index in span:
+        line = lines[index]
+        visible = line.lstrip()
+        if visible.startswith("HEAD is now at "):
+            summary = HEAD_SUMMARY.match(visible)
             require(summary is not None and revision.startswith(summary[1]), "Job log records a conflicting HEAD.")
+        if index == checked_at or GIT_RECORD.match(visible) is None:
+            continue
+        if HEAD_COMMAND.fullmatch(line):
+            require(index + 1 in span and lines[index + 1] == revision, "Job log records a conflicting HEAD.")
+            continue
+        if line in DETACHED_HEAD_ADVICE and checked_at < index < head_at:
+            continue
+        command = line[len(CHECKOUT_GIT):] if line.startswith(CHECKOUT_GIT) else ""
+        if body.start <= index < checked_at:
+            if setup.fullmatch(command) or GIT_VERSION.fullmatch(line):
+                continue
+        if head_at < index < body.stop and cleanup.fullmatch(command):
+            continue
+        raise ValueError("Job log records an unexpected Git command.")
 
 
 def verify_log(raw, plan, binding, label, job_log):
@@ -325,9 +387,10 @@ def verify_log(raw, plan, binding, label, job_log):
         except StopIteration as error:
             raise ValueError(f"Missing end of {role} log header.") from error
 
-    verify_checkout(blocks["checkout"], span, plan)
+    verify_checkout(lines, blocks["checkout"], range(name_at + 1, cleanup), plan)
 
-    execute, execution = blocks["execute"]
+    execute, execution_body = blocks["execute"]
+    execution = lines[execution_body]
     require(execute[:2] == [EXECUTE, "shell: /usr/bin/bash -e {0}"], "Unexpected execution command or shell.")
     for key, value in (("PART", binding["part"]), ("MUTATION_PARTS", plan["part_count"]),
                        ("MUTATION_SCOPE", "full")):
@@ -342,7 +405,7 @@ def verify_log(raw, plan, binding, label, job_log):
     upload, receipt = blocks["upload"]
     log_position(upload, "  name:", f"  name: {label}")
     log_position(upload, "  path:", f"  path: {REPORT_PATH}")
-    return upload_receipt(receipt, span, label)
+    return upload_receipt(lines[receipt], span, label)
 
 
 def verify_artifact(record, receipt, label, plan, api, window):

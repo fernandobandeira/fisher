@@ -286,6 +286,8 @@ class Provenance(unittest.TestCase):
             for lines, valid in [
                 (["Waiting for toolchain"], True),
                 ([head, SHA], True),
+                (["[command]/usr/bin/git rev-parse --verify HEAD", SHA], True),
+                (["[command]/usr/bin/git -c protocol.version=2 log -1 --format=%H", SHA], True),
                 ([f"HEAD is now at {SHA[:7]} selected revision"], True),
                 ([selected], False),
                 ([selected.replace(SHA, other), head, other], False),
@@ -294,6 +296,25 @@ class Provenance(unittest.TestCase):
                 ([f"HEAD is now at {other[:7]} another revision"], False),
                 ([f"##[group]{CHECKOUT[:-40]}{other}"], False),
                 (["[command]/usr/bin/git switch --detach " + other], False),
+                (["[command]/usr/bin/git -c protocol.version=2 checkout --force " + other], False),
+                (["[command]/usr/bin/git -C /home/runner/work checkout " + other], False),
+                (["git -C /home/runner/work checkout " + other], False),
+                ([f"##[group]Run git checkout {other}", f"git checkout {other}", "##[endgroup]"], False),
+                (["##[group]Run /usr/bin/git checkout " + other], False),
+                (["[command]/usr/bin/git -c protocol.version=2 log -1 --format=%H", other], False),
+                (["[command]/usr/bin/git -c protocol.version=2 rev-parse --verify HEAD", other], False),
+                (["[command]/usr/bin/git -C /home/runner/work rev-parse HEAD", other], False),
+                (["[command]/usr/bin/git -C /home/runner/work rev-parse HEAD", SHA], False),
+                (["[command]/usr/bin/git config --local core.worktree /home/runner/work/other"], False),
+                ([f"[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune "
+                  f"--no-recurse-submodules --depth=1 origin {SHA}"], False),
+                (["[command]/usr/bin/git merge FETCH_HEAD"], False),
+                (["git merge FETCH_HEAD"], False),
+                *[
+                    (["[command]/usr/bin/git " + operation], False)
+                    for operation in ("pull", "rebase HEAD~1", "stash pop", f"cherry-pick {other}",
+                                      "am patch", "restore --source=HEAD~1 .")
+                ],
             ]:
                 with self.subTest(part=part, lines=lines):
                     inserted = "".join(f"{stamp(9)[:-1]}.1234567Z {line}\n" for line in lines)
@@ -302,6 +323,34 @@ class Provenance(unittest.TestCase):
                     if not valid:
                         self.assertTrue(records[str(part)]["reasons"][0].startswith("job log:"))
             log.write_text(raw)
+
+    def test_checkout_setup_records(self):
+        log = self.source / "jobs/101.log"
+        raw = log.read_text()
+        checkout_at = raw.index(stamp(7)[:-1])
+        head_at = raw.index(f"{stamp(7)[:-1]}.1234567Z [command]/usr/bin/git log -1 --format=%H")
+        setup = [
+            "[command]/usr/bin/git version",
+            "git version 2.56.1",
+            f"[command]/usr/bin/git remote add origin https://github.com/{REPOSITORY}",
+            "[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune "
+            f"--no-recurse-submodules --depth=1 origin {SHA}",
+            f"[command]/usr/bin/git rev-parse --verify --quiet {SHA}^{{object}}",
+            "[command]/usr/bin/git sparse-checkout disable",
+        ]
+        advice = [f"{stamp(7)[:-1]}.1234567Z {line}\n" for line in (
+            "  git switch -c <new-branch-name>", "  git switch -",
+        )]
+        for lines, verified in (
+            (setup, [0, 1]),
+            (setup + [setup[3].replace(SHA, "e" * 40)], [1]),
+            (setup + ["[command]/usr/bin/git config --local core.worktree /home/runner/work/other"], [1]),
+        ):
+            with self.subTest(lines=lines):
+                inserted = "".join(f"{stamp(6)[:-1]}.1234567Z {line}\n" for line in lines)
+                log.write_text(raw[:checkout_at] + inserted + raw[checkout_at:head_at]
+                               + "".join(advice) + raw[head_at:])
+                self.run_verifier(verified)
 
     def test_upload_receipt_log_time_order(self):
         log = self.source / "jobs/101.log"

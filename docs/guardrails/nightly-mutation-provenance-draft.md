@@ -1,6 +1,6 @@
 # Draft nightly mutation provenance contract
 
-`scripts/nightly-mutation-provenance PLAN.json SOURCE NEW_OUTPUT` is an offline entry point for one selected, completed mutation attempt. It produces the attestation consumed by [the nightly mutation result helper](nightly-mutation-result-draft.md) and the extracted reports for that attestation. Provenance covers execution and upload. The result helper evaluates report contents and the mutation verdict.
+`scripts/nightly-mutation-provenance PLAN.json SOURCE NEW_OUTPUT` is an offline entry point for one selected, completed mutation attempt. It produces the attestation consumed by [the nightly mutation result helper](nightly-mutation-result-draft.md) and the extracted reports for that attestation. The verifier checks the expected job, checkout, execution and upload records. The result helper evaluates report contents and the mutation verdict.
 
 ## Trusted selection and plan
 
@@ -27,7 +27,7 @@ Use this plan shape, with one entry for every part from zero through `part_count
 }
 ```
 
-The draft verifier understands the inline commands and runner log layout of the Check workflow at `a19dbe11`. A trusted plan for it specifies `push` for the archived main push. A future nightly workflow needs a separately reviewed binding. The caller must verify that the selected revision supplies the expected workflow, pinned actions, step semantics and full-workspace plan. In particular, the workflow must run the pinned checkout and mutation sequence without bypasses, hidden failures, report reuse or alternate producers.
+The draft verifier understands the inline commands and runner log layout of the Check workflow at `a19dbe11`. A trusted plan for it specifies `push` for the archived main push. A future nightly workflow needs a separately reviewed binding. The caller must verify that the selected revision supplies the expected workflow, pinned actions, step semantics and full-workspace plan. The caller must review the workflow, actions and shell code for bypasses, hidden failures, report reuse and alternate producers.
 
 ## Raw records
 
@@ -43,7 +43,11 @@ For a paginated response, place later pages alongside the first as `jobs.2.json`
 
 The verifier requires a completed attempt. An in-progress attempt, including one with a queued sibling, is outside this draft's scope. The parent task needs to verify completed parts independently while the attempt is still running.
 
-For a completed attempt, the verifier independently checks each planned job's identity, successful steps, timestamps, checkout, full execution command and scope, shard arguments, watchdog log inclusion and upload. It checks log order at the precision of the log timestamps and compares log lines against API windows at whole-second precision. Between the job name and cleanup, a second checkout, conflicting Git HEAD record, error, cancellation or conflicting scope record excludes the part, including between step windows. Required checkout, execution and upload records must occur in their respective steps.
+For a completed attempt, the verifier checks each planned job's identity, successful steps, timestamps, checkout records, full execution command and scope, shard arguments, watchdog log inclusion and upload. It checks log order at the precision of the log timestamps and compares log lines against API windows at whole-second precision. Required checkout, execution and upload records must occur in their respective steps. Between the job name and cleanup, an error, cancellation or conflicting scope record excludes the part, including between step windows.
+
+In that same span, the verifier checks the visible Git records in the pinned log format after removing runner color codes. It recognizes lines starting, after optional indentation, with an unquoted `git` or a path ending in `/git`, including after `[command]` or `##[group]Run`. The single exact `[command]/usr/bin/git checkout --progress --force <revision>` in the checkout step must precede the exact `git log -1 --format=%H` command record and its full SHA. Additional `[command]` records for `git log -1 --format=%H` or `git rev-parse [--verify] HEAD`, with or without `-c protocol.version=2`, must return that SHA on the next line. Any `HEAD is now at …` summary must match its prefix.
+
+The remaining allowed Git forms are the pinned checkout action's setup records before checkout (including fetch of the selected revision and the Git version output), its credential cleanup records after the required HEAD read, and its two indented detached-HEAD help lines between checkout and that read. These exceptions apply within the checkout step. An unrecognized visible Git record excludes the part. Commands with wrappers, quoting or shell syntax beyond these log forms are outside this check. The verifier relies on the caller's review of how the workflow and actions produce the authenticated records.
 
 The verifier binds the upload to the job log's single finalized receipt and checks that each artifact ID is claimed by only one verified job log. It then checks the artifact metadata's run, repository, revision, digest, size and download bytes. Historical artifact records have no attempt number. The verified job and its finalized upload establish that link. A replacement with a different ID cannot satisfy it.
 

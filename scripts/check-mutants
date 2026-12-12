@@ -112,11 +112,14 @@ def source_digest(file, span, bindings):
     return function_digest((ROOT / file).read_bytes().decode("utf-8"), span, bindings[file])
 
 
-def file_bindings(files):
+def file_bindings(files, *, target=None):
     files = sorted(files)
     if not files:
         return {}
-    with TemporaryDirectory(prefix="fisher-mutation-bindings-") as target:
+    build_directory = (
+        TemporaryDirectory(prefix="fisher-mutation-bindings-") if target is None else nullcontext(target)
+    )
+    with build_directory as target:
         items = json.loads(check_output(
             ["cargo", "run", "--quiet", "--locked", "--manifest-path", str(BINDINGS_MANIFEST),
              "--", *(str(ROOT / file) for file in files)],
@@ -674,7 +677,7 @@ def test_local_scope_reconciles():
         reconcile.assert_called_once_with([], Path("report/log"), ("rules",))
 
 
-def test_proof_dependencies():
+def test_proof_dependencies(target):
     wins_tie = (
         "fn wins_tie(index: usize, previous: usize) -> bool { "
         "const OFFSET: usize = offset!(0); index < previous + OFFSET }"
@@ -755,13 +758,14 @@ def test_proof_dependencies():
                 "function": "ordered_moves",
                 "function_sha256": proof_digest(ordered_moves, ()),
             }
+            bindings = file_bindings([mutant_file], target=target)
             entry = {
                 "file": mutant_file,
                 "function": "wins_tie",
                 "replacement": "<=",
                 "site": mutation_site(survivor["diff"]),
                 "proof": "The two legal indices come from distinct iterator positions.",
-                "function_sha256": proof_digest(wins_tie, file_bindings([mutant_file])[mutant_file]),
+                "function_sha256": proof_digest(wins_tie, bindings[mutant_file]),
                 "dependencies": [dependency],
             }
             registry.write_text(json.dumps({"equivalent": [entry]}))
@@ -769,7 +773,7 @@ def test_proof_dependencies():
             def check(results, expected_status, message="", scope=()):
                 stdout, stderr = StringIO(), StringIO()
                 with redirect_stdout(stdout), redirect_stderr(stderr):
-                    status = check_results(results, "fixture log", scope)
+                    status = check_results(results, "fixture log", scope, bindings_target=target)
                 assert status == expected_status, (stdout.getvalue(), stderr.getvalue())
                 assert message in stderr.getvalue(), stderr.getvalue()
                 if results:
@@ -847,7 +851,7 @@ def test_proof_dependencies():
                 if edge is not None:
                     add_edge(edge)
                 try:
-                    check_results([], "fixture log", ("support",))
+                    check_results([], "fixture log", ("support",), bindings_target=target)
                 except ValueError as error:
                     assert "search does not depend on support" in str(error), error
                 else:
@@ -865,7 +869,7 @@ def test_proof_dependencies():
             check([], 1, "could not locate ordered_moves", scope=("support",))
 
 
-def test_file_bindings():
+def test_file_bindings(target):
     # The Rust parser must distinguish module items from code and strings that
     # merely contain the same tokens.
     with TemporaryDirectory() as temporary:
@@ -907,7 +911,7 @@ mod inline {
             encoding="utf-8",
         )
         with patch(__name__ + ".ROOT", root):
-            assert file_bindings(["bindings.rs"]) == {
+            assert file_bindings(["bindings.rs"], target=target) == {
                 "bindings.rs": [
                     '#[path = "variant.rs"]\nmod variant;',
                     'const TEXT: &str = r#"use fake::item; mod fake;"#;',
@@ -1011,8 +1015,9 @@ def self_test():
     test_shard_notice()
     test_diff_run()
     test_local_scope_reconciles()
-    test_proof_dependencies()
-    test_file_bindings()
+    with TemporaryDirectory(prefix="fisher-mutation-bindings-") as target:
+        test_proof_dependencies(target)
+        test_file_bindings(target)
     test_file_proof()
 
 
@@ -1248,7 +1253,7 @@ def scoped_entries(reviewed, scope, metadata):
     return selected, dependency_scope_entries
 
 
-def check_results(results, log_directory, scope=()):
+def check_results(results, log_directory, scope=(), *, bindings_target=None):
     config = json.loads((ROOT / CONFIG).read_text())
     reviewed = reviewed_entries(config["equivalent"])
     metadata = json.loads(check_output(
@@ -1258,7 +1263,7 @@ def check_results(results, log_directory, scope=()):
     bindings = file_bindings({
         item["file"] for entry in reviewed.values()
         for item in [entry, *entry.get("dependencies", [])] if "function" in item
-    })
+    }, target=bindings_target)
     counts, problems = reconcile(
         reviewed_results(results, bindings), scoped, log_directory,
         stale_proofs=stale_proofs(reviewed, dependency_scope_entries, bindings),

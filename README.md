@@ -41,3 +41,5 @@ Start by sizing the change you want to make. Follow the steps in [docs/process.m
 - [docs/process.md](docs/process.md): the steps, the tiers, and what the human reads.
 - [CODING_STANDARDS.md](CODING_STANDARDS.md): how a review comment becomes a check.
 - [GLOSSARY.md](GLOSSARY.md): the vocabulary the build enforces.
+- [How a chess engine chooses a move](https://www.bandeira.io/blog/how-a-chess-engine-chooses-a-move/) covers Fisher's first search, which used four-ply minimax and counted material.
+- [How a chess engine looks further ahead](https://www.bandeira.io/blog/how-a-chess-engine-looks-further-ahead/) covers the subsequent addition of iterative deepening and alpha-beta pruning.

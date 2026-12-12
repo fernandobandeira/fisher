@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Inactive verification of completed mutation parts during an authenticated attempt."""
+
+from collections import Counter
+from hashlib import sha256
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+import json
+from pathlib import Path
+
+
+def load_script(name, path):
+    loader = SourceFileLoader(name, str(path))
+    module = module_from_spec(spec_from_loader(name, loader))
+    loader.exec_module(module)
+    return module
+
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, allow_nan=False)
+
+
+def report_hashes(root):
+    return {file.relative_to(root).as_posix(): sha256(file.read_bytes()).hexdigest()
+            for file in root.rglob("*") if file.is_file()}
+
+
+def attempt_window(prov, plan_path, source, expected, receipt):
+    start, acquired = prov.time_range(receipt, "attempt_started_at", "acquired_at")
+    selected = prov.timestamp(receipt, "selected_at")
+    executed = (None if receipt["first_execution_at"] is None
+                else prov.timestamp(receipt, "first_execution_at"))
+    prov.require(selected <= acquired and (executed is None
+                 or (selected < executed and start <= executed <= acquired)),
+                 "Selection, attempt start, execution and acquisition are out of order.")
+
+    plan = prov.read_plan(plan_path)
+    prov.require(encode(plan) == encode(expected) and plan["part_count"] == 16
+                 and prov.matches(prov.SHA, plan.get("tree")), "Plan differs from the independent selection or job mapping.")
+    attempt = prov.read_object(source / "attempt.json")
+    prov.reject_duplicates(attempt)
+    prov.fields(attempt, {"id": plan["run_id"], "run_attempt": plan["run_attempt"],
+                          "workflow_id": plan["workflow_id"], "path": plan["workflow_path"],
+                          "event": plan["event"], "head_sha": plan["revision"],
+                          "head_branch": plan["head_branch"], "run_started_at": receipt["attempt_started_at"]})
+    for key in ("repository", "head_repository"):
+        prov.fields(attempt[key], {"id": plan["repository_id"], "full_name": plan["repository"]})
+    ended_at = receipt["attempt_ended_at"]
+    if ended_at is None:
+        prov.require(attempt.get("status") == "in_progress" and "conclusion" in attempt
+                     and attempt["conclusion"] is None and receipt["attempt_conclusion"] is None,
+                     "Unexpected active attempt status or conclusion.")
+        end = acquired
+    else:
+        end = prov.timestamp(receipt, "attempt_ended_at")
+        conclusion = receipt["attempt_conclusion"]
+        prov.require(conclusion in ("success", "failure", "cancelled", "timed_out")
+                     and max(selected, executed or start) <= end <= acquired,
+                     "Invalid independently verified terminal bound.")
+        prov.fields(attempt, {"status": "completed", "conclusion": conclusion})
+    return plan, receipt, attempt, (start, end)
+
+
+def check_watchdog_shape(result, path, guard):
+    """Reject malformed payloads before the pinned guard's native JSON conversion."""
+    with path.open(encoding="utf-8") as stream:
+        for index, line in enumerate(stream, 1):
+            message, separator, payload = line.partition("\t")
+            match = guard.KILL_MESSAGE.fullmatch(message)
+            if not separator or not match:
+                continue
+            value = result.complete_log_record(payload)
+            if isinstance(value, result.LogObject) and len(value) == 3:
+                fields = dict(value)
+                if (fields.keys() == {"scenario", "executable", "baseline"}
+                        and type(fields["scenario"]) in (str, type(None))
+                        and type(fields["executable"]) is str and type(fields["baseline"]) is bool
+                        and (Path(fields["executable"]).name or "unknown executable")
+                        == match[1]):
+                    continue
+            raise ValueError(f"{path.name}:{index}: malformed watchdog payload.")
+
+
+def extract(prov, result, source, output, plan, receipt, window, guard):
+    jobs = prov.read_index(source / "jobs.json", "jobs")
+    artifacts = prov.read_index(source / "artifacts.json", "artifacts")
+    prov.require(all(entry["job_id"] in jobs for entry in plan["parts"]),
+                 "Authenticated jobs pages omit a planned job.")
+    reports = output / "reports"
+    reports.mkdir()
+    first_execution = (None if receipt["first_execution_at"] is None
+                       else prov.timestamp(receipt, "first_execution_at"))
+    api = f"https://api.github.com/repos/{plan['repository']}/actions"
+    records, uploads = {}, {}
+    for binding in plan["parts"]:
+        part = binding["part"]
+        try:
+            record, upload = prov.verify_job(source, plan, binding, window, api, jobs)
+        except (TypeError, AttributeError) as error:
+            record = {"job_id": binding["job_id"], "reasons": [f"Invalid job or log: {error}"]}
+            upload = None
+        records[part] = record
+        if upload is None:
+            continue
+        uploads[part] = upload
+        job = prov.record_for(jobs, binding["job_id"], "job")
+        execute = next(step for step in job["steps"] if step["number"] == plan["step_numbers"]["execute"])
+        if first_execution is None or prov.timestamp(execute, "started_at") < first_execution:
+            record["reasons"].append("Job execution lacks a matching independent first-execution bound.")
+    counts = Counter(upload[0][0] for upload in uploads.values())
+    for part, upload in uploads.items():
+        record = records[part]
+        if counts[upload[0][0]] > 1:
+            record["reasons"].append("Finalized artifact ID is claimed by multiple planned jobs.")
+        if record["reasons"]:
+            continue
+        try:
+            prov.publish_report(source, reports, plan, api, part, upload, artifacts, record)
+        except (TypeError, AttributeError) as error:
+            record["reasons"].append(f"Invalid artifact evidence: {error}")
+        if record["reasons"]:
+            continue
+        directory = reports / f"mutation-part-{part}"
+        prov.require(report_hashes(directory) == record["report_files"], "Extracted report bytes changed.")
+        try:
+            check_watchdog_shape(result, directory / guard.KILL_LOG, guard)
+        except (OSError, ValueError) as error:
+            record["reasons"].append(str(error))
+            rejected = output / "rejected-reports"
+            rejected.mkdir(exist_ok=True)
+            directory.rename(rejected / directory.name)
+    return records
+
+
+def verify_parts(plan_path, source, output, *, expected_plan, bounds, scripts=None):
+    """Extract attested parts from caller-authenticated, immutable fixture or API records."""
+    scripts = Path(__file__).resolve().parent if scripts is None else scripts
+    prov = load_script("nightly_live_provenance", scripts / "nightly-mutation-provenance")
+    result = load_script("nightly_live_result", scripts / "nightly-mutation-result")
+    guard = result.load_guard(scripts.parent)
+    plan, _, _, window = attempt_window(prov, plan_path, source, expected_plan, bounds)
+    output.mkdir(mode=0o700)
+    records = extract(prov, result, source, output, plan, bounds, window, guard)
+    publish_attestation(prov, output, plan, bounds, records)
+    return records
+
+
+def publish_attestation(prov, output, plan, bounds, records):
+    attestation = {key: plan[key] for key in ("revision", "run_id", "run_attempt", "part_count")}
+    attestation["verified_parts"] = [part for part, record in records.items() if not record["reasons"]]
+    clock_fields = ("selected_at", "attempt_started_at", "first_execution_at",
+                    "attempt_ended_at", "attempt_conclusion", "acquired_at")
+    prov.write_json(output / "evidence.json", {"plan": plan, "bounds": {key: bounds[key] for key in clock_fields},
+                                              "parts": records})
+    pending = output / ".attestation.tmp"
+    try:
+        prov.write_json(pending, attestation)
+        pending.rename(output / "attestation.json")
+    except OSError:
+        pending.unlink(missing_ok=True)
+        raise

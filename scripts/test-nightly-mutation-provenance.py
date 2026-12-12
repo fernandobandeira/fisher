@@ -1,0 +1,399 @@
+#!/usr/bin/env python3
+"""Standalone fixtures for the offline attempt attestation."""
+
+from contextlib import contextmanager, redirect_stderr
+import hashlib
+import io
+import json
+from pathlib import Path
+import runpy
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import warnings
+from zipfile import ZipFile, ZipInfo
+
+
+VERIFIER = Path(__file__).with_name("nightly-mutation-provenance")
+SHA = "a" * 40
+REPOSITORY = "fixture/fisher"
+API = f"https://api.github.com/repos/{REPOSITORY}/actions"
+RUN = 41
+CHECKOUT = "Run actions/checkout@" + "b" * 40
+UPLOAD = "Run actions/upload-artifact@" + "c" * 40
+EXECUTE = 'scripts/check-mutants --jobs 4 --scope "$MUTATION_SCOPE" --shard "$PART/$MUTATION_PARTS" --output target/mutation-part'
+WATCHDOG = "mkdir -p target/mutation-part/mutants.out"
+COPY = "cp target/mutation-part/memory-kills.log target/mutation-part/mutants.out/"
+DONE = "This part of the mutation check gives no verdict. Run scripts/check-mutants without arguments for a verdict."
+REPORT = {"memory-kills.log": b"", "outcomes.json": b"{}", "mutants.json": b"[]"}
+
+
+def stamp(second):
+    return f"2026-12-01T01:00:{second:02}Z"
+
+
+def completed(conclusion="success"):
+    return {"status": "completed", "conclusion": conclusion}
+
+
+class Provenance(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.source = self.root / "source"
+        (self.source / "jobs").mkdir(parents=True)
+        (self.source / "artifacts").mkdir()
+        self.plan = {
+            "repository": REPOSITORY, "repository_id": 31, "head_branch": "main",
+            "revision": SHA, "run_id": RUN, "run_attempt": 1, "event": "push",
+            "workflow_id": 21, "workflow_path": ".github/workflows/check.yml",
+            "checkout_action": "b" * 40, "upload_action": "c" * 40,
+            "step_numbers": {"checkout": 2, "execute": 5, "watchdog": 6, "upload": 7},
+        }
+        repository = {"id": 31, "full_name": REPOSITORY}
+        self.attempt = {
+            **completed(), "id": RUN, "run_attempt": 1, "event": "push", "head_sha": SHA,
+            "head_branch": "main", "workflow_id": 21, "path": self.plan["workflow_path"],
+            "repository": repository, "head_repository": repository,
+            "run_started_at": stamp(0), "updated_at": stamp(59),
+        }
+        self.invocation = 0
+        self.populate_parts(2)
+
+    def populate_parts(self, count):
+        self.plan["part_count"] = count
+        self.plan["parts"] = [{"part": i, "job_id": 101 + i, "job_name": f"part ({i})"} for i in range(count)]
+        self.jobs = [self.job(i) for i in range(count)]
+        self.artifacts = []
+        for part in range(count):
+            self.artifacts.append({"id": 201 + part, "name": f"mutation-part-{part}", "expired": False,
+                                   "url": f"{API}/artifacts/{201 + part}", "created_at": stamp(45),
+                                   "workflow_run": {"id": RUN, "repository_id": 31,
+                                                    "head_repository_id": 31, "head_branch": "main",
+                                                    "head_sha": SHA}})
+            self.write_zip(part, REPORT.items())
+
+    def job(self, part):
+        return {
+            **completed(), "id": 101 + part, "run_id": RUN, "run_attempt": 1, "head_sha": SHA,
+            "head_branch": "main", "name": f"part ({part})", "url": f"{API}/jobs/{101 + part}",
+            "started_at": stamp(1), "completed_at": stamp(50),
+            "steps": [
+                {**completed(), "number": number, "name": name,
+                 "started_at": stamp(first), "completed_at": stamp(last)}
+                for number, name, first, last in [
+                    (2, CHECKOUT, 2, 8), (5, "Run " + EXECUTE, 10, 30),
+                    (6, "Include the watchdog kill log in the part report", 31, 32),
+                    (7, UPLOAD, 33, 46),
+                ]
+            ],
+        }
+
+    def write_zip(self, part, files):
+        artifact = self.artifacts[part]
+        path = self.source / "artifacts" / f"{artifact['id']}.zip"
+        with ZipFile(path, "w") as archive:
+            for name, body in files:
+                archive.writestr(name, body)
+        self.write_receipt(part, path.read_bytes())
+
+    def write_receipt(self, part, raw):
+        artifact = self.artifacts[part]
+        digest = hashlib.sha256(raw).hexdigest()
+        artifact.update(size_in_bytes=len(raw), digest="sha256:" + digest)
+        log = self.source / "jobs" / f"{101 + part}.log"
+        groups = {
+            1: [f"Complete job name: part ({part})"],
+            2: [f"##[group]{CHECKOUT}", "with:", f"  ref: {SHA}",
+                f"  repository: {REPOSITORY}", "env:", "##[endgroup]"],
+            7: [f"[command]/usr/bin/git checkout --progress --force {SHA}",
+                "[command]/usr/bin/git log -1 --format=%H", SHA],
+            10: [f"##[group]Run {EXECUTE}", EXECUTE, "shell: /usr/bin/bash -e {0}", "env:",
+                 f"  MUTATION_PARTS: {self.plan['part_count']}", f"  PART: {part}", "  MUTATION_SCOPE: full",
+                 "##[endgroup]"],
+            11: ["Mutation scope: whole workspace"],
+            30: [DONE],
+            31: [f"##[group]Run {WATCHDOG}", WATCHDOG, COPY, "shell: /usr/bin/bash -e {0}",
+                 "env:", "##[endgroup]"],
+            33: [f"##[group]{UPLOAD}", "with:", f"  name: mutation-part-{part}",
+                 "  path: target/mutation-part/mutants.out/", "env:", "##[endgroup]"],
+            44: [f"SHA256 digest of uploaded artifact zip is {digest}"],
+            45: [f"Artifact mutation-part-{part}.zip successfully finalized. Artifact ID {artifact['id']}",
+                 f"Artifact mutation-part-{part} has been successfully uploaded! Final size is {len(raw)} bytes. "
+                 f"Artifact ID is {artifact['id']}"],
+            46: ["Post job cleanup."],
+        }
+        log.write_text("".join(f"{stamp(sec)[:-1]}.1234567Z {line}\n"
+                               for sec, lines in groups.items() for line in lines))
+
+    def prepare_invocation(self, duplicates=None, job_pages=False):
+        self.invocation += 1
+        plan = self.root / "plan.json"
+        inputs = {plan: self.plan, self.source / "attempt.json": self.attempt,
+                  self.source / "jobs.json": {"total_count": len(self.jobs), "jobs": self.jobs},
+                  self.source / "artifacts.json": {"total_count": len(self.artifacts), "artifacts": self.artifacts}}
+        if job_pages:
+            inputs[self.source / "jobs.json"]["jobs"] = self.jobs[:1]
+            inputs[self.source / "jobs.2.json"] = {"total_count": len(self.jobs), "jobs": self.jobs[1:]}
+        for path, value in inputs.items():
+            raw = json.dumps(value)
+            if duplicates and path.name == duplicates[0]:
+                old, new = duplicates[1:]
+                self.assertIn(old, raw)
+                raw = raw.replace(old, new, 1)
+            path.write_text(raw)
+        output = self.root / f"output-{self.invocation}"
+        return [str(VERIFIER), str(plan), str(self.source), str(output)], output
+
+    def run_verifier(self, verified, bad_input=None, duplicates=None, job_pages=False):
+        args, output = self.prepare_invocation(duplicates, job_pages)
+        result = subprocess.run([sys.executable, "-I", *args],
+                                capture_output=True, text=True)
+        if bad_input:
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn(bad_input, result.stderr)
+            self.assertFalse((output / "attestation.json").exists())
+            return
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads((output / "attestation.json").read_text()), {
+            "revision": SHA, "run_id": RUN, "run_attempt": self.plan["run_attempt"],
+            "part_count": self.plan["part_count"], "verified_parts": verified,
+        })
+        evidence = json.loads((output / "evidence.json").read_text())
+        parts = evidence["parts"]
+        self.assertEqual(list(parts), [str(part) for part in range(self.plan["part_count"])])
+        self.assertEqual(set(path.name for path in (output / "reports").iterdir()),
+                         {f"mutation-part-{part}" for part in verified})
+        for index in range(self.plan["part_count"]):
+            record = parts[str(index)]
+            self.assertEqual(record["job_id"], 101 + index)
+            if index in verified:
+                artifact = next(row for row in self.artifacts if row["id"] == 201 + index)
+                self.assertEqual(record["artifact_id"], artifact["id"])
+                self.assertEqual(record["artifact_digest"], artifact["digest"])
+                self.assertEqual(record["reasons"], [])
+                report_dir = output / "reports" / f"mutation-part-{index}"
+                self.assertEqual(record["report_files"], {
+                    path.relative_to(report_dir).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                    for path in report_dir.rglob("*") if path.is_file()
+                })
+            else:
+                self.assertTrue(record["reasons"])
+        return parts
+
+    def test_verified_and_cancelled_sibling(self):
+        self.run_verifier([0, 1])
+        self.attempt["conclusion"] = "cancelled"
+        self.jobs[0]["conclusion"] = "cancelled"
+        self.run_verifier([1])
+
+    def test_attempt_selection(self):
+        for key, wrong in [("run_attempt", True), ("event", "schedule"), ("workflow_id", 99),
+                           ("path", ".github/workflows/other.yml"), ("head_sha", "e" * 40),
+                           ("status", "in_progress"), ("head_repository", {"id": 91})]:
+            with self.subTest(key=key):
+                correct = self.attempt[key]
+                self.attempt[key] = wrong
+                self.run_verifier([], bad_input="attempt")
+                self.attempt[key] = correct
+
+    def test_plan_has_unique_job_bindings(self):
+        self.plan["parts"][1]["job_id"] = 101
+        self.run_verifier([], bad_input="plan")
+
+    def test_in_progress_attempt_with_queued_sibling(self):
+        self.attempt.update(status="in_progress", conclusion=None)
+        self.jobs[1].update(status="queued", conclusion=None)
+        self.run_verifier([], bad_input="attempt")
+
+    def test_failed_step_with_successful_upload(self):
+        self.jobs[0]["steps"][1]["conclusion"] = "failure"
+        self.run_verifier([1])
+
+    def test_mixed_attempt_missing_job_and_duplicate_rows(self):
+        self.jobs[0]["run_attempt"] = 2
+        self.run_verifier([1])
+        self.jobs[0] = self.job(0)
+        self.jobs[0].pop("id")
+        self.run_verifier([1])
+        self.jobs[0] = self.job(0)
+        self.jobs.insert(0, self.job(0))
+        self.run_verifier([1])
+        self.jobs = self.jobs[2:]
+        self.run_verifier([1])
+
+    def test_raw_pages(self):
+        self.run_verifier([0, 1], job_pages=True)
+        self.run_verifier([0], duplicates=("jobs.2.json", '"id": 102', '"id": 102, "id": 102'),
+                          job_pages=True)
+        self.jobs.append(self.job(0))
+        self.run_verifier([1], job_pages=True)
+        self.run_verifier([], bad_input="jobs", job_pages=True,
+                          duplicates=("jobs.2.json", '"total_count": 3', '"total_count": 4'))
+
+    def test_log_binding(self):
+        first, second = (self.source / "jobs" / f"{i}.log" for i in (101, 102))
+        correct = first.read_text()
+        first.write_bytes(second.read_bytes())
+        self.run_verifier([1])
+        for old, new in [("PART: 0", "PART: 1"), ("MUTATION_PARTS: 2", "MUTATION_PARTS: 16"),
+                         ("MUTATION_SCOPE: full", "MUTATION_SCOPE: none"),
+                         ("Mutation scope: whole workspace", "Mutation scope: selected crates"),
+                         (SHA + "\n", "e" * 40 + "\n"),
+                         (COPY, "echo omitted"), (DONE, "Process completed with exit code 1."),
+                         (DONE, "##[error]Process completed with exit code 1." + "\n"
+                          + f"{stamp(30)} {DONE}"),
+                         ("2026-12-01T", "2026-11-30T"),
+                         ("01:00:45.1234567Z", "01:00:51.1234567Z")]:
+            with self.subTest(old=old):
+                first.write_text(correct.replace(old, new))
+                self.run_verifier([1])
+        first.unlink()
+        self.run_verifier([1])
+
+    def test_failed_step_marker_between_windows(self):
+        self.jobs[0]["steps"][2]["started_at"] = stamp(32)
+        log = self.source / "jobs/101.log"
+        watchdog_start = stamp(31)[:-1] + ".1234567Z "
+        watchdog_shifted = stamp(32)[:-1] + ".1234567Z "
+        raw = log.read_text().replace(watchdog_start, watchdog_shifted)
+        log.write_text(raw.replace(watchdog_shifted + "##[group]",
+                                   watchdog_start + "##[error]Process completed with exit code 1.\n"
+                                   + watchdog_shifted + "##[group]"))
+        self.run_verifier([1])
+
+    def test_two_receipts_for_one_artifact(self):
+        for owner, claimant in [(0, 1), (1, 0)]:
+            with self.subTest(metadata_for=owner):
+                self.populate_parts(3)
+                identity = self.artifacts[owner]["id"]
+                raw = (self.source / f"artifacts/{identity}.zip").read_bytes()
+                self.artifacts[claimant]["id"] = identity
+                self.write_receipt(claimant, raw)
+                self.artifacts.pop(claimant)
+                parts = self.run_verifier([2])
+                for part in ("0", "1"):
+                    self.assertIn(f"artifact: Finalized artifact ID {identity}", parts[part]["reasons"][0])
+
+    def test_upload_metadata_and_replacement(self):
+        first = self.artifacts[0]
+        for key, wrong in [("name", "mutation-part-1"), ("expired", True), ("size_in_bytes", 123),
+                           ("digest", "sha256:" + "e" * 64), ("created_at", stamp(9)),
+                           ("workflow_run", None),
+                           ("workflow_run", {**first["workflow_run"], "id": RUN + 1}),
+                           ("workflow_run", {**first["workflow_run"], "head_repository_id": 99}),
+                           ("workflow_run", {**first["workflow_run"], "head_sha": "e" * 40})]:
+            with self.subTest(key=key):
+                correct = first[key]
+                first[key] = wrong
+                self.run_verifier([1])
+                first[key] = correct
+        self.artifacts.append(dict(first))
+        self.run_verifier([1])
+        self.artifacts.pop()
+        copy = {**first, "id": 203, "url": f"{API}/artifacts/203"}
+        self.artifacts.append(copy)
+        self.run_verifier([0, 1])
+        self.artifacts[0] = self.artifacts.pop()
+        self.run_verifier([1])
+
+    def test_upload_bytes_and_report_root(self):
+        path = self.source / "artifacts/201.zip"
+        raw = path.read_bytes()
+        path.write_bytes(raw[:-1] + b"1")
+        self.run_verifier([1])
+        path.unlink()
+        self.run_verifier([1])
+        broken = b"The uploaded bytes do not contain a ZIP."
+        path.write_bytes(broken)
+        self.write_receipt(0, broken)
+        self.run_verifier([1])
+        symlink = ZipInfo("log/alias.log")
+        symlink.create_system = 3
+        symlink.external_attr = (stat.S_IFLNK | 0o777) << 16
+        for files in [[*(REPORT.items()), ("../escape", b"x")],
+                      [*(REPORT.items()), ("outcomes.json", b"duplicate")],
+                      [*(REPORT.items()), ("log/a.log", b"a"), ("Log/b.log", b"b")],
+                      [*(REPORT.items()), (symlink, b"../outcomes.json")],
+                      [("outcomes.json", b"{}"), ("mutants.json", b"[]")]]:
+            with self.subTest(files=files):
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)
+                    self.write_zip(0, files)
+                self.run_verifier([1])
+        self.assertFalse((self.root / "escape").exists())
+
+    def test_zip_file_and_directory_conflict(self):
+        pair = [("log", b"a"), ("log/nested.log", b"b")]
+        for entries in (pair, pair[::-1]):
+            with self.subTest(entries=entries):
+                self.write_zip(0, [*REPORT.items(), *entries])
+                parts = self.run_verifier([1])
+                self.assertIn("both a file and a directory", parts["0"]["reasons"][0])
+
+    def test_report_output_failures_are_fatal(self):
+        main = runpy.run_path(str(VERIFIER))["main"]
+        open_path = Path.open
+        make_directory = Path.mkdir
+
+        @contextmanager
+        def fail_write(output):
+            with output, patch.object(output, "write", side_effect=OSError(5, "IO Error")):
+                yield output
+
+        def open_report_with_failed_write(path, mode="r", *args, **kwargs):
+            output = open_path(path, mode, *args, **kwargs)
+            return fail_write(output) if mode == "xb" else output
+
+        def fail_report_mkdir(path, *args, **kwargs):
+            if path.name == "mutation-part-0":
+                raise OSError(5, "IO Error")
+            return make_directory(path, *args, **kwargs)
+
+        for method, failure in [
+            ("mkdir", patch.object(Path, "mkdir", fail_report_mkdir)),
+            ("write", patch.object(Path, "open", open_report_with_failed_write)),
+            ("rename", patch.object(Path, "rename", side_effect=OSError(5, "IO Error"))),
+            ("cleanup", patch.object(tempfile.TemporaryDirectory, "cleanup", side_effect=OSError(5, "IO Error"))),
+        ]:
+            with self.subTest(method=method):
+                args, output = self.prepare_invocation()
+                errors = io.StringIO()
+                with failure, patch.object(sys, "argv", args), redirect_stderr(errors):
+                    status = main()
+                self.assertEqual(status, 2, errors.getvalue())
+                self.assertIn("Cannot attest output: [Errno 5] IO Error", errors.getvalue())
+                self.assertFalse((output / "attestation.json").exists())
+
+    def test_no_payload_interpretation(self):
+        self.write_zip(0, {**REPORT, "outcomes.json": b'{"duplicate":1,"duplicate":2}'}.items())
+        self.run_verifier([0, 1])
+
+    def test_duplicate_json_fields(self):
+        for file, old, alternative, site, scope in [
+            ("plan.json", '"job_id": 101', '"job_id": 102', "plan", []),
+            ("attempt.json", '"event": "push"', '"event": "schedule"', "attempt", []),
+            ("attempt.json", '"full_name": "fixture/fisher"', '"full_name": "other/fisher"', "attempt", []),
+            ("jobs.json", '"total_count": 2', '"total_count": 3', "jobs", []),
+            ("jobs.json", '"run_attempt": 1', '"run_attempt": 2', None, [1]),
+            ("jobs.json", '"number": 2', '"number": 5', None, [1]),
+            ("artifacts.json", '"total_count": 2', '"total_count": 3', "artifacts", []),
+            ("artifacts.json", '"name": "mutation-part-0"', '"name": "mutation-part-1"', None, [1]),
+            ("artifacts.json", '"repository_id": 31', '"repository_id": 32', None, [1]),
+        ]:
+            for left, right in [(old, alternative), (alternative, old), (old, old)]:
+                with self.subTest(file=file, left=left, right=right):
+                    self.run_verifier(scope, site, (file, old, f"{left}, {right}"))
+        for file, base in [("jobs.json", 101), ("artifacts.json", 201)]:
+            old, new = f'"id": {base}', f'"id": {base + 1}'
+            for left, right, verified in [(old, new, []), (new, old, []), (old, old, [1])]:
+                with self.subTest(file=file, left=left, right=right):
+                    self.run_verifier(verified, duplicates=(file, old, f"{left}, {right}"))
+
+
+if __name__ == "__main__":
+    unittest.main()

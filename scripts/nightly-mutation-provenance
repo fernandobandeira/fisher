@@ -1,0 +1,462 @@
+#!/usr/bin/env python3
+"""Verify the attempt and upload records for Fisher's full mutation parts offline."""
+
+import argparse
+from collections import Counter, defaultdict
+from datetime import datetime
+import hashlib
+import io
+import json
+from pathlib import Path
+import re
+import stat
+import sys
+from tempfile import TemporaryDirectory
+import unicodedata
+from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
+import zlib
+
+
+SHA = r"[0-9a-f]{40}"
+DIGEST = r"[0-9a-f]{64}"
+EXECUTE = 'scripts/check-mutants --jobs 4 --scope "$MUTATION_SCOPE" --shard "$PART/$MUTATION_PARTS" --output target/mutation-part'
+WATCHDOG = "mkdir -p target/mutation-part/mutants.out"
+COPY_WATCHDOG = "cp target/mutation-part/memory-kills.log target/mutation-part/mutants.out/"
+REPORT_PATH = "target/mutation-part/mutants.out/"
+DONE = "This part of the mutation check gives no verdict. Run scripts/check-mutants without arguments for a verdict."
+REQUIRED_FILES = {"memory-kills.log", "mutants.json", "outcomes.json"}
+STEP_ORDER = ("checkout", "execute", "watchdog", "upload")
+UTC = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+LOG_LINE = re.compile(rf"({UTC})(?:\.[0-9]{{1,9}})?Z (.*)")
+COLOR = re.compile(r"\x1b\[[0-9;]*m")
+
+
+class Object(dict):
+    """Remember every spelling of a duplicated key until its scope is known."""
+
+    def __init__(self, pairs):
+        super().__init__()
+        self.duplicates = defaultdict(list)
+        for key, value in pairs:
+            if key in self:
+                self.duplicates[key].append(value)
+            else:
+                self[key] = value
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def forbidden_constant(value):
+    raise ValueError(f"Invalid JSON constant {value}.")
+
+
+def read_object(path):
+    value = json.loads(path.read_bytes(), object_pairs_hook=Object, parse_constant=forbidden_constant)
+    require(isinstance(value, Object), "Expected a JSON object.")
+    return value
+
+
+def reject_duplicates(value):
+    if isinstance(value, Object):
+        if value.duplicates:
+            raise ValueError(f"Duplicate JSON key {next(iter(value.duplicates))!r}.")
+        for field in value.values():
+            reject_duplicates(field)
+    elif isinstance(value, list):
+        for item in value:
+            reject_duplicates(item)
+
+
+def positive_int(value):
+    return type(value) is int and value > 0
+
+
+def matches(pattern, value):
+    return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+
+def fields(record, expected):
+    require(isinstance(record, Object), "Expected a JSON object.")
+    for key, wanted in expected.items():
+        actual = record.get(key)
+        require(type(actual) is type(wanted) and actual == wanted, f"Unexpected {key}.")
+
+
+def read_plan(path):
+    plan = read_object(path)
+    reject_duplicates(plan)
+    for key in ("repository_id", "run_id", "run_attempt", "workflow_id", "part_count"):
+        require(positive_int(plan.get(key)), f"Invalid {key}.")
+    for key in ("revision", "checkout_action", "upload_action"):
+        require(matches(SHA, plan.get(key)), f"Invalid {key}.")
+    for key, pattern in (("repository", r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"),
+                         ("head_branch", r"[A-Za-z0-9_./-]+"), ("event", r"[a-z_]+"),
+                         ("workflow_path", r"\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml")):
+        require(matches(pattern, plan.get(key)), f"Invalid {key}.")
+    steps = plan["step_numbers"]
+    require(isinstance(steps, Object) and set(steps) == set(STEP_ORDER), "Invalid step map.")
+    numbers = [steps[step] for step in STEP_ORDER]
+    require(all(map(positive_int, numbers)) and sorted(set(numbers)) == numbers, "Invalid step order.")
+    parts = plan["parts"]
+    require(isinstance(parts, list) and len(parts) == plan["part_count"], "Incomplete part plan.")
+    for entry in parts:
+        require(isinstance(entry, Object) and type(entry.get("part")) is int
+                and positive_int(entry.get("job_id"))
+                and matches(r"[^\r\n]+", entry.get("job_name")), "Invalid part binding.")
+    require(sorted(part["part"] for part in parts) == list(range(plan["part_count"])),
+            "Each planned part must appear once.")
+    for key in ("job_id", "job_name"):
+        require(len({part[key] for part in parts}) == len(parts), f"Duplicate planned {key}.")
+    return plan
+
+
+def timestamp(record, key):
+    value = record.get(key)
+    require(matches(UTC + "Z", value), f"Invalid {key}.")
+    datetime.fromisoformat(value[:-1])  # Check the date, then compare UTC times at API precision.
+    return value[:-1]
+
+
+def time_range(record, start_key, end_key):
+    start, end = timestamp(record, start_key), timestamp(record, end_key)
+    require(start <= end, f"Invalid {start_key} to {end_key} range.")
+    return start, end
+
+
+def read_attempt(path, plan):
+    attempt = read_object(path)
+    reject_duplicates(attempt)
+    fields(attempt, {"id": plan["run_id"], "run_attempt": plan["run_attempt"],
+                     "workflow_id": plan["workflow_id"], "path": plan["workflow_path"],
+                     "event": plan["event"], "head_sha": plan["revision"],
+                     "head_branch": plan["head_branch"], "status": "completed"})
+    for key in ("repository", "head_repository"):
+        fields(attempt[key], {"id": plan["repository_id"], "full_name": plan["repository"]})
+    return time_range(attempt, "run_started_at", "updated_at")
+
+
+def read_index(path, key):
+    extra_pages = list(path.parent.glob(f"{key}.*.json"))
+    expected = [path.with_name(f"{key}.{page}.json") for page in range(2, len(extra_pages) + 2)]
+    require(set(extra_pages) == set(expected), "List pages must be numbered consecutively from page 2.")
+    total = None
+    rows = []
+    for page in [path, *expected]:
+        envelope = read_object(page)
+        require(not envelope.duplicates, "Duplicate JSON key in the list envelope.")
+        page_total = envelope["total_count"]
+        require(type(page_total) is int and page_total >= 0 and total in (None, page_total),
+                "Invalid or inconsistent list total_count.")
+        total = page_total
+        require(isinstance(envelope[key], list), "Expected a JSON list.")
+        rows.extend(envelope[key])
+    require(len(rows) == total, "List pages do not contain total_count records.")
+    index = defaultdict(list)
+    for row in rows:
+        if not isinstance(row, Object):
+            continue
+        # Route a duplicate ID to every affected part, regardless of key order.
+        identities = {value for value in [row.get("id"), *row.duplicates.get("id", [])]
+                      if positive_int(value)}
+        for identity in identities:
+            index[identity].append(row)
+    return index
+
+
+def record_for(index, identity, kind):
+    rows = index.get(identity, [])
+    require(len(rows) == 1, f"Expected one {kind} record for ID {identity}, found {len(rows)}.")
+    reject_duplicates(rows[0])
+    return rows[0]
+
+
+def job_steps(job, plan, binding, attempt_window, api):
+    fields(job, {"run_id": plan["run_id"], "run_attempt": plan["run_attempt"],
+                 "head_sha": plan["revision"], "head_branch": plan["head_branch"],
+                 "name": binding["job_name"], "url": f"{api}/jobs/{binding['job_id']}",
+                 "status": "completed", "conclusion": "success"})
+    start, end = time_range(job, "started_at", "completed_at")
+    require(attempt_window[0] <= start <= end <= attempt_window[1], "Job is outside the selected attempt.")
+    require(isinstance(job["steps"], list), "Expected job steps.")
+    steps = {}
+    for step in job["steps"]:
+        require(isinstance(step, Object) and positive_int(step.get("number")), "Invalid job step number.")
+        number = step["number"]
+        require(number not in steps, "Duplicate job step number.")
+        steps[number] = step
+    names = {
+        "checkout": f"Run actions/checkout@{plan['checkout_action']}",
+        "execute": f"Run {EXECUTE}",
+        "watchdog": "Include the watchdog kill log in the part report",
+        "upload": f"Run actions/upload-artifact@{plan['upload_action']}",
+    }
+    windows = {}
+    previous_end = start
+    for role in STEP_ORDER:
+        step = steps.get(plan["step_numbers"][role])
+        require(step is not None, f"Missing {role} step.")
+        try:
+            fields(step, {"name": names[role], "status": "completed", "conclusion": "success"})
+            first, last = time_range(step, "started_at", "completed_at")
+            require(previous_end <= first <= last <= end, "Step is outside the expected order or job window.")
+        except ValueError as error:
+            raise ValueError(f"{role}: {error}") from error
+        windows[role] = first, last
+        previous_end = last
+    names["watchdog"] = f"Run {WATCHDOG}"
+    return names, windows, (start, end)
+
+
+def read_bytes(path, label):
+    try:
+        return path.read_bytes()
+    except OSError as error:
+        raise ValueError(f"Cannot read {label}: {error.strerror}.") from error
+
+
+def log_position(lines, prefix, expected=None):
+    indices = [index for index, line in enumerate(lines) if line.startswith(prefix)]
+    require(len(indices) == 1, f"Expected one log record beginning {prefix!r}.")
+    position = indices[0]
+    require(expected is None or lines[position] == expected, f"Mismatched log record for {prefix!r}.")
+    return position
+
+
+def step_log(lines, times, start, stop, window):
+    require(window[0] <= times[start] <= window[1], "Log step starts outside its job step window.")
+    end = next(index for index in range(start + 1, stop) if lines[index] == "##[endgroup]")
+    require(times[end] <= window[1], "Log step header ends outside its job step window.")
+    body = [lines[index] for index in range(end + 1, stop) if window[0] <= times[index] <= window[1]]
+    return lines[start + 1:end], body
+
+
+def upload_receipt(body, label):
+    sha_prefix = "SHA256 digest of uploaded artifact zip is "
+    digest_at = log_position(body, sha_prefix)
+    finalized_at = log_position(body, f"Artifact {label}.zip successfully finalized.")
+    uploaded_at = log_position(body, f"Artifact {label} has been successfully uploaded!")
+    require(digest_at < finalized_at < uploaded_at, "Upload log records are out of order.")
+    digest = body[digest_at][len(sha_prefix):]
+    match = re.fullmatch(rf"Artifact {label}\.zip successfully finalized\. Artifact ID ([1-9][0-9]*)",
+                         body[finalized_at])
+    require(matches(DIGEST, digest) and match is not None, "Invalid finalized artifact ID or digest.")
+    identity = int(match[1])
+    final = re.fullmatch(rf"Artifact {label} has been successfully uploaded! Final size is "
+                         rf"([1-9][0-9]*) bytes\. Artifact ID is {identity}", body[uploaded_at])
+    require(final is not None, "Upload completion does not match the finalized ID.")
+    return identity, "sha256:" + digest, int(final[1])
+
+
+def verify_log(raw, plan, binding, label, job_log):
+    names, windows, job_window = job_log
+    lines, times = [], []
+    for line in raw.decode("utf-8-sig").splitlines():
+        match = LOG_LINE.fullmatch(line)
+        require(match is not None, "Invalid timestamped job log line.")
+        times.append(match[1])
+        lines.append(COLOR.sub("", match[2]))
+    require(times == sorted(times), "Job log lines are out of time order.")
+    name_at = log_position(lines, "Complete job name: ", f"Complete job name: {binding['job_name']}")
+    headers = [log_position(lines, f"##[group]{names[step]}", f"##[group]{names[step]}")
+               for step in STEP_ORDER]
+    cleanup = log_position(lines, "Post job cleanup.", "Post job cleanup.")
+    require(job_window[0] <= times[name_at] <= times[cleanup] <= job_window[1]
+            and [name_at, *headers, cleanup] == sorted({name_at, *headers, cleanup}),
+            "Job log markers are outside the job window or out of order.")
+    require(not any(line.startswith("##[error]Process completed with exit code")
+                    for line in lines[headers[0] + 1:cleanup]), "Job log records a failed step.")
+    blocks = {}
+    for role, start, stop in zip(STEP_ORDER, headers, [*headers[1:], cleanup]):
+        try:
+            blocks[role] = step_log(lines, times, start, stop, windows[role])
+        except StopIteration as error:
+            raise ValueError(f"Missing end of {role} log header.") from error
+
+    checkout, checked_out = blocks["checkout"]
+    revision = plan["revision"]
+    log_position(checkout, "  ref:", f"  ref: {revision}")
+    log_position(checkout, "  repository:", f"  repository: {plan['repository']}")
+    checkout_prefix = "[command]/usr/bin/git checkout "
+    checked = log_position(checked_out, checkout_prefix, checkout_prefix + f"--progress --force {revision}")
+    head = log_position(checked_out, "[command]/usr/bin/git log -1 --format=%H",
+                        "[command]/usr/bin/git log -1 --format=%H")
+    require(checked < head and checked_out[head + 1:head + 2] == [revision], "Checkout HEAD does not match.")
+
+    execute, execution = blocks["execute"]
+    require(execute[:2] == [EXECUTE, "shell: /usr/bin/bash -e {0}"], "Unexpected execution command or shell.")
+    for key, value in (("PART", binding["part"]), ("MUTATION_PARTS", plan["part_count"]),
+                       ("MUTATION_SCOPE", "full")):
+        log_position(execute, f"  {key}:", f"  {key}: {value}")
+    scope = log_position(execution, "Mutation scope:", "Mutation scope: whole workspace")
+    done = log_position(execution, DONE, DONE)
+    require(scope < done, "Full workspace execution did not reach completion in order.")
+
+    watchdog, _ = blocks["watchdog"]
+    require(watchdog[:3] == [WATCHDOG, COPY_WATCHDOG, "shell: /usr/bin/bash -e {0}"],
+            "Watchdog log copy command is missing or changed.")
+    upload, receipt = blocks["upload"]
+    log_position(upload, "  name:", f"  name: {label}")
+    log_position(upload, "  path:", f"  path: {REPORT_PATH}")
+    return upload_receipt(receipt, label)
+
+
+def verify_artifact(record, receipt, label, plan, api, window):
+    identity, digest, size = receipt
+    fields(record, {"name": label, "url": f"{api}/artifacts/{identity}",
+                    "digest": digest, "size_in_bytes": size, "expired": False})
+    run = record["workflow_run"]
+    fields(run, {"id": plan["run_id"], "head_sha": plan["revision"],
+                 "head_branch": plan["head_branch"], "repository_id": plan["repository_id"],
+                 "head_repository_id": plan["repository_id"]})
+    for record_with_attempt in (record, run):
+        if "run_attempt" in record_with_attempt:
+            fields(record_with_attempt, {"run_attempt": plan["run_attempt"]})
+    require(window[0] <= timestamp(record, "created_at") <= window[1],
+            "Artifact was created outside the verified upload step.")
+
+
+def extract_report(raw, destination):
+    with ZipFile(io.BytesIO(raw)) as archive:
+        files = {}
+        directories = set()
+        spellings = {}
+        for entry in archive.infolist():
+            name = entry.orig_filename
+            segments = name.split("/")
+            require(all(segment not in ("", ".", "..") for segment in segments)
+                    and not any(ord(char) < 32 or char in "\\:" for char in name)
+                    and stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG),
+                    "Unsafe ZIP member path or type.")
+            require(entry.compress_type in (ZIP_STORED, ZIP_DEFLATED), "Unsupported ZIP compression.")
+            require(name not in files, "Duplicate ZIP member.")
+            for end in range(1, len(segments) + 1):
+                prefix = "/".join(segments[:end])
+                portable = unicodedata.normalize("NFC", prefix).casefold()
+                require(spellings.setdefault(portable, prefix) == prefix, "Aliased ZIP member path.")
+                if end < len(segments):
+                    directories.add(prefix)
+            files[name] = entry
+        require(files.keys().isdisjoint(directories), "ZIP member path is both a file and a directory.")
+        require(REQUIRED_FILES <= files.keys(), "ZIP lacks required report files.")
+        digests = {}
+        for name, entry in sorted(files.items()):
+            path = destination / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            digest = hashlib.sha256()
+            with archive.open(entry) as source, path.open("xb") as output:
+                for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                    digest.update(chunk)
+                    output.write(chunk)
+            digests[name] = digest.hexdigest()
+        return digests
+
+
+def verify_job(source, plan, binding, attempt_window, api, jobs):
+    part, job_id = binding["part"], binding["job_id"]
+    label = f"mutation-part-{part}"
+    evidence = {"job_id": job_id, "job_name": binding["job_name"], "reasons": []}
+    stage = "job"
+    try:
+        job = record_for(jobs, job_id, "job")
+        steps = job_steps(job, plan, binding, attempt_window, api)
+        evidence["job_steps"] = dict(plan["step_numbers"])
+        stage = "job log"
+        raw_log = read_bytes(source / "jobs" / f"{job_id}.log", "job log")
+        evidence["job_log_sha256"] = hashlib.sha256(raw_log).hexdigest()
+        receipt = verify_log(raw_log, plan, binding, label, steps)
+        evidence.update(checkout_revision=plan["revision"], shard=f"{part}/{plan['part_count']}")
+        artifact_id, digest, size = receipt
+        evidence.update(artifact_id=artifact_id, artifact_digest=digest, artifact_size=size)
+        return evidence, (receipt, steps[1]["upload"])
+    except (KeyError, RecursionError, ValueError) as error:
+        evidence["reasons"].append(f"{stage}: {error}")
+        return evidence, None
+
+
+def publish_report(source, reports, plan, api, part, upload, artifacts, evidence):
+    label = f"mutation-part-{part}"
+    receipt, upload_window = upload
+    artifact_id, digest, size = receipt
+    stage = "artifact"
+    try:
+        artifact = record_for(artifacts, artifact_id, "artifact")
+        verify_artifact(artifact, receipt, label, plan, api, upload_window)
+        stage = "report ZIP"
+        raw = read_bytes(source / "artifacts" / f"{artifact_id}.zip", "report ZIP")
+        require(len(raw) == size and "sha256:" + hashlib.sha256(raw).hexdigest() == digest,
+                "Downloaded ZIP size or SHA-256 differs from the finalized upload.")
+    except (KeyError, RecursionError, ValueError) as error:
+        evidence["reasons"].append(f"{stage}: {error}")
+        return
+    with TemporaryDirectory(dir=reports.parent) as temporary:
+        staging = Path(temporary) / label
+        try:
+            digests = extract_report(raw, staging)
+        except (BadZipFile, EOFError, RuntimeError, ValueError, zlib.error) as error:
+            evidence["reasons"].append(f"report ZIP: {error}")
+            return
+        staging.rename(reports / label)
+    evidence["report_files"] = digests
+
+
+def write_json(path, data):
+    with path.open("x") as output:
+        json.dump(data, output, indent=2)
+        output.write("\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("plan", type=Path, help="Trusted attempt selection and part plan")
+    parser.add_argument("source", type=Path, help="Caller-authenticated API records, logs and ZIPs")
+    parser.add_argument("output", type=Path, help="New directory for attestation, evidence and reports")
+    options = parser.parse_args()
+    stage = "plan"
+    try:
+        plan = read_plan(options.plan)
+        stage = "attempt"
+        attempt_window = read_attempt(options.source / "attempt.json", plan)
+        stage = "jobs"
+        jobs = read_index(options.source / "jobs.json", "jobs")
+        stage = "artifacts"
+        artifacts = read_index(options.source / "artifacts.json", "artifacts")
+        stage = "output"
+        options.output.mkdir(mode=0o700)
+        reports = options.output / "reports"
+        reports.mkdir()
+        evidence = {}
+        uploads = {}
+        api = f"https://api.github.com/repos/{plan['repository']}/actions"
+        for binding in sorted(plan["parts"], key=lambda entry: entry["part"]):
+            part = binding["part"]
+            evidence[part], upload = verify_job(options.source, plan, binding, attempt_window, api, jobs)
+            if upload is not None:
+                uploads[part] = upload
+        counts = Counter(receipt[0] for receipt, _ in uploads.values())
+        for part, upload in uploads.items():
+            artifact_id = evidence[part]["artifact_id"]
+            if counts[artifact_id] > 1:
+                evidence[part]["reasons"].append(
+                    f"artifact: Finalized artifact ID {artifact_id} is claimed by multiple parts.")
+                continue
+            publish_report(options.source, reports, plan, api, part, upload, artifacts, evidence[part])
+        attestation = {key: plan[key] for key in ("revision", "run_id", "run_attempt", "part_count")}
+        attestation["verified_parts"] = [part for part, record in evidence.items() if not record["reasons"]]
+        write_json(options.output / "evidence.json", {
+            "selection": {key: plan[key] for key in ("repository", "repository_id", "head_branch", "revision",
+                                                     "run_id", "run_attempt", "event", "workflow_id", "workflow_path",
+                                                     "part_count")},
+            "parts": evidence,
+        })
+        write_json(options.output / "attestation.json", attestation)
+    except (KeyError, OSError, RecursionError, ValueError) as error:
+        print(f"Cannot attest {stage}: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

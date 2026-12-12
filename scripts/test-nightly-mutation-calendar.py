@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from io import BytesIO, StringIO
+from itertools import count, islice
 import json
 from pathlib import Path
 import random
@@ -97,29 +98,31 @@ def generated_observations():
             lone = record(9, night, 0, due[0], revision=revision)
         else:
             lone = record(9, night, 2, due[2], revision=revision)
+        at_execution = record(53, night, 1, due[1])
+        at_execution["first_execution_at"] = due[1]
+        after_execution = record(54, night, 2, instant(due[2], 2))
+        after_execution["first_execution_at"] = due[2]
         cases = [
-            lone,
-            record(9, night, 0, due[0], "failed", ended=False, run_attempt=2),
-            record(17, night, 1, due[1], "failed", ended=False),
-            record(22, night, 1, instant(due[1], -1)),
-            record(36, night, 2, due[2], revision=revision),
-            record(40, night, 1, due[1], revision=revision + "-new"),
-            record(42, night, 0, instant(due[2], 4), revision=revision),
-            record(45, None, None, due[0], "failed", ended=False),
-            record(53, night, 1, due[1]),
-            record(54, night, 2, instant(due[2], 2)),
-            record(63, night, 1, due[1], "unknown"),
-            record(65, night, 0, due[0], revision=revision),
+            (lone, "passed"),
+            (record(9, night, 0, due[0], "failed", ended=False, run_attempt=2), "failed"),
+            (record(17, night, 1, due[1], "failed", ended=False), "failed"),
+            (record(22, night, 1, instant(due[1], -1)), "unconfirmed"),
+            (record(36, night, 2, due[2], revision=revision), "passed"),
+            (record(40, night, 1, due[1], revision=revision + "-new"), "passed"),
+            (record(42, night, 0, instant(due[2], 4), revision=revision), "passed"),
+            (record(45, None, None, due[0], "failed", ended=False), "failed"),
+            (at_execution, "unconfirmed"),
+            (after_execution, "unconfirmed"),
+            (record(63, night, 1, due[1], "unknown"), None),
+            (record(65, night, 0, due[0], revision=revision), "passed"),
         ]
-        cases[8]["first_execution_at"] = due[1]
-        cases[9]["first_execution_at"] = due[2]
         if index % 2:
             next_night = (start + timedelta(days=1)).isoformat()
-            cases.append(record(67, next_night, 0, due[0]))
+            cases.append((record(67, next_night, 0, due[0]), "unconfirmed"))
             now = instant(initial, 86_400)
         # Preserve both before-deadline failures and inputs with another night.
         rng.shuffle(cases)
-        yield observe(now, cases, p), lone, dates[0]["deadline"]
+        yield observe(now, (attempt for attempt, _ in cases), p), lone, dates[0]["deadline"], cases
 
 
 def single_pass_breaks(attempt):
@@ -135,18 +138,66 @@ def single_pass_breaks(attempt):
     yield {"first_execution_at": attempt["selection"]["at"]}
 
 
-def identity_breaks(attempt):
-    yield {"selection": None}
-    yield {"selection": {**attempt["selection"], "main_tip_verified": False}}
-    for section, fields in (
-        ("selection", ("run_id", "run_attempt")),
-        ("result", ("run_id", "run_attempt", "revision", "tree")),
-        ("selection", ("revision", "tree")),
+IDENTITY_BREAKS = [
+    ("selection", None),
+    ("selection", "main_tip_verified"),
+    *((section, field) for section in ("selection", "result")
+      for field in ("run_id", "run_attempt", "revision", "tree")),
+]
+
+
+def break_identity(attempt, section, field):
+    if field is None:
+        return {"selection": None}
+    original = attempt[section][field]
+    if field == "main_tip_verified":
+        changed = False
+    elif type(original) is int:
+        changed = original + 1000
+    else:
+        changed = original + "-different"
+    return {section: {**attempt[section], field: changed}}
+
+
+def generated_verdict_cases(night, slot, due, revision, earlier_due):
+    attempts = count(1)
+
+    def fresh(**fields):
+        return record(9, night, slot, due, revision=revision, run_attempt=next(attempts), **fields)
+
+    yield "full pass", fresh(), "passed"
+    for ended in (False, True):
+        for execution in (None, instant(due, -1), due, instant(due, 1)):
+            attempt = fresh(status="failed", ended=ended)
+            attempt["first_execution_at"] = execution
+            yield ("confirmed failure", ended, execution), attempt, "failed"
+
+    for status in ("passed", "failed"):
+        for section, field in IDENTITY_BREAKS:
+            attempt = fresh(status=status)
+            change = break_identity(attempt, section, field)
+            yield (status, section, field), {**attempt, **change}, "unconfirmed"
+
+    for label, change, verdict in (
+        ("night missing", {"night": None}, "unconfirmed"),
+        ("slot missing", {"slot": None}, "unconfirmed"),
+        ("slot outside calendar", {"slot": -1}, "unconfirmed"),
+        ("still live", {"ended": False}, "unconfirmed"),
+        ("no result", {"result": None}, None),
+        ("no execution", {"first_execution_at": None}, "unconfirmed"),
+        ("selection at execution", {"first_execution_at": due}, "unconfirmed"),
+        ("selection after execution", {"first_execution_at": instant(due, -1)}, "unconfirmed"),
     ):
-        for field in fields:
-            original = attempt[section][field]
-            changed = original + 1000 if type(original) is int else original + "-different"
-            yield {section: {**attempt[section], field: changed}}
+        yield label, {**fresh(), **change}, verdict
+    yield "unknown result", fresh(status="unknown"), None
+    for label, at in (
+        ("one second before due", instant(due, -1)),
+        ("selection from earlier night", earlier_due),
+    ):
+        if at is not None:
+            attempt = fresh()
+            attempt["selection"]["at"] = at
+            yield label, attempt, "unconfirmed"
 
 
 class ReportTests(unittest.TestCase):
@@ -170,6 +221,39 @@ class ReportTests(unittest.TestCase):
         status, output, error = self.invoke(payload)
         self.assertEqual((status, output), (2, ""))
         self.assertTrue(error)
+
+    def assert_verdicts(self, payload, observed, cases):
+        cases = sorted(cases, key=lambda case: order(case[0]))
+        entries = by_identity(observed["attempts"] + observed["unattributed"])
+        self.assertEqual(set(entries), {identity(record) for record, _ in cases})
+        for record, verdict in cases:
+            entry = entries[identity(record)]
+            self.assertEqual(entry["record"], record)
+            self.assertEqual(entry["full_pass"], verdict == "passed")
+            self.assertEqual(entry["confirmed_failure"], verdict == "failed")
+        for section, verdict in (("failures", "failed"), ("unconfirmed", "unconfirmed")):
+            self.assertEqual([entry["record"] for entry in observed[section]],
+                             [record for record, expected in cases if expected == verdict])
+
+        self.assertEqual(calendar(observed),
+                         reference.expected_nights(payload["policy"], payload["now"]))
+        for night in observed["nights"]:
+            attributed = [
+                (record, verdict) for record, verdict in cases
+                if record["night"] == night["night"] and record["slot"] is not None
+                and 0 <= record["slot"] < len(night["slots"])
+            ]
+            passes = [
+                {"run_id": record["run_id"], "run_attempt": record["run_attempt"],
+                 "revision": record["selection"]["revision"], "tree": record["selection"]["tree"]}
+                for record, verdict in attributed if verdict == "passed"
+            ]
+            status = "pending" if payload["now"] < night["deadline"] else "unknown"
+            if any(verdict == "failed" for _, verdict in attributed):
+                status = "failed"
+            elif passes:
+                status = "passed"
+            self.assertEqual((night["status"], night["passes"]), (status, passes), night["night"])
 
     def test_calendar_reference_and_prefix(self):
         rng = random.Random(SEED)
@@ -201,7 +285,7 @@ class ReportTests(unittest.TestCase):
 
     def test_p1_p2_p3_p11_observation_and_identity_order(self):
         rng = random.Random(SEED)
-        for payload, _, _ in generated_observations():
+        for payload, _, _, _ in generated_observations():
             original = self.report(payload)
             self.assertEqual(set(original), REPORT_KEYS)
             self.assertEqual(original["observed_at"], payload["now"])
@@ -240,14 +324,17 @@ class ReportTests(unittest.TestCase):
 
     def test_p5_p6_p10_records_are_independent_and_failures_take_precedence(self):
         coverage = set()
-        for payload, lone, deadline in generated_observations():
+        for payload, lone, deadline, cases in generated_observations():
             report = self.report(payload)
+            self.assert_verdicts(payload, report, cases)
             rows = {row["night"]: row for row in report["nights"]}
             complete = {key: by_identity(report[key])
                         for key in ("attempts", "unattributed", "failures", "unconfirmed", "live")}
-            for record in payload["attempts"]:
+            for record, verdict in cases:
                 key = identity(record)
-                single = self.report({**payload, "attempts": [record]})
+                single_payload = {**payload, "attempts": [record]}
+                single = self.report(single_payload)
+                self.assert_verdicts(single_payload, single, [(record, verdict)])
                 for section in ("attempts", "unattributed", "failures", "unconfirmed"):
                     self.assertEqual(by_identity(single[section]).get(key), complete[section].get(key))
                 entry = (complete["attempts"] | complete["unattributed"])[key]
@@ -273,7 +360,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(coverage, {0, 1, "unattributed"})
 
     def test_p7_break_only_a_matching_identity_or_verified_selection(self):
-        for payload, lone, _ in generated_observations():
+        for payload, lone, _, _ in generated_observations():
             p = payload["policy"]
             now = payload["now"]
             neighbor = record(99, None, None, lone["selection"]["at"], "failed")
@@ -282,7 +369,8 @@ class ReportTests(unittest.TestCase):
                 attempt["result"]["status"] = status
                 original = self.report(observe(now, [attempt, neighbor], p))
                 self.assertEqual(original["nights"][0]["status"], status)
-                for change in identity_breaks(attempt):
+                for section, field in IDENTITY_BREAKS:
+                    change = break_identity(attempt, section, field)
                     broken = {**attempt, **change}
                     with self.subTest(status=status, change=change):
                         observed = self.report(observe(now, [broken, neighbor], p))
@@ -296,7 +384,7 @@ class ReportTests(unittest.TestCase):
                         self.assertEqual(observed["unattributed"], original["unattributed"])
 
     def test_p8_p9_only_full_passes_count_and_deadline_is_inclusive(self):
-        for payload, lone, deadline in generated_observations():
+        for payload, lone, deadline, _ in generated_observations():
             p = payload["policy"]
             for delta in (-1, 0, 1):
                 now = instant(deadline, delta)
@@ -316,9 +404,46 @@ class ReportTests(unittest.TestCase):
                 both = self.report(observe(payload["now"], [lone], p))
                 self.assertEqual([n["status"] for n in both["nights"]], ["passed", "pending"])
 
+    def test_p6_p9_generated_verdicts_in_isolation_and_together(self):
+        for payload, lone, _, _ in islice(generated_observations(), 12):
+            p = payload["policy"]
+            tomorrow = instant(lone["selection"]["at"], 86_400)
+            earlier, later = reference.expected_nights(p, tomorrow)
+            revision = lone["selection"]["revision"]
+            for night in (earlier, later):
+                for slot, due in enumerate(night["due"]):
+                    on_later_night = night == later
+                    earlier_due = earlier["due"][slot] if on_later_night else None
+                    cases = list(generated_verdict_cases(night["night"], slot, due, revision,
+                                                        earlier_due))
+                    peers = [(record(9, night["night"], slot, due, revision=revision + "-peer",
+                                     run_attempt=500), "passed")]
+                    if on_later_night:
+                        # The earlier night retains a pass selected once this night was due.
+                        peers.append((record(19, earlier["night"], slot, later["due"][0]), "passed"))
+                    for delta in (-1, 0, 1):
+                        now = instant(night["deadline"], delta)
+                        peer_payload = observe(now, [peer for peer, _ in peers], p)
+                        peer_entries = by_identity(self.report(peer_payload)["attempts"])
+                        for label, attempt, verdict in cases:
+                            with self.subTest(night=night["night"], slot=slot, delta=delta, case=label):
+                                alone = observe(now, [attempt], p)
+                                self.assert_verdicts(alone, self.report(alone), [(attempt, verdict)])
+                                paired = observe(now, [*peer_payload["attempts"], attempt], p)
+                                report = self.report(paired)
+                                self.assert_verdicts(paired, report, [*peers, (attempt, verdict)])
+                                entries = by_identity(report["attempts"])
+                                self.assertEqual({key: entries[key] for key in peer_entries},
+                                                 peer_entries)
+                        with self.subTest(night=night["night"], slot=slot, delta=delta, case="combined"):
+                            combined_cases = peers + [(attempt, verdict)
+                                                      for _, attempt, verdict in cases]
+                            combined = observe(now, [attempt for attempt, _ in combined_cases], p)
+                            self.assert_verdicts(combined, self.report(combined), combined_cases)
+
     def test_generator_coverage_and_late_or_duplicate_pass_facts(self):
         covered = set()
-        for payload, lone, _ in generated_observations():
+        for payload, lone, _, _ in generated_observations():
             attempts = payload["attempts"]
             first_night = lone["night"]
             due = {row["night"]: row["due"] for row in
@@ -506,8 +631,8 @@ class ReportTests(unittest.TestCase):
             (("attempts", 0), "run_attempt", (0, -1, True, 1.0)),
             (("attempts", 0), "night", (1, "", "2024-02-30")),
             (("attempts", 0), "slot", (True, 1.0, "0")),
-            (("attempts", 0), "first_execution_at", ("2024-02-29T00:20:01Z", 1)),
-            (("attempts", 0, "selection"), "at", ("2024-02-29T00:20:01Z", 1)),
+            (("attempts", 0), "first_execution_at", ("10000-01-01T00:00:00Z", 1, False)),
+            (("attempts", 0, "selection"), "at", ("10000-01-01T00:00:00Z", 1, False)),
             (("attempts", 0, "selection"), "main_tip_verified", (1, None)),
             (("attempts", 0, "selection"), "revision", (1, None)),
             (("attempts", 0, "selection"), "tree", ({}, None)),
@@ -530,7 +655,7 @@ class ReportTests(unittest.TestCase):
         self.invalid({**valid, "attempts": valid["attempts"] * 2})
         self.assertEqual(len(self.report(valid)["attempts"]), 1)
 
-    def test_four_digit_boundaries_and_future_evidence(self):
+    def test_four_digit_boundaries(self):
         final_now = "9999-12-31T23:59:59Z"
         last = policy("9999-12-31", "23:58", (), 1)
         result = self.report(observe(final_now, calendar_policy=last))
@@ -548,13 +673,68 @@ class ReportTests(unittest.TestCase):
         report = self.report(observe("9999-12-31T23:58:00Z", calendar_policy=last))
         self.assertEqual(report["nights"][0]["slots"][1]["status"], "not-due")
         self.assertEqual(report["nights"][0]["deadline"], "9999-12-31T23:59:00Z")
-        now = "2024-02-28T23:50:00Z"
-        at_now = record(1, None, None, now, "failed")
-        self.invalid(observe(now, [at_now]))
-        at_now["first_execution_at"] = now
-        self.assertEqual(len(self.report(observe(now, [at_now]))["failures"]), 1)
-        at_now["selection"].update(at=instant(now, 1), main_tip_verified=False)
-        self.invalid(observe(now, [at_now]))
+
+    def test_clock_skew_is_local_to_the_reported_attempt(self):
+        p = policy("2024-02-26", "23:30", (15,), 30)
+        failure = record(1, "2024-02-26", 0, "2024-02-26T23:30:00Z", "failed", ended=False)
+        passed = record(2, "2024-02-27", 0, "2024-02-27T23:30:00Z")
+        peers = [(failure, "failed"), (passed, "passed")]
+        target = "2024-02-28"
+        for delta in (-1, 0, 1):
+            now = instant("2024-02-29T00:00:00Z", delta)
+            before, after = instant(now, -1), instant(now, 1)
+            baseline = self.report(observe(now, [failure, passed], p))
+            for status in ("passed", "failed"):
+                for at, executed, verdict, reasons in (
+                    (after, now, "unconfirmed",
+                     ["selection-after-observation", "selection-not-before-execution"]),
+                    (after, instant(now, 2), "unconfirmed",
+                     ["selection-after-observation", "first-execution-after-observation"]),
+                    (before, after, "unconfirmed" if status == "passed" else "failed",
+                     ["first-execution-after-observation"]),
+                    (before, now, status, []),
+                    (now, now, "unconfirmed" if status == "passed" else "failed",
+                     ["selection-not-before-execution"] if status == "passed" else []),
+                ):
+                    with self.subTest(now=now, status=status, at=at, executed=executed):
+                        candidate = record(3, target, 1, at, status)
+                        candidate["first_execution_at"] = executed
+                        solo = observe(now, [candidate], p)
+                        solo_report = self.report(solo)
+                        self.assert_verdicts(solo, solo_report, [(candidate, verdict)])
+                        self.assertEqual(solo_report["attempts"][0]["reasons"], reasons)
+                        if verdict == "unconfirmed":
+                            self.assertEqual(solo_report["nights"][2]["reasons"], sorted(reasons))
+
+                        observation = observe(now, [candidate, failure, passed], p)
+                        report = self.report(observation)
+                        self.assert_verdicts(observation, report, [*peers, (candidate, verdict)])
+                        self.assertEqual(report["nights"][:2], baseline["nights"][:2])
+                        self.assertEqual(report["attempts"][:2], baseline["attempts"])
+                        self.assertEqual(report["attempts"][2], solo_report["attempts"][0])
+                        self.assertEqual(report["failures"][:1], baseline["failures"])
+                        self.assertEqual(report["live"], baseline["live"])
+
+            # Unattributed skew with no selection or result still leaves the live failure visible.
+            unrelated = record(4, None, None, now, ended=False)
+            unrelated.update(selection=None, result=None)
+            observation = observe(now, [unrelated, failure, passed], p)
+            report = self.report(observation)
+            self.assert_verdicts(observation, report, [*peers, (unrelated, None)])
+            self.assertEqual(report["nights"], baseline["nights"])
+            self.assertEqual(report["failures"], baseline["failures"])
+            self.assertEqual(report["unattributed"][0]["reasons"],
+                             ["no-selection", "no-result", "not-ended",
+                              "first-execution-after-observation"])
+
+            skewed_failure = {**failure, "first_execution_at": after}
+            observation = observe(now, [passed, skewed_failure], p)
+            report = self.report(observation)
+            self.assert_verdicts(observation, report, [(skewed_failure, "failed"), (passed, "passed")])
+            self.assertEqual(report["nights"], baseline["nights"])
+            self.assertEqual(report["attempts"][1], baseline["attempts"][1])
+            self.assertEqual(report["live"], report["failures"])
+            self.assertEqual(report["failures"][0]["reasons"], ["first-execution-after-observation"])
 
     def test_cli_preserves_large_integer_identity(self):
         night = "2024-02-28"
@@ -571,7 +751,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(result.stdout.count(identifier), 10)
 
     def test_cli_exit_status_and_exact_top_level_keys(self):
-        for payload, lone, deadline in list(generated_observations())[:3]:
+        for payload, lone, deadline, _ in islice(generated_observations(), 3):
             p = payload["policy"]
             for observation in (payload, observe(deadline, [], p),
                                 observe(instant(deadline, -1), [], p),

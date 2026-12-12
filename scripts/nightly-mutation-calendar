@@ -61,11 +61,6 @@ def parse_instant(value, label):
     return iso(value, INSTANT, lambda stamp: datetime.fromisoformat(stamp[:-1]), label)
 
 
-def observed_instant(value, now, label):
-    if parse_instant(value, label) > now:
-        raise ValueError(f"{label} is later than now.")
-
-
 def validate_identity(value, label):
     for key in IDENTITY:
         integer(value[key], f"{label}.{key}")
@@ -78,7 +73,7 @@ def validate_checkout(value, label):
             raise ValueError(f"{label}.{key} requires a string.")
 
 
-def validate_attempt(record, now):
+def validate_attempt(record):
     fields(record, (*IDENTITY, "night", "slot", "selection", "first_execution_at", "ended",
                     "result"), "attempt")
     validate_identity(record, "attempt")
@@ -88,13 +83,13 @@ def validate_attempt(record, now):
     if record["slot"] is not None:
         integer(record["slot"], "slot", positive=False)
     if record["first_execution_at"] is not None:
-        observed_instant(record["first_execution_at"], now, "first_execution_at")
+        parse_instant(record["first_execution_at"], "first_execution_at")
 
     selection = record["selection"]
     if selection is not None:
         fields(selection, (*IDENTITY, *CHECKOUT, "at", "main_tip_verified"), "selection")
         validate_checkout(selection, "selection")
-        observed_instant(selection["at"], now, "selection.at")
+        parse_instant(selection["at"], "selection.at")
         boolean(selection["main_tip_verified"], "main_tip_verified")
 
     result = record["result"]
@@ -123,7 +118,7 @@ def validate(observation):
 
     seen = set()
     for record in array(observation["attempts"], "attempts"):
-        validate_attempt(record, now)
+        validate_attempt(record)
         identity = tuple(record[key] for key in IDENTITY)
         if identity in seen:
             raise ValueError("Duplicate run and attempt.")
@@ -177,7 +172,7 @@ def same_fields(left, right, keys):
     return all(left[key] == right[key] for key in keys)
 
 
-def evidence(record, due):
+def evidence(record, due, observed_at):
     selection, result = record["selection"], record["result"]
     reasons = []
     if selection is None:
@@ -187,6 +182,8 @@ def evidence(record, due):
             reasons.append("tip-not-verified")
         if not same_fields(selection, record, IDENTITY):
             reasons.append("selection-other-attempt")
+        if selection["at"] > observed_at:
+            reasons.append("selection-after-observation")
 
     if result is None:
         reasons.append("no-result")
@@ -195,8 +192,12 @@ def evidence(record, due):
             reasons.append("result-other-attempt")
         if selection is not None and not same_fields(result, selection, CHECKOUT):
             reasons.append("result-other-revision")
+    executed = record["first_execution_at"]
+    execution_skew = []
+    if executed is not None and executed > observed_at:
+        execution_skew.append("first-execution-after-observation")
     if not reasons and result["status"] == "failed":
-        return True, False, []
+        return True, False, execution_skew
 
     if result is not None and result["status"] == "unknown":
         reasons.append("result-unknown")
@@ -204,7 +205,7 @@ def evidence(record, due):
         reasons.append("not-ended")
     if selection is not None and due is not None and selection["at"] < due:
         reasons.append("selection-before-due")
-    executed = record["first_execution_at"]
+    reasons.extend(execution_skew)
     if executed is None:
         reasons.append("no-first-execution")
     elif selection is not None and selection["at"] >= executed:
@@ -220,8 +221,8 @@ def attempt_order(record):
     return night is None, night, slot is None, slot, record["run_id"], record["run_attempt"]
 
 
-def describe(record, reason, due, slot_times, timeline):
-    failure, full_pass, reasons = evidence(record, due)
+def describe(record, reason, due, observed_at, slot_times, timeline):
+    failure, full_pass, reasons = evidence(record, due, observed_at)
     delay = latest = None
     selection = record["selection"]
     if selection is not None:
@@ -256,7 +257,7 @@ def report(observation):
         night = nights[record["night"]] if reason is None else None
         slot = night["slots"][record["slot"]] if night is not None else None
         entry = describe(record, reason, slot["due"] if slot is not None else None,
-                         slot_times, timeline)
+                         observation["now"], slot_times, timeline)
         if entry["confirmed_failure"]:
             output["failures"].append(entry)
         elif not entry["full_pass"] and record["result"] is not None:

@@ -39,11 +39,11 @@ An attempt record has exactly these keys.
 
 Dates are `YYYY-MM-DD` and instants are `YYYY-MM-DDTHH:MM:SSZ`. Missing,
 extra or duplicate keys, invalid dates and times, wrong types and duplicate
-attempt identities are invalid. So are selection and execution instants after
-`now`, even for unattributed or unverified records. Every configured slot and
-deadline for the expected nights must fit the four-digit year range. Before the
-first night is due, the same range check applies to that first configured night.
-Expected slot and deadline instants may be later than `now`.
+attempt identities are invalid. Every configured slot and deadline for the
+expected nights must fit the four-digit year range. Before the first night is
+due, the same range check applies to that first configured night. Expected
+slot and deadline instants may be later than `now`. A selection or first
+execution later than `now` is echoed with a reason on its own attempt entry.
 
 The caller verifies that `main_tip_verified` means the named revision and tree
 were the tip of `main` at `selection.at` for that exact run and attempt.
@@ -60,16 +60,19 @@ every night starting at `first_night` whose first slot is already due. The
 date label stays with a retry or selection that crosses midnight.
 
 An attempt is attributed when its night is in that list and its slot exists
-for the night. A selection is trusted when `main_tip_verified` is true and the
-selection's run ID and attempt match the record. A result matches when its run
-ID, attempt, revision and tree match that trusted selection.
+for the night. A selection is trusted when it is at or before `now`,
+`main_tip_verified` is true, and the selection's run ID and attempt match the
+record. A result matches when its run ID, attempt, revision and tree match
+that trusted selection.
 
 - A **confirmed failure** is a trusted selection with a matching `failed`
   result. It can be reported from any slot, from an unattributed attempt or
-  before an attempt ends.
+  before an attempt ends. First execution is irrelevant to a confirmed failure,
+  including when its supplied instant is later than `now`.
 - A **full pass** is an attributed attempt with a trusted selection, a
   matching `passed` result and `ended` true. The selection must be at or
-  after the slot's due instant and strictly before first execution.
+  after the slot's due instant and strictly before first execution. First
+  execution must be at or before `now`.
 
 ## Report keys
 
@@ -115,7 +118,7 @@ records. The reasons array is empty for a passed or failed night.
 | `attribution_reason` | Null when attributed. Otherwise the first reason that applies in this order: `no-night`, `no-slot`, `night-before-first`, `night-not-due`, `slot-out-of-range`. |
 | `confirmed_failure` | Boolean |
 | `full_pass` | Boolean |
-| `reasons` | The evidence reasons below for a record that establishes neither a confirmed failure nor a full pass. Empty if none apply. |
+| `reasons` | The evidence reasons below for a record that establishes neither a confirmed failure nor a full pass. A confirmed failure carries `first-execution-after-observation` when it applies. Empty if none apply. |
 | `selection_delay_seconds` | Signed seconds from the attributed slot's due instant to selection. Null if attribution or selection is missing. |
 | `latest_due_slot` | Null if selection is missing or no slot was already due at selection. Otherwise an object with `night`, `slot` and `due` for the latest such slot across all nights. When due instants tie, the later night and then the higher slot win the tie. |
 
@@ -126,12 +129,14 @@ Evidence reasons are listed in the order below. A record can have several.
 | `no-selection` | Selection is null |
 | `tip-not-verified` | Selection is present with `main_tip_verified` false |
 | `selection-other-attempt` | Selection's run ID or attempt differs from the record |
+| `selection-after-observation` | Selection is later than `now` |
 | `no-result` | Result is null |
 | `result-other-attempt` | Result's run ID or attempt differs from the record |
 | `result-other-revision` | Both result and selection are present and their revisions or trees differ |
 | `result-unknown` | Result has status `unknown` |
 | `not-ended` | `ended` is false |
 | `selection-before-due` | A selection for an attributed slot predates that slot's due instant |
+| `first-execution-after-observation` | First execution is later than `now` |
 | `no-first-execution` | First execution is null |
 | `selection-not-before-execution` | Both instants are present and selection is equal to or later than first execution |
 

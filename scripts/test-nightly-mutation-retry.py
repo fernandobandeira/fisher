@@ -436,6 +436,56 @@ class Retry(unittest.TestCase):
                     raw, = db.execute("SELECT data FROM retry_state").fetchone()
                 self.assertEqual(json.loads(raw)["reservations"][used["reservation_id"]]["receipt"], used)
 
+    def test_conflicting_delayed_only_selections_hold_retries(self):
+        first = attempt(run=79, clock="01:23:00", execution="01:23:04", ended=True, result=None)
+        selection = first["selection"]
+        variants = {
+            "single": None,
+            "identical": selection,
+            "later-selection": dict(selection, at=at("01:23:01")),
+            "different-revision": dict(selection, revision="B"),
+            "different-tree": dict(selection, tree="tB"),
+        }
+        for case, second in variants.items():
+            conflict = second is not None and second != selection
+            for same_observation_time in (False, True):
+                for reverse in (False, True):
+                    with self.subTest(case=case, same_observation_time=same_observation_time, reverse=reverse):
+                        self.state = self.state.with_name(f"{case}-{same_observation_time}-{reverse}.sqlite")
+                        self.run_read(observation("02:50:00"))
+                        records = [first]
+                        if second is not None:
+                            records.append(dict(first, selection=second))
+                        if reverse:
+                            records.reverse()
+                        second_observed_at = "02:40:00" if same_observation_time else "02:40:01"
+                        for clock, row in zip(("02:40:00", second_observed_at), records):
+                            delayed = self.run_read(observation(clock, [row]))
+                            self.assertEqual(delayed["retry"], {
+                                "status": "held", "reasons": ["policy-or-observation-conflict"],
+                            })
+
+                        current = self.run_read(observation("03:41:00"))
+                        saved, = current["attempt_history"]
+                        self.assertTrue(saved["timing_only"])
+                        self.assertIsNone(saved["night"])
+                        self.assertIsNone(saved["slot"])
+                        self.assertIsNone(saved["ended"])
+                        self.assertFalse(saved["passed"])
+                        self.assertEqual(saved["conflict"], conflict)
+                        self.assertEqual(saved["selection"], selection)
+                        self.assertEqual(saved["first_execution_at"], at("01:23:04"))
+                        if conflict:
+                            self.assertEqual(current["retry"], {"status": "held", "reasons": ["ambiguous-attempt"]})
+                            later = self.run_read(observation("05:29:00"))
+                            self.assertEqual(later["retry"], current["retry"])
+                            self.assertEqual(later["attempt_history"], [saved])
+                        else:
+                            self.assertEqual(current["retry"]["reservation"]["slot"], 1)
+                            replay = self.run_read(observation("03:41:00"))
+                            self.assertEqual(replay["retry"]["reasons"], ["reservation-unreconciled"])
+                            self.assertEqual(replay["attempt_history"], [saved])
+
     def test_backward_read_only_retains_trusted_timing(self):
         live, used = self.accept_receipt_before_attempt_bounds()
         terminal = dict(live, ended=True, first_execution_at=at("05:28:59"))
@@ -811,6 +861,8 @@ CONTROLS = [
     ('selection = min(previous, selection,\n'
      '                                key=lambda bound: (bound["at"], bound["revision"], bound["tree"]))',
      'selection = previous', "test_conflicting_verified_selections_retain_earliest_bound"),
+    ('any(row["conflict"] for row in known.values())', 'any(row["conflict"] for row in tracked)',
+     "test_conflicting_delayed_only_selections_hold_retries"),
     ('last_at if backward else now)', 'now)', "test_backward_read_only_retains_trusted_timing"),
     ('fresh = not backward and fresh_snapshot(snapshot, now, entries)',
      'fresh = fresh_snapshot(snapshot, now, entries)',

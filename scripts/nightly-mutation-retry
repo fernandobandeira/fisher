@@ -203,7 +203,8 @@ def retain_attempts(known, entries, fresh, now, *, backward):
             holds.add("ambiguous-attempt-timing")
 
     tracked = [row for row in known.values() if not row.get("timing_only")]
-    if any(row["conflict"] or row["night"] is None for row in tracked):
+    if (any(row["conflict"] for row in known.values())
+            or any(row["night"] is None for row in tracked)):
         holds.add("ambiguous-attempt")
     if any(row["ended"] is False for row in tracked):
         holds.add("live-attempt")

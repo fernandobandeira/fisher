@@ -88,8 +88,11 @@ that bound.
   selections keeps its earliest selection bound and is marked ambiguous.
   An attempt first seen in a backward observation has a `timing_only`
   marker until an observation at or after the journal clock supplies its
-  attempt record. Until then, its timing does not establish a slot or
-  terminal state.
+  attempt record. Its slot and lifecycle state stay unset until then.
+  Conflicting verified selections hold retries as `ambiguous-attempt` even
+  when both selections arrived in backward observations and later reads
+  omit the attempt. Repeated identical timing evidence preserves eligibility
+  for unrelated retries.
   A later pass belongs to its own selection. The retry journal stores these
   facts for deciding slot occupancy. The evidence and repair journals retain
   incident details and decide their resolution.

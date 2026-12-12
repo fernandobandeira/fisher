@@ -360,6 +360,22 @@ def source_probe_paths(root, targets, records):
                     yield path.relative_to(root)
 
 
+def needs_explicit_wrapper(config):
+    contents = config.read_text(encoding="utf-8")
+    try:
+        import tomllib
+    except ImportError:
+        # Python 3.9 and 3.10 still run scripts/check. Refuse ambiguous
+        # settings, including escaped keys, without parsing inline tables.
+        return any(
+            re.search(r"""(?:rustc-wrapper|include)['"]?\s*=|\\[uU]""", line)
+            for line in contents.splitlines()
+            if not line.lstrip().startswith(("#", "["))
+        )
+    settings = tomllib.loads(contents)
+    return "include" in settings or "rustc-wrapper" in settings.get("build", {})
+
+
 def original_rustc_wrapper(root):
     original = os.environ.get("RUSTC_WRAPPER", os.environ.get("CARGO_BUILD_RUSTC_WRAPPER"))
     if original is not None:
@@ -367,13 +383,8 @@ def original_rustc_wrapper(root):
     default_home = str(Path.home() / ".cargo")
     cargo_home = root / os.environ.get("CARGO_HOME", default_home)
     config_dirs = [cargo_home, *(path / ".cargo" for path in (root, *root.parents))]
-    wrapper_key = re.compile(
-        r"""^[ \t]*(?:(?:['"]?build['"]?[ \t]*(?:\.[ \t]*|=[ \t]*\{[^#\n]*))?"""
-        r"""['"]?rustc-wrapper['"]?|['"]?include['"]?)[ \t]*=""",
-        re.MULTILINE,
-    )
     if any(
-        config.is_file() and wrapper_key.search(config.read_text(encoding="utf-8"))
+        config.is_file() and needs_explicit_wrapper(config)
         for directory in config_dirs
         for config in (directory / "config", directory / "config.toml")
     ):
@@ -428,15 +439,16 @@ def replay_witnesses(probe_root, pristine_root, outputs, command, dep_messages):
                     inputs.add(probe_root / path.relative_to(pristine_root))
     candidates.intersection_update(inputs)
     if not candidates:
-        return set()
+        return set(), ""
 
     def in_probe(path):
         return str(probe_root / path.relative_to(pristine_root)) if path.is_relative_to(pristine_root) else str(path)
 
     env = {**os.environ, "PWD": in_probe(cwd)}
-    for name in ("CARGO_MANIFEST_DIR", "CARGO_MANIFEST_PATH"):
-        if name in env:
-            env[name] = in_probe(Path(env[name]))
+    # Cargo config and build scripts can supply source paths to env!().
+    for name, value in os.environ.items():
+        if value == str(pristine_root) or value.startswith(f"{pristine_root}/"):
+            env[name] = in_probe(Path(value))
     # Keep Cargo's --extern, search paths and OUT_DIR from the pristine build.
     # Redirect rustc's outputs so the replay cannot replace any real artifact.
     with tempfile.TemporaryDirectory(prefix="rustc-", dir=outputs) as directory:
@@ -445,15 +457,16 @@ def replay_witnesses(probe_root, pristine_root, outputs, command, dep_messages):
         for index, argument in enumerate(replay):
             if argument.startswith(f"{pristine_root}/") and argument.endswith(".rs"):
                 replay[index] = in_probe(Path(argument))
-        replay.extend(["-C", "incremental=", "--force-warn", SOURCE_PROBE_LINT])
+        replay.extend(["-C", f"incremental={directory}/incremental", "--force-warn", SOURCE_PROBE_LINT])
         result = subprocess.run(replay, cwd=in_probe(cwd), env=env, capture_output=True, text=True)
 
     # A type error from a probe comment can follow a usable lexer warning.
-    return {
+    witnessed = {
         path.relative_to(probe_root) for message in compiler_messages(result.stderr)
         if message.get("$message_type") == "diagnostic"
         for path in witness_paths(probe_root, message) if path in candidates
     }
+    return witnessed, result.stderr.strip() if result.returncode else ""
 
 
 def replay_rustc(probe_root, pristine_root, outputs, command):
@@ -467,7 +480,11 @@ def replay_rustc(probe_root, pristine_root, outputs, command):
 
     report = {}
     try:
-        compiled = replay_witnesses(probe_root, pristine_root, outputs, command, compiler_messages(original.stderr))
+        compiled, diagnostic = replay_witnesses(
+            probe_root, pristine_root, outputs, command, compiler_messages(original.stderr),
+        )
+        if diagnostic:
+            report["error"] = diagnostic
         if compiled:
             report["paths"] = sorted(map(str, compiled))
     except (OSError, ValueError, KeyError, RuntimeError) as error:
@@ -501,7 +518,7 @@ def replay_blocked_targets(root, metadata, probe_root, outputs, original, config
         crates = sorted({pristine_root / Path(*path.parts[:2]) for path in candidates})
         crate_patterns = "|".join(shlex.quote(str(crate)) for crate in crates)
         runner = shlex.join([
-            sys.executable, str(Path(__file__).resolve()), "--replay-rustc",
+            sys.executable, "-I", str(Path(__file__).resolve()), "--replay-rustc",
             str(probe_root), str(pristine_root), str(outputs),
         ])
         env = source_probe_env(
@@ -911,6 +928,40 @@ const _: &[u8; 20] = include_bytes!("compiled.rs");
         result = self.check()
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("crates/a/src/compiled.rs: never compiled", result.stderr)
+
+    def test_replay_redirects_cargo_source_paths(self):
+        self.write("crates/a/src/lib.rs", 'mod compiled;\nconst _: &[u8; 0] = include_bytes!("compiled.rs");')
+        self.write("crates/a/src/compiled.rs", "")
+        self.write("crates/a/src/other.rs", "")
+        self.write(".cargo/config.toml", '''
+[env]
+FISHER_FIXTURE_MODULE = { value = "crates/a/src/other.rs", relative = true, force = true }
+''')
+        self.write("crates/a/tests/integration.rs", 'include!(env!("FISHER_FIXTURE_MODULE"));')
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        self.write("crates/a/tests/integration.rs", 'const _: &str = include_str!(env!("FISHER_FIXTURE_MODULE"));')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("crates/a/src/other.rs: never compiled", result.stderr)
+
+    def test_source_probe_rejects_unresolved_inline_wrapper(self):
+        self.env.pop("RUSTC_WRAPPER", None)
+        self.env.pop("CARGO_BUILD_RUSTC_WRAPPER", None)
+        self.write(".cargo/config.toml", """build = { rustflags = ['--cfg', 'label="#"'], rustc-wrapper = "./wrap" }
+""")
+        self.write("wrap", '#!/bin/sh\nexec "$@" --cfg hidden\n')
+        (self.root / "wrap").chmod(0o700)
+        self.write("crates/a/src/lib.rs", '''
+#[cfg(not(hidden))]
+mod compiled;
+const _: &[u8; 0] = include_bytes!("compiled.rs");
+''')
+        self.write("crates/a/src/compiled.rs", "")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("cannot resolve rustc-wrapper", result.stderr)
 
     def test_probe_replays_targets_through_a_dependency_chain(self):
         for package in ("a", "b", "c"):

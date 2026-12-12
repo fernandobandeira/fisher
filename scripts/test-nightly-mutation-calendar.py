@@ -359,6 +359,22 @@ class ReportTests(unittest.TestCase):
                 self.assertEqual([identity(r) for r in slot["records"]], sorted(matching))
         self.assertEqual(coverage, {0, 1, "unattributed"})
 
+    def test_confirmed_failure_before_due_and_beside_same_night_skew(self):
+        night = "2024-02-28"
+        now = "2024-02-28T23:51:00Z"
+        # The first slot was due at 23:50. The retry is not due until 23:55.
+        for slot, selected in ((0, "23:49:59"), (1, "23:50:30")):
+            with self.subTest(slot=slot):
+                failure = record(1, night, slot, f"{night}T{selected}Z", "failed", ended=False)
+                alone = observe(now, [failure])
+                self.assert_verdicts(alone, self.report(alone), [(failure, "failed")])
+
+        confirmed = record(2, night, 0, f"{night}T23:50:00Z", "failed", ended=False)
+        skewed = record(3, night, 1, instant(now, 1))
+        together = observe(now, [confirmed, skewed])
+        self.assert_verdicts(together, self.report(together),
+                             [(confirmed, "failed"), (skewed, "unconfirmed")])
+
     def test_p7_break_only_a_matching_identity_or_verified_selection(self):
         for payload, lone, _, _ in generated_observations():
             p = payload["policy"]

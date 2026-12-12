@@ -210,6 +210,12 @@ def precedes_attempt(used_at, record, now):
     return all(bound is None or used_at <= bound <= now for bound in bounds)
 
 
+def receipt_precedes_attempt(row, entry, saved, now):
+    current = entry["record"] if entry is not None else None
+    used_at = row["used_at"]
+    return precedes_attempt(used_at, saved, now) and precedes_attempt(used_at, current, now)
+
+
 def valid_receipt(row, current, known, slots, reservations, now):
     if not valid_receipt_fields(row):
         return False
@@ -220,8 +226,7 @@ def valid_receipt(row, current, known, slots, reservations, now):
     key = identity(row)
     saved = known.get(key)
     entry = current.get(key)
-    record = entry["record"] if entry is not None else None
-    if not precedes_attempt(row["used_at"], saved, now) or not precedes_attempt(row["used_at"], record, now):
+    if not receipt_precedes_attempt(row, entry, saved, now):
         return False
 
     previous = reservations.get(row["reservation_id"])
@@ -235,7 +240,7 @@ def valid_receipt(row, current, known, slots, reservations, now):
     # in such a journal needs that bound again before accepting a new receipt.
     return (entry is not None and "first_execution_at" in saved and not saved["conflict"]
             and entry["attribution_reason"] is None
-            and scope(record) == scope(row))
+            and scope(entry["record"]) == scope(row))
 
 
 def reconcile_receipts(state, rows, entries, known, slots, now):
@@ -243,6 +248,14 @@ def reconcile_receipts(state, rows, entries, known, slots, now):
     unresolved = set(state["unresolved_reservations"])
     by_id = defaultdict(list)
     invalid = set()
+    # Keep the accepted receipt and record any contradiction with later bounds.
+    for token, reservation in reservations.items():
+        row = reservation["receipt"]
+        if row is not None:
+            key = identity(row)
+            if not receipt_precedes_attempt(row, entries.get(key), known.get(key), now):
+                invalid.add(token)
+
     for row in rows:
         token = row.get("reservation_id") if isinstance(row, dict) else None
         if not nonempty(token):
@@ -322,9 +335,9 @@ def apply_observation(state, report, policy, incidents, open_failures, snapshot)
     slots = {(night["night"], slot["slot"]): slot for night in report["nights"] for slot in night["slots"]}
     fresh = fresh_snapshot(snapshot, now, entries)
     holds = retain_attempts(known, entries, fresh, now)
-    if fresh:
-        reconcile_receipts(state, snapshot["reservations"], entries, known, slots, now)
-    else:
+    rows = snapshot["reservations"] if fresh else ()
+    reconcile_receipts(state, rows, entries, known, slots, now)
+    if not fresh:
         holds.add("fresh-reconciliation-required")
     if decision["confirmed_stop"]:
         holds.add("confirmed-stop")

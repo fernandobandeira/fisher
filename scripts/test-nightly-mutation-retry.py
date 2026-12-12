@@ -319,6 +319,90 @@ class Retry(unittest.TestCase):
                 output = self.run_read(observation("05:30:00", [terminal], receipts=[correct]))
                 self.assertEqual(output["retry"]["reservation"]["slot"], 2)
 
+    def accept_receipt_before_attempt_bounds(self, *, execution=None):
+        grant = self.run_read(observation("03:41:00"))["retry"]["reservation"]
+        self.assertEqual(grant["slot"], 1)
+        live = dict(attempt(run=79, slot=1, result=None), selection=None, first_execution_at=execution)
+        used = receipt(grant["reservation_id"], run=79, used="03:41:05")
+        accepted = self.run_read(observation("03:42:00", [live], receipts=[used]))
+        self.assertEqual(accepted["retry"], {"status": "held", "reasons": ["live-attempt"]})
+        return live, used
+
+    def test_retained_receipt_conflicts_with_late_attempt_bounds(self):
+        held = {"status": "held", "reasons": ["ambiguous-reservation"]}
+        selected = attempt(run=79, slot=1, clock="03:41:02")["selection"]
+        executed = at("03:41:03")
+        for selection, execution in ((selected, None), (None, executed), (selected, executed)):
+            for repeat in (False, True):
+                with self.subTest(selection=selection, execution=execution, repeat=repeat):
+                    name = f"{selection is not None}-{execution is not None}-{repeat}.sqlite"
+                    self.state = self.state.with_name(name)
+                    live, used = self.accept_receipt_before_attempt_bounds()
+                    terminal = dict(live, selection=selection, first_execution_at=execution, ended=True)
+                    # Each command opens the same journal in a fresh process.
+                    reread = self.run_read(observation("05:29:00", [terminal], receipts=[used] if repeat else []))
+                    self.assertEqual(reread["retry"], held)
+                    self.assertEqual(reread["calendar"]["attempts"][0]["record"], terminal)
+                    missing_bounds = dict(live, ended=True)
+                    self.assertEqual(self.run_read(observation("05:30:00", [missing_bounds]))["retry"], held)
+                    self.assertEqual(self.run_read(observation("05:31:00", receipts=[used]))["retry"], held)
+                    later = self.run_read(observation("03:41:00", night=NEXT))
+                    self.assertEqual(later["retry"], held)
+                    self.assertEqual(later["attempt_history"][0]["selection"], selection)
+                    self.assertEqual(later["attempt_history"][0]["first_execution_at"], execution)
+                    self.assertEqual([row["night"] for row in later["alert_history"]], [NIGHT, NEXT])
+                    self.assertEqual([row["night"] for row in later["alerts"]], [NEXT])
+                    self.assertFalse(later["confirmed_stop"])
+                    pending = subprocess.run(self.command("--pending"), capture_output=True, check=True)
+                    self.assertEqual(json.loads(pending.stdout), [])
+                    with closing(sqlite3.connect(self.state)) as db:
+                        raw, = db.execute("SELECT data FROM retry_state").fetchone()
+                    saved = json.loads(raw)["reservations"]
+                    self.assertEqual(list(saved), [used["reservation_id"]])
+                    self.assertEqual(saved[used["reservation_id"]]["receipt"], used)
+
+    def test_earlier_execution_in_stale_reconciliation_remains_binding(self):
+        live, _ = self.accept_receipt_before_attempt_bounds(execution=at("03:41:08"))
+        earlier = dict(live, first_execution_at=at("03:41:03"), ended=True)
+        stale = observation("05:28:00", [earlier])
+        stale["reconciliation"]["acquired_at"] = at("05:27:59")
+        held = self.run_read(stale)
+        self.assertEqual(held["retry"], {"status": "held", "reasons": [
+            "ambiguous-reservation", "fresh-reconciliation-required", "live-attempt",
+        ]})
+        # Lose the response after committing the fresh terminal status. The
+        # next process still cannot grant slot 2 with the observation omitted.
+        terminal = dict(live, first_execution_at=None, ended=True)
+        self.crash_after_commit(observation("05:29:00", [terminal]))
+        later = self.run_read(observation("05:30:00"))
+        self.assertEqual(later["retry"], {"status": "held", "reasons": ["ambiguous-reservation"]})
+        self.assertEqual(later["attempt_history"][0]["first_execution_at"], earlier["first_execution_at"])
+
+    def test_retained_receipt_accepts_compatible_late_bounds(self):
+        for selected, executed in (("03:41:06", "03:41:07"), ("03:41:05", "03:41:06"),
+                                   (None, "03:41:05")):
+            for repeat in (False, True):
+                with self.subTest(selected=selected, executed=executed, repeat=repeat):
+                    name = f"compatible-{selected}-{executed}-{repeat}.sqlite".replace(":", "")
+                    self.state = self.state.with_name(name)
+                    live, used = self.accept_receipt_before_attempt_bounds()
+                    selection = attempt(run=79, slot=1, clock=selected)["selection"] if selected else None
+                    terminal = dict(live, selection=selection, first_execution_at=at(executed), ended=True)
+                    output = self.run_read(observation("05:29:00", [terminal], receipts=[used] if repeat else []))
+                    self.assertEqual(output["retry"]["status"], "reserved")
+                    self.assertEqual(output["retry"]["reservation"]["slot"], 2)
+
+    def test_retained_receipt_does_not_correct_an_unresolved_receipt(self):
+        live, used = self.accept_receipt_before_attempt_bounds()
+        malformed = dict(used, night=None)
+        rejected = self.run_read(observation("03:43:00", [live], receipts=[malformed]))
+        self.assertIn("ambiguous-reservation", rejected["retry"]["reasons"])
+        terminal = dict(live, first_execution_at=at("03:41:06"), ended=True)
+        held = self.run_read(observation("05:29:00", [terminal]))
+        self.assertEqual(held["retry"], {"status": "held", "reasons": ["ambiguous-reservation"]})
+        corrected = self.run_read(observation("05:30:00", [terminal], receipts=[used]))
+        self.assertEqual(corrected["retry"]["reservation"]["slot"], 2)
+
     def test_legacy_attempt_execution_requires_fresh_bound(self):
         grant = self.run_read(observation("03:41:00"))["retry"]["reservation"]
         row = dict(attempt(run=102, slot=1, execution="03:41:03", result=None), selection=None)
@@ -555,9 +639,11 @@ CONTROLS = [
     ('if night not in state["notices"]:', "if True:", "test_deadline_missing_and_duplicate"),
     ('bool(incidents or open_failures)', 'bool(open_failures)', "test_shared_trace"),
     ('bool(incidents or open_failures)', 'bool(incidents)', "test_live_failure_at_each_boundary"),
-    ('if fresh:\n        reconcile_receipts', 'if fresh and "live-attempt" not in holds:\n        reconcile_receipts',
+    ('rows = snapshot["reservations"] if fresh else ()',
+     'rows = snapshot["reservations"] if fresh and "live-attempt" not in holds else ()',
      "test_consumption_survives_live_exit"),
-    ('invalid.add(token)', 'pass', "test_reservation_ambiguity_survives_missing_snapshot"),
+    ('else:\n            invalid.add(token)', 'else:\n            pass',
+     "test_reservation_ambiguity_survives_missing_snapshot"),
     ('and not saved["conflict"]\n            and entry["attribution_reason"]',
      'and entry["attribution_reason"]',
      "test_attempt_cannot_be_reattributed_by_receipt"),
@@ -577,9 +663,18 @@ CONTROLS = [
     ('elif valid_receipt(row, entries, known, slots, reservations, now):',
      'elif by_id[token] or valid_receipt(row, entries, known, slots, reservations, now):',
      "test_numeric_alias_receipts_hold_in_both_orders"),
-    ('if not precedes_attempt(row["used_at"], saved, now) or not precedes_attempt(row["used_at"], record, now):',
-     'if not precedes_attempt(row["used_at"], record, now):',
+    ('return precedes_attempt(used_at, saved, now) and precedes_attempt(used_at, current, now)',
+     'return precedes_attempt(used_at, current, now)',
      "test_receipt_respects_retained_selection_and_execution"),
+    ('if not receipt_precedes_attempt(row, entries.get(key), known.get(key), now):',
+     'if False:', "test_retained_receipt_conflicts_with_late_attempt_bounds"),
+    ('and (earliest is None or executed < earliest):', 'and earliest is None:',
+     "test_earlier_execution_in_stale_reconciliation_remains_binding"),
+    ('    for row in rows:\n        token = row.get("reservation_id")',
+     '    for row in [*rows, *(reservation["receipt"] for reservation in reservations.values()\n'
+     '                         if reservation["receipt"] is not None)]:\n'
+     '        token = row.get("reservation_id")',
+     "test_retained_receipt_does_not_correct_an_unresolved_receipt"),
     ('and "first_execution_at" in saved and not saved["conflict"]', 'and not saved["conflict"]',
      "test_legacy_attempt_execution_requires_fresh_bound"),
     ('return list(state["notices"].values())', 'return []', "test_alert_read_recovers_commit_before_acknowledgement"),

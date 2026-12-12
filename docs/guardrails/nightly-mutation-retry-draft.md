@@ -64,7 +64,11 @@ one run and attempt. The caller verifies those bindings independently of
 calendar slot guesses and the run's labels. Every receipt must independently
 use exact integer types and the calendar's UTC format. Receipt time must
 precede or equal all observed selection and first execution bounds, including
-bounds retained when a later observation omits them.
+bounds retained when a later observation omits them. The helper checks
+journaled receipts against newly observed and retained bounds before every
+new grant, even when the caller omits the receipt or reconciliation is
+stale. A contradiction holds retries as `ambiguous-reservation` across
+restarts. The journal keeps the original receipt and the attempt timing.
 A new receipt for an attempt saved by an older helper without the execution
 field needs a fresh observation of that bound.
 
@@ -97,8 +101,8 @@ field needs a fresh observation of that bound.
   subsequent read. Receipt reconciliation runs even while an attempt is
   live or a confirmed stop is present. Missing and null night labels are
   ambiguous. They hold retries until independently corrected using the same
-  reservation ID. An unidentifiable receipt holds retries for operator
-  reconciliation.
+  reservation ID on a fresh snapshot. An unidentifiable receipt holds retries
+  for operator reconciliation.
 - The fixture policy offers only a unique latest due slot globally. The next
   due slot ends that offer window, including a new night's first slot.
   Slot 0 belongs to the initial runner. Tied due instants hold rather than

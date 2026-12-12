@@ -64,20 +64,27 @@ one run and attempt. The caller verifies those bindings independently of
 calendar slot guesses and the run's labels. Every receipt must independently
 use exact integer types and the calendar's UTC format. Receipt time must
 precede or equal all observed selection and first execution bounds, including
-bounds retained when a later observation omits them. The helper checks
-journaled receipts against newly observed and retained bounds before every
-new grant, even when the caller omits the receipt or reconciliation is
-stale. This check includes independently verified bounds from earlier
-same-policy calendar observations that arrive late. The journal retains
-those bounds even when the attempt has no other journal history yet, so a
-later receipt still has to satisfy them. A receipt that conflicts with a
-retained bound holds retries as `ambiguous-reservation` across restarts and
-nights. Repeating that receipt preserves the hold. The journal keeps the
-original accepted receipt and the timing. A fresh supplied receipt can
-resolve an ambiguity caused by a malformed receipt when the verified
-receipt satisfies all retained bounds. A new receipt for an attempt saved
-by an older helper without the execution field needs a fresh observation of
-that bound.
+bounds retained when a later observation omits them. On a read at or after
+the journal clock, first-use and journaled receipts must satisfy the
+timing reported in the current calendar as well as retained timing.
+Each reported time must fall between the receipt's use time and the
+observation time, including either endpoint. This includes a selection
+whose main tip is unverified or an execution time after the observation.
+Journaled receipts are checked even when the caller omits them or
+reconciliation is stale.
+
+For a backward observation under the same policy, receipt revalidation
+uses only retained timing and the journal clock. Verified selection and
+in-range execution from that observation can add bounds, including for an
+attempt the journal has never seen. A receipt contradiction holds retries
+as `ambiguous-reservation` across restarts and nights. The journal keeps any
+accepted receipt. Repeating a receipt that conflicts with a retained bound
+preserves the hold. When a contradiction came from current timing that
+was ineligible for retention, the caller must supply a fresh receipt
+satisfying current and retained timing to clear the hold. A fresh valid
+receipt can also resolve ambiguity from malformed input. A new receipt for
+an attempt saved by an older helper without the execution field needs a
+fresh observation of that bound.
 
 ## Decisions and journal
 

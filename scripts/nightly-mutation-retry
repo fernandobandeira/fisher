@@ -247,7 +247,8 @@ def valid_receipt(row, current, known, slots, reservations, now):
     previous = reservations.get(row["reservation_id"])
     if previous is not None:
         if previous["receipt"] is not None:
-            return previous["receipt"] == row and precedes_attempt(row["used_at"], saved, now)
+            # Reconciliation checks timing for all accepted receipts before replay.
+            return previous["receipt"] == row
         if scope(previous) != scope(row) or row["used_at"] < previous["reserved_at"]:
             return False
 
@@ -259,7 +260,7 @@ def valid_receipt(row, current, known, slots, reservations, now):
             and receipt_precedes_attempt(row, entry, saved, now))
 
 
-def reconcile_receipts(state, rows, entries, known, slots, now):
+def reconcile_receipts(state, rows, entries, known, slots, now, *, backward):
     reservations = state["reservations"]
     unresolved = set(state["unresolved_reservations"])
     by_id = defaultdict(list)
@@ -269,7 +270,8 @@ def reconcile_receipts(state, rows, entries, known, slots, now):
         row = reservation["receipt"]
         if row is not None:
             key = identity(row)
-            if not precedes_attempt(row["used_at"], known.get(key), now):
+            entry = None if backward else entries.get(key)
+            if not receipt_precedes_attempt(row, entry, known.get(key), now):
                 invalid.add(token)
 
     for row in rows:
@@ -354,8 +356,7 @@ def apply_observation(state, report, policy, incidents, open_failures, snapshot)
     fresh = not backward and fresh_snapshot(snapshot, now, entries)
     holds = retain_attempts(known, entries, fresh, now, backward=backward)
     rows = snapshot["reservations"] if fresh else ()
-    # Retained bounds can come from later reads than this one.
-    reconcile_receipts(state, rows, entries, known, slots, last_at if backward else now)
+    reconcile_receipts(state, rows, entries, known, slots, last_at if backward else now, backward=backward)
     state["attempts"] = [known[key] for key in sorted(known)]
     decision["attempt_history"] = state["attempts"]
     if backward:

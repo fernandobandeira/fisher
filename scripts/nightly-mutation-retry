@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""Propose offline nightly mutation notices and reserve at most one retry."""
+
+from collections import Counter, defaultdict
+from contextlib import closing
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import subprocess
+import sys
+from uuid import uuid4
+
+
+CALENDAR = Path(__file__).with_name("nightly-mutation-calendar").resolve()
+ATTEMPT = ("run_id", "run_attempt")
+TIMING_REASONS = {
+    "selection-after-observation", "selection-before-due",
+    "first-execution-after-observation", "selection-not-before-execution",
+}
+
+
+def fields(value, keys):
+    return isinstance(value, dict) and value.keys() == set(keys.split())
+
+
+def nonempty(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def identity(record):
+    return tuple(record[key] for key in ATTEMPT)
+
+
+def valid_identity(record):
+    return all(type(record.get(key)) is int and record[key] > 0 for key in ATTEMPT)
+
+
+def scope(record):
+    return record["night"], record["slot"]
+
+
+def instant(value):
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value
+    ):
+        return False
+    try:
+        datetime.fromisoformat(value[:-1])
+    except ValueError:
+        return False
+    return True
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key.")
+        result[key] = value
+    return result
+
+
+def reject_constant(_value):
+    raise ValueError("Expected a JSON value.")
+
+
+def read_calendar(observation):
+    proc = subprocess.run(
+        [sys.executable, "-IB", str(CALENDAR)],
+        input=json.dumps(observation, allow_nan=False).encode("utf-8"),
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+    )
+    if proc.returncode != 0:
+        raise ValueError(proc.stderr.decode("utf-8", errors="replace").strip())
+    return json.loads(proc.stdout, object_pairs_hook=unique_object)
+
+
+def fresh_snapshot(snapshot, now, entries):
+    if not fields(snapshot, "acquired_at complete attempts reservations"):
+        return False
+    if snapshot["acquired_at"] != now or snapshot["complete"] is not True:
+        return False
+    if not isinstance(snapshot["attempts"], list) or not isinstance(snapshot["reservations"], list):
+        return False
+    verified = {}
+    for row in snapshot["attempts"]:
+        if not fields(row, "run_id run_attempt ended") or not valid_identity(row):
+            return False
+        if type(row["ended"]) is not bool or identity(row) in verified:
+            return False
+        verified[identity(row)] = row["ended"]
+    return verified == {key: entry["record"]["ended"] for key, entry in entries.items()}
+
+
+def retain_attempts(known, entries, fresh, now):
+    holds = set()
+    for key, entry in entries.items():
+        row = entry["record"]
+        attributed = entry["attribution_reason"] is None
+        night, slot = scope(row) if attributed else (None, None)
+        selection = row["selection"]
+        if selection and (identity(selection) != key or selection["at"] > now
+                          or not selection["main_tip_verified"]):
+            selection = None
+        saved = known.setdefault(key, dict(zip(ATTEMPT, key), night=None, slot=None,
+                                           selection=None, ended=None, passed=False,
+                                           conflict=False))
+        attributed_differently = (attributed and saved["night"] is not None
+                                   and scope(saved) != (night, slot))
+        selection_changed = selection is not None and saved["selection"] not in (None, selection)
+        if attributed_differently or selection_changed:
+            saved["conflict"] = True
+        if saved["night"] is None and attributed:
+            saved.update(night=night, slot=slot)
+        if saved["selection"] is None:
+            saved["selection"] = selection
+        if fresh or not row["ended"]:
+            saved["ended"] = row["ended"]
+        if entry["full_pass"] and not saved["conflict"]:
+            saved["passed"] = True
+        if TIMING_REASONS.intersection(entry["reasons"]):
+            holds.add("ambiguous-attempt-timing")
+
+    if any(row["conflict"] or row["night"] is None for row in known.values()):
+        holds.add("ambiguous-attempt")
+    if any(row["ended"] is False for row in known.values()):
+        holds.add("live-attempt")
+    if any(row["ended"] is None for row in known.values()):
+        holds.add("unreconciled-attempt")
+    return holds
+
+
+def valid_receipt(row, current, known, slots, reservations, now):
+    if not fields(row, "reservation_id night slot run_id run_attempt used_at"):
+        return False
+    if not isinstance(row["night"], str) or type(row["slot"]) is not int or row["slot"] <= 0:
+        return False
+    if not valid_identity(row) or not instant(row["used_at"]):
+        return False
+    slot = slots.get(scope(row))
+    if slot is None or not slot["due"] <= row["used_at"] <= now:
+        return False
+
+    previous = reservations.get(row["reservation_id"])
+    if previous is not None:
+        if previous["receipt"] is not None:
+            return previous["receipt"] == row
+        if scope(previous) != scope(row) or row["used_at"] < previous["reserved_at"]:
+            return False
+
+    key = identity(row)
+    record = current.get(key)
+    if record is None or known[key]["conflict"] or record["attribution_reason"] is not None:
+        return False
+    record = record["record"]
+    if scope(record) != scope(row):
+        return False
+    selection = record["selection"]
+    bounds = [record["first_execution_at"]]
+    if selection is not None:
+        bounds.append(selection["at"])
+    return all(bound is None or row["used_at"] <= bound <= now for bound in bounds)
+
+
+def reconcile_receipts(state, rows, entries, known, slots, now):
+    reservations = state["reservations"]
+    unresolved = set(state["unresolved_reservations"])
+    by_id = defaultdict(list)
+    for row in rows:
+        token = row.get("reservation_id") if isinstance(row, dict) else None
+        if nonempty(token):
+            by_id[token].append(row)
+        else:
+            state["unidentified_reservation"] = True
+
+    candidates = {}
+    for token, records in by_id.items():
+        row = records[0]
+        if any(other != row for other in records) or not valid_receipt(
+            row, entries, known, slots, reservations, now
+        ):
+            unresolved.add(token)
+        else:
+            candidates[token] = row
+
+    used_slots = {scope(row): token for token, row in reservations.items()}
+    used_runs = {identity(row["receipt"]): token for token, row in reservations.items()
+                 if row["receipt"] is not None}
+    scopes = Counter(map(scope, candidates.values()))
+    runs = Counter(map(identity, candidates.values()))
+    for token, row in candidates.items():
+        if (scopes[scope(row)] > 1 or runs[identity(row)] > 1
+                or used_slots.get(scope(row), token) != token
+                or used_runs.get(identity(row), token) != token):
+            unresolved.add(token)
+            continue
+        reservations.setdefault(token, {"night": row["night"], "slot": row["slot"],
+                                         "reserved_at": None, "receipt": None})
+        reservations[token]["receipt"] = row
+        unresolved.discard(token)
+    state["unresolved_reservations"] = sorted(unresolved)
+
+
+def reserve_retry(state, slots, nights, known, holds, now):
+    if any(row["receipt"] is None for row in state["reservations"].values()):
+        holds.add("reservation-unreconciled")
+    if state["unresolved_reservations"] or state["unidentified_reservation"]:
+        holds.add("ambiguous-reservation")
+    if holds:
+        return {"status": "held", "reasons": sorted(holds)}
+
+    due = max((slot["due"] for slot in slots.values() if slot["due"] <= now), default=None)
+    window = [key for key, slot in slots.items() if slot["due"] == due]
+    if len(window) > 1:
+        return {"status": "held", "reasons": ["ambiguous-slot-window"]}
+    if window:
+        night, slot = window[0]
+        occupied = {scope(row) for row in known.values()}
+        occupied.update(scope(row) for row in state["reservations"].values())
+        if slot > 0 and night in nights and (night, slot) not in occupied:
+            token = uuid4().hex
+            reservation = {"night": night, "slot": slot, "reserved_at": now}
+            state["reservations"][token] = dict(reservation, receipt=None)
+            return {"status": "reserved", "reservation": dict(reservation, reservation_id=token)}
+    return {"status": "none", "reasons": ["no-eligible-unused-retry"]}
+
+
+def apply_observation(state, report, policy, incidents, snapshot):
+    now = report["observed_at"]
+    known = {identity(row): row for row in state["attempts"]}
+    decision = {
+        "calendar": report, "outstanding_incident_ids": incidents,
+        "confirmed_stop": bool(incidents or report["failures"]), "alerts": [],
+        "unknown_nights": [], "attempt_history": state["attempts"],
+        "alert_history": list(state["notices"].values()),
+    }
+    if state["policy"] != policy or (state["last_at"] is not None and now < state["last_at"]):
+        decision["retry"] = {"status": "held", "reasons": ["policy-or-observation-conflict"]}
+        return decision
+
+    entries = {identity(entry["record"]): entry for entry in report["attempts"] + report["unattributed"]}
+    slots = {(night["night"], slot["slot"]): slot for night in report["nights"] for slot in night["slots"]}
+    fresh = fresh_snapshot(snapshot, now, entries)
+    holds = retain_attempts(known, entries, fresh, now)
+    if fresh:
+        reconcile_receipts(state, snapshot["reservations"], entries, known, slots, now)
+    else:
+        holds.add("fresh-reconciliation-required")
+    if decision["confirmed_stop"]:
+        holds.add("confirmed-stop")
+
+    passed_nights = {row["night"] for row in known.values() if row["passed"] and not row["conflict"]}
+    nights = [night["night"] for night in report["nights"]
+              if night["status"] == "unknown" and night["night"] not in passed_nights]
+    decision["unknown_nights"] = nights
+    for night in nights:
+        if night not in state["notices"]:
+            alert = {"kind": "unknown-night", "night": night, "proposed_at": now}
+            state["notices"][night] = alert
+            decision["alerts"].append(alert)
+    decision["alert_history"] = list(state["notices"].values())
+    decision["retry"] = reserve_retry(state, slots, set(nights), known, holds, now)
+    state["last_at"] = now
+    state["attempts"] = [known[key] for key in sorted(known)]
+    decision["attempt_history"] = state["attempts"]
+    return decision
+
+
+def decide(observation, state_path):
+    """Return a proposed decision, committing only local journal changes."""
+    if not fields(observation, "calendar outstanding_incident_ids reconciliation"):
+        raise ValueError("Expected calendar, outstanding_incident_ids and reconciliation.")
+    incidents = observation["outstanding_incident_ids"]
+    if not isinstance(incidents, list) or not all(map(nonempty, incidents)):
+        raise ValueError("Invalid incident IDs.")
+    report = read_calendar(observation["calendar"])
+    policy = observation["calendar"]["policy"]
+
+    state_path = Path(state_path)
+    parent = state_path.parent.stat()
+    if parent.st_mode & 0o077 or parent.st_uid != os.getuid() or state_path.is_symlink():
+        raise ValueError("Use a state file in an owner-only directory.")
+    with closing(sqlite3.connect(state_path, timeout=10)) as db, db:
+        # Lock before reading current claims. The caller can only see a grant after commit.
+        db.execute("BEGIN IMMEDIATE")
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version not in (0, 1):
+            raise ValueError("Unsupported retry journal version.")
+        db.execute("CREATE TABLE IF NOT EXISTS retry_state (id INTEGER PRIMARY KEY, data TEXT NOT NULL)")
+        db.execute("PRAGMA user_version = 1")
+        stored = db.execute("SELECT data FROM retry_state WHERE id = 1").fetchone()
+        state = json.loads(stored[0], object_pairs_hook=unique_object) if stored else {
+            "policy": policy, "last_at": None, "attempts": [], "notices": {}, "reservations": {},
+            "unresolved_reservations": [], "unidentified_reservation": False,
+        }
+        decision = apply_observation(state, report, policy, sorted(set(incidents)),
+                                     observation["reconciliation"])
+        db.execute("INSERT OR REPLACE INTO retry_state VALUES (1, ?)", (json.dumps(state),))
+    return decision
+
+
+def main():
+    try:
+        if len(sys.argv) != 2:
+            raise ValueError("Supply the journal path and one observation on standard input.")
+        observation = json.loads(sys.stdin.buffer.read().decode("utf-8"),
+                                 object_pairs_hook=unique_object, parse_constant=reject_constant)
+        output = json.dumps(decide(observation, sys.argv[1]), allow_nan=False)
+    except (OSError, ValueError, sqlite3.Error, OverflowError, RecursionError) as error:
+        print(f"Retry decision unavailable: {error}", file=sys.stderr)
+        return 2
+    print(output)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

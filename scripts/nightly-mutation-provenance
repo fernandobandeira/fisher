@@ -4,9 +4,11 @@
 import argparse
 from collections import Counter, defaultdict
 from datetime import datetime
+from errno import ENAMETOOLONG
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import stat
@@ -25,9 +27,11 @@ COPY_WATCHDOG = "cp target/mutation-part/memory-kills.log target/mutation-part/m
 REPORT_PATH = "target/mutation-part/mutants.out/"
 DONE = "This part of the mutation check gives no verdict. Run scripts/check-mutants without arguments for a verdict."
 REQUIRED_FILES = {"memory-kills.log", "mutants.json", "outcomes.json"}
+MAX_MEMBER_DEPTH = 128
+MAX_COMPONENT_BYTES = 255
 STEP_ORDER = ("checkout", "execute", "watchdog", "upload")
 UTC = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
-LOG_LINE = re.compile(rf"({UTC})(?:\.[0-9]{{1,9}})?Z (.*)")
+LOG_LINE = re.compile(rf"({UTC})(?:\.([0-9]{{1,9}}))?Z (.*)")
 COLOR = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -233,8 +237,11 @@ def step_log(lines, times, start, stop, window):
     return lines[start + 1:end], body
 
 
-def upload_receipt(body, label):
+def upload_receipt(body, span, label):
     sha_prefix = "SHA256 digest of uploaded artifact zip is "
+    log_position(span, sha_prefix)
+    for marker in (r"Artifact .+\.zip successfully finalized\.", r"Artifact .+ has been successfully uploaded!"):
+        require(sum(re.match(marker, line) is not None for line in span) == 1, "Ambiguous upload receipt.")
     digest_at = log_position(body, sha_prefix)
     finalized_at = log_position(body, f"Artifact {label}.zip successfully finalized.")
     uploaded_at = log_position(body, f"Artifact {label} has been successfully uploaded!")
@@ -253,12 +260,16 @@ def upload_receipt(body, label):
 def verify_log(raw, plan, binding, label, job_log):
     names, windows, job_window = job_log
     lines, times = [], []
+    last_timestamp = ""
     for line in raw.decode("utf-8-sig").splitlines():
         match = LOG_LINE.fullmatch(line)
         require(match is not None, "Invalid timestamped job log line.")
+        instant = match[1] + (match[2] or "").ljust(9, "0")
+        require(last_timestamp <= instant, "Job log lines are out of time order.")
+        last_timestamp = instant
+        # The API reports step and job bounds at whole-second precision.
         times.append(match[1])
-        lines.append(COLOR.sub("", match[2]))
-    require(times == sorted(times), "Job log lines are out of time order.")
+        lines.append(COLOR.sub("", match[3]))
     name_at = log_position(lines, "Complete job name: ", f"Complete job name: {binding['job_name']}")
     headers = [log_position(lines, f"##[group]{names[step]}", f"##[group]{names[step]}")
                for step in STEP_ORDER]
@@ -266,8 +277,11 @@ def verify_log(raw, plan, binding, label, job_log):
     require(job_window[0] <= times[name_at] <= times[cleanup] <= job_window[1]
             and [name_at, *headers, cleanup] == sorted({name_at, *headers, cleanup}),
             "Job log markers are outside the job window or out of order.")
-    require(not any(line.startswith("##[error]Process completed with exit code")
-                    for line in lines[headers[0] + 1:cleanup]), "Job log records a failed step.")
+    span = lines[name_at + 1:cleanup]
+    require(not any(line.startswith("##[error]")
+                    or line in ("The operation was canceled.", "The operation was cancelled.")
+                    for line in span), "Job log records an error or cancellation.")
+    log_position(span, "Mutation scope:", "Mutation scope: whole workspace")
     blocks = {}
     for role, start, stop in zip(STEP_ORDER, headers, [*headers[1:], cleanup]):
         try:
@@ -300,7 +314,7 @@ def verify_log(raw, plan, binding, label, job_log):
     upload, receipt = blocks["upload"]
     log_position(upload, "  name:", f"  name: {label}")
     log_position(upload, "  path:", f"  path: {REPORT_PATH}")
-    return upload_receipt(receipt, label)
+    return upload_receipt(receipt, span, label)
 
 
 def verify_artifact(record, receipt, label, plan, api, window):
@@ -330,6 +344,9 @@ def extract_report(raw, destination):
                     and not any(ord(char) < 32 or char in "\\:" for char in name)
                     and stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG),
                     "Unsafe ZIP member path or type.")
+            require(len(segments) <= MAX_MEMBER_DEPTH
+                    and all(len(os.fsencode(segment)) <= MAX_COMPONENT_BYTES for segment in segments),
+                    "Unsupported ZIP member path length or depth.")
             require(entry.compress_type in (ZIP_STORED, ZIP_DEFLATED), "Unsupported ZIP compression.")
             require(name not in files, "Duplicate ZIP member.")
             for end in range(1, len(segments) + 1):
@@ -344,12 +361,22 @@ def extract_report(raw, destination):
         digests = {}
         for name, entry in sorted(files.items()):
             path = destination / name
-            path.parent.mkdir(parents=True, exist_ok=True)
             digest = hashlib.sha256()
-            with archive.open(entry) as source, path.open("xb") as output:
-                for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                    digest.update(chunk)
-                    output.write(chunk)
+            size = 0
+            with archive.open(entry) as source:
+                try:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    output = path.open("xb")
+                except OSError as error:
+                    if error.errno != ENAMETOOLONG:
+                        raise
+                    raise ValueError("ZIP member path is too long for extraction.") from error
+                with output as member:
+                    for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                        size += len(chunk)
+                        digest.update(chunk)
+                        member.write(chunk)
+            require(size == entry.file_size, "ZIP member size differs from its metadata.")
             digests[name] = digest.hexdigest()
         return digests
 
@@ -393,9 +420,10 @@ def publish_report(source, reports, plan, api, part, upload, artifacts, evidence
         return
     with TemporaryDirectory(dir=reports.parent) as temporary:
         staging = Path(temporary) / label
+        staging.mkdir()
         try:
             digests = extract_report(raw, staging)
-        except (BadZipFile, EOFError, RuntimeError, ValueError, zlib.error) as error:
+        except (BadZipFile, EOFError, OverflowError, RuntimeError, ValueError, zlib.error) as error:
             evidence["reasons"].append(f"report ZIP: {error}")
             return
         staging.rename(reports / label)
@@ -410,7 +438,7 @@ def write_json(path, data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("plan", type=Path, help="Trusted attempt selection and part plan")
+    parser.add_argument("plan", type=Path, help="Trusted completed attempt selection and part plan")
     parser.add_argument("source", type=Path, help="Caller-authenticated API records, logs and ZIPs")
     parser.add_argument("output", type=Path, help="New directory for attestation, evidence and reports")
     options = parser.parse_args()

@@ -2,12 +2,14 @@
 """Standalone fixtures for the offline attempt attestation."""
 
 from contextlib import contextmanager, redirect_stderr
+from errno import EIO, ENOSPC
 import hashlib
 import io
 import json
 from pathlib import Path
 import runpy
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -255,16 +257,46 @@ class Provenance(unittest.TestCase):
         first.unlink()
         self.run_verifier([1])
 
-    def test_failed_step_marker_between_windows(self):
+    def test_contradictory_log_markers_between_windows(self):
         self.jobs[0]["steps"][2]["started_at"] = stamp(32)
         log = self.source / "jobs/101.log"
-        watchdog_start = stamp(31)[:-1] + ".1234567Z "
-        watchdog_shifted = stamp(32)[:-1] + ".1234567Z "
-        raw = log.read_text().replace(watchdog_start, watchdog_shifted)
-        log.write_text(raw.replace(watchdog_shifted + "##[group]",
-                                   watchdog_start + "##[error]Process completed with exit code 1.\n"
-                                   + watchdog_shifted + "##[group]"))
+        gap = stamp(31)[:-1] + ".1234567Z "
+        next_step = stamp(32)[:-1] + ".1234567Z "
+        raw = log.read_text().replace(gap, next_step)
+        for marker in ("Waiting for watchdog", "##[error]Process completed with exit code 1.",
+                       "##[error]The operation was canceled.", "The operation was canceled.",
+                       "Mutation scope: selected crates", "Mutation scope: whole workspace"):
+            with self.subTest(marker=marker):
+                log.write_text(raw.replace(next_step + "##[group]",
+                                           gap + marker + "\n" + next_step + "##[group]"))
+                self.run_verifier([0, 1] if marker == "Waiting for watchdog" else [1])
+        moved_scope = raw.replace(stamp(11)[:-1] + ".1234567Z Mutation scope: whole workspace\n", "")
+        log.write_text(moved_scope.replace(next_step + "##[group]", gap + "Mutation scope: whole workspace\n"
+                                           + next_step + "##[group]"))
         self.run_verifier([1])
+
+    def test_upload_receipt_log_time_order(self):
+        log = self.source / "jobs/101.log"
+        raw = log.read_text().replace("45.1234567Z Artifact mutation-part-0.zip",
+                                      "45.12345671Z Artifact mutation-part-0.zip")
+        log.write_text(raw.replace("45.1234567Z Artifact mutation-part-0 has",
+                                   "45.123456711Z Artifact mutation-part-0 has"))
+        self.run_verifier([0, 1])
+        log.write_text(raw)
+        self.run_verifier([1])
+
+    def test_extra_upload_receipt_for_another_label(self):
+        log = self.source / "jobs/101.log"
+        raw = log.read_text()
+        for marker in ("mutation-part-9.zip successfully finalized. Artifact ID 209",
+                       "mutation-part-9 has been successfully uploaded! Final size is 2 bytes. Artifact ID is 209"):
+            extra = stamp(45)[:-1] + ".1234567Z Artifact " + marker + "\n"
+            first = raw.index(stamp(45)[:-1])
+            last = raw.index(stamp(46)[:-1])
+            for offset in (first, last):
+                with self.subTest(marker=marker, before_expected=offset == first):
+                    log.write_text(raw[:offset] + extra + raw[offset:])
+                    self.run_verifier([1])
 
     def test_two_receipts_for_one_artifact(self):
         for owner, claimant in [(0, 1), (1, 0)]:
@@ -335,6 +367,42 @@ class Provenance(unittest.TestCase):
                 parts = self.run_verifier([1])
                 self.assertIn("both a file and a directory", parts["0"]["reasons"][0])
 
+    def test_corrupt_zip_member_is_part_local(self):
+        for part in (0, 1):
+            self.populate_parts(2)
+            path = self.source / f"artifacts/{201 + part}.zip"
+            original = path.read_bytes()
+            # Only the central-directory uncompressed size changes. The CRC is still correct.
+            size = original.rindex(b"PK\x01\x02") + 24
+            bad_size = original[:size] + struct.pack("<I", 3) + original[size + 4:]
+            with ZipFile(path, "a") as archive:
+                offset = ZipInfo("log.txt")
+                offset.extra = struct.pack("<HHQ", 1, 8, 2**64 - 1)
+                archive.writestr(offset, b"log")
+            raw = path.read_bytes()
+            offset = raw.rindex(b"PK\x01\x02") + 42
+            bad_offset = raw[:offset] + b"\xff" * 4 + raw[offset + 4:]
+            for kind, data in [("size", bad_size), ("ZIP64 offset", bad_offset),
+                               ("CRC", original.replace(b"{}", b"{!")), ("valid", original)]:
+                with self.subTest(part=part, kind=kind):
+                    path.write_bytes(data)
+                    self.write_receipt(part, data)
+                    parts = self.run_verifier([0, 1] if kind == "valid" else [1 - part])
+                    if kind != "valid":
+                        self.assertTrue(parts[str(part)]["reasons"][0].startswith("report ZIP:"))
+
+    def test_unsupported_zip_path_is_part_local(self):
+        for part in (0, 1):
+            self.populate_parts(2)
+            for name in ["x" * 256, "logs/" + "x" * 300, "logs/" + "é" * 128,
+                         "/".join(["d" * 200] * 30 + ["f"]), "d/" * 1500 + "f"]:
+                with self.subTest(part=part, length=len(name), segments=name.count("/")):
+                    self.write_zip(part, [*REPORT.items(), (name, b"a")])
+                    parts = self.run_verifier([1 - part])
+                    self.assertIn("path", parts[str(part)]["reasons"][0])
+            self.write_zip(part, [*REPORT.items(), ("logs/" + "é" * 100 + ".log", b"a")])
+            self.run_verifier([0, 1])
+
     def test_report_output_failures_are_fatal(self):
         main = runpy.run_path(str(VERIFIER))["main"]
         open_path = Path.open
@@ -342,12 +410,17 @@ class Provenance(unittest.TestCase):
 
         @contextmanager
         def fail_write(output):
-            with output, patch.object(output, "write", side_effect=OSError(5, "IO Error")):
+            with output, patch.object(output, "write", side_effect=OSError(ENOSPC, "Disk full")):
                 yield output
 
         def open_report_with_failed_write(path, mode="r", *args, **kwargs):
             output = open_path(path, mode, *args, **kwargs)
             return fail_write(output) if mode == "xb" else output
+
+        def fail_report_create(path, mode="r", *args, **kwargs):
+            if mode == "xb":
+                raise OSError(EIO, "IO Error")
+            return open_path(path, mode, *args, **kwargs)
 
         def fail_report_mkdir(path, *args, **kwargs):
             if path.name == "mutation-part-0":
@@ -356,6 +429,7 @@ class Provenance(unittest.TestCase):
 
         for method, failure in [
             ("mkdir", patch.object(Path, "mkdir", fail_report_mkdir)),
+            ("create", patch.object(Path, "open", fail_report_create)),
             ("write", patch.object(Path, "open", open_report_with_failed_write)),
             ("rename", patch.object(Path, "rename", side_effect=OSError(5, "IO Error"))),
             ("cleanup", patch.object(tempfile.TemporaryDirectory, "cleanup", side_effect=OSError(5, "IO Error"))),
@@ -366,7 +440,8 @@ class Provenance(unittest.TestCase):
                 with failure, patch.object(sys, "argv", args), redirect_stderr(errors):
                     status = main()
                 self.assertEqual(status, 2, errors.getvalue())
-                self.assertIn("Cannot attest output: [Errno 5] IO Error", errors.getvalue())
+                error = OSError(ENOSPC, "Disk full") if method == "write" else OSError(EIO, "IO Error")
+                self.assertIn(f"Cannot attest output: {error}", errors.getvalue())
                 self.assertFalse((output / "attestation.json").exists())
 
     def test_no_payload_interpretation(self):

@@ -843,6 +843,37 @@ class FakeProtocol:
 
 
 class ReadStamps(unittest.TestCase):
+    def test_the_next_go_can_only_be_answered_by_a_later_read(self):
+        reply = b"bestmove e7e5 ponder g1f3\n"
+        for split in (False, True):
+            with self.subTest(split=split):
+                ticker, record, transport = MATCH.LoopTicker(), MATCH.PonderRecord(), FakeTransport()
+                protocol = FakeProtocol(record, ticker)
+
+                def handle_read(_fd, data):
+                    for line in data.decode("ascii").splitlines():
+                        record.received(time.monotonic(), line, 0.0)
+                        if record.move_started is None:
+                            # python-chess writes the next go while handling the stop reply.
+                            protocol.send_line("go wtime 100 btime 100")
+
+                protocol.pipe_data_received = handle_read
+                MATCH.Engine.watch(transport, protocol, record, ticker)
+                record.sent(0.9, 0.0, PONDERED)
+                record.sent(1.0, 0.0, "go ponder wtime 100 btime 100")
+                record.begin_move()
+                record.sent(1.1, 0.0, "stop")
+                reads = ((1.2, reply), (1.3, reply)) if split else ((1.2, reply + reply),)
+                for moment, data in reads:
+                    with patch.object(time, "monotonic", return_value=moment):
+                        transport._pipe_data_received(1, data)
+                        protocol.pipe_data_received(1, data)
+
+                kinds = [kind for kind, _ in faults_of(record)]
+                self.assertEqual(kinds, [] if split else ["bestmove with no outstanding go"])
+                self.assertEqual(record.last_bestmove[0], 1.3 if split else 1.2)
+                self.assertEqual(record.state, record.IDLE if split else record.SEARCHING)
+
     def test_each_read_carries_the_poll_before_it_to_the_pass_that_handles_it(self):
         ticker, record, transport = MATCH.LoopTicker(), MATCH.PonderRecord(), FakeTransport()
         protocol = FakeProtocol(record, ticker)

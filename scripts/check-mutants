@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run cargo-mutants and check survivors against reviewed equivalents."""
+"""Check mutation proofs or run cargo-mutants and check its survivors."""
 
 import argparse
 from collections import Counter, defaultdict
@@ -25,6 +25,7 @@ BINDINGS_MANIFEST = ROOT / "scripts/mutation-bindings/Cargo.toml"
 CONFIG = ".cargo/mutation-gate.json"
 VERSION = "27.1.0"
 NEXTEST_VERSION = "0.9.152"
+MUTATION_PROFILE = "mutation"
 LOCAL_JOBS = 4
 PROCESS_LIMIT_KIB = 2 * 1024 * 1024
 OUTCOMES = {
@@ -41,7 +42,10 @@ NEXTEST_RESULTS = {
 
 
 def key(mutant, site):
-    return mutant["file"], mutant["function"], mutant["replacement"], tuple(site)
+    function = mutant["function"]
+    if isinstance(function, dict):
+        function = function["function_name"]
+    return mutant["file"], function, mutant["replacement"], tuple(site)
 
 
 def function_key(entry):
@@ -664,17 +668,23 @@ def test_diff_run():
                             raise AssertionError(f"Accepted --diff with {extra_env or flags}")
 
 
-def test_local_scope_reconciles():
+def test_local_run_reconciles():
     with ExitStack() as stack:
         stack.enter_context(patch(__name__ + ".check_version"))
         stack.enter_context(patch(__name__ + ".check_nextest_version"))
         stack.enter_context(patch(__name__ + ".require_direct_test_launch"))
-        stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
-        stack.enter_context(patch(__name__ + ".run_mutants", return_value=(Path("report"), [])))
+        lock = stack.enter_context(patch(__name__ + ".heavy_check_lock", return_value=nullcontext(42)))
+        run_mutants = stack.enter_context(patch(__name__ + ".run_mutants", return_value=(Path("report"), [])))
         reconcile = stack.enter_context(patch(__name__ + ".check_results", return_value=1))
         stack.enter_context(redirect_stdout(StringIO()))
-        assert main(["--scope", "rules"]) == 1
-        reconcile.assert_called_once_with([], Path("report/log"), ("rules",))
+        for argv, scope in (([], ()), (["--scope", "rules"], ("rules",))):
+            assert main(argv) == 1
+            lock.assert_called_once_with()
+            args, lock_fd = run_mutants.call_args.args
+            assert args.scope == scope and lock_fd == 42
+            reconcile.assert_called_once_with([], Path("report/log"), scope)
+            lock.reset_mock()
+            reconcile.reset_mock()
 
 
 def test_proof_dependencies(target):
@@ -962,6 +972,160 @@ def test_file_proof():
         assert "could not read material.rs" in stale_proofs(reviewed, {}, {})[identity][0]
 
 
+def test_check_proofs(target):
+    with TemporaryDirectory() as temporary, patch(__name__ + ".ROOT", Path(temporary).resolve()):
+        manifest = '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2024"\n'
+        profile = """
+[profile.mutation]
+inherits = "dev"
+debug = 0
+lto = "off"
+
+[profile.mutation.package.rules]
+opt-level = 3
+
+[profile.mutation.package.search]
+opt-level = 3
+"""
+        (ROOT / "Cargo.toml").write_text(manifest + profile)
+        (ROOT / "src").mkdir()
+        source = ROOT / "src/lib.rs"
+        function = "pub fn wins_tie(left: usize, right: usize) -> bool {\n    left < right\n}"
+        declaration = "const LIMIT: usize = 1;"
+        modules = f"mod linked;\n{declaration}\n"
+        source.write_text(modules + function + "\n")
+        linked = ROOT / "src/linked.rs"
+        dependency = "pub fn distinct(index: usize) -> usize { index + 1 }"
+        linked.write_text(dependency + "\n")
+        run(["cargo", "generate-lockfile", "--offline"], cwd=ROOT, check=True)
+        inventory = json.loads(check_output(
+            [*mutation_command(1), "--list", "--json", "--diff"], cwd=ROOT,
+        ))
+        (mutant,) = [item for item in inventory if item["replacement"] == "<="]
+        entry = {
+            "file": "src/lib.rs",
+            "function": "wins_tie",
+            "replacement": "<=",
+            "site": ["-left < right", "+left <= /* ~ changed by cargo-mutants ~ */ right"],
+            "proof": "Fixture inputs are distinct.",
+            "function_sha256": proof_digest(function, ["mod linked;", declaration]),
+            "dependencies": [
+                {"file": "src/linked.rs", "function": "distinct",
+                 "function_sha256": proof_digest(dependency, ())},
+                {"file": "src/linked.rs", "file_sha256": sha256(linked.read_bytes()).hexdigest()},
+            ],
+        }
+        registry = ROOT / CONFIG
+        registry.parent.mkdir()
+        original = json.dumps({"equivalent": [entry]})
+        registry.write_text(original)
+        read_bindings = file_bindings
+        cargo_output = check_output
+
+        def check(expected, message, *, listed=inventory):
+            def output(command, **kwargs):
+                if listed is not None and "--list" in command:
+                    assert command == [*mutation_command(1), "--list", "--json", "--diff"], command
+                    return json.dumps(listed)
+                return cargo_output(command, **kwargs)
+
+            with ExitStack() as stack:
+                stdout = stack.enter_context(redirect_stdout(StringIO()))
+                stderr = stack.enter_context(redirect_stderr(StringIO()))
+                nextest_version = stack.enter_context(patch(__name__ + ".check_nextest_version"))
+                stack.enter_context(patch(__name__ + ".check_output", side_effect=output))
+                stack.enter_context(patch(__name__ + ".file_bindings",
+                                          side_effect=lambda files, **_: read_bindings(files, target=target)))
+                for forbidden in ("heavy_check_lock", "supervise", "check_results"):
+                    stack.enter_context(patch(f"{__name__}.{forbidden}",
+                                              side_effect=AssertionError(forbidden)))
+                try:
+                    status = main(["--check-proofs"])
+                except SystemExit as error:
+                    raise AssertionError(stderr.getvalue()) from error
+            output = stdout.getvalue(), stderr.getvalue()
+            assert status == expected, output
+            assert message in output[bool(expected)], output
+            nextest_version.assert_called_once_with()
+            assert not (ROOT / "target/mutation").exists()
+
+        check(0, "1 reviewed mutant", listed=None)
+        registry.write_text(json.dumps({"equivalent": [{key: value for key, value in entry.items()
+                                                       if key != "dependencies"}]}))
+        check(0, "0 proof dependencies")
+        registry.write_text(original)
+        check(1, "whole-workspace mutant list is empty", listed=[])
+        check(1, "no longer exists", listed=[item for item in inventory if item != mutant])
+        check(1, "no longer exists", listed=[{**item, "diff": item["diff"].replace(
+            "+    left <=", "+    right <=",
+        )} if item == mutant else item for item in inventory])
+        check(1, "Ambiguous equivalent mutant", listed=[*inventory, mutant])
+        registry.write_text('{"equivalent": []}')
+        check(0, "0 reviewed mutants")
+        check(1, "whole-workspace mutant list is empty", listed=[])
+        for invalid in ("{", "{}", '{"equivalent": null}', '{"equivalent": [], "equivalent": []}',
+                        '{"equivalent": [], "equivalents": []}',
+                        json.dumps({"equivalent": [{**entry, "dependencies": {}}]}),
+                        json.dumps({"equivalent": [{**entry, "proof": 1}]}),
+                        json.dumps({"equivalent": [{**entry, "site": "bad site"}]}),
+                        json.dumps({"equivalent": [entry, entry]}),
+                        json.dumps({"equivalent": [{**entry, "function_sha256": "bad digest"}]})):
+            registry.write_text(invalid)
+            check(1, CONFIG)
+        registry.unlink()
+        check(1, CONFIG)
+        registry.write_text(original)
+        for invalid in (
+            profile.replace('inherits = "dev"', 'inherits = "deev"'),
+            profile.replace('lto = "off"', 'lto = "of"'),
+            "",
+            'profile = "mutation"\n',
+            "profile.mutation = []\n",
+            "[profile.mutation\n",
+            profile.replace('inherits = "dev"', ""),
+            profile.replace('lto = "off"', "lto = false"),
+            profile.replace('lto = "off"', ""),
+            profile.replace("debug = 0", "debug = 1"),
+            profile.replace("debug = 0", "debug = false"),
+            profile.replace("debug = 0", "debug = 0.0"),
+            profile.replace("debug = 0", ""),
+            profile.replace("debug = 0", "debug = 0\nopt-level = 3"),
+            profile.replace("package.rules", "package.other"),
+            profile.split("[profile.mutation.package.rules]")[0],
+            profile.split("[profile.mutation.package.search]")[0],
+            profile.replace("opt-level = 3", "opt-level = 2", 1),
+            profile.replace("opt-level = 3", 'opt-level = "3"', 1),
+            profile.replace("opt-level = 3", "opt-level = 3.0"),
+            profile.replace("opt-level = 3", "", 1),
+            profile.replace("opt-level = 3", "opt-level = 3\ndebug = 0", 1),
+            profile + '\n[profile.mutation.package."*"]\nopt-level = 3\n',
+        ):
+            (ROOT / "Cargo.toml").write_text(invalid + manifest)
+            check(1, "[profile.mutation]")
+        (ROOT / "Cargo.toml").write_text(manifest + profile)
+        nextest = ROOT / ".config/nextest.toml"
+        nextest.parent.mkdir()
+        nextest.write_text("[profile.default]\nretries = 2\n")
+        check(1, "only exact-test priority overrides")
+        nextest.unlink()
+        source.write_text(modules.replace("= 1", "= 2") + function + "\n")
+        check(1, "wins_tie in src/lib.rs changed", listed=None)
+        source.write_text(modules + function.replace("    left <", "    let _ = left;\n    left <") + "\n")
+        check(1, "wins_tie in src/lib.rs changed", listed=None)
+        source.write_text("\n" + modules + function + "\n")
+        check(0, "1 reviewed mutant", listed=None)
+        linked.write_text(dependency.replace("+ 1", "+ 2") + "\n")
+        check(1, "distinct in src/linked.rs changed", listed=None)
+        linked.write_text(dependency + "\n// An edit outside the pinned function.\n")
+        check(1, "src/linked.rs changed", listed=None)
+        linked.write_text(dependency + "\n#[cfg(any())]\n" + dependency + "\n")
+        check(1, "multiple definitions of distinct", listed=None)
+        linked.write_text(dependency.replace("distinct", "renamed") + "\n")
+        check(1, "could not locate distinct", listed=None)
+        linked.unlink()
+        check(1, "src/linked.rs", listed=None)
+
+
 def test_binding_build_directories():
     def parser_targets(calls):
         targets = []
@@ -976,6 +1140,10 @@ def test_binding_build_directories():
         with TemporaryDirectory(prefix="fisher-mutation-bindings-") as target:
             test_proof_dependencies(target)
             test_file_bindings(target)
+            if sys.version_info >= (3, 11):
+                test_check_proofs(target)
+            else:
+                print("Skipped: --check-proofs fixture requires Python 3.11 or newer.")
         shared = parser_targets(calls)
         assert len(shared) > 1 and set(shared) == {Path(target)}, "Reuse one build for the parser fixtures"
         assert not Path(target).exists(), "Remove the self-test build after use"
@@ -1041,7 +1209,7 @@ def self_test():
     test_merge_parts()
     test_shard_notice()
     test_diff_run()
-    test_local_scope_reconciles()
+    test_local_run_reconciles()
     test_binding_build_directories()
     test_file_proof()
 
@@ -1068,9 +1236,13 @@ def mutation_command(jobs, scope=()):
     return [
         "cargo", "mutants", *(selection or ["--workspace"]), "--no-config", "--test-workspace=false",
         "--cap-lints=true", "--minimum-test-timeout", "120", "--annotations=none",
-        "--test-tool", "nextest", "--profile", "mutation", "--cargo-arg=--locked", "--cargo-arg=--tests",
+        "--test-tool", "nextest", "--profile", MUTATION_PROFILE, "--cargo-arg=--locked", "--cargo-arg=--tests",
         "--copy-target=false", "--jobs", str(jobs),
     ]
+
+
+def list_mutants(jobs, scope=(), *options):
+    return json.loads(check_output([*mutation_command(jobs, scope), "--list", "--json", *options], cwd=ROOT))
 
 
 def added_lines_patch(diff):
@@ -1110,14 +1282,13 @@ def mutation_diff(base, path):
     return ["--in-diff", str(path)]
 
 
-def proof_function_spans(functions):
+def proof_function_spans(functions, mutants=None):
     if not functions:
         return {}
-    files = sorted({file for file, _ in functions})
-    selection = [argument for file in files for argument in ("--file", file)]
-    mutants = json.loads(check_output(
-        [*mutation_command(1), "--list", "--json", *selection], cwd=ROOT,
-    ))
+    if mutants is None:
+        files = sorted({file for file, _ in functions})
+        selection = [argument for file in files for argument in ("--file", file)]
+        mutants = list_mutants(1, (), *selection)
     spans = defaultdict(list)
     for mutant in mutants:
         function = mutant["function"]
@@ -1130,7 +1301,7 @@ def proof_function_spans(functions):
     return spans
 
 
-def stale_proofs(reviewed, dependency_scope_entries, bindings):
+def stale_proofs(reviewed, dependency_scope_entries, bindings, *, mutants=None):
     functions = {
         identity: entry.get("dependencies", [])
         for identity, entry in reviewed.items()
@@ -1138,10 +1309,10 @@ def stale_proofs(reviewed, dependency_scope_entries, bindings):
     for identity, entry in dependency_scope_entries.items():
         # No mutant from this crate ran. Check the enclosing function's
         # digest alongside the dependencies, without requiring an outcome.
-        functions[identity] = [entry, *entry["dependencies"]]
+        functions[identity] = [entry, *entry.get("dependencies", [])]
     spans = proof_function_spans({
         function_key(item) for items in functions.values() for item in items if "function" in item
-    })
+    }, mutants)
     problems = defaultdict(list)
     for identity, items in functions.items():
         for item in items:
@@ -1278,17 +1449,119 @@ def scoped_entries(reviewed, scope, metadata):
     return selected, dependency_scope_entries
 
 
+def workspace_metadata():
+    return json.loads(check_output(
+        ["cargo", "metadata", "--locked", "--format-version", "1", "--all-features"], cwd=ROOT,
+    ))
+
+
+def reviewed_bindings(reviewed, *, target=None):
+    return file_bindings({
+        item["file"] for entry in reviewed.values()
+        for item in [entry, *entry.get("dependencies", [])] if "function" in item
+    }, target=target)
+
+
+def unique_json_fields(fields):
+    record = dict(fields)
+    if len(record) != len(fields):
+        raise ValueError("Repeated JSON field.")
+    return record
+
+
+def read_proof_registry():
+    try:
+        config = json.loads((ROOT / CONFIG).read_text(), object_pairs_hook=unique_json_fields)
+        if not isinstance(config, dict) or config.keys() != {"equivalent"} or not isinstance(config["equivalent"], list):
+            raise ValueError("Expected an object with an equivalent list.")
+        fields = {"file", "function", "replacement", "site", "proof", "function_sha256"}
+        source_fields = ({"file", "function", "function_sha256"}, {"file", "file_sha256"})
+        for entry in config["equivalent"]:
+            if not isinstance(entry, dict) or entry.keys() - {"dependencies"} != fields:
+                raise ValueError(f"Invalid equivalent mutant fields: {entry}")
+            if not isinstance(entry["replacement"], str) or not isinstance(entry["proof"], str):
+                raise ValueError("Expected text for the replacement and proof.")
+            site = entry["site"]
+            if not isinstance(site, list) or any(not isinstance(line, str) or not line.startswith(("-", "+"))
+                                                  for line in site):
+                raise ValueError("Expected a list of changed diff lines for the site.")
+            dependencies = entry.get("dependencies", [])
+            if (not isinstance(dependencies, list)
+                    or any(not isinstance(item, dict) or item.keys() not in source_fields for item in dependencies)):
+                raise ValueError("Expected a list of function or whole-file proof dependencies.")
+        return reviewed_entries(config["equivalent"])
+    except (OSError, ValueError, TypeError) as error:
+        raise ValueError(f"Invalid proof registry {CONFIG}: {error}") from error
+
+
+def check_mutation_profile():
+    import tomllib
+
+    # cargo-mutants can list candidates with settings that would fail a build. Check the
+    # declaration approved in Cargo.toml at a19dbe11.
+    values = {"inherits": "dev", "debug": 0, "lto": "off"}
+    try:
+        with (ROOT / "Cargo.toml").open("rb") as manifest:
+            profiles = tomllib.load(manifest).get("profile")
+        profile = profiles.get(MUTATION_PROFILE) if isinstance(profiles, dict) else None
+        if not isinstance(profile, dict):
+            raise ValueError("Expected a table.")
+        unknown = profile.keys() - {*values, "package"}
+        if unknown:
+            raise ValueError(f"Unexpected settings {', '.join(sorted(unknown))}.")
+        for name, expected in values.items():
+            actual = profile.get(name)
+            if type(actual) is not type(expected) or actual != expected:
+                raise ValueError(f"Expected {name} = {expected!r}, found {actual!r}.")
+
+        packages = profile.get("package")
+        if not isinstance(packages, dict) or packages.keys() != {"rules", "search"}:
+            raise ValueError("Expected package overrides for exactly rules and search.")
+        for name, override in packages.items():
+            if (not isinstance(override, dict) or override.keys() != {"opt-level"}
+                    or type(override["opt-level"]) is not int or override["opt-level"] != 3):
+                raise ValueError(f"Expected package.{name} to contain only the integer opt-level = 3.")
+    except (OSError, ValueError) as error:
+        raise ValueError(f"Invalid [profile.{MUTATION_PROFILE}] in Cargo.toml. {error}") from error
+
+
+def check_proofs():
+    if sys.version_info < (3, 11):
+        raise ValueError("--check-proofs requires Python 3.11 or newer.")
+    check_version()
+    check_nextest_version()
+    require_direct_test_launch(ROOT, Path(gettempdir()), os.environ)
+    check_mutation_profile()
+
+    reviewed = read_proof_registry()
+    scoped_entries(reviewed, (), workspace_metadata())
+    mutants = list_mutants(1, (), "--diff")
+    if not isinstance(mutants, list) or not mutants:
+        raise ValueError("The whole-workspace mutant list is empty or invalid.")
+    sites = Counter(key(mutant, mutation_site(mutant["diff"])) for mutant in mutants if mutant["function"])
+    problems = []
+    for identity in reviewed:
+        if sites[identity] == 0:
+            problems.append(f"Reviewed mutant {identity} no longer exists. Update {CONFIG}.")
+        elif sites[identity] != 1:
+            problems.append(f"Ambiguous equivalent mutant {identity}. Give it a distinct site.")
+    # With no test outcomes, the inventory supplies the enclosing spans as well
+    # as those of the declared dependencies.
+    stale = stale_proofs({}, reviewed, reviewed_bindings(reviewed), mutants=mutants)
+    problems.extend(problem for messages in stale.values() for problem in messages)
+    if problems:
+        raise ValueError("\n".join(sorted(problems)))
+    dependencies = sum(len(entry.get("dependencies", [])) for entry in reviewed.values())
+    print(f"Checked {len(reviewed)} reviewed mutants and {dependencies} proof dependencies "
+          f"against {len(mutants)} workspace mutants.")
+    return 0
+
+
 def check_results(results, log_directory, scope=(), *, bindings_target=None):
     config = json.loads((ROOT / CONFIG).read_text())
     reviewed = reviewed_entries(config["equivalent"])
-    metadata = json.loads(check_output(
-        ["cargo", "metadata", "--locked", "--format-version", "1", "--all-features"], cwd=ROOT,
-    ))
-    scoped, dependency_scope_entries = scoped_entries(reviewed, scope, metadata)
-    bindings = file_bindings({
-        item["file"] for entry in reviewed.values()
-        for item in [entry, *entry.get("dependencies", [])] if "function" in item
-    }, target=bindings_target)
+    scoped, dependency_scope_entries = scoped_entries(reviewed, scope, workspace_metadata())
+    bindings = reviewed_bindings(reviewed, target=bindings_target)
     counts, problems = reconcile(
         reviewed_results(results, bindings), scoped, log_directory,
         stale_proofs=stale_proofs(reviewed, dependency_scope_entries, bindings),
@@ -1306,9 +1579,7 @@ def check_mutants(args, lock_fd):
     check_version()
     print(f"Mutation scope: {', '.join(args.scope) or 'whole workspace'}", flush=True)
     if args.merge is not None:
-        expected = json.loads(check_output(
-            [*mutation_command(args.jobs, args.scope), "--list", "--json"], cwd=ROOT,
-        ))
+        expected = list_mutants(args.jobs, args.scope)
         if not expected and not args.scope:
             raise ValueError("The whole-workspace mutant list is empty.")
         results = merge_parts(args.merge, args.parts, expected, args.scope,
@@ -1342,6 +1613,8 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, default=ROOT / "target/mutation")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--self-test", action="store_true")
+    mode.add_argument("--check-proofs", action="store_true",
+                      help="Check mutation configuration and reviewed proofs using the workspace mutant list")
     mode.add_argument("--shard", help="Test one zero-based k/n shard and write its report to --output")
     mode.add_argument("--merge", type=Path, help="Reconcile the downloaded mutation parts in this directory")
     mode.add_argument("--diff", metavar="BASE", help="Locally test mutants on lines changed against BASE")
@@ -1361,14 +1634,17 @@ def main(argv=None):
         args.scope = ()
     else:
         args.scope = tuple(args.scope.split(","))
-        if (args.diff is not None or args.self_test or len(args.scope) != len(set(args.scope))
+        if (args.diff is not None or args.self_test or args.check_proofs or len(args.scope) != len(set(args.scope))
                 or any(name.lower() in {"full", "none"} or not re.fullmatch(r"[a-zA-Z0-9_-]+", name)
                        for name in args.scope)):
-            parser.error("--scope requires distinct workspace package names and excludes --diff and --self-test")
+            parser.error("--scope requires distinct workspace package names and excludes "
+                         "--diff, --self-test and --check-proofs")
     try:
         if args.self_test:
             self_test()
             return 0
+        if args.check_proofs:
+            return check_proofs()
         with heavy_check_lock() as lock_fd:
             return check_mutants(args, lock_fd)
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:

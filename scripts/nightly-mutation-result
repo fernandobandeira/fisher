@@ -2,12 +2,14 @@
 """Derive an offline nightly mutation verdict for one selected revision and attempt."""
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import redirect_stderr, redirect_stdout
+from hashlib import sha256
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from io import StringIO
 import json
+from math import isfinite
 import os
 from pathlib import Path
 import re
@@ -18,6 +20,33 @@ sys.dont_write_bytecode = True
 EVIDENCE_ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError,
                    RecursionError, subprocess.CalledProcessError)
 ATTEMPT_ERRORS = (*EVIDENCE_ERRORS, ImportError)
+EXIT_STATUS = {"passed": 0, "failed": 1, "unknown": 2}
+SHA = re.compile(r"[a-f0-9]{40}")
+
+
+def unique_object(pairs):
+    record = {}
+    for key, value in pairs:
+        if key in record:
+            raise ValueError(f"Duplicate JSON key {key!r}.")
+        record[key] = value
+    return record
+
+
+def reject_non_finite(number):
+    raise ValueError(f"Non-finite JSON number {number!r}.")
+
+
+def finite_float(number):
+    value = float(number)
+    if not isfinite(value):
+        reject_non_finite(number)
+    return value
+
+
+def strict_json(raw):
+    return json.loads(raw, object_pairs_hook=unique_object,
+                      parse_constant=reject_non_finite, parse_float=finite_float)
 
 
 def resolve_path(path):
@@ -52,21 +81,156 @@ def load_guard(checkout):
     return guard
 
 
-def read_attestation(options):
-    record = json.loads(options.attempt.read_text())
+def valid_sha(value):
+    return type(value) is str and SHA.fullmatch(value) is not None
+
+
+def valid_run_number(value):
+    return type(value) is int and value > 0
+
+
+def require_attempt_identity(record, options, label):
+    expected = (options.revision, options.run_id, options.run_attempt)
     identity = (record["revision"], record["run_id"], record["run_attempt"])
-    if identity != (options.revision, options.run_id, options.run_attempt):
-        raise ValueError("The attempt attestation does not match the selected revision, run and attempt.")
+    revision, run_id, run_attempt = identity
+    if (not valid_run_number(run_id) or not valid_run_number(run_attempt)
+            or not valid_sha(revision) or identity != expected):
+        raise ValueError(f"The {label} does not match the selected revision, run and attempt.")
+
+
+def read_attestation(options):
+    record = strict_json(options.attempt.read_text(encoding="utf-8"))
+    require_attempt_identity(record, options, "attempt attestation")
     parts, verified = record["part_count"], record["verified_parts"]
     if (type(parts) is not int or parts < 1 or not isinstance(verified, list)
             or any(type(part) is not int or not 0 <= part < parts for part in verified)):
         raise ValueError("Invalid part count or part number in the attempt attestation.")
-    if type(record["run_id"]) is not int or type(record["run_attempt"]) is not int:
-        raise ValueError("The attempt attestation requires integer run and attempt identifiers.")
     return parts, Counter(verified)
 
 
-def require_artifact_files(path, kill_log):
+class LogObject(list):
+    """Ordered object members, including repeated keys."""
+
+    __slots__ = ()
+
+
+class LogNumber(str):
+    """An unconverted JSON number token."""
+
+    __slots__ = ()
+
+
+LOG_SCALAR = json.JSONDecoder(parse_int=LogNumber, parse_float=LogNumber, parse_constant=LogNumber)
+JSON_WHITESPACE = re.compile(r"[ \t\r\n]*")
+
+
+def log_json(raw):
+    # The scalar decoder handles escapes and number syntax. Open containers
+    # here so nesting never depends on the interpreter's recursion budget.
+    parents = []
+    container = None
+    index = 0
+    while True:
+        index = JSON_WHITESPACE.match(raw, index).end()
+        key = None
+        if isinstance(container, LogObject):
+            if not raw.startswith('"', index):
+                raise json.JSONDecodeError("Expected a JSON object key", raw, index)
+            key, index = LOG_SCALAR.raw_decode(raw, index)
+            index = JSON_WHITESPACE.match(raw, index).end()
+            if not raw.startswith(":", index):
+                raise json.JSONDecodeError("Expected ':' after a JSON object key", raw, index)
+            index = JSON_WHITESPACE.match(raw, index + 1).end()
+
+        start = raw[index:index + 1]
+        if start in ("{", "["):
+            value, end = (LogObject(), "}") if start == "{" else ([], "]")
+            index = JSON_WHITESPACE.match(raw, index + 1).end()
+            if not raw.startswith(end, index):
+                parents.append((container, key))
+                container = value
+                continue
+            index += 1
+        else:
+            value, index = LOG_SCALAR.raw_decode(raw, index)
+
+        while container is not None:
+            if isinstance(container, LogObject):
+                container.append((key, value))
+                end = "}"
+            else:
+                container.append(value)
+                end = "]"
+            index = JSON_WHITESPACE.match(raw, index).end()
+            if raw.startswith(",", index):
+                index += 1
+                break
+            if not raw.startswith(end, index):
+                raise json.JSONDecodeError(f"Expected ',' or {end!r}", raw, index)
+            index += 1
+            value = container
+            container, key = parents.pop()
+        else:
+            index = JSON_WHITESPACE.match(raw, index).end()
+            if index != len(raw):
+                raise json.JSONDecodeError("Extra data", raw, index)
+            return value
+
+
+def complete_log_record(payload):
+    try:
+        return log_json(payload)
+    except json.JSONDecodeError:
+        # The guard permits text lines alongside Cargo and watchdog JSON.
+        return None
+
+
+def require_strict_log_record(value, path, line_number):
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, LogObject):
+            keys = set()
+            for key, member in item:
+                if key in keys:
+                    raise ValueError(f"{path.name}:{line_number}: Duplicate JSON key {key!r}.")
+                keys.add(key)
+                pending.append(member)
+        elif isinstance(item, list):
+            pending.extend(item)
+        elif isinstance(item, LogNumber):
+            if not item.removeprefix("-").isdigit() and not isfinite(float(item)):
+                raise ValueError(f"{path.name}:{line_number}: Non-finite JSON number {item!r}.")
+
+
+def validate_cargo_log(log, *, compile_diagnostics, executables):
+    pending = set(executables)
+    for number, line in enumerate(log.read_text(errors="replace").splitlines(), 1):
+        if not pending and not compile_diagnostics:
+            break
+        if not line.startswith("{"):
+            continue
+        record = complete_log_record(line)
+        if record is None:
+            continue
+        # Every reason is visible before any member lookup or normalization.
+        reasons = {value for key, value in record if key == "reason" and type(value) is str}
+        artifact = bool(pending) and "compiler-artifact" in reasons
+        if artifact or (compile_diagnostics and "compiler-message" in reasons):
+            require_strict_log_record(record, log, number)
+        if artifact:
+            fields = dict(record)
+            executable = fields.get("executable")
+            if type(executable) is str and executable in pending:
+                profile = fields.get("profile")
+                # A lookup stops at a match or where the guard's profile
+                # access would fail. Neither stops other lookups in the log.
+                tests = dict(profile) if isinstance(profile, LogObject) else {}
+                if "test" not in tests or tests["test"] is True:
+                    pending.remove(executable)
+
+
+def validate_artifact_files(path, guard):
     root = resolve_path(path.parent) / path.name
     if resolve_path(path) != root:
         raise ValueError("The part directory must be inside the artifact directory.")
@@ -79,13 +243,44 @@ def require_artifact_files(path, kill_log):
             raise ValueError(f"Missing artifact file: {name}")
         return file
 
-    require_file(kill_log)
-    require_file("mutants.json")
-    report = json.loads(require_file("outcomes.json").read_text())
+    # Validate the raw uploads before the original guard reads them. The caller
+    # keeps the extraction immutable across both reads.
+    strict_json(require_file("mutants.json").read_text(encoding="utf-8"))
+    report = strict_json(require_file("outcomes.json").read_text(encoding="utf-8"))
+    watched_logs = defaultdict(set)
+    watchdog = require_file(guard.KILL_LOG)
+    with watchdog.open(encoding="utf-8", errors="backslashreplace") as stream:
+        for number, line in enumerate(stream, 1):
+            message, separator, payload = line.partition("\t")
+            if not separator or not guard.KILL_MESSAGE.fullmatch(message):
+                continue
+            require_strict_log_record(complete_log_record(payload), watchdog, number)
+            record = guard.kill_record(line.rstrip("\n"))
+            if record is not None and not record["baseline"]:
+                watched_logs[record.get("scenario")].add(record["executable"])
+
+    scenarios = {}
+    compile_logs = set()
     for item in report["outcomes"]:
-        require_file(item["log_path"])
+        name = item["log_path"]
+        log = require_file(name)
+        scenario = item["scenario"]
+        # The watchdog report indexes outcomes by their original log_path.
+        scenarios[name] = scenario
+        if scenario != "Baseline" and item["summary"] == "Unviable":
+            compile_logs.add(log)
         if diff := item.get("diff_path"):
             require_file(diff)
+    watchdog_logs = defaultdict(set)
+    for name in watched_logs.keys() & scenarios.keys():
+        if scenarios[name] != "Baseline":
+            watchdog_logs[path / name].update(watched_logs[name])
+
+    # Baseline counts and ordinary test outcomes use nextest's text lines.
+    # Compile diagnostics scan the whole log, including after any watchdog match.
+    for log in sorted(compile_logs | watchdog_logs.keys()):
+        validate_cargo_log(log, compile_diagnostics=log in compile_logs,
+                           executables=watchdog_logs.get(log, ()))
 
 
 def read_parts(guard, directory, parts, verified, expected):
@@ -104,7 +299,7 @@ def read_parts(guard, directory, parts, verified, expected):
             continue
         path = directory / label
         try:
-            require_artifact_files(path, guard.KILL_LOG)
+            validate_artifact_files(path, guard)
             report = guard.read_results(path)
             # cargo-mutants 27.1.0 assigns round-robin parts before any test-order shuffle.
             guard.verify_mutants(expected[part::parts], (mutant for mutant, _ in report), label)
@@ -115,12 +310,25 @@ def read_parts(guard, directory, parts, verified, expected):
 
 
 def full_reconciliation(guard, options, parts, expected, log):
+    merge_log = StringIO()
     errors = StringIO()
-    with redirect_stdout(log), redirect_stderr(errors):
-        results = guard.merge_parts(options.artifacts, parts, expected)
-        failed = guard.check_results(results, "the mutation-part artifacts under log/")
+    with redirect_stderr(errors):
+        try:
+            with redirect_stdout(merge_log):
+                results = guard.merge_parts(options.artifacts, parts, expected)
+        finally:
+            merge_output = merge_log.getvalue()
+            log.write(merge_output)
+        with redirect_stdout(log):
+            failed = guard.check_results(results, "the mutation-part artifacts under log/")
     log.write(errors.getvalue())
-    return [errors.getvalue().strip()] if failed else []
+
+    # The guard can finish the merge while reporting an optional attribution
+    # error. Keep its verified outcomes, but require a complete report to pass.
+    watchdog_errors = [line for line in merge_output.splitlines()
+                       if line.startswith("Could not build the mutation watchdog kill report:")]
+    violations = [errors.getvalue().strip()] if failed else []
+    return violations, watchdog_errors
 
 
 def observed_reconciliation(guard, results, reviewed, reasons):
@@ -179,10 +387,14 @@ def reconcile_attempt(guard, options, parts, verified, log):
     reports, reasons = read_parts(guard, options.artifacts, parts, verified, expected)
     if not reasons:
         try:
-            violations = full_reconciliation(guard, options, parts, expected, log)
-            return sorted(reports), "failed" if violations else "passed", violations or [
-                "All parts, mutant outcomes and reviewed equivalents passed full reconciliation.",
-            ]
+            violations, watchdog_errors = full_reconciliation(guard, options, parts, expected, log)
+            if violations:
+                return sorted(reports), "failed", [*violations, *watchdog_errors]
+            if not watchdog_errors:
+                return sorted(reports), "passed", [
+                    "All parts, mutant outcomes and reviewed equivalents passed full reconciliation.",
+                ]
+            reasons.extend(watchdog_errors)
         except EVIDENCE_ERRORS as error:
             reasons.append(f"Could not complete full mutation reconciliation: {error}")
 
@@ -201,13 +413,66 @@ def reconcile_attempt(guard, options, parts, verified, log):
     return sorted(reports), "failed" if violations else "unknown", [*violations, *reasons]
 
 
-def evaluate(options, guard=None, log=sys.stderr):
-    result = {
-        "revision": options.revision, "tree": None,
-        "run_id": options.run_id, "run_attempt": options.run_attempt,
+def unknown_result(options):
+    revision = getattr(options, "revision", None)
+    run_id = getattr(options, "run_id", None)
+    run_attempt = getattr(options, "run_attempt", None)
+    return {
+        "revision": revision if valid_sha(revision) else None, "tree": None,
+        "run_id": run_id if valid_run_number(run_id) else None,
+        "run_attempt": run_attempt if valid_run_number(run_attempt) else None,
         "status": "unknown", "verified_parts": [], "reasons": [],
     }
+
+
+def require_attempt_options(options, result, *paths):
+    if any(result[field] is None for field in ("revision", "run_id", "run_attempt")):
+        raise ValueError("Use a full lowercase SHA and positive integer run and attempt identifiers.")
+    for path in paths:
+        if not isinstance(getattr(options, path, None), Path):
+            raise ValueError(f"The {path} option must be a pathlib.Path.")
+
+
+def validate_result(options, expected_tree, stdout, returncode, *, expected_stdout_sha256=None):
+    """Check raw output against a trusted capture, exit code, attempt and tree."""
+    unknown = unknown_result(options)
     try:
+        require_attempt_options(options, unknown, "attempt")
+        if (type(stdout) is not bytes or type(expected_stdout_sha256) is not str
+                or sha256(stdout).hexdigest() != expected_stdout_sha256):
+            raise ValueError("The result bytes do not match the trusted stdout capture.")
+        result = strict_json(stdout)
+        if not isinstance(result, dict) or result.keys() != unknown.keys():
+            raise ValueError("Invalid result fields.")
+        require_attempt_identity(result, options, "result")
+        if not valid_sha(expected_tree) or result["tree"] != expected_tree:
+            raise ValueError("The result does not identify the expected tree.")
+        status = result["status"]
+        if type(returncode) is not int or EXIT_STATUS.get(status) != returncode:
+            raise ValueError("The result status does not match the process exit code.")
+
+        parts, attested = read_attestation(options)
+        accepted = result["verified_parts"]
+        if (not isinstance(accepted, list)
+                or any(type(part) is not int or attested[part] != 1 for part in accepted)
+                or len(set(accepted)) != len(accepted)):
+            raise ValueError("The result lists invalid or untrusted parts.")
+        if (status == "passed" and len(accepted) != parts) or (status == "failed" and not accepted):
+            raise ValueError("The result has insufficient trusted parts for its status.")
+        reasons = result["reasons"]
+        if (not isinstance(reasons, list) or not reasons
+                or any(not isinstance(reason, str) or not reason for reason in reasons)):
+            raise ValueError("The result requires nonempty reasons.")
+        return result
+    except EVIDENCE_ERRORS as error:
+        unknown["reasons"] = [f"Could not verify nightly mutation result: {error}"]
+        return unknown
+
+
+def evaluate(options, guard=None, log=sys.stderr):
+    result = unknown_result(options)
+    try:
+        require_attempt_options(options, result, "checkout", "artifacts", "attempt")
         head, tree = checkout_identity(options.checkout)
         if head != options.revision:
             raise ValueError(f"Source checkout is at {head}, expected {options.revision}.")
@@ -233,12 +498,12 @@ def main():
     parser.add_argument("--artifacts", required=True, type=Path, help="Directory of extracted mutation parts")
     parser.add_argument("--attempt", required=True, type=Path, help="Trusted caller's attempt attestation")
     options = parser.parse_args()
-    if not re.fullmatch(r"[a-f0-9]{40}", options.revision) or min(options.run_id, options.run_attempt) < 1:
+    if not valid_sha(options.revision) or not all(map(valid_run_number, (options.run_id, options.run_attempt))):
         parser.error("Use a full lowercase SHA and positive run and attempt identifiers.")
     os.environ["CARGO_NET_OFFLINE"] = "true"
     result = evaluate(options)
-    exit_status = {"passed": 0, "failed": 1, "unknown": 2}[result["status"]]
-    print(json.dumps(result))
+    exit_status = EXIT_STATUS[result["status"]]
+    print(json.dumps(result, allow_nan=False))
     return exit_status
 
 

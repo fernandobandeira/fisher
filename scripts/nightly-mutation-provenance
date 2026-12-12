@@ -685,7 +685,13 @@ def main():
                                                      "part_count")},
             "parts": evidence,
         })
-        write_json(options.output / "attestation.json", attestation)
+        pending = options.output / ".attestation.tmp"
+        try:
+            write_json(pending, attestation)
+            pending.rename(options.output / "attestation.json")
+        except (OSError, RecursionError, ValueError):
+            pending.unlink(missing_ok=True)
+            raise
     except (KeyError, OSError, RecursionError, ValueError) as error:
         print(f"Cannot attest {stage}: {error}", file=sys.stderr)
         return 2

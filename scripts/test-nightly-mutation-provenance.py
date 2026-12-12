@@ -718,6 +718,41 @@ class Provenance(unittest.TestCase):
                 self.assertIn(f"Cannot attest output: {error}", errors)
                 self.assertFalse((output / "attestation.json").exists())
 
+    def test_attestation_is_published_only_after_close(self):
+        main = runpy.run_path(str(VERIFIER))["main"]
+        original_open, original_rename = Path.open, Path.rename
+
+        @contextmanager
+        def faulty_file(stream):
+            with stream:
+                if failure == "write":
+                    stream.write("{")
+                    raise OSError(ENOSPC, "partial write")
+                yield stream
+            if failure == "close":
+                raise OSError(EIO, "delayed close error")
+
+        def open_file(path, *args, **kwargs):
+            stream = original_open(path, *args, **kwargs)
+            if path.parent == output and path.name != "evidence.json":
+                return faulty_file(stream)
+            return stream
+
+        def rename(path, target):
+            if failure == "rename" and target == attestation:
+                raise OSError(EIO, "failed rename")
+            return original_rename(path, target)
+
+        for failure in ("write", "close", "rename"):
+            with self.subTest(failure=failure):
+                args, output = self.prepare_invocation()
+                attestation = output / "attestation.json"
+                with patch.object(Path, "open", open_file), patch.object(Path, "rename", rename):
+                    status, errors = self.run_main(main, args)
+                self.assertEqual(status, 2, errors)
+                self.assertIn("Cannot attest output:", errors)
+                self.assertFalse(attestation.exists())
+
     def test_no_payload_interpretation(self):
         self.write_zip(0, {**REPORT, "outcomes.json": b'{"duplicate":1,"duplicate":2}'}.items())
         self.run_verifier([0, 1])

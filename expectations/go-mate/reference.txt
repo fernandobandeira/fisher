@@ -34,6 +34,12 @@
 #   venv/bin/python -I startpos.py <directory of minimax.py> [--evaluation=tables]
 #   venv/bin/python -I startpos5.py <directory of minimax.py> [--evaluation=tables]
 #   venv/bin/python -I interrupt.py
+#
+# fisher-ycgn restaged every session on 2026-12-08 with --past-the-horizon
+# --evaluation=tables; its outputs, the D121 check (d121.py), the counts of
+# the new interrupted fixture (interrupt2.py) and the searches for the two
+# new positions are in the last section, "Past the horizon under the tables".
+# The sections before it are the first staging's, kept as the record.
 
 ## minimax.py
 
@@ -501,3 +507,570 @@ because its forced h8g8 mirrors the forced queen position of go-depth.uci.
       k7/8/1K6/8/8/8/2R5/8 b - - 0 1 a8b8
       7k/8/R6K/8/8/8/8/8 b - - 0 1 h8g8
       8/8/8/8/1R6/5K1k/8/8 b - - 0 1 h3h2
+
+## Past the horizon under the tables (fisher-ycgn)
+
+Run on 2026-12-08 with python-chess 1.11.2 on Python 3.9.6, by an author who
+implements neither fisher-6fu nor fisher-7vo, to restage every session here
+for the search that looks past the horizon (fisher-r6y D141 to D143) and
+evaluates by PeSTO's tables (D162, D163). Nothing here came from running
+fisher or reading its search. The commands are those at the top of this
+file, with both switches:
+
+    venv/bin/python -I minimax.py --evaluation=tables --past-the-horizon "<FEN>" <depth>
+
+### The second occurrence (d121.py)
+
+fisher's search on main also scores a position 0 at its second occurrence
+when the earlier one lies after the root (D121), and minimax.py applies D119
+alone. d121.py runs minimax.py's report with both, as
+../past-the-horizon/second-occurrence.py tests D121. For every position
+below it prints the same scores, best root moves and principal variations as
+minimax.py; it differs only in node counts at depths 5 and more of the three
+rook positions, where every total reads `{nodes}`:
+
+    venv/bin/python -I d121.py <directory of minimax.py> --evaluation=tables --past-the-horizon "<FEN>" <depth>
+
+    """Run minimax.py's report with D119 and D121 (second occurrence after the root)."""
+    import sys
+    sys.path.insert(0, sys.argv[1])
+    import minimax
+    args = minimax.evaluation_switch(sys.argv[2:])
+    assert args[0] == "--past-the-horizon"
+    minimax.PAST_THE_HORIZON = True
+    d119 = minimax.drawn_by_rule
+    def second_occurrence(board):
+        after = len(board.move_stack)
+        return after > 1 and board.copy(stack=after - 1).is_repetition(2)
+    minimax.drawn_by_rule = lambda b: d119(b) or second_occurrence(b)
+    minimax.report(args[1], int(args[2]))
+
+### Mate in one, depths 1-4
+
+`stops-mating.uci`, `mate-zero.uci`, `go-infinite-mate.uci`. The mate shows at depth 1.
+
+    # 7k/8/5KQ1/8/8/8/8/8 w - - 0 1
+    # legal moves at root: 23
+    depth 1	score mate 1	plies-to-mate 1	nodes-in-search 28	total-without-cutoffs 28	best-root-moves g6g7	optimal-pvs 1: g6g7	deepest-ply 2
+    depth 2	score mate 1	plies-to-mate 1	nodes-in-search 38	total-without-cutoffs 66	best-root-moves g6g7	optimal-pvs 1: g6g7	deepest-ply 2
+    depth 3	score mate 1	plies-to-mate 1	nodes-in-search 590	total-without-cutoffs 656	best-root-moves g6g7	optimal-pvs 1: g6g7	deepest-ply 4
+    depth 4	score mate 1	plies-to-mate 1	nodes-in-search 1191	total-without-cutoffs 1847	best-root-moves g6g7	optimal-pvs 1: g6g7	deepest-ply 4
+
+### Rook mate in two, depths 1-6
+
+`stops-mating.uci`, `beyond-limit.uci`. The mate shows at depth 3. With D121 the node counts of depths 5 and 6 are 226163 and 930539; nothing else changes.
+
+    # 8/8/5R2/k7/8/3K4/8/8 w - - 0 1
+    # legal moves at root: 22
+    depth 1	score cp 556	plies-to-mate None	nodes-in-search 30	total-without-cutoffs 30	best-root-moves f6f8	optimal-pvs 1: f6f8	deepest-ply 2
+    depth 2	score cp 535	plies-to-mate None	nodes-in-search 95	total-without-cutoffs 125	best-root-moves d3c4	optimal-pvs 1: d3c4 a5a4	deepest-ply 2
+    depth 3	score mate 2	plies-to-mate 3	nodes-in-search 2200	total-without-cutoffs 2325	best-root-moves d3c4	optimal-pvs 1: d3c4 a5a4 f6a6	deepest-ply 4
+    depth 4	score mate 2	plies-to-mate 3	nodes-in-search 9136	total-without-cutoffs 11461	best-root-moves d3c4	optimal-pvs 1: d3c4 a5a4 f6a6	deepest-ply 4
+    depth 5	score mate 2	plies-to-mate 3	nodes-in-search 226337	total-without-cutoffs 237798	best-root-moves d3c4	optimal-pvs 1: d3c4 a5a4 f6a6	deepest-ply 6
+    depth 6	score mate 2	plies-to-mate 3	nodes-in-search 935230	total-without-cutoffs 1173028	best-root-moves d3c4	optimal-pvs 1: d3c4 a5a4 f6a6	deepest-ply 6
+
+### Forced, mated in one, depths 1-5
+
+`stops-mated.uci`. The mate shows at depth 2.
+
+    # 7k/8/5K1Q/8/8/8/8/8 b - - 0 1
+    # legal moves at root: 1
+    depth 1	score cp -1022	plies-to-mate None	nodes-in-search 1	total-without-cutoffs 1	best-root-moves h8g8	optimal-pvs 1: h8g8	deepest-ply 1
+    depth 2	score mate -1	plies-to-mate 2	nodes-in-search 32	total-without-cutoffs 33	best-root-moves h8g8	optimal-pvs 1: h8g8 h6g7	deepest-ply 3
+    depth 3	score mate -1	plies-to-mate 2	nodes-in-search 52	total-without-cutoffs 85	best-root-moves h8g8	optimal-pvs 1: h8g8 h6g7	deepest-ply 3
+    depth 4	score mate -1	plies-to-mate 2	nodes-in-search 990	total-without-cutoffs 1075	best-root-moves h8g8	optimal-pvs 1: h8g8 h6g7	deepest-ply 5
+    depth 5	score mate -1	plies-to-mate 2	nodes-in-search 2201	total-without-cutoffs 3276	best-root-moves h8g8	optimal-pvs 1: h8g8 h6g7	deepest-ply 5
+
+### Forced, mated in two, depths 1-6
+
+`beyond-limit.uci`. The mate shows at depth 4, the default depth, so it no longer shows that `mate` lifts the default depth; `stops-mated.uci` takes the mate in three below for that. With D121 the node count of depth 6 is 66993; nothing else changes.
+
+    # 7k/8/R6K/8/8/8/8/8 b - - 0 1
+    # legal moves at root: 1
+    depth 1	score cp -545	plies-to-mate None	nodes-in-search 1	total-without-cutoffs 1	best-root-moves h8g8	optimal-pvs 1: h8g8	deepest-ply 1
+    depth 2	score cp -577	plies-to-mate None	nodes-in-search 21	total-without-cutoffs 22	best-root-moves h8g8	optimal-pvs 1: h8g8 h6g6	deepest-ply 3
+    depth 3	score cp -572	plies-to-mate None	nodes-in-search 63	total-without-cutoffs 85	best-root-moves h8g8	optimal-pvs 1: h8g8 h6g6 g8f8	deepest-ply 3
+    depth 4	score mate -2	plies-to-mate 4	nodes-in-search 1100	total-without-cutoffs 1185	best-root-moves h8g8	optimal-pvs 1: h8g8 a6f6 g8h8 f6f8	deepest-ply 5
+    depth 5	score mate -2	plies-to-mate 4	nodes-in-search 3386	total-without-cutoffs 4571	best-root-moves h8g8	optimal-pvs 1: h8g8 a6f6 g8h8 f6f8	deepest-ply 5
+    depth 6	score mate -2	plies-to-mate 4	nodes-in-search 67884	total-without-cutoffs 72455	best-root-moves h8g8	optimal-pvs 1: h8g8 a6f6 g8h8 f6f8	deepest-ply 7
+
+### Forced, mated in three, depths 1-7
+
+`stops-mated.uci`, found by find3.py below. The mate shows at depth 6. With D121 the node counts of depths 6 and 7 are 35363 and 107634; nothing else changes.
+
+    # 8/8/8/8/8/2K5/3R4/2k5 b - - 0 1
+    # legal moves at root: 1
+    depth 1	score cp -548	plies-to-mate None	nodes-in-search 1	total-without-cutoffs 1	best-root-moves c1b1	optimal-pvs 1: c1b1	deepest-ply 1
+    depth 2	score cp -565	plies-to-mate None	nodes-in-search 24	total-without-cutoffs 25	best-root-moves c1b1	optimal-pvs 1: c1b1 d2d8	deepest-ply 3
+    depth 3	score cp -588	plies-to-mate None	nodes-in-search 62	total-without-cutoffs 87	best-root-moves c1b1	optimal-pvs 1: c1b1 d2c2 b1a1	deepest-ply 3
+    depth 4	score cp -606	plies-to-mate None	nodes-in-search 1013	total-without-cutoffs 1100	best-root-moves c1b1	optimal-pvs 1: c1b1 d2e2 b1a1 e2e8	deepest-ply 5
+    depth 5	score cp -562	plies-to-mate None	nodes-in-search 2336	total-without-cutoffs 3436	best-root-moves c1b1	optimal-pvs 3: c1b1 d2d8 b1a1 d8a8 a1b1 | c1b1 d2d8 b1a2 d8a8 a2b1 | c1b1 d2d8 b1c1 d8d7 c1b1	deepest-ply 5
+    depth 6	score mate -3	plies-to-mate 6	nodes-in-search 36352	total-without-cutoffs 39788	best-root-moves c1b1	optimal-pvs 39: c1b1 c3b3 b1c1 d2d3 c1b1 d3d1 | c1b1 c3b3 b1c1 d2d4 c1b1 d4d1 | c1b1 c3b3 b1c1 d2d5 c1b1 d5d1 | c1b1 c3b3 b1c1 d2d6 c1b1 d6d1 | c1b1 c3b3 b1c1 d2d7 c1b1 d7d1 | c1b1 c3b3 b1c1 d2d8 c1b1 d8d1	deepest-ply 7
+    depth 7	score mate -3	plies-to-mate 6	nodes-in-search 111634	total-without-cutoffs 151422	best-root-moves c1b1	optimal-pvs 39: c1b1 c3b3 b1c1 d2d3 c1b1 d3d1 | c1b1 c3b3 b1c1 d2d4 c1b1 d4d1 | c1b1 c3b3 b1c1 d2d5 c1b1 d5d1 | c1b1 c3b3 b1c1 d2d6 c1b1 d6d1 | c1b1 c3b3 b1c1 d2d7 c1b1 d7d1 | c1b1 c3b3 b1c1 d2d8 c1b1 d8d1	deepest-ply 7
+
+### The two captures of the first staging, depths 1-2
+
+The old `interrupted-depth.uci`: e1e8 takes the bishop with checkmate, which past the horizon shows at depth 1, so depth 2 adds no mate that depth 1 lacked.
+
+    # 3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1
+    # legal moves at root: 24
+    depth 1	score mate 1	plies-to-mate 1	nodes-in-search 130	total-without-cutoffs 130	best-root-moves e1e8	optimal-pvs 1: e1e8	deepest-ply 5
+    depth 2	score mate 1	plies-to-mate 1	nodes-in-search 5262	total-without-cutoffs 5392	best-root-moves e1e8	optimal-pvs 1: e1e8	deepest-ply 10
+
+### The new interrupted fixture, depths 1-2
+
+`interrupted-depth.uci`, found by find-start.py and climb.py below.
+
+    # k1K5/1rb4Q/2B5/8/8/8/6B1/8 w - - 0 1
+    # legal moves at root: 34
+    depth 1	score cp 1306	plies-to-mate None	nodes-in-search 40	total-without-cutoffs 40	best-root-moves c6b7	optimal-pvs 1: c6b7 a8a7	deepest-ply 4
+    depth 2	score mate 2	plies-to-mate 3	nodes-in-search 1442	total-without-cutoffs 1482	best-root-moves h7c7	optimal-pvs 1: h7c7 a8a7 c7b7	deepest-ply 7
+
+### Starting position, depths 1-2
+
+`go-parameters-mate.txt`. Past depth 2 the search without cutoffs is too slow here (D152); depths 1 to 5 come from ../piece-square-tables/restage.py's `root_moves` (D119 and D121), whose best root moves score cp 36 (g1f3), cp 0 (g1f3, d2d4), cp 35 (g1f3, d2d4), cp 0 (g1f3, d2d4) and cp 33 (g1f3, b1c3, d2d4); no root move scores a mate. The full list is in ../searchmoves/reference.txt, under fisher-ycgn.
+
+    # rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+    # legal moves at root: 20
+    depth 1	score cp 36	plies-to-mate None	nodes-in-search 20	total-without-cutoffs 20	best-root-moves g1f3	optimal-pvs 1: g1f3	deepest-ply 1
+    depth 2	score cp 0	plies-to-mate None	nodes-in-search 477	total-without-cutoffs 497	best-root-moves g1f3	optimal-pvs 1: g1f3 g8f6	deepest-ply 4
+
+### The node limit of interrupted-depth.uci, and D145 (interrupt2.py)
+
+A node total stays literal only where no position at the horizon of any depth
+up to it has a capture, a promotion to a queen, a check or no legal move
+(D145). interrupt2.py checks that for every position here, and counts what
+the node limit of `interrupted-depth.uci` needs: depth 1's nodes without
+cutoffs, and those of each move of the capture group with its tree at
+depth 2. A search with cutoffs plays a subset of them (Knuth and Moore 1975,
+as `../uci/go-nodes.uci` argues).
+
+    venv/bin/python -I interrupt2.py <directory of minimax.py>
+
+    """Counts behind the node limit of interrupted-depth.uci (fisher-ycgn), from
+    minimax.py --past-the-horizon --evaluation=tables, and D145 for every
+    position of the go-mate sessions: whether no position at the horizon of
+    depths 1 and 2 has a capture, a promotion to a queen, a check or no legal
+    move. Usage: interrupt2.py <directory of minimax.py>"""
+    import sys
+    sys.path.insert(0, sys.argv[1])
+    import chess
+    import minimax
+
+    minimax.PAST_THE_HORIZON = True
+    minimax.EVALUATION = "tables"
+
+
+    def in_group(board, move):
+        return board.is_capture(move) or move.promotion == chess.QUEEN
+
+
+    def quiet(board, depth):
+        """D145, the root's own position excluded."""
+        if depth == 0:
+            moves = list(board.legal_moves)
+            return bool(moves) and not board.is_check() and not any(in_group(board, m) for m in moves)
+        for move in board.legal_moves:
+            board.push(move)
+            ok = minimax.drawn_by_rule(board) or quiet(board, depth - 1)
+            board.pop()
+            if not ok:
+                return False
+        return True
+
+
+    board = chess.Board("k1K5/1rb4Q/2B5/8/8/8/6B1/8 w - - 0 1")
+    moves = list(board.legal_moves)
+    group = [m for m in moves if in_group(board, m)]
+    print("root moves:", len(moves), "capture group:", " ".join(m.uci() for m in group))
+    _, e1, _ = minimax.search(board, 1)
+    print("depth 1 without cutoffs:", e1, "nodes")
+    for move in group:
+        board.push(move)
+        _, below, _ = minimax.search(board, 2, 1)
+        board.pop()
+        print(f"{move.uci()} and its tree at depth 2: {1 + below} nodes")
+
+    for fen in ["7k/8/5KQ1/8/8/8/8/8 w - - 0 1", "8/8/5R2/k7/8/3K4/8/8 w - - 0 1",
+                "7k/8/5K1Q/8/8/8/8/8 b - - 0 1", "7k/8/R6K/8/8/8/8/8 b - - 0 1",
+                "8/8/8/8/8/2K5/3R4/2k5 b - - 0 1", "k1K5/1rb4Q/2B5/8/8/8/6B1/8 w - - 0 1",
+                chess.STARTING_FEN]:
+        board = chess.Board(fen)
+        print(fen, "quiet at depth 1:", quiet(board, 1), "at depths 1 and 2:", quiet(board, 1) and quiet(board, 2))
+
+    root moves: 34 capture group: h7c7 c6b7
+    depth 1 without cutoffs: 40 nodes
+    h7c7 and its tree at depth 2: 4 nodes
+    c6b7 and its tree at depth 2: 4 nodes
+    7k/8/5KQ1/8/8/8/8/8 w - - 0 1 quiet at depth 1: False at depths 1 and 2: False
+    8/8/5R2/k7/8/3K4/8/8 w - - 0 1 quiet at depth 1: False at depths 1 and 2: False
+    7k/8/5K1Q/8/8/8/8/8 b - - 0 1 quiet at depth 1: True at depths 1 and 2: False
+    7k/8/R6K/8/8/8/8/8 b - - 0 1 quiet at depth 1: True at depths 1 and 2: False
+    8/8/8/8/8/2K5/3R4/2k5 b - - 0 1 quiet at depth 1: True at depths 1 and 2: False
+    k1K5/1rb4Q/2B5/8/8/8/6B1/8 w - - 0 1 quiet at depth 1: False at depths 1 and 2: False
+    rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 quiet at depth 1: True at depths 1 and 2: False
+
+### How the mate in three was found (find3.py)
+
+As find.py above, with the mate one move longer: a root with one legal move
+for Black, after which White mates in three and not in two. Of the twelve
+positions it prints, every one shows its mate first at depth 6 in
+minimax.py; the author took the rook position, so that the material differs
+from the queen fixtures, as for the mate in two. Seed 20261208.
+
+    """Search small boards for a root with one legal move after which White mates
+    in three (and not in two), for stops-mated.uci under fisher-ycgn. Seeded as
+    find.py (reference.txt), with the mate one move longer."""
+    import random
+    import sys
+    import chess
+
+
+
+    def mates_within(board, plies):
+        for move in board.legal_moves:
+            board.push(move)
+            ok = board.is_checkmate() or (plies >= 3 and all_replies_mated(board, plies - 1))
+            board.pop()
+            if ok:
+                return True
+        return False
+
+
+    def all_replies_mated(board, plies):
+        moves = list(board.legal_moves)
+        if not moves:
+            return False
+        for move in moves:
+            board.push(move)
+            ok = mates_within(board, plies - 1)
+            board.pop()
+            if not ok:
+                return False
+        return True
+
+
+    def random_board(pieces, rng):
+        while True:
+            board = chess.Board(None)
+            squares = rng.sample(range(64), len(pieces))
+            for square, (kind, color) in zip(squares, pieces):
+                board.set_piece_at(square, chess.Piece(kind, color))
+            board.turn = chess.BLACK
+            if board.is_valid():
+                return board
+
+
+    rng = random.Random(20261208)
+    W, B = chess.WHITE, chess.BLACK
+    found = []
+    for attempt in range(400000):
+        kind = rng.choice([chess.QUEEN, chess.ROOK])
+        board = random_board([(chess.KING, W), (chess.KING, B), (kind, W)], rng)
+        moves = list(board.legal_moves)
+        if len(moves) != 1:
+            continue
+        board.push(moves[0])
+        ok = (not board.is_game_over() and not mates_within(board, 3) and mates_within(board, 5))
+        board.pop()
+        if ok:
+            found.append((board.fen(), moves[0].uci()))
+            print(board.fen(), moves[0].uci(), flush=True)
+        if len(found) >= 12:
+            break
+
+    8/6Q1/8/7k/8/8/4K3/8 b - - 0 1 h5h4
+    8/8/8/8/8/8/5Q2/k2K4 b - - 0 1 a1b1
+    8/2Q5/7k/8/6K1/8/8/8 b - - 0 1 h6g6
+    8/8/4Q3/8/8/8/7K/5k2 b - - 0 1 f1f2
+    7k/8/8/8/7K/6Q1/8/8 b - - 0 1 h8h7
+    K7/8/8/8/k7/8/1Q6/8 b - - 0 1 a4a5
+    6k1/4Q3/8/8/5K2/8/8/8 b - - 0 1 g8h8
+    8/k7/8/1Q6/3K4/8/8/8 b - - 0 1 a7a8
+    3K3k/8/8/6Q1/8/8/8/8 b - - 0 1 h8h7
+    k7/6Q1/8/8/3K4/8/8/8 b - - 0 1 a8b8
+    8/8/8/8/8/2K5/3R4/2k5 b - - 0 1 c1b1
+    6k1/8/7Q/4K3/8/8/8/8 b - - 0 1 g8f7
+
+### How the interrupted fixture was found (find-start.py, climb.py)
+
+The fixture needs, past the horizon: a capture group (captures and promotions
+to a queen) of few moves; depth 1's best move X in it, alone and not a mate;
+another move M of the group that depth 2 alone finds to mate within two moves,
+so that its last move is a capture past the horizon of depth 2 and the mate
+does not show at depth 1; and few enough nodes in depth 1 and in the trees of
+the capture group at depth 2 that a node limit lets depth 1 finish and score
+the whole group at depth 2 before depth 2 can enter every root move. A seeded
+random search of whole boards met the first conditions about once in 2500
+boards and all of them never in several million, so a local search finishes
+the work.
+
+find-start.py draws boards as find.py does and keeps those whose capture group
+holds such an M. With seed 3 its board number 296047 is
+`8/1rbk3B/8/4Q3/4Q3/4K3/8/3b4 w - - 0 1`:
+
+    venv/bin/python -I find-start.py 3 296048
+
+    """Seeded random search for start positions of climb.py (fisher-ycgn), as
+    find.py draws boards: White to move, two kings, one to three other White
+    pieces and one to four Black ones. It keeps a board with no mate in one
+    whose capture group (captures and promotions to a queen) holds two or three
+    moves, one of which, M, leaves Black out of check with replies, each of which
+    allows a checkmate by a capture or a promotion to a queen: past the horizon
+    (D141, D142) such a mate in two shows at depth 2 and not at depth 1.
+    Usage: find-start.py <seed> <attempts>"""
+    import random
+    import sys
+    import chess
+
+
+    def group(board, move):
+        return board.is_capture(move) or move.promotion == chess.QUEEN
+
+
+    def quiet_after(board, move):
+        board.push(move)
+        moves = list(board.legal_moves)
+        ok = (not board.is_check() and moves and not any(group(board, m) for m in moves))
+        board.pop()
+        return ok
+
+
+    def mate_in_one(board, only_group=False):
+        for move in board.legal_moves:
+            if only_group and not group(board, move):
+                continue
+            board.push(move)
+            mate = board.is_checkmate()
+            board.pop()
+            if mate:
+                return True
+        return False
+
+
+    def mates_by_group_after(board, move):
+        board.push(move)
+        replies = list(board.legal_moves)
+        ok = not board.is_check() and bool(replies)
+        for reply in replies if ok else []:
+            board.push(reply)
+            ok = mate_in_one(board, only_group=True)
+            board.pop()
+            if not ok:
+                break
+        board.pop()
+        return ok
+
+
+    KINDS = [chess.PAWN, chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN]
+
+
+    def random_board(rng):
+        pieces = [(chess.KING, chess.WHITE), (chess.KING, chess.BLACK)]
+        pieces += [(rng.choice(KINDS[1:]), chess.WHITE) for _ in range(rng.randint(1, 3))]
+        pieces += [(rng.choice(KINDS), chess.BLACK) for _ in range(rng.randint(1, 4))]
+        while True:
+            board = chess.Board(None)
+            squares = rng.sample(range(64), len(pieces))
+            bad = False
+            for square, (kind, color) in zip(squares, pieces):
+                if kind == chess.PAWN and chess.square_rank(square) in (0, 7):
+                    bad = True
+                board.set_piece_at(square, chess.Piece(kind, color))
+            board.turn = chess.WHITE
+            if not bad and board.is_valid():
+                return board
+
+
+    rng = random.Random(int(sys.argv[1]) if len(sys.argv) > 1 else 20261208)
+    for attempt in range(int(sys.argv[2]) if len(sys.argv) > 2 else 2_000_000):
+        board = random_board(rng)
+        moves = list(board.legal_moves)
+        captures = [m for m in moves if group(board, m)]
+        if len(captures) < 2 or len(captures) > 3 or mate_in_one(board):
+            continue
+        for m in captures:
+            if mates_by_group_after(board, m):
+                quiet = all(quiet_after(board, x) for x in moves)
+                print(attempt, board.fen(), "M", m.uci(), "captures", " ".join(c.uci() for c in captures),
+                      "root moves", len(moves), "quiet" if quiet else "not quiet", flush=True)
+
+climb.py moves one piece at a time from that start, keeping the properties and
+lowering the node margin. With seed 8 and 3000 steps it prints, at step
+2755, `k1K5/1rb4Q/2B5/8/8/8/6B1/8 w - - 0 1` (f -20, 7 pieces), the fixture:
+
+    venv/bin/python -I climb.py <repository> 8 3000 "8/1rbk3B/8/4Q3/4Q3/4K3/8/3b4 w - - 0 1"
+
+    """Seeded local search for the interrupted-depth fixture (fisher-ycgn).
+
+    From a start position, move one piece to an empty square, or remove a piece
+    other than a king, or add one, keeping these properties of White to move:
+    not in check; no mate in one; a capture group (captures and promotions to a
+    queen) of two or three moves; one of them, M, leaves Black out of check
+    with replies, each of which allows a checkmate by a capture or a promotion
+    to a queen. Among such positions it lowers
+
+        f = E1 + sum over the capture group c of (1 + nodes below c at depth 2) - 2 R
+            + 50 unless depth 1's best root move is alone, in the capture group,
+                 not M and not a mate
+            + 2 per piece
+
+    where R is the number of root moves and E1 the nodes of depth 1, past the
+    horizon (D141, D142), without cutoffs; the scores are restage.py's under the
+    tables. A position is printed when the first term is below 0 and depth 1's
+    best move qualifies. Its values are then taken from the reference
+    (minimax.py), not from this search. Usage:
+
+        climb.py <repository> <seed> <steps> "<start FEN>"
+    """
+    import random
+    import sys
+
+    import chess
+
+    sys.path.insert(0, sys.argv[1] + "/expectations/piece-square-tables")
+    ARGS, sys.argv = sys.argv[1:], sys.argv[:1]
+    import restage  # noqa: E402
+
+    restage.use_evaluation("tables")
+    KINDS = [chess.PAWN, chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN]
+
+
+    def group(board, move):
+        return board.is_capture(move) or move.promotion == chess.QUEEN
+
+
+    def mate_in_one(board, only_group=False):
+        for move in board.legal_moves:
+            if only_group and not group(board, move):
+                continue
+            board.push(move)
+            mate = board.is_checkmate()
+            board.pop()
+            if mate:
+                return True
+        return False
+
+
+    def mates_by_group_after(board, move):
+        board.push(move)
+        replies = list(board.legal_moves)
+        ok = not board.is_check() and bool(replies)
+        for reply in replies if ok else []:
+            board.push(reply)
+            ok = mate_in_one(board, only_group=True)
+            board.pop()
+            if not ok:
+                break
+        board.pop()
+        return ok
+
+
+    def measure(board):
+        if not board.is_valid() or board.is_check():
+            return None
+        moves = list(board.legal_moves)
+        captures = [m for m in moves if group(board, m)]
+        if not 2 <= len(captures) <= 3 or mate_in_one(board):
+            return None
+        mating = [m for m in captures if mates_by_group_after(board, m)]
+        if not mating:
+            return None
+        rules = restage.Rules(len(board.move_stack))
+        e1 = 0
+        for m in moves:
+            board.push(m)
+            e1 += 1 + restage.quiescence_count(board, rules)
+            board.pop()
+        below = 0
+        for c in captures:
+            board.push(c)
+            below += 1 + restage.node_count(board, rules, 1, 1)
+            board.pop()
+        f = e1 + below - 2 * len(moves)
+        roots = restage.best_first(restage.root_moves(board, 1))
+        best = roots[0]
+        qualifies = (roots[1].score < best.score and best.move in captures and best.move not in mating
+                     and abs(best.score) < restage.R.MATE - 1000)
+        return f + (0 if qualifies else 50) + 2 * len(board.piece_map()), f, qualifies
+
+
+    def neighbour(board, rng):
+        b = board.copy(stack=False)
+        pieces = list(b.piece_map().items())
+        kind = rng.random()
+        empty = [s for s in range(64) if b.piece_at(s) is None]
+        if kind < 0.7:
+            s, p = rng.choice(pieces)
+            b.remove_piece_at(s)
+            b.set_piece_at(rng.choice(empty), p)
+        elif kind < 0.85:
+            others = [s for s, p in pieces if p.piece_type != chess.KING]
+            if len(others) > 1:
+                b.remove_piece_at(rng.choice(others))
+        else:
+            b.set_piece_at(rng.choice(empty), chess.Piece(rng.choice(KINDS), rng.choice([chess.WHITE, chess.BLACK])))
+        return b
+
+
+    rng = random.Random(int(ARGS[1]))
+    board = chess.Board(ARGS[3])
+    current = measure(board)
+    assert current is not None, "the start lacks the properties"
+    objective = current[0]
+    seen = set()
+    for step in range(int(ARGS[2])):
+        candidate = neighbour(board, rng)
+        measured = measure(candidate)
+        if measured is not None and (measured[0] <= objective or rng.random() < 0.02):
+            board, objective = candidate, measured[0]
+            if measured[1] < 0 and measured[2] and board.fen() not in seen:
+                seen.add(board.fen())
+                print(step, board.fen(), "f", measured[1], "pieces", len(board.piece_map()), flush=True)
+
+judge.py then asked ../searchmoves/reference.py --past-the-horizon
+--evaluation=tables for each position climb.py printed with 7 pieces. The
+fixture's line; the values in the session come from minimax.py above:
+
+    """For each position in a file, one FEN a line (climb.py's output): depth 1's only best move X and
+    depth 2's only best move M from reference.py --past-the-horizon
+    --evaluation=tables, and the node bounds of interrupted-depth.uci."""
+    import sys
+    sys.path.insert(0, sys.argv[1] + "/expectations/searchmoves")
+    import reference as R
+    import chess
+    R.PAST_THE_HORIZON = True
+    R.EVALUATION = "tables"
+
+
+    def scores(board, depth, eligible=()):
+        results, nodes = R.root(board, depth, set(eligible))
+        return results, nodes
+
+
+    seen = set()
+    for line in open(sys.argv[2]):
+        parts = line.split()
+        fen = " ".join(parts[0:6])
+        if fen in seen:
+            continue
+        seen.add(fen)
+        board = chess.Board(fen)
+        moves = list(board.legal_moves)
+        group = [m for m in moves if R.in_capture_group(board, m)]
+        r1, e1 = scores(board, 1)
+        best1 = max(s for s, _, _ in r1)
+        x = [m for s, m, _ in r1 if s == best1]
+        if len(x) != 1 or x[0] not in group or abs(best1) > R.MATE - 1000:
+            continue
+        r2, e2 = scores(board, 2)
+        best2 = max(s for s, _, _ in r2)
+        m = [mv for s, mv, _ in r2 if s == best2]
+        if len(m) != 1 or m[0] == x[0] or R.uci_score(best2) != "mate 2":
+            continue
+        subs = {c.uci(): scores(board, 2, [c])[1] for c in group}
+        bound = e1 + sum(subs.values())
+        print(fen, "X", x[0].uci(), R.uci_score(best1), "M", m[0].uci(), "root", len(moves), "E1", e1,
+              "group at depth 2", subs, "limit", bound, "OK" if bound < 2 * len(moves) else "too many", flush=True)
+
+    k1K5/1rb4Q/2B5/8/8/8/6B1/8 w - - 0 1 X c6b7 cp 1306 M h7c7 root 34 E1 40 group at depth 2 {'h7c7': 4, 'c6b7': 4} limit 48 OK

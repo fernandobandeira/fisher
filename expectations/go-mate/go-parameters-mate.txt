@@ -1,6 +1,9 @@
 # Replacement for the ignored `go mate 1` case in uci/go-parameters.uci,
-# staged by fisher-cyj.2 on 2026-11-28 for fisher-6fu. Not a session: no
-# runner reads this file. See README.md beside it, "Activation".
+# staged by fisher-cyj.2 on 2026-11-28 for fisher-6fu and restaged by
+# fisher-ycgn on 2026-12-08 for the search that looks past the horizon
+# (fisher-r6y D141 to D143) and evaluates by PeSTO's tables (D162, D163).
+# Not a session: no runner reads this file. See README.md beside it,
+# "Activation".
 #
 # fisher-6fu replaces, in uci/go-parameters.uci, the records from the line
 # `> go mate 1` through the first `< bestmove {legal}` after it, together
@@ -10,22 +13,26 @@
 # before this block.
 #
 # Sources: Stockfish 19 (sf_19, edb0d9d) probe `startpos-mate-1-depth-5` in
-# probes.txt (depths 1 to 5, no mate, a legal bestmove); plain minimax under
-# fisher-2aj rules 1-7 to depth 5 with python-chess 1.11.2 (reference.txt):
-# cp 0 at depths 1 to 4 and cp 100 at depth 5, with 6 of the 20 root moves
-# reaching it. D41 spells the info line. fisher-4yn.1: a node total at depth
-# 2 or more reads {nodes}, as in the other starting-position blocks of
-# go-parameters.uci, which follow earlier searches in the same session.
+# probes.txt (depths 1 to 5, no mate, a legal bestmove); the plain minimax of
+# reference.txt with --past-the-horizon --evaluation=tables at depths 1 and
+# 2 (cp 36 and 0), and, since past depth 2 it is too slow here (D152),
+# expectations/piece-square-tables/restage.py's root_moves (D119, D121) at
+# depths 1 to 5: cp 36, 0, 35, 0 and 33, with three root moves reaching cp 33
+# at depth 5 (g1f3, b1c3, d2d4). The scores of depths 1 to 4 are those the
+# other starting-position blocks of go-parameters.uci already hold. D41 spells
+# the info line. D145: no position at the horizon of depth 1 has a capture,
+# a promotion to a queen, a check or no legal move, so depth 1 enters the 20
+# root moves; from depth 2 a capture can stand at the horizon, so a total
+# reads {nodes}.
 # ---
 > go mate 1 depth 5
-# fisher-6fu: no mate within two plies, so depth 5 ends the search. Plain
-# minimax to depth 5 finds no mate; see the README beside this block.
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
+# fisher-6fu: no mate within two plies, so depth 5 ends the search. No
+# root move scores a mate at any depth to 5; see the README beside this block.
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-# Depth 5 sees a pawn won on ply 5 and scored at the horizon (rules 2 and 3).
-< info depth 5 multipv 1 score cp 100 nodes {nodes} nps {nps} time {time} pv {pv}
-# UCI bestmove and D5. Six root moves tie at depth 5; the reference does not
-# choose among them.
+< info depth 5 multipv 1 score cp 33 nodes {nodes} nps {nps} time {time} pv {pv}
+# UCI bestmove and D5. Three root moves tie at depth 5; the reference does
+# not choose among them.
 < bestmove {legal}

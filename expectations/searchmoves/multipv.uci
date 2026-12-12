@@ -1,3 +1,7 @@
+# Restaged by fisher-ycgn on 2026-12-08 for the search that looks past the
+# horizon (fisher-r6y D141 to D143) and evaluates by PeSTO's tables (D162,
+# D163), on the promotion position of restricted-best.uci, which replaces
+# the first one. README.md beside this session lists each change.
 # Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
 # Claim: MultiPV ranks the eligible root moves.
 # Sources: the owner's decision on fisher-7vo (2026-11-28); fisher-r6y D12
@@ -5,60 +9,62 @@
 # MultiPV and the number of distinct eligible root moves, each variation
 # starts with a different eligible root move, the scores are best first,
 # and bestmove is the first move of variation 1. Scores and principal
-# variations: reference.py (fisher-2aj rules 1 to 7, python-chess 1.11.2),
-# output in reference.txt. Stockfish 19 (sf_19, edb0d9d), probes
-# "multipv-startpos" and "multipv" in probes.txt, also reports one
-# variation per distinct eligible root move.
+# variations: reference.py (fisher-2aj rules 1 to 7, python-chess 1.11.2)
+# run with --past-the-horizon --evaluation=tables, output in reference.txt.
+# Stockfish 19 (sf_19, edb0d9d), probes "multipv-startpos" and "multipv" in
+# probes.txt, also reports one variation per distinct eligible root move.
 # A setting above 1 reads {nodes}, as in expectations/uci/multipv/.
 # Searched info spelling: fisher-r6y D41. searchmoves comes last, as
 # Stockfish reads it.
 #
 # The position and the scores are those of restricted-best.uci. b7b8q,
 # the overall best root move, is never eligible here, so it never starts
-# a variation, although it would rank first at every depth.
+# a variation, although it would rank first at every depth. b7b8b ranks
+# above a7b8 at every depth from 1 to 3.
 
 > setoption name MultiPV value 3
-> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+> position fen 3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1
 # Three eligible root moves and MultiPV 3: three variations.
-> go depth 3 searchmoves b7b8r b7b8b c5d5
-< info depth 1 multipv 1 score cp 400 nodes {nodes} nps {nps} time {time} pv b7b8r
-< info depth 1 multipv 2 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8b
-< info depth 1 multipv 3 score cp 0 nodes {nodes} nps {nps} time {time} pv c5d5
-< info depth 2 multipv 1 score cp -100 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5
-< info depth 2 multipv 2 score cp -300 nodes {nodes} nps {nps} time {time} pv b7b8b b6c5
-< info depth 2 multipv 3 score cp -500 nodes {nodes} nps {nps} time {time} pv c5d5 c3d5
-< info depth 3 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5 f4g5
-< info depth 3 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv b7b8b b6c5 f4g5
-< info depth 3 multipv 3 score cp -200 nodes {nodes} nps {nps} time {time} pv c5d5 c3d5 f4g5
+> go depth 3 searchmoves b7b8r b7b8b a7b8
+< info depth 1 multipv 1 score cp 688 nodes {nodes} nps {nps} time {time} pv b7b8r
+< info depth 1 multipv 2 score cp 444 nodes {nodes} nps {nps} time {time} pv b7b8b
+< info depth 1 multipv 3 score cp 397 nodes {nodes} nps {nps} time {time} pv a7b8
+< info depth 2 multipv 1 score cp 726 nodes {nodes} nps {nps} time {time} pv b7b8r e1f2 b8b5
+< info depth 2 multipv 2 score cp 395 nodes {nodes} nps {nps} time {time} pv b7b8b e1f2
+< info depth 2 multipv 3 score cp 348 nodes {nodes} nps {nps} time {time} pv a7b8 e1f2
+< info depth 3 multipv 1 score cp 726 nodes {nodes} nps {nps} time {time} pv b7b8r e1f2 b8b5
+< info depth 3 multipv 2 score cp 437 nodes {nodes} nps {nps} time {time} pv b7b8b e1f2 d8c6
+< info depth 3 multipv 3 score cp 393 nodes {nodes} nps {nps} time {time} pv a7b8 e1f2 b8c7
 < bestmove b7b8r
 
 # Two eligible root moves and MultiPV 3: two variations.
-> go depth 3 searchmoves c5d5 b7b8b
-< info depth 1 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8b
-< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv c5d5
-< info depth 2 multipv 1 score cp -300 nodes {nodes} nps {nps} time {time} pv b7b8b b6c5
-< info depth 2 multipv 2 score cp -500 nodes {nodes} nps {nps} time {time} pv c5d5 c3d5
-< info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv b7b8b b6c5 f4g5
-< info depth 3 multipv 2 score cp -200 nodes {nodes} nps {nps} time {time} pv c5d5 c3d5 f4g5
+> go depth 3 searchmoves a7b8 b7b8b
+< info depth 1 multipv 1 score cp 444 nodes {nodes} nps {nps} time {time} pv b7b8b
+< info depth 1 multipv 2 score cp 397 nodes {nodes} nps {nps} time {time} pv a7b8
+< info depth 2 multipv 1 score cp 395 nodes {nodes} nps {nps} time {time} pv b7b8b e1f2
+< info depth 2 multipv 2 score cp 348 nodes {nodes} nps {nps} time {time} pv a7b8 e1f2
+< info depth 3 multipv 1 score cp 437 nodes {nodes} nps {nps} time {time} pv b7b8b e1f2 d8c6
+< info depth 3 multipv 2 score cp 393 nodes {nodes} nps {nps} time {time} pv a7b8 e1f2 b8c7
 < bestmove b7b8b
 
 # A duplicate counts once, so no root move repeats: two variations.
-# Stockfish printed the two variations of depth 1 twice here (probes.txt);
-# fisher reports each finished depth once.
-> go depth 1 searchmoves b7b8b b7b8b c5d5
-< info depth 1 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8b
-< info depth 1 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv c5d5
+# Stockfish printed the two variations of depth 1 twice here (probes.txt,
+# on the promotion position of the first staging); fisher reports each
+# finished depth once.
+> go depth 1 searchmoves b7b8b b7b8b a7b8
+< info depth 1 multipv 1 score cp 444 nodes {nodes} nps {nps} time {time} pv b7b8b
+< info depth 1 multipv 2 score cp 397 nodes {nodes} nps {nps} time {time} pv a7b8
 < bestmove b7b8b
 
 # Three eligible root moves and MultiPV 2: the best two of them.
 > setoption name MultiPV value 2
-> go depth 3 searchmoves c5d5 b7b8b b7b8r
-< info depth 1 multipv 1 score cp 400 nodes {nodes} nps {nps} time {time} pv b7b8r
-< info depth 1 multipv 2 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8b
-< info depth 2 multipv 1 score cp -100 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5
-< info depth 2 multipv 2 score cp -300 nodes {nodes} nps {nps} time {time} pv b7b8b b6c5
-< info depth 3 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5 f4g5
-< info depth 3 multipv 2 score cp 0 nodes {nodes} nps {nps} time {time} pv b7b8b b6c5 f4g5
+> go depth 3 searchmoves a7b8 b7b8b b7b8r
+< info depth 1 multipv 1 score cp 688 nodes {nodes} nps {nps} time {time} pv b7b8r
+< info depth 1 multipv 2 score cp 444 nodes {nodes} nps {nps} time {time} pv b7b8b
+< info depth 2 multipv 1 score cp 726 nodes {nodes} nps {nps} time {time} pv b7b8r e1f2 b8b5
+< info depth 2 multipv 2 score cp 395 nodes {nodes} nps {nps} time {time} pv b7b8b e1f2
+< info depth 3 multipv 1 score cp 726 nodes {nodes} nps {nps} time {time} pv b7b8r e1f2 b8b5
+< info depth 3 multipv 2 score cp 437 nodes {nodes} nps {nps} time {time} pv b7b8b e1f2 d8c6
 < bestmove b7b8r
 > quit
 ! exit

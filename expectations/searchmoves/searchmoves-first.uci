@@ -1,3 +1,13 @@
+# Restaged by fisher-ycgn on 2026-12-08 for the search that looks past the
+# horizon (fisher-r6y D141 to D143) and evaluates by PeSTO's tables (D162,
+# D163). Restricted to e2e4 the starting position scores cp 32, -4, 29, -4
+# and 21 at depths 1 to 5, with one variation at depths 1 to 4 (reference.py
+# --past-the-horizon --evaluation=tables to depth 4, and at depth 5 the
+# search with cutoffs of ../piece-square-tables/restage.py, reference.txt);
+# after e2e4 a capture can stand at the horizon of depth 2, so that total
+# reads {nodes} (D145). The promotion position is that of
+# restricted-best.uci, where a7b8 overtakes b7b8r at depth 4. README.md
+# beside this session lists each change.
 # Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
 # Claims: only eligible root moves are searched; go searchmoves alone
 # keeps the default depth of 4; a limit after the listed moves is obeyed.
@@ -13,48 +23,48 @@
 # difference from Stockfish, recorded in README.md.
 # Default depth: fisher-r6y D28 and the decision ("Alone it keeps fisher's
 # default depth of 4").
-# Node rule: fisher-2aj rule 7, fisher-r6y D38 and the owner decision on
-# PR #74, as in one-eligible-move.uci: 1 at depth 1 and 22 at depth 2
-# below e2e4; 3 at depth 1 for three eligible root moves.
+# Node rule: fisher-2aj rule 7, fisher-r6y D38 and D145: 1 at depth 1
+# below e2e4 and 3 at depth 1 for three eligible root moves, where no
+# position at the horizon has a capture, a promotion to a queen, a check or
+# no legal move; every other total reads {nodes}.
 # Scores and principal variations: reference.py (fisher-2aj rules 1 to 7,
-# python-chess 1.11.2), output in reference.txt. Restricted to e2e4 the
-# starting position scores cp 0 at depths 1 to 4 and cp 100 at depth 5.
-# The runner compares a literal score at depth 5 too, though it replays no
-# variation there. Ties leave the variations below e2e4 open.
+# python-chess 1.11.2) run with --past-the-horizon --evaluation=tables,
+# output in reference.txt. The runner compares a literal score at depth 5
+# too, though it replays no variation there.
 # Searched info spelling: fisher-r6y D41.
 
 > position startpos
 # The list ends at depth, and depth 5 is obeyed: depth 5, then bestmove.
 > go searchmoves e2e4 depth 5
-< info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} time {time} pv e2e4
-< info depth 2 multipv 1 score cp 0 nodes 22 nps {nps} time {time} pv {pv}
-< info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 5 multipv 1 score cp 100 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 32 nodes 1 nps {nps} time {time} pv e2e4
+< info depth 2 multipv 1 score cp -4 nodes {nodes} nps {nps} time {time} pv e2e4 g8f6
+< info depth 3 multipv 1 score cp 29 nodes {nodes} nps {nps} time {time} pv e2e4 g8f6 b1c3
+< info depth 4 multipv 1 score cp -4 nodes {nodes} nps {nps} time {time} pv e2e4 g8f6 b1c3 b8c6
+< info depth 5 multipv 1 score cp 21 nodes {nodes} nps {nps} time {time} pv {pv}
 < bestmove e2e4
 
 # searchmoves alone keeps the default depth of 4.
 > go searchmoves e2e4
-< info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} time {time} pv e2e4
-< info depth 2 multipv 1 score cp 0 nodes 22 nps {nps} time {time} pv {pv}
-< info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 32 nodes 1 nps {nps} time {time} pv e2e4
+< info depth 2 multipv 1 score cp -4 nodes {nodes} nps {nps} time {time} pv e2e4 g8f6
+< info depth 3 multipv 1 score cp 29 nodes {nodes} nps {nps} time {time} pv e2e4 g8f6 b1c3
+< info depth 4 multipv 1 score cp -4 nodes {nodes} nps {nps} time {time} pv e2e4 g8f6 b1c3 b8c6
 < bestmove e2e4
 
-# The position of restricted-best.uci. At depth 4 b7b8r scores cp 200,
-# b7b8b cp -300 and c5d5 cp -500 (reference.txt); several variations
-# reach cp 200 below b7b8r, so the depth-4 variation is left open.
-> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
-> go searchmoves b7b8r b7b8b c5d5
-< info depth 1 multipv 1 score cp 400 nodes 3 nps {nps} time {time} pv b7b8r
-< info depth 2 multipv 1 score cp -100 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5
-< info depth 3 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv b7b8r b6c5 f4g5
-< info depth 4 multipv 1 score cp 200 nodes {nodes} nps {nps} time {time} pv {pv}
-< bestmove b7b8r
+# The position of restricted-best.uci. At depth 4 a7b8 scores cp 1087,
+# b7b8r cp 762 and b7b8b cp 414 (reference.txt), and one variation reaches
+# a7b8's score: the king steps aside and the pawn queens past the horizon.
+> position fen 3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1
+> go searchmoves b7b8r b7b8b a7b8
+< info depth 1 multipv 1 score cp 688 nodes 3 nps {nps} time {time} pv b7b8r
+< info depth 2 multipv 1 score cp 726 nodes {nodes} nps {nps} time {time} pv b7b8r e1f2 b8b5
+< info depth 3 multipv 1 score cp 726 nodes {nodes} nps {nps} time {time} pv b7b8r e1f2 b8b5
+< info depth 4 multipv 1 score cp 1087 nodes {nodes} nps {nps} time {time} pv a7b8 b5b4 b8c7 b4b3 b7b8q
+< bestmove a7b8
 
 # The list ends at nodes, and a limit of 0 answers at once with the one
 # eligible root move and no info line (fisher-r6y D20; see held-move.uci).
-> go searchmoves c5d5 nodes 0
-< bestmove c5d5
+> go searchmoves a7b8 nodes 0
+< bestmove a7b8
 > quit
 ! exit

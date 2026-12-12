@@ -14,13 +14,14 @@ available through `runpy.run_path("scripts/nightly-mutation-retry")["decide"]`.
 The CLI returns one JSON object with exit 0 or a diagnostic on stderr with
 exit 2. Integrators must treat an error as unavailable decision evidence.
 
-The input is an object with these exact keys.
+The input is an object with three required keys and one optional key.
 
 | Key | Contents |
 |---|---|
 | `calendar` | Unchanged calendar input with `now`, `policy` and `attempts`. Only the trusted caller may populate it. |
-| `outstanding_incident_ids` | Required array of nonempty incident ID strings from the latest recovery reconciliation. An explicit empty array means recovery found zero outstanding incidents. Duplicate IDs are harmless. |
+| `outstanding_incident_ids` | Required array of nonempty incident ID strings from the latest recovery reconciliation. An explicit empty array means recovery found zero outstanding incidents. Without failure bindings, duplicate IDs are harmless. |
 | `reconciliation` | Null, or the independently authenticated snapshot described below. |
+| `failure_bindings` | Optional recovery output bound to this calendar observation and the complete retained set of findings. |
 
 The planned caller uses the recovery result only when it has `valid: true`
 and includes an `outstanding_incident_ids` array. Recovery exits 2 with
@@ -28,6 +29,27 @@ and includes an `outstanding_incident_ids` array. Recovery exits 2 with
 case, or when the list is missing, the caller must hold retries and treat
 the decision as unavailable. The retry helper rejects a missing or invalid
 list before opening its journal.
+
+Pass `failure_bindings` and `outstanding_incident_ids` unmodified from the
+same validated recovery output for this read. The caller supplies recovery
+with the complete findings established independently for every confirmed
+attempt, including unattributed failures and additional findings from the
+same attempt. Run-supplied flags cannot authorize resolution. The retry
+helper checks the binding against the calendar and outstanding IDs. The
+caller and recovery establish the completeness and provenance of the findings.
+
+`failure_bindings` contains `observed_at`, exactly equal to `calendar.now`,
+and `failures`, an array with one row for each bound failure. Each row has
+`run_id` and `run_attempt` as positive integers, `revision` and `tree` as
+strings matching the confirmed calendar result, `incident_ids` as a
+nonempty array covering every finding for that attempt, and
+`resolved_incident_ids` as the subset verified resolved. With bindings
+present, all incident IDs use recovery's lowercase 64-hex format and are
+unique within each array. An incident can belong to only one failure row.
+Every unresolved ID in a row must be outstanding, and every resolved ID
+must be absent from the outstanding list. A confirmed failure without a
+binding remains open. An invalid or stale binding returns exit 2 before
+opening the journal.
 
 For retries, reconciliation must be a complete snapshot of work that can
 occupy the shared nightly exclusion. Supply `acquired_at` equal to the
@@ -39,24 +61,31 @@ Exclude the reconciliation reader itself. The verified identities and
 terminal states must match the calendar input exactly. A receipt binds a
 nonempty reservation ID and a positive retry slot on a particular night to
 one run and attempt. The caller verifies those bindings independently of
-calendar slot guesses and the run's labels. All instants use the calendar's
-UTC format.
+calendar slot guesses and the run's labels. Every receipt must independently
+use exact integer types and the calendar's UTC format. Receipt time must
+precede or equal all observed selection and first execution bounds, including
+bounds retained when a later observation omits them.
+A new receipt for an attempt saved by an older helper without the execution
+field needs a fresh observation of that bound.
 
 ## Decisions and journal
 
 - `calendar` is the unmodified report for this observation. The
   `attempt_history` list retains each attributed attempt's slot, independently
-  verified selection, terminal status and full-pass flag across observations.
+  verified selection, earliest observed execution, terminal status and
+  full-pass flag across observations.
   A later pass belongs to its own selection. The retry journal stores these
   facts for deciding slot occupancy. The evidence and repair journals retain
   incident details and decide their resolution.
-- `confirmed_stop` is true when this read contains a confirmed calendar
-  failure or the supplied current incident list is nonempty. Forward new
+- `confirmed_stop` is true when the supplied current incident list is
+  nonempty or this read contains a confirmed calendar failure without a
+  binding that resolves every finding for that attempt. Omitting bindings
+  preserves the stop for every confirmed calendar failure. Forward new
   verified failures to the incident journal before forgetting this read.
-  Once an incident is resolved, pass the current outstanding list and the
-  current calendar observation. Replaying a historical failure as a current
-  calendar observation can report a stop. The landing boundary evaluates its
-  own requirements independently.
+  An exact resolution leaves the calendar and historical failed night
+  intact. It can let a later unknown night retry after fresh reconciliation
+  if every other gate allows it. The landing boundary evaluates its own
+  requirements independently.
 - `unknown_nights` lists unresolved gaps from this read, taking retained full
   passes into account. `alerts` lists newly committed unknown-night proposals,
   once per date and starting at its deadline. `alert_history` exposes all
@@ -86,6 +115,28 @@ UTC format.
   exclusion with the original runner, and a fresh authenticated read inside
   that exclusion.
 
+## Readback after interruption
+
+`python3 -IB scripts/nightly-mutation-retry --alerts STATE.sqlite` prints a
+JSON array of all committed alert proposal objects, including proposals the
+caller may already have acknowledged. The caller can use it after a process
+exits between committing a proposal and recording a delivery receipt.
+
+`python3 -IB scripts/nightly-mutation-retry --pending STATE.sqlite` prints
+a JSON array of committed local reservations that still lack a receipt.
+Each object contains `night`, `slot`, `reservation_id` and `reserved_at`.
+After a lost response, use the exact ID to reconcile any independently
+verified use in a fresh observation. Readback grants no permission to
+launch or relaunch. The reservation remains pending until the decision
+command accepts its verified receipt.
+
+Both commands only read a version-1 journal in rollback mode, in the same
+owner-only local directory. They read no stdin, create no database or
+sidecar, and record neither a grant nor a delivery. A valid initialized
+journal with no matching entries yields `[]` and exit 0. A missing,
+unreadable, corrupt or unsupported journal yields a diagnostic on stderr
+and exit 2. The caller must preserve and reconcile the original journal.
+
 ## Example
 
 At the deadline for a missing night, this proposes one notice and leaves
@@ -109,6 +160,24 @@ python3 -IB scripts/nightly-mutation-retry "$journal" <<'JSON'
   }
 }
 JSON
+```
+
+At 03:41 UTC on a later night, the caller can pass this binding alongside
+the current calendar and an empty outstanding list once recovery verifies
+the repair for this exact confirmed attempt.
+
+```json
+{
+  "observed_at": "2026-12-15T03:41:00Z",
+  "failures": [{
+    "run_id": 101,
+    "run_attempt": 1,
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "incident_ids": ["cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"],
+    "resolved_incident_ids": ["cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"]
+  }]
+}
 ```
 
 ## Local verification

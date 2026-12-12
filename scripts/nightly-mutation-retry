@@ -3,12 +3,13 @@
 
 from collections import Counter, defaultdict
 from contextlib import closing
-from datetime import datetime
+from datetime import date, datetime
 import json
 import os
 from pathlib import Path
 import re
 import sqlite3
+import stat
 import subprocess
 import sys
 from uuid import uuid4
@@ -16,6 +17,12 @@ from uuid import uuid4
 
 CALENDAR = Path(__file__).with_name("nightly-mutation-calendar").resolve()
 ATTEMPT = ("run_id", "run_attempt")
+FAILURE_IDENTITY = (*ATTEMPT, "revision", "tree")
+REQUIRED_INPUT = "calendar outstanding_incident_ids reconciliation"
+DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+INSTANT = re.compile(DAY.pattern + r"T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z")
+INCIDENT_ID = re.compile(r"[0-9a-f]{64}")
+JOURNAL_VERSION = 1
 TIMING_REASONS = {
     "selection-after-observation", "selection-before-due",
     "first-execution-after-observation", "selection-not-before-execution",
@@ -43,12 +50,20 @@ def scope(record):
 
 
 def instant(value):
-    if not isinstance(value, str) or not re.fullmatch(
-        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value
-    ):
+    if not isinstance(value, str) or not INSTANT.fullmatch(value):
         return False
     try:
         datetime.fromisoformat(value[:-1])
+    except ValueError:
+        return False
+    return True
+
+
+def valid_night(value):
+    if not isinstance(value, str) or not DAY.fullmatch(value):
+        return False
+    try:
+        date.fromisoformat(value)
     except ValueError:
         return False
     return True
@@ -76,6 +91,48 @@ def read_calendar(observation):
     if proc.returncode != 0:
         raise ValueError(proc.stderr.decode("utf-8", errors="replace").strip())
     return json.loads(proc.stdout, object_pairs_hook=unique_object)
+
+
+def incident_set(values):
+    if (not isinstance(values, list)
+            or any(not isinstance(value, str) or not INCIDENT_ID.fullmatch(value) for value in values)
+            or len(values) != len(set(values))):
+        raise ValueError("Expected unique recovery incident IDs in failure bindings.")
+    return set(values)
+
+
+def failure_key(record):
+    return tuple(record[key] for key in FAILURE_IDENTITY)
+
+
+def has_open_failures(report, bindings, incidents):
+    if (not fields(bindings, "observed_at failures") or bindings["observed_at"] != report["observed_at"]
+            or not isinstance(bindings["failures"], list)):
+        raise ValueError("Expected failure bindings from the current calendar observation.")
+
+    outstanding = incident_set(incidents)
+    # The calendar includes unattributed confirmations in this same list.
+    confirmed = {failure_key(entry["record"]["result"]) for entry in report["failures"]}
+    bound = set()
+    seen_ids = set()
+    resolved_failures = set()
+    for row in bindings["failures"]:
+        if (not fields(row, "run_id run_attempt revision tree incident_ids resolved_incident_ids")
+                or not valid_identity(row) or not nonempty(row["revision"]) or not nonempty(row["tree"])):
+            raise ValueError("Invalid failure binding identity.")
+        key = failure_key(row)
+        if key not in confirmed or key in bound:
+            raise ValueError("Failure binding must identify one confirmed calendar failure exactly once.")
+        ids = incident_set(row["incident_ids"])
+        resolved = incident_set(row["resolved_incident_ids"])
+        if (not ids or ids & seen_ids or not resolved <= ids
+                or ids & outstanding != ids - resolved):
+            raise ValueError("Failure binding is inconsistent with current recovery incidents.")
+        bound.add(key)
+        seen_ids.update(ids)
+        if ids == resolved:
+            resolved_failures.add(key)
+    return bool(confirmed - resolved_failures)
 
 
 def fresh_snapshot(snapshot, now, entries):
@@ -106,7 +163,7 @@ def retain_attempts(known, entries, fresh, now):
                           or not selection["main_tip_verified"]):
             selection = None
         saved = known.setdefault(key, dict(zip(ATTEMPT, key), night=None, slot=None,
-                                           selection=None, ended=None, passed=False,
+                                           selection=None, first_execution_at=None, ended=None, passed=False,
                                            conflict=False))
         attributed_differently = (attributed and saved["night"] is not None
                                    and scope(saved) != (night, slot))
@@ -117,6 +174,11 @@ def retain_attempts(known, entries, fresh, now):
             saved.update(night=night, slot=slot)
         if saved["selection"] is None:
             saved["selection"] = selection
+        # Keep the earliest observed execution bound when a later read omits it.
+        executed = row["first_execution_at"]
+        earliest = saved.get("first_execution_at")
+        if executed is not None and executed <= now and (earliest is None or executed < earliest):
+            saved["first_execution_at"] = executed
         if fresh or not row["ended"]:
             saved["ended"] = row["ended"]
         if entry["full_pass"] and not saved["conflict"]:
@@ -133,15 +195,33 @@ def retain_attempts(known, entries, fresh, now):
     return holds
 
 
+def valid_receipt_fields(row):
+    return (fields(row, "reservation_id night slot run_id run_attempt used_at")
+            and nonempty(row["reservation_id"]) and valid_night(row["night"])
+            and type(row["slot"]) is int and row["slot"] > 0
+            and valid_identity(row) and instant(row["used_at"]))
+
+
+def precedes_attempt(used_at, record, now):
+    if record is None:
+        return True
+    selection = record["selection"]
+    bounds = (record.get("first_execution_at"), selection["at"] if selection is not None else None)
+    return all(bound is None or used_at <= bound <= now for bound in bounds)
+
+
 def valid_receipt(row, current, known, slots, reservations, now):
-    if not fields(row, "reservation_id night slot run_id run_attempt used_at"):
-        return False
-    if not isinstance(row["night"], str) or type(row["slot"]) is not int or row["slot"] <= 0:
-        return False
-    if not valid_identity(row) or not instant(row["used_at"]):
+    if not valid_receipt_fields(row):
         return False
     slot = slots.get(scope(row))
     if slot is None or not slot["due"] <= row["used_at"] <= now:
+        return False
+
+    key = identity(row)
+    saved = known.get(key)
+    entry = current.get(key)
+    record = entry["record"] if entry is not None else None
+    if not precedes_attempt(row["used_at"], saved, now) or not precedes_attempt(row["used_at"], record, now):
         return False
 
     previous = reservations.get(row["reservation_id"])
@@ -151,37 +231,34 @@ def valid_receipt(row, current, known, slots, reservations, now):
         if scope(previous) != scope(row) or row["used_at"] < previous["reserved_at"]:
             return False
 
-    key = identity(row)
-    record = current.get(key)
-    if record is None or known[key]["conflict"] or record["attribution_reason"] is not None:
-        return False
-    record = record["record"]
-    if scope(record) != scope(row):
-        return False
-    selection = record["selection"]
-    bounds = [record["first_execution_at"]]
-    if selection is not None:
-        bounds.append(selection["at"])
-    return all(bound is None or row["used_at"] <= bound <= now for bound in bounds)
+    # Older journals did not retain execution time. An attempt already present
+    # in such a journal needs that bound again before accepting a new receipt.
+    return (entry is not None and "first_execution_at" in saved and not saved["conflict"]
+            and entry["attribution_reason"] is None
+            and scope(record) == scope(row))
 
 
 def reconcile_receipts(state, rows, entries, known, slots, now):
     reservations = state["reservations"]
     unresolved = set(state["unresolved_reservations"])
     by_id = defaultdict(list)
+    invalid = set()
     for row in rows:
         token = row.get("reservation_id") if isinstance(row, dict) else None
-        if nonempty(token):
+        if not nonempty(token):
+            state["unidentified_reservation"] = True
+        elif valid_receipt(row, entries, known, slots, reservations, now):
             by_id[token].append(row)
         else:
-            state["unidentified_reservation"] = True
+            invalid.add(token)
 
+    unresolved.update(invalid)
     candidates = {}
     for token, records in by_id.items():
+        if token in invalid:
+            continue
         row = records[0]
-        if any(other != row for other in records) or not valid_receipt(
-            row, entries, known, slots, reservations, now
-        ):
+        if any(other != row for other in records):
             unresolved.add(token)
         else:
             candidates[token] = row
@@ -228,12 +305,12 @@ def reserve_retry(state, slots, nights, known, holds, now):
     return {"status": "none", "reasons": ["no-eligible-unused-retry"]}
 
 
-def apply_observation(state, report, policy, incidents, snapshot):
+def apply_observation(state, report, policy, incidents, open_failures, snapshot):
     now = report["observed_at"]
     known = {identity(row): row for row in state["attempts"]}
     decision = {
         "calendar": report, "outstanding_incident_ids": incidents,
-        "confirmed_stop": bool(incidents or report["failures"]), "alerts": [],
+        "confirmed_stop": bool(incidents or open_failures), "alerts": [],
         "unknown_nights": [], "attempt_history": state["attempts"],
         "alert_history": list(state["notices"].values()),
     }
@@ -269,46 +346,125 @@ def apply_observation(state, report, policy, incidents, snapshot):
     return decision
 
 
+def private_journal_path(state_path):
+    state_path = Path(state_path)
+    parent = state_path.parent.stat()
+    if parent.st_mode & 0o077 or parent.st_uid != os.getuid() or state_path.is_symlink():
+        raise ValueError("Use a state file in an owner-only directory.")
+    return state_path
+
+
 def decide(observation, state_path):
     """Return a proposed decision, committing only local journal changes."""
-    if not fields(observation, "calendar outstanding_incident_ids reconciliation"):
+    if not (fields(observation, REQUIRED_INPUT) or fields(observation, REQUIRED_INPUT + " failure_bindings")):
         raise ValueError("Expected calendar, outstanding_incident_ids and reconciliation.")
     incidents = observation["outstanding_incident_ids"]
     if not isinstance(incidents, list) or not all(map(nonempty, incidents)):
         raise ValueError("Invalid incident IDs.")
     report = read_calendar(observation["calendar"])
     policy = observation["calendar"]["policy"]
+    open_failures = bool(report["failures"])
+    if "failure_bindings" in observation:
+        open_failures = has_open_failures(report, observation["failure_bindings"], incidents)
 
-    state_path = Path(state_path)
-    parent = state_path.parent.stat()
-    if parent.st_mode & 0o077 or parent.st_uid != os.getuid() or state_path.is_symlink():
-        raise ValueError("Use a state file in an owner-only directory.")
+    state_path = private_journal_path(state_path)
     with closing(sqlite3.connect(state_path, timeout=10)) as db, db:
         # Lock before reading current claims. The caller can only see a grant after commit.
         db.execute("BEGIN IMMEDIATE")
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1):
+        if version not in (0, JOURNAL_VERSION):
             raise ValueError("Unsupported retry journal version.")
         db.execute("CREATE TABLE IF NOT EXISTS retry_state (id INTEGER PRIMARY KEY, data TEXT NOT NULL)")
-        db.execute("PRAGMA user_version = 1")
+        db.execute(f"PRAGMA user_version = {JOURNAL_VERSION}")
         stored = db.execute("SELECT data FROM retry_state WHERE id = 1").fetchone()
         state = json.loads(stored[0], object_pairs_hook=unique_object) if stored else {
             "policy": policy, "last_at": None, "attempts": [], "notices": {}, "reservations": {},
             "unresolved_reservations": [], "unidentified_reservation": False,
         }
-        decision = apply_observation(state, report, policy, sorted(set(incidents)),
+        decision = apply_observation(state, report, policy, sorted(set(incidents)), open_failures,
                                      observation["reconciliation"])
         db.execute("INSERT OR REPLACE INTO retry_state VALUES (1, ?)", (json.dumps(state),))
     return decision
 
 
+def read_journal(state_path):
+    path = private_journal_path(state_path)
+    if not stat.S_ISREG(path.stat().st_mode):
+        raise ValueError("Expected a regular retry journal file.")
+    # SQLite's read-only WAL connections can create sidecar files. The retry
+    # journal uses rollback journaling. Check the SQLite format bytes before
+    # opening the connection and let SQLite take its normal read lock.
+    with path.open("rb") as journal:
+        header = journal.read(20)
+    if header[:16] != b"SQLite format 3\x00" or header[18:20] != b"\x01\x01":
+        raise ValueError("Expected a SQLite retry journal in rollback mode.")
+    with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True, timeout=10)) as db:
+        db.execute("BEGIN")
+        if db.execute("PRAGMA user_version").fetchone() != (JOURNAL_VERSION,):
+            raise ValueError("Unsupported retry journal version.")
+        if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+            raise ValueError("Corrupt retry journal.")
+        rows = db.execute("SELECT id, data FROM retry_state").fetchall()
+    if len(rows) != 1 or rows[0][0] != 1 or not isinstance(rows[0][1], str):
+        raise ValueError("Missing or invalid retry journal state.")
+    state = json.loads(rows[0][1], object_pairs_hook=unique_object, parse_constant=reject_constant)
+    if (not fields(state, "policy last_at attempts notices reservations unresolved_reservations "
+                          "unidentified_reservation")
+            or not instant(state["last_at"]) or not isinstance(state["policy"], dict)
+            or not isinstance(state["attempts"], list) or not isinstance(state["notices"], dict)
+            or not isinstance(state["reservations"], dict)
+            or not isinstance(state["unresolved_reservations"], list)
+            or type(state["unidentified_reservation"]) is not bool):
+        raise ValueError("Invalid retry journal state.")
+    return state
+
+
+def alert_history(state):
+    for night, notice in state["notices"].items():
+        if (not fields(notice, "kind night proposed_at") or notice["kind"] != "unknown-night"
+                or not valid_night(night) or notice["night"] != night or not instant(notice["proposed_at"])
+                or not night <= notice["proposed_at"][:10] or notice["proposed_at"] > state["last_at"]):
+            raise ValueError("Invalid alert proposal in retry journal.")
+    return list(state["notices"].values())
+
+
+def pending_reservations(state):
+    pending = []
+    for token, reservation in state["reservations"].items():
+        if (not nonempty(token) or not fields(reservation, "night slot reserved_at receipt")
+                or not valid_night(reservation["night"]) or type(reservation["slot"]) is not int
+                or reservation["slot"] <= 0):
+            raise ValueError("Invalid reservation in retry journal.")
+        used = reservation["receipt"]
+        reserved_at = reservation["reserved_at"]
+        if reserved_at is not None and (not instant(reserved_at) or reserved_at > state["last_at"]
+                                        or reservation["night"] > reserved_at[:10]):
+            raise ValueError("Invalid reservation time in retry journal.")
+        if used is None:
+            if reserved_at is None:
+                raise ValueError("Missing reservation time in retry journal.")
+            pending.append({"reservation_id": token, "night": reservation["night"],
+                            "slot": reservation["slot"], "reserved_at": reserved_at})
+        elif (not valid_receipt_fields(used) or used["reservation_id"] != token
+              or scope(used) != scope(reservation) or used["used_at"] > state["last_at"]
+              or (reserved_at is not None and used["used_at"] < reserved_at)):
+            raise ValueError("Invalid reservation receipt in retry journal.")
+    return pending
+
+
 def main():
+    args = sys.argv[1:]
+    readers = {"--alerts": alert_history, "--pending": pending_reservations}
     try:
-        if len(sys.argv) != 2:
-            raise ValueError("Supply the journal path and one observation on standard input.")
-        observation = json.loads(sys.stdin.buffer.read().decode("utf-8"),
-                                 object_pairs_hook=unique_object, parse_constant=reject_constant)
-        output = json.dumps(decide(observation, sys.argv[1]), allow_nan=False)
+        if len(args) == 2 and args[0] in readers:
+            result = readers[args[0]](read_journal(args[1]))
+        elif len(args) == 1 and args[0] not in readers:
+            observation = json.loads(sys.stdin.buffer.read().decode("utf-8"),
+                                     object_pairs_hook=unique_object, parse_constant=reject_constant)
+            result = decide(observation, args[0])
+        else:
+            raise ValueError("Supply a journal path with an observation on stdin, or use --alerts or --pending.")
+        output = json.dumps(result, allow_nan=False)
     except (OSError, ValueError, sqlite3.Error, OverflowError, RecursionError) as error:
         print(f"Retry decision unavailable: {error}", file=sys.stderr)
         return 2

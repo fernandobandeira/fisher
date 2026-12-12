@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Offline ticket fixtures for the retry and notification component."""
 
-from pathlib import Path
+from contextlib import closing
 import json
+from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
@@ -17,6 +18,8 @@ NEXT = "2026-12-15"
 POLICY = {"first_night": NIGHT, "selection_time": "01:23", "deadline_minutes": 90,
           "retry_offsets_minutes": [138, 246]}
 INCIDENT = "R101-attempt1-part1"
+FIRST_FINDING = "a" * 64
+SECOND_FINDING = "b" * 64
 
 
 def at(clock, night=NIGHT):
@@ -49,6 +52,17 @@ def receipt(token, *, run=102, night=NIGHT, slot=1, used="03:41:00", run_attempt
             "run_attempt": run_attempt, "used_at": at(used, night)}
 
 
+def failure_binding(record, ids=(FIRST_FINDING,), resolved=(FIRST_FINDING,)):
+    return {key: record["result"][key] for key in ("run_id", "run_attempt", "revision", "tree")} | {
+        "incident_ids": list(ids), "resolved_incident_ids": list(resolved),
+    }
+
+
+def bind_failures(read, *bindings):
+    return dict(read, failure_bindings={"observed_at": read["calendar"]["now"],
+                                        "failures": list(bindings)})
+
+
 def handoff_trace():
     partial = attempt()
     failed = dict(partial, result=dict(partial["result"], status="failed"))
@@ -69,13 +83,258 @@ class Retry(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.state = Path(self.directory.name) / "retry.sqlite"
 
-    def command(self):
-        return [sys.executable, "-IB", str(HERE / "nightly-mutation-retry"), str(self.state)]
+    def command(self, *flags):
+        return [sys.executable, "-IB", str(HERE / "nightly-mutation-retry"), *flags, str(self.state)]
 
     def run_read(self, read):
         proc = subprocess.run(self.command(), input=json.dumps(read).encode(), capture_output=True)
         self.assertEqual(proc.returncode, 0, proc.stderr.decode())
         return json.loads(proc.stdout)
+
+    def assert_unavailable(self, proc):
+        self.assertEqual(proc.returncode, 2, proc.stderr.decode())
+        self.assertEqual(proc.stdout, b"")
+        self.assertTrue(proc.stderr.strip())
+
+    def crash_after_commit(self, read):
+        proc = subprocess.run(
+            [sys.executable, "-IB", "-c",
+             "import json, os, runpy, sys; "
+             "runpy.run_path(sys.argv[1])['decide'](json.load(sys.stdin), sys.argv[2]); os._exit(76)",
+             str(HERE / "nightly-mutation-retry"), str(self.state)],
+            input=json.dumps(read).encode(), capture_output=True,
+        )
+        self.assertEqual(proc.returncode, 76, proc.stderr.decode())
+        self.assertEqual(proc.stdout, b"")
+
+    def test_resolved_history_preserves_calendar_and_requires_fresh_reconciliation(self):
+        historical = attempt(ended=True, result="failed")
+        read = observation("03:41:00", [historical], night=NEXT)
+        legacy = self.run_read(read)
+        self.assertTrue(legacy["confirmed_stop"])
+        self.assertEqual(legacy["retry"]["reasons"], ["confirmed-stop"])
+
+        repaired = bind_failures(read, failure_binding(historical))
+        stale = dict(repaired, reconciliation=dict(repaired["reconciliation"], acquired_at=at("03:40:59", NEXT)))
+        held = self.run_read(stale)
+        self.assertFalse(held["confirmed_stop"])
+        self.assertEqual(held["retry"]["reasons"], ["fresh-reconciliation-required"])
+        current = self.run_read(repaired)
+        self.assertEqual(current["calendar"], legacy["calendar"])
+        self.assertEqual([night["status"] for night in current["calendar"]["nights"]], ["failed", "unknown"])
+        self.assertEqual(current["unknown_nights"], [NEXT])
+        self.assertFalse(current["confirmed_stop"])
+        self.assertEqual(current["retry"]["status"], "reserved")
+        self.assertEqual(current["retry"]["reservation"]["night"], NEXT)
+        self.assertEqual(current["retry"]["reservation"]["slot"], 1)
+
+    def test_all_findings_on_one_attempt_must_be_resolved(self):
+        historical = attempt(ended=True, result="failed")
+        ids = (FIRST_FINDING, SECOND_FINDING)
+        binding = failure_binding(historical, ids)
+        read = observation("03:41:00", [historical], night=NEXT, incidents=[SECOND_FINDING])
+        held = self.run_read(bind_failures(read, binding))
+        self.assertTrue(held["confirmed_stop"])
+        self.assertEqual(held["retry"]["reasons"], ["confirmed-stop"])
+        released = dict(read, outstanding_incident_ids=[])
+        # A missing outstanding ID cannot make an incompletely resolved row clear.
+        proc = subprocess.run(self.command(), input=json.dumps(bind_failures(released, binding)).encode(),
+                              capture_output=True)
+        self.assert_unavailable(proc)
+        current = self.run_read(bind_failures(released, failure_binding(historical, ids, ids)))
+        self.assertFalse(current["confirmed_stop"])
+        self.assertEqual(current["retry"]["status"], "reserved")
+
+    def test_new_or_unattributed_failure_is_not_covered_by_historical_repair(self):
+        historical = attempt(ended=True, result="failed")
+        current = dict(attempt(run=201, night=NEXT, ended=True, result="failed"), night=None)
+        binding = failure_binding(historical)
+        read = observation("03:41:00", [historical, current], night=NEXT)
+        missing = self.run_read(bind_failures(read, binding))
+        self.assertTrue(missing["confirmed_stop"])
+        self.assertEqual(missing["retry"]["status"], "held")
+        read["outstanding_incident_ids"] = [SECOND_FINDING]
+        unresolved = self.run_read(bind_failures(read, binding, failure_binding(current, (SECOND_FINDING,), ())))
+        self.assertTrue(unresolved["confirmed_stop"])
+        self.assertEqual(len(unresolved["calendar"]["failures"]), 2)
+        self.assertEqual(unresolved["calendar"]["unattributed"][0]["record"], current)
+        read["outstanding_incident_ids"] = []
+        resolved = self.run_read(bind_failures(read, binding, failure_binding(current, (SECOND_FINDING,),
+                                                                               (SECOND_FINDING,))))
+        self.assertFalse(resolved["confirmed_stop"])
+        self.assertEqual(resolved["retry"]["reasons"], ["ambiguous-attempt"])
+
+    def test_invalid_bindings_cannot_update_state(self):
+        historical = attempt(run=1, ended=True, result="failed")
+        second = attempt(run=2, ended=True, result="failed")
+        read = observation("03:41:00", [historical, second], night=NEXT)
+        binding = failure_binding(historical)
+        other = failure_binding(second, (SECOND_FINDING,), (SECOND_FINDING,))
+        for invalid in (
+            None, True, {"observed_at": at("03:40:59", NEXT), "failures": [binding, other]},
+            {"observed_at": at("03:41:01", NEXT), "failures": [binding, other]},
+            {"observed_at": read["calendar"]["now"], "failures": {}},
+            *(bind_failures(read, bad, other)["failure_bindings"] for bad in (
+                dict(binding, run_id=True), dict(binding, run_attempt=2), dict(binding, revision="B"),
+                dict(binding, tree="tB"), dict(binding, tree=[]), dict(binding, resolved=True),
+                dict(binding, incident_ids=[]), dict(binding, incident_ids=[FIRST_FINDING] * 2),
+                dict(binding, incident_ids=[FIRST_FINDING.upper()]),
+                dict(binding, incident_ids=[{}]),
+                dict(binding, resolved_incident_ids=[FIRST_FINDING] * 2),
+                dict(binding, resolved_incident_ids=[SECOND_FINDING]),
+            )),
+            bind_failures(read, binding, binding, other)["failure_bindings"],
+            bind_failures(read, binding, failure_binding(second))["failure_bindings"],
+        ):
+            with self.subTest(binding=invalid):
+                payload = dict(read, failure_bindings=invalid)
+                self.assert_unavailable(subprocess.run(self.command(), input=json.dumps(payload).encode(),
+                                                       capture_output=True))
+                self.assertFalse(self.state.exists())
+        payload = bind_failures(dict(read, outstanding_incident_ids=[FIRST_FINDING]), binding, other)
+        self.assert_unavailable(subprocess.run(self.command(), input=json.dumps(payload).encode(),
+                                               capture_output=True))
+        self.assertFalse(self.state.exists())
+
+    def test_alert_read_recovers_commit_before_acknowledgement(self):
+        self.state = self.state.with_name("retry ?#%.sqlite")
+        self.crash_after_commit(observation("02:53:00"))
+        first = {"kind": "unknown-night", "night": NIGHT, "proposed_at": at("02:53:00")}
+        second = {"kind": "unknown-night", "night": NEXT, "proposed_at": at("02:53:00", NEXT)}
+        for expected in ([first], [first, second]):
+            before = self.state.read_bytes(), self.state.stat().st_mtime_ns, set(self.state.parent.iterdir())
+            for _ in range(2):
+                alerts = subprocess.run(self.command("--alerts"), input=b"unused", capture_output=True)
+                self.assertEqual(alerts.returncode, 0, alerts.stderr.decode())
+                self.assertEqual(json.loads(alerts.stdout), expected)
+                self.assertEqual(
+                    (self.state.read_bytes(), self.state.stat().st_mtime_ns, set(self.state.parent.iterdir())),
+                    before,
+                )
+            if expected == [first]:
+                followup = self.run_read(observation("02:53:00", night=NEXT))
+                self.assertEqual(followup["alerts"], [second])
+                self.assertEqual(followup["retry"]["status"], "none")
+        self.assertEqual(self.run_read(observation("03:41:00", night=NEXT))["retry"]["status"], "reserved")
+
+    def test_readback_distinguishes_empty_from_unavailable(self):
+        flags = ("--alerts", "--pending")
+        for flag in flags:
+            self.assert_unavailable(subprocess.run(self.command(flag), input=b"", capture_output=True))
+        self.assertFalse(self.state.exists())
+        self.run_read(observation("02:52:59"))
+        for flag in flags:
+            empty = subprocess.run(self.command(flag), input=b"", capture_output=True)
+            self.assertEqual(empty.returncode, 0, empty.stderr.decode())
+            self.assertEqual(json.loads(empty.stdout), [])
+        original = self.state.read_bytes()
+        for sql in ("PRAGMA user_version = 0", "PRAGMA user_version = 2", "DELETE FROM retry_state",
+                    "UPDATE retry_state SET data = '{}'", "UPDATE retry_state SET data = 'invalid JSON'",
+                    "PRAGMA journal_mode = WAL"):
+            with self.subTest(sql=sql):
+                self.state.write_bytes(original)
+                with closing(sqlite3.connect(self.state)) as db, db:
+                    db.execute(sql).fetchall()
+                before = self.state.read_bytes(), set(self.state.parent.iterdir())
+                for flag in flags:
+                    self.assert_unavailable(subprocess.run(self.command(flag), input=b"", capture_output=True))
+                self.assertEqual((self.state.read_bytes(), set(self.state.parent.iterdir())), before)
+        self.state.write_bytes(b"not a SQLite journal")
+        for flag in flags:
+            self.assert_unavailable(subprocess.run(self.command(flag), input=b"", capture_output=True))
+
+    def test_pending_read_recovers_commit_before_response(self):
+        self.crash_after_commit(observation("03:41:00"))
+        before = self.state.read_bytes(), self.state.stat().st_mtime_ns, set(self.state.parent.iterdir())
+        pending = subprocess.run(self.command("--pending"), input=b"", capture_output=True)
+        self.assertEqual(pending.returncode, 0, pending.stderr.decode())
+        reservations = json.loads(pending.stdout)
+        self.assertEqual(len(reservations), 1)
+        grant = reservations[0]
+        self.assertEqual(grant, {"night": NIGHT, "slot": 1, "reserved_at": at("03:41:00"),
+                                 "reservation_id": grant["reservation_id"]})
+        self.assertTrue(grant["reservation_id"])
+        repeated = subprocess.run(self.command("--pending"), input=b"", capture_output=True)
+        self.assertEqual(repeated.stdout, pending.stdout)
+        self.assertEqual((self.state.read_bytes(), self.state.stat().st_mtime_ns, set(self.state.parent.iterdir())),
+                         before)
+        held = self.run_read(observation("03:42:00"))
+        self.assertEqual(held["retry"]["reasons"], ["reservation-unreconciled"])
+        running = attempt(run=102, slot=1, clock="03:41:02", execution="03:41:03")
+        exact = receipt(grant["reservation_id"])
+        reconciled = self.run_read(observation("03:43:00", [running], receipts=[exact]))
+        self.assertEqual(reconciled["retry"]["reasons"], ["live-attempt"])
+        ended = dict(running, ended=True)
+        replay = self.run_read(observation("03:44:00", [ended], receipts=[exact]))
+        self.assertEqual(replay["retry"]["status"], "none")
+        pending = subprocess.run(self.command("--pending"), input=b"", capture_output=True)
+        self.assertEqual(pending.returncode, 0, pending.stderr.decode())
+        self.assertEqual(json.loads(pending.stdout), [])
+
+    def test_receipt_rejects_hour_24(self):
+        granted = self.run_read(observation("03:41:00"))["retry"]["reservation"]
+        row = attempt(run=102, slot=1, ended=True)
+        row.update(selection=None, first_execution_at=None, result=None)
+        bad = receipt(granted["reservation_id"], used="24:00:00")
+        output = self.run_read(observation("03:41:00", [row], night=NEXT, receipts=[bad]))
+        self.assertEqual(output["retry"]["status"], "held")
+        self.assertEqual(output["retry"]["reasons"], ["ambiguous-reservation", "reservation-unreconciled"])
+
+    def test_numeric_alias_receipts_hold_in_both_orders(self):
+        row = attempt(run=1, slot=1, clock="03:41:02", execution="03:41:03", ended=True)
+        for key in ("slot", "run_id", "run_attempt"):
+            for alias in (True, 1.0):
+                for bad_first in (True, False):
+                    with self.subTest(key=key, alias=alias, bad_first=bad_first):
+                        self.state = self.state.with_name(f"{key}-{alias}-{bad_first}.sqlite")
+                        grant = self.run_read(observation("03:41:00"))["retry"]["reservation"]
+                        good = receipt(grant["reservation_id"], run=1)
+                        bad = dict(good, **{key: alias})
+                        receipts = [bad, good] if bad_first else [good, bad]
+                        output = self.run_read(observation("05:29:00", [row], receipts=receipts))
+                        self.assertEqual(output["retry"]["status"], "held")
+                        self.assertEqual(output["retry"]["reasons"],
+                                         ["ambiguous-reservation", "reservation-unreconciled"])
+                        corrected = self.run_read(observation("05:30:00", [row], receipts=[good, good]))
+                        self.assertEqual(corrected["retry"]["status"], "reserved")
+
+    def test_receipt_respects_retained_selection_and_execution(self):
+        for selection, execution in ((True, False), (False, True), (True, True)):
+            with self.subTest(selection=selection, execution=execution):
+                self.state = self.state.with_name(f"{selection}-{execution}.sqlite")
+                grant = self.run_read(observation("03:41:00"))["retry"]["reservation"]
+                row = attempt(run=102, slot=1, clock="03:41:02", execution="03:41:03", result=None)
+                if not selection:
+                    row["selection"] = None
+                if not execution:
+                    row["first_execution_at"] = None
+                self.run_read(observation("03:42:00", [row]))
+                terminal = dict(row, selection=None, first_execution_at=None, ended=True)
+                late = receipt(grant["reservation_id"], used="03:43:00")
+                held = self.run_read(observation("05:29:00", [terminal], receipts=[late]))
+                self.assertEqual(held["retry"]["status"], "held")
+                self.assertEqual(held["retry"]["reasons"],
+                                 ["ambiguous-reservation", "reservation-unreconciled"])
+                correct = receipt(grant["reservation_id"])
+                output = self.run_read(observation("05:30:00", [terminal], receipts=[correct]))
+                self.assertEqual(output["retry"]["reservation"]["slot"], 2)
+
+    def test_legacy_attempt_execution_requires_fresh_bound(self):
+        grant = self.run_read(observation("03:41:00"))["retry"]["reservation"]
+        row = dict(attempt(run=102, slot=1, execution="03:41:03", result=None), selection=None)
+        self.run_read(observation("03:42:00", [row]))
+        with closing(sqlite3.connect(self.state)) as db, db:
+            raw, = db.execute("SELECT data FROM retry_state").fetchone()
+            state = json.loads(raw)
+            state["attempts"][0].pop("first_execution_at", None)
+            db.execute("UPDATE retry_state SET data = ?", (json.dumps(state),))
+        verified = receipt(grant["reservation_id"])
+        terminal = dict(row, first_execution_at=None, ended=True)
+        held = self.run_read(observation("05:29:00", [terminal], receipts=[verified]))
+        self.assertEqual(held["retry"]["status"], "held")
+        self.assertIn("reservation-unreconciled", held["retry"]["reasons"])
+        updated = self.run_read(observation("05:30:00", [dict(row, ended=True)], receipts=[verified]))
+        self.assertEqual(updated["retry"]["reservation"]["slot"], 2)
 
     def test_deadline_missing_and_duplicate(self):
         first = self.run_read(observation("02:52:59"))
@@ -157,7 +416,7 @@ class Retry(unittest.TestCase):
         self.assertIn("confirmed-stop", result["retry"]["reasons"])
 
     def test_attempt_cannot_be_reattributed_by_receipt(self):
-        original = attempt(run=102, ended=True)
+        original = dict(attempt(run=102, ended=True), selection=None, first_execution_at=None, result=None)
         self.run_read(observation("02:53:00", [original]))
         shifted = dict(original, slot=1, selection=None, first_execution_at=None)
         output = self.run_read(observation("03:42:00", [shifted], receipts=[receipt("historic")]))
@@ -294,21 +553,37 @@ class Retry(unittest.TestCase):
 
 CONTROLS = [
     ('if night not in state["notices"]:', "if True:", "test_deadline_missing_and_duplicate"),
-    ('bool(incidents or report["failures"])', 'bool(report["failures"])', "test_shared_trace"),
-    ('bool(incidents or report["failures"])', 'bool(incidents)', "test_live_failure_at_each_boundary"),
+    ('bool(incidents or open_failures)', 'bool(open_failures)', "test_shared_trace"),
+    ('bool(incidents or open_failures)', 'bool(incidents)', "test_live_failure_at_each_boundary"),
     ('if fresh:\n        reconcile_receipts', 'if fresh and "live-attempt" not in holds:\n        reconcile_receipts',
      "test_consumption_survives_live_exit"),
-    ('unresolved.add(token)\n        else:', 'pass\n        else:', "test_reservation_ambiguity_survives_missing_snapshot"),
-    ('or known[key]["conflict"] or', "or", "test_attempt_cannot_be_reattributed_by_receipt"),
+    ('invalid.add(token)', 'pass', "test_reservation_ambiguity_survives_missing_snapshot"),
+    ('and not saved["conflict"]\n            and entry["attribution_reason"]',
+     'and entry["attribution_reason"]',
+     "test_attempt_cannot_be_reattributed_by_receipt"),
     ('if any(row["receipt"] is None for row in state["reservations"].values()):',
      'if False:', "test_competing_processes_and_restart"),
     ('occupied.update(scope(row) for row in state["reservations"].values())',
      'occupied.update(key for key in slots if any(key[1] == row["slot"] for row in state["reservations"].values()))',
      "test_two_nights_same_slot"),
-    ('    if not fields(observation, "calendar outstanding_incident_ids reconciliation"):',
+    ('    if not (fields(observation, REQUIRED_INPUT) or fields(observation, REQUIRED_INPUT + " failure_bindings")):',
      '    observation.setdefault("outstanding_incident_ids", [])\n'
-     '    if not fields(observation, "calendar outstanding_incident_ids reconciliation"):',
+     '    if not (fields(observation, REQUIRED_INPUT) or fields(observation, REQUIRED_INPUT + " failure_bindings")):',
      "test_missing_incident_list_blocks_due_retry"),
+    ("return bool(confirmed - resolved_failures)", "return bool(confirmed)",
+     "test_resolved_history_preserves_calendar_and_requires_fresh_reconciliation"),
+    ("or ids & outstanding != ids - resolved", "or False",
+     "test_all_findings_on_one_attempt_must_be_resolved"),
+    ('elif valid_receipt(row, entries, known, slots, reservations, now):',
+     'elif by_id[token] or valid_receipt(row, entries, known, slots, reservations, now):',
+     "test_numeric_alias_receipts_hold_in_both_orders"),
+    ('if not precedes_attempt(row["used_at"], saved, now) or not precedes_attempt(row["used_at"], record, now):',
+     'if not precedes_attempt(row["used_at"], record, now):',
+     "test_receipt_respects_retained_selection_and_execution"),
+    ('and "first_execution_at" in saved and not saved["conflict"]', 'and not saved["conflict"]',
+     "test_legacy_attempt_execution_requires_fresh_bound"),
+    ('return list(state["notices"].values())', 'return []', "test_alert_read_recovers_commit_before_acknowledgement"),
+    ('return pending', 'return []', "test_pending_read_recovers_commit_before_response"),
 ]
 
 

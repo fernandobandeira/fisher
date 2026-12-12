@@ -33,6 +33,14 @@ def write_json(path, value):
     path.write_text(json.dumps(value))
 
 
+def repeated_members(key, value, alternate):
+    member = f"{json.dumps(key)}: {json.dumps(value)}"
+    other = f"{json.dumps(key)}: {json.dumps(alternate)}"
+    return [(member, f"{first}, {second}") for first, second in (
+        (member, other), (other, member), (member, member),
+    )]
+
+
 class NightlyResultTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -152,6 +160,226 @@ class NightlyResultTest(unittest.TestCase):
         if reason is not None:
             self.assertIn(reason, "\n".join(result["reasons"]))
         return result
+
+    def sibling_outcomes(self):
+        for summary, reason in (
+            ("MissedMutant", "second mutant survived"),
+            ("CaughtMutant", "no longer survives"),
+            ("Timeout", "second mutant timed out"),
+        ):
+            # A fixture may already have a reviewed entry for the first mutant.
+            self.registry[:] = [entry for entry in self.registry
+                                if entry["replacement"] != self.mutants[1]["replacement"]]
+            if summary == "CaughtMutant":
+                self.reviewed(1)
+            self.part(1, summary)
+            yield reason
+        self.part(1)
+
+    def result_from_output(self, raw, returncode, *, attestation_text=None, tree=TREE):
+        self.attestation.write_text(
+            json.dumps(self.metadata) if attestation_text is None else attestation_text,
+        )
+        return self.nightly.validate_result(self.options, tree, raw, returncode)
+
+    def assert_rejected_output(self, raw, returncode, **kwargs):
+        result = self.result_from_output(raw, returncode, **kwargs)
+        self.assertEqual(result["status"], "unknown", result)
+        self.assertEqual(result["verified_parts"], [], result)
+        return result
+
+    def test_duplicate_attempt_keys_supply_no_trusted_parts(self):
+        self.mutants.extend({**self.mutants[0], "name": f"mutant {part}", "replacement": f"change {part}"}
+                            for part in range(2, 16))
+        all_parts = list(range(16))
+        self.metadata.update(part_count=16, verified_parts=all_parts)
+        for part in all_parts:
+            self.part(part)
+        self.assert_verdict("passed")
+        clean = json.dumps(self.metadata)
+        replacements = (
+            *repeated_members("run_attempt", 2, 1),
+            *repeated_members("verified_parts", all_parts, all_parts[:-1]),
+            ('"run_attempt": 2', r'"run_\u0061ttempt": 2, "run_attempt": 2'),
+        )
+        for old, new in replacements:
+            with self.subTest(new=new):
+                self.part(0)
+                ambiguous = clean.replace(old, new)
+                result = self.assert_verdict("unknown", "Duplicate JSON key", attestation_text=ambiguous)
+                self.assertEqual(result["verified_parts"], [])
+
+                self.part(0, "MissedMutant")
+                result = self.assert_verdict("unknown", "Duplicate JSON key", attestation_text=ambiguous)
+                self.assertEqual(result["verified_parts"], [])
+                for reason in self.sibling_outcomes():
+                    # A separate, valid attestation authenticates only the sibling.
+                    attested_sibling = json.dumps({**self.metadata, "verified_parts": [1]})
+                    verified = self.assert_verdict("failed", reason, attestation_text=attested_sibling)
+                    self.assertEqual(verified["verified_parts"], [1])
+                    result = self.assert_verdict("unknown", "Duplicate JSON key", attestation_text=ambiguous)
+                    self.assertEqual(result["verified_parts"], [])
+
+    def test_duplicate_output_cannot_supply_a_verdict_or_replace_verified_evidence(self):
+        self.part(0)
+        self.part(1)
+        passed = self.assert_verdict("passed")
+        self.part(0, "MissedMutant")
+        failed = self.assert_verdict("failed", "first mutant survived")
+        for clean, code, alternate in ((passed, 0, "failed"), (failed, 1, "passed")):
+            raw = json.dumps(clean)
+            replacements = (
+                *repeated_members("status", clean["status"], alternate),
+                *repeated_members("run_attempt", 2, 1),
+                *repeated_members("verified_parts", [0, 1], [0]),
+                ('"reasons": [', '"detail": {"nested": [{"key": 1, "key": 1}]}, "reasons": ['),
+            )
+            for old, new in replacements:
+                with self.subTest(new=new, code=code):
+                    ambiguous = raw.replace(old, new)
+                    rejected = self.assert_rejected_output(ambiguous, code)
+                    self.assertIn("Duplicate JSON key", rejected["reasons"][0])
+                    self.part(0)
+                    for reason in self.sibling_outcomes():
+                        attested_sibling = json.dumps({**self.metadata, "verified_parts": [1]})
+                        sibling = self.assert_verdict("failed", reason, attestation_text=attested_sibling)
+                        accepted = self.result_from_output(
+                            json.dumps(sibling), 1, attestation_text=attested_sibling,
+                        )
+                        self.assert_rejected_output(ambiguous, code)
+                        self.assertEqual(accepted, sibling)
+                        self.assertEqual(accepted["verified_parts"], [1])
+
+    def test_result_is_bound_to_identity_process_status_and_attested_parts(self):
+        self.part(0)
+        self.part(1)
+        passed = self.assert_verdict("passed")
+        self.assertEqual(self.result_from_output(json.dumps(passed), 0), passed)
+        for changes, code in (
+            ({"revision": "c" * 40}, 0), ({"tree": "c" * 40}, 0), ({"tree": None}, 0),
+            ({"run_id": 92}, 0), ({"run_attempt": 1}, 0), ({"run_attempt": 2.0}, 0),
+            ({"verified_parts": [0]}, 0), ({"verified_parts": [0, 0, 1]}, 0),
+            ({"verified_parts": [0, True]}, 0), ({"verified_parts": [0, 2]}, 0),
+            ({"verified_parts": [], "status": "failed"}, 1),
+            ({"reasons": []}, 0), ({"reasons": ["valid", {"extra": 1}]}, 0),
+            ({}, 1), ({}, 2), ({}, False), ({}, 0.0), ({}, -9),
+            ({"status": "unexpected"}, 0),
+        ):
+            with self.subTest(changes=changes, code=code):
+                self.assert_rejected_output(json.dumps({**passed, **changes}), code)
+        self.assert_rejected_output(json.dumps(passed), 0, tree=None)
+        self.assert_rejected_output(json.dumps(passed) * 2, 0)
+        self.assert_rejected_output("", 0)
+        self.assert_rejected_output(json.dumps(passed), 0, attestation_text='{"run_attempt": 2, "run_attempt": 2}')
+
+        self.part(0, "MissedMutant")
+        self.metadata["verified_parts"] = [0]
+        failed = self.assert_verdict("failed", "first mutant survived")
+        self.assertEqual(self.result_from_output(json.dumps(failed), 1), failed)
+        self.assert_rejected_output(json.dumps({**failed, "verified_parts": [0, 1]}), 1)
+        self.assert_rejected_output(json.dumps(failed), 1, attestation_text=json.dumps({
+            **self.metadata, "run_attempt": 1,
+        }))
+        self.assert_rejected_output(json.dumps(failed), 1, attestation_text=json.dumps({
+            **self.metadata, "verified_parts": [0, 0],
+        }))
+        self.part(0)
+        partial = self.assert_verdict("unknown", "mutation-part-1")
+        self.assertEqual(self.result_from_output(json.dumps(partial), 2), partial)
+
+    def add_compiler_error(self, path):
+        mutant = self.mutants[0]
+        report_path = path / "outcomes.json"
+        report = json.loads(report_path.read_text())
+        report["outcomes"][1]["phase_results"] = [{"phase": "Build", "process_status": {"Failure": 101}}]
+        write_json(report_path, report)
+        (path / "scenario.log").write_text(json.dumps({
+            "reason": "compiler-message", "package_id": "path+file:///fixture#fixture@0.1.0",
+            "message": {"level": "error", "message": "Fixture source error",
+                        "spans": [{"file_name": mutant["file"], "is_primary": True}]},
+        }) + "\n")
+
+    def add_watchdog_record(self, path):
+        executable = "/target/fixture-abc"
+        (path / self.guard.KILL_LOG).write_text(
+            "Mutation watchdog killed fixture-abc (PID 42, memory 30 KiB) with SIGKILL. "
+            "per-process limit 20 KiB, combined memory 30 KiB.\t"
+            + json.dumps({"baseline": False, "scenario": "scenario.log", "executable": executable}) + "\n",
+        )
+        with (path / "scenario.log").open("a") as stream:
+            stream.write(json.dumps({
+                "reason": "compiler-artifact", "package_id": "path+file:///fixture#fixture@0.1.0",
+                "executable": executable, "profile": {"test": True},
+                "target": {"kind": ["lib"], "name": "fixture"},
+            }) + "\n")
+
+    def test_duplicate_uploaded_keys_invalidate_only_their_part(self):
+        for name, summary, key, value, alternate, prepare in (
+            ("mutants.json", "MissedMutant", "line", 1, 99, None),
+            ("outcomes.json", "MissedMutant", "line", 1, 99, None),
+            ("outcomes.json", "CaughtMutant", "Failure", 100, 101, None),
+            ("scenario.log", "Unviable", "is_primary", True, False, self.add_compiler_error),
+            (self.guard.KILL_LOG, "CaughtMutant", "baseline", False, True, self.add_watchdog_record),
+            ("scenario.log", "CaughtMutant", "test", True, False, self.add_watchdog_record),
+        ):
+            self.registry.clear()
+            path = self.part(0, summary)
+            self.part(1)
+            if prepare:
+                prepare(path)
+            # Each unambiguous fixture can pass with matching review evidence.
+            if summary == "MissedMutant":
+                self.reviewed(0)
+            self.assert_verdict("passed")
+            self.registry.clear()
+            if summary != "MissedMutant":
+                self.reviewed(0)
+            self.assert_verdict("failed")
+            target = path / name
+            clean = target.read_text()
+            for old, new in repeated_members(key, value, alternate):
+                with self.subTest(name=name, key=key, new=new):
+                    self.assertIn(old, clean)
+                    target.write_text(clean.replace(old, new, 1))
+                    result = self.assert_verdict("unknown", "Duplicate JSON key")
+                    self.assertEqual(result["verified_parts"], [1])
+                    for reason in self.sibling_outcomes():
+                        result = self.assert_verdict("failed", reason)
+                        self.assertEqual(result["verified_parts"], [1])
+                        self.assertIn("Duplicate JSON key", "\n".join(result["reasons"]))
+
+    def test_non_finite_numbers_are_rejected_at_each_json_boundary(self):
+        path = self.part(0, "MissedMutant")
+        self.add_watchdog_record(path)
+        self.part(1)
+        for number in ("NaN", "Infinity", "-Infinity", "1e400", "-1e400"):
+            with self.subTest(number=number):
+                evidence = f'{{"detail": [{{"duration": {number}}}], '
+                attestation = evidence + json.dumps(self.metadata)[1:]
+                self.assert_verdict("unknown", "Non-finite JSON number", attestation_text=attestation)
+                failed = self.assert_verdict("failed", "first mutant survived")
+                rejected = self.assert_rejected_output(evidence + json.dumps(failed)[1:], 1)
+                self.assertIn("Non-finite JSON number", rejected["reasons"][0])
+                for filename in ("outcomes.json", "mutants.json", "scenario.log", self.guard.KILL_LOG):
+                    target = path / filename
+                    original = target.read_text()
+                    target.write_text(original.replace("{", evidence, 1))
+                    rejected = self.assert_verdict("unknown", "Non-finite JSON number")
+                    self.assertEqual(rejected["verified_parts"], [1])
+                    target.write_text(original)
+
+    def test_log_checks_preserve_text_and_unconsumed_files(self):
+        path = self.part(0)
+        self.add_watchdog_record(path)
+        with (path / "scenario.log").open("a") as stream:
+            stream.write('{test output in braces}\n')
+            stream.write('{"key": 1, "key": 1} shown in test output\n')
+        with (path / self.guard.KILL_LOG).open("a") as stream:
+            stream.write("A text-only watchdog line\n")
+        (path / "lock.json").write_text('{"key": 1, "key": 1}')
+        self.part(1)
+        self.assert_verdict("passed")
+        self.assertIn("Charged to mutants: 1", self.log.getvalue())
 
     def test_full_pass_runs_original_reconciliation_and_watchdog_report(self):
         self.part(0)

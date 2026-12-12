@@ -365,13 +365,13 @@ def needs_explicit_wrapper(config):
     try:
         import tomllib
     except ImportError:
-        # Python 3.9 and 3.10 still run scripts/check. Refuse ambiguous
-        # settings, including escaped keys, without parsing inline tables.
-        return any(
-            re.search(r"""(?:rustc-wrapper|include)['"]?\s*=|\\[uU]""", line)
-            for line in contents.splitlines()
-            if not line.lstrip().startswith(("#", "["))
-        )
+        # Python 3.9 and 3.10 still run scripts/check. Ignore comments but
+        # keep quoted hashes in inline tables. Refuse ambiguous escaped keys.
+        quoted_or_comment = r"""("(?:[^"\\]|\\.)*"|'[^']*')|#[^\n]*"""
+        settings = re.sub(quoted_or_comment, r"\1", contents)
+        if re.search(r"""\[\[\s*['"]?include['"]?\s*\]\]""", settings):
+            return True
+        return bool(re.search(r"""(?:rustc-wrapper|include)['"]?\s*=|\\[uU]""", settings))
     settings = tomllib.loads(contents)
     return "include" in settings or "rustc-wrapper" in settings.get("build", {})
 
@@ -448,7 +448,7 @@ def replay_witnesses(probe_root, pristine_root, outputs, command, dep_messages):
     # Cargo config and build scripts can supply source paths to env!().
     for name, value in os.environ.items():
         if value == str(pristine_root) or value.startswith(f"{pristine_root}/"):
-            env[name] = in_probe(Path(value))
+            env[name] = value.replace(str(pristine_root), str(probe_root), 1)
     # Keep Cargo's --extern, search paths and OUT_DIR from the pristine build.
     # Redirect rustc's outputs so the replay cannot replace any real artifact.
     with tempfile.TemporaryDirectory(prefix="rustc-", dir=outputs) as directory:
@@ -937,7 +937,16 @@ const _: &[u8; 20] = include_bytes!("compiled.rs");
 [env]
 FISHER_FIXTURE_MODULE = { value = "crates/a/src/other.rs", relative = true, force = true }
 ''')
-        self.write("crates/a/tests/integration.rs", 'include!(env!("FISHER_FIXTURE_MODULE"));')
+        self.write("crates/a/src/nested.inc", "")
+        self.write("crates/a/build.rs", '''
+fn main() {
+    println!("cargo:rustc-env=FISHER_SRC_DIR={}/src/", env!("CARGO_MANIFEST_DIR"));
+}
+''')
+        self.write("crates/a/tests/integration.rs", '''
+include!(concat!(env!("FISHER_SRC_DIR"), "nested.inc"));
+include!(env!("FISHER_FIXTURE_MODULE"));
+''')
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -945,6 +954,10 @@ FISHER_FIXTURE_MODULE = { value = "crates/a/src/other.rs", relative = true, forc
         result = self.check()
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("crates/a/src/other.rs: never compiled", result.stderr)
+
+    def test_source_probe_detects_array_of_config_includes(self):
+        self.write(".cargo/config.toml", '[[include]]\npath = "other.toml"\n')
+        self.assertTrue(needs_explicit_wrapper(self.root / ".cargo/config.toml"))
 
     def test_source_probe_rejects_unresolved_inline_wrapper(self):
         self.env.pop("RUSTC_WRAPPER", None)
@@ -1008,7 +1021,11 @@ fn main() {
     def test_source_probe_ignores_commented_out_rustc_wrapper(self):
         self.env.pop("RUSTC_WRAPPER", None)
         self.env.pop("CARGO_BUILD_RUSTC_WRAPPER", None)
-        self.write(".cargo/config.toml", '[build] # rustc-wrapper = "missing"\n# rustc-wrapper = "missing"\n')
+        self.write(".cargo/config.toml", '''
+[build] # rustc-wrapper = "missing"
+# rustc-wrapper = "missing"
+jobs = 2 # rustc-wrapper = "disabled"
+''')
         self.write("crates/a/src/lib.rs", "mod compiled;")
         self.write("crates/a/src/compiled.rs", "")
         result = self.check()

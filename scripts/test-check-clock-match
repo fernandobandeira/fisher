@@ -51,6 +51,8 @@ ABORTS = (
 )
 # Run 47337180539, the results line after all 1,000 games finished.
 RESULTS_LINE = "Results of fisher-a vs fisher-b (10/1, NULL, 16MB, openings.epd):"
+START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+WITHOUT_KNIGHT = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/R1BQKBNR w KQkq - 0 1"
 
 
 class ClockMatchTests(unittest.TestCase):
@@ -79,7 +81,7 @@ class ClockMatchTests(unittest.TestCase):
             return 0, deadline_reached, duration
 
         with patch.object(sys, "argv", ["check-clock-match", __file__, str(evidence)]), \
-                patch.multiple(MATCH, GAME_COUNT=1, IDS={1}, run_match=stand_in), \
+                patch.multiple(MATCH, GAME_COUNT=1, run_match=stand_in), \
                 patch.object(MATCH, "runner_cores", return_value=2), \
                 patch.object(platform, "platform", return_value="fixture"), \
                 patch.object(subprocess, "run"), \
@@ -358,7 +360,7 @@ sys.stdin.buffer.read(1)
         self.run_process_fixture("Ctrl-C")
 
     def workflow_time_limits(self):
-        workflow = (ROOT / ".github/workflows/clock-match.yml").read_text()
+        workflow = (ROOT / ".github/workflows/clock-match.yml").read_text().split("\n  join:\n", 1)[0]
         job_minutes = int(re.search(r"(?m)^    timeout-minutes: (\d+)$", workflow)[1])
         steps = re.split(r"(?m)^      - ", workflow.split("    steps:\n", 1)[1])[1:]
         self.assertEqual(len(steps), 7)
@@ -380,6 +382,20 @@ sys.stdin.buffer.read(1)
         self.assertIn("check-clock-match", steps[5])
         self.assertEqual(limits[5] - 5400 - 10, 14 * 60 + 50, "time for build and replay")
         self.assertEqual(job_seconds - sum(limits), 7 * 60, "spare time in the job")
+
+    def test_workflow_joins_both_parts_even_after_play_fails(self):
+        workflow = (ROOT / ".github/workflows/clock-match.yml").read_text()
+        play, join = workflow.split("\n  join:\n", 1)
+        self.assertIn("part: [1, 2]", play)
+        self.assertIn("fail-fast: false", play)
+        self.assertIn('--part "$MATCH_PART"', play)
+        self.assertIn("name: clock-match-${{ matrix.part }}", play)
+        self.assertIn("needs: clock-match", join)
+        self.assertIn("if: always()", join.split("    steps:")[0])
+        self.assertIn('--join --play-result "$PLAY_RESULT"', join)
+        self.assertIn("PLAY_RESULT: ${{ needs.clock-match.result }}", join)
+        self.assertIn("pattern: clock-match-*", join)
+        self.assertIn("if: always()", join.split("actions/upload-artifact@", 1)[1])
 
     def test_documented_time_limits_match_script_and_workflow(self):
         job_seconds, _, limits = self.workflow_time_limits()
@@ -419,13 +435,13 @@ sys.stdin.buffer.read(1)
         for case, (record, expected) in cases.items():
             with self.subTest(case=case), contextlib.redirect_stderr(io.StringIO()):
                 path.write_text(record)
-                _, _, errors = MATCH.replay_pgn(path, {1: (2, "1/2-1/2")})
-                self.assertEqual(errors, expected, case)
+                replay = MATCH.replay_pgn(path, {1: (2, "1/2-1/2")})
+                self.assertEqual(replay.errors, expected, case)
         path.write_text(PGN)
         for finish in ((1, "1/2-1/2"), (2, "1-0")):
             with self.subTest(finish=finish):
-                _, _, errors = MATCH.replay_pgn(path, {1: finish})
-                self.assertEqual(errors, 1, "finish event disagrees with record")
+                replay = MATCH.replay_pgn(path, {1: finish})
+                self.assertEqual(replay.errors, 1, "finish event disagrees with record")
 
     def test_diagnostics_must_be_a_complete_ordered_group(self):
         info, position, moves = DIAGNOSTICS
@@ -465,6 +481,171 @@ sys.stdin.buffer.read(1)
     def test_evidence_page_lists_recognized_events(self):
         page = (ROOT / "docs/guardrails/behaviour-evidence.md").read_text()
         self.assert_event_inventory(page, MATCH.EVENT_KINDS)
+
+    def test_opening_schedule_across_part_boundary(self):
+        openings = (ROOT / "strength/openings.epd").read_text().splitlines()
+        self.assertEqual(len(openings), 200)
+        first, second = MATCH.match_parts()
+        self.assertEqual((first.game_count, second.game_count), (500, 500))
+        self.assertEqual((first.opening_start(openings), second.opening_start(openings)), (1, 51))
+        for part, local, number, pair, opening, white in (
+            (first, 499, 499, 250, 50, "fisher-a"),
+            (first, 500, 500, 250, 50, "fisher-b"),
+            (second, 1, 501, 251, 51, "fisher-a"),
+            (second, 2, 502, 251, 51, "fisher-b"),
+            (second, 301, 801, 401, 1, "fisher-a"),
+            (second, 500, 1000, 500, 100, "fisher-b"),
+        ):
+            with self.subTest(number=number):
+                self.assertEqual(part.global_id(local), number)
+                self.assertEqual(part.position_for(local, openings), (pair, openings[opening - 1], white))
+
+    def test_fastchess_command_for_each_part(self):
+        for part, start, cores, concurrency in ((1, 1, 1, 1), (2, 51, 5, 2)):
+            evidence = self.directory / f"clock-match-{part}"
+            args = ["check-clock-match", "--part", str(part), __file__, str(evidence)]
+            with self.subTest(part=part), patch.object(sys, "argv", args), \
+                    patch.object(MATCH, "runner_cores", return_value=cores), \
+                    patch.object(subprocess, "run"), patch.object(subprocess, "check_output", return_value="fixture"), \
+                    patch.object(platform, "platform", return_value="fixture"), \
+                    patch.object(MATCH, "run_match", return_value=(0, False, 1)) as run, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(MATCH.main(), 1, "The stand-in wrote no games")
+                command = run.call_args.args[0]
+                self.assertEqual(command[command.index("-each"):command.index("-pgnout")], [
+                    "-each", "proto=uci", "tc=10/1", "timemargin=0",
+                    "-openings", f"file={MATCH.OPENINGS}", "format=epd", "order=sequential", f"start={start}",
+                    "-rounds", "250", "-games", "2", "-concurrency", str(concurrency),
+                ])
+
+    def write_part(self, part, games):
+        directory = self.directory / "artifacts" / f"clock-match-{part}"
+        directory.mkdir(parents=True)
+        log = ["Started game 1 of 4 (fisher-a vs fisher-b)"]
+        pgn = []
+        for number, (fen, reply, clocks) in enumerate(games, 1):
+            white, black = ("fisher-a", "fisher-b") if number % 2 else ("fisher-b", "fisher-a")
+            pair = (number + 1) // 2
+            log.extend((
+                json.dumps({"event": "game_started", "game": number, "round": pair, "start_fen": fen,
+                            "white": white, "black": black}),
+                json.dumps(dict(FINISH, game=number)),
+            ))
+            pgn.append(
+                f'[Event "Fastchess Tournament"]\n[GameId "{number}"]\n[Round "{pair}"]\n'
+                f'[White "{white}"]\n[Black "{black}"]\n[Result "1/2-1/2"]\n'
+                f'[FEN "{fen}"]\n[Termination "normal"]\n\n1. e4 {{{clocks}}} {reply} 1/2-1/2\n\n'
+            )
+        log.append('{"event":"tournament_finished","reason":"completed"}')
+        (directory / "fastchess.log").write_text("\n".join(log))
+        (directory / "games.pgn").write_text("".join(pgn))
+        (directory / "part.json").write_text(json.dumps({
+            "part": part, "status": 0, "deadline_reached": False,
+            "duration": 33 if part == 1 else 40, "cpu_model": "fixture",
+        }))
+        return directory
+
+    def join_parts(self, play_result="success"):
+        evidence = Path(tempfile.mkdtemp(dir=self.directory))
+        with patch.object(MATCH, "GAME_COUNT", 8), contextlib.redirect_stdout(io.StringIO()):
+            verdict = MATCH.join_matches(self.directory / "artifacts", evidence,
+                                         (START, START, START, WITHOUT_KNIGHT), play_result)
+        return verdict, (evidence / "summary.txt").read_text(), evidence
+
+    def test_distinct_games_use_start_and_ordered_moves_across_parts(self):
+        first = self.write_part(1, [(START, "e5", "0.300")] * 4)
+        second = self.write_part(2, [(START, "e5", "0.950"), (START, "c5", "0.950")]
+                                 + [(WITHOUT_KNIGHT, "e5", "0.950")] * 2)
+        verdict, summary, joined = self.join_parts()
+        self.assertEqual(verdict, 0, summary)
+        self.assertIn("Distinct games: 3 of 8\n", summary)
+        self.assertIn("Total play time across runners: 73.00 seconds", summary)
+        self.assertIn("Longest part play time: 40.00 seconds", summary)
+        records = (joined / "games.pgn").read_text()
+        self.assertEqual(re.findall(r'\[GameId "(\d+)"\]', records), list("12345678"))
+        self.assertEqual(re.findall(r'\[Round "(\d+)"\]', records), list("11223344"))
+        stream = io.StringIO(records)
+        headers = [game.headers for game in iter(lambda: MATCH.chess.pgn.read_game(stream), None)]
+        self.assertEqual([h["GameId"] for h in headers], list("12345678"))
+        self.assertEqual([h["Round"] for h in headers], list("11223344"))
+        self.assertIn('[GameId "1"]', (first / "games.pgn").read_text())
+        self.assertIn('[GameId "1"]', (second / "games.pgn").read_text())
+
+    def test_join_reports_partial_evidence_and_rejects_missing_part(self):
+        self.write_part(1, [(START, "e5", "0.300")] * 3)
+        verdict, summary, joined = self.join_parts(play_result="failure")
+        self.assertEqual(verdict, 1, summary)
+        self.assertIn("Missing part: 2", summary)
+        self.assertIn("Games finished: 3 of 8", summary)
+        self.assertIn("Distinct games: 1 of 3", summary)
+        self.assertEqual((joined / "games.pgn").read_text().count("[GameId "), 3)
+
+    def test_join_rejects_duplicate_parts(self):
+        self.write_part(1, [(START, "e5", "0.300")] * 4)
+        other = self.write_part(2, [(START, "e5", "0.300")] * 4)
+        manifest = other / "part.json"
+        manifest.write_text(manifest.read_text().replace('"part": 2', '"part": 1'))
+        verdict, summary, _ = self.join_parts()
+        self.assertEqual(verdict, 1, summary)
+        self.assertIn("Part 2: artifact declares part 1", summary)
+
+    def test_join_rejects_unassigned_artifact(self):
+        self.write_part(1, [(START, "e5", "0.300")] * 4)
+        self.write_part(2, [(START, "e5", "0.300")] * 2 + [(WITHOUT_KNIGHT, "e5", "0.300")] * 2)
+        self.write_part(3, [(START, "e5", "0.300")] * 4)
+        verdict, summary, _ = self.join_parts()
+        self.assertEqual(verdict, 1, summary)
+        self.assertIn("Unexpected artifact: clock-match-3", summary)
+
+    def test_join_keeps_partial_records_without_play_result_or_log(self):
+        first = self.write_part(1, [(START, "e5", "0.300")] * 3)
+        (first / "part.json").unlink()
+        (first / "fastchess.log").unlink()
+        verdict, summary, joined = self.join_parts(play_result="failure")
+        self.assertEqual(verdict, 1, summary)
+        self.assertIn("Part 1: cannot read play result", summary)
+        self.assertIn("Missing fastchess.log", summary)
+        self.assertIn("Distinct games: 1 of 3", summary)
+        self.assertEqual((joined / "games.pgn").read_text().count("[GameId "), 3)
+
+    def test_join_rejects_failed_play_job_even_with_full_evidence(self):
+        self.write_part(1, [(START, "e5", "0.300")] * 4)
+        self.write_part(2, [(START, "e5", "0.300")] * 2 + [(WITHOUT_KNIGHT, "e5", "0.300")] * 2)
+        verdict, summary, _ = self.join_parts(play_result="failure")
+        self.assertEqual(verdict, 1, summary)
+        self.assertIn("Games finished: 8 of 8", summary)
+        self.assertIn("Play jobs: failure", summary)
+
+    def test_join_rejects_wrong_pgn_or_log_assignment(self):
+        self.write_part(1, [(START, "e5", "0.300")] * 4)
+        other = self.write_part(2, [(START, "e5", "0.300")] * 2
+                                + [(WITHOUT_KNIGHT, "e5", "0.300")] * 2)
+        first_start = (other / "fastchess.log").read_text().splitlines(keepends=True)[1]
+        for file, old, new in (
+            ("games.pgn", f'[FEN "{WITHOUT_KNIGHT}"]', f'[FEN "{START}"]'),
+            ("games.pgn", '[Round "2"]', '[Round "3"]'),
+            ("games.pgn", '[White "fisher-b"]', '[White "fisher-a"]'),
+            ("games.pgn", '[GameId "3"]', '[GameId "4"]'),
+            # The replay library accepts extra whitespace and uses the last value.
+            ("games.pgn", '[GameId "1"]', '[GameId "1"]\n[GameId  "1"]'),
+            ("games.pgn", f'[FEN "{START}"]', f'[FEN "{START}"]\n[FEN  "{WITHOUT_KNIGHT}"]'),
+            ("games.pgn", '[Round "1"]', '[Round "1"]\n[Round\t"3"]'),
+            ("fastchess.log", first_start, first_start * 2),
+            ("fastchess.log", first_start, ""),
+            ("fastchess.log", f'"start_fen": "{START}"', f'"start_fen": "{WITHOUT_KNIGHT}"'),
+            ("fastchess.log", '"white": "fisher-a"', '"white": "fisher-b"'),
+            ("fastchess.log", '"black": "fisher-b"', '"black": "fisher-a"'),
+            ("fastchess.log", '"game_finished", "game": 3', '"game_finished", "game": 5'),
+            ("fastchess.log", '"round": 2', '"round": 3'),
+            ("fastchess.log", "Started game 1 of 4", "Started game 1 of 8"),
+        ):
+            with self.subTest(file=file, old=old, new=new):
+                path = other / file
+                original = path.read_text()
+                path.write_text(original.replace(old, new, 1))
+                verdict, summary, _ = self.join_parts()
+                path.write_text(original)
+                self.assertEqual(verdict, 1, summary)
 
     def test_event_inventory_rejects_extra_and_missing_names(self):
         page = (ROOT / "docs/guardrails/behaviour-evidence.md").read_text()

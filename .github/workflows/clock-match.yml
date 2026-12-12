@@ -9,18 +9,25 @@ permissions:
 
 jobs:
   clock-match:
+    name: Play part ${{ matrix.part }}
     runs-on: ubuntu-latest
     # See docs/guardrails/behaviour-evidence.md#real-clock-match-limits.
     timeout-minutes: 130
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         timeout-minutes: 3
         with:
           persist-credentials: false
       - name: Download and verify fastchess
         timeout-minutes: 3
         run: scripts/install-fastchess "$RUNNER_TEMP/fastchess"
-      - name: Download and install the PGN replay library
+      - &install_replay
+        name: Download and install the PGN replay library
         timeout-minutes: 3
         run: |
           python3 -m venv "$RUNNER_TEMP/clock-venv"
@@ -47,12 +54,43 @@ jobs:
         timeout-minutes: 105
         env:
           CARGO_NET_OFFLINE: 'true'
+          MATCH_PART: ${{ matrix.part }}
         run: |
-          "$RUNNER_TEMP/clock-venv/bin/python" scripts/check-clock-match "$RUNNER_TEMP/fastchess" clock-match-evidence
+          "$RUNNER_TEMP/clock-venv/bin/python" scripts/check-clock-match --part "$MATCH_PART" "$RUNNER_TEMP/fastchess" clock-match-evidence
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        timeout-minutes: 3
+        with:
+          name: clock-match-${{ matrix.part }}
+          path: clock-match-evidence/
+          if-no-files-found: ignore
+          overwrite: true
+
+  join:
+    name: Verify both parts
+    needs: clock-match
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *install_replay
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          pattern: clock-match-*
+          path: ${{ runner.temp }}/clock-match-parts
+      - name: Verify the full match and write the aggregate evidence
+        timeout-minutes: 5
+        env:
+          PLAY_RESULT: ${{ needs.clock-match.result }}
+        run: |
+          "$RUNNER_TEMP/clock-venv/bin/python" scripts/check-clock-match --join --play-result "$PLAY_RESULT" "$RUNNER_TEMP/clock-match-parts" clock-match-joined
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         timeout-minutes: 3
         with:
           name: clock-match
-          path: clock-match-evidence/
-          if-no-files-found: ignore
+          path: clock-match-joined/
+          overwrite: true

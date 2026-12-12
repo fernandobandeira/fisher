@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Build, play and verify the weekly real-clock match.
 
-Usage: scripts/check-clock-match FASTCHESS NEW_EVIDENCE_DIRECTORY
+Usage: scripts/check-clock-match [--part {1,2}] FASTCHESS NEW_EVIDENCE_DIRECTORY
+       scripts/check-clock-match --join PART_ARTIFACTS NEW_EVIDENCE_DIRECTORY [--play-result RESULT]
 Install the pinned PGN replay library and its build tool as in .github/workflows/clock-match.yml.
 """
+import argparse
 import collections
 import contextlib
+from dataclasses import dataclass
 import io
 import json
 import os
@@ -30,7 +33,8 @@ MOVE = r"[a-h][1-8][a-h][1-8][qrbn]?"
 ENGINE = r"fisher-[ab]"
 PAIR = rf"\({ENGINE} vs {ENGINE}\)"
 NUMBER = r"-?(?:\d+(?:\.\d+)?|inf|nan)"
-IDS = set(range(1, GAME_COUNT + 1))
+ROOT = Path(__file__).resolve().parent.parent
+OPENINGS = ROOT / "strength/openings.epd"
 PV_WARNING = re.compile(
     rf"Warning; PV continues after (threefold repetition|fifty-move rule) - move {MOVE} from {ENGINE}"
 )
@@ -46,6 +50,7 @@ NORMAL_FINISH = re.compile(
     r"(?:White|Black) mates|Draw by (?:3-fold repetition|insufficient mating material|fifty moves rule|stalemate)"
 )
 CONSOLE_FINISH = re.compile(rf"Finished game (\d+) {PAIR}: ({RESULT}) \{{([^{{}}]+)\}}")
+CONSOLE_START = re.compile(rf"Started game ([1-9][0-9]*) of ([1-9][0-9]*) {PAIR}")
 PASSIVE_EVENTS = {"tournament_started", "game_started", "move"}
 GAME_ABORTED = "game_aborted"
 GAME_FINISHED = "game_finished"
@@ -55,12 +60,13 @@ RESULT_MARKER = re.compile(rf"(?:^|\s)({RESULT})$")
 PGN_HEADERS = re.compile(r"(?:\[[^\n]*\]\n|[ \t]*\n)*")
 RESULT_HEADER = re.compile(r'(?m)^\[Result[ \t]+"([^"\n]*)"\][ \t]*$')
 PGN_TOKENS = re.compile(r"(?P<comment>\{[^}]*\})|[^\s{}]+|[{}]")
+# Count every occurrence the replay library might read, even with extra whitespace.
+SCHEDULE_HEADER = re.compile(r"(?m)^\[(?:GameId|Round|White|Black|FEN)\s[^\n]*$")
 # These are the console shapes reviewed for the pinned fastchess release.
 # Review the list when deliberately changing the pin. Everything else fails.
 CONSOLE = tuple(map(re.compile, (
     r"",
     r"-{50}",
-    rf"Started game \d+ of {GAME_COUNT} {PAIR}",
     r"Results of fisher-a vs fisher-b \(10/1, NULL, 16MB, openings\.epd\):",
     rf"Elo: {NUMBER} \+/- {NUMBER}, nElo: {NUMBER} \+/- {NUMBER}",
     rf"LOS: {NUMBER} %, DrawRatio: {NUMBER} %, PairsRatio: {NUMBER}",
@@ -72,6 +78,36 @@ CONSOLE = tuple(map(re.compile, (
     r"Finished match",
     r"Total Time: \d+:\d{2}:\d{2} \(hours:minutes:seconds\)",
 )))
+
+
+@dataclass(frozen=True)
+class MatchPart:
+    number: int
+    game_count: int
+    offset: int
+
+    @property
+    def ids(self):
+        return range(1, self.game_count + 1)
+
+    def global_id(self, number):
+        return self.offset + number
+
+    def opening_start(self, openings):
+        return self.offset // 2 % len(openings) + 1
+
+    def position_for(self, number, openings):
+        game_id = self.global_id(number)
+        pair = (game_id + 1) // 2
+        return pair, openings[(pair - 1) % len(openings)], "fisher-a" if game_id % 2 else "fisher-b"
+
+
+def match_parts():
+    return MatchPart(1, GAME_COUNT // 2, 0), MatchPart(2, GAME_COUNT // 2, GAME_COUNT // 2)
+
+
+def other_engine(white):
+    return "fisher-b" if white == "fisher-a" else "fisher-a"
 
 
 def runner_cores():
@@ -139,13 +175,18 @@ def unexpected_output(report, raw):
         report["unexpected_examples"].append(raw)
 
 
-def read_log(path, report):
+def read_log(path, report, part=None, openings=()):
     terminations = collections.Counter()
     events = {}
     finish_reasons = []
     finished_kinds = {}
     console_finishes = {}
     losses_on_time = set()
+    started = set()
+    game_count = part.game_count if part else GAME_COUNT
+    if not path.is_file():
+        unexpected_output(report, "Missing fastchess.log")
+        return terminations, events, finish_reasons
 
     lines = path.read_text(errors="replace").split("\n")
     next_line = 0
@@ -172,6 +213,9 @@ def read_log(path, report):
             else:
                 console_finishes[number] = (console[2], kind, raw)
             continue
+        start = CONSOLE_START.fullmatch(line)
+        if start and 1 <= int(start[1]) <= game_count and int(start[2]) == game_count:
+            continue
         if any(shape.fullmatch(line) for shape in CONSOLE):
             continue
         try:
@@ -183,6 +227,13 @@ def read_log(path, report):
             unexpected_output(report, raw)
             continue
         if kind in PASSIVE_EVENTS:
+            if kind == "game_started" and part and part.number:
+                number = event.get("game")
+                if (type(number) is not int or number not in part.ids or number in started
+                        or not matches_start(event, part, number, openings)):
+                    unexpected_output(report, raw)
+                else:
+                    started.add(number)
             continue
         if kind == GAME_ABORTED:
             terminations["interrupted"] += 1
@@ -215,10 +266,21 @@ def read_log(path, report):
             unexpected_output(report, raw)
         if kind != "normal" and finished_kinds.get(number) == "normal":
             finished_kinds[number] = kind
+    if part and part.number and (missing := events.keys() - started):
+        unexpected_output(report, f"Finish events without matching starts: {sorted(missing)}")
     terminations.update(finished_kinds.values())
     if losses_on_time:
         terminations["time_forfeit"] = len(losses_on_time)
     return terminations, events, finish_reasons
+
+
+def matches_start(event, part, number, openings):
+    pair, fen, white = part.position_for(number, openings)
+    return (
+        type(event.get("round")) is int and event["round"] == pair - part.offset // 2
+        and event.get("white") == white and event.get("black") == other_engine(white)
+        and event.get("start_fen") == fen
+    )
 
 
 def pgn_mainline(record, result):
@@ -237,10 +299,7 @@ def pgn_mainline(record, result):
             tokens.append(match[0])
 
 
-def matches_mainline(game, tokens, plies):
-    moves = list(game.mainline_moves())
-    if len(moves) != plies:
-        return False
+def replay_mainline(game, tokens, moves):
     position = game.board()
     expected = []
     for index, move in enumerate(moves):
@@ -255,12 +314,36 @@ def matches_mainline(game, tokens, plies):
     return tokens == expected
 
 
-def replay_pgn(path, events):
+def matches_headers(record, number, part, openings):
+    pair, fen, white = part.position_for(number, openings)
+    fields = SCHEDULE_HEADER.findall(PGN_HEADERS.match(record)[0])
+    return len(fields) == 5 and set(fields) == {
+        f'[GameId "{number}"]', f'[Round "{pair - part.offset // 2}"]',
+        f'[White "{white}"]', f'[Black "{other_engine(white)}"]', f'[FEN "{fen}"]',
+    }
+
+
+@dataclass(frozen=True)
+class ReplayedGame:
+    identity: tuple
+    record: str
+
+
+@dataclass
+class PgnReplay:
+    ids: set
+    terminations: collections.Counter
+    errors: int
+    games: dict
+
+
+def replay_pgn(path, events, part=None, openings=()):
     game_ids = set()
     terminations = collections.Counter()
     replay_errors = 0
-    if not path.exists():
-        return game_ids, terminations, replay_errors
+    games = {}
+    if not path.is_file():
+        return PgnReplay(game_ids, terminations, replay_errors, games)
     # Fastchess begins every record with Event and writes the result as its last token.
     preamble, *records = re.split(r"(?m)(?=^\[Event )", path.read_text(errors="replace"))
     replay_errors += bool(preamble.strip())
@@ -282,25 +365,41 @@ def replay_pgn(path, events):
         game_ids.add(number)
         result = game.headers["Result"]
         tokens = pgn_mainline(record, result)
-        plies, finish_result = events.get(number, (None, None))
-        if (tokens is not None and not stream.read().strip()
-                and finish_result == result and matches_mainline(game, tokens, plies)):
+        moves = tuple(game.mainline_moves())
+        if (tokens is None or stream.read().strip() or not replay_mainline(game, tokens, moves)
+                or (part and part.number and (
+                    number not in part.ids or not matches_headers(record, number, part, openings)
+                ))):
+            replay_errors += 1
             continue
-        replay_errors += 1
-    return game_ids, terminations, replay_errors
+        if events.get(number) != (len(moves), result):
+            replay_errors += 1
+        fen = game.board().fen(en_passant="fen")
+        games[number] = ReplayedGame((fen, moves), record)
+    return PgnReplay(game_ids, terminations, replay_errors, games)
 
 
-def main():
-    if len(sys.argv) != 3:
-        sys.exit(__doc__)
-    fastchess = Path(sys.argv[1]).resolve(strict=True)
-    evidence = Path(sys.argv[2]).resolve()
-    evidence.mkdir()
-    root = Path(__file__).resolve().parent.parent
-    subprocess.run(["cargo", "build", "--locked", "--release", "-p", "fisher"], cwd=root, check=True)
+@dataclass(frozen=True)
+class PlayResult:
+    part: int
+    status: int
+    deadline_reached: bool
+    duration: float
+    cpu_model: str
 
-    fisher = root / "target/release/fisher"
-    openings = root / "strength/openings.epd"
+    @classmethod
+    def load(cls, path):
+        data = cls(**json.loads(path.read_text()))
+        if (type(data.part) is not int or type(data.status) is not int
+                or type(data.deadline_reached) is not bool or not isinstance(data.cpu_model, str)
+                or type(data.duration) not in (int, float) or not 0 <= data.duration < float("inf")):
+            raise ValueError("invalid play result")
+        return data
+
+
+def play_match(fastchess, evidence, part, openings):
+    subprocess.run(["cargo", "build", "--locked", "--release", "-p", "fisher"], cwd=ROOT, check=True)
+    fisher = ROOT / "target/release/fisher"
     cores = runner_cores()
     concurrency = max(1, cores // 2)
     cpu = subprocess.check_output(
@@ -318,56 +417,166 @@ def main():
         cpu_model = cpu.strip() or "unknown"
     version = subprocess.check_output([str(fastchess), "--version"], text=True)
     (evidence / "fastchess-version.txt").write_text(version)
-    print(f"Playing {GAME_COUNT} games at concurrency {concurrency}", flush=True)
+    print(f"Playing {part.game_count} games at concurrency {concurrency}", flush=True)
     command = [
         str(fastchess), "-engine", f"cmd={fisher}", "name=fisher-a",
         "-engine", f"cmd={fisher}", "name=fisher-b",
         "-each", "proto=uci", "tc=10/1", "timemargin=0",
-        "-openings", f"file={openings}", "format=epd", "order=sequential",
-        "-rounds", str(GAME_COUNT // 2), "-games", "2", "-concurrency", str(concurrency),
+        "-openings", f"file={OPENINGS}", "format=epd", "order=sequential", f"start={part.opening_start(openings)}",
+        "-rounds", str(part.game_count // 2), "-games", "2", "-concurrency", str(concurrency),
         "-pgnout", "file=games.pgn", "append=false", "timeleft=true", "latency=true",
         "-events", "file=-", "info=false", "-autosaveinterval", "0", "-ratinginterval", "0",
     ]
     (evidence / "command.sh").write_text(shlex.join(command) + "\n")
     status, deadline_reached, duration = run_match(command, evidence)
+    result = PlayResult(part.number, status, deadline_reached, duration, cpu_model)
+    (evidence / "part.json").write_text(json.dumps(vars(result)) + "\n")
+    return result
+
+
+@dataclass
+class MatchVerification:
+    passed: bool
+    events: dict
+    pgn: PgnReplay
+    summary: list
+
+
+def distinct_games_line(games):
+    return f"Distinct games: {len({game.identity for game in games.values()})} of {len(games)}"
+
+
+def verify_match(evidence, part, openings, play):
     report = {"repetition_warnings": 0, "fifty_move_warnings": 0, "unexpected": 0, "unexpected_examples": []}
-    terminations, events, finish_reasons = read_log(evidence / "fastchess.log", report)
-    pgn_ids, pgn_terminations, replay_errors = replay_pgn(evidence / "games.pgn", events)
+    terminations, events, finish_reasons = read_log(evidence / "fastchess.log", report, part, openings)
+    pgn = replay_pgn(evidence / "games.pgn", events, part, openings)
     finished = len(events)
     abnormal = finished - terminations["normal"]
-    deadline_percent = duration * 100 / MATCH_SECONDS
+    exact_ids = events.keys() == pgn.ids == set(part.ids)
     summary = [
-        f"Games finished: {finished} of {GAME_COUNT}",
+        f"Games finished: {finished} of {part.game_count}",
+        distinct_games_line(pgn.games),
         f"Abnormal endings: {abnormal}",
         f"Losses on time: {terminations['time_forfeit']}",
         f"Interrupted games: {terminations['interrupted']}",
-        f"PGN games: {sum(pgn_terminations.values())}",
-        f"PGN replay or record errors: {replay_errors}",
-        f"Exact game IDs in log and PGN: {events.keys() == pgn_ids == IDS}",
+        f"PGN games: {sum(pgn.terminations.values())}",
+        f"PGN replay or record errors: {pgn.errors}",
+        f"Exact game IDs in log and PGN: {exact_ids}",
         f"Tournament finish reasons: {finish_reasons}",
         f"Unexpected output lines: {report['unexpected']}",
         f"Repetition warnings: {report['repetition_warnings']}",
         f"Fifty-move warnings: {report['fifty_move_warnings']}",
         f"Terminations by kind: {dict(terminations)}",
-        f"Runner CPU: {cpu_model}",
-        f"Match duration: {duration:.2f} seconds ({deadline_percent:.2f}% of deadline)",
-        f"Match deadline reached ({MATCH_SECONDS} seconds): {'yes' if deadline_reached else 'no'}",
-        f"fastchess exit status: {status}",
     ]
-    if deadline_percent > WARN_ABOVE_PERCENT:
-        summary.append(f"Warning: Match duration exceeded {WARN_ABOVE_PERCENT}% of the play deadline")
+    if play is not None:
+        deadline_percent = play.duration * 100 / MATCH_SECONDS
+        summary.extend([
+            f"Runner CPU: {play.cpu_model}",
+            f"Match duration: {play.duration:.2f} seconds ({deadline_percent:.2f}% of deadline)",
+            f"Match deadline reached ({MATCH_SECONDS} seconds): {'yes' if play.deadline_reached else 'no'}",
+            f"fastchess exit status: {play.status}",
+        ])
+        if deadline_percent > WARN_ABOVE_PERCENT:
+            summary.append(f"Warning: Match duration exceeded {WARN_ABOVE_PERCENT}% of the play deadline")
     if report["unexpected_examples"]:
         summary.extend(["First unexpected output lines:", *report["unexpected_examples"]])
-    output = "\n".join(summary) + "\n"
+    passed = (
+        play is not None and play.part == part.number and play.status == 0 and not play.deadline_reached
+        and not abnormal and not terminations["time_forfeit"]
+        and not terminations["interrupted"] and not report["unexpected"]
+        and not pgn.errors and pgn.terminations == {"normal": part.game_count}
+        and exact_ids and finish_reasons == ["completed"]
+    )
+    return MatchVerification(passed, events, pgn, summary)
+
+
+def write_summary(evidence, lines):
+    output = "\n".join(lines) + "\n"
     (evidence / "summary.txt").write_text(output)
     print(output, end="")
-    passed = (
-        status == 0 and not deadline_reached and not abnormal and not terminations["time_forfeit"]
-        and not terminations["interrupted"] and not report["unexpected"]
-        and not replay_errors and pgn_terminations == {"normal": GAME_COUNT}
-        and events.keys() == pgn_ids == IDS and finish_reasons == ["completed"]
-    )
+
+
+def global_record(number, record):
+    # Only the pinned header prefix is rewritten. Comments and raw runner artifacts stay intact.
+    header_end = PGN_HEADERS.match(record).end()
+    header = re.sub(r'(?m)^\[GameId "[0-9]+"\]$', f'[GameId "{number}"]', record[:header_end])
+    header = re.sub(r'(?m)^\[Round "[0-9]+"\]$', f'[Round "{(number + 1) // 2}"]', header)
+    return header + record[header_end:]
+
+
+def join_matches(artifacts, evidence, openings, play_result):
+    parts = match_parts()
+    expected = {f"clock-match-{part.number}" for part in parts}
+    artifact_names = {path.name for path in artifacts.iterdir()} if artifacts.is_dir() else set()
+    problems = [f"Unexpected artifact: {name}" for name in sorted(artifact_names - expected)]
+    durations = []
+    events = set()
+    pgn_ids = set()
+    games = {}
+    reports = []
+    for part in parts:
+        directory = artifacts / f"clock-match-{part.number}"
+        if not directory.is_dir():
+            problems.append(f"Missing part: {part.number}")
+            continue
+        try:
+            play = PlayResult.load(directory / "part.json")
+        except (OSError, TypeError, ValueError) as error:
+            problems.append(f"Part {part.number}: cannot read play result ({error})")
+            play = None
+        if play is not None and play.part != part.number:
+            problems.append(f"Part {part.number}: artifact declares part {play.part}")
+            continue
+        if play is not None:
+            durations.append(play.duration)
+        verified = verify_match(directory, part, openings, play)
+        reports.extend(["", f"Part {part.number}:", *verified.summary])
+        if not verified.passed:
+            problems.append(f"Part {part.number}: failed verification")
+        events.update(part.global_id(number) for number in verified.events.keys() & part.ids)
+        pgn_ids.update(part.global_id(number) for number in verified.pgn.ids.intersection(part.ids))
+        games.update((part.global_id(number), game) for number, game in verified.pgn.games.items())
+
+    exact_ids = events == pgn_ids == set(range(1, GAME_COUNT + 1))
+    passed = play_result == "success" and not problems and exact_ids
+    summary = [
+        f"Games finished: {len(events)} of {GAME_COUNT}",
+        distinct_games_line(games),
+        f"Exact global game IDs in log and PGN: {exact_ids}",
+        f"Play jobs: {play_result}",
+        f"Match verdict: {'pass' if passed else 'fail'}",
+    ]
+    if durations:
+        summary.extend([
+            f"Total play time across runners: {sum(durations):.2f} seconds ({len(durations)} parts reported)",
+            f"Longest part play time: {max(durations):.2f} seconds",
+        ])
+    if games:
+        with (evidence / "games.pgn").open("w") as joined:
+            for number, game in sorted(games.items()):
+                joined.write(global_record(number, game.record).rstrip() + "\n\n")
+    write_summary(evidence, [*summary, *problems, *reports])
     return 0 if passed else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--part", choices=(1, 2), type=int)
+    mode.add_argument("--join", action="store_true")
+    parser.add_argument("--play-result", choices=("success", "failure", "cancelled", "skipped"), default="success")
+    parser.add_argument("source", type=Path, help="fastchess executable or downloaded part artifacts")
+    parser.add_argument("evidence", type=Path, help="new evidence directory")
+    args = parser.parse_args()
+    args.evidence.mkdir()
+    openings = OPENINGS.read_text().splitlines()
+    if args.join:
+        return join_matches(args.source, args.evidence, openings, args.play_result)
+    part = match_parts()[args.part - 1] if args.part else MatchPart(0, GAME_COUNT, 0)
+    play = play_match(args.source.resolve(strict=True), args.evidence.resolve(), part, openings)
+    result = verify_match(args.evidence, part, openings, play)
+    write_summary(args.evidence, result.summary)
+    return 0 if result.passed else 1
 
 
 if __name__ == "__main__":

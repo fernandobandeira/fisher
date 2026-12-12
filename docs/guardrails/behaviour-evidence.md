@@ -21,27 +21,35 @@ The weekly published suite is independent of the merge gates. GitHub notifies th
 
 ## Real-clock match
 
-The weekly [real-clock match](../../.github/workflows/clock-match.yml) plays 1,000 release games with one fisher binary as both engines at `10/1`. It pairs colors from the checked-in openings in order, uses half the runner's available cores rounded down (at least one), and gives fastchess a time margin of zero. A pass requires the exact 1,000 game IDs in the PGN and finish events, normal endings, and legal replay with matching ply counts and results. Each PGN record needs an explicit `Result` header and accepts the pinned writer's movetext. This consists of move numbers, standard algebraic notation for legal moves, brace comments and one matching final result. A console finish must agree with the JSON finish on the result. A loss on time, illegal move or abnormal reason fails the match even if the JSON termination says `normal`.
+The weekly [real-clock match](../../.github/workflows/clock-match.yml) plays 1,000 release games with one fisher binary as both engines at `10/1`. Two runners each play 250 complete color pairs in parallel. They share the same sequence through the 200 checked-in openings. The first part starts at opening 1 and covers game IDs 1–500. The second starts at opening 51 and covers game IDs 501–1,000. Each runner uses half its available cores rounded down (at least one) and gives fastchess a time margin of zero.
+
+A hosted pass requires both parts, the exact 1,000 game IDs in the PGN and finish events, the expected starting position and colors for each pair, normal endings, and legal replay with matching ply counts and results. Each PGN record needs an explicit `Result` header and accepts the pinned writer's movetext. This consists of move numbers, standard algebraic notation for legal moves, brace comments and one matching final result. A console finish must agree with the JSON finish on the result. A loss on time, illegal move or abnormal reason fails the match even if the JSON termination says `normal`.
 
 ### Recognized JSON events
 
 `tournament_started`, `game_started`, `move`, `game_finished`, `tournament_finished`, and `game_aborted`.
 
-A `game_aborted` event fails the match and counts as an interruption. If its reason records a loss on time, it also counts as a loss on time. The other five kinds can contribute to a pass. There must be exactly one tournament finish, with reason `completed`.
+A `game_aborted` event fails the match and counts as an interruption. If its reason records a loss on time, it also counts as a loss on time. The other five kinds can contribute to a pass. Each part must have exactly one tournament finish, with reason `completed`.
 
 ### Diagnostics and evidence
 
 The two admitted warnings cover a principal variation that continues after a draw by threefold repetition or the fifty-move rule. Each warning must match the pinned formatter and be followed immediately by `Info;`, `Position;`, and `Moves;`, in order. The position must be a valid ASCII FEN that round-trips through the reference parser. The pinned logger emits the group without colour escapes. An empty move list is `Moves;` followed by one ASCII space. Unknown output fails the match. Review the listed formats whenever the fastchess pin changes. [Pinned fastchess formatter](https://github.com/Disservin/fastchess/blob/d7b47e8dec6b564aaf4cbb2922ab37e6c6761e75/app/src/matchmaking/match/match.cpp#L785-L809)
 
-The job runs Thursdays at 07:17 UTC and on manual dispatch, independently of the merge gates. GitHub notifies the account that last changed the schedule if that account has Actions notifications enabled. At the play deadline the script interrupts fastchess, gives it time to save partial evidence, and kills any processes still in its group, including when fastchess has already exited. A local Ctrl-C also kills the group. The artifact includes the PGN, log, command, fastchess version, runner details and summary. The match duration can vary by about 10% with the runner's CPU, so the summary can warn even when the engine has not changed.
+The workflow runs Thursdays at 07:17 UTC and on manual dispatch, independently of the merge gates. GitHub notifies the account that last changed the schedule if that account has Actions notifications enabled. The maintainer triages scheduled failures using the summary and artifacts. Search Beads across all statuses and open pull requests first, then record the run, tested revision and failure evidence on the existing issue or file a bug labeled `needs-triage`. [Beads issue tracker](../agents/issue-tracker.md)
+
+At the play deadline the script interrupts fastchess, gives it time to save partial evidence, and kills any processes still in its group, including when fastchess has already exited. A local Ctrl-C also kills the group. Each runner uploads its PGN, log, command, fastchess version, runner details and summary even after failure. The other runner continues playing.
+
+The aggregate artifact holds the joined PGN and summary for the evidence available. The join validates each part's assignment before translating fastchess's local PGN `GameId` and `Round` values to the original global sequence. The summary counts distinct games across both parts using the starting FEN and the legal moves in order. Clock readings, timestamps, engine names and other record metadata do not enter the count. The count has no pass threshold.
+
+The summary reports the sum of the available play durations and the longest part's duration. When the runners start together, elapsed play is roughly the longer duration. Runner setup, verification, artifact transfers, queue delays and the final join add to the workflow elapsed time. The play duration can vary by about 10% with the runner's CPU, so a part can warn even when the engine has not changed.
 
 After a loss on time, fastchess sends `stop` to a started engine and makes a second read of up to ten seconds if the first read yielded no usable `bestmove`. What consumed the full allowance in individual games remains unknown. [Pinned timeout handler](https://github.com/Disservin/fastchess/blob/d7b47e8dec6b564aaf4cbb2922ab37e6c6761e75/app/src/matchmaking/match/match.cpp#L738-L763) · [Delayed run](https://github.com/fernandobandeira/fisher/actions/runs/45683651168)
 
-To repeat it locally, install the [pinned fastchess release](../../scripts/install-fastchess) and install the replay library in a virtual environment with the same hash checks and build isolation settings as [the workflow](../../.github/workflows/clock-match.yml). Run [the match script](../../scripts/check-clock-match) with the absolute or relative path to fastchess and a new evidence directory.
+To repeat it locally, install the [pinned fastchess release](../../scripts/install-fastchess) and install the replay library in a virtual environment with the same hash checks and build isolation settings as [the workflow](../../.github/workflows/clock-match.yml). Run [the match script](../../scripts/check-clock-match) with the path to fastchess and a new evidence directory to play all 1,000 games on one runner. To repeat the hosted layout, use `--part 1` and `--part 2` with evidence directories named `clock-match-1` and `clock-match-2` under the same parent. Run `scripts/check-clock-match --join PART_ARTIFACTS NEW_EVIDENCE_DIRECTORY`, where `PART_ARTIFACTS` is the parent directory. Put the new evidence directory outside that parent. The join checks the schedule and both parts. The single-runner command skips these checks.
 
 ### Real-clock match limits
 
-The match step covers play, grace to save partial evidence, and build and replay. The job covers setup, the match step, evidence upload even after failure, and spare time.
+Each play job has the limits below. The match step covers play, grace to save partial evidence, and build and replay. The job covers setup, the match step, evidence upload even after failure, and spare time.
 
 | Work | Minutes | Seconds |
 |---|---:|---:|
@@ -53,6 +61,8 @@ The match step covers play, grace to save partial evidence, and build and replay
 | Evidence upload | 3 | 0 |
 | Spare time | 7 | 0 |
 | Job | 130 | 0 |
+
+The two play deadlines total 180 runner-minutes and run in parallel. The aggregate job has a separate 20-minute limit after both parts finish. The job limits allow up to 280 runner-minutes in all, with up to 150 minutes on the workflow's longest path before queue delays.
 
 ## Ponder match
 

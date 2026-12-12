@@ -2,7 +2,7 @@
 """Derive an offline nightly mutation verdict for one selected revision and attempt."""
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 from importlib.machinery import SourceFileLoader
@@ -22,7 +22,6 @@ EVIDENCE_ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, Attribu
 ATTEMPT_ERRORS = (*EVIDENCE_ERRORS, ImportError)
 EXIT_STATUS = {"passed": 0, "failed": 1, "unknown": 2}
 SHA = re.compile(r"[a-f0-9]{40}")
-CARGO_LOG_REASONS = ("compiler-message", "compiler-artifact")
 
 
 def unique_object(pairs):
@@ -109,12 +108,13 @@ def read_attestation(options):
     return parts, Counter(verified)
 
 
-def check_log_json(payload, path, line_number, *, cargo=False):
+def check_log_json(payload, path, line_number, *, cargo_reasons=()):
     try:
-        # Complete JSON can be ordinary test output. Inspect all top-level
-        # reason pairs before a dictionary could hide a Cargo record.
+        # Require a complete JSON line before checking fields. For Cargo,
+        # inspect every reason before a dictionary could hide a record.
         pairs = json.loads(payload, object_pairs_hook=tuple, parse_int=str)
-        if cargo and not any(key == "reason" and value in CARGO_LOG_REASONS for key, value in pairs):
+        if cargo_reasons and not any(key == "reason" and isinstance(value, str) and value in cargo_reasons
+                                     for key, value in pairs):
             return
         strict_json(payload)
     except json.JSONDecodeError:
@@ -141,21 +141,40 @@ def validate_artifact_files(path, guard):
     # keeps the extraction immutable across both reads.
     strict_json(require_file("mutants.json").read_text(encoding="utf-8"))
     report = strict_json(require_file("outcomes.json").read_text(encoding="utf-8"))
+    watched_logs = set()
     watchdog = require_file(guard.KILL_LOG)
     with watchdog.open(encoding="utf-8", errors="backslashreplace") as stream:
         for number, line in enumerate(stream, 1):
             message, separator, payload = line.partition("\t")
-            if separator and guard.KILL_MESSAGE.fullmatch(message):
-                check_log_json(payload, watchdog, number)
-    logs = set()
+            if not separator or not guard.KILL_MESSAGE.fullmatch(message):
+                continue
+            check_log_json(payload, watchdog, number)
+            record = guard.kill_record(line.rstrip("\n"))
+            if record is not None and not record["baseline"]:
+                watched_logs.add(record.get("scenario"))
+
+    scenarios = {}
+    cargo_logs = defaultdict(set)
     for item in report["outcomes"]:
-        logs.add(require_file(item["log_path"]))
+        name = item["log_path"]
+        log = require_file(name)
+        scenario = item["scenario"]
+        # The watchdog report indexes outcomes by their original log_path.
+        scenarios[name] = scenario
+        if scenario != "Baseline" and item["summary"] == "Unviable":
+            cargo_logs[log].add("compiler-message")
         if diff := item.get("diff_path"):
             require_file(diff)
-    for log in sorted(logs):
+    for name in watched_logs & scenarios.keys():
+        if scenarios[name] != "Baseline":
+            cargo_logs[path / name].add("compiler-artifact")
+
+    # Baseline counts and ordinary test outcomes use nextest's text lines.
+    # Only compile diagnostics and watchdog executable lookup read Cargo JSON.
+    for log, reasons in sorted(cargo_logs.items()):
         for number, line in enumerate(log.read_text(errors="replace").splitlines(), 1):
             if line.startswith("{"):
-                check_log_json(line, log, number, cargo=True)
+                check_log_json(line, log, number, cargo_reasons=reasons)
 
 
 def read_parts(guard, directory, parts, verified, expected):

@@ -364,26 +364,27 @@ class NightlyResultTest(unittest.TestCase):
                 self.assertEqual(result["status"], "unknown", result)
                 self.assertEqual(result["verified_parts"], [], result)
 
-    def add_compiler_error(self, path):
+    def add_compiler_error(self, path, *, log_path="scenario.log"):
         mutant = self.mutants[0]
         report_path = path / "outcomes.json"
         report = json.loads(report_path.read_text())
         report["outcomes"][1]["phase_results"] = [{"phase": "Build", "process_status": {"Failure": 101}}]
+        report["outcomes"][1]["log_path"] = log_path
         write_json(report_path, report)
-        (path / "scenario.log").write_text(json.dumps({
+        (path / log_path).write_text(json.dumps({
             "reason": "compiler-message", "package_id": "path+file:///fixture#fixture@0.1.0",
             "message": {"level": "error", "message": "Fixture source error",
                         "spans": [{"file_name": mutant["file"], "is_primary": True}]},
         }) + "\n")
 
-    def add_watchdog_record(self, path):
+    def add_watchdog_record(self, path, *, scenario="scenario.log", baseline=False):
         executable = "/target/fixture-abc"
         (path / self.guard.KILL_LOG).write_text(
             "Mutation watchdog killed fixture-abc (PID 42, memory 30 KiB) with SIGKILL. "
             "per-process limit 20 KiB, combined memory 30 KiB.\t"
-            + json.dumps({"baseline": False, "scenario": "scenario.log", "executable": executable}) + "\n",
+            + json.dumps({"baseline": baseline, "scenario": scenario, "executable": executable}) + "\n",
         )
-        with (path / "scenario.log").open("a") as stream:
+        with (path / scenario).open("a") as stream:
             stream.write(json.dumps({
                 "reason": "compiler-artifact", "package_id": "path+file:///fixture#fixture@0.1.0",
                 "executable": executable, "profile": {"test": True},
@@ -474,6 +475,101 @@ class NightlyResultTest(unittest.TestCase):
         self.metadata["verified_parts"] = [0]
         result = self.assert_verdict("failed", "first mutant survived")
         self.assertEqual(result["verified_parts"], [0])
+
+    def test_logs_without_cargo_consumers_preserve_each_verified_failure(self):
+        deep = '{"test-output":' + "[" * 1600 + "]" * 1600 + "}\n"
+        cargo_shaped = ('{"reason":"compiler-message","reason":"test-output","data":NaN}\n'
+                        '{"reason":"test-output","reason":"compiler-artifact","data":1e400}\n')
+        for summary, reason in (
+            ("MissedMutant", "first mutant survived"),
+            ("CaughtMutant", "no longer survives"),
+            ("Timeout", "first mutant timed out"),
+        ):
+            self.registry.clear()
+            if summary == "CaughtMutant":
+                self.reviewed(0)
+            for name in ("baseline.log", "scenario.log"):
+                for output in (deep, cargo_shaped):
+                    with self.subTest(summary=summary, log=name, kind=output[:30]):
+                        path = self.part(0, summary)
+                        sibling = self.part(1)
+                        self.assertEqual(self.assert_verdict("failed", reason)["verified_parts"], [0, 1])
+                        target = path / name
+                        target.write_text(target.read_text() + output)
+                        self.assertEqual(self.assert_verdict("failed", reason)["verified_parts"], [0, 1])
+                        (sibling / "outcomes.json").write_text('{"outcomes":[],"outcomes":[]}')
+                        result = self.assert_verdict("failed", reason)
+                        self.assertEqual(result["verified_parts"], [0])
+                        self.assertIn("Invalid mutation-part-1: Duplicate JSON key", "\n".join(result["reasons"]))
+
+    def test_watchdog_does_not_make_baseline_or_unmatched_logs_cargo_evidence(self):
+        self.part(1)
+        for scenario, baseline in (("baseline.log", False), ("scenario.log", True), ("other.log", False)):
+            with self.subTest(scenario=scenario, baseline=baseline):
+                path = self.part(0, "MissedMutant")
+                self.add_watchdog_record(path, scenario=scenario, baseline=baseline)
+                for name in ("baseline.log", "scenario.log"):
+                    with (path / name).open("a") as stream:
+                        stream.write('{"reason":"compiler-artifact","profile":{"test":true,"test":false}}\n')
+                result = self.assert_verdict("failed", "first mutant survived")
+                self.assertEqual(result["verified_parts"], [0, 1])
+
+    def test_only_cargo_record_kinds_read_by_each_guard_are_strict(self):
+        self.part(1)
+        path = self.part(0, "Unviable")
+        self.add_compiler_error(path)
+        with (path / "scenario.log").open("a") as stream:
+            stream.write('{"reason":"compiler-artifact","profile":{"test":true,"test":false}}\n')
+        self.assertEqual(self.assert_verdict("passed")["verified_parts"], [0, 1])
+
+        path = self.part(0, "MissedMutant")
+        self.add_watchdog_record(path)
+        with (path / "scenario.log").open("a") as stream:
+            stream.write('{"reason":"compiler-message","message":{"level":"error","level":"warning"}}\n')
+        result = self.assert_verdict("failed", "first mutant survived")
+        self.assertEqual(result["verified_parts"], [0, 1])
+        self.assertIn("Charged to mutants: 1", self.log.getvalue())
+
+    def test_watchdog_artifacts_use_the_reported_path_for_every_mutant_outcome(self):
+        self.part(1)
+        name = "scenario.output"
+        for summary, verdict, reason in (
+            ("Unviable", "passed", None),
+            ("CaughtMutant", "failed", "no longer survives"),
+            ("MissedMutant", "failed", "first mutant survived"),
+            ("Timeout", "failed", "first mutant timed out"),
+        ):
+            self.registry.clear()
+            if summary == "CaughtMutant":
+                self.reviewed(0)
+            path = self.part(0, summary)
+            report_path = path / "outcomes.json"
+            report = json.loads(report_path.read_text())
+            report["outcomes"][1]["log_path"] = name
+            write_json(report_path, report)
+            (path / "scenario.log").rename(path / name)
+            if summary == "Unviable":
+                self.add_compiler_error(path, log_path=name)
+            self.add_watchdog_record(path, scenario=name)
+            self.log.truncate(0)
+            self.log.seek(0)
+            self.assertEqual(self.assert_verdict(verdict, reason)["verified_parts"], [0, 1])
+            self.assertIn("Charged to mutants: 1", self.log.getvalue())
+            target = path / name
+            clean = target.read_text()
+            for profile, diagnostic in (
+                (r'"te\u0073t": true, "test": false', "Duplicate JSON key 'test'"),
+                (r'"test": false, "te\u0073t": true', "Duplicate JSON key 'test'"),
+                ('"test": true, "duration": 1e400', "Non-finite JSON number"),
+            ):
+                with self.subTest(summary=summary, profile=profile):
+                    target.write_text(clean.replace('"test": true', profile))
+                    result = self.assert_verdict("unknown", f"{name}:")
+                    self.assertEqual(result["verified_parts"], [1])
+                    self.assertIn(diagnostic, "\n".join(result["reasons"]))
+                    for violation in self.sibling_outcomes():
+                        result = self.assert_verdict("failed", violation)
+                        self.assertEqual(result["verified_parts"], [1])
 
     def test_duplicate_cargo_reason_cannot_disguise_log_evidence(self):
         for reason, summary, prepare in (

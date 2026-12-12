@@ -2,7 +2,7 @@
 """Offline fixtures for the nightly mutation result."""
 
 import argparse
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, nullcontext, redirect_stdout
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from io import StringIO
@@ -71,18 +71,31 @@ class NightlyResultTest(unittest.TestCase):
         source.parent.mkdir(parents=True)
         source.write_text("fn witness() {}\n")
 
-    def part(self, number, summary="CaughtMutant", *, mutant=None):
-        mutant = dict(self.mutants[number] if mutant is None else mutant)
-        diff = mutant.pop("diff")
+    def part(self, number, summary="CaughtMutant", *, mutants=None):
+        mutants = self.mutants[number:number + 1] if mutants is None else mutants
         path = self.artifacts / f"mutation-part-{number}"
-        self.guard.write_test_part(path, mutant, summary)
-        write_json(path / "mutants.json", [{**mutant, "diff": diff}])
-        (path / "change.diff").write_text(diff)
+        first = {key: value for key, value in mutants[0].items() if key != "diff"}
+        self.guard.write_test_part(path, first, summary)
         report_path = path / "outcomes.json"
         report = json.loads(report_path.read_text())
-        report["outcomes"][0]["diff_path"] = None
+        baseline, scenario = report["outcomes"]
+        baseline["diff_path"] = None
         if summary == "Timeout":
-            report["outcomes"][1]["phase_results"][-1]["process_status"] = "Timeout"
+            scenario["phase_results"][-1]["process_status"] = "Timeout"
+        report["outcomes"] = [baseline]
+        scenario_log = (path / "scenario.log").read_text()
+        for index, mutant in enumerate(mutants):
+            record = dict(mutant)
+            diff = record.pop("diff")
+            suffix = f"-{index}" if index else ""
+            diff_path = f"change{suffix}.diff"
+            log_path = f"scenario{suffix}.log"
+            (path / diff_path).write_text(diff)
+            (path / log_path).write_text(scenario_log)
+            report["outcomes"].append({
+                **scenario, "scenario": {"Mutant": record}, "diff_path": diff_path, "log_path": log_path,
+            })
+        write_json(path / "mutants.json", mutants)
         write_json(report_path, report)
         return path
 
@@ -107,13 +120,19 @@ class NightlyResultTest(unittest.TestCase):
             }).encode()
         raise AssertionError(command)
 
-    def verdict(self, *, checkout=(REVISION, TREE), bindings_error=None):
-        write_json(self.attestation, self.metadata)
+    def verdict(self, *, checkout=(REVISION, TREE), checkout_after=None, bindings_error=None,
+                attestation_text=None):
+        if attestation_text is None:
+            write_json(self.attestation, self.metadata)
+        else:
+            self.attestation.write_text(attestation_text)
         config = self.root / self.guard.CONFIG
         config.parent.mkdir(exist_ok=True)
         write_json(config, {"equivalent": self.registry})
         with ExitStack() as patches:
-            patches.enter_context(patch.object(self.nightly, "checkout_identity", return_value=checkout))
+            patches.enter_context(patch.object(
+                self.nightly, "checkout_identity", side_effect=[checkout, checkout_after or checkout],
+            ))
             patches.enter_context(patch.object(self.guard, "ROOT", self.root))
             patches.enter_context(patch.object(self.guard, "check_version"))
             patches.enter_context(patch.object(self.guard, "heavy_check_lock", nullcontext))
@@ -213,9 +232,9 @@ class NightlyResultTest(unittest.TestCase):
         self.assert_verdict("unknown", "mutation-part-0")
 
     def test_unrelated_part_and_changed_full_diff_are_unknown(self):
-        self.part(0, "MissedMutant", mutant=self.mutants[1])
+        self.part(0, "MissedMutant", mutants=[self.mutants[1]])
         self.assert_verdict("unknown", "unexpected mutants")
-        self.part(0, "MissedMutant", mutant={**self.mutants[0], "diff": DIFF + "+different\n"})
+        self.part(0, "MissedMutant", mutants=[{**self.mutants[0], "diff": DIFF + "+different\n"}])
         self.assert_verdict("unknown", "unexpected mutants")
 
     def test_part_infrastructure_does_not_become_survivor_evidence(self):
@@ -240,6 +259,102 @@ class NightlyResultTest(unittest.TestCase):
         report["outcomes"][1]["log_path"] = "../other.log"
         write_json(report_path, report)
         self.assert_verdict("unknown", "outside its part directory")
+
+    def test_round_robin_assignment_rejects_contiguous_and_swapped_parts(self):
+        self.mutants.extend([
+            {**self.mutants[0], "name": "third mutant", "replacement": "third"},
+            {**self.mutants[1], "name": "fourth mutant", "replacement": "fourth"},
+        ])
+        first, second, third, fourth = self.mutants
+        for zero, one, status, reason in (
+            ([first, third], [second, fourth], "passed", "full reconciliation"),
+            ([first, second], [third, fourth], "unknown", "unexpected mutants"),
+            ([second, fourth], [first, third], "unknown", "unexpected mutants"),
+        ):
+            with self.subTest(zero=[mutant["name"] for mutant in zero]):
+                self.part(0, mutants=zero)
+                self.part(1, mutants=one)
+                result = self.assert_verdict(status, reason)
+                self.assertEqual(result["verified_parts"], [0, 1] if status == "passed" else [])
+
+    def test_duplicate_inventory_cannot_verify_any_part(self):
+        self.part(0, "MissedMutant")
+        self.part(1)
+        self.mutants.append(self.mutants[0])
+        result = self.assert_verdict("unknown", "duplicate mutants")
+        self.assertEqual(result["verified_parts"], [])
+
+    def test_changed_checkout_invalidates_previously_verified_outcomes(self):
+        self.part(0, "MissedMutant")
+        result = self.assert_verdict("unknown", "checkout changed", checkout_after=(REVISION, "c" * 40))
+        self.assertEqual(result["verified_parts"], [])
+
+    def test_reviewed_collision_survives_missing_part_and_unavailable_proof_tooling(self):
+        first, missing = self.mutants
+        self.mutants[:] = [first, {
+            **first, "name": "another mutant at the same reviewed site",
+            "diff": DIFF.replace("@@ -1 +1 @@", "@@ -2 +2 @@"),
+        }, missing]
+        self.metadata["part_count"] = 3
+        self.reviewed(0)
+        self.reviewed(2)
+        self.part(0, "MissedMutant")
+        unavailable = subprocess.CalledProcessError(1, ["cargo", "run"])
+        for outcome in ("CaughtMutant", "MissedMutant"):
+            self.part(1, outcome)
+            for error in (None, unavailable):
+                with self.subTest(outcome=outcome, bindings_error=error):
+                    result = self.assert_verdict(
+                        "failed", "Ambiguous equivalent mutant", bindings_error=error,
+                    )
+                    self.assertEqual(result["verified_parts"], [0, 1])
+                    self.assertNotIn("no longer exists", "\n".join(result["reasons"]))
+
+    def test_deep_outcomes_leave_a_valid_sibling_violation(self):
+        path = self.part(0)
+        depth = sys.getrecursionlimit() * 2
+        (path / "outcomes.json").write_text('{"outcomes":' + "[" * depth + "]" * depth + "}")
+        self.part(1, "MissedMutant")
+        result = self.assert_verdict("failed", "second mutant survived")
+        self.assertEqual(result["verified_parts"], [1])
+        self.assertIn("Invalid mutation-part-0", "\n".join(result["reasons"]))
+
+    def test_cyclic_scenario_log_leaves_a_valid_sibling_violation(self):
+        path = self.part(0)
+        log = path / "scenario.log"
+        log.unlink()
+        log.symlink_to(log.name)
+        self.part(1, "MissedMutant")
+        result = self.assert_verdict("failed", "second mutant survived")
+        self.assertEqual(result["verified_parts"], [1])
+        self.assertIn("Invalid mutation-part-0", "\n".join(result["reasons"]))
+
+    def test_deep_attestation_is_unknown_even_with_a_survivor(self):
+        self.part(0, "MissedMutant")
+        depth = sys.getrecursionlimit() * 2
+        result = self.assert_verdict(
+            "unknown", "Could not verify nightly mutation evidence",
+            attestation_text='{"verified_parts":' + "[" * depth + "]" * depth + "}",
+        )
+        self.assertEqual(result["verified_parts"], [])
+
+    def test_cli_publishes_only_statuses_with_a_defined_exit(self):
+        arguments = [
+            str(SCRIPT), "--revision", REVISION, "--run-id", "91", "--run-attempt", "2",
+            "--checkout", str(self.root), "--artifacts", str(self.artifacts),
+            "--attempt", str(self.attestation),
+        ]
+        with patch.object(sys, "argv", arguments), patch.dict(self.nightly.os.environ):
+            for status, exit_code in (("passed", 0), ("failed", 1), ("unknown", 2)):
+                output = StringIO()
+                with redirect_stdout(output), patch.object(self.nightly, "evaluate", return_value={"status": status}):
+                    self.assertEqual(self.nightly.main(), exit_code)
+                    self.assertEqual(json.loads(output.getvalue())["status"], status)
+            output = StringIO()
+            with redirect_stdout(output), patch.object(self.nightly, "evaluate", return_value={"status": "unexpected"}):
+                with self.assertRaises(KeyError):
+                    self.nightly.main()
+            self.assertEqual(output.getvalue(), "")
 
     def test_separate_proof_infrastructure_preserves_confirmed_survivor(self):
         self.part(0, "MissedMutant")

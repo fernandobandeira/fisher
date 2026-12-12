@@ -273,6 +273,10 @@ main(*sys.argv[2:])
         self.run["created_at"] = "2026-12-03T13:12:00Z"
         self.reject("Check run does not belong")
 
+    def test_check_run_created_in_pr_opening_second_can_supply_verdict(self):
+        self.run["created_at"] = self.pull["created_at"]
+        self.assertEqual(self.decision(), (f"100 {self.tested} {self.tree}", ""))
+
     def test_check_run_must_complete_even_if_conclusion_says_success(self):
         self.run["status"] = "in_progress"
         self.reject("Latest Check run did not succeed")
@@ -406,6 +410,11 @@ main(*sys.argv[2:])
     def test_older_run_was_rerun(self):
         self.add_run(id=99, run_number=9, run_attempt=2, updated_at=NOW)
         self.reject("A rerun overlaps")
+
+    def test_older_rerun_updated_in_latest_check_creation_second_is_rejected(self):
+        self.add_run(id=99, run_number=9, run_attempt=2, created_at=self.pull["created_at"],
+                     updated_at=self.run["created_at"])
+        self.reject("A rerun overlaps the latest Check run")
 
     def test_latest_run_was_rerun(self):
         self.run["run_attempt"] = 2

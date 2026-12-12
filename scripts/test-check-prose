@@ -208,6 +208,32 @@ class Classification(PullRequestFixture):
         self.write("expectations/results.md")
         self.classify(expect="full")
 
+    def test_unlisted_guardrail_markdown_edit_requires_coverage(self):
+        path = "docs/guardrails/mutation.md"
+        self.write(path, "original\n")
+        base = self.commit()
+        self.write(path)
+        self.classify(expect="full", base=base)
+
+    def test_mixed_listed_and_unlisted_guardrail_markdown_edits_require_coverage(self):
+        path = "docs/guardrails/research/unlisted.md"
+        self.write(path, "original\n")
+        base = self.commit()
+        self.write(path)
+        self.write("docs/guardrails/deferred.md")
+        self.classify(expect="full", base=base)
+
+    def test_listed_prose_addition_requires_coverage(self):
+        path = "docs/guardrails/research/fuzzing-and-formal-verification.md"
+        (self.root / path).unlink()
+        base = self.commit()
+        self.write(path)
+        self.classify(expect="full", base=base)
+
+    def test_listed_prose_deletion_requires_coverage(self):
+        (self.root / "docs/guardrails/deferred.md").unlink()
+        self.classify(expect="full")
+
     def test_rename_out_of_prose(self):
         (self.root / PROSE).rename(self.root / "expectations.md")
         self.classify(expect="full")
@@ -304,6 +330,7 @@ class MutationScope(PullRequestFixture):
                 f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n{dependencies}\n',
             )
             self.write(f"crates/{directory}/src/lib.rs", "pub fn example() {}\n")
+        self.write("CODING_STANDARDS.md", "original\n")
         subprocess.run(("cargo", "generate-lockfile", "--offline"), cwd=self.root, env=GIT_ENV, check=True)
         self.base = self.commit()
 
@@ -312,6 +339,15 @@ class MutationScope(PullRequestFixture):
         self.classify(expect="bench,rules,search,uci,xtask")
 
     def test_fisher_only_includes_xtask(self):
+        self.write("crates/fisher/src/lib.rs")
+        self.classify(expect="fisher,xtask")
+
+    def test_coding_standards_edit_selects_no_mutation_scope(self):
+        self.write("CODING_STANDARDS.md")
+        self.classify(expect="none")
+
+    def test_coding_standards_edit_keeps_crate_scope(self):
+        self.write("CODING_STANDARDS.md")
         self.write("crates/fisher/src/lib.rs")
         self.classify(expect="fisher,xtask")
 

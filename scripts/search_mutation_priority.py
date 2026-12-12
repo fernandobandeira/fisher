@@ -22,6 +22,11 @@ PARTS = order.HOSTED_PARTS
 ARMS = {"baseline": 0, "eight": 8, "forty-eight": 48}
 FOLDS = 5
 WITNESS = "replace * with / in TranspositionTable::cluster_start"
+OVERFLOW_WITNESS = (
+    "search",
+    "tests::transposition_table::table_size::a_table_of_n_mib_reserves_its_whole_clusters",
+)
+ORIGINAL_FORTY_EIGHT = "original forty-eight"
 RESULT = re.compile(r"^\s+(PASS|LEAK|FAIL|SIG[A-Z0-9]+) \[\s*(\d+\.\d+)s\] "
                     r"\(\s*(\d+)/(\d+)\) (\S+) (\S+)$")
 
@@ -83,10 +88,32 @@ def modeled_time(priorities, times, cases):
 
 
 def choose(cases, times, existing, budget):
-    candidate = promote(existing, rank(cases, times, budget))
+    return keep_training_win(existing, rank(cases, times, budget), times, cases)
+
+
+def keep_training_win(existing, ranked, times, cases):
+    candidate = promote(existing, ranked)
     if modeled_time(candidate, times, cases) < modeled_time(existing, times, cases):
         return candidate
     return existing
+
+
+def constrain_forty_eight(ranked, times):
+    if OVERFLOW_WITNESS not in times:
+        raise ValueError("The mapped timing sample is missing the overflow witness.")
+    constrained = [OVERFLOW_WITNESS, *(test for test in ranked if test != OVERFLOW_WITNESS)]
+    return constrained[:ARMS["forty-eight"]]
+
+
+def training_orders(existing, times, cases):
+    ranked = rank(cases, times, ARMS["forty-eight"])
+    constrained = constrain_forty_eight(ranked, times)
+    return {
+        "baseline": existing,
+        "eight": choose(cases, times, existing, ARMS["eight"]),
+        ORIGINAL_FORTY_EIGHT: keep_training_win(existing, ranked, times, cases),
+        "forty-eight": keep_training_win(existing, constrained, times, cases),
+    }
 
 
 def read_sample(failures, timings, inventory=None):
@@ -119,18 +146,23 @@ def read_sample(failures, timings, inventory=None):
 
 def report_model(existing, times, cases):
     print(f"{len(cases)} complete catches across {len({source_line(name) for name, _ in cases})} source lines")
-    print("Fold  Catches    Baseline(s)       Eight(s)  Forty-eight(s)")
+    print("Fold  Catches     Baseline(s)        Eight(s)  Original 48(s)  Constrained 48(s)")
     totals = Counter()
     for fold in range(FOLDS):
         training = [case for name, case in cases if fold_of(name) != fold]
         held_out = [case for name, case in cases if fold_of(name) == fold]
-        costs = {}
-        for arm, budget in ARMS.items():
-            priorities = choose(training, times, existing, budget) if budget else existing
-            costs[arm] = modeled_time(priorities, times, held_out)
+        orders = training_orders(existing, times, training)
+        costs = {arm: modeled_time(priorities, times, held_out) for arm, priorities in orders.items()}
         totals.update(costs)
-        print(f"{fold:>4}  {len(held_out):>7}   " + "  ".join(f"{cost/1000:>13,.3f}" for cost in costs.values()))
-    print(" All            " + "  ".join(f"{cost/1000:>13,.3f}" for cost in totals.values()))
+        fallback = "  (constrained 48 fell back in training)" if orders["forty-eight"] == existing else ""
+        print(f"{fold:>4}  {len(held_out):>7}   " + "  ".join(f"{cost/1000:>14,.3f}" for cost in costs.values())
+              + fallback)
+    print(" All            " + "  ".join(f"{cost/1000:>14,.3f}" for cost in totals.values()))
+    training = [case for _, case in cases]
+    orders = training_orders(existing, times, training)
+    costs = [modeled_time(priorities, times, training) for priorities in orders.values()]
+    print("Full training   " + "  ".join(f"{cost/1000:>14,.3f}" for cost in costs))
+    return orders
 
 
 def require_same_inventory(expected, actual):
@@ -176,17 +208,17 @@ def prepare(destination, inventory):
     times, cases, censored = read_sample(ROOT / ".config/nextest-failures.json",
                                          ROOT / ".config/nextest-timings.tsv", inventory)
     print(f"{len(inventory)} current tests, {len(times)} timed in the sample, {censored} catches without a current test")
-    report_model(existing, times, cases)
+    orders = report_model(existing, times, cases)
+    if orders["eight"] != existing:
+        raise ValueError("Training selected a different eight-slot repeat. Requalify before preparing a trial.")
+    if orders["forty-eight"] == existing:
+        raise ValueError("The constrained 48-slot order did not win in full training.")
     destination.mkdir(parents=True, exist_ok=False)
     (destination / "inventory.json").write_text(json.dumps(inventory, indent=2) + "\n")
-    (destination / "baseline.toml").write_bytes(config.read_bytes())
-    training = [case for _, case in cases]
-    for arm, budget in ARMS.items():
-        if budget:
-            priorities = choose(training, times, existing, budget)
-            content = config.read_bytes() if priorities == existing else render(priorities).encode()
-            (destination / f"{arm}.toml").write_bytes(content)
-            print(f"{arm}: modeled {modeled_time(priorities, times, training)/1000:,.3f}s on mapped sample")
+    reference = config.read_bytes()
+    for arm, priorities in orders.items():
+        content = reference if priorities == existing else render(priorities).encode()
+        (destination / f"{arm.replace(' ', '-')}.toml").write_bytes(content)
     (destination / "revision").write_text(revision() + "\n")
 
 

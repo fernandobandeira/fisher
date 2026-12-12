@@ -16,7 +16,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import warnings
-from zipfile import ZipFile, ZipInfo
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 
 VERIFIER = Path(__file__).with_name("nightly-mutation-provenance")
@@ -275,6 +275,34 @@ class Provenance(unittest.TestCase):
                                            + next_step + "##[group]"))
         self.run_verifier([1])
 
+    def test_checkout_evidence_between_steps(self):
+        selected = f"[command]/usr/bin/git checkout --progress --force {SHA}"
+        head = "[command]/usr/bin/git log -1 --format=%H"
+        other = "e" * 40
+        for part in (0, 1):
+            log = self.source / f"jobs/{101 + part}.log"
+            raw = log.read_text()
+            execute_at = raw.index(stamp(10)[:-1])
+            for lines, valid in [
+                (["Waiting for toolchain"], True),
+                ([head, SHA], True),
+                ([f"HEAD is now at {SHA[:7]} selected revision"], True),
+                ([selected], False),
+                ([selected.replace(SHA, other), head, other], False),
+                ([head, other], False),
+                (["[command]/usr/bin/git rev-parse HEAD", other], False),
+                ([f"HEAD is now at {other[:7]} another revision"], False),
+                ([f"##[group]{CHECKOUT[:-40]}{other}"], False),
+                (["[command]/usr/bin/git switch --detach " + other], False),
+            ]:
+                with self.subTest(part=part, lines=lines):
+                    inserted = "".join(f"{stamp(9)[:-1]}.1234567Z {line}\n" for line in lines)
+                    log.write_text(raw[:execute_at] + inserted + raw[execute_at:])
+                    records = self.run_verifier([0, 1] if valid else [1 - part])
+                    if not valid:
+                        self.assertTrue(records[str(part)]["reasons"][0].startswith("job log:"))
+            log.write_text(raw)
+
     def test_upload_receipt_log_time_order(self):
         log = self.source / "jobs/101.log"
         raw = log.read_text().replace("45.1234567Z Artifact mutation-part-0.zip",
@@ -390,6 +418,82 @@ class Provenance(unittest.TestCase):
                     parts = self.run_verifier([0, 1] if kind == "valid" else [1 - part])
                     if kind != "valid":
                         self.assertTrue(parts[str(part)]["reasons"][0].startswith("report ZIP:"))
+
+    def test_underdeclared_zip_member_preserves_sibling(self):
+        files = {**REPORT, "memory-kills.log": b"watchdog killed a process\n"}
+        for part in (0, 1):
+            path = self.source / f"artifacts/{201 + part}.zip"
+            for method in (ZIP_STORED, ZIP_DEFLATED):
+                with ZipFile(path, "w", compression=method) as archive:
+                    for name, body in files.items():
+                        archive.writestr(name, body)
+                original = path.read_bytes()
+                self.write_receipt(part, original)
+                records = self.run_verifier([0, 1])
+                self.assertEqual(records[str(part)]["report_files"]["memory-kills.log"],
+                                 hashlib.sha256(files["memory-kills.log"]).hexdigest())
+                central = original.index(b"PK\x01\x02")
+                for local in (False, True):
+                    with self.subTest(part=part, method=method, local=local):
+                        malformed = bytearray(original)
+                        for offset in [central + 16, 14] if local else [central + 16]:
+                            struct.pack_into("<I", malformed, offset, 0)  # CRC
+                            struct.pack_into("<I", malformed, offset + 8, 0)  # Uncompressed size
+                        path.write_bytes(malformed)
+                        self.write_receipt(part, malformed)
+                        records = self.run_verifier([1 - part])
+                        self.assertTrue(records[str(part)]["reasons"][0].startswith("report ZIP:"))
+            self.write_zip(part, REPORT.items())
+
+    def test_deflate_stream_boundaries(self):
+        target = self.source / "artifacts/201.zip"
+        files = {**REPORT, "memory-kills.log": b"watchdog record\n"}
+        with ZipFile(target, "w", compression=ZIP_DEFLATED) as archive:
+            for name, body in files.items():
+                archive.writestr(name, body)
+            compressed_size = archive.getinfo("memory-kills.log").compress_size
+        raw = target.read_bytes()
+        start = 30 + len("memory-kills.log")
+        for reason, offset, replacement in [
+            ("did not end", start, bytes([raw[start] & ~1])),
+            ("trailing bytes", start, b"\x03\x00" + bytes(compressed_size - 2)),
+            ("local header", 8, struct.pack("<H", ZIP_STORED)),
+        ]:
+            with self.subTest(reason=reason):
+                malformed = raw[:offset] + replacement + raw[offset + len(replacement):]
+                target.write_bytes(malformed)
+                self.write_receipt(0, malformed)
+                records = self.run_verifier([1])
+                self.assertIn(reason, records["0"]["reasons"][0])
+
+    def test_zip_data_descriptors_and_large_member(self):
+        class Stream(io.BytesIO):
+            def seek(self, *args):
+                raise io.UnsupportedOperation("append-only ZIP stream")
+
+        files = {**REPORT, "memory-kills.log": b"watchdog record\n" * 150_000}
+        path = self.source / "artifacts/201.zip"
+        for method in (ZIP_STORED, ZIP_DEFLATED):
+            for zip64 in (False, True):
+                with self.subTest(method=method, zip64=zip64):
+                    stream = Stream()
+                    with ZipFile(stream, "w", compression=method) as archive:
+                        for name, body in files.items():
+                            with archive.open(name, "w", force_zip64=zip64) as member:
+                                member.write(body)
+                    raw = stream.getvalue()
+                    path.write_bytes(raw)
+                    self.write_receipt(0, raw)
+                    records = self.run_verifier([0, 1])
+                    self.assertEqual(records["0"]["report_files"]["memory-kills.log"],
+                                     hashlib.sha256(files["memory-kills.log"]).hexdigest())
+                    descriptor = raw.index(b"PK\x07\x08")
+                    malformed = bytearray(raw)
+                    malformed[descriptor + 4] ^= 1
+                    path.write_bytes(malformed)
+                    self.write_receipt(0, malformed)
+                    records = self.run_verifier([1])
+                    self.assertTrue(records["0"]["reasons"][0].startswith("report ZIP:"))
 
     def test_unsupported_zip_path_is_part_local(self):
         for part in (0, 1):

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Standalone fixtures for the offline attempt attestation."""
 
-from contextlib import contextmanager, redirect_stderr
-from errno import EIO, ENOSPC
+from contextlib import ExitStack, contextmanager, redirect_stderr
+from errno import EACCES, EEXIST, EILSEQ, EIO, ENAMETOOLONG, ENOSPC, ENOTDIR
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import runpy
 import stat
@@ -161,6 +162,11 @@ class Provenance(unittest.TestCase):
             self.assertFalse((output / "attestation.json").exists())
             return
         self.assertEqual(result.returncode, 0, result.stderr)
+        return self.check_output(output, verified)
+
+    def check_output(self, output, verified):
+        self.assertEqual({path.name for path in output.iterdir()},
+                         {"attestation.json", "evidence.json", "reports"})
         self.assertEqual(json.loads((output / "attestation.json").read_text()), {
             "revision": SHA, "run_id": RUN, "run_attempt": self.plan["run_attempt"],
             "part_count": self.plan["part_count"], "verified_parts": verified,
@@ -186,6 +192,12 @@ class Provenance(unittest.TestCase):
             else:
                 self.assertTrue(record["reasons"])
         return parts
+
+    def run_main(self, main, args):
+        errors = io.StringIO()
+        with patch.object(sys, "argv", args), redirect_stderr(errors):
+            status = main()
+        return status, errors.getvalue()
 
     def test_verified_and_cancelled_sibling(self):
         self.run_verifier([0, 1])
@@ -556,45 +568,154 @@ class Provenance(unittest.TestCase):
             self.write_zip(part, [*REPORT.items(), ("logs/" + "é" * 100 + ".log", b"a")])
             self.run_verifier([0, 1])
 
+    def test_local_filesystem_rejects_unassigned_zip_name(self):
+        try:
+            (self.root / "\u0378").mkdir()
+        except OSError as error:
+            self.assertEqual(error.errno, EILSEQ, error)
+        else:
+            self.skipTest("The local filesystem accepts U+0378.")
+        for part in (0, 1):
+            self.populate_parts(2)
+            for name in ("log/\u0378.log", "log/\u0378/nested.log"):
+                with self.subTest(part=part, name=name):
+                    self.write_zip(part, [*REPORT.items(), (name, b"a")])
+                    records = self.run_verifier([1 - part])
+                    self.assertIn("unsupported by the extraction filesystem", records[str(part)]["reasons"][0])
+
+    def test_member_name_errors_are_part_local(self):
+        main = runpy.run_path(str(VERIFIER))["main"]
+        for method, name in [("lstat", "unsupported"), ("mkdir", "unsupported/nested.log"),
+                             ("open", "unsupported")]:
+            original = getattr(Path, method)
+
+            def create(path, *args, **kwargs):
+                if path.name == "unsupported":
+                    raise OSError(code, "Unsupported member name")
+                return original(path, *args, **kwargs)
+
+            for part in (0, 1):
+                self.populate_parts(2)
+                self.write_zip(part, [*REPORT.items(), (name, b"a")])
+                for code in (EILSEQ, ENAMETOOLONG):
+                    with self.subTest(method=method, part=part, code=code):
+                        args, output = self.prepare_invocation()
+                        with patch.object(Path, method, create):
+                            status, errors = self.run_main(main, args)
+                        self.assertEqual(status, 0, errors)
+                        records = self.check_output(output, [1 - part])
+                        self.assertIn("unsupported by the extraction filesystem", records[str(part)]["reasons"][0])
+
+    def check_member_aliases(self, first, second, verify):
+        for part in (0, 1):
+            self.populate_parts(2)
+            for left, right in (("", ""), ("/first.log", "/second.log"), ("", "/child"), ("/child", "")):
+                with self.subTest(part=part, left=left, right=right):
+                    self.write_zip(part, [*REPORT.items(), (first + left, b"a"), (second + right, b"b")])
+                    records = verify(part)
+                    self.assertIn("Aliased ZIP member path", records[str(part)]["reasons"][0])
+
+    def test_local_filesystem_member_aliases(self):
+        # These spellings have different NFC-then-casefold keys, but APFS
+        # case-insensitive lookup can resolve both to the same entry.
+        first, second = "\u0390", "\u03aa\u0301"
+        (self.root / first).mkdir()
+        try:
+            alias = (self.root / second).samefile(self.root / first)
+        except FileNotFoundError:
+            alias = False
+        if not alias:
+            self.skipTest("The local filesystem distinguishes the two Greek spellings.")
+        for part, name in enumerate((first, second)):
+            self.write_zip(part, [*REPORT.items(), (f"{name}/first.log", b"a"), (f"{name}/second.log", b"b")])
+        self.run_verifier([0, 1])
+        self.check_member_aliases(first, second, lambda part: self.run_verifier([1 - part]))
+
+    def test_simulated_filesystem_member_aliases_and_rewrites(self):
+        main = runpy.run_path(str(VERIFIER))["main"]
+
+        def redirect(method):
+            def call(path, *args, **kwargs):
+                local = Path(*("stored" if segment == "alias" else segment for segment in path.parts))
+                return method(local, *args, **kwargs)
+            return call
+
+        def verify(part):
+            args, output = self.prepare_invocation()
+            with ExitStack() as patches:
+                for method in ("lstat", "mkdir", "open"):
+                    patches.enter_context(patch.object(Path, method, redirect(getattr(Path, method))))
+                status, errors = self.run_main(main, args)
+            self.assertEqual(status, 0, errors)
+            return self.check_output(output, [1 - part])
+
+        self.check_member_aliases("stored", "alias", verify)
+        self.populate_parts(2)
+        for part, name in [(0, "alias"), (1, "alias/nested.log")]:
+            with self.subTest(part=part, name=name):
+                self.write_zip(part, [*REPORT.items(), (name, b"a")])
+                records = verify(part)
+                self.assertIn("spellings differ", records[str(part)]["reasons"][0])
+                self.write_zip(part, REPORT.items())
+
     def test_report_output_failures_are_fatal(self):
         main = runpy.run_path(str(VERIFIER))["main"]
-        open_path = Path.open
-        make_directory = Path.mkdir
+        self.write_zip(0, [*REPORT.items(), ("log/nested.log", b"a")])
 
-        @contextmanager
-        def fail_write(output):
-            with output, patch.object(output, "write", side_effect=OSError(ENOSPC, "Disk full")):
-                yield output
+        def fail_at(method, name, error):
+            original = getattr(Path, method)
 
-        def open_report_with_failed_write(path, mode="r", *args, **kwargs):
-            output = open_path(path, mode, *args, **kwargs)
-            return fail_write(output) if mode == "xb" else output
+            def call(path, *args, **kwargs):
+                if path.name == name:
+                    raise error
+                return original(path, *args, **kwargs)
 
-        def fail_report_create(path, mode="r", *args, **kwargs):
-            if mode == "xb":
-                raise OSError(EIO, "IO Error")
-            return open_path(path, mode, *args, **kwargs)
+            return patch.object(Path, method, call)
 
-        def fail_report_mkdir(path, *args, **kwargs):
-            if path.name == "mutation-part-0":
-                raise OSError(5, "IO Error")
-            return make_directory(path, *args, **kwargs)
+        def fail_write(error):
+            open_path = Path.open
 
-        for method, failure in [
-            ("mkdir", patch.object(Path, "mkdir", fail_report_mkdir)),
-            ("create", patch.object(Path, "open", fail_report_create)),
-            ("write", patch.object(Path, "open", open_report_with_failed_write)),
-            ("rename", patch.object(Path, "rename", side_effect=OSError(5, "IO Error"))),
-            ("cleanup", patch.object(tempfile.TemporaryDirectory, "cleanup", side_effect=OSError(5, "IO Error"))),
-        ]:
-            with self.subTest(method=method):
+            @contextmanager
+            def write(output):
+                with output, patch.object(output, "write", side_effect=error):
+                    yield output
+
+            def call(path, mode="r", *args, **kwargs):
+                output = open_path(path, mode, *args, **kwargs)
+                return write(output) if mode == "xb" else output
+
+            return patch.object(Path, "open", call)
+
+        path_faults = [
+            ("mkdir", "mutation-part-0", EILSEQ),
+            ("mkdir", "log", EACCES),
+            ("mkdir", "log", EEXIST),
+            ("open", "nested.log", EEXIST),
+            ("open", "nested.log", ENOTDIR),
+            ("open", "nested.log", EIO),
+            ("lstat", "log", EIO),
+        ]
+        failures = []
+        for method, name, code in path_faults:
+            error = OSError(code, "injected output failure")
+            failures.append((f"{method} {name}", fail_at(method, name, error), error))
+        io_error = OSError(EIO, "IO Error")
+        encoding_error = OSError(EILSEQ, "Illegal byte sequence")
+        disk_full = OSError(ENOSPC, "Disk full")
+        failures.extend([
+            ("listdir", patch.object(os, "listdir", side_effect=encoding_error), encoding_error),
+            ("write", fail_write(disk_full), disk_full),
+            ("write", fail_write(encoding_error), encoding_error),
+            ("rename", patch.object(Path, "rename", side_effect=io_error), io_error),
+            ("cleanup", patch.object(tempfile.TemporaryDirectory, "cleanup", side_effect=io_error), io_error),
+        ])
+        for method, failure, error in failures:
+            with self.subTest(method=method, code=error.errno):
                 args, output = self.prepare_invocation()
-                errors = io.StringIO()
-                with failure, patch.object(sys, "argv", args), redirect_stderr(errors):
-                    status = main()
-                self.assertEqual(status, 2, errors.getvalue())
-                error = OSError(ENOSPC, "Disk full") if method == "write" else OSError(EIO, "IO Error")
-                self.assertIn(f"Cannot attest output: {error}", errors.getvalue())
+                with failure:
+                    status, errors = self.run_main(main, args)
+                self.assertEqual(status, 2, errors)
+                self.assertIn(f"Cannot attest output: {error}", errors)
                 self.assertFalse((output / "attestation.json").exists())
 
     def test_no_payload_interpretation(self):

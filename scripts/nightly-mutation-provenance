@@ -4,7 +4,7 @@
 import argparse
 from collections import Counter, defaultdict
 from datetime import datetime
-from errno import ENAMETOOLONG
+from errno import EILSEQ, ENAMETOOLONG
 import hashlib
 import io
 import json
@@ -510,10 +510,25 @@ def member_chunks(compressed, method):
             "ZIP DEFLATE stream has trailing bytes.")
 
 
+def create_member(path, create):
+    # In the private staging tree an existing entry at a new ZIP path
+    # identifies an alias, regardless of whether it is a file or directory.
+    try:
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return create(path)
+    except OSError as error:
+        if error.errno not in (EILSEQ, ENAMETOOLONG):
+            raise
+        raise ValueError("ZIP member path is unsupported by the extraction filesystem.") from error
+    raise ValueError("Aliased ZIP member path on the extraction filesystem.")
+
+
 def extract_report(raw, destination):
     with ZipFile(io.BytesIO(raw)) as archive:
         files = {}
-        directories = set()
+        directories = defaultdict(set)
         spellings = {}
         for entry in archive.infolist():
             name = entry.orig_filename
@@ -527,12 +542,13 @@ def extract_report(raw, destination):
                     "Unsupported ZIP member path length or depth.")
             require(entry.compress_type in (ZIP_STORED, ZIP_DEFLATED), "Unsupported ZIP compression.")
             require(name not in files, "Duplicate ZIP member.")
-            for end in range(1, len(segments) + 1):
-                prefix = "/".join(segments[:end])
+            parent = ""
+            for segment in segments:
+                prefix = f"{parent}/{segment}" if parent else segment
                 portable = unicodedata.normalize("NFC", prefix).casefold()
                 require(spellings.setdefault(portable, prefix) == prefix, "Aliased ZIP member path.")
-                if end < len(segments):
-                    directories.add(prefix)
+                directories[parent].add(segment)
+                parent = prefix
             files[name] = entry
         require(files.keys().isdisjoint(directories), "ZIP member path is both a file and a directory.")
         require(REQUIRED_FILES <= files.keys(), "ZIP lacks required report files.")
@@ -542,21 +558,20 @@ def extract_report(raw, destination):
         bounds = [entry.header_offset for entry in entries[1:]] + [archive.start_dir]
         view = memoryview(raw)
         digests = {}
+        created_directories = set()
         for entry, end in zip(entries, bounds):
             name = entry.orig_filename
             compressed = member_data(view, entry, end)
-            path = destination / name
+            segments = name.split("/")
+            for depth in range(1, len(segments)):
+                directory = "/".join(segments[:depth])
+                if directory not in created_directories:
+                    create_member(destination / directory, Path.mkdir)
+                    created_directories.add(directory)
             digest = hashlib.sha256()
             size = 0
             crc = 0
-            try:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                output = path.open("xb")
-            except OSError as error:
-                if error.errno != ENAMETOOLONG:
-                    raise
-                raise ValueError("ZIP member path is too long for extraction.") from error
-            with output as member:
+            with create_member(destination / name, lambda path: path.open("xb")) as member:
                 for chunk in member_chunks(compressed, entry.compress_type):
                     size += len(chunk)
                     require(size <= entry.file_size, "ZIP member exceeds its declared size.")
@@ -566,6 +581,9 @@ def extract_report(raw, destination):
             require(size == entry.file_size, "ZIP member size differs from its metadata.")
             require(crc == entry.CRC, "ZIP member CRC differs from its metadata.")
             digests[name] = digest.hexdigest()
+        for directory, children in directories.items():
+            require(set(os.listdir(destination / directory)) == children,
+                    "ZIP member path spellings differ on the extraction filesystem.")
         return dict(sorted(digests.items()))
 
 

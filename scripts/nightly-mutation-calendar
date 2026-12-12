@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Report one supplied observation of the nightly mutation calendar."""
 
-from bisect import bisect_right
 from datetime import date, datetime, time, timedelta
 import json
 import re
@@ -221,19 +220,34 @@ def attempt_order(record):
     return night is None, night, slot is None, slot, record["run_id"], record["run_attempt"]
 
 
-def describe(record, reason, due, observed_at, slot_times, timeline):
+def latest_due_slot(selected, first_due, offsets):
+    # Each slot recurs daily. Find its last occurrence without extending the
+    # observed calendar when a selection timestamp is ahead of the clock.
+    latest = None
+    for slot, offset in enumerate(offsets):
+        days = (selected - first_due - offset).days
+        if days < 0:
+            break
+        night = first_due + timedelta(days=days)
+        candidate = (night + offset, night, slot)
+        if latest is None or candidate > latest:
+            latest = candidate
+    if latest is None:
+        return None
+    due, night, slot = latest
+    return {"night": night.date().isoformat(), "slot": slot, "due": utc(due)}
+
+
+def describe(record, reason, due, observed_at, first_due, offsets):
     failure, full_pass, reasons = evidence(record, due, observed_at)
     delay = latest = None
     selection = record["selection"]
     if selection is not None:
-        at = selection["at"]
+        selected = datetime.fromisoformat(selection["at"][:-1])
         if due is not None:
-            elapsed = datetime.fromisoformat(at[:-1]) - datetime.fromisoformat(due[:-1])
+            elapsed = selected - datetime.fromisoformat(due[:-1])
             delay = int(elapsed.total_seconds())
-        index = bisect_right(slot_times, at)
-        if index:
-            due_at, night, slot = timeline[index - 1]
-            latest = {"night": night, "slot": slot, "due": due_at}
+        latest = latest_due_slot(selected, first_due, offsets)
     return {
         "record": record, "attribution_reason": reason, "confirmed_failure": failure,
         "full_pass": full_pass, "reasons": reasons, "selection_delay_seconds": delay,
@@ -244,9 +258,6 @@ def describe(record, reason, due, observed_at, slot_times, timeline):
 def report(observation):
     now, first_due, offsets, deadline = validate(observation)
     nights = expected_nights(now, first_due, offsets, deadline)
-    timeline = sorted((slot["due"], night, slot["slot"])
-                      for night, row in nights.items() for slot in row["slots"])
-    slot_times = [entry[0] for entry in timeline]
     output = {
         "observed_at": observation["now"], "nights": list(nights.values()), "attempts": [],
         "unattributed": [], "failures": [], "unconfirmed": [], "live": [],
@@ -257,7 +268,7 @@ def report(observation):
         night = nights[record["night"]] if reason is None else None
         slot = night["slots"][record["slot"]] if night is not None else None
         entry = describe(record, reason, slot["due"] if slot is not None else None,
-                         observation["now"], slot_times, timeline)
+                         observation["now"], first_due, offsets)
         if entry["confirmed_failure"]:
             output["failures"].append(entry)
         elif not entry["full_pass"] and record["result"] is not None:

@@ -120,7 +120,7 @@ records. The reasons array is empty for a passed or failed night.
 | `full_pass` | Boolean |
 | `reasons` | The evidence reasons below for a record that establishes neither a confirmed failure nor a full pass. A confirmed failure carries `first-execution-after-observation` when it applies. Empty if none apply. |
 | `selection_delay_seconds` | Signed seconds from the attributed slot's due instant to selection. Null if attribution or selection is missing. |
-| `latest_due_slot` | Null if selection is missing or no slot was already due at selection. Otherwise an object with `night`, `slot` and `due` for the latest such slot across all nights. When due instants tie, the later night and then the higher slot win the tie. |
+| `latest_due_slot` | Null if selection is missing or no slot was due by the selection instant. Otherwise an object with `night`, `slot` and `due` for the latest such slot across all nights. When due instants tie, the later night and then the higher slot win the tie. A selection later than `now` uses its reported instant for this calculation and adds no nights to the observation. |
 
 Evidence reasons are listed in the order below. A record can have several.
 

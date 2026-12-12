@@ -572,6 +572,24 @@ class ReportTests(unittest.TestCase):
                          {"night": night, "slot": 2, "due": "2024-02-29T23:55:00Z"})
         self.assertIsNone(entries[3, 1]["latest_due_slot"])
 
+    def test_future_selection_uses_its_own_calendar_without_adding_observed_nights(self):
+        night = "2026-01-01"
+        now = "2026-01-01T03:00:00Z"
+        for retries in ((), (60,), (1440, 1445)):
+            p = policy(night, "02:00", retries)
+            for at in ("2026-01-04T01:59:59Z", "2026-01-04T02:00:00Z", "2026-01-04T05:00:00Z"):
+                with self.subTest(retries=retries, at=at):
+                    due, day, slot = max(
+                        (due, row["night"], slot)
+                        for row in reference.expected_nights(p, at)
+                        for slot, due in enumerate(row["due"]) if due <= at
+                    )
+                    report = self.report(observe(now, [record(1, night, 0, at)], p))
+                    self.assertEqual([row["night"] for row in report["nights"]], [night])
+                    entry, = report["unconfirmed"]
+                    self.assertIn("selection-after-observation", entry["reasons"])
+                    self.assertEqual(entry["latest_due_slot"], {"night": day, "slot": slot, "due": due})
+
     def test_strict_single_json_and_schema(self):
         valid = observe("2024-02-29T00:20:00Z",
                         [record(1, "2024-02-28", 0, "2024-02-28T23:50:00Z")])

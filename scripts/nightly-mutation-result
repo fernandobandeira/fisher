@@ -108,53 +108,126 @@ def read_attestation(options):
     return parts, Counter(verified)
 
 
-class InvalidLogJSON(ValueError):
-    """A complete log record failed strict JSON validation."""
+class LogObject(list):
+    """Ordered object members, including repeated keys."""
+
+    __slots__ = ()
 
 
-def check_log_json(payload, path, line_number, *, cargo_reason=None):
+class LogNumber(str):
+    """An unconverted JSON number token."""
+
+    __slots__ = ()
+
+
+LOG_SCALAR = json.JSONDecoder(parse_int=LogNumber, parse_float=LogNumber, parse_constant=LogNumber)
+JSON_WHITESPACE = re.compile(r"[ \t\r\n]*")
+
+
+def log_json(raw):
+    # The scalar decoder handles escapes and number syntax. Open containers
+    # here so nesting never depends on the interpreter's recursion budget.
+    parents = []
+    container = None
+    index = 0
+    while True:
+        index = JSON_WHITESPACE.match(raw, index).end()
+        key = None
+        if isinstance(container, LogObject):
+            if not raw.startswith('"', index):
+                raise json.JSONDecodeError("Expected a JSON object key", raw, index)
+            key, index = LOG_SCALAR.raw_decode(raw, index)
+            index = JSON_WHITESPACE.match(raw, index).end()
+            if not raw.startswith(":", index):
+                raise json.JSONDecodeError("Expected ':' after a JSON object key", raw, index)
+            index = JSON_WHITESPACE.match(raw, index + 1).end()
+
+        start = raw[index:index + 1]
+        if start in ("{", "["):
+            value, end = (LogObject(), "}") if start == "{" else ([], "]")
+            index = JSON_WHITESPACE.match(raw, index + 1).end()
+            if not raw.startswith(end, index):
+                parents.append((container, key))
+                container = value
+                continue
+            index += 1
+        else:
+            value, index = LOG_SCALAR.raw_decode(raw, index)
+
+        while container is not None:
+            if isinstance(container, LogObject):
+                container.append((key, value))
+                end = "}"
+            else:
+                container.append(value)
+                end = "]"
+            index = JSON_WHITESPACE.match(raw, index).end()
+            if raw.startswith(",", index):
+                index += 1
+                break
+            if not raw.startswith(end, index):
+                raise json.JSONDecodeError(f"Expected ',' or {end!r}", raw, index)
+            index += 1
+            value = container
+            container, key = parents.pop()
+        else:
+            index = JSON_WHITESPACE.match(raw, index).end()
+            if index != len(raw):
+                raise json.JSONDecodeError("Extra data", raw, index)
+            return value
+
+
+def complete_log_record(payload):
     try:
-        # Require a complete record before checking its members.
-        pairs = json.loads(payload, object_pairs_hook=tuple, parse_int=str)
+        return log_json(payload)
     except json.JSONDecodeError:
         # The guard permits text lines alongside Cargo and watchdog JSON.
-        return
-    except RecursionError as error:
-        if cargo_reason is not None:
-            raise
-        raise InvalidLogJSON(f"{path.name}:{line_number}: {error}") from error
-
-    # Inspect every top-level reason before a dictionary could hide one.
-    if cargo_reason is not None and ("reason", cargo_reason) not in pairs:
-        return
-    try:
-        strict_json(payload)
-    except (ValueError, RecursionError) as error:
-        raise InvalidLogJSON(f"{path.name}:{line_number}: {error}") from error
+        return None
 
 
-def watchdog_cargo_errors(guard, log, lines, executables):
-    def checked_lines():
-        for number, line in enumerate(lines, 1):
-            if line.startswith("{"):
-                check_log_json(line, log, number, cargo_reason="compiler-artifact")
-            yield line
+def require_strict_log_record(value, path, line_number):
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, LogObject):
+            keys = set()
+            for key, member in item:
+                if key in keys:
+                    raise ValueError(f"{path.name}:{line_number}: Duplicate JSON key {key!r}.")
+                keys.add(key)
+                pending.append(member)
+        elif isinstance(item, list):
+            pending.extend(item)
+        elif isinstance(item, LogNumber):
+            if not item.removeprefix("-").isdigit() and not isfinite(float(item)):
+                raise ValueError(f"{path.name}:{line_number}: Non-finite JSON number {item!r}.")
 
-    errors = []
-    for executable in sorted(executables):
-        try:
-            # Each lookup consumes only the prefix through its first match.
-            guard.test_artifact(executable, checked_lines())
-        except InvalidLogJSON:
-            raise
-        except RecursionError as error:
-            # An unreadable selector input prevents complete watchdog
-            # attribution. The guard's outcome reader validates separately.
-            errors.append(f"Could not validate watchdog attribution in {log.name} for {executable!r}: {error}")
-        except (ValueError, KeyError, TypeError, AttributeError, IndexError):
-            # The original merge reports these watchdog selector errors itself.
-            pass
-    return errors
+
+def validate_cargo_log(log, *, compile_diagnostics, executables):
+    pending = set(executables)
+    for number, line in enumerate(log.read_text(errors="replace").splitlines(), 1):
+        if not pending and not compile_diagnostics:
+            break
+        if not line.startswith("{"):
+            continue
+        record = complete_log_record(line)
+        if record is None:
+            continue
+        # Every reason is visible before any member lookup or normalization.
+        reasons = {value for key, value in record if key == "reason" and type(value) is str}
+        artifact = bool(pending) and "compiler-artifact" in reasons
+        if artifact or (compile_diagnostics and "compiler-message" in reasons):
+            require_strict_log_record(record, log, number)
+        if artifact:
+            fields = dict(record)
+            executable = fields.get("executable")
+            if type(executable) is str and executable in pending:
+                profile = fields.get("profile")
+                # A lookup stops at a match or where the guard's profile
+                # access would fail. Neither stops other lookups in the log.
+                tests = dict(profile) if isinstance(profile, LogObject) else {}
+                if "test" not in tests or tests["test"] is True:
+                    pending.remove(executable)
 
 
 def validate_artifact_files(path, guard):
@@ -181,7 +254,7 @@ def validate_artifact_files(path, guard):
             message, separator, payload = line.partition("\t")
             if not separator or not guard.KILL_MESSAGE.fullmatch(message):
                 continue
-            check_log_json(payload, watchdog, number)
+            require_strict_log_record(complete_log_record(payload), watchdog, number)
             record = guard.kill_record(line.rstrip("\n"))
             if record is not None and not record["baseline"]:
                 watched_logs[record.get("scenario")].add(record["executable"])
@@ -205,21 +278,14 @@ def validate_artifact_files(path, guard):
 
     # Baseline counts and ordinary test outcomes use nextest's text lines.
     # Compile diagnostics scan the whole log, including after any watchdog match.
-    errors = []
     for log in sorted(compile_logs | watchdog_logs.keys()):
-        lines = log.read_text(errors="replace").splitlines()
-        if log in compile_logs:
-            for number, line in enumerate(lines, 1):
-                if line.startswith("{"):
-                    check_log_json(line, log, number, cargo_reason="compiler-message")
-        errors.extend(watchdog_cargo_errors(guard, log, lines, watchdog_logs.get(log, ())))
-    return errors
+        validate_cargo_log(log, compile_diagnostics=log in compile_logs,
+                           executables=watchdog_logs.get(log, ()))
 
 
 def read_parts(guard, directory, parts, verified, expected):
     results = {}
     reasons = []
-    watchdog_errors = []
     expected_names = {f"mutation-part-{part}" for part in range(parts)}
     extras = sorted(path.name for path in directory.glob("mutation-part-*")
                     if path.name not in expected_names)
@@ -233,24 +299,36 @@ def read_parts(guard, directory, parts, verified, expected):
             continue
         path = directory / label
         try:
-            errors = validate_artifact_files(path, guard)
+            validate_artifact_files(path, guard)
             report = guard.read_results(path)
             # cargo-mutants 27.1.0 assigns round-robin parts before any test-order shuffle.
             guard.verify_mutants(expected[part::parts], (mutant for mutant, _ in report), label)
             results[part] = report
-            watchdog_errors.extend(f"{label}: {error}" for error in errors)
         except EVIDENCE_ERRORS as error:
             reasons.append(f"Invalid {label}: {error}")
-    return results, reasons, watchdog_errors
+    return results, reasons
 
 
 def full_reconciliation(guard, options, parts, expected, log):
+    merge_log = StringIO()
     errors = StringIO()
-    with redirect_stdout(log), redirect_stderr(errors):
-        results = guard.merge_parts(options.artifacts, parts, expected)
-        failed = guard.check_results(results, "the mutation-part artifacts under log/")
+    with redirect_stderr(errors):
+        try:
+            with redirect_stdout(merge_log):
+                results = guard.merge_parts(options.artifacts, parts, expected)
+        finally:
+            merge_output = merge_log.getvalue()
+            log.write(merge_output)
+        with redirect_stdout(log):
+            failed = guard.check_results(results, "the mutation-part artifacts under log/")
     log.write(errors.getvalue())
-    return [errors.getvalue().strip()] if failed else []
+
+    # The guard can finish the merge while reporting an optional attribution
+    # error. Keep its verified outcomes, but require a complete report to pass.
+    watchdog_errors = [line for line in merge_output.splitlines()
+                       if line.startswith("Could not build the mutation watchdog kill report:")]
+    violations = [errors.getvalue().strip()] if failed else []
+    return violations, watchdog_errors
 
 
 def observed_reconciliation(guard, results, reviewed, reasons):
@@ -306,20 +384,20 @@ def reconcile_attempt(guard, options, parts, verified, log):
     if not isinstance(expected, list) or len(expected) < parts:
         raise ValueError("The whole-workspace inventory must contain mutants for every part.")
     guard.verify_mutants(expected, expected, "Whole-workspace inventory")
-    reports, reasons, watchdog_errors = read_parts(guard, options.artifacts, parts, verified, expected)
+    reports, reasons = read_parts(guard, options.artifacts, parts, verified, expected)
     if not reasons:
         try:
-            violations = full_reconciliation(guard, options, parts, expected, log)
+            violations, watchdog_errors = full_reconciliation(guard, options, parts, expected, log)
             if violations:
                 return sorted(reports), "failed", [*violations, *watchdog_errors]
             if not watchdog_errors:
                 return sorted(reports), "passed", [
                     "All parts, mutant outcomes and reviewed equivalents passed full reconciliation.",
                 ]
+            reasons.extend(watchdog_errors)
         except EVIDENCE_ERRORS as error:
             reasons.append(f"Could not complete full mutation reconciliation: {error}")
 
-    reasons.extend(watchdog_errors)
     results = [result for report in reports.values() for result in report]
     violations = []
     if results:

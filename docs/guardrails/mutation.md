@@ -98,6 +98,14 @@ Children inherit the lock. On SIGHUP or SIGTERM the wrapper drains the active wo
 
 The Check workflow saves separate compiler caches for check and coverage on pushes to `main`. Pull requests restore the base revision's cache or the most recent available cache for the job, and use it in read-only mode. The check job can restore its cache on all PRs. Coverage restores its cache when the prose pilot requires coverage, including PRs that skip mutation but still run coverage. Coverage collects fresh profile data in separate directories at repeatable paths.
 
+## Check the mutation configuration and proofs
+
+Run `scripts/check-mutants --check-proofs` from the repository root. It requires Python 3.11 or newer and the same pinned cargo-mutants and cargo-nextest versions as a local mutation run. It checks the Cargo mutation profile, runner configuration, nextest priority settings and the reviewed registry.
+
+The command lists the whole workspace using the mutation runner's selection. Each reviewed equivalent must match exactly one listed mutant by file, function, replacement and changed lines. The enclosing function and each declared proof dependency must still resolve to the recorded digest, including module bindings for function dependencies and the full contents of pinned files. A malformed registry, empty workspace inventory, unresolved source, missing or ambiguous match, or changed digest makes the command exit nonzero.
+
+This mode lists candidates without running mutants and writes no mutation reports. To obtain a mutation verdict, run `scripts/check-mutants` without arguments. Run `scripts/check-mutants --self-test` to exercise the proof checks and mutation runner fixtures.
+
 ## Local run on changed lines
 
 Run `scripts/check-mutants --diff <base>` while iterating on a draft. Use the pull request's merge base with its target to select its changes. The script compares the base commit with the working tree, including committed, staged and unstaged tracked changes. Stage new files to include them. The runner gives cargo-mutants' `--in-diff` only added lines on the working-tree side of the patch. It selects mutants whose spans touch those lines, including whitespace changes. A rename treats the destination as added. A deletion by itself has no destination lines, and edits confined to tests select no mutants.

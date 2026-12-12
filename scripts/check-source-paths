@@ -367,8 +367,13 @@ def needs_explicit_wrapper(config):
     except ImportError:
         # Python 3.9 and 3.10 still run scripts/check. Ignore comments but
         # keep quoted hashes in inline tables. Refuse ambiguous escaped keys.
-        quoted_or_comment = r"""("(?:[^"\\]|\\.)*"|'[^']*')|#[^\n]*"""
-        settings = re.sub(quoted_or_comment, r"\1", contents)
+        # Match multiline strings first. Their final one or two quote
+        # characters may be adjacent to the three closing quotes.
+        quoted_or_comment = (
+            r"""("{3}(?:\\.|[^\\])*?"{3,5}|'{3}.*?'{3,5}"""
+            r"""|"(?:[^"\\]|\\.)*"|'[^']*')|#[^\n]*"""
+        )
+        settings = re.sub(quoted_or_comment, r"\1", contents, flags=re.DOTALL)
         if re.search(r"""\[\[\s*['"]?include['"]?\s*\]\]""", settings):
             return True
         return bool(re.search(r"""(?:rustc-wrapper|include)['"]?\s*=|\\[uU]""", settings))
@@ -954,6 +959,16 @@ include!(env!("FISHER_FIXTURE_MODULE"));
         result = self.check()
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("crates/a/src/other.rs: never compiled", result.stderr)
+
+    def test_source_probe_detects_wrappers_after_multiline_strings(self):
+        for settings in (
+            '''build = { rustflags = ['--cfg', """label="#""""], rustc-wrapper = "./wrap" }''',
+            """note = '''it's'''
+build = { x = 'q#', rustc-wrapper = 'w' }""",
+        ):
+            with self.subTest(settings=settings):
+                self.write(".cargo/config.toml", settings)
+                self.assertTrue(needs_explicit_wrapper(self.root / ".cargo/config.toml"))
 
     def test_source_probe_detects_array_of_config_includes(self):
         self.write(".cargo/config.toml", '[[include]]\npath = "other.toml"\n')

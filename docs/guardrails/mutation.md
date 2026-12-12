@@ -102,9 +102,11 @@ The Check workflow saves separate compiler caches for check and coverage on push
 
 Run `scripts/check-mutants --check-proofs` from the repository root. It requires Python 3.11 or newer and the same pinned cargo-mutants and cargo-nextest versions as a local mutation run. It checks the Cargo mutation profile, runner configuration, nextest priority settings and the reviewed registry.
 
+The workspace's `Cargo.toml` must declare `[profile.mutation]` with `inherits = "dev"`, integer `debug = 0` and `lto = "off"`, plus package overrides for `rules` and `search` containing integer `opt-level = 3` each. Extra settings within the declared profile fail the check. This checks the manifest declaration. Effective build settings also depend on the inherited profile, Cargo configuration files and environment overrides.
+
 The command lists the whole workspace using the mutation runner's selection. Each reviewed equivalent must match exactly one listed mutant by file, function, replacement and changed lines. The enclosing function and each declared proof dependency must still resolve to the recorded digest, including module bindings for function dependencies and the full contents of pinned files. A malformed registry, empty workspace inventory, unresolved source, missing or ambiguous match, or changed digest makes the command exit nonzero.
 
-This mode lists candidates without running mutants and writes no mutation reports. To obtain a mutation verdict, run `scripts/check-mutants` without arguments. Run `scripts/check-mutants --self-test` to exercise the proof checks and mutation runner fixtures.
+This mode lists candidates without running mutants and writes no mutation reports. To obtain a mutation verdict, run `scripts/check-mutants` without arguments. Run `scripts/check-mutants --self-test` to exercise the proof checks and mutation runner fixtures. On Python 3.9 and 3.10, the self-test reports that it skips the `--check-proofs` fixture and runs the other fixtures.
 
 ## Local run on changed lines
 

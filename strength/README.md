@@ -14,10 +14,10 @@ claims of strength. Both run separately from `scripts/check`. See
 | `records.tsv` | One line per recorded series or match played by hand. |
 | `measure` | Plays a clocked match by hand under conditions 2. |
 | `summarise.py` | Counts results and queen-ahead games in a PGN. |
-| `openings.epd` | The 200 positions for conditions 1 and 2. |
+| `openings.epd` | The 200 positions for conditions 1, 2 and 6. |
 | `sprt-records.tsv` | One row per recorded clocked SPRT dispatch. |
 | `series` | Plays and validates ranges, checks for identical games, measures speed, and joins the games for a record. |
-| `series-openings.epd` | The 2,000 positions for conditions 3 and 4, in draw order. |
+| `series-openings.epd` | The 2,000 positions in draw order. Conditions 3, 4 and 5 use the first 2,000, 500 and 50 respectively. |
 | `ordering-sample.tsv` | 300 positions from real play and the finished depths used to judge move order under D64. |
 | `ordering` | Draws the sample, compares two revisions, and calibrates the time threshold. |
 | `ordering-threshold.tsv` | The time threshold and its runner, CPU model, date and run link. A header alone means calibration is pending. |
@@ -387,7 +387,11 @@ The release builds explicitly use those installations.
 For a clocked match by hand, check out the revision to measure and run
 `strength/measure stockfish /tmp/fisher-against-stockfish` with fastchess,
 Stockfish and Python 3 with `chess==1.11.2`. Give a new directory for the
-games. Record clocked matches played by hand under conditions 2.
+games. The script sets Stockfish's `UCI_Elo` to 1320 (conditions 2).
+For conditions 6, use the same fastchess command with
+`option.UCI_Elo=1800`. Change the opponent name to `stockfish-1800`
+and record the new setting in the opponent field. The script itself
+only plays at 1320.
 
 ## What a record says
 
@@ -405,16 +409,16 @@ after the played revision became unreachable to the record job.
 |---|---|
 | `date` | The day the match was played. |
 | `revision` | The commit of fisher that was measured. |
-| `opponent` | The commit of fisher it played, or the name Stockfish gives itself over UCI and its `UCI_Elo`. |
+| `opponent` | The commit of fisher it played, or the name Stockfish gives itself over UCI and its `UCI_Elo` or depth limit. |
 | `conditions` | Which set of conditions below the match was played under. Only records with the same number can be compared. |
 | `games` | Games in the record, excluding the repeat. |
 | `won`, `drawn`, `lost` | Results for the measured revision. |
 | `score` | The share of the points it took, in percent. A draw is half a point. |
 | `queen_ahead_won`, `queen_ahead_drawn`, `queen_ahead_lost` | Results of the games in which it was a queen ahead. |
 | `abnormal_endings` | Games whose PGN `Termination` tag is not `normal`: an engine crashed, played an illegal move or lost on time. Either engine may be at fault; the PGN says which. |
-| `elo_difference`, `elo_interval` | The Elo difference and its 95% interval. A positive difference means the measured revision scored above 50%. Conditions 1 and 2 use the values printed by fastchess. The series computes them from the opening pairs and can print `inf` or `nan` for a one-sided score. |
+| `elo_difference`, `elo_interval` | The Elo difference and its 95% interval. A positive difference means the measured revision scored above 50%. Conditions 1, 2, 5 and 6 use the values printed by fastchess. The series computes them from the opening pairs and can print `inf` or `nan` for a one-sided score. |
 | `runner` | The version of fastchess that ran the games. |
-| `speed_ratio` | The median over the 20 playing ranges of measured to opponent bench speed on the same machine. Empty for conditions 1 and 2. |
+| `speed_ratio` | The median over the 20 playing ranges of measured to opponent bench speed on the same machine. Empty for conditions 1, 2, 5 and 6. |
 
 A revision was a queen ahead in a game if its material minus the opponent's was at least 900 in two positions in a row, so that the lead outlasted a reply. The queen-ahead count uses fixed piece values: pawn 100, knight 300, bishop 300, rook 500, queen 900. The queen-ahead games it drew or lost are the games it failed to finish. The count does not say why: it may have been unable to give checkmate, or it may have blundered later.
 
@@ -437,6 +441,12 @@ The conditions do not fix the Stockfish version or the machine. Compare two reco
 Both engines get 10 seconds plus 0.1 seconds a move. The other conditions are the same as in conditions 1.
 
 The last recorded revision under conditions 1, `dbe9113`, is measured again under conditions 2 so both sets of records include it. It ignores its clock and may lose games on time. Those games count toward `abnormal_endings`.
+
+The 2026-12-11 row for `21772ab9` is a replay. On 2026-12-07 the same
+revision won 376 games, drew 9 and lost 15 against Stockfish 19 at 1320
+(95.1%). Stockfish lost seven games on time. The match note in fisher-r6y
+reported other work on the machine and called for a replay before adding
+a row. Stockfish lost one game on time in the replay.
 
 ### 3 and 4
 
@@ -494,6 +504,22 @@ nodes, so each sample divides the node count by wall time. The job
 divides the measured median nodes per second by the opponent median.
 The final record uses the median of the 20 range ratios. The repeated
 range does not contribute. [Fishtest worker bench](https://github.com/official-stockfish/fishtest/blob/ea59d0c793613882480198bf5402401054046ad7/worker/games.py#L521-L538)
+
+### 5 (Stockfish at depth 1)
+
+Play the first 50 positions in `series-openings.epd` in order, once with
+each color. Run eight games at a time. Give fisher 250,000 nodes per move
+and Stockfish a depth limit of 1, one thread and a 16 MB hash. Neither
+engine has a clock. Use no `UCI_Elo` setting, adjudication or resignation.
+
+The 2026-12-07 trial on an Apple M5 Max was first recorded in fisher-4b2.
+The runner version comes from that note. The saved match log omits the
+build string.
+
+### 6 (Stockfish at UCI_Elo 1800)
+
+Use conditions 2 and change only Stockfish's `UCI_Elo` from 1320 to 1800.
+Both engines get 10 seconds plus 0.1 seconds per move.
 
 ## Identical games under a node limit (D80)
 
@@ -556,10 +582,10 @@ Process startup dominates the alpha-beta bench's wall time because it searches
 near 0.19. With `go nodes 3000000`, both builds search about 7–11 million nodes
 per second (Beads ticket `fisher-b5i` tracks the fix).
 
-For the Stockfish records under conditions 1 and 2, scores
-vary from match to match. These matches do not establish an Elo rating
-for fisher. A score near 0% or 100% says little about how large the
-strength difference is.
+Scores against Stockfish under conditions 1, 2 and 6 vary from match to
+match. None of the Stockfish matches establishes an Elo rating for fisher.
+A score near 0% or 100% says little about how large the strength difference
+is.
 
 ## Where the openings come from
 

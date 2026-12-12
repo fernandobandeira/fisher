@@ -3,6 +3,7 @@
 
 import argparse
 from contextlib import ExitStack, nullcontext, redirect_stdout
+from hashlib import sha256
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from io import StringIO
@@ -176,11 +177,16 @@ class NightlyResultTest(unittest.TestCase):
             yield reason
         self.part(1)
 
-    def result_from_output(self, raw, returncode, *, attestation_text=None, tree=TREE):
+    def result_from_output(self, raw, returncode, *, attestation_text=None, tree=TREE, captured=None):
         self.attestation.write_text(
             json.dumps(self.metadata) if attestation_text is None else attestation_text,
         )
-        return self.nightly.validate_result(self.options, tree, raw, returncode)
+        # Other validation fixtures model the subprocess having emitted the
+        # exact malformed payload. An edited copy uses a different capture.
+        digest = sha256((raw if captured is None else captured).encode()).hexdigest()
+        return self.nightly.validate_result(
+            self.options, tree, raw.encode(), returncode, expected_stdout_sha256=digest,
+        )
 
     def assert_rejected_output(self, raw, returncode, **kwargs):
         result = self.result_from_output(raw, returncode, **kwargs)
@@ -287,6 +293,77 @@ class NightlyResultTest(unittest.TestCase):
         partial = self.assert_verdict("unknown", "mutation-part-1")
         self.assertEqual(self.result_from_output(json.dumps(partial), 2), partial)
 
+    def test_edited_result_cannot_transfer_or_drop_confirmed_failure_evidence(self):
+        self.part(0, "MissedMutant")
+        path = self.part(1) / "outcomes.json"
+        clean = path.read_text()
+        path.write_text(clean.replace('"Failure": 100', '"Failure": 100, "Failure": 100'))
+        failed = self.assert_verdict("failed", "first mutant survived")
+        self.assertEqual(failed["verified_parts"], [0])
+        self.assertIn("Invalid mutation-part-1", failed["reasons"][1])
+        original = json.dumps(failed)
+        self.assertEqual(self.result_from_output(original, 1), failed)
+        for changed in (
+            {**failed, "verified_parts": [1]},
+            {**failed, "verified_parts": [0, 1]},
+            {**failed, "reasons": ["second mutant survived"]},
+            {**failed, "reasons": failed["reasons"][1:]},
+            {**failed, "status": "unknown"},
+            {key: value for key, value in failed.items() if key != "verified_parts"},
+            {key: value for key, value in failed.items() if key != "reasons"},
+        ):
+            with self.subTest(changed=changed):
+                rejected = self.assert_rejected_output(json.dumps(changed), 1, captured=original)
+                self.assertIn("trusted stdout capture", rejected["reasons"][0])
+        with self.subTest(changed="whitespace only"):
+            self.assert_rejected_output(original + "\n", 1, captured=original)
+        self.assertEqual(self.result_from_output(original, 1), failed)
+
+        path.write_text(clean)
+        failed = self.assert_verdict("failed", "first mutant survived")
+        self.assertEqual(failed["verified_parts"], [0, 1])
+        self.assert_rejected_output(
+            json.dumps({**failed, "verified_parts": [0]}), 1, captured=json.dumps(failed),
+        )
+
+    def test_caller_must_supply_a_trusted_capture_digest_and_raw_bytes(self):
+        self.part(0, "MissedMutant")
+        self.part(1)
+        raw = json.dumps(self.assert_verdict("failed", "first mutant survived")).encode()
+        for stdout, capture in (
+            (raw, {}),
+            (raw, {"expected_stdout_sha256": "0" * 64}),
+            (raw, {"expected_stdout_sha256": sha256(raw).digest()}),
+            (raw.decode(), {"expected_stdout_sha256": sha256(raw).hexdigest()}),
+        ):
+            with self.subTest(stdout_type=type(stdout), capture=capture):
+                result = self.nightly.validate_result(self.options, TREE, stdout, 1, **capture)
+                self.assertEqual(result["status"], "unknown", result)
+                self.assertEqual(result["verified_parts"], [], result)
+                self.assertIn("trusted stdout capture", result["reasons"][0])
+
+    def test_invalid_caller_options_yield_unknown(self):
+        self.part(0, "MissedMutant")
+        self.part(1)
+        self.metadata["run_attempt"] = self.options.run_attempt = 1
+        failed = self.verdict()
+        self.assertEqual(failed["status"], "failed", failed)
+        raw = json.dumps(failed)
+        settings = vars(self.options)
+        for invalid in (
+            {**settings, "run_attempt": True},
+            {**settings, "run_id": 91.0},
+            {**settings, "attempt": str(self.attestation)},
+            {key: value for key, value in settings.items() if key != "attempt"},
+            {key: value for key, value in settings.items() if key != "revision"},
+            {},
+        ):
+            with self.subTest(invalid=invalid), patch.object(self, "options", argparse.Namespace(**invalid)):
+                self.assert_rejected_output(raw, 1)
+                result = self.verdict()
+                self.assertEqual(result["status"], "unknown", result)
+                self.assertEqual(result["verified_parts"], [], result)
+
     def add_compiler_error(self, path):
         mutant = self.mutants[0]
         report_path = path / "outcomes.json"
@@ -380,6 +457,50 @@ class NightlyResultTest(unittest.TestCase):
         self.part(1)
         self.assert_verdict("passed")
         self.assertIn("Charged to mutants: 1", self.log.getvalue())
+
+    def test_complete_unrelated_json_in_baseline_and_scenario_preserves_evidence(self):
+        self.part(1)
+        text = ('{"user":1,"user":2}\n'
+                '{"reason":"custom","reason":"output","nested":{"reason":"compiler-message"}}\n')
+        for summary, status in (("CaughtMutant", "passed"), ("MissedMutant", "failed")):
+            with self.subTest(status=status):
+                path = self.part(0, summary)
+                self.add_watchdog_record(path)
+                for name in ("baseline.log", "scenario.log"):
+                    target = path / name
+                    target.write_text(text + target.read_text())
+                result = self.assert_verdict(status)
+                self.assertEqual(result["verified_parts"], [0, 1])
+        self.metadata["verified_parts"] = [0]
+        result = self.assert_verdict("failed", "first mutant survived")
+        self.assertEqual(result["verified_parts"], [0])
+
+    def test_duplicate_cargo_reason_cannot_disguise_log_evidence(self):
+        for reason, summary, prepare in (
+            ("compiler-message", "Unviable", self.add_compiler_error),
+            ("compiler-artifact", "CaughtMutant", self.add_watchdog_record),
+        ):
+            self.registry.clear()
+            path = self.part(0, summary)
+            self.part(1)
+            prepare(path)
+            self.assert_verdict("passed")
+            target = path / "scenario.log"
+            clean = target.read_text()
+            member = f'"reason": "{reason}"'
+            disguised = r'"re\u0061son": "co\u006dpiler-' + reason.split("-")[1] + '"'
+            for old, new in (
+                *repeated_members("reason", reason, "test-output"),
+                (member, disguised + ', "reason": "test-output"'),
+                (member, '"reason": "test-output", ' + disguised),
+            ):
+                with self.subTest(reason=reason, new=new):
+                    target.write_text(clean.replace(old, new, 1))
+                    result = self.assert_verdict("unknown", "Duplicate JSON key 'reason'")
+                    self.assertEqual(result["verified_parts"], [1])
+                    for violation in self.sibling_outcomes():
+                        result = self.assert_verdict("failed", violation)
+                        self.assertEqual(result["verified_parts"], [1])
 
     def test_full_pass_runs_original_reconciliation_and_watchdog_report(self):
         self.part(0)

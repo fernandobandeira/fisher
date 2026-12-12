@@ -4,6 +4,7 @@
 import argparse
 from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
+from hashlib import sha256
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from io import StringIO
@@ -21,6 +22,7 @@ EVIDENCE_ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, Attribu
 ATTEMPT_ERRORS = (*EVIDENCE_ERRORS, ImportError)
 EXIT_STATUS = {"passed": 0, "failed": 1, "unknown": 2}
 SHA = re.compile(r"[a-f0-9]{40}")
+CARGO_LOG_REASONS = ("compiler-message", "compiler-artifact")
 
 
 def unique_object(pairs):
@@ -80,12 +82,20 @@ def load_guard(checkout):
     return guard
 
 
+def valid_sha(value):
+    return type(value) is str and SHA.fullmatch(value) is not None
+
+
+def valid_run_number(value):
+    return type(value) is int and value > 0
+
+
 def require_attempt_identity(record, options, label):
     expected = (options.revision, options.run_id, options.run_attempt)
     identity = (record["revision"], record["run_id"], record["run_attempt"])
     revision, run_id, run_attempt = identity
-    if (type(run_id) is not int or type(run_attempt) is not int or min(run_id, run_attempt) < 1
-            or not isinstance(revision, str) or not SHA.fullmatch(revision) or identity != expected):
+    if (not valid_run_number(run_id) or not valid_run_number(run_attempt)
+            or not valid_sha(revision) or identity != expected):
         raise ValueError(f"The {label} does not match the selected revision, run and attempt.")
 
 
@@ -99,21 +109,18 @@ def read_attestation(options):
     return parts, Counter(verified)
 
 
-def check_log_json(payload, path, line_number):
+def check_log_json(payload, path, line_number, *, cargo=False):
     try:
+        # Complete JSON can be ordinary test output. Inspect all top-level
+        # reason pairs before a dictionary could hide a Cargo record.
+        pairs = json.loads(payload, object_pairs_hook=tuple, parse_int=str)
+        if cargo and not any(key == "reason" and value in CARGO_LOG_REASONS for key, value in pairs):
+            return
         strict_json(payload)
     except json.JSONDecodeError:
         # The guard permits text lines alongside Cargo and watchdog JSON.
         return
     except (ValueError, RecursionError) as error:
-        # A text line can start with an ambiguous JSON fragment. The guard
-        # consumes only complete JSON records. Ignore any decoded value here.
-        try:
-            json.loads(payload)
-        except json.JSONDecodeError:
-            return
-        except (ValueError, RecursionError):
-            pass
         raise ValueError(f"{path.name}:{line_number}: {error}") from error
 
 
@@ -148,7 +155,7 @@ def validate_artifact_files(path, guard):
     for log in sorted(logs):
         for number, line in enumerate(log.read_text(errors="replace").splitlines(), 1):
             if line.startswith("{"):
-                check_log_json(line, log, number)
+                check_log_json(line, log, number, cargo=True)
 
 
 def read_parts(guard, directory, parts, verified, expected):
@@ -265,23 +272,38 @@ def reconcile_attempt(guard, options, parts, verified, log):
 
 
 def unknown_result(options):
+    revision = getattr(options, "revision", None)
+    run_id = getattr(options, "run_id", None)
+    run_attempt = getattr(options, "run_attempt", None)
     return {
-        "revision": options.revision, "tree": None,
-        "run_id": options.run_id, "run_attempt": options.run_attempt,
+        "revision": revision if valid_sha(revision) else None, "tree": None,
+        "run_id": run_id if valid_run_number(run_id) else None,
+        "run_attempt": run_attempt if valid_run_number(run_attempt) else None,
         "status": "unknown", "verified_parts": [], "reasons": [],
     }
 
 
-def validate_result(options, expected_tree, stdout, returncode):
-    """Read raw helper output for an independently attested attempt and tree."""
+def require_attempt_options(options, result, *paths):
+    if any(result[field] is None for field in ("revision", "run_id", "run_attempt")):
+        raise ValueError("Use a full lowercase SHA and positive integer run and attempt identifiers.")
+    for path in paths:
+        if not isinstance(getattr(options, path, None), Path):
+            raise ValueError(f"The {path} option must be a pathlib.Path.")
+
+
+def validate_result(options, expected_tree, stdout, returncode, *, expected_stdout_sha256=None):
+    """Check raw output against a trusted capture, exit code, attempt and tree."""
     unknown = unknown_result(options)
     try:
+        require_attempt_options(options, unknown, "attempt")
+        if (type(stdout) is not bytes or type(expected_stdout_sha256) is not str
+                or sha256(stdout).hexdigest() != expected_stdout_sha256):
+            raise ValueError("The result bytes do not match the trusted stdout capture.")
         result = strict_json(stdout)
         if not isinstance(result, dict) or result.keys() != unknown.keys():
             raise ValueError("Invalid result fields.")
         require_attempt_identity(result, options, "result")
-        if (not isinstance(expected_tree, str) or not SHA.fullmatch(expected_tree)
-                or result["tree"] != expected_tree):
+        if not valid_sha(expected_tree) or result["tree"] != expected_tree:
             raise ValueError("The result does not identify the expected tree.")
         status = result["status"]
         if type(returncode) is not int or EXIT_STATUS.get(status) != returncode:
@@ -300,7 +322,7 @@ def validate_result(options, expected_tree, stdout, returncode):
                 or any(not isinstance(reason, str) or not reason for reason in reasons)):
             raise ValueError("The result requires nonempty reasons.")
         return result
-    except (OSError, ValueError, KeyError, TypeError, RecursionError) as error:
+    except EVIDENCE_ERRORS as error:
         unknown["reasons"] = [f"Could not verify nightly mutation result: {error}"]
         return unknown
 
@@ -308,6 +330,7 @@ def validate_result(options, expected_tree, stdout, returncode):
 def evaluate(options, guard=None, log=sys.stderr):
     result = unknown_result(options)
     try:
+        require_attempt_options(options, result, "checkout", "artifacts", "attempt")
         head, tree = checkout_identity(options.checkout)
         if head != options.revision:
             raise ValueError(f"Source checkout is at {head}, expected {options.revision}.")
@@ -333,7 +356,7 @@ def main():
     parser.add_argument("--artifacts", required=True, type=Path, help="Directory of extracted mutation parts")
     parser.add_argument("--attempt", required=True, type=Path, help="Trusted caller's attempt attestation")
     options = parser.parse_args()
-    if not SHA.fullmatch(options.revision) or min(options.run_id, options.run_attempt) < 1:
+    if not valid_sha(options.revision) or not all(map(valid_run_number, (options.run_id, options.run_attempt))):
         parser.error("Use a full lowercase SHA and positive run and attempt identifiers.")
     os.environ["CARGO_NET_OFFLINE"] = "true"
     result = evaluate(options)

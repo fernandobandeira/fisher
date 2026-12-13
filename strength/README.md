@@ -109,9 +109,10 @@ Identify the run that supplied the verdict.
   (`calibrate_first`) whose calibration is at most the recorded threshold.
   Any follow-up to resolve a marginal first run must use one of these routes,
   even if its result is clear. Otherwise, bring the marginal run to the owner.
-  Do not dispatch again in search of a clear result. At the sample's current
-  depths the paired route does not fit in a job; see
-  [On the depths from `21772ab9`](#on-the-depths-from-21772ab9).
+  Do not dispatch again in search of a clear result. At the pace measured
+  [on the depths from `21772ab9`](#on-the-depths-from-21772ab9), a paired
+  run would exceed the job limit. No pass has been timed yet
+  [on the depths from `9e7dad8a`](#on-the-depths-from-9e7dad8a).
 
 Use the classification printed beside the percentage. The script classifies
 the exact change before rounding the displayed percentage. If runs of the same
@@ -122,8 +123,9 @@ Dispatch **Ordering sample** with the measured revision blank to calibrate.
 The workflow builds the base twice and runs five self-comparisons. Divide each
 absolute median gap by the base median and round the largest up to a whole
 percent. Calibration takes 70 full-sample runs, including 10 warm-ups, and
-allows up to 300 minutes. That was enough at the sample's earlier depths, not
-at the current ones.
+allows up to 300 minutes. Calibration finished within that limit at the
+depths from `9772649`. At the pace measured on the depths from `21772ab9`,
+it would take longer.
 
 Set `calibrate_first` with a measured revision for a calibration check before
 measurement on the same runner. The recorded threshold still governs. If the
@@ -136,11 +138,13 @@ to about 2% can read inside the threshold even on the recorded CPU.
 
 #### On the depths from `21772ab9`
 
-The recorded threshold was calibrated on the sample's earlier depths (see
-[The earlier depths](#the-earlier-depths)). At the depths from `21772ab9`,
-the first hosted self-comparison measured about 555 s per pass on AMD EPYC
-9V74. A calibration (70 runs) or `calibrate_first` with a measurement (84 runs)
-no longer fits in the 300-minute job. A measurement (14 runs) still fits.
+The recorded threshold was calibrated on the depths from `9772649`
+(see [The earlier depths](#the-earlier-depths)). On the depths from
+`21772ab9`, the first hosted self-comparison measured about 555 s per pass
+on AMD EPYC 9V74. At that pace, a calibration (70 passes) would take about
+648 minutes and `calibrate_first` with a measurement (84 passes) about
+777 minutes. Both estimates exceed the 300-minute job limit. Each of the
+five runs below used the usual measurement (14 passes).
 
 Under D180, the recorded 1% threshold stands if all five hosted
 self-comparison gaps are at most 1%. If any gap exceeds 1%, take no marginal
@@ -165,6 +169,19 @@ Until `calibrate_first` fits in a job again, the paired route cannot settle a
 marginal run. Take a marginal time verdict only on the recorded CPU model, and
 bring a marginal result on any other CPU model to the owner.
 
+#### On the depths from `9e7dad8a`
+
+On 2026-12-13 fisher-zdr6 derived the sample's depths again on `9e7dad8a`
+(see [The earlier depths](#the-earlier-depths)). Nothing has been timed at
+these depths. The five self-comparisons of `5db01b76` and the estimates
+based on the first run's pass time apply to the depths from `21772ab9`.
+
+Five hosted self-comparisons at the depths from `9e7dad8a` are still to
+come. Each is an **Ordering sample** run, through the usual measurement, of
+the commit that puts these depths on `main` against itself. fisher-zdr6
+fixes how they are read, before any of them is dispatched. No result is
+recorded here until all five have finished.
+
 ### Hosted qualification
 
 The owner's agent accepted `950e06e6aa78e4ceeaa51914fc71087d3efa4e82` on
@@ -176,7 +193,7 @@ between those revisions.
 All three calibrations rounded to **1%**. The largest self-comparison gap
 observed on AMD EPYC 7763 was **0.3931%** (0.39%). Both hosted base builds
 reported **114,642,076 nodes**, matching the local result. These runs used
-the sample's earlier depths, replaced on 2026-12-07 (see
+the sample's depths from `9772649`, replaced on 2026-12-07 (see
 [The earlier depths](#the-earlier-depths)).
 
 | Hosted run | CPU model | Result |
@@ -219,7 +236,7 @@ rejoin the original run, install the pinned Python dependencies as in
 gh run download 45876884742 -p 'series-*' -D /tmp/fisher-ordering-ranges
 strength/series join -- d15ccc2 8b9c254 3 2026-11-26 success \
   /tmp/fisher-ordering-ranges /tmp/fisher-ordering-joined
-strength/ordering draw /tmp/fisher-ordering-joined/games.jsonl 21772ab9 \
+strength/ordering draw /tmp/fisher-ordering-joined/games.jsonl 9e7dad8a \
   > /tmp/fisher-ordering-sample.tsv
 cmp strength/ordering-sample.tsv /tmp/fisher-ordering-sample.tsv
 ```
@@ -238,30 +255,52 @@ whose evaluation counted material only. fisher-b2e.4 (`21772ab9`) made
 fisher evaluate a position by PeSTO's piece-square tables, which reshapes
 the tree. On 2026-12-07 fisher-f1mu derived the depths again on `21772ab9`
 from the same joined games, so that D64 judges an ordering on that tree.
-Every FEN, game number and ply stayed the same. Only the depth column and
-the header's depth revision changed. The calibration and node totals under
-[Hosted qualification](#hosted-qualification) were measured on the earlier
-depths.
+On 2026-12-13 fisher-zdr6 derived them a third time, on `9e7dad8a`, from
+the same joined games. `9e7dad8a` was the head of `main` that day, and
+iteration 14 (fisher-2a6) is to be measured at depths from the revision
+before it. Each time, every FEN, game number and ply stayed the same. Only
+the depth column and the header's depth revision changed. The calibration
+and node totals under [Hosted qualification](#hosted-qualification) were
+measured on the depths from `9772649`.
 
-The earlier depths ran from 4 to 7 (36 at 4, 197 at 5, 63 at 6, 4 at 7;
-1,535 in all). The new depths run from 5 to 10 (6 at 5, 126 at 6, 140 at 7,
-22 at 8, 4 at 9, 2 at 10; 1,998 in all). 279 of the 300 depths changed: one
-fell by 1, 122 rose by 1, 128 by 2, 26 by 3 and 2 by 4. On `21772ab9` the
-sample takes 25,484,434 nodes at the earlier depths and 160,011,057 at the new
-ones; node totals are exact. A full pass at the new depths took roughly 12
-times as long as a pass of the calibration base `950e06e` at the earlier
-depths. That time is rough: the passes were timed in turn on one machine
-under load from other work. What this means for the time threshold is under
+The depths from `9772649` ran from 4 to 7 (36 at 4, 197 at 5, 63 at 6, 4 at
+7; 1,535 in all). The depths from `21772ab9` ran from 5 to 10 (6 at 5, 126
+at 6, 140 at 7, 22 at 8, 4 at 9, 2 at 10; 1,998 in all). 279 of the 300
+depths changed: one fell by 1, 122 rose by 1, 128 by 2, 26 by 3 and 2 by 4.
+On `21772ab9` the sample takes 25,484,434 nodes at the depths from `9772649`
+and 160,011,057 at its own; node totals are exact. A full pass at the depths
+from `21772ab9` took roughly 12 times as long as a pass of the calibration
+base `950e06e` at the depths from `9772649`. That time is rough: the passes
+were timed in turn on one machine under load from other work. What this
+meant for the time threshold is under
 [On the depths from `21772ab9`](#on-the-depths-from-21772ab9).
 
-The earlier sample is `strength/ordering-sample.tsv` at `09ee0854`. To
-reproduce it, draw with the revision that supplied its depths:
+The depths from `9e7dad8a` run from 5 to 10 (5 at 5, 103 at 6, 160 at 7, 26
+at 8, 3 at 9, 3 at 10; 2,028 in all). Against the depths from `21772ab9`,
+32 of the 300 changed: one fell by 1 and 31 rose by 1. On `9e7dad8a` the
+sample takes 143,760,183 nodes at the depths from `21772ab9` and 163,882,836
+at its own; node totals are exact. No time is recorded at these depths; see
+[On the depths from `9e7dad8a`](#on-the-depths-from-9e7dad8a).
+
+The sample with the depths from `9772649` is `strength/ordering-sample.tsv`
+at `09ee0854`. To reproduce it, draw with the revision that supplied its
+depths:
 
 ```sh
 strength/ordering draw /tmp/fisher-ordering-joined/games.jsonl 9772649 \
   > /tmp/fisher-ordering-earlier-sample.tsv
 git show 09ee0854:strength/ordering-sample.tsv | \
   cmp - /tmp/fisher-ordering-earlier-sample.tsv
+```
+
+The sample with the depths from `21772ab9` is the file at `9e7dad8a`. It
+reproduces the same way:
+
+```sh
+strength/ordering draw /tmp/fisher-ordering-joined/games.jsonl 21772ab9 \
+  > /tmp/fisher-ordering-21772ab9-sample.tsv
+git show 9e7dad8a:strength/ordering-sample.tsv | \
+  cmp - /tmp/fisher-ordering-21772ab9-sample.tsv
 ```
 
 ## Tactical puzzles (D139)

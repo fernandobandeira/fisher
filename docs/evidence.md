@@ -28,7 +28,19 @@ These are not evidence:
 - A second model reading the same patch and agreeing with it.
 - A check that has never been seen to fail. Show a new check failing once, against the old code or against a deliberately broken copy, before relying on it.
 
-Values of kinds 1 and 5 live in [`expectations/`](../expectations/README.md), are committed before the code that has to meet them, and are not edited by the implementer.
+Values of kinds 1 and 5 live in [`expectations/`](../expectations/README.md), are committed before the code that has to meet them, and are not edited by the implementer. Only [a case first found in review](#a-case-first-found-in-review) may be staged after the code.
+
+## A case first found in review
+
+Review can find a case nobody planned, on which the engine already behaves correctly. Its expected value may be staged after the code only when all of these hold:
+
+1. The case was first found during review. A case that was planned or known earlier is staged before the implementation.
+2. The existing engine already behaves correctly on it. If the behaviour has to change, the expected value is committed before that change.
+3. Someone other than the implementer stages the expected value, from a source that is independent of the implementation.
+4. The expected value goes in a commit of its own, before its test is activated.
+5. Before activation, the test is seen to fail for the intended reason against a deliberately broken copy.
+
+Every other rule on this page still applies.
 
 ## When a reference disagrees
 

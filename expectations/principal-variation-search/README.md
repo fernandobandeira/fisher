@@ -251,12 +251,12 @@ the best score never falls), so no check requires it to fail.
 ## budgets.tsv
 
 `measured_budget` allows four times what it is given, as for every test of
-`search`. Each budget was counted on main at
+`search`. The first seven budgets were counted at
 `3576585d156f4bae11c2559ea4a4be50ec283d8d` (search unchanged from the
-base) in a throwaway copy with the two test records of "Activation"
-added, by counting every ask of the interrupt callback in the calls the
-test makes. The records count nothing. No budget came from any search that
-asks with bounds one point apart.
+base). The stager applied the test records from `records.patch` at
+`d121ad3d` to a throwaway copy and counted the calls to the interrupt
+callback for each test. The records themselves add no nodes. These
+measurements predate principal variation search.
 
 - `interrupt_inside_a_second_search` replaces the budget of the sweep of
   three nodes (16970, 114), which `observed.rs` had copied. Its test
@@ -272,7 +272,7 @@ asks with bounds one point apart.
 - The others among the first seven are the counts of every call of the
   test on main.
 
-The last four lines were counted on main at
+The last four budgets were counted at
 `d121ad3d87ddebef25e2098a1fa863eda458f02c` (search unchanged from the
 base) with the observer record of "The record" added, by counting every
 ask of the interrupt callback in the calls each test makes, with no check
@@ -303,7 +303,7 @@ checks, at this revision (`shasum -a 256 <file>` from this directory):
 
 | File | SHA-256 |
 |---|---|
-| `derive.py` | `d9129afe16af883a0a445a6dc7335118ca55265a85b9027dc4929357561be198` |
+| `derive.py` | `008ce68431e01f80308d16b07f163224190a3c1a4538877f4f646bde074d68f2` |
 | `../searchmoves/reference.py` | `cc81ed3aa7942954b5e33e09983a5a9275559dafe9782f1e308a36417ce61699` |
 | `../piece-square-tables/pesto.py` | `6cc321a164499b5000692c4d82fd9b0048a4e6bf578e2e2e47c7688f738b9d1a` |
 | `../piece-square-tables/pesto.tsv` | `91207383c9622fd44a5699da6f28bc7590b5f30727fe57d77c04c2a9ca3ac47d` |

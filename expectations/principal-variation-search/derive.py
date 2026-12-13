@@ -11,10 +11,10 @@ search must use come from the rule recorded on fisher-2a6 (see README.md,
 "The rule"), applied by hand below to those scores. Usage, from this
 directory:
 
-    python3 -I derive.py            # writes narrow-windows.tsv and nodes.tsv
-    python3 -I derive.py --check    # exits 1 if either file differs
+    python3 -I derive.py            # writes narrow-windows.tsv, nodes.tsv and plays.tsv
+    python3 -I derive.py --check    # exits 1 if any of the three files differs
 
-Both files are written byte for byte the same on every run.
+Each run produces the same three files byte for byte.
 """
 
 from pathlib import Path

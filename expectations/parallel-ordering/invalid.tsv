@@ -1,0 +1,28 @@
+# Staged for fisher-frkk on 2026-12-13 by an agent that does not implement it.
+# Each case changes one thing in an otherwise valid observation. Every case is rejected.
+case	observation	why it is invalid
+missing-runner	No record from runner 9.	Ten runners are required. Rows 9, 19, ..., 299 are not measured.
+duplicate-runner	Two records for runner 3, both otherwise valid.	Each runner reports once. Picking either one would substitute silently.
+unknown-runner	A record for runner 10.	Runners are 0 to 9: zero-based data row modulo ten.
+mixed-run	Runner 5's record names another workflow run.	All records come from the one dispatch.
+mixed-attempt	Runner 5's record comes from attempt 2 and the others from attempt 1.	A rerun job is a different measurement. It is not substituted silently.
+base-revision	Runner 2 built A at 71271d6d95932e902325605eaab2aba706b7269a; the dispatch named 7e282d9125a1b1f20e6c7afa0f68e46417f0dae0.	Every runner builds the dispatched revisions.
+second-base-revision	Runner 2 built B at a revision other than A's.	A and B are two builds of one revision.
+measured-revision	Runner 8 built C at a revision other than the dispatched one.	Every runner builds the dispatched revisions.
+short-revision	A record names a revision by an abbreviation such as 7e282d91.	Revisions are full 40-character hashes.
+sample-digest	Runner 4 reports sample f43c47ab2038129df0afdea0ce350ad1d7276380c0075407e7bb8c1e092605f6; the others report fdb9fc82f3cae21f5fb29afdb4ec867811b51b716bb5d8936296712fe2679934.	All runners measure the one sample the dispatch read.
+position-repeated	Runner 0 searched data row 10 twice and row 20 not at all, 30 searches in all.	Each runner searches exactly its 30 rows once per pass. A count alone cannot see this.
+position-short	Runner 7 searched 29 positions.	Each runner has 30 rows.
+position-other-runner	Runner 1 searched data row 2.	Row 2 belongs to runner 2 (2 modulo 10).
+depth-changed	Runner 6 searched a row at a depth other than the sample's.	Each position is searched at its depth in the sample.
+base-nodes-differ	Runner 6 reports 2000000 nodes for A and 2000001 for B.	A and B are the same revision, so their node counts are equal.
+nodes-not-repeated	Runner 8's C nodes in round 5 differ from its C nodes in round 2.	Node counts repeat exactly in every pass of one build.
+node-total	Ten valid runner records whose A nodes sum to 163882835 for sample fdb9fc82f3cae21f5fb29afdb4ec867811b51b716bb5d8936296712fe2679934 at 7e282d9125a1b1f20e6c7afa0f68e46417f0dae0.	The total is 163882836 (see historical.tsv).
+permutation-repeated	Runner 3 uses ABC in rounds 1 and 4 and never CBA.	The six timed rounds use each of the six orders once.
+not-a-permutation	A round's order is ABA.	Each round runs A, B and C once.
+five-rounds	Runner 4 has no round 6.	Six timed rounds per runner.
+seven-rounds	Runner 4 has a round 7.	Six timed rounds per runner.
+missing-warm-up	Runner 2 has no warm-up for B.	Each build has one warm-up pass before timing.
+missing-build	Runner 1 has times for A and B and none for C.	Every runner measures all three builds.
+malformed-time	A time is nan, inf, empty, 0, negative or 12.3s.	A pass time is a finite positive number of seconds.
+malformed-nodes	A node count is empty, negative, 0, 1e6 or 2000000.5.	A node count is a positive integer.

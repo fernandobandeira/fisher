@@ -1,0 +1,76 @@
+name: Parallel ordering sample
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Fixed experiment profile
+        required: true
+        type: choice
+        default: identity
+        options:
+          - identity
+          - one-percent
+          - two-and-a-half-percent
+          - gain
+          - regression
+
+concurrency:
+  group: parallel-ordering-sample
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Measure runner ${{ matrix.runner }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build and measure the fixed profile
+        shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
+          SAMPLE_RUNNER: ${{ matrix.runner }}
+        run: |
+          ORDERING_RUSTUP_HOME=$(mktemp -d "$RUNNER_TEMP/parallel-ordering-rustup.XXXXXX")
+          export ORDERING_RUSTUP_HOME
+          python3 -I strength/parallel-ordering -- "$PROFILE" measure "$SAMPLE_RUNNER" "$RUNNER_TEMP/runner.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: parallel-ordering-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.runner }}
+          path: ${{ runner.temp }}/runner.json
+          if-no-files-found: error
+
+  join:
+    name: Validate and report the experiment
+    needs: measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: parallel-ordering-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/parallel-ordering
+      - name: Verify all ten artifacts and summarize
+        shell: bash
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          python3 -I strength/parallel-ordering -- "$PROFILE" join "$RUNNER_TEMP/parallel-ordering" |
+            tee -a "$GITHUB_STEP_SUMMARY"

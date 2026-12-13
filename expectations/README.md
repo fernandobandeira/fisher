@@ -563,6 +563,11 @@ from a plain minimax restricted at the root, and the node totals from
 fisher's node rule. One session follows the UCI specification where
 Stockfish differs: `go searchmoves e2e4 depth 5` stops at depth 5.
 
+The [tablebase sessions](searchmoves/README.md#with-the-tablebase-fisher-7vo)
+check the early fallback and finished variations when the best tablebase
+rank among all root moves is excluded. They use python-chess and
+shakmaty-syzygy for the table results and Stockfish 19's root ranking.
+
 ## Pondering
 
 fisher-2ha.1 staged the [sessions, values and checks for pondering](pondering/README.md)

@@ -38,8 +38,8 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`searchmoves-first.uci`](../uci/searchmoves/searchmoves-first.uci) | `searchmoves` before other words (`depth 5`, `nodes 0`), and `searchmoves` alone at the default depth of 4. Not from Stockfish. |
 | [`held-move.uci`](../uci/searchmoves/held-move.uci) | The answer before depth 1 finishes (`go nodes 0`) and the held move under `go infinite`. |
 | [`tied-list-order.uci`](../uci/searchmoves/tied-list-order.uci) | Two tied eligible root moves listed in both orders. It fails on its own a search that ignores the restriction; the tie-breaking claim needs the runner assertions in [Activation](#activation). |
-| [`syzygy-fallback.uci`](syzygy-fallback.uci) | At a root in the tablebase, the answer before depth 1 finishes (`go nodes 0`) when the root move of the best tablebase rank is not eligible. |
-| [`syzygy-ranking.uci`](syzygy-ranking.uci) | At a root in the tablebase, the finished depths: scores, variations, `bestmove` and MultiPV over the eligible root moves, in the order of their tablebase ranks. |
+| [`syzygy-fallback.uci`](../uci/searchmoves/syzygy-fallback.uci) | At a root in the tablebase, the answer before depth 1 finishes (`go nodes 0`) when the root move of the best tablebase rank is not eligible. |
+| [`syzygy-ranking.uci`](../uci/searchmoves/syzygy-ranking.uci) | At a root in the tablebase, the finished depths: scores, variations, `bestmove` and MultiPV over the eligible root moves, in the order of their tablebase ranks. |
 | [`go-parameters-case.txt`](go-parameters-case.txt) | The successor of the ignored `searchmoves` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): one eligible root move, d2d4. |
 | [`restaged.py`](restaged.py) | fisher-ycgn: runs `reference.py --past-the-horizon --evaluation=tables` on every search of the sessions, compares it with a search with cutoffs that also applies D121, and checks D145 for the node totals. |
 | [`syzygy-ranks.py`](syzygy-ranks.py) | fisher-7vo: derives every record of the two tablebase sessions from the tablebase rank of each root move (python-chess and shakmaty-syzygy) and compares it with the session. |
@@ -393,9 +393,9 @@ The owner's eligibility rules, the probes and the claims did not change.
 
 Staged on 2026-12-13 for fisher-7vo by an author who implements none of it,
 for the evidence the owner asked for that the restriction also holds where
-the Syzygy tables choose the move. No test plays these two sessions until
-fisher-7vo activates them with the others ([Activation](#activation)).
-Nothing here comes from fisher.
+the Syzygy tables choose the move. fisher-7vo activated both sessions
+([Activation](#activation)). The expected values come from independent
+references and probes.
 
 At a root in the tablebase fisher does not choose by its search alone
 (fisher-wkh.6; fisher-r6y D128, D137 and D154). It gives each root move a

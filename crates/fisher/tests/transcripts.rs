@@ -134,6 +134,8 @@ mod transcript_documents {
             searchmoves_remembered_move => "searchmoves/remembered-move",
             searchmoves_restricted_best => "searchmoves/restricted-best",
             searchmoves_first => "searchmoves/searchmoves-first",
+            searchmoves_syzygy_fallback => "searchmoves/syzygy-fallback",
+            searchmoves_syzygy_ranking => "searchmoves/syzygy-ranking",
             syzygy_options_accepted_values => "syzygy/options/accepted-values",
             syzygy_options_during_search_limit => "syzygy/options/during-search-limit",
             syzygy_options_during_search_probe_depth => "syzygy/options/during-search-probe-depth",

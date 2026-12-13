@@ -28,17 +28,19 @@ These are not evidence:
 - A second model reading the same patch and agreeing with it.
 - A check that has never been seen to fail. Show a new check failing once, against the old code or against a deliberately broken copy, before relying on it.
 
-Values of kinds 1 and 5 live in [`expectations/`](../expectations/README.md), are committed before the code that has to meet them, and are not edited by the implementer. Only [a case first found in review](#a-case-first-found-in-review) may be staged after the code.
+Values of kinds 1 and 5 live in [`expectations/`](../expectations/README.md), are committed before the code that has to meet them, and are not edited by the implementer. For [a case first found in review](#a-case-first-found-in-review), follow the steps below.
 
 ## A case first found in review
 
-Only a case first discovered during review that fisher already handles correctly may be staged after the code. The rule on writing claims before implementation still applies.
+If a case first comes to light in review and the code under review already handles it correctly, the regression test may be staged after that code. Record the new case and its source when review uncovers it. The change’s original claims table and every other evidence rule still apply.
 
-1. Someone other than the implementer derives the expected value from an independent source. Never use fisher's own output for this case.
+1. Someone other than the implementer derives the expected value from a published result, an independent implementation or an external tool. Never use fisher's own output for this case.
 2. That same person commits the case and its expected value in a separate commit before activation.
-3. Before activation, show the test failing for the intended reason on a deliberately broken copy of fisher and record the run. Do not commit the broken copy.
+3. Before activation, show the staged test failing for the intended reason on a deliberately broken copy of fisher and record the run in the ticket or pull request. Do not commit the broken copy.
 
-Activate the staged case unchanged. For a known or planned case, commit the expected value before implementation. If a review uncovers incorrect behaviour, commit the expected value before the fix.
+Activate the staged case unchanged and compare it with the staged file.
+
+This permission does not cover cases known or planned before review. Commit planned values before implementation. If review uncovers incorrect behaviour, commit the expected value before the fix.
 
 ## When a reference disagrees
 

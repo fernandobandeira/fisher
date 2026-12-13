@@ -1,0 +1,30 @@
+# Staged for fisher-2a6.1 on 2026-12-13 by tablebase.py (README.md,
+# tablebase-bound.tsv): one node whose lower bound a tablebase win
+# raises, from python-chess 1.11.2, test-data/syzygy and fisher-r6y D128.
+# root: FEN, root move, probe limit, depth.
+# probe: FEN at ply 1, ply, WDL, DTZ, bound, kind.
+# move: a move of that node and its number of legal replies.
+# search: which searches the rule makes of its moves, from its side to
+# move: kind, low, high, how many, remaining depth below.
+# score: the root move's score from the root's side to move.
+root	6kB/8/8/8/8/8/8/KR6 b - - 0 1	g8h8	3	3
+probe	7k/8/8/8/8/8/8/KR6 w - - 0 2	1	2	19	19999	lower
+move	b1b8	2
+move	b1b7	1
+move	b1b6	3
+move	b1b5	3
+move	b1b4	3
+move	b1b3	3
+move	b1b2	3
+move	b1h1	2
+move	b1g1	1
+move	b1f1	3
+move	b1e1	3
+move	b1d1	3
+move	b1c1	3
+move	a1b2	3
+move	a1a2	3
+search	first	19999	2147483647	1	1
+search	narrow	19999	20000	14	1
+search	again	-	-	0	-
+score	-19999

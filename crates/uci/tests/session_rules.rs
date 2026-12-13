@@ -2059,10 +2059,11 @@ fn ponderhit_is_judged_by_the_limits_that_can_end_a_search() {
         &white("go depth 5 btime 1 ponder"),
     );
     // Each of these can end the search at depth 1, before the ponderhit.
+    // `go depth 5 mate 2 ponder` can too, with a qualifying mate (D188):
+    // a_centipawn_score_does_not_explain_an_early_end_under_mate.
     for go in [
         "go depth 5 nodes 30 ponder",
         "go depth 5 nodes bogus nodes 30 ponder",
-        "go depth 5 mate 2 ponder",
         "go depth 5 movetime 100 ponder",
         "go depth 5 btime 1 ponder",
         "go depth 5 btime 1 btime bogus ponder",
@@ -2087,7 +2088,6 @@ fn ponderhit_is_judged_by_the_limits_that_can_end_a_search() {
         ]
     };
     accepts(&held("go depth 5 nodes 30 ponder"));
-    accepts(&held("go depth 5 mate 2 ponder"));
     rejects(
         11,
         "go depth 5 nodes bogus ponder",
@@ -2149,6 +2149,691 @@ fn a_mate_limit_requires_a_finished_depth_after_an_ignored_ponderhit() {
         12,
         go,
         &ended_record((POSITION_A, A), go, &[PONDERHIT], &[]),
+    );
+}
+
+// fisher-zqae, staged on 2026-12-13 at 9e7dad8a, before the checker change,
+// by a stager who does not implement it. The owner decided the rule in D188
+// (fisher-r6y): where a positive `mate N` is the only thing in the record
+// that can explain an end before the depth limit, variation 1 of the last
+// finished depth must have a mate, for fisher or against it, at most 2N
+// plies away, as Stockfish 19 stops (edb0d9d, src/search.cpp lines 549 to
+// 552: `VALUE_MATE - std::abs(rootMoves[0].score) <= 2 * limits.mate`).
+// Otherwise the end breaks rule 11, or rule 12 after an ignored ponderhit.
+// Every other end is judged as before, whatever its score. The scores of
+// these records are written into scripted reports and are not chess
+// results, except in the last test: Black cannot give mate at A, and the
+// checker never compares a score with the position.
+
+/// Staged by fisher-zqae. The implementer sets it to `true` in the commit
+/// that makes the checker judge the mate score of an early end under a
+/// positive `mate` (D188). Until then each staged record expects the verdict
+/// of the checker at 9e7dad8a, which lets a positive `mate` excuse an end
+/// at any finished depth.
+const MATE_SCORE_JUDGED: bool = false;
+
+/// What a staged record of fisher-zqae expects from the checker.
+#[derive(Clone, Copy, Debug)]
+enum Verdict {
+    Accept,
+    Reject(u8),
+}
+
+use Verdict::{Accept, Reject};
+
+/// Judges `record` by its staged verdict once `MATE_SCORE_JUDGED` is set,
+/// and by the verdict of the checker at 9e7dad8a until then.
+fn judged(name: &str, record: &[Event<'_>], today: Verdict, staged: Verdict) {
+    let verdict = if MATE_SCORE_JUDGED { staged } else { today };
+    match verdict {
+        Accept => accepts(record),
+        Reject(rule) => rejects(rule, name, record),
+    }
+}
+
+// The scores of variation 1 in the staged records, each with its UCI
+// spelling (glossary, mate distance: `mate 2` is three plies and `mate -1`
+// two). A mate the side to move gives ends on an odd ply and one it
+// receives on an even ply; no record uses another.
+const CENTIPAWNS: (Score, &str) = (Score::Centipawns(-900), "cp -900");
+const MATE_1: (Score, &str) = (
+    Score::Mate {
+        plies: 1,
+        winning: true,
+    },
+    "mate 1",
+);
+const MATED_1: (Score, &str) = (
+    Score::Mate {
+        plies: 2,
+        winning: false,
+    },
+    "mate -1",
+);
+const MATE_2: (Score, &str) = (
+    Score::Mate {
+        plies: 3,
+        winning: true,
+    },
+    "mate 2",
+);
+const MATED_2: (Score, &str) = (
+    Score::Mate {
+        plies: 4,
+        winning: false,
+    },
+    "mate -2",
+);
+const MATE_3: (Score, &str) = (
+    Score::Mate {
+        plies: 5,
+        winning: true,
+    },
+    "mate 3",
+);
+const MATED_3: (Score, &str) = (
+    Score::Mate {
+        plies: 6,
+        winning: false,
+    },
+    "mate -3",
+);
+
+/// The three places the checker judges an early end (rules 11 and 12).
+#[derive(Clone, Copy)]
+enum Path {
+    /// Under `go ... ponder` the search reports `BestMove` before
+    /// `ponderhit`, and the move is held.
+    Held,
+    /// Under `go ... ponder`, `ponderhit` after depth 1, then `BestMove`.
+    Hit,
+    /// Under `go` without `ponder`, `ponderhit` after depth 1, then `BestMove`.
+    IgnoredHit,
+}
+
+impl Path {
+    /// The rule an unexplained end breaks on this path.
+    const fn rule(self) -> u8 {
+        match self {
+            Self::Held | Self::Hit => 11,
+            Self::IgnoredHit => 12,
+        }
+    }
+}
+
+/// The three paths, `ponder` being the `go` with `ponder` and `plain` the
+/// same `go` without it.
+const fn paths(ponder: &'static str, plain: &'static str) -> [(&'static str, Path); 3] {
+    [
+        (ponder, Path::Held),
+        (ponder, Path::Hit),
+        (plain, Path::IgnoredHit),
+    ]
+}
+
+/// Finished depths 1, 2 and so on at A, each with one variation, h8g8,
+/// scored by the next of `scores`, and the `info` line the session writes
+/// for each.
+fn scored_depths_at_a(scores: &[(Score, &str)]) -> Vec<(Event<'static>, String)> {
+    (1_u8..)
+        .zip(scores)
+        .map(|(depth, &(score, uci))| {
+            let report = Report(SearchReport::FinishedDepth(FinishedDepth {
+                depth,
+                selective_depth: 1,
+                nodes: 1,
+                elapsed: Duration::from_millis(1),
+                terminal_score: None,
+                variations: vec![(score, vec![forced_move(A)])],
+            }));
+            let info = format!(
+                "info depth {depth} seldepth 1 multipv 1 score {uci} nodes 1 nps 1000 time 1 pv h8g8\n"
+            );
+            (report, info)
+        })
+        .collect()
+}
+
+/// Finished depth 1 at A with `score` for its one variation, h8g8, and the
+/// `info` line the session writes for it.
+fn scored_depth_1_at_a(score: (Score, &str)) -> (Event<'static>, String) {
+    let mut depths = scored_depths_at_a(&[score]);
+    let depth = depths.pop();
+    depth.unwrap_or_else(|| unreachable!("one score gives one depth"))
+}
+
+/// A search at A under `go` in which `depths` finish and which ends along
+/// `path`, releasing h8g8.
+fn ended_at_a<'a>(
+    go: &'static str,
+    path: Path,
+    depths: &'a [(Event<'static>, String)],
+) -> Vec<Event<'a>> {
+    let mut reports = depths.iter().map(|(report, _)| report.clone());
+    let infos = depths.iter().map(|(_, info)| Response(info.as_str()));
+    let mut before = Vec::new();
+    let mut after = Vec::new();
+    match path {
+        Path::Held => {
+            before.extend(reports);
+            after.push(PONDERHIT);
+            after.extend(infos);
+        }
+        Path::Hit | Path::IgnoredHit => {
+            before.extend(reports.next());
+            before.push(PONDERHIT);
+            before.extend(reports);
+            after.extend(infos);
+        }
+    }
+    ended_record((POSITION_A, A), go, &before, &after)
+}
+
+// D188: a centipawn score does not explain an early end under `mate`, on
+// any of the three paths. The records that the checker at 9e7dad8a accepted
+// for `go depth 5 mate 2 ponder` after a `cp -900` depth are the first two
+// rejections here; with a qualifying mate they stay accepted.
+#[test]
+fn a_centipawn_score_does_not_explain_an_early_end_under_mate() {
+    let centipawns = scored_depths_at_a(&[CENTIPAWNS]);
+    let mated = scored_depths_at_a(&[MATED_1]);
+    for (go, path) in paths("go depth 5 mate 2 ponder", "go depth 5 mate 2") {
+        judged(
+            go,
+            &ended_at_a(go, path, &centipawns),
+            Accept,
+            Reject(path.rule()),
+        );
+        judged(go, &ended_at_a(go, path, &mated), Accept, Accept);
+    }
+    // Under `go ponder infinite` the deepening may end before ponderhit,
+    // and the move is held until stop.
+    let go = "go mate 2 ponder infinite";
+    for (score, staged) in [(CENTIPAWNS, Reject(11)), (MATED_1, Accept)] {
+        let (report, info) = &scored_depth_1_at_a(score);
+        let record = ended_record(
+            (POSITION_A, A),
+            go,
+            std::slice::from_ref(report),
+            &[PONDERHIT, STOP, Response(info.as_str())],
+        );
+        judged(go, &record, Accept, staged);
+    }
+}
+
+// D188 and Stockfish 19: a mate of either sign at most 2N plies away
+// qualifies, so `mate M` with M from 1 to N or from -1 to -N: `mate N` is
+// 2N - 1 plies and `mate -N` is 2N. `mate N+1` and `mate -(N+1)` do not.
+#[test]
+fn a_mate_within_2n_plies_of_either_sign_explains_an_early_end() {
+    let cases: [(_, &[_], &[_]); 2] = [
+        (
+            paths("go depth 5 mate 1 ponder", "go depth 5 mate 1"),
+            &[MATE_1, MATED_1],
+            &[MATE_2, MATED_2],
+        ),
+        (
+            paths("go depth 5 mate 2 ponder", "go depth 5 mate 2"),
+            &[MATE_1, MATED_1, MATE_2, MATED_2],
+            &[MATE_3, MATED_3],
+        ),
+    ];
+    for (paths, qualifying, beyond) in cases {
+        for (go, path) in paths {
+            for &score in qualifying {
+                let depths = scored_depths_at_a(&[score]);
+                judged(go, &ended_at_a(go, path, &depths), Accept, Accept);
+            }
+            for &score in beyond {
+                let depths = scored_depths_at_a(&[score]);
+                judged(
+                    go,
+                    &ended_at_a(go, path, &depths),
+                    Accept,
+                    Reject(path.rule()),
+                );
+            }
+        }
+    }
+}
+
+// D188: only variation 1 of the last finished depth counts, as Stockfish 19
+// reads `rootMoves[0]` after the depth. A correct search would stop at a
+// qualifying mate at depth 1; the record with a centipawn score after it
+// shows that an earlier depth's mate does not excuse a later end.
+#[test]
+fn only_variation_1_of_the_last_finished_depth_explains_an_early_end() {
+    let shorter = scored_depths_at_a(&[MATE_3, MATE_2]);
+    let lost = scored_depths_at_a(&[MATE_2, CENTIPAWNS]);
+    for (go, path) in paths("go depth 5 mate 2 ponder", "go depth 5 mate 2") {
+        judged(go, &ended_at_a(go, path, &shorter), Accept, Accept);
+        judged(
+            go,
+            &ended_at_a(go, path, &lost),
+            Accept,
+            Reject(path.rule()),
+        );
+    }
+    // MultiPV 2 from the starting position: a mate in variation 2 alone
+    // does not explain the end; one in variation 1 does.
+    for (first, second, staged) in [
+        (CENTIPAWNS, MATE_1, Reject(11)),
+        (MATE_1, CENTIPAWNS, Accept),
+    ] {
+        let (report, infos) = two_scored_variations_at_start(first, second);
+        let best_move = variation(STARTING, &["e2e4"]).first().copied();
+        let record = [
+            SET_MULTIPV,
+            Command("position startpos"),
+            Command("go depth 5 mate 2 ponder"),
+            report,
+            PONDERHIT,
+            Report(reported_best_move(best_move)),
+            Response(infos[0].as_str()),
+            Response(infos[1].as_str()),
+            Response("bestmove e2e4\n"),
+            QUIT,
+        ];
+        judged("MultiPV 2 under mate 2", &record, Accept, staged);
+    }
+}
+
+const STARTING: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+/// A finished depth 1 from the starting position with two variations, e2e4
+/// scored `first` and d2d4 scored `second`, and its two `info` lines.
+fn two_scored_variations_at_start(
+    (first, first_uci): (Score, &str),
+    (second, second_uci): (Score, &str),
+) -> (Event<'static>, [String; 2]) {
+    let report = Report(SearchReport::FinishedDepth(FinishedDepth {
+        depth: 1,
+        selective_depth: 1,
+        nodes: 20,
+        elapsed: Duration::from_millis(1),
+        terminal_score: None,
+        variations: vec![
+            (first, variation(STARTING, &["e2e4"])),
+            (second, variation(STARTING, &["d2d4"])),
+        ],
+    }));
+    let infos = [
+        format!(
+            "info depth 1 seldepth 1 multipv 1 score {first_uci} nodes 20 nps 20000 time 1 pv e2e4\n"
+        ),
+        format!(
+            "info depth 1 seldepth 1 multipv 2 score {second_uci} nodes 20 nps 20000 time 1 pv d2d4\n"
+        ),
+    ];
+    (report, infos)
+}
+
+// D188, as today: the last valid `mate` value counts, an invalid value is
+// no value, and 0 is no mate limit. So `mate 2 mate 0` has none and the
+// default depth or the given one holds, whatever the score; `mate 0 mate 2`
+// and `mate 2 mate bogus` have N = 2, and `mate 2 mate 1` has N = 1. A
+// positive `mate` lifts the default depth of 4 to the depth cap (fisher-6fu,
+// D23), so under `go mate 2 ponder` depth 4 is still an early end.
+#[test]
+fn the_last_valid_mate_value_is_the_one_judged() {
+    let cases: [(_, &[_], _, _); 13] = [
+        (
+            "go depth 5 mate 2 mate 0 ponder",
+            &[MATED_1],
+            Reject(11),
+            Reject(11),
+        ),
+        (
+            "go depth 5 mate 2 mate 0 ponder",
+            &[MATE_1],
+            Reject(11),
+            Reject(11),
+        ),
+        (
+            "go depth 5 mate 0 mate 2 ponder",
+            &[MATED_2],
+            Accept,
+            Accept,
+        ),
+        (
+            "go depth 5 mate 0 mate 2 ponder",
+            &[MATED_3],
+            Accept,
+            Reject(11),
+        ),
+        (
+            "go depth 5 mate 0 mate 2 ponder",
+            &[CENTIPAWNS],
+            Accept,
+            Reject(11),
+        ),
+        (
+            "go depth 5 mate 2 mate bogus ponder",
+            &[MATED_2],
+            Accept,
+            Accept,
+        ),
+        (
+            "go depth 5 mate 2 mate bogus ponder",
+            &[MATED_3],
+            Accept,
+            Reject(11),
+        ),
+        (
+            "go depth 5 mate 2 mate 1 ponder",
+            &[MATED_2],
+            Accept,
+            Reject(11),
+        ),
+        (
+            "go depth 5 mate 1 mate 2 ponder",
+            &[MATED_2],
+            Accept,
+            Accept,
+        ),
+        ("go mate 0 ponder", &[MATED_1], Reject(11), Reject(11)),
+        ("go mate 0 ponder", &[CENTIPAWNS; 4], Accept, Accept),
+        ("go mate 2 ponder", &[CENTIPAWNS; 4], Accept, Reject(11)),
+        ("go mate 2 ponder", &[MATED_1], Accept, Accept),
+    ];
+    for (go, scores, today, staged) in cases {
+        let depths = scored_depths_at_a(scores);
+        judged(go, &ended_at_a(go, Path::Hit, &depths), today, staged);
+    }
+}
+
+// D188: the comparison gives "plies at most 2N" for every N the checker
+// reads, up to 18446744073709551615. With N = 9223372036854775808 a 2N that
+// wraps is 0, and every mate would fail.
+#[test]
+fn a_mate_limit_of_any_size_is_compared_without_overflow() {
+    for (ponder, plain) in [
+        (
+            "go depth 5 mate 9223372036854775808 ponder",
+            "go depth 5 mate 9223372036854775808",
+        ),
+        (
+            "go depth 5 mate 18446744073709551615 ponder",
+            "go depth 5 mate 18446744073709551615",
+        ),
+    ] {
+        for (go, path) in paths(ponder, plain) {
+            for score in [MATE_1, MATED_1, MATE_3, MATED_3] {
+                let depths = scored_depths_at_a(&[score]);
+                judged(go, &ended_at_a(go, path, &depths), Accept, Accept);
+            }
+            let depths = scored_depths_at_a(&[CENTIPAWNS]);
+            judged(
+                go,
+                &ended_at_a(go, path, &depths),
+                Accept,
+                Reject(path.rule()),
+            );
+        }
+    }
+}
+
+// D188: every other valid end is judged as at 9e7dad8a, whatever the score:
+// the depth limit, a valid nodes (D112), a limit of time once it applies,
+// that is after ponderhit or without ponder (D51, D112), stop and exit.
+// Before ponderhit no limit of time applies, so there only the mate is left
+// to explain the end; nor does the other side's clock (D51).
+#[test]
+fn other_ends_under_mate_are_judged_as_before() {
+    let centipawns = scored_depths_at_a(&[CENTIPAWNS]);
+    let mated = scored_depths_at_a(&[MATED_1]);
+    let cases = [
+        (
+            "go depth 5 nodes 30 mate 2 ponder",
+            Path::Held,
+            &centipawns,
+            Accept,
+        ),
+        (
+            "go depth 5 nodes 30 mate 2 ponder",
+            Path::Hit,
+            &centipawns,
+            Accept,
+        ),
+        (
+            "go depth 5 nodes 30 mate 2",
+            Path::IgnoredHit,
+            &centipawns,
+            Accept,
+        ),
+        (
+            "go depth 5 movetime 100 mate 2 ponder",
+            Path::Hit,
+            &centipawns,
+            Accept,
+        ),
+        (
+            "go depth 5 movetime 100 mate 2",
+            Path::IgnoredHit,
+            &centipawns,
+            Accept,
+        ),
+        (
+            "go depth 5 btime 1 mate 2 ponder",
+            Path::Hit,
+            &centipawns,
+            Accept,
+        ),
+        ("go depth 1 mate 2 ponder", Path::Held, &centipawns, Accept),
+        ("go depth 1 mate 2 ponder", Path::Hit, &centipawns, Accept),
+        (
+            "go depth 5 depth 1 mate 2 ponder",
+            Path::Hit,
+            &centipawns,
+            Accept,
+        ),
+        ("go depth 1 mate 2", Path::IgnoredHit, &centipawns, Accept),
+        (
+            "go depth 5 movetime 100 mate 2 ponder",
+            Path::Held,
+            &centipawns,
+            Reject(11),
+        ),
+        (
+            "go depth 5 movetime 100 mate 2 ponder",
+            Path::Held,
+            &mated,
+            Accept,
+        ),
+        (
+            "go depth 5 btime 1 mate 2 ponder",
+            Path::Held,
+            &centipawns,
+            Reject(11),
+        ),
+        (
+            "go depth 5 wtime 1 mate 2 ponder",
+            Path::Hit,
+            &centipawns,
+            Reject(11),
+        ),
+        (
+            "go depth 5 wtime 1 mate 2 ponder",
+            Path::Hit,
+            &mated,
+            Accept,
+        ),
+    ];
+    for (go, path, depths, staged) in cases {
+        judged(go, &ended_at_a(go, path, depths), Accept, staged);
+    }
+    // Stop and exit end the search on every path.
+    let (depth_1, info_1) = &scored_depth_1_at_a(CENTIPAWNS);
+    let info: &[Event<'_>] = &[Response(info_1.as_str())];
+    for (go, middle) in [
+        ("go depth 5 mate 2 ponder", &[PONDERHIT, STOP][..]),
+        ("go depth 5 mate 2 ponder", &[STOP][..]),
+        ("go depth 5 mate 2", &[PONDERHIT, STOP][..]),
+    ] {
+        let mut before = vec![depth_1.clone()];
+        before.extend_from_slice(middle);
+        judged(
+            go,
+            &ended_record((POSITION_A, A), go, &before, info),
+            Accept,
+            Accept,
+        );
+    }
+    for go in ["go depth 5 mate 2 ponder", "go depth 5 mate 2"] {
+        for exit in [QUIT, EndOfInput] {
+            let mut record = ended_record((POSITION_A, A), go, &[depth_1.clone(), exit], info);
+            record.pop();
+            judged(go, &record, Accept, Accept);
+        }
+    }
+}
+
+// D188 leaves alone: a position with no legal move, whose depth-0 report is
+// not a finished depth and whose 0000 is held until ponderhit (rule 2,
+// D107); a zero depth or node limit, which permits no searched depth (rule
+// 3); and a search that never pondered and received no ponderhit, which the
+// checker holds to no depth (the recorder's reading of D188 on fisher-zqae).
+// The three cases with no finished depth are the a_mate_limit_requires_*
+// tests above.
+#[test]
+fn terminal_zero_limit_and_unpondered_ends_under_mate_are_judged_as_before() {
+    let terminal = Command("position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1");
+    let go = Command("go depth 5 mate 2 ponder");
+    let held = Report(reported_best_move(None));
+    let null = Response("bestmove 0000\n");
+    judged(
+        "0000 under mate",
+        &[
+            terminal.clone(),
+            go.clone(),
+            held.clone(),
+            PONDERHIT,
+            null.clone(),
+            QUIT,
+        ],
+        Accept,
+        Accept,
+    );
+    let checkmate = Report(SearchReport::FinishedDepth(FinishedDepth {
+        depth: 0,
+        selective_depth: 0,
+        nodes: 0,
+        elapsed: Duration::from_millis(1),
+        terminal_score: Some(Score::Mate {
+            plies: 0,
+            winning: false,
+        }),
+        variations: Vec::new(),
+    }));
+    judged(
+        "0000 after a depth-0 report under mate",
+        &[
+            terminal,
+            go,
+            checkmate,
+            held,
+            PONDERHIT,
+            Response("info depth 0 score mate 0\n"),
+            null,
+            QUIT,
+        ],
+        Accept,
+        Accept,
+    );
+    let (depth_1, info_1) = &scored_depth_1_at_a(MATED_1);
+    for go in ["go depth 0 mate 2 ponder", "go nodes 0 mate 2 ponder"] {
+        judged(
+            go,
+            &ended_record((POSITION_A, A), go, &[], &[PONDERHIT]),
+            Accept,
+            Accept,
+        );
+        judged(
+            go,
+            &ended_record(
+                (POSITION_A, A),
+                go,
+                std::slice::from_ref(depth_1),
+                &[PONDERHIT, Response(info_1.as_str())],
+            ),
+            Reject(3),
+            Reject(3),
+        );
+    }
+    let (depth_1, info_1) = &scored_depth_1_at_a(CENTIPAWNS);
+    let go = "go depth 5 mate 2";
+    judged(
+        "an unpondered end under mate",
+        &ended_record(
+            (POSITION_A, A),
+            go,
+            std::slice::from_ref(depth_1),
+            &[Response(info_1.as_str())],
+        ),
+        Accept,
+        Accept,
+    );
+}
+
+// The one chess result among these records: the first search of
+// expectations/uci/go-mate/stops-mated.uci, from the plain minimax of
+// fisher-ycgn (expectations/go-mate/README.md, "Forced, mated in one"). At A
+// under `go mate 1`, depth 1 scores cp -1022 with h8g8 and depth 2 mate -1
+// with h8g8 h6g7: two plies, within 2N = 2, so the search ends there. Here
+// it ponders, holds the move until ponderhit and names the ponder move h6g7
+// (D106). Ended at depth 1, no mate explains it.
+#[test]
+fn the_mated_in_one_search_of_stops_mated_ends_at_depth_2() {
+    let go = "go mate 1 ponder";
+    let depth = |depth, selective_depth, score, moves: &[&str]| {
+        Report(SearchReport::FinishedDepth(FinishedDepth {
+            depth,
+            selective_depth,
+            nodes: u64::from(depth),
+            elapsed: Duration::from_millis(1),
+            terminal_score: None,
+            variations: vec![(score, variation(A, moves))],
+        }))
+    };
+    let depth_1 = depth(1, 1, Score::Centipawns(-1022), &["h8g8"]);
+    let depth_2 = depth(2, 2, MATED_1.0, &["h8g8", "h6g7"]);
+    let info_1 = Response(
+        "info depth 1 seldepth 1 multipv 1 score cp -1022 nodes 1 nps 1000 time 1 pv h8g8\n",
+    );
+    let info_2 = Response(
+        "info depth 2 seldepth 2 multipv 1 score mate -1 nodes 2 nps 2000 time 1 pv h8g8 h6g7\n",
+    );
+    judged(
+        "stops-mated.uci at depth 2",
+        &[
+            POSITION_A,
+            Command(go),
+            depth_1.clone(),
+            depth_2,
+            best_move_report(A),
+            PONDERHIT,
+            info_1.clone(),
+            info_2,
+            Response("bestmove h8g8 ponder h6g7\n"),
+            QUIT,
+        ],
+        Accept,
+        Accept,
+    );
+    judged(
+        "stops-mated.uci ended at depth 1",
+        &[
+            POSITION_A,
+            Command(go),
+            depth_1,
+            best_move_report(A),
+            PONDERHIT,
+            info_1,
+            MOVE_A,
+            QUIT,
+        ],
+        Accept,
+        Reject(11),
     );
 }
 

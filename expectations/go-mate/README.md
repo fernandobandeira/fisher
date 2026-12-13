@@ -370,6 +370,9 @@ derivation of the stop from Stockfish 19 did not change.
 
 ## Activation
 
+[#328](https://github.com/fernandobandeira/fisher/pull/328) moved the six
+sessions and activated the staged `go-parameters.uci` block.
+
 fisher-6fu activates the staging in the slice that implements `mate`:
 
 - Move the six `.uci` sessions unchanged into `expectations/uci/go-mate/`

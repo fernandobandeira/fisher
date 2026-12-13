@@ -524,20 +524,20 @@ pub(super) struct Transposed {
     pub(super) later: [&'static str; 3],
 }
 
-/// fisher-esh.13: a witness for the D68 copy, a table that plays the
-/// remembered `Move` as stored, through deepening with the search looking
-/// past the horizon. The copy shows where a variation passes a position by
-/// one order of moves and plays the move the table stored for it when an
-/// earlier search reached it by another order, with another halfmove clock.
+/// fisher-esh.13: a root chosen with the former D68 copy, a table that
+/// played the remembered `Move` as stored, with its resulting position.
+/// The copy failed when a variation passed a position by one order of
+/// moves and played the move stored by an earlier search that reached it
+/// by another order, with another halfmove clock.
 /// Here that happens across finished depths. Depth 3 reaches the position
 /// after ...d3 Ka2 Kb5 (ply 3) at the horizon and stores no move there.
 /// Depth 4 is the first depth that searches it with a ply left, and stores
 /// its best move a2b1 with clock 2. Depth 5 meets the same position as
 /// ...Kb5 Ka2 d3, clock 0, with two plies left. The entry's remaining depth
 /// is one, so the stored score does not end the search there; the table's
-/// move is tried first and stays on the variation. The copy puts there the
-/// move stored at clock 2, which carries that clock; the legal moves of the
-/// position in hand do not contain it.
+/// move is tried first and stays on the variation. The copy used the
+/// resulting position from the search at clock 2, which differed from the
+/// position after that legal move at clock 0.
 ///
 /// That is the mechanism for this position, not a least depth for the copy
 /// in general: within one depth, another order can reach a stored position
@@ -551,9 +551,9 @@ pub(super) struct Transposed {
 /// showed it by depth 5, the one with the fewest pieces. The copy chose the
 /// position (D162); plain minimax past the horizon supplies every expected
 /// value, and the two orders and their counters are checked on shakmaty's
-/// position hash. Which position shows the copy depends on the move order,
-/// so `MORE_TRANSPOSED_ON_EACH_COMMIT` and `MORE_TRANSPOSED_WEEKLY` keep six
-/// more from the same scans as checks.
+/// position hash. Which position exposed the fault depended on the move
+/// order. `MORE_TRANSPOSED_ON_EACH_COMMIT` and `MORE_TRANSPOSED_WEEKLY`
+/// keep six more from the same scans as reference checks.
 ///
 /// The position before, line 110 of `strength/ordering-sample.tsv` at depth
 /// 4, showed the copy only while the search stopped at the horizon; the
@@ -568,10 +568,9 @@ pub(super) const TRANSPOSED: Transposed = Transposed {
 
 /// fisher-esh.13, D162: six more roots, with their depths, that showed the
 /// D68 copy in the scans that found `TRANSPOSED`. Each is deepened from an
-/// empty table and judged by a reference, as `TRANSPOSED` is. A change to
-/// the move order can send any of them another way: rerun
-/// `expectations/past-the-horizon/d68-copy` and replace any root the copy
-/// no longer fails. These four are checked on every commit.
+/// empty table and judged by a reference, as `TRANSPOSED` is. These four
+/// are checked on every commit. fisher-dsl7 retired the copy and the
+/// requirement to replace roots after a move order change.
 pub(super) const MORE_TRANSPOSED_ON_EACH_COMMIT: [(&str, u8); 4] = [
     ("8/8/1P4p1/6kp/P7/7P/8/5K2 b - - 0 30", 5),
     ("8/4p3/N6P/1k6/8/5K2/8/8 b - - 0 30", 5),

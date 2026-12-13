@@ -1,0 +1,266 @@
+# Staged for fisher-2a6.1 on 2026-12-13 by an agent that implements neither
+# fisher-2a6.2 nor fisher-2a6.4. Written by derive.py with python-chess 1.11.2
+# and ../searchmoves/reference.py --past-the-horizon --evaluation=tables.
+# README.md says what each field means and which check reads it.
+# Fields: node: name, FEN, remaining depth, alpha, beta, table move, score, best move; score: name, move, score; search: name, number, move, kind, low, high, remaining depth below, result
+node	later-capture-mates	3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1	2	-2147483647	2147483647	-	99998	e1e8
+score	later-capture-mates	d8a5	327
+score	later-capture-mates	e1e8	99998
+score	later-capture-mates	e1d1	-655
+score	later-capture-mates	e1c1	-902
+score	later-capture-mates	e1b1	-907
+score	later-capture-mates	e1a1	-1104
+score	later-capture-mates	e1e2	-911
+score	later-capture-mates	e1e3	-909
+score	later-capture-mates	e1e4	-905
+score	later-capture-mates	e1e5	-1151
+score	later-capture-mates	e1e6	-897
+score	later-capture-mates	e1e7	-883
+score	later-capture-mates	e1f1	-912
+score	later-capture-mates	g1f2	-903
+score	later-capture-mates	g1h2	-1162
+score	later-capture-mates	g1f1	-912
+score	later-capture-mates	g1g2	-1153
+score	later-capture-mates	g1h1	-1182
+score	later-capture-mates	d8c7	-1137
+score	later-capture-mates	d8b6	-1135
+score	later-capture-mates	d8e7	-1398
+score	later-capture-mates	d8f6	-1430
+score	later-capture-mates	d8g5	-1134
+score	later-capture-mates	d8h4	-638
+search	later-capture-mates	1	d8a5	first	-2147483647	2147483647	1	exact 327
+search	later-capture-mates	2	e1e8	narrow	327	328	1	from-high-to 99998
+search	later-capture-mates	3	e1e8	again	327	2147483647	1	exact 99998
+search	later-capture-mates	4	e1d1	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	5	e1c1	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	6	e1b1	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	7	e1a1	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	8	e1e2	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	9	e1e3	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	10	e1e4	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	11	e1e5	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	12	e1e6	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	13	e1e7	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	14	e1f1	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	15	g1f2	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	16	g1h2	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	17	g1f1	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	18	g1g2	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	19	g1h1	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	20	d8c7	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	21	d8b6	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	22	d8e7	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	23	d8f6	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	24	d8g5	narrow	99998	99999	1	at-most-low
+search	later-capture-mates	25	d8h4	narrow	99998	99999	1	at-most-low
+node	later-capture-mates-deeper	3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1	3	-2147483647	2147483647	-	99998	e1e8
+score	later-capture-mates-deeper	d8a5	344
+score	later-capture-mates-deeper	e1e8	99998
+score	later-capture-mates-deeper	e1d1	-637
+score	later-capture-mates-deeper	e1c1	-893
+score	later-capture-mates-deeper	e1b1	-886
+score	later-capture-mates-deeper	e1a1	-1104
+score	later-capture-mates-deeper	e1e2	-896
+score	later-capture-mates-deeper	e1e3	-896
+score	later-capture-mates-deeper	e1e4	-896
+score	later-capture-mates-deeper	e1e5	-1140
+score	later-capture-mates-deeper	e1e6	-888
+score	later-capture-mates-deeper	e1e7	-886
+score	later-capture-mates-deeper	e1f1	-647
+score	later-capture-mates-deeper	g1f2	-903
+score	later-capture-mates-deeper	g1h2	-1145
+score	later-capture-mates-deeper	g1f1	-911
+score	later-capture-mates-deeper	g1g2	-1134
+score	later-capture-mates-deeper	g1h1	-1182
+score	later-capture-mates-deeper	d8c7	-1137
+score	later-capture-mates-deeper	d8b6	-1135
+score	later-capture-mates-deeper	d8e7	-1398
+score	later-capture-mates-deeper	d8f6	-1430
+score	later-capture-mates-deeper	d8g5	-1134
+score	later-capture-mates-deeper	d8h4	-625
+search	later-capture-mates-deeper	1	d8a5	first	-2147483647	2147483647	2	exact 344
+search	later-capture-mates-deeper	2	e1e8	narrow	344	345	2	from-high-to 99998
+search	later-capture-mates-deeper	3	e1e8	again	344	2147483647	2	exact 99998
+search	later-capture-mates-deeper	4	e1d1	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	5	e1c1	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	6	e1b1	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	7	e1a1	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	8	e1e2	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	9	e1e3	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	10	e1e4	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	11	e1e5	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	12	e1e6	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	13	e1e7	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	14	e1f1	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	15	g1f2	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	16	g1h2	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	17	g1f1	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	18	g1g2	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	19	g1h1	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	20	d8c7	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	21	d8b6	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	22	d8e7	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	23	d8f6	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	24	d8g5	narrow	99998	99999	2	at-most-low
+search	later-capture-mates-deeper	25	d8h4	narrow	99998	99999	2	at-most-low
+node	cutoff-at-beta	3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1	2	-2147483647	99998	-	99998	e1e8
+score	cutoff-at-beta	d8a5	327
+score	cutoff-at-beta	e1e8	99998
+score	cutoff-at-beta	e1d1	-655
+score	cutoff-at-beta	e1c1	-902
+score	cutoff-at-beta	e1b1	-907
+score	cutoff-at-beta	e1a1	-1104
+score	cutoff-at-beta	e1e2	-911
+score	cutoff-at-beta	e1e3	-909
+score	cutoff-at-beta	e1e4	-905
+score	cutoff-at-beta	e1e5	-1151
+score	cutoff-at-beta	e1e6	-897
+score	cutoff-at-beta	e1e7	-883
+score	cutoff-at-beta	e1f1	-912
+score	cutoff-at-beta	g1f2	-903
+score	cutoff-at-beta	g1h2	-1162
+score	cutoff-at-beta	g1f1	-912
+score	cutoff-at-beta	g1g2	-1153
+score	cutoff-at-beta	g1h1	-1182
+score	cutoff-at-beta	d8c7	-1137
+score	cutoff-at-beta	d8b6	-1135
+score	cutoff-at-beta	d8e7	-1398
+score	cutoff-at-beta	d8f6	-1430
+score	cutoff-at-beta	d8g5	-1134
+score	cutoff-at-beta	d8h4	-638
+search	cutoff-at-beta	1	d8a5	first	-2147483647	99998	1	exact 327
+search	cutoff-at-beta	2	e1e8	narrow	327	328	1	exact 99998
+node	cutoff-above-beta	3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1	2	-2147483647	1000	-	99998	e1e8
+score	cutoff-above-beta	d8a5	327
+score	cutoff-above-beta	e1e8	99998
+score	cutoff-above-beta	e1d1	-655
+score	cutoff-above-beta	e1c1	-902
+score	cutoff-above-beta	e1b1	-907
+score	cutoff-above-beta	e1a1	-1104
+score	cutoff-above-beta	e1e2	-911
+score	cutoff-above-beta	e1e3	-909
+score	cutoff-above-beta	e1e4	-905
+score	cutoff-above-beta	e1e5	-1151
+score	cutoff-above-beta	e1e6	-897
+score	cutoff-above-beta	e1e7	-883
+score	cutoff-above-beta	e1f1	-912
+score	cutoff-above-beta	g1f2	-903
+score	cutoff-above-beta	g1h2	-1162
+score	cutoff-above-beta	g1f1	-912
+score	cutoff-above-beta	g1g2	-1153
+score	cutoff-above-beta	g1h1	-1182
+score	cutoff-above-beta	d8c7	-1137
+score	cutoff-above-beta	d8b6	-1135
+score	cutoff-above-beta	d8e7	-1398
+score	cutoff-above-beta	d8f6	-1430
+score	cutoff-above-beta	d8g5	-1134
+score	cutoff-above-beta	d8h4	-638
+search	cutoff-above-beta	1	d8a5	first	-2147483647	1000	1	exact 327
+search	cutoff-above-beta	2	e1e8	narrow	327	328	1	exact 99998
+node	one-point-left	3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1	2	-2147483647	328	-	99998	e1e8
+score	one-point-left	d8a5	327
+score	one-point-left	e1e8	99998
+score	one-point-left	e1d1	-655
+score	one-point-left	e1c1	-902
+score	one-point-left	e1b1	-907
+score	one-point-left	e1a1	-1104
+score	one-point-left	e1e2	-911
+score	one-point-left	e1e3	-909
+score	one-point-left	e1e4	-905
+score	one-point-left	e1e5	-1151
+score	one-point-left	e1e6	-897
+score	one-point-left	e1e7	-883
+score	one-point-left	e1f1	-912
+score	one-point-left	g1f2	-903
+score	one-point-left	g1h2	-1162
+score	one-point-left	g1f1	-912
+score	one-point-left	g1g2	-1153
+score	one-point-left	g1h1	-1182
+score	one-point-left	d8c7	-1137
+score	one-point-left	d8b6	-1135
+score	one-point-left	d8e7	-1398
+score	one-point-left	d8f6	-1430
+score	one-point-left	d8g5	-1134
+score	one-point-left	d8h4	-638
+search	one-point-left	1	d8a5	first	-2147483647	328	1	exact 327
+search	one-point-left	2	e1e8	bounds	327	328	1	exact 99998
+node	tie-after-table-move	3n3k/6pp/8/8/8/8/K7/3RR3 w - - 0 1	2	-2147483647	2147483647	e1e8	99998	d1d8
+score	tie-after-table-move	e1e8	99998
+score	tie-after-table-move	d1d8	99998
+score	tie-after-table-move	d1c1	547
+score	tie-after-table-move	d1b1	540
+score	tie-after-table-move	d1a1	530
+score	tie-after-table-move	d1d2	541
+score	tie-after-table-move	d1d3	537
+score	tie-after-table-move	d1d4	544
+score	tie-after-table-move	d1d5	548
+score	tie-after-table-move	d1d6	567
+score	tie-after-table-move	d1d7	563
+score	tie-after-table-move	e1e2	538
+score	tie-after-table-move	e1e3	540
+score	tie-after-table-move	e1e4	543
+score	tie-after-table-move	e1e5	551
+score	tie-after-table-move	e1e6	39
+score	tie-after-table-move	e1e7	559
+score	tie-after-table-move	e1f1	526
+score	tie-after-table-move	e1g1	530
+score	tie-after-table-move	e1h1	513
+score	tie-after-table-move	a2b1	546
+score	tie-after-table-move	a2b3	560
+score	tie-after-table-move	a2a1	520
+score	tie-after-table-move	a2a3	547
+score	tie-after-table-move	a2b2	558
+search	tie-after-table-move	1	e1e8	first	-2147483647	2147483647	1	exact 99998
+search	tie-after-table-move	2	d1d8	narrow	99997	99998	1	from-high-to 99998
+search	tie-after-table-move	3	d1d8	again	99997	2147483647	1	exact 99998
+search	tie-after-table-move	4	d1c1	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	5	d1b1	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	6	d1a1	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	7	d1d2	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	8	d1d3	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	9	d1d4	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	10	d1d5	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	11	d1d6	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	12	d1d7	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	13	e1e2	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	14	e1e3	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	15	e1e4	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	16	e1e5	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	17	e1e6	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	18	e1e7	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	19	e1f1	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	20	e1g1	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	21	e1h1	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	22	a2b1	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	23	a2b3	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	24	a2a1	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	25	a2a3	narrow	99998	99999	1	at-most-low
+search	tie-after-table-move	26	a2b2	narrow	99998	99999	1	at-most-low
+node	quiet-moves-improve	4r2k/8/8/3pP3/5P2/8/4N3/6K1 w - d6 0 1	2	-2147483647	2147483647	-	-116	e2d4
+score	quiet-moves-improve	e5d6	-251
+score	quiet-moves-improve	g1f2	-122
+score	quiet-moves-improve	g1h2	-137
+score	quiet-moves-improve	g1f1	-139
+score	quiet-moves-improve	g1g2	-127
+score	quiet-moves-improve	g1h1	-159
+score	quiet-moves-improve	e2c1	-167
+score	quiet-moves-improve	e2c3	-118
+score	quiet-moves-improve	e2d4	-116
+score	quiet-moves-improve	e2g3	-154
+score	quiet-moves-improve	f4f5	-190
+score	quiet-moves-improve	e5e6	-199
+search	quiet-moves-improve	1	e5d6	first	-2147483647	2147483647	1	exact -251
+search	quiet-moves-improve	2	g1f2	narrow	-251	-250	1	from-high-to -122
+search	quiet-moves-improve	3	g1f2	again	-251	2147483647	1	exact -122
+search	quiet-moves-improve	4	g1h2	narrow	-122	-121	1	at-most-low
+search	quiet-moves-improve	5	g1f1	narrow	-122	-121	1	at-most-low
+search	quiet-moves-improve	6	g1g2	narrow	-122	-121	1	at-most-low
+search	quiet-moves-improve	7	g1h1	narrow	-122	-121	1	at-most-low
+search	quiet-moves-improve	8	e2c1	narrow	-122	-121	1	at-most-low
+search	quiet-moves-improve	9	e2c3	narrow	-122	-121	1	from-high-to -118
+search	quiet-moves-improve	10	e2c3	again	-122	2147483647	1	exact -118
+search	quiet-moves-improve	11	e2d4	narrow	-118	-117	1	from-high-to -116
+search	quiet-moves-improve	12	e2d4	again	-118	2147483647	1	exact -116
+search	quiet-moves-improve	13	e2g3	narrow	-116	-115	1	at-most-low
+search	quiet-moves-improve	14	f4f5	narrow	-116	-115	1	at-most-low
+search	quiet-moves-improve	15	e5e6	narrow	-116	-115	1	at-most-low

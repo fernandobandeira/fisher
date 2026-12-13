@@ -127,6 +127,12 @@ mod transcript_documents {
 
     register_transcripts! {
         play_transcript {
+            go_mate_stops_mating => "go-mate/stops-mating",
+            go_mate_stops_mated => "go-mate/stops-mated",
+            go_mate_beyond_limit => "go-mate/beyond-limit",
+            go_mate_mate_zero => "go-mate/mate-zero",
+            go_mate_interrupted_depth => "go-mate/interrupted-depth",
+            go_mate_go_infinite_mate => "go-mate/go-infinite-mate",
             searchmoves_eligible_root_moves => "searchmoves/eligible-root-moves",
             searchmoves_held_move => "searchmoves/held-move",
             searchmoves_multipv => "searchmoves/multipv",

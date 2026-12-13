@@ -239,14 +239,16 @@ def admit(path, current, acquire):
         CALENDAR["parse_instant"](snapshot.now, "observation")
         if last_read is not None and snapshot.now < last_read:
             return "stale-observation", None
+        occurrence = snapshot.occurrence
+        if occurrence is not None:
+            require(occurrence.run == current, "Occurrence belongs to another run or attempt.")
+            start, end = window(occurrence)
+        # A trusted read can close a slot even while reconciliation holds admission.
+        db.execute("UPDATE authority SET now = ?", (snapshot.now,))
         if snapshot.clear is not True:
             return "reconciliation-hold", None
-        db.execute("UPDATE authority SET now = ?", (snapshot.now,))
-        occurrence = snapshot.occurrence
         if occurrence is None:
             return "unknown-night", None
-        require(occurrence.run == current, "Occurrence belongs to another run or attempt.")
-        start, end = window(occurrence)
         if occurrence.night < first_night or not start <= snapshot.now < end:
             return "expired-or-not-due", None
         require(valid_sha(snapshot.main_revision) and valid_sha(snapshot.main_tree),

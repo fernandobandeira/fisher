@@ -27,6 +27,7 @@ NIGHT = "2026-12-14"
 NEXT = "2026-12-15"
 REVISION = FIXTURE["SHA"]
 TREE = "d" * 40
+PART_STEP_NUMBERS = {"checkout": 3, "execute": 7, "watchdog": 8, "upload": 9}
 WORKFLOW = schedule.Workflow(31, FIXTURE["REPOSITORY"], 21, schedule.WORKFLOW_PATH,
                              sha256(TEMPLATE.read_bytes()).hexdigest())
 
@@ -89,6 +90,66 @@ class Admission(unittest.TestCase):
         self.assertEqual(self.admit(event(12, 1), "03:49:59", slot=1), ("stale-observation", None))
         self.assertEqual(self.admit(event(13, 2), "01:23:00", slot=2, now_night=NEXT),
                          ("expired-or-not-due", None))
+
+    def test_boundary_observation_survives_process_handoff(self):
+        reader = """
+import runpy
+import sys
+from pathlib import Path
+
+suite, journal = sys.argv[1:]
+fixture = runpy.run_path(suite)
+schedule = fixture["schedule"]
+run = fixture["event"](11)
+occurrence = schedule.Occurrence(fixture["NIGHT"], 0, run)
+snapshot = schedule.Snapshot(fixture["stamp"]("03:40:59"), occurrence,
+                             fixture["REVISION"], fixture["TREE"], [], True)
+print(schedule.admit(Path(journal), run, lambda: snapshot)[0])
+"""
+        for clear, expected in ((False, "reconciliation-hold"), (True, "expired-or-not-due")):
+            with self.subTest(clear=clear):
+                self.path = self.path.with_name(f"authority-{clear}.sqlite")
+                schedule.initialize(self.path, NIGHT, WORKFLOW)
+                run = event(11)
+                # A trusted time can arrive with unusable main and attempt data.
+                payload = {} if clear else {"main": "unavailable", "rows": [{"incomplete": True}]}
+                self.assertEqual(self.admit(run, "03:41:00", clear=clear, **payload), (expected, None))
+                with self.assertRaisesRegex(ValueError, "No committed admission"):
+                    schedule.read_admission(self.path, run)
+                process = subprocess.run(
+                    [sys.executable, "-IB", "-c", reader, str(Path(__file__).resolve()), str(self.path)],
+                    check=True, capture_output=True, text=True,
+                )
+                self.assertEqual(process.stdout.strip(), "stale-observation")
+                self.assertEqual(self.admit(run, "03:41:00"), ("expired-or-not-due", None))
+                self.assertEqual(self.admit(event(12, 1), "03:41:00", slot=1)[0], "selected")
+
+    def test_held_clock_rejects_stale_reads_within_a_slot(self):
+        run = event(12, 1)
+        self.assertEqual(self.admit(run, "03:45:00", slot=1, clear=False), ("reconciliation-hold", None))
+        self.assertEqual(self.admit(run, "03:43:00", slot=1, clear=False), ("stale-observation", None))
+        self.assertEqual(self.admit(run, "03:44:59", slot=1), ("stale-observation", None))
+        self.assertEqual(self.admit(run, "03:45:01", slot=1)[0], "selected")
+
+    def test_invalid_or_foreign_input_does_not_advance_clock(self):
+        run = event(11)
+        self.assertEqual(self.admit(run, "01:24:00", clear=False), ("reconciliation-hold", None))
+        foreign = replace(run, workflow=replace(WORKFLOW, sha256="e" * 64))
+        self.assertEqual(schedule.admit(self.path, foreign, lambda: self.fail("Read a foreign workflow.")),
+                         ("workflow-drift", None))
+        snapshot = schedule.Snapshot(stamp("03:41:00"), schedule.Occurrence(NIGHT, 0, event(99)),
+                                     REVISION, TREE, [], False)
+        with self.assertRaisesRegex(ValueError, "Occurrence belongs to another run or attempt"):
+            schedule.admit(self.path, run, lambda: snapshot)
+        with self.assertRaisesRegex(ValueError, "Cron differs"):
+            self.admit(run, "03:41:00", slot=1, clear=False)
+        with self.assertRaisesRegex(ValueError, "observation"):
+            self.admit(run, "99:00:00", clear=False)
+        with self.assertRaisesRegex(ValueError, "Invalid fresh main observation"):
+            self.admit(run, "02:15:00", main="unavailable")
+        with self.assertRaises(ValueError):
+            self.admit(run, "02:16:00", rows=[{"incomplete": True}])
+        self.assertEqual(self.admit(run, "01:24:01")[0], "selected")
 
     def test_current_candidate_is_not_its_own_hold(self):
         run = event(21)
@@ -180,7 +241,7 @@ class Uploads(unittest.TestCase):
         self.receipt = schedule.Admission(occurrence, stamp("01:23:01"), REVISION, TREE)
         fixture.populate_parts(16)
         fixture.plan.update(event="schedule", workflow_path=WORKFLOW.path, tree=TREE,
-                            step_numbers={"checkout": 2, "execute": 6, "watchdog": 7, "upload": 8})
+                            step_numbers=dict(PART_STEP_NUMBERS))
         fixture.attempt.update(path=WORKFLOW.path, event="schedule", run_started_at=stamp("01:23:00"),
                                status="in_progress", conclusion=None)
         fixture.attempt.pop("updated_at")
@@ -189,11 +250,20 @@ class Uploads(unittest.TestCase):
             job["name"] = name
             if part < 3:
                 self.shadow_log(part)
-                for step in job["steps"][1:]:
-                    step["number"] += 1
+                checkout, execute, watchdog, upload = job["steps"]
+                job["steps"] = [
+                    self.finished_step("Set up job", 1, 1),
+                    self.finished_step("Verify the admission for this part and current attempt", 1, 2),
+                    checkout,
+                    self.finished_step("Verify the pinned checkout", 8, 9),
+                    self.finished_step("Install the pinned Rust toolchain", 9, 9),
+                    self.finished_step("Run taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83", 9, 10),
+                    execute, watchdog, upload,
+                ]
                 job["started_at"] = stamp("01:23:01")
                 job["completed_at"] = stamp("01:23:50")
-                for step in job["steps"]:
+                for number, step in enumerate(job["steps"], start=1):
+                    step["number"] = number
                     for key in ("started_at", "completed_at"):
                         step[key] = stamp(f"01:23:{step[key][17:19]}")
                 fixture.artifacts[part].update(created_at=stamp("01:23:45"),
@@ -207,6 +277,11 @@ class Uploads(unittest.TestCase):
         self.bounds = {"selected_at": self.receipt.at, "attempt_started_at": stamp("01:23:00"),
                        "first_execution_at": stamp("01:23:10"), "acquired_at": stamp("01:23:55"),
                        "attempt_ended_at": None, "attempt_conclusion": None}
+
+    @staticmethod
+    def finished_step(name, first, last):
+        return {**FIXTURE["completed"](), "name": name,
+                "started_at": FIXTURE["stamp"](first), "completed_at": FIXTURE["stamp"](last)}
 
     def shadow_log(self, part):
         log = self.source / "jobs" / f"{101 + part}.log"
@@ -240,6 +315,27 @@ class Uploads(unittest.TestCase):
                                               expected_plan=self.expected, bounds=self.bounds)
         self.assertEqual([part for part in records if not records[part]["reasons"]], [])
         self.assertTrue((output / "attestation.json").is_file())
+
+    def test_missing_and_shifted_observed_steps_are_rejected(self):
+        self.fixture.jobs[0]["steps"].pop()
+        steps = self.fixture.jobs[1]["steps"]
+        # Shift the observed numbers as if enumeration omitted runner setup.
+        steps.pop(0)
+        for step in steps:
+            step["number"] -= 1
+        records, accepted = self.verify()
+        self.assertEqual(accepted, [2])
+        self.assertIn("Missing upload step.", records[0]["reasons"][0])
+        self.assertIn("checkout: Unexpected name.", records[1]["reasons"][0])
+
+    def test_plan_with_old_step_numbers_rejects_correct_observations(self):
+        old_numbers = {"checkout": 2, "execute": 6, "watchdog": 7, "upload": 8}
+        self.fixture.plan["step_numbers"] = old_numbers
+        self.expected["step_numbers"] = dict(old_numbers)
+        records, accepted = self.verify()
+        self.assertEqual(accepted, [])
+        for part in range(3):
+            self.assertIn("checkout: Unexpected name.", records[part]["reasons"][0])
 
     def test_rerun_verdict_and_swapped_job_plan(self):
         with self.assertRaisesRegex(ValueError, "another run or attempt"):
@@ -340,6 +436,19 @@ class Template(unittest.TestCase):
         self.assertIn("name: nightly-mutation-${{ github.run_id }}-${{ github.run_attempt }}-part-${{ matrix.part }}",
                       source)
         self.assertIn("if: ${{ always() }}", source)
+
+    def test_part_step_numbers_include_runner_setup(self):
+        part = TEMPLATE.read_text().split("  shadow-part:\n", 1)[1].split("\n  shadow-verdict:", 1)[0]
+        steps = ["Set up job", *re.findall(r"^      - (.*)$", part, re.M)]
+        selectors = {
+            "checkout": "uses: actions/checkout@",
+            "execute": "id: execute",
+            "watchdog": "name: Include the watchdog kill log in the part report",
+            "upload": "uses: actions/upload-artifact@",
+        }
+        actual = {role: [number for number, step in enumerate(steps, start=1) if step.startswith(selector)]
+                  for role, selector in selectors.items()}
+        self.assertEqual(actual, {role: [number] for role, number in PART_STEP_NUMBERS.items()})
 
     def test_executables_fail_closed_with_no_adapters(self):
         source = TEMPLATE.read_text()

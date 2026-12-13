@@ -36,6 +36,16 @@ workflow group. The callback returns a trusted `Snapshot` with these fields.
 | `attempts` | Complete retained and current calendar attempt records, including verified terminal states and earlier inconclusive admissions |
 | `clear` | True only after reconciling provider activity, reservations and retained findings with the retry and recovery authority |
 
+Authenticate `now` independently before passing a snapshot to the authority.
+Withhold any snapshot whose time cannot be authenticated. If the time is
+trusted and reconciliation, main or attempt data are unusable, pass
+`clear=False`. Use a null occurrence when attribution is unavailable.
+The journal records the latest in-scope observation time on a hold and
+writes no admission receipt. An older snapshot stays stale across process
+handoff, even if it would have qualified before the hold. A snapshot with
+`clear=True` must supply usable data for the admission and reconciliation
+checks. Validation errors roll back that transaction.
+
 An unadmitted reader may appear in `attempts` with no selection, first
 execution, result or terminal state. Admission excludes only this exact
 candidate from the live-work check. An unrelated queued or active attempt
@@ -83,9 +93,11 @@ The caller authenticates the current identity, committed admission, exact
 plan, complete original pages, job-ID logs and artifact-ID ZIP downloads
 using the [live verifier contract](nightly-mutation-live-draft.md). Use a new
 output directory and keep the original input bytes immutable. Pin the
-reviewed checkout and upload actions and the actual step numbers in
-`expected_plan`. In the corresponding template the checkout, execution,
-watchdog copy and upload are steps 2, 6, 7 and 8. The plan uses the
+reviewed checkout and upload actions and the GitHub Actions jobs API step
+numbers in `expected_plan`. The runner reports `Set up job` at step 1.
+The template adds admission before checkout and verifies the pinned checkout
+before execution. Checkout, execution, watchdog copy and upload are therefore
+API steps 3, 7, 8 and 9. The plan uses the
 `Shadow nightly part N` job names with independently observed job IDs.
 All 16 jobs must be present, including queued ones. The event SHA has
 already matched the fresh selected SHA at admission, so the attempt and

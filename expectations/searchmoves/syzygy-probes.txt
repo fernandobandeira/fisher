@@ -1,6 +1,6 @@
-# Stockfish 19 probes for syzygy-fallback.uci and syzygy-ranking.uci
+# Stockfish 19 probes for syzygy-fallback.uci, syzygy-ranking.uci and syzygy-partial-coverage.uci
 
-Run for fisher-7vo on 2026-12-13, by the author of those two sessions, who
+Run for fisher-7vo on 2026-12-13, by the author of those sessions, who
 implements none of fisher-7vo, against Stockfish 19 (sf_19), revision
 edb0d9db6731067ec50ce619ff372b463bc4dd5d: the Homebrew arm64 bottle at
 /opt/homebrew/bin/stockfish (Cellar/stockfish/19), whose first line of
@@ -9,7 +9,8 @@ output is "Stockfish 19 by the Stockfish developers (see AUTHORS file)".
 gave edb0d9db6731067ec50ce619ff372b463bc4dd5d for refs/tags/sf_19 that day.
 
 Each probe is one fresh process started in the repository root, so that
-`test-data/syzygy` names the committed 3 and 4 piece tables. It is driven
+`test-data/syzygy` names the committed 3 and 4 piece tables, and
+`test-data/syzygy/five pieces` the one committed 5-piece table, KPPPvK. It is driven
 by a throwaway Python script that sends each `> ` line of the script, waits
 for `readyok` after `isready` and for `bestmove` at `= bestmove`, and prints
 every line sent (`> `) and read (`< `) in order. The driver is not kept.
@@ -25,6 +26,16 @@ eligible root move, the order of the tablebase ranks under MultiPV, and
 the table scores (cp 20000, cp 0, cp -20000). Stockfish's node counts, its
 variations past the root move, and its order of two root moves of one rank
 (a5a6 before a5b4) come from its own search and are not used.
+
+The third probe is for syzygy-partial-coverage.uci, a root where 21 of the
+27 root moves have no table. It supplies that Stockfish 19 ranks the root
+when a5d8 is the only eligible root move (cp 20000, `tbhits 1`,
+`bestmove a5d8`) and does not rank it when every root move is eligible
+(cp 593 from its own search, `tbhits 0`). Its nodes and the moves after
+a5d8 in its variation are not used: Stockfish extends the variation of a
+ranked root from the DTZ tables, and fisher reports no move beyond the
+depth there (fisher-r6y D154). The second search, with no list, is not in
+the session.
 
 ## syzygy-fallback
 
@@ -283,4 +294,41 @@ Output, 2026-12-13T13:43Z:
     < info depth 2 seldepth 3 multipv 1 score cp 20000 nodes 22 nps 22000 hashfull 0 tbhits 13 time 1 pv a2c2 b7b6 c2c1 b6a6 c1b1 a6a7 a4a5 a7a8 a5b6 a8b8 b1c1 b8a8 c1c8
     < info depth 2 seldepth 3 multipv 2 score cp 20000 nodes 22 nps 11000 hashfull 0 tbhits 13 time 2 pv a2d2 b7c6 a4b4 c6b6 d2c2 b6a6 b4c5 a6b7 c5b5 b7a7 b5c6 a7b8 c2a2 b8c8 a2a8
     < bestmove a2c2 ponder b7b6
+    > quit
+
+## syzygy-partial-coverage
+
+Script:
+
+    > setoption name SyzygyPath value test-data/syzygy:test-data/syzygy/five pieces
+    > isready
+    > position fen 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1
+    > go depth 1 searchmoves a5d8
+    = bestmove
+    > go depth 1
+    = bestmove
+    > quit
+
+Output, 2026-12-13T14:23Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > setoption name SyzygyPath value test-data/syzygy:test-data/syzygy/five pieces
+    > isready
+    < info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).
+    < readyok
+    > position fen 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1
+    > go depth 1 searchmoves a5d8
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 4 multipv 1 score cp 20000 nodes 3 nps 1500 hashfull 0 tbhits 1 time 2 pv a5d8 h8g7 d8b8 g7g6 b8f4 g6h7 f4g5 h7h8 g2f3 h8h7 f3e4 h7h8 e4e5 h8h7 e5f6 h7h8 g5g7
+    < bestmove a5d8 ponder h8g7
+    > go depth 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 5 multipv 1 score cp 593 nodes 37 nps 37000 hashfull 0 tbhits 0 time 1 pv a5d8 h8g7
+    < bestmove a5d8 ponder h8g7
     > quit

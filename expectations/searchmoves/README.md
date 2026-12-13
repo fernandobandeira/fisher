@@ -16,7 +16,11 @@ is new, and two cases moved to other moves of the starting position. See
 Two sessions were added on 2026-12-13 for fisher-7vo, by an author who
 implements none of it: `syzygy-fallback.uci` and `syzygy-ranking.uci`, for a
 root in the tablebase. Nothing staged before them changed. See
-[With the tablebase](#with-the-tablebase-fisher-7vo).
+[With the tablebase](#with-the-tablebase-fisher-7vo). A third,
+[`syzygy-partial-coverage.uci`](syzygy-partial-coverage.uci), was staged the
+same day for a root where only some root moves have a table. It lies in this
+directory and no test reads it until fisher-7vo activates it
+([Activation](#activation), step 6).
 
 The behaviour is the owner's decision on fisher-7vo (2026-11-28). In short:
 `searchmoves` restricts the root moves only. Each listed move is resolved
@@ -40,11 +44,12 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`tied-list-order.uci`](../uci/searchmoves/tied-list-order.uci) | Two tied eligible root moves listed in both orders. It fails on its own a search that ignores the restriction; the tie-breaking claim needs the runner assertions in [Activation](#activation). |
 | [`syzygy-fallback.uci`](../uci/searchmoves/syzygy-fallback.uci) | At a root in the tablebase, the answer before depth 1 finishes (`go nodes 0`) when the root move of the best tablebase rank is not eligible. |
 | [`syzygy-ranking.uci`](../uci/searchmoves/syzygy-ranking.uci) | At a root in the tablebase, the finished depths: scores, variations, `bestmove` and MultiPV over the eligible root moves, in the order of their tablebase ranks. |
+| [`syzygy-partial-coverage.uci`](syzygy-partial-coverage.uci) | Staged, not active. At a root where 21 root moves have no table, the one eligible root move, which has one, is ranked: its table score, `tbhits 1`, and no move after it in the variation. |
 | [`go-parameters-case.txt`](go-parameters-case.txt) | The successor of the ignored `searchmoves` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): one eligible root move, d2d4. |
 | [`restaged.py`](restaged.py) | fisher-ycgn: runs `reference.py --past-the-horizon --evaluation=tables` on every search of the sessions, compares it with a search with cutoffs that also applies D121, and checks D145 for the node totals. |
-| [`syzygy-ranks.py`](syzygy-ranks.py) | fisher-7vo: derives every record of the two tablebase sessions from the tablebase rank of each root move (python-chess and shakmaty-syzygy) and compares it with the session. |
-| [`syzygy-reference.txt`](syzygy-reference.txt) | Its output: every root move of the two roots with its rank and table score, and for each search the eligible root moves and the records derived. |
-| [`syzygy-probes.txt`](syzygy-probes.txt) | Stockfish 19's raw input and output for the two tablebase sessions, with the committed tables. |
+| [`syzygy-ranks.py`](syzygy-ranks.py) | fisher-7vo: derives every record of the three tablebase sessions from the tablebase rank of each root move (python-chess and shakmaty-syzygy) and compares it with the session. |
+| [`syzygy-reference.txt`](syzygy-reference.txt) | Its output, with the date the values were taken: every root move of the three roots with its rank and table score, or that it has no table, and for each search the eligible root moves and the records derived. |
+| [`syzygy-probes.txt`](syzygy-probes.txt) | Stockfish 19's raw input and output for the three tablebase sessions, with the committed tables. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every Stockfish-order session, one fresh process per probe. |
 | [`reference.py`](reference.py) | The plain minimax restricted at the root that gives the scores and principal variations. fisher-esh.2 added the switch `--past-the-horizon` for fisher-esh.3 ([`../past-the-horizon/`](../past-the-horizon/README.md)), and fisher-b2e.2 the switch `--evaluation=tables`; without them the output is unchanged. |
 | [`reference.txt`](reference.txt) | Its output for every position, depth and list of moves used here: the first staging's, then fisher-ycgn's with both switches, the search for the new promotion position and the output of `restaged.py`. |
@@ -395,7 +400,9 @@ Staged on 2026-12-13 for fisher-7vo by an author who implements none of it,
 for the evidence the owner asked for that the restriction also holds where
 the Syzygy tables choose the move. fisher-7vo activated both sessions
 ([Activation](#activation)). The expected values come from independent
-references and probes.
+references and probes. A third session, staged the same day and not yet
+active, is in
+[A root where only some root moves have a table](#a-root-where-only-some-root-moves-have-a-table).
 
 At a root in the tablebase fisher does not choose by its search alone
 (fisher-wkh.6; fisher-r6y D128, D137 and D154). It gives each root move a
@@ -571,7 +578,8 @@ among them. So the two sessions wait on the restriction alone.
   no source outside fisher for these roots (D73). No list here has such a
   tie; `syzygy-ranks.py` refuses one.
 - **`tbhits` as a number.** It reads `{tbhits}`, as in the other sessions at
-  a root in the tablebase. Stockfish 19 counts one hit per eligible root
+  a root in the tablebase (`syzygy-partial-coverage` writes it as a number,
+  for the reason given in its section). Stockfish 19 counts one hit per eligible root
   move it ranks (3 for `a5b4 a5a6 a5a4`, 13 for the 13), and counts a
   duplicate twice (3 for `e2e4 a5b4 a5b4 a5a4`). fisher at `ae08c0e2`
   counts every root move (5 and 14). Whether fisher's count follows the
@@ -583,6 +591,112 @@ among them. So the two sessions wait on the restriction alone.
   or a blessed loss. Both roots use the committed tables with DTZ.
 - **A tie in score inside a rank.** At depth 3 a5b5 and a5b4 tie; the
   sessions stop at depth 2.
+
+### A root where only some root moves have a table
+
+Staged on 2026-12-13 for fisher-7vo, after the two sessions above, by the
+same author, who implements none of it.
+[`syzygy-partial-coverage.uci`](syzygy-partial-coverage.uci) lies in this
+directory and is not active ([Activation](#activation), step 6).
+
+Stockfish 19 builds its root moves from the list before it ranks them
+(`src/thread.cpp` lines 311 to 323 at `sf_19`, `edb0d9d`), so `root_probe`
+asks the tables about the eligible root moves alone. And it ranks a root
+only when every root move it asks about has a table
+(`src/syzygy/tbprobe.cpp` lines 1929 to 1943). Where only some tables are
+loaded the two meet: a root move with no table keeps the root out of the
+tablebase only if it is eligible. fisher-wkh.6 ranks as Stockfish does, and
+the owner's decision makes `searchmoves` restrict the root moves.
+
+| Claim | Proved wrong by | Expected value from | Session |
+|---|---|---|---|
+| At a root where a root move that is not eligible has no table, fisher ranks and probes the eligible root moves alone: the root is in the tablebase when each of them has a table | `go depth 1 searchmoves a5d8` reports a score other than a5d8's table score, a `tbhits` other than 1, or a move after a5d8 in the variation | The owner's decision on fisher-7vo, fisher-wkh.6, D154, the results of python-chess 1.11.2 and shakmaty-syzygy 0.28.1 after every root move (`syzygy-ranks.py`), and Stockfish 19 with the same tables | `syzygy-partial-coverage` |
+
+**The root:** `1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1`, king and queen against
+king, rook and bishop, White to move, with a halfmove clock of 0. The
+session's `SyzygyPath` names two directories, `test-data/syzygy` and
+`test-data/syzygy/five pieces`: 36 WDL and 36 DTZ files, the largest of 5
+pieces, which is KPPPvK alone. The root has 5 pieces and no castling right,
+so what decides is whether each root move asked about has a table. The two
+witnesses agree on all 27, on which have none too.
+
+| Root moves | The position after | Both witnesses | Tablebase rank | Table score (D154) |
+|---|---|---|---|---|
+| a5d8, which takes the rook and gives check | King and queen against king and bishop, a table of `test-data/syzygy` | WDL -2, DTZ -2 for Black: White wins | 262144 | cp 20000 |
+| a5c7, a5a7, a5e5, a5d5, a5d2, which leave the queen to be taken | 5 pieces; the capture that wins decides the probe, with no table for the 5 pieces | WDL 2, DTZ 1 for Black: White loses | -262144 | cp -20000 |
+| The other 21: a5a8, a5b6, a5a6, a5h5, a5g5, a5f5, a5c5, a5b5, a5b4, a5a4, a5c3, a5a3, a5a2, a5e1, a5a1 and the six king moves | 5 pieces, and their table (KRBvKQ; python-chess spells it KQvKRB) is in neither directory | no table | none | none |
+
+With every legal root move, `root_probe` fails on the 21 and
+`root_probe_wdl` fails too: the root is not ranked.
+`../syzygy/search/reference.py` decides the same (`probes_inside`), and the
+script stops if it does not. With a5d8 the only eligible root move, every
+root move asked about has a table: the root is ranked.
+
+**The session** sends one search, `go depth 1 searchmoves a5d8`, and expects
+`info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits 1 time {time} pv a5d8`
+and `bestmove a5d8`.
+
+| Value | Source |
+|---|---|
+| `score cp 20000` | a5d8's table score (D154), from its rank 262144, as in the two sessions above. Stockfish 19 reports cp 20000. |
+| `tbhits 1` | One hit for each root move ranked (fisher-wkh.6; Stockfish 19 adds the number of its root moves while the root is in the tablebase, `src/search.cpp` line 2282), and a5d8 is the only root move ranked. At depth 1 nothing below the root is probed (D137; the position after a5d8 is at the horizon). Stockfish 19 reports `tbhits 1`. |
+| `pv a5d8` | D154: at a root in the tablebase the variation has no move beyond the depth. The runner's replay (`verify_ranked_root`) holds it to that. |
+| `nodes {nodes}` | a5d8 gives check, so the search plays on past the horizon (D145) and no total has a source outside fisher. Stockfish 19 counts 3, which is not used. |
+| `bestmove a5d8` | The only eligible root move. |
+| The `Found` line | [`../uci/syzygy/two-directories.uci`](../uci/syzygy/two-directories.uci) (D129), and Stockfish 19. |
+
+`tbhits` is a number here, where the two sessions above write `{tbhits}`,
+because the count is part of this claim: it tells a search that asks the
+tables about the eligible root moves from one that asks about them all.
+
+**What a search that ranks or probes every legal root move sends.** It finds
+no table for 21 root moves, so it does not rank the root. It then searches
+a5d8 as at any root and reports the score of its search. The reference
+gives that record: at depth 1 a5d8 scores cp 969 with the variation
+`a5d8 h8g7 d8b8`, and nothing is probed, since the position after a5d8 is
+at the horizon. So it sends
+`info depth 1 multipv 1 score cp 969 nodes {nodes} nps {nps} tbhits 0 time {time} pv a5d8 h8g7 d8b8`
+and `bestmove a5d8`. The session fails it on the score, on `tbhits` and on
+the variation. Its `bestmove` is the same, so the `info` record alone tells
+the two apart. `syzygy-ranks.py` derives this record too and stops unless
+the session's score differs from it. A search that ranks the eligible root
+moves alone but counts a hit for every legal root move with a table would
+send `tbhits 6` (a5d8 and the five that lose the queen), and fails on
+`tbhits 1`.
+
+**Stockfish 19** with the same two directories
+([`syzygy-probes.txt`](syzygy-probes.txt), the third probe) answers
+`go depth 1 searchmoves a5d8` with `score cp 20000`, `tbhits 1` and
+`bestmove a5d8`, and `go depth 1` with no list with cp 593 from its own
+search and `tbhits 0`: ranked for the list, not ranked without it. The
+moves after a5d8 in its variation come from the DTZ tables and are not
+used.
+
+**Run against fisher at `ae08c0e2`.** On 2026-12-13, in a throwaway
+worktree of `origin/main` at `ae08c0e2`, the current runner played a copy
+of the session in `expectations/uci/searchmoves/`, registered under
+`play_colon_separated_transcript` by a throwaway change to
+`crates/fisher/tests/transcripts.rs`. Nothing of it was committed and no
+value came from it.
+
+| Session | Failed at | fisher sent |
+|---|---|---|
+| `syzygy-partial-coverage.uci` | line 44, `score cp 20000 ... tbhits 1 ... pv a5d8` | `score cp 969 nodes 39 ... tbhits 0 ... pv a5d8 h8g7 d8b8` |
+
+fisher at `ae08c0e2` ignores `searchmoves`: it asks about all 27 root
+moves, does not rank the root and searches them all (39 nodes). Its score
+and variation are the ones the reference gives for a root that is not
+ranked, so the reference stands for fisher's search at this root too. The
+`Found` line before it matched.
+
+**What this session does not pin:**
+
+- **Depth 2 and beyond, and MultiPV, at such a root.** The script derives
+  depth 1 only there, with one variation in the session.
+- **A list where an eligible root move has no table.** The root is then not
+  ranked for that list either, and the search probes below the root (D128).
+  Nothing here stages it.
+- **Windows**, where the separator of `SyzygyPath` is a semicolon (D129).
 
 ### Producing the files again
 
@@ -600,6 +714,11 @@ It takes about a second and writes `syzygy-reference.txt` again, byte for
 byte. It was seen to stop, and write nothing, on two broken copies of the
 sessions: `bestmove b6b5` after `go nodes 0 searchmoves a5a6 a5b5 a5b4 a5a4`,
 and a2d2 before a2c2 at depth 1 of `go depth 2 searchmoves a4b4 a2d2 a2c2`.
+It also stopped on seven broken copies of `syzygy-partial-coverage.uci`:
+`score cp 969`, `tbhits {tbhits}`, `pv a5d8 h8g7 d8b8` and `bestmove a5c7`
+in place of the staged values, and the commands `go depth 1` (no list),
+`go depth 1 searchmoves a5d8 a5a8` (a5a8 has no table) and
+`go depth 2 searchmoves a5d8` (it derives depth 1 only at that root).
 [`syzygy-probes.txt`](syzygy-probes.txt) says how Stockfish 19 was run.
 
 ### The owner's table and a root in the tablebase
@@ -668,6 +787,30 @@ fisher-7vo, in the slice that makes `uci` obey `searchmoves`:
    section to
    [`expectations/README.md`](../README.md) that points here, as for the
    other staged directories.
+
+6. `syzygy-partial-coverage.uci`
+   ([A root where only some root moves have a table](#a-root-where-only-some-root-moves-have-a-table)),
+   staged after the ten were activated:
+   - Move it unchanged into `expectations/uci/searchmoves/`, beside the
+     other two tablebase sessions, and update its links in this README.
+     `syzygy-ranks.py` then reads it there.
+   - Register it in `register_transcripts!` under
+     `play_colon_separated_transcript`, as
+     `searchmoves_syzygy_partial_coverage => "searchmoves/syzygy-partial-coverage"`:
+     its `SyzygyPath` names two directories with a literal colon, as
+     `syzygy/two-directories` does.
+   - The assertion of step 3 that every reported root move is eligible
+     applies to it.
+   - The runner's replay must take the root as ranked for this `go`. At
+     `ae08c0e2`, `Tables::ranking` in
+     `crates/fisher/tests/support/principal_variation.rs` asks about every
+     legal root move. It would find no table for 21 of them, take the root
+     as not ranked and replay the record as a search's, which cp 20000 with
+     the variation a5d8 does not pass. It has to ask about the eligible
+     root moves alone, resolved as in step 3. Show the changed replay
+     failing once against a deliberately broken copy (for example
+     `score cp 969`, or `pv a5d8 h8g7`) before it is relied on. That is a
+     change to a guard, for the owner to read.
 
 If a staged value looks wrong, the implementer stops and says why; nobody
 edits these files to make a test pass.

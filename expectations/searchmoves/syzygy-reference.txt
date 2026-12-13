@@ -1,7 +1,9 @@
-The tablebase ranks behind syzygy-fallback.uci and syzygy-ranking.uci (fisher-7vo).
+The tablebase ranks behind syzygy-fallback.uci, syzygy-ranking.uci and
+syzygy-partial-coverage.uci (fisher-7vo).
 Values taken on 2026-12-13 by syzygy-ranks.py on python-chess 1.11.2, with the
-shakmaty-syzygy probe of ../syzygy/shakmaty-probe and the tables of test-data/syzygy. The
-two witnesses agree on every position asked. The scores below a root move are those of
+shakmaty-syzygy probe of ../syzygy/shakmaty-probe and the tables of test-data/syzygy, or
+those a session names under its heading. The two witnesses agree on every position
+asked, on those with no table too. The scores below a root move are those of
 ../syzygy/search/reference.py --past-the-horizon --evaluation=tables.
 A rank is Stockfish 19's root_probe rank (MAX_DTZ is 262144).
 
@@ -228,4 +230,49 @@ root 8/1k6/8/8/K7/8/R7/8 w - - 0 1
     < info depth 2 multipv 2 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2d2 b7c6
     < bestmove a2c2
 
-21 searches derived; every record of both sessions is the derivation's.
+session syzygy-partial-coverage.uci
+    SyzygyPath test-data/syzygy:test-data/syzygy/five pieces: the directories "test-data/syzygy" and "test-data/syzygy/five pieces", the largest table of 5 pieces
+
+root 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1
+    WDL 2, DTZ 1 for the color to move; 27 root moves; 5 pieces, and the largest table loaded has 5
+    21 root moves have no table (KQvKRB or KRBvKQ, as the witnesses name it, is in no directory loaded): with every legal root move, root_probe and root_probe_wdl fail and the root is not ranked. With a list whose eligible root moves all have a table it is ranked by DTZ, with the DTZ in the rank (rankDTZ): no; probing below the root at depth 1: no
+    root move: WDL and DTZ after it (for the other color), root_probe's dtz, tablebase rank, table score (D154), whether nothing is played past the horizon after it, then the reference's score and variation below it at each depth
+    a5d8: WDL -2 DTZ -2 (resets the halfmove clock), dtz 1, rank 262144, cp 20000, quiet no; depth 1 cp 969 pv a5d8 h8g7 d8b8
+    a5c7: WDL 2 DTZ 1, dtz -2, rank -262144, cp -20000, quiet no; depth 1 cp -777 pv a5c7 b8c7
+    a5a7: WDL 2 DTZ 1, dtz -2, rank -262144, cp -20000, quiet no; depth 1 cp -770 pv a5a7 b8a7
+    a5e5: WDL 2 DTZ 1, dtz -2, rank -262144, cp -20000, quiet no; depth 1 cp -792 pv a5e5 b8e5
+    a5d5: WDL 2 DTZ 1, dtz -2, rank -262144, cp -20000, quiet no; depth 1 cp -775 pv a5d5 d8d5
+    a5d2: WDL 2 DTZ 1, dtz -2, rank -262144, cp -20000, quiet no; depth 1 cp -776 pv a5d2 d8d2 g2f3
+    a5a8: no table, quiet yes; depth 1 cp 157 pv a5a8
+    a5b6: no table, quiet yes; depth 1 cp 171 pv a5b6
+    a5a6: no table, quiet yes; depth 1 cp 153 pv a5a6
+    a5h5: no table, quiet no; depth 1 cp 172 pv a5h5 h8g7
+    a5g5: no table, quiet yes; depth 1 cp 211 pv a5g5
+    a5f5: no table, quiet yes; depth 1 cp 205 pv a5f5
+    a5c5: no table, quiet yes; depth 1 cp 184 pv a5c5
+    a5b5: no table, quiet yes; depth 1 cp 179 pv a5b5
+    a5b4: no table, quiet yes; depth 1 cp 184 pv a5b4
+    a5a4: no table, quiet yes; depth 1 cp 156 pv a5a4
+    a5c3: no table, quiet no; depth 1 cp 162 pv {pv}
+    a5a3: no table, quiet yes; depth 1 cp 156 pv a5a3
+    a5a2: no table, quiet yes; depth 1 cp 146 pv a5a2
+    a5e1: no table, quiet yes; depth 1 cp 163 pv a5e1
+    a5a1: no table, quiet no; depth 1 cp 131 pv {pv}
+    g2h3: no table, quiet yes; depth 1 cp 152 pv g2h3
+    g2f3: no table, quiet yes; depth 1 cp 169 pv g2f3
+    g2f2: no table, quiet yes; depth 1 cp 165 pv g2f2
+    g2h1: no table, quiet yes; depth 1 cp 140 pv g2h1
+    g2g1: no table, quiet yes; depth 1 cp 156 pv g2g1
+    g2f1: no table, quiet yes; depth 1 cp 148 pv g2f1
+
+> go depth 1 searchmoves a5d8    (MultiPV 1)
+    eligible: a5d8(262144)
+    every eligible root move has a table, so the root is ranked for this list (root_probe asks the eligible root moves alone); the 21 root moves with no table are not eligible
+    depth 1 variation 1: a5d8 rank 262144 table score cp 20000, score below it cp 969
+    a search that ranks or probes every legal root move finds no table for 21 of them and does not rank the root; it sends
+    < info depth 1 multipv 1 score cp 969 nodes {nodes} nps {nps} tbhits 0 time {time} pv a5d8 h8g7 d8b8
+    where the session has the table score and tbhits 1. 6 of the 27 legal root moves have a table, the count of a search that probes them all.
+    < info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits 1 time {time} pv a5d8
+    < bestmove a5d8
+
+22 searches derived; every record of the 3 sessions is the derivation's.

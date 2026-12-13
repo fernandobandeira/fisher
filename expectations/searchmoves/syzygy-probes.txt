@@ -1,4 +1,4 @@
-# Stockfish 19 probes for syzygy-fallback.uci, syzygy-ranking.uci and syzygy-partial-coverage.uci
+# Stockfish 19 probes for syzygy-fallback.uci, syzygy-ranking.uci, syzygy-partial-coverage.uci and syzygy-excluded-broken-table.uci
 
 Run for fisher-7vo on 2026-12-13, by the author of those sessions, who
 implements none of fisher-7vo, against Stockfish 19 (sf_19), revision
@@ -36,6 +36,23 @@ a5d8 in its variation are not used: Stockfish extends the variation of a
 ranked root from the DTZ tables, and fisher reports no move beyond the
 depth there (fisher-r6y D154). The second search, with no list, is not in
 the session.
+
+The fourth and fifth probes are for syzygy-excluded-broken-table.uci, a
+root where 17 of the 18 root moves read a table with a bad magic number.
+For them the driver also reads standard error, printed as `< ` in its
+place among the lines of standard output, and prints the exit status when
+the process ends. The fourth uses the session's SyzygyPath. It supplies
+that Stockfish 19 counts 35 and 35 tables, ranks the root when d5b5 is the
+only eligible root move (cp 20000, `nodes 1`, `tbhits 1`,
+`bestmove d5b5`), twice over, and that with no list it reads
+test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw, writes
+"Corrupted table in file" and ends with exit status 1 before any record
+of the search. So the probe of every legal root move reads the broken
+table, and the probe of d5b5 alone does not. The fifth is the same root
+with the intact tables alone: the same record for the list, and with no
+list a ranked root, 18 hits and the mate d5h5. The moves after d5b5 in
+Stockfish's variation are not used, and the searches with no list are not
+in the session.
 
 ## syzygy-fallback
 
@@ -332,3 +349,86 @@ Output, 2026-12-13T14:23Z:
     < info depth 1 seldepth 5 multipv 1 score cp 593 nodes 37 nps 37000 hashfull 0 tbhits 0 time 1 pv a5d8 h8g7
     < bestmove a5d8 ponder h8g7
     > quit
+
+## syzygy-excluded-broken-table
+
+Script:
+
+    > setoption name SyzygyPath value test-data/syzygy/broken/wdl-bad-magic:test-data/syzygy
+    > isready
+    > position fen 8/8/8/1n1R4/8/5K1k/8/8 w - - 0 1
+    > go depth 1 searchmoves d5b5
+    = bestmove
+    > go depth 1 searchmoves d5b5
+    = bestmove
+    > go depth 1
+    = bestmove
+    > quit
+
+Output, 2026-12-13T15:01Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > setoption name SyzygyPath value test-data/syzygy/broken/wdl-bad-magic:test-data/syzygy
+    > isready
+    < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+    < readyok
+    > position fen 8/8/8/1n1R4/8/5K1k/8/8 w - - 0 1
+    > go depth 1 searchmoves d5b5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 1 time 1 pv d5b5 h3h4 b5a5 h4h3 a5h5
+    < bestmove d5b5 ponder h3h4
+    > go depth 1 searchmoves d5b5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 1 time 1 pv d5b5 h3h4 b5a5 h4h3 a5h5
+    < bestmove d5b5 ponder h3h4
+    > go depth 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < Corrupted table in file test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw
+    (the process ended with exit status 1)
+
+## syzygy-excluded-broken-table, with the intact tables alone
+
+Script:
+
+    > setoption name SyzygyPath value test-data/syzygy
+    > isready
+    > position fen 8/8/8/1n1R4/8/5K1k/8/8 w - - 0 1
+    > go depth 1 searchmoves d5b5
+    = bestmove
+    > go depth 1
+    = bestmove
+    > quit
+
+Output, 2026-12-13T15:01Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > setoption name SyzygyPath value test-data/syzygy
+    > isready
+    < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+    < readyok
+    > position fen 8/8/8/1n1R4/8/5K1k/8/8 w - - 0 1
+    > go depth 1 searchmoves d5b5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 1 time 1 pv d5b5 h3h4 b5a5 h4h3 a5h5
+    < bestmove d5b5 ponder h3h4
+    > go depth 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score mate 1 nodes 12 nps 12000 hashfull 0 tbhits 18 time 1 pv d5h5
+    < bestmove d5h5
+    > quit
+    (the process ended with exit status 0)

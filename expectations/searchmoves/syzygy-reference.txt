@@ -1,9 +1,9 @@
-The tablebase ranks behind syzygy-fallback.uci, syzygy-ranking.uci and
-syzygy-partial-coverage.uci (fisher-7vo).
+The tablebase ranks behind syzygy-fallback.uci, syzygy-ranking.uci,
+syzygy-partial-coverage.uci and syzygy-excluded-broken-table.uci (fisher-7vo).
 Values taken on 2026-12-13 by syzygy-ranks.py on python-chess 1.11.2, with the
 shakmaty-syzygy probe of ../syzygy/shakmaty-probe and the tables of test-data/syzygy, or
 those a session names under its heading. The two witnesses agree on every position
-asked, on those with no table too. The scores below a root move are those of
+asked, on those with no table or a broken one too. The scores below a root move are those of
 ../syzygy/search/reference.py --past-the-horizon --evaluation=tables.
 A rank is Stockfish 19's root_probe rank (MAX_DTZ is 262144).
 
@@ -275,4 +275,44 @@ root 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1
     < info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits 1 time {time} pv a5d8
     < bestmove a5d8
 
-22 searches derived; every record of the 3 sessions is the derivation's.
+session syzygy-excluded-broken-table.uci
+    SyzygyPath test-data/syzygy/broken/wdl-bad-magic:test-data/syzygy: the directories "test-data/syzygy/broken/wdl-bad-magic" and "test-data/syzygy", the largest table of 4 pieces
+
+root 8/8/8/1n1R4/8/5K1k/8/8 w - - 0 1
+    WDL 2, DTZ 1 for the color to move; 18 root moves; 4 pieces, and the largest table loaded has 4
+    17 root moves read test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw, the first table of that name in the SyzygyPath. Its first four bytes are 8e e8 23 5d, not the WDL magic number 71 e8 23 5d, and both witnesses give an error for the position after each of them. With a list whose eligible root moves read other tables the root is ranked by DTZ, with the DTZ in the rank (rankDTZ): no; probing below the root at depth 1: no
+    The WDL, DTZ, rank and table score of each root move below are those of the intact tables of test-data/syzygy alone; the last field is the table read for the position after it under the session's SyzygyPath.
+    root move: WDL and DTZ after it (for the other color), root_probe's dtz, tablebase rank, table score (D154), whether nothing is played past the horizon after it, then the reference's score and variation below it at each depth
+    d5b5: WDL -2 DTZ -4 (resets the halfmove clock), dtz 1, rank 262144, cp 20000, quiet yes; depth 1 cp 513 pv d5b5; reads test-data/syzygy/KRvK.rtbw: the same result
+    d5d8: WDL -2 DTZ -15, dtz 16, rank 262144, cp 20000, quiet yes; depth 1 cp 245 pv d5d8; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    d5d7: WDL -2 DTZ -17, dtz 18, rank 262144, cp 20000, quiet yes; depth 1 cp 243 pv d5d7; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    d5h5: WDL -2 DTZ -1, dtz 1, rank 262144, cp 20000, quiet no; depth 1 mate 1 pv d5h5; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    d5e5: WDL -2 DTZ -21, dtz 22, rank 262144, cp 20000, quiet yes; depth 1 cp 230 pv d5e5; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    d5c5: WDL -2 DTZ -23, dtz 24, rank 262144, cp 20000, quiet yes; depth 1 cp 238 pv d5c5; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    d5d3: WDL -2 DTZ -15, dtz 16, rank 262144, cp 20000, quiet yes; depth 1 cp 223 pv d5d3; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    d5d2: WDL -2 DTZ -15, dtz 16, rank 262144, cp 20000, quiet yes; depth 1 cp 226 pv d5d2; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    d5d1: WDL -2 DTZ -15, dtz 16, rank 262144, cp 20000, quiet yes; depth 1 cp 227 pv d5d1; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    f3f4: WDL -2 DTZ -15, dtz 16, rank 262144, cp 20000, quiet yes; depth 1 cp 234 pv f3f4; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    f3e3: WDL -2 DTZ -21, dtz 22, rank 262144, cp 20000, quiet yes; depth 1 cp 234 pv f3e3; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    f3f2: WDL -2 DTZ -25, dtz 26, rank 262144, cp 20000, quiet yes; depth 1 cp 221 pv f3f2; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    d5d6: WDL 0 DTZ 0, dtz 0, rank 0, cp 0, quiet no; depth 1 cp 0 pv d5d6 b5d6; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    d5g5: WDL 0 DTZ 0, dtz 0, rank 0, cp 0, quiet yes; depth 1 cp 224 pv d5g5; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    d5f5: WDL 0 DTZ 0, dtz 0, rank 0, cp 0, quiet yes; depth 1 cp 231 pv d5f5; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    d5d4: WDL 0 DTZ 0, dtz 0, rank 0, cp 0, quiet no; depth 1 cp 0 pv d5d4 b5d4; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    f3e4: WDL 0 DTZ 0, dtz 0, rank 0, cp 0, quiet yes; depth 1 cp 237 pv f3e4; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+    f3e2: WDL 0 DTZ 0, dtz 0, rank 0, cp 0, quiet yes; depth 1 cp 226 pv f3e2; reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw: error
+
+> go depth 1 searchmoves d5b5    (MultiPV 1)
+    eligible: d5b5(262144)
+    every eligible root move has a table, so the root is ranked for this list (root_probe asks the eligible root moves alone); the 17 root moves that read the broken table are not eligible
+    depth 1 variation 1: d5b5 rank 262144 table score cp 20000, score below it cp 513
+    a search that probes every legal root move reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw for 17 of them. The table is reported, never read as a result (D135), and fisher ends with one info string (D130):
+    < info string tablebase failed: test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw has a bad magic number; exiting
+    and sends neither record of the session.
+    a search that took the broken table for a missing one, which D135 forbids, would not rank the root; it would send
+    < info depth 1 multipv 1 score cp 513 nodes {nodes} nps {nps} tbhits 0 time {time} pv d5b5
+    where the session has the table score and tbhits 1.
+    < info depth 1 multipv 1 score cp 20000 nodes 1 nps {nps} tbhits 1 time {time} pv d5b5
+    < bestmove d5b5
+
+23 searches derived; every record of the 4 sessions is the derivation's.

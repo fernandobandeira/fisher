@@ -19,7 +19,11 @@ root in the tablebase. Nothing staged before them changed. See
 [With the tablebase](#with-the-tablebase-fisher-7vo). A third,
 [`syzygy-partial-coverage.uci`](../uci/searchmoves/syzygy-partial-coverage.uci),
 was staged the same day for a root where only some root moves have a
-table. fisher-7vo [activated it in step 6](#activation).
+table. fisher-7vo [activated it in step 6](#activation). A fourth,
+[`syzygy-excluded-broken-table.uci`](syzygy-excluded-broken-table.uci), was
+staged the same day for a root where the root moves that are not eligible
+read a broken table. It lies in this directory and no test reads it until
+fisher-7vo activates it ([Activation](#activation), step 7).
 
 The behaviour is the owner's decision on fisher-7vo (2026-11-28). In short:
 `searchmoves` restricts the root moves only. Each listed move is resolved
@@ -44,11 +48,12 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`syzygy-fallback.uci`](../uci/searchmoves/syzygy-fallback.uci) | At a root in the tablebase, the answer before depth 1 finishes (`go nodes 0`) when the root move of the best tablebase rank is not eligible. |
 | [`syzygy-ranking.uci`](../uci/searchmoves/syzygy-ranking.uci) | At a root in the tablebase, the finished depths: scores, variations, `bestmove` and MultiPV over the eligible root moves, in the order of their tablebase ranks. |
 | [`syzygy-partial-coverage.uci`](../uci/searchmoves/syzygy-partial-coverage.uci) | At a root where 21 root moves have no table, the one eligible root move, which has one, is ranked: its table score, `tbhits 1`, and no move after it in the variation. |
+| [`syzygy-excluded-broken-table.uci`](syzygy-excluded-broken-table.uci) | Staged, not active. At a root where 17 root moves read a table with a bad magic number, the one eligible root move, which reads an intact table, is ranked: its table score, `nodes 1`, `tbhits 1`, and fisher does not end on the broken table. |
 | [`go-parameters-case.txt`](go-parameters-case.txt) | The successor of the ignored `searchmoves` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): one eligible root move, d2d4. |
 | [`restaged.py`](restaged.py) | fisher-ycgn: runs `reference.py --past-the-horizon --evaluation=tables` on every search of the sessions, compares it with a search with cutoffs that also applies D121, and checks D145 for the node totals. |
-| [`syzygy-ranks.py`](syzygy-ranks.py) | fisher-7vo: derives every record of the three tablebase sessions from the tablebase rank of each root move (python-chess and shakmaty-syzygy) and compares it with the session. |
-| [`syzygy-reference.txt`](syzygy-reference.txt) | Its output, with the date the values were taken: every root move of the three roots with its rank and table score, or that it has no table, and for each search the eligible root moves and the records derived. |
-| [`syzygy-probes.txt`](syzygy-probes.txt) | Stockfish 19's raw input and output for the three tablebase sessions, with the committed tables. |
+| [`syzygy-ranks.py`](syzygy-ranks.py) | fisher-7vo: derives every record of the four tablebase sessions from the tablebase rank of each root move (python-chess and shakmaty-syzygy) and compares it with the session. |
+| [`syzygy-reference.txt`](syzygy-reference.txt) | Its output, with the date the values were taken: every root move of the four roots with its rank and table score, or that it has no table or reads a broken one, and for each search the eligible root moves and the records derived. |
+| [`syzygy-probes.txt`](syzygy-probes.txt) | Stockfish 19's raw input and output for the four tablebase sessions, with the committed tables. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every Stockfish-order session, one fresh process per probe. |
 | [`reference.py`](reference.py) | The plain minimax restricted at the root that gives the scores and principal variations. fisher-esh.2 added the switch `--past-the-horizon` for fisher-esh.3 ([`../past-the-horizon/`](../past-the-horizon/README.md)), and fisher-b2e.2 the switch `--evaluation=tables`; without them the output is unchanged. |
 | [`reference.txt`](reference.txt) | Its output for every position, depth and list of moves used here: the first staging's, then fisher-ycgn's with both switches, the search for the new promotion position and the output of `restaged.py`. |
@@ -699,6 +704,132 @@ ranked, so the reference stands for fisher's search at this root too. The
   Nothing here stages it.
 - **Windows**, where the separator of `SyzygyPath` is a semicolon (D129).
 
+### A root where the other root moves read a broken table
+
+Staged on 2026-12-13 for fisher-7vo, after the three sessions above, by the
+same author, who implements none of it.
+[`syzygy-excluded-broken-table.uci`](syzygy-excluded-broken-table.uci) lies
+in this directory and is not active ([Activation](#activation), step 7).
+
+The sessions above cannot tell a fisher that asks the tables about the
+eligible root moves alone from one that asks about every legal root move
+and then drops the results it does not need: both send the same records.
+A broken table tells them apart. A table with a bad magic number is
+reported, never read as a result (fisher-r6y D135), and fisher ends with
+one info string when it meets one (D130). So a fisher that asks about a
+root move whose position is read from such a table ends, and one that
+never asks plays on.
+
+| Claim | Proved wrong by | Expected value from | Session |
+|---|---|---|---|
+| fisher asks the tables about the eligible root moves alone: a broken table that only root moves that are not eligible would read is never read | `go depth 1 searchmoves d5b5` ends fisher with `info string tablebase failed: ...`, or sends a score other than d5b5's table score, a node total other than 1, a `tbhits` other than 1, or a move after d5b5 | The owner's decision on fisher-7vo, fisher-wkh.6, D154, D145, D130 and D135, the results of python-chess 1.11.2 and shakmaty-syzygy 0.28.1 after every root move (`syzygy-ranks.py`), and Stockfish 19 with the same `SyzygyPath` | `syzygy-excluded-broken-table` |
+
+**The tables.** The session's `SyzygyPath` is
+`test-data/syzygy/broken/wdl-bad-magic:test-data/syzygy`. The first
+directory holds a copy of `KRvKN.rtbw` whose first byte is changed, so its
+first four bytes are `8e e8 23 5d` and not the WDL magic number
+`71 e8 23 5d`, beside an intact `KRvKN.rtbz`
+([`test-data/syzygy/README.md`](../../test-data/syzygy/README.md#the-broken-copies)).
+The second holds the 35 intact pairs, `KRvKN` among them. Two things about
+a table that lies in two directories matter here, and both are Stockfish
+19's:
+
+- **It is counted once**, so the `Found` line is that of `test-data/syzygy`
+  alone, 35 and 35 (`TBTables::add`, `src/syzygy/tbprobe.cpp` lines 572 to
+  595; Stockfish 19 sends that line). `../syzygy/README.md` records the
+  same choice and says no session of its own stages it.
+- **The first one found is read** (`TBFile`, lines 253 to 262), so the
+  broken copy stands in front of the intact one. The expected records do
+  not depend on this. What a wrong search does with the session does: if
+  fisher read the later copy, nothing here would be broken. fisher at
+  `ae08c0e2` reads the first (the run below).
+
+Both witnesses read the copy of the directory added last, so the script
+hands them the two directories in the reverse order and checks, on the
+position of `../syzygy/broken.tsv`, that each then gives its error for the
+bad magic number.
+
+**The root:** `8/8/8/1n1R4/8/5K1k/8/8 w - - 0 1`, king and rook against
+king and knight, White to move, with a halfmove clock of 0: the position of
+`broken.tsv` with the other color to move. It has 18 root moves.
+
+| Root moves | The position after | Read from | With the intact tables alone |
+|---|---|---|---|
+| d5b5, which takes the knight | King and rook against king, Black to move | `test-data/syzygy/KRvK.rtbw`, intact: WDL -2, DTZ -4 for Black from both witnesses, the same with and without the broken copy in front | A win: rank 262144, cp 20000 |
+| d5h5, which mates | All four pieces | `test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw`: an error from both witnesses | A win: rank 262144, cp 20000 (the search alone finds mate 1) |
+| d5d8, d5d7, d5e5, d5c5, d5d3, d5d2, d5d1, f3f4, f3e3, f3f2 | All four pieces | The same broken table: an error from both | Wins: rank 262144, cp 20000 |
+| d5d6, d5g5, d5f5, d5d4, f3e4, f3e2 | All four pieces | The same broken table: an error from both | Draws: rank 0, cp 0 |
+
+So 17 of the 18 root moves read the broken table, and d5b5 alone does not.
+d5b5 is not the best root move: d5h5 mates. The list leaves d5h5 out.
+
+**The session** sends one search, `go depth 1 searchmoves d5b5`, and expects
+`info depth 1 multipv 1 score cp 20000 nodes 1 nps {nps} tbhits 1 time {time} pv d5b5`
+and `bestmove d5b5`.
+
+| Value | Source |
+|---|---|
+| `score cp 20000` | d5b5's table score (D154), from its rank 262144. Stockfish 19 reports cp 20000. |
+| `nodes 1` | Only d5b5 is searched and it is played once (fisher-wkh.6). Nothing is played past the horizon after it (D145): Black is not in check, has a legal move and has no capture. Stockfish 19 also counts 1. |
+| `tbhits 1` | One hit for each root move ranked (fisher-wkh.6; Stockfish 19, `src/search.cpp` line 2282), and d5b5 is the only root move ranked. At depth 1 nothing below the root is probed (D137). Stockfish 19 reports `tbhits 1`. |
+| `pv d5b5` | D154: no move beyond the depth at a root in the tablebase. |
+| `bestmove d5b5` | The only eligible root move. |
+| The `Found` line | As above: each table counted once. |
+
+**What a search that probes every legal root move does.** It asks about a
+root move whose position is read from the broken `KRvKN.rtbw`. The order
+does not matter: 17 of the 18 read it. Under D135 that table is reported
+and gives no result, and under D130 fisher ends with one info string. The
+text `../syzygy/README.md` proposes for it is
+`info string tablebase failed: test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw has a bad magic number; exiting`.
+fisher then sends neither the `info` record of the search nor a
+`bestmove`, and exits with a failure status. The session fails it at the
+`info` record, whatever the wording of the text. This comes from the rules
+and from Stockfish 19, not from a run of fisher-7vo's branch.
+
+A search that probed every legal root move and took the error for a
+missing table would break D135. It would not rank the root and would send
+`score cp 513 ... tbhits 0 ... pv d5b5`, the reference's score for d5b5,
+and fail on the score and on `tbhits`. One that probed them all, dropped
+the error without a word and still ranked d5b5 would pass: the session
+cannot see a probe that leaves no trace.
+
+**Stockfish 19** with the same `SyzygyPath`
+([`syzygy-probes.txt`](syzygy-probes.txt), the fourth probe) sends
+`score cp 20000 nodes 1 ... tbhits 1` and `bestmove d5b5` for
+`go depth 1 searchmoves d5b5`, twice in a row. For `go depth 1` with no
+list, in the same process, it writes
+`Corrupted table in file test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw`
+and ends with exit status 1 before any record of the search. With the
+intact tables alone (the fifth probe) it sends the same record for the
+list, and with no list ranks the root, counts 18 hits and mates with d5h5.
+
+**Run against fisher at `ae08c0e2`.** On 2026-12-13, in a throwaway
+worktree of `origin/main` at `ae08c0e2`, the current runner played a copy
+of the session in `expectations/uci/searchmoves/`, registered under
+`play_colon_separated_transcript` by a throwaway change to
+`crates/fisher/tests/transcripts.rs`. Nothing of it was committed and no
+value came from it.
+
+| Session | Failed at | fisher sent |
+|---|---|---|
+| `syzygy-excluded-broken-table.uci` | line 51, `info depth 1 multipv 1 score cp 20000 nodes 1 ... tbhits 1 ... pv d5b5` | `info string tablebase failed: test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw has a bad magic number; exiting` |
+
+fisher at `ae08c0e2` ignores `searchmoves`, asks about every root move,
+reads the broken table and ends, as derived. The `Found` line before it
+matched, so main counts the table once and reads the first copy.
+
+**What this session does not pin:**
+
+- **A probe that leaves no trace**, as above.
+- **The other five broken copies**, and a broken DTZ table. The session
+  uses the bad WDL magic number alone, which fails every probe that reads
+  the table.
+- **The text fisher ends with.** The session never expects it.
+- **Depth 2 and beyond, and MultiPV, at this root.** The script derives
+  depth 1 only there.
+- **Windows**, where the separator of `SyzygyPath` is a semicolon (D129).
+
 ### Producing the files again
 
 From this directory, with python-chess 1.11.2 and the shakmaty-syzygy probe
@@ -720,6 +851,12 @@ It also stopped on seven broken copies of `syzygy-partial-coverage.uci`:
 in place of the staged values, and the commands `go depth 1` (no list),
 `go depth 1 searchmoves a5d8 a5a8` (a5a8 has no table) and
 `go depth 2 searchmoves a5d8` (it derives depth 1 only at that root).
+And on nine broken copies of `syzygy-excluded-broken-table.uci`:
+`score cp 513`, `nodes {nodes}`, `tbhits {tbhits}`, `pv d5b5 h3h4` and
+`bestmove d5h5` in place of the staged values, the commands `go depth 1`
+(no list), `go depth 1 searchmoves d5b5 d5h5` (d5h5 reads the broken
+table) and `go depth 2 searchmoves d5b5`, and the two directories of the
+`SyzygyPath` in the other order.
 [`syzygy-probes.txt`](syzygy-probes.txt) says how Stockfish 19 was run.
 
 ### The owner's table and a root in the tablebase
@@ -814,6 +951,33 @@ fisher-7vo, in the slice that makes `uci` obey `searchmoves`:
      failing once against a deliberately broken copy (for example
      `score cp 969`, or `pv a5d8 h8g7`) before it is relied on. That is a
      change to a guard, for the owner to read.
+
+7. `syzygy-excluded-broken-table.uci`
+   ([A root where the other root moves read a broken table](#a-root-where-the-other-root-moves-read-a-broken-table)),
+   staged after step 6:
+   - Move it unchanged into `expectations/uci/searchmoves/`, beside the
+     other three tablebase sessions, and update its links in this README.
+     `syzygy-ranks.py` then reads it there.
+   - Register it in `register_transcripts!` under
+     `play_colon_separated_transcript`, as
+     `searchmoves_syzygy_excluded_broken_table => "searchmoves/syzygy-excluded-broken-table"`:
+     its `SyzygyPath` names two directories with a literal colon.
+   - The assertion of step 3 that every reported root move is eligible
+     applies to it.
+   - The runner's replay must decide whether the root is ranked from the
+     eligible root moves alone, as step 6 asks. Check which copy of
+     `KRvKN.rtbw` the replay's own reader takes for this `SyzygyPath`. If
+     it takes the broken one, a replay that asked about every legal root
+     move would stop on it for a fisher that is right. If it takes the
+     intact one, the replay never meets the broken table. Either way the
+     replay is not what tests this claim: fisher ending on the broken
+     table is, and the transcript comparison sees that with no change to
+     the runner.
+   - If fisher's reader comes to check a table's magic number when
+     `SyzygyPath` is set, and not at the first probe that reads the table
+     (the choice `../syzygy/README.md` left to fisher-wkh.3), fisher ends at
+     the `setoption` of this session whatever it searches. The session then
+     no longer tests the claim. Stop and say so; do not edit it.
 
 If a staged value looks wrong, the implementer stops and says why; nobody
 edits these files to make a test pass.

@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""Replay trusted fixture evidence and simulate one Fisher landing decision."""
+
+import argparse
+from collections import defaultdict
+from datetime import date
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+
+
+VERSION = 1  # Offline draft. Earlier private snapshots are unsupported.
+ATTEMPT_KINDS = ("nightly", "full-mutation", "push-check")
+FAILURE_IDENTITY = ("run_id", "run_attempt", "revision", "tree")
+TERMINAL = ("passed", "failed", "cancelled")
+UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z")
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def object_fields(value, fields):
+    require(isinstance(value, dict) and value.keys() == set(fields.split()),
+            f"expected fields: {fields}")
+    return value
+
+
+def unique_object(pairs):
+    value = dict(pairs)
+    require(len(value) == len(pairs), "duplicate JSON key")
+    return value
+
+
+def reject_number(_):
+    raise ValueError("expected integer JSON numbers")
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
+def digest(value, length):
+    return isinstance(value, str) and re.fullmatch(rf"[0-9a-f]{{{length}}}", value) is not None
+
+
+def utc(value):
+    message = "expected strict UTC timestamp (YYYY-MM-DDTHH:MM:SSZ)"
+    require(isinstance(value, str) and UTC.fullmatch(value), message)
+    try:
+        date.fromisoformat(value[:10])
+    except ValueError:
+        raise ValueError(message) from None
+
+
+def pin(record):
+    return record["revision"], record["tree"]
+
+
+def validate_pin(record):
+    require(all(digest(value, 40) for value in pin(record)), "expected full SHA and tree")
+
+
+def run(record):
+    return record["run_id"], record["run_attempt"]
+
+
+def validate_run(record):
+    require(all(type(value) is int and value > 0 for value in run(record)),
+            "expected positive run ID and attempt")
+
+
+def run_pointer(record):
+    object_fields(record, "run_id run_attempt")
+    validate_run(record)
+
+
+def names_incidents(ids):
+    require(isinstance(ids, list) and all(digest(value, 64) for value in ids)
+            and len(ids) == len(set(ids)), "expected distinct incident IDs")
+
+
+def name(value):
+    require(isinstance(value, str) and value.strip(), "expected a nonempty evidence or repair name")
+
+
+def validate_attempt(record):
+    object_fields(record, "kind at revision tree run_id run_attempt status "
+                  "created_at started_at completed_at findings")
+    validate_run(record)
+    status = record["status"]
+    require(status in (*TERMINAL, "pending", "unknown"), "unknown attempt status")
+    created, started, completed = (record[key] for key in
+                                   ("created_at", "started_at", "completed_at"))
+    times = [value for value in (created, started, completed, record["at"]) if value is not None]
+    for value in times:
+        utc(value)
+    require(created is not None and times == sorted(times)
+            and (completed is not None) == (status in TERMINAL)
+            and (status not in ("passed", "failed") or started is not None),
+            "inconsistent attempt timestamps or status")
+    findings = record["findings"]
+    require(isinstance(findings, list)
+            and (not findings or (record["kind"] != "push-check" and status != "passed"
+                                  and started is not None))
+            and (record["kind"] == "push-check" or status != "failed" or findings),
+            "inconsistent attempt findings")
+    for finding in findings:
+        object_fields(finding, "parts violation evidence")
+        name(finding["violation"])
+        name(finding["evidence"])
+        parts = finding["parts"]
+        require(isinstance(parts, list) and all(type(part) is int and part >= 0 for part in parts)
+                and parts == sorted(set(parts)) and (parts or status == "failed"),
+                "expected ordered, distinct verified finding parts")
+
+
+def validate_event(record):
+    require(isinstance(record, dict) and {"kind", "at", "revision", "tree"} <= record.keys(),
+            "expected a timestamped history record for an exact SHA and tree")
+    utc(record["at"])
+    validate_pin(record)
+    kind = record["kind"]
+    if kind in ATTEMPT_KINDS:
+        validate_attempt(record)
+    elif kind == "review":
+        object_fields(record, "kind at revision tree repair_id incident_ids")
+        name(record["repair_id"])
+        names_incidents(record["incident_ids"])
+        require(record["incident_ids"], "repair review needs at least one incident ID")
+    elif kind == "resolution":
+        object_fields(record, "kind at revision tree repair_id mutation push_check")
+        name(record["repair_id"])
+        run_pointer(record["mutation"])
+        run_pointer(record["push_check"])
+    else:
+        raise ValueError("unknown history record kind")
+
+
+def failure_identity(record):
+    return tuple(record[key] for key in FAILURE_IDENTITY)
+
+
+def mutation_sightings(records):
+    return {canonical({**record, "findings": [finding]})
+            for record in records if record["kind"] in ("nightly", "full-mutation")
+            for finding in record["findings"]}
+
+
+def validate_failure_evidence(evidence, history, nightly_status):
+    object_fields(evidence, "observed_at failures events")
+    utc(evidence["observed_at"])
+    require(all(record["at"] <= evidence["observed_at"] for record in history),
+            "history observation follows the failure evidence read")
+    failures, events = evidence["failures"], evidence["events"]
+    require(isinstance(failures, list) and isinstance(events, list),
+            "expected calendar failures and retained mutation events")
+    for failure in failures:
+        object_fields(failure, " ".join(FAILURE_IDENTITY))
+        validate_run(failure)
+        validate_pin(failure)
+    require(nightly_status != "failed" or failures,
+            "failed nightly summary has no confirmed calendar failure")
+    for event in events:
+        validate_event(event)
+        require(event["kind"] in ("nightly", "full-mutation") and event["findings"],
+                "expected a retained mutation event with verified findings")
+        require(event["at"] <= evidence["observed_at"],
+                "retained mutation observation follows the failure evidence read")
+
+    retained = {failure_identity(event) for event in events if event["kind"] == "nightly"}
+    require(all(failure_identity(failure) in retained for failure in failures),
+            "confirmed calendar failure lacks verified retained evidence")
+    require(mutation_sightings(history) == mutation_sightings(events),
+            "mutation history does not match the complete verified retained sightings")
+
+
+def read_snapshot(path):
+    with path.open(encoding="utf-8") as source:
+        value = json.load(source, object_pairs_hook=unique_object,
+                          parse_float=reject_number, parse_constant=reject_number)
+    require(isinstance(value, dict) and type(value.get("version")) is int
+            and value["version"] == VERSION, "unsupported recovery evidence version")
+    object_fields(value, "version history main candidate nightly_status failure_evidence")
+    require(value["nightly_status"] in ("passed", "failed", "unknown"), "unknown nightly status")
+    main = object_fields(value["main"], "revision tree push_check")
+    validate_pin(main)
+    if main["push_check"] is not None:
+        run_pointer(main["push_check"])
+    if value["candidate"] is not None:
+        candidate = object_fields(value["candidate"], "head reviewed_head base checks_passed main_fix")
+        require(all(digest(candidate[key], 40) for key in ("head", "reviewed_head"))
+                and type(candidate["checks_passed"]) is bool and candidate["base"] == "main",
+                "expected one candidate for main with exact heads and an existing checks verdict")
+        if candidate["main_fix"] is not None:
+            repair = object_fields(candidate["main_fix"], "repair_id incident_ids push_check")
+            name(repair["repair_id"])
+            names_incidents(repair["incident_ids"])
+            if repair["push_check"] is not None:
+                run_pointer(repair["push_check"])
+    require(isinstance(value["history"], list), "expected an ordered history")
+    seen = set()
+    last = ""
+    for record in value["history"]:
+        validate_event(record)
+        encoded = canonical(record)
+        if encoded in seen:
+            continue
+        require(record["at"] >= last, "history acquisition time moved backwards")
+        last = record["at"]
+        seen.add(encoded)
+    validate_failure_evidence(value["failure_evidence"], value["history"], value["nightly_status"])
+    return value
+
+
+class Attempts:
+    def __init__(self):
+        self.records = {}
+        self.runs = defaultdict(set)
+        self.starts = defaultdict(set)
+        self.terminals = defaultdict(set)
+        self.nonterminal_reads = {}
+        self.findings = set()
+        self.pushes = {}
+
+    def add(self, record):
+        identity = run(record)
+        kind = record["kind"]
+        self.runs[record["run_id"]].add((kind, pin(record), record["created_at"]))
+        if record["started_at"] is not None:
+            self.starts[identity].add(record["started_at"])
+        if record["findings"]:
+            self.findings.add(identity)
+        if record["status"] in TERMINAL:
+            self.terminals[identity].add((record["status"], record["completed_at"]))
+            if identity not in self.records or self.records[identity]["status"] not in TERMINAL:
+                self.records[identity] = record
+        else:
+            self.nonterminal_reads[identity] = max(record["at"], self.nonterminal_reads.get(identity, ""))
+            if identity not in self.terminals:
+                self.records[identity] = record
+        if kind == "push-check":
+            tip = pin(record)
+            rank = record["created_at"], identity
+            if tip not in self.pushes or rank > self.pushes[tip]:
+                self.pushes[tip] = rank
+
+    def conflict(self, identity):
+        terminals = self.terminals.get(identity, ())
+        return (len(self.runs[identity[0]]) > 1 or len(self.starts[identity]) > 1
+                or len(terminals) > 1
+                or (bool(terminals) and self.nonterminal_reads.get(identity, "") >= self.records[identity]["at"]))
+
+    def current_push(self, tip, pointer):
+        if pointer is None:
+            return "missing"
+        identity = run(pointer)
+        if (tip not in self.pushes or self.pushes[tip][1] != identity or self.conflict(identity)):
+            return "unknown"
+        return self.records[identity]["status"]
+
+
+class Recovery:
+    def __init__(self, history):
+        self.incidents = {}
+        self.resolved = set()
+        self.resolutions = []
+        self.rejected = []
+        self.used_runs = set()
+        self.attempts = Attempts()
+        self.all_attempts = Attempts()
+        self.reviews = {}
+        reviews = defaultdict(set)
+        for record in history:
+            kind = record["kind"]
+            if kind in ATTEMPT_KINDS:
+                self.all_attempts.add(record)
+            elif kind == "review":
+                reviews[record["repair_id"]].add(canonical(record))
+        self.conflicting_reviews = {key for key, variants in reviews.items() if len(variants) > 1}
+
+        seen = set()
+        for record in history:
+            encoded = canonical(record)
+            if encoded not in seen:
+                self.replay(record)
+                seen.add(encoded)
+
+    def replay(self, record):
+        kind = record["kind"]
+        if kind in ATTEMPT_KINDS:
+            self.attempts.add(record)
+            for finding in record["findings"]:
+                self.remember(record, finding)
+        elif kind == "review":
+            self.reviews[record["repair_id"]] = (record, set(record["incident_ids"]) <= self.incidents.keys())
+        else:
+            reason = self.resolve(record)
+            if reason:
+                self.rejected.append({**record, "reason": reason})
+
+    def remember(self, record, finding):
+        identity = {key: record[key] for key in ("kind", "revision", "tree", "run_id", "run_attempt")}
+        identity.update(parts=finding["parts"], violation=finding["violation"])
+        key = sha256(canonical(identity).encode()).hexdigest()
+        incident = self.incidents.setdefault(key, {
+            "incident_id": key, **identity, "observations": [],
+        })
+        observation = {"at": record["at"], "evidence": finding["evidence"]}
+        if observation not in incident["observations"]:
+            incident["observations"].append(observation)
+
+    def resolve(self, resolution):
+        repair_id = resolution["repair_id"]
+        review, named_before_review = self.reviews.get(repair_id, (None, False))
+        if review is None or repair_id in self.conflicting_reviews or not named_before_review:
+            return "missing, conflicting or premature isolated repair review"
+
+        ids = set(review["incident_ids"])
+        tip = pin(resolution)
+        if (ids & self.resolved or pin(review) != tip
+                or any(tip[0] == self.incidents[key]["revision"] or tip[1] == self.incidents[key]["tree"]
+                       for key in ids)):
+            return "repair must match the recorded main tip and change each named failing SHA and tree"
+
+        mutation, push = (run(resolution[key]) for key in ("mutation", "push_check"))
+        if mutation[0] == push[0] or {mutation[0], push[0]} & self.used_runs:
+            return "verification needs two separate, unused runs"
+        if self.attempts.current_push(tip, resolution["push_check"]) != "passed":
+            return "missing or unsuccessful push Check at resolution"
+        for identity, kind in ((mutation, "full-mutation"), (push, "push-check")):
+            receipt = self.attempts.records.get(identity)
+            if (receipt is None or receipt["kind"] != kind or receipt["status"] != "passed"
+                    or pin(receipt) != tip or receipt["created_at"] < review["at"]
+                    or receipt["started_at"] <= review["at"]
+                    or self.all_attempts.conflict(identity) or identity in self.all_attempts.findings):
+                return "missing, stale, conflicting or mismatched verification receipt"
+
+        self.used_runs.update((mutation[0], push[0]))
+        self.resolved.update(ids)
+        self.resolutions.append({**resolution, "incident_ids": sorted(ids)})
+        return None
+
+    def failure_bindings(self, evidence):
+        by_attempt = defaultdict(set)
+        for key, incident in self.incidents.items():
+            if incident["kind"] == "nightly":
+                by_attempt[failure_identity(incident)].add(key)
+        failures = {failure_identity(record): record for record in evidence["failures"]}
+        bindings = []
+        for identity in sorted(failures):
+            ids = by_attempt[identity]
+            bindings.append({**failures[identity], "incident_ids": sorted(ids),
+                             "resolved_incident_ids": sorted(ids & self.resolved)})
+        return {"observed_at": evidence["observed_at"], "failures": bindings}
+
+    def decision(self, snapshot):
+        main = snapshot["main"]
+        outstanding = self.incidents.keys() - self.resolved
+        push = self.attempts.current_push(pin(main), main["push_check"])
+        conflicting_push = main["push_check"] is not None and self.attempts.conflict(run(main["push_check"]))
+        work = not outstanding and push != "failed" and not conflicting_push
+        landing = "hold"
+        candidate = snapshot["candidate"]
+        if candidate and candidate["head"] == candidate["reviewed_head"] and candidate["checks_passed"]:
+            if work and push == "passed":
+                landing = "ordinary"
+            elif push in ("passed", "failed") and eligible_fix(candidate["main_fix"], outstanding, push, main):
+                landing = "main-fix"
+        return {
+            "version": VERSION, "valid": True, "main": main, "push_status": push,
+            "nightly_status": snapshot["nightly_status"],
+            "ordinary_work_allowed": work, "landing": landing,
+            "failure_bindings": self.failure_bindings(snapshot["failure_evidence"]),
+            "outstanding_incident_ids": sorted(outstanding),
+            "incidents": [self.incidents[key] for key in sorted(self.incidents)],
+            "verified_resolutions": self.resolutions, "rejected_resolutions": self.rejected,
+            "simulated_submission": None,
+        }
+
+
+def eligible_fix(fix, outstanding, push, main):
+    if fix is None:
+        return False
+    ids = set(fix["incident_ids"])
+    failed_push = main["push_check"] if push == "failed" else None
+    return bool(ids) == bool(outstanding) and ids <= outstanding and fix["push_check"] == failed_push
+
+
+def decision(snapshot):
+    return Recovery(snapshot["history"]).decision(snapshot)
+
+
+def simulate(initial_path, current_path):
+    require(not initial_path.samefile(current_path), "simulation needs separate initial and current snapshots")
+    initial = read_snapshot(initial_path)
+    before = decision(initial)
+    current = read_snapshot(current_path)
+    now = decision(current)
+    if initial != current or before["landing"] == "hold" or now["landing"] == "hold":
+        now["reason"] = "inputs changed or landing is held; recheck before submission"
+        return now, 1
+    now["simulated_submission"] = {"head": current["candidate"]["reviewed_head"], "landing": now["landing"]}
+    return now, 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("check", help="replay a trusted fixture snapshot")
+    check.add_argument("snapshot", type=Path)
+    simulation = commands.add_parser("simulate", help="reread initial and current fixture snapshots")
+    simulation.add_argument("initial", type=Path)
+    simulation.add_argument("current", type=Path)
+    args = parser.parse_args()
+    try:
+        if args.command == "check":
+            result, code = decision(read_snapshot(args.snapshot)), 0
+        else:
+            result, code = simulate(args.initial, args.current)
+    except (ValueError, OSError, RecursionError) as error:
+        result, code = ({
+            "version": VERSION, "valid": False, "reason": str(error), "ordinary_work_allowed": False,
+            "landing": "hold", "simulated_submission": None,
+        }, 2)
+    print(canonical(result))
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

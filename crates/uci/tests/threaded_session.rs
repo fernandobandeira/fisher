@@ -128,6 +128,7 @@ impl Session {
                 let request = SearchRequest {
                     position: request.position,
                     earlier: Arc::clone(&request.earlier),
+                    eligible_root_moves: request.eligible_root_moves.clone(),
                     limits: request.limits.clone(),
                     requested_variations: request.requested_variations,
                     interrupt: Arc::clone(&request.interrupt),

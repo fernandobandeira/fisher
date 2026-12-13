@@ -292,7 +292,10 @@ pub(super) fn parse_go<'a>(tokens: impl Iterator<Item = &'a str>) -> GoParameter
     while let Some(token) = tokens.next() {
         let limit = match token {
             SEARCHMOVES => {
-                while let Some(uci_move) = tokens.peek().and_then(|token| UciMove::parse(token)) {
+                while let Some(uci_move) = tokens
+                    .peek()
+                    .and_then(|token| UciMove::parse(&token.to_ascii_lowercase()))
+                {
                     let _consumed = tokens.next();
                     parameters.searchmoves.push(uci_move);
                 }

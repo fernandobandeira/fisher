@@ -314,7 +314,7 @@ pub(super) fn search_under(case: Case, position: &Position) -> Result<Ranking, B
     );
     Ok(ranking(
         position,
-        crate::syzygy::rank_moves(probing, position, &earlier)?,
+        crate::syzygy::rank_moves(probing, position, &[], &earlier)?,
     ))
 }
 

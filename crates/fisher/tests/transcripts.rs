@@ -22,7 +22,7 @@ use std::{
 };
 
 use shakmaty::{
-    CastlingMode, Chess, Color, EnPassantMode, Move, Position, PositionError, fen::Fen,
+    CastlingMode, Chess, Color, EnPassantMode, Move, Position, PositionError, Role, fen::Fen,
     uci::UciMove,
 };
 use wait_timeout::ChildExt;
@@ -127,6 +127,15 @@ mod transcript_documents {
 
     register_transcripts! {
         play_transcript {
+            searchmoves_eligible_root_moves => "searchmoves/eligible-root-moves",
+            searchmoves_held_move => "searchmoves/held-move",
+            searchmoves_multipv => "searchmoves/multipv",
+            searchmoves_one_eligible_move => "searchmoves/one-eligible-move",
+            searchmoves_remembered_move => "searchmoves/remembered-move",
+            searchmoves_restricted_best => "searchmoves/restricted-best",
+            searchmoves_first => "searchmoves/searchmoves-first",
+            searchmoves_syzygy_fallback => "searchmoves/syzygy-fallback",
+            searchmoves_syzygy_ranking => "searchmoves/syzygy-ranking",
             syzygy_options_accepted_values => "syzygy/options/accepted-values",
             syzygy_options_during_search_limit => "syzygy/options/during-search-limit",
             syzygy_options_during_search_probe_depth => "syzygy/options/during-search-probe-depth",
@@ -262,6 +271,8 @@ mod transcript_documents {
             syzygy_tbhits => "syzygy/tbhits",
         }
         play_colon_separated_transcript {
+            searchmoves_syzygy_excluded_broken_table => "searchmoves/syzygy-excluded-broken-table",
+            searchmoves_syzygy_partial_coverage => "searchmoves/syzygy-partial-coverage",
             syzygy_options_blessed_capture_rule_off => "syzygy/options/blessed-capture-rule-off",
             syzygy_options_blessed_capture => "syzygy/options/blessed-capture",
             syzygy_options_blessed_root_rule_off => "syzygy/options/blessed-root-rule-off",
@@ -283,6 +294,9 @@ mod transcript_documents {
         }
         compare_best_moves {
             equal_scores => "equal-scores",
+        }
+        compare_tied_searchmoves {
+            searchmoves_tied_list_order => "searchmoves/tied-list-order",
         }
         compare_pondering_searches {
             pondering_changes_no_score => "pondering/scores-go" and "pondering/scores-ponder",
@@ -405,6 +419,17 @@ mod transcript_documents {
         let second = collect_legal_best_moves(name)?;
         assert_eq!(first.len(), 1);
         assert_eq!(first, second);
+        Ok(())
+    }
+
+    fn compare_tied_searchmoves(name: &str) -> io::Result<()> {
+        let moves = collect_legal_best_moves(name)?;
+        let [first, second] = moves.as_slice() else {
+            return Err(io::Error::other(
+                "expected two best moves from the tied searches",
+            ));
+        };
+        assert_eq!(first, second, "tied searches answered different best moves");
         Ok(())
     }
 
@@ -874,6 +899,18 @@ fn reference_move(position: &Chess, text: &str) -> Option<Move> {
         .legal_moves()
         .into_iter()
         .find(|&movement| UciMove::from_standard(movement).to_string() == text)
+}
+
+fn reference_listed_move(word: &str) -> Option<String> {
+    let word = word.to_ascii_lowercase();
+    match word.parse::<UciMove>().ok()? {
+        UciMove::Null
+        | UciMove::Normal {
+            promotion: None | Some(Role::Knight | Role::Bishop | Role::Rook | Role::Queen),
+            ..
+        } => Some(word),
+        UciMove::Normal { .. } | UciMove::Put { .. } => None,
+    }
 }
 
 fn bestmove_words(line: &str) -> Option<(&str, Option<&str>)> {
@@ -1644,6 +1681,7 @@ struct Session<I> {
 
 struct Search {
     position: Option<Tracked>,
+    eligible_root_moves: Option<Vec<String>>,
     tablebase_path: Option<String>,
     table_options: principal_variation::TableOptions,
     tables: Option<principal_variation::Tables>,
@@ -1666,12 +1704,39 @@ impl Search {
     ) -> Self {
         let mut infinite = false;
         let mut pondering = false;
-        for token in tokens {
-            infinite |= token == "infinite";
-            pondering |= token == "ponder";
+        let mut listed = None;
+        let mut tokens = tokens.peekable();
+        while let Some(token) = tokens.next() {
+            match token {
+                "infinite" => infinite = true,
+                "ponder" => pondering = true,
+                "searchmoves" => {
+                    let moves = listed.get_or_insert_with(Vec::new);
+                    while let Some(movement) =
+                        tokens.peek().and_then(|word| reference_listed_move(word))
+                    {
+                        moves.push(movement);
+                        tokens.next();
+                    }
+                }
+                _ => {}
+            }
         }
+        let eligible_root_moves = position.as_ref().zip(listed).map(|(position, listed)| {
+            let mut legal: Vec<_> = position
+                .chess
+                .legal_moves()
+                .into_iter()
+                .map(|movement| UciMove::from_standard(movement).to_string())
+                .collect();
+            if legal.iter().any(|movement| listed.contains(movement)) {
+                legal.retain(|movement| listed.contains(movement));
+            }
+            legal
+        });
         Self {
             position,
+            eligible_root_moves,
             tablebase_path,
             table_options,
             tables: None,
@@ -1681,7 +1746,7 @@ impl Search {
         }
     }
 
-    fn tables(&mut self) -> io::Result<Option<&principal_variation::Tables>> {
+    fn prepare_tables(&mut self) -> io::Result<()> {
         if self.tables.is_none()
             && let Some(path) = &self.tablebase_path
         {
@@ -1696,7 +1761,7 @@ impl Search {
                     .with_options(self.table_options),
             );
         }
-        Ok(self.tables.as_ref())
+        Ok(())
     }
 }
 
@@ -1908,6 +1973,9 @@ impl<I: TranscriptIo> Session<I> {
             let info = actual.as_deref().and_then(search_info);
             if let Some(info) = &info {
                 verify_node_rate(info)?;
+                if let Some(full) = &info.full {
+                    self.verify_eligible_root_move(full.pv.split(' ').next().unwrap_or_default())?;
+                }
             }
             if let Some((pattern, info)) = pattern.zip(info.as_ref())
                 && pattern.matches(info)
@@ -1957,6 +2025,7 @@ impl<I: TranscriptIo> Session<I> {
                 "expected {expected:?}, got {actual:?} (invalid bestmove)"
             ))
         })?;
+        self.verify_eligible_root_move(movement)?;
         if expected == LEGAL_BESTMOVE {
             let position = self.search_position("bestmove {legal}")?;
             if reference_move(&position.chess, movement).is_none() {
@@ -1978,6 +2047,22 @@ impl<I: TranscriptIo> Session<I> {
         }
         self.finished_depth = None;
         self.searches.pop_front();
+        Ok(())
+    }
+
+    fn verify_eligible_root_move(&self, movement: &str) -> io::Result<()> {
+        if !self.lost
+            && let Some(eligible) = self
+                .searches
+                .front()
+                .and_then(|search| search.eligible_root_moves.as_ref())
+            && !(eligible.is_empty() && movement == "0000")
+            && !eligible.iter().any(|eligible| eligible == movement)
+        {
+            return Err(io::Error::other(format!(
+                "{movement} is outside the eligible root moves {eligible:?}"
+            )));
+        }
         Ok(())
     }
 
@@ -2056,38 +2141,28 @@ impl<I: TranscriptIo> Session<I> {
                 .searches
                 .front_mut()
                 .ok_or_else(|| io::Error::other("no search to replay"))?;
-            if let Some(tables) = search.tables()? {
-                // Past the horizon outside a ranked root; at one, D154 keeps
-                // the variation within the depth either way.
-                let replay = if looks_past_the_horizon() {
-                    principal_variation::verify_past_the_horizon_with_tables
-                } else {
-                    principal_variation::verify_with_tables
-                };
-                replay(
+            search.prepare_tables()?;
+            let tables_at_root = search.tables.as_ref().map(|tables| {
+                (
                     tables,
-                    &position.earlier,
-                    &position.chess,
-                    depth,
-                    score,
-                    full.pv.split(' '),
+                    search.eligible_root_moves.as_deref().unwrap_or_default(),
                 )
-                .map_err(io::Error::other)?;
+            });
+            let horizon = if looks_past_the_horizon() {
+                principal_variation::Horizon::LookedPast
             } else {
-                let replay = if looks_past_the_horizon() {
-                    principal_variation::verify_past_the_horizon_after
-                } else {
-                    principal_variation::verify_after
-                };
-                replay(
-                    &position.earlier,
-                    &position.chess,
-                    depth,
-                    score,
-                    full.pv.split(' '),
-                )
-                .map_err(io::Error::other)?;
-            }
+                principal_variation::Horizon::Stops
+            };
+            principal_variation::verify_under(
+                horizon,
+                tables_at_root,
+                &position.earlier,
+                &position.chess,
+                depth,
+                score,
+                full.pv.split(' '),
+            )
+            .map_err(io::Error::other)?;
         }
         self.track_variation(depth, full, [info.nodes, full.time, full.nps], score)
     }
@@ -2174,6 +2249,26 @@ fn run_against_fake(transcript: &str, replies: Vec<Vec<&str>>) -> io::Result<Vec
     with_seldepth(false, || {
         run_against_fake_with_allowances(transcript, replies)
     })
+}
+
+#[test]
+fn searchmoves_checks_bestmove_when_no_depth_finished() -> io::Result<()> {
+    // The standard UCI move format ends the list at a pawn promotion or a drop.
+    for word in ["a7a8p", "n@f3"] {
+        let transcript =
+            format!("> go nodes 0 searchmoves E2E4 {word} d2d4\n< bestmove {{legal}}\n! exit\n");
+        let Err(error) = run_against_fake(&transcript, vec![vec!["bestmove d2d4"]]) else {
+            return Err(io::Error::other(
+                "the word after the end of the list was treated as eligible",
+            ));
+        };
+        assert!(
+            error
+                .to_string()
+                .contains("d2d4 is outside the eligible root moves")
+        );
+    }
+    Ok(())
 }
 
 fn run_against_fake_with_allowances(
@@ -4173,6 +4268,25 @@ fn replay_line_with_tables(
         &transcript,
         vec![vec![FOUND], vec![], vec![&info, &bestmove]],
     )
+}
+
+#[test]
+fn the_runner_ranks_only_eligible_root_moves_with_partial_tables() -> io::Result<()> {
+    // Astra's PR #327 replay witness. Qxd8+ wins in KQvKB. A quiet queen move
+    // can leave KQvKRB, for which these directories have no table.
+    let separator = if cfg!(windows) { ';' } else { ':' };
+    let found = "info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).";
+    let info = "info depth 1 multipv 1 score cp 20000 nodes 1 nps 1000 tbhits 1 time 1 pv a5d8";
+    let bestmove = "bestmove a5d8";
+    let transcript = format!(
+        "> setoption name SyzygyPath value test-data/syzygy{separator}test-data/syzygy/five pieces\n\
+         < {found}\n> position fen 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1\n\
+         > go depth 1 searchmoves a5d8\n< {info}\n< {bestmove}\n! exit\n"
+    );
+    with_horizon(true, || {
+        run_against_fake(&transcript, vec![vec![found], vec![], vec![info, bestmove]])
+    })?;
+    Ok(())
 }
 
 /// The two lines end at -1026 and 1062 (pesto.py).

@@ -554,13 +554,23 @@ because fisher finds a mate one depth later than the ply it falls on.
 ## Searchmoves
 
 fisher-cyj.1 staged the [sessions and values for `go searchmoves`](searchmoves/README.md)
-on 2026-11-28 for fisher-7vo. No test reads them until that ticket moves the
-sessions into `uci/searchmoves/` and replaces the `searchmoves` case in
+on 2026-11-28 for fisher-7vo. fisher-ycgn restaged them for PeSTO and
+quiescence search on 2026-12-08. fisher-7vo activated the
+[sessions](uci/searchmoves/) and replaced the `searchmoves` case in
 [`uci/go-parameters.uci`](uci/go-parameters.uci). The eligible root moves
 come from Stockfish 19 and the owner's decision on fisher-7vo, the scores
 from a plain minimax restricted at the root, and the node totals from
 fisher's node rule. One session follows the UCI specification where
 Stockfish differs: `go searchmoves e2e4 depth 5` stops at depth 5.
+
+The [tablebase sessions](searchmoves/README.md#with-the-tablebase-fisher-7vo)
+check the early fallback (`syzygy-fallback`) and finished variations
+(`syzygy-ranking`) when the best overall rank is excluded.
+`syzygy-partial-coverage` checks root ranking when some excluded moves
+lack tables. `syzygy-excluded-broken-table` checks that the engine skips
+probes of excluded moves that would read a broken table. The expected
+table results come from python-chess and shakmaty-syzygy, with Stockfish
+19's root ranking.
 
 ## Pondering
 

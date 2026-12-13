@@ -31,6 +31,7 @@ fn request(fen: &str, depth: u64) -> Result<SearchRequest, rules::FenError> {
     Ok(SearchRequest {
         position: Position::from_fen(fen)?,
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         limits: Limits {
             depth: Some(depth),
             ..Limits::default()
@@ -331,6 +332,47 @@ fn ranked_root_hits_are_counted_once_across_finished_depths() -> TestResult {
         hits_by_report.push(hits)
     })?;
     assert_eq!(hits_by_report, [20, 20, 20]);
+    Ok(())
+}
+
+#[test]
+fn tablebase_prepares_and_searches_only_eligible_root_moves() -> TestResult {
+    // random-3:295 in root-ranks.tsv identifies f6g6 as the sole best rank.
+    let mut game = Game::default();
+    game.set_tablebase_directories(&[DIRECTORY])?;
+    let mut request = request("7k/4R3/5K2/8/8/8/8/8 w - - 0 1", 1)?;
+    let movement = request
+        .position
+        .legal_moves()
+        .into_iter()
+        .find(|&movement| uci_move(movement) != "f6g6")
+        .ok_or("need a legal move outside the best rank")?;
+    request.eligible_root_moves = vec![movement];
+
+    let mut reports = Vec::new();
+    request.interrupt.store(true, Ordering::Relaxed);
+    try_search(&mut game, &request, &mut |report, hits| {
+        reports.push((report, hits))
+    })?;
+    assert_eq!(reports, [(SearchReport::BestMove(Some(movement), None), 1)]);
+
+    reports.clear();
+    request.interrupt.store(false, Ordering::Relaxed);
+    try_search(&mut game, &request, &mut |report, hits| {
+        reports.push((report, hits))
+    })?;
+    let [
+        (SearchReport::FinishedDepth(depth), 1),
+        (SearchReport::BestMove(Some(best), None), 1),
+    ] = reports.as_slice()
+    else {
+        return Err("expected a finished depth and one ranked root move".into());
+    };
+    let [(_, variation)] = depth.variations.as_slice() else {
+        return Err("expected exactly one variation".into());
+    };
+    assert_eq!(*best, movement);
+    assert_eq!(variation, &[movement]);
     Ok(())
 }
 

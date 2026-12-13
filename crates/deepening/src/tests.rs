@@ -8,6 +8,51 @@ use super::*;
 const HANG_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[test]
+fn interruption_before_depth_one_keeps_the_first_eligible_move_in_legal_order() -> io::Result<()> {
+    // D73 uses legal order even when the caller lists the moves in reverse.
+    let position = Position::starting();
+    let legal = position.legal_moves();
+    let [first_legal, first_eligible, second_eligible, ..] = legal.as_slice() else {
+        return Err(io::Error::other("expected at least three legal root moves"));
+    };
+    let after = position
+        .play(*first_eligible)
+        .ok_or_else(|| io::Error::other("expected a legal move"))?;
+    let illegal = after
+        .legal_moves()
+        .into_iter()
+        .next()
+        .ok_or_else(|| io::Error::other("expected a black reply"))?;
+    for (eligible_root_moves, expected) in [
+        (
+            vec![illegal, *second_eligible, *first_eligible],
+            *first_eligible,
+        ),
+        (vec![illegal], *first_legal),
+    ] {
+        let request = SearchRequest {
+            position,
+            earlier: Arc::default(),
+            eligible_root_moves,
+            limits: Limits {
+                nodes: Some(0),
+                ..Limits::default()
+            },
+            requested_variations: NonZeroU8::MIN,
+            interrupt: Arc::default(),
+            pondering: Arc::default(),
+            started: Instant::now(),
+        };
+        let mut reports = Vec::new();
+        try_search(&mut Game::default(), &request, &mut |report, _| {
+            reports.push(report)
+        })?;
+        assert_eq!(reports, [SearchReport::BestMove(Some(expected), None)]);
+    }
+    Ok(())
+}
+
+#[test]
 fn interrupt_inside_the_depth_discards_it() -> std::io::Result<()> {
     use std::{io, sync::mpsc, thread};
 
@@ -16,6 +61,7 @@ fn interrupt_inside_the_depth_discards_it() -> std::io::Result<()> {
     let interrupt = Arc::new(AtomicBool::new(false));
     let request = SearchRequest {
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: std::num::NonZeroU8::MIN,
         position: puzzle().map_err(io::Error::other)?,
         limits: Limits {
@@ -210,6 +256,7 @@ fn totals_from_the_start_of_go(evaluation: Evaluation) -> std::io::Result<()> {
     let started = Instant::now();
     let request = SearchRequest {
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: std::num::NonZeroU8::MIN,
         position: root.position,
         limits: Limits {
@@ -283,6 +330,7 @@ fn reports_the_selective_depth_of_each_finished_depth() -> Result<(), Box<dyn st
     let request = SearchRequest {
         position: Position::from_fen(fen.trim())?,
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: NonZeroU8::MIN,
         limits: Limits {
             depth: Some(2),
@@ -398,6 +446,7 @@ fn fork_to_depth_two(
 ) -> Result<(Vec<SearchReport>, u64, u64), Box<dyn std::error::Error>> {
     let request = SearchRequest {
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: std::num::NonZeroU8::MIN,
         position: fork()?,
         limits: Limits {
@@ -440,6 +489,7 @@ fn infinite_search_reaches_the_production_depth_cap() -> Result<(), Box<dyn std:
 
     let request = SearchRequest {
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: std::num::NonZeroU8::MIN,
         position,
         limits: Limits {
@@ -628,6 +678,7 @@ fn zero_depth_reports_a_terminal_root() -> Result<(), rules::FenError> {
 fn run_with_limits(position: Position, limits: Limits, depth_cap: u8) -> (u64, Vec<SearchReport>) {
     let request = SearchRequest {
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: std::num::NonZeroU8::MIN,
         position,
         limits,

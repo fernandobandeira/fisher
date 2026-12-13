@@ -1,0 +1,434 @@
+# Stockfish 19 probes for syzygy-fallback.uci, syzygy-ranking.uci, syzygy-partial-coverage.uci and syzygy-excluded-broken-table.uci
+
+Run for fisher-7vo on 2026-12-13, by the author of those sessions, who
+implements none of fisher-7vo, against Stockfish 19 (sf_19), revision
+edb0d9db6731067ec50ce619ff372b463bc4dd5d: the Homebrew arm64 bottle at
+/opt/homebrew/bin/stockfish (Cellar/stockfish/19), whose first line of
+output is "Stockfish 19 by the Stockfish developers (see AUTHORS file)".
+`git ls-remote https://github.com/official-stockfish/Stockfish 'refs/tags/sf_19*'`
+gave edb0d9db6731067ec50ce619ff372b463bc4dd5d for refs/tags/sf_19 that day.
+
+Each probe is one fresh process started in the repository root, so that
+`test-data/syzygy` names the committed 3 and 4 piece tables, and
+`test-data/syzygy/five pieces` the one committed 5-piece table, KPPPvK. It is driven
+by a throwaway Python script that sends each `> ` line of the script, waits
+for `readyok` after `isready` and for `bestmove` at `= bestmove`, and prints
+every line sent (`> `) and read (`< `) in order. The driver is not kept.
+
+Each script is its session's commands in order. `isready` follows
+`setoption name SyzygyPath`, so that the tables are loaded before the first
+search. In the first probe `go depth 1` stands for each `go nodes 0`, which
+Stockfish reads as no node limit.
+
+README.md ("With the tablebase") says what these probes supply: the root
+move each list is answered with, that every variation starts with an
+eligible root move, the order of the tablebase ranks under MultiPV, and
+the table scores (cp 20000, cp 0, cp -20000). Stockfish's node counts, its
+variations past the root move, and its order of two root moves of one rank
+(a5a6 before a5b4) come from its own search and are not used.
+
+The third probe is for syzygy-partial-coverage.uci, a root where 21 of the
+27 root moves have no table. It supplies that Stockfish 19 ranks the root
+when a5d8 is the only eligible root move (cp 20000, `tbhits 1`,
+`bestmove a5d8`) and does not rank it when every root move is eligible
+(cp 593 from its own search, `tbhits 0`). Its nodes and the moves after
+a5d8 in its variation are not used: Stockfish extends the variation of a
+ranked root from the DTZ tables, and fisher reports no move beyond the
+depth there (fisher-r6y D154). The second search, with no list, is not in
+the session.
+
+The fourth and fifth probes are for syzygy-excluded-broken-table.uci, a
+root where 17 of the 18 root moves read a table with a bad magic number.
+For them the driver also reads standard error, printed as `< ` in its
+place among the lines of standard output, and prints the exit status when
+the process ends. The fourth uses the session's SyzygyPath. It supplies
+that Stockfish 19 counts 35 and 35 tables, ranks the root when d5b5 is the
+only eligible root move (cp 20000, `nodes 1`, `tbhits 1`,
+`bestmove d5b5`), twice over, and that with no list it reads
+test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw, writes
+"Corrupted table in file" and ends with exit status 1 before any record
+of the search. So the probe of every legal root move reads the broken
+table, and the probe of d5b5 alone does not. The fifth is the same root
+with the intact tables alone: the same record for the list, and with no
+list a ranked root, 18 hits and the mate d5h5. The moves after d5b5 in
+Stockfish's variation are not used, and the searches with no list are not
+in the session.
+
+## syzygy-fallback
+
+Script:
+
+    > setoption name SyzygyPath value test-data/syzygy
+    > isready
+    > position fen 8/8/1p2K3/k7/8/6P1/8/8 b - - 0 1
+    > go depth 1
+    = bestmove
+    > go depth 1 searchmoves a5a6 a5b5 a5b4 a5a4
+    = bestmove
+    > go depth 1 searchmoves a5a4 a5b4
+    = bestmove
+    > go depth 1 searchmoves e2e4 a5b4 a5b4 a5a4
+    = bestmove
+    > go depth 1 searchmoves e2e4
+    = bestmove
+    > go depth 1
+    = bestmove
+    > position fen 8/1k6/8/8/K7/8/R7/8 w - - 0 1
+    > go depth 1
+    = bestmove
+    > go depth 1 searchmoves a2a1 a2b2 a2c2 a2d2 a2e2 a2f2 a2g2 a2h2 a2a3 a4a3 a4b3 a4b4 a4a5
+    = bestmove
+    > go depth 1 searchmoves a4b4 a2d2
+    = bestmove
+    > go depth 1 searchmoves a4b3 a4b4
+    = bestmove
+    > go depth 1 searchmoves a4b4 a4a5
+    = bestmove
+    > quit
+
+Output, 2026-12-13T13:43Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > setoption name SyzygyPath value test-data/syzygy
+    > isready
+    < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+    < readyok
+    > position fen 8/8/1p2K3/k7/8/6P1/8/8 b - - 0 1
+    > go depth 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 250 hashfull 0 tbhits 5 time 4 pv b6b5 e6d5 b5b4 d5c4 a5a4 c4c5 b4b3 c5c4 b3b2 c4c3 b2b1q c3c4 b1b3 c4c5 b3g3 c5d4 a4b5 d4e4 g3g4 e4d5 g4f4 d5e6 b5c6 e6e7 f4f5 e7e8 c6d6 e8d8 f5d7
+    < bestmove b6b5 ponder e6d5
+    > go depth 1 searchmoves a5a6 a5b5 a5b4 a5a4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 0 nodes 1 nps 1000 hashfull 0 tbhits 4 time 1 pv a5a4
+    < bestmove a5a4
+    > go depth 1 searchmoves a5a4 a5b4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 0 nodes 1 nps 1000 hashfull 0 tbhits 2 time 1 pv a5a4
+    < bestmove a5a4
+    > go depth 1 searchmoves e2e4 a5b4 a5b4 a5a4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 0 nodes 1 nps 1000 hashfull 0 tbhits 3 time 1 pv a5a4
+    < bestmove a5a4
+    > go depth 1 searchmoves e2e4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 5 time 1 pv b6b5 e6d5 b5b4 d5c4 a5a4 c4c5 b4b3 c5c4 b3b2 c4c3 b2b1q c3c4 b1b3 c4c5 b3g3 c5d4 a4b5 d4e4 g3g4 e4d5 g4f4 d5e6 b5c6 e6e7 f4f5 e7e8 c6d6 e8d8 f5d7
+    < bestmove b6b5 ponder e6d5
+    > go depth 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 5 time 1 pv b6b5 e6d5 b5b4 d5c4 a5a4 c4c5 b4b3 c5c4 b3b2 c4c3 b2b1q c3c4 b1b3 c4c5 b3g3 c5d4 a4b5 d4e4 g3g4 e4d5 g4f4 d5e6 b5c6 e6e7 f4f5 e7e8 c6d6 e8d8 f5d7
+    < bestmove b6b5 ponder e6d5
+    > position fen 8/1k6/8/8/K7/8/R7/8 w - - 0 1
+    > go depth 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 14 time 1 pv a4b5 b7c7 a2d2 c7b7 d2c2 b7a7 b5c6 a7b8 c2a2 b8c8 a2a8
+    < bestmove a4b5 ponder b7c7
+    > go depth 1 searchmoves a2a1 a2b2 a2c2 a2d2 a2e2 a2f2 a2g2 a2h2 a2a3 a4a3 a4b3 a4b4 a4a5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 13 time 1 pv a2c2 b7b6 c2c1 b6a6 c1b1 a6a7 a4a5 a7a8 a5b6 a8b8 b1c1 b8a8 c1c8
+    < bestmove a2c2 ponder b7b6
+    > go depth 1 searchmoves a4b4 a2d2
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 2 time 1 pv a2d2 b7c6 a4b4 c6b6 d2c2 b6a6 b4c5 a6b7 c5b5 b7a7 b5c6 a7b8 c2a2 b8c8 a2a8
+    < bestmove a2d2 ponder b7c6
+    > go depth 1 searchmoves a4b3 a4b4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 2 time 1 pv a4b4 b7c7 a2d2 c7c6 d2d1 c6b6 d1c1 b6a6 b4c5 a6b7 c5b5 b7a7 b5c6 a7b8 c1a1 b8c8 a1a8
+    < bestmove a4b4 ponder b7c7
+    > go depth 1 searchmoves a4b4 a4a5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 2 time 1 pv a4b4 b7c7 a2d2 c7c6 d2d1 c6b6 d1c1 b6a6 b4c5 a6b7 c5b5 b7a7 b5c6 a7b8 c1a1 b8c8 a1a8
+    < bestmove a4b4 ponder b7c7
+    > quit
+
+## syzygy-ranking
+
+Script:
+
+    > setoption name SyzygyPath value test-data/syzygy
+    > isready
+    > position fen 8/8/1p2K3/k7/8/6P1/8/8 b - - 0 1
+    > go depth 2
+    = bestmove
+    > go depth 2 searchmoves a5b4 a5a6 a5a4
+    = bestmove
+    > go depth 2 searchmoves a5a6 a5b4
+    = bestmove
+    > go depth 1
+    = bestmove
+    > setoption name MultiPV value 3
+    > go depth 2 searchmoves a5a6 a5b4 a5a4
+    = bestmove
+    > go depth 2 searchmoves a5a6 a5a4
+    = bestmove
+    > setoption name MultiPV value 1
+    > position fen 8/1k6/8/8/K7/8/R7/8 w - - 0 1
+    > go depth 1
+    = bestmove
+    > go depth 2 searchmoves a2a1 a2b2 a2c2 a2d2 a2e2 a2f2 a2g2 a2h2 a2a3 a4a3 a4b3 a4b4 a4a5
+    = bestmove
+    > setoption name MultiPV value 3
+    > go depth 2 searchmoves a4b4 a2d2 a2c2
+    = bestmove
+    > setoption name MultiPV value 2
+    > go depth 2 searchmoves a2a1 a2b2 a2c2 a2d2 a2e2 a2f2 a2g2 a2h2 a2a3 a4a3 a4b3 a4b4 a4a5
+    = bestmove
+    > quit
+
+Output, 2026-12-13T13:43Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > setoption name SyzygyPath value test-data/syzygy
+    > isready
+    < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+    < readyok
+    > position fen 8/8/1p2K3/k7/8/6P1/8/8 b - - 0 1
+    > go depth 2
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 500 hashfull 0 tbhits 5 time 2 pv b6b5 e6d5 b5b4 d5c4 a5a4 c4c5 b4b3 c5c4 b3b2 c4c3 b2b1q c3c4 b1b3 c4c5 b3g3 c5d4 a4b5 d4e4 g3g4 e4d5 g4f4 d5e6 b5c6 e6e7 f4f5 e7e8 c6d6 e8d8 f5d7
+    < info depth 2 seldepth 3 multipv 1 score cp 20000 nodes 23 nps 7666 hashfull 0 tbhits 5 time 3 pv b6b5 e6d5 b5b4 d5c4 a5a4 c4c5 b4b3 c5c4 b3b2 c4c3 b2b1q c3c4 b1b3 c4c5 b3g3 c5d4 a4b5 d4e4 g3g4 e4d5 g4f4 d5e6 b5c6 e6e7 f4f5 e7e8 c6d6 e8d8 f5d7
+    < bestmove b6b5 ponder e6d5
+    > go depth 2 searchmoves a5b4 a5a6 a5a4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 0 nodes 1 nps 1000 hashfull 0 tbhits 3 time 1 pv a5a4
+    < info depth 2 seldepth 3 multipv 1 score cp 0 nodes 23 nps 23000 hashfull 0 tbhits 3 time 1 pv a5a4
+    < bestmove a5a4
+    > go depth 2 searchmoves a5a6 a5b4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp -20000 nodes 2 nps 333 hashfull 0 tbhits 2 time 6 pv a5a6 g3g4 a6a5 g4g5 a5a4 g5g6 a4a3 g6g7 a3a2 g7g8q a2a1 g8g1 a1b2 g1b6 b2c3 e6d5 c3d3 b6d4 d3c2 d5c4 c2b1 d4d2 b1a1 c4b3 a1b1 d2d1
+    < info depth 2 seldepth 3 multipv 1 score cp -20000 nodes 34 nps 5666 hashfull 0 tbhits 2 time 6 pv a5a6 g3g4 a6a5 g4g5 a5a4 g5g6 a4a3 g6g7 a3a2 g7g8q a2a1 g8g1 a1b2 g1b6 b2c3 e6d5 c3d3 b6d4 d3c2 d5c4 c2b1 d4d2 b1a1 c4b3 a1b1 d2d1
+    < bestmove a5a6 ponder g3g4
+    > go depth 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 3 multipv 1 score cp 20000 nodes 10 nps 10000 hashfull 0 tbhits 5 time 1 pv b6b5 e6e5 b5b4 e5d4 a5a4 d4c4 b4b3 c4c3 a4a3 c3c4 b3b2 c4c3 b2b1q c3c4 b1b3 c4c5 b3g3 c5c6 g3e5 c6b7 e5c5 b7b8 c5e7 b8c8 a3a4 c8b8 a4a5 b8c8 a5a6 c8b8 e7b7
+    < bestmove b6b5 ponder e6e5
+    > setoption name MultiPV value 3
+    > go depth 2 searchmoves a5a6 a5b4 a5a4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 0 nodes 6 nps 6000 hashfull 0 tbhits 3 time 1 pv a5a4
+    < info depth 1 seldepth 2 multipv 2 score cp -20000 nodes 6 nps 6000 hashfull 0 tbhits 3 time 1 pv a5a6 g3g4 a6a5 g4g5 a5a4 g5g6 a4a3 g6g7 a3a2 g7g8q a2a1 g8g1 a1b2 g1b6 b2c3 e6d5 c3d3 b6d4 d3c2 d5c4 c2b1 d4d2 b1a1 c4b3 a1b1 d2d1
+    < info depth 1 seldepth 2 multipv 3 score cp -20000 nodes 6 nps 3000 hashfull 0 tbhits 3 time 2 pv a5b4 g3g4 b4c5 g4g5 c5c6 g5g6 c6c5 g6g7 c5c6 g7g8q c6c5 g8e8 c5d4 e8b5 d4e4 b5b6 e4f4 b6f2 f4e4 f2d2 e4f3 e6f5 f3g3 d2e2 g3h3 f5f4 h3h4 e2h2
+    < info depth 2 seldepth 3 multipv 1 score cp 0 nodes 50 nps 25000 hashfull 0 tbhits 3 time 2 pv a5a4 g3g4
+    < info depth 2 seldepth 3 multipv 2 score cp -20000 nodes 50 nps 16666 hashfull 0 tbhits 3 time 3 pv a5a6 g3g4 a6a5 g4g5 a5a4 g5g6 a4a3 g6g7 a3a2 g7g8q a2a1 g8g1 a1b2 g1b6 b2c3 e6d5 c3d3 b6d4 d3c2 d5c4 c2b1 d4d2 b1a1 c4b3 a1b1 d2d1
+    < info depth 2 seldepth 3 multipv 3 score cp -20000 nodes 50 nps 12500 hashfull 0 tbhits 3 time 4 pv a5b4 g3g4 b4c5 g4g5 c5c6 g5g6 c6c5 g6g7 c5c6 g7g8q c6c5 g8e8 c5d4 e8b5 d4e4 b5b6 e4f4 b6f2 f4e4 f2d2 e4f3 e6f5 f3g3 d2e2 g3h3 f5f4 h3h4 e2h2
+    < bestmove a5a4 ponder g3g4
+    > go depth 2 searchmoves a5a6 a5a4
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 3 multipv 1 score cp 0 nodes 11 nps 11000 hashfull 0 tbhits 2 time 1 pv a5a4 g3g4
+    < info depth 1 seldepth 2 multipv 2 score cp -20000 nodes 11 nps 11000 hashfull 0 tbhits 2 time 1 pv a5a6 g3g4 a6a5 g4g5 a5a4 g5g6 a4a3 g6g7 a3a2 g7g8q a2a1 g8g1 a1b2 g1b6 b2c3 e6d5 c3d3 b6d4 d3c2 d5c4 c2b1 d4d2 b1a1 c4b3 a1b1 d2d1
+    < info depth 2 seldepth 3 multipv 1 score cp 0 nodes 33 nps 33000 hashfull 0 tbhits 2 time 1 pv a5a4 g3g4
+    < info depth 2 seldepth 3 multipv 2 score cp -20000 nodes 33 nps 33000 hashfull 0 tbhits 2 time 1 pv a5a6 g3g4 a6a5 g4g5 a5a4 g5g6 a4a3 g6g7 a3a2 g7g8q a2a1 g8g1 a1b2 g1b6 b2c3 e6d5 c3d3 b6d4 d3c2 d5c4 c2b1 d4d2 b1a1 c4b3 a1b1 d2d1
+    < bestmove a5a4 ponder g3g4
+    > setoption name MultiPV value 1
+    > position fen 8/1k6/8/8/K7/8/R7/8 w - - 0 1
+    > go depth 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 14 time 1 pv a4b5 b7c7 a2d2 c7b7 d2c2 b7a7 b5c6 a7b8 c2a2 b8c8 a2a8
+    < bestmove a4b5 ponder b7c7
+    > go depth 2 searchmoves a2a1 a2b2 a2c2 a2d2 a2e2 a2f2 a2g2 a2h2 a2a3 a4a3 a4b3 a4b4 a4a5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 13 time 1 pv a2c2 b7b6 c2c1 b6a6 c1b1 a6a7 a4a5 a7a8 a5b6 a8b8 b1c1 b8a8 c1c8
+    < info depth 2 seldepth 3 multipv 1 score cp 20000 nodes 7 nps 7000 hashfull 0 tbhits 13 time 1 pv a2c2 b7b6 c2c1 b6a6 c1b1 a6a7 a4a5 a7a8 a5b6 a8b8 b1c1 b8a8 c1c8
+    < bestmove a2c2 ponder b7b6
+    > setoption name MultiPV value 3
+    > go depth 2 searchmoves a4b4 a2d2 a2c2
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 3 multipv 1 score cp 20000 nodes 8 nps 8000 hashfull 0 tbhits 3 time 1 pv a2c2 b7b6 c2c1 b6a6 c1b1 a6a7 a4a5 a7a8 a5b6 a8b8 b1c1 b8a8 c1c8
+    < info depth 1 seldepth 2 multipv 2 score cp 20000 nodes 8 nps 8000 hashfull 0 tbhits 3 time 1 pv a2d2 b7c6 a4b4 c6b6 d2c2 b6a6 b4c5 a6b7 c5b5 b7a7 b5c6 a7b8 c2a2 b8c8 a2a8
+    < info depth 1 seldepth 2 multipv 3 score cp 20000 nodes 8 nps 4000 hashfull 0 tbhits 3 time 2 pv a4b4 b7c7 a2d2 c7c6 d2d1 c6b6 d1c1 b6a6 b4c5 a6b7 c5b5 b7a7 b5c6 a7b8 c1a1 b8c8 a1a8
+    < info depth 2 seldepth 3 multipv 1 score cp 20000 nodes 29 nps 14500 hashfull 0 tbhits 3 time 2 pv a2c2 b7b6 c2c1 b6a6 c1b1 a6a7 a4a5 a7a8 a5b6 a8b8 b1c1 b8a8 c1c8
+    < info depth 2 seldepth 3 multipv 2 score cp 20000 nodes 29 nps 9666 hashfull 0 tbhits 3 time 3 pv a2d2 b7c6 a4b4 c6b6 d2c2 b6a6 b4c5 a6b7 c5b5 b7a7 b5c6 a7b8 c2a2 b8c8 a2a8
+    < info depth 2 seldepth 3 multipv 3 score cp 20000 nodes 29 nps 9666 hashfull 0 tbhits 3 time 3 pv a4b4 b7c7 a2d2 c7c6 d2d1 c6b6 d1c1 b6a6 b4c5 a6b7 c5b5 b7a7 b5c6 a7b8 c1a1 b8c8 a1a8
+    < bestmove a2c2 ponder b7b6
+    > setoption name MultiPV value 2
+    > go depth 2 searchmoves a2a1 a2b2 a2c2 a2d2 a2e2 a2f2 a2g2 a2h2 a2a3 a4a3 a4b3 a4b4 a4a5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 3 multipv 1 score cp 20000 nodes 7 nps 7000 hashfull 0 tbhits 13 time 1 pv a2c2 b7b6 c2c1 b6a6 c1b1 a6a7 a4a5 a7a8 a5b6 a8b8 b1c1 b8a8 c1c8
+    < info depth 1 seldepth 2 multipv 2 score cp 20000 nodes 7 nps 7000 hashfull 0 tbhits 13 time 1 pv a2d2 b7c6 a4b4 c6b6 d2c2 b6a6 b4c5 a6b7 c5b5 b7a7 b5c6 a7b8 c2a2 b8c8 a2a8
+    < info depth 2 seldepth 3 multipv 1 score cp 20000 nodes 22 nps 22000 hashfull 0 tbhits 13 time 1 pv a2c2 b7b6 c2c1 b6a6 c1b1 a6a7 a4a5 a7a8 a5b6 a8b8 b1c1 b8a8 c1c8
+    < info depth 2 seldepth 3 multipv 2 score cp 20000 nodes 22 nps 11000 hashfull 0 tbhits 13 time 2 pv a2d2 b7c6 a4b4 c6b6 d2c2 b6a6 b4c5 a6b7 c5b5 b7a7 b5c6 a7b8 c2a2 b8c8 a2a8
+    < bestmove a2c2 ponder b7b6
+    > quit
+
+## syzygy-partial-coverage
+
+Script:
+
+    > setoption name SyzygyPath value test-data/syzygy:test-data/syzygy/five pieces
+    > isready
+    > position fen 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1
+    > go depth 1 searchmoves a5d8
+    = bestmove
+    > go depth 1
+    = bestmove
+    > quit
+
+Output, 2026-12-13T14:23Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > setoption name SyzygyPath value test-data/syzygy:test-data/syzygy/five pieces
+    > isready
+    < info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).
+    < readyok
+    > position fen 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1
+    > go depth 1 searchmoves a5d8
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 4 multipv 1 score cp 20000 nodes 3 nps 1500 hashfull 0 tbhits 1 time 2 pv a5d8 h8g7 d8b8 g7g6 b8f4 g6h7 f4g5 h7h8 g2f3 h8h7 f3e4 h7h8 e4e5 h8h7 e5f6 h7h8 g5g7
+    < bestmove a5d8 ponder h8g7
+    > go depth 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 5 multipv 1 score cp 593 nodes 37 nps 37000 hashfull 0 tbhits 0 time 1 pv a5d8 h8g7
+    < bestmove a5d8 ponder h8g7
+    > quit
+
+## syzygy-excluded-broken-table
+
+Script:
+
+    > setoption name SyzygyPath value test-data/syzygy/broken/wdl-bad-magic:test-data/syzygy
+    > isready
+    > position fen 8/8/8/1n1R4/8/5K1k/8/8 w - - 0 1
+    > go depth 1 searchmoves d5b5
+    = bestmove
+    > go depth 1 searchmoves d5b5
+    = bestmove
+    > go depth 1
+    = bestmove
+    > quit
+
+Output, 2026-12-13T15:01Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > setoption name SyzygyPath value test-data/syzygy/broken/wdl-bad-magic:test-data/syzygy
+    > isready
+    < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+    < readyok
+    > position fen 8/8/8/1n1R4/8/5K1k/8/8 w - - 0 1
+    > go depth 1 searchmoves d5b5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 1 time 1 pv d5b5 h3h4 b5a5 h4h3 a5h5
+    < bestmove d5b5 ponder h3h4
+    > go depth 1 searchmoves d5b5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 1 time 1 pv d5b5 h3h4 b5a5 h4h3 a5h5
+    < bestmove d5b5 ponder h3h4
+    > go depth 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < Corrupted table in file test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw
+    (the process ended with exit status 1)
+
+## syzygy-excluded-broken-table, with the intact tables alone
+
+Script:
+
+    > setoption name SyzygyPath value test-data/syzygy
+    > isready
+    > position fen 8/8/8/1n1R4/8/5K1k/8/8 w - - 0 1
+    > go depth 1 searchmoves d5b5
+    = bestmove
+    > go depth 1
+    = bestmove
+    > quit
+
+Output, 2026-12-13T15:01Z:
+
+    < Stockfish 19 by the Stockfish developers (see AUTHORS file)
+    > setoption name SyzygyPath value test-data/syzygy
+    > isready
+    < info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+    < readyok
+    > position fen 8/8/8/1n1R4/8/5K1k/8/8 w - - 0 1
+    > go depth 1 searchmoves d5b5
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score cp 20000 nodes 1 nps 1000 hashfull 0 tbhits 1 time 1 pv d5b5 h3h4 b5a5 h4h3 a5h5
+    < bestmove d5b5 ponder h3h4
+    > go depth 1
+    < info string Available processors: 0-17
+    < info string Using 1 thread
+    < info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+    < info string Network replica 1: Shared memory.
+    < info depth 1 seldepth 2 multipv 1 score mate 1 nodes 12 nps 12000 hashfull 0 tbhits 18 time 1 pv d5h5
+    < bestmove d5h5
+    > quit
+    (the process ended with exit status 0)

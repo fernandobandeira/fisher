@@ -12,6 +12,54 @@ use super::*;
 pub(super) const HANG_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[test]
+fn search_request_keeps_distinct_eligible_root_moves_in_legal_order() -> io::Result<()> {
+    // The promotion position and eligible moves come from eligible-root-moves.uci.
+    let position = parse_uci_fen("3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1").map_err(io::Error::other)?;
+    let expected: Vec<_> = position
+        .legal_moves()
+        .into_iter()
+        .filter(|&movement| {
+            matches!(
+                UciMove::from(movement).to_string().as_str(),
+                "b7b8r" | "b7b8b"
+            )
+        })
+        .collect();
+    assert_eq!(expected.len(), 2);
+    for command in [
+        "searchmoves b7b8 B7B8R b7b8r b7b8b",
+        "searchmoves b7b8b b7b8r",
+    ] {
+        let parameters = parse_go(command_tokens(command));
+        let request = search_request(position, Arc::default(), &parameters, NonZeroU8::MIN);
+        assert_eq!(request.eligible_root_moves, expected);
+    }
+    Ok(())
+}
+
+#[test]
+fn search_request_uses_all_root_moves_when_the_list_excludes_nothing() {
+    let position = Position::starting();
+    let every_move = position
+        .legal_moves()
+        .into_iter()
+        .map(UciMove::from)
+        .collect();
+    for searchmoves in [
+        Vec::new(),
+        UciMove::parse("e2e5").into_iter().collect(),
+        every_move,
+    ] {
+        let parameters = GoParameters {
+            searchmoves,
+            ..GoParameters::default()
+        };
+        let request = search_request(position, Arc::default(), &parameters, NonZeroU8::MIN);
+        assert_eq!(request.eligible_root_moves.as_slice(), []);
+    }
+}
+
+#[test]
 fn keeps_the_ponder_setting_after_rejected_changes() -> io::Result<()> {
     let (_, events) = mpsc::channel();
     let (requests, _) = mpsc::channel();
@@ -113,6 +161,7 @@ fn assert_depth_request(
     let expected = SearchRequest {
         position,
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         limits: Limits {
             depth: Some(depth),
             nodes: None,
@@ -132,6 +181,7 @@ fn assert_depth_request(
     let SearchRequest {
         position,
         earlier,
+        eligible_root_moves: _,
         limits,
         requested_variations,
         interrupt,

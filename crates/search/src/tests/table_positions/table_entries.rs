@@ -27,12 +27,53 @@ use super::{
     with_table::{FULL_WINDOW, PLY, ROOMY, at_ply, memory, search_to_the_end},
 };
 use crate::tests::{MemoryWithTable, search_depth};
-use crate::{Score, move_order::MoveKey, tests::comparison::move_text, transposition_table::Entry};
+use crate::{
+    MoveOrderMemory, Score, TablebaseProbing, move_order::MoveKey, tests::comparison::move_text,
+    transposition_table::Entry,
+};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn entry(memory: &MemoryWithTable, position: &Position) -> Option<Entry> {
     memory.table_entry(position.position_hash())
+}
+
+#[test]
+fn eligible_root_moves_do_not_leave_a_restricted_score_in_the_table() -> TestResult {
+    let position = Position::starting();
+    let movement = position
+        .legal_moves()
+        .into_iter()
+        .find(|&movement| move_text(movement) == "c2c3")
+        .ok_or("c2c3 must be legal from the starting position")?;
+    let mut memory = memory(ROOMY);
+    memory.order =
+        MoveOrderMemory::with_tablebase_probing(TablebaseProbing::default(), &[movement]);
+    let restricted = search_depth(&position, 1, NonZeroU8::MIN, &mut memory, || false)
+        .ok_or("the restricted depth did not finish")?;
+    assert_eq!(
+        restricted.variations,
+        [(Score::Centipawns(16), vec![movement])]
+    );
+    assert!(entry(&memory, &position).is_none());
+
+    memory.next_go();
+    let unrestricted = search_depth(&position, 1, NonZeroU8::MIN, &mut memory, || false)
+        .ok_or("the unrestricted depth did not finish")?;
+    // one-eligible-move.uci pins c2c3. eligible-root-moves.uci pins the
+    // unrestricted answer, and both use the reference minimax under the tables.
+    assert_eq!(unrestricted.score, Score::Centipawns(36));
+    assert_eq!(
+        unrestricted
+            .variations
+            .first()
+            .and_then(|(_, moves)| moves.first())
+            .copied()
+            .map(move_text)
+            .as_deref(),
+        Some("g1f3"),
+    );
+    Ok(())
 }
 
 /// The glossary's remaining depth: the plies left between a position and the

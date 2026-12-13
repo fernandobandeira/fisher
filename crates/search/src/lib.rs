@@ -73,9 +73,11 @@ impl From<FinishedResult> for SearchResult {
     }
 }
 
-/// What search remembers across depths of one go for the same root and tables.
+/// The eligible root moves, Syzygy settings, and search state shared across
+/// depths of one go for the same root and tables.
 #[derive(Default)]
 pub struct MoveOrderMemory {
+    eligible_root_moves: Vec<Move>,
     principal_variation: Vec<Move>,
     killers: Vec<KillerMoves>,
     history: History,
@@ -94,16 +96,20 @@ enum RootTablebase {
 }
 
 impl MoveOrderMemory {
-    /// Starts a go with the given Syzygy settings and no remembered moves.
+    /// Starts a go with the given Syzygy settings and eligible root moves
+    /// (see GLOSSARY.md). An empty slice means every legal root move.
+    /// Search keeps only legal moves, once each, in legal order. If none
+    /// of the supplied moves is legal, every root move is eligible.
     #[must_use]
-    pub fn with_tablebase_probing(options: TablebaseProbing) -> Self {
+    pub fn with_tablebase_probing(options: TablebaseProbing, eligible_root_moves: &[Move]) -> Self {
         Self {
+            eligible_root_moves: eligible_root_moves.to_vec(),
             tablebase_probing: options,
             ..Self::default()
         }
     }
 
-    /// Ranks the root moves once for a go and returns a best-ranked fallback
+    /// Ranks the eligible root moves once for a go and returns a best-ranked fallback
     /// for use when the search cannot finish its first depth. The count is one
     /// hit per ranked move on the call that ranks them, and zero on later calls.
     /// Reuse this memory only for the same root, earlier positions and tables.
@@ -124,6 +130,7 @@ impl MoveOrderMemory {
             self.root_tablebase = if let Some(ranked) = syzygy::rank_moves(
                 syzygy::Probing::new(tables, self.tablebase_probing),
                 root,
+                &self.eligible_root_moves,
                 &earlier,
             )? {
                 hits = u64::try_from(ranked.ranks.len()).unwrap_or(u64::MAX);
@@ -151,6 +158,7 @@ impl MoveOrderMemory {
 pub fn minimax(position: &Position, depth: u8) -> SearchResult {
     search_root_moves(
         position,
+        &[],
         depth,
         1,
         &[],
@@ -279,6 +287,7 @@ pub fn minimax_variations_with_tablebase(
     progress.tablebase_hits = root_hits;
     let result = match search_root_moves(
         position,
+        &memory.eligible_root_moves,
         depth,
         usize::from(requested.get()),
         previous,
@@ -408,6 +417,7 @@ impl RootVariation {
 
 fn search_root_moves(
     position: &Position,
+    eligible_root_moves: &[Move],
     depth: u8,
     requested: usize,
     previous: &[Move],
@@ -423,7 +433,7 @@ fn search_root_moves(
         });
     }
 
-    let moves = position.legal_moves();
+    let (moves, restricted) = root_moves(position, eligible_root_moves);
     let count = requested.min(moves.len());
     let mut ranked: Vec<RootVariation> = Vec::with_capacity(count);
     // Reuse one buffer per ply across sibling searches.
@@ -498,9 +508,10 @@ fn search_root_moves(
         );
     }
 
-    // A search restricted by rank cannot establish a transposition score
-    // for this position when reached through a different line.
-    if ranks.is_none()
+    // A score over only some root moves cannot establish the exact score
+    // for this position when reached through another line.
+    if !restricted
+        && ranks.is_none()
         && let Some(best) = ranked.first()
     {
         progress.table.remember(
@@ -524,6 +535,24 @@ fn search_root_moves(
             .map(|entry| (entry.reported_score(depth, ranks.is_some()), entry.moves))
             .collect(),
     })
+}
+
+/// Eligible root moves in legal order, and whether the list excludes any root moves.
+fn root_moves(position: &Position, eligible_root_moves: &[Move]) -> (Vec<Move>, bool) {
+    let legal = position.legal_moves();
+    if eligible_root_moves.is_empty() {
+        return (legal, false);
+    }
+    let eligible: Vec<_> = legal
+        .iter()
+        .copied()
+        .filter(|movement| eligible_root_moves.contains(movement))
+        .collect();
+    if eligible.is_empty() || eligible.len() == legal.len() {
+        (legal, false)
+    } else {
+        (eligible, true)
+    }
 }
 
 fn root_alpha(

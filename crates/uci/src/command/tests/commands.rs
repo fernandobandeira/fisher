@@ -90,7 +90,7 @@ fn parses_go_limits_and_ordered_searchmoves() -> Result<(), &'static str> {
     assert_eq!(
         parse_command(
             "go wtime 1000 btime 2000 winc 30 binc 40 movestogo 50 nodes 600 mate 7 \
-             movetime 800 searchmoves e2e4 d2d4 depth 9"
+             movetime 800 searchmoves E2E4 d2d4 a7a8p c2c3 depth 9"
         ),
         Input::Handled(Command::Go(GoParameters {
             wtime: Some(1000),

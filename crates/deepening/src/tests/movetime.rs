@@ -7,6 +7,7 @@ use super::*;
 fn timed_request(position: Position, millis: u64, infinite: bool) -> SearchRequest {
     SearchRequest {
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: std::num::NonZeroU8::MIN,
         position,
         limits: Limits {

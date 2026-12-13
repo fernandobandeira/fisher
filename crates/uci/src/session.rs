@@ -15,7 +15,7 @@ use std::{
 use deepening::{
     FinishedDepth, Game, Limits, SearchReport, SearchRequest, TablebaseCounts, TablebaseProbing,
 };
-use rules::Position;
+use rules::{Move, Position};
 
 use crate::{
     DEFAULT_MULTIPV, DEFAULT_PONDER, Response, UciMove,
@@ -667,8 +667,9 @@ fn search_request(
     parameters: &GoParameters,
     requested_variations: NonZeroU8,
 ) -> SearchRequest {
-    // TODO(fisher-7vo): Obey searchmoves and mate.
+    // TODO(fisher-6fu): Obey mate.
     SearchRequest {
+        eligible_root_moves: eligible_root_moves(&position, &parameters.searchmoves),
         position,
         earlier,
         requested_variations,
@@ -687,6 +688,19 @@ fn search_request(
         pondering: Arc::new(AtomicBool::new(parameters.ponder)),
         started: Instant::now(),
     }
+}
+
+fn eligible_root_moves(position: &Position, listed: &[UciMove]) -> Vec<Move> {
+    if listed.is_empty() {
+        return Vec::new();
+    }
+    let mut moves = position.legal_moves();
+    let legal_count = moves.len();
+    moves.retain(|&movement| listed.contains(&UciMove::from(movement)));
+    if moves.len() == legal_count {
+        moves.clear();
+    }
+    moves
 }
 
 /// Terminal positions report `info depth 0 score mate 0` for checkmate

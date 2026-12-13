@@ -83,7 +83,7 @@ fn a_stalemating_move_at_a_tablebase_root_is_a_draw() -> Result<(), Box<dyn std:
 
     let earlier = EarlierPositions::new(&[], &root);
     let probing = Probing::new(&tables, crate::TablebaseProbing::default());
-    let ranked = rank_moves(probing, &root, &earlier)?.ok_or("unranked root")?;
+    let ranked = rank_moves(probing, &root, &[], &earlier)?.ok_or("unranked root")?;
     // Qf7 covers g8. The white king covers g7 and h7. Black has
     // no legal move and is not in check, so D151 scores a draw.
     assert_eq!(ranked.ranks.get(index).ok_or("Qf7 has no rank")?.score, 0);

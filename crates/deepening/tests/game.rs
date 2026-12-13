@@ -38,6 +38,7 @@ fn go(
 ) -> Result<(Vec<Depth>, Option<Move>), Box<dyn Error>> {
     let request = SearchRequest {
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: NonZeroU8::MIN,
         position: Position::from_fen(fen)?,
         limits: Limits {

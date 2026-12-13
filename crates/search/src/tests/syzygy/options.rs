@@ -415,11 +415,14 @@ fn check_search(entries: usize, expected: usize) -> TestResult {
     for staged in staged_depths(PAST_ROOT_SCORES)? {
         if staged.depth == 1 {
             table.clear();
-            memory = MoveOrderMemory::with_tablebase_probing(TablebaseProbing {
-                syzygy_probe_depth: staged.settings.probe_depth,
-                fifty_move_rule: staged.settings.rule50,
-                syzygy_probe_limit: usize::from(staged.settings.limit),
-            });
+            memory = MoveOrderMemory::with_tablebase_probing(
+                TablebaseProbing {
+                    syzygy_probe_depth: staged.settings.probe_depth,
+                    fifty_move_rule: staged.settings.rule50,
+                    syzygy_probe_limit: usize::from(staged.settings.limit),
+                },
+                &[],
+            );
         }
         let tables = Tablebase::open(staged.directories)?;
         let root = Position::from_fen(staged.fen)?;

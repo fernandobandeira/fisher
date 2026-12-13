@@ -5,7 +5,7 @@ use tablebase::{Tablebase, Wdl};
 
 use crate::{
     draws::{EarlierPositions, fifty_move_draw},
-    play_legal_move,
+    play_legal_move, root_moves,
     syzygy::{Probing, TABLEBASE_WIN, pieces},
 };
 
@@ -34,6 +34,7 @@ pub(crate) struct RankedMoves {
 pub(crate) fn rank_moves(
     probing: Probing<'_>,
     root: &Position,
+    eligible_root_moves: &[Move],
     earlier: &EarlierPositions,
 ) -> io::Result<Option<RankedMoves>> {
     let piece_count = pieces(root).count();
@@ -51,7 +52,7 @@ pub(crate) fn rank_moves(
         distance_breaks_ties,
         fifty_move_rule: probing.settings.fifty_move_rule,
     };
-    let moves = root.legal_moves();
+    let (moves, _) = root_moves(root, eligible_root_moves);
     let (ranks, by_wdl) = match probe_moves(
         root,
         &moves,
@@ -76,7 +77,8 @@ pub(crate) fn rank_moves(
     };
     // min_by_key keeps the first move in legal order on a tie.
     let Some((best, rank)) = moves
-        .into_iter()
+        .iter()
+        .copied()
         .zip(ranks.iter().copied())
         .min_by_key(|(_, rank)| Reverse(rank.order))
     else {

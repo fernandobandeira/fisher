@@ -131,6 +131,11 @@ pub struct SearchRequest {
     pub position: Position,
     /// The earlier positions of the game, oldest first, excluding the root.
     pub earlier: Arc<[Position]>,
+    /// The eligible root moves (see GLOSSARY.md). An empty vector means
+    /// every legal root move. Search keeps only legal moves, once each,
+    /// in legal order. If none of the supplied moves is legal, every root
+    /// move is eligible.
+    pub eligible_root_moves: Vec<Move>,
     pub limits: Limits,
     pub requested_variations: NonZeroU8,
     pub interrupt: Arc<AtomicBool>,
@@ -400,7 +405,7 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
     mut limits: SearchLimits<'_>,
 ) -> io::Result<u64> {
     game.table.next_go();
-    let Some(fallback) = request.position.legal_moves().into_iter().next() else {
+    let Some(fallback) = fallback_root_move(request) else {
         let result = search::minimax(&request.position, 1);
         report(
             SearchReport::FinishedDepth(FinishedDepth {
@@ -418,7 +423,10 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
     };
 
     let elapsed = || now().duration_since(request.started);
-    let mut memory = MoveOrderMemory::with_tablebase_probing(game.tablebase_probing);
+    let mut memory = MoveOrderMemory::with_tablebase_probing(
+        game.tablebase_probing,
+        &request.eligible_root_moves,
+    );
     let ranked = if let Some(tables) = &game.tablebase {
         memory.prepare_tablebase(&request.position, &request.earlier, tables)?
     } else {
@@ -475,6 +483,16 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
         tablebase_hits,
     );
     Ok(limits.nodes)
+}
+
+fn fallback_root_move(request: &SearchRequest) -> Option<Move> {
+    let legal = request.position.legal_moves();
+    let eligible_root_moves = &request.eligible_root_moves;
+    legal
+        .iter()
+        .find(|movement| eligible_root_moves.is_empty() || eligible_root_moves.contains(movement))
+        .or_else(|| legal.first())
+        .copied()
 }
 
 #[cfg(test)]

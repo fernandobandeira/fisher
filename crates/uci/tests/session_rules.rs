@@ -4214,7 +4214,6 @@ fn staged_syzygy_option_verdicts() {
 // distance of at least one move. At A, h8g8 is legal (python-chess
 // 1.11.2), so this scripted score cannot describe a terminal position.
 #[test]
-#[ignore = "staged pending the recorded failure on a broken checker"]
 fn mate_zero_cannot_explain_an_early_end_with_a_legal_move() {
     let depths = scored_depths_at_a(&[(
         Score::Mate {

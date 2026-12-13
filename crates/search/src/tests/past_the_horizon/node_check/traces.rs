@@ -4,6 +4,8 @@
 //! Its hand-chosen evaluation only supplies the missing attempt outcomes.
 //! The node counts sampled here belong to the worked search.
 
+mod verdicts;
+
 use std::{collections::VecDeque, error::Error, num::NonZeroU8};
 
 use rules::Position;

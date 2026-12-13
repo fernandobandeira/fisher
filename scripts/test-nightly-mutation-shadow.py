@@ -28,6 +28,7 @@ NEXT = "2026-12-15"
 REVISION = FIXTURE["SHA"]
 TREE = "d" * 40
 PART_STEP_NUMBERS = {"checkout": 3, "execute": 7, "watchdog": 8, "upload": 9}
+FIRST_CHECKOUT_EXECUTION = "01:23:09"
 WORKFLOW = schedule.Workflow(31, FIXTURE["REPOSITORY"], 21, schedule.WORKFLOW_PATH,
                              sha256(TEMPLATE.read_bytes()).hexdigest())
 
@@ -44,6 +45,11 @@ def event(run_id, slot=0, **changes):
 def attempt(run, night, slot, *, ended=False, selection=None, result=None, execution=None):
     return {"run_id": run.run_id, "run_attempt": run.run_attempt, "night": night, "slot": slot,
             "ended": ended, "selection": selection, "result": result, "first_execution_at": execution}
+
+
+def part_template_steps():
+    part = TEMPLATE.read_text().split("  shadow-part:\n", 1)[1].split("\n  shadow-verdict:", 1)[0]
+    return ["Set up job", *re.split(r"^      - ", part, flags=re.M)[1:]]
 
 
 class Admission(unittest.TestCase):
@@ -84,6 +90,29 @@ class Admission(unittest.TestCase):
         overdue = schedule.observe(NIGHT, stamp("01:23:00", NEXT), [])["nights"][0]
         self.assertEqual([slot["status"] for slot in overdue["slots"]], ["no-record"] * 3)
         self.assertEqual(overdue["status"], "unknown")
+
+    def test_calendar_requires_selection_before_first_checkout_execution(self):
+        run = event(41)
+        occurrence = schedule.Occurrence(NIGHT, 0, run)
+        # These calendar rows exercise the ordering rule independently of the upload fixture.
+        for selected, execution, status, expected, reasons in (
+            ("01:23:08", FIRST_CHECKOUT_EXECUTION, "passed", "passed", []),
+            ("01:23:09", FIRST_CHECKOUT_EXECUTION, "passed", "pending", ["selection-not-before-execution"]),
+            ("01:23:09", "01:23:10", "passed", "passed", []),
+            ("01:23:09", FIRST_CHECKOUT_EXECUTION, "failed", "failed", []),
+            ("01:23:09", "01:23:10", "failed", "failed", []),
+        ):
+            with self.subTest(selected=selected, execution=execution, result=status):
+                selection = schedule.Admission(occurrence, stamp(selected), REVISION, TREE).calendar_selection()
+                checkout = {key: selection[key] for key in ("revision", "tree", "run_id", "run_attempt")}
+                row = attempt(run, NIGHT, 0, ended=True, selection=selection,
+                              result={**checkout, "status": status}, execution=stamp(execution))
+                report = schedule.observe(NIGHT, stamp("02:00:00"), [row])
+                night = report["nights"][0]
+                self.assertEqual(night["status"], expected)
+                self.assertEqual(night["reasons"], reasons)
+                self.assertEqual(len(night["passes"]), int(expected == "passed"))
+                self.assertEqual(len(report["failures"]), int(status == "failed"))
 
     def test_expired_slot_and_backward_snapshot(self):
         self.assertEqual(self.admit(event(11), "03:50:00"), ("expired-or-not-due", None))
@@ -275,7 +304,7 @@ class Uploads(unittest.TestCase):
         fixture.artifacts = fixture.artifacts[:3]
         self.expected = deepcopy(fixture.plan)
         self.bounds = {"selected_at": self.receipt.at, "attempt_started_at": stamp("01:23:00"),
-                       "first_execution_at": stamp("01:23:10"), "acquired_at": stamp("01:23:55"),
+                       "first_execution_at": stamp(FIRST_CHECKOUT_EXECUTION), "acquired_at": stamp("01:23:55"),
                        "attempt_ended_at": None, "attempt_conclusion": None}
 
     @staticmethod
@@ -288,6 +317,22 @@ class Uploads(unittest.TestCase):
         log.write_text(log.read_text().replace(f"mutation-part-{part}", schedule.physical_name(self.run, part))
                        .replace(f"Complete job name: part ({part})", f"Complete job name: Shadow nightly part {part}")
                        .replace("2026-12-01T01:00:", f"{NIGHT}T01:23:"))
+
+    def assert_first_checkout_execution(self):
+        commands = {}
+        for number, body in enumerate(part_template_steps(), start=1):
+            command = re.search(r"^        run: (scripts/[^\n]+)$", body, re.M)
+            if command:
+                commands[number] = command[1]
+        self.assertEqual(commands, {5: "scripts/install-rust-toolchain", 7: FIXTURE["EXECUTE"]})
+        names = {5: "Install the pinned Rust toolchain", 7: "Run " + FIXTURE["EXECUTE"]}
+        starts = []
+        for job in self.fixture.jobs:
+            for step in job["steps"]:
+                if step["number"] in commands and step["started_at"] is not None:
+                    self.assertEqual(step["name"], names[step["number"]])
+                    starts.append(step["started_at"])
+        self.assertEqual(self.bounds["first_execution_at"], min(starts))
 
     def verify(self, current=None):
         args, output = self.fixture.prepare_invocation(job_pages=True)
@@ -304,6 +349,7 @@ class Uploads(unittest.TestCase):
         return records, accepted
 
     def test_raw_shadow_receipts_map_only_verified_parts(self):
+        self.assert_first_checkout_execution()
         records, accepted = self.verify()
         self.assertEqual(accepted, [0, 1, 2])
         self.assertEqual(records[1]["physical_name"], f"nightly-mutation-{self.run.run_id}-1-part-1")
@@ -315,6 +361,20 @@ class Uploads(unittest.TestCase):
                                               expected_plan=self.expected, bounds=self.bounds)
         self.assertEqual([part for part in records if not records[part]["reasons"]], [])
         self.assertTrue((output / "attestation.json").is_file())
+
+    def test_first_checkout_execution_can_come_from_a_part_with_no_upload(self):
+        steps = deepcopy(self.fixture.jobs[0]["steps"][:5])
+        steps[-2]["completed_at"] = stamp("01:23:08")
+        steps[-1].update(started_at=stamp("01:23:08"), conclusion="failure")
+        self.fixture.jobs[3].update(status="completed", conclusion="failure", steps=steps,
+                                    started_at=stamp("01:23:01"), completed_at=stamp("01:23:09"))
+        self.bounds["first_execution_at"] = stamp("01:23:08")
+        self.assert_first_checkout_execution()
+        records, accepted = self.verify()
+        self.assertEqual(accepted, [0, 1, 2])
+        self.assertIn("Unexpected conclusion", records[3]["reasons"][0])
+        (self.source / "jobs" / "103.log").unlink()
+        self.assertEqual(self.verify()[1], [0, 1])
 
     def test_missing_and_shifted_observed_steps_are_rejected(self):
         self.fixture.jobs[0]["steps"].pop()
@@ -438,8 +498,7 @@ class Template(unittest.TestCase):
         self.assertIn("if: ${{ always() }}", source)
 
     def test_part_step_numbers_include_runner_setup(self):
-        part = TEMPLATE.read_text().split("  shadow-part:\n", 1)[1].split("\n  shadow-verdict:", 1)[0]
-        steps = ["Set up job", *re.findall(r"^      - (.*)$", part, re.M)]
+        steps = part_template_steps()
         selectors = {
             "checkout": "uses: actions/checkout@",
             "execute": "id: execute",

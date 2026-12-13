@@ -96,13 +96,26 @@ output directory and keep the original input bytes immutable. Pin the
 reviewed checkout and upload actions and the GitHub Actions jobs API step
 numbers in `expected_plan`. The runner reports `Set up job` at step 1.
 The template adds admission before checkout and verifies the pinned checkout
-before execution. Checkout, execution, watchdog copy and upload are therefore
-API steps 3, 7, 8 and 9. The plan uses the
-`Shadow nightly part N` job names with independently observed job IDs.
+before running its scripts. Checkout, mutation execution, watchdog copy and
+upload are API steps 3, 7, 8 and 9. The plan uses the `Shadow nightly part N`
+job names with independently observed job IDs.
 All 16 jobs must be present, including queued ones. The event SHA has
 already matched the fresh selected SHA at admission, so the attempt and
 job API head SHA must agree with the checkout. The selected tree belongs
 to that commit and the part job verifies it before executing.
+
+The independently trusted caller supplies `bounds["first_execution_at"]`
+from the earliest verified start of code from the selected checkout across
+the attempt. In this template, the first such command in each part is
+`scripts/install-rust-toolchain` at API step 5. A part that starts this
+script and fails before uploading still contributes its start time. The
+step 7 mutation start binds the report to its part. A finalized upload can
+support that binding while leaving earlier execution in other parts
+unobserved. Before accepting a pass, the caller must establish the actual
+first execution independently, including parts without verified reports,
+and the [calendar](nightly-mutation-calendar-draft.md) requires selection to
+be strictly earlier. An independently confirmed failure remains a failure
+at that boundary.
 
 The physical upload name is `nightly-mutation-R-A-part-N` for run R,
 attempt A and zero-based part N. The upload action disables overwrite.
@@ -136,9 +149,10 @@ inconclusive or terminal reads.
 
 The template exits with unknown if installed without adapters. Hosted use
 requires immutable occurrence attribution, an exact reviewed workflow identity,
-trusted time, authenticated main and attempt reads and one durable authority
-shared by all contenders and observers. A provider concurrency group can
-replace pending deliveries. The fixture SQLite transaction protects
+trusted time, authenticated main and attempt reads, independent first execution
+evidence and one durable authority shared by all contenders and observers.
+A provider concurrency group can replace pending deliveries.
+The fixture SQLite transaction protects
 cooperating local processes and cannot fence another runner or resolve an
 uncertain provider submission. Verify the shared authority and independent
 observer, including total trigger loss, delayed occurrence and pending

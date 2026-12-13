@@ -18,7 +18,9 @@
 ^test-data/
 ^strength/ordering-sample\.tsv$
 ^strength/ordering$
+^strength/parallel-ordering$
 ^strength/series$
 ^strength/ordering-threshold\.tsv$
 ^strength/test-ordering\.py$
+^strength/test-parallel-ordering\.py$
 ^strength/test-series\.py$

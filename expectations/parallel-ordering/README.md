@@ -7,10 +7,9 @@ by hand and checked with exact fractions (Python `fractions.Fraction`).
 Historical values were read from the job logs of three **Ordering sample**
 runs and from the committed sample. No value came from running fisher.
 
-No check reads this directory yet. The implementer of fisher-frkk adds the
-checks, shows each one failing on a broken copy, and chooses how to read
-these files. The column names here describe the observations; they are not
-a format the experiment has to write.
+[`strength/test-parallel-ordering.py`](../../strength/test-parallel-ordering.py)
+checks these observations in `scripts/check`. The tables describe the
+observations. The experiment records its raw evidence as JSON.
 
 ## The method, as these values read it
 

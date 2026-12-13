@@ -1,0 +1,121 @@
+# Staged on 2026-12-13 for fisher-7vo by an author who implements none of
+# it. See README.md, "With the tablebase".
+# Claim: at a root in the tablebase, every reported variation and every
+# bestmove of a finished depth starts with an eligible root move, and the
+# variations rank only the eligible root moves, by tablebase rank.
+# Sources: the owner's decision on fisher-7vo (2026-11-28): "MultiPV ranks
+# only the allowed moves"; fisher-r6y D12 and D13 with it (the number of
+# variations is the smaller of MultiPV and the number of distinct eligible
+# root moves); fisher-wkh.6 and fisher-r6y D154 (at a root in the tablebase
+# fisher searches the root moves of the best tablebase rank, fills MultiPV
+# rank by rank with the score ordering the moves inside a rank, and reports
+# each root move's table score: cp 20000 for a win, cp 0 for a draw,
+# cp -20000 for a loss). The tablebase ranks are Stockfish 19's root_probe
+# (sf_19, edb0d9d, src/syzygy/tbprobe.cpp lines 1790 to 1863) applied to
+# the results of python-chess 1.11.2 and shakmaty-syzygy 0.28.1 on
+# test-data/syzygy, which agree. Inside a rank the order, and every
+# principal variation, is that of ../syzygy/search/reference.py
+# --past-the-horizon --evaluation=tables, which probes nothing below these
+# roots (D137). syzygy-ranks.py derives each record below again and stops
+# if one differs; its output is syzygy-reference.txt. Stockfish 19 with the
+# same tables reports the same root moves in the same order of ranks, with
+# the same scores (syzygy-probes.txt); inside a rank its order is its own
+# search's.
+# A depth-1 total is literal at a MultiPV setting of 1: fisher searches the
+# eligible root moves of the best rank among them, each is played once, and
+# nothing is played past the horizon after any of them (D145). Every other
+# total reads {nodes}. tbhits reads {tbhits}, as in
+# ../uci/syzygy/options/cursed-root.uci.
+# Searched info spelling: fisher-r6y D41, with tbhits after nps (D130).
+# searchmoves comes last, as Stockfish reads it.
+# Run from the repository root, as the other sessions that set SyzygyPath.
+# The paths in this header are relative to expectations/searchmoves/, where
+# the session was staged.
+
+> setoption name SyzygyPath value test-data/syzygy
+< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+
+# Black to move. b6b5 is the only root move that wins, a5a4 the only one
+# that draws, and a5a6, a5b5 and a5b4 lose.
+> position fen 8/8/1p2K3/k7/8/6P1/8/8 b - - 0 1
+# No list: b6b5 has the best rank alone and is the only root move searched.
+> go depth 2
+< info depth 1 multipv 1 score cp 20000 nodes 1 nps {nps} tbhits {tbhits} time {time} pv b6b5
+< info depth 2 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv b6b5 e6f6
+< bestmove b6b5
+# b6b5 is not listed. The draw is the best rank among the eligible root
+# moves: a5a4 alone is searched, and its table score is reported.
+> go depth 2 searchmoves a5b4 a5a6 a5a4
+< info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} tbhits {tbhits} time {time} pv a5a4
+< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a4 e6f6
+< bestmove a5a4
+# Two eligible root moves of one rank, both losses: both are searched, and
+# the score below each orders them (a5b4 cp 10 and a5a6 cp -31 at depth 1,
+# cp -15 and cp -56 at depth 2). The table score is reported.
+> go depth 2 searchmoves a5a6 a5b4
+< info depth 1 multipv 1 score cp -20000 nodes 2 nps {nps} tbhits {tbhits} time {time} pv a5b4
+< info depth 2 multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5b4 e6f6
+< bestmove a5b4
+# The restriction ends at the next go.
+> go depth 1
+< info depth 1 multipv 1 score cp 20000 nodes 1 nps {nps} tbhits {tbhits} time {time} pv b6b5
+< bestmove b6b5
+
+# Three eligible root moves and MultiPV 3: the draw, then the two losses in
+# the order of their scores. b6b5 starts no variation.
+> setoption name MultiPV value 3
+> go depth 2 searchmoves a5a6 a5b4 a5a4
+< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a4
+< info depth 1 multipv 2 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5b4
+< info depth 1 multipv 3 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a6
+< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a4 e6f6
+< info depth 2 multipv 2 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5b4 e6f6
+< info depth 2 multipv 3 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a6 e6f6
+< bestmove a5a4
+# Two eligible root moves and MultiPV 3: two variations.
+> go depth 2 searchmoves a5a6 a5a4
+< info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a4
+< info depth 1 multipv 2 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a6
+< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a4 e6f6
+< info depth 2 multipv 2 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a6 e6f6
+< bestmove a5a4
+
+# White to move with king and rook against king: the tablebase ranks the
+# root moves by DTZ. a4b5 has the best rank alone, then a2c2, a2d2 and
+# a4b4, each alone; nine root moves share the next rank and a4a5 is last.
+# Every root move wins, so every table score is cp 20000 and only the root
+# move of each variation shows the order. By the score below them at depth
+# 1, a4b4 (cp 505) comes before a2d2 (cp 499) and a2c2 (cp 496): the
+# reverse of their tablebase ranks.
+> setoption name MultiPV value 1
+> position fen 8/1k6/8/8/K7/8/R7/8 w - - 0 1
+> go depth 1
+< info depth 1 multipv 1 score cp 20000 nodes 1 nps {nps} tbhits {tbhits} time {time} pv a4b5
+< bestmove a4b5
+# Every root move but a4b5: a2c2 is the best of the 13, and it alone is
+# searched.
+> go depth 2 searchmoves a2a1 a2b2 a2c2 a2d2 a2e2 a2f2 a2g2 a2h2 a2a3 a4a3 a4b3 a4b4 a4a5
+< info depth 1 multipv 1 score cp 20000 nodes 1 nps {nps} tbhits {tbhits} time {time} pv a2c2
+< info depth 2 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2c2 b7b6
+< bestmove a2c2
+# Three eligible root moves of three ranks and MultiPV 3: rank order, not
+# the listed order and not the order of the scores below them.
+> setoption name MultiPV value 3
+> go depth 2 searchmoves a4b4 a2d2 a2c2
+< info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2c2
+< info depth 1 multipv 2 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2d2
+< info depth 1 multipv 3 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a4b4
+< info depth 2 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2c2 b7b6
+< info depth 2 multipv 2 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2d2 b7c6
+< info depth 2 multipv 3 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a4b4 b7c6
+< bestmove a2c2
+# Thirteen eligible root moves and MultiPV 2: the best two of them.
+> setoption name MultiPV value 2
+> go depth 2 searchmoves a2a1 a2b2 a2c2 a2d2 a2e2 a2f2 a2g2 a2h2 a2a3 a4a3 a4b3 a4b4 a4a5
+< info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2c2
+< info depth 1 multipv 2 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2d2
+< info depth 2 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2c2 b7b6
+< info depth 2 multipv 2 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2d2 b7c6
+< bestmove a2c2
+> quit
+! exit

@@ -1,0 +1,71 @@
+# Staged on 2026-12-13 for fisher-7vo by an author who implements none of
+# it. See README.md, "With the tablebase".
+# Claim: at a root in the tablebase, the move fisher answers with before
+# depth 1 finishes is the eligible root move of the best tablebase rank
+# among the eligible root moves, never a root move that is not eligible.
+# Sources: the owner's decision on fisher-7vo (2026-11-28): "The
+# restriction applies to the held move before depth 1 finishes", with its
+# rules for a listed move that is not legal, a duplicate and a list with no
+# legal move; fisher-wkh.6 (fisher-r6y D128, D154), under which fisher
+# answers with a move of the best tablebase rank when no depth finished;
+# fisher-r6y D20 (go nodes 0 answers at once, with no info line). The
+# tablebase ranks are Stockfish 19's root_probe (sf_19, edb0d9d,
+# src/syzygy/tbprobe.cpp lines 1790 to 1863) applied to the results of
+# python-chess 1.11.2 and shakmaty-syzygy 0.28.1 on test-data/syzygy, which
+# agree: syzygy-ranks.py, output in syzygy-reference.txt. Stockfish 19 with
+# the same tables answers each list with the same move at go depth 1
+# (syzygy-probes.txt); go nodes 0 itself is not from Stockfish, which reads
+# it as no node limit.
+# Every expected move is the only eligible root move of its tablebase rank,
+# so no answer depends on the order of the legal moves, which nobody chose
+# (D73). syzygy-ranks.py derives each record below again and stops if one
+# differs.
+# Run from the repository root, as the other sessions that set SyzygyPath.
+# The paths in this header are relative to expectations/searchmoves/, where
+# the session was staged.
+
+> setoption name SyzygyPath value test-data/syzygy
+< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).
+
+# Black to move. b6b5 is the only root move that wins, a5a4 the only one
+# that draws, and a5a6, a5b5 and a5b4 lose.
+> position fen 8/8/1p2K3/k7/8/6P1/8/8 b - - 0 1
+# No list: every root move is eligible, and b6b5 has the best rank alone.
+> go nodes 0
+< bestmove b6b5
+# b6b5 is not listed. The draw is the best rank among the eligible root
+# moves, so fisher answers a5a4: not b6b5, which is not eligible, and not
+# the first listed move.
+> go nodes 0 searchmoves a5a6 a5b5 a5b4 a5a4
+< bestmove a5a4
+> go nodes 0 searchmoves a5a4 a5b4
+< bestmove a5a4
+# e2e4 is not a legal move here and is skipped; a5b4 counts once.
+> go nodes 0 searchmoves e2e4 a5b4 a5b4 a5a4
+< bestmove a5a4
+# No listed move is legal, so every root move is eligible: b6b5 again.
+> go nodes 0 searchmoves e2e4
+< bestmove b6b5
+# The restriction ends at the next go.
+> go nodes 0
+< bestmove b6b5
+
+# White to move with king and rook against king: the tablebase ranks the
+# root moves by DTZ. a4b5 has the best rank alone, then a2c2, a2d2 and
+# a4b4, each alone; nine root moves share the next rank and a4a5 is last.
+> position fen 8/1k6/8/8/K7/8/R7/8 w - - 0 1
+> go nodes 0
+< bestmove a4b5
+# Every root move but a4b5: a2c2 is the best of the 13.
+> go nodes 0 searchmoves a2a1 a2b2 a2c2 a2d2 a2e2 a2f2 a2g2 a2h2 a2a3 a4a3 a4b3 a4b4 a4a5
+< bestmove a2c2
+# Neither a4b5 nor a2c2 is listed.
+> go nodes 0 searchmoves a4b4 a2d2
+< bestmove a2d2
+# a4b4 ranks above a4b3 and above a4a5, whichever is listed first.
+> go nodes 0 searchmoves a4b3 a4b4
+< bestmove a4b4
+> go nodes 0 searchmoves a4b4 a4a5
+< bestmove a4b4
+> quit
+! exit

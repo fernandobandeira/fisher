@@ -1,0 +1,231 @@
+The tablebase ranks behind syzygy-fallback.uci and syzygy-ranking.uci (fisher-7vo).
+Written by syzygy-ranks.py on python-chess 1.11.2, with the shakmaty-syzygy
+probe of ../syzygy/shakmaty-probe and the tables of test-data/syzygy. The two witnesses agree
+on every position asked. The scores below a root move are those of
+../syzygy/search/reference.py --past-the-horizon --evaluation=tables.
+A rank is Stockfish 19's root_probe rank (MAX_DTZ is 262144).
+
+session syzygy-fallback.uci
+
+root 8/8/1p2K3/k7/8/6P1/8/8 b - - 0 1
+    WDL 2, DTZ 1 for the color to move; 5 root moves; ranked by DTZ, with the DTZ in the rank (rankDTZ): no; probing below the root: no
+    root move: WDL and DTZ after it (for the other color), root_probe's dtz, tablebase rank, table score (D154), whether nothing is played past the horizon after it, then the reference's score and variation below it at each depth
+    b6b5: WDL -2 DTZ -1 (resets the halfmove clock), dtz 1, rank 262144, cp 20000, quiet yes; depth 1 cp -28 pv b6b5; depth 2 cp -53 pv b6b5 e6f6
+    a5a4: WDL 0 DTZ 0, dtz 0, rank 0, cp 0, quiet yes; depth 1 cp -20 pv a5a4; depth 2 cp -45 pv a5a4 e6f6
+    a5a6: WDL 2 DTZ 1, dtz -2, rank -262144, cp -20000, quiet yes; depth 1 cp -31 pv a5a6; depth 2 cp -56 pv a5a6 e6f6
+    a5b5: WDL 2 DTZ 1, dtz -2, rank -262144, cp -20000, quiet yes; depth 1 cp -16 pv a5b5; depth 2 cp -41 pv a5b5 e6f6
+    a5b4: WDL 2 DTZ 1, dtz -2, rank -262144, cp -20000, quiet yes; depth 1 cp 10 pv a5b4; depth 2 cp -15 pv a5b4 e6f6
+
+> go nodes 0    (MultiPV 1)
+    eligible: a5a6(-262144) a5b5(-262144) a5b4(-262144) a5a4(0) b6b5(262144)
+    the root move of the best rank is eligible
+    < bestmove b6b5
+
+> go nodes 0 searchmoves a5a6 a5b5 a5b4 a5a4    (MultiPV 1)
+    eligible: a5a6(-262144) a5b5(-262144) a5b4(-262144) a5a4(0)
+    b6b5 (262144), the best rank, is not eligible and ranks above every eligible root move
+    < bestmove a5a4
+
+> go nodes 0 searchmoves a5a4 a5b4    (MultiPV 1)
+    eligible: a5b4(-262144) a5a4(0)
+    b6b5 (262144), the best rank, is not eligible and ranks above every eligible root move
+    < bestmove a5a4
+
+> go nodes 0 searchmoves e2e4 a5b4 a5b4 a5a4    (MultiPV 1)
+    eligible: a5b4(-262144) a5a4(0)
+    b6b5 (262144), the best rank, is not eligible and ranks above every eligible root move
+    < bestmove a5a4
+
+> go nodes 0 searchmoves e2e4    (MultiPV 1)
+    eligible: a5a6(-262144) a5b5(-262144) a5b4(-262144) a5a4(0) b6b5(262144)
+    the root move of the best rank is eligible
+    < bestmove b6b5
+
+> go nodes 0    (MultiPV 1)
+    eligible: a5a6(-262144) a5b5(-262144) a5b4(-262144) a5a4(0) b6b5(262144)
+    the root move of the best rank is eligible
+    < bestmove b6b5
+
+root 8/1k6/8/8/K7/8/R7/8 w - - 0 1
+    WDL 2, DTZ 11 for the color to move; 14 root moves; ranked by DTZ, with the DTZ in the rank (rankDTZ): yes; probing below the root: no
+    root move: WDL and DTZ after it (for the other color), root_probe's dtz, tablebase rank, table score (D154), whether nothing is played past the horizon after it, then the reference's score and variation below it at each depth
+    a4b5: WDL -2 DTZ -10, dtz 11, rank 262133, cp 20000, quiet yes; depth 1 cp 527 pv a4b5; depth 2 cp 515 pv a4b5 b7c7
+    a2c2: WDL -2 DTZ -12, dtz 13, rank 262131, cp 20000, quiet yes; depth 1 cp 496 pv a2c2; depth 2 cp 490 pv a2c2 b7b6
+    a2d2: WDL -2 DTZ -14, dtz 15, rank 262129, cp 20000, quiet yes; depth 1 cp 499 pv a2d2; depth 2 cp 481 pv a2d2 b7c6
+    a4b4: WDL -2 DTZ -16, dtz 17, rank 262127, cp 20000, quiet yes; depth 1 cp 505 pv a4b4; depth 2 cp 487 pv a4b4 b7c6
+    a4b3: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 505 pv a4b3; depth 2 cp 487 pv a4b3 b7c6
+    a4a3: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 490 pv a4a3; depth 2 cp 473 pv a4a3 b7c6
+    a2a3: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 490 pv a2a3; depth 2 cp 472 pv a2a3 b7c6
+    a2h2: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 489 pv a2h2; depth 2 cp 471 pv a2h2 b7c6
+    a2g2: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 487 pv a2g2; depth 2 cp 469 pv a2g2 b7c6
+    a2f2: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 490 pv a2f2; depth 2 cp 472 pv a2f2 b7c6
+    a2e2: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 489 pv a2e2; depth 2 cp 471 pv a2e2 b7c6
+    a2b2: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet no; depth 1 cp 473 pv a2b2 b7c6; depth 2 cp 473 pv a2b2 b7c6
+    a2a1: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 488 pv a2a1; depth 2 cp 470 pv a2a1 b7c6
+    a4a5: WDL -2 DTZ -22, dtz 23, rank 262121, cp 20000, quiet yes; depth 1 cp 500 pv a4a5; depth 2 cp 482 pv a4a5 b7c6
+
+> go nodes 0    (MultiPV 1)
+    eligible: a4b5(262133) a4a5(262121) a4b4(262127) a4b3(262123) a4a3(262123) a2a3(262123) a2h2(262123) a2g2(262123) a2f2(262123) a2e2(262123) a2d2(262129) a2c2(262131) a2b2(262123) a2a1(262123)
+    the root move of the best rank is eligible
+    < bestmove a4b5
+
+> go nodes 0 searchmoves a2a1 a2b2 a2c2 a2d2 a2e2 a2f2 a2g2 a2h2 a2a3 a4a3 a4b3 a4b4 a4a5    (MultiPV 1)
+    eligible: a4a5(262121) a4b4(262127) a4b3(262123) a4a3(262123) a2a3(262123) a2h2(262123) a2g2(262123) a2f2(262123) a2e2(262123) a2d2(262129) a2c2(262131) a2b2(262123) a2a1(262123)
+    a4b5 (262133), the best rank, is not eligible and ranks above every eligible root move
+    < bestmove a2c2
+
+> go nodes 0 searchmoves a4b4 a2d2    (MultiPV 1)
+    eligible: a4b4(262127) a2d2(262129)
+    a4b5 (262133), the best rank, is not eligible and ranks above every eligible root move
+    < bestmove a2d2
+
+> go nodes 0 searchmoves a4b3 a4b4    (MultiPV 1)
+    eligible: a4b4(262127) a4b3(262123)
+    a4b5 (262133), the best rank, is not eligible and ranks above every eligible root move
+    < bestmove a4b4
+
+> go nodes 0 searchmoves a4b4 a4a5    (MultiPV 1)
+    eligible: a4a5(262121) a4b4(262127)
+    a4b5 (262133), the best rank, is not eligible and ranks above every eligible root move
+    < bestmove a4b4
+
+session syzygy-ranking.uci
+
+root 8/8/1p2K3/k7/8/6P1/8/8 b - - 0 1
+    WDL 2, DTZ 1 for the color to move; 5 root moves; ranked by DTZ, with the DTZ in the rank (rankDTZ): no; probing below the root: no
+    root move: WDL and DTZ after it (for the other color), root_probe's dtz, tablebase rank, table score (D154), whether nothing is played past the horizon after it, then the reference's score and variation below it at each depth
+    b6b5: WDL -2 DTZ -1 (resets the halfmove clock), dtz 1, rank 262144, cp 20000, quiet yes; depth 1 cp -28 pv b6b5; depth 2 cp -53 pv b6b5 e6f6
+    a5a4: WDL 0 DTZ 0, dtz 0, rank 0, cp 0, quiet yes; depth 1 cp -20 pv a5a4; depth 2 cp -45 pv a5a4 e6f6
+    a5a6: WDL 2 DTZ 1, dtz -2, rank -262144, cp -20000, quiet yes; depth 1 cp -31 pv a5a6; depth 2 cp -56 pv a5a6 e6f6
+    a5b5: WDL 2 DTZ 1, dtz -2, rank -262144, cp -20000, quiet yes; depth 1 cp -16 pv a5b5; depth 2 cp -41 pv a5b5 e6f6
+    a5b4: WDL 2 DTZ 1, dtz -2, rank -262144, cp -20000, quiet yes; depth 1 cp 10 pv a5b4; depth 2 cp -15 pv a5b4 e6f6
+
+> go depth 2    (MultiPV 1)
+    eligible: a5a6(-262144) a5b5(-262144) a5b4(-262144) a5a4(0) b6b5(262144)
+    the root move of the best rank is eligible
+    depth 1 variation 1: b6b5 rank 262144 table score cp 20000, score below it cp -28
+    depth 2 variation 1: b6b5 rank 262144 table score cp 20000, score below it cp -53
+    < info depth 1 multipv 1 score cp 20000 nodes 1 nps {nps} tbhits {tbhits} time {time} pv b6b5
+    < info depth 2 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv b6b5 e6f6
+    < bestmove b6b5
+
+> go depth 2 searchmoves a5b4 a5a6 a5a4    (MultiPV 1)
+    eligible: a5a6(-262144) a5b4(-262144) a5a4(0)
+    b6b5 (262144), the best rank, is not eligible and ranks above every eligible root move
+    depth 1 variation 1: a5a4 rank 0 table score cp 0, score below it cp -20
+    depth 2 variation 1: a5a4 rank 0 table score cp 0, score below it cp -45
+    < info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} tbhits {tbhits} time {time} pv a5a4
+    < info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a4 e6f6
+    < bestmove a5a4
+
+> go depth 2 searchmoves a5a6 a5b4    (MultiPV 1)
+    eligible: a5a6(-262144) a5b4(-262144)
+    b6b5 (262144), the best rank, is not eligible and ranks above every eligible root move
+    depth 1 variation 1: a5b4 rank -262144 table score cp -20000, score below it cp 10
+    depth 2 variation 1: a5b4 rank -262144 table score cp -20000, score below it cp -15
+    < info depth 1 multipv 1 score cp -20000 nodes 2 nps {nps} tbhits {tbhits} time {time} pv a5b4
+    < info depth 2 multipv 1 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5b4 e6f6
+    < bestmove a5b4
+
+> go depth 1    (MultiPV 1)
+    eligible: a5a6(-262144) a5b5(-262144) a5b4(-262144) a5a4(0) b6b5(262144)
+    the root move of the best rank is eligible
+    depth 1 variation 1: b6b5 rank 262144 table score cp 20000, score below it cp -28
+    < info depth 1 multipv 1 score cp 20000 nodes 1 nps {nps} tbhits {tbhits} time {time} pv b6b5
+    < bestmove b6b5
+
+> go depth 2 searchmoves a5a6 a5b4 a5a4    (MultiPV 3)
+    eligible: a5a6(-262144) a5b4(-262144) a5a4(0)
+    b6b5 (262144), the best rank, is not eligible and ranks above every eligible root move
+    depth 1 variation 1: a5a4 rank 0 table score cp 0, score below it cp -20
+    depth 1 variation 2: a5b4 rank -262144 table score cp -20000, score below it cp 10
+    depth 1 variation 3: a5a6 rank -262144 table score cp -20000, score below it cp -31
+    depth 2 variation 1: a5a4 rank 0 table score cp 0, score below it cp -45
+    depth 2 variation 2: a5b4 rank -262144 table score cp -20000, score below it cp -15
+    depth 2 variation 3: a5a6 rank -262144 table score cp -20000, score below it cp -56
+    < info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a4
+    < info depth 1 multipv 2 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5b4
+    < info depth 1 multipv 3 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a6
+    < info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a4 e6f6
+    < info depth 2 multipv 2 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5b4 e6f6
+    < info depth 2 multipv 3 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a6 e6f6
+    < bestmove a5a4
+
+> go depth 2 searchmoves a5a6 a5a4    (MultiPV 3)
+    eligible: a5a6(-262144) a5a4(0)
+    b6b5 (262144), the best rank, is not eligible and ranks above every eligible root move
+    depth 1 variation 1: a5a4 rank 0 table score cp 0, score below it cp -20
+    depth 1 variation 2: a5a6 rank -262144 table score cp -20000, score below it cp -31
+    depth 2 variation 1: a5a4 rank 0 table score cp 0, score below it cp -45
+    depth 2 variation 2: a5a6 rank -262144 table score cp -20000, score below it cp -56
+    < info depth 1 multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a4
+    < info depth 1 multipv 2 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a6
+    < info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a4 e6f6
+    < info depth 2 multipv 2 score cp -20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a5a6 e6f6
+    < bestmove a5a4
+
+root 8/1k6/8/8/K7/8/R7/8 w - - 0 1
+    WDL 2, DTZ 11 for the color to move; 14 root moves; ranked by DTZ, with the DTZ in the rank (rankDTZ): yes; probing below the root: no
+    root move: WDL and DTZ after it (for the other color), root_probe's dtz, tablebase rank, table score (D154), whether nothing is played past the horizon after it, then the reference's score and variation below it at each depth
+    a4b5: WDL -2 DTZ -10, dtz 11, rank 262133, cp 20000, quiet yes; depth 1 cp 527 pv a4b5; depth 2 cp 515 pv a4b5 b7c7
+    a2c2: WDL -2 DTZ -12, dtz 13, rank 262131, cp 20000, quiet yes; depth 1 cp 496 pv a2c2; depth 2 cp 490 pv a2c2 b7b6
+    a2d2: WDL -2 DTZ -14, dtz 15, rank 262129, cp 20000, quiet yes; depth 1 cp 499 pv a2d2; depth 2 cp 481 pv a2d2 b7c6
+    a4b4: WDL -2 DTZ -16, dtz 17, rank 262127, cp 20000, quiet yes; depth 1 cp 505 pv a4b4; depth 2 cp 487 pv a4b4 b7c6
+    a4b3: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 505 pv a4b3; depth 2 cp 487 pv a4b3 b7c6
+    a4a3: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 490 pv a4a3; depth 2 cp 473 pv a4a3 b7c6
+    a2a3: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 490 pv a2a3; depth 2 cp 472 pv a2a3 b7c6
+    a2h2: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 489 pv a2h2; depth 2 cp 471 pv a2h2 b7c6
+    a2g2: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 487 pv a2g2; depth 2 cp 469 pv a2g2 b7c6
+    a2f2: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 490 pv a2f2; depth 2 cp 472 pv a2f2 b7c6
+    a2e2: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 489 pv a2e2; depth 2 cp 471 pv a2e2 b7c6
+    a2b2: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet no; depth 1 cp 473 pv a2b2 b7c6; depth 2 cp 473 pv a2b2 b7c6
+    a2a1: WDL -2 DTZ -20, dtz 21, rank 262123, cp 20000, quiet yes; depth 1 cp 488 pv a2a1; depth 2 cp 470 pv a2a1 b7c6
+    a4a5: WDL -2 DTZ -22, dtz 23, rank 262121, cp 20000, quiet yes; depth 1 cp 500 pv a4a5; depth 2 cp 482 pv a4a5 b7c6
+
+> go depth 1    (MultiPV 1)
+    eligible: a4b5(262133) a4a5(262121) a4b4(262127) a4b3(262123) a4a3(262123) a2a3(262123) a2h2(262123) a2g2(262123) a2f2(262123) a2e2(262123) a2d2(262129) a2c2(262131) a2b2(262123) a2a1(262123)
+    the root move of the best rank is eligible
+    depth 1 variation 1: a4b5 rank 262133 table score cp 20000, score below it cp 527
+    < info depth 1 multipv 1 score cp 20000 nodes 1 nps {nps} tbhits {tbhits} time {time} pv a4b5
+    < bestmove a4b5
+
+> go depth 2 searchmoves a2a1 a2b2 a2c2 a2d2 a2e2 a2f2 a2g2 a2h2 a2a3 a4a3 a4b3 a4b4 a4a5    (MultiPV 1)
+    eligible: a4a5(262121) a4b4(262127) a4b3(262123) a4a3(262123) a2a3(262123) a2h2(262123) a2g2(262123) a2f2(262123) a2e2(262123) a2d2(262129) a2c2(262131) a2b2(262123) a2a1(262123)
+    a4b5 (262133), the best rank, is not eligible and ranks above every eligible root move
+    depth 1 variation 1: a2c2 rank 262131 table score cp 20000, score below it cp 496
+    depth 2 variation 1: a2c2 rank 262131 table score cp 20000, score below it cp 490
+    < info depth 1 multipv 1 score cp 20000 nodes 1 nps {nps} tbhits {tbhits} time {time} pv a2c2
+    < info depth 2 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2c2 b7b6
+    < bestmove a2c2
+
+> go depth 2 searchmoves a4b4 a2d2 a2c2    (MultiPV 3)
+    eligible: a4b4(262127) a2d2(262129) a2c2(262131)
+    a4b5 (262133), the best rank, is not eligible and ranks above every eligible root move
+    depth 1 variation 1: a2c2 rank 262131 table score cp 20000, score below it cp 496
+    depth 1 variation 2: a2d2 rank 262129 table score cp 20000, score below it cp 499
+    depth 1 variation 3: a4b4 rank 262127 table score cp 20000, score below it cp 505
+    depth 2 variation 1: a2c2 rank 262131 table score cp 20000, score below it cp 490
+    depth 2 variation 2: a2d2 rank 262129 table score cp 20000, score below it cp 481
+    depth 2 variation 3: a4b4 rank 262127 table score cp 20000, score below it cp 487
+    < info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2c2
+    < info depth 1 multipv 2 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2d2
+    < info depth 1 multipv 3 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a4b4
+    < info depth 2 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2c2 b7b6
+    < info depth 2 multipv 2 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2d2 b7c6
+    < info depth 2 multipv 3 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a4b4 b7c6
+    < bestmove a2c2
+
+> go depth 2 searchmoves a2a1 a2b2 a2c2 a2d2 a2e2 a2f2 a2g2 a2h2 a2a3 a4a3 a4b3 a4b4 a4a5    (MultiPV 2)
+    eligible: a4a5(262121) a4b4(262127) a4b3(262123) a4a3(262123) a2a3(262123) a2h2(262123) a2g2(262123) a2f2(262123) a2e2(262123) a2d2(262129) a2c2(262131) a2b2(262123) a2a1(262123)
+    a4b5 (262133), the best rank, is not eligible and ranks above every eligible root move
+    depth 1 variation 1: a2c2 rank 262131 table score cp 20000, score below it cp 496
+    depth 1 variation 2: a2d2 rank 262129 table score cp 20000, score below it cp 499
+    depth 2 variation 1: a2c2 rank 262131 table score cp 20000, score below it cp 490
+    depth 2 variation 2: a2d2 rank 262129 table score cp 20000, score below it cp 481
+    < info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2c2
+    < info depth 1 multipv 2 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2d2
+    < info depth 2 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2c2 b7b6
+    < info depth 2 multipv 2 score cp 20000 nodes {nodes} nps {nps} tbhits {tbhits} time {time} pv a2d2 b7c6
+    < bestmove a2c2
+
+21 searches derived; every record of both sessions is the derivation's.

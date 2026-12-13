@@ -13,6 +13,11 @@ stays literal only where the horizon is quiet (D145), the promotion position
 is new, and two cases moved to other moves of the starting position. See
 [Restaged past the horizon under the tables](#restaged-past-the-horizon-under-the-tables-fisher-ycgn).
 
+Two sessions were added on 2026-12-13 for fisher-7vo, by an author who
+implements none of it: `syzygy-fallback.uci` and `syzygy-ranking.uci`, for a
+root in the tablebase. Nothing staged before them changed. See
+[With the tablebase](#with-the-tablebase-fisher-7vo).
+
 The behaviour is the owner's decision on fisher-7vo (2026-11-28). In short:
 `searchmoves` restricts the root moves only. Each listed move is resolved
 against the position; a listed move that is not legal is skipped, and a
@@ -33,8 +38,13 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`searchmoves-first.uci`](searchmoves-first.uci) | `searchmoves` before other words (`depth 5`, `nodes 0`), and `searchmoves` alone at the default depth of 4. Not from Stockfish. |
 | [`held-move.uci`](held-move.uci) | The answer before depth 1 finishes (`go nodes 0`) and the held move under `go infinite`. |
 | [`tied-list-order.uci`](tied-list-order.uci) | Two tied eligible root moves listed in both orders. It fails on its own a search that ignores the restriction; the tie-breaking claim needs the runner assertions in [Activation](#activation). |
+| [`syzygy-fallback.uci`](syzygy-fallback.uci) | At a root in the tablebase, the answer before depth 1 finishes (`go nodes 0`) when the root move of the best tablebase rank is not eligible. |
+| [`syzygy-ranking.uci`](syzygy-ranking.uci) | At a root in the tablebase, the finished depths: scores, variations, `bestmove` and MultiPV over the eligible root moves, in the order of their tablebase ranks. |
 | [`go-parameters-case.txt`](go-parameters-case.txt) | The successor of the ignored `searchmoves` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): one eligible root move, d2d4. |
 | [`restaged.py`](restaged.py) | fisher-ycgn: runs `reference.py --past-the-horizon --evaluation=tables` on every search of the sessions, compares it with a search with cutoffs that also applies D121, and checks D145 for the node totals. |
+| [`syzygy-ranks.py`](syzygy-ranks.py) | fisher-7vo: derives every record of the two tablebase sessions from the tablebase rank of each root move (python-chess and shakmaty-syzygy) and compares it with the session. |
+| [`syzygy-reference.txt`](syzygy-reference.txt) | Its output: every root move of the two roots with its rank and table score, and for each search the eligible root moves and the records derived. |
+| [`syzygy-probes.txt`](syzygy-probes.txt) | Stockfish 19's raw input and output for the two tablebase sessions, with the committed tables. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every Stockfish-order session, one fresh process per probe. |
 | [`reference.py`](reference.py) | The plain minimax restricted at the root that gives the scores and principal variations. fisher-esh.2 added the switch `--past-the-horizon` for fisher-esh.3 ([`../past-the-horizon/`](../past-the-horizon/README.md)), and fisher-b2e.2 the switch `--evaluation=tables`; without them the output is unchanged. |
 | [`reference.txt`](reference.txt) | Its output for every position, depth and list of moves used here: the first staging's, then fisher-ycgn's with both switches, the search for the new promotion position and the output of `restaged.py`. |
@@ -260,6 +270,9 @@ give check within two plies, and the same rule gives the same 22;
 `{nodes}`. The row's wording is the owner's, so it is left as it was; see
 [Restaged past the horizon under the tables](#restaged-past-the-horizon-under-the-tables-fisher-ycgn).
 
+The two claims at a root in the tablebase have their own table in
+[With the tablebase](#with-the-tablebase-fisher-7vo).
+
 ## Known differences from Stockfish
 
 - **Words after the list.** Stockfish reads every word after `searchmoves`
@@ -376,18 +389,247 @@ The owner's eligibility rules, the probes and the claims did not change.
 | `tied-list-order.uci` | b2b3 and h2h4, tied at `cp -3`, in place of e2e4 and d2d4 | e2e4 and d2d4 no longer tie under the tables |
 | `go-parameters-case.txt` | d2d4 at `cp 35`, `-1`, `35`, `0`, variations literal at depths 1 to 3, depth-2 total `{nodes}` | The tables; D145 |
 
+## With the tablebase (fisher-7vo)
+
+Staged on 2026-12-13 for fisher-7vo by an author who implements none of it,
+for the evidence the owner asked for that the restriction also holds where
+the Syzygy tables choose the move. No test plays these two sessions until
+fisher-7vo activates them with the others ([Activation](#activation)).
+Nothing here comes from fisher.
+
+At a root in the tablebase fisher does not choose by its search alone
+(fisher-wkh.6; fisher-r6y D128, D137 and D154). It gives each root move a
+tablebase rank, as Stockfish 19's `rank_root_moves` does. It searches only
+the root moves of the best rank. Under MultiPV it fills the variations rank
+by rank, with the score ordering the root moves inside a rank. It reports
+each root move's table score in place of the searched score. Before depth 1
+finishes it answers with a root move of the best rank. Each of those steps
+could look at a root move that is not eligible. The two sessions test that
+none does:
+
+| Claim | Proved wrong by | Expected value from | Session |
+|---|---|---|---|
+| Before depth 1 finishes, fisher answers with the eligible root move of the best tablebase rank among the eligible root moves | `go nodes 0 searchmoves ...` answers a root move that is not eligible, or an eligible root move of a worse rank | The owner's decision on fisher-7vo ("The restriction applies to the held move before depth 1 finishes"), fisher-wkh.6, and the ranks of `syzygy-ranks.py` | `syzygy-fallback` |
+| At every finished depth each variation and `bestmove` starts with an eligible root move, and the variations rank only the eligible root moves, by tablebase rank and inside a rank by score | A variation or `bestmove` starts with a root move that is not eligible; the variations are not in the order of the ranks; their number differs from min(MultiPV, eligible root moves); a score is not the root move's table score | The owner's decision ("MultiPV ranks only the allowed moves"), D12, D13, D154, the ranks of `syzygy-ranks.py`, and `../syzygy/search/reference.py` inside a rank | `syzygy-ranking` |
+
+### The two roots
+
+Both roots have a halfmove clock of 0 and use the committed tables of
+[`test-data/syzygy/`](../../test-data/syzygy/README.md) alone, DTZ files
+included, so `root_probe` ranks every root move (the ranking by DTZ) and
+nothing is probed below the root (D137). In each, one root move has the
+best rank alone, and every restricted list leaves it out. A search that
+ignores the list therefore fails every restricted record. `syzygy-ranks.py`
+checks, for every such list, that the root move left out ranks strictly
+above every eligible root move.
+
+**Three results:** `8/8/1p2K3/k7/8/6P1/8/8 b - - 0 1`, a king and a pawn
+each, Black to move. One root move wins, one draws and three lose.
+
+| Root move | Result after it | Tablebase rank | Table score (D154) | Score below it at depths 1 and 2 |
+|---|---|---|---|---|
+| b6b5 (never listed) | win | 262144 | cp 20000 | cp -28, cp -53 |
+| a5a4 | draw | 0 | cp 0 | cp -20, cp -45 |
+| a5b4 | loss | -262144 | cp -20000 | cp 10, cp -15 |
+| a5b5 | loss | -262144 | cp -20000 | cp -16, cp -41 |
+| a5a6 | loss | -262144 | cp -20000 | cp -31, cp -56 |
+
+The score below a root move is what the search alone would say of it. It
+puts a5b4, which loses, first at both depths and b6b5, the only win, fourth.
+So this root also fails a search that obeys the list but then chooses by its
+score: it answers a5b4 where the tablebase says a5a4.
+
+**Ranks by DTZ:** `8/1k6/8/8/K7/8/R7/8 w - - 0 1`, king and rook against
+king, White to move. Every root move wins. With three pieces and no pawn,
+Stockfish 19 counts the DTZ in the rank (`rankDTZ`, set where `dtz_is_dtm`
+holds), so a root move that wins sooner ranks higher.
+
+| Root move | DTZ, counted from the root | Tablebase rank | Score below it at depths 1 and 2 |
+|---|---|---|---|
+| a4b5 (never listed) | 11 | 262133 | cp 527, cp 515 |
+| a2c2 | 13 | 262131 | cp 496, cp 490 |
+| a2d2 | 15 | 262129 | cp 499, cp 481 |
+| a4b4 | 17 | 262127 | cp 505, cp 487 |
+| a4b3, a4a3, a2a3, a2h2, a2g2, a2f2, a2e2, a2b2, a2a1 | 21 | 262123 | cp 505 to cp 473, cp 487 to cp 469 |
+| a4a5 | 23 | 262121 | cp 500, cp 482 |
+
+Every table score here is cp 20000, so only the root move of each variation
+shows the order. At depth 1 the scores below a2c2, a2d2 and a4b4 run the
+other way from their ranks (cp 496, cp 499, cp 505).
+
+Both roots were found by a throwaway random search over the 3 and 4 piece
+tables, which is not kept. It looked for one root move alone at the best
+rank, a second alone at the next, and nothing played past the horizon after
+the root moves the sessions list. `syzygy-ranks.py` checks each property a
+record relies on and writes nothing when one fails.
+[`syzygy-reference.txt`](syzygy-reference.txt) lists every root move of both
+roots with the WDL and DTZ after it, and for each search its eligible root
+moves, their ranks and the records derived.
+
+### The lists
+
+| Root | Listed after `searchmoves` | Eligible root moves | Expected |
+|---|---|---|---|
+| Three results | (no list) | all 5 | b6b5 |
+| | `a5a6 a5b5 a5b4 a5a4` | every root move but b6b5 | a5a4 |
+| | `a5a4 a5b4`, `a5b4 a5a6 a5a4`, `a5a6 a5a4` | as listed | a5a4 |
+| | `e2e4 a5b4 a5b4 a5a4` (one not legal, one twice) | a5b4, a5a4 | a5a4 |
+| | `e2e4` (none legal) | all 5 | b6b5 |
+| | `a5a6 a5b4` (two losses, one rank) | as listed | a5b4, by its score |
+| Ranks by DTZ | (no list) | all 14 | a4b5 |
+| | the 13 root moves but a4b5 | as listed | a2c2; with MultiPV 2, a2c2 then a2d2 |
+| | `a4b4 a2d2` | as listed | a2d2 |
+| | `a4b3 a4b4`, `a4b4 a4a5` | as listed | a4b4 |
+| | `a4b4 a2d2 a2c2` with MultiPV 3 | as listed | a2c2, a2d2, a4b4 |
+
+### Where the values come from
+
+- **The tablebase ranks.** Stockfish 19's `root_probe`
+  (`src/syzygy/tbprobe.cpp` lines 1790 to 1863 at `sf_19`, `edb0d9d`), as
+  [`../syzygy/search/README.md`](../syzygy/search/README.md#the-root-positions)
+  describes it, applied by `rank_root_moves` of `../syzygy/search/search.py`
+  to the WDL and DTZ after each root move. python-chess 1.11.2 and
+  shakmaty-syzygy 0.28.1, the two witnesses of D131, give those and agree on
+  every position; the script stops if they do not.
+- **The table scores.** D154: cp 20000 for a win, cp 0 for a draw and
+  cp -20000 for a loss, from the rank as `../syzygy/options/options.py`
+  takes it (`root_probe`'s bound, line 1805).
+- **The eligible root moves.** The owner's decision of 2026-11-28, as at
+  the top of this README.
+- **Before depth 1 finishes.** fisher-wkh.6 answers with a move of the best
+  tablebase rank when no depth finished, and the owner's decision restricts
+  that move to the eligible root moves. In every list of `syzygy-fallback`
+  one eligible root move holds the best rank among them alone, so the
+  expected move does not depend on the order of the legal moves (D73).
+- **Finished depths.** The eligible root moves by rank, and inside a rank by
+  the score below the root move, from `../syzygy/search/reference.py
+  --past-the-horizon --evaluation=tables`. A principal variation is literal
+  where that reference gives exactly one and it has no move beyond the
+  depth, which is every variation here.
+- **Node totals.** At a MultiPV setting of 1, a depth-1 total is the number
+  of eligible root moves of the best rank among them: only those are
+  searched (fisher-wkh.6), each is played once, and nothing is played past
+  the horizon after any of them (D145). That gives 1 where one eligible
+  root move holds the best rank and 2 for `a5a6 a5b4`. Every other total
+  reads `{nodes}`.
+- **Stockfish 19** with the same tables, in
+  [`syzygy-probes.txt`](syzygy-probes.txt): for every list of both sessions
+  it answers with the expected root move, starts every variation with an
+  eligible root move, orders the ranks as expected under MultiPV and reports
+  the same table scores. For the lists of `syzygy-fallback` it was asked
+  `go depth 1`, since it reads `go nodes 0` as no limit. Its order of a5a6
+  and a5b4, two root moves of one rank, is its own search's (a5a6 first) and
+  is not used.
+
+**The derivation was checked against fisher's search without a list.** The
+order inside a rank and the variations rest on the reference standing for
+fisher's search below a root in the tablebase. That was checked where main
+can already be asked: with no list, MultiPV 5 on the first root and MultiPV 4
+on the second, the records `syzygy-ranks.py` derives for `go depth 2` were
+played by the runner against fisher at `ae08c0e2` and all matched (ranks in
+order, a5b4 before a5b5 before a5a6 inside the losses, every variation). The
+run supplied no value.
+
+### What a wrong search gives
+
+| Slip | What it sends | Fails at |
+|---|---|---|
+| Ignores the list | b6b5 and a4b5 | Every restricted record of both sessions |
+| Obeys the list, but before depth 1 answers the first eligible legal move | a5b4 for `a5a6 a5b5 a5b4 a5a4`, and a2a1 for the 13 (fisher at `ae08c0e2`, with no `SyzygyPath`, answers `go nodes 0` on these roots with a5b4 and a2a1) | `syzygy-fallback`, both roots |
+| Obeys the list, but before depth 1 answers the first listed move | a5a6, a5b4, a2a1, a4b4 or a4b3 | `syzygy-fallback`: the expected move is listed first in two lists only (`a5a4 a5b4` and `a4b4 a4a5`) |
+| Obeys the list, but orders the eligible root moves by score, not by rank | a5b4 at cp 10 for `a5b4 a5a6 a5a4`; a4b4, a2d2, a2c2 at depth 1 | `syzygy-ranking`, both roots |
+| Takes the best rank from every root move, not from the eligible ones | b6b5, or no variation at all, since no eligible root move has that rank | Every restricted record |
+| Searches every eligible root move at a root in the tablebase | `nodes 3` at depth 1 for `a5b4 a5a6 a5a4` | `syzygy-ranking`, where `nodes 1` is expected |
+| Counts MultiPV against the legal moves | Three variations for `a5a6 a5a4` | `syzygy-ranking` |
+| Keeps the restriction, or the ranks of the eligible root moves, for the next `go` | a5a4 where no move is listed | The `go` with no list that follows a restricted one, in both sessions |
+
+### Runs against fisher at ae08c0e2
+
+On 2026-12-13, in a throwaway worktree of `origin/main` at `ae08c0e2`, the
+current runner played copies of both sessions in
+`expectations/uci/searchmoves/`, registered under `play_transcript` by a
+throwaway change to `crates/fisher/tests/transcripts.rs`. Nothing of it was
+committed and no value came from it. fisher at `ae08c0e2` ignores
+`searchmoves`.
+
+| Session | Failed at | fisher sent |
+|---|---|---|
+| `syzygy-fallback.uci` | line 40, `bestmove a5a4` | `bestmove b6b5` |
+| `syzygy-ranking.uci` | line 49, `cp 0 nodes 1 ... pv a5a4` | `cp 20000 nodes 1 ... tbhits 5 ... pv b6b5` |
+
+Each fails at its first restricted search, because fisher answers with the
+root move the list leaves out. The records before it, where no move is
+listed, matched. A copy of each session with only the searches that must
+already hold (no list, and `searchmoves e2e4`, where no listed move is
+legal) passed: seven searches, the `Found` line and the literal `nodes 1`
+among them. So the two sessions wait on the restriction alone.
+
+### What these two sessions do not pin
+
+- **Several eligible root moves at the best rank, before depth 1.** fisher
+  then answers the first of them in the order of the legal moves, which has
+  no source outside fisher for these roots (D73). No list here has such a
+  tie; `syzygy-ranks.py` refuses one.
+- **`tbhits` as a number.** It reads `{tbhits}`, as in the other sessions at
+  a root in the tablebase. Stockfish 19 counts one hit per eligible root
+  move it ranks (3 for `a5b4 a5a6 a5a4`, 13 for the 13), and counts a
+  duplicate twice (3 for `e2e4 a5b4 a5b4 a5a4`). fisher at `ae08c0e2`
+  counts every root move (5 and 14). Whether fisher's count follows the
+  list is left to fisher-7vo under "do what Stockfish does".
+- **`stop` before depth 1 under `go infinite`.** The sessions reach "before
+  depth 1" with `go nodes 0` only, as `held-move.uci` does: a transcript
+  cannot make a `stop` arrive before depth 1 finishes.
+- **A root ranked by WDL**, where DTZ files are missing, and a cursed win
+  or a blessed loss. Both roots use the committed tables with DTZ.
+- **A tie in score inside a rank.** At depth 3 a5b5 and a5b4 tie; the
+  sessions stop at depth 2.
+
+### Producing the files again
+
+From this directory, with python-chess 1.11.2 and the shakmaty-syzygy probe
+of [`../syzygy/README.md`](../syzygy/README.md#producing-the-files-again)
+(any path serves for the virtual environment and the probe):
+
+```sh
+python3 -m venv /tmp/syzygy-venv && /tmp/syzygy-venv/bin/pip install chess==1.11.2
+cargo build --release --manifest-path ../syzygy/shakmaty-probe/Cargo.toml --target-dir /tmp/syzygy-probe
+/tmp/syzygy-venv/bin/python -I syzygy-ranks.py /tmp/syzygy-probe/release/shakmaty-probe
+```
+
+It takes about a second and writes `syzygy-reference.txt` again, byte for
+byte. It was seen to stop, and write nothing, on two broken copies of the
+sessions: `bestmove b6b5` after `go nodes 0 searchmoves a5a6 a5b5 a5b4 a5a4`,
+and a2d2 before a2c2 at depth 1 of `go depth 2 searchmoves a4b4 a2d2 a2c2`.
+[`syzygy-probes.txt`](syzygy-probes.txt) says how Stockfish 19 was run.
+
+### The owner's table and a root in the tablebase
+
+The first row of the owner's table on fisher-7vo says "At depth 1 the nodes
+differ from the number of distinct eligible moves" proves the claim wrong.
+At a root in the tablebase that number is not the total: fisher searches
+only the eligible root moves of the best rank among them, so
+`go depth 2 searchmoves a5b4 a5a6 a5a4` reports `nodes 1` at depth 1 with
+three eligible root moves. The row was written for a root outside the
+tablebase, where it holds. The sessions follow fisher-wkh.6 here; whether
+the row needs a word about the tablebase is the owner's to say.
+
 ## Activation
 
 fisher-7vo, in the slice that makes `uci` obey `searchmoves`:
 
-1. Move the eight `.uci` files unchanged into a new directory
+1. Move the ten `.uci` files unchanged into a new directory
    `expectations/uci/searchmoves/`, as `uci/multipv/` holds the MultiPV
-   sessions.
+   sessions: the eight of fisher-cyj.1 and fisher-ycgn, and
+   `syzygy-fallback.uci` and `syzygy-ranking.uci`
+   ([With the tablebase](#with-the-tablebase-fisher-7vo)).
 2. Register each in `register_transcripts!` in
    `crates/fisher/tests/transcripts.rs` by its name relative to
    `expectations/uci/`, for example
    `searchmoves_eligible_root_moves => "searchmoves/eligible-root-moves"`.
-   The test `every_transcript_is_played_or_staged` then requires all eight.
+   The test `every_transcript_is_played_or_staged` then requires all ten.
+   The two tablebase sessions go under `play_transcript`, as
+   `syzygy/options/limit-0-ranked-root` does: their `SyzygyPath` names one
+   directory, relative to the repository root.
 3. Add two assertions to the runner in `crates/fisher/tests/transcripts.rs`,
    each shown failing once against a deliberately broken copy before it is
    relied on:
@@ -403,7 +645,12 @@ fisher-7vo, in the slice that makes `uci` obey `searchmoves`:
      `held-move.uci`, and `tied-list-order.uci`. A copy of fisher that
      ignores `searchmoves` must fail `tied-list-order.uci` on this
      assertion if its answer is neither b2b3 nor h2h4 (since fisher-ycgn it
-     already fails on the score: g1f3, unrestricted, scores cp 36).
+     already fails on the score: g1f3, unrestricted, scores cp 36). It
+     applies to the two tablebase sessions as well, whose variations and
+     `bestmove` records are all literal. The runner's replay at a root in
+     the tablebase (`verify_ranked_root`) checks that a reported score is
+     the table score of the root move reported, whichever root move that
+     is, so it needs no change for a root move below the best rank.
    - **The two tied searches agree.** In `tied-list-order.uci`, fail if the
      two `bestmove` replies differ, as the runner already compares the two
      runs of `uci/equal-scores.uci`. A copy that breaks ties by the listed
@@ -415,7 +662,10 @@ fisher-7vo, in the slice that makes `uci` obey `searchmoves`:
    expects 20 nodes at depth 1; the successor sends `go searchmoves d2d4`,
    because under material any two eligible root moves tied there.
 5. Leave `README.md`, `probes.txt`, `reference.py` and `reference.txt` here,
-   update the links in this README, and add a section to
+   with `syzygy-ranks.py`, `syzygy-reference.txt` and `syzygy-probes.txt`
+   (`syzygy-ranks.py` then reads the two sessions in
+   `../uci/searchmoves/`), update the links in this README, and add a
+   section to
    [`expectations/README.md`](../README.md) that points here, as for the
    other staged directories.
 

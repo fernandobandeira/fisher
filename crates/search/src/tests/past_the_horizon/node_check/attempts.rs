@@ -1,7 +1,7 @@
 #![cfg(test)]
 use std::{cmp::Reverse, iter::Peekable, num::NonZeroU8, slice};
 
-use rules::{Move, Position};
+use rules::{Move, Position, Promotion};
 
 use super::{
     Below, Variations,
@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     history::History,
-    move_order::{KillerMoves, MovePriority, ordered_moves},
+    move_order::{KillerMoves, ordered_moves, piece_taken},
     tests::comparison::move_text,
 };
 
@@ -85,7 +85,7 @@ struct Frame {
 struct Best {
     score: i32,
     legal_index: usize,
-    prioritized_quiet: bool,
+    quiet: bool,
 }
 
 impl Replay<'_> {
@@ -99,11 +99,10 @@ impl Replay<'_> {
         let mut ranked = Vec::new();
         while let Some(play) = self.next_play()? {
             let (from, movement, below) = self.play(play, None)?;
-            let index = ordered
-                .next()
-                .filter(|(_, next, ..)| *next == movement)
-                .map(|(index, ..)| index);
-            let Some(index) = index.filter(|_| from == Reached::Root) else {
+            let Some(index) = legal.iter().position(|&legal_move| legal_move == movement) else {
+                return Err(format!("root play {play}: illegal move"));
+            };
+            if from != Reached::Root || ordered.next().map(|(_, next, ..)| next) != Some(movement) {
                 return Err(format!(
                     "root play {play}: {movement:?} outside the root move order"
                 ));
@@ -315,16 +314,26 @@ impl Replay<'_> {
                     "play {play}: parent is not on the current variation"
                 ));
             }
-            let (index, _, priority, _) = match self.rule {
-                Rule::StagedTrace => ordered.iter().find(|(_, next, ..)| *next == movement),
-                Rule::Search { .. } => ordered.get(tried).filter(|(_, next, ..)| *next == movement),
+            if self.rule != Rule::StagedTrace
+                && ordered.get(tried).map(|&(_, next, ..)| next) != Some(movement)
+            {
+                return Err(format!(
+                    "play {play}: {movement:?} outside the parent move order"
+                ));
             }
-            .copied()
-            .ok_or_else(|| format!("play {play}: {movement:?} outside the parent move order"))?;
+            // Judge ties by the legal list, independently of the index and
+            // priority returned by ordered_moves. If two quiet moves are
+            // tried out of legal order, the earlier one can win a tie.
+            let index = legal
+                .iter()
+                .position(|&legal_move| legal_move == movement)
+                .ok_or_else(|| format!("play {play}: illegal reply"))?;
+            let quiet = movement.promotion() != Some(Promotion::Queen)
+                && piece_taken(position, movement).is_none();
             let wins_tie = self.rule != Rule::StagedTrace
-                && priority.is_quiet()
+                && quiet
                 && best.is_some_and(|best| {
-                    best.score > alpha && best.prioritized_quiet && index < best.legal_index
+                    best.score > alpha && best.quiet && index < best.legal_index
                 });
             let low = best.map_or(alpha, |only| alpha.max(only.score)) - i32::from(wins_tie);
             let narrow = self.rule
@@ -340,9 +349,7 @@ impl Replay<'_> {
                 return Ok(());
             };
             if score >= beta {
-                if priority.is_quiet()
-                    && let Some(killers) = self.killers.get_mut(ply)
-                {
+                if quiet && let Some(killers) = self.killers.get_mut(ply) {
                     killers.remember(movement);
                     self.history.remember(
                         position.side_to_move(),
@@ -356,8 +363,7 @@ impl Replay<'_> {
                 best = Some(Best {
                     score,
                     legal_index: index,
-                    prioritized_quiet: priority.is_killer()
-                        || matches!(priority, MovePriority::History(_)),
+                    quiet,
                 });
             }
         }

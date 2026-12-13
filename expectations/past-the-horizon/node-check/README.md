@@ -29,7 +29,7 @@ line staged before is removed or changed, and no verdict.
 | [`outside.tsv`](outside.tsv) | Seventeen variations no case plays, each beside one it does, and why. |
 | [`retries.tsv`](retries.tsv) | Twenty-six retries a search might be seen to make, permitted or not, each judged alone. |
 | [`repeats.tsv`](repeats.tsv) | Fourteen counts of plays of one variation, within the limit the retries above it set or not. |
-| [`traces.tsv`](traces.tsv) | Twenty whole searches of the fortress with Black to move, accepted or not. |
+| [`traces.tsv`](traces.tsv) | Twenty-one whole searches of the fortress with Black to move, accepted or not. |
 | [`derive.py`](derive.py) | Writes every file above and `SHA256SUMS`, or checks them byte for byte. |
 | [`cross-check.py`](cross-check.py) | Counts each case again with the reference staged by fisher-esh.2. |
 | [`SHA256SUMS`](SHA256SUMS) | The digest of every file above and of both scripts. |
@@ -467,14 +467,15 @@ each on its own.
 ## The traces
 
 The first eighteen are of `fortress-black-to-move-depth-3`, whose seven
-variations are counted by hand above. The last two are of
+variations are counted by hand above. The last three are of
 `fortress-black-to-move-depth-5`. A trace is accepted when:
 
 - every `play` is a variation of the case;
 - every `ask` that is `allowed` is followed by its `play`, every `play` comes
   after its own `ask`, and nothing is played after a `refused`;
 - `finished` and `interrupted` give the number of moves played; and
-- no variation is played twice in one search of its parent
+- each play follows a parent on the current line, and no variation is
+  played twice in one search of its parent
   ([Where a repeat must lie](#where-a-repeat-must-lie)).
 
 | Trace | Verdict |
@@ -493,7 +494,7 @@ variations are counted by hand above. The last two are of
 | `a-reply-again-under-a-retry-at-beta` | the same, as the retry seen is not permitted |
 | `a-reply-again-and-not-counted` | the reply played again is not counted |
 
-The seven added traces are about where a retry is seen. The first five are
+The next seven traces show where a retry occurs. The first five are
 of the smallest case and name the permitted retry of the control. In each of
 the six that are not accepted, the node count is the number of moves played,
 so one condition is broken. A play is numbered among the plays of its trace,
@@ -515,6 +516,16 @@ staged counted the plays of a variation against the retries seen. It
 accepted the first four and the last, and rejected the fifth: `trace_faults`
 of `derive.py` at `3795345d` shows it, given the added retries to look up
 and the case of each trace.
+
+Astra found the final trace, `the-inner-retry-before-its-parent-is-reached-again`,
+in review of `5d1d1ad1`. The coordinator staged it before work on the Rust
+check. Move the inner retry and its reply in the control to just after the
+outer retry. The first search of `h1g2` has returned. The new search has
+yet to play `b8a8 g2f3`, so the reply `a8b8` at play 22 has no parent in
+that search. The verdict is `a-variation-played-again-with-no-permitted-retry`.
+The old derivation accepted all 51 plays because it kept the first
+search's descendants on the line. The derivation now removes them as
+soon as the next search begins.
 
 ### One retry inside another
 

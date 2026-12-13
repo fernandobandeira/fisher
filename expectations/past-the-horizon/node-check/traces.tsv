@@ -14,6 +14,7 @@
 # position after its move has returned and the second begins: the plays below the
 # move before it are the first search's, and those after it the second's. Where it
 # is seen is part of the verdict (README.md, "Where a repeat must lie").
+# Review of the nested control supplied one more trace of that same case.
 every-variation-once	case	fortress-black-to-move-depth-3
 every-variation-once	ask	allowed
 every-variation-once	play	a8b8
@@ -551,3 +552,110 @@ the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
 the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1h2 b8a8 h2h3 a8b8
 the-inner-retry-seen-in-the-first-search-of-the-outer-move	finished	51
 the-inner-retry-seen-in-the-first-search-of-the-outer-move	verdict	a-variation-played-again-with-no-permitted-retry
+the-inner-retry-before-its-parent-is-reached-again	case	fortress-black-to-move-depth-5
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g1
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g1 b8a8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g1 b8a8 g1g2
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g1 b8a8 g1g2 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g1 b8a8 g1f1
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g1 b8a8 g1f1 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g1 b8a8 g1f2
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g1 b8a8 g1f2 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g1 b8a8 g1h1
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g1 b8a8 g1h1 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g1 b8a8 g1h2
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g1 b8a8 g1h2 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2f1
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2f1 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2f2
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2f2 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2f3
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2f3 a8b8
+the-inner-retry-before-its-parent-is-reached-again	retry	outer-in-one-search
+the-inner-retry-before-its-parent-is-reached-again	retry	inner-in-one-search
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2f3 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2f1
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2f1 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2f2
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2f2 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2f3
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2f3 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2g1
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2g1 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2g3
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2g3 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2h1
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2h1 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2h2
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2h2 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2h3
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1g2 b8a8 g2h3 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1h2
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1h2 b8a8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1h2 b8a8 h2g1
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1h2 b8a8 h2g1 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1h2 b8a8 h2g2
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1h2 b8a8 h2g2 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1h2 b8a8 h2g3
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1h2 b8a8 h2g3 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1h2 b8a8 h2h1
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1h2 b8a8 h2h1 a8b8
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1h2 b8a8 h2h3
+the-inner-retry-before-its-parent-is-reached-again	ask	allowed
+the-inner-retry-before-its-parent-is-reached-again	play	a8b8 h1h2 b8a8 h2h3 a8b8
+the-inner-retry-before-its-parent-is-reached-again	finished	51
+the-inner-retry-before-its-parent-is-reached-again	verdict	a-variation-played-again-with-no-permitted-retry

@@ -679,6 +679,12 @@ NESTED = (asked(MOVE_TRIED_FIRST + FIRST_SEARCH) + [OUTER] + asked(SECOND_SEARCH
 NESTED_MISPLACED = (asked(MOVE_TRIED_FIRST + FIRST_SEARCH) + [INNER, OUTER]
                     + asked(SECOND_SEARCH + INNER_AND_REST + LAST_MOVE) + [("finished", 51)])
 
+# Review of 5d1d1ad1: move the inner retry and its reply just after the
+# outer retry. Play 22 then has no play of g2f3 in the new search to follow.
+NESTED_STALE = (asked(MOVE_TRIED_FIRST + FIRST_SEARCH) + [OUTER, INNER]
+                + asked(INNER_AND_REST[:1] + SECOND_SEARCH + INNER_AND_REST[1:] + LAST_MOVE)
+                + [("finished", 51)])
+
 # (name, case, events, verdict, the plays no retry covers). A play is named
 # by its number among the plays of the trace, from 1; each was found by hand.
 # The first thirteen are the traces staged first, with their verdicts.
@@ -724,12 +730,13 @@ TRACES = [
     ("a-reply-three-times-under-a-retry-inside-a-retry", B, NESTED, ACCEPTED, []),
     ("the-inner-retry-seen-in-the-first-search-of-the-outer-move", B, NESTED_MISPLACED,
      REPEAT, [29]),
+    ("the-inner-retry-before-its-parent-is-reached-again", B, NESTED_STALE, REPEAT, [22]),
 ]
 
 
 def plays_no_retry_covers(case, events):
-    """The plays of a variation that was played before in the same search of
-    its parent, each by its number among the plays, from 1.
+    """Number plays from 1. Report each play whose parent is no longer
+    on the line or whose move was already played in this parent search.
 
     One search of a position plays each move from it at most once. A play
     is followed by one search of the position it reaches. A permitted retry
@@ -746,11 +753,12 @@ def plays_no_retry_covers(case, events):
         if kind == "play":
             number += 1
             moves = tuple(argument.split())
-            while line and line[-1][0] != moves[:-1]:
+            # A reply cannot follow a move from a search that has ended.
+            if not any(entry[0] == moves[:-1] for entry in line):
+                faults.append(number)
+                continue
+            while line[-1][0] != moves[:-1]:
                 line.pop()
-            # A search makes and takes back moves: a play extends the line
-            # the play before it left.
-            assert line, argument
             if moves in line[-1][1]:
                 faults.append(number)
             line[-1][1].add(moves)
@@ -760,6 +768,8 @@ def plays_no_retry_covers(case, events):
             position = (() if parent == "-" else tuple(parent.split())) + (move,)
             at = next((index for index, entry in enumerate(line) if entry[0] == position), None)
             if at is not None and its_case == case and permitted and not line[at][2]:
+                # The first search has returned, including all its descendants.
+                del line[at + 1:]
                 line[at][1:] = [set(), True]
     return faults
 
@@ -820,6 +830,7 @@ def traces_file(derived):
         "position after its move has returned and the second begins: the plays below the",
         "move before it are the first search's, and those after it the second's. Where it",
         "is seen is part of the verdict (README.md, \"Where a repeat must lie\").",
+        "Review of the nested control supplied one more trace of that same case.",
     )
     for name, case, events, verdict, not_covered in TRACES:
         faults = trace_faults(case, events, inside[case])

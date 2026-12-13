@@ -271,6 +271,7 @@ mod transcript_documents {
             syzygy_tbhits => "syzygy/tbhits",
         }
         play_colon_separated_transcript {
+            searchmoves_syzygy_excluded_broken_table => "searchmoves/syzygy-excluded-broken-table",
             searchmoves_syzygy_partial_coverage => "searchmoves/syzygy-partial-coverage",
             syzygy_options_blessed_capture_rule_off => "syzygy/options/blessed-capture-rule-off",
             syzygy_options_blessed_capture => "syzygy/options/blessed-capture",

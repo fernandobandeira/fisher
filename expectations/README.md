@@ -564,9 +564,13 @@ fisher's node rule. One session follows the UCI specification where
 Stockfish differs: `go searchmoves e2e4 depth 5` stops at depth 5.
 
 The [tablebase sessions](searchmoves/README.md#with-the-tablebase-fisher-7vo)
-check the early fallback and finished variations when the best tablebase
-rank among all root moves is excluded. They use python-chess and
-shakmaty-syzygy for the table results and Stockfish 19's root ranking.
+check the early fallback (`syzygy-fallback`) and finished variations
+(`syzygy-ranking`) when the best overall rank is excluded.
+`syzygy-partial-coverage` checks root ranking when some excluded moves
+lack tables. `syzygy-excluded-broken-table` checks that the engine skips
+probes of excluded moves that would read a broken table. The expected
+table results come from python-chess and shakmaty-syzygy, with Stockfish
+19's root ranking.
 
 ## Pondering
 

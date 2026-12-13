@@ -20,10 +20,9 @@ root in the tablebase. Nothing staged before them changed. See
 [`syzygy-partial-coverage.uci`](../uci/searchmoves/syzygy-partial-coverage.uci),
 was staged the same day for a root where only some root moves have a
 table. fisher-7vo [activated it in step 6](#activation). A fourth,
-[`syzygy-excluded-broken-table.uci`](syzygy-excluded-broken-table.uci), was
-staged the same day for a root where the root moves that are not eligible
-read a broken table. It lies in this directory and no test reads it until
-fisher-7vo activates it ([Activation](#activation), step 7).
+[`syzygy-excluded-broken-table.uci`](../uci/searchmoves/syzygy-excluded-broken-table.uci),
+was staged the same day for a root where excluded moves need a broken
+table. fisher-7vo [activated it in step 7](#activation).
 
 The behaviour is the owner's decision on fisher-7vo (2026-11-28). In short:
 `searchmoves` restricts the root moves only. Each listed move is resolved
@@ -48,7 +47,7 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`syzygy-fallback.uci`](../uci/searchmoves/syzygy-fallback.uci) | At a root in the tablebase, the answer before depth 1 finishes (`go nodes 0`) when the root move of the best tablebase rank is not eligible. |
 | [`syzygy-ranking.uci`](../uci/searchmoves/syzygy-ranking.uci) | At a root in the tablebase, the finished depths: scores, variations, `bestmove` and MultiPV over the eligible root moves, in the order of their tablebase ranks. |
 | [`syzygy-partial-coverage.uci`](../uci/searchmoves/syzygy-partial-coverage.uci) | At a root where 21 root moves have no table, the one eligible root move, which has one, is ranked: its table score, `tbhits 1`, and no move after it in the variation. |
-| [`syzygy-excluded-broken-table.uci`](syzygy-excluded-broken-table.uci) | Staged, not active. At a root where 17 root moves read a table with a bad magic number, the one eligible root move, which reads an intact table, is ranked: its table score, `nodes 1`, `tbhits 1`, and fisher does not end on the broken table. |
+| [`syzygy-excluded-broken-table.uci`](../uci/searchmoves/syzygy-excluded-broken-table.uci) | At a root where 17 root moves need a table with a bad magic number, fisher ranks the one eligible root move using its intact table and reports its table score, `nodes 1` and `tbhits 1`. |
 | [`go-parameters-case.txt`](go-parameters-case.txt) | The successor of the ignored `searchmoves` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): one eligible root move, d2d4. |
 | [`restaged.py`](restaged.py) | fisher-ycgn: runs `reference.py --past-the-horizon --evaluation=tables` on every search of the sessions, compares it with a search with cutoffs that also applies D121, and checks D145 for the node totals. |
 | [`syzygy-ranks.py`](syzygy-ranks.py) | fisher-7vo: derives every record of the four tablebase sessions from the tablebase rank of each root move (python-chess and shakmaty-syzygy) and compares it with the session. |
@@ -267,21 +266,19 @@ The claims and their falsifiers are the owner's table on fisher-7vo.
 |---|---|---|---|
 | Only eligible root moves are searched | A literal depth-1 total differs from the [owner's count](#the-owners-table-and-a-root-in-the-tablebase), `go nodes 0` returns an excluded move, or the next `go` stays restricted | UCI specification, Stockfish 19 probes, fisher's node rule, D145 and fisher-wkh.6 | `eligible-root-moves`, `held-move`, `searchmoves-first`, `go-parameters-case.txt`, `syzygy-ranking` |
 | The score and best move are the reference's best among eligible moves | On a position whose overall best move is excluded, the score or `bestmove` differs from plain minimax restricted at the root | `reference.py` | `restricted-best`, `searchmoves-first`, `multipv`, `remembered-move` |
-| `go depth 2 searchmoves e2e4` searches an exact total | The total differs from the count under the existing rule for a root with one move: 22 | Stockfish 19 probe for the move; fisher's node rule and published perft for the total | `one-eligible-move` (also `searchmoves-first`, `held-move`) |
+| From the starting position, `go depth 2 searchmoves c2c3` searches an exact total of 22 | The depth-2 total differs from 1 + 1 + 20 = 22 under the rule for a root with one move | fisher's node rule, the [published perft](../perft.epd) for the 20 replies to c2c3, and D145 for the quiet horizon | `one-eligible-move` |
 | MultiPV ranks eligible moves | The count of variations differs from min(MultiPV, eligible count), a root move repeats, a score differs, or `bestmove` differs from variation 1 | D12, D13, `reference.py` | `multipv`, `remembered-move` |
 | Tied eligible root moves keep the order of the legal moves, not the listed order (decision, D73; not a row of the owner's table) | Two searches that differ only in the order of the listed moves answer different tied moves | The owner's decision | `tied-list-order`, with the runner assertions in [Activation](#activation) |
 | After fisher-cba, an excluded remembered move is never played or reported | A transposition table best move outside the eligible moves appears in a variation or `bestmove` | The owner's decision | `remembered-move` |
 
-Past the horizon the third row no longer holds as written: after e2e4 and
-d7d5 White can take on d5 at the horizon of depth 2, so that total depends
-on the order of moves (D145). Since fisher-ycgn `one-eligible-move.uci` tests
-the row with `go depth 2 searchmoves c2c3`, where nothing can be taken or
-give check within two plies, and the same rule gives the same 22;
-`searchmoves-first.uci` and `held-move.uci` keep e2e4 with that total read
-`{nodes}`. The row's wording is the owner's, so it is left as it was; see
+The owner's 2026-12-11 decision pins the total below c2c3, which has a
+quiet horizon through depth 2. The earlier wording named e2e4. After
+e2e4 and d7d5, White can take on d5 at the horizon of depth 2, so that
+total depends on the order of moves (D145). `searchmoves-first.uci` and
+`held-move.uci` keep e2e4 with that total read as `{nodes}`. See
 [Restaged past the horizon under the tables](#restaged-past-the-horizon-under-the-tables-fisher-ycgn).
 
-The two claims at a root in the tablebase have their own table in
+The claims at a root in the tablebase are recorded in
 [With the tablebase](#with-the-tablebase-fisher-7vo).
 
 ## Known differences from Stockfish
@@ -616,7 +613,7 @@ the owner's decision makes `searchmoves` restrict the root moves.
 
 | Claim | Proved wrong by | Expected value from | Session |
 |---|---|---|---|
-| At a root where a root move that is not eligible has no table, fisher ranks and probes the eligible root moves alone: the root is in the tablebase when each of them has a table | `go depth 1 searchmoves a5d8` reports a score other than a5d8's table score, a `tbhits` other than 1, or a move after a5d8 in the variation | The owner's decision on fisher-7vo, fisher-wkh.6, D154, the results of python-chess 1.11.2 and shakmaty-syzygy 0.28.1 after every root move (`syzygy-ranks.py`), and Stockfish 19 with the same tables | `syzygy-partial-coverage` |
+| At a root with partial table coverage, fisher ranks the root when every eligible root move has a table | `go depth 1 searchmoves a5d8` reports a score other than a5d8's table score, a `tbhits` other than 1, or a move after a5d8 in the variation | The owner's decision on fisher-7vo, fisher-wkh.6, D154, the results of python-chess 1.11.2 and shakmaty-syzygy 0.28.1 after every root move (`syzygy-ranks.py`), and Stockfish 19 with the same tables | `syzygy-partial-coverage` |
 
 **The root:** `1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1`, king and queen against
 king, rook and bishop, White to move, with a halfmove clock of 0. The
@@ -651,11 +648,13 @@ and `bestmove a5d8`.
 | `bestmove a5d8` | The only eligible root move. |
 | The `Found` line | [`../uci/syzygy/two-directories.uci`](../uci/syzygy/two-directories.uci) (D129), and Stockfish 19. |
 
-`tbhits` is a number here, where the two sessions above write `{tbhits}`,
-because the count is part of this claim: it tells a search that asks the
-tables about the eligible root moves from one that asks about them all.
+`tbhits` is a number here because it records how many eligible root moves
+were ranked. This session establishes that excluded moves with missing
+tables do not prevent ranking. The
+[excluded-broken-table session](#a-root-where-the-other-root-moves-read-a-broken-table)
+checks that the engine skips probes for excluded moves.
 
-**What a search that ranks or probes every legal root move sends.** It finds
+**What a search that requires a table for every legal root move sends.** It finds
 no table for 21 root moves, so it does not rank the root. It then searches
 a5d8 as at any root and reports the score of its search. The reference
 gives that record: at depth 1 a5d8 scores cp 969 with the variation
@@ -708,8 +707,8 @@ ranked, so the reference stands for fisher's search at this root too. The
 
 Staged on 2026-12-13 for fisher-7vo, after the three sessions above, by the
 same author, who implements none of it.
-[`syzygy-excluded-broken-table.uci`](syzygy-excluded-broken-table.uci) lies
-in this directory and is not active ([Activation](#activation), step 7).
+[`syzygy-excluded-broken-table.uci`](../uci/searchmoves/syzygy-excluded-broken-table.uci)
+is active under [Activation, step 7](#activation).
 
 The sessions above cannot tell a fisher that asks the tables about the
 eligible root moves alone from one that asks about every legal root move
@@ -950,7 +949,9 @@ fisher-7vo, in the slice that makes `uci` obey `searchmoves`:
      root moves alone, resolved as in step 3. Show the changed replay
      failing once against a deliberately broken copy (for example
      `score cp 969`, or `pv a5d8 h8g7`) before it is relied on. That is a
-     change to a guard, for the owner to read.
+     change to a guard, for the owner to read. This session checks which
+     moves determine whether the root ranks. Step 7 checks which moves
+     the engine probes.
 
 7. `syzygy-excluded-broken-table.uci`
    ([A root where the other root moves read a broken table](#a-root-where-the-other-root-moves-read-a-broken-table)),
@@ -964,15 +965,14 @@ fisher-7vo, in the slice that makes `uci` obey `searchmoves`:
      its `SyzygyPath` names two directories with a literal colon.
    - The assertion of step 3 that every reported root move is eligible
      applies to it.
-   - The runner's replay must decide whether the root is ranked from the
-     eligible root moves alone, as step 6 asks. Check which copy of
-     `KRvKN.rtbw` the replay's own reader takes for this `SyzygyPath`. If
-     it takes the broken one, a replay that asked about every legal root
-     move would stop on it for a fisher that is right. If it takes the
-     intact one, the replay never meets the broken table. Either way the
-     replay is not what tests this claim: fisher ending on the broken
-     table is, and the transcript comparison sees that with no change to
-     the runner.
+   - The replay ranks the eligible root moves as in step 6. A probe of
+     the position after excluded `d5d8` confirmed that the replay's
+     shakmaty-syzygy 0.28.1 reader uses the last copy of `KRvKN.rtbw`,
+     the intact one in this `SyzygyPath`. Reversing the directories made
+     that reader report bad magic at the first probe. Fisher uses the
+     first copy here, so the engine's response distinguishes the probe of
+     an excluded move. The probe-all engine failed on line 51 with the
+     bad-magic error after accepting `SyzygyPath`.
    - If fisher's reader comes to check a table's magic number when
      `SyzygyPath` is set, and not at the first probe that reads the table
      (the choice `../syzygy/README.md` left to fisher-wkh.3), fisher ends at

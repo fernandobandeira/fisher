@@ -109,12 +109,10 @@ Identify the run that supplied the verdict.
   (`calibrate_first`) whose calibration is at most the recorded threshold.
   Any follow-up to resolve a marginal first run must use one of these routes,
   even if its result is clear. Otherwise, bring the marginal run to the owner.
-  Do not dispatch again in search of a clear result. At the depths from
-  `21772ab9` the paired route did not fit in a job; see
-  [On the depths from `21772ab9`](#on-the-depths-from-21772ab9). Whether it
-  fits at the depths from `9e7dad8a`, which the sample holds now, is not
-  measured yet; see
-  [On the depths from `9e7dad8a`](#on-the-depths-from-9e7dad8a).
+  Do not dispatch again in search of a clear result. At the pace measured
+  [on the depths from `21772ab9`](#on-the-depths-from-21772ab9), a paired
+  run would exceed the job limit. No pass has been timed yet
+  [on the depths from `9e7dad8a`](#on-the-depths-from-9e7dad8a).
 
 Use the classification printed beside the percentage. The script classifies
 the exact change before rounding the displayed percentage. If runs of the same
@@ -125,9 +123,9 @@ Dispatch **Ordering sample** with the measured revision blank to calibrate.
 The workflow builds the base twice and runs five self-comparisons. Divide each
 absolute median gap by the base median and round the largest up to a whole
 percent. Calibration takes 70 full-sample runs, including 10 warm-ups, and
-allows up to 300 minutes. That was enough at the depths from `9772649`, not
-at those from `21772ab9`. It is not measured yet at the depths from
-`9e7dad8a`.
+allows up to 300 minutes. Calibration finished within that limit at the
+depths from `9772649`. At the pace measured on the depths from `21772ab9`,
+it would take longer.
 
 Set `calibrate_first` with a measured revision for a calibration check before
 measurement on the same runner. The recorded threshold still governs. If the
@@ -140,13 +138,13 @@ to about 2% can read inside the threshold even on the recorded CPU.
 
 #### On the depths from `21772ab9`
 
-Everything in this subsection was measured while the sample held the depths
-from `21772ab9`, which it no longer does (see
-[The earlier depths](#the-earlier-depths)). The recorded threshold was
-calibrated on the depths from `9772649`. At the depths from `21772ab9`,
-the first hosted self-comparison measured about 555 s per pass on AMD EPYC
-9V74. A calibration (70 runs) or `calibrate_first` with a measurement (84 runs)
-did not fit in the 300-minute job. A measurement (14 runs) did.
+The recorded threshold was calibrated on the depths from `9772649`
+(see [The earlier depths](#the-earlier-depths)). On the depths from
+`21772ab9`, the first hosted self-comparison measured about 555 s per pass
+on AMD EPYC 9V74. At that pace, a calibration (70 passes) would take about
+648 minutes and `calibrate_first` with a measurement (84 passes) about
+777 minutes. Both estimates exceed the 300-minute job limit. Each of the
+five runs below used the usual measurement (14 passes).
 
 Under D180, the recorded 1% threshold stands if all five hosted
 self-comparison gaps are at most 1%. If any gap exceeds 1%, take no marginal
@@ -175,10 +173,8 @@ bring a marginal result on any other CPU model to the owner.
 
 On 2026-12-13 fisher-zdr6 derived the sample's depths again on `9e7dad8a`
 (see [The earlier depths](#the-earlier-depths)). Nothing has been timed at
-these depths. The hosted pass of about 555 s, whether a calibration or
-`calibrate_first` fits in a job, and the five self-comparisons of `5db01b76`
-were all measured at the depths from `21772ab9`. None of them is a
-measurement of the sample as it is now.
+these depths. The five self-comparisons of `5db01b76` and the estimates
+based on the first run's pass time apply to the depths from `21772ab9`.
 
 Five hosted self-comparisons at the depths from `9e7dad8a` are still to
 come. Each is an **Ordering sample** run, through the usual measurement, of

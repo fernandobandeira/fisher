@@ -234,6 +234,8 @@ jobs:
         with:
           tool: cargo-mutants@27.1.0,cargo-nextest@0.9.152
           fallback: none
+      - run: scripts/check-mutants --self-test
+        if: env.DRAFT != 'true'
       - run: scripts/check-mutants --check-proofs
         if: env.DRAFT != 'true'
 

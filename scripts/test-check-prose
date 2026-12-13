@@ -503,9 +503,11 @@ class Gate(unittest.TestCase):
         self.assertRegex(full, r"(?m)^      - name: Reconcile whole-workspace mutation .*\n"
                                r"        if: env.PARTS_RESULT == 'success'\n"
                                r'        run: scripts/check-mutants --scope full --merge target/mutation-parts --parts "\$MUTATION_PARTS"$')
+        self.assertIn("      - run: scripts/check-mutants --self-test\n"
+                      "        if: env.PARTS_RESULT == 'success'\n", full)
         self.assertNotIn("reuse-mutation", WORKFLOW)
 
-    def test_proof_job_does_not_depend_on_other_jobs_or_prose_classification(self):
+    def test_required_mutation_checks_fail_closed_without_job_dependencies(self):
         block = job_block("mutation")
         self.assertNotRegex(block, r"(?m)^    (needs|continue-on-error):")
         self.assertNotRegex(block, r"(?m)^        continue-on-error:")
@@ -515,11 +517,11 @@ class Gate(unittest.TestCase):
         self.assertIn("          tool: cargo-mutants@27.1.0,cargo-nextest@0.9.152\n", block)
         self.assertIn("        run: scripts/install-rust-toolchain\n", block)
         self.assertEqual(re.findall(r"(?m)^      - run: (scripts/check-mutants.*)$", block),
-                         ["scripts/check-mutants --check-proofs"])
+                         ["scripts/check-mutants --self-test", "scripts/check-mutants --check-proofs"])
 
-    def test_proof_job_display_name_and_step_routing(self):
-        proof_step = re.search(r"(?m)^      - run: scripts/check-mutants --check-proofs\n"
-                               r"        if: (.+)$", job_block("mutation"))[1]
+    def test_mutation_job_display_name_and_step_routing(self):
+        step_conditions = dict(re.findall(r"(?m)^      - run: scripts/check-mutants (--\S+)\n"
+                                          r"        if: (.+)$", job_block("mutation")))
         for event, action, draft, expected in (
             ("pull_request", "opened", True, "mutation deferred (draft)"),
             ("pull_request", "synchronize", True, "mutation deferred (draft)"),
@@ -540,8 +542,9 @@ class Gate(unittest.TestCase):
                 self.assertEqual(evaluate(job_expression("mutation", "name"), github=github), expected)
                 defers = evaluate(job_expression("mutation", "DRAFT", indent=6), github=github)
                 self.assertEqual(defers, event == "pull_request" and draft is True)
-                self.assertEqual(runs and evaluate(proof_step, env={"DRAFT": json.dumps(defers)}),
-                                 expected == "mutation")
+                for mode in ("--self-test", "--check-proofs"):
+                    self.assertEqual(runs and evaluate(step_conditions[mode], env={"DRAFT": json.dumps(defers)}),
+                                     expected == "mutation")
         deferral = run_step("Report draft deferral", ROOT)
         self.assertEqual(deferral.returncode, 0, deferral.stderr)
         self.assertIn("proof checks deferred", deferral.stdout)

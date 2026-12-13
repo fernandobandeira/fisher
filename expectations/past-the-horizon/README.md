@@ -1994,26 +1994,39 @@ fisher-esh.5's draft:
 
 ## A witness for the D68 copy past the horizon (fisher-esh.13)
 
-The claim: a table that plays a remembered `Move` as stored (the D68 copy)
-fails a check that deepens one root from an empty table, with the search
-looking past the horizon. The observation that proves it wrong: the D68
-copy passes `the_transposed_position_from_an_empty_table_past_the_horizon`.
-The expected values come from plain minimax past the horizon in the tests:
-without cutoffs for `TRANSPOSED` on every commit, and with the third form
-(D153) for the seven roots below, five of them on every commit and all
-seven weekly.
+On 2026-12-13, fisher-dsl7 retired the D68 broken-engine demonstration,
+including its script, patch and rule to rerun the copy and replace roots
+after move order changes. D68 still requires a remembered move to be
+played from the position in hand. [ADR 0002](../../docs/adr/0002-play-a-move-on-a-position.md)
+records D177: a move holds two squares and an optional promotion, and
+playing it checks legality in the given position. Storing and playing the
+whole move now plays the same move in that position.
 
-The owner accepted (D162) that the D68 copy, not the references, chose
-these roots: every expected value still comes from a reference. Because
-which root shows the copy depends on the move order, all seven run as
-checks.
+D189 requires a new proof before accepting a change that makes a
+`Move`, a `MoveKey` or a transposition table entry carry the position
+it came from, the position it leads to, or either position's counters.
+Make a deliberately broken copy for that representation. Choose roots
+for that copy and replace any root that no longer exposes the fault.
+Show the reference checks failing on the copy and record the run with
+the change.
+
+Every reference check stays. Plain minimax past the horizon supplies the
+expected values: without cutoffs for `TRANSPOSED` on every commit, and
+with the third form (D153) for the seven roots below, five of them on
+every commit and all seven weekly.
+
+In fisher-esh.13, D162 approved using the D68 copy to choose the roots
+and plain minimax to judge them. The demonstration showed that playing a
+remembered `Move` as stored could fail a check that deepens one root from
+an empty table: `the_transposed_position_from_an_empty_table_past_the_horizon`.
+Which root exposed the fault depended on the move order, so D162 kept all
+seven as reference checks.
 
 ### What the copy needs
 
-A `Move` carries the position it leads to. The copy shows only where a
-variation passes a position that the table's entry was written for under
-the same position hash but other counters, and keeps the entry's move
-there. Three things follow:
+At the time of D162, a `Move` carried the position it led to. The copy
+showed the fault where a variation passed a position with the same hash
+but other counters and kept the table entry's move. That took three things:
 
 - **A transposition.** Two orders of the same moves reach one position
   with another halfmove clock: a pawn move or a capture comes earlier in
@@ -2062,7 +2075,8 @@ is played from.
 
 `TRANSPOSED` is the depth 5 find with the fewest pieces. Seven of the
 finds were judged with the deepening check against plain minimax past the
-horizon; each fails on the copy and passes on main.
+horizon. At the time of D162 in fisher-esh.13, each failed on the copy
+and passed on main.
 
 ### The seven checks (D162)
 
@@ -2095,35 +2109,15 @@ the whole check, search and reference, on one machine.
   1.3 s of the 1.9 s that all seven took in debug. The rook root without
   cutoffs takes 207 s in release, so no check judges it that way.
 
-### After a change to the move order
+### Historical runs
 
-Any change to the move order reruns the D68 copy against the seven, and
-replaces in `crates/search/src/tests/table_positions.rs` any root that no
-longer catches it, with a root found by the scans above run again. From
-the repository root:
-
-    expectations/past-the-horizon/d68-copy
-
-It copies `HEAD` and the uncommitted changes to tracked files into a
-throwaway worktree, applies `d68-copy.patch` (the copy described above),
-builds into `target/d68-copy`, and runs on the copy the dedicated D68
-check, the two checks on every commit and the weekly one. Each must fail.
-A check on several roots deepens every root, and with
-`FISHER_NAME_PASSED_ROOTS` set, as the script sets it, prints the roots
-that passed (`roots passed: 1 of 7: [...]`) whether it fails or not. The
-script exits 0 only when each check ran to libtest's summary
-(`test result: FAILED. 0 passed; 1 failed`, cargo exiting 101) and failed
-with the copy's illegal move at every one of its roots (1, 1, 5 and 7 of
-them), the roots it names all different FENs; 1, naming them, when a check
-or a root passes on the copy; and 2, printing the cargo log, on anything
-else: a build error, a test not found, a run cut off before the summary or
-ending with another exit code, a failure other than an illegal move,
-another count of roots, or one root named twice. If the patch no longer applies,
-rebuild the copy by hand as described under "What was tried" and update
-the patch.
-
-Rerun on 2026-12-04 on the commit that added the script (after `49c9a58`,
-on main at `ddab861`): the copy fails all seven.
+On 2026-12-04, the copy failed all seven roots on the commit that added
+the script (after `49c9a58`, on main at `ddab861`). The original
+[`d68-copy`](https://github.com/fernandobandeira/fisher/blob/8015b47727dfbac52c7f11cbd9d7a66ce8504677/expectations/past-the-horizon/d68-copy)
+and [`d68-copy.patch`](https://github.com/fernandobandeira/fisher/blob/8015b47727dfbac52c7f11cbd9d7a66ce8504677/expectations/past-the-horizon/d68-copy.patch)
+are in `8015b477` (fisher-esh.13, PR #267). The script required the
+dedicated remembered-move check and the single-root, five-root and
+seven-root checks to report the copy's illegal move at every root.
 
 | Root | The copy's first illegal move |
 |---|---|
@@ -2135,12 +2129,20 @@ on main at `ddab861`): the copy fails all seven.
 | `3k4/7R/8/8/8/p1P5/5r2/1K6 w - - 0 30` | c2c3 after 3 plies |
 | `8/3k3B/8/3P3p/1P6/5Kp1/8/8 w - - 0 30` | d6d5 after 3 plies |
 
-`TRANSPOSED` fails the same way without cutoffs, and
+`TRANSPOSED` failed the same way without cutoffs, and
 `a_remembered_move_is_played_from_the_position_in_hand_past_the_horizon`
-still fails ("a1a7 is not legal after 0 plies"). Without the copy every
-check passes.
+failed ("a1a7 is not legal after 0 plies"). Without the copy every check
+passed.
 
-### The witness
+On 2026-12-13, fisher-dsl7 reran the demonstration in release mode. The
+copy still failed all seven roots at `e995a309`. At `21772ab9` (PeSTO),
+only the third root in the table failed (b5c4 after 4 plies), and the
+dedicated check still failed. At `6a07b541` (ADR 0002), all four checks
+passed on the copy. The patch stopped applying at `cd4b3a05`. At
+`9e7dad8a`, the original patch failed to apply, and the same copy rebuilt
+against that revision passed all four checks and all seven roots.
+
+### The witness at the time of D162
 
 Black to move with a king and a d-pawn against a king and an e-pawn. At
 depth 4 the table keeps the position after ...d3 Ka2 Kb5 (halfmove clock 2)
@@ -2151,9 +2153,9 @@ shakmaty's position hash and their clocks. `../searchmoves/reference.py
 --past-the-horizon '8/8/k7/8/3pP3/8/8/1K6 b - - 0 30' 5` (python-chess
 1.11.2, Python 3.9.6) agrees on the score at every depth, cp 0. At depth 5
 five root moves are equal best at cp 0, the five king moves a6b7, a6a7,
-a6b6, a6b5 and a6a5, and d4d3 scores cp -100. The variation is the
-search's choice among those five, so what makes the position a witness
-depends on the move order, which is why all seven run as checks.
+a6b6, a6b5 and a6a5, and d4d3 scores cp -100. The variation was the
+search's choice among those five, so whether the position exposed the
+fault depended on the move order.
 
 ## Reproducing
 

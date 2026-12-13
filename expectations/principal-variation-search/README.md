@@ -251,15 +251,25 @@ the best score never falls), so no check requires it to fail.
 ## budgets.tsv
 
 `measured_budget` allows four times what it is given, as for every test of
-`search`. The first seven budgets were counted at
-`3576585d156f4bae11c2559ea4a4be50ec283d8d` (search unchanged from the
-base). The stager counted calls to the interrupt callback in a
-throwaway copy. The header calls the retained search "main". Both
-revisions named there are staging commits on this branch. The first
-budgets were committed at `600b2a6a`, before `records.patch` appeared at
-`d121ad3d`. The header mentions two test records, but only one was
-described at `3576585d`. The exact instrumentation of that copy is
-unconfirmed. The records themselves add no nodes.
+`search`. In the header, "main" means the search retained from
+`9e7dad8a`. Both revisions named there are staging commits on this branch.
+
+For the first seven budgets the stager used a temporary copy of
+`3576585d156f4bae11c2559ea4a4be50ec283d8d` with the tests under
+development. The guide at that commit described only `searched`. The
+stager's commands show that the copy also recorded `played`. In
+`with_node_budget` a separate counter counted calls to the interrupt
+callback and kept the largest count for one search. Neither record
+added nodes.
+
+The stager saved the two records from that copy as `records.patch`.
+The budgets landed on this branch at `600b2a6a` and the patch at
+`d121ad3d`. To compare the committed patch with the one saved at the
+time, run this from the repository root.
+
+    git show d121ad3d:expectations/principal-variation-search/records.patch | shasum -a 256
+
+Both give `a473e8ee6d4cc1d2b7e0bce31d0bbd5bf23c1100cf624b9eef61fc452d804ab6`.
 
 - `interrupt_inside_a_second_search` replaces the budget of the sweep of
   three nodes (16970, 114), which `observed.rs` had copied. Its test
@@ -474,9 +484,9 @@ checks on main (`table_entries::eligible_root_moves_do_not_leave_a_restricted_sc
 `syzygy::a_ranked_root_does_not_store_an_exact_transposition_score`) do
 not reach.
 
-These faults were made the same way, each alone, on 3576585d with the
-files of that staging and its `records.patch` added (the records count
-nothing, and no test in this table reads them):
+These faults were made the same way, each alone, on a copy of `3576585d`
+with the tests under development and the two records later saved in
+`records.patch`. No test in this table reads either record.
 
 | Fault | Test | Result |
 |---|---|---|

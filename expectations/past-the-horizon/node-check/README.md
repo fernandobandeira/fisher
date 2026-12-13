@@ -60,7 +60,7 @@ search compared with the reference without cutoffs, by three conditions:
 | `fortress-black-to-move-depth-3` | 3 | 7 | The smallest tree where a retry can come: one root move, three replies, one reply to each. |
 | `promotion-depth-1` | 1 | 19 | All eight promotions of one pawn as root moves, taking and not. |
 | `promotion-depth-2` | 2 | 547 | The same promotions past the horizon: to a queen always, to another piece only when it takes. |
-| `checkmate-on-the-hundredth-ply-depth-2` | 2 | 19 | A halfmove clock of 100 after every root move but the checkmate: no reply is played. |
+| `checkmate-on-the-hundredth-ply-depth-2` | 2 | 19 | All 19 moves bring the halfmove clock to 100. Checkmate takes precedence on `a1a8`. The reference plays no replies. |
 | `halfmove-clock-of-100-at-the-root-depth-2` | 2 | 28 | The root is not a draw. Only the capture, which resets the clock, has replies. |
 | `third-occurrence-at-the-root-depth-1` | 1 | 169 | `e1d1` makes a third occurrence with the earlier positions, so the capture that would follow past the horizon is not played. |
 | `last-pawn-depth-3` | 3 | 494 | Promotions inside the depth and past it, check evasions past the horizon, and 119 variations that end in insufficient material. |
@@ -102,9 +102,9 @@ Six cases are small enough to count without a tool. `derive.py` and
   piece on b8 (4). The queen and the rook on c8 give check, and the king
   has two squares against each (4). The bishop and the knight on c8 leave
   insufficient material. 11 + 8 = 19.
-- **The checkmate on the hundredth ply.** Fourteen rook moves and five king
-  moves. `a1a8` is checkmate, and the other eighteen reach a halfmove clock
-  of 100: 19, none with a reply.
+- **The checkmate on the hundredth ply.** All fourteen rook moves and five
+  king moves bring the halfmove clock to 100. The reference stops at
+  checkmate on `a1a8` and at a draw on the other eighteen moves.
 - **A halfmove clock of 100 at the root.** Four rook moves, two king moves
   and sixteen queen moves: 22. Only `c1c2` takes, and the black king then
   has six squares: 22 + 6 = 28.

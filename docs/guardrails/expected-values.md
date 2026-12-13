@@ -13,11 +13,16 @@ reference, because the results come from neither. See the
 [rules comparison](../../crates/rules/tests/positions.rs).
 
 Expected data records its source and date. The values go in a commit of
-their own before the code that must meet them. For staged UCI transcripts,
-a separate ticket puts them in their own directory. The implementing
-commit takes the staged transcripts as written into `expectations/uci/`,
-updates the expectations README and carries a `Guard-Change:` line. The
-implementer does not choose or change the values.
+their own before the code that must meet them. For
+[a case first found in review](../evidence.md#a-case-first-found-in-review),
+the regression test may follow the code under review if that code already
+handles the case correctly and the conditions in the evidence guide are met.
+
+For staged UCI transcripts, a separate ticket puts them in their own
+directory. The implementing commit takes the staged transcripts
+as written into `expectations/uci/`, updates the expectations README and
+carries a `Guard-Change:` line. The implementer does not choose or change
+the values.
 
 The implementer can read the values. Code can pass every listed case and
 still be wrong elsewhere. The seeded comparison with a reference checks

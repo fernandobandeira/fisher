@@ -6,6 +6,7 @@ Expected values that came from outside the implementer: published perft counts, 
 
 - Every file starts with where its values came from (a link, a tool and its version) and the date they were taken.
 - A value is committed before the code that has to meet it, in a commit of its own.
+- For [a case first found in review](../docs/evidence.md#a-case-first-found-in-review), the regression test may follow the code under review if that code already handles the case correctly. Someone other than the implementer derives the expected value from a published result, an independent implementation or an external tool and stages the case in a separate commit before activation. Never use fisher's own output for this case. Before activating it unchanged, show the test failing for the intended reason on a deliberately broken copy of fisher and record the run. Do not commit the broken copy.
 - The agent implementing a ticket does not edit this directory. If a value looks wrong, it stops and says why.
 - This directory is a protected path: a commit that touches it needs a `Guard-Change: <why>` line on its own in the commit body, and the human reads it.
 

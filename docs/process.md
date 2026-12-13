@@ -9,7 +9,7 @@ The human is in the loop at the start (what to build, which claims matter) and a
 | 1 | Size the change | Human | Go to step 3 with one ticket for a small change or to step 2 for a larger one. If the change needs more than one session, record the decisions to make in a [Beads epic](agents/issue-tracker.md#decisions-across-sessions). |
 | 2 | Grill | Human and agent question the plan together | Glossary edits, ADRs, and the claims with the source of each expected value. |
 | 3 | Spec and slice | Agent, human approves the slices | A Beads spec and one ticket per slice, each with its claims table. |
-| 4 | Commit the expected values | Human, or an agent that will not implement | Files in `expectations/`, in their own commit, before any code that has to meet them. |
+| 4 | Commit the expected values | Human, or an agent that will not implement | Files in `expectations/`, in their own commit, before any code that has to meet them. For [a case first found in review](evidence.md#a-case-first-found-in-review), follow the conditions for staging after the code. |
 | 5 | Write tests, then implement | Agent, unattended | Code, a green `scripts/check`, the claims table filled in. |
 | 6 | Review once | A different agent, using a second provider for a commitment | Concrete failure scenarios, each with a disposition. |
 | 7 | Read | Human | A merge, or a decision. |

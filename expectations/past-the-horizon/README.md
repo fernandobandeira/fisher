@@ -274,19 +274,34 @@ for fisher-2a6.2 enables its retry rule explicitly. The reference standing
 in for the search still uses the D152 upper bound and the comparisons with
 cutoffs keep their existing checks.
 
-The checks read the test-only observer from fisher-2a6.1. Just after each
-successful `play_move` play, the observer samples the cumulative node
-count, before the draw check or any further search. The check compares
-each sample with the number of successful plays so far (D38), alongside
-the existing callback, attempt and final counts. `play_legal_move` still
+The checks read the test-only observer from fisher-2a6.1. Each time
+`play_move` plays a move, the observer samples the cumulative node count
+before the draw check or any further search. The check compares each
+sample with the number of successful plays so far (D38), alongside the
+existing callback, attempt and final counts. `play_legal_move` still
 records plays outside `play_move`. The worked traces supply their own
 counts through the same hook.
 
-The retry check
-reconstructs legal order and tie entitlement from the observed moves and
-returns with fresh move order memory, a transposition table of zero entries
-and no tablebases. The [staged cases](node-check/README.md) give the independent
+The real searches here start with fresh move order memory, a transposition
+table of zero entries and no tablebases. To check the order of play, the
+replay uses the same `ordered_moves`, `KillerMoves` and `History` as the
+search. It updates its own memory from observed cutoffs. To decide which
+quiet move wins a tie, it finds each move in the legal list before
+ordering. It uses `piece_taken` and the promotion to identify quiet
+moves. The [staged cases](node-check/README.md) give the independent
 variations and worked traces for the check.
+
+The replay checks the current root loop, move order, bounds and cutoffs.
+These assumptions apply to the retained search and to the candidate of
+fisher-2a6.2. Before measuring that candidate, verify that the move order
+and history routines are unchanged. A later change to those assumptions,
+including retries at the root, needs its own evidence.
+
+To activate D190 for fisher-2a6.2, change only `principal_variation_search`
+from `false` to `true` in the `SEARCH_RULE` constant in
+[`attempts.rs`](../../crates/search/src/tests/past_the_horizon/node_check/attempts.rs).
+Reverse that one edit in a temporary copy and compare it byte for byte with
+the staged file. Keep the other D190 tests and all staged values unchanged.
 
 **Where each check runs.** The mutation job runs the tests of `search` once
 per mutant, so a test that takes more than a couple of seconds in debug does

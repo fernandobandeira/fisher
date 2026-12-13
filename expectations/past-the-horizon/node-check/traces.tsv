@@ -9,6 +9,11 @@
 # is the node count the search reports, `interrupted` the nodes it had counted when
 # it was refused. `verdict` is `accepted` or the one condition broken. The order of
 # the moves at a position is an example and no part of any verdict.
+# Seven traces were added after the first thirteen, the last two of them of the case
+# fortress-black-to-move-depth-5. A `retry` is seen where the first search of the
+# position after its move has returned and the second begins: the plays below the
+# move before it are the first search's, and those after it the second's. Where it
+# is seen is part of the verdict (README.md, "Where a repeat must lie").
 every-variation-once	case	fortress-black-to-move-depth-3
 every-variation-once	ask	allowed
 every-variation-once	play	a8b8
@@ -227,3 +232,322 @@ a-reply-again-and-not-counted	ask	allowed
 a-reply-again-and-not-counted	play	a8b8 h1h2 b8a8
 a-reply-again-and-not-counted	finished	7
 a-reply-again-and-not-counted	verdict	a-move-played-and-not-counted
+a-retry-seen-after-both-plays-of-the-reply	case	fortress-black-to-move-depth-3
+a-retry-seen-after-both-plays-of-the-reply	ask	allowed
+a-retry-seen-after-both-plays-of-the-reply	play	a8b8
+a-retry-seen-after-both-plays-of-the-reply	ask	allowed
+a-retry-seen-after-both-plays-of-the-reply	play	a8b8 h1g1
+a-retry-seen-after-both-plays-of-the-reply	ask	allowed
+a-retry-seen-after-both-plays-of-the-reply	play	a8b8 h1g1 b8a8
+a-retry-seen-after-both-plays-of-the-reply	ask	allowed
+a-retry-seen-after-both-plays-of-the-reply	play	a8b8 h1g2
+a-retry-seen-after-both-plays-of-the-reply	ask	allowed
+a-retry-seen-after-both-plays-of-the-reply	play	a8b8 h1g2 b8a8
+a-retry-seen-after-both-plays-of-the-reply	ask	allowed
+a-retry-seen-after-both-plays-of-the-reply	play	a8b8 h1g2 b8a8
+a-retry-seen-after-both-plays-of-the-reply	retry	beats-the-best-so-far
+a-retry-seen-after-both-plays-of-the-reply	ask	allowed
+a-retry-seen-after-both-plays-of-the-reply	play	a8b8 h1h2
+a-retry-seen-after-both-plays-of-the-reply	ask	allowed
+a-retry-seen-after-both-plays-of-the-reply	play	a8b8 h1h2 b8a8
+a-retry-seen-after-both-plays-of-the-reply	finished	8
+a-retry-seen-after-both-plays-of-the-reply	verdict	a-variation-played-again-with-no-permitted-retry
+a-retry-seen-before-either-play-of-the-reply	case	fortress-black-to-move-depth-3
+a-retry-seen-before-either-play-of-the-reply	ask	allowed
+a-retry-seen-before-either-play-of-the-reply	play	a8b8
+a-retry-seen-before-either-play-of-the-reply	ask	allowed
+a-retry-seen-before-either-play-of-the-reply	play	a8b8 h1g1
+a-retry-seen-before-either-play-of-the-reply	ask	allowed
+a-retry-seen-before-either-play-of-the-reply	play	a8b8 h1g1 b8a8
+a-retry-seen-before-either-play-of-the-reply	ask	allowed
+a-retry-seen-before-either-play-of-the-reply	play	a8b8 h1g2
+a-retry-seen-before-either-play-of-the-reply	retry	beats-the-best-so-far
+a-retry-seen-before-either-play-of-the-reply	ask	allowed
+a-retry-seen-before-either-play-of-the-reply	play	a8b8 h1g2 b8a8
+a-retry-seen-before-either-play-of-the-reply	ask	allowed
+a-retry-seen-before-either-play-of-the-reply	play	a8b8 h1g2 b8a8
+a-retry-seen-before-either-play-of-the-reply	ask	allowed
+a-retry-seen-before-either-play-of-the-reply	play	a8b8 h1h2
+a-retry-seen-before-either-play-of-the-reply	ask	allowed
+a-retry-seen-before-either-play-of-the-reply	play	a8b8 h1h2 b8a8
+a-retry-seen-before-either-play-of-the-reply	finished	8
+a-retry-seen-before-either-play-of-the-reply	verdict	a-variation-played-again-with-no-permitted-retry
+a-retry-seen-after-the-next-move-is-searched	case	fortress-black-to-move-depth-3
+a-retry-seen-after-the-next-move-is-searched	ask	allowed
+a-retry-seen-after-the-next-move-is-searched	play	a8b8
+a-retry-seen-after-the-next-move-is-searched	ask	allowed
+a-retry-seen-after-the-next-move-is-searched	play	a8b8 h1g1
+a-retry-seen-after-the-next-move-is-searched	ask	allowed
+a-retry-seen-after-the-next-move-is-searched	play	a8b8 h1g1 b8a8
+a-retry-seen-after-the-next-move-is-searched	ask	allowed
+a-retry-seen-after-the-next-move-is-searched	play	a8b8 h1g2
+a-retry-seen-after-the-next-move-is-searched	ask	allowed
+a-retry-seen-after-the-next-move-is-searched	play	a8b8 h1g2 b8a8
+a-retry-seen-after-the-next-move-is-searched	ask	allowed
+a-retry-seen-after-the-next-move-is-searched	play	a8b8 h1g2 b8a8
+a-retry-seen-after-the-next-move-is-searched	ask	allowed
+a-retry-seen-after-the-next-move-is-searched	play	a8b8 h1h2
+a-retry-seen-after-the-next-move-is-searched	ask	allowed
+a-retry-seen-after-the-next-move-is-searched	play	a8b8 h1h2 b8a8
+a-retry-seen-after-the-next-move-is-searched	retry	beats-the-best-so-far
+a-retry-seen-after-the-next-move-is-searched	finished	8
+a-retry-seen-after-the-next-move-is-searched	verdict	a-variation-played-again-with-no-permitted-retry
+the-same-retry-seen-twice-and-the-reply-played-three-times	case	fortress-black-to-move-depth-3
+the-same-retry-seen-twice-and-the-reply-played-three-times	ask	allowed
+the-same-retry-seen-twice-and-the-reply-played-three-times	play	a8b8
+the-same-retry-seen-twice-and-the-reply-played-three-times	ask	allowed
+the-same-retry-seen-twice-and-the-reply-played-three-times	play	a8b8 h1g1
+the-same-retry-seen-twice-and-the-reply-played-three-times	ask	allowed
+the-same-retry-seen-twice-and-the-reply-played-three-times	play	a8b8 h1g1 b8a8
+the-same-retry-seen-twice-and-the-reply-played-three-times	ask	allowed
+the-same-retry-seen-twice-and-the-reply-played-three-times	play	a8b8 h1g2
+the-same-retry-seen-twice-and-the-reply-played-three-times	ask	allowed
+the-same-retry-seen-twice-and-the-reply-played-three-times	play	a8b8 h1g2 b8a8
+the-same-retry-seen-twice-and-the-reply-played-three-times	retry	beats-the-best-so-far
+the-same-retry-seen-twice-and-the-reply-played-three-times	ask	allowed
+the-same-retry-seen-twice-and-the-reply-played-three-times	play	a8b8 h1g2 b8a8
+the-same-retry-seen-twice-and-the-reply-played-three-times	retry	beats-the-best-so-far
+the-same-retry-seen-twice-and-the-reply-played-three-times	ask	allowed
+the-same-retry-seen-twice-and-the-reply-played-three-times	play	a8b8 h1g2 b8a8
+the-same-retry-seen-twice-and-the-reply-played-three-times	ask	allowed
+the-same-retry-seen-twice-and-the-reply-played-three-times	play	a8b8 h1h2
+the-same-retry-seen-twice-and-the-reply-played-three-times	ask	allowed
+the-same-retry-seen-twice-and-the-reply-played-three-times	play	a8b8 h1h2 b8a8
+the-same-retry-seen-twice-and-the-reply-played-three-times	finished	9
+the-same-retry-seen-twice-and-the-reply-played-three-times	verdict	a-variation-played-again-with-no-permitted-retry
+the-retried-move-played-again-for-its-retry	case	fortress-black-to-move-depth-3
+the-retried-move-played-again-for-its-retry	ask	allowed
+the-retried-move-played-again-for-its-retry	play	a8b8
+the-retried-move-played-again-for-its-retry	ask	allowed
+the-retried-move-played-again-for-its-retry	play	a8b8 h1g1
+the-retried-move-played-again-for-its-retry	ask	allowed
+the-retried-move-played-again-for-its-retry	play	a8b8 h1g1 b8a8
+the-retried-move-played-again-for-its-retry	ask	allowed
+the-retried-move-played-again-for-its-retry	play	a8b8 h1g2
+the-retried-move-played-again-for-its-retry	ask	allowed
+the-retried-move-played-again-for-its-retry	play	a8b8 h1g2 b8a8
+the-retried-move-played-again-for-its-retry	retry	beats-the-best-so-far
+the-retried-move-played-again-for-its-retry	ask	allowed
+the-retried-move-played-again-for-its-retry	play	a8b8 h1g2
+the-retried-move-played-again-for-its-retry	ask	allowed
+the-retried-move-played-again-for-its-retry	play	a8b8 h1g2 b8a8
+the-retried-move-played-again-for-its-retry	ask	allowed
+the-retried-move-played-again-for-its-retry	play	a8b8 h1h2
+the-retried-move-played-again-for-its-retry	ask	allowed
+the-retried-move-played-again-for-its-retry	play	a8b8 h1h2 b8a8
+the-retried-move-played-again-for-its-retry	finished	9
+the-retried-move-played-again-for-its-retry	verdict	a-variation-played-again-with-no-permitted-retry
+a-reply-three-times-under-a-retry-inside-a-retry	case	fortress-black-to-move-depth-5
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g1
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g1 b8a8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g1 b8a8 g1g2
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g1 b8a8 g1g2 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g1 b8a8 g1f1
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g1 b8a8 g1f1 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g1 b8a8 g1f2
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g1 b8a8 g1f2 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g1 b8a8 g1h1
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g1 b8a8 g1h1 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g1 b8a8 g1h2
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g1 b8a8 g1h2 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2f1
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2f1 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2f2
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2f2 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2f3
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2f3 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	retry	outer-in-one-search
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2f1
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2f1 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2f2
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2f2 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2f3
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2f3 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	retry	inner-in-one-search
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2f3 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2g1
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2g1 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2g3
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2g3 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2h1
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2h1 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2h2
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2h2 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2h3
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1g2 b8a8 g2h3 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1h2
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1h2 b8a8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1h2 b8a8 h2g1
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1h2 b8a8 h2g1 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1h2 b8a8 h2g2
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1h2 b8a8 h2g2 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1h2 b8a8 h2g3
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1h2 b8a8 h2g3 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1h2 b8a8 h2h1
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1h2 b8a8 h2h1 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1h2 b8a8 h2h3
+a-reply-three-times-under-a-retry-inside-a-retry	ask	allowed
+a-reply-three-times-under-a-retry-inside-a-retry	play	a8b8 h1h2 b8a8 h2h3 a8b8
+a-reply-three-times-under-a-retry-inside-a-retry	finished	51
+a-reply-three-times-under-a-retry-inside-a-retry	verdict	accepted
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	case	fortress-black-to-move-depth-5
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g1
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g1 b8a8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g1 b8a8 g1g2
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g1 b8a8 g1g2 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g1 b8a8 g1f1
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g1 b8a8 g1f1 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g1 b8a8 g1f2
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g1 b8a8 g1f2 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g1 b8a8 g1h1
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g1 b8a8 g1h1 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g1 b8a8 g1h2
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g1 b8a8 g1h2 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2f1
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2f1 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2f2
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2f2 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2f3
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2f3 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	retry	inner-in-one-search
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	retry	outer-in-one-search
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2f1
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2f1 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2f2
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2f2 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2f3
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2f3 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2f3 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2g1
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2g1 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2g3
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2g3 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2h1
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2h1 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2h2
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2h2 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2h3
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1g2 b8a8 g2h3 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1h2
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1h2 b8a8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1h2 b8a8 h2g1
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1h2 b8a8 h2g1 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1h2 b8a8 h2g2
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1h2 b8a8 h2g2 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1h2 b8a8 h2g3
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1h2 b8a8 h2g3 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1h2 b8a8 h2h1
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1h2 b8a8 h2h1 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1h2 b8a8 h2h3
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	ask	allowed
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	play	a8b8 h1h2 b8a8 h2h3 a8b8
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	finished	51
+the-inner-retry-seen-in-the-first-search-of-the-outer-move	verdict	a-variation-played-again-with-no-permitted-retry

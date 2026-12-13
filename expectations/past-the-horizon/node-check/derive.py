@@ -26,6 +26,12 @@ horizon without cutoffs (README.md of the directory above, "The rule"):
 
 No score is computed: without cutoffs the moves played do not depend on the
 evaluation.
+
+Added later on 2026-12-13, by the same author, after the coordinator and a
+reviewer found that the derivation of traces.tsv counted the plays of a
+variation over a whole search, and so accepted a retry seen where it covers
+nothing. A trace is now judged search by search (README.md, "Where a repeat
+must lie"). Every line of the files staged before stands; lines are added.
 """
 
 import hashlib
@@ -56,6 +62,8 @@ CASES = [
     ("third-occurrence-at-the-root-depth-1", "8/8/8/4k3/8/8/2r5/2R1K2Q w - - 0 72",
      "e1d1 e5f5 d1e1 f5e5 e1d1 e5f5 d1e1 f5e5", 1),
     ("last-pawn-depth-3", LAST_PAWN, "-", 3),
+    # Added for the whole search with one retry inside another.
+    ("fortress-black-to-move-depth-5", FORTRESS_BLACK, "-", 5),
 ]
 
 # What is played below the position a variation reaches.
@@ -296,6 +304,13 @@ PLAYED = [
     ("last-pawn-depth-3", "a1a2 b2c1q", MOVES),
     ("last-pawn-depth-3", "a1a2 b2c1n", MATERIAL),
     ("last-pawn-depth-3", "c1b2", MATERIAL),
+    # The root comes back at ply 4 and the variation goes on. The reply then
+    # reaches the position of ply 1, which is after the root: D121.
+    ("fortress-black-to-move-depth-5", "a8b8 h1g2 b8a8 g2h1", MOVES),
+    ("fortress-black-to-move-depth-5", "a8b8 h1g2 b8a8 g2h1 a8b8", SECOND),
+    ("fortress-black-to-move-depth-5", "a8b8 h1g1 b8a8 g1h1 a8b8", SECOND),
+    ("fortress-black-to-move-depth-5", "a8b8 h1h2 b8a8 h2h1 a8b8", SECOND),
+    ("fortress-black-to-move-depth-5", "a8b8 h1g2 b8a8 g2f3 a8b8", ONLY_QUIET),
 ]
 
 
@@ -362,6 +377,7 @@ OTHER_DEPTH = "remaining-depth-changed"
 
 WIDE = 30000
 A = "fortress-black-to-move-depth-3"
+B = "fortress-black-to-move-depth-5"
 
 # (name, case, parent, move, tried, lower, beta, first search (lower, upper,
 # remaining depth) or None, result or None, second search (lower, upper,
@@ -416,6 +432,13 @@ RETRIES = [
      (-500, -499, 0), -450, (-500, WIDE, 0), False, [DEPTH]),
     ("past-the-horizon", "last-pawn-depth-3", "a1a2 h8g7 a2a3", "b2c1q", 2, 300, WIDE,
      (300, 301, 0), 450, (300, WIDE, 0), False, [PAST]),
+    # The two retries of one whole search (README.md, "One retry inside
+    # another"). Unlike the rows above, their numbers agree with each other
+    # and with one evaluation of the case: `check_whole_searches` says so.
+    ("outer-in-one-search", B, "a8b8", "h1g2", 2, 60, WIDE,
+     (60, 61, 3), 90, (60, WIDE, 3), True, []),
+    ("inner-in-one-search", B, "a8b8 h1g2 b8a8", "g2f3", 3, 60, WIDE,
+     (60, 61, 1), 90, (60, WIDE, 1), True, []),
 ]
 
 
@@ -469,6 +492,10 @@ def retries_file(derived):
         "(- for none). Every bound and result is seen by the side to move at the parent;",
         "the position after the move is entered with the signs reversed. A dash stands",
         "for something not seen.",
+        "Each row is judged alone: would a retry with these numbers, at this parent, be",
+        "permitted. The numbers are not scores of the positions, and two rows need not",
+        "agree: no search is claimed to show them together. Only the two rows named",
+        "*-in-one-search were chosen to come from one search (README.md).",
     )
     for (name, case, parent, move, tried_at, lower, beta, first, result, second,
          permitted, why) in RETRIES:
@@ -566,6 +593,11 @@ def repeats_file(derived):
         "it. One per line: name, case, the variation, the times it is played, the retries",
         "seen (names of retries.tsv, separated by one space, - for none), the verdict, and",
         "why not (- when permitted).",
+        "Each row judges a count alone, taking every retry it names as seen once and in",
+        "its place. More plays than this are never permitted. As many or fewer are",
+        "permitted only where no two of them lie in one search of the parent: that is",
+        "judged on a whole search, in traces.tsv (README.md, \"Where a repeat must",
+        "lie\"). A row that names two retries does not claim one search shows both.",
     )
     for name, case, variation, plays, retries, permitted, why in REPEATS:
         assert tuple(variation.split()) in cases[case], name
@@ -577,7 +609,7 @@ def repeats_file(derived):
     return text
 
 
-# Whole searches of the smallest case, as a check might see them.
+# Whole searches, as a check might see them.
 ACCEPTED = "accepted"
 OUTSIDE_REFERENCE = "a-variation-outside-the-reference"
 COUNTED_NOT_PLAYED = "a-node-counted-with-no-move-played"
@@ -593,6 +625,8 @@ REFUSED = ("ask", "refused")
 ONCE = ["a8b8", "a8b8 h1g1", "a8b8 h1g1 b8a8", "a8b8 h1g2", "a8b8 h1g2 b8a8",
         "a8b8 h1h2", "a8b8 h1h2 b8a8"]
 AGAIN = ONCE[:5] + ["a8b8 h1g2 b8a8"] + ONCE[5:]
+THRICE = ONCE[:5] + ["a8b8 h1g2 b8a8"] * 2 + ONCE[5:]
+DUE = ("retry", "beats-the-best-so-far")
 
 
 def asked(variations):
@@ -600,46 +634,140 @@ def asked(variations):
     return [event for variation in variations for event in (ALLOWED, ("play", variation))]
 
 
+def retry_before(events, index, name):
+    """`events`, with the retry `name` seen before the event at `index`."""
+    return events[:index] + [("retry", name)] + events[index:]
+
+
 def with_retry(name):
     """`AGAIN`, with the retry `name` seen before the reply is played again."""
-    events = asked(AGAIN)
-    return events[:10] + [("retry", name)] + events[10:]
+    return retry_before(asked(AGAIN), 10, name)
 
 
 def without(events, index):
     return events[:index] + events[index + 1:]
 
 
-# (name, events, verdict). Every trace is of the case `A`.
+# The search of `B` with one retry inside another, written by hand from
+# README.md, "One retry inside another". White's three moves at ply 1 are
+# tried as g1, g2, h2.
+G1, G2, H2 = "a8b8 h1g1 b8a8", "a8b8 h1g2 b8a8", "a8b8 h1h2 b8a8"
+
+
+def each_with_its_reply(parent, moves):
+    """Each of White's `moves` at `parent`, followed by Black's one reply."""
+    return [variation for move in moves.split()
+            for variation in (f"{parent} {move}", f"{parent} {move} a8b8")]
+
+
+# The move tried first, between the widest bounds: nothing is asked twice.
+MOVE_TRIED_FIRST = (["a8b8", "a8b8 h1g1", G1]
+                    + each_with_its_reply(G1, "g1g2 g1f1 g1f2 g1h1 g1h2"))
+# h1g2 between 60 and 61: the third move below it reaches 61 and ends it.
+FIRST_SEARCH = ["a8b8 h1g2", G2] + each_with_its_reply(G2, "g2f1 g2f2 g2f3")
+# h1g2 again between 60 and the widest bound, as far as the first search of g2f3.
+SECOND_SEARCH = [G2] + each_with_its_reply(G2, "g2f1 g2f2 g2f3")
+# g2f3 again between 60 and the widest bound, then White's other five moves.
+INNER_AND_REST = [f"{G2} g2f3 a8b8"] + each_with_its_reply(G2, "g2g1 g2g3 g2h1 g2h2 g2h3")
+# h1h2 between 90 and 91: no move reaches 91.
+LAST_MOVE = ["a8b8 h1h2", H2] + each_with_its_reply(H2, "h2g1 h2g2 h2g3 h2h1 h2h3")
+OUTER, INNER = ("retry", "outer-in-one-search"), ("retry", "inner-in-one-search")
+NESTED = (asked(MOVE_TRIED_FIRST + FIRST_SEARCH) + [OUTER] + asked(SECOND_SEARCH) + [INNER]
+          + asked(INNER_AND_REST + LAST_MOVE) + [("finished", 51)])
+# The same plays, with the inner retry seen under the play of g2f3 that the
+# first search of h1g2 makes, and none where the reply is played again.
+NESTED_MISPLACED = (asked(MOVE_TRIED_FIRST + FIRST_SEARCH) + [INNER, OUTER]
+                    + asked(SECOND_SEARCH + INNER_AND_REST + LAST_MOVE) + [("finished", 51)])
+
+# (name, case, events, verdict, the plays no retry covers). A play is named
+# by its number among the plays of the trace, from 1; each was found by hand.
+# The first thirteen are the traces staged first, with their verdicts.
 TRACES = [
-    ("every-variation-once", asked(ONCE) + [("finished", 7)], ACCEPTED),
-    ("a-charge-too-many", asked(ONCE) + [("finished", 8)], COUNTED_NOT_PLAYED),
-    ("a-charge-missing", asked(ONCE) + [("finished", 6)], PLAYED_NOT_COUNTED),
-    ("a-move-played-without-asking", without(asked(ONCE), 8) + [("finished", 7)],
-     PLAYED_NOT_ASKED),
-    ("allowed-and-not-played", asked(ONCE) + [ALLOWED, ("finished", 7)], ASKED_NOT_PLAYED),
-    ("a-refusal-ends-the-search", asked(ONCE[:4]) + [REFUSED, ("interrupted", 4)], ACCEPTED),
-    ("a-refused-move-charged", asked(ONCE[:4]) + [REFUSED, ("interrupted", 5)],
-     REFUSED_CHARGED),
-    ("a-refused-move-played",
-     asked(ONCE[:4]) + [REFUSED, ("play", ONCE[4]), ("interrupted", 5)], REFUSED_PLAYED),
-    ("a-quiet-move-past-the-horizon-in-place-of-a-reply",
+    ("every-variation-once", A, asked(ONCE) + [("finished", 7)], ACCEPTED, []),
+    ("a-charge-too-many", A, asked(ONCE) + [("finished", 8)], COUNTED_NOT_PLAYED, []),
+    ("a-charge-missing", A, asked(ONCE) + [("finished", 6)], PLAYED_NOT_COUNTED, []),
+    ("a-move-played-without-asking", A, without(asked(ONCE), 8) + [("finished", 7)],
+     PLAYED_NOT_ASKED, []),
+    ("allowed-and-not-played", A, asked(ONCE) + [ALLOWED, ("finished", 7)],
+     ASKED_NOT_PLAYED, []),
+    ("a-refusal-ends-the-search", A, asked(ONCE[:4]) + [REFUSED, ("interrupted", 4)],
+     ACCEPTED, []),
+    ("a-refused-move-charged", A, asked(ONCE[:4]) + [REFUSED, ("interrupted", 5)],
+     REFUSED_CHARGED, []),
+    ("a-refused-move-played", A,
+     asked(ONCE[:4]) + [REFUSED, ("play", ONCE[4]), ("interrupted", 5)], REFUSED_PLAYED, []),
+    ("a-quiet-move-past-the-horizon-in-place-of-a-reply", A,
      asked(ONCE[:3] + ["a8b8 h1g1 b8a8 g1f1"] + ONCE[3:6]) + [("finished", 7)],
-     OUTSIDE_REFERENCE),
-    ("a-reply-again-under-a-permitted-retry",
-     with_retry("beats-the-best-so-far") + [("finished", 8)], ACCEPTED),
-    ("a-reply-again-with-no-retry", asked(AGAIN) + [("finished", 8)], REPEAT),
-    ("a-reply-again-under-a-retry-at-beta",
-     with_retry("result-at-beta") + [("finished", 8)], REPEAT),
-    ("a-reply-again-and-not-counted",
-     with_retry("beats-the-best-so-far") + [("finished", 7)], PLAYED_NOT_COUNTED),
+     OUTSIDE_REFERENCE, []),
+    ("a-reply-again-under-a-permitted-retry", A,
+     with_retry("beats-the-best-so-far") + [("finished", 8)], ACCEPTED, []),
+    ("a-reply-again-with-no-retry", A, asked(AGAIN) + [("finished", 8)], REPEAT, [6]),
+    ("a-reply-again-under-a-retry-at-beta", A,
+     with_retry("result-at-beta") + [("finished", 8)], REPEAT, [6]),
+    ("a-reply-again-and-not-counted", A,
+     with_retry("beats-the-best-so-far") + [("finished", 7)], PLAYED_NOT_COUNTED, []),
+    # Added: the plays and the retry of the control, with the retry seen
+    # elsewhere. Both plays of the reply then lie in one search of its parent.
+    ("a-retry-seen-after-both-plays-of-the-reply", A,
+     retry_before(asked(AGAIN), 12, DUE[1]) + [("finished", 8)], REPEAT, [6]),
+    ("a-retry-seen-before-either-play-of-the-reply", A,
+     retry_before(asked(AGAIN), 8, DUE[1]) + [("finished", 8)], REPEAT, [6]),
+    ("a-retry-seen-after-the-next-move-is-searched", A,
+     retry_before(asked(AGAIN), 16, DUE[1]) + [("finished", 8)], REPEAT, [6]),
+    # One play of the move has one second search, however often the retry is seen.
+    ("the-same-retry-seen-twice-and-the-reply-played-three-times", A,
+     retry_before(retry_before(asked(THRICE), 12, DUE[1]), 10, DUE[1]) + [("finished", 9)],
+     REPEAT, [7]),
+    # The retried move is played once in one search of its parent.
+    ("the-retried-move-played-again-for-its-retry", A,
+     asked(ONCE[:5]) + [DUE] + asked(ONCE[3:]) + [("finished", 9)], REPEAT, [6]),
+    ("a-reply-three-times-under-a-retry-inside-a-retry", B, NESTED, ACCEPTED, []),
+    ("the-inner-retry-seen-in-the-first-search-of-the-outer-move", B, NESTED_MISPLACED,
+     REPEAT, [29]),
 ]
 
 
-def trace_faults(events, inside):
+def plays_no_retry_covers(case, events):
+    """The plays of a variation that was played before in the same search of
+    its parent, each by its number among the plays, from 1.
+
+    One search of a position plays each move from it at most once. A play
+    is followed by one search of the position it reaches. A permitted retry
+    of that move, seen while the play is still on the line, ends that
+    search and begins a second, and nothing begins a third. A retry seen
+    anywhere else, or not permitted, begins no search.
+
+    `line` is the root and then each play still on the line: the variation,
+    the variations played so far in the search of it now running, and
+    whether that search is its second."""
+    line = [[(), set(), False]]
+    faults, number = [], 0
+    for kind, argument in events:
+        if kind == "play":
+            number += 1
+            moves = tuple(argument.split())
+            while line and line[-1][0] != moves[:-1]:
+                line.pop()
+            # A search makes and takes back moves: a play extends the line
+            # the play before it left.
+            assert line, argument
+            if moves in line[-1][1]:
+                faults.append(number)
+            line[-1][1].add(moves)
+            line.append([moves, set(), False])
+        elif kind == "retry":
+            _, its_case, parent, move, *_, permitted, _ = retry_named(argument)
+            position = (() if parent == "-" else tuple(parent.split())) + (move,)
+            at = next((index for index, entry in enumerate(line) if entry[0] == position), None)
+            if at is not None and its_case == case and permitted and not line[at][2]:
+                line[at][1:] = [set(), True]
+    return faults
+
+
+def trace_faults(case, events, inside):
     """Every condition of D190 the trace breaks."""
     faults = []
-    plays, retries = [], []
+    plays = []
     pending = refused = False
     after_refusal = 0
     for kind, argument in events[:-1]:
@@ -656,8 +784,8 @@ def trace_faults(events, inside):
                 faults.append(PLAYED_NOT_ASKED)
             pending = False
         else:
-            assert kind == "retry"
-            retries.append(argument)
+            # No trace shows a retry between a callback and its play.
+            assert kind == "retry" and not pending
     if pending:
         faults.append(ASKED_NOT_PLAYED)
     if after_refusal:
@@ -670,14 +798,13 @@ def trace_faults(events, inside):
         faults.append(PLAYED_NOT_COUNTED)
     if any(tuple(play.split()) not in inside for play in plays):
         faults.append(OUTSIDE_REFERENCE)
-    for variation, times in sorted(Counter(plays).items()):
-        if tuple(variation.split()) in inside and repeat_faults(A, variation, times, retries):
-            faults.append(REPEAT)
+    if plays_no_retry_covers(case, events[:-1]):
+        faults.append(REPEAT)
     return faults
 
 
 def traces_file(derived):
-    inside = next({v for v, _, _ in found} for name, _, _, _, found in derived if name == A)
+    inside = {name: {v for v, _, _ in found} for name, _, _, _, found in derived}
     text = header(
         *PROVENANCE,
         f"Whole searches of the case {A}, as a check of D190 might see them,",
@@ -688,13 +815,113 @@ def traces_file(derived):
         "is the node count the search reports, `interrupted` the nodes it had counted when",
         "it was refused. `verdict` is `accepted` or the one condition broken. The order of",
         "the moves at a position is an example and no part of any verdict.",
+        "Seven traces were added after the first thirteen, the last two of them of the case",
+        f"{B}. A `retry` is seen where the first search of the",
+        "position after its move has returned and the second begins: the plays below the",
+        "move before it are the first search's, and those after it the second's. Where it",
+        "is seen is part of the verdict (README.md, \"Where a repeat must lie\").",
     )
-    for name, events, verdict in TRACES:
-        faults = trace_faults(events, inside)
+    for name, case, events, verdict, not_covered in TRACES:
+        faults = trace_faults(case, events, inside[case])
         assert faults == ([] if verdict == ACCEPTED else [verdict]), (name, faults)
-        rows = [("case", A), *events, ("verdict", verdict)]
+        assert plays_no_retry_covers(case, events[:-1]) == not_covered, name
+        rows = [("case", case), *events, ("verdict", verdict)]
         text += "".join(f"{name}\t{kind}\t{argument}\n" for kind, argument in rows)
     return text
+
+
+# One evaluation, chosen by hand, for each accepted trace: the score, for
+# White, of every position where nothing is played and no draw applies, by
+# the square of White's king. They are not fisher's scores. Then the parents
+# whose first move tried is not the first in the order of the variations.
+WHOLE_SEARCHES = [
+    ("every-variation-once", {"g1": -150, "g2": -180, "h2": -200}, {}),
+    ("a-reply-again-under-a-permitted-retry", {"g1": -180, "g2": -150, "h2": -200}, {}),
+    ("a-reply-three-times-under-a-retry-inside-a-retry",
+     {"g2": 60, "f1": 40, "f2": 50, "h2": 45, "f3": 90, "g1": 70, "g3": 80, "h3": 65},
+     {G1: "g1g2"}),
+]
+
+
+def searched_by_the_rule(depth, found, evaluation, tried_first):
+    """The plays and retries of one search of a case that follows the rule of
+    fisher-2a6 quoted in README.md, on the scores of `evaluation`, with no
+    table and no allowance for a tie. Only for a case with one root move
+    and nothing played at the horizon or past it.
+
+    It is here to show that the numbers of an accepted trace agree with
+    each other. It is no search of fisher's and judges none."""
+    inside = {variation: below for variation, below, _ in found}
+    reached = {variation: fen for variation, _, fen in found}
+    replies = {}
+    for variation in sorted(inside):
+        replies.setdefault(variation[:-1], []).append(variation)
+    for parent, move in tried_first.items():
+        first = tuple(parent.split()) + (move,)
+        replies[first[:-1]].remove(first)
+        replies[first[:-1]].insert(0, first)
+    assert depth >= 3 and len(replies[()]) == 1
+    events, scored = [], set()
+
+    def score(variation):
+        """For the side to move where nothing is played below: a draw is 0."""
+        if inside[variation] in (THIRD, CLOCK, MATERIAL, SECOND):
+            return 0
+        board = chess.Board(reached[variation])
+        assert inside[variation] == ONLY_QUIET and board.turn == chess.WHITE, variation
+        scored.add((chess.square_name(board.king(chess.WHITE)), board.king(chess.BLACK)))
+        return evaluation[chess.square_name(board.king(chess.WHITE))]
+
+    def search(variation, lower, upper):
+        """The result for the side to move, asked between `lower` and `upper`."""
+        if variation and inside[variation] != MOVES:
+            return score(variation)
+        assert len(variation) < depth, variation
+        best = -WIDE
+        for place, reply in enumerate(replies[variation], 1):
+            effective = max(lower, best)
+            remaining = depth - len(reply)
+            events.append(("play", " ".join(reply)))
+            if not variation or place == 1 or not effective + 1 < upper:
+                result = -search(reply, -upper, -effective)
+            else:
+                result = -search(reply, -effective - 1, -effective)
+                if effective < result < upper:
+                    events.append(("retry", (" ".join(variation), reply[-1], place, effective,
+                                             upper, (effective, effective + 1, remaining),
+                                             result, (effective, upper, remaining))))
+                    result = -search(reply, -upper, -effective)
+            best = max(best, result)
+            if best >= upper:
+                break
+        return best
+
+    search((), -WIDE, WIDE)
+    # One evaluation of the position: Black's king stands on one square in
+    # every position scored, and every score chosen is used.
+    assert len({black for _, black in scored}) == 1
+    assert {white for white, _ in scored} == set(evaluation)
+    return events
+
+
+def check_whole_searches(derived):
+    """Each accepted trace named in WHOLE_SEARCHES is the search the rule
+    makes on its evaluation: the same plays in the same order, and each
+    retry where its row of RETRIES says, with that row's numbers."""
+    cases = {name: (depth, found) for name, _, _, depth, found in derived}
+    for name, evaluation, tried_first in WHOLE_SEARCHES:
+        _, case, events, verdict, _ = next(trace for trace in TRACES if trace[0] == name)
+        assert verdict == ACCEPTED, name
+        seen = []
+        for kind, argument in events:
+            if kind == "retry":
+                _, its_case, parent, move, *numbers, permitted, _ = retry_named(argument)
+                assert its_case == case and permitted, argument
+                seen.append((kind, (parent, move, *numbers)))
+            elif kind == "play":
+                seen.append((kind, argument))
+        assert events[-1] == ("finished", sum(kind == "play" for kind, _ in seen)), name
+        assert seen == searched_by_the_rule(*cases[case], evaluation, tried_first), name
 
 
 def files():
@@ -711,6 +938,7 @@ def files():
     written["retries.tsv"] = retries_file(derived)
     written["repeats.tsv"] = repeats_file(derived)
     written["traces.tsv"] = traces_file(derived)
+    check_whole_searches(derived)
     return written
 
 

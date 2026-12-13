@@ -16,3 +16,4 @@ checkmate-on-the-hundredth-ply-depth-2	6k1/8/6K1/8/8/8/8/R7 w - - 99 71	-	2	19	1
 halfmove-clock-of-100-at-the-root-depth-2	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 100 80	-	2	28	2	22 6	28	moves=1 only-quiet-moves=6 halfmove-clock=21
 third-occurrence-at-the-root-depth-1	8/8/8/4k3/8/8/2r5/2R1K2Q w - - 0 72	e1d1 e5f5 d1e1 f5e5 e1d1 e5f5 d1e1 f5e5	1	169	5	22 39 72 25 11	164	moves=74 only-quiet-moves=89 third-occurrence=1 insufficient-material=5
 last-pawn-depth-3	7k/8/8/8/8/8/1p6/K1B5 w - - 0 1	-	3	494	7	4 18 93 112 143 34 90	364	moves=167 only-quiet-moves=208 insufficient-material=119
+fortress-black-to-move-depth-5	k2b4/p1pPp3/P1P1P3/8/8/8/8/7K b - - 0 1	-	5	43	5	1 3 3 18 18	24	moves=25 only-quiet-moves=15 second-occurrence=3

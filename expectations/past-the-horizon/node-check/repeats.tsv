@@ -6,6 +6,11 @@
 # it. One per line: name, case, the variation, the times it is played, the retries
 # seen (names of retries.tsv, separated by one space, - for none), the verdict, and
 # why not (- when permitted).
+# Each row judges a count alone, taking every retry it names as seen once and in
+# its place. More plays than this are never permitted. As many or fewer are
+# permitted only where no two of them lie in one search of the parent: that is
+# judged on a whole search, in traces.tsv (README.md, "Where a repeat must
+# lie"). A row that names two retries does not claim one search shows both.
 a-reply-once	fortress-black-to-move-depth-3	a8b8 h1g2 b8a8	1	-	permitted	-
 a-reply-again-under-its-retry	fortress-black-to-move-depth-3	a8b8 h1g2 b8a8	2	beats-the-best-so-far	permitted	-
 a-reply-again-with-no-retry	fortress-black-to-move-depth-3	a8b8 h1g2 b8a8	2	-	not-permitted	no-retry

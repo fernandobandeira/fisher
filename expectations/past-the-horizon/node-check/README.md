@@ -13,15 +13,23 @@ the count a prototype played on the fortress is not here.
 Nothing reads this directory yet. The checks of fisher-3zv7, item 2, are to
 read these files as they are.
 
+Added later on 2026-12-13 by the same author, still before any check. The
+coordinator of fisher-x1an and a reviewer found that the derivation of
+`traces.tsv` counted the plays of a variation over a whole search, so it
+accepted the control with its retry moved to where it covers nothing. One
+case, two retries and seven traces are added, and a trace is now judged
+search by search ([Where a repeat must lie](#where-a-repeat-must-lie)). No
+line staged before is removed or changed, and no verdict.
+
 | File | What it holds |
 |---|---|
-| [`cases.tsv`](cases.tsv) | The ten cases: a root, its earlier moves, a depth, and how many variations plain minimax plays. |
+| [`cases.tsv`](cases.tsv) | The eleven cases: a root, its earlier moves, a depth, and how many variations plain minimax plays. |
 | [`variations/`](variations/) | One file per case: every variation plain minimax plays, and what is played below it. |
 | [`same-position.tsv`](same-position.tsv) | The variations of the fortress at depth 4 that reach one position by different moves. |
 | [`outside.tsv`](outside.tsv) | Seventeen variations no case plays, each beside one it does, and why. |
-| [`retries.tsv`](retries.tsv) | Twenty-four retries a search might be seen to make, permitted or not. |
-| [`repeats.tsv`](repeats.tsv) | Fourteen counts of plays of one variation, permitted or not by the retries above it. |
-| [`traces.tsv`](traces.tsv) | Thirteen whole searches of the smallest case, accepted or not. |
+| [`retries.tsv`](retries.tsv) | Twenty-six retries a search might be seen to make, permitted or not, each judged alone. |
+| [`repeats.tsv`](repeats.tsv) | Fourteen counts of plays of one variation, within the limit the retries above it set or not. |
+| [`traces.tsv`](traces.tsv) | Twenty whole searches of the fortress with Black to move, accepted or not. |
 | [`derive.py`](derive.py) | Writes every file above and `SHA256SUMS`, or checks them byte for byte. |
 | [`cross-check.py`](cross-check.py) | Counts each case again with the reference staged by fisher-esh.2. |
 | [`SHA256SUMS`](SHA256SUMS) | The digest of every file above and of both scripts. |
@@ -38,8 +46,9 @@ search compared with the reference without cutoffs, by three conditions:
 2. Every counted node is a move actually played, and a refused move is not
    charged. `traces.tsv` has both kinds of wrong charge and a refusal.
 3. A variation is played again only under a permitted retry. `retries.tsv`
-   says which retries the rule permits, and `repeats.tsv` and `traces.tsv`
-   which plays they cover.
+   says which retries the rule permits, `repeats.tsv` how many plays they
+   can cover at most, and `traces.tsv` where a retry must be seen to cover
+   a play.
 
 ## The cases
 
@@ -55,10 +64,11 @@ search compared with the reference without cutoffs, by three conditions:
 | `halfmove-clock-of-100-at-the-root-depth-2` | 2 | 28 | The root is not a draw. Only the capture, which resets the clock, has replies. |
 | `third-occurrence-at-the-root-depth-1` | 1 | 169 | `e1d1` makes a third occurrence with the earlier positions, so the capture that would follow past the horizon is not played. |
 | `last-pawn-depth-3` | 3 | 494 | Promotions inside the depth and past it, check evasions past the horizon, and 119 variations that end in insufficient material. |
+| `fortress-black-to-move-depth-5` | 5 | 43 | The smallest tree here where one retry can come inside another. Three variations end at a second occurrence. |
 
 Five cases are cases of the small corpus of `search` as it stands at
 `5e9aac73`: the fortress at depths 4 and 6, and the three draws. The other
-five are not, and are small enough for the reference without cutoffs.
+six are not, and are small enough for the reference without cutoffs.
 
 Two cases use positions made for this directory:
 
@@ -74,13 +84,19 @@ only the kings can move, and Black has one legal move at every position.
 
 ### Counted by hand
 
-Five cases are small enough to count without a tool. `derive.py` and
+Six cases are small enough to count without a tool. `derive.py` and
 `cross-check.py` give the same numbers.
 
 - **The fortress at depth 4.** Three root moves by the king (g1, g2, h2),
   Black's one reply to each, then 5, 8 and 5 king moves, and one reply to
   each: 3 + 3 + 18 + 18 = 42. By root move: 12, 18 and 12.
 - **The fortress with Black to move at depth 3.** 1 + 3 + 3 = 7.
+- **The fortress with Black to move at depth 5.** Black's one root move,
+  White's three king moves and the one reply to each, then 5, 8 and 5 king
+  moves and the one reply to each: 1 + 3 + 3 + 18 + 18 = 43. After White's
+  king returns to h1 at ply 4 the root is back, which ends nothing (D121).
+  Black's reply then reaches the position of ply 1 again: three variations
+  end at a second occurrence, one below each of White's moves at ply 2.
 - **The promotion at depth 1.** Eleven root moves: three by the king, four
   promotions on b8 and four on c8. Past the horizon the rook takes each
   piece on b8 (4). The queen and the rook on c8 give check, and the king
@@ -180,11 +196,19 @@ The numbers are whole numbers on one scale. They are chosen to meet each
 clause and are not scores of the positions. 30000 stands for a bound wider
 than any result here.
 
+Each row is judged alone, and two rows need not agree
+([What a row judges](#what-a-row-judges-and-what-it-does-not)).
+
 ### `repeats.tsv`
 
 Name, case, the variation, the number of times it is played, the retries
 seen (names of `retries.tsv` separated by one space), the verdict, and why
 not.
+
+A row judges the count alone, taking each retry it names as seen once and in
+its place. `permitted` says the count is within the limit of
+[How often a variation may be played](#how-often-a-variation-may-be-played).
+It does not say that a search with that count is accepted.
 
 ### `traces.tsv`
 
@@ -195,13 +219,13 @@ The trace, an event, and its argument, in the order seen:
 | `case` | The case, first in every trace. |
 | `ask` | `allowed` or `refused`: the callback before a node. |
 | `play` | The variation completed by a move actually played. |
-| `retry` | The name of a retry of `retries.tsv`, seen at that point. |
+| `retry` | The name of a retry of `retries.tsv`, seen at that point: the first search of the position after its move has returned, and the second begins. |
 | `finished` | The node count the search reports for the depth. |
 | `interrupted` | The nodes the search had counted when it was refused. |
 | `verdict` | `accepted`, or the one condition broken, last in every trace. |
 
 The order of the moves at a position is an example. No verdict depends on
-it.
+it. Where a `retry` is seen among the plays is part of the verdict.
 
 ## Where the variations come from
 
@@ -228,15 +252,15 @@ The numbers were derived three ways:
 1. **`derive.py`** walks each case on python-chess and lists the variations.
    It decides the two repetition rules twice, from its own list of positions
    and from python-chess's repetition count, and fails if they differ. It
-   also holds nineteen variations chosen by hand with what must be played
+   also holds twenty-four variations chosen by hand with what must be played
    below each, and the seventeen of `outside.tsv`, and fails if the walk
    disagrees.
 2. **`cross-check.py`** shares no code with it. It asks
    `../../searchmoves/reference.py --past-the-horizon` (fisher-esh.2) for the
    node count and the deepest ply of each case, with D121 as
    `../second-occurrence.py` decides it (fisher-esh.12). Both agree on all
-   ten cases.
-3. **By hand**, for the five cases above.
+   eleven cases.
+3. **By hand**, for the six cases above.
 
 `derive.py` and `cross-check.py` both rest on python-chess for the legal
 moves, check, captures and insufficient material. The positions drawn by
@@ -288,10 +312,50 @@ from the hand's.
 `retries.tsv` covers principal variation search only. A retry of the root
 under an aspiration window is staged by fisher-2a6.3.
 
+### What a row judges, and what it does not
+
+A row of `retries.tsv` answers one question: would a retry with these
+numbers, of this move at this parent, be permitted? Its numbers are chosen
+to meet or break a clause. They are not scores of the positions, and the
+numbers of two rows need not agree. A row of `repeats.tsv` judges a count,
+taking each retry it names as seen once and in its place. Neither file
+describes a search.
+
+So two retries named together in `repeats.tsv` are not claimed to come from
+one search, and one pair cannot. `a-capture-past-the-horizon-three-times`
+names `with-captures-below` and `reaching-the-horizon`, both in
+`last-pawn-depth-3`:
+
+- `with-captures-below` has the first search of the position after
+  `a1a2 h8g7` return 450 to Black, asked between 300 and 301. A result above
+  the bounds says the position is worth at least that much to Black.
+- `reaching-the-horizon` has White's `a2a3`, from that same position at the
+  same remaining depth, return -420 to White, asked between -450 and -449.
+  That says the position is worth at least -420 to White, and so at most
+  420 to Black.
+- Neither number is a score of the position. After `a1a2 h8g7`, `c1b2`
+  takes the last pawn and the game is drawn by insufficient material
+  (`variations/last-pawn-depth-3.tsv`). White can always play it, so the
+  position is worth no more than a draw to Black, and no search shows Black
+  a lower bound of 300 there.
+
+The rows and their verdicts stand as what they are. Each retry is permitted
+by its own numbers, and three plays are within the limit that two permitted
+retries above a variation set.
+
+Whole searches are in `traces.tsv`. An accepted trace that shows a retry is
+one search the rule can make: its retries' numbers agree with each other and
+with one evaluation of the case, given under
+[One retry inside another](#one-retry-inside-another). A trace that is not
+accepted is a faulty search. The retry it names stands for what that search
+showed, and its numbers need not be reachable in the case.
+
 ### Three readings
 
-The text leaves three points to its reader. Each is staged as read here, and
-is for the coordinator to confirm.
+The text leaves three points to its reader. Each is staged as read here.
+The coordinator of fisher-x1an confirmed all three on 2026-12-13, as its own
+interpretations following the epic and not as decisions of the owner. The
+confirmation is in a comment on fisher-3zv7.
 
 1. **A parent one ply before the horizon** (`reaching-the-horizon`,
    permitted). "Before quiescence search" is read as bounding the parent: a
@@ -318,9 +382,13 @@ staged: Stockfish also searches again at or above beta, and fisher does not.
 
 ## How often a variation may be played
 
-Once, and once more for each permitted retry of a move strictly above it:
-a retry at a parent, of a move, covers the variations that begin with the
-parent's variation and that move and go on.
+At most once, and once more for each permitted retry of a move strictly
+above it: a retry at a parent, of a move, covers the variations that begin
+with the parent's variation and that move and go on.
+
+This is a limit, and it is what `repeats.tsv` judges. More plays than it
+allows are never permitted. A count within it is permitted only when the
+plays lie where the next section says.
 
 The reason is in the rule. A search of a position plays each move from it at
 most once. A position is searched once, and once more for each retry of a
@@ -329,23 +397,85 @@ below, because no room is left between L and beta there, so only the second
 search of a retried move holds further retries.
 
 So in `fortress-depth-6`, with a retry of `g1g2` and one of `g2f3` below it,
-the reply to `g2f3` may be played three times and `g2f3` itself twice.
+the reply to `g2f3` may be played at most three times and `g2f3` itself at
+most twice.
 
 A retry that is not permitted covers nothing, and neither does a retry of
 another move. With no retry seen, every variation is played at most once,
 which is what D190 asks of the retained `main`.
 
+## Where a repeat must lie
+
+The count is not the rule. D190 asks that each repeat be matched to a retry
+"observed at the correct parent with the actual bounds, the remaining depth
+and the outcome of the first search that make it due". Followed search by
+search, the rule of fisher-2a6 says:
+
+1. One search of a position plays each move from it at most once. "Charge
+   the move once": the retried move is not played again.
+2. A play is followed by one search of the position it reaches, the first.
+3. A permitted retry of that move begins a second search of that position,
+   once. It comes at the parent, in the same search of the parent that made
+   the play, after the first search has returned its result and before the
+   parent plays its next move. Nothing begins a third search after one play.
+
+So a play of a variation is covered when the variation was not played before
+in the same search of its parent. Two plays of one variation lie in
+different searches of their parent in two ways only. A permitted retry of
+the move that reaches the parent separates them: one is in the first search
+after a play of that move, and one in the second. Or they follow different
+plays of that move, and those plays are judged the same way, one move up.
+
+It follows that:
+
+- a retry seen after both plays, before both, or after the parent has gone
+  on to another move covers nothing, as both plays lie in one search;
+- a retry seen twice after one play of its move begins one second search,
+  not two;
+- a retry seen under one play of its move covers nothing under another play
+  of it; and
+- the limit of the section above holds, and does not stand in for this:
+  plays within the limit can still share a search.
+
+### How a trace shows it
+
+A `play` extends the line that the play before it left, as a search makes
+and takes back moves. A `retry` is seen where the first search of the
+position after its move has returned and the second begins. The plays below
+the move before the `retry` are the first search's. Those after it, up to
+the next play that is not below the move, are the second's.
+
+A `retry` begins no search when the last play is neither its move nor below
+it, when its row is not permitted or is of another case, or when one was
+already seen after the same play of its move.
+
+### What a check of a real search must still do
+
+A trace names its retry. A search cannot, and the name stands in for an
+observation. On a real search the check reads the retry from the searches it
+observed: two searches of one position after one play of the move, the
+first asked between L and L + 1 and returned with its result, the second
+asked between L and beta at the same remaining depth, each with the plays it
+covers, and L and beta taken from the search of the parent that made the
+play. A name, a flag or a count that the search or a test supplies justifies
+nothing (D190).
+
+These files cannot show a retry whose bounds are wrong for the place where
+it is seen. `retries.tsv` judges the numbers and `traces.tsv` the place,
+each on its own.
+
 ## The traces
 
-All thirteen are of `fortress-black-to-move-depth-3`, whose seven variations
-are counted by hand above. A trace is accepted when:
+The first eighteen are of `fortress-black-to-move-depth-3`, whose seven
+variations are counted by hand above. The last two are of
+`fortress-black-to-move-depth-5`. A trace is accepted when:
 
 - every `play` is a variation of the case;
 - every `ask` that is `allowed` is followed by its `play`, every `play` comes
   after its own `ask`, and nothing is played after a `refused`;
 - `finished` and `interrupted` give the number of moves played; and
-- each variation is played as often as `repeats.tsv` permits for the retries
-  seen.
+- no variation is played twice in one search of its parent
+  ([Where a repeat must lie](#where-a-repeat-must-lie)).
 
 | Trace | Verdict |
 |---|---|
@@ -363,6 +493,95 @@ are counted by hand above. A trace is accepted when:
 | `a-reply-again-under-a-retry-at-beta` | the same, as the retry seen is not permitted |
 | `a-reply-again-and-not-counted` | the reply played again is not counted |
 
+The seven added traces are about where a retry is seen. The first five are
+of the smallest case and name the permitted retry of the control. In each of
+the six that are not accepted, the node count is the number of moves played,
+so one condition is broken. A play is numbered among the plays of its trace,
+from 1.
+
+| Trace | Verdict |
+|---|---|
+| `a-retry-seen-after-both-plays-of-the-reply` | not accepted: both plays of the reply lie in the first search of the position after `h1g2`, and the second (play 6) is covered by nothing |
+| `a-retry-seen-before-either-play-of-the-reply` | not accepted: both lie in the second search (play 6) |
+| `a-retry-seen-after-the-next-move-is-searched` | not accepted: the retry is seen after `h1h2` and its reply, at no play of `h1g2` (play 6) |
+| `the-same-retry-seen-twice-and-the-reply-played-three-times` | not accepted: the second play is covered, and the third (play 7) is not, as one play of `h1g2` has one second search |
+| `the-retried-move-played-again-for-its-retry` | not accepted: `h1g2` is played twice in the one search of its parent (play 6). The reply after it is not a second fault: it follows another play of its parent |
+| `a-reply-three-times-under-a-retry-inside-a-retry` | accepted: the second control, below |
+| `the-inner-retry-seen-in-the-first-search-of-the-outer-move` | not accepted: the 51 plays of the second control, with the inner retry seen under the play of `g2f3` that the first search of `h1g2` makes. The reply played again under the later play of `g2f3` (play 29) is covered by nothing |
+
+Each of the six has the verdict
+`a-variation-played-again-with-no-permitted-retry`. The derivation as first
+staged counted the plays of a variation against the retries seen. It
+accepted the first four and the last, and rejected the fifth: `trace_faults`
+of `derive.py` at `3795345d` shows it, given the added retries to look up
+and the case of each trace.
+
+### One retry inside another
+
+`a-reply-three-times-under-a-retry-inside-a-retry` is one whole search of
+`fortress-black-to-move-depth-5`, worked by hand from the rule and one
+evaluation. Three plays of one variation are accepted in it, and a variation
+is still never played twice in one search of its parent.
+
+The evaluation is chosen by hand and is not fisher's. Nothing is played, and
+no draw applies, only at ply 5, with Black's king on b8 and White to move.
+The score there, for White, by the square of White's king:
+
+| g2 | f1 | f2 | h2 | f3 | g1 | g3 | h3 |
+|---|---|---|---|---|---|---|---|
+| 60 | 40 | 50 | 45 | 90 | 70 | 80 | 65 |
+
+A variation that ends at a second occurrence scores 0. White's moves are
+tried in the order of `variations/fortress-black-to-move-depth-5.tsv`,
+except that `g1g2` is tried first below `a8b8 h1g1 b8a8`. Every number is
+seen by White, the side to move at `a8b8`.
+
+1. **The root.** Black's one move `a8b8` (play 1) is searched between the
+   widest bounds. The rule changes nothing at the root.
+2. **`h1g1`, the move tried first at `a8b8`** (plays 2 to 13), between the
+   widest bounds. After `b8a8`, `g1g2` is tried first and scores 60. `g1f1`,
+   `g1f2`, `g1h1` and `g1h2` are each asked between 60 and 61 and return 40,
+   50, 0 and 45. None is above 60, so nothing is searched again. Result 60.
+3. **`h1g2`, first search** (plays 14 to 21). L is 60 and beta the widest
+   bound, so it is asked between 60 and 61, at a remaining depth of 3. After
+   `b8a8` no room is left between L and beta, and each of White's moves is
+   searched once: `g2f1` 40, `g2f2` 50, and `g2f3` 90, which is at or above
+   61 and ends the search. Result 90.
+4. **`outer-in-one-search`.** 60 < 90 < beta, so `h1g2` is searched again
+   between 60 and the widest bound, at a remaining depth of 3.
+5. **`h1g2`, second search** (plays 22 to 39). `b8a8` again. `g2f1`, tried
+   first, returns 40, so L stays 60. `g2f2` is asked between 60 and 61 and
+   returns 50. `g2f3` is asked between 60 and 61 at a remaining depth of 1,
+   and its reply (play 28) returns 90.
+6. **`inner-in-one-search`.** 60 < 90 < beta, so `g2f3` is searched again
+   between 60 and the widest bound, and its reply is played again (play 29).
+   L becomes 90. `g2g1`, `g2g3`, `g2h1`, `g2h2` and `g2h3` are each asked
+   between 90 and 91 and return 70, 80, 0, 45 and 65. Result 90.
+7. **`h1h2`** (plays 40 to 51). L is 90, so it is asked between 90 and 91.
+   `h2g1`, `h2g2`, `h2g3`, `h2h1` and `h2h3` return 70, 60, 80, 0 and 65.
+   None reaches 91, the result is 80, and nothing is searched again.
+
+That is 51 plays on all 43 variations. `a8b8 h1g2 b8a8 g2f3 a8b8` is played
+three times: in the first search of `h1g2` (play 21), and in the first and
+the second search of `g2f3` inside the second search of `h1g2` (plays 28 and
+29). Six variations are played twice, once in each search of `h1g2`:
+`a8b8 h1g2 b8a8`, and `g2f1`, `g2f2` and `g2f3` below it with the replies to
+the first two.
+
+`derive.py` plays the quoted rule on the case with these scores
+(`searched_by_the_rule`) and fails unless it gives the same plays in the
+same order, and each retry where the trace shows it, with the numbers of its
+row. It does the same for `every-variation-once`, with g1 -150, g2 -180 and
+h2 -200, and for `a-reply-again-under-a-permitted-retry`, with g1 -180,
+g2 -150 and h2 -200, both with Black's king on a8 at ply 3. That function is
+not a search of fisher's and judges nothing. It shows that the numbers of an
+accepted trace agree with each other.
+
+It is one search the rule allows on those scores, not one fisher must make.
+It has no table and no tablebase, and no move is given the one-point
+allowance for a tie. Every result is at least ten points from the bound it is
+compared with, so a bound one point lower changes no decision here.
+
 ## Reproducing
 
 Run from the repository root. Both need only python-chess 1.11.2:
@@ -370,7 +589,7 @@ Run from the repository root. Both need only python-chess 1.11.2:
     uv run --no-project --with chess==1.11.2 python -I -B expectations/past-the-horizon/node-check/derive.py --check
     uv run --no-project --with chess==1.11.2 python -I -B expectations/past-the-horizon/node-check/cross-check.py
 
-The first prints `17 files are as derived`. The second prints one line per
+The first prints `18 files are as derived`. The second prints one line per
 case, each starting with `same`. Then, from this directory:
 
     shasum -a 256 -c SHA256SUMS
@@ -378,8 +597,16 @@ case, each starting with `same`. Then, from this directory:
 They were run on 2026-12-13 with uv 0.13.5 on macOS arm64, under CPython
 3.15.1 and again under CPython 3.9.6 (`--python 3.9`), with the same bytes.
 
-`derive.py --write` writes the files again. `SHA256SUMS` covers the sixteen
+`derive.py --write` writes the files again. `SHA256SUMS` covers the seventeen
 derived files and the two scripts, and not this README.
+
+Against the first staging, from the repository root:
+
+    git diff --numstat 3795345d -- expectations/past-the-horizon/node-check/
+
+It shows no line removed from `cases.tsv`, `retries.tsv`, `repeats.tsv` or
+`traces.tsv`, and no other staged file but `derive.py`, `SHA256SUMS` and
+this README changed.
 
 ## What is not here
 
@@ -391,3 +618,9 @@ derived files and the two scripts, and not this README.
 - No retry of an aspiration window (fisher-2a6.3).
 - No score. The bounds and results of `retries.tsv` are examples of the
   rule, not values a search must return.
+- No retry read from a search. A trace names its retry, so no file here
+  shows a retry whose bounds are wrong for the place where it is seen, and
+  none shows a retry between a callback and its play.
+- No whole search with a table, a tablebase, a move given the one-point
+  allowance for a tie, more than one root move, or a move played at the
+  horizon or past it under a retry.

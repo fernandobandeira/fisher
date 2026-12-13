@@ -11,6 +11,10 @@
 # (- for none). Every bound and result is seen by the side to move at the parent;
 # the position after the move is entered with the signs reversed. A dash stands
 # for something not seen.
+# Each row is judged alone: would a retry with these numbers, at this parent, be
+# permitted. The numbers are not scores of the positions, and two rows need not
+# agree: no search is claimed to show them together. Only the two rows named
+# *-in-one-search were chosen to come from one search (README.md).
 beats-the-best-so-far	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	30000	-180	-179	1	-150	-180	30000	1	permitted	-
 one-point-above-lower	fortress-black-to-move-depth-3	3	a8b8	h1h2	3	-151	30000	-151	-150	1	-150	-151	30000	1	permitted	-
 one-point-below-beta	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	-100	-180	-179	1	-101	-180	-100	1	permitted	-
@@ -35,3 +39,5 @@ second-search-shallower	fortress-depth-6	6	h1g1 a8b8	g1g2	2	-190	30000	-190	-189
 at-the-root	fortress-depth-4	4	-	h1g2	2	-190	30000	-190	-189	3	-170	-190	30000	3	not-permitted	parent-is-the-root
 at-depth-2	promotion-depth-2	2	a1a2	h8g7	2	-500	30000	-500	-499	0	-450	-500	30000	0	not-permitted	root-depth-below-3
 past-the-horizon	last-pawn-depth-3	3	a1a2 h8g7 a2a3	b2c1q	2	300	30000	300	301	0	450	300	30000	0	not-permitted	parent-at-the-horizon-or-past-it
+outer-in-one-search	fortress-black-to-move-depth-5	5	a8b8	h1g2	2	60	30000	60	61	3	90	60	30000	3	permitted	-
+inner-in-one-search	fortress-black-to-move-depth-5	5	a8b8 h1g2 b8a8	g2f3	3	60	30000	60	61	1	90	60	30000	1	permitted	-

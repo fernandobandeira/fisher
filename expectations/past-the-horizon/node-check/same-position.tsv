@@ -1,0 +1,41 @@
+# Staged on 2026-12-13 for fisher-3zv7 (fisher-r6y D190) by an author who implements
+# neither principal variation search nor aspiration windows and writes no check.
+# Written by derive.py on python-chess 1.11.2. Nothing here came from fisher.
+# Case fortress-depth-4: each variation that reaches a position another of its
+# variations reaches, all six fields of the FEN equal. One variation per line: the
+# FEN reached, a tab, the variation. Each stays its own variation: nothing is
+# merged by position or by position hash (D190).
+1k1b4/p1pPp3/P1P1P3/8/8/6K1/8/8 b - - 3 2	h1g2 a8b8 g2g3
+1k1b4/p1pPp3/P1P1P3/8/8/6K1/8/8 b - - 3 2	h1h2 a8b8 h2g3
+1k1b4/p1pPp3/P1P1P3/8/8/7K/8/8 b - - 3 2	h1g2 a8b8 g2h3
+1k1b4/p1pPp3/P1P1P3/8/8/7K/8/8 b - - 3 2	h1h2 a8b8 h2h3
+1k1b4/p1pPp3/P1P1P3/8/8/8/5K2/8 b - - 3 2	h1g1 a8b8 g1f2
+1k1b4/p1pPp3/P1P1P3/8/8/8/5K2/8 b - - 3 2	h1g2 a8b8 g2f2
+1k1b4/p1pPp3/P1P1P3/8/8/8/6K1/8 b - - 3 2	h1g1 a8b8 g1g2
+1k1b4/p1pPp3/P1P1P3/8/8/8/6K1/8 b - - 3 2	h1h2 a8b8 h2g2
+1k1b4/p1pPp3/P1P1P3/8/8/8/7K/8 b - - 3 2	h1g1 a8b8 g1h2
+1k1b4/p1pPp3/P1P1P3/8/8/8/7K/8 b - - 3 2	h1g2 a8b8 g2h2
+1k1b4/p1pPp3/P1P1P3/8/8/8/8/5K2 b - - 3 2	h1g1 a8b8 g1f1
+1k1b4/p1pPp3/P1P1P3/8/8/8/8/5K2 b - - 3 2	h1g2 a8b8 g2f1
+1k1b4/p1pPp3/P1P1P3/8/8/8/8/6K1 b - - 3 2	h1g2 a8b8 g2g1
+1k1b4/p1pPp3/P1P1P3/8/8/8/8/6K1 b - - 3 2	h1h2 a8b8 h2g1
+1k1b4/p1pPp3/P1P1P3/8/8/8/8/7K b - - 3 2	h1g1 a8b8 g1h1
+1k1b4/p1pPp3/P1P1P3/8/8/8/8/7K b - - 3 2	h1g2 a8b8 g2h1
+1k1b4/p1pPp3/P1P1P3/8/8/8/8/7K b - - 3 2	h1h2 a8b8 h2h1
+k2b4/p1pPp3/P1P1P3/8/8/6K1/8/8 w - - 4 3	h1g2 a8b8 g2g3 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/6K1/8/8 w - - 4 3	h1h2 a8b8 h2g3 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/7K/8/8 w - - 4 3	h1g2 a8b8 g2h3 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/7K/8/8 w - - 4 3	h1h2 a8b8 h2h3 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/8/5K2/8 w - - 4 3	h1g1 a8b8 g1f2 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/8/5K2/8 w - - 4 3	h1g2 a8b8 g2f2 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/8/6K1/8 w - - 4 3	h1g1 a8b8 g1g2 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/8/6K1/8 w - - 4 3	h1h2 a8b8 h2g2 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/8/7K/8 w - - 4 3	h1g1 a8b8 g1h2 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/8/7K/8 w - - 4 3	h1g2 a8b8 g2h2 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/8/8/5K2 w - - 4 3	h1g1 a8b8 g1f1 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/8/8/5K2 w - - 4 3	h1g2 a8b8 g2f1 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/8/8/6K1 w - - 4 3	h1g2 a8b8 g2g1 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/8/8/6K1 w - - 4 3	h1h2 a8b8 h2g1 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 4 3	h1g1 a8b8 g1h1 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 4 3	h1g2 a8b8 g2h1 b8a8
+k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 4 3	h1h2 a8b8 h2h1 b8a8

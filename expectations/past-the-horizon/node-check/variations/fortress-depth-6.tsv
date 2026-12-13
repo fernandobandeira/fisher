@@ -1,0 +1,242 @@
+# Staged on 2026-12-13 for fisher-3zv7 (fisher-r6y D190) by an author who implements
+# neither principal variation search nor aspiration windows and writes no check.
+# Written by derive.py on python-chess 1.11.2. Nothing here came from fisher.
+# Case fortress-depth-6: k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w - - 0 1, earlier moves -, depth 6.
+# Every variation from the root that plain minimax plays when it looks past the
+# horizon without cutoffs (D119 and D121), one per line: its moves in UCI form
+# separated by one space, a tab, and what is played below it (README.md). The
+# lines are sorted as bytes; the order says nothing about a search.
+h1g1	moves
+h1g1 a8b8	moves
+h1g1 a8b8 g1f1	moves
+h1g1 a8b8 g1f1 b8a8	moves
+h1g1 a8b8 g1f1 b8a8 f1e1	moves
+h1g1 a8b8 g1f1 b8a8 f1e1 a8b8	only-quiet-moves
+h1g1 a8b8 g1f1 b8a8 f1e2	moves
+h1g1 a8b8 g1f1 b8a8 f1e2 a8b8	only-quiet-moves
+h1g1 a8b8 g1f1 b8a8 f1f2	moves
+h1g1 a8b8 g1f1 b8a8 f1f2 a8b8	only-quiet-moves
+h1g1 a8b8 g1f1 b8a8 f1g1	second-occurrence
+h1g1 a8b8 g1f1 b8a8 f1g2	moves
+h1g1 a8b8 g1f1 b8a8 f1g2 a8b8	only-quiet-moves
+h1g1 a8b8 g1f2	moves
+h1g1 a8b8 g1f2 b8a8	moves
+h1g1 a8b8 g1f2 b8a8 f2e1	moves
+h1g1 a8b8 g1f2 b8a8 f2e1 a8b8	only-quiet-moves
+h1g1 a8b8 g1f2 b8a8 f2e2	moves
+h1g1 a8b8 g1f2 b8a8 f2e2 a8b8	only-quiet-moves
+h1g1 a8b8 g1f2 b8a8 f2e3	moves
+h1g1 a8b8 g1f2 b8a8 f2e3 a8b8	only-quiet-moves
+h1g1 a8b8 g1f2 b8a8 f2f1	moves
+h1g1 a8b8 g1f2 b8a8 f2f1 a8b8	only-quiet-moves
+h1g1 a8b8 g1f2 b8a8 f2f3	moves
+h1g1 a8b8 g1f2 b8a8 f2f3 a8b8	only-quiet-moves
+h1g1 a8b8 g1f2 b8a8 f2g1	second-occurrence
+h1g1 a8b8 g1f2 b8a8 f2g2	moves
+h1g1 a8b8 g1f2 b8a8 f2g2 a8b8	only-quiet-moves
+h1g1 a8b8 g1f2 b8a8 f2g3	moves
+h1g1 a8b8 g1f2 b8a8 f2g3 a8b8	only-quiet-moves
+h1g1 a8b8 g1g2	moves
+h1g1 a8b8 g1g2 b8a8	moves
+h1g1 a8b8 g1g2 b8a8 g2f1	moves
+h1g1 a8b8 g1g2 b8a8 g2f1 a8b8	only-quiet-moves
+h1g1 a8b8 g1g2 b8a8 g2f2	moves
+h1g1 a8b8 g1g2 b8a8 g2f2 a8b8	only-quiet-moves
+h1g1 a8b8 g1g2 b8a8 g2f3	moves
+h1g1 a8b8 g1g2 b8a8 g2f3 a8b8	only-quiet-moves
+h1g1 a8b8 g1g2 b8a8 g2g1	second-occurrence
+h1g1 a8b8 g1g2 b8a8 g2g3	moves
+h1g1 a8b8 g1g2 b8a8 g2g3 a8b8	only-quiet-moves
+h1g1 a8b8 g1g2 b8a8 g2h1	moves
+h1g1 a8b8 g1g2 b8a8 g2h1 a8b8	only-quiet-moves
+h1g1 a8b8 g1g2 b8a8 g2h2	moves
+h1g1 a8b8 g1g2 b8a8 g2h2 a8b8	only-quiet-moves
+h1g1 a8b8 g1g2 b8a8 g2h3	moves
+h1g1 a8b8 g1g2 b8a8 g2h3 a8b8	only-quiet-moves
+h1g1 a8b8 g1h1	moves
+h1g1 a8b8 g1h1 b8a8	moves
+h1g1 a8b8 g1h1 b8a8 h1g1	second-occurrence
+h1g1 a8b8 g1h1 b8a8 h1g2	moves
+h1g1 a8b8 g1h1 b8a8 h1g2 a8b8	only-quiet-moves
+h1g1 a8b8 g1h1 b8a8 h1h2	moves
+h1g1 a8b8 g1h1 b8a8 h1h2 a8b8	only-quiet-moves
+h1g1 a8b8 g1h2	moves
+h1g1 a8b8 g1h2 b8a8	moves
+h1g1 a8b8 g1h2 b8a8 h2g1	second-occurrence
+h1g1 a8b8 g1h2 b8a8 h2g2	moves
+h1g1 a8b8 g1h2 b8a8 h2g2 a8b8	only-quiet-moves
+h1g1 a8b8 g1h2 b8a8 h2g3	moves
+h1g1 a8b8 g1h2 b8a8 h2g3 a8b8	only-quiet-moves
+h1g1 a8b8 g1h2 b8a8 h2h1	moves
+h1g1 a8b8 g1h2 b8a8 h2h1 a8b8	only-quiet-moves
+h1g1 a8b8 g1h2 b8a8 h2h3	moves
+h1g1 a8b8 g1h2 b8a8 h2h3 a8b8	only-quiet-moves
+h1g2	moves
+h1g2 a8b8	moves
+h1g2 a8b8 g2f1	moves
+h1g2 a8b8 g2f1 b8a8	moves
+h1g2 a8b8 g2f1 b8a8 f1e1	moves
+h1g2 a8b8 g2f1 b8a8 f1e1 a8b8	only-quiet-moves
+h1g2 a8b8 g2f1 b8a8 f1e2	moves
+h1g2 a8b8 g2f1 b8a8 f1e2 a8b8	only-quiet-moves
+h1g2 a8b8 g2f1 b8a8 f1f2	moves
+h1g2 a8b8 g2f1 b8a8 f1f2 a8b8	only-quiet-moves
+h1g2 a8b8 g2f1 b8a8 f1g1	moves
+h1g2 a8b8 g2f1 b8a8 f1g1 a8b8	only-quiet-moves
+h1g2 a8b8 g2f1 b8a8 f1g2	second-occurrence
+h1g2 a8b8 g2f2	moves
+h1g2 a8b8 g2f2 b8a8	moves
+h1g2 a8b8 g2f2 b8a8 f2e1	moves
+h1g2 a8b8 g2f2 b8a8 f2e1 a8b8	only-quiet-moves
+h1g2 a8b8 g2f2 b8a8 f2e2	moves
+h1g2 a8b8 g2f2 b8a8 f2e2 a8b8	only-quiet-moves
+h1g2 a8b8 g2f2 b8a8 f2e3	moves
+h1g2 a8b8 g2f2 b8a8 f2e3 a8b8	only-quiet-moves
+h1g2 a8b8 g2f2 b8a8 f2f1	moves
+h1g2 a8b8 g2f2 b8a8 f2f1 a8b8	only-quiet-moves
+h1g2 a8b8 g2f2 b8a8 f2f3	moves
+h1g2 a8b8 g2f2 b8a8 f2f3 a8b8	only-quiet-moves
+h1g2 a8b8 g2f2 b8a8 f2g1	moves
+h1g2 a8b8 g2f2 b8a8 f2g1 a8b8	only-quiet-moves
+h1g2 a8b8 g2f2 b8a8 f2g2	second-occurrence
+h1g2 a8b8 g2f2 b8a8 f2g3	moves
+h1g2 a8b8 g2f2 b8a8 f2g3 a8b8	only-quiet-moves
+h1g2 a8b8 g2f3	moves
+h1g2 a8b8 g2f3 b8a8	moves
+h1g2 a8b8 g2f3 b8a8 f3e2	moves
+h1g2 a8b8 g2f3 b8a8 f3e2 a8b8	only-quiet-moves
+h1g2 a8b8 g2f3 b8a8 f3e3	moves
+h1g2 a8b8 g2f3 b8a8 f3e3 a8b8	only-quiet-moves
+h1g2 a8b8 g2f3 b8a8 f3e4	moves
+h1g2 a8b8 g2f3 b8a8 f3e4 a8b8	only-quiet-moves
+h1g2 a8b8 g2f3 b8a8 f3f2	moves
+h1g2 a8b8 g2f3 b8a8 f3f2 a8b8	only-quiet-moves
+h1g2 a8b8 g2f3 b8a8 f3f4	moves
+h1g2 a8b8 g2f3 b8a8 f3f4 a8b8	only-quiet-moves
+h1g2 a8b8 g2f3 b8a8 f3g2	second-occurrence
+h1g2 a8b8 g2f3 b8a8 f3g3	moves
+h1g2 a8b8 g2f3 b8a8 f3g3 a8b8	only-quiet-moves
+h1g2 a8b8 g2f3 b8a8 f3g4	moves
+h1g2 a8b8 g2f3 b8a8 f3g4 a8b8	only-quiet-moves
+h1g2 a8b8 g2g1	moves
+h1g2 a8b8 g2g1 b8a8	moves
+h1g2 a8b8 g2g1 b8a8 g1f1	moves
+h1g2 a8b8 g2g1 b8a8 g1f1 a8b8	only-quiet-moves
+h1g2 a8b8 g2g1 b8a8 g1f2	moves
+h1g2 a8b8 g2g1 b8a8 g1f2 a8b8	only-quiet-moves
+h1g2 a8b8 g2g1 b8a8 g1g2	second-occurrence
+h1g2 a8b8 g2g1 b8a8 g1h1	moves
+h1g2 a8b8 g2g1 b8a8 g1h1 a8b8	only-quiet-moves
+h1g2 a8b8 g2g1 b8a8 g1h2	moves
+h1g2 a8b8 g2g1 b8a8 g1h2 a8b8	only-quiet-moves
+h1g2 a8b8 g2g3	moves
+h1g2 a8b8 g2g3 b8a8	moves
+h1g2 a8b8 g2g3 b8a8 g3f2	moves
+h1g2 a8b8 g2g3 b8a8 g3f2 a8b8	only-quiet-moves
+h1g2 a8b8 g2g3 b8a8 g3f3	moves
+h1g2 a8b8 g2g3 b8a8 g3f3 a8b8	only-quiet-moves
+h1g2 a8b8 g2g3 b8a8 g3f4	moves
+h1g2 a8b8 g2g3 b8a8 g3f4 a8b8	only-quiet-moves
+h1g2 a8b8 g2g3 b8a8 g3g2	second-occurrence
+h1g2 a8b8 g2g3 b8a8 g3g4	moves
+h1g2 a8b8 g2g3 b8a8 g3g4 a8b8	only-quiet-moves
+h1g2 a8b8 g2g3 b8a8 g3h2	moves
+h1g2 a8b8 g2g3 b8a8 g3h2 a8b8	only-quiet-moves
+h1g2 a8b8 g2g3 b8a8 g3h3	moves
+h1g2 a8b8 g2g3 b8a8 g3h3 a8b8	only-quiet-moves
+h1g2 a8b8 g2g3 b8a8 g3h4	moves
+h1g2 a8b8 g2g3 b8a8 g3h4 a8b8	only-quiet-moves
+h1g2 a8b8 g2h1	moves
+h1g2 a8b8 g2h1 b8a8	moves
+h1g2 a8b8 g2h1 b8a8 h1g1	moves
+h1g2 a8b8 g2h1 b8a8 h1g1 a8b8	only-quiet-moves
+h1g2 a8b8 g2h1 b8a8 h1g2	second-occurrence
+h1g2 a8b8 g2h1 b8a8 h1h2	moves
+h1g2 a8b8 g2h1 b8a8 h1h2 a8b8	only-quiet-moves
+h1g2 a8b8 g2h2	moves
+h1g2 a8b8 g2h2 b8a8	moves
+h1g2 a8b8 g2h2 b8a8 h2g1	moves
+h1g2 a8b8 g2h2 b8a8 h2g1 a8b8	only-quiet-moves
+h1g2 a8b8 g2h2 b8a8 h2g2	second-occurrence
+h1g2 a8b8 g2h2 b8a8 h2g3	moves
+h1g2 a8b8 g2h2 b8a8 h2g3 a8b8	only-quiet-moves
+h1g2 a8b8 g2h2 b8a8 h2h1	moves
+h1g2 a8b8 g2h2 b8a8 h2h1 a8b8	only-quiet-moves
+h1g2 a8b8 g2h2 b8a8 h2h3	moves
+h1g2 a8b8 g2h2 b8a8 h2h3 a8b8	only-quiet-moves
+h1g2 a8b8 g2h3	moves
+h1g2 a8b8 g2h3 b8a8	moves
+h1g2 a8b8 g2h3 b8a8 h3g2	second-occurrence
+h1g2 a8b8 g2h3 b8a8 h3g3	moves
+h1g2 a8b8 g2h3 b8a8 h3g3 a8b8	only-quiet-moves
+h1g2 a8b8 g2h3 b8a8 h3g4	moves
+h1g2 a8b8 g2h3 b8a8 h3g4 a8b8	only-quiet-moves
+h1g2 a8b8 g2h3 b8a8 h3h2	moves
+h1g2 a8b8 g2h3 b8a8 h3h2 a8b8	only-quiet-moves
+h1g2 a8b8 g2h3 b8a8 h3h4	moves
+h1g2 a8b8 g2h3 b8a8 h3h4 a8b8	only-quiet-moves
+h1h2	moves
+h1h2 a8b8	moves
+h1h2 a8b8 h2g1	moves
+h1h2 a8b8 h2g1 b8a8	moves
+h1h2 a8b8 h2g1 b8a8 g1f1	moves
+h1h2 a8b8 h2g1 b8a8 g1f1 a8b8	only-quiet-moves
+h1h2 a8b8 h2g1 b8a8 g1f2	moves
+h1h2 a8b8 h2g1 b8a8 g1f2 a8b8	only-quiet-moves
+h1h2 a8b8 h2g1 b8a8 g1g2	moves
+h1h2 a8b8 h2g1 b8a8 g1g2 a8b8	only-quiet-moves
+h1h2 a8b8 h2g1 b8a8 g1h1	moves
+h1h2 a8b8 h2g1 b8a8 g1h1 a8b8	only-quiet-moves
+h1h2 a8b8 h2g1 b8a8 g1h2	second-occurrence
+h1h2 a8b8 h2g2	moves
+h1h2 a8b8 h2g2 b8a8	moves
+h1h2 a8b8 h2g2 b8a8 g2f1	moves
+h1h2 a8b8 h2g2 b8a8 g2f1 a8b8	only-quiet-moves
+h1h2 a8b8 h2g2 b8a8 g2f2	moves
+h1h2 a8b8 h2g2 b8a8 g2f2 a8b8	only-quiet-moves
+h1h2 a8b8 h2g2 b8a8 g2f3	moves
+h1h2 a8b8 h2g2 b8a8 g2f3 a8b8	only-quiet-moves
+h1h2 a8b8 h2g2 b8a8 g2g1	moves
+h1h2 a8b8 h2g2 b8a8 g2g1 a8b8	only-quiet-moves
+h1h2 a8b8 h2g2 b8a8 g2g3	moves
+h1h2 a8b8 h2g2 b8a8 g2g3 a8b8	only-quiet-moves
+h1h2 a8b8 h2g2 b8a8 g2h1	moves
+h1h2 a8b8 h2g2 b8a8 g2h1 a8b8	only-quiet-moves
+h1h2 a8b8 h2g2 b8a8 g2h2	second-occurrence
+h1h2 a8b8 h2g2 b8a8 g2h3	moves
+h1h2 a8b8 h2g2 b8a8 g2h3 a8b8	only-quiet-moves
+h1h2 a8b8 h2g3	moves
+h1h2 a8b8 h2g3 b8a8	moves
+h1h2 a8b8 h2g3 b8a8 g3f2	moves
+h1h2 a8b8 h2g3 b8a8 g3f2 a8b8	only-quiet-moves
+h1h2 a8b8 h2g3 b8a8 g3f3	moves
+h1h2 a8b8 h2g3 b8a8 g3f3 a8b8	only-quiet-moves
+h1h2 a8b8 h2g3 b8a8 g3f4	moves
+h1h2 a8b8 h2g3 b8a8 g3f4 a8b8	only-quiet-moves
+h1h2 a8b8 h2g3 b8a8 g3g2	moves
+h1h2 a8b8 h2g3 b8a8 g3g2 a8b8	only-quiet-moves
+h1h2 a8b8 h2g3 b8a8 g3g4	moves
+h1h2 a8b8 h2g3 b8a8 g3g4 a8b8	only-quiet-moves
+h1h2 a8b8 h2g3 b8a8 g3h2	second-occurrence
+h1h2 a8b8 h2g3 b8a8 g3h3	moves
+h1h2 a8b8 h2g3 b8a8 g3h3 a8b8	only-quiet-moves
+h1h2 a8b8 h2g3 b8a8 g3h4	moves
+h1h2 a8b8 h2g3 b8a8 g3h4 a8b8	only-quiet-moves
+h1h2 a8b8 h2h1	moves
+h1h2 a8b8 h2h1 b8a8	moves
+h1h2 a8b8 h2h1 b8a8 h1g1	moves
+h1h2 a8b8 h2h1 b8a8 h1g1 a8b8	only-quiet-moves
+h1h2 a8b8 h2h1 b8a8 h1g2	moves
+h1h2 a8b8 h2h1 b8a8 h1g2 a8b8	only-quiet-moves
+h1h2 a8b8 h2h1 b8a8 h1h2	second-occurrence
+h1h2 a8b8 h2h3	moves
+h1h2 a8b8 h2h3 b8a8	moves
+h1h2 a8b8 h2h3 b8a8 h3g2	moves
+h1h2 a8b8 h2h3 b8a8 h3g2 a8b8	only-quiet-moves
+h1h2 a8b8 h2h3 b8a8 h3g3	moves
+h1h2 a8b8 h2h3 b8a8 h3g3 a8b8	only-quiet-moves
+h1h2 a8b8 h2h3 b8a8 h3g4	moves
+h1h2 a8b8 h2h3 b8a8 h3g4 a8b8	only-quiet-moves
+h1h2 a8b8 h2h3 b8a8 h3h2	second-occurrence
+h1h2 a8b8 h2h3 b8a8 h3h4	moves
+h1h2 a8b8 h2h3 b8a8 h3h4 a8b8	only-quiet-moves

@@ -1,0 +1,229 @@
+# Staged on 2026-12-13 for fisher-3zv7 (fisher-r6y D190) by an author who implements
+# neither principal variation search nor aspiration windows and writes no check.
+# Written by derive.py on python-chess 1.11.2. Nothing here came from fisher.
+# Whole searches of the case fortress-black-to-move-depth-3, as a check of D190 might see them,
+# each judged by hand and again by derive.py. One event per line: the trace, the
+# event and its argument. `case` names the case. `ask` is the callback before a
+# node, `allowed` or `refused`. `play` is a move actually played, as the variation
+# it completes. `retry` names a retry of retries.tsv seen at that point. `finished`
+# is the node count the search reports, `interrupted` the nodes it had counted when
+# it was refused. `verdict` is `accepted` or the one condition broken. The order of
+# the moves at a position is an example and no part of any verdict.
+every-variation-once	case	fortress-black-to-move-depth-3
+every-variation-once	ask	allowed
+every-variation-once	play	a8b8
+every-variation-once	ask	allowed
+every-variation-once	play	a8b8 h1g1
+every-variation-once	ask	allowed
+every-variation-once	play	a8b8 h1g1 b8a8
+every-variation-once	ask	allowed
+every-variation-once	play	a8b8 h1g2
+every-variation-once	ask	allowed
+every-variation-once	play	a8b8 h1g2 b8a8
+every-variation-once	ask	allowed
+every-variation-once	play	a8b8 h1h2
+every-variation-once	ask	allowed
+every-variation-once	play	a8b8 h1h2 b8a8
+every-variation-once	finished	7
+every-variation-once	verdict	accepted
+a-charge-too-many	case	fortress-black-to-move-depth-3
+a-charge-too-many	ask	allowed
+a-charge-too-many	play	a8b8
+a-charge-too-many	ask	allowed
+a-charge-too-many	play	a8b8 h1g1
+a-charge-too-many	ask	allowed
+a-charge-too-many	play	a8b8 h1g1 b8a8
+a-charge-too-many	ask	allowed
+a-charge-too-many	play	a8b8 h1g2
+a-charge-too-many	ask	allowed
+a-charge-too-many	play	a8b8 h1g2 b8a8
+a-charge-too-many	ask	allowed
+a-charge-too-many	play	a8b8 h1h2
+a-charge-too-many	ask	allowed
+a-charge-too-many	play	a8b8 h1h2 b8a8
+a-charge-too-many	finished	8
+a-charge-too-many	verdict	a-node-counted-with-no-move-played
+a-charge-missing	case	fortress-black-to-move-depth-3
+a-charge-missing	ask	allowed
+a-charge-missing	play	a8b8
+a-charge-missing	ask	allowed
+a-charge-missing	play	a8b8 h1g1
+a-charge-missing	ask	allowed
+a-charge-missing	play	a8b8 h1g1 b8a8
+a-charge-missing	ask	allowed
+a-charge-missing	play	a8b8 h1g2
+a-charge-missing	ask	allowed
+a-charge-missing	play	a8b8 h1g2 b8a8
+a-charge-missing	ask	allowed
+a-charge-missing	play	a8b8 h1h2
+a-charge-missing	ask	allowed
+a-charge-missing	play	a8b8 h1h2 b8a8
+a-charge-missing	finished	6
+a-charge-missing	verdict	a-move-played-and-not-counted
+a-move-played-without-asking	case	fortress-black-to-move-depth-3
+a-move-played-without-asking	ask	allowed
+a-move-played-without-asking	play	a8b8
+a-move-played-without-asking	ask	allowed
+a-move-played-without-asking	play	a8b8 h1g1
+a-move-played-without-asking	ask	allowed
+a-move-played-without-asking	play	a8b8 h1g1 b8a8
+a-move-played-without-asking	ask	allowed
+a-move-played-without-asking	play	a8b8 h1g2
+a-move-played-without-asking	play	a8b8 h1g2 b8a8
+a-move-played-without-asking	ask	allowed
+a-move-played-without-asking	play	a8b8 h1h2
+a-move-played-without-asking	ask	allowed
+a-move-played-without-asking	play	a8b8 h1h2 b8a8
+a-move-played-without-asking	finished	7
+a-move-played-without-asking	verdict	a-move-played-without-asking
+allowed-and-not-played	case	fortress-black-to-move-depth-3
+allowed-and-not-played	ask	allowed
+allowed-and-not-played	play	a8b8
+allowed-and-not-played	ask	allowed
+allowed-and-not-played	play	a8b8 h1g1
+allowed-and-not-played	ask	allowed
+allowed-and-not-played	play	a8b8 h1g1 b8a8
+allowed-and-not-played	ask	allowed
+allowed-and-not-played	play	a8b8 h1g2
+allowed-and-not-played	ask	allowed
+allowed-and-not-played	play	a8b8 h1g2 b8a8
+allowed-and-not-played	ask	allowed
+allowed-and-not-played	play	a8b8 h1h2
+allowed-and-not-played	ask	allowed
+allowed-and-not-played	play	a8b8 h1h2 b8a8
+allowed-and-not-played	ask	allowed
+allowed-and-not-played	finished	7
+allowed-and-not-played	verdict	allowed-and-no-move-played
+a-refusal-ends-the-search	case	fortress-black-to-move-depth-3
+a-refusal-ends-the-search	ask	allowed
+a-refusal-ends-the-search	play	a8b8
+a-refusal-ends-the-search	ask	allowed
+a-refusal-ends-the-search	play	a8b8 h1g1
+a-refusal-ends-the-search	ask	allowed
+a-refusal-ends-the-search	play	a8b8 h1g1 b8a8
+a-refusal-ends-the-search	ask	allowed
+a-refusal-ends-the-search	play	a8b8 h1g2
+a-refusal-ends-the-search	ask	refused
+a-refusal-ends-the-search	interrupted	4
+a-refusal-ends-the-search	verdict	accepted
+a-refused-move-charged	case	fortress-black-to-move-depth-3
+a-refused-move-charged	ask	allowed
+a-refused-move-charged	play	a8b8
+a-refused-move-charged	ask	allowed
+a-refused-move-charged	play	a8b8 h1g1
+a-refused-move-charged	ask	allowed
+a-refused-move-charged	play	a8b8 h1g1 b8a8
+a-refused-move-charged	ask	allowed
+a-refused-move-charged	play	a8b8 h1g2
+a-refused-move-charged	ask	refused
+a-refused-move-charged	interrupted	5
+a-refused-move-charged	verdict	a-refused-move-charged
+a-refused-move-played	case	fortress-black-to-move-depth-3
+a-refused-move-played	ask	allowed
+a-refused-move-played	play	a8b8
+a-refused-move-played	ask	allowed
+a-refused-move-played	play	a8b8 h1g1
+a-refused-move-played	ask	allowed
+a-refused-move-played	play	a8b8 h1g1 b8a8
+a-refused-move-played	ask	allowed
+a-refused-move-played	play	a8b8 h1g2
+a-refused-move-played	ask	refused
+a-refused-move-played	play	a8b8 h1g2 b8a8
+a-refused-move-played	interrupted	5
+a-refused-move-played	verdict	a-refused-move-played
+a-quiet-move-past-the-horizon-in-place-of-a-reply	case	fortress-black-to-move-depth-3
+a-quiet-move-past-the-horizon-in-place-of-a-reply	ask	allowed
+a-quiet-move-past-the-horizon-in-place-of-a-reply	play	a8b8
+a-quiet-move-past-the-horizon-in-place-of-a-reply	ask	allowed
+a-quiet-move-past-the-horizon-in-place-of-a-reply	play	a8b8 h1g1
+a-quiet-move-past-the-horizon-in-place-of-a-reply	ask	allowed
+a-quiet-move-past-the-horizon-in-place-of-a-reply	play	a8b8 h1g1 b8a8
+a-quiet-move-past-the-horizon-in-place-of-a-reply	ask	allowed
+a-quiet-move-past-the-horizon-in-place-of-a-reply	play	a8b8 h1g1 b8a8 g1f1
+a-quiet-move-past-the-horizon-in-place-of-a-reply	ask	allowed
+a-quiet-move-past-the-horizon-in-place-of-a-reply	play	a8b8 h1g2
+a-quiet-move-past-the-horizon-in-place-of-a-reply	ask	allowed
+a-quiet-move-past-the-horizon-in-place-of-a-reply	play	a8b8 h1g2 b8a8
+a-quiet-move-past-the-horizon-in-place-of-a-reply	ask	allowed
+a-quiet-move-past-the-horizon-in-place-of-a-reply	play	a8b8 h1h2
+a-quiet-move-past-the-horizon-in-place-of-a-reply	finished	7
+a-quiet-move-past-the-horizon-in-place-of-a-reply	verdict	a-variation-outside-the-reference
+a-reply-again-under-a-permitted-retry	case	fortress-black-to-move-depth-3
+a-reply-again-under-a-permitted-retry	ask	allowed
+a-reply-again-under-a-permitted-retry	play	a8b8
+a-reply-again-under-a-permitted-retry	ask	allowed
+a-reply-again-under-a-permitted-retry	play	a8b8 h1g1
+a-reply-again-under-a-permitted-retry	ask	allowed
+a-reply-again-under-a-permitted-retry	play	a8b8 h1g1 b8a8
+a-reply-again-under-a-permitted-retry	ask	allowed
+a-reply-again-under-a-permitted-retry	play	a8b8 h1g2
+a-reply-again-under-a-permitted-retry	ask	allowed
+a-reply-again-under-a-permitted-retry	play	a8b8 h1g2 b8a8
+a-reply-again-under-a-permitted-retry	retry	beats-the-best-so-far
+a-reply-again-under-a-permitted-retry	ask	allowed
+a-reply-again-under-a-permitted-retry	play	a8b8 h1g2 b8a8
+a-reply-again-under-a-permitted-retry	ask	allowed
+a-reply-again-under-a-permitted-retry	play	a8b8 h1h2
+a-reply-again-under-a-permitted-retry	ask	allowed
+a-reply-again-under-a-permitted-retry	play	a8b8 h1h2 b8a8
+a-reply-again-under-a-permitted-retry	finished	8
+a-reply-again-under-a-permitted-retry	verdict	accepted
+a-reply-again-with-no-retry	case	fortress-black-to-move-depth-3
+a-reply-again-with-no-retry	ask	allowed
+a-reply-again-with-no-retry	play	a8b8
+a-reply-again-with-no-retry	ask	allowed
+a-reply-again-with-no-retry	play	a8b8 h1g1
+a-reply-again-with-no-retry	ask	allowed
+a-reply-again-with-no-retry	play	a8b8 h1g1 b8a8
+a-reply-again-with-no-retry	ask	allowed
+a-reply-again-with-no-retry	play	a8b8 h1g2
+a-reply-again-with-no-retry	ask	allowed
+a-reply-again-with-no-retry	play	a8b8 h1g2 b8a8
+a-reply-again-with-no-retry	ask	allowed
+a-reply-again-with-no-retry	play	a8b8 h1g2 b8a8
+a-reply-again-with-no-retry	ask	allowed
+a-reply-again-with-no-retry	play	a8b8 h1h2
+a-reply-again-with-no-retry	ask	allowed
+a-reply-again-with-no-retry	play	a8b8 h1h2 b8a8
+a-reply-again-with-no-retry	finished	8
+a-reply-again-with-no-retry	verdict	a-variation-played-again-with-no-permitted-retry
+a-reply-again-under-a-retry-at-beta	case	fortress-black-to-move-depth-3
+a-reply-again-under-a-retry-at-beta	ask	allowed
+a-reply-again-under-a-retry-at-beta	play	a8b8
+a-reply-again-under-a-retry-at-beta	ask	allowed
+a-reply-again-under-a-retry-at-beta	play	a8b8 h1g1
+a-reply-again-under-a-retry-at-beta	ask	allowed
+a-reply-again-under-a-retry-at-beta	play	a8b8 h1g1 b8a8
+a-reply-again-under-a-retry-at-beta	ask	allowed
+a-reply-again-under-a-retry-at-beta	play	a8b8 h1g2
+a-reply-again-under-a-retry-at-beta	ask	allowed
+a-reply-again-under-a-retry-at-beta	play	a8b8 h1g2 b8a8
+a-reply-again-under-a-retry-at-beta	retry	result-at-beta
+a-reply-again-under-a-retry-at-beta	ask	allowed
+a-reply-again-under-a-retry-at-beta	play	a8b8 h1g2 b8a8
+a-reply-again-under-a-retry-at-beta	ask	allowed
+a-reply-again-under-a-retry-at-beta	play	a8b8 h1h2
+a-reply-again-under-a-retry-at-beta	ask	allowed
+a-reply-again-under-a-retry-at-beta	play	a8b8 h1h2 b8a8
+a-reply-again-under-a-retry-at-beta	finished	8
+a-reply-again-under-a-retry-at-beta	verdict	a-variation-played-again-with-no-permitted-retry
+a-reply-again-and-not-counted	case	fortress-black-to-move-depth-3
+a-reply-again-and-not-counted	ask	allowed
+a-reply-again-and-not-counted	play	a8b8
+a-reply-again-and-not-counted	ask	allowed
+a-reply-again-and-not-counted	play	a8b8 h1g1
+a-reply-again-and-not-counted	ask	allowed
+a-reply-again-and-not-counted	play	a8b8 h1g1 b8a8
+a-reply-again-and-not-counted	ask	allowed
+a-reply-again-and-not-counted	play	a8b8 h1g2
+a-reply-again-and-not-counted	ask	allowed
+a-reply-again-and-not-counted	play	a8b8 h1g2 b8a8
+a-reply-again-and-not-counted	retry	beats-the-best-so-far
+a-reply-again-and-not-counted	ask	allowed
+a-reply-again-and-not-counted	play	a8b8 h1g2 b8a8
+a-reply-again-and-not-counted	ask	allowed
+a-reply-again-and-not-counted	play	a8b8 h1h2
+a-reply-again-and-not-counted	ask	allowed
+a-reply-again-and-not-counted	play	a8b8 h1h2 b8a8
+a-reply-again-and-not-counted	finished	7
+a-reply-again-and-not-counted	verdict	a-move-played-and-not-counted

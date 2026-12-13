@@ -1,0 +1,27 @@
+# Staged on 2026-12-13 for fisher-3zv7 (fisher-r6y D190) by an author who implements
+# neither principal variation search nor aspiration windows and writes no check.
+# Written by derive.py on python-chess 1.11.2. Nothing here came from fisher.
+# Case promotion-depth-1: 2r4k/1P6/8/8/8/8/8/K7 w - - 0 1, earlier moves -, depth 1.
+# Every variation from the root that plain minimax plays when it looks past the
+# horizon without cutoffs (D119 and D121), one per line: its moves in UCI form
+# separated by one space, a tab, and what is played below it (README.md). The
+# lines are sorted as bytes; the order says nothing about a search.
+a1a2	only-quiet-moves
+a1b1	only-quiet-moves
+a1b2	only-quiet-moves
+b7b8b	moves
+b7b8b c8b8	only-quiet-moves
+b7b8n	moves
+b7b8n c8b8	only-quiet-moves
+b7b8q	moves
+b7b8q c8b8	only-quiet-moves
+b7b8r	moves
+b7b8r c8b8	only-quiet-moves
+b7c8b	insufficient-material
+b7c8n	insufficient-material
+b7c8q	moves
+b7c8q h8g7	only-quiet-moves
+b7c8q h8h7	only-quiet-moves
+b7c8r	moves
+b7c8r h8g7	only-quiet-moves
+b7c8r h8h7	only-quiet-moves

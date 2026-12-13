@@ -1,0 +1,37 @@
+# Staged on 2026-12-13 for fisher-3zv7 (fisher-r6y D190) by an author who implements
+# neither principal variation search nor aspiration windows and writes no check.
+# Written by derive.py on python-chess 1.11.2. Nothing here came from fisher.
+# Retries a search might be seen to make, each judged by the rule of fisher-2a6
+# ("Principal variation search"), by hand, and again by derive.py. One per line:
+# name, case, root depth, the variation from the root to the parent (- for the
+# root), the move, its place among the moves tried at the parent (1 is the move
+# tried first), lower and beta when the move is tried, the first search of the
+# position after the move (lower, upper, remaining depth), its result, the second
+# search (lower, upper, remaining depth), the verdict, and every clause broken
+# (- for none). Every bound and result is seen by the side to move at the parent;
+# the position after the move is entered with the signs reversed. A dash stands
+# for something not seen.
+beats-the-best-so-far	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	30000	-180	-179	1	-150	-180	30000	1	permitted	-
+one-point-above-lower	fortress-black-to-move-depth-3	3	a8b8	h1h2	3	-151	30000	-151	-150	1	-150	-151	30000	1	permitted	-
+one-point-below-beta	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	-100	-180	-179	1	-101	-180	-100	1	permitted	-
+two-points-between-lower-and-beta	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	0	2	0	1	1	1	0	2	1	permitted	-
+the-shape-of-the-prototype-case	fortress-depth-4	4	h1g1 a8b8	g1g2	2	-190	30000	-190	-189	1	-170	-190	30000	1	permitted	-
+outer-of-two	fortress-depth-6	6	h1g1 a8b8	g1g2	2	-190	30000	-190	-189	3	-170	-190	30000	3	permitted	-
+inner-of-two	fortress-depth-6	6	h1g1 a8b8 g1g2 b8a8	g2f3	2	-175	30000	-175	-174	1	-160	-175	30000	1	permitted	-
+with-captures-below	last-pawn-depth-3	3	a1a2	h8g7	2	300	30000	300	301	1	450	300	30000	1	permitted	-
+reaching-the-horizon	last-pawn-depth-3	3	a1a2 h8g7	a2a3	2	-450	-300	-450	-449	0	-420	-450	-300	0	permitted	-
+result-at-lower	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	30000	-180	-179	1	-180	-180	30000	1	not-permitted	result-at-or-below-lower
+result-below-lower	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	30000	-180	-179	1	-230	-180	30000	1	not-permitted	result-at-or-below-lower
+result-at-beta	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	-100	-180	-179	1	-100	-180	-100	1	not-permitted	result-at-or-above-beta
+result-above-beta	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	-100	-180	-179	1	-60	-180	-100	1	not-permitted	result-at-or-above-beta
+the-move-tried-first	fortress-black-to-move-depth-3	3	a8b8	h1g1	1	-30000	30000	-30000	30000	1	-180	-30000	30000	1	not-permitted	move-tried-first
+one-point-between-lower-and-beta	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	-179	-180	-179	1	-179	-180	-179	1	not-permitted	no-room-between-lower-and-beta
+first-search-with-the-full-bounds	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	30000	-180	30000	1	-150	-180	30000	1	not-permitted	first-search-not-between-lower-and-lower-plus-1
+no-first-search-seen	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	30000	-	-	-	-	-180	30000	1	not-permitted	first-search-not-between-lower-and-lower-plus-1, no-result-of-the-first-search
+second-search-from-the-result	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	30000	-180	-179	1	-150	-151	30000	1	not-permitted	second-search-not-between-lower-and-beta
+second-search-with-wider-bounds	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	-100	-180	-179	1	-150	-30000	30000	1	not-permitted	second-search-not-between-lower-and-beta
+second-search-deeper	fortress-black-to-move-depth-3	3	a8b8	h1g2	2	-180	30000	-180	-179	1	-150	-180	30000	2	not-permitted	remaining-depth-changed
+second-search-shallower	fortress-depth-6	6	h1g1 a8b8	g1g2	2	-190	30000	-190	-189	3	-170	-190	30000	2	not-permitted	remaining-depth-changed
+at-the-root	fortress-depth-4	4	-	h1g2	2	-190	30000	-190	-189	3	-170	-190	30000	3	not-permitted	parent-is-the-root
+at-depth-2	promotion-depth-2	2	a1a2	h8g7	2	-500	30000	-500	-499	0	-450	-500	30000	0	not-permitted	root-depth-below-3
+past-the-horizon	last-pawn-depth-3	3	a1a2 h8g7 a2a3	b2c1q	2	300	30000	300	301	0	450	300	30000	0	not-permitted	parent-at-the-horizon-or-past-it

@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import re
-import runpy
 import subprocess
 import tempfile
 import textwrap
@@ -56,13 +55,7 @@ def job_block(name):
 
 
 def job_condition(name):
-    condition = re.search(r"(?m)^    if: (.+)$", job_block(name))[1]
-    if condition == ">-":
-        lines = re.search(r"(?m)^    if: >-\n((?:^      .*\n)+)", job_block(name))[1]
-        condition = " ".join(lines.split())
-    if condition.startswith("${{"):
-        condition = condition[3:-2].strip()
-    return condition
+    return job_expression(name, "if")
 
 
 def run_step(name, directory, **env):
@@ -70,7 +63,8 @@ def run_step(name, directory, **env):
         rf"^      - name: {re.escape(name)}\n(.*?)(?=^      - |^  [\w-]+:|\Z)",
         WORKFLOW, re.MULTILINE | re.DOTALL,
     )[1]
-    run = textwrap.dedent(step.split("        run: |\n", 1)[1].rstrip())
+    value = re.search(r"(?m)^        run: (.+)$", step)[1]
+    run = textwrap.dedent(step.split("        run: |\n", 1)[1].rstrip()) if value == "|" else value
     return subprocess.run(
         ("bash", "-eo", "pipefail", "-c", run), cwd=directory,
         env={**GIT_ENV, **env}, capture_output=True, text=True, check=False,
@@ -78,7 +72,12 @@ def run_step(name, directory, **env):
 
 
 def job_expression(job, key, indent=4):
-    return re.search(rf"(?m)^ {{{indent}}}{key}: \$\{{\{{ (.+) \}}\}}$", job_block(job))[1]
+    block = job_block(job)
+    value = re.search(rf"(?m)^ {{{indent}}}{key}: (.+)$", block)[1]
+    if value == ">-":
+        lines = re.search(rf"(?m)^ {{{indent}}}{key}: >-\n((?:^ {{{indent + 2}}}.+\n)+)", block)[1]
+        value = " ".join(lines.split())
+    return value.removeprefix("${{").removesuffix("}}").strip()
 
 
 class PullRequestFixture(unittest.TestCase):
@@ -90,7 +89,6 @@ class PullRequestFixture(unittest.TestCase):
         self.event = self.root / ".git" / "event.json"
         self.git("init", "-q")
         self.write(CLASSIFIER, (ROOT / CLASSIFIER).read_text(encoding="utf-8"))
-        self.write(MUTATION_CLASSIFIER, (ROOT / MUTATION_CLASSIFIER).read_text(encoding="utf-8"))
         for path in (GLOSSARY, *GUARDRAIL_DOCS, "tests/test.rs"):
             self.write(path, f"\noriginal {path}\n")
         self.base = self.commit()
@@ -131,7 +129,7 @@ class PullRequestFixture(unittest.TestCase):
             },
         }
         if not evaluate(job_condition("classify"), github={"event_name": "pull_request", "event": event}):
-            return {"mode": "full", "mutation-scope": "full"}
+            return {"mode": "full"}
         self.event.write_text(json.dumps(event), encoding="utf-8")
         result = run_step(
             "Classify the pull request", self.root, BASE=base, HEAD=head, MERGE=merge,
@@ -152,7 +150,7 @@ class Classification(PullRequestFixture):
     output_name = "mode"
 
     def assert_full(self, outputs):
-        self.assertEqual(outputs, {"mode": "full", "mutation-scope": "full"})
+        self.assertEqual(outputs, {"mode": "full"})
 
     def test_glossary_edit_requires_full_checks(self):
         self.write(GLOSSARY)
@@ -162,6 +160,15 @@ class Classification(PullRequestFixture):
         for path in GUARDRAIL_DOCS:
             self.write(path)
         self.classify(expect="prose-only")
+
+    def test_ready_prose_pull_request_still_runs_mutation_proofs(self):
+        self.write(PROSE)
+        head = self.commit()
+        self.assertEqual(self.mode(self.base, head, self.merge(head, self.base)), {"mode": "prose-only"})
+        github = {"event_name": "pull_request", "event": {"pull_request": {"draft": False}}}
+        self.assertTrue(evaluate(job_condition("mutation"), github=github))
+        self.assertEqual(evaluate(job_expression("mutation", "name"), github=github), "mutation")
+        self.assertFalse(evaluate(job_condition("mutation-main-ref"), github=github))
 
     def test_title_or_body_edit_keeps_prose_classification(self):
         for field in ("title", "body"):
@@ -311,11 +318,12 @@ class Classification(PullRequestFixture):
         self.assertEqual(self.mode(self.base, head, merge)["mode"], "full")
 
 
-class MutationScope(PullRequestFixture):
+class LegacyMutationScope(PullRequestFixture):
     output_name = "mutation-scope"
 
     def setUp(self):
         super().setUp()
+        self.write(MUTATION_CLASSIFIER, (ROOT / MUTATION_CLASSIFIER).read_text(encoding="utf-8"))
         self.write("Cargo.toml", '[workspace]\nresolver = "2"\nmembers = ["crates/*"]\n')
         for directory, name, dependencies in (
             ("rules-dir", "rules", ""),
@@ -333,6 +341,14 @@ class MutationScope(PullRequestFixture):
         self.write("CODING_STANDARDS.md", "original\n")
         subprocess.run(("cargo", "generate-lockfile", "--offline"), cwd=self.root, env=GIT_ENV, check=True)
         self.base = self.commit()
+
+    def mode(self, base, head, merge):
+        classifier = self.git("cat-file", "blob", f"{base}:{MUTATION_CLASSIFIER}")
+        result = subprocess.run(
+            ("python3", "-I", "-", base, head, merge), input=classifier, cwd=self.root,
+            env=GIT_ENV, check=True, capture_output=True, text=True,
+        )
+        return {self.output_name: result.stdout.strip()}
 
     def test_only_changed_crate_and_reverse_dependencies(self):
         self.write("crates/rules-dir/src/lib.rs")
@@ -434,336 +450,141 @@ class MutationScope(PullRequestFixture):
         merge = self.merge(head, self.base, self.git("write-tree"))
         self.assertEqual(self.mode(self.base, head, merge)[self.output_name], "bench,fisher,uci,xtask")
 
-    def test_prose_only_uses_different_coverage_and_mutation_rules(self):
-        self.write("docs/test-data.md")
-        head = self.commit()
-        outputs = self.mode(self.base, head, self.merge(head, self.base))
-        self.assertEqual(outputs, {"mode": "full", "mutation-scope": "none"})
-
-    def test_mutation_workflow_routes_prose_scoped_and_full_diffs(self):
-        for path, expected_scope, expected_parts in (
-            ("AGENTS.md", "none", "skipped"),
-            ("README.md", "none", "skipped"),
-            ("crates/fisher/src/lib.rs", "fisher,xtask", "success"),
-            (GLOSSARY, "full", "success"),
-        ):
-            with self.subTest(path=path):
-                self.git("reset", "--hard", self.base)
-                self.write(path)
-                head = self.commit()
-                outputs = self.mode(self.base, head, self.merge(head, self.base),
-                                    action="ready_for_review", draft=False)
-                self.assertEqual(outputs[self.output_name], expected_scope)
-                needs = {"classify": {"result": "success", "outputs": outputs}}
-                github = {"event_name": "pull_request", "event": {"pull_request": {"draft": False}}}
-                parts = "success" if evaluate(job_condition("mutation-part"), needs=needs,
-                                              github=github) else "skipped"
-                self.assertEqual(parts, expected_parts)
-                needs["mutation-part"] = {"result": parts}
-                self.assertTrue(evaluate(job_condition("mutation"), needs=needs))
-                scope = re.search(r"(?m)^      MUTATION_SCOPE: \$\{\{ (.+) \}\}$", job_block("mutation"))[1]
-                gate = run_step(
-                    "Check mutation shard result", self.root,
-                    MUTATION_SCOPE=evaluate(scope, needs=needs), PARTS_RESULT=parts,
-                )
-                self.assertEqual(gate.returncode, 0, gate.stderr)
-                self.assertEqual("Mutation omitted" in gate.stdout, expected_parts == "skipped")
-
-    def test_bootstrap_cannot_use_head_classifier(self):
-        (self.root / MUTATION_CLASSIFIER).unlink()
-        base = self.commit()
-        self.write(MUTATION_CLASSIFIER, 'print("none")\n')
-        self.classify(expect="full", base=base)
-
-    def test_base_retarget_and_stack_run_full(self):
-        for event in (
-            {"action": "edited", "changes": {"base": {"ref": {"from": "release"}}}},
-            {"stack": {"position": 1}},
-            {"ref": "branch"},
-        ):
-            with self.subTest(event=event):
-                self.git("reset", "--hard", self.base)
-                self.write("crates/uci/src/lib.rs")
-                self.classify(expect="full", **event)
 
 
 class Gate(unittest.TestCase):
-    def test_mutation_part_job_timeout_by_event(self):
-        timeout = job_expression("mutation-part", "timeout-minutes")
-        for event, minutes in (
-            ({"event_name": "pull_request", "event": {"pull_request": {"draft": False}}}, 25),
-            ({"event_name": "push", "ref": "refs/heads/main"}, 25),
-            ({"event_name": "schedule"}, 60),
-        ):
-            with self.subTest(event=event["event_name"]):
-                self.assertEqual(evaluate(timeout, github=event), minutes)
+    WEEKLY = "17 7 * * 1"
+    DAILY = "17 7 * * 0,2-6"
 
-    def test_mutation_requires_reports_or_an_explicit_exemption(self):
-        for mode, parts, passes in (
-            ("none", "skipped", True),
-            ("none", "failure", False),
-            ("none", "cancelled", False),
-            ("uci", "success", True),
-            ("uci", "skipped", False),
-            ("full", "success", True),
-            ("full", "failure", False),
-            ("full", "cancelled", False),
-            ("full", "skipped", False),
-            ("", "skipped", False),
-            ("", "", False),
-        ):
-            with self.subTest(mode=mode, parts=parts):
-                result = run_step(
-                    "Check mutation shard result", ROOT, MUTATION_SCOPE=mode, PARTS_RESULT=parts,
-                )
-                self.assertEqual(result.returncode == 0, passes, result.stdout + result.stderr)
+    def test_events_and_schedules(self):
+        triggers = re.search(r"(?ms)^on:\n(.*?)^permissions:", WORKFLOW)[1]
+        self.assertEqual(re.findall(r"(?m)^  ([a-z_]+):", triggers),
+                         ["push", "pull_request", "schedule", "workflow_dispatch"])
+        self.assertIn("  push:\n    branches: [main]\n", triggers)
+        self.assertEqual(re.findall(r"cron: '([^']+)'", triggers), [self.WEEKLY, self.DAILY])
 
-    def test_main_mutation_parts_only_skip_with_a_successful_lookup(self):
-        event = {"event_name": "push", "ref": "refs/heads/main", "run_attempt": 1,
-                 "event": {"before": "1" * 40, "forced": False}}
-        verdict = "42 " + "1" * 40 + " " + "2" * 40
-        self.assertTrue(evaluate(job_condition("reuse-mutation"), github=event))
-        for change in (
-            {"event_name": "pull_request"}, {"event_name": "schedule"}, {"ref": "refs/heads/other"},
-            {"run_attempt": 2}, {"event": {"before": "1" * 40, "forced": True}},
-            {"event": {"before": "1" * 40}}, {"event": {"before": "0" * 40, "forced": False}},
-        ):
-            with self.subTest(change=change):
-                self.assertFalse(evaluate(job_condition("reuse-mutation"), github={**event, **change}))
-        for result, output, runs in (
-            ("success", verdict, False),
-            ("success", "", True),
-            ("failure", verdict, True),
-            ("skipped", "", True),
-        ):
-            with self.subTest(result=result, output=output):
-                needs = {"reuse-mutation": {"result": result, "outputs": {"verdict": output}}}
-                self.assertEqual(evaluate(job_condition("mutation-part"), needs=needs, github=event), runs)
-        env = {"REUSED_VERDICT": verdict, "PARTS_RESULT": "skipped"}
-        mutation = job_block("mutation")
-        report = "Report reused mutation verdict (${{ env.REUSED_VERDICT }})"
-        for name, should_run in ((report, True), ("Check mutation shard result", False)):
-            condition = re.search(rf"(?m)^      - name: {re.escape(name)}\n        if: (.+)$", mutation)[1]
-            self.assertEqual(evaluate(condition.removeprefix("${{").removesuffix("}}"), env=env), should_run)
-            expression = condition.removeprefix("${{").removesuffix("}}")
-            self.assertEqual(evaluate(expression, env={**env, "REUSED_VERDICT": ""}), not should_run)
-            self.assertEqual(evaluate(expression, env={**env, "PARTS_RESULT": "failure"}), not should_run)
-        gate = run_step(
-            report, ROOT, MUTATION_SCOPE="full", PARTS_RESULT="skipped",
-            REUSED_VERDICT=verdict, GITHUB_SERVER_URL="https://github.com", GITHUB_REPOSITORY=REPOSITORY,
-        )
-        self.assertEqual(gate.returncode, 0, gate.stderr)
-        self.assertIn(f"https://github.com/{REPOSITORY}/actions/runs/42", gate.stdout)
-        self.assertIn("tested commit " + "1" * 40 + ", tree " + "2" * 40, gate.stdout)
+    def test_main_ref_and_full_mutation_route(self):
+        part = job_block("mutation-part")
+        self.assertIn("    needs: mutation-main-ref\n", part)
+        self.assertNotRegex(part, r"(?m)^    if:")
+        self.assertIn("    timeout-minutes: 60\n", part)
+        self.assertIn("      fail-fast: false\n", part)
+        self.assertEqual(re.search(r"(?m)^        part: \[([^\]]+)\]$", part)[1].split(", "),
+                         [str(number) for number in range(16)])
+        self.assertIn('--scope full --shard "$PART/$MUTATION_PARTS"', part)
+        self.assertIn("    needs: [mutation-main-ref, mutation-part]\n", job_block("mutation-full"))
+        for event, cron in (("schedule", self.WEEKLY), ("schedule", self.DAILY),
+                            ("workflow_dispatch", None), ("pull_request", None), ("push", None)):
+            for ref in ("refs/heads/main", "refs/heads/Main", "refs/heads/topic", "refs/tags/main", ""):
+                with self.subTest(event=event, cron=cron, ref=ref):
+                    github = {"event_name": event, "ref": ref, "event": {"schedule": cron}}
+                    route_runs = evaluate(job_condition("mutation-main-ref"), github=github)
+                    self.assertEqual(route_runs, event in {"schedule", "workflow_dispatch"})
+                    route = "skipped"
+                    if route_runs:
+                        result = run_step("Require the exact main branch", ROOT, GITHUB_REF=ref)
+                        route = "success" if result.returncode == 0 else "failure"
+                        self.assertEqual(route, "success" if ref == "refs/heads/main" else "failure")
+                    needs = {"mutation-main-ref": {"result": route}}
+                    self.assertEqual(evaluate(job_condition("mutation-full"), needs=needs),
+                                     route_runs and ref == "refs/heads/main")
 
-    def test_only_full_successful_parts_can_reconcile_the_whole_workspace(self):
-        name = "Reconcile whole-workspace mutation (${{ github.ref }} at ${{ github.sha }})"
-        step = re.search(
-            rf"(?m)^      - name: {re.escape(name)}\n"
-            r"        if: (.+)\n        run: (.+)$", job_block("mutation"),
-        )
-        for job in ("mutation-part", "mutation"):
+    def test_full_mutation_requires_successful_parts_and_full_reconciliation(self):
+        full = job_block("mutation-full")
+        self.assertIn("    name: mutation (full workspace)\n", full)
+        for job in ("mutation-part", "mutation-full"):
             self.assertIn("ref: ${{ github.sha }}", job_block(job))
-        self.assertEqual(step[2], 'scripts/check-mutants --scope full --merge target/mutation-parts --parts "$MUTATION_PARTS"')
-        for scope, result, passes in (
-            ("full", "success", True), ("full", "skipped", False),
-            ("full", "failure", False), ("none", "skipped", False), ("uci", "success", False),
-        ):
-            with self.subTest(scope=scope, result=result):
-                self.assertEqual(evaluate(step[1], env={"MUTATION_SCOPE": scope, "PARTS_RESULT": result}), passes)
+        for parts in ("success", "skipped", "failure", "cancelled", ""):
+            with self.subTest(parts=parts):
+                needs = {"mutation-part": {"result": parts}}
+                result = evaluate(job_expression("mutation-full", "PARTS_RESULT", indent=6), needs=needs)
+                report = run_step("Check mutation shard result", ROOT, PARTS_RESULT=result)
+                self.assertEqual(report.returncode, 0 if parts == "success" else 1)
+        self.assertRegex(full, r"(?m)^      - name: Reconcile whole-workspace mutation .*\n"
+                               r"        if: env.PARTS_RESULT == 'success'\n"
+                               r'        run: scripts/check-mutants --scope full --merge target/mutation-parts --parts "\$MUTATION_PARTS"$')
+        self.assertIn("      - run: scripts/check-mutants --self-test\n"
+                      "        if: env.PARTS_RESULT == 'success'\n", full)
+        self.assertNotIn("reuse-mutation", WORKFLOW)
 
-    def test_lookup_runs_only_the_previous_tip_script(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
-            subprocess.run(["git", "-C", directory, "init", "-q"], env=GIT_ENV, check=True)
-            subprocess.run(["git", "-C", directory, "-c", "user.name=Fixture",
-                            "-c", "user.email=fixture@example.invalid", "commit",
-                            "--allow-empty", "--no-gpg-sign", "-qm", "trusted base"], env=GIT_ENV, check=True)
-            trusted = subprocess.check_output(["git", "-C", directory, "rev-parse", "HEAD"],
-                                              env=GIT_ENV, text=True).strip()
-            output = base / "output"
-            output.touch()
-            self.assertIn("ref: ${{ github.event.before }}", job_block("reuse-mutation"))
-            self.assertIn("working-directory: reuse-base", job_block("reuse-mutation"))
-            self.assertIn('timeout 90s python3 -I scripts/reuse-mutation-verdict', job_block("reuse-mutation"))
-            lookup = re.search(r"(?m)^        id: lookup\n        if: (.+)$", job_block("reuse-mutation"))[1]
-            self.assertTrue(evaluate(lookup, steps={"checkout": {"outcome": "success"}}))
-            self.assertFalse(evaluate(lookup, steps={"checkout": {"outcome": "failure"}}))
-            verdict = f"42 {'1' * 40} {'2' * 40}"
-            for before, has_script, message in (
-                ("", False, "no decision script"),
-                ("1" * 40, True, "no decision script"),
-                (trusted, False, "no decision script"),
-                (trusted, True, ""),
-            ):
-                with self.subTest(before=before, has_script=has_script):
-                    script = base / "scripts/reuse-mutation-verdict"
-                    script.parent.mkdir(exist_ok=True)
-                    if has_script:
-                        script.write_text(f"print({verdict!r})\n", encoding="utf-8")
-                    else:
-                        script.unlink(missing_ok=True)
-                    # macOS also runs these fixtures. Stand in only for the GNU timeout wrapper.
-                    timeout = base / "timeout"
-                    timeout.write_text('#!/bin/sh\nshift\nexec "$@"\n', encoding="utf-8")
-                    timeout.chmod(0o755)
-                    result = run_step("Look for a full mutation verdict", base, BEFORE=before,
-                                      GITHUB_REPOSITORY=REPOSITORY, GITHUB_SHA="2" * 40,
-                                      GITHUB_OUTPUT=str(output), PATH=f"{base}:{os.environ['PATH']}")
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn(message, result.stdout)
-                    self.assertEqual(output.read_text().splitlines()[-1], f"reason={message} from the previous tip."
-                                     if message else f"verdict={verdict}")
-
-    def test_optional_lookup_keeps_main_green_on_failure(self):
-        lookup = job_block("reuse-mutation")
-        self.assertRegex(lookup, r"(?m)^    continue-on-error: true$")
-        self.assertRegex(lookup, r"(?m)^    timeout-minutes: 3$")
-        checkout = lookup.split("      - name: Look for a full mutation verdict", 1)[0]
-        self.assertRegex(checkout, r"(?m)^        timeout-minutes: 1$")
-        self.assertRegex(checkout, r"(?m)^        continue-on-error: true$")
-        self.assertRegex(checkout, r"(?m)^          persist-credentials: false$")
-        self.assertRegex(lookup, r"(?m)^    permissions:\n      contents: read$")
-        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", lookup)
-        reason = re.search(r"(?m)^      reason: \$\{\{ (.+) \}\}$", lookup)[1]
-        self.assertEqual(evaluate(reason, steps={"checkout": {"outcome": "failure"}}), "previous-tip checkout failed")
-        output = re.search(r"(?m)^      verdict: \$\{\{ (.+) \}\}$", lookup)[1]
-        for outcome, expected in (("failure", ""), ("success", "verified")):
-            with self.subTest(outcome=outcome):
-                step = {"outcome": outcome, "outputs": {"verdict": "verified"}}
-                self.assertEqual(evaluate(output, steps={"lookup": step}), expected)
-
-    def test_reuse_verifier_matches_the_workflow_it_reads(self):
-        verifier = runpy.run_path(str(ROOT / "scripts/reuse-mutation-verdict"))
-        mutation = job_block(verifier["MUTATION_JOB"])
-        for event, draft, expected in (
-            ("pull_request", True, "mutation deferred (draft)"),
-            ("pull_request", False, verifier["MUTATION_JOB"]),
-            ("push", False, verifier["MUTATION_JOB"]),
-        ):
-            github = {"event_name": event, "event": {"pull_request": {"draft": draft}}}
-            self.assertEqual(evaluate(job_expression("mutation", "name"), github=github), expected)
-        checkout = re.search(r"(?m)^      - uses: (actions/checkout@[0-9a-f]{40})(?: |$)", mutation)[1]
-        self.assertEqual(verifier["CHECKOUT"], f"Run {checkout}")
-        step = verifier["FULL"] + " (${{ github.ref }} at ${{ github.sha }})"
-        self.assertIn(f"      - name: {step}\n", mutation)
-
-    def test_failed_lookup_cannot_publish_even_a_nonempty_result(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
-            env = {**GIT_ENV, "PATH": f"{base}:{os.environ['PATH']}"}
-            for name, shell in (
-                ("git", f"printf '%s\\n' '{'a' * 40}'"),
-                ("timeout", "printf '%s\\n' 'candidate'\nexit 124"),
-            ):
-                executable = base / name
-                executable.write_text("#!/bin/sh\n" + shell + "\n", encoding="utf-8")
-                executable.chmod(0o755)
-            output = base / "output"
-            output.touch()
-            script = base / "scripts/reuse-mutation-verdict"
-            script.parent.mkdir()
-            script.touch()
-            result = run_step("Look for a full mutation verdict", base, BEFORE="a" * 40,
-                              GITHUB_REPOSITORY=REPOSITORY, GITHUB_SHA="b" * 40,
-                              GITHUB_OUTPUT=str(output), PATH=env["PATH"])
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("lookup did not finish successfully", result.stdout)
-            self.assertEqual(output.read_text(), "reason=verdict lookup did not finish successfully.\n")
-
-    def test_lookup_rejects_malformed_before_even_if_checkout_echoes_it(self):
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
-            for name, shell in (("git", "echo bad"), ("timeout", "echo unexpected lookup; exit 1")):
-                executable = base / name
-                executable.write_text("#!/bin/sh\n" + shell + "\n", encoding="utf-8")
-                executable.chmod(0o755)
-            script = base / "scripts/reuse-mutation-verdict"
-            script.parent.mkdir()
-            script.touch()
-            output = base / "output"
-            result = run_step("Look for a full mutation verdict", base, BEFORE="bad",
-                              GITHUB_REPOSITORY=REPOSITORY, GITHUB_SHA="b" * 40,
-                              GITHUB_OUTPUT=str(output), PATH=f"{base}:{os.environ['PATH']}")
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(output.read_text(), "reason=no decision script from the previous tip.\n")
-
-    def test_mutation_reads_part_and_lookup_results_from_their_jobs(self):
+    def test_required_mutation_checks_fail_closed_without_job_dependencies(self):
         block = job_block("mutation")
-        dependencies = re.search(r"(?m)^    needs: \[([^\]]+)\]$", block)[1].split(", ")
-        self.assertIn("reuse-mutation", dependencies)
-        self.assertIn("mutation-part", dependencies)
-        needs = {"classify": {"result": "success"}, "mutation-part": {"result": "failure"},
-                 "reuse-mutation": {"result": "failure", "outputs": {"verdict": "candidate"}}}
-        self.assertEqual(evaluate(job_expression("mutation", "PARTS_RESULT", indent=6), needs=needs), "failure")
-        self.assertEqual(evaluate(job_expression("mutation", "REUSED_VERDICT", indent=6), needs=needs), "")
-        needs["reuse-mutation"]["result"] = "success"
-        self.assertEqual(evaluate(job_expression("mutation", "REUSED_VERDICT", indent=6), needs=needs), "candidate")
+        self.assertNotRegex(block, r"(?m)^    (needs|continue-on-error):")
+        self.assertNotRegex(block, r"(?m)^        continue-on-error:")
+        self.assertRegex(block, r"(?m)^          ref: \$\{\{ github.sha \}\}$")
+        self.assertRegex(block, r"(?m)^      - uses: actions/setup-python@[0-9a-f]{40} ")
+        self.assertIn("          python-version: '3.12'\n", block)
+        self.assertIn("          tool: cargo-mutants@27.1.0,cargo-nextest@0.9.152\n", block)
+        self.assertIn("        run: scripts/install-rust-toolchain\n", block)
+        self.assertEqual(re.findall(r"(?m)^      - run: (scripts/check-mutants.*)$", block),
+                         ["scripts/check-mutants --self-test", "scripts/check-mutants --check-proofs"])
 
-    def test_mutation_decision_appears_in_the_summary(self):
-        with tempfile.TemporaryDirectory() as directory:
-            summary = Path(directory) / "summary"
-            for reason, result, expected in (("HTTP Error 403", "success", "HTTP Error 403"),
-                                             ("", "failure", "no lookup verdict (lookup status: failure)")):
-                summary.write_text("")
-                report = run_step("Report full mutation on main", ROOT, GITHUB_STEP_SUMMARY=str(summary),
-                                  LOOKUP_REASON=reason, LOOKUP_RESULT=result)
-                self.assertEqual(report.returncode, 0, report.stderr)
-                self.assertEqual(summary.read_text(), f"Full mutation on main: {expected}\n")
-            summary.write_text("")
-            report = run_step("Report reused mutation verdict (${{ env.REUSED_VERDICT }})", ROOT,
-                              REUSED_VERDICT=f"42 {'1' * 40} {'2' * 40}", GITHUB_STEP_SUMMARY=str(summary),
-                              GITHUB_SERVER_URL="https://github.com", GITHUB_REPOSITORY=REPOSITORY)
-            self.assertEqual(report.returncode, 0, report.stderr)
-            self.assertIn(f"https://github.com/{REPOSITORY}/actions/runs/42", summary.read_text())
-
-    def test_required_jobs_run_even_when_their_dependencies_do_not(self):
-        for name in ("mutation", "coverage"):
-            with self.subTest(name=name):
-                self.assertRegex(
-                    WORKFLOW,
-                    rf"(?m)^  {name}:\n    needs: .*classify.*\n    if: always\(\)\n",
-                )
-
-    def test_draft_has_a_deferred_check_and_no_mutation_parts(self):
-        for action in ("opened", "synchronize", "converted_to_draft"):
-            with self.subTest(action=action):
-                github = {"event_name": "pull_request", "event": {
-                    "action": action, "pull_request": {"draft": True},
-                }}
-                needs = {"classify": {"result": "success", "outputs": {"mutation-scope": "full"}}}
-                self.assertTrue(evaluate(job_condition("classify"), github=github))
-                self.assertFalse(evaluate(job_condition("mutation-part"), github=github, needs=needs))
-                self.assertEqual(evaluate(job_expression("mutation", "name"), github=github),
-                                 "mutation deferred (draft)")
-                draft = evaluate(job_expression("mutation", "DRAFT", indent=6), github=github)
-                deferred = run_step("Check mutation shard result", ROOT, DRAFT=json.dumps(draft),
-                                    MUTATION_SCOPE="full", PARTS_RESULT="skipped")
-                self.assertEqual(deferred.returncode, 0, deferred.stderr)
-                self.assertIn("Mutation deferred until", deferred.stdout)
-                self.assertFalse(evaluate(job_condition("reuse-mutation"), github=github))
-                full = re.search(r"(?m)^      - name: Reconcile whole-workspace mutation .*\n"
-                                 r"        if: (.+)$", job_block("mutation"))[1]
-                self.assertFalse(evaluate(full, env={"PARTS_RESULT": "skipped", "MUTATION_SCOPE": "full"}))
-                unexpected = run_step("Check mutation shard result", ROOT, DRAFT=json.dumps(draft),
-                                      MUTATION_SCOPE="full", PARTS_RESULT="success")
-                self.assertNotEqual(unexpected.returncode, 0, unexpected.stdout)
-
-    def test_ready_and_non_pr_events_keep_the_required_check(self):
-        for event_name, action in (
-            ("pull_request", "opened"), ("pull_request", "ready_for_review"),
-            ("pull_request", "synchronize"), ("push", None), ("schedule", None),
-            ("pull_request", "fork without a draft flag"),
+    def test_mutation_job_display_name_and_step_routing(self):
+        step_conditions = dict(re.findall(r"(?m)^      - run: scripts/check-mutants (--\S+)\n"
+                                          r"        if: (.+)$", job_block("mutation")))
+        for event, action, draft, expected in (
+            ("pull_request", "opened", True, "mutation deferred (draft)"),
+            ("pull_request", "synchronize", True, "mutation deferred (draft)"),
+            ("pull_request", "converted_to_draft", True, "mutation deferred (draft)"),
+            ("pull_request", "opened", None, "mutation"),
+            ("pull_request", "ready_for_review", False, "mutation"),
+            ("pull_request", "synchronize", False, "mutation"),
+            ("pull_request", "edited", False, "mutation"),
+            ("push", None, None, "mutation"),
+            ("schedule", None, None, "mutation proofs (inactive)"),
+            ("workflow_dispatch", None, None, "mutation proofs (inactive)"),
         ):
-            with self.subTest(event_name=event_name, action=action):
-                event = {"action": action, "pull_request": {"draft": False}} if action else {}
-                if action == "fork without a draft flag":
-                    event = {"action": "opened", "pull_request": {"number": 42}}
-                github = {"event_name": event_name, "event": event}
-                needs = {"classify": {"result": "skipped"}}
-                self.assertTrue(evaluate(job_condition("mutation-part"), github=github, needs=needs))
-                self.assertEqual(evaluate(job_expression("mutation", "name"), github=github), "mutation")
-                self.assertFalse(evaluate(job_expression("mutation", "DRAFT", indent=6), github=github))
+            with self.subTest(event=event, action=action, draft=draft):
+                pull_request = {} if draft is None else {"draft": draft}
+                github = {"event_name": event, "event": {"action": action, "pull_request": pull_request}}
+                runs = evaluate(job_condition("mutation"), github=github)
+                self.assertEqual(runs, event in {"pull_request", "push"})
+                self.assertEqual(evaluate(job_expression("mutation", "name"), github=github), expected)
+                defers = evaluate(job_expression("mutation", "DRAFT", indent=6), github=github)
+                self.assertEqual(defers, event == "pull_request" and draft is True)
+                for mode in ("--self-test", "--check-proofs"):
+                    self.assertEqual(runs and evaluate(step_conditions[mode], env={"DRAFT": json.dumps(defers)}),
+                                     expected == "mutation")
+        deferral = run_step("Report draft deferral", ROOT)
+        self.assertEqual(deferral.returncode, 0, deferral.stderr)
+        self.assertIn("proof checks deferred", deferral.stdout)
+
+    def test_standard_and_weekly_jobs_use_distinct_names_and_routes(self):
+        for event, cron, runs, required in (
+            ("pull_request", None, True, True),
+            ("push", None, True, True),
+            ("schedule", self.WEEKLY, True, False),
+            ("schedule", self.DAILY, False, False),
+            ("schedule", None, False, False),
+            ("workflow_dispatch", self.WEEKLY, False, False),
+        ):
+            with self.subTest(event=event, cron=cron):
+                github = {"event_name": event, "event": {"schedule": cron}}
+                for job in ("check", "coverage"):
+                    self.assertEqual(evaluate(job_condition(job), github=github), runs)
+                    self.assertEqual(evaluate(job_expression(job, "name"), github=github),
+                                     job if required else f"weekly {job}")
+        coverage = job_block("coverage")
+        self.assertIn("    needs: classify\n", coverage)
+        self.assertIn("always() &&", job_condition("coverage"))
+        for result, mode, exempt in (("success", "prose-only", True), ("failure", "prose-only", False),
+                                     ("skipped", None, False), ("success", "full", False)):
+            needs = {"classify": {"result": result, "outputs": {"mode": mode}}}
+            self.assertEqual(evaluate(job_expression("coverage", "PROSE_ONLY", indent=6), needs=needs), exempt)
+
+    def test_full_mutation_runs_share_a_group_without_cancelling_active_runs(self):
+        group = re.search(r"(?ms)^  group: >-\n    (.*?)\n  cancel-in-progress:", WORKFLOW)[1]
+        match = re.fullmatch(r"(.*?)\$\{\{ (.+) \}\}", " ".join(group.split()))
+        cancel = re.search(r"(?m)^  cancel-in-progress: \$\{\{ (.+) \}\}$", WORKFLOW)[1]
+        for run_id, event, expected in (
+            (1, "schedule", "check-full-mutation"),
+            (2, "workflow_dispatch", "check-full-mutation"),
+            (3, "push", "check-run-3-1"),
+        ):
+            with self.subTest(event=event):
+                github = {"event_name": event, "run_id": run_id, "run_attempt": 1}
+                self.assertEqual(match[1] + evaluate(match[2], github=github), expected)
+                self.assertFalse(evaluate(cancel, github=github))
 
     def test_pull_request_events_cancel_older_runs_of_the_same_pull_request(self):
         group = re.search(r"(?ms)^  group: >-\n    (.*?)\n  cancel-in-progress:", WORKFLOW)[1]
@@ -794,13 +615,6 @@ class Gate(unittest.TestCase):
                 expected = "check-pr-42-draft" if draft else "check-pr-42-ready"
                 self.assertEqual(match[1] + evaluate(match[2], github=github), expected)
                 self.assertTrue(evaluate(cancel, github=github))
-
-    def test_crate_reconciliation_retains_its_scope_command(self):
-        self.assertIn(
-            '        run: scripts/check-mutants --scope "$MUTATION_SCOPE" '
-            '--merge target/mutation-parts --parts "$MUTATION_PARTS"',
-            job_block("mutation"),
-        )
 
 
 if __name__ == "__main__":

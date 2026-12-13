@@ -2,23 +2,13 @@
 
 A surviving mutant identifies an assertion or proof the owner needs. Nextest runs the unit and integration tests of each mutant's own crate. Its default fail-fast stops scheduling tests after the first failure and lets any running tests finish.
 
-The Check workflow runs mutation when a pull request is opened ready for review, marked ready for review, or updated while ready. An event without an explicit draft flag takes the ready path, including a fork event that omits the flag. Drafts run no mutation parts. A draft Check run reports `mutation deferred (draft)` and leaves the required `mutation` check missing. GitHub can count a skipped job as a passing required check, so the distinct name keeps the draft result from satisfying the gate before the ready run starts.
+The Check workflow runs the mutation runner's self-test and [proof check](#check-the-mutation-configuration-and-proofs) on every ready pull request, including prose-only changes, and on every push to `main`. The required `mutation` job uses the event's test merge commit for a pull request and the pushed commit for a push. A pull request event without an explicit draft flag takes the ready path. An explicit draft reports `mutation deferred (draft)`. GitHub can count a skipped job as passing, so the deferral and full-workspace jobs have names distinct from the required check.
 
-On an eligible ready pull request, the Check workflow tests mutants in the changed crates and every crate that depends on them, including transitive normal, development and build dependencies, plus `xtask`. For example, changing `rules` can change whether tests in `uci` kill an unchanged `uci` mutant. The classifier reads the dependency graph from `cargo metadata` in a clean archive of the trusted base commit.
-
-Dependencies through file reads are absent from Cargo's graph. The `xtask` tests run the glossary, interface and thin-binary checks against the real workspace, so every nonempty scope includes `xtask`. The required [crate source path check](crate-boundaries.md) rejects symlinks under `crates/` and uses rustc's recorded inputs to enforce crate boundaries for compiled sources, including inputs brought in through macros. It also checks common runtime reads built from `CARGO_MANIFEST_DIR`.
-
-Only Rust sources under a crate's `src/`, `tests/`, `benches/` or `examples/`, and the crate's `build.rs`, can select that crate. Other files under `crates/`, including data, trigger full mutation, as do shared inputs in `expectations/` and `test-data/`. A runtime read the checks miss can leave a survivor that only full mutation on `main` or the weekly run exposes. The owner accepted this risk on 2026-11-29.
-
-The workflow uses the same trusted-base and exact test-merge checks as the [prose pilot](prose-ci.md). It classifies both the pull request's contribution and the difference between the tested merge and its base. A rename contributes both paths. Recognized Markdown prose under `docs/` and the root `AGENTS.md`, `CODING_STANDARDS.md` and `README.md` do not add crates to the scope. When both diffs contain only such prose, the required `mutation` job reports success without running mutants.
-
-A full run is required for `Cargo.lock`, either Rust toolchain file, any `Cargo.toml`, `.cargo/`, `expectations/`, `test-data/`, `GLOSSARY.md`, the mutation runner, the mutation classifier, the Check workflow and any path the classifier cannot place. This includes directories under `crates/` without a matching workspace package. On a ready pull request, an inconclusive classification, missing base classifier, retarget or stack layer also runs the full workspace. Pushes to `main` require a whole-workspace verdict. The weekly schedule and local `scripts/check-mutants` without arguments always run the whole workspace.
-
-Sixteen round-robin parts upload their reports. The required `mutation` job checks that successful reports contain every mutant from the unsplit list for the selected scope exactly once. It reconciles surviving mutants against the reviewed equivalents in that scope. Full runs, including the weekly recheck, reconcile the entire registry.
+Full workspace mutation runs on the latest `main` selected by GitHub each day at 07:17 UTC and on manual dispatch from `main`. On Mondays the same scheduled run also runs the weekly Check jobs. Each full run starts sixteen round-robin parts with a 60-minute job limit per part. The `mutation (full workspace)` job requires the parts to succeed and verifies that their reports contain every mutant from the unsplit workspace list exactly once. It checks survivors and rechecks every reviewed equivalent. Intermediate revisions can escape full mutation if they land and are replaced between samples.
 
 An equivalent in [the registry](../../.cargo/mutation-gate.json) can list `dependencies` as records with `file`, `function`, and `function_sha256`. Use the repository-relative file and the function name reported by cargo-mutants. Each digest covers the exact source in that function's span, including the body, and the file's module-level `use`, `mod`, `const`, `static` and type alias items, macro invocations and `macro_rules!` definitions, and associated constants and types in module-level `impl` blocks and traits. Associated items contribute their own item spans. This includes item attributes and items in inline modules. The parser includes conditional items such as those marked `#[cfg(test)]` without evaluating their attributes. Reconciliation fails if it cannot read or parse a reviewed file. A changed dependency or one whose span cannot be located uniquely fails the gate, including on scoped runs. Entries without `dependencies` use their enclosing function's digest.
 
-Each listed function must belong to the mutant's crate or to a workspace crate reachable through normal edges in Cargo's resolved dependency graph. Development and build edges give the mutation classifier a wider test scope and cannot make a crate eligible as a proof dependency.
+Each listed function must belong to the mutant's crate or to a workspace crate reachable through normal dependency edges in Cargo's resolved graph.
 
 A dependency can instead specify `file` and `file_sha256` to pin an entire file. The gate hashes the exact bytes and rejects a missing, unreadable or changed file.
 
@@ -61,7 +51,7 @@ The runner requires direct test launches. It rejects Cargo target runners in the
 
 The mutation runner accepts only exact-test priority overrides in `.config/nextest.toml`. Higher priorities run sooner across a crate's test binaries. Nextest 0.9.152 orders equal priorities by binary ID and then test name. Tests without overrides have priority zero. A surviving mutant still runs its crate's full test set, and `scripts/check` checks each priority's test name against the compiled binary.
 
-An order can turn a catch into a timeout if a test that hangs under the mutant moves ahead of its catching test. The mutation gate fails the run on that timeout. An override that names a missing binary makes nextest fail every part, and `scripts/check` fails the name check. Changing the protected priority file requires a `Guard-Change:` line and triggers a full mutation run. After regenerating, replay each timed-out mutant from the sample with the new order, one test thread and default fail-fast. Record the first failing test and any earlier suspect. Check any suspect that precedes a known catch in default order with priorities disabled. Open a pull request and compare its full run's verdicts with main's, including timeout counts per crate.
+An order can turn a catch into a timeout if a test that hangs under the mutant moves ahead of its catching test. The mutation gate fails the run on that timeout. An override that names a missing binary makes nextest fail every part, and `scripts/check` fails the name check. Changing the protected priority file requires a `Guard-Change:` line. After regenerating, replay each timed-out mutant from the sample with the new order, one test thread and default fail-fast. Record the first failing test and any earlier suspect. Check any suspect that precedes a known catch in default order with priorities disabled. Compare complete full runs from before and after the priority change, including timeout counts per crate.
 
 Rebuild the checked-in list from the committed failures, baseline timings and the priorities at the comparison revision on main. Save that reference before generating the new file.
 
@@ -96,7 +86,7 @@ The runner validates nextest's phase results before accepting a part's report. A
 
 Children inherit the lock. On SIGHUP or SIGTERM the wrapper drains the active workload. The mutation supervisor also drains the workload if the wrapper is SIGKILLed. If the coverage wrapper is SIGKILLed, its workload retains the lock until it exits.
 
-The Check workflow saves separate compiler caches for check and coverage on pushes to `main`. Pull requests restore the base revision's cache or the most recent available cache for the job, and use it in read-only mode. The check job can restore its cache on all PRs. Coverage restores its cache when the prose pilot requires coverage, including PRs that skip mutation but still run coverage. Coverage collects fresh profile data in separate directories at repeatable paths.
+The Check workflow saves separate compiler caches for check and coverage on pushes to `main`. Pull requests restore the base revision's cache or the most recent available cache for the job, and use it in read-only mode. The check job can restore its cache on all PRs. Coverage restores its cache when the prose pilot requires coverage. Coverage collects fresh profile data in separate directories at repeatable paths.
 
 ## Check the mutation configuration and proofs
 
@@ -108,46 +98,42 @@ The command lists the whole workspace using the mutation runner's selection. Eac
 
 This mode lists candidates without running mutants and writes no mutation reports. To obtain a mutation verdict, run `scripts/check-mutants` without arguments. Run `scripts/check-mutants --self-test` to exercise the proof checks and mutation runner fixtures. On Python 3.9 and 3.10, the self-test reports that it skips the `--check-proofs` fixture and runs the other fixtures.
 
+The [event-context check](../../scripts/check-mutation-event) allows direct GitHub event references for routing, naming and checkout identity. It scans the workflow's mutation jobs, their scripts and local Python imports, and workspace Rust and Cargo inputs. Guard review also checks for indirect use of event data.
+
 ## Local run on changed lines
 
 Run `scripts/check-mutants --diff <base>` while iterating on a draft. Use the pull request's merge base with its target to select its changes. The script compares the base commit with the working tree, including committed, staged and unstaged tracked changes. Stage new files to include them. The runner gives cargo-mutants' `--in-diff` only added lines on the working-tree side of the patch. It selects mutants whose spans touch those lines, including whitespace changes. A rename treats the destination as added. A deletion by itself has no destination lines, and edits confined to tests select no mutants.
 
 The run validates the baseline and mutant outcomes using the same checks as a mutation part. It reports survivors and timeouts and exits nonzero if it finds either. It gives no verdict for the mutation gate and ignores reviewed equivalents and outdated proofs. Use `scripts/check-mutants --scope <crate>` for a local crate run that reconciles its reviewed equivalents and checks proof dependencies. CI rejects `--diff`, and the option cannot be combined with testing a part or reconciling part reports.
 
-## Reusing a verdict on `main`
+## Check the full run or start a fresh one
 
-GitHub tests a pull request by combining its head and base in a temporary merge commit. Squash merging creates a new commit on `main`. The lookup checks out the tip from before the push and runs that tip's decision script. It requires a one-commit fast-forward whose parent was that tip. Git reconstructs the final PR head's merge into the previous tip and compares the result with the landed tree. The first push that adds the decision, a force-push, a multi-commit push, a merge tested behind `main`, or a push changing the Check workflow or decision script runs full mutation. An ordinary fast-forward that restores an old squash commit after its parent was restored can reuse the original verified full verdict for that exact commit and tree. Other direct pushes run full mutation.
+In GitHub, open **Actions → Check** and inspect the latest scheduled run on `main`. Compare its date to the daily schedule and open the jobs for that run. With the CLI, find the run ID and sampled commit with:
 
-The lookup uses its workflow `GITHUB_TOKEN` with the same `contents: read` permission as Check. A complete lookup makes four GitHub API requests before any retries, for the commit's PR association, PRs sharing the branch, Check runs for the head, and jobs for the selected attempt. GitHub API responses identify the merged PR, its final head, the newest Check run on that head and a successful whole-workspace reconciliation step in the required `mutation` job. A branch and head shared by multiple PRs is ambiguous. A crate-scoped run has a separate reconciliation step. Prose-only skips lack a successful full step. Drafts report only `mutation deferred (draft)`, which cannot supply a verdict. GitHub evaluates the event ref and SHA in the full step's display name. The workflow pins the parts and gate checkouts to that SHA. The lookup reads the name from GitHub's structured job metadata, requires a successful checkout, fetches the identified commit and checks its parents and tree with Git. Failed or superseded runs, PR reruns, unreachable Git objects, incomplete API responses and lookup errors all select full mutation. A request that gets a 5xx retries once after one second, within the lookup's existing 90-second budget. A 4xx ends the lookup. The lookup job is optional. Its failure does not turn a passing Check run red.
+```sh
+gh run list --workflow check.yml --branch main --event schedule --limit 1 \
+  --json databaseId,createdAt,headSha,status,conclusion,url
+gh run view <run-id> --json headSha,status,conclusion,jobs,url
+```
 
-Changes to the mutation runner, classifier, test order, registry and other test inputs can reuse a passing full result because those files are in the compared trees. Reuse assumes mutation behaves the same for the same files on a ready PR and a push.
+Full mutation passes when all sixteen numbered parts and `mutation (full workspace)` succeed for the sampled commit. The reconciliation step identifies the tested ref and commit. On Monday, inspect the full mutation job's result separately from the weekly check and coverage results. Missing, queued, cancelled, timed-out or incomplete evidence leaves the result unknown. Continue ordinary work and retry manually as needed. For a confirmed mutation finding, fix it before unrelated work and run full mutation again.
 
-- **What the check catches.** `scripts/check` checks literal GitHub event-context references in the workflow environment, classification and mutation job keys and steps, scripts they invoke and their local Python imports, workspace Rust files, the root and member Cargo manifests, and selected Cargo and nextest TOML files. It recognizes names such as `GITHUB_EVENT_NAME`, `GITHUB_ACTOR`, `github.actor`, and `GITHUB_TRIGGERING_ACTOR`, and the literal `_github_workflow/event.json` path. The allow-list covers scope classification, draft routing and naming, the weekly job limit, checkout and reconciliation identity, and the push-only summary.
-- **What it misses.** It cannot see computed names or paths, environment enumeration, an indirect read of the event payload, a proxy such as `needs.classify`, code outside the files and imports it scans, or behavior inferred from Git state such as a second parent. It does not prove runtime independence.
-- **What guard review covers.** Changes to protected paths such as the workflows, runner and helper scripts, root `Cargo.toml`, files under `.cargo/`, and `.config/nextest.toml` require a `Guard-Change:` line and owner review. The [protected-path list](../../.githooks/protected-paths) defines the exact boundary. Most crate sources, tests and member manifests receive ordinary PR review.
-- **The weekly backstop.** The weekly run tests every mutant on `main` without reuse. It can expose event-dependent behavior that the literal check and review missed.
+To start a fresh run in GitHub, open **Actions → Check → Run workflow**, choose the `main` branch, and select **Run workflow**. With the CLI:
 
-The push gate adds one line to the run summary with the source run, tested commit and tree on reuse, or the reason it selected full mutation. `check` and `coverage` still test the landed commit and save their caches. The weekly schedule runs fresh full mutation.
+```sh
+gh workflow run check.yml --ref main
+gh run list --workflow check.yml --branch main --event workflow_dispatch --limit 1 \
+  --json databaseId,createdAt,headSha,status,conclusion,url
+```
 
-A local dry run can add unreferenced objects by fetching exact commits and reconstructing their merge tree. It leaves the repository and its worktrees otherwise unchanged, including refs, configuration, history depth and `FETCH_HEAD`.
-
-To audit the first reuse, download the source PR's `mutation-part-*` artifacts before their seven-day retention ends. With write access, open the original push's Check run and choose **Re-run all jobs**. The lookup runs only on attempt 1. Re-running only the `mutation` job repeats the reuse. Re-running all jobs tests the original pushed commit in full and uploads fresh part reports under the push run. Investigate differing mutant outcomes. A timeout or watchdog kill in either run is a reason to repeat the fresh run before drawing a conclusion about reuse. Record the run IDs and landed SHA with the comparison.
+Open the new run and confirm its commit and jobs with the same status command. A fresh dispatch samples the current `main`. A rerun uses the original run's commit. Scheduled and manual full runs share one concurrency group so their parts cannot overlap.
 
 ## Push-to-green measure
 
-Measure push-to-green from the later of marking ready and the last push or branch update until all required checks first pass for that head in the current ready period. This includes runner queues and report reconciliation. Pushes to `main` use the last push. Check run creation starts the separate mutation wall time. Record the slowest mutation part separately. Aim for about 10 minutes for that part. The whole job for each mutation part has a limit of 25 minutes on pull requests and pushes to `main`, and 60 minutes on the weekly schedule.
-
-Run `scripts/mutation-timing --pr <number>` for the current PR head or `scripts/mutation-timing --run <id>` for a particular Check run. The script starts at GitHub's recorded branch activity for the ref and head. It labels the workflow creation timestamp as a fallback when branch activity is unavailable. Later runs from edits or retargets leave the first green time for that head and ready period intact. A new readiness transition starts a new period even on the same head. PRs into `main` require `check`, `mutation`, `coverage` and `guard-change`. Layers targeting another branch require the first three for this measure. A pending result exits with status 3. A finished draft reports deferred with status 4. The script also reports the slowest completed part and wall time from Check run creation to the mutation verdict for the selected run. It labels reused verdicts separately and gives the source run from the required job's reporting step.
+Measure push-to-green from the later of marking ready and the last push or branch update until all required checks first pass for that head in the current ready period. Include runner queues. For pushes to `main`, use the last push. Run `scripts/mutation-timing --pr <number>` for the current PR head or `scripts/mutation-timing --run <id>` for a specific PR or push Check run. It uses the recorded branch activity and labels the workflow creation time as a fallback. Edits and retargets preserve the first green time within the same ready period. A new readiness transition starts a new period. Time full mutation separately from scheduled or manual Check run creation through `mutation (full workspace)`, and record the slowest numbered part.
 
 Each mutant's test timeout has a 120-second minimum. This leaves time for a part with several hung mutants to report them within its job limit.
 
-## Why mutation stops at the crate boundary
+## Why local mutation can cover a whole crate
 
-A change to tests or to a cutoff can leave a mutant alive on an untouched line. A diff-scoped run would omit that mutant even when its crate is in scope. Search-only diff scoping is tracked in [the deferred guardrails](deferred.md) as fisher-5t6.
-
-Use the push-to-green measure to find where time goes, and try scaling the number of parts to the scope (fisher-5gt) before narrowing to the diff. Revisit search-only diff scoping if either condition still holds:
-
-- A search PR cannot keep its slowest mutation part under about 10 minutes with sixteen parts.
-- The median wall time of the last five full mutation runs on `main` exceeds 20 minutes, measured from each Check run's creation through the required `mutation` job's completion. Exclude runs marked as reused by `scripts/mutation-timing`.
-
-Keep a whole-workspace verdict on `main` and a fresh full mutation run in the weekly schedule.
+A change to a test or to a cutoff can leave a mutant alive on an untouched line. A local run on changed lines omits it. Use the crate scope or the whole workspace to test untouched lines too. Within that scope, each mutant is tested by the unit and integration tests of its own crate.

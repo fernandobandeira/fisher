@@ -44,8 +44,6 @@ EXCEPTIONS = {
     "scripts/test-check-prose": {
         'self.git("init", "-q")':
             "Initialize a TemporaryDirectory with the fixture's clean Git environment.",
-        'subprocess.run(["git", "-C", directory, "init", "-q"], env=GIT_ENV, check=True)':
-            "Create the temporary checkout for the previous-tip fixture.",
     },
     "scripts/test-mutation-event": {
         'subprocess.run(("git", "-C", str(self.root), "init", "-q"), check=True, env=env)':

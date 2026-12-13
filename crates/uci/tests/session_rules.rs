@@ -2170,7 +2170,7 @@ fn a_mate_limit_requires_a_finished_depth_after_an_ignored_ponderhit() {
 /// positive `mate` (D188). Until then each staged record expects the verdict
 /// of the checker at 9e7dad8a, which lets a positive `mate` excuse an end
 /// at any finished depth.
-const MATE_SCORE_JUDGED: bool = false;
+const MATE_SCORE_JUDGED: bool = true;
 
 /// What a staged record of fisher-zqae expects from the checker.
 #[derive(Clone, Copy, Debug)]

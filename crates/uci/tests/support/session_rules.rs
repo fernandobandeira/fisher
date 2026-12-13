@@ -28,14 +28,16 @@
 //! A zero depth or node limit permits no searched depth (deepening's
 //! `search`), while pondering too. While pondering no limit of time ends
 //! the search (D112): before `ponderhit`, stop or exit it ends only at its
-//! depth limit, at a node limit, at a finished depth under a positive
-//! mate limit, or with no legal move (rule 11).
+//! depth limit, at a node limit, with a mate within a positive mate limit
+//! at the last finished depth, or with no legal move (rule 11).
 //! After `ponderhit` a `go` with no other limit that can end the search
 //! sooner keeps its depth limit. Nodes, movetime and the clock of the
 //! side to move (D51) can end the search before any depth finishes. A
-//! positive mate limit can end it at a finished depth. Its `bestmove`
-//! follows the depth limit unless another applicable limit, stop or exit
-//! came first (rules 11 and 12). The tokens of a `go` are read in order:
+//! positive mate limit can end it when variation 1 of the last finished
+//! depth scores a nonzero mate distance of either sign within the limit
+//! (D188). Its `bestmove` follows the depth limit unless another applicable
+//! limit, stop or exit came first (rules 11 and 12).
+//! The tokens of a `go` are read in order:
 //! a parameter's value is the token after it, and an unknown word or
 //! invalid value is ignored. See `go_parameters`.
 //! A ponder move, when a `bestmove` names one, must be legal after the move
@@ -196,6 +198,8 @@ struct Search {
     limits: Limits,
     /// The last depth reported finished.
     finished_depth: u8,
+    /// The score of variation 1 of the last finished depth (D188).
+    last_score: Option<Score>,
     stopped: bool,
     readiness_requested: bool,
     best_move: Option<String>,
@@ -216,6 +220,7 @@ impl Search {
             self.last_move = None;
             self.ponder_move = None;
             self.finished_depth = 0;
+            self.last_score = None;
             return Ok(());
         }
 
@@ -232,27 +237,37 @@ impl Search {
             self.info
                 .push_back(info(depth, index + 1, *score, variation));
         }
-        let first = depth.variations.first().map(|(_, moves)| moves);
-        self.last_move = first.and_then(|moves| moves.first()).copied().map(movement);
-        self.ponder_move = first.and_then(|moves| moves.get(1)).copied().map(movement);
+        let first = depth.variations.first();
+        let moves = first.map(|(_, moves)| moves);
+        self.last_move = moves.and_then(|moves| moves.first()).copied().map(movement);
+        self.ponder_move = moves.and_then(|moves| moves.get(1)).copied().map(movement);
         self.finished_depth = depth.depth;
+        self.last_score = first.map(|(score, _)| *score);
         Ok(())
     }
 
-    /// Whether the search may end before its depth limit with no stop or
-    /// exit. A node limit may end it at any point, a mate limit at a
-    /// finished depth, and a time limit once it is not pondering (D112).
+    /// Whether an end before the depth limit lacks another applicable limit.
+    /// A node limit may end the search at any point and a time limit applies
+    /// once pondering ends (D112). Otherwise a positive mate limit requires
+    /// a qualifying score from the last finished depth (D188).
     fn short_of_its_depth(&self, pondering: bool) -> bool {
         self.finished_depth < self.limits.depth
             && !self.limits.nodes
-            && (!self.limits.mate || self.finished_depth == 0)
             && (pondering || !self.limits.time)
+            && !self.qualifying_mate()
+    }
+
+    fn qualifying_mate(&self) -> bool {
+        // As in UCI, round plies up to moves. This counts either sign and
+        // avoids doubling a limit that may be as large as u64::MAX.
+        matches!((self.last_score, self.limits.mate), (Some(Score::Mate { plies, .. }), Some(moves))
+            if plies != 0 && u64::from(plies).div_ceil(2) <= moves)
     }
 
     /// Rule 11 and D112: while pondering no limit of time ends the search.
     /// Before `ponderhit`, stop or exit, a search with a legal move reports
-    /// `BestMove` at its depth limit, under a node limit, or at a finished
-    /// depth under a positive mate limit.
+    /// `BestMove` at its depth limit, under a node limit, or with a
+    /// qualifying mate at the last finished depth (D188).
     fn ended_while_pondering(
         &self,
         best_move: Option<&rules::Move>,
@@ -273,10 +288,8 @@ impl Search {
     }
 
     /// Rules 11 and 12: a `ponderhit` does not end a finite search. The
-    /// checker sees it only when no other limit can end the search before
-    /// its depth limit (`go_parameters`), the position has a legal move,
-    /// and neither stop nor exit came: then the released move must follow
-    /// that depth.
+    /// released move must follow the depth limit when the position has a
+    /// legal move and no other limit, stop or exit explains an earlier end.
     fn ponderhit_ended_early(&self, text: &str, exiting: bool) -> Result<(), Fault> {
         if !self.short_of_its_depth(false) || text == "0000" || self.stopped || exiting {
             return Ok(());
@@ -462,6 +475,7 @@ impl<'a> Session<'a> {
                     },
                     limits: go.limits,
                     finished_depth: 0,
+                    last_score: None,
                     stopped: false,
                     readiness_requested: false,
                     best_move: None,
@@ -923,9 +937,8 @@ struct Limits {
     /// A valid `nodes`: it may end the search at any point, pondering or
     /// not (D112).
     nodes: bool,
-    /// A positive `mate`: it may end the search at a finished depth,
-    /// even while pondering (fisher-6fu).
-    mate: bool,
+    /// A positive `mate` in moves, which applies while pondering too (D188).
+    mate: Option<u64>,
     /// A valid `movetime`, or the clock of the side to move: it ends the
     /// search only once it is not pondering (D112).
     time: bool,
@@ -994,11 +1007,11 @@ fn go_parameters<'a>(words: impl Iterator<Item = &'a str>, side_to_move: Color) 
         }
     }
     go.limits.nodes = nodes.is_some();
-    go.limits.mate = mate.is_some_and(|moves| moves > 0);
+    go.limits.mate = mate.filter(|&moves| moves > 0);
     go.limits.depth = depth_limit(
         depth,
         nodes,
-        go.limits.mate || go.limits.time || go.infinite,
+        go.limits.mate.is_some() || go.limits.time || go.infinite,
     );
     go
 }

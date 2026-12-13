@@ -1,3 +1,11 @@
+# Restaged by fisher-ycgn on 2026-12-08 for the search that looks past the
+# horizon (fisher-r6y D141 to D143) and evaluates by PeSTO's tables (D162,
+# D163). Restricted to d2d4 the starting position scores cp 35, -1, 35 and
+# 0 at depths 1 to 4 (reference.txt); after d2d4 a capture can stand at the
+# horizon of depth 2, so that total reads {nodes} (D145). Under the tables
+# e2e4 and d2d4 no longer tie, but one listed move still keeps the case
+# about a restricted root alone. README.md beside this case lists each
+# change.
 # Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
 # The successor of the searchmoves case in expectations/uci/go-parameters.uci.
 # At activation, the lines below the marker replace that session's lines
@@ -5,27 +13,27 @@
 # Only this case is staged, not a copy of the whole session, because
 # pondering (fisher-2ha), ordered before fisher-7vo, may change the same
 # session first.
-# The position there is the starting position, where every root move
-# scores cp 0 at depths 1 to 3, so any two eligible root moves tie and the
-# order of the legal moves would pick between them (D73), which has no
-# source outside fisher. The successor therefore lists one move, d2d4 (one
-# of the specification's two example moves), and pins it.
+# The position there is the starting position, where under material every
+# root move scored cp 0 at depths 1 to 3, so any two eligible root moves
+# tied and the order of the legal moves would pick between them (D73),
+# which has no source outside fisher. The successor therefore lists one
+# move, d2d4 (one of the specification's two example moves), and pins it.
 # Sources: the owner's decision on fisher-7vo (2026-11-28); April 2006 UCI
 # specification, go searchmoves; D28 for the default depth of 4; Stockfish
 # 19 (sf_19, edb0d9d), probe "list-order" in probes.txt, for d2d4 as the
-# only reported root move; fisher-2aj rule 7, fisher-r6y D38 and the owner
-# decision on PR #74 for the totals: 1 at depth 1, and 1 + 1 + 20 = 22 at
-# depth 2, since Black has 20 replies to d2d4 (published perft, 400 =
-# 20 x 20); reference.txt for the scores: cp 0 at depths 1 to 4, with
-# several variations below d2d4 from depth 2.
+# only reported root move; fisher-2aj rule 7, fisher-r6y D38 and D145 for
+# the totals: 1 at depth 1, the depth-2 total depending on the cutoffs past
+# the horizon; reference.py --past-the-horizon --evaluation=tables
+# (reference.txt) for the scores and variations: one variation reaches the
+# score at depths 1 to 3, two at depth 4.
 # --- replacement lines below ---
 > go searchmoves d2d4
 # fisher-7vo: d2d4 is the only eligible root move. D28 keeps the default
 # depth of 4. The runner matches bestmove to the first move of the
 # depth-4 variation.
-< info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} time {time} pv d2d4
-< info depth 2 multipv 1 score cp 0 nodes 22 nps {nps} time {time} pv {pv}
-< info depth 3 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
+< info depth 1 multipv 1 score cp 35 nodes 1 nps {nps} time {time} pv d2d4
+< info depth 2 multipv 1 score cp -1 nodes {nodes} nps {nps} time {time} pv d2d4 g8f6
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv d2d4 g8f6 g1f3
 < info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 # UCI bestmove and D5.
 < bestmove d2d4

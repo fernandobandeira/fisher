@@ -1,63 +1,67 @@
+# Restaged by fisher-ycgn on 2026-12-08 for the search that looks past the
+# horizon (fisher-r6y D141 to D143) and evaluates by PeSTO's tables (D162,
+# D163). Scores and principal variations: reference.py --past-the-horizon
+# --evaluation=tables, output in reference.txt. D145: a depth-1 total stays
+# the number of distinct eligible root moves only where no position at the
+# horizon has a capture, a promotion to a queen, a check or no legal move;
+# each position below is chosen so, and restaged.py checks it. Under the
+# tables e2e4 and d2d4 no longer tie on the starting position, so the
+# decision's own case comes back; the promotion position is new, because
+# the old one let Black's king take the rook at the horizon. README.md beside
+# this session lists each change.
 # Staged by fisher-cyj.1 on 2026-11-28 for fisher-7vo. See README.md.
 # Claim: only eligible root moves are searched.
 # Sources: the owner's decision on fisher-7vo (2026-11-28) and fisher-r6y
 # D13; April 2006 UCI specification, go searchmoves
 # (https://backscattering.de/chess/uci/#gui-go-searchmoves); Stockfish 19
-# (sf_19, edb0d9d), probes "startpos", "capture" and "promotion" in
-# probes.txt.
+# (sf_19, edb0d9d), probe "startpos" in probes.txt (its probes "capture"
+# and "promotion" are of positions this session no longer uses).
 # Node rule: fisher-2aj rule 7 and fisher-r6y D38 count one node per move
 # played, and depth 1 plays every eligible root move, so a depth-1 total
 # is the number of distinct eligible root moves.
-# Scores and principal variations: reference.py (fisher-2aj rules 1 to 7,
-# python-chess 1.11.2), output in reference.txt.
 # Searched info spelling: fisher-r6y D41. Stockfish reads everything after
 # searchmoves as moves, so searchmoves comes last on each go here.
 
 # Duplicates count once (decision, D13). Stockfish on the starting
 # position, go depth 1 searchmoves e2e4 e2e4 d2d4: nodes 2 (probe
-# "startpos"). There e2e4 and d2d4 tie at cp 0, and the order of the legal
-# moves that breaks the tie (D73) has no source outside fisher, so this
-# case uses a position where the two eligible moves differ: after 1.e4 d5
-# e4d5 takes a pawn (cp 100) and d2d4 does not (cp 0). Stockfish: bestmove
-# e4d5 (probe "capture"; nodes 4 is its own count).
-> position startpos moves e2e4 d7d5
-> go depth 1 searchmoves e4d5 e4d5 d2d4
-< info depth 1 multipv 1 score cp 100 nodes 2 nps {nps} time {time} pv e4d5
-< bestmove e4d5
+# "startpos"). Under the tables d2d4 scores cp 35 and e2e4 cp 32, so the
+# order of the legal moves (D73) does not choose between them.
+> position startpos
+> go depth 1 searchmoves e2e4 e2e4 d2d4
+< info depth 1 multipv 1 score cp 35 nodes 2 nps {nps} time {time} pv d2d4
+< bestmove d2d4
 
 # No listed move is legal, so every root move is eligible (decision).
-# Every root move scores cp 0, and none is excluded, so {pv} and {legal}
-# accept only eligible moves here. Stockfish: nodes 20.
-> position startpos
+# g1f3 alone scores best, cp 36. Stockfish: nodes 20.
 > go depth 1 searchmoves e2e5 a1a8
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
-< bestmove {legal}
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv g1f3
+< bestmove g1f3
 
 # A listed move that is not legal is skipped and the rest stay eligible.
 # Stockfish: nodes 1, bestmove g1f3.
 > go depth 1 searchmoves e2e5 g1f3
-< info depth 1 multipv 1 score cp 0 nodes 1 nps {nps} time {time} pv g1f3
+< info depth 1 multipv 1 score cp 36 nodes 1 nps {nps} time {time} pv g1f3
 < bestmove g1f3
 
 # The restriction ends at the next go (decision). Stockfish: nodes 20.
 # Unrestricted, every root move is eligible again.
 > go depth 1
-< info depth 1 multipv 1 score cp 0 nodes 20 nps {nps} time {time} pv {pv}
-< bestmove {legal}
+< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv g1f3
+< bestmove g1f3
 
-# Black's king on b6 attacks the rook on c5. Promoting to a queen is the
-# best root move (cp 800 at depth 1, reference.txt). b7b8 names no piece
-# kind, so it is not a legal move here and is skipped; b7b8r counts once.
-# The eligible root moves are b7b8r and b7b8b. Stockfish: nodes 4 (its own
-# count), bestmove b7b8r.
-> position fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+# White's pawn on b7 can promote. Promoting to a queen is the best root
+# move (cp 1150 at depth 1, reference.txt). b7b8 names no piece kind, so it
+# is not a legal move here and is skipped; b7b8r counts once. The eligible
+# root moves are b7b8r and b7b8b. A search that matched b7b8 to another
+# promotion, or counted b7b8r twice, reports 3 nodes.
+> position fen 3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1
 > go depth 1 searchmoves b7b8 b7b8r b7b8r b7b8b
-< info depth 1 multipv 1 score cp 400 nodes 2 nps {nps} time {time} pv b7b8r
+< info depth 1 multipv 1 score cp 688 nodes 2 nps {nps} time {time} pv b7b8r
 < bestmove b7b8r
 
-# Unrestricted again: all 21 root moves, and the queen promotion.
+# Unrestricted again: all 11 root moves, and the queen promotion.
 > go depth 1
-< info depth 1 multipv 1 score cp 800 nodes 21 nps {nps} time {time} pv b7b8q
+< info depth 1 multipv 1 score cp 1150 nodes 11 nps {nps} time {time} pv b7b8q
 < bestmove b7b8q
 > quit
 ! exit

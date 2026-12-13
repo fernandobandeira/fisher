@@ -276,3 +276,363 @@ depth 3: best cp 0 by ['d2d4']; exhaustive nodes 581
 depth 4: best cp 0 by ['d2d4']; exhaustive nodes 13016
     d2d4 cp 0
     principal variations reaching the best: ['d2d4 g8h6 g1h3 h8g8', 'd2d4 g8h6 g1h3 b8c6', 'd2d4 g8h6 g1h3 b8a6', 'd2d4 g8h6 g1h3 h6g8'] (and more)
+
+# ---------------------------------------------------------------------------
+# Past the horizon under the tables (fisher-ycgn, 2026-12-08)
+#
+# Run with python-chess 1.11.2 on Python 3.9.6 by an author who implements
+# neither fisher-7vo nor fisher-6fu, without running fisher or reading its
+# search, to restage every session here for the search that looks past the
+# horizon (fisher-r6y D141 to D143) and evaluates by PeSTO's tables (D162,
+# D163). The output above is the first staging's, kept as the record.
+#
+# Why the promotion position changed. Past the horizon and under the tables
+# 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w still has b7b8q alone best at depth 1, but
+# after b7b8r, b7b8b, c5d5 and most other root moves a capture stands at the
+# horizon (Black's king or a knight takes the rook), so no depth-1 total of
+# its restricted searches is exact (D145), and eligible-root-moves.uci rests
+# on one:
+
+$ python3 -I reference.py --past-the-horizon --evaluation=tables '8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1' 1
+fen 8/1P6/1k6/2R3n1/5K2/2n5/8/8 w - - 0 1
+legal root moves 21; eligible 21
+depth 1: best cp 670 by ['b7b8q']; exhaustive nodes 320; deepest ply 8
+    b7b8q cp 670
+    c5b5 cp 664
+    f4g5 cp 504
+    c5c3 cp 486
+    c5c6 cp 230
+    c5g5 cp 227
+    b7b8r cp 226
+    f4f5 cp 202
+    c5c8 cp 199
+    f4e5 cp 196
+    f4e3 cp 191
+    c5f5 cp 186
+    c5e5 cp 185
+    c5c4 cp 184
+    f4g3 cp 182
+    f4g4 cp 181
+    c5a5 cp 178
+    c5c7 cp 0
+    b7b8b cp -8
+    c5d5 cp -15
+    b7b8n cp -48
+    principal variations reaching the best: ['b7b8q b6c5 f4g5']
+
+# Root moves of that position after which the horizon of depth 1 is not
+# quiet (D145), from ../piece-square-tables/restage.py's horizon_quiet:
+#   c5c8 quiet below it at depths []
+#   c5c7 quiet below it at depths []
+#   c5c6 quiet below it at depths []
+#   c5g5 quiet below it at depths []
+#   c5f5 quiet below it at depths []
+#   c5e5 quiet below it at depths []
+#   c5d5 quiet below it at depths []
+#   c5b5 quiet below it at depths []
+#   c5a5 quiet below it at depths []
+#   c5c4 quiet below it at depths []
+#   c5c3 quiet below it at depths []
+#   f4g5 quiet below it at depths []
+#   f4f5 quiet below it at depths []
+#   f4e5 quiet below it at depths []
+#   f4g4 quiet below it at depths []
+#   f4g3 quiet below it at depths []
+#   f4e3 quiet below it at depths []
+#   b7b8q quiet below it at depths []
+#   b7b8r quiet below it at depths []
+#   b7b8b quiet below it at depths []
+#   b7b8n quiet below it at depths []
+
+# How the new position was found. find-promotion.py below draws positions as
+# the first staging did (two kings and other pieces, White's pawn on b7, seed
+# 3) and keeps those that meet the first staging's three conditions at depths
+# 1 to 3, past the horizon and under the tables, scored by restage.py's
+# root_moves (D119, D121), and two more: no position at the horizon of depth
+# 1 has a capture, a promotion to a queen, a check or no legal move after any
+# root move (D145), so every depth-1 total is exact; and the same holds at
+# depths 1 and 2 below the third eligible move, so one-eligible-move.uci keeps
+# an exact depth-2 total. The first position that meets all of them is number
+# 1229, 3N4/KP6/8/1p6/8/8/8/4k3 w, with b7b8r, b7b8b and a7b8:
+#
+#   python3 -I find-promotion.py <repository> 3 200000
+#
+#   """Search for the promotion position of the searchmoves sessions (fisher-ycgn),
+#   as fisher-cyj.1 found the first: two kings and three to five other pieces,
+#   White to move with a pawn on b7 and b8 empty, kept when, past the horizon and
+#   under the tables (restage.py's root_moves, D119 and D121):
+#
+#   - b7b8q is the only best root move at depths 1 to 3;
+#   - b7b8r, b7b8b and one other root move O score strictly below it and apart
+#     from each other at every depth from 1 to 3, in the same order, and each
+#     reaches its score by exactly one principal variation;
+#   - at some depth from 1 to 3 a root move other than the four scores above
+#     every one of b7b8r, b7b8b and O (a search that drops only b7b8q fails);
+#   - no position at the horizon of depth 1 has a capture, a promotion to a
+#     queen, a check or no legal move, after any root move (D145), so every
+#     depth-1 total is the number of root moves searched;
+#   - the same holds at depths 1 and 2 below O alone, so go depth 2 searchmoves O
+#     has an exact total.
+#
+#   Usage: find-promotion.py <repository> <seed> <attempts>"""
+#   import random
+#   import sys
+#   import chess
+#
+#   sys.path.insert(0, sys.argv[1] + "/expectations/piece-square-tables")
+#   import restage  # noqa: E402
+#
+#   restage.use_evaluation("tables")
+#   KINDS = [chess.PAWN, chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN]
+#
+#
+#   def random_board(rng):
+#       pieces = [(chess.KING, chess.WHITE), (chess.KING, chess.BLACK)]
+#       pieces += [(rng.choice(KINDS), rng.choice([chess.WHITE, chess.BLACK])) for _ in range(rng.randint(2, 4))]
+#       while True:
+#           board = chess.Board(None)
+#           board.set_piece_at(chess.B7, chess.Piece(chess.PAWN, chess.WHITE))
+#           free = [s for s in range(64) if s not in (chess.B7, chess.B8)]
+#           squares = rng.sample(free, len(pieces))
+#           bad = False
+#           for square, (kind, color) in zip(squares, pieces):
+#               if kind == chess.PAWN and chess.square_rank(square) in (0, 7):
+#                   bad = True
+#               board.set_piece_at(square, chess.Piece(kind, color))
+#           board.turn = chess.WHITE
+#           if not bad and board.is_valid():
+#               return board
+#
+#
+#   def quiet(board, depth):
+#       return restage.horizon_quiet(board, restage.Rules(len(board.move_stack)), depth)
+#
+#
+#   rng = random.Random(int(sys.argv[2]))
+#   for attempt in range(int(sys.argv[3])):
+#       board = random_board(rng)
+#       moves = list(board.legal_moves)
+#       names = [m.uci() for m in moves]
+#       if not {"b7b8q", "b7b8r", "b7b8b"} <= set(names):
+#           continue
+#       if not quiet(board, 1):
+#           continue
+#       table = {}
+#       ok = True
+#       for depth in (1, 2, 3):
+#           roots = restage.root_moves(board, depth)
+#           table[depth] = {r.move.uci(): r for r in roots}
+#           best = max(r.score for r in roots)
+#           if [r.move.uci() for r in roots if r.score == best] != ["b7b8q"]:
+#               ok = False
+#               break
+#       if not ok:
+#           continue
+#       for other in names:
+#           if other.startswith("b7b8"):
+#               continue
+#           trio = ["b7b8r", "b7b8b", other]
+#           orders = []
+#           good = True
+#           for depth in (1, 2, 3):
+#               scores = [table[depth][m].score for m in trio]
+#               if len(set(scores)) != 3 or any(len(table[depth][m].variations) != 1 for m in trio):
+#                   good = False
+#                   break
+#               orders.append(sorted(trio, key=lambda m: -table[depth][m].score))
+#           if not good or any(o != orders[0] for o in orders):
+#               continue
+#           slip = any(max(r.score for m, r in table[d].items() if m not in trio + ["b7b8q"])
+#                      > max(table[d][m].score for m in trio) for d in (1, 2, 3))
+#           if not slip:
+#               continue
+#           board.push(chess.Move.from_uci(other))
+#           below = quiet(board, 1)
+#           board.pop()
+#           print(attempt, board.fen(), "order", " ".join(orders[0]),
+#                 "scores", [[table[d][m].score for m in orders[0]] for d in (1, 2, 3)],
+#                 "best", [table[d]["b7b8q"].score for d in (1, 2, 3)],
+#                 "O quiet to depth 2" if below else "O not quiet", flush=True)
+#
+# Its line for position 1229 (scores at depths 1 to 3, in the order given):
+#
+#   1229 3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1 order b7b8r b7b8b a7b8 scores [[688, 444, 397], [726, 395, 348], [726, 437, 393]] best [1150, 1186, 1186] O quiet to depth 2
+
+# The values. restaged.py beside this file runs reference.py
+# --past-the-horizon --evaluation=tables on every search of the restaged
+# sessions, compares each eligible root move's score and variations with
+# restage.py's search with cutoffs, which also applies D121, and checks D145
+# for the node totals. From the starting position past depth 2 reference.py
+# without cutoffs is too slow (D152), and those depths come from restage.py
+# alone, as fisher-b2e.3 restaged the starting position. Exit status 0: every
+# comparison agrees.
+
+$ python3 -I restaged.py
+$ reference.py --past-the-horizon --evaluation=tables 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' 1 e2e4 e2e4 d2d4
+depth 1: total since go 2 (quiet under D145)
+    d2d4 cp 35 ['d2d4']; D121 with cutoffs agree
+    e2e4 cp 32 ['e2e4']; D121 with cutoffs agree
+
+$ reference.py --past-the-horizon --evaluation=tables 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' 1 e2e5 a1a8
+depth 1: total since go 20 (quiet under D145)
+    g1f3 cp 36 ['g1f3']; D121 with cutoffs agree
+    d2d4 cp 35 ['d2d4']; D121 with cutoffs agree
+    b1c3 cp 33 ['b1c3']; D121 with cutoffs agree
+    e2e4 cp 32 ['e2e4']; D121 with cutoffs agree
+    e2e3 cp 18 ['e2e3']; D121 with cutoffs agree
+    c2c3 cp 16 ['c2c3']; D121 with cutoffs agree
+    c2c4 cp 15 ['c2c4']; D121 with cutoffs agree
+    d2d3 cp 13 ['d2d3']; D121 with cutoffs agree
+    h2h3 cp 10 ['h2h3']; D121 with cutoffs agree
+    a2a3 cp 9 ['a2a3']; D121 with cutoffs agree
+    a2a4 cp 8 ['a2a4']; D121 with cutoffs agree
+    g1h3 cp 3 ['g1h3']; D121 with cutoffs agree
+    b2b4 cp -1 ['b2b4']; D121 with cutoffs agree
+    b1a3 cp -2 ['b1a3']; D121 with cutoffs agree
+    b2b3 cp -3 ['b2b3']; D121 with cutoffs agree
+    h2h4 cp -3 ['h2h4']; D121 with cutoffs agree
+    g2g3 cp -5 ['g2g3']; D121 with cutoffs agree
+    f2f4 cp -18 ['f2f4']; D121 with cutoffs agree
+    f2f3 cp -21 ['f2f3']; D121 with cutoffs agree
+    g2g4 cp -28 ['g2g4']; D121 with cutoffs agree
+
+$ reference.py --past-the-horizon --evaluation=tables 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' 1 e2e5 g1f3
+depth 1: total since go 1 (quiet under D145)
+    g1f3 cp 36 ['g1f3']; D121 with cutoffs agree
+
+$ reference.py --past-the-horizon --evaluation=tables 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' 2 c2c3
+depth 1: total since go 1 (quiet under D145)
+    c2c3 cp 16 ['c2c3']; D121 with cutoffs agree
+depth 2: total since go 22 (quiet under D145)
+    c2c3 cp -20 ['c2c3 g8f6']; D121 with cutoffs agree
+
+$ reference.py --past-the-horizon --evaluation=tables 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' 1 b2b3 h2h4
+depth 1: total since go 2 (quiet under D145)
+    b2b3 cp -3 ['b2b3']; D121 with cutoffs agree
+    h2h4 cp -3 ['h2h4']; D121 with cutoffs agree
+
+$ reference.py --past-the-horizon --evaluation=tables 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' 1 h2h4 b2b3
+depth 1: total since go 2 (quiet under D145)
+    b2b3 cp -3 ['b2b3']; D121 with cutoffs agree
+    h2h4 cp -3 ['h2h4']; D121 with cutoffs agree
+
+$ reference.py --past-the-horizon --evaluation=tables 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' 4 d2d4
+depth 1: total since go 1 (quiet under D145)
+    d2d4 cp 35 ['d2d4']; D121 with cutoffs agree
+depth 2: total since go {nodes} (not quiet under D145)
+    d2d4 cp -1 ['d2d4 g8f6']; D121 with cutoffs agree
+depth 3: {nodes} (not quiet under D145); restage.py's root_moves alone (D152)
+    d2d4 cp 35 ['d2d4 g8f6 g1f3']
+depth 4: {nodes} (not quiet under D145); restage.py's root_moves alone (D152)
+    d2d4 cp 0 ['d2d4 g8f6 g1f3 d7d5', 'd2d4 d7d5 g1f3 g8f6']
+
+$ reference.py --past-the-horizon --evaluation=tables 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' 5 e2e4
+depth 1: total since go 1 (quiet under D145)
+    e2e4 cp 32 ['e2e4']; D121 with cutoffs agree
+depth 2: total since go {nodes} (not quiet under D145)
+    e2e4 cp -4 ['e2e4 g8f6']; D121 with cutoffs agree
+depth 3: {nodes} (not quiet under D145); restage.py's root_moves alone (D152)
+    e2e4 cp 29 ['e2e4 g8f6 b1c3']
+depth 4: {nodes} (not quiet under D145); restage.py's root_moves alone (D152)
+    e2e4 cp -4 ['e2e4 g8f6 b1c3 b8c6']
+depth 5: {nodes} (not quiet under D145); restage.py's root_moves alone (D152)
+    e2e4 cp 21 ['e2e4 g8f6 f1d3 d7d5 b1c3', 'e2e4 g8f6 b1c3 d7d5 f1d3', 'e2e4 d7d5 f1d3 g8f6 b1c3', 'e2e4 d7d5 b1c3 g8f6 f1d3'] (and more)
+
+$ reference.py --past-the-horizon --evaluation=tables '3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1' 3
+depth 1: total since go 11 (quiet under D145)
+    b7b8q cp 1150 ['b7b8q']; D121 with cutoffs agree
+    b7b8r cp 688 ['b7b8r']; D121 with cutoffs agree
+    d8c6 cp 459 ['d8c6']; D121 with cutoffs agree
+    d8e6 cp 451 ['d8e6']; D121 with cutoffs agree
+    a7b6 cp 447 ['a7b6']; D121 with cutoffs agree
+    b7b8b cp 444 ['b7b8b']; D121 with cutoffs agree
+    a7a6 cp 439 ['a7a6']; D121 with cutoffs agree
+    d8f7 cp 427 ['d8f7']; D121 with cutoffs agree
+    b7b8n cp 404 ['b7b8n']; D121 with cutoffs agree
+    a7b8 cp 397 ['a7b8']; D121 with cutoffs agree
+    a7a8 cp 356 ['a7a8']; D121 with cutoffs agree
+depth 2: total since go {nodes} (not quiet under D145)
+    b7b8q cp 1186 ['b7b8q e1e2 b8b5 e2f3']; D121 with cutoffs agree
+    d8e6 cp 1150 ['d8e6 e1f2 b7b8q']; D121 with cutoffs agree
+    d8c6 cp 1149 ['d8c6 e1f2 b7b8q']; D121 with cutoffs agree
+    d8f7 cp 1126 ['d8f7 e1f2 b7b8q']; D121 with cutoffs agree
+    a7b6 cp 1123 ['a7b6 e1f2 b7b8q']; D121 with cutoffs agree
+    a7a6 cp 1110 ['a7a6 e1f2 b7b8q']; D121 with cutoffs agree
+    a7a8 cp 1032 ['a7a8 e1f2 b7b8q']; D121 with cutoffs agree
+    b7b8r cp 726 ['b7b8r e1f2 b8b5']; D121 with cutoffs agree
+    b7b8b cp 395 ['b7b8b e1f2']; D121 with cutoffs agree
+    b7b8n cp 355 ['b7b8n e1f2']; D121 with cutoffs agree
+    a7b8 cp 348 ['a7b8 e1f2']; D121 with cutoffs agree
+depth 3: total since go {nodes} (not quiet under D145)
+    b7b8q cp 1186 ['b7b8q e1e2 b8e5 e2f3 e5b5', 'b7b8q e1e2 b8b5 e2f3']; D121 with cutoffs agree
+    d8e6 cp 1150 ['d8e6 e1f2 b7b8q']; D121 with cutoffs agree
+    d8c6 cp 1149 ['d8c6 e1f2 b7b8q']; D121 with cutoffs agree
+    d8f7 cp 1126 ['d8f7 e1f2 b7b8q']; D121 with cutoffs agree
+    a7b6 cp 1123 ['a7b6 e1f2 b7b8q']; D121 with cutoffs agree
+    a7a6 cp 1110 ['a7a6 e1f2 b7b8q']; D121 with cutoffs agree
+    a7a8 cp 1032 ['a7a8 e1f2 b7b8q']; D121 with cutoffs agree
+    b7b8r cp 726 ['b7b8r e1f2 b8b5']; D121 with cutoffs agree
+    b7b8b cp 437 ['b7b8b e1f2 d8c6']; D121 with cutoffs agree
+    b7b8n cp 409 ['b7b8n e1f2 b8c6']; D121 with cutoffs agree
+    a7b8 cp 393 ['a7b8 e1f2 b8c7']; D121 with cutoffs agree
+
+$ reference.py --past-the-horizon --evaluation=tables '3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1' 1 b7b8 b7b8r b7b8r b7b8b
+depth 1: total since go 2 (quiet under D145)
+    b7b8r cp 688 ['b7b8r']; D121 with cutoffs agree
+    b7b8b cp 444 ['b7b8b']; D121 with cutoffs agree
+
+$ reference.py --past-the-horizon --evaluation=tables '3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1' 2 a7b8
+depth 1: total since go 1 (quiet under D145)
+    a7b8 cp 397 ['a7b8']; D121 with cutoffs agree
+depth 2: total since go 8 (quiet under D145)
+    a7b8 cp 348 ['a7b8 e1f2']; D121 with cutoffs agree
+
+$ reference.py --past-the-horizon --evaluation=tables '3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1' 4 b7b8r b7b8b a7b8
+depth 1: total since go 3 (quiet under D145)
+    b7b8r cp 688 ['b7b8r']; D121 with cutoffs agree
+    b7b8b cp 444 ['b7b8b']; D121 with cutoffs agree
+    a7b8 cp 397 ['a7b8']; D121 with cutoffs agree
+depth 2: total since go {nodes} (not quiet under D145)
+    b7b8r cp 726 ['b7b8r e1f2 b8b5']; D121 with cutoffs agree
+    b7b8b cp 395 ['b7b8b e1f2']; D121 with cutoffs agree
+    a7b8 cp 348 ['a7b8 e1f2']; D121 with cutoffs agree
+depth 3: total since go {nodes} (not quiet under D145)
+    b7b8r cp 726 ['b7b8r e1f2 b8b5']; D121 with cutoffs agree
+    b7b8b cp 437 ['b7b8b e1f2 d8c6']; D121 with cutoffs agree
+    a7b8 cp 393 ['a7b8 e1f2 b8c7']; D121 with cutoffs agree
+depth 4: total since go {nodes} (not quiet under D145)
+    a7b8 cp 1087 ['a7b8 b5b4 b8c7 b4b3 b7b8q']; D121 with cutoffs agree
+    b7b8r cp 762 ['b7b8r e1f2 d8c6 f2g3 b8b5']; D121 with cutoffs agree
+    b7b8b cp 414 ['b7b8b b5b4 b8g3 e1e2', 'b7b8b b5b4 b8g3 e1d2']; D121 with cutoffs agree
+
+$ reference.py --past-the-horizon --evaluation=tables '3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1' 3 a7b8 b7b8b
+depth 1: total since go 2 (quiet under D145)
+    b7b8b cp 444 ['b7b8b']; D121 with cutoffs agree
+    a7b8 cp 397 ['a7b8']; D121 with cutoffs agree
+depth 2: total since go 16 (quiet under D145)
+    b7b8b cp 395 ['b7b8b e1f2']; D121 with cutoffs agree
+    a7b8 cp 348 ['a7b8 e1f2']; D121 with cutoffs agree
+depth 3: total since go {nodes} (not quiet under D145)
+    b7b8b cp 437 ['b7b8b e1f2 d8c6']; D121 with cutoffs agree
+    a7b8 cp 393 ['a7b8 e1f2 b8c7']; D121 with cutoffs agree
+
+$ reference.py --past-the-horizon --evaluation=tables '3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1' 1 b7b8b b7b8b a7b8
+depth 1: total since go 2 (quiet under D145)
+    b7b8b cp 444 ['b7b8b']; D121 with cutoffs agree
+    a7b8 cp 397 ['a7b8']; D121 with cutoffs agree
+
+$ reference.py --past-the-horizon --evaluation=tables '3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1' 3 a7b8 b7b8b b7b8r
+depth 1: total since go 3 (quiet under D145)
+    b7b8r cp 688 ['b7b8r']; D121 with cutoffs agree
+    b7b8b cp 444 ['b7b8b']; D121 with cutoffs agree
+    a7b8 cp 397 ['a7b8']; D121 with cutoffs agree
+depth 2: total since go {nodes} (not quiet under D145)
+    b7b8r cp 726 ['b7b8r e1f2 b8b5']; D121 with cutoffs agree
+    b7b8b cp 395 ['b7b8b e1f2']; D121 with cutoffs agree
+    a7b8 cp 348 ['a7b8 e1f2']; D121 with cutoffs agree
+depth 3: total since go {nodes} (not quiet under D145)
+    b7b8r cp 726 ['b7b8r e1f2 b8b5']; D121 with cutoffs agree
+    b7b8b cp 437 ['b7b8b e1f2 d8c6']; D121 with cutoffs agree
+    a7b8 cp 393 ['a7b8 e1f2 b8c7']; D121 with cutoffs agree
+
+exit 0

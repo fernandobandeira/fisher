@@ -13,13 +13,14 @@ the count a prototype played on the fortress is not here.
 Nothing reads this directory yet. The checks of fisher-3zv7, item 2, are to
 read these files as they are.
 
-Added later on 2026-12-13 by the same author, still before any check. The
-coordinator of fisher-x1an and a reviewer found that the derivation of
-`traces.tsv` counted the plays of a variation over a whole search, so it
-accepted the control with its retry moved to where it covers nothing. One
-case, two retries and seven traces are added, and a trace is now judged
-search by search ([Where a repeat must lie](#where-a-repeat-must-lie)). No
-line staged before is removed or changed, and no verdict.
+The first staging at `3795345d` contained thirteen traces. After review,
+the same author added a case, two retries and seven traces at `5d1d1ad1`.
+The derivation had counted plays across a whole search, accepting the
+control even with its retry moved to where it covered nothing. It now
+judges each search separately ([Where a repeat must lie](#where-a-repeat-must-lie)).
+The coordinator added the twenty-first trace at `e54e1c11` from a reviewer's
+example, before work on the Rust check. Both additions preserve every
+earlier data row and verdict.
 
 | File | What it holds |
 |---|---|
@@ -439,8 +440,7 @@ It follows that:
 
 ### How a trace shows it
 
-A `play` extends the line that the play before it left, as a search makes
-and takes back moves. A `retry` is seen where the first search of the
+A `play` extends the current variation after any moves taken back. A `retry` is seen where the first search of the
 position after its move has returned and the second begins. The plays below
 the move before the `retry` are the first search's. Those after it, up to
 the next play that is not below the move, are the second's.
@@ -462,7 +462,12 @@ nothing (D190).
 
 These files cannot show a retry whose bounds are wrong for the place where
 it is seen. `retries.tsv` judges the numbers and `traces.tsv` the place,
-each on its own.
+each on its own. For example, moving the inner retry and its repeated
+reply into the first search after `h1g2` while keeping the name
+`inner-in-one-search` borrows the bounds of the second search. The
+derivation accepts that name. The first search has bounds 60 and 61,
+so it has no room to retry. The check of a real search must reject that
+copy and any third search after a single play, even if it plays nothing.
 
 ## The traces
 
@@ -474,7 +479,7 @@ variations are counted by hand above. The last three are of
 - every `ask` that is `allowed` is followed by its `play`, every `play` comes
   after its own `ask`, and nothing is played after a `refused`;
 - `finished` and `interrupted` give the number of moves played; and
-- each play follows a parent on the current line, and no variation is
+- each play follows a parent on the current variation, and no variation is
   played twice in one search of its parent
   ([Where a repeat must lie](#where-a-repeat-must-lie)).
 
@@ -524,7 +529,7 @@ outer retry. The first search of `h1g2` has returned. The new search has
 yet to play `b8a8 g2f3`, so the reply `a8b8` at play 22 has no parent in
 that search. The verdict is `a-variation-played-again-with-no-permitted-retry`.
 The old derivation accepted all 51 plays because it kept the first
-search's descendants on the line. The derivation now removes them as
+search's descendants on the current variation. The derivation now removes them as
 soon as the next search begins.
 
 ### One retry inside another

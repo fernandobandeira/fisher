@@ -647,10 +647,11 @@ fisher-7vo, in the slice that makes `uci` obey `searchmoves`:
      assertion if its answer is neither b2b3 nor h2h4 (since fisher-ycgn it
      already fails on the score: g1f3, unrestricted, scores cp 36). It
      applies to the two tablebase sessions as well, whose variations and
-     `bestmove` records are all literal. The runner's replay at a root in
-     the tablebase (`verify_ranked_root`) checks that a reported score is
-     the table score of the root move reported, whichever root move that
-     is, so it needs no change for a root move below the best rank.
+     `bestmove` records are all literal. With partial table coverage, the
+     runner decides whether the root ranks using only the eligible root
+     moves. At a ranked root, `verify_ranked_root` checks each reported
+     score against that root move's table score, including moves below
+     the best rank.
    - **The two tied searches agree.** In `tied-list-order.uci`, fail if the
      two `bestmove` replies differ, as the runner already compares the two
      runs of `uci/equal-scores.uci`. A copy that breaks ties by the listed

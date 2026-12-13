@@ -199,7 +199,8 @@ impl Tables {
     /// (`src/syzygy/tbprobe.cpp` lines 1904 to 1960 at `sf_19`): by DTZ when
     /// `root_probe` knows every eligible root move, by WDL when only `root_probe_wdl`
     /// does, and not at all when the root has more pieces than the largest
-    /// table, a castling right, no legal move, or a root move no table holds.
+    /// table, a castling right, no legal move, or an eligible root move no
+    /// table holds.
     /// The same rule as `rank_moves` in `search`, written again here.
     fn ranking(
         &self,

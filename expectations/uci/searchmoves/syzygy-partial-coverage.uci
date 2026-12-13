@@ -1,0 +1,14 @@
+# Astra's independent python-chess 1.11.2 probe for PR #327 found a table
+# loss for Black after a5d8 and no table after the excluded move a5a6.
+# D154 gives White cp 20000 for a5d8. The search ranks only the one eligible
+# root move, so it reports tbhits 1 and pv a5d8. The node total stays open.
+# The Found record and directory setup come from syzygy/two-directories.uci.
+
+> setoption name SyzygyPath value test-data/syzygy:test-data/syzygy/five pieces
+< info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).
+> position fen 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1
+> go depth 1 searchmoves a5d8
+< info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits 1 time {time} pv a5d8
+< bestmove a5d8
+> quit
+! exit

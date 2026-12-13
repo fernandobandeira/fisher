@@ -1,3 +1,4 @@
+# fisher-7vo activates the searchmoves case staged in expectations/searchmoves/.
 # Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
 # file over its namesake in expectations/uci/. The search now evaluates a
 # position by PeSTO's piece-square tables (fisher-r6y D162, D163). The
@@ -103,14 +104,16 @@
 < info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 # UCI bestmove and D5. D28 and fisher-5sg leave this parameter deferred.
 < bestmove {legal}
-> go searchmoves e2e4 d2d4
-# D28 and fisher-5sg decision 10. See the README for the per-ply counts.
-< info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
-< info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
+> go searchmoves d2d4
+# fisher-7vo: d2d4 is the only eligible root move. D28 keeps the default
+# depth of 4. The runner matches bestmove to the first move of the
+# depth-4 variation.
+< info depth 1 multipv 1 score cp 35 nodes 1 nps {nps} time {time} pv d2d4
+< info depth 2 multipv 1 score cp -1 nodes {nodes} nps {nps} time {time} pv d2d4 g8f6
+< info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv d2d4 g8f6 g1f3
 < info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-# UCI bestmove and D5. D28 and fisher-5sg leave this parameter deferred.
-< bestmove {legal}
+# UCI bestmove and D5.
+< bestmove d2d4
 > go ponder
 # D28 and fisher-5sg decision 10. See the README for the per-ply counts.
 < info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}

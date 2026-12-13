@@ -16,6 +16,7 @@ fn interrupt_inside_the_depth_discards_it() -> std::io::Result<()> {
     let interrupt = Arc::new(AtomicBool::new(false));
     let request = SearchRequest {
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: std::num::NonZeroU8::MIN,
         position: puzzle().map_err(io::Error::other)?,
         limits: Limits {
@@ -210,6 +211,7 @@ fn totals_from_the_start_of_go(evaluation: Evaluation) -> std::io::Result<()> {
     let started = Instant::now();
     let request = SearchRequest {
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: std::num::NonZeroU8::MIN,
         position: root.position,
         limits: Limits {
@@ -283,6 +285,7 @@ fn reports_the_selective_depth_of_each_finished_depth() -> Result<(), Box<dyn st
     let request = SearchRequest {
         position: Position::from_fen(fen.trim())?,
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: NonZeroU8::MIN,
         limits: Limits {
             depth: Some(2),
@@ -398,6 +401,7 @@ fn fork_to_depth_two(
 ) -> Result<(Vec<SearchReport>, u64, u64), Box<dyn std::error::Error>> {
     let request = SearchRequest {
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: std::num::NonZeroU8::MIN,
         position: fork()?,
         limits: Limits {
@@ -440,6 +444,7 @@ fn infinite_search_reaches_the_production_depth_cap() -> Result<(), Box<dyn std:
 
     let request = SearchRequest {
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: std::num::NonZeroU8::MIN,
         position,
         limits: Limits {
@@ -628,6 +633,7 @@ fn zero_depth_reports_a_terminal_root() -> Result<(), rules::FenError> {
 fn run_with_limits(position: Position, limits: Limits, depth_cap: u8) -> (u64, Vec<SearchReport>) {
     let request = SearchRequest {
         earlier: Arc::default(),
+        eligible_root_moves: Vec::new(),
         requested_variations: std::num::NonZeroU8::MIN,
         position,
         limits,

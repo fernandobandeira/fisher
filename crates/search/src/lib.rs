@@ -1,4 +1,4 @@
-use std::{cmp::Reverse, io, num::NonZeroU8};
+use std::{borrow::Cow, cmp::Reverse, io, num::NonZeroU8};
 
 use rules::{Move, Position};
 use tablebase::Tablebase;
@@ -76,6 +76,7 @@ impl From<FinishedResult> for SearchResult {
 /// What search remembers across depths of one go for the same root and tables.
 #[derive(Default)]
 pub struct MoveOrderMemory {
+    eligible_root_moves: Vec<Move>,
     principal_variation: Vec<Move>,
     killers: Vec<KillerMoves>,
     history: History,
@@ -95,9 +96,12 @@ enum RootTablebase {
 
 impl MoveOrderMemory {
     /// Starts a go with the given Syzygy settings and no remembered moves.
+    /// Supply distinct eligible root moves in legal order, or an empty slice
+    /// to search all root moves.
     #[must_use]
-    pub fn with_tablebase_probing(options: TablebaseProbing) -> Self {
+    pub fn with_tablebase_probing(options: TablebaseProbing, eligible_root_moves: &[Move]) -> Self {
         Self {
+            eligible_root_moves: eligible_root_moves.to_vec(),
             tablebase_probing: options,
             ..Self::default()
         }
@@ -124,6 +128,7 @@ impl MoveOrderMemory {
             self.root_tablebase = if let Some(ranked) = syzygy::rank_moves(
                 syzygy::Probing::new(tables, self.tablebase_probing),
                 root,
+                &self.eligible_root_moves,
                 &earlier,
             )? {
                 hits = u64::try_from(ranked.ranks.len()).unwrap_or(u64::MAX);
@@ -151,6 +156,7 @@ impl MoveOrderMemory {
 pub fn minimax(position: &Position, depth: u8) -> SearchResult {
     search_root_moves(
         position,
+        &[],
         depth,
         1,
         &[],
@@ -279,6 +285,7 @@ pub fn minimax_variations_with_tablebase(
     progress.tablebase_hits = root_hits;
     let result = match search_root_moves(
         position,
+        &memory.eligible_root_moves,
         depth,
         usize::from(requested.get()),
         previous,
@@ -408,6 +415,7 @@ impl RootVariation {
 
 fn search_root_moves(
     position: &Position,
+    eligible_root_moves: &[Move],
     depth: u8,
     requested: usize,
     previous: &[Move],
@@ -423,7 +431,7 @@ fn search_root_moves(
         });
     }
 
-    let moves = position.legal_moves();
+    let moves = root_moves(position, eligible_root_moves);
     let count = requested.min(moves.len());
     let mut ranked: Vec<RootVariation> = Vec::with_capacity(count);
     // Reuse one buffer per ply across sibling searches.
@@ -498,9 +506,10 @@ fn search_root_moves(
         );
     }
 
-    // A search restricted by rank cannot establish a transposition score
-    // for this position when reached through a different line.
-    if ranks.is_none()
+    // The best score over only some root moves cannot establish a
+    // transposition score for this position when reached through another line.
+    if eligible_root_moves.is_empty()
+        && ranks.is_none()
         && let Some(best) = ranked.first()
     {
         progress.table.remember(
@@ -524,6 +533,14 @@ fn search_root_moves(
             .map(|entry| (entry.reported_score(depth, ranks.is_some()), entry.moves))
             .collect(),
     })
+}
+
+fn root_moves<'a>(position: &Position, eligible_root_moves: &'a [Move]) -> Cow<'a, [Move]> {
+    if eligible_root_moves.is_empty() {
+        Cow::Owned(position.legal_moves())
+    } else {
+        Cow::Borrowed(eligible_root_moves)
+    }
 }
 
 fn root_alpha(

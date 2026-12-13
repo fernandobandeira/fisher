@@ -1,8 +1,8 @@
 # Expected sessions and values for go searchmoves
 
 Staged on 2026-11-28 by fisher-cyj.1, by an author who implements none of
-fisher-7vo. No test reads this directory yet: the transcript tests read only
-`expectations/uci/`. fisher-7vo activates it; see [Activation](#activation).
+fisher-7vo. The transcript tests now read the sessions from
+[`expectations/uci/searchmoves/`](../uci/searchmoves/). See [Activation](#activation).
 
 Restaged on 2026-12-08 by fisher-ycgn, by an author who implements neither
 fisher-7vo nor fisher-6fu, for the search on main: it looks past the horizon
@@ -30,14 +30,14 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 
 | File | What it holds |
 |---|---|
-| [`eligible-root-moves.uci`](eligible-root-moves.uci) | Depth-1 totals for duplicates, illegal listed moves, no legal listed move, and the next `go`; promotion moves that differ only in the piece kind. |
-| [`one-eligible-move.uci`](one-eligible-move.uci) | The exact totals of `go depth 2` below one eligible root move: 22 for `searchmoves c2c3`, 8 for `searchmoves a7b8`. |
-| [`restricted-best.uci`](restricted-best.uci) | Scores, principal variations and `bestmove` when the overall best root move is excluded. |
-| [`multipv.uci`](multipv.uci) | MultiPV over eligible root moves: the number of variations, their order, their scores, a duplicate. |
-| [`remembered-move.uci`](remembered-move.uci) | An excluded move the transposition table remembers from the `go` before, and the reverse. |
-| [`searchmoves-first.uci`](searchmoves-first.uci) | `searchmoves` before other words (`depth 5`, `nodes 0`), and `searchmoves` alone at the default depth of 4. Not from Stockfish. |
-| [`held-move.uci`](held-move.uci) | The answer before depth 1 finishes (`go nodes 0`) and the held move under `go infinite`. |
-| [`tied-list-order.uci`](tied-list-order.uci) | Two tied eligible root moves listed in both orders. It fails on its own a search that ignores the restriction; the tie-breaking claim needs the runner assertions in [Activation](#activation). |
+| [`eligible-root-moves.uci`](../uci/searchmoves/eligible-root-moves.uci) | Depth-1 totals for duplicates, illegal listed moves, no legal listed move, and the next `go`; promotion moves that differ only in the piece kind. |
+| [`one-eligible-move.uci`](../uci/searchmoves/one-eligible-move.uci) | The exact totals of `go depth 2` below one eligible root move: 22 for `searchmoves c2c3`, 8 for `searchmoves a7b8`. |
+| [`restricted-best.uci`](../uci/searchmoves/restricted-best.uci) | Scores, principal variations and `bestmove` when the overall best root move is excluded. |
+| [`multipv.uci`](../uci/searchmoves/multipv.uci) | MultiPV over eligible root moves: the number of variations, their order, their scores, a duplicate. |
+| [`remembered-move.uci`](../uci/searchmoves/remembered-move.uci) | An excluded move the transposition table remembers from the `go` before, and the reverse. |
+| [`searchmoves-first.uci`](../uci/searchmoves/searchmoves-first.uci) | `searchmoves` before other words (`depth 5`, `nodes 0`), and `searchmoves` alone at the default depth of 4. Not from Stockfish. |
+| [`held-move.uci`](../uci/searchmoves/held-move.uci) | The answer before depth 1 finishes (`go nodes 0`) and the held move under `go infinite`. |
+| [`tied-list-order.uci`](../uci/searchmoves/tied-list-order.uci) | Two tied eligible root moves listed in both orders. It fails on its own a search that ignores the restriction; the tie-breaking claim needs the runner assertions in [Activation](#activation). |
 | [`syzygy-fallback.uci`](syzygy-fallback.uci) | At a root in the tablebase, the answer before depth 1 finishes (`go nodes 0`) when the root move of the best tablebase rank is not eligible. |
 | [`syzygy-ranking.uci`](syzygy-ranking.uci) | At a root in the tablebase, the finished depths: scores, variations, `bestmove` and MultiPV over the eligible root moves, in the order of their tablebase ranks. |
 | [`go-parameters-case.txt`](go-parameters-case.txt) | The successor of the ignored `searchmoves` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): one eligible root move, d2d4. |
@@ -162,7 +162,7 @@ chose", fisher-4yn). Pinning it from fisher's code would let the order fisher
 happens to generate today choose an expected value. Where the decision
 quotes a tie (`e2e4 e2e4 d2d4` and `e2e4 d2d4` on the starting position),
 the sessions use an untied position or one eligible root move instead, and
-[`tied-list-order.uci`](tied-list-order.uci) relies on the runner assertions
+[`tied-list-order.uci`](../uci/searchmoves/tied-list-order.uci) relies on the runner assertions
 in [Activation](#activation). What would pin the order: the owner fixing an
 order of moves among equal scores (the question parked from fisher-3k5 on
 fisher-b2e), or `rules` stating the order of `legal_moves` as part of its

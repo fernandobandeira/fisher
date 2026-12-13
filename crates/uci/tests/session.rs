@@ -341,6 +341,7 @@ fn finished_search(
     let request = deepening::SearchRequest {
         position: request.position,
         earlier: Arc::clone(&request.earlier),
+        eligible_root_moves: request.eligible_root_moves.clone(),
         limits: Limits {
             infinite: false,
             ..request.limits.clone()

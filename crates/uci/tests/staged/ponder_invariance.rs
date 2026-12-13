@@ -235,6 +235,7 @@ fn scripted_search(
         let SearchRequest {
             position,
             earlier,
+            eligible_root_moves: _,
             limits,
             requested_variations,
             pondering,

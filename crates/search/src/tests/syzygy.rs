@@ -549,6 +549,7 @@ fn assert_staged_move_ranks(
     let ranked = crate::syzygy::rank_moves(
         crate::syzygy::Probing::new(tables, crate::TablebaseProbing::default()),
         position,
+        &[],
         &earlier,
     )?
     .ok_or("root did not rank")?;
@@ -1310,6 +1311,7 @@ fn check_wdl_only_probing() -> TestResult {
             crate::syzygy::rank_moves(
                 crate::syzygy::Probing::new(&actual_tables, crate::TablebaseProbing::default()),
                 &position,
+                &[],
                 &earlier
             )?
             .ok_or("expected a WDL root rank")?
@@ -1441,6 +1443,7 @@ fn an_uncataloged_root_keeps_in_tree_probes_enabled() -> TestResult {
         crate::syzygy::rank_moves(
             crate::syzygy::Probing::new(&tables, crate::TablebaseProbing::default()),
             &position,
+            &[],
             &earlier
         )?
         .is_none()
@@ -1671,6 +1674,7 @@ fn a_root_move_creating_the_third_occurrence_ranks_as_a_draw() -> TestResult {
         let ranked = crate::syzygy::rank_moves(
             crate::syzygy::Probing::new(&tables, crate::TablebaseProbing::default()),
             &root,
+            &[],
             &earlier,
         )?
         .ok_or("expected the root to rank")?;

@@ -253,10 +253,13 @@ the best score never falls), so no check requires it to fail.
 `measured_budget` allows four times what it is given, as for every test of
 `search`. The first seven budgets were counted at
 `3576585d156f4bae11c2559ea4a4be50ec283d8d` (search unchanged from the
-base). The stager applied the test records from `records.patch` at
-`d121ad3d` to a throwaway copy and counted the calls to the interrupt
-callback for each test. The records themselves add no nodes. These
-measurements predate principal variation search.
+base). The stager counted calls to the interrupt callback in a
+throwaway copy. The header calls the retained search "main". Both
+revisions named there are staging commits on this branch. The first
+budgets were committed at `600b2a6a`, before `records.patch` appeared at
+`d121ad3d`. The header mentions two test records, but only one was
+described at `3576585d`. The exact instrumentation of that copy is
+unconfirmed. The records themselves add no nodes.
 
 - `interrupt_inside_a_second_search` replaces the budget of the sweep of
   three nodes (16970, 114), which `observed.rs` had copied. Its test
@@ -509,19 +512,22 @@ staging of this ticket. Run with `cargo test -q -p search --lib --
 | Bounds one point apart at the root | `copy`, the same test | `3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1 at depth 1 from Fresh(0): root move 1 entered with (-346, -345), not from -i32::MAX` |
 | the same | `d121ad3d`, the same | passes: it looked below ply 1 only |
 
-### Two further faults found in review of `8157afc7`
+### Faults checked during review
 
-The coordinator made each fault separately in a disposable copy of the
-retained search at `8157afc7` and ran
-`cargo test --locked -p search --lib -- <test>`. Each named test passed
-on its broken copy before the added assertions and failed afterward.
+The coordinator made each fault separately in a disposable copy and ran
+`cargo test --locked -p search --lib -- <test>`. For the first three
+faults the named test passed at `8157afc7` and failed at `50592a0f`.
+The last fault passed at `50592a0f` and failed when the reader checked
+the remaining depth in both rows of the witness.
 
 | Fault | Test | Failure |
 |---|---|---|
 | When a move at ply 1 is interrupted after an earlier move improved the score, store the best score so far as exact for the unfinished parent. Only the child after Nd4 was seeded. | `the_seeded_search_charges_each_play_and_leaves_every_entry_true` | `refused at 18: stored an entry for the unfinished parent` |
 | At a node with a tablebase lower bound, give a move with legal index above zero no remaining plies while no move has improved the score or supplied a variation. | `the_staged_tablebase_node_agrees_with_the_search_on_main` | `search 3 below the tablebase probe` had 0 plies left. The staged depth is 1. |
+| In `search_node_until`, refuse at `refuse_at.saturating_sub(1)`. | `the_seeded_search_charges_each_play_and_leaves_every_entry_true` | `refused at 2` with 1 ask instead of 2. |
+| In a copy of `tablebase-bound.tsv`, change only the remaining depth of the `narrow` row from 1 to 0. | `the_staged_tablebase_node_agrees_with_the_search_on_main` | `depth below later moves` gave `Some(0)` against `Some(1)` for the first move. |
 
-The refusal number belongs to that run. The candidate must also catch an
+The refusal numbers belong to those runs. The candidate must also catch an
 entry stored only when the seed answered the first search and the retry
 was interrupted.
 
@@ -653,12 +659,18 @@ Then `observed.rs` checks:
 | Test | What would prove the candidate wrong |
 |---|---|
 | `each_staged_node_searches_its_moves_as_the_rule_says` | A search of a staged node's moves differs from `nodes.tsv` in move, order, bounds or remaining depth, or `check_node_search` (the charges, and every completed child sound beside its staged score) refuses it. |
-| `an_interrupt_inside_a_second_search_leaves_no_score_and_every_entry_true` | Stopped at each ask inside each second search (at least three), the search gives a score, was asked other than the refused number of times, changes the node's entry, the refusal is not inside the second search of its move, or an entry one or two plies below the node answers a probe its exact score contradicts. This catches a retry that, interrupted, stores the first search's bound as exact, without requiring any particular wrong bound. |
+| `an_interrupt_inside_a_second_search_leaves_no_score_and_every_entry_true` | Stopped at the first ask inside each qualifying second search (at least three refusals), the search gives a score, was asked other than the refused number of times, changes the node's entry, the refusal is not inside the second search of its move, or an entry one or two plies below the node answers a probe its exact score contradicts. This catches a retry that, interrupted, stores the first search's bound as exact, without requiring any particular wrong bound. |
 | `each_staged_node_plays_what_the_rule_says_in_each_search` | The aggregate plays differ from `plays.tsv`, or a single search plays other than its kind allows: `every` plays each reply once, `cutoff` exactly one (the staged first, where staged), `open` at least one and none twice, `table` nothing, with no ask and no node. Nothing is played or asked between two searches of one move. |
 | `the_second_search_of_a_move_the_table_answers_first_supplies_its_variation` | With the seed, Nd4 is not searched twice with the staged bounds, its first search plays or asks anything, the charges fail, or the score and variation are not -116 and a replay of it. |
 | `bounds_one_point_apart_from_root_depth_three` | At depth 3 no move below a node at ply 1 is entered with bounds one point apart below the node's upper bound. |
 | `every_node_below_the_root_follows_the_rule_at_depths_three_and_four` | On the twelve roots of `shallow_roots`, at depths 1 to 4, from each of the five starts: `check_charges` or `check_structure` refuses a depth; or, over all roots and starts at depth 3 or 4, bounds one point apart are not seen at exactly the parent plies 1 to depth - 1 (the last one before quiescence search included), no node with one ply left narrows, no move is searched again, or no narrow search settles a move by itself. At depths 1 and 2 nothing is narrowed or searched again. No node is raised by a tablebase on these roots (`probed` is 0), so the check skips none. |
 | `a_node_raised_by_a_tablebase_asks_from_its_raised_bound` | For `tablebase-bound.tsv`: the first move is not searched once from 19999 to `i32::MAX`, a later move is not searched once from 19999 to 20000 (from the node's side), there are not 14 later moves, or any move is searched again. |
+
+For the interruption test, `inside_second_searches` picks one ask per
+qualifying retry. It picks `seen.nodes + 1` when that falls before the
+next move's search or the end of the node's search. The separate seeded
+test, `the_seeded_search_charges_each_play_and_leaves_every_entry_true`,
+refuses each ask in turn through the last play.
 
 `check_structure` takes the root depth as the ply plus the remaining depth
 of each search (exact while the main search neither extends nor reduces).
@@ -742,8 +754,11 @@ search a move twice, and updates the digests with a `Guard-Change:` line.
   both would not show.
 - The tablebase witness is one node. `check_structure` skips nodes a
   tablebase raised and leaves them to it.
-- The tie allowance is not observable from outside the node, so the
-  checks accept `L` or `L - 1` for each later move.
+- The general structure check accepts either lower bound when a tie
+  could matter. The staged tie case fixes the exact bound. For the
+  small corpus, fisher-3zv7 (D190) must reconstruct the move order and
+  tie entitlement independently from the position and recorded plays
+  and results. Each retry must use the exact bound for that move.
 - The structure check reads the root depth as ply plus remaining depth.
   A candidate that extends or reduces changes that, and these checks with
   it.

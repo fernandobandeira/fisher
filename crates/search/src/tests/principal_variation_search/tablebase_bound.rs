@@ -58,6 +58,7 @@ pub(super) fn witness() -> Result<Witness, Box<dyn std::error::Error>> {
         below: 0,
         score: 0,
     };
+    let mut narrow_below = None;
     for line in staged(STAGED) {
         match line.split('\t').next().unwrap_or_default() {
             "root" => {
@@ -86,6 +87,7 @@ pub(super) fn witness() -> Result<Witness, Box<dyn std::error::Error>> {
                     "narrow" => {
                         witness.narrow = (low.parse()?, high.parse()?);
                         witness.narrowed = count.parse()?;
+                        narrow_below = Some(below.parse::<usize>()?);
                     }
                     _ => witness.again = count.parse()?,
                 }
@@ -97,6 +99,7 @@ pub(super) fn witness() -> Result<Witness, Box<dyn std::error::Error>> {
             _ => return Err(format!("unknown line: {line}").into()),
         }
     }
+    assert_eq!(narrow_below, Some(witness.below), "depth below later moves");
     Ok(witness)
 }
 

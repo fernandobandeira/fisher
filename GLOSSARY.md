@@ -226,9 +226,17 @@ _Avoid_: line, continuation, sequence
 The moves the search expects both colors to play from the position it searched, starting with the move it chose.
 _Avoid_: best line, main line, expected line
 
+**Principal variation search**:
+A search that first asks with bounds one point apart whether a later move can improve the result, then searches again if the bound leaves that open.
+_Avoid_: PVS, null-window search, zero-window search, scout
+
 **Iterative deepening**:
 Searching a position to depth 1, then to depth 2, and so on, each time from the start, and keeping the result of the last finished depth.
 _Avoid_: progressive deepening, incremental search
+
+**Aspiration window**:
+A pair of bounds around a previous score, widened if the search fails to establish a score between them.
+_Avoid_: aspiration search, search window
 
 **Finished depth**:
 A depth at which every node was searched. Only a finished depth has a score and a principal variation.

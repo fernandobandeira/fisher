@@ -17,10 +17,9 @@ Two sessions were added on 2026-12-13 for fisher-7vo, by an author who
 implements none of it: `syzygy-fallback.uci` and `syzygy-ranking.uci`, for a
 root in the tablebase. Nothing staged before them changed. See
 [With the tablebase](#with-the-tablebase-fisher-7vo). A third,
-[`syzygy-partial-coverage.uci`](syzygy-partial-coverage.uci), was staged the
-same day for a root where only some root moves have a table. It lies in this
-directory and no test reads it until fisher-7vo activates it
-([Activation](#activation), step 6).
+[`syzygy-partial-coverage.uci`](../uci/searchmoves/syzygy-partial-coverage.uci),
+was staged the same day for a root where only some root moves have a
+table. fisher-7vo [activated it in step 6](#activation).
 
 The behaviour is the owner's decision on fisher-7vo (2026-11-28). In short:
 `searchmoves` restricts the root moves only. Each listed move is resolved
@@ -44,7 +43,7 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`tied-list-order.uci`](../uci/searchmoves/tied-list-order.uci) | Two tied eligible root moves listed in both orders. It fails on its own a search that ignores the restriction; the tie-breaking claim needs the runner assertions in [Activation](#activation). |
 | [`syzygy-fallback.uci`](../uci/searchmoves/syzygy-fallback.uci) | At a root in the tablebase, the answer before depth 1 finishes (`go nodes 0`) when the root move of the best tablebase rank is not eligible. |
 | [`syzygy-ranking.uci`](../uci/searchmoves/syzygy-ranking.uci) | At a root in the tablebase, the finished depths: scores, variations, `bestmove` and MultiPV over the eligible root moves, in the order of their tablebase ranks. |
-| [`syzygy-partial-coverage.uci`](syzygy-partial-coverage.uci) | Staged, not active. At a root where 21 root moves have no table, the one eligible root move, which has one, is ranked: its table score, `tbhits 1`, and no move after it in the variation. |
+| [`syzygy-partial-coverage.uci`](../uci/searchmoves/syzygy-partial-coverage.uci) | At a root where 21 root moves have no table, the one eligible root move, which has one, is ranked: its table score, `tbhits 1`, and no move after it in the variation. |
 | [`go-parameters-case.txt`](go-parameters-case.txt) | The successor of the ignored `searchmoves` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): one eligible root move, d2d4. |
 | [`restaged.py`](restaged.py) | fisher-ycgn: runs `reference.py --past-the-horizon --evaluation=tables` on every search of the sessions, compares it with a search with cutoffs that also applies D121, and checks D145 for the node totals. |
 | [`syzygy-ranks.py`](syzygy-ranks.py) | fisher-7vo: derives every record of the three tablebase sessions from the tablebase rank of each root move (python-chess and shakmaty-syzygy) and compares it with the session. |
@@ -180,8 +179,10 @@ D38), and a reported total adds every finished depth of the `go`. Only two
 kinds of total are exact under cutoffs, as in
 [`uci-cutoff/README.md`](../uci-cutoff/README.md):
 
-- At depth 1, nothing bounds the root, so every eligible root move is played:
-  the total is the number of distinct eligible root moves.
+- At depth 1 outside a ranked root, every eligible root move is played.
+  At a ranked root with MultiPV 1, fisher plays only the eligible root
+  moves in the best eligible rank. The [owner's depth-1 count](#the-owners-table-and-a-root-in-the-tablebase)
+  gives the rule for literal totals.
 - Below a root with one eligible root move, nothing bounds the replies at
   depth 2 either (owner decision on PR #74, 2026-11-25, for a root with one
   legal move): depth 2 plays the move and every reply. After `e2e4` Black has
@@ -259,7 +260,7 @@ The claims and their falsifiers are the owner's table on fisher-7vo.
 
 | Claim | Proved wrong by | Expected value from | Sessions |
 |---|---|---|---|
-| Only eligible root moves are searched | At depth 1 the nodes differ from the number of distinct eligible moves; `go nodes 0` returns an excluded move; the next `go` stays restricted | UCI specification, Stockfish 19 probes, fisher's node rule | `eligible-root-moves`, `held-move`, `searchmoves-first`, `go-parameters-case.txt` |
+| Only eligible root moves are searched | A literal depth-1 total differs from the [owner's count](#the-owners-table-and-a-root-in-the-tablebase), `go nodes 0` returns an excluded move, or the next `go` stays restricted | UCI specification, Stockfish 19 probes, fisher's node rule, D145 and fisher-wkh.6 | `eligible-root-moves`, `held-move`, `searchmoves-first`, `go-parameters-case.txt`, `syzygy-ranking` |
 | The score and best move are the reference's best among eligible moves | On a position whose overall best move is excluded, the score or `bestmove` differs from plain minimax restricted at the root | `reference.py` | `restricted-best`, `searchmoves-first`, `multipv`, `remembered-move` |
 | `go depth 2 searchmoves e2e4` searches an exact total | The total differs from the count under the existing rule for a root with one move: 22 | Stockfish 19 probe for the move; fisher's node rule and published perft for the total | `one-eligible-move` (also `searchmoves-first`, `held-move`) |
 | MultiPV ranks eligible moves | The count of variations differs from min(MultiPV, eligible count), a root move repeats, a score differs, or `bestmove` differs from variation 1 | D12, D13, `reference.py` | `multipv`, `remembered-move` |
@@ -596,8 +597,8 @@ among them. So the two sessions wait on the restriction alone.
 
 Staged on 2026-12-13 for fisher-7vo, after the two sessions above, by the
 same author, who implements none of it.
-[`syzygy-partial-coverage.uci`](syzygy-partial-coverage.uci) lies in this
-directory and is not active ([Activation](#activation), step 6).
+[`syzygy-partial-coverage.uci`](../uci/searchmoves/syzygy-partial-coverage.uci)
+is active under [Activation, step 6](#activation).
 
 Stockfish 19 builds its root moves from the list before it ranks them
 (`src/thread.cpp` lines 311 to 323 at `sf_19`, `edb0d9d`), so `root_probe`
@@ -723,14 +724,15 @@ in place of the staged values, and the commands `go depth 1` (no list),
 
 ### The owner's table and a root in the tablebase
 
-The first row of the owner's table on fisher-7vo says "At depth 1 the nodes
-differ from the number of distinct eligible moves" proves the claim wrong.
-At a root in the tablebase that number is not the total: fisher searches
-only the eligible root moves of the best rank among them, so
+The owner's decision on fisher-7vo (2026-12-13) says a literal depth-1 total
+must match the number of distinct eligible root moves at a root the
+tablebases do not rank. At a ranked root with MultiPV 1, the total counts
+only the eligible root moves in the best eligible rank (fisher-wkh.6).
 `go depth 2 searchmoves a5b4 a5a6 a5a4` reports `nodes 1` at depth 1 with
-three eligible root moves. The row was written for a root outside the
-tablebase, where it holds. The sessions follow fisher-wkh.6 here; whether
-the row needs a word about the tablebase is the owner's to say.
+three eligible root moves because only a5a4 holds the best eligible rank.
+A total is literal only when every position at the horizon is quiet
+(D145). The side to move must have a legal move, be out of check, and have
+no capture or promotion to a queen. Elsewhere it reads `{nodes}`.
 
 ## Activation
 

@@ -765,8 +765,12 @@ it, with every reply's score, and a table entry that answers the first
 search of one move and not its second. The scores come from python-chess
 1.11.2 through `searchmoves/reference.py` past the horizon under the
 tables; the searches and plays come from applying the rule to those
-scores. `principal-variation-search/budgets.tsv` holds the node budgets of
-the new tests, counted on main.
+scores. `principal-variation-search/tablebase-bound.tsv` holds one node
+whose lower bound a tablebase win raises before its first move, with the
+searches the rule makes of its moves, derived by
+`principal-variation-search/tablebase.py` from python-chess 1.11.2 and the
+committed tables in `test-data/syzygy/`. `principal-variation-search/budgets.tsv`
+holds the node budgets of the new tests, counted on main.
 
 ## FEN pilot decisions
 

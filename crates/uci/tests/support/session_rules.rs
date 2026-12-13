@@ -28,14 +28,16 @@
 //! A zero depth or node limit permits no searched depth (deepening's
 //! `search`), while pondering too. While pondering no limit of time ends
 //! the search (D112): before `ponderhit`, stop or exit it ends only at its
-//! depth limit, at a node limit, at a finished depth that meets its mate
-//! limit, or with no legal move (rule 11).
+//! depth limit, at a node limit, at a finished depth under a positive
+//! mate limit, or with no legal move (rule 11).
 //! After `ponderhit` a `go` with no other limit that can end the search
-//! sooner (a valid `nodes`, positive `mate`, valid `movetime`, or the clock
-//! of the side to move: D51) keeps its depth limit. Its `bestmove` follows
-//! that depth unless stop or exit came first (rules 11 and 12). The tokens of a `go`
-//! are read in order: a parameter's value is the token after it, and an
-//! unknown word or invalid value is ignored. See `go_parameters`.
+//! sooner keeps its depth limit. Nodes, movetime and the clock of the
+//! side to move (D51) can end the search before any depth finishes. A
+//! positive mate limit can end it at a finished depth. Its `bestmove`
+//! follows the depth limit unless another applicable limit, stop or exit
+//! came first (rules 11 and 12). The tokens of a `go` are read in order:
+//! a parameter's value is the token after it, and an unknown word or
+//! invalid value is ignored. See `go_parameters`.
 //! A ponder move, when a `bestmove` names one, must be legal after the move
 //! and be the second move of variation 1 of the last finished depth (D106).
 //! Whether one must be named is staged: see `PONDER_MOVE_REQUIRED`.
@@ -243,13 +245,14 @@ impl Search {
     fn short_of_its_depth(&self, pondering: bool) -> bool {
         self.finished_depth < self.limits.depth
             && !self.limits.nodes
-            && !self.limits.mate
+            && (!self.limits.mate || self.finished_depth == 0)
             && (pondering || !self.limits.time)
     }
 
     /// Rule 11 and D112: while pondering no limit of time ends the search.
     /// Before `ponderhit`, stop or exit, a search with a legal move reports
-    /// `BestMove` only at its depth limit or under a node or mate limit.
+    /// `BestMove` at its depth limit, under a node limit, or at a finished
+    /// depth under a positive mate limit.
     fn ended_while_pondering(
         &self,
         best_move: Option<&rules::Move>,
@@ -263,7 +266,7 @@ impl Search {
         {
             return Err((
                 11,
-                "pondering ended short of its depth with no node or mate limit, stop or exit",
+                "pondering ended short of its depth without another applicable limit, stop or exit",
             ));
         }
         Ok(())

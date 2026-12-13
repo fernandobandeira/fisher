@@ -2122,6 +2122,36 @@ fn ended_record<'a>(
     record
 }
 
+#[test]
+fn a_mate_limit_requires_a_finished_depth_before_ponderhit() {
+    let go = "go depth 5 mate 2 ponder";
+    rejects(
+        11,
+        go,
+        &ended_record((POSITION_A, A), go, &[], &[PONDERHIT]),
+    );
+}
+
+#[test]
+fn a_mate_limit_requires_a_finished_depth_after_ponderhit() {
+    let go = "go depth 5 mate 2 ponder";
+    rejects(
+        11,
+        go,
+        &ended_record((POSITION_A, A), go, &[PONDERHIT], &[]),
+    );
+}
+
+#[test]
+fn a_mate_limit_requires_a_finished_depth_after_an_ignored_ponderhit() {
+    let go = "go depth 5 mate 2";
+    rejects(
+        12,
+        go,
+        &ended_record((POSITION_A, A), go, &[PONDERHIT], &[]),
+    );
+}
+
 // Rule 11 and D112: while pondering no limit of time ends the search. With
 // a legal move, no stop or exit, no node limit and its depth not reached,
 // the search cannot have ended before ponderhit; it ends after it, at once

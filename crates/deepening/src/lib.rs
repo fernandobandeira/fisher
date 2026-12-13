@@ -116,7 +116,7 @@ impl Game {
 pub struct Limits {
     pub depth: Option<u64>,
     pub nodes: Option<u64>,
-    /// Stop at a finished depth whose top variation has a mate within this
+    /// Stop at a finished depth whose variation 1 has a mate within this
     /// many moves, for either side. Zero is treated as absent.
     pub mate: Option<u64>,
     pub movetime: Option<Duration>,

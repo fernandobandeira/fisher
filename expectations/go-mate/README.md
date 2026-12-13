@@ -1,8 +1,8 @@
 # Sessions for go mate
 
-Staged on 2026-11-28 by fisher-cyj.2, by an author who implements none of
-fisher-6fu. No test reads this directory yet. fisher-6fu activates it; see
-[Activation](#activation).
+fisher-cyj.2 staged these sessions on 2026-11-28, independently of
+fisher-6fu. fisher-6fu moved the sessions to [`uci/go-mate/`](../uci/go-mate/)
+and registered them with the transcript runner. See [Activation](#activation).
 
 Restaged on 2026-12-08 by fisher-ycgn, by an author who implements neither
 fisher-6fu nor fisher-7vo, for the search on main: it looks past the horizon
@@ -14,7 +14,7 @@ not change: the stopping rule below, the owner's decisions on fisher-6fu and
 [Restaged past the horizon under the tables](#restaged-past-the-horizon-under-the-tables-fisher-ycgn).
 
 fisher-6fu makes `go mate N` stop the search at the first finished depth
-whose best variation has a mate, for either color, within N moves. These
+whose variation 1 has a mate, for either color, within N moves. These
 files hold the sessions that the stop must pass and the values they expect.
 
 | File | What it holds |
@@ -52,7 +52,7 @@ if (limits.mate && !threads.stop && is_mate_or_mated(rootMoves[0].score)
 
 `VALUE_MATE - |score|` is the number of plies from the root to the
 checkmate. So the search stops after a finished depth (`!threads.stop`)
-whose best variation (`rootMoves[0]`) ends in a checkmate, of either
+whose variation 1 (`rootMoves[0]`) ends in a checkmate, of either
 color, at most 2N plies away. `limits.mate` of 0 is false, so N = 0 is
 the same as no `mate`. UCI writes a mate by fisher in P plies as
 `mate (P+1)/2` and a mate against fisher in P plies as `mate -P/2`
@@ -335,7 +335,7 @@ check of the transcripts' form, not where any value came from.
   review's 30 replays against main it failed 22 times at line 32 and 8 times
   at line 35, each time on the extra depth-2 record. Only the deterministic
   check in [Activation](#activation) closes the race.
-- **MultiPV.** Stockfish checks the first variation alone. No session
+- **MultiPV.** Stockfish checks variation 1. No session
   sets `MultiPV` beside `mate`.
 - **N greater than the search reaches**, negative N, or a non-numeric N.
   fisher-6fu claims none of them.
@@ -373,34 +373,15 @@ derivation of the stop from Stockfish 19 did not change.
 [#328](https://github.com/fernandobandeira/fisher/pull/328) moved the six
 sessions and activated the staged `go-parameters.uci` block.
 
-fisher-6fu activates the staging in the slice that implements `mate`:
+The six sessions moved unchanged to `expectations/uci/go-mate/`.
+`register_transcripts!` in `crates/fisher/tests/transcripts.rs` registers
+them under `play_transcript`. The existing `go_parameters` test plays
+the lines from below `# ---` in [`go-parameters-mate.txt`](go-parameters-mate.txt),
+copied unchanged over the ignored `go mate 1` case.
 
-- Move the six `.uci` sessions unchanged into `expectations/uci/go-mate/`
-  and register each in `register_transcripts!` in
-  `crates/fisher/tests/transcripts.rs` under `play_transcript`, as
-  `go-mate/stops-mating`, `go-mate/stops-mated`, `go-mate/beyond-limit`,
-  `go-mate/mate-zero`, `go-mate/interrupted-depth` and
-  `go-mate/go-infinite-mate`.
-- In `expectations/uci/go-parameters.uci`, replace the records from
-  `> go mate 1` through the first `< bestmove {legal}` after it, with
-  the two comments between them, by the lines below `# ---` in
-  [`go-parameters-mate.txt`](go-parameters-mate.txt), unchanged. The
-  existing `go_parameters` test then plays it.
-- Add the deterministic check that fisher-6fu carries from its comment of
-  2026-11-28, with the restaged depths: under `go infinite mate 1` on the
-  mate-in-one position, observe whether depth 2 starts after the qualifying
-  mate at depth 1, before `stop` is sent (for example through the injected
-  search in `uci`'s session tests, or a `deepening` unit test with a
-  scripted search), and fail if it does. Past the horizon the mate shows at
-  depth 1, so the depth that must not start is depth 2, not depth 3 as the
-  comment was written. `go-infinite-mate.uci` alone can miss an engine that
-  keeps searching when `stop` wins the race (see
-  [What the staging does not show](#what-the-staging-does-not-show)).
-- Show `interrupted-depth.uci` failing once against a broken copy of
-  fisher that keeps, or reports, an interrupted depth's mate, before
-  relying on it: the restaged fixture has not been seen failing (see
-  [Runs against fisher at cd4b3a05](#runs-against-fisher-at-cd4b3a05-fisher-ycgn)).
-- Leave this README, `reference.txt`, `probes.txt` and
-  `go-parameters-mate.txt` here as the record, and add a line to this
-  section naming the pull request that moved the sessions.
-- The commit touches protected paths and carries a `Guard-Change:` line.
+The D181 proofs ran on isolated copies of `a0d858c4`. The deterministic
+`deepening` test observes the first node check of depth 2 after the mate
+at depth 1 under `go infinite mate 1`, before any `stop`. It failed when
+the search kept deepening. `interrupted-depth.uci` failed at line 45
+when a broken copy reported the interrupted depth 2 instead of
+`bestmove c6b7`. The pull request's claims table records both failures.

@@ -14,7 +14,7 @@ fn session_reports_the_scripted_search() -> io::Result<()> {
     // The April 2006 UCI specification says to ignore unknown tokens and
     // continue parsing the rest of the command. See https://backscattering.de/chess/uci/.
     uci::run_session(
-        &b"position startpos moves e2e4\ngo depth 2 unknown nodes 440 movetime 50 wtime 1000 btime 2000 winc 30 binc 40 movestogo 5 infinite\nstop\n\
+        &b"position startpos moves e2e4\ngo depth 2 unknown nodes 440 mate 3 movetime 50 wtime 1000 btime 2000 winc 30 binc 40 movestogo 5 infinite\nstop\n\
            position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\ngo nodes 0\nquit\n"[..],
         &mut output,
         "test",
@@ -37,7 +37,7 @@ fn session_reports_the_scripted_search() -> io::Result<()> {
                 Limits {
                     depth: Some(2),
                     nodes: Some(440),
-                    mate: None,
+                    mate: Some(3),
                     movetime: Some(Duration::from_millis(50)),
                     infinite: true,
                     wtime: Some(Duration::from_millis(1000)),

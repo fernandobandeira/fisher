@@ -61,6 +61,7 @@ use crate::{
 
 mod charges;
 mod fresh_state;
+mod observed;
 mod plays;
 mod shallow;
 mod structure;

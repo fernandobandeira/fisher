@@ -1,0 +1,122 @@
+# Inactive template. Reviewed authority and evidence adapters are required.
+name: Shadow nightly full mutation
+
+on:
+  schedule:
+    - cron: '23 1 * * *'
+    - cron: '41 3 * * *'
+    - cron: '29 5 * * *'
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: fisher-nightly-mutation-shadow
+  cancel-in-progress: false
+
+jobs:
+  shadow-admission:
+    name: Shadow nightly admission
+    runs-on: ubuntu-latest
+    outputs:
+      status: ${{ steps.admission.outputs.status }}
+      revision: ${{ steps.admission.outputs.revision }}
+      tree: ${{ steps.admission.outputs.tree }}
+      run-id: ${{ steps.admission.outputs.run-id }}
+      run-attempt: ${{ steps.admission.outputs.run-attempt }}
+    steps:
+      - id: admission
+        name: Reconcile prior work and read fresh main inside the group
+        env:
+          EVENT_CRON: ${{ github.event.schedule }}
+          EVENT_SHA: ${{ github.sha }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          echo 'status=unknown' >> "$GITHUB_OUTPUT"
+          echo 'Trusted occurrence, reconciliation and durable authority adapters are unavailable.' >&2
+          exit 1
+
+  shadow-part:
+    name: Shadow nightly part ${{ matrix.part }}
+    needs: shadow-admission
+    if: ${{ needs.shadow-admission.outputs.status == 'selected' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - name: Verify the admission for this part and current attempt
+        env:
+          ADMISSION_RUN: ${{ needs.shadow-admission.outputs.run-id }}
+          ADMISSION_ATTEMPT: ${{ needs.shadow-admission.outputs.run-attempt }}
+          SELECTED_SHA: ${{ needs.shadow-admission.outputs.revision }}
+          SELECTED_TREE: ${{ needs.shadow-admission.outputs.tree }}
+          PART: ${{ matrix.part }}
+        run: |
+          test "$GITHUB_RUN_ID" = "$ADMISSION_RUN"
+          test "$GITHUB_RUN_ATTEMPT" = "$ADMISSION_ATTEMPT"
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          echo 'Independent part admission adapter is unavailable.' >&2
+          exit 1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.shadow-admission.outputs.revision }}
+          persist-credentials: false
+      - name: Verify the pinned checkout
+        env:
+          SELECTED_SHA: ${{ needs.shadow-admission.outputs.revision }}
+          SELECTED_TREE: ${{ needs.shadow-admission.outputs.tree }}
+        run: |
+          test "$(git rev-parse --verify HEAD)" = "$SELECTED_SHA"
+          test "$(git rev-parse --verify 'HEAD^{tree}')" = "$SELECTED_TREE"
+      - name: Install the pinned Rust toolchain
+        timeout-minutes: 3
+        run: scripts/install-rust-toolchain
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-mutants@27.1.0,cargo-nextest@0.9.152
+          fallback: none
+      - id: execute
+        env:
+          PART: ${{ matrix.part }}
+          MUTATION_SCOPE: full
+          MUTATION_PARTS: 16
+        run: scripts/check-mutants --jobs 4 --scope "$MUTATION_SCOPE" --shard "$PART/$MUTATION_PARTS" --output target/mutation-part
+      - name: Include the watchdog kill log in the part report
+        if: ${{ !cancelled() && steps.execute.outcome == 'success' }}
+        run: |
+          mkdir -p target/mutation-part/mutants.out
+          cp target/mutation-part/memory-kills.log target/mutation-part/mutants.out/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-mutation-${{ github.run_id }}-${{ github.run_attempt }}-part-${{ matrix.part }}
+          path: target/mutation-part/mutants.out/
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 7
+
+  shadow-verdict:
+    name: Shadow nightly evidence
+    needs: [shadow-admission, shadow-part]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the current attempt and reconcile available evidence
+        env:
+          ADMISSION_STATUS: ${{ needs.shadow-admission.outputs.status }}
+          ADMISSION_RUN: ${{ needs.shadow-admission.outputs.run-id }}
+          ADMISSION_ATTEMPT: ${{ needs.shadow-admission.outputs.run-attempt }}
+          SELECTED_SHA: ${{ needs.shadow-admission.outputs.revision }}
+          SELECTED_TREE: ${{ needs.shadow-admission.outputs.tree }}
+        run: |
+          if [ "$ADMISSION_STATUS" = selected ]; then
+            test "$GITHUB_RUN_ID" = "$ADMISSION_RUN"
+            test "$GITHUB_RUN_ATTEMPT" = "$ADMISSION_ATTEMPT"
+            test "$GITHUB_RUN_ATTEMPT" = 1
+          fi
+          echo 'Nightly verdict unknown. Independent evidence adapter is unavailable.' >&2
+          exit 1

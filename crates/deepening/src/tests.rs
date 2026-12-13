@@ -8,6 +8,51 @@ use super::*;
 const HANG_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[test]
+fn interruption_before_depth_one_keeps_the_first_eligible_move_in_legal_order() -> io::Result<()> {
+    // D73 uses legal order even when the caller lists the moves in reverse.
+    let position = Position::starting();
+    let legal = position.legal_moves();
+    let [first_legal, first_eligible, second_eligible, ..] = legal.as_slice() else {
+        return Err(io::Error::other("expected at least three legal root moves"));
+    };
+    let after = position
+        .play(*first_eligible)
+        .ok_or_else(|| io::Error::other("expected a legal move"))?;
+    let illegal = after
+        .legal_moves()
+        .into_iter()
+        .next()
+        .ok_or_else(|| io::Error::other("expected a black reply"))?;
+    for (eligible_root_moves, expected) in [
+        (
+            vec![illegal, *second_eligible, *first_eligible],
+            *first_eligible,
+        ),
+        (vec![illegal], *first_legal),
+    ] {
+        let request = SearchRequest {
+            position,
+            earlier: Arc::default(),
+            eligible_root_moves,
+            limits: Limits {
+                nodes: Some(0),
+                ..Limits::default()
+            },
+            requested_variations: NonZeroU8::MIN,
+            interrupt: Arc::default(),
+            pondering: Arc::default(),
+            started: Instant::now(),
+        };
+        let mut reports = Vec::new();
+        try_search(&mut Game::default(), &request, &mut |report, _| {
+            reports.push(report)
+        })?;
+        assert_eq!(reports, [SearchReport::BestMove(Some(expected), None)]);
+    }
+    Ok(())
+}
+
+#[test]
 fn interrupt_inside_the_depth_discards_it() -> std::io::Result<()> {
     use std::{io, sync::mpsc, thread};
 

@@ -1,4 +1,4 @@
-use std::{borrow::Cow, cmp::Reverse, io, num::NonZeroU8};
+use std::{cmp::Reverse, io, num::NonZeroU8};
 
 use rules::{Move, Position};
 use tablebase::Tablebase;
@@ -73,10 +73,11 @@ impl From<FinishedResult> for SearchResult {
     }
 }
 
-/// What search remembers across depths of one go for the same root and tables.
+/// The listed root moves, Syzygy settings, and search state shared across
+/// depths of one go for the same root and tables.
 #[derive(Default)]
 pub struct MoveOrderMemory {
-    eligible_root_moves: Vec<Move>,
+    listed_root_moves: Vec<Move>,
     principal_variation: Vec<Move>,
     killers: Vec<KillerMoves>,
     history: History,
@@ -95,19 +96,19 @@ enum RootTablebase {
 }
 
 impl MoveOrderMemory {
-    /// Starts a go with the given Syzygy settings and no remembered moves.
-    /// Supply distinct eligible root moves in legal order, or an empty slice
-    /// to search all root moves.
+    /// Starts a go with the given Syzygy settings and listed root moves.
+    /// Search keeps each legal listed move once, in legal order. If none of
+    /// the listed moves is legal, every root move is eligible.
     #[must_use]
-    pub fn with_tablebase_probing(options: TablebaseProbing, eligible_root_moves: &[Move]) -> Self {
+    pub fn with_tablebase_probing(options: TablebaseProbing, listed_root_moves: &[Move]) -> Self {
         Self {
-            eligible_root_moves: eligible_root_moves.to_vec(),
+            listed_root_moves: listed_root_moves.to_vec(),
             tablebase_probing: options,
             ..Self::default()
         }
     }
 
-    /// Ranks the root moves once for a go and returns a best-ranked fallback
+    /// Ranks the eligible root moves once for a go and returns a best-ranked fallback
     /// for use when the search cannot finish its first depth. The count is one
     /// hit per ranked move on the call that ranks them, and zero on later calls.
     /// Reuse this memory only for the same root, earlier positions and tables.
@@ -128,7 +129,7 @@ impl MoveOrderMemory {
             self.root_tablebase = if let Some(ranked) = syzygy::rank_moves(
                 syzygy::Probing::new(tables, self.tablebase_probing),
                 root,
-                &self.eligible_root_moves,
+                &self.listed_root_moves,
                 &earlier,
             )? {
                 hits = u64::try_from(ranked.ranks.len()).unwrap_or(u64::MAX);
@@ -285,7 +286,7 @@ pub fn minimax_variations_with_tablebase(
     progress.tablebase_hits = root_hits;
     let result = match search_root_moves(
         position,
-        &memory.eligible_root_moves,
+        &memory.listed_root_moves,
         depth,
         usize::from(requested.get()),
         previous,
@@ -415,7 +416,7 @@ impl RootVariation {
 
 fn search_root_moves(
     position: &Position,
-    eligible_root_moves: &[Move],
+    listed_root_moves: &[Move],
     depth: u8,
     requested: usize,
     previous: &[Move],
@@ -431,7 +432,7 @@ fn search_root_moves(
         });
     }
 
-    let moves = root_moves(position, eligible_root_moves);
+    let (moves, restricted) = root_moves(position, listed_root_moves);
     let count = requested.min(moves.len());
     let mut ranked: Vec<RootVariation> = Vec::with_capacity(count);
     // Reuse one buffer per ply across sibling searches.
@@ -506,9 +507,9 @@ fn search_root_moves(
         );
     }
 
-    // The best score over only some root moves cannot establish a
-    // transposition score for this position when reached through another line.
-    if eligible_root_moves.is_empty()
+    // A score over only some root moves cannot establish the exact score
+    // for this position when reached through another line.
+    if !restricted
         && ranks.is_none()
         && let Some(best) = ranked.first()
     {
@@ -535,11 +536,21 @@ fn search_root_moves(
     })
 }
 
-fn root_moves<'a>(position: &Position, eligible_root_moves: &'a [Move]) -> Cow<'a, [Move]> {
-    if eligible_root_moves.is_empty() {
-        Cow::Owned(position.legal_moves())
+/// Eligible root moves in legal order, and whether the list excludes any root moves.
+fn root_moves(position: &Position, listed_root_moves: &[Move]) -> (Vec<Move>, bool) {
+    let legal = position.legal_moves();
+    if listed_root_moves.is_empty() {
+        return (legal, false);
+    }
+    let eligible: Vec<_> = legal
+        .iter()
+        .copied()
+        .filter(|movement| listed_root_moves.contains(movement))
+        .collect();
+    if eligible.is_empty() || eligible.len() == legal.len() {
+        (legal, false)
     } else {
-        Cow::Borrowed(eligible_root_moves)
+        (eligible, true)
     }
 }
 

@@ -131,7 +131,7 @@ pub struct SearchRequest {
     pub position: Position,
     /// The earlier positions of the game, oldest first, excluding the root.
     pub earlier: Arc<[Position]>,
-    /// Distinct eligible root moves in legal order. Empty means all root moves.
+    /// Listed root moves. If none is legal, all root moves are eligible.
     pub eligible_root_moves: Vec<Move>,
     pub limits: Limits,
     pub requested_variations: NonZeroU8,
@@ -402,12 +402,7 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
     mut limits: SearchLimits<'_>,
 ) -> io::Result<u64> {
     game.table.next_go();
-    let Some(fallback) = request
-        .eligible_root_moves
-        .first()
-        .copied()
-        .or_else(|| request.position.legal_moves().into_iter().next())
-    else {
+    let Some(fallback) = fallback_root_move(request) else {
         let result = search::minimax(&request.position, 1);
         report(
             SearchReport::FinishedDepth(FinishedDepth {
@@ -485,6 +480,16 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
         tablebase_hits,
     );
     Ok(limits.nodes)
+}
+
+fn fallback_root_move(request: &SearchRequest) -> Option<Move> {
+    let legal = request.position.legal_moves();
+    let listed = &request.eligible_root_moves;
+    legal
+        .iter()
+        .find(|movement| listed.is_empty() || listed.contains(movement))
+        .or_else(|| legal.first())
+        .copied()
 }
 
 #[cfg(test)]

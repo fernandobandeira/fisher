@@ -197,11 +197,15 @@ impl Tables {
     /// How the tables rank the newest position of `game`, its root, as
     /// Stockfish 19's `Tablebases::rank_root_moves` decides it
     /// (`src/syzygy/tbprobe.cpp` lines 1904 to 1960 at `sf_19`): by DTZ when
-    /// `root_probe` knows every root move, by WDL when only `root_probe_wdl`
+    /// `root_probe` knows every eligible root move, by WDL when only `root_probe_wdl`
     /// does, and not at all when the root has more pieces than the largest
     /// table, a castling right, no legal move, or a root move no table holds.
     /// The same rule as `rank_moves` in `search`, written again here.
-    fn ranking(&self, game: &[Chess]) -> Result<Option<Ranking>, String> {
+    fn ranking(
+        &self,
+        game: &[Chess],
+        eligible_root_moves: &[String],
+    ) -> Result<Option<Ranking>, String> {
         let Some(root) = game.last() else {
             return Ok(None);
         };
@@ -210,7 +214,7 @@ impl Tables {
         {
             return Ok(None);
         }
-        let lines = root_move_lines(game, root);
+        let lines = root_move_lines(game, root, eligible_root_moves);
         if lines.is_empty() {
             return Ok(None);
         }
@@ -320,11 +324,19 @@ enum Ranking {
     Wdl,
 }
 
-/// The positions of `game`, then the position after each legal move of
+/// The positions of `game`, then the position after each eligible move of
 /// `root`, its newest.
-fn root_move_lines(game: &[Chess], root: &Chess) -> Vec<Vec<Chess>> {
+fn root_move_lines(
+    game: &[Chess],
+    root: &Chess,
+    eligible_root_moves: &[String],
+) -> Vec<Vec<Chess>> {
     root.legal_moves()
         .into_iter()
+        .filter(|&movement| {
+            eligible_root_moves.is_empty()
+                || eligible_root_moves.contains(&UciMove::from_standard(movement).to_string())
+        })
         .map(|movement| {
             let mut child = root.clone();
             child.play_unchecked(movement);
@@ -429,7 +441,7 @@ pub(super) fn verify_past_the_horizon_after(
 /// Whether the search that gave the variation stops at the horizon or looks
 /// past it.
 #[derive(Clone, Copy, Eq, PartialEq)]
-enum Horizon {
+pub(super) enum Horizon {
     Stops,
     LookedPast,
 }
@@ -457,7 +469,7 @@ pub(super) fn verify_with_tables(
 ) -> Result<(), String> {
     verify_under(
         Horizon::Stops,
-        Some(tables),
+        Some((tables, &[])),
         earlier,
         start,
         depth,
@@ -482,7 +494,7 @@ pub(super) fn verify_past_the_horizon_with_tables(
 ) -> Result<(), String> {
     verify_under(
         Horizon::LookedPast,
-        Some(tables),
+        Some((tables, &[])),
         earlier,
         start,
         depth,
@@ -491,9 +503,9 @@ pub(super) fn verify_past_the_horizon_with_tables(
     )
 }
 
-fn verify_under(
+pub(super) fn verify_under(
     horizon: Horizon,
-    tables: Option<&Tables>,
+    tables_at_root: Option<(&Tables, &[String])>,
     earlier: &[Chess],
     start: &Chess,
     depth: u8,
@@ -502,14 +514,14 @@ fn verify_under(
 ) -> Result<(), String> {
     let fen = Fen::from_position(start, EnPassantMode::Always);
     let mut game: Vec<_> = earlier.iter().chain([start]).cloned().collect();
-    if let Some(tables) = tables
-        && let Some(ranking) = tables.ranking(&game)?
+    if let Some((tables, eligible_root_moves)) = tables_at_root
+        && let Some(ranking) = tables.ranking(&game, eligible_root_moves)?
     {
         return verify_ranked_root(
             horizon, tables, ranking, &fen, game, depth, score, variation,
         );
     }
-    let probing = tables;
+    let probing = tables_at_root.map(|(tables, _)| tables);
     let mut position = start.clone();
     let mut ply = 0;
     let mut drawn = false;

@@ -1742,7 +1742,7 @@ impl Search {
         }
     }
 
-    fn tables(&mut self) -> io::Result<Option<&principal_variation::Tables>> {
+    fn prepare_tables(&mut self) -> io::Result<()> {
         if self.tables.is_none()
             && let Some(path) = &self.tablebase_path
         {
@@ -1757,7 +1757,7 @@ impl Search {
                     .with_options(self.table_options),
             );
         }
-        Ok(self.tables.as_ref())
+        Ok(())
     }
 }
 
@@ -2137,38 +2137,28 @@ impl<I: TranscriptIo> Session<I> {
                 .searches
                 .front_mut()
                 .ok_or_else(|| io::Error::other("no search to replay"))?;
-            if let Some(tables) = search.tables()? {
-                // Past the horizon outside a ranked root; at one, D154 keeps
-                // the variation within the depth either way.
-                let replay = if looks_past_the_horizon() {
-                    principal_variation::verify_past_the_horizon_with_tables
-                } else {
-                    principal_variation::verify_with_tables
-                };
-                replay(
+            search.prepare_tables()?;
+            let tables_at_root = search.tables.as_ref().map(|tables| {
+                (
                     tables,
-                    &position.earlier,
-                    &position.chess,
-                    depth,
-                    score,
-                    full.pv.split(' '),
+                    search.eligible_root_moves.as_deref().unwrap_or_default(),
                 )
-                .map_err(io::Error::other)?;
+            });
+            let horizon = if looks_past_the_horizon() {
+                principal_variation::Horizon::LookedPast
             } else {
-                let replay = if looks_past_the_horizon() {
-                    principal_variation::verify_past_the_horizon_after
-                } else {
-                    principal_variation::verify_after
-                };
-                replay(
-                    &position.earlier,
-                    &position.chess,
-                    depth,
-                    score,
-                    full.pv.split(' '),
-                )
-                .map_err(io::Error::other)?;
-            }
+                principal_variation::Horizon::Stops
+            };
+            principal_variation::verify_under(
+                horizon,
+                tables_at_root,
+                &position.earlier,
+                &position.chess,
+                depth,
+                score,
+                full.pv.split(' '),
+            )
+            .map_err(io::Error::other)?;
         }
         self.track_variation(depth, full, [info.nodes, full.time, full.nps], score)
     }
@@ -4274,6 +4264,25 @@ fn replay_line_with_tables(
         &transcript,
         vec![vec![FOUND], vec![], vec![&info, &bestmove]],
     )
+}
+
+#[test]
+fn the_runner_ranks_only_eligible_root_moves_with_partial_tables() -> io::Result<()> {
+    // Astra's PR #327 replay witness. Qxd8+ wins in KQvKB. A quiet queen move
+    // can leave KQvKRB, for which these directories have no table.
+    let separator = if cfg!(windows) { ';' } else { ':' };
+    let found = "info string Found 36 WDL and 36 DTZ tablebase files (up to 5-man).";
+    let info = "info depth 1 multipv 1 score cp 20000 nodes 1 nps 1000 tbhits 1 time 1 pv a5d8";
+    let bestmove = "bestmove a5d8";
+    let transcript = format!(
+        "> setoption name SyzygyPath value test-data/syzygy{separator}test-data/syzygy/five pieces\n\
+         < {found}\n> position fen 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1\n\
+         > go depth 1 searchmoves a5d8\n< {info}\n< {bestmove}\n! exit\n"
+    );
+    with_horizon(true, || {
+        run_against_fake(&transcript, vec![vec![found], vec![], vec![info, bestmove]])
+    })?;
+    Ok(())
 }
 
 /// The two lines end at -1026 and 1062 (pesto.py).

@@ -4,7 +4,7 @@
 
 use crate::play_legal_move;
 
-use std::{cmp::Reverse, error::Error, fmt::Display};
+use std::{cmp::Reverse, error::Error, fmt::Display, num::NonZeroU8};
 
 use rules::{Move, Position};
 use shakmaty::{CastlingMode, Chess, fen::Fen};
@@ -18,10 +18,61 @@ use super::{
     },
     principal_variation,
 };
-use crate::Score;
+use crate::{
+    MoveOrderMemory, Score, TablebaseProbing, TranspositionTable, minimax_variations_with_tablebase,
+};
 
 type TestResult = Result<(), Box<dyn Error>>;
 pub(super) type ScoredVariation<'a> = (Score, &'a [Move]);
+
+#[test]
+fn listed_root_moves_are_legal_distinct_and_in_legal_order() -> TestResult {
+    // The two starting-position moves tie at cp -3 in tied-list-order.uci.
+    let root = Position::starting();
+    let tied: Vec<_> = root
+        .legal_moves()
+        .into_iter()
+        .filter(|&movement| matches!(move_text(movement).as_str(), "b2b3" | "h2h4"))
+        .collect();
+    let [first, second] = tied.as_slice() else {
+        return Err("expected the two tied root moves".into());
+    };
+    let after = root
+        .play(*first)
+        .ok_or("the first root move must be legal")?;
+    let illegal = after
+        .legal_moves()
+        .into_iter()
+        .next()
+        .ok_or("expected a black reply")?;
+    let search = |listed: &[Move]| {
+        let mut memory =
+            MoveOrderMemory::with_tablebase_probing(TablebaseProbing::default(), listed);
+        let (result, _) = minimax_variations_with_tablebase(
+            &root,
+            &[],
+            1,
+            NonZeroU8::MAX,
+            &mut memory,
+            (&mut TranspositionTable::with_entries(0), None),
+            &mut super::node_budget::with_node_budget(|| false),
+        )?;
+        result.ok_or_else(|| std::io::Error::other("depth one did not finish"))
+    };
+    let restricted = search(&[*second, illegal, *first, *second])?;
+    assert_eq!(
+        restricted.variations,
+        [
+            (Score::Centipawns(-3), vec![*first]),
+            (Score::Centipawns(-3), vec![*second])
+        ],
+    );
+    assert_eq!(restricted.nodes, 2);
+    let unrestricted = search(&[])?;
+    assert_eq!(search(&[illegal])?, unrestricted);
+    assert_eq!(search(&root.legal_moves())?, unrestricted);
+    Ok(())
+}
 
 /// The plain minimax the variations are held to. The D5 replay
 /// (`principal_variation::verify`) scores a draw by rule 0 either way.

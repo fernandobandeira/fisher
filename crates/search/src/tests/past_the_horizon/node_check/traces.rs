@@ -319,6 +319,30 @@ fn a_refusal_charges_only_the_plays_before_it() -> TestResult {
         .into_iter()
         .find(|case| case.name == *name)
         .ok_or("unknown case")?;
+    refuse_after(&case, expected)?;
+    Ok(())
+}
+
+// D38 and D190. In the staged promotion-depth-1 case, python-chess
+// 1.11.2 confirms that b7c8q checks the king and leaves h8g7 and h8h7.
+// Refusing the first reply in quiescence leaves only the promotion played.
+#[test]
+#[ignore = "fisher-3zv7 D187: prove the charge on a refused reply before activation"]
+fn refusing_the_first_reply_in_quiescence_charges_only_the_promotion() -> TestResult {
+    let case = cases()?
+        .into_iter()
+        .find(|case| case.name == "promotion-depth-1")
+        .ok_or("missing staged promotion")?;
+    let record = refuse_after(&case, 1)?;
+    let [promotion] = record.plays.as_slice() else {
+        return Err("expected only the promotion to be played".into());
+    };
+    assert_eq!(move_text(promotion.movement), "b7c8q");
+    assert_eq!(record.asks_in(0), (1, 1));
+    Ok(())
+}
+
+fn refuse_after(case: &Case, expected: u64) -> Result<Record, Box<dyn Error>> {
     let mut table = crate::TranspositionTable::with_entries(0);
     let mut killers = vec![crate::KillerMoves::default(); usize::from(case.depth)];
     let mut history = crate::history::History::default();
@@ -358,5 +382,5 @@ fn a_refusal_charges_only_the_plays_before_it() -> TestResult {
         &case.expected,
         attempts::SEARCH_RULE,
     )?;
-    Ok(())
+    Ok(record)
 }

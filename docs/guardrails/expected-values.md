@@ -13,9 +13,13 @@ reference, because the results come from neither. See the
 [rules comparison](../../crates/rules/tests/positions.rs).
 
 Expected data records its source and date. The values go in a commit of
-their own before the code that must meet them. For staged UCI transcripts,
-a separate ticket puts them in their own directory. The implementing
-commit takes the staged transcripts as written into `expectations/uci/`,
+their own before the code that must meet them. The only exception to that
+timing is [a case first found in review](../evidence.md#a-case-first-found-in-review)
+that fisher already handles correctly, subject to the conditions listed there.
+
+For staged UCI transcripts, a separate ticket puts them in their own
+directory. The implementing commit takes the staged transcripts as
+written into `expectations/uci/`,
 updates the expectations README and carries a `Guard-Change:` line. The
 implementer does not choose or change the values.
 

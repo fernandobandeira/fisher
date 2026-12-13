@@ -32,15 +32,13 @@ Values of kinds 1 and 5 live in [`expectations/`](../expectations/README.md), ar
 
 ## A case first found in review
 
-Review can find a case nobody planned, on which the engine already behaves correctly. Its expected value may be staged after the code only when all of these hold:
+Only a case first discovered during review that fisher already handles correctly may be staged after the code. The rule on writing claims before implementation still applies.
 
-1. The case was first found during review. A case that was planned or known earlier is staged before the implementation.
-2. The existing engine already behaves correctly on it. If the behaviour has to change, the expected value is committed before that change.
-3. Someone other than the implementer stages the expected value, from a source that is independent of the implementation.
-4. The expected value goes in a commit of its own, before its test is activated.
-5. Before activation, the test is seen to fail for the intended reason against a deliberately broken copy.
+1. Someone other than the implementer derives the expected value from an independent source. Never use fisher's own output for this case.
+2. That same person commits the case and its expected value in a separate commit before activation.
+3. Before activation, show the test failing for the intended reason on a deliberately broken copy of fisher and record the run. Do not commit the broken copy.
 
-Every other rule on this page still applies.
+Activate the staged case unchanged. For a known or planned case, commit the expected value before implementation. If a review uncovers incorrect behaviour, commit the expected value before the fix.
 
 ## When a reference disagrees
 

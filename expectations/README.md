@@ -773,6 +773,18 @@ searches the rule makes of its moves, derived by
 committed tables in `test-data/syzygy/`. `principal-variation-search/budgets.tsv`
 holds the node budgets of the new tests, counted on main.
 
+## The ordering sample on ten runners
+
+fisher-frkk staged [the arithmetic and observations of the ordering sample on ten runners](parallel-ordering/README.md)
+on 2026-12-13, before its experiment exists. `parallel-ordering/rounds.tsv`
+and `nodes.tsv` hold one synthetic observation, chosen by hand, whose
+ratios weighted by the base's node shares are +0.075% for the second base
+build and −0.25% for the measured build. `controls.tsv` plants slowdowns of
+exactly 1% and 2.5%. `invalid.tsv` holds 25 observations to reject.
+`historical.tsv` holds the identity, gain and regression profiles read
+from the logs of three **Ordering sample** runs, and `partitions.tsv` each
+runner's share of the two samples.
+
 ## FEN pilot decisions
 
 fisher-cke.2 staged the [expected values for the five FEN pilot decisions](fen-pilot/README.md)

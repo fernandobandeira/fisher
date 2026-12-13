@@ -122,7 +122,13 @@ fn the_seeded_search_charges_each_play_and_leaves_every_entry_true() -> TestResu
             .map_err(|error| format!("refused at {refuse_at}: {error}"))?;
         check_entries_below(&node, &memory)
             .map_err(|error| format!("refused at {refuse_at}: {error}"))?;
+        assert_eq!(found.asked, refuse_at, "refused at {refuse_at}");
         assert_eq!(found.score, None, "refused at {refuse_at}");
+        // Only the child after Nd4 was seeded. The unfinished parent has no entry.
+        assert!(
+            memory.table_entry(node.position.position_hash()).is_none(),
+            "refused at {refuse_at}: stored an entry for the unfinished parent"
+        );
     }
     Ok(())
 }

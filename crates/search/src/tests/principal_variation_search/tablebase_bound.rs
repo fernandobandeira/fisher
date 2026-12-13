@@ -128,6 +128,17 @@ pub(super) fn observe_witness(
     let (result, _) = found?;
     let result = result.ok_or("the depth did not finish")?;
     observer::check_charges(&record, result.nodes, u64::try_from(record.asks)?)?;
+    let roots = record.children(None);
+    let [node] = roots.as_slice() else {
+        return Err("the root move was not searched once".into());
+    };
+    for child in record.children(Some(*node)) {
+        let attempt = record.attempts.get(child).ok_or("no child search")?;
+        assert_eq!(
+            attempt.remaining, witness.below,
+            "search {child} below the tablebase probe"
+        );
+    }
     Ok((result.score, record))
 }
 

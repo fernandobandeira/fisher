@@ -422,12 +422,12 @@ staged positions through `search` at ply 1, as a root search reaches them.
 | `plays::each_staged_kind_follows_from_the_staged_bounds_and_reply_scores` | A staged kind (`every`, `cutoff`, `open`) does not follow from the bounds in `nodes.tsv` and the reply scores, for any of the 97 searches; or a staged first reply is not the one capture that comes alone first in `capture_priority` (`move_order.rs`, unchanged by the technique), or one is missing where it should be staged. |
 | `plays::every_staged_play_trace_passes_its_checks`, `plays::the_play_checks_reject_each_broken_trace` | `check_plays` or `check_charged` refuses a trace built from `plays.tsv`, with and without the seed, or accepts one of nine broken traces (below). |
 | `charges::every_move_played_is_asked_about_and_counted_once` | For any staged node and table, `check_charges` refuses the record (below), or a completed search of a move leaves a score its bounds do not allow beside the move's staged score; or, stopped at the `k`th ask in any of three swept nodes, the search was asked other than `k` times. |
-| `charges::the_seeded_search_charges_each_play_and_leaves_every_entry_true` | The seeded search of `quiet-moves-improve` (the table answers Nd4's first search with no move) breaks `check_charges`, including in the first search of Nd4, which plays nothing; or, stopped at each ask from 1 to 114, it gives a score, leaves the node's entry changed, or leaves an entry below the node that its exact score contradicts. |
+| `charges::the_seeded_search_charges_each_play_and_leaves_every_entry_true` | The seeded search of `quiet-moves-improve` (the table answers Nd4's first search with no move) breaks `check_charges`, including in the first search of Nd4, which plays nothing; or, stopped at each ask through the last play (114 on the retained search), it misses the refusal, gives a score, stores an entry for the unfinished node, or leaves an entry below the node that its exact score contradicts. |
 | `charges::every_search_below_the_root_keeps_the_bounds_of_main_at_depths_one_and_two` | At root depths 1 and 2, from each of five starts (no table, 4096 empty slots, a table kept from depth 1 with either, a second `go` on the table a first `go` left), on the twelve roots of `shallow_roots`: `check_charges` refuses a depth, `check_structure` refuses it, any search is asked with bounds one point apart or asked again, a root move is searched other than once from `-i32::MAX`, or a depth-1 search has a search below its root moves. |
 | `charges::the_record_places_every_play_on_its_variation_from_the_root` | A play of a depth-2 search does not replay from the root, along its recorded variation, to the position it was played from and its recorded depth. |
 | `structure::the_structure_check_accepts_a_search_that_follows_the_rule`, `structure::the_structure_check_rejects_each_broken_search` | `check_structure` refuses a hand-written record of root depth 3 that follows the rule (with and without the tie allowance), or accepts one of eleven broken records ("Which broken records fail which checks"). |
 | `plays::every_staged_record_passes_its_checks`, `plays::the_record_checks_reject_each_broken_record` | `check_each_search`, `check_charges` or the aggregate `check_plays` refuses a record built from `plays.tsv` with and without the seed, or one of five broken records is accepted by a check the table below says refuses it, or refused by one it says passes it. |
-| `tablebase_bound::the_staged_tablebase_node_agrees_with_the_search_on_main` | On main, the witness of `tablebase-bound.tsv` does not hold: the node's moves or reply counts differ from the rules, the root score is not -19999, the node is not probed once before its first move, its first move is not searched from 19999 to `i32::MAX` from the node's side, or a later move is searched other than once from 19999. |
+| `tablebase_bound::the_staged_tablebase_node_agrees_with_the_search_on_main` | On main, the witness of `tablebase-bound.tsv` does not hold: the node's moves or reply counts differ from the rules, the root score is not -19999, the node is not probed once before its first move, its first move is not searched from 19999 to `i32::MAX` from the node's side, a later move is searched other than once from 19999, or any move is searched with a different remaining depth from the staged one ply. |
 | `observer::mechanism::*` (six) | The record keeps anything outside `observe`; survives a search that unwinds; places a move played from off the variation anywhere but `Elsewhere`; lets `check_charges` accept a play with no ask; merges two plays of one move; or records a search and its interrupt as other than one attempt with an `Interrupted` outcome. |
 | `shallow::the_shallow_check_accepts_full_bounds_and_rejects_bounds_one_point_apart` | `check_full_bounds_below` refuses the bounds main uses below a node, or accepts a later move asked about with bounds one point apart; or `narrowed` miscounts them. |
 
@@ -508,6 +508,22 @@ staging of this ticket. Run with `cargo test -q -p search --lib --
 | the same | `d121ad3d`, the same | passes |
 | Bounds one point apart at the root | `copy`, the same test | `3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1 at depth 1 from Fresh(0): root move 1 entered with (-346, -345), not from -i32::MAX` |
 | the same | `d121ad3d`, the same | passes: it looked below ply 1 only |
+
+### Two further faults found in review of `8157afc7`
+
+The coordinator made each fault separately in a disposable copy of the
+retained search at `8157afc7` and ran
+`cargo test --locked -p search --lib -- <test>`. Each named test passed
+on its broken copy before the added assertions and failed afterward.
+
+| Fault | Test | Failure |
+|---|---|---|
+| When a move at ply 1 is interrupted after an earlier move improved the score, store the best score so far as exact for the unfinished parent. Only the child after Nd4 was seeded. | `the_seeded_search_charges_each_play_and_leaves_every_entry_true` | `refused at 18: stored an entry for the unfinished parent` |
+| At a node with a tablebase lower bound, give a move with legal index above zero no remaining plies while no move has improved the score or supplied a variation. | `the_staged_tablebase_node_agrees_with_the_search_on_main` | `search 3 below the tablebase probe` had 0 plies left. The staged depth is 1. |
+
+The refusal number belongs to that run. The candidate must also catch an
+entry stored only when the seed answered the first search and the retry
+was interrupted.
 
 ### Which broken records fail which checks
 

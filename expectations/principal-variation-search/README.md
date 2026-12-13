@@ -252,7 +252,8 @@ the best score never falls), so no check requires it to fail.
 
 `measured_budget` allows four times what it is given, as for every test of
 `search`. In the header, "main" means the search retained from
-`9e7dad8a`. Both revisions named there are staging commits on this branch.
+the base commit `9e7dad8a`. The two measurements used staging commits
+`3576585d` and `d121ad3d` on this branch.
 
 For the first seven budgets the stager used a temporary copy of
 `3576585d156f4bae11c2559ea4a4be50ec283d8d` with the tests under
@@ -269,7 +270,9 @@ time, run this from the repository root.
 
     git show d121ad3d:expectations/principal-variation-search/records.patch | shasum -a 256
 
-Both give `a473e8ee6d4cc1d2b7e0bce31d0bbd5bf23c1100cf624b9eef61fc452d804ab6`.
+The result matches the digest recorded for the temporary copy in
+fisher-2a6.1 on 2026-12-13 at 20:39 UTC,
+`a473e8ee6d4cc1d2b7e0bce31d0bbd5bf23c1100cf624b9eef61fc452d804ab6`.
 
 - `interrupt_inside_a_second_search` replaces the budget of the sweep of
   three nodes (16970, 114), which `observed.rs` had copied. Its test
@@ -735,7 +738,7 @@ checks refuse such searches when they occur.
 | A spurious ask in the first search of Nd4, which the seed answers | `the_second_search_of_a_move_the_table_answers_first_supplies_its_variation` and `charges::the_seeded_search_charges_each_play_and_leaves_every_entry_true` |
 | A refused move counted or played; a play outside `play_move` | `charges::every_move_played_is_asked_about_and_counted_once` and `an_interrupt_at_any_move_counts_no_node_for_the_refused_move` |
 | The variation taken from the first search between `L` and `L + 1` | `the_second_search_of_a_move_the_table_answers_first_supplies_its_variation` and `variation::a_move_searched_again_gives_the_variation_of_its_second_search` |
-| An entry remembered from a search between `L` and `L + 1` as exact | `each_staged_score_lies_beside_bounds_one_point_apart` with the kept table, the `fresh_state` test, and the entries checked by `check_node_search` |
+| An entry remembered from a search between `L` and `L + 1` as exact | `each_staged_score_lies_beside_bounds_one_point_apart` with the kept table, the `fresh_state` test, and `check_entries_below` where a stored answer contradicts a staged score |
 | An interrupted second search that stores the first search's bound as an exact score | `an_interrupt_inside_a_second_search_leaves_no_score_and_every_entry_true` |
 | The two broken copies of fisher-6fu for D181 | `go_mate_interrupted_depth` and `go_infinite_mate_never_starts_depth_two` |
 

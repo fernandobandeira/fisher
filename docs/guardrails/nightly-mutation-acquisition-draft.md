@@ -99,8 +99,11 @@ published while a sibling is queued.
 Classification publishes its own receipt with the original helper exit, stdout
 digest, interpreted status, verified parts and reasons. It binds these to the
 acquisition receipt digest, selection and bounds. Retain both receipt digests
-separately from the evidence. On handoff, validate the original receipt hashes,
-each retained file hash, and the link from classification to acquisition.
+separately from the evidence. On handoff, verify both receipts against their
+trusted digest pins and check each retained file hash, the link from
+classification to acquisition, and the shared selection and bounds. Once those
+checks pass, use only the classification receipt's `status` as the verdict.
+The `helper_exit` field and raw `stdout.json` are audit records.
 Keep separate observations even when their run and attempt IDs match. A consumer
 can re-run classification from the retained acquisition with the same trusted
 checkout and inventory. Classification captures are audit inputs to recovery.

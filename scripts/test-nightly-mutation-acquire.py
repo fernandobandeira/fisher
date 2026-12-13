@@ -335,6 +335,28 @@ class Acquisition(unittest.TestCase):
         reasons = read(acquired / "attested/evidence.json")["parts"]["1"]["reasons"]
         self.assertIn("differs from the finalized upload", reasons[0])
 
+    def test_complete_clean_reports_require_successful_attempt(self):
+        parts = list(range(PART_COUNT))
+        outcomes = {part: "MissedMutant" if part == 4 else "CaughtMutant" for part in parts}
+        live = self.fixture(outcomes)
+        report_pins = live.pin["zips"]
+        self.assertEqual(len(report_pins), PART_COUNT)
+        for conclusion, status in ((None, "unknown"), ("cancelled", "unknown"), ("failure", "unknown"),
+                                   ("timed_out", "unknown"), ("success", "passed")):
+            with self.subTest(attempt=conclusion or "in_progress"):
+                fixture = live if conclusion is None else self.fixture(outcomes, terminal=conclusion)
+                self.assertEqual(fixture.pin["zips"], report_pins)
+                acquired = self.output()
+                pin = fixture.collect(acquired)
+                receipt, output, _ = self.classify(fixture, acquired, pin)
+                self.assertEqual(receipt["bounds"]["attempt_conclusion"], conclusion)
+                self.assertEqual(receipt["verified_parts"], parts)
+                self.assertEqual(receipt["helper_exit"], 0)
+                raw = read(output / "stdout.json")
+                self.assertEqual(raw["verified_parts"], parts)
+                self.assertEqual(raw["status"], "passed")
+                self.assertEqual(receipt["status"], status)
+
     def test_cancel_lost_upload_unrelated_green_and_fresh_handoff(self):
         live = self.fixture({0: "CaughtMutant"})
         _, _, clean = self.observe(live)

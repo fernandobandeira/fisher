@@ -327,7 +327,6 @@ fn a_refusal_charges_only_the_plays_before_it() -> TestResult {
 // 1.11.2 confirms that b7c8q checks the king and leaves h8g7 and h8h7.
 // Refusing the first reply in quiescence leaves only the promotion played.
 #[test]
-#[ignore = "fisher-3zv7 D187: prove the charge on a refused reply before activation"]
 fn refusing_the_first_reply_in_quiescence_charges_only_the_promotion() -> TestResult {
     let case = cases()?
         .into_iter()

@@ -2,6 +2,7 @@
 //! Expand the worked searches in the staged traces into the shared
 //! observer's events. The trace supplies the plays and retry locations.
 //! Its hand-chosen evaluation only supplies the missing attempt outcomes.
+//! The node counts sampled here belong to the worked search.
 
 use std::{collections::VecDeque, error::Error, num::NonZeroU8};
 
@@ -141,6 +142,7 @@ impl Expand<'_> {
             observer::asked(false);
             let after = play_legal_move(position, movement);
             self.nodes += 1;
+            observer::counted(self.nodes);
             let Some(stop) = self.case.expected.get(variation) else {
                 return Err(format!("unstaged play {variation}").into());
             };
@@ -253,7 +255,9 @@ fn check(case: &Case, nodes: u64, record: &Record) -> Result<(), String> {
         case.depth,
         NonZeroU8::MIN,
         &case.expected,
-        Rule::StagedTrace,
+        Rule::StagedTrace {
+            allow_retries: true,
+        },
     )
 }
 
@@ -276,19 +280,22 @@ fn the_staged_searches_accept_both_permitted_retries_and_one_search_per_move() -
         let (nodes, record) = observed(case, name, events)?;
         check(case, nodes, &record).map_err(|error| format!("{name}: {error}"))?;
         if name != "every-variation-once" {
+            // Keep the trace's order and first search bounds. Only withhold
+            // permission for its second search.
+            let error = attempts::check(
+                &record,
+                &case.root,
+                case.depth,
+                NonZeroU8::MIN,
+                &case.expected,
+                Rule::StagedTrace {
+                    allow_retries: false,
+                },
+            )
+            .expect_err("the worked retry was accepted with retries disabled");
             assert!(
-                attempts::check(
-                    &record,
-                    &case.root,
-                    case.depth,
-                    NonZeroU8::MIN,
-                    &case.expected,
-                    Rule::Search {
-                        principal_variation_search: false
-                    },
-                )
-                .is_err(),
-                "{name}: retained search must not retry"
+                error.contains("unexpected additional attempt"),
+                "{name}: expected rejection at the retry, got {error}"
             );
         }
     }

@@ -827,6 +827,8 @@ fn play_move(
     progress.nodes += 1;
     progress.selective_depth = progress.selective_depth.max(ply);
     let position = play_legal_move(position, movement);
+    #[cfg(test)]
+    tests::observer::counted(progress.nodes);
     if progress
         .earlier
         .is_repetition_draw(&position, usize::from(ply))

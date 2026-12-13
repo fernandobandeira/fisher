@@ -21,7 +21,9 @@ pub(super) enum Rule {
         principal_variation_search: bool,
     },
     /// The staged traces specify their own order and return values.
-    StagedTrace,
+    StagedTrace {
+        allow_retries: bool,
+    },
 }
 
 /// fisher-2a6.2 enables `principal_variation_search` here before changing
@@ -193,6 +195,20 @@ impl Replay<'_> {
             .ok_or_else(|| format!("play {number}: {variation} outside plain minimax"))?;
         self.marks.plays += 1;
         self.marks.nodes += 1;
+        match self.record.nodes_after_play(number) {
+            Some(nodes) if nodes == self.marks.nodes => {}
+            Some(nodes) => {
+                return Err(format!(
+                    "play {number}: {variation}: {nodes} nodes just after the play, expected {}",
+                    self.marks.nodes
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "play {number}: {variation}: no node count after the play"
+                ));
+            }
+        }
         Ok((play.from, play.movement, below))
     }
 
@@ -314,7 +330,7 @@ impl Replay<'_> {
                     "play {play}: parent is not on the current variation"
                 ));
             }
-            if self.rule != Rule::StagedTrace
+            if matches!(self.rule, Rule::Search { .. })
                 && ordered.get(tried).map(|&(_, next, ..)| next) != Some(movement)
             {
                 return Err(format!(
@@ -330,7 +346,7 @@ impl Replay<'_> {
                 .ok_or_else(|| format!("play {play}: illegal reply"))?;
             let quiet = movement.promotion() != Some(Promotion::Queen)
                 && piece_taken(position, movement).is_none();
-            let wins_tie = self.rule != Rule::StagedTrace
+            let wins_tie = matches!(self.rule, Rule::Search { .. })
                 && quiet
                 && best.is_some_and(|best| {
                     best.score > alpha && best.quiet && index < best.legal_index
@@ -394,8 +410,13 @@ impl Replay<'_> {
             ply,
             (-high, -low),
         )?;
-        let retry =
-            !below.drawn() && narrow && first.is_some_and(|score| low < score && score < beta);
+        let retry = self.rule
+            != (Rule::StagedTrace {
+                allow_retries: false,
+            })
+            && !below.drawn()
+            && narrow
+            && first.is_some_and(|score| low < score && score < beta);
         let score = if retry {
             self.search_play(
                 (play, movement, below),

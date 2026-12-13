@@ -274,7 +274,15 @@ for fisher-2a6.2 enables its retry rule explicitly. The reference standing
 in for the search still uses the D152 upper bound and the comparisons with
 cutoffs keep their existing checks.
 
-The checks read the test-only observer from fisher-2a6.1. The retry check
+The checks read the test-only observer from fisher-2a6.1. Just after each
+successful `play_move` play, the observer samples the cumulative node
+count, before the draw check or any further search. The check compares
+each sample with the number of successful plays so far (D38), alongside
+the existing callback, attempt and final counts. `play_legal_move` still
+records plays outside `play_move`. The worked traces supply their own
+counts through the same hook.
+
+The retry check
 reconstructs legal order and tie entitlement from the observed moves and
 returns with fresh move order memory, a transposition table of zero entries
 and no tablebases. The [staged cases](node-check/README.md) give the independent

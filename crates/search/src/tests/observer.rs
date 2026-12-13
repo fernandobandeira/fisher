@@ -7,12 +7,14 @@
 //! thread-local check and records nothing, so tests that do not observe are
 //! unaffected. A guard clears the record when `observe` returns or unwinds.
 //!
-//! Three hooks fill it, each in the order the search reaches it:
+//! The hooks fill it in the order the search reaches them:
 //!
 //! - `play_legal_move` in `lib.rs` calls [`played`] after every move it
 //!   plays, with the move in full and the positions before and after. It is
 //!   the only place `search` turns a move into a position, so a move played
 //!   outside `play_move` is recorded too.
+//! - `play_move` calls [`counted`] just after the play, with the cumulative
+//!   node count before any draw check, child search or next callback.
 //! - `search_move` in `lib.rs` calls [`enter`] and [`leave`] around its call
 //!   of `search`: one attempt for each search of the position a move leads
 //!   to, with its ply, bounds, remaining depth and outcome.
@@ -126,6 +128,7 @@ pub(crate) enum Event {
 pub(crate) struct Record {
     pub(crate) events: Vec<Event>,
     pub(crate) plays: Vec<Play>,
+    nodes_after_play: Vec<Option<u64>>,
     pub(crate) attempts: Vec<Attempt>,
     /// How many asks there were, and how many of them refused.
     pub(crate) asks: usize,
@@ -135,6 +138,11 @@ pub(crate) struct Record {
 }
 
 impl Record {
+    /// The cumulative node count sampled just after this play.
+    pub(crate) fn nodes_after_play(&self, index: usize) -> Option<u64> {
+        self.nodes_after_play.get(index).copied().flatten()
+    }
+
     /// Every move from the observed root to the position play `index`
     /// leads to, or `None` if a play on the way was made from elsewhere.
     pub(crate) fn variation(&self, index: usize) -> Option<Vec<Move>> {
@@ -285,7 +293,20 @@ pub(crate) fn played(from: &Position, movement: Move, to: &Position) {
             hash: to.position_hash(),
             attempt: recorder.open.last().copied(),
         });
+        recorder.record.nodes_after_play.push(None);
         recorder.record.events.push(Event::Play(index));
+    });
+}
+
+/// Pairs the immediately preceding play with its cumulative node count.
+/// A play outside `play_move` still has its own event without a count.
+pub(crate) fn counted(nodes: u64) {
+    with_recorder(|recorder| {
+        if let Some(&Event::Play(index)) = recorder.record.events.last()
+            && let Some(sample) = recorder.record.nodes_after_play.get_mut(index)
+        {
+            *sample = Some(nodes);
+        }
     });
 }
 

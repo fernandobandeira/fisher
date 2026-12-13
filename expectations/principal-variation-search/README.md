@@ -126,3 +126,181 @@ The results that decide a second search are certain. A result above
 `beta` always leaves the bound open. Where a score reaches `beta`, the move
 checkmates at once (Rxe8), so the position it leads to has no legal move and
 its score is exact whatever the bounds.
+
+## Checks that read these values
+
+[`crates/search/src/tests/principal_variation_search.rs`](../../crates/search/src/tests/principal_variation_search.rs)
+runs on main and passes there. Its tests search the staged positions
+through `search` at ply 1, as a root search reaches them.
+
+| Test | What would prove the candidate wrong |
+|---|---|
+| `the_staged_scores_agree_with_the_reference_of_these_tests` | A staged score differs from the plain minimax past the horizon in the tests of `search` (`Reference::PastTheHorizonWithCutoffsInside`). All 327 scores agree, so two references written apart give the same values. |
+| `each_staged_score_lies_beside_bounds_one_point_apart` | For a staged score `s`, bounds `s - 1` and `s` give less than `s`, bounds `s` and `s + 1` give more than `s`, or the full window gives other than `s`. Each position with no table, an empty table, and the table a search of its root one ply deeper left. |
+| `each_staged_node_gives_its_score_and_inside_its_bounds_its_best_move` | A staged node's score differs, or, inside its bounds, its variation does not begin with the staged best move or does not replay to the score. With no table, an empty table and a table that hands the staged move first. |
+| `every_move_played_asks_once_and_counts_one_node` | The interrupt check is asked a different number of times than nodes are counted, for a staged node or at root depths 1 to 4 with and without table entries. |
+| `an_interrupt_at_any_move_leaves_no_score_and_no_entry_for_the_node` | Stopped at any move of three staged nodes, the search gives a score, was asked a different number of times, or leaves the node's entry other than it was. |
+| `an_interrupt_at_any_move_of_depth_three_keeps_depth_two` | Stopped at any move of depth 3 from `4r2k/8/8/3pP3/5P2/8/4N3/6K1 w - d6`, the depth finishes, its variation is not depth 2's, or the root entry is not depth 2's. |
+| `a_restricted_root_stores_no_score_at_depths_three_and_four` | A root restricted to `c2c3` leaves an entry at depths 1 to 4. |
+| `a_ranked_root_stores_no_score_at_depths_three_and_four` | A root ranked by the committed tables (`7k/4R3/5K2/8/8/8/8/8 w`) leaves an entry at depths 1 to 4. |
+| `every_staged_trace_passes_its_check`, `the_trace_check_rejects_each_broken_trace` | `check_searches` refuses a staged trace, or accepts one of eight broken traces: the bounds kept, the second search dropped, a second search at `beta`, one from `alpha` instead of `L`, one a ply shallower, the tie left out, the move played again for the second search, a second search with no need. |
+| `every_staged_node_is_searched_with_moves_from_its_position` | A staged search names a move that is not legal in its node. |
+
+### Each fails on a fault
+
+Each fault was made alone in a throwaway copy of the base with this file
+added, then undone, with `cargo test -q -p search --lib -- --exact
+tests::principal_variation_search::<test>`.
+
+| Fault | Test | First failure |
+|---|---|---|
+| A cutoff in `search` returns `beta - 1` | `each_staged_score_lies_beside_bounds_one_point_apart` | `capture-mates after d8e7 with no table: score 1398, between 1397 and 1398 gave Some(1397)` |
+| `search` returns `alpha + 1` for a result at or below `alpha` | the same | `capture-mates after d8e7 with no table: score 1398, between 1398 and 1399 gave Some(1399)` |
+| `search` remembers every result below the root as exact | the same | `capture-mates after d8e7 with a table kept from the root: score 1398, between 1397 and 1398 gave Some(1133)`; no table and the empty table pass |
+| A later move entitled to a tie does not take the best move | `each_staged_node_gives_its_score_and_inside_its_bounds_its_best_move` | `tie-after-table-move with a table that hands its move first: variation starts with Some("e1e8"), not d1d8` |
+| `play_move` asks the interrupt check only above ply 3 | `every_move_played_asks_once_and_counts_one_node` | `later-capture-mates with no table`: asked 24, counted 101 |
+| An interrupted node remembers its best score so far | `an_interrupt_at_any_move_leaves_no_score_and_no_entry_for_the_node` | `later-capture-mates refused at 1: score None, asked 1, entry at remaining depth Some(2), before None` |
+| An interrupted depth of 3 or more finishes with the root moves searched | `an_interrupt_at_any_move_of_depth_three_keeps_depth_two` | `... at depth 3 refused at 119: finished true, asked 119, root entry at Some(3)` |
+| A restricted root stores its score at depth 3 or more | `a_restricted_root_stores_no_score_at_depths_three_and_four` | `depth 3` |
+| A ranked root stores its score at depth 3 or more | `a_ranked_root_stores_no_score_at_depths_three_and_four` | `depth 3` |
+| `narrow-windows.tsv` stages 1399 for `capture-mates` after d8e7 | the agreement and the narrow bounds | both fail |
+| `nodes.tsv` stages 328 for Bxa5 of `later-capture-mates` | the agreement | fails, listing both sets of scores |
+| `nodes.tsv` names e1f8 for search 2 of `later-capture-mates` | `every_staged_node_is_searched_with_moves_from_its_position`, `every_staged_trace_passes_its_check` | `e1f8 is not legal in 3Bb2k/6pp/8/q7/8/8/8/4R1K1 w - - 0 1` |
+
+The restricted and ranked faults store from depth 3 on, which the depth 1
+checks on main (`table_entries::eligible_root_moves_do_not_leave_a_restricted_score_in_the_table`,
+`syzygy::a_ranked_root_does_not_store_an_exact_transposition_score`) do
+not reach.
+
+## Checks on main that already cover the rest
+
+These stay unchanged and must pass on the candidate, with their exact
+values and node counts:
+
+- Every finished score against plain minimax at depth 3 and more:
+  `past_the_horizon::moved::every_moved_check_passes_on_the_small_corpus`
+  (depths 1 to 3, settings 1, 2, 3 and 255, every reported variation),
+  and the corpus with tables in `table_positions/with_table.rs`:
+  `the_corpus_from_an_empty_table_past_the_horizon`,
+  `the_corpus_from_a_table_filled_two_plies_before_past_the_horizon`,
+  `the_corpus_from_a_table_a_deeper_search_filled_past_the_horizon`,
+  `every_reported_variation_with_a_table_past_the_horizon`,
+  `the_window_edges_past_the_horizon` and
+  `an_interrupted_search_leaves_no_entry_for_its_position_past_the_horizon`.
+- Interrupt checks asked once per node over seeded sequences:
+  `table_positions::with_scores::sequence::a_seeded_sequence_of_searches_below_the_root_past_the_horizon`
+  and `a_seeded_sequence_of_gos_at_the_root_past_the_horizon`.
+- Ties at the root: `table_positions::the_root_positions_tie_across_the_last_requested_place`
+  and `past_the_horizon::moved::ties_keep_the_previous_best_then_follow_legal_order_past_the_horizon`.
+- The tablebase at depths 1 to 4: `syzygy::options::the_search_gives_every_staged_score_under_the_options`,
+  `syzygy::options::the_search_gives_the_robust_scores_with_remembered_entries_under_the_tables`
+  and `syzygy::past_the_horizon::every_staged_variation_replays_past_the_horizon`.
+- D181: [`uci/go-mate/interrupted-depth.uci`](../uci/go-mate/interrupted-depth.uci)
+  line 45 (`bestmove c6b7`), run by `go_mate_interrupted_depth` in
+  `crates/fisher/tests/transcripts.rs`, and
+  `go_infinite_mate_never_starts_depth_two` in
+  `crates/deepening/src/tests/mate.rs`.
+- No change below root depth 3: [`uci/searchmoves/one-eligible-move.uci`](../uci/searchmoves/one-eligible-move.uci)
+  lines 31 (`nodes 22`, `c2c3`) and 37 (`nodes 8`, `a7b8`), run by
+  `searchmoves_one_eligible_move`, with every other literal node count
+  in the sessions.
+
+## Activation
+
+[`observed.rs`](observed.rs) reads the searches the candidate makes. Main
+records none, so it is not compiled until the candidate:
+
+1. Records, at the start of `search` in `crates/search/src/lib.rs`, the
+   ply, position hash, bounds, remaining depth and nodes counted so far,
+   for tests only:
+
+   ```rust
+   /// The ply, position hash, bounds, remaining depth and nodes counted so far
+   /// at the start of a search.
+   #[cfg(test)]
+   type Searched = (u8, u64, (i32, i32), usize, u64);
+
+   // In SearchProgress, after raw_root_scores:
+       #[cfg(test)]
+       searched: Vec<Searched>,
+
+   // In SearchProgress::new, after raw_root_scores:
+               #[cfg(test)]
+               searched: Vec::new(),
+
+   // The first statement of search:
+       #[cfg(test)]
+       progress.searched.push((
+           ply,
+           position.position_hash(),
+           window,
+           variations.len(),
+           progress.nodes,
+       ));
+   ```
+
+2. Moves `observed.rs` unchanged to
+   `crates/search/src/tests/principal_variation_search/observed.rs`.
+3. Adds `mod observed;` after the `use` items of
+   `crates/search/src/tests/principal_variation_search.rs`.
+
+The tests then check every search of a staged node's moves, in order,
+against `nodes.tsv`: the move, its bounds, its remaining depth, a second
+search that plays nothing again, and, from the nodes counted, that a move
+searched again was charged once. They also stop the search at the first
+move played inside each second search and require no score, the same
+number of asks and an unchanged entry. With the hook on main and no
+principal variation search, they fail as they should:
+
+```
+no table: later-capture-mates: search 2 entered e1e8 with (-2147483647, -327) and 1 plies left; the rule asks for narrow e1e8 with (-328, -327) and 1 plies left
+0 interrupts inside a second search
+```
+
+The tests call `search` at ply 1 with a remaining depth of 2 or 3, which
+a root search of depth 3 or 4 reaches. The candidate takes the root depth
+as the ply plus the remaining depth, which is exact while the main search
+neither extends nor reduces. If it reads the root depth some other way,
+these calls must still see 3 or 4.
+
+## Proofs owed on the candidate
+
+Before the candidate's checks count, its pull request records each of
+these as a broken copy of the candidate, made alone, with the command and
+the failure:
+
+| Broken copy | Expected to fail |
+|---|---|
+| No second search | `each_staged_node_searches_its_moves_as_the_rule_says` (`again e1e8`) and the score check for `later-capture-mates` |
+| A second search at or above `beta` | `each_staged_node_searches_its_moves_as_the_rule_says` on `cutoff-at-beta` and `cutoff-above-beta` |
+| A second search from `alpha` rather than `L`, or from `L + 1` | the same, on `quiet-moves-improve` |
+| A second search one ply shallower | the same (`again g1f2`) |
+| The tie allowance left out of `L` | the same, on `tie-after-table-move` (`narrow d1d8`) |
+| The move played again for its second search, or counted twice | the same (`e1e8 was played again`), and `every_move_played_asks_once_and_counts_one_node` |
+| The variation taken from the first search between `L` and `L + 1` | `each_staged_node_gives_its_score_and_inside_its_bounds_its_best_move` |
+| An entry remembered from a search between `L` and `L + 1` as exact | `each_staged_score_lies_beside_bounds_one_point_apart` with the kept table |
+| An interrupt inside a second search that keeps a score or an entry | `an_interrupt_inside_a_second_search_leaves_no_score_and_no_entry` |
+| Principal variation search at root depth 2 or less | `searchmoves_one_eligible_move` (`nodes 22`, `nodes 8`) |
+| The two broken copies of fisher-6fu for D181 | `go_mate_interrupted_depth` and `go_infinite_mate_never_starts_depth_two` |
+
+If a test of these fails on the candidate, report it. Neither these files
+nor a budget changes to let the candidate pass.
+
+## Limits
+
+- The scores rest on `searchmoves/reference.py`; the Rust reference of
+  the tests agrees with all 327, but both apply the same decisions, so a
+  decision misread in both would not show.
+- The traces need certain results, so they use moves that checkmate at
+  once or lead to scores the bounds cannot hide. They cover the kinds of
+  search the rule names, not every move order a real search meets; the
+  corpus checks above cover the rest through scores and variations.
+- The budgets of `observed.rs` were measured on main for the same calls.
+  A second search at most doubles a move's nodes, within the four times
+  room `measured_budget` gives.
+- `check_searches` was shown to accept the staged traces and reject the
+  eight broken ones only on traces built from `nodes.tsv`. Whether a
+  correct candidate passes `observed.rs` is shown first on the candidate.
+- No staged position can repeat inside its depth, so the draw history of
+  a second search is covered by the corpus and sequence checks above, not
+  here.

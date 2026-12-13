@@ -12,6 +12,7 @@ mod killer_moves;
 mod move_order_memory;
 mod past_the_horizon;
 mod plain_minimax;
+mod principal_variation_search;
 mod quiescence;
 mod remembered_move;
 mod several_variations;

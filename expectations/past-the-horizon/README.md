@@ -2000,9 +2000,15 @@ after move order changes. D68 still requires a remembered move to be
 played from the position in hand. [ADR 0002](../../docs/adr/0002-play-a-move-on-a-position.md)
 records D177: a move holds two squares and an optional promotion, and
 playing it checks legality in the given position. Storing and playing the
-whole move now plays the same move in that position. If moves or table
-entries ever carry positions again, require a new demonstration that
-shows which checks catch reuse of a remembered position.
+whole move now plays the same move in that position.
+
+D189 requires a new proof before accepting a change that makes a
+`Move`, a `MoveKey` or a transposition table entry carry the position
+it came from, the position it leads to, or either position's counters.
+Make a deliberately broken copy for that representation. Choose roots
+for that copy and replace any root that no longer exposes the fault.
+Show the reference checks failing on the copy and record the run with
+the change.
 
 Every reference check stays. Plain minimax past the horizon supplies the
 expected values: without cutoffs for `TRANSPOSED` on every commit, and
@@ -2069,7 +2075,8 @@ is played from.
 
 `TRANSPOSED` is the depth 5 find with the fewest pieces. Seven of the
 finds were judged with the deepening check against plain minimax past the
-horizon; each fails on the copy and passes on main.
+horizon. At the time of D162 in fisher-esh.13, each failed on the copy
+and passed on main.
 
 ### The seven checks (D162)
 

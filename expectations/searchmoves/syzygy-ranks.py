@@ -71,6 +71,10 @@ import reference  # noqa: E402
 import search  # noqa: E402
 
 TABLES = "test-data/syzygy"
+# The day the tables were probed and the staged values taken. It is written
+# into syzygy-reference.txt (expectations/README.md asks every file for the
+# date of its values); change it only when the values are taken again.
+TAKEN = "2026-12-13"
 FOUND = "< info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man)."
 SESSIONS = ["syzygy-fallback.uci", "syzygy-ranking.uci"]
 UCI_MOVE = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?")
@@ -249,9 +253,9 @@ def main():
     tables = reference.Tables([directory])
     text = [
         "The tablebase ranks behind syzygy-fallback.uci and syzygy-ranking.uci (fisher-7vo).",
-        f"Written by syzygy-ranks.py on python-chess {chess.__version__}, with the shakmaty-syzygy",
-        f"probe of ../syzygy/shakmaty-probe and the tables of {TABLES}. The two witnesses agree",
-        "on every position asked. The scores below a root move are those of",
+        f"Values taken on {TAKEN} by syzygy-ranks.py on python-chess {chess.__version__}, with the",
+        f"shakmaty-syzygy probe of ../syzygy/shakmaty-probe and the tables of {TABLES}. The",
+        "two witnesses agree on every position asked. The scores below a root move are those of",
         "../syzygy/search/reference.py --past-the-horizon --evaluation=tables.",
         "A rank is Stockfish 19's root_probe rank (MAX_DTZ is 262144).",
         "",

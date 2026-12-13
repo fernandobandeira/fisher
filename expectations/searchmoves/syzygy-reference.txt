@@ -1,7 +1,7 @@
 The tablebase ranks behind syzygy-fallback.uci and syzygy-ranking.uci (fisher-7vo).
-Written by syzygy-ranks.py on python-chess 1.11.2, with the shakmaty-syzygy
-probe of ../syzygy/shakmaty-probe and the tables of test-data/syzygy. The two witnesses agree
-on every position asked. The scores below a root move are those of
+Values taken on 2026-12-13 by syzygy-ranks.py on python-chess 1.11.2, with the
+shakmaty-syzygy probe of ../syzygy/shakmaty-probe and the tables of test-data/syzygy. The
+two witnesses agree on every position asked. The scores below a root move are those of
 ../syzygy/search/reference.py --past-the-horizon --evaluation=tables.
 A rank is Stockfish 19's root_probe rank (MAX_DTZ is 262144).
 

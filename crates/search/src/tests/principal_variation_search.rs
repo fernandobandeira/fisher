@@ -20,7 +20,16 @@
 //! - every move played asks the interrupt callback once and counts one node
 //!   (D38), and an interrupt at any of them leaves no result, no entry for
 //!   the node and, at the root, the last finished depth in place;
-//! - a restricted or ranked root stores no score at depths 3 and 4.
+//! - a restricted or ranked root stores no score at depths 3 and 4;
+//! - a refused move is neither counted nor, once the candidate records its
+//!   plays, played (`plays.rs`);
+//! - a move searched again gives the variation of its second search, where
+//!   a table entry answers its first (`variation.rs`).
+//!
+//! `fresh_state.rs` checks the bounds one point apart from a state built
+//! for each search. `plays.rs` and `shallow.rs` hold the checks of the
+//! plays and of the bounds at root depths 1 to 3 that `observed.rs` applies
+//! to what the candidate records.
 //!
 //! `check_searches` judges the searches a node makes of its moves against
 //! the staged trace. The search on main records none of them, so the test
@@ -34,8 +43,13 @@ use std::{cell::Cell, error::Error, num::NonZeroU8};
 use rules::{Move, Position};
 
 use super::{
-    MemoryWithTable, comparison::move_text, game::Game, node_budget::measured_budget, search_depth,
-    table_positions::Reference, table_rules::COMMITTED,
+    MemoryWithTable,
+    comparison::move_text,
+    game::Game,
+    node_budget::{TestBudget, measured_budget},
+    search_depth,
+    table_positions::Reference,
+    table_rules::COMMITTED,
 };
 use crate::{
     CHECKMATE, MoveOrderMemory, Score, SearchProgress, TablebaseProbing, TranspositionTable,
@@ -44,11 +58,18 @@ use crate::{
     play_legal_move,
 };
 
+mod fresh_state;
+mod plays;
+mod shallow;
+mod variation;
+
 type TestResult = Result<(), Box<dyn Error>>;
 
 const NARROW_WINDOWS: &str =
     include_str!("../../../../expectations/principal-variation-search/narrow-windows.tsv");
 const NODES: &str = include_str!("../../../../expectations/principal-variation-search/nodes.tsv");
+const BUDGETS: &str =
+    include_str!("../../../../expectations/principal-variation-search/budgets.tsv");
 
 /// Every staged node is entered one ply below a root.
 const PLY: u8 = 1;
@@ -67,6 +88,19 @@ fn staged(text: &'static str) -> impl Iterator<Item = &'static str> {
 fn fields<const N: usize>(line: &'static str) -> Result<[&'static str; N], String> {
     let parts: Vec<_> = line.split('\t').collect();
     <[&str; N]>::try_from(parts).map_err(|parts| format!("{} fields, not {N}: {line}", parts.len()))
+}
+
+/// The node budget `budgets.tsv` stages for `test`, measured on main for
+/// the same calls (README, "budgets.tsv").
+fn staged_budget(test: &str) -> Result<TestBudget, String> {
+    for line in staged(BUDGETS) {
+        let [name, total, largest_call, _] = fields(line)?;
+        if name == test {
+            let number = |text: &str| text.parse::<u64>().map_err(|error| error.to_string());
+            return Ok(measured_budget(number(total)?, number(largest_call)?));
+        }
+    }
+    Err(format!("budgets.tsv stages no budget for {test}"))
 }
 
 /// A node of `narrow-windows.tsv`: reached by `root_move` from `root`, with
@@ -554,6 +588,43 @@ fn check_refused(node: &StagedNode, refuse_at: u64) -> Result<(), String> {
              before {before:?}",
             node.name, found.score, found.asked
         ));
+    }
+    Ok(())
+}
+
+/// An interrupt at the `refuse_at` ask counts no node for the move it
+/// refuses: only the moves played before it.
+fn check_refused_uncounted(node: &StagedNode, refuse_at: u64) -> Result<(), String> {
+    let (_, mut memory) = tables_for(node)?.pop().ok_or("no table")?;
+    let found = search_node_then(
+        &mut memory,
+        &node.position,
+        (node.remaining, node.window),
+        refuse_at,
+        |_| (),
+    )
+    .0;
+    if found.score.is_some() || found.asked != refuse_at || found.nodes + 1 != refuse_at {
+        return Err(format!(
+            "{} refused at {refuse_at}: score {:?}, asked {}, {} nodes counted",
+            node.name, found.score, found.asked, found.nodes
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn an_interrupt_at_any_move_counts_no_node_for_the_refused_move() -> TestResult {
+    let _budget = staged_budget("refused_uncounted")?;
+    for node in staged_nodes()?
+        .iter()
+        .filter(|node| SWEPT.contains(&node.name))
+    {
+        let (_, mut memory) = tables_for(node)?.pop().ok_or("no table")?;
+        let all = search_node(&mut memory, &node.position, node.remaining, node.window).nodes;
+        for refuse_at in 1..=all {
+            check_refused_uncounted(node, refuse_at)?;
+        }
     }
     Ok(())
 }

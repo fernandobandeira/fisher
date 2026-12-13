@@ -1,5 +1,6 @@
 #![cfg(test)]
 
+mod mate;
 mod syzygy;
 pub(super) mod table_size;
 

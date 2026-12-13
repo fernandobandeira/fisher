@@ -667,7 +667,6 @@ fn search_request(
     parameters: &GoParameters,
     requested_variations: NonZeroU8,
 ) -> SearchRequest {
-    // TODO(fisher-6fu): Obey mate.
     SearchRequest {
         eligible_root_moves: eligible_root_moves(&position, &parameters.searchmoves),
         position,
@@ -676,6 +675,7 @@ fn search_request(
         limits: Limits {
             depth: parameters.depth,
             nodes: parameters.nodes,
+            mate: parameters.mate,
             movetime: parameters.movetime.map(Duration::from_millis),
             infinite: parameters.infinite,
             wtime: parameters.wtime.map(Duration::from_millis),

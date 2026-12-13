@@ -116,6 +116,9 @@ impl Game {
 pub struct Limits {
     pub depth: Option<u64>,
     pub nodes: Option<u64>,
+    /// Stop at a finished depth whose top variation has a mate within this
+    /// many moves, for either side. Zero is treated as absent.
+    pub mate: Option<u64>,
     pub movetime: Option<Duration>,
     pub infinite: bool,
     pub wtime: Option<Duration>,
@@ -225,6 +228,7 @@ struct SearchLimits<'a> {
     search_time: Option<Duration>,
     search_time_from_clock: Option<Duration>,
     node_limit: Option<u64>,
+    mate_limit: Option<u64>,
     nodes: u64,
 }
 
@@ -237,11 +241,16 @@ impl<'a> SearchLimits<'a> {
         let limits = &request.limits;
         let time_for_move_from_clock =
             Self::time_for_move_from_clock(limits, request.position.side_to_move());
+        let mate_limit = limits.mate.filter(|&moves| moves > 0);
         Self {
             interrupt: &request.interrupt,
             pondering: &request.pondering,
             was_pondering: request.pondering.load(Ordering::Relaxed),
-            depth_limit: Self::depth_limit(limits, depth_cap, time_for_move_from_clock.is_some()),
+            depth_limit: Self::depth_limit(
+                limits,
+                depth_cap,
+                time_for_move_from_clock.is_some() || mate_limit.is_some(),
+            ),
             search_time: limits
                 .movetime
                 .into_iter()
@@ -251,6 +260,7 @@ impl<'a> SearchLimits<'a> {
             search_time_from_clock: time_for_move_from_clock
                 .map(|time| time.saturating_sub(Self::MARGIN)),
             node_limit: limits.nodes,
+            mate_limit,
             nodes: 0,
         }
     }
@@ -278,13 +288,13 @@ impl<'a> SearchLimits<'a> {
         })
     }
 
-    fn depth_limit(limits: &Limits, depth_cap: u8, has_clock: bool) -> u8 {
+    fn depth_limit(limits: &Limits, depth_cap: u8, has_clock_or_mate: bool) -> u8 {
         const DEFAULT_DEPTH: u8 = 4;
         if let Some(depth) = limits.depth {
             // Clamping to a u8 cap leaves only the low byte populated.
             let [depth, ..] = depth.min(u64::from(depth_cap)).to_le_bytes();
             depth
-        } else if has_clock
+        } else if has_clock_or_mate
             || limits.infinite
             || limits.movetime.is_some()
             || limits.nodes.is_some()
@@ -293,6 +303,12 @@ impl<'a> SearchLimits<'a> {
         } else {
             depth_cap.min(DEFAULT_DEPTH)
         }
+    }
+
+    fn mate_found(&self, score: Score) -> bool {
+        // Round the plies up to moves so a large limit need not be doubled.
+        matches!((score, self.mate_limit), (Score::Mate { plies, .. }, Some(moves))
+            if u64::from(plies).div_ceil(2) <= moves)
     }
 
     fn interrupted(&self) -> bool {
@@ -455,7 +471,7 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
         let Some(result) = result else {
             break;
         };
-        let Some((_, [root_move, replies @ ..])) = result
+        let Some((score, [root_move, replies @ ..])) = result
             .variations
             .first()
             .map(|(score, moves)| (score, moves.as_slice()))
@@ -464,6 +480,7 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
         };
         best_move = *root_move;
         ponder_move = replies.first().copied();
+        let mate_found = limits.mate_found(*score);
         let finished = elapsed();
         last_depth_duration = Some(finished.saturating_sub(started));
         report(
@@ -477,6 +494,9 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
             }),
             tablebase_hits,
         );
+        if mate_found {
+            break;
+        }
     }
     report(
         SearchReport::BestMove(Some(best_move), ponder_move.map(Box::new)),

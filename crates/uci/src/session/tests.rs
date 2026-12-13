@@ -164,14 +164,7 @@ fn assert_depth_request(
         eligible_root_moves: Vec::new(),
         limits: Limits {
             depth: Some(depth),
-            nodes: None,
-            movetime: None,
-            infinite: false,
-            wtime: None,
-            btime: None,
-            winc: None,
-            binc: None,
-            movestogo: None,
+            ..Limits::default()
         },
         requested_variations: NonZeroU8::MIN,
         pondering: Arc::new(AtomicBool::new(false)),

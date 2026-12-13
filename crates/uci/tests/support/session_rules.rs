@@ -28,11 +28,12 @@
 //! A zero depth or node limit permits no searched depth (deepening's
 //! `search`), while pondering too. While pondering no limit of time ends
 //! the search (D112): before `ponderhit`, stop or exit it ends only at its
-//! depth limit, at a node limit, or with no legal move (rule 11).
+//! depth limit, at a node limit, at a finished depth that meets its mate
+//! limit, or with no legal move (rule 11).
 //! After `ponderhit` a `go` with no other limit that can end the search
-//! sooner (a valid `nodes` or `movetime`, or the clock of the side to
-//! move: D51) keeps its depth limit: its `bestmove` follows that depth,
-//! unless stop or exit came first (rules 11 and 12). The tokens of a `go`
+//! sooner (a valid `nodes`, positive `mate`, valid `movetime`, or the clock
+//! of the side to move: D51) keeps its depth limit. Its `bestmove` follows
+//! that depth unless stop or exit came first (rules 11 and 12). The tokens of a `go`
 //! are read in order: a parameter's value is the token after it, and an
 //! unknown word or invalid value is ignored. See `go_parameters`.
 //! A ponder move, when a `bestmove` names one, must be legal after the move
@@ -237,17 +238,18 @@ impl Search {
     }
 
     /// Whether the search may end before its depth limit with no stop or
-    /// exit: a node limit may end it at any point, and a time limit once
-    /// it is not pondering (D112).
+    /// exit. A node limit may end it at any point, a mate limit at a
+    /// finished depth, and a time limit once it is not pondering (D112).
     fn short_of_its_depth(&self, pondering: bool) -> bool {
         self.finished_depth < self.limits.depth
             && !self.limits.nodes
+            && !self.limits.mate
             && (pondering || !self.limits.time)
     }
 
     /// Rule 11 and D112: while pondering no limit of time ends the search.
     /// Before `ponderhit`, stop or exit, a search with a legal move reports
-    /// `BestMove` only at its depth limit or under a node limit.
+    /// `BestMove` only at its depth limit or under a node or mate limit.
     fn ended_while_pondering(
         &self,
         best_move: Option<&rules::Move>,
@@ -261,7 +263,7 @@ impl Search {
         {
             return Err((
                 11,
-                "pondering ended short of its depth with no node limit, stop or exit",
+                "pondering ended short of its depth with no node or mate limit, stop or exit",
             ));
         }
         Ok(())
@@ -918,6 +920,9 @@ struct Limits {
     /// A valid `nodes`: it may end the search at any point, pondering or
     /// not (D112).
     nodes: bool,
+    /// A positive `mate`: it may end the search at a finished depth,
+    /// even while pondering (fisher-6fu).
+    mate: bool,
     /// A valid `movetime`, or the clock of the side to move: it ends the
     /// search only once it is not pondering (D112).
     time: bool,
@@ -936,25 +941,25 @@ struct Limits {
 ///
 /// The depth limit is the last valid `depth`, capped at 255 plies (D23).
 /// With none, it is the default depth of 4 when nothing else can end the
-/// search (D28: no valid `nodes` or `movetime`, no clock of the side to
-/// move, no `infinite`), and the cap of 255 otherwise. A zero depth or node
-/// limit permits no searched depth (deepening's `search`), so either makes
-/// the depth limit 0.
+/// search (D28: no valid `nodes` or `movetime`, no positive `mate`, no
+/// clock of the side to move, no `infinite`), and the cap of 255 otherwise.
+/// A zero depth or node limit permits no searched depth (deepening's
+/// `search`), so either makes the depth limit 0.
 ///
 /// The depth holds the search only when no other limit can end it sooner:
-/// a valid `nodes` or `movetime`, or the clock of the side to move (D7, D23,
-/// D51). An increment or `movestogo` alone sets no time, and neither does
-/// the other side's clock (D50, D51). `searchmoves` takes the moves after it
+/// a valid `nodes` or `movetime`, a positive `mate`, or the clock of the
+/// side to move (D7, D23, D51, fisher-6fu). An increment or `movestogo` alone
+/// sets no time, and neither does the other side's clock (D50, D51).
+/// `searchmoves` takes the moves after it
 /// and ends at the first word that is not one; with no legal listed move
 /// every legal move is searched, so it never ends a search early
-/// (expectations/searchmoves/README.md). `mate` is ignored at this revision
-/// (D7): fisher-6fu, which makes fisher obey it, must count a valid `mate`
-/// here as a limit that can end the search early.
+/// (expectations/searchmoves/README.md).
 fn go_parameters<'a>(words: impl Iterator<Item = &'a str>, side_to_move: Color) -> GoParameters {
     let mut words = words.peekable();
     let mut go = GoParameters::default();
     let mut depth = None;
     let mut nodes = None;
+    let mut mate = None;
     let own_clock = match side_to_move {
         Color::White => "wtime",
         Color::Black => "btime",
@@ -971,6 +976,7 @@ fn go_parameters<'a>(words: impl Iterator<Item = &'a str>, side_to_move: Color) 
             }
             "depth" => depth = number(&mut words).or(depth),
             "nodes" => nodes = number(&mut words).or(nodes),
+            "mate" => mate = number(&mut words).or(mate),
             "movetime" => go.limits.time |= number(&mut words).is_some(),
             "wtime" | "btime" => {
                 // D51: a clock below zero is read as zero, which still
@@ -978,14 +984,19 @@ fn go_parameters<'a>(words: impl Iterator<Item = &'a str>, side_to_move: Color) 
                 let clock = words.next_if(|token| clock_value(token)).is_some();
                 go.limits.time |= clock && word == own_clock;
             }
-            "winc" | "binc" | "movestogo" | "mate" => {
+            "winc" | "binc" | "movestogo" => {
                 let _value = number(&mut words);
             }
             _ => {}
         }
     }
     go.limits.nodes = nodes.is_some();
-    go.limits.depth = depth_limit(depth, nodes, go.limits.time || go.infinite);
+    go.limits.mate = mate.is_some_and(|moves| moves > 0);
+    go.limits.depth = depth_limit(
+        depth,
+        nodes,
+        go.limits.mate || go.limits.time || go.infinite,
+    );
     go
 }
 
@@ -997,13 +1008,13 @@ fn number<'a>(words: &mut Peekable<impl Iterator<Item = &'a str>>) -> Option<u64
 }
 
 /// The depth limit of a `go` with these `depth` and `nodes` values, and
-/// whether a time limit or `infinite` can end it instead (`go_parameters`).
-fn depth_limit(depth: Option<u64>, nodes: Option<u64>, time_or_infinite: bool) -> u8 {
+/// whether `mate`, a time limit or `infinite` lifts the default depth.
+fn depth_limit(depth: Option<u64>, nodes: Option<u64>, lifts_default: bool) -> u8 {
     match (depth, nodes) {
         (_, Some(0)) => 0,
         (Some(depth), _) => u8::try_from(depth).unwrap_or(u8::MAX),
         (None, Some(_)) => u8::MAX,
-        (None, None) if time_or_infinite => u8::MAX,
+        (None, None) if lifts_default => u8::MAX,
         (None, None) => DEFAULT_DEPTH,
     }
 }

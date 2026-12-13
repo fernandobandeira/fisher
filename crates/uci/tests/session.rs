@@ -37,6 +37,7 @@ fn session_reports_the_scripted_search() -> io::Result<()> {
                 Limits {
                     depth: Some(2),
                     nodes: Some(440),
+                    mate: None,
                     movetime: Some(Duration::from_millis(50)),
                     infinite: true,
                     wtime: Some(Duration::from_millis(1000)),

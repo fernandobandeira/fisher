@@ -19,12 +19,12 @@ files hold the sessions that the stop must pass and the values they expect.
 
 | File | What it holds |
 |---|---|
-| [`stops-mating.uci`](stops-mating.uci) | Two searches where fisher mates: `go mate 1` stopping at a mate in one on depth 1, `go mate 2 depth 6` stopping at a mate in two on depth 3. |
-| [`stops-mated.uci`](stops-mated.uci) | Two searches where fisher is mated: `go mate 1` stopping at mate -1 on depth 2, bare `go mate 3` stopping at mate -3 on depth 6. |
-| [`beyond-limit.uci`](beyond-limit.uci) | `go mate 1` on the two mates in two, for each color, reaching its depth limit. |
-| [`mate-zero.uci`](mate-zero.uci) | `go mate 0` treated as absent: the default depth of 4. |
-| [`go-infinite-mate.uci`](go-infinite-mate.uci) | `go infinite mate 1`: the mate stops the deepening at depth 1, and the move is held until `stop`. |
-| [`interrupted-depth.uci`](interrupted-depth.uci) | `go mate 2 nodes 48`: the node limit interrupts depth 2 after its mating root move was scored; the move of depth 1 is kept. |
+| [`stops-mating.uci`](../uci/go-mate/stops-mating.uci) | Two searches where fisher mates: `go mate 1` stopping at a mate in one on depth 1, `go mate 2 depth 6` stopping at a mate in two on depth 3. |
+| [`stops-mated.uci`](../uci/go-mate/stops-mated.uci) | Two searches where fisher is mated: `go mate 1` stopping at mate -1 on depth 2, bare `go mate 3` stopping at mate -3 on depth 6. |
+| [`beyond-limit.uci`](../uci/go-mate/beyond-limit.uci) | `go mate 1` on the two mates in two, for each color, reaching its depth limit. |
+| [`mate-zero.uci`](../uci/go-mate/mate-zero.uci) | `go mate 0` treated as absent: the default depth of 4. |
+| [`go-infinite-mate.uci`](../uci/go-mate/go-infinite-mate.uci) | `go infinite mate 1`: the mate stops the deepening at depth 1, and the move is held until `stop`. |
+| [`interrupted-depth.uci`](../uci/go-mate/interrupted-depth.uci) | `go mate 2 nodes 48`: the node limit interrupts depth 2 after its mating root move was scored; the move of depth 1 is kept. |
 | [`go-parameters-mate.txt`](go-parameters-mate.txt) | Not a session. The block that replaces the ignored `go mate 1` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): `go mate 1 depth 5` from the starting position. |
 | [`reference.txt`](reference.txt) | The plain-minimax reference: its script, its output for every position here, and how the positions were found. fisher-esh.2 added the switch `--past-the-horizon` to `minimax.py` for fisher-esh.3 ([`../past-the-horizon/`](../past-the-horizon/README.md)), and fisher-b2e.2 the switch `--evaluation=tables`; without them the output is unchanged. Its last section holds fisher-ycgn's runs with both switches, the check with the second occurrence (D121), the node counts of the new interrupted fixture and the searches that found the new positions. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for each case, one fresh process each, and the script that ran them. |

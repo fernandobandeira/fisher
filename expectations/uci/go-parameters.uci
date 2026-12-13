@@ -96,13 +96,16 @@
 < info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 # UCI bestmove and D5. D51 supplies no limit from the clocks here.
 < bestmove {legal}
-> go mate 1
-# D28 and fisher-5sg decision 10. See the README for the per-ply counts.
+> go mate 1 depth 5
+# fisher-6fu: no mate within two plies, so depth 5 ends the search. No
+# root move scores a mate at any depth to 5; see the README beside this block.
 < info depth 1 multipv 1 score cp 36 nodes 20 nps {nps} time {time} pv {pv}
 < info depth 2 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 3 multipv 1 score cp 35 nodes {nodes} nps {nps} time {time} pv {pv}
 < info depth 4 multipv 1 score cp 0 nodes {nodes} nps {nps} time {time} pv {pv}
-# UCI bestmove and D5. D28 and fisher-5sg leave this parameter deferred.
+< info depth 5 multipv 1 score cp 33 nodes {nodes} nps {nps} time {time} pv {pv}
+# UCI bestmove and D5. Three root moves tie at depth 5; the reference does
+# not choose among them.
 < bestmove {legal}
 > go searchmoves d2d4
 # fisher-7vo: d2d4 is the only eligible root move. D28 keeps the default

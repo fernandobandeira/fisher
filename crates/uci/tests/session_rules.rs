@@ -2022,8 +2022,7 @@ const POSITION_W: Event<'_> = Command("position fen 7K/8/5k1q/8/8/8/8/8 w - - 0 
 // ignore it"); searchmoves takes the moves after it (fisher-7vo), and with no
 // legal listed move every legal move is searched; of the clocks only the
 // side to move's counts (D51), and an increment alone sets no time (D50);
-// mate is ignored at this revision (D7): fisher-6fu, which obeys it, turns
-// the mate case below to accepted at depth 1 (expectations/pondering/
+// mate may end a search early when positive (expectations/pondering/
 // README.md, Activation). Of two values for one parameter the later valid
 // one counts, as Stockfish 19 reads them.
 #[test]
@@ -2043,7 +2042,8 @@ fn ponderhit_is_judged_by_the_limits_that_can_end_a_search() {
         (11, "go depth 5 winc 10 ponder"),
         (11, "go depth 5 binc 10 movestogo 5 ponder"),
         (11, "go depth 5 wtime 1 ponder"),
-        (11, "go depth 5 mate 2 ponder"),
+        (11, "go depth 5 mate 0 ponder"),
+        (11, "go depth 5 mate 2 mate 0 ponder"),
         (11, "go depth 1 depth 5 ponder"),
     ] {
         rejects(rule, go, &record(go, 1, &[PONDERHIT]));
@@ -2062,6 +2062,7 @@ fn ponderhit_is_judged_by_the_limits_that_can_end_a_search() {
     for go in [
         "go depth 5 nodes 30 ponder",
         "go depth 5 nodes bogus nodes 30 ponder",
+        "go depth 5 mate 2 ponder",
         "go depth 5 movetime 100 ponder",
         "go depth 5 btime 1 ponder",
         "go depth 5 btime 1 btime bogus ponder",
@@ -2086,6 +2087,7 @@ fn ponderhit_is_judged_by_the_limits_that_can_end_a_search() {
         ]
     };
     accepts(&held("go depth 5 nodes 30 ponder"));
+    accepts(&held("go depth 5 mate 2 ponder"));
     rejects(
         11,
         "go depth 5 nodes bogus ponder",

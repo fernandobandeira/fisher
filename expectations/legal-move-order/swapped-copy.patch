@@ -1,11 +1,11 @@
 diff --git a/crates/rules/src/legal_moves.rs b/crates/rules/src/legal_moves.rs
-index 827439b4..d36e2320 100644
+index fe76378b..ef1ba1b8 100644
 --- a/crates/rules/src/legal_moves.rs
 +++ b/crates/rules/src/legal_moves.rs
-@@ -437,11 +437,12 @@ impl PseudoLegalMove {
+@@ -569,11 +569,12 @@ impl PseudoLegalMove {
  
      fn push_pawn_move(moves: &mut Vec<Self>, to: Square, color: Color) {
-         if to.rank.0 == color.opposite().home_rank() {
+         if color.is_promotion_rank(to) {
 +            // The swapped copy of fisher-8mk.1: the knight before the bishop.
              for promotion in [
                  Promotion::Queen,

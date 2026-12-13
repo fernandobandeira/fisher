@@ -28,6 +28,7 @@ mod cutoffs_inside;
 mod exchanges;
 mod mates;
 mod moved;
+mod node_check;
 mod print;
 mod replay;
 pub(super) mod staged;
@@ -45,6 +46,7 @@ use super::{
     draw_policy::drawn_by_rule_or_second_occurrence,
     draw_rules::drawn_by_rule,
     draws::uci_score,
+    observer,
     plain_minimax::{
         Horizon, PastTheHorizon, Rules, chess_position,
         drawn_by_rule_or_second_occurrence_below_the_root, past_the_horizon_answer,
@@ -56,6 +58,8 @@ use crate::{FinishedResult, MoveOrderMemory, Score, SearchResult, TranspositionT
 /// A search as the staged checks call it: the earlier positions, the root,
 /// the depth and the number of variations requested.
 type Search = dyn Fn(&[Position], &Position, u8, NonZeroU8) -> Option<FinishedResult>;
+type CheckedSearch<'a> =
+    dyn Fn(&[Position], &Position, u8, NonZeroU8) -> Result<Option<FinishedResult>, String> + 'a;
 
 /// One finished depth of the search that `search` exports, given the
 /// earlier positions, with a table of no entries and fresh move order
@@ -73,7 +77,7 @@ pub(super) fn exported(
         requested,
         &mut MoveOrderMemory::default(),
         &mut TranspositionTable::with_entries(0),
-        crate::tests::node_budget::with_node_budget(|| false),
+        observer::asking(crate::tests::node_budget::with_node_budget(|| false)),
     )
 }
 
@@ -172,8 +176,9 @@ fn standing_in(
 /// reference's best, no chosen move at a root with no legal move, a node
 /// count of at least the number of root moves, the replay of the principal
 /// variation past the horizon, and the score of every prefix of it. Against
-/// the reference without cutoffs, the node count is also at most the
-/// reference's count, which plays every move. With a variation for every
+/// the reference without cutoffs, every play of a real search is checked
+/// by variation (D190). The reference standing in still has the upper
+/// bound from D152. With a variation for every
 /// root move: each root move's score is the reference's (D152), and each
 /// variation replays past the horizon.
 pub(super) fn compare(
@@ -184,13 +189,56 @@ pub(super) fn compare(
     position: &Position,
     depth: u8,
 ) -> Result<(), String> {
+    compare_with(search, draws, horizon, earlier, position, depth, false)
+}
+
+fn compare_standing_in(
+    search: &Search,
+    draws: Draws,
+    horizon: Horizon,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> Result<(), String> {
+    compare_with(search, draws, horizon, earlier, position, depth, true)
+}
+
+fn compare_with(
+    search: &Search,
+    draws: Draws,
+    horizon: Horizon,
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+    reference_standing_in: bool,
+) -> Result<(), String> {
     let case = format!(
         "{} after {} earlier positions at depth {depth}",
         position.to_fen(),
         earlier.len()
     );
     let expected = reference(draws, horizon, earlier, position, depth);
-    let finished = search(earlier, position, depth, NonZeroU8::MIN)
+    let variations = if horizon == Horizon::LookPast && !reference_standing_in {
+        let variations = node_check::variations(draws, earlier, position, depth);
+        if u64::try_from(variations.len()) != Ok(expected.minimax.nodes) {
+            return Err(format!(
+                "{case}: the reference counts {} nodes, its variation walk has {}",
+                expected.minimax.nodes,
+                variations.len()
+            ));
+        }
+        Some(variations)
+    } else {
+        None
+    };
+    let checked = |earlier: &[Position], position: &Position, depth, requested| match &variations {
+        Some(variations) => {
+            node_check::observe(search, earlier, position, depth, requested, variations)
+                .map_err(|error| format!("{case}: {error}"))
+        }
+        None => Ok(search(earlier, position, depth, requested)),
+    };
+    let finished = checked(earlier, position, depth, NonZeroU8::MIN)?
         .ok_or_else(|| format!("{case}: no finished depth"))?;
     let result = SearchResult::from(finished.clone());
     if result.score != expected.minimax.score {
@@ -201,10 +249,10 @@ pub(super) fn compare(
         ));
     }
     check_chosen_move(&case, &result, &expected)?;
-    // Every root move is played. Only the reference without cutoffs plays
-    // every move below, so only its count bounds the search's from above.
+    // Every root move is played. The upper count still judges the reference
+    // standing in for the search.
     let root_moves = u64::try_from(expected.minimax.root_moves.len()).unwrap_or(u64::MAX);
-    let most = if horizon == Horizon::LookPast {
+    let most = if horizon == Horizon::LookPast && reference_standing_in {
         expected.minimax.nodes
     } else {
         u64::MAX
@@ -240,7 +288,7 @@ pub(super) fn compare(
             .map_err(|error| format!("{case}: {error}"))?;
     }
     check_every_root_move(
-        search, draws, horizon, &case, &expected, earlier, position, depth,
+        &checked, draws, horizon, &case, &expected, earlier, position, depth,
     )
 }
 
@@ -274,7 +322,7 @@ fn check_selective_depth(result: &FinishedResult, most: u8) -> Result<(), String
     reason = "the case, its reference and its history, as `compare` holds them"
 )]
 fn check_every_root_move(
-    search: &Search,
+    search: &CheckedSearch<'_>,
     draws: Draws,
     horizon: Horizon,
     case: &str,
@@ -287,7 +335,7 @@ fn check_every_root_move(
     let Some(requested) = NonZeroU8::new(u8::try_from(count).unwrap_or(u8::MAX)) else {
         return Ok(());
     };
-    let all = search(earlier, position, depth, requested)
+    let all = search(earlier, position, depth, requested)?
         .ok_or_else(|| format!("{case}: no finished depth with {count} variations"))?;
     if all.variations.len() != count {
         return Err(format!(

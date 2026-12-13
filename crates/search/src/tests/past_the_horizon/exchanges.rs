@@ -10,7 +10,7 @@ use std::error::Error;
 
 use rules::Position;
 
-use super::{Draws, Search, compare, exported, one_variation, standing_in};
+use super::{Draws, Search, compare, compare_standing_in, exported, one_variation, standing_in};
 use crate::tests::{
     comparison::move_text,
     draws::{data_lines, uci_score},
@@ -86,10 +86,14 @@ fn check_exchange(search: &Search, exchange: &Exchange<'_>) -> Result<(), String
 /// Every exchange's check and the comparison with the reference, the first
 /// error of each, or "" where both pass.
 fn errors(search: &Search) -> Result<Vec<String>, Box<dyn Error>> {
-    errors_of(search, EXCHANGES)
+    errors_of(search, EXCHANGES, true)
 }
 
-fn errors_of(search: &Search, staged: &'static str) -> Result<Vec<String>, Box<dyn Error>> {
+fn errors_of(
+    search: &Search,
+    staged: &'static str,
+    reference_standing_in: bool,
+) -> Result<Vec<String>, Box<dyn Error>> {
     Ok(exchanges_of(staged)?
         .iter()
         .map(|exchange| {
@@ -97,6 +101,11 @@ fn errors_of(search: &Search, staged: &'static str) -> Result<Vec<String>, Box<d
                 .and_then(|()| {
                     let position =
                         Position::from_fen(exchange.fen).map_err(|error| error.to_string())?;
+                    let compare = if reference_standing_in {
+                        compare_standing_in
+                    } else {
+                        compare
+                    };
                     compare(
                         search,
                         Draws::SecondOccurrence,
@@ -163,6 +172,7 @@ fn broken_references_at_the_exchanges(
             errors_of(
                 &standing_in(Draws::SecondOccurrence, Horizon::Broken(breakage)),
                 staged,
+                true,
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -206,7 +216,7 @@ const BROKEN: [[&str; 7]; 4] = [
 
 #[test]
 fn the_search_meets_every_exchange() -> TestResult {
-    let errors = errors(&exported)?;
+    let errors = errors_of(&exported, EXCHANGES, false)?;
     assert_eq!(errors, [""; 7]);
     Ok(())
 }

@@ -257,8 +257,28 @@ move's score is still exact. The comparison asks the search once for one
 variation, for the score, the chosen root move, the nodes and the principal
 variation, and once for a variation per root move, and requires every root
 move's score to be the reference's. It keeps the number of root moves as the
-lower bound on nodes; only the upper bound needs the reference without
-cutoffs.
+lower bound on nodes. Under D152 the reference without cutoffs also supplied
+the upper bound on the node count.
+
+**The owner's decision (D190).** When the reference without cutoffs judges
+a real search in `compare`, each counted node must correspond to a move
+actually played after the interrupt callback allows it. A refusal counts
+nothing. Each complete variation from the root must be among those plain
+minimax plays, with promotions and with the same stops for draws and the
+second occurrence. Variations that reach one position stay separate. A
+repeat requires a permitted retry of the position reached by one play in
+its actual parent search, after the first search returns and before another
+move is played there. The retry keeps the depth and counts its descendants
+as they are played. The retained search permits no retries. The candidate
+for fisher-2a6.2 enables its retry rule explicitly. The reference standing
+in for the search still uses the D152 upper bound and the comparisons with
+cutoffs keep their existing checks.
+
+The checks read the test-only observer from fisher-2a6.1. The retry check
+reconstructs legal order and tie entitlement from the observed moves and
+returns with fresh move order memory, a transposition table of zero entries
+and no tablebases. The [staged cases](node-check/README.md) give the independent
+variations and worked traces for the check.
 
 **Where each check runs.** The mutation job runs the tests of `search` once
 per mutant, so a test that takes more than a couple of seconds in debug does

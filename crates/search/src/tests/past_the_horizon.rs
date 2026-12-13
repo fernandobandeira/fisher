@@ -233,7 +233,12 @@ fn compare_with(
     };
     let checked = |earlier: &[Position], position: &Position, depth, requested| match &variations {
         Some(variations) => {
-            node_check::observe(search, earlier, position, depth, requested, variations)
+            let game = node_check::Game {
+                draws,
+                earlier,
+                root: position,
+            };
+            node_check::observe(search, game, depth, requested, variations)
                 .map_err(|error| format!("{case}: {error}"))
         }
         None => Ok(search(earlier, position, depth, requested)),

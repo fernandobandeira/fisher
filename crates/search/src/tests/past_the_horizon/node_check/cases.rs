@@ -3,7 +3,7 @@ use std::error::Error;
 
 use rules::Position;
 
-use super::{Below, Draws, Variations, variations};
+use super::{Below, Draws, Game, Variations, variations};
 use crate::tests::draws::{data_lines, game_after};
 
 const CASES: &str =
@@ -19,6 +19,16 @@ pub(super) struct Case {
     pub(super) root: Position,
     pub(super) depth: u8,
     pub(super) expected: Variations,
+}
+
+impl Case {
+    pub(super) fn game(&self) -> Game<'_> {
+        Game {
+            draws: Draws::SecondOccurrence,
+            earlier: &self.earlier,
+            root: &self.root,
+        }
+    }
 }
 
 fn staged_variations(name: &str) -> Result<Variations, Box<dyn Error>> {
@@ -163,5 +173,24 @@ fn the_search_obeys_the_node_check_on_the_staged_cases() -> Result<(), Box<dyn E
         )
         .map_err(|error| format!("{}: {error}", case.name))?;
     }
+    Ok(())
+}
+
+#[test]
+fn observing_the_search_rejects_a_missing_staged_variation() -> Result<(), Box<dyn Error>> {
+    let mut case = cases()?
+        .into_iter()
+        .find(|case| case.name == "checkmate-on-the-hundredth-ply-depth-2")
+        .ok_or("missing staged case")?;
+    assert_eq!(case.expected.remove("a1a2"), Some(Below::HalfmoveClock));
+    let error = super::observe(
+        &super::super::exported,
+        case.game(),
+        case.depth,
+        std::num::NonZeroU8::MIN,
+        &case.expected,
+    )
+    .expect_err("observe accepted a real search with a missing staged variation");
+    assert!(error.contains("a1a2 outside plain minimax"), "{error}");
     Ok(())
 }

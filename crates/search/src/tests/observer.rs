@@ -13,8 +13,9 @@
 //!   plays, with the move in full and the positions before and after. It is
 //!   the only place `search` turns a move into a position, so a move played
 //!   outside `play_move` is recorded too.
-//! - `play_move` calls [`counted`] just after the play, with the cumulative
-//!   node count before any draw check, child search or next callback.
+//! - `play_move` samples the cumulative node count before the interrupt
+//!   callback and just after a successful play, before any draw check or
+//!   child search.
 //! - `search_move` in `lib.rs` calls [`enter`] and [`leave`] around its call
 //!   of `search`: one attempt for each search of the position a move leads
 //!   to, with its ply, bounds, remaining depth and outcome.
@@ -128,6 +129,8 @@ pub(crate) enum Event {
 pub(crate) struct Record {
     pub(crate) events: Vec<Event>,
     pub(crate) plays: Vec<Play>,
+    /// The cumulative node count sampled just before each callback.
+    pub(crate) nodes_before_ask: Vec<Option<u64>>,
     nodes_after_play: Vec<Option<u64>>,
     pub(crate) attempts: Vec<Attempt>,
     /// How many asks there were, and how many of them refused.
@@ -201,6 +204,7 @@ impl Record {
 
 struct Recorder {
     record: Record,
+    nodes_before_ask: Option<u64>,
     /// The current variation from the observed root: each position on it,
     /// and the play that led to it.
     path: Vec<(Position, Reached)>,
@@ -245,6 +249,7 @@ pub(crate) fn observe<T>(root: &Position, search: impl FnOnce() -> T) -> (T, Rec
         assert!(recorder.is_none(), "an observation is already open");
         *recorder = Some(Recorder {
             record: Record::default(),
+            nodes_before_ask: None,
             path: vec![(*root, Reached::Root)],
             open: Vec::new(),
         });
@@ -308,6 +313,11 @@ pub(crate) fn counted(nodes: u64) {
             *sample = Some(nodes);
         }
     });
+}
+
+/// Samples the actual search count before calling the interrupt callback.
+pub(crate) fn before_ask(nodes: u64) {
+    with_recorder(|recorder| recorder.nodes_before_ask = Some(nodes));
 }
 
 /// Called before a search of `position` at `ply` with `bounds` and
@@ -379,6 +389,10 @@ pub(crate) fn leave(
 pub(crate) fn asked(refused: bool) {
     with_recorder(|recorder| {
         recorder.record.events.push(Event::Ask { refused });
+        recorder
+            .record
+            .nodes_before_ask
+            .push(recorder.nodes_before_ask.take());
         recorder.record.asks += 1;
         recorder.record.refusals += usize::from(refused);
     });

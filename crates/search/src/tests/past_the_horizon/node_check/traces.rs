@@ -253,7 +253,7 @@ fn check(case: &Case, nodes: u64, record: &Record) -> Result<(), String> {
     )?;
     attempts::check(
         record,
-        &case.root,
+        case.game(),
         case.depth,
         NonZeroU8::MIN,
         &case.expected,
@@ -286,7 +286,7 @@ fn the_staged_searches_accept_both_permitted_retries_and_one_search_per_move() -
             // permission for its second search.
             let error = attempts::check(
                 &record,
-                &case.root,
+                case.game(),
                 case.depth,
                 NonZeroU8::MIN,
                 &case.expected,
@@ -352,7 +352,7 @@ fn a_refusal_charges_only_the_plays_before_it() -> TestResult {
     observer::check_charges(&record, progress.nodes, asks)?;
     attempts::check(
         &record,
-        &case.root,
+        case.game(),
         case.depth,
         NonZeroU8::MIN,
         &case.expected,

@@ -43,6 +43,13 @@ impl Below {
 
 pub(super) type Variations = BTreeMap<String, Below>;
 
+#[derive(Clone, Copy)]
+pub(super) struct Game<'a> {
+    pub(super) draws: Draws,
+    pub(super) earlier: &'a [Position],
+    pub(super) root: &'a Position,
+}
+
 /// The move walk of unpruned plain minimax, with shakmaty's legal moves
 /// and the reference's draw rules. The key is the whole variation in UCI
 /// notation, including promotions. A draw is included and has no children.
@@ -123,23 +130,16 @@ fn walk(
 
 pub(super) fn observe(
     search: &Search,
-    earlier: &[Position],
-    position: &Position,
+    game: Game<'_>,
     depth: u8,
     requested: NonZeroU8,
     variations: &Variations,
 ) -> Result<Option<FinishedResult>, String> {
-    let (finished, record) =
-        observer::observe(position, || search(earlier, position, depth, requested));
+    let (finished, record) = observer::observe(game.root, || {
+        search(game.earlier, game.root, depth, requested)
+    });
     if let Some(result) = &finished {
-        check(
-            &record,
-            result.nodes,
-            position,
-            depth,
-            requested,
-            variations,
-        )?;
+        check(&record, result.nodes, game, depth, requested, variations)?;
         if record.refusals != 0 {
             return Err("a refused move supplied a finished depth".to_owned());
         }
@@ -150,7 +150,7 @@ pub(super) fn observe(
 fn check(
     record: &Record,
     nodes: u64,
-    position: &Position,
+    game: Game<'_>,
     depth: u8,
     requested: NonZeroU8,
     variations: &Variations,
@@ -162,7 +162,7 @@ fn check(
     )?;
     attempts::check(
         record,
-        position,
+        game,
         depth,
         requested,
         variations,

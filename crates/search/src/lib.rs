@@ -823,6 +823,8 @@ fn play_move(
         &mut dyn FnMut() -> Result<(), DepthError>,
     ) -> Result<i32, DepthError>,
 ) -> Result<i32, DepthError> {
+    #[cfg(test)]
+    tests::observer::before_ask(progress.nodes);
     before_node()?;
     progress.nodes += 1;
     progress.selective_depth = progress.selective_depth.max(ply);

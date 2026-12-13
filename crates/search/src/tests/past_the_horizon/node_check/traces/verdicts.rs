@@ -508,7 +508,7 @@ fn inner_too_early(case: &Case) -> Result<Vec<Step>, Box<dyn Error>> {
 fn check_attempts(case: &Case, record: &Record) -> Result<(), String> {
     attempts::check(
         record,
-        &case.root,
+        case.game(),
         case.depth,
         NonZeroU8::MIN,
         &case.expected,
@@ -653,7 +653,7 @@ fn enabling_retries_keeps_full_bounds_at_depth_two() -> TestResult {
     observer::check_charges(&record, result.nodes, result.nodes)?;
     attempts::check(
         &record,
-        &case.root,
+        case.game(),
         case.depth,
         NonZeroU8::MIN,
         &case.expected,
@@ -701,7 +701,7 @@ fn the_live_verifier_checks_charges_before_attempts() -> TestResult {
         super::super::check(
             record,
             nodes,
-            &case.root,
+            case.game(),
             case.depth,
             NonZeroU8::MIN,
             &case.expected,
@@ -720,6 +720,16 @@ fn the_live_verifier_checks_charges_before_attempts() -> TestResult {
     }
     // Keep every charge intact but give the first root move a narrower
     // window. The live verifier must reach the attempt check as well.
+    let mut early_charge = record.clone();
+    *early_charge
+        .nodes_before_ask
+        .first_mut()
+        .ok_or("no first ask")? = Some(1);
+    disprove(
+        "a node charged before the callback",
+        verify(&early_charge, result.nodes),
+        "ask 0: 1 nodes before the callback, expected 0",
+    );
     let mut broken = record;
     let first = broken.attempts.first_mut().ok_or("no root attempt")?;
     first.bounds.0 += 1;

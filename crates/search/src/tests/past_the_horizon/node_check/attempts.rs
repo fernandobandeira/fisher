@@ -3,14 +3,19 @@ use std::{cmp::Reverse, iter::Peekable, num::NonZeroU8, slice};
 
 use rules::{Move, Position, Promotion};
 
+mod retry_tests;
+
 use super::{
-    Below, Variations,
+    Below, Game, Variations,
     observer::{Event, Marks, Outcome, Reached, Record},
 };
 use crate::{
     history::History,
     move_order::{KillerMoves, ordered_moves, piece_taken},
-    tests::comparison::move_text,
+    tests::{
+        comparison::{move_text, score_value, seen_from_root},
+        plain_minimax::{Horizon, past_the_horizon_answer},
+    },
 };
 
 const WIDEST: i32 = i32::MAX;
@@ -34,24 +39,14 @@ pub(super) const SEARCH_RULE: Rule = Rule::Search {
 
 pub(super) fn check(
     record: &Record,
-    root: &Position,
+    game: Game<'_>,
     depth: u8,
     requested: NonZeroU8,
     variations: &Variations,
     rule: Rule,
 ) -> Result<(), String> {
-    let mut replay = Replay {
-        record,
-        events: record.events.iter().peekable(),
-        marks: Marks::default(),
-        entered: 0,
-        variations,
-        depth,
-        rule,
-        history: History::default(),
-        killers: vec![KillerMoves::default(); usize::from(depth)],
-    };
-    replay.root(root, usize::from(requested.get()))?;
+    let mut replay = Replay::new(record, game, depth, variations, rule);
+    replay.root(game.root, usize::from(requested.get()))?;
     if replay.events.next().is_some()
         || replay.marks.plays != record.plays.len()
         || replay.marks.asks != record.asks
@@ -68,6 +63,7 @@ struct Replay<'a> {
     events: Peekable<slice::Iter<'a, Event>>,
     marks: Marks,
     entered: usize,
+    game: Game<'a>,
     variations: &'a Variations,
     depth: u8,
     rule: Rule,
@@ -90,7 +86,28 @@ struct Best {
     quiet: bool,
 }
 
-impl Replay<'_> {
+impl<'a> Replay<'a> {
+    fn new(
+        record: &'a Record,
+        game: Game<'a>,
+        depth: u8,
+        variations: &'a Variations,
+        rule: Rule,
+    ) -> Self {
+        Self {
+            record,
+            events: record.events.iter().peekable(),
+            marks: Marks::default(),
+            entered: 0,
+            game,
+            variations,
+            depth,
+            rule,
+            history: History::default(),
+            killers: vec![KillerMoves::default(); usize::from(depth)],
+        }
+    }
+
     fn root(&mut self, root: &Position, requested: usize) -> Result<(), String> {
         if self.depth == 0 {
             return Ok(());
@@ -139,6 +156,21 @@ impl Replay<'_> {
     fn next_play(&mut self) -> Result<Option<usize>, String> {
         match self.events.peek().copied() {
             Some(Event::Ask { refused }) => {
+                if matches!(self.rule, Rule::Search { .. }) {
+                    let ask = self.marks.asks;
+                    let expected = self.marks.nodes;
+                    match self.record.nodes_before_ask.get(ask).copied().flatten() {
+                        Some(nodes) if nodes == expected => {}
+                        Some(nodes) => {
+                            return Err(format!(
+                                "ask {ask}: {nodes} nodes before the callback, expected {expected}"
+                            ));
+                        }
+                        None => {
+                            return Err(format!("ask {ask}: no node count before the callback"));
+                        }
+                    }
+                }
                 self.events.next();
                 self.marks.asks += 1;
                 self.marks.refusals += usize::from(*refused);
@@ -410,21 +442,27 @@ impl Replay<'_> {
             ply,
             (-high, -low),
         )?;
-        let retry = self.rule
-            != (Rule::StagedTrace {
-                allow_retries: false,
-            })
-            && !below.drawn()
-            && narrow
-            && first.is_some_and(|score| low < score && score < beta);
-        let score = if retry {
-            self.search_play(
+        let score = if let Some(first) = first.filter(|&score| {
+            self.rule
+                != (Rule::StagedTrace {
+                    allow_retries: false,
+                })
+                && !below.drawn()
+                && narrow
+                && low < score
+                && score < beta
+        }) {
+            let wider = self.search_play(
                 (play, movement, below),
                 position,
                 frame.attempt,
                 ply,
                 (-beta, -low),
-            )?
+            )?;
+            if matches!(self.rule, Rule::Search { .. }) {
+                self.check_retry(play, ply, (low, beta), first, wider)?;
+            }
+            wider
         } else {
             first
         };
@@ -436,4 +474,80 @@ impl Replay<'_> {
         }
         Ok(score)
     }
+
+    /// Both returns and the effective bounds are from the parent's side.
+    fn check_retry(
+        &self,
+        play: usize,
+        ply: u8,
+        (low, beta): (i32, i32),
+        first: i32,
+        wider: Option<i32>,
+    ) -> Result<(), String> {
+        let variation = self
+            .record
+            .variation(play)
+            .ok_or_else(|| format!("play {play}: missing retry variation"))?;
+        let exact = exact_reply(self.game, self.depth, ply, &variation)?;
+        let path = || {
+            variation
+                .iter()
+                .copied()
+                .map(move_text)
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        // The first return was above L in a window only one point wide.
+        // It is a lower bound. This does not give it the exact score.
+        if first > exact {
+            return Err(format!(
+                "play {play}: {}: first retry bound {first} exceeds the exact score {exact} (L {low}, beta {beta})",
+                path(),
+            ));
+        }
+        // The first return already established a score above L, so even a
+        // valid upper bound cannot be the answer to the wider search.
+        if let Some(score) = wider
+            && (score <= low
+                || if score < beta {
+                    score != exact
+                } else {
+                    score > exact
+                })
+        {
+            return Err(format!(
+                "play {play}: {}: wider retry return {score} is inconsistent with the exact score {exact} (L {low}, beta {beta})",
+                path(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// The unpruned reference with the original root's draw rules and all
+/// history up to the retry. Its mate distance starts at the reached node.
+fn exact_reply(game: Game<'_>, depth: u8, ply: u8, variation: &[Move]) -> Result<i32, String> {
+    let mut earlier = game.earlier.to_vec();
+    let mut position = *game.root;
+    for &movement in variation {
+        earlier.push(position);
+        position = position
+            .play(movement)
+            .ok_or_else(|| format!("illegal move in retry: {movement:?}"))?;
+    }
+    let reached = past_the_horizon_answer(
+        game.draws.rules(game.earlier.len()),
+        Horizon::LookPast,
+        &earlier,
+        &position,
+        depth - ply,
+    )
+    .minimax
+    .score;
+    let root_score = score_value(seen_from_root(reached, ply));
+    Ok(if ply.is_multiple_of(2) {
+        -root_score
+    } else {
+        root_score
+    })
 }

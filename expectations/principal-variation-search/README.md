@@ -11,15 +11,20 @@ Every score here comes from python-chess 1.11.2 (Python 3.9.6) through
 `--past-the-horizon` and `--evaluation=tables`: plain minimax with nothing
 pruned (D35, rule 7 of fisher-2aj), the rules past the horizon of D141 to
 D143 and D151, the draws by rule of D119 and PeSTO's evaluation (D162).
-The windows each search must use come from the rule below, applied by hand
-in [`derive.py`](derive.py) to those scores. Nothing here came from
-fisher's search.
+The windows each search must use, and what each search must play one ply
+below a move, come from the rule below, applied by hand in
+[`derive.py`](derive.py) to those scores. No expected value here came from
+fisher's search. Only the node budgets of [`budgets.tsv`](budgets.tsv) were
+counted on fisher's search on main, as the budgets of the existing tests
+were: they bound the work of a test and decide no result.
 
 | File | What it holds |
 |---|---|
-| [`derive.py`](derive.py) | Writes both value files. `--check` exits 1 if either differs from what it writes. |
+| [`derive.py`](derive.py) | Writes the three value files. `--check` exits 1 if any differs from what it writes. |
 | [`narrow-windows.tsv`](narrow-windows.tsv) | 170 nodes, each reached by one move from one of ten roots, with its score from its side to move at a remaining depth of 2 or 3, entered one ply below a root. |
 | [`nodes.tsv`](nodes.tsv) | Seven nodes, with every move's score and the searches the rule makes of their moves, in order, with their bounds. |
+| [`plays.tsv`](plays.tsv) | For each move of the seven nodes, what each of its searches must play one ply below it, every reply's score, and the table entry that answers the first search of one move and not its second. |
+| [`budgets.tsv`](budgets.tsv) | The node budget of each new test, counted on main for the calls the test makes. |
 
 ## Reproduce
 
@@ -27,7 +32,7 @@ From this directory, with python-chess 1.11.2:
 
 ```sh
 python3 -m venv venv && venv/bin/pip install chess==1.11.2
-venv/bin/python -I derive.py --check   # both files unchanged; about 35 s
+venv/bin/python -I derive.py --check   # three files unchanged; about 40 s
 ```
 
 `derive.py` also needs fisher's legal order for the three positions of
@@ -126,6 +131,104 @@ The results that decide a second search are certain. A result above
 `beta` always leaves the bound open. Where a score reaches `beta`, the move
 checkmates at once (Rxe8), so the position it leads to has no legal move and
 its score is exact whatever the bounds.
+
+## plays.tsv
+
+Three kinds of line, split at tabs:
+
+- `play`: node name, move, how many times the rule searches it (from
+  `nodes.tsv`), what each of those searches must play one ply below the
+  move, the number of replies, and the reply played first when it is
+  certain, or `-`.
+- `reply`: node name, move, reply, and the reply's score from the node's
+  side to move, by the same reference as every other score here.
+- `seed`: node name, move, the FEN the move leads to, its remaining depth,
+  its score from its own side to move, and `upper`.
+
+A reply cuts a search of its move off exactly when the reply's exact score,
+from the node's side to move, is at or below the search's lower bound: a
+search between bounds returns a value at or below the lower bound only for
+an exact score at or below it, and between the bounds only for the exact
+score, as `search` at the base does (fail-soft). So for each search of a
+move, between `low` and its high bound:
+
+| Kind | When | What the search plays one ply below the move |
+|---|---|---|
+| `every` | No reply scores at or below `low` | Every reply, once |
+| `cutoff` | Every reply scores at or below `low` | The first reply alone |
+| `open` | Some do and some do not | From one reply to all, by the order |
+
+None of this depends on how the move's own replies are searched: a second
+search plays no move again (the rule), so a reply below a move with bounds
+one point apart is still played once per search of the move. A move that
+checkmates at once has no reply. The first reply is staged only where the
+position after the move has captures and one comes first in fisher's
+capture order (the piece taken, highest first, then the piece taking,
+lowest first; `derive.py`, `first_reply`); otherwise killer moves or legal
+order decide, and only the count is staged.
+
+So, for example, `g1f2` of `quiet-moves-improve` is searched twice, between
+-251 and -250 and again between -251 and `beta`; none of its 13 replies
+scores at or below -251, so each of the 13 is played in each search: 26
+plays one ply below `g1f2`, and `g1f2` itself played once. After each
+quiet move of `later-capture-mates`, searched between 99998 and 99999,
+every reply scores at most 99996 (the node can checkmate at ply 4 at the
+soonest), so the first reply alone is played.
+
+The `seed` line holds the position after `e2d4` of `quiet-moves-improve`
+(`4r2k/8/8/3pP3/3N1P2/8/8/6K1 b - - 1 1`, remaining depth 1) with its
+exact score 116 from its side to move, stored as an upper bound. The rule
+searches `e2d4` between -118 and -117, which from that position's side is
+between 117 and 118: the entry's 116 is at or below 117, so the table
+answers that search before any reply is played. The second search, between
+-118 and `beta`, is between `-beta` and 118 from that side: 116 is above
+`-beta`, so the entry does not answer it and every reply is played once.
+`derive.py` asserts both, and that the first search's result, -116, lies
+strictly between -118 and `beta`, so the rule searches the move again.
+
+## budgets.tsv
+
+`measured_budget` allows four times what it is given, as for every test of
+`search`. Each budget was counted on main at
+`3576585d156f4bae11c2559ea4a4be50ec283d8d` (search unchanged from the
+base) in a throwaway copy with the two test records of "Activation"
+added, by counting every ask of the interrupt callback in the calls the
+test makes. The records count nothing. No budget came from any search that
+asks with bounds one point apart.
+
+- `interrupt_inside_a_second_search` replaces the budget of the sweep of
+  three nodes (16970, 114), which `observed.rs` had copied. Its test
+  searches all seven nodes once (792 on main, largest 420), then searches
+  again for each refusal inside a second search. Main makes no second
+  search, so each of the three refusals the rule makes in
+  `quiet-moves-improve` (inside the second searches of `g1f2`, `e2c3` and
+  `e2d4`) is counted as a whole search of that node on main, 114: 792 +
+  3 × 114 = 1134.
+- `plays_as_the_rule_says` makes the same calls as
+  `each_staged_node_gives_its_score_and_inside_its_bounds_its_best_move`
+  and takes its measured 1485 and 420.
+- The others are the counts of every call of the test on main.
+
+A second search adds work the counts on main do not hold, and nothing
+bounds that work at twice the first search. Whether each budget holds for
+the candidate is shown first on the candidate ("Proofs owed on the
+candidate").
+
+## Digests
+
+SHA-256 of the inputs and outputs of the values, at the commit that staged
+them:
+
+| File | SHA-256 |
+|---|---|
+| `derive.py` | `d9129afe16af883a0a445a6dc7335118ca55265a85b9027dc4929357561be198` |
+| `../searchmoves/reference.py` | `cc81ed3aa7942954b5e33e09983a5a9275559dafe9782f1e308a36417ce61699` |
+| `../piece-square-tables/pesto.py` | `6cc321a164499b5000692c4d82fd9b0048a4e6bf578e2e2e47c7688f738b9d1a` |
+| `../piece-square-tables/pesto.tsv` | `91207383c9622fd44a5699da6f28bc7590b5f30727fe57d77c04c2a9ca3ac47d` |
+| `narrow-windows.tsv` | `6c36272785d45d4743fc5e5605461840be98d884ed7bcf84345f53a23fdb85bd` |
+| `nodes.tsv` | `366dfb5daa3715f02528640f7b2396fb15fc17794399ce895409239886da183a` |
+| `plays.tsv` | `e34016d40edd859387b9f3e9730378a7f2a7533270563840e9bc7c01a3fdccc5` |
+| `budgets.tsv` | `ea45d61a42f79821c7ca5e6091e6aa4270feca645da26b09fb5900eee76cf8df` |
 
 ## Checks that read these values
 

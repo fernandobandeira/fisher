@@ -759,9 +759,14 @@ either sign and for either side to move, for the check that bounds one
 point apart on either side of a score give a result on that side.
 `principal-variation-search/nodes.tsv` holds seven positions with every
 move's score and the searches the rule makes of their moves, with their
-bounds. The scores come from python-chess 1.11.2 through
-`searchmoves/reference.py` past the horizon under the tables; the
-searches come from applying the rule to those scores.
+bounds. `principal-variation-search/plays.tsv` holds, for each move of
+those seven positions, what each of its searches must play one ply below
+it, with every reply's score, and a table entry that answers the first
+search of one move and not its second. The scores come from python-chess
+1.11.2 through `searchmoves/reference.py` past the horizon under the
+tables; the searches and plays come from applying the rule to those
+scores. `principal-variation-search/budgets.tsv` holds the node budgets of
+the new tests, counted on main.
 
 ## FEN pilot decisions
 

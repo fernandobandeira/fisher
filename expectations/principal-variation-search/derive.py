@@ -224,6 +224,117 @@ def narrow_lines(name, fen, remaining):
     return lines
 
 
+def reply_scores(board, remaining):
+    """Each reply's score at `board`, entered at ply PLY + 1, from the side
+    to move at the node above it (the side the reply is played against)."""
+    scores = []
+    for reply in board.legal_moves:
+        board.push(reply)
+        if reference.drawn_by_rule(board):
+            score = 0
+        else:
+            score = reference.negamax(board, remaining - 2, PLY + 2)[0]
+        board.pop()
+        scores.append((reply.uci(), fisher_score(score)))
+    return scores
+
+
+def first_reply(board):
+    """The reply a node with no table move, no remembered move and no
+    killer move tries first, if it has a capture: the capture first in
+    `capture_key` order (`fisher_order`). None when
+    the reply has no capture, so killer moves decide, and when two
+    captures share the first key, so fisher's legal order decides."""
+    keys = sorted(((capture_key(board, move), move.uci()) for move in board.legal_moves
+                   if capture_key(board, move)), reverse=True)
+    if not keys or (len(keys) > 1 and keys[0][0] == keys[1][0]):
+        return None
+    return keys[0][1]
+
+
+def child_kind(scores, low):
+    """What one search of a move between `low` and its high bound, from the
+    node's side to move, must play one ply below the move. A reply cuts the
+    search of the move off exactly when its exact score, from the node's
+    side, is at or below `low`: an alpha-beta search returns a value at or
+    below low only for an exact score at or below low, and between low and
+    high only for that exact score (fail-soft, as `search` at the base).
+
+    - every: no reply's score is at or below low, so no reply cuts off and
+      every reply is played once;
+    - cutoff: every reply's score is at or below low, so the first reply
+      played cuts off and it is the only one;
+    - open: some reply cuts off and some does not, so the count depends on
+      the order: at least one reply and at most all of them."""
+    if all(score > low for _, score in scores):
+        return "every"
+    if all(score <= low for _, score in scores):
+        return "cutoff"
+    return "open"
+
+
+def plays(name, fen, remaining, trace_lines):
+    """The moves a node's search must play, from its trace: each move of
+    the node once (D38), and what each search of it plays one ply below."""
+    board = chess.Board(fen)
+    searches = {}
+    order = []
+    for line in trace_lines:
+        if line[0] != "search":
+            continue
+        move, low = line[3], int(line[5])
+        if move not in searches:
+            searches[move] = []
+            order.append(move)
+        searches[move].append(low)
+    lines = []
+    for move in order:
+        board.push(chess.Move.from_uci(move))
+        scores = reply_scores(board, remaining)
+        kinds = [child_kind(scores, low) if scores else "every" for low in searches[move]]
+        first = first_reply(board) if "cutoff" in kinds else None
+        board.pop()
+        lines.append(("play", name, move, str(len(searches[move])), ",".join(kinds),
+                      str(len(scores)), first or "-"))
+        lines += [("reply", name, move, reply, str(score)) for reply, score in scores]
+    return lines
+
+
+# The node whose later move a table entry answers in its search between
+# L and L + 1, but not in its second search (README.md, "The variation
+# comes from the second search"): quiet-moves-improve's best move e2d4,
+# searched between -118 and -117 and again between -118 and beta. The
+# entry, for the position e2d4 leads to, holds that position's exact score
+# from its own side to move as an upper bound at its remaining depth, 1.
+SEEDED = ("quiet-moves-improve", "e2d4")
+
+
+def seeded(nodes_lines):
+    """The entry that answers the first search of SEEDED's move, and the
+    bounds that show it answers that search and not the second."""
+    name, move = SEEDED
+    node = next(line for line in nodes_lines if line[0] == "node" and line[1] == name)
+    fen, remaining = node[2], int(node[3])
+    board = chess.Board(fen)
+    board.push(chess.Move.from_uci(move))
+    child_score = node_score(board, remaining - 1, PLY + 1)
+    searches = [line for line in nodes_lines
+                if line[0] == "search" and line[1] == name and line[3] == move]
+    kinds = [line[4] for line in searches]
+    assert kinds == ["narrow", "again"], kinds
+    narrow_low, narrow_high = int(searches[0][5]), int(searches[0][6])
+    again_low, again_high = int(searches[1][5]), int(searches[1][6])
+    # From the position's own side: the first search's bounds are
+    # (-narrow_high, -narrow_low) and the second's (-again_high, -again_low).
+    # An upper bound u ends a search exactly when u <= its lower bound.
+    assert child_score <= -narrow_high, (child_score, narrow_high)
+    assert child_score > -again_high, (child_score, again_high)
+    # The first search's result, -u, lies strictly between L and beta, so
+    # the rule searches the move again.
+    assert again_low < -child_score < again_high
+    return [("seed", name, move, board.fen(), str(remaining - 1), str(child_score), "upper")]
+
+
 HEADER = """\
 # Staged for fisher-2a6.1 on 2026-12-13 by an agent that implements neither
 # fisher-2a6.2 nor fisher-2a6.4. Written by derive.py with python-chess 1.11.2
@@ -248,11 +359,20 @@ def main():
     narrow = [line for name, fen, remaining in ROOTS for line in narrow_lines(name, fen, remaining)]
     write(HERE / "narrow-windows.tsv", narrow,
           "name, root FEN, root move, node FEN, remaining depth, score")
-    nodes = [line for node in NODES for line in trace(*node)]
+    traces = [(node, trace(*node)) for node in NODES]
+    nodes = [line for _, lines in traces for line in lines]
     write(HERE / "nodes.tsv", nodes,
           "node: name, FEN, remaining depth, alpha, beta, table move, score, best move;"
           " score: name, move, score;"
           " search: name, number, move, kind, low, high, remaining depth below, result")
+    played = [line for (name, fen, remaining, _, _), lines in traces
+              for line in plays(name, fen, remaining, lines)]
+    write(HERE / "plays.tsv", played + seeded(nodes),
+          "play: name, move, searches, what each search plays below the move, replies,"
+          " first reply or -;"
+          " reply: name, move, reply, its score from the node's side to move;"
+          " seed: name, move, FEN after the move, remaining depth, score from its side"
+          " to move, bound")
 
 
 if __name__ == "__main__":

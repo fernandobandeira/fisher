@@ -289,7 +289,10 @@ search. It updates its own memory from observed cutoffs. To decide which
 quiet move wins a tie, it finds each move in the legal list before
 ordering. It uses `piece_taken` and the promotion to identify quiet
 moves. The [staged cases](node-check/README.md) give the independent
-variations and worked traces for the check.
+variations and worked traces for the check. Their README describes the
+day they were staged, before the Rust tests read them. The tests now
+check all 21 trace verdicts. The live check also rejects a wrong bound
+on the first root move even when every charge is correct.
 
 The replay checks the current root loop, move order, bounds and cutoffs.
 These assumptions apply to the retained search and to the candidate of

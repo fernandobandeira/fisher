@@ -697,9 +697,9 @@ fn the_live_verifier_checks_charges_before_attempts() -> TestResult {
         super::super::super::exported(&case.earlier, &case.root, case.depth, NonZeroU8::MIN)
     });
     let result = result.ok_or("no finished depth")?;
-    let verify = |nodes| {
+    let verify = |record: &Record, nodes| {
         super::super::check(
-            &record,
+            record,
             nodes,
             &case.root,
             case.depth,
@@ -707,7 +707,7 @@ fn the_live_verifier_checks_charges_before_attempts() -> TestResult {
             &case.expected,
         )
     };
-    verify(result.nodes)?;
+    verify(&record, result.nodes)?;
     // A permitted retry may add plays to the live search. Apply the
     // staged one-node discrepancies to its actual number of plays.
     let played = u64::try_from(record.plays.len())?;
@@ -716,7 +716,17 @@ fn the_live_verifier_checks_charges_before_attempts() -> TestResult {
         ("a-charge-missing", played - 1),
     ] {
         let diagnostic = format!("{played} moves played, {wrong} nodes counted");
-        disprove(name, verify(wrong), &diagnostic);
+        disprove(name, verify(&record, wrong), &diagnostic);
     }
+    // Keep every charge intact but give the first root move a narrower
+    // window. The live verifier must reach the attempt check as well.
+    let mut broken = record;
+    let first = broken.attempts.first_mut().ok_or("no root attempt")?;
+    first.bounds.0 += 1;
+    disprove(
+        "narrowed first root move",
+        verify(&broken, result.nodes),
+        "attempt 0 for play 0 at ply 1: bounds",
+    );
     Ok(())
 }

@@ -24,7 +24,7 @@ class EventIsolation(unittest.TestCase):
         self.write(WORKFLOW, self.workflow)
         self.write("scripts/check-mutants", "#!/usr/bin/env python3\nimport mutation_watchdog\n")
         self.write("scripts/mutation_watchdog.py", "")
-        for path in ("install-rust-toolchain", "classify-prose-pr", "classify-mutation-pr"):
+        for path in ("install-rust-toolchain", "classify-prose-pr"):
             self.write(f"scripts/{path}", "")
 
     def write(self, path, contents):
@@ -55,13 +55,13 @@ class EventIsolation(unittest.TestCase):
         for expression in ("${{ github.event_name }}", "${{ github.event.action }}",
                            "${{ github['ref'] }}", "$GITHUB_BASE_REF"):
             with self.subTest(expression=expression):
-                self.write(WORKFLOW, self.workflow.replace("scripts/check-mutants --self-test",
-                                                            f"scripts/check-mutants --self-test {expression}"))
+                self.write(WORKFLOW, self.workflow.replace("scripts/check-mutants --check-proofs",
+                                                            f"scripts/check-mutants --check-proofs {expression}"))
                 self.assertIn("mutation", self.errors()[0])
 
     def test_allowed_expression_cannot_be_copied_to_another_step(self):
-        self.write(WORKFLOW, self.workflow.replace("scripts/check-mutants --self-test",
-                                                    "scripts/check-mutants --self-test ${{ github.sha }}"))
+        self.write(WORKFLOW, self.workflow.replace("scripts/check-mutants --check-proofs",
+                                                    "scripts/check-mutants --check-proofs ${{ github.sha }}"))
         self.assertIn("mutation", self.errors()[0])
 
     def test_root_manifest_is_discovered_by_the_entry_point(self):
@@ -100,9 +100,13 @@ class EventIsolation(unittest.TestCase):
                 self.assertIn(value, self.errors()[0])
 
     def test_job_env_cannot_pass_event_context_to_steps(self):
-        self.write(WORKFLOW, self.workflow.replace("      REUSED_VERDICT:",
-                                                    "      EVENT: ${{ github.event_name }}\n      REUSED_VERDICT:"))
+        self.write(WORKFLOW, self.workflow.replace("      PARTS_RESULT:",
+                                                    "      EVENT: ${{ github.event_name }}\n      PARTS_RESULT:"))
         self.assertIn("event context in the job header", self.errors()[0])
+
+    def test_ref_check_is_allowed_only_in_the_full_mutation_prerequisite(self):
+        self.write(WORKFLOW, self.workflow.replace("Require the exact main branch", "Read the ref"))
+        self.assertIn("mutation-main-ref, Read the ref", self.errors()[0])
 
 
 if __name__ == "__main__":

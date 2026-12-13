@@ -19,11 +19,11 @@ Catch failures before work is committed, handed back or merged.
 
 The `main gates` ruleset requires the Actions `check`, `mutation`, `coverage`, and `guard-change` jobs to pass for the pull request head. The branch may be behind `main`.
 
-Draft pull requests defer mutation and report it under a separate job name. Marking ready for review starts the required [mutation check](mutation.md) on the same head.
+Draft pull requests report deferred proof checks under a separate job name. Marking ready for review starts the required [mutation proof check](mutation.md) on the same head.
 
 | Guardrail | What it stops | Where enforced | When |
 |---|---|---|---|
-| CI | Missing shared check results | [Check workflow](../../.github/workflows/check.yml) | All PRs, pushes to `main`, weekly |
+| CI | Missing shared check results | [Check workflow](../../.github/workflows/check.yml) | All PRs and pushes to `main`. Full mutation daily and on manual dispatch. Standard jobs also weekly |
 | Syzygy cursed results | A cursed win or blessed loss differs from the committed WDL or DTZ witness | [KNNvKP witness test](../../crates/tablebase/tests/syzygy.rs) in the Check workflow, using the [cached tables](../../test-data/syzygy/README.md#the-download) | All PRs |
 | Repository integrity | Changes to keys in the shared config other than per-branch settings, and changes that leave a new or different shallow boundary | [Exit comparison](../../scripts/check-repository-state.py) in `scripts/check` | Each commit and CI run |
 | Git commands | Literal depth options on fetch, clone and pull, config writes without an explicit file or documented fixture call site, and init outside documented fixture call sites | [Git command check](../../scripts/check-git-commands), with the [literal forms and limits](../../CODING_STANDARDS.md#git-in-fixtures) | Each commit and CI run |
@@ -103,12 +103,13 @@ Make each crate’s unit and integration tests defend its own code.
 | Guardrail | What it stops | Where enforced | When |
 |---|---|---|---|
 | Test ownership | A caller’s tests supplying the evidence for a crate | [Mutation](../../scripts/check-mutants) and [coverage](../../scripts/check-coverage). The [dependency check](../../scripts/check-crate-boundaries) enforces allowed edges | Mutation and coverage runs. Dependencies in `scripts/check` |
-| Mutation testing | A crate’s own tests passing despite a behaviour change | [`scripts/check-mutants`](../../scripts/check-mutants) runs each mutant’s tests through nextest with fail-fast and checks survivors against [reviewed equivalents](../../.cargo/mutation-gate.json) | Changed crates, their dependents, and `xtask` on eligible ready PRs with mutation inputs. Whole-workspace verdict for shared inputs, uncertain scope, `main` pushes and weekly |
+| Mutation proofs | Invalid mutation configuration or reviewed proofs | [`scripts/check-mutants --check-proofs`](../../scripts/check-mutants) | Every ready PR and push to `main` |
+| Mutation testing | A crate’s own tests passing despite a behaviour change | [`scripts/check-mutants`](../../scripts/check-mutants) runs each mutant’s tests through nextest with fail-fast and checks survivors against [reviewed equivalents](../../.cargo/mutation-gate.json) | Whole workspace daily and on manual dispatch from `main` |
 | Per-crate region coverage | Losing coverage supplied by a crate’s own tests | [`scripts/check-coverage`](../../scripts/check-coverage), [reviewed floors](../../.cargo/coverage-floors.json) | Full runs |
 
-The [prose pilot](prose-ci.md) governs coverage exemptions. Mutation skips eligible PRs with no mutation inputs. Pushes to `main` run full coverage and reuse mutation only with a verified whole-workspace verdict for the identical tree. The weekly schedule runs both suites in full.
+The [prose pilot](prose-ci.md) governs coverage exemptions. The proof check also runs on prose-only PRs. The weekly Check runs full coverage alongside that day's full mutation run.
 
-See [mutation testing](mutation.md) for what a surviving mutant shows and how the job determines its scope. See [coverage](coverage.md) for floors and uncovered regions.
+See [mutation testing](mutation.md) for how the proof check and full mutation runs work. See [coverage](coverage.md) for floors and uncovered regions.
 
 ## Dependencies
 

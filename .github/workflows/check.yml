@@ -5,7 +5,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
   schedule:
+    # Monday also runs the weekly Check jobs.
     - cron: '17 7 * * 1'
+    - cron: '17 7 * * 0,2-6'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,7 +20,8 @@ concurrency:
     check-${{ github.event_name == 'pull_request' &&
       format('pr-{0}-{1}', github.event.number || github.event.pull_request.number,
         github.event.pull_request.draft == true && 'draft' || 'ready') ||
-      format('run-{0}-{1}', github.run_id, github.run_attempt) }}
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+        'full-mutation' || format('run-{0}-{1}', github.run_id, github.run_attempt) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -27,6 +31,10 @@ jobs:
   # GitHub evaluates the latest Check suite for this workflow. An edit
   # starts a new suite, so run the checks under their required names.
   check:
+    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 'check' || 'weekly check' }}
+    if: >-
+      github.event_name == 'pull_request' || github.event_name == 'push' ||
+      (github.event_name == 'schedule' && github.event.schedule == '17 7 * * 1')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -148,7 +156,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       mode: ${{ steps.diff.outputs.mode }}
-      mutation-scope: ${{ steps.diff.outputs.mutation-scope }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -163,7 +170,7 @@ jobs:
         shell: bash
         run: |
           # Run the classifier from the event's main base as an isolated
-          # script. A missing base classifier (including bootstrap) runs full.
+          # script. A missing base classifier (including bootstrap) keeps full coverage.
           # Read the event before loading any code from the base. Actions
           # expression equality is case-insensitive, but Git branch names aren't.
           eligible() {
@@ -182,81 +189,71 @@ jobs:
           PYTHON
           }
           mode=full
-          scope=full
           if eligible && [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]; then
             if prose=$(git cat-file blob "$BASE:scripts/classify-prose-pr" |
                        python3 -I - "$BASE" "$HEAD" "$MERGE") &&
                [ "$prose" = prose-only ]; then
               mode=prose-only
             fi
-            if result=$(git cat-file blob "$BASE:scripts/classify-mutation-pr" |
-                         python3 -I - "$BASE" "$HEAD" "$MERGE") &&
-               [[ "$result" =~ ^[a-zA-Z0-9_-]+(,[a-zA-Z0-9_-]+)*$ ]]; then
-              scope=$result
-            fi
           fi
-          printf 'mode=%s\nmutation-scope=%s\n' "$mode" "$scope" >> "$GITHUB_OUTPUT"
+          printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
 
-  reuse-mutation:
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.run_attempt == 1 && toJSON(github.event.forced) == 'false' &&
-      github.event.before != '0000000000000000000000000000000000000000'
+  mutation:
+    if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'push') }}
+    # A skipped job can satisfy a required check. Reserve mutation for
+    # ready PRs and main pushes, and report explicit drafts separately.
+    name: >-
+      ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && 'mutation deferred (draft)' ||
+        (github.event_name == 'pull_request' || github.event_name == 'push') && 'mutation' || 'mutation proofs (inactive)' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 3
-    continue-on-error: true
-    permissions:
-      contents: read
-    outputs:
-      verdict: ${{ steps.lookup.outcome == 'success' && steps.lookup.outputs.verdict || '' }}
-      reason: ${{ steps.lookup.outputs.reason || (steps.checkout.outcome == 'failure' && 'previous-tip checkout failed') || '' }}
+    timeout-minutes: 5
+    env:
+      DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
     steps:
+      - name: Require a running workflow
+        if: cancelled()
+        run: exit 1
+      - name: Report draft deferral
+        if: env.DRAFT == 'true'
+        run: echo 'Mutation proof checks deferred until this pull request is ready for review.'
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        id: checkout
-        timeout-minutes: 1
-        continue-on-error: true
+        if: env.DRAFT != 'true'
         with:
-          ref: ${{ github.event.before }}
-          path: reuse-base
-          fetch-depth: 0
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Look for a full mutation verdict
-        id: lookup
-        if: steps.checkout.outcome == 'success'
-        working-directory: reuse-base
-        env:
-          BEFORE: ${{ github.event.before }}
-          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        if: env.DRAFT != 'true'
+        with:
+          python-version: '3.12'
+      - name: Install the pinned Rust toolchain
+        if: env.DRAFT != 'true'
+        timeout-minutes: 3
+        run: scripts/install-rust-toolchain
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        if: env.DRAFT != 'true'
+        with:
+          tool: cargo-mutants@27.1.0,cargo-nextest@0.9.152
+          fallback: none
+      - run: scripts/check-mutants --check-proofs
+        if: env.DRAFT != 'true'
+
+  mutation-main-ref:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require the exact main branch
+        shell: bash
         run: |
-          # An empty ref would make checkout default to the pushed commit.
-          if [[ ! "$BEFORE" =~ ^[0-9a-f]{40}$ ]] ||
-             [ "$(git rev-parse HEAD)" != "$BEFORE" ] ||
-             [ ! -f scripts/reuse-mutation-verdict ]; then
-            result='Run full mutation: no decision script from the previous tip.'
-          elif ! result=$(timeout 90s python3 -I scripts/reuse-mutation-verdict "$GITHUB_REPOSITORY" "$BEFORE" "$GITHUB_SHA" 2>&1); then
-            result='Run full mutation: verdict lookup did not finish successfully.'
-          fi
-          if [[ "$result" =~ ^[1-9][0-9]*\ [0-9a-f]{40}\ [0-9a-f]{40}$ ]]; then
-            printf 'verdict=%s\n' "$result" >> "$GITHUB_OUTPUT"
-          else
-            reason=${result#Run full mutation: }
-            reason=${reason//$'\n'/ }
-            reason=${reason//$'\r'/ }
-            printf 'Run full mutation: %s\n' "${reason:-lookup returned no verdict}"
-            printf 'reason=%s\n' "${reason:-lookup returned no verdict}" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo '::error::Full mutation requires the main branch.'
+            exit 1
           fi
 
   mutation-part:
-    needs: [classify, reuse-mutation]
-    # Only an explicit draft flag defers mutation. An absent flag takes
-    # the ready path, including for a PR event without a draft value.
-    if: >-
-      ${{ !cancelled() &&
-        !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) &&
-        !(needs.reuse-mutation.result == 'success' && needs.reuse-mutation.outputs.verdict != '') &&
-        !(needs.classify.result == 'success' && needs.classify.outputs.mutation-scope == 'none') }}
+    needs: mutation-main-ref
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 25 }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -275,8 +272,7 @@ jobs:
           fallback: none
       - env:
           PART: ${{ matrix.part }}
-          MUTATION_SCOPE: ${{ needs.classify.result == 'success' && needs.classify.outputs.mutation-scope || 'full' }}
-        run: scripts/check-mutants --jobs 4 --scope "$MUTATION_SCOPE" --shard "$PART/$MUTATION_PARTS" --output target/mutation-part
+        run: scripts/check-mutants --jobs 4 --scope full --shard "$PART/$MUTATION_PARTS" --output target/mutation-part
       - name: Include the watchdog kill log in the part report
         if: ${{ !cancelled() }}
         run: |
@@ -291,50 +287,21 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  mutation:
-    needs: [classify, reuse-mutation, mutation-part]
-    if: always()
-    # The ruleset requires the check's display name. A skipped job named
-    # mutation could satisfy it before the ready run creates its checks.
-    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && 'mutation deferred (draft)' || 'mutation' }}
+  mutation-full:
+    needs: [mutation-main-ref, mutation-part]
+    if: ${{ always() && needs.mutation-main-ref.result == 'success' }}
+    name: mutation (full workspace)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
-      REUSED_VERDICT: ${{ needs.reuse-mutation.result == 'success' && needs.reuse-mutation.outputs.verdict || '' }}
       PARTS_RESULT: ${{ needs.mutation-part.result }}
-      MUTATION_SCOPE: ${{ needs.classify.result == 'success' && needs.classify.outputs.mutation-scope || 'full' }}
     steps:
       - name: Require a running workflow
         if: cancelled()
         run: exit 1
-      - name: Report reused mutation verdict (${{ env.REUSED_VERDICT }})
-        if: env.REUSED_VERDICT != '' && env.PARTS_RESULT == 'skipped'
-        run: |
-          read -r run tested tree <<< "$REUSED_VERDICT"
-          printf 'Reused full mutation verdict from %s/%s/actions/runs/%s, tested commit %s, tree %s.\n' \
-            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$run" "$tested" "$tree" |
-            tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
-      - name: Report full mutation on main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.REUSED_VERDICT == ''
-        continue-on-error: true
-        env:
-          LOOKUP_REASON: ${{ needs.reuse-mutation.outputs.reason }}
-          LOOKUP_RESULT: ${{ needs.reuse-mutation.result }}
-        run: |
-          printf 'Full mutation on main: %s\n' "${LOOKUP_REASON:-no lookup verdict (lookup status: ${LOOKUP_RESULT:-unavailable})}" >> "$GITHUB_STEP_SUMMARY"
       - name: Check mutation shard result
-        if: ${{ !(env.REUSED_VERDICT != '' && env.PARTS_RESULT == 'skipped') }}
         run: |
-          if [ "$DRAFT" = true ]; then
-            if [ "$PARTS_RESULT" != skipped ]; then
-              echo "::error::Mutation parts on a draft concluded with $PARTS_RESULT"
-              exit 1
-            fi
-            echo 'Mutation deferred until this pull request is ready for review.'
-          elif [ "$MUTATION_SCOPE" = none ] && [ "$PARTS_RESULT" = skipped ]; then
-            echo 'Mutation omitted for a pull request with no mutation inputs.'
-          elif [ "$PARTS_RESULT" != success ]; then
+          if [ "$PARTS_RESULT" != success ]; then
             echo "::error::Mutation parts concluded with $PARTS_RESULT"
             exit 1
           fi
@@ -360,15 +327,15 @@ jobs:
           pattern: mutation-part-*
           path: target/mutation-parts
       - name: Reconcile whole-workspace mutation (${{ github.ref }} at ${{ github.sha }})
-        if: env.PARTS_RESULT == 'success' && env.MUTATION_SCOPE == 'full'
+        if: env.PARTS_RESULT == 'success'
         run: scripts/check-mutants --scope full --merge target/mutation-parts --parts "$MUTATION_PARTS"
-      - name: Reconcile crate-scoped mutation
-        if: env.PARTS_RESULT == 'success' && env.MUTATION_SCOPE != 'full'
-        run: scripts/check-mutants --scope "$MUTATION_SCOPE" --merge target/mutation-parts --parts "$MUTATION_PARTS"
 
   coverage:
+    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 'coverage' || 'weekly coverage' }}
     needs: classify
-    if: always()
+    if: >-
+      always() && (github.event_name == 'pull_request' || github.event_name == 'push' ||
+        (github.event_name == 'schedule' && github.event.schedule == '17 7 * * 1'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:

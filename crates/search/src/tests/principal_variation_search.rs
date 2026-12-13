@@ -47,6 +47,7 @@ use super::{
     comparison::move_text,
     game::Game,
     node_budget::{TestBudget, measured_budget},
+    observer::{self, Record},
     search_depth,
     table_positions::Reference,
     table_rules::COMMITTED,
@@ -58,9 +59,13 @@ use crate::{
     play_legal_move,
 };
 
+mod charges;
 mod fresh_state;
 mod plays;
 mod shallow;
+mod structure;
+mod tablebase_bound;
+mod traces;
 mod variation;
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -264,15 +269,15 @@ struct NodeSearch {
 
 /// Searches `position` at `PLY` to `remaining` plies with `window` and
 /// `memory`, as the search does below a root, refusing the move it asks to
-/// play at `refuse_at` (counted from 1). `inspect` reads the search's
-/// progress once it returns.
-fn search_node_then<T>(
+/// play at `refuse_at` (counted from 1). Under [`observer::observe`] the
+/// search of the node is the record's first attempt and every ask is
+/// recorded; otherwise the hooks record nothing.
+fn search_node_until(
     memory: &mut MemoryWithTable,
     position: &Position,
     (remaining, window): (u8, (i32, i32)),
     refuse_at: u64,
-    inspect: impl FnOnce(&SearchProgress<'_>) -> T,
-) -> (NodeSearch, T) {
+) -> NodeSearch {
     memory
         .order
         .killers
@@ -286,27 +291,39 @@ fn search_node_then<T>(
     );
     let mut variations: Vec<Vec<Move>> = (0..remaining).map(|_| Vec::new()).collect();
     let asked = Cell::new(0);
-    let score = crate::search(
+    let attempt = observer::enter(position, PLY, window, usize::from(remaining), (0, 0));
+    let result = crate::search(
         position,
         PLY,
         window,
         &mut progress,
         &mut variations,
         &[],
-        &mut crate::tests::before_test_node(|| {
+        &mut crate::tests::before_test_node(observer::asking(|| {
             asked.set(asked.get() + 1);
             asked.get() >= refuse_at
-        }),
-    )
-    .ok();
-    let inspected = inspect(&progress);
-    let search = NodeSearch {
-        score,
+        })),
+    );
+    observer::leave(attempt, &result, (progress.nodes, progress.tablebase_hits));
+    NodeSearch {
+        score: result.ok(),
         variation: variations.into_iter().next().unwrap_or_default(),
         nodes: progress.nodes,
         asked: asked.get(),
-    };
-    (search, inspected)
+    }
+}
+
+/// [`search_node_until`], observed: what it found and the record of what it
+/// did, whose attempt 0 is the search of the node.
+fn observe_node(
+    memory: &mut MemoryWithTable,
+    position: &Position,
+    (remaining, window): (u8, (i32, i32)),
+    refuse_at: u64,
+) -> (NodeSearch, Record) {
+    observer::observe(position, || {
+        search_node_until(memory, position, (remaining, window), refuse_at)
+    })
 }
 
 fn search_node(
@@ -315,7 +332,7 @@ fn search_node(
     remaining: u8,
     window: (i32, i32),
 ) -> NodeSearch {
-    search_node_then(memory, position, (remaining, window), u64::MAX, |_| ()).0
+    search_node_until(memory, position, (remaining, window), u64::MAX)
 }
 
 /// The tables each staged node is searched with: none and an empty one, or
@@ -572,12 +589,11 @@ fn check_refused(node: &StagedNode, refuse_at: u64) -> Result<(), String> {
     let before = memory
         .table_entry(node.position.position_hash())
         .map(|entry| entry.remaining_depth);
-    let (found, ()) = search_node_then(
+    let found = search_node_until(
         &mut memory,
         &node.position,
         (node.remaining, node.window),
         refuse_at,
-        |_| (),
     );
     let after = memory
         .table_entry(node.position.position_hash())
@@ -589,6 +605,74 @@ fn check_refused(node: &StagedNode, refuse_at: u64) -> Result<(), String> {
             node.name, found.score, found.asked
         ));
     }
+    check_entries_below(node, &memory)
+        .map_err(|error| format!("{} refused at {refuse_at}: {error}", node.name))
+}
+
+/// Whether `value`, returned by a search between `bounds` that fails soft,
+/// is true of a position whose exact score is `exact`: at or below the
+/// lower bound it is an upper bound, at or above the upper bound a lower
+/// bound, and between them the score itself.
+fn sound(value: i32, (low, high): (i32, i32), exact: i32) -> bool {
+    if value <= low {
+        exact <= value
+    } else if value >= high {
+        exact >= value
+    } else {
+        value == exact
+    }
+}
+
+/// Every answer the table gives for a position one or two plies below
+/// `node`, at the depth the node's search enters it, is true of its exact
+/// score in `nodes.tsv` or `plays.tsv`. It probes with the full bounds and
+/// with bounds one point either side of the exact score, which together
+/// find any exact entry with another score, any lower bound above it and
+/// any upper bound below it. An entry that is true, whichever search left
+/// it, passes; so does no entry.
+fn check_entries_below(node: &StagedNode, memory: &MemoryWithTable) -> Result<(), String> {
+    let (plays, _) = plays::staged_plays().map_err(|error| error.to_string())?;
+    let mut below = Vec::new();
+    for &(text, score) in &node.scores {
+        let after = play_legal_move(&node.position, legal_move(&node.position, text)?);
+        below.push((text.to_owned(), after, PLY + 1, node.remaining - 1, -score));
+        for play in plays::plays_of(&plays, node)
+            .into_iter()
+            .filter(|play| play.text == text)
+        {
+            for &(reply, exact) in &play.replies {
+                let next = play_legal_move(&after, legal_move(&after, reply)?);
+                below.push((
+                    format!("{text} {reply}"),
+                    next,
+                    PLY + 2,
+                    node.remaining - 2,
+                    exact,
+                ));
+            }
+        }
+    }
+    for (variation, position, ply, remaining, exact) in below {
+        if remaining == 0 {
+            continue;
+        }
+        for window in [FULL_WINDOW, (exact - 1, exact), (exact, exact + 1)] {
+            let (_, answer) = memory.table.probe(
+                position.position_hash(),
+                (ply, remaining),
+                position.halfmove_clock(),
+                window,
+            );
+            if let Some(value) = answer
+                && !sound(value, window, exact)
+            {
+                return Err(format!(
+                    "after {variation} the table answers {window:?} with {value}; the exact \
+                     score is {exact}"
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -596,14 +680,12 @@ fn check_refused(node: &StagedNode, refuse_at: u64) -> Result<(), String> {
 /// refuses: only the moves played before it.
 fn check_refused_uncounted(node: &StagedNode, refuse_at: u64) -> Result<(), String> {
     let (_, mut memory) = tables_for(node)?.pop().ok_or("no table")?;
-    let found = search_node_then(
+    let found = search_node_until(
         &mut memory,
         &node.position,
         (node.remaining, node.window),
         refuse_at,
-        |_| (),
-    )
-    .0;
+    );
     if found.score.is_some() || found.asked != refuse_at || found.nodes + 1 != refuse_at {
         return Err(format!(
             "{} refused at {refuse_at}: score {:?}, asked {}, {} nodes counted",
@@ -985,4 +1067,31 @@ fn every_staged_node_is_searched_with_moves_from_its_position() -> TestResult {
         }
     }
     Ok(())
+}
+
+/// A root and the moves it is restricted to, if any.
+type Root = (Position, Vec<Move>);
+
+/// The roots of `narrow-windows.tsv`, the starting position restricted to
+/// c2c3 and the promotion position restricted to a7b8 of
+/// `one-eligible-move.uci`.
+fn shallow_roots() -> Result<Vec<Root>, Box<dyn Error>> {
+    let mut roots: Vec<Root> = Vec::new();
+    for line in narrow_nodes()? {
+        if roots.iter().all(|(root, _)| *root != line.root) {
+            roots.push((line.root, Vec::new()));
+        }
+    }
+    for (fen, text) in [
+        (
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "c2c3",
+        ),
+        ("3N4/KP6/8/1p6/8/8/8/4k3 w - - 0 1", "a7b8"),
+    ] {
+        let root = Position::from_fen(fen)?;
+        let movement = legal_move(&root, text)?;
+        roots.push((root, vec![movement]));
+    }
+    Ok(roots)
 }

@@ -2,7 +2,7 @@
 # fisher-2a6.2 nor fisher-2a6.4. Each line is the node budget of one test of
 # principal variation search that has no budget of its own on main: the
 # total of every move asked about across the test's calls, and the most in
-# one call. The first eight were counted on main at 3576585d (search
+# one call. The first seven were counted on main at 3576585d (search
 # unchanged from 9e7dad8a) with the two test records of that revision added
 # to a throwaway copy; the last four on main at d121ad3d (search unchanged)
 # with the observer record of README.md, "The record", counting every ask in
@@ -15,7 +15,6 @@ interrupt_inside_a_second_search	1134	420	792 for the seven searches on main, an
 played_asked_and_counted	18455	420	every call, on main
 plays_as_the_rule_says	1485	420	the same calls as each_staged_node_gives_its_score_and_inside_its_bounds_its_best_move on main
 seeded_variation	114	114	the one call, on main
-shallow_depths	1471	345	every call, on main
 depth_three	7339	2485	every call, on main
 seeded_charges	6669	114	every call, on main: the seeded search of quiet-moves-improve, then one for each refusal from 1 to 114
 shallow_depths_from_each_start	7553	345	every call, on main: the twelve shallow roots at depths 1 and 2 from each of five starts

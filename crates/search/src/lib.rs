@@ -788,7 +788,15 @@ fn search_move(
         progress,
         before_node,
         |position, progress, before_node| {
-            search(
+            #[cfg(test)]
+            let attempt = tests::observer::enter(
+                position,
+                ply,
+                bounds,
+                replies.len(),
+                (progress.nodes, progress.tablebase_hits),
+            );
+            let score = search(
                 position,
                 ply,
                 bounds,
@@ -796,7 +804,10 @@ fn search_move(
                 replies,
                 previous,
                 before_node,
-            )
+            );
+            #[cfg(test)]
+            tests::observer::leave(attempt, &score, (progress.nodes, progress.tablebase_hits));
+            score
         },
     )
 }
@@ -833,9 +844,12 @@ fn play_move(
 
 /// For moves generated from this position.
 fn play_legal_move(position: &Position, movement: Move) -> Position {
-    position
+    let played = position
         .play(movement)
-        .unwrap_or_else(|| unreachable!("generated move must be legal"))
+        .unwrap_or_else(|| unreachable!("generated move must be legal"));
+    #[cfg(test)]
+    tests::observer::played(position, movement, &played);
+    played
 }
 
 fn quiescence(

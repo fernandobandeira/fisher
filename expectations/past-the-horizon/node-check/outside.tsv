@@ -1,0 +1,25 @@
+# Staged on 2026-12-13 for fisher-3zv7 (fisher-r6y D190) by an author who implements
+# neither principal variation search nor aspiration windows and writes no check.
+# Written by derive.py on python-chess 1.11.2. Nothing here came from fisher.
+# Variations plain minimax does not play, chosen by hand beside ones it does. One
+# per line: the case, the variation, and why it is outside: the move after its
+# longest part that is played is not legal, is a quiet move at the horizon or past
+# it with the side to move out of check, or follows a position drawn by rule or at
+# its second occurrence. derive.py finds each reason again from the case.
+fortress-depth-4	h1g1 a8b8 g1h1 b8a8 h1g1	a-quiet-move-past-the-horizon
+fortress-depth-4	h1g1 a8a7	not-a-legal-move
+fortress-black-to-move-depth-3	a8b8 h1g1 b8a8 g1f1	a-quiet-move-past-the-horizon
+fortress-depth-6	h1g1 a8b8 g1f1 b8a8 f1g1 a8b8	below-a-second-occurrence
+fortress-after-a-return-depth-6	h1g1 a8b8 g1h1 b8a8 h1g1	below-a-third-occurrence
+fortress-after-a-return-depth-6	h1g1 a8b8 g1f1 b8a8 f1g1 a8b8	below-a-third-occurrence
+fortress-after-a-return-depth-6	h1g2 a8b8 g2f1 b8a8 f1g2 a8b8	below-a-second-occurrence
+promotion-depth-1	b7b8q c8b8 a1a2	a-quiet-move-past-the-horizon
+promotion-depth-1	b7b8	not-a-legal-move
+promotion-depth-2	a1a2 h8g8 b7b8r	a-quiet-move-past-the-horizon
+promotion-depth-2	a1a2 h8g8 b7c8b g8f7	below-insufficient-material
+checkmate-on-the-hundredth-ply-depth-2	a1a2 g8f8	below-a-halfmove-clock-of-100
+checkmate-on-the-hundredth-ply-depth-2	a1a8 g8h7	not-a-legal-move
+halfmove-clock-of-100-at-the-root-depth-2	h1h2 e5e4	below-a-halfmove-clock-of-100
+third-occurrence-at-the-root-depth-1	e1d1 c2c1	below-a-third-occurrence
+last-pawn-depth-3	c1b2 h8g8	below-insufficient-material
+last-pawn-depth-3	a1a2 b2c1n a2b1	below-insufficient-material

@@ -257,8 +257,66 @@ move's score is still exact. The comparison asks the search once for one
 variation, for the score, the chosen root move, the nodes and the principal
 variation, and once for a variation per root move, and requires every root
 move's score to be the reference's. It keeps the number of root moves as the
-lower bound on nodes; only the upper bound needs the reference without
-cutoffs.
+lower bound on nodes. Under D152 the reference without cutoffs also supplied
+the upper bound on the node count.
+
+**The owner's decision (D190).** When the reference without cutoffs judges
+a real search in `compare`, each counted node must correspond to a move
+actually played after the interrupt callback allows it. A refusal counts
+nothing. Each complete variation from the root must be among those plain
+minimax plays, with promotions and with the same stops for draws and the
+second occurrence. Variations that reach one position stay separate. A
+repeat requires a permitted retry of the position reached by one play in
+its actual parent search, after the first search returns and before another
+move is played there. The retry keeps the depth and counts its descendants
+as they are played. The retained search permits no retries. The candidate
+for fisher-2a6.2 enables its retry rule explicitly. The reference standing
+in for the search still uses the D152 upper bound and the comparisons with
+cutoffs keep their existing checks.
+
+The checks read the test-only observer from fisher-2a6.1. In `play_move`
+the observer samples the cumulative node count immediately before the
+interrupt callback and immediately after each successful play, before the
+draw check or any further search. Each count must agree with the successful
+plays so far (D38). The callback, attempt and final counts also have to
+agree. `play_legal_move` still records plays outside `play_move`. The
+worked traces supply their own counts after each play through the same hook.
+
+The real searches here start with fresh move order memory, a transposition
+table of zero entries and no tablebases. To check the order of play, the
+replay uses the same `ordered_moves`, `KillerMoves` and `History` as the
+search. It updates its own memory from observed cutoffs. To decide which
+quiet move wins a tie, it finds each move in the legal list before
+ordering. It uses `piece_taken` and the promotion to identify quiet
+moves. The [staged cases](node-check/README.md) give the independent
+variations and worked traces for the check. Their README describes the
+day they were staged, before the Rust tests read them. The tests now
+check all 21 trace verdicts. The live checks reject a missing staged
+variation through `observe` and a wrong bound on the first root move even
+when every charge is correct.
+
+For each retry in a real search, unpruned plain minimax scores the position
+reached by replaying its complete variation. It uses the remaining depth,
+the same horizon and draws, and the history before and after the original
+root. The result is expressed from the parent's side to move, with mate
+distance counted from the original root. The first return must be a sound
+lower bound. A completed wider return must exceed the effective lower bound
+L. Below beta it must equal the reference score. At or above beta it must
+be a sound lower bound. The first return at beta cannot justify a retry.
+These reference scores are only checked for retries in this comparison.
+The worked traces still use their stipulated evaluations.
+
+The replay checks the current root loop, move order, bounds and cutoffs.
+These assumptions apply to the retained search and to the candidate of
+fisher-2a6.2. Before measuring that candidate, verify that the move order
+and history routines are unchanged. A later change to those assumptions,
+including retries at the root, needs its own evidence.
+
+To activate D190 for fisher-2a6.2, change only `principal_variation_search`
+from `false` to `true` in the `SEARCH_RULE` constant in
+[`attempts.rs`](../../crates/search/src/tests/past_the_horizon/node_check/attempts.rs).
+Reverse that one edit in a temporary copy and compare it byte for byte with
+the staged file. Keep the other D190 tests and all staged values unchanged.
 
 **Where each check runs.** The mutation job runs the tests of `search` once
 per mutant, so a test that takes more than a couple of seconds in debug does

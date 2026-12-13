@@ -1,0 +1,27 @@
+# Staged on 2026-12-13 for fisher-3zv7 (fisher-r6y D190) by an author who implements
+# neither principal variation search nor aspiration windows and writes no check.
+# Written by derive.py on python-chess 1.11.2. Nothing here came from fisher.
+# How often one variation may be played, judged by D190 by hand and again by
+# derive.py: once, and once more for each permitted retry of a move strictly above
+# it. One per line: name, case, the variation, the times it is played, the retries
+# seen (names of retries.tsv, separated by one space, - for none), the verdict, and
+# why not (- when permitted).
+# Each row judges a count alone, taking every retry it names as seen once and in
+# its place. More plays than this are never permitted. As many or fewer are
+# permitted only where no two of them lie in one search of the parent: that is
+# judged on a whole search, in traces.tsv (README.md, "Where a repeat must
+# lie"). A row that names two retries does not claim one search shows both.
+a-reply-once	fortress-black-to-move-depth-3	a8b8 h1g2 b8a8	1	-	permitted	-
+a-reply-again-under-its-retry	fortress-black-to-move-depth-3	a8b8 h1g2 b8a8	2	beats-the-best-so-far	permitted	-
+a-reply-again-with-no-retry	fortress-black-to-move-depth-3	a8b8 h1g2 b8a8	2	-	not-permitted	no-retry
+a-reply-again-under-a-retry-at-beta	fortress-black-to-move-depth-3	a8b8 h1g2 b8a8	2	result-at-beta	not-permitted	retry-not-permitted
+a-reply-again-under-the-retry-of-another-move	fortress-black-to-move-depth-3	a8b8 h1h2 b8a8	2	beats-the-best-so-far	not-permitted	retry-not-above-the-variation
+the-retried-move-itself-again	fortress-black-to-move-depth-3	a8b8 h1g2	2	beats-the-best-so-far	not-permitted	retry-not-above-the-variation
+a-reply-three-times-under-one-retry	fortress-black-to-move-depth-3	a8b8 h1g2 b8a8	3	beats-the-best-so-far	not-permitted	more-plays-than-the-retries-allow
+the-reply-of-the-prototype-case	fortress-depth-4	h1g1 a8b8 g1g2 b8a8	2	the-shape-of-the-prototype-case	permitted	-
+the-reply-of-the-prototype-case-with-no-retry	fortress-depth-4	h1g1 a8b8 g1g2 b8a8	2	-	not-permitted	no-retry
+three-plays-under-two-retries	fortress-depth-6	h1g1 a8b8 g1g2 b8a8 g2f3 a8b8	3	outer-of-two inner-of-two	permitted	-
+the-inner-move-again-under-the-outer-retry	fortress-depth-6	h1g1 a8b8 g1g2 b8a8 g2f3	2	outer-of-two inner-of-two	permitted	-
+the-inner-move-three-times	fortress-depth-6	h1g1 a8b8 g1g2 b8a8 g2f3	3	outer-of-two inner-of-two	not-permitted	retry-not-above-the-variation
+a-capture-past-the-horizon-again	last-pawn-depth-3	a1a2 h8g7 a2a3 b2c1q	2	with-captures-below	permitted	-
+a-capture-past-the-horizon-three-times	last-pawn-depth-3	a1a2 h8g7 a2a3 b2c1q	3	with-captures-below reaching-the-horizon	permitted	-

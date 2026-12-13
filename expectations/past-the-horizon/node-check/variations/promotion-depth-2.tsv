@@ -1,0 +1,555 @@
+# Staged on 2026-12-13 for fisher-3zv7 (fisher-r6y D190) by an author who implements
+# neither principal variation search nor aspiration windows and writes no check.
+# Written by derive.py on python-chess 1.11.2. Nothing here came from fisher.
+# Case promotion-depth-2: 2r4k/1P6/8/8/8/8/8/K7 w - - 0 1, earlier moves -, depth 2.
+# Every variation from the root that plain minimax plays when it looks past the
+# horizon without cutoffs (D119 and D121), one per line: its moves in UCI form
+# separated by one space, a tab, and what is played below it (README.md). The
+# lines are sorted as bytes; the order says nothing about a search.
+a1a2	moves
+a1a2 c8a8	moves
+a1a2 c8a8 a2b1	only-quiet-moves
+a1a2 c8a8 a2b2	only-quiet-moves
+a1a2 c8a8 a2b3	only-quiet-moves
+a1a2 c8a8 b7a8b	insufficient-material
+a1a2 c8a8 b7a8n	insufficient-material
+a1a2 c8a8 b7a8q	moves
+a1a2 c8a8 b7a8q h8g7	only-quiet-moves
+a1a2 c8a8 b7a8q h8h7	only-quiet-moves
+a1a2 c8a8 b7a8r	moves
+a1a2 c8a8 b7a8r h8g7	only-quiet-moves
+a1a2 c8a8 b7a8r h8h7	only-quiet-moves
+a1a2 c8b8	only-quiet-moves
+a1a2 c8c1	moves
+a1a2 c8c1 b7b8q	moves
+a1a2 c8c1 b7b8q c1c8	moves
+a1a2 c8c1 b7b8q c1c8 b8c8	moves
+a1a2 c8c1 b7b8q c1c8 b8c8 h8g7	only-quiet-moves
+a1a2 c8c1 b7b8q c1c8 b8c8 h8h7	only-quiet-moves
+a1a2 c8c1 b7b8q h8g7	only-quiet-moves
+a1a2 c8c1 b7b8q h8h7	only-quiet-moves
+a1a2 c8c2	moves
+a1a2 c8c2 a2a1	only-quiet-moves
+a1a2 c8c2 a2a3	only-quiet-moves
+a1a2 c8c2 a2b1	only-quiet-moves
+a1a2 c8c2 a2b3	only-quiet-moves
+a1a2 c8c3	moves
+a1a2 c8c3 b7b8q	moves
+a1a2 c8c3 b7b8q c3c8	moves
+a1a2 c8c3 b7b8q c3c8 b8c8	moves
+a1a2 c8c3 b7b8q c3c8 b8c8 h8g7	only-quiet-moves
+a1a2 c8c3 b7b8q c3c8 b8c8 h8h7	only-quiet-moves
+a1a2 c8c3 b7b8q h8g7	only-quiet-moves
+a1a2 c8c3 b7b8q h8h7	only-quiet-moves
+a1a2 c8c4	moves
+a1a2 c8c4 b7b8q	moves
+a1a2 c8c4 b7b8q c4c8	moves
+a1a2 c8c4 b7b8q c4c8 b8c8	moves
+a1a2 c8c4 b7b8q c4c8 b8c8 h8g7	only-quiet-moves
+a1a2 c8c4 b7b8q c4c8 b8c8 h8h7	only-quiet-moves
+a1a2 c8c4 b7b8q h8g7	only-quiet-moves
+a1a2 c8c4 b7b8q h8h7	only-quiet-moves
+a1a2 c8c5	moves
+a1a2 c8c5 b7b8q	moves
+a1a2 c8c5 b7b8q c5c8	moves
+a1a2 c8c5 b7b8q c5c8 b8c8	moves
+a1a2 c8c5 b7b8q c5c8 b8c8 h8g7	only-quiet-moves
+a1a2 c8c5 b7b8q c5c8 b8c8 h8h7	only-quiet-moves
+a1a2 c8c5 b7b8q h8g7	only-quiet-moves
+a1a2 c8c5 b7b8q h8h7	only-quiet-moves
+a1a2 c8c6	moves
+a1a2 c8c6 b7b8q	moves
+a1a2 c8c6 b7b8q c6c8	moves
+a1a2 c8c6 b7b8q c6c8 b8c8	moves
+a1a2 c8c6 b7b8q c6c8 b8c8 h8g7	only-quiet-moves
+a1a2 c8c6 b7b8q c6c8 b8c8 h8h7	only-quiet-moves
+a1a2 c8c6 b7b8q h8g7	only-quiet-moves
+a1a2 c8c6 b7b8q h8h7	only-quiet-moves
+a1a2 c8c7	moves
+a1a2 c8c7 b7b8q	moves
+a1a2 c8c7 b7b8q c7c8	moves
+a1a2 c8c7 b7b8q c7c8 b8c8	moves
+a1a2 c8c7 b7b8q c7c8 b8c8 h8g7	only-quiet-moves
+a1a2 c8c7 b7b8q c7c8 b8c8 h8h7	only-quiet-moves
+a1a2 c8c7 b7b8q h8g7	moves
+a1a2 c8c7 b7b8q h8g7 b8c7	moves
+a1a2 c8c7 b7b8q h8g7 b8c7 g7f6	only-quiet-moves
+a1a2 c8c7 b7b8q h8g7 b8c7 g7f8	only-quiet-moves
+a1a2 c8c7 b7b8q h8g7 b8c7 g7g6	only-quiet-moves
+a1a2 c8c7 b7b8q h8g7 b8c7 g7g8	only-quiet-moves
+a1a2 c8c7 b7b8q h8g7 b8c7 g7h6	only-quiet-moves
+a1a2 c8c7 b7b8q h8g7 b8c7 g7h8	only-quiet-moves
+a1a2 c8c7 b7b8q h8h7	moves
+a1a2 c8c7 b7b8q h8h7 b8c7	moves
+a1a2 c8c7 b7b8q h8h7 b8c7 h7g6	only-quiet-moves
+a1a2 c8c7 b7b8q h8h7 b8c7 h7g8	only-quiet-moves
+a1a2 c8c7 b7b8q h8h7 b8c7 h7h6	only-quiet-moves
+a1a2 c8c7 b7b8q h8h7 b8c7 h7h8	only-quiet-moves
+a1a2 c8d8	moves
+a1a2 c8d8 b7b8q	moves
+a1a2 c8d8 b7b8q d8b8	only-quiet-moves
+a1a2 c8e8	moves
+a1a2 c8e8 b7b8q	moves
+a1a2 c8e8 b7b8q e8b8	only-quiet-moves
+a1a2 c8f8	moves
+a1a2 c8f8 b7b8q	moves
+a1a2 c8f8 b7b8q f8b8	only-quiet-moves
+a1a2 c8g8	moves
+a1a2 c8g8 b7b8q	moves
+a1a2 c8g8 b7b8q g8b8	only-quiet-moves
+a1a2 h8g7	moves
+a1a2 h8g7 b7b8q	moves
+a1a2 h8g7 b7b8q c8b8	only-quiet-moves
+a1a2 h8g7 b7c8b	insufficient-material
+a1a2 h8g7 b7c8n	insufficient-material
+a1a2 h8g7 b7c8q	only-quiet-moves
+a1a2 h8g7 b7c8r	only-quiet-moves
+a1a2 h8g8	moves
+a1a2 h8g8 b7b8q	moves
+a1a2 h8g8 b7b8q c8b8	only-quiet-moves
+a1a2 h8g8 b7c8b	insufficient-material
+a1a2 h8g8 b7c8n	insufficient-material
+a1a2 h8g8 b7c8q	moves
+a1a2 h8g8 b7c8q g8f7	only-quiet-moves
+a1a2 h8g8 b7c8q g8g7	only-quiet-moves
+a1a2 h8g8 b7c8q g8h7	only-quiet-moves
+a1a2 h8g8 b7c8r	moves
+a1a2 h8g8 b7c8r g8f7	only-quiet-moves
+a1a2 h8g8 b7c8r g8g7	only-quiet-moves
+a1a2 h8g8 b7c8r g8h7	only-quiet-moves
+a1a2 h8h7	moves
+a1a2 h8h7 b7b8q	moves
+a1a2 h8h7 b7b8q c8b8	only-quiet-moves
+a1a2 h8h7 b7c8b	insufficient-material
+a1a2 h8h7 b7c8n	insufficient-material
+a1a2 h8h7 b7c8q	only-quiet-moves
+a1a2 h8h7 b7c8r	only-quiet-moves
+a1b1	moves
+a1b1 c8a8	moves
+a1b1 c8a8 b7a8b	insufficient-material
+a1b1 c8a8 b7a8n	insufficient-material
+a1b1 c8a8 b7a8q	moves
+a1b1 c8a8 b7a8q h8g7	only-quiet-moves
+a1b1 c8a8 b7a8q h8h7	only-quiet-moves
+a1b1 c8a8 b7a8r	moves
+a1b1 c8a8 b7a8r h8g7	only-quiet-moves
+a1b1 c8a8 b7a8r h8h7	only-quiet-moves
+a1b1 c8a8 b7b8q	moves
+a1b1 c8a8 b7b8q a8b8	moves
+a1b1 c8a8 b7b8q a8b8 b1a1	only-quiet-moves
+a1b1 c8a8 b7b8q a8b8 b1a2	only-quiet-moves
+a1b1 c8a8 b7b8q a8b8 b1c1	only-quiet-moves
+a1b1 c8a8 b7b8q a8b8 b1c2	only-quiet-moves
+a1b1 c8a8 b7b8q h8g7	moves
+a1b1 c8a8 b7b8q h8g7 b8a8	only-quiet-moves
+a1b1 c8a8 b7b8q h8h7	moves
+a1b1 c8a8 b7b8q h8h7 b8a8	only-quiet-moves
+a1b1 c8b8	only-quiet-moves
+a1b1 c8c1	moves
+a1b1 c8c1 b1a2	only-quiet-moves
+a1b1 c8c1 b1b2	only-quiet-moves
+a1b1 c8c1 b1c1	only-quiet-moves
+a1b1 c8c2	moves
+a1b1 c8c2 b1c2	only-quiet-moves
+a1b1 c8c2 b7b8q	moves
+a1b1 c8c2 b7b8q c2c8	moves
+a1b1 c8c2 b7b8q c2c8 b8c8	moves
+a1b1 c8c2 b7b8q c2c8 b8c8 h8g7	only-quiet-moves
+a1b1 c8c2 b7b8q c2c8 b8c8 h8h7	only-quiet-moves
+a1b1 c8c2 b7b8q h8g7	moves
+a1b1 c8c2 b7b8q h8g7 b1c2	only-quiet-moves
+a1b1 c8c2 b7b8q h8h7	moves
+a1b1 c8c2 b7b8q h8h7 b1c2	only-quiet-moves
+a1b1 c8c3	moves
+a1b1 c8c3 b7b8q	moves
+a1b1 c8c3 b7b8q c3c8	moves
+a1b1 c8c3 b7b8q c3c8 b8c8	moves
+a1b1 c8c3 b7b8q c3c8 b8c8 h8g7	only-quiet-moves
+a1b1 c8c3 b7b8q c3c8 b8c8 h8h7	only-quiet-moves
+a1b1 c8c3 b7b8q h8g7	only-quiet-moves
+a1b1 c8c3 b7b8q h8h7	only-quiet-moves
+a1b1 c8c4	moves
+a1b1 c8c4 b7b8q	moves
+a1b1 c8c4 b7b8q c4c8	moves
+a1b1 c8c4 b7b8q c4c8 b8c8	moves
+a1b1 c8c4 b7b8q c4c8 b8c8 h8g7	only-quiet-moves
+a1b1 c8c4 b7b8q c4c8 b8c8 h8h7	only-quiet-moves
+a1b1 c8c4 b7b8q h8g7	only-quiet-moves
+a1b1 c8c4 b7b8q h8h7	only-quiet-moves
+a1b1 c8c5	moves
+a1b1 c8c5 b7b8q	moves
+a1b1 c8c5 b7b8q c5c8	moves
+a1b1 c8c5 b7b8q c5c8 b8c8	moves
+a1b1 c8c5 b7b8q c5c8 b8c8 h8g7	only-quiet-moves
+a1b1 c8c5 b7b8q c5c8 b8c8 h8h7	only-quiet-moves
+a1b1 c8c5 b7b8q h8g7	only-quiet-moves
+a1b1 c8c5 b7b8q h8h7	only-quiet-moves
+a1b1 c8c6	moves
+a1b1 c8c6 b7b8q	moves
+a1b1 c8c6 b7b8q c6c8	moves
+a1b1 c8c6 b7b8q c6c8 b8c8	moves
+a1b1 c8c6 b7b8q c6c8 b8c8 h8g7	only-quiet-moves
+a1b1 c8c6 b7b8q c6c8 b8c8 h8h7	only-quiet-moves
+a1b1 c8c6 b7b8q h8g7	only-quiet-moves
+a1b1 c8c6 b7b8q h8h7	only-quiet-moves
+a1b1 c8c7	moves
+a1b1 c8c7 b7b8q	moves
+a1b1 c8c7 b7b8q c7c8	moves
+a1b1 c8c7 b7b8q c7c8 b8c8	moves
+a1b1 c8c7 b7b8q c7c8 b8c8 h8g7	only-quiet-moves
+a1b1 c8c7 b7b8q c7c8 b8c8 h8h7	only-quiet-moves
+a1b1 c8c7 b7b8q h8g7	moves
+a1b1 c8c7 b7b8q h8g7 b8c7	moves
+a1b1 c8c7 b7b8q h8g7 b8c7 g7f6	only-quiet-moves
+a1b1 c8c7 b7b8q h8g7 b8c7 g7f8	only-quiet-moves
+a1b1 c8c7 b7b8q h8g7 b8c7 g7g6	only-quiet-moves
+a1b1 c8c7 b7b8q h8g7 b8c7 g7g8	only-quiet-moves
+a1b1 c8c7 b7b8q h8g7 b8c7 g7h6	only-quiet-moves
+a1b1 c8c7 b7b8q h8g7 b8c7 g7h8	only-quiet-moves
+a1b1 c8c7 b7b8q h8h7	moves
+a1b1 c8c7 b7b8q h8h7 b8c7	moves
+a1b1 c8c7 b7b8q h8h7 b8c7 h7g6	only-quiet-moves
+a1b1 c8c7 b7b8q h8h7 b8c7 h7g8	only-quiet-moves
+a1b1 c8c7 b7b8q h8h7 b8c7 h7h6	only-quiet-moves
+a1b1 c8c7 b7b8q h8h7 b8c7 h7h8	only-quiet-moves
+a1b1 c8d8	moves
+a1b1 c8d8 b7b8q	moves
+a1b1 c8d8 b7b8q d8b8	moves
+a1b1 c8d8 b7b8q d8b8 b1a1	only-quiet-moves
+a1b1 c8d8 b7b8q d8b8 b1a2	only-quiet-moves
+a1b1 c8d8 b7b8q d8b8 b1c1	only-quiet-moves
+a1b1 c8d8 b7b8q d8b8 b1c2	only-quiet-moves
+a1b1 c8e8	moves
+a1b1 c8e8 b7b8q	moves
+a1b1 c8e8 b7b8q e8b8	moves
+a1b1 c8e8 b7b8q e8b8 b1a1	only-quiet-moves
+a1b1 c8e8 b7b8q e8b8 b1a2	only-quiet-moves
+a1b1 c8e8 b7b8q e8b8 b1c1	only-quiet-moves
+a1b1 c8e8 b7b8q e8b8 b1c2	only-quiet-moves
+a1b1 c8f8	moves
+a1b1 c8f8 b7b8q	moves
+a1b1 c8f8 b7b8q f8b8	moves
+a1b1 c8f8 b7b8q f8b8 b1a1	only-quiet-moves
+a1b1 c8f8 b7b8q f8b8 b1a2	only-quiet-moves
+a1b1 c8f8 b7b8q f8b8 b1c1	only-quiet-moves
+a1b1 c8f8 b7b8q f8b8 b1c2	only-quiet-moves
+a1b1 c8g8	moves
+a1b1 c8g8 b7b8q	moves
+a1b1 c8g8 b7b8q g8b8	moves
+a1b1 c8g8 b7b8q g8b8 b1a1	only-quiet-moves
+a1b1 c8g8 b7b8q g8b8 b1a2	only-quiet-moves
+a1b1 c8g8 b7b8q g8b8 b1c1	only-quiet-moves
+a1b1 c8g8 b7b8q g8b8 b1c2	only-quiet-moves
+a1b1 h8g7	moves
+a1b1 h8g7 b7b8q	moves
+a1b1 h8g7 b7b8q c8b8	moves
+a1b1 h8g7 b7b8q c8b8 b1a1	only-quiet-moves
+a1b1 h8g7 b7b8q c8b8 b1a2	only-quiet-moves
+a1b1 h8g7 b7b8q c8b8 b1c1	only-quiet-moves
+a1b1 h8g7 b7b8q c8b8 b1c2	only-quiet-moves
+a1b1 h8g7 b7c8b	insufficient-material
+a1b1 h8g7 b7c8n	insufficient-material
+a1b1 h8g7 b7c8q	only-quiet-moves
+a1b1 h8g7 b7c8r	only-quiet-moves
+a1b1 h8g8	moves
+a1b1 h8g8 b7b8q	moves
+a1b1 h8g8 b7b8q c8b8	moves
+a1b1 h8g8 b7b8q c8b8 b1a1	only-quiet-moves
+a1b1 h8g8 b7b8q c8b8 b1a2	only-quiet-moves
+a1b1 h8g8 b7b8q c8b8 b1c1	only-quiet-moves
+a1b1 h8g8 b7b8q c8b8 b1c2	only-quiet-moves
+a1b1 h8g8 b7c8b	insufficient-material
+a1b1 h8g8 b7c8n	insufficient-material
+a1b1 h8g8 b7c8q	moves
+a1b1 h8g8 b7c8q g8f7	only-quiet-moves
+a1b1 h8g8 b7c8q g8g7	only-quiet-moves
+a1b1 h8g8 b7c8q g8h7	only-quiet-moves
+a1b1 h8g8 b7c8r	moves
+a1b1 h8g8 b7c8r g8f7	only-quiet-moves
+a1b1 h8g8 b7c8r g8g7	only-quiet-moves
+a1b1 h8g8 b7c8r g8h7	only-quiet-moves
+a1b1 h8h7	moves
+a1b1 h8h7 b7b8q	moves
+a1b1 h8h7 b7b8q c8b8	moves
+a1b1 h8h7 b7b8q c8b8 b1a1	only-quiet-moves
+a1b1 h8h7 b7b8q c8b8 b1a2	only-quiet-moves
+a1b1 h8h7 b7b8q c8b8 b1c1	only-quiet-moves
+a1b1 h8h7 b7b8q c8b8 b1c2	only-quiet-moves
+a1b1 h8h7 b7c8b	insufficient-material
+a1b1 h8h7 b7c8n	insufficient-material
+a1b1 h8h7 b7c8q	only-quiet-moves
+a1b1 h8h7 b7c8r	only-quiet-moves
+a1b2	moves
+a1b2 c8a8	moves
+a1b2 c8a8 b7a8b	insufficient-material
+a1b2 c8a8 b7a8n	insufficient-material
+a1b2 c8a8 b7a8q	moves
+a1b2 c8a8 b7a8q h8g7	only-quiet-moves
+a1b2 c8a8 b7a8q h8h7	only-quiet-moves
+a1b2 c8a8 b7a8r	moves
+a1b2 c8a8 b7a8r h8g7	only-quiet-moves
+a1b2 c8a8 b7a8r h8h7	only-quiet-moves
+a1b2 c8a8 b7b8q	moves
+a1b2 c8a8 b7b8q a8b8	moves
+a1b2 c8a8 b7b8q a8b8 b2a1	only-quiet-moves
+a1b2 c8a8 b7b8q a8b8 b2a2	only-quiet-moves
+a1b2 c8a8 b7b8q a8b8 b2a3	only-quiet-moves
+a1b2 c8a8 b7b8q a8b8 b2c1	only-quiet-moves
+a1b2 c8a8 b7b8q a8b8 b2c2	only-quiet-moves
+a1b2 c8a8 b7b8q a8b8 b2c3	only-quiet-moves
+a1b2 c8a8 b7b8q h8g7	moves
+a1b2 c8a8 b7b8q h8g7 b8a8	only-quiet-moves
+a1b2 c8a8 b7b8q h8h7	moves
+a1b2 c8a8 b7b8q h8h7 b8a8	only-quiet-moves
+a1b2 c8b8	only-quiet-moves
+a1b2 c8c1	moves
+a1b2 c8c1 b2c1	only-quiet-moves
+a1b2 c8c1 b7b8q	moves
+a1b2 c8c1 b7b8q c1c8	moves
+a1b2 c8c1 b7b8q c1c8 b8c8	moves
+a1b2 c8c1 b7b8q c1c8 b8c8 h8g7	only-quiet-moves
+a1b2 c8c1 b7b8q c1c8 b8c8 h8h7	only-quiet-moves
+a1b2 c8c1 b7b8q h8g7	moves
+a1b2 c8c1 b7b8q h8g7 b2c1	only-quiet-moves
+a1b2 c8c1 b7b8q h8h7	moves
+a1b2 c8c1 b7b8q h8h7 b2c1	only-quiet-moves
+a1b2 c8c2	moves
+a1b2 c8c2 b2a1	only-quiet-moves
+a1b2 c8c2 b2a3	only-quiet-moves
+a1b2 c8c2 b2b1	only-quiet-moves
+a1b2 c8c2 b2b3	only-quiet-moves
+a1b2 c8c2 b2c2	only-quiet-moves
+a1b2 c8c3	moves
+a1b2 c8c3 b2c3	only-quiet-moves
+a1b2 c8c3 b7b8q	moves
+a1b2 c8c3 b7b8q c3c8	moves
+a1b2 c8c3 b7b8q c3c8 b8c8	moves
+a1b2 c8c3 b7b8q c3c8 b8c8 h8g7	only-quiet-moves
+a1b2 c8c3 b7b8q c3c8 b8c8 h8h7	only-quiet-moves
+a1b2 c8c3 b7b8q h8g7	moves
+a1b2 c8c3 b7b8q h8g7 b2c3	only-quiet-moves
+a1b2 c8c3 b7b8q h8h7	moves
+a1b2 c8c3 b7b8q h8h7 b2c3	only-quiet-moves
+a1b2 c8c4	moves
+a1b2 c8c4 b7b8q	moves
+a1b2 c8c4 b7b8q c4c8	moves
+a1b2 c8c4 b7b8q c4c8 b8c8	moves
+a1b2 c8c4 b7b8q c4c8 b8c8 h8g7	only-quiet-moves
+a1b2 c8c4 b7b8q c4c8 b8c8 h8h7	only-quiet-moves
+a1b2 c8c4 b7b8q h8g7	only-quiet-moves
+a1b2 c8c4 b7b8q h8h7	only-quiet-moves
+a1b2 c8c5	moves
+a1b2 c8c5 b7b8q	moves
+a1b2 c8c5 b7b8q c5c8	moves
+a1b2 c8c5 b7b8q c5c8 b8c8	moves
+a1b2 c8c5 b7b8q c5c8 b8c8 h8g7	only-quiet-moves
+a1b2 c8c5 b7b8q c5c8 b8c8 h8h7	only-quiet-moves
+a1b2 c8c5 b7b8q h8g7	only-quiet-moves
+a1b2 c8c5 b7b8q h8h7	only-quiet-moves
+a1b2 c8c6	moves
+a1b2 c8c6 b7b8q	moves
+a1b2 c8c6 b7b8q c6c8	moves
+a1b2 c8c6 b7b8q c6c8 b8c8	moves
+a1b2 c8c6 b7b8q c6c8 b8c8 h8g7	only-quiet-moves
+a1b2 c8c6 b7b8q c6c8 b8c8 h8h7	only-quiet-moves
+a1b2 c8c6 b7b8q h8g7	only-quiet-moves
+a1b2 c8c6 b7b8q h8h7	only-quiet-moves
+a1b2 c8c7	moves
+a1b2 c8c7 b7b8q	moves
+a1b2 c8c7 b7b8q c7c8	moves
+a1b2 c8c7 b7b8q c7c8 b8c8	moves
+a1b2 c8c7 b7b8q c7c8 b8c8 h8g7	only-quiet-moves
+a1b2 c8c7 b7b8q c7c8 b8c8 h8h7	only-quiet-moves
+a1b2 c8c7 b7b8q h8g7	moves
+a1b2 c8c7 b7b8q h8g7 b8c7	moves
+a1b2 c8c7 b7b8q h8g7 b8c7 g7f6	only-quiet-moves
+a1b2 c8c7 b7b8q h8g7 b8c7 g7f8	only-quiet-moves
+a1b2 c8c7 b7b8q h8g7 b8c7 g7g6	only-quiet-moves
+a1b2 c8c7 b7b8q h8g7 b8c7 g7g8	only-quiet-moves
+a1b2 c8c7 b7b8q h8g7 b8c7 g7h6	only-quiet-moves
+a1b2 c8c7 b7b8q h8g7 b8c7 g7h8	only-quiet-moves
+a1b2 c8c7 b7b8q h8h7	moves
+a1b2 c8c7 b7b8q h8h7 b8c7	moves
+a1b2 c8c7 b7b8q h8h7 b8c7 h7g6	only-quiet-moves
+a1b2 c8c7 b7b8q h8h7 b8c7 h7g8	only-quiet-moves
+a1b2 c8c7 b7b8q h8h7 b8c7 h7h6	only-quiet-moves
+a1b2 c8c7 b7b8q h8h7 b8c7 h7h8	only-quiet-moves
+a1b2 c8d8	moves
+a1b2 c8d8 b7b8q	moves
+a1b2 c8d8 b7b8q d8b8	moves
+a1b2 c8d8 b7b8q d8b8 b2a1	only-quiet-moves
+a1b2 c8d8 b7b8q d8b8 b2a2	only-quiet-moves
+a1b2 c8d8 b7b8q d8b8 b2a3	only-quiet-moves
+a1b2 c8d8 b7b8q d8b8 b2c1	only-quiet-moves
+a1b2 c8d8 b7b8q d8b8 b2c2	only-quiet-moves
+a1b2 c8d8 b7b8q d8b8 b2c3	only-quiet-moves
+a1b2 c8e8	moves
+a1b2 c8e8 b7b8q	moves
+a1b2 c8e8 b7b8q e8b8	moves
+a1b2 c8e8 b7b8q e8b8 b2a1	only-quiet-moves
+a1b2 c8e8 b7b8q e8b8 b2a2	only-quiet-moves
+a1b2 c8e8 b7b8q e8b8 b2a3	only-quiet-moves
+a1b2 c8e8 b7b8q e8b8 b2c1	only-quiet-moves
+a1b2 c8e8 b7b8q e8b8 b2c2	only-quiet-moves
+a1b2 c8e8 b7b8q e8b8 b2c3	only-quiet-moves
+a1b2 c8f8	moves
+a1b2 c8f8 b7b8q	moves
+a1b2 c8f8 b7b8q f8b8	moves
+a1b2 c8f8 b7b8q f8b8 b2a1	only-quiet-moves
+a1b2 c8f8 b7b8q f8b8 b2a2	only-quiet-moves
+a1b2 c8f8 b7b8q f8b8 b2a3	only-quiet-moves
+a1b2 c8f8 b7b8q f8b8 b2c1	only-quiet-moves
+a1b2 c8f8 b7b8q f8b8 b2c2	only-quiet-moves
+a1b2 c8f8 b7b8q f8b8 b2c3	only-quiet-moves
+a1b2 c8g8	moves
+a1b2 c8g8 b7b8q	moves
+a1b2 c8g8 b7b8q g8b8	moves
+a1b2 c8g8 b7b8q g8b8 b2a1	only-quiet-moves
+a1b2 c8g8 b7b8q g8b8 b2a2	only-quiet-moves
+a1b2 c8g8 b7b8q g8b8 b2a3	only-quiet-moves
+a1b2 c8g8 b7b8q g8b8 b2c1	only-quiet-moves
+a1b2 c8g8 b7b8q g8b8 b2c2	only-quiet-moves
+a1b2 c8g8 b7b8q g8b8 b2c3	only-quiet-moves
+a1b2 h8g7	moves
+a1b2 h8g7 b7b8q	moves
+a1b2 h8g7 b7b8q c8b8	moves
+a1b2 h8g7 b7b8q c8b8 b2a1	only-quiet-moves
+a1b2 h8g7 b7b8q c8b8 b2a2	only-quiet-moves
+a1b2 h8g7 b7b8q c8b8 b2a3	only-quiet-moves
+a1b2 h8g7 b7b8q c8b8 b2c1	only-quiet-moves
+a1b2 h8g7 b7b8q c8b8 b2c2	only-quiet-moves
+a1b2 h8g7 b7b8q c8b8 b2c3	only-quiet-moves
+a1b2 h8g7 b7c8b	insufficient-material
+a1b2 h8g7 b7c8n	insufficient-material
+a1b2 h8g7 b7c8q	only-quiet-moves
+a1b2 h8g7 b7c8r	only-quiet-moves
+a1b2 h8g8	moves
+a1b2 h8g8 b7b8q	moves
+a1b2 h8g8 b7b8q c8b8	moves
+a1b2 h8g8 b7b8q c8b8 b2a1	only-quiet-moves
+a1b2 h8g8 b7b8q c8b8 b2a2	only-quiet-moves
+a1b2 h8g8 b7b8q c8b8 b2a3	only-quiet-moves
+a1b2 h8g8 b7b8q c8b8 b2c1	only-quiet-moves
+a1b2 h8g8 b7b8q c8b8 b2c2	only-quiet-moves
+a1b2 h8g8 b7b8q c8b8 b2c3	only-quiet-moves
+a1b2 h8g8 b7c8b	insufficient-material
+a1b2 h8g8 b7c8n	insufficient-material
+a1b2 h8g8 b7c8q	moves
+a1b2 h8g8 b7c8q g8f7	only-quiet-moves
+a1b2 h8g8 b7c8q g8g7	only-quiet-moves
+a1b2 h8g8 b7c8q g8h7	only-quiet-moves
+a1b2 h8g8 b7c8r	moves
+a1b2 h8g8 b7c8r g8f7	only-quiet-moves
+a1b2 h8g8 b7c8r g8g7	only-quiet-moves
+a1b2 h8g8 b7c8r g8h7	only-quiet-moves
+a1b2 h8h7	moves
+a1b2 h8h7 b7b8q	moves
+a1b2 h8h7 b7b8q c8b8	moves
+a1b2 h8h7 b7b8q c8b8 b2a1	only-quiet-moves
+a1b2 h8h7 b7b8q c8b8 b2a2	only-quiet-moves
+a1b2 h8h7 b7b8q c8b8 b2a3	only-quiet-moves
+a1b2 h8h7 b7b8q c8b8 b2c1	only-quiet-moves
+a1b2 h8h7 b7b8q c8b8 b2c2	only-quiet-moves
+a1b2 h8h7 b7b8q c8b8 b2c3	only-quiet-moves
+a1b2 h8h7 b7c8b	insufficient-material
+a1b2 h8h7 b7c8n	insufficient-material
+a1b2 h8h7 b7c8q	only-quiet-moves
+a1b2 h8h7 b7c8r	only-quiet-moves
+b7b8b	moves
+b7b8b c8b8	only-quiet-moves
+b7b8b c8c1	moves
+b7b8b c8c1 a1a2	only-quiet-moves
+b7b8b c8c1 a1b2	only-quiet-moves
+b7b8b c8c2	only-quiet-moves
+b7b8b c8c3	only-quiet-moves
+b7b8b c8c4	only-quiet-moves
+b7b8b c8c5	only-quiet-moves
+b7b8b c8c6	only-quiet-moves
+b7b8b c8c7	moves
+b7b8b c8c7 b8c7	insufficient-material
+b7b8b c8d8	only-quiet-moves
+b7b8b c8e8	only-quiet-moves
+b7b8b c8f8	only-quiet-moves
+b7b8b c8g8	only-quiet-moves
+b7b8b h8g7	only-quiet-moves
+b7b8b h8g8	only-quiet-moves
+b7b8b h8h7	only-quiet-moves
+b7b8n	moves
+b7b8n c8b8	only-quiet-moves
+b7b8n c8c1	moves
+b7b8n c8c1 a1a2	only-quiet-moves
+b7b8n c8c1 a1b2	only-quiet-moves
+b7b8n c8c2	only-quiet-moves
+b7b8n c8c3	only-quiet-moves
+b7b8n c8c4	only-quiet-moves
+b7b8n c8c5	only-quiet-moves
+b7b8n c8c6	moves
+b7b8n c8c6 b8c6	insufficient-material
+b7b8n c8c7	only-quiet-moves
+b7b8n c8d8	only-quiet-moves
+b7b8n c8e8	only-quiet-moves
+b7b8n c8f8	only-quiet-moves
+b7b8n c8g8	only-quiet-moves
+b7b8n h8g7	only-quiet-moves
+b7b8n h8g8	only-quiet-moves
+b7b8n h8h7	only-quiet-moves
+b7b8q	moves
+b7b8q c8b8	only-quiet-moves
+b7b8q c8d8	moves
+b7b8q c8d8 b8d8	moves
+b7b8q c8d8 b8d8 h8g7	only-quiet-moves
+b7b8q c8d8 b8d8 h8h7	only-quiet-moves
+b7b8q c8e8	moves
+b7b8q c8e8 b8e8	moves
+b7b8q c8e8 b8e8 h8g7	only-quiet-moves
+b7b8q c8e8 b8e8 h8h7	only-quiet-moves
+b7b8q c8f8	moves
+b7b8q c8f8 b8f8	moves
+b7b8q c8f8 b8f8 h8h7	only-quiet-moves
+b7b8q c8g8	moves
+b7b8q c8g8 b8g8	moves
+b7b8q c8g8 b8g8 h8g8	insufficient-material
+b7b8q h8g7	moves
+b7b8q h8g7 b8c8	only-quiet-moves
+b7b8q h8g8	moves
+b7b8q h8g8 b8c8	moves
+b7b8q h8g8 b8c8 g8f7	only-quiet-moves
+b7b8q h8g8 b8c8 g8g7	only-quiet-moves
+b7b8q h8g8 b8c8 g8h7	only-quiet-moves
+b7b8q h8h7	moves
+b7b8q h8h7 b8c8	only-quiet-moves
+b7b8r	moves
+b7b8r c8b8	only-quiet-moves
+b7b8r c8d8	moves
+b7b8r c8d8 b8d8	moves
+b7b8r c8d8 b8d8 h8g7	only-quiet-moves
+b7b8r c8d8 b8d8 h8h7	only-quiet-moves
+b7b8r c8e8	moves
+b7b8r c8e8 b8e8	moves
+b7b8r c8e8 b8e8 h8g7	only-quiet-moves
+b7b8r c8e8 b8e8 h8h7	only-quiet-moves
+b7b8r c8f8	moves
+b7b8r c8f8 b8f8	moves
+b7b8r c8f8 b8f8 h8g7	only-quiet-moves
+b7b8r c8f8 b8f8 h8h7	only-quiet-moves
+b7b8r c8g8	moves
+b7b8r c8g8 b8g8	moves
+b7b8r c8g8 b8g8 h8g8	insufficient-material
+b7b8r c8g8 b8g8 h8h7	only-quiet-moves
+b7b8r h8g7	moves
+b7b8r h8g7 b8c8	only-quiet-moves
+b7b8r h8g8	moves
+b7b8r h8g8 b8c8	moves
+b7b8r h8g8 b8c8 g8f7	only-quiet-moves
+b7b8r h8g8 b8c8 g8g7	only-quiet-moves
+b7b8r h8g8 b8c8 g8h7	only-quiet-moves
+b7b8r h8h7	moves
+b7b8r h8h7 b8c8	only-quiet-moves
+b7c8b	insufficient-material
+b7c8n	insufficient-material
+b7c8q	moves
+b7c8q h8g7	only-quiet-moves
+b7c8q h8h7	only-quiet-moves
+b7c8r	moves
+b7c8r h8g7	only-quiet-moves
+b7c8r h8h7	only-quiet-moves

@@ -1,0 +1,27 @@
+# Staged on 2026-12-13 for fisher-3zv7 (fisher-r6y D190) by an author who implements
+# neither principal variation search nor aspiration windows and writes no check.
+# Written by derive.py on python-chess 1.11.2. Nothing here came from fisher.
+# Case checkmate-on-the-hundredth-ply-depth-2: 6k1/8/6K1/8/8/8/8/R7 w - - 99 71, earlier moves -, depth 2.
+# Every variation from the root that plain minimax plays when it looks past the
+# horizon without cutoffs (D119 and D121), one per line: its moves in UCI form
+# separated by one space, a tab, and what is played below it (README.md). The
+# lines are sorted as bytes; the order says nothing about a search.
+a1a2	halfmove-clock
+a1a3	halfmove-clock
+a1a4	halfmove-clock
+a1a5	halfmove-clock
+a1a6	halfmove-clock
+a1a7	halfmove-clock
+a1a8	checkmate
+a1b1	halfmove-clock
+a1c1	halfmove-clock
+a1d1	halfmove-clock
+a1e1	halfmove-clock
+a1f1	halfmove-clock
+a1g1	halfmove-clock
+a1h1	halfmove-clock
+g6f5	halfmove-clock
+g6f6	halfmove-clock
+g6g5	halfmove-clock
+g6h5	halfmove-clock
+g6h6	halfmove-clock

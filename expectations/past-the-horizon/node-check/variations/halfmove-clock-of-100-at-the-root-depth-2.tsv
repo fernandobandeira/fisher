@@ -1,0 +1,36 @@
+# Staged on 2026-12-13 for fisher-3zv7 (fisher-r6y D190) by an author who implements
+# neither principal variation search nor aspiration windows and writes no check.
+# Written by derive.py on python-chess 1.11.2. Nothing here came from fisher.
+# Case halfmove-clock-of-100-at-the-root-depth-2: 8/8/8/4k3/8/8/2r5/2R1K2Q w - - 100 80, earlier moves -, depth 2.
+# Every variation from the root that plain minimax plays when it looks past the
+# horizon without cutoffs (D119 and D121), one per line: its moves in UCI form
+# separated by one space, a tab, and what is played below it (README.md). The
+# lines are sorted as bytes; the order says nothing about a search.
+c1a1	halfmove-clock
+c1b1	halfmove-clock
+c1c2	moves
+c1c2 e5d4	only-quiet-moves
+c1c2 e5d6	only-quiet-moves
+c1c2 e5e6	only-quiet-moves
+c1c2 e5f4	only-quiet-moves
+c1c2 e5f5	only-quiet-moves
+c1c2 e5f6	only-quiet-moves
+c1d1	halfmove-clock
+e1d1	halfmove-clock
+e1f1	halfmove-clock
+h1a8	halfmove-clock
+h1b7	halfmove-clock
+h1c6	halfmove-clock
+h1d5	halfmove-clock
+h1e4	halfmove-clock
+h1f1	halfmove-clock
+h1f3	halfmove-clock
+h1g1	halfmove-clock
+h1g2	halfmove-clock
+h1h2	halfmove-clock
+h1h3	halfmove-clock
+h1h4	halfmove-clock
+h1h5	halfmove-clock
+h1h6	halfmove-clock
+h1h7	halfmove-clock
+h1h8	halfmove-clock

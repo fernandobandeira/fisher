@@ -27,7 +27,7 @@ use std::{error::Error, num::NonZeroU8};
 
 use rules::Position;
 
-use super::{Draws, Search, compare, reference, standing_in};
+use super::{Draws, Search, compare_standing_in, reference, standing_in};
 use crate::{
     Score,
     tests::{
@@ -113,7 +113,7 @@ pub(in crate::tests) fn small_corpus() -> Result<Vec<Case>, Box<dyn Error>> {
 fn first_error_standing_in(horizon: Horizon) -> Result<Option<String>, Box<dyn Error>> {
     for case in small_corpus()? {
         let search = standing_in(case.draws, horizon);
-        if let Err(error) = compare(
+        if let Err(error) = compare_standing_in(
             &search,
             case.draws,
             Horizon::LookPast,
@@ -237,11 +237,11 @@ fn wrong_score_for_an_unchosen_root_move(reference: &str) -> TestResult {
     let position = Position::from_fen(QUEEN)?;
     for horizon in [Horizon::LookPast, Horizon::LookPastWithCutoffs] {
         assert_eq!(
-            compare(&honest, Draws::ByRule, horizon, &[], &position, 1),
+            compare_standing_in(&honest, Draws::ByRule, horizon, &[], &position, 1),
             Ok(())
         );
         assert_eq!(
-            compare(&wrong, Draws::ByRule, horizon, &[], &position, 1),
+            compare_standing_in(&wrong, Draws::ByRule, horizon, &[], &position, 1),
             Err(format!(
                 "{QUEEN} after 0 earlier positions at depth 1: \
                  the search scores d1d5 cp -9999, the reference {reference}"
@@ -280,7 +280,7 @@ fn variations_out_of_order_fail_on_a_root_with_history() -> TestResult {
         .ok_or("no root with history and two scores")?;
     let honest = standing_in(case.draws, Horizon::LookPast);
     let check = |search: &Search| {
-        compare(
+        compare_standing_in(
             search,
             case.draws,
             Horizon::LookPast,

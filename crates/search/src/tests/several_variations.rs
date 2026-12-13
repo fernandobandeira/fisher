@@ -26,7 +26,7 @@ type TestResult = Result<(), Box<dyn Error>>;
 pub(super) type ScoredVariation<'a> = (Score, &'a [Move]);
 
 #[test]
-fn listed_root_moves_are_legal_distinct_and_in_legal_order() -> TestResult {
+fn eligible_root_moves_are_legal_distinct_and_in_legal_order() -> TestResult {
     // The two starting-position moves tie at cp -3 in tied-list-order.uci.
     let root = Position::starting();
     let tied: Vec<_> = root
@@ -45,9 +45,11 @@ fn listed_root_moves_are_legal_distinct_and_in_legal_order() -> TestResult {
         .into_iter()
         .next()
         .ok_or("expected a black reply")?;
-    let search = |listed: &[Move]| {
-        let mut memory =
-            MoveOrderMemory::with_tablebase_probing(TablebaseProbing::default(), listed);
+    let search = |eligible_root_moves: &[Move]| {
+        let mut memory = MoveOrderMemory::with_tablebase_probing(
+            TablebaseProbing::default(),
+            eligible_root_moves,
+        );
         let (result, _) = minimax_variations_with_tablebase(
             &root,
             &[],

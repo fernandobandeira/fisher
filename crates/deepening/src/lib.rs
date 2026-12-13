@@ -131,7 +131,10 @@ pub struct SearchRequest {
     pub position: Position,
     /// The earlier positions of the game, oldest first, excluding the root.
     pub earlier: Arc<[Position]>,
-    /// Listed root moves. If none is legal, all root moves are eligible.
+    /// The eligible root moves (see GLOSSARY.md). An empty vector means
+    /// every legal root move. Search keeps only legal moves, once each,
+    /// in legal order. If none of the supplied moves is legal, every root
+    /// move is eligible.
     pub eligible_root_moves: Vec<Move>,
     pub limits: Limits,
     pub requested_variations: NonZeroU8,
@@ -484,10 +487,10 @@ fn try_run_search<const NODES_BETWEEN_READINGS: u64>(
 
 fn fallback_root_move(request: &SearchRequest) -> Option<Move> {
     let legal = request.position.legal_moves();
-    let listed = &request.eligible_root_moves;
+    let eligible_root_moves = &request.eligible_root_moves;
     legal
         .iter()
-        .find(|movement| listed.is_empty() || listed.contains(movement))
+        .find(|movement| eligible_root_moves.is_empty() || eligible_root_moves.contains(movement))
         .or_else(|| legal.first())
         .copied()
 }

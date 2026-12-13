@@ -34,7 +34,7 @@ pub(crate) struct RankedMoves {
 pub(crate) fn rank_moves(
     probing: Probing<'_>,
     root: &Position,
-    listed_root_moves: &[Move],
+    eligible_root_moves: &[Move],
     earlier: &EarlierPositions,
 ) -> io::Result<Option<RankedMoves>> {
     let piece_count = pieces(root).count();
@@ -52,7 +52,7 @@ pub(crate) fn rank_moves(
         distance_breaks_ties,
         fifty_move_rule: probing.settings.fifty_move_rule,
     };
-    let (moves, _) = root_moves(root, listed_root_moves);
+    let (moves, _) = root_moves(root, eligible_root_moves);
     let (ranks, by_wdl) = match probe_moves(
         root,
         &moves,

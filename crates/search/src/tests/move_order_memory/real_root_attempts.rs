@@ -111,7 +111,6 @@ fn depth(depth: u8, score: i32, best: &'static str, attempts: Vec<Attempt>) -> D
 }
 
 #[test]
-#[ignore = "activate in fisher-2a6.4 after its failure on a broken copy is recorded"]
 fn a_wider_attempt_equal_to_its_lower_bound_is_searched_again_at_full_bounds() -> TestResult {
     let _budget = measured_budget(4_124, 3_609);
     // Depth 4 finishes at -29 with a2b3. Depth 5 is -157: a2b3 and a6a7 tie,
@@ -148,7 +147,6 @@ fn a_wider_attempt_equal_to_its_lower_bound_is_searched_again_at_full_bounds() -
 }
 
 #[test]
-#[ignore = "activate in fisher-2a6.4 after its failure on a broken copy is recorded"]
 fn a_wider_attempt_equal_to_its_upper_bound_is_searched_again_at_full_bounds() -> TestResult {
     let _budget = measured_budget(5_058, 4_215);
     // Depth 4 finishes at 806. Depth 5 is 934, 806 + 128, the wider upper
@@ -220,7 +218,6 @@ fn repeating_depths() -> Vec<Depth> {
 }
 
 #[test]
-#[ignore = "activate in fisher-2a6.4 after its failure on a broken copy is recorded"]
 fn a_second_occurrence_at_zero_starts_the_next_depth_at_full_bounds() -> TestResult {
     let _budget = measured_budget(17_786, 8_997);
     // Every optimal variation at depths 5 and 6 ends on a second occurrence
@@ -237,7 +234,6 @@ fn a_second_occurrence_at_zero_starts_the_next_depth_at_full_bounds() -> TestRes
 }
 
 #[test]
-#[ignore = "activate in fisher-2a6.4 after its failure on a broken copy is recorded"]
 fn a_third_occurrence_at_zero_starts_the_next_depth_narrow() -> TestResult {
     let _budget = measured_budget(16_761, 8_112);
     // The cycle d1d8 g8h7 d8d1 h7g8 returns to the root. Every optimal

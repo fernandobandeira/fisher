@@ -103,7 +103,6 @@ const fn single(depth: u8, score: i32, best: &'static str, start: Start) -> Dept
 }
 
 #[test]
-#[ignore = "activate in fisher-2a6.4 after its failure on a broken copy is recorded"]
 fn a_variation_ending_on_a_stalemate_starts_the_next_depth_at_full_bounds() -> TestResult {
     let _budget = measured_budget(2, 1);
     let root = Position::from_fen("7k/8/6K1/5Q2/8/8/8/8 w - - 0 1")?;
@@ -129,7 +128,6 @@ fn a_variation_ending_on_a_stalemate_starts_the_next_depth_at_full_bounds() -> T
 }
 
 #[test]
-#[ignore = "activate in fisher-2a6.4 after its failure on a broken copy is recorded"]
 fn a_third_occurrence_after_the_queen_cycle_starts_depth_six_narrow() -> TestResult {
     let _budget = measured_budget(15_397, 9_715);
     let mut root = Position::from_fen("6k1/5pp1/8/5P2/8/8/rr6/3Q3K w - - 0 1")?;
@@ -161,7 +159,6 @@ fn a_third_occurrence_after_the_queen_cycle_starts_depth_six_narrow() -> TestRes
 }
 
 #[test]
-#[ignore = "activate in fisher-2a6.4 after its failure on a broken copy is recorded"]
 fn a_reply_that_takes_the_tie_also_takes_its_origin() -> TestResult {
     let _budget = measured_budget(123, 63);
     let root = Position::from_fen("6k1/8/8/3K4/8/8/8/5Q2 b - - 97 50")?;

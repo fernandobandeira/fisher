@@ -371,3 +371,44 @@ The coordinator ruled before activation that both NoPreviousVariation and OtherO
 The preactivation proof is in fisher-2a6.4 comment `bc54aff9`. Fast-forwarding to `686979f9` kept the independent staging commit and authorship. The unmodified module registration has SHA-256 `833ccc9ccb4f4e219fcc489569a2e122927675045bf75b267c45d865cab7b585`. The test source matches the staged blob after only the single deletion above.
 
 With the check active, `cargo test --locked -p search --lib terminal_root_depths` passed. `scripts/check` and `CI=true scripts/check-coverage --artifacts <directory>` passed, with all eight crate floors met and 2,321 of 2,321 search regions covered.
+
+### D187 activation of wider equality and selected score origins
+
+The published draft was at `7ca0f9c8` and `origin/main` at `fce56f93` when this activation began. The independent staging commits `d7ba8224` and `01ff69b8` are preserved. The implementer activated them by deleting four and three ignore attributes, respectively. All other bytes of those test files and their registration match the staged tree. All 39 original pins agree with the published draft.
+
+| File | Staged SHA-256 | SHA-256 after activation |
+|---|---|---|
+| `move_order_memory/real_root_attempts.rs` | `5a3446cb684fc4433b5cb6c0124e335946b5f8bbcbaac3feb1c71edd0e0d88e8` | `11a94100ff2e1695525f8fac5d3ae540d45ab9799068ba80ea6acf7640b9b1aa` |
+| `move_order_memory/selected_origins.rs` | `49a6cb1eb146457979422d405f63e5bf73c7f99c9a1fa73482e248b33a247927` | `c2b603ac21f02139de30bab4e955e027a1bdb1b920d66d84f423a6f0dfe0cec7` |
+
+The unpinned module registration `crates/search/src/tests/move_order_memory.rs` has SHA-256 `d2ddb272a3719c43e979ccb981f8bf1def4c00a12f5252d10e92b0a636310e89` after the two staging commits added their module declarations. This is the current registration digest following the earlier terminal-root registration recorded above.
+
+#### Sources, roles and order
+
+The owner's D192 decision accepted the overlap of roles on #335 once and requires separate roles on future tickets. Beads comment `8971ef08` records the coordinator's application of that decision and D187. For a D187 case, the independent stager may commit a self-contained ignored test, its expected values, local assertions and helpers, and the module declaration needed to compile it. The implementer owns production, shared verification and activation. Reviews are independent of both. This is the coordinator's application of the existing decisions.
+
+An independent Opus session staged the two ignored commits, and Sol was the candidate implementer and ran the broken-copy proofs. The coordinator reports that an independent Astra rederived the first four cases before reading the stager's results, reproducing 22 depths and 45 optimal variations. A fresh Astra session derived the other three before reading the stager's results and exercised them, including the equal-score reply replacing the previous reply's Terminal source with DrawByRule. The coordinator reports that both reviewers reproduced the relevant faults before activation. The stager's derivations are in `0c1307eb`, and the implementer's two preactivation proof phases are collected in `bfb4f3d2`.
+
+For the earlier terminal-root case in `686979f9`, Sol found the gap while reviewing coverage of uncommitted candidate work. An independent Opus session staged the ignored test. Sol recorded the candidate's failure on a broken copy before activating it in `7ca0f9c8`. Independent reviews followed activation. The Git commit order and the order of work are both recorded in `8971ef08`. That record leaves open whether the earlier implementer-found case qualifies under D187.
+
+#### Claims and preactivation observations
+
+The intact and restored `cargo test --locked -p search --lib move_order_memory -- --ignored` each passed all seven cases on `01ff69b8`. The following production faults were tried separately while the tests were still ignored. Each built, and only the named cases failed.
+
+| Claim | Proved wrong by | Expected value from | Result | Revision |
+|---|---|---|---|---|
+| Equality at either bound of the wider attempt sends the real search to full bounds. | An equality return finishes after two attempts. | D35 reference scores and the rule of `80c773b8` | Skipping the retry in the caller, leaving `Window::retry` intact, failed one case per copy. Depth 5 ended at a wider return of −157 or 934 without the required third attempt. | `d7ba8224`, `01ff69b8` |
+| A second occurrence gives full bounds at the next depth. A third occurrence gives narrow bounds. | Misclassifying the selected result gives the opposite start. | Independent history replay under D119 and D121 and the rule of `80c773b8` | Labeling the played second occurrence a draw by rule failed its test at depth 6. Labeling a third occurrence a second occurrence, in the repetition detector or on the played-move path, failed both earlier-history cases at depth 6. | `d7ba8224`, `01ff69b8` |
+| A selected variation ending in an interior stalemate gives full bounds. | An evaluated zero starts narrow at depth 5. | Independent stalemate replay and `3f90c89e` | Relabeling the terminal zero as evaluation in main search, or in both main and quiescence search, failed the test restricted by `searchmoves` to `f5f7`. The restricted move is the sole eligible move. Four legal moves in the unrestricted position produce stalemate. | `01ff69b8` |
+| The reply that takes a tie also supplies its origin. | Keeping the earlier reply's source starts depth 5 at full bounds. | Independent move order and fifty-move-rule replay, with a primed move hint. | Updating the origin only on a strict score improvement failed the tie case. The equal-score replacement needs DrawByRule where the earlier reply supplied Terminal. | `01ff69b8` |
+
+The tests distinguish starts and eligibility of the selected origin. Two source labels with the same eligibility can produce the same observations. The checks assert the finished scores, selected root moves and specified endings. They do not independently verify every reported variation at every depth. The move hint is installed directly in a private search test, which exercises the search with that hint without establishing how UCI would reach the same table state.
+
+On an interrupted attempt, the observed `has_variation = false` describes the returned result. A partial local ranking can exist before the interruption and is discarded.
+
+#### Gates on the activated suite
+
+- `cargo test --locked -p search --lib move_order_memory` passed all nine tests, including the seven activated cases.
+- `scripts/check` passed. `CI=true scripts/check-coverage --artifacts <directory>` passed all eight crate floors, with 2,321/2,321 search regions covered.
+- `scripts/check-mutants --diff fce56f93e109fe461489a14bb37e9f5d2626d103` tested 74 mutations. It caught 63 and classified 11 as unviable, with zero survivors and zero timeouts. `scripts/check-mutants --check-proofs` verified two reviewed mutants and three dependencies against 2,637 workspace mutants.
+- `cargo build --locked --release -p fisher` and `target/release/fisher bench` reproduced 14,227, 197,854, 4,084, 33,421, 59,064 and 94,474 nodes, totaling 403,124. All six fresh UCI depth-5 counts matched. D182 remains pending.

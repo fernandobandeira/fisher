@@ -1,11 +1,10 @@
 #![cfg(test)]
 //! The bindings to retained search, replaced when the real rule is activated.
 
-use super::{
-    FULL_BOUNDS, ResultKind, TestResult,
-    worked::{self, Start},
-};
-use crate::MoveOrderMemory;
+use super::{FULL_BOUNDS, ResultKind, TestResult, decision::Start, worked};
+use crate::{MoveOrderMemory, tests::observer::RootReason};
+
+pub(super) const HAS_REMEMBERED_SCORE: bool = false;
 
 /// No prior score is stored by retained search.
 pub(super) const fn remembered_score(_: &MoveOrderMemory) -> Option<i32> {
@@ -26,7 +25,7 @@ pub(super) fn worked_controls() -> TestResult {
              previous,
          }| {
             let _ = (depth, requested, clipped, ranked, previous);
-            Ok((false, "retained full bounds"))
+            Ok(RootReason::Retained)
         },
         |_, _| Ok(vec![(FULL_BOUNDS, ResultKind::Exact)]),
         |previous, tied| {
@@ -36,8 +35,8 @@ pub(super) fn worked_controls() -> TestResult {
                 .find(|&(movement, _)| Some(movement) == previous)
                 .or_else(|| tied.first().copied())
                 .ok_or("no tied moves")?;
-            Ok((kept, (false, "retained full bounds")))
+            Ok((kept, RootReason::Retained))
         },
-        |_, _| Ok((false, "retained full bounds")),
+        |_, _| Ok(RootReason::Retained),
     )
 }

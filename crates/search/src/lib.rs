@@ -294,7 +294,7 @@ pub fn minimax_variations_with_tablebase(
         (-i32::MAX, i32::MAX),
         &progress,
         (None, previous),
-        "retained full bounds",
+        tests::observer::RootReason::Retained,
     );
     let searched = search_root_moves(
         position,
@@ -416,10 +416,6 @@ impl<'a> SearchProgress<'a> {
         let probe = probing
             .probe(position, depth)
             .map_err(DepthError::Tablebase)?;
-        #[cfg(test)]
-        if let Some(answer) = probe {
-            tests::observer::successful_probe(position, depth.0, answer);
-        }
         self.tablebase_hits += u64::from(probe.is_some());
         Ok(probe)
     }

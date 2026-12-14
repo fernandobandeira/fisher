@@ -12,7 +12,7 @@ use shakmaty::{Chess, Position as _, Role, uci::UciMove};
 use tablebase::Tablebase;
 
 use crate::{
-    FinishedResult, MoveOrderMemory, RootTablebase, SearchResult, TablebaseProbing,
+    FinishedResult, MoveOrderMemory, RootTablebase, Score, SearchResult, TablebaseProbing,
     TranspositionTable, minimax_variations_with_tablebase, move_order::MoveKey,
 };
 
@@ -21,13 +21,17 @@ use super::{
     draw_policy::drawn_by_rule_or_second_occurrence,
     node_budget::{measured_budget, with_node_budget},
     observer::{self, Outcome, Reached, Record, RootEntry, TableBound},
-    plain_minimax::{chess_position, score_prefix},
+    plain_minimax::{Horizon, Rules, chess_position, past_the_horizon_answer, score_prefix},
     principal_variation::verify_past_the_horizon_drawn_by,
     several_variations::check_first_variation,
+    syzygy::{CommittedRanks, committed_ranks},
     table_rules,
 };
 
+mod audit;
 mod data;
+mod decision;
+mod tree;
 mod variations;
 
 use data::{Depth, Finish, ResultKind, Run};
@@ -36,7 +40,6 @@ type TestError = Box<dyn Error>;
 type TestResult<T = ()> = Result<T, TestError>;
 
 const FULL_BOUNDS: (i32, i32) = (-i32::MAX, i32::MAX);
-const RANKS: &str = include_str!("../../../../expectations/syzygy/search/root-ranks.tsv");
 
 struct Go<'a> {
     run: &'a Run,
@@ -44,6 +47,7 @@ struct Go<'a> {
     table: TranspositionTable,
     tables: Option<Tablebase>,
     eligible: Vec<Move>,
+    ranks: Option<CommittedRanks>,
     last: Option<(u8, FinishedResult)>,
     last_offer: Option<(i32, u8)>,
     next_branch: Option<(u8, &'a [data::ExpectedAttempt])>,
@@ -57,6 +61,9 @@ struct ObservedDepth {
     slot_before: Option<RootEntry>,
     slot_after: Option<RootEntry>,
     callbacks_before: u64,
+    table_before: observer::TableImage,
+    killers_before: Vec<crate::move_order::KillerMoves>,
+    history_before: crate::history::History,
 }
 
 impl<'a> Go<'a> {
@@ -79,12 +86,24 @@ impl<'a> Go<'a> {
         let tables = (run.root.directories != table_rules::EMPTY)
             .then(|| Tablebase::open(run.root.directories))
             .transpose()?;
+        let ranks = run
+            .depths
+            .values()
+            .any(|depth| {
+                depth
+                    .finish
+                    .as_ref()
+                    .is_some_and(|finish| finish.score.is_none())
+            })
+            .then(|| committed_ranks(&run.root.position))
+            .transpose()?;
         Ok(Self {
             run,
             order: MoveOrderMemory::with_tablebase_probing(TablebaseProbing::default(), &eligible),
             table,
             tables,
             eligible,
+            ranks,
             last: None,
             last_offer: None,
             next_branch: None,
@@ -101,6 +120,9 @@ impl<'a> Go<'a> {
     fn search(&mut self, depth: u8, refuse_at: Option<u64>) -> TestResult<ObservedDepth> {
         let slot_before = self.slot();
         let callbacks_before = self.callbacks;
+        let table_before = self.table.observed_image();
+        let killers_before = self.order.killers.clone();
+        let history_before = self.order.history.clone();
         let position = &self.run.root.position;
         let (result, record) = observer::observe_root(position, || {
             let mut stop = observer::asking(with_node_budget(|| {
@@ -125,6 +147,9 @@ impl<'a> Go<'a> {
             slot_before,
             slot_after: self.slot(),
             callbacks_before,
+            table_before,
+            killers_before,
+            history_before,
         })
     }
 
@@ -159,12 +184,7 @@ impl<'a> Go<'a> {
             "{} depth {depth}: memory after completion",
             self.run.name
         );
-        if observed
-            .record
-            .roots
-            .iter()
-            .any(|root| root.reason != "retained full bounds")
-        {
+        if adapter::HAS_REMEMBERED_SCORE {
             assert_eq!(
                 adapter::remembered_score(&self.order),
                 Some(score_value(result.score)),
@@ -194,6 +214,45 @@ impl<'a> Go<'a> {
         let variation = cases.selected(depth, chosen, source)?;
         let next = variations::next_depth(depth)?;
         Ok(Some((next, cases.attempts(next, variation)?)))
+    }
+
+    fn start(&self, depth: u8) -> TestResult<decision::Start> {
+        let previous = self
+            .last
+            .as_ref()
+            .map(|(previous_depth, result)| {
+                let variation = result
+                    .variations
+                    .first()
+                    .map_or(&[][..], |(_, moves)| moves.as_slice());
+                let score = match result.score {
+                    Score::Centipawns(_) if self.ranks.is_some() => None,
+                    score @ (Score::Centipawns(_) | Score::Mate { .. }) => Some(score_value(score)),
+                };
+                let origin = if self.ranks.is_some() && score.is_none() {
+                    "tb-bound"
+                } else {
+                    self.replayed_origin(*previous_depth, variation)?
+                };
+                Ok::<_, TestError>(decision::Previous {
+                    depth: *previous_depth,
+                    score,
+                    origin,
+                    variation: !variation.is_empty(),
+                })
+            })
+            .transpose()?;
+        Ok(decision::Start {
+            depth,
+            previous,
+            requested: self.run.requested.get(),
+            clipped: self
+                .run
+                .requested
+                .get()
+                .min(u8::try_from(self.eligible.len())?),
+            ranked: self.ranks.is_some(),
+        })
     }
 
     fn expected_attempts<'b>(
@@ -240,8 +299,8 @@ impl<'a> Go<'a> {
         {
             let first = variation.first().copied().map(move_text);
             assert_eq!(
-                (first.as_deref(), score_value(*score)),
-                (Some(rank.movement), rank.score),
+                (first.as_deref(), *score),
+                (Some(rank.movement), typed_score(rank.score)),
                 "{} depth {depth} place {}: independent D73 ranking",
                 self.run.name,
                 place + 1
@@ -302,8 +361,8 @@ impl<'a> Go<'a> {
         );
         if let Some(expected_score) = expected.score {
             assert_eq!(
-                score_value(result.score),
-                expected_score,
+                result.score,
+                typed_score(expected_score),
                 "{} depth {depth}: plain minimax score (D35, D191)",
                 self.run.name
             );
@@ -335,8 +394,8 @@ impl<'a> Go<'a> {
                 legal_order.iter().zip(&result.variations).enumerate()
             {
                 assert_eq!(
-                    (variation.first().copied(), score_value(*score)),
-                    (Some(*expected_move), *expected_score),
+                    (variation.first().copied(), *score),
+                    (Some(*expected_move), typed_score(*expected_score)),
                     "{} depth {depth}, place {}: ranking by score and D73 ties",
                     self.run.name,
                     place + 1,
@@ -441,19 +500,44 @@ impl<'a> Go<'a> {
             "{} depth {depth}: the root was not ranked",
             self.run.name
         );
-        let fen = self.run.root.position.to_fen();
-        let best = super::draws::data_lines(RANKS)
-            .find_map(|fields| match fields.as_slice() {
-                [_, _, _, staged_fen, _, _, _, best, ..] if *staged_fen == fen => Some(*best),
-                _ => None,
-            })
-            .ok_or("ranked root missing from the Syzygy rank cases")?;
+        let ranks = self.ranks.as_ref().ok_or("no independent D137 ranks")?;
         assert_eq!(
             first_move(result).map(move_text).as_deref(),
-            Some(best),
+            Some(ranks.best),
             "best move of the ranked root"
         );
         Ok(())
+    }
+
+    fn rank_report(&self, depth: u8, movement: Move) -> TestResult<Option<(Score, bool)>> {
+        let Some(ranks) = &self.ranks else {
+            return Ok(None);
+        };
+        let (_, rank_score) = ranks
+            .moves
+            .get(move_text(movement).as_str())
+            .ok_or("move has no staged D137 rank")?;
+        let searched = self.ranked_move_score(depth, movement)?;
+        Ok(Some(match searched {
+            Score::Mate { plies, .. } if plies <= depth => (searched, false),
+            Score::Mate { .. } | Score::Centipawns(_) => (*rank_score, true),
+        }))
+    }
+
+    fn ranked_move_score(&self, depth: u8, movement: Move) -> TestResult<Score> {
+        let reference = past_the_horizon_answer(
+            Rules::TablesSecondOccurrenceAfter(self.run.root.directories, 0),
+            Horizon::LookPastWithCutoffsInside,
+            &[],
+            &self.run.root.position,
+            depth,
+        );
+        reference
+            .minimax
+            .root_moves
+            .into_iter()
+            .find_map(|(played, score)| (played == movement).then_some(score))
+            .ok_or("ranked move has no D35 score".into())
     }
 
     fn replay(&self, depth: u8, result: &FinishedResult) -> TestResult {
@@ -461,13 +545,22 @@ impl<'a> Go<'a> {
         let tables = table_rules::tables(self.run.root.directories);
         let table_score = table_rules::replay_scores(&tables, std::slice::from_ref(&root));
         for (place, (score, variation)) in result.variations.iter().enumerate() {
-            if matches!(self.order.root_tablebase, RootTablebase::Ranked(_))
-                && *score == crate::Score::Centipawns(table_rules::TABLE_WIN)
-            {
-                // D137 publishes the rank score rather than a depth-limited
-                // minimax score here. Every prefix must keep the table win.
-                Self::replay_ranked_win(depth, &root, &tables, variation)?;
-                continue;
+            let first = variation
+                .first()
+                .copied()
+                .ok_or("reported variation is empty")?;
+            if let Some((expected, rank_line)) = self.rank_report(depth, first)? {
+                assert_eq!(
+                    *score,
+                    expected,
+                    "{} depth {depth} place {}: D137 reported score",
+                    self.run.name,
+                    place + 1
+                );
+                if rank_line {
+                    Self::replay_ranked_win(depth, &root, &tables, variation)?;
+                    continue;
+                }
             }
             verify_past_the_horizon_drawn_by(
                 |game| drawn_by_rule_or_second_occurrence(game, 0),
@@ -545,8 +638,10 @@ impl<'a> Go<'a> {
             "{} depth {depth}: no observed root search",
             self.run.name
         );
-        check_plays(&self.run.root.position, depth, record)?;
-        self.check_probes(depth, record)?;
+        let drawn = check_plays(&self.run.root, depth, record)?;
+        let audit = audit::check(self, observed, depth)?;
+        tree::check(self, observed, &audit, depth, &drawn)?;
+        self.check_ranking_plays(record);
         let rank_hits = if matches!(self.order.root_tablebase, RootTablebase::Ranked(_))
             && self.last.is_none()
         {
@@ -610,7 +705,6 @@ impl<'a> Go<'a> {
             previous_end = exit.plays;
             previous_asks = exit.asks;
             previous_probes = root.probes_at_exit;
-            self.check_root_moves(record, root.index, attempt.bounds, depth)?;
         }
         assert_eq!(
             (previous_end, previous_asks, previous_probes),
@@ -627,6 +721,11 @@ impl<'a> Go<'a> {
         root: &observer::RootAttempt,
         attempt: &observer::Attempt,
     ) {
+        assert_eq!(
+            root.ranked,
+            self.ranks.is_some(),
+            "wrong ranked-root precondition"
+        );
         let last_finished = self.last.as_ref().map(|(_, result)| result);
         let remembered = last_finished
             .and_then(|result| result.variations.first())
@@ -645,7 +744,7 @@ impl<'a> Go<'a> {
             root.before.remembered_variation, remembered,
             "root attempt lost or replaced the finished variation"
         );
-        if root.reason != "retained full bounds" {
+        if adapter::HAS_REMEMBERED_SCORE {
             assert_eq!(
                 root.before.remembered_score,
                 last_finished.map(|result| score_value(result.score)),
@@ -789,49 +888,6 @@ impl<'a> Go<'a> {
         );
     }
 
-    fn check_probes(&self, depth: u8, record: &Record) -> TestResult {
-        let root = chess_position(&self.run.root.position);
-        let tables = table_rules::tables(self.run.root.directories);
-        self.check_ranking_plays(record);
-        if !record.probes.is_empty() {
-            assert!(
-                table_rules::probes_inside(&tables, std::slice::from_ref(&root)),
-                "D137 turned off probes at this root"
-            );
-        }
-        for probe in &record.probes {
-            let Reached::By(play) = probe.reached else {
-                return Err("probe was off the observed variation".into());
-            };
-            let path = record.variation(play).ok_or("probe has no path")?;
-            assert_eq!(
-                path.len(),
-                usize::from(probe.ply),
-                "probe recorded at a different ply"
-            );
-            let mut position = root.clone();
-            for movement in path.into_iter().map(move_text) {
-                let movement = shakmaty_move(&position, &movement)?;
-                position = position.play(movement)?;
-            }
-            let remaining = depth
-                .checked_sub(probe.ply)
-                .ok_or("probe past the horizon")?;
-            let expected = table_rules::d128(&tables, &position, probe.ply, usize::from(remaining))
-                .ok_or("successful probe without a D128 answer")?;
-            let found = match probe.bound {
-                TableBound::Exact => table_rules::Probe::Exact(probe.value),
-                TableBound::Lower => table_rules::Probe::Lower(probe.value),
-                TableBound::Upper => table_rules::Probe::Upper(probe.value),
-            };
-            assert_eq!(
-                found, expected,
-                "successful probe reported the wrong value or bound"
-            );
-        }
-        Ok(())
-    }
-
     fn check_ranking_plays(&self, record: &Record) {
         if matches!(self.order.root_tablebase, RootTablebase::Ranked(_)) && self.last.is_none() {
             let mut ranking: Vec<_> = record
@@ -849,52 +905,15 @@ impl<'a> Go<'a> {
             );
         }
     }
+}
 
-    fn check_root_moves(
-        &self,
-        record: &Record,
-        index: usize,
-        bounds: (i32, i32),
-        depth: u8,
-    ) -> TestResult {
-        let children = record.children(Some(index));
-        let mut searched = BTreeSet::new();
-        for child in children {
-            let attempt = record.attempts.get(child).ok_or("missing reply search")?;
-            let Reached::By(play) = attempt.reached else {
-                return Err("root move searched without a play".into());
-            };
-            assert!(
-                searched.insert(play),
-                "root move searched twice in one attempt"
-            );
-            let played = record
-                .plays
-                .get(play)
-                .ok_or("reply search without a play")?;
-            assert_eq!(
-                (played.from, played.attempt),
-                (Reached::Root, Some(index)),
-                "wrong parent for root move"
-            );
-            assert_eq!(
-                (attempt.ply, attempt.remaining, attempt.bounds.0),
-                (1, usize::from(depth - 1), -bounds.1),
-                "wrong depth or upper bound for root move"
-            );
-            assert!(
-                attempt.bounds.1 <= -bounds.0,
-                "root move ignored the attempt's lower bound"
-            );
-        }
-        for play in record.moves_of(index) {
-            assert!(
-                self.eligible
-                    .contains(&record.plays.get(play).ok_or("missing root play")?.movement),
-                "ineligible root move"
-            );
-        }
-        Ok(())
+fn typed_score(value: i32) -> Score {
+    match u8::try_from(super::principal_variation::MATE_SCORE - value.abs()) {
+        Ok(plies) => Score::Mate {
+            plies,
+            winning: value.is_positive(),
+        },
+        Err(_) => Score::Centipawns(value),
     }
 }
 
@@ -967,20 +986,38 @@ fn shakmaty_move(position: &Chess, movement: &str) -> TestResult<shakmaty::Move>
 
 /// Every counted path is one unpruned plain minimax could play (D190).
 /// Replay the actual paths independently without enumerating the unused branches.
-fn check_plays(root: &Position, depth: u8, record: &Record) -> TestResult {
-    let root = chess_position(root);
-    for (index, play) in record.plays.iter().enumerate() {
-        let path = record
-            .variation(index)
-            .ok_or("a play is off the root variation")?;
-        assert_eq!(play.depth, Some(path.len()), "play {index}: wrong ply");
-        check_path(&root, depth, index, path)?;
-    }
-    check_retries(record)?;
-    Ok(())
+fn check_plays(root: &data::Root, depth: u8, record: &Record) -> TestResult<Vec<bool>> {
+    let position = chess_position(&root.position);
+    let tables = table_rules::tables(root.directories);
+    let probing = root.directories != table_rules::EMPTY
+        && table_rules::probes_inside(&tables, std::slice::from_ref(&position));
+    record
+        .plays
+        .iter()
+        .enumerate()
+        .map(|(index, play)| {
+            let path = record
+                .variation(index)
+                .ok_or("a play is off the root variation")?;
+            assert_eq!(play.depth, Some(path.len()), "play {index}: wrong ply");
+            check_path(
+                &position,
+                probing.then_some(tables.as_ref()),
+                depth,
+                index,
+                path,
+            )
+        })
+        .collect()
 }
 
-fn check_path(root: &Chess, depth: u8, index: usize, path: Vec<Move>) -> TestResult {
+fn check_path(
+    root: &Chess,
+    tables: Option<&table_rules::Tables>,
+    depth: u8,
+    index: usize,
+    path: Vec<Move>,
+) -> TestResult<bool> {
     let mut game = vec![root.clone()];
     for (ply, movement) in path.into_iter().enumerate() {
         let position = game.last().ok_or("no root for replay")?;
@@ -996,42 +1033,22 @@ fn check_path(root: &Chess, depth: u8, index: usize, path: Vec<Move>) -> TestRes
             ply == 0 || !drawn_by_rule_or_second_occurrence(&game, 0),
             "play {index}: continued after a draw"
         );
+        if let Some(tables) = tables
+            && ply > 0
+            && ply < usize::from(depth)
+        {
+            let ply = u8::try_from(ply)?;
+            assert!(
+                !matches!(
+                    table_rules::d128(tables, position, ply, usize::from(depth - ply)),
+                    Some(table_rules::Probe::Exact(_))
+                ),
+                "play {index}: D190 continued after a D128 exact answer before the horizon"
+            );
+        }
         game.push(position.clone().play(movement)?);
     }
-    Ok(())
-}
-
-fn check_retries(record: &Record) -> TestResult {
-    let mut queried = BTreeMap::new();
-    for (index, attempt) in record.attempts.iter().enumerate() {
-        let Reached::By(play) = attempt.reached else {
-            continue;
-        };
-        if let Some(previous) = queried.insert(play, Some(index)) {
-            let previous = previous.ok_or("a move was searched a third time")?;
-            let first = record
-                .attempts
-                .get(previous)
-                .ok_or("missing first search")?;
-            let Some(Outcome::Score(bound)) = first.outcome else {
-                return Err("a retry followed an unfinished search".into());
-            };
-            assert!(
-                first.ply > 1
-                    && first.parent == attempt.parent
-                    && (first.ply, first.remaining) == (attempt.ply, attempt.remaining)
-                    && first.remaining + usize::from(first.ply) >= 3
-                    && first.bounds.0.checked_add(1) == Some(first.bounds.1)
-                    && first.bounds.1 == attempt.bounds.1
-                    && attempt.bounds.0 < first.bounds.0
-                    && attempt.bounds.0 < bound
-                    && bound < attempt.bounds.1,
-                "search {index}: unjustified principal variation search retry"
-            );
-            queried.insert(play, None);
-        }
-    }
-    Ok(())
+    Ok(drawn_by_rule_or_second_occurrence(&game, 0))
 }
 
 fn table_for(
@@ -1077,11 +1094,14 @@ fn check_terminal(go: &mut Go<'_>) -> TestResult {
         })
     );
     assert!(observed.record.plays.is_empty() && observed.record.root_writes.is_empty());
+    assert!(observed.record.probe_calls.is_empty() && observed.record.probes.is_empty());
+    assert_eq!(observed.hits, 0, "terminal stalemate does not count a hit");
+    audit::check(go, &observed, 1)?;
     Ok(())
 }
 
 fn check_matrix(
-    mut check: impl FnMut(&Run, u8, &Depth, &[data::ExpectedAttempt], &ObservedDepth) -> TestResult,
+    mut check: impl FnMut(&Go<'_>, u8, &Depth, &[data::ExpectedAttempt], &ObservedDepth) -> TestResult,
 ) -> TestResult {
     let runs = data::runs()?;
     let mut tables = BTreeMap::new();
@@ -1096,7 +1116,7 @@ fn check_matrix(
             } else {
                 let observed = go.search(depth, None)?;
                 check(
-                    run,
+                    &go,
                     depth,
                     expected,
                     go.expected_attempts(depth, expected)?,

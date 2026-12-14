@@ -42,6 +42,16 @@ impl Entry {
             score: self.score.map(|score| (score.value, score.bound.into())),
         }
     }
+
+    #[cfg(test)]
+    fn observed_slot(self) -> crate::tests::observer::TableSlot {
+        crate::tests::observer::TableSlot {
+            hash: self.hash,
+            generation: self.generation,
+            from_probe: self.score.is_some_and(|score| score.from_probe),
+            entry: self.observed(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -118,6 +128,20 @@ impl Default for TranspositionTable {
 }
 
 impl TranspositionTable {
+    #[cfg(test)]
+    pub(super) fn observed_image(&self) -> crate::tests::observer::TableImage {
+        crate::tests::observer::TableImage {
+            entries: self
+                .entries
+                .iter()
+                .enumerate()
+                .filter_map(|(index, entry)| entry.map(|entry| (index, entry.observed_slot())))
+                .collect(),
+            capacity: self.entries.len(),
+            generation: self.generation,
+        }
+    }
+
     /// Creates an empty table of whole clusters within the size in MiB.
     /// Returns `None` if the entries cannot fit within the size or the allocation is refused.
     #[must_use]
@@ -175,6 +199,14 @@ impl TranspositionTable {
         window: (i32, i32),
     ) -> (Option<MoveKey>, Option<i32>) {
         let Some(entry) = self.entry(hash) else {
+            #[cfg(test)]
+            Self::observe_read(
+                hash,
+                (ply, remaining_depth),
+                halfmove_clock,
+                window,
+                (None, None),
+            );
             return (None, None);
         };
         let cutoff = entry
@@ -188,7 +220,52 @@ impl TranspositionTable {
                 }
             })
             .and_then(|score| score.cutoff_at(ply, window));
+        #[cfg(test)]
+        Self::observe_read(
+            hash,
+            (ply, remaining_depth),
+            halfmove_clock,
+            window,
+            (entry.movement(), cutoff),
+        );
         (entry.movement(), cutoff)
+    }
+
+    #[cfg(test)]
+    fn observe_read(
+        hash: u64,
+        (ply, depth): (u8, u8),
+        clock: u64,
+        bounds: (i32, i32),
+        (movement, cutoff): (Option<MoveKey>, Option<i32>),
+    ) {
+        use crate::tests::observer::{TableAccess, TableSite, table_access};
+        table_access(TableSite { hash, ply, depth }, || TableAccess::Read {
+            clock,
+            bounds,
+            movement,
+            cutoff,
+        });
+    }
+
+    #[cfg(test)]
+    fn observe_write(
+        &self,
+        hash: u64,
+        (ply, depth): (u8, u8),
+        offer: crate::tests::observer::TableOffer,
+        offered: crate::tests::observer::RootEntry,
+    ) {
+        use crate::tests::observer::{TableAccess, TableSite, table_access};
+        table_access(TableSite { hash, ply, depth }, || TableAccess::Write {
+            offer,
+            offered,
+            slots: self
+                .cluster(hash)
+                .iter()
+                .map(|entry| entry.map(Entry::observed_slot))
+                .collect(),
+        });
     }
 
     pub(super) fn remember(
@@ -203,17 +280,28 @@ impl TranspositionTable {
             .then(|| StoredScore::from_search(score, window, ply));
         self.store(hash, movement, remaining_depth, stored);
         #[cfg(test)]
-        crate::tests::observer::root_write(hash, ply, || {
-            let offered = StoredScore::from_search(score, window, ply);
-            (
-                crate::tests::observer::RootEntry {
-                    depth: remaining_depth,
-                    movement,
-                    score: Some((offered.value, offered.bound.into())),
+        {
+            use crate::tests::observer::{RootEntry, TableOffer, root_write};
+            let normalized = StoredScore::from_search(score, window, ply);
+            let offered = RootEntry {
+                depth: remaining_depth,
+                movement,
+                score: Some((normalized.value, normalized.bound.into())),
+            };
+            self.observe_write(
+                hash,
+                (ply, remaining_depth),
+                TableOffer::Search {
+                    value: score,
+                    bounds: window,
+                    clock: halfmove_clock,
                 },
-                self.entry(hash).map(Entry::observed),
-            )
-        });
+                offered,
+            );
+            root_write(hash, ply, || {
+                (offered, self.entry(hash).map(Entry::observed))
+            });
+        }
     }
 
     pub(super) fn remember_probe(&mut self, hash: u64, (ply, depth): (u8, u8), probe: Probe) {
@@ -228,19 +316,29 @@ impl TranspositionTable {
             }),
         );
         #[cfg(test)]
-        crate::tests::observer::root_write(hash, ply, || {
-            (
-                crate::tests::observer::RootEntry {
-                    depth: depth.saturating_add(6).min(u8::MAX - 1),
-                    movement: None,
-                    score: Some((
-                        StoredScore::shift_distance(probe.value, i32::from(ply)),
-                        probe.bound.into(),
-                    )),
+        {
+            use crate::tests::observer::{RootEntry, TableOffer, root_write};
+            let offered = RootEntry {
+                depth: depth.saturating_add(6).min(u8::MAX - 1),
+                movement: None,
+                score: Some((
+                    StoredScore::shift_distance(probe.value, i32::from(ply)),
+                    probe.bound.into(),
+                )),
+            };
+            self.observe_write(
+                hash,
+                (ply, depth),
+                TableOffer::Probe {
+                    value: probe.value,
+                    bound: probe.bound.into(),
                 },
-                self.entry(hash).map(Entry::observed),
-            )
-        });
+                offered,
+            );
+            root_write(hash, ply, || {
+                (offered, self.entry(hash).map(Entry::observed))
+            });
+        }
     }
 
     fn store(

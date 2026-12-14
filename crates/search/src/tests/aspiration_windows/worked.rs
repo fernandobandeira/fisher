@@ -1,27 +1,21 @@
 #![cfg(test)]
 //! Chosen scores and origins exercise the same rule as the real root searches.
 
-use super::{ResultKind, TestResult, data::WORKED};
-use crate::tests::draws::data_lines;
-
-pub(super) struct Start {
-    pub(super) depth: u8,
-    pub(super) requested: u8,
-    pub(super) clipped: u8,
-    pub(super) ranked: bool,
-    /// Depth, raw score and origin of the preceding finished result in this go.
-    pub(super) previous: Option<(u8, i32, &'static str)>,
-}
+use super::{
+    ResultKind, TestResult,
+    data::WORKED,
+    decision::{Previous, Start, check_start, staged_start},
+};
+use crate::tests::{draws::data_lines, observer::RootReason};
 
 type Attempts = Vec<((i32, i32), ResultKind)>;
 type Origin = (&'static str, &'static str);
-type StartChoice = (bool, &'static str);
 
 pub(super) fn check(
-    mut start: impl FnMut(Start) -> TestResult<StartChoice>,
+    mut start: impl FnMut(&Start) -> TestResult<RootReason>,
     mut attempts: impl FnMut(i32, i32) -> TestResult<Attempts>,
-    mut select: impl FnMut(Option<&'static str>, &[Origin]) -> TestResult<(Origin, StartChoice)>,
-    mut selected_source: impl FnMut(&[&'static str], &'static str) -> TestResult<StartChoice>,
+    mut select: impl FnMut(Option<&'static str>, &[Origin]) -> TestResult<(Origin, RootReason)>,
+    mut selected_source: impl FnMut(&[&'static str], &'static str) -> TestResult<RootReason>,
 ) -> TestResult {
     let mut failures = Vec::new();
     let mut checked_sources = false;
@@ -38,33 +32,14 @@ pub(super) fn check(
                 reason,
                 what,
             ] => {
-                let input = Start {
-                    depth: depth.parse()?,
-                    requested: requested.parse()?,
-                    clipped: clipped.parse()?,
-                    ranked: match *ranked {
-                        "yes" => true,
-                        "no" => false,
-                        _ => return Err("unknown rank setting".into()),
-                    },
-                    previous: previous_result(previous)?,
-                };
-                let found = start(input)?;
-                let expected = (*narrow == "narrow", *reason);
-                if found != expected {
-                    failures.push(format!("{what}: start {found:?}, expected {expected:?}"));
+                let input = start_input(depth, requested, clipped, ranked, previous)?;
+                let found = start(&input)?;
+                if let Err(error) = check_decision(&input, narrow, reason, &found) {
+                    failures.push(format!("{what}: {error}"));
                 }
             }
             ["attempts", centre, score, count, sequence] => {
-                let expected: Attempts = sequence
-                    .split_ascii_whitespace()
-                    .map(expected_attempt)
-                    .collect::<TestResult<_>>()?;
-                assert_eq!(
-                    expected.len(),
-                    count.parse::<usize>()?,
-                    "worked sequence count"
-                );
+                let expected = attempt_sequence(count, sequence)?;
                 let found = attempts(centre.parse()?, score.parse()?)?;
                 if found != expected {
                     failures.push(format!(
@@ -77,22 +52,22 @@ pub(super) fn check(
                     .split_ascii_whitespace()
                     .map(|entry| entry.split_once('=').ok_or("tied move has no score origin"))
                     .collect::<Result<Vec<_>, _>>()?;
-                let found = select((*previous != "-").then_some(*previous), &tied)?;
-                let expected = ((*kept, *origin), (*narrow == "narrow", *reason));
+                let (found, decision) = select((*previous != "-").then_some(*previous), &tied)?;
+                let expected = (*kept, *origin);
                 if found != expected {
                     failures.push(format!("{what}: selected {found:?}, expected {expected:?}"));
+                }
+                if let Err(error) = check_decision(&selected(origin), narrow, reason, &decision) {
+                    failures.push(format!("{what}: {error}"));
                 }
             }
             ["variation", sources, chosen, narrow, reason, what] => {
                 let sources = variation_sources(sources, chosen, what)?;
                 checked_sources = true;
                 let found = selected_source(&sources, chosen)?;
-                let expected = (*narrow == "narrow", *reason);
-                failures.extend((found != expected).then(|| {
-                    format!(
-                        "{what}: selected source {chosen} gave {found:?}, expected {expected:?}"
-                    )
-                }));
+                if let Err(error) = check_decision(&selected(chosen), narrow, reason, &found) {
+                    failures.push(format!("{what}: selected source {chosen}: {error}"));
+                }
             }
             _ => return Err(format!("bad worked line: {fields:?}").into()),
         }
@@ -101,11 +76,52 @@ pub(super) fn check(
         checked_sources,
         "worked.tsv has no selected variation source cases"
     );
-    if failures.is_empty() {
-        Ok(())
-    } else {
-        Err(failures.join("\n").into())
-    }
+    failures
+        .first()
+        .map_or(Ok(()), |_| Err(failures.join("\n").into()))
+}
+
+fn start_input(
+    depth: &str,
+    requested: &str,
+    clipped: &str,
+    ranked: &str,
+    previous: &'static str,
+) -> TestResult<Start> {
+    Ok(Start {
+        depth: depth.parse()?,
+        requested: requested.parse()?,
+        clipped: clipped.parse()?,
+        ranked: match ranked {
+            "yes" => true,
+            "no" => false,
+            _ => return Err("unknown rank setting".into()),
+        },
+        previous: previous_result(previous)?,
+    })
+}
+
+fn attempt_sequence(count: &str, sequence: &str) -> TestResult<Attempts> {
+    let expected: Attempts = sequence
+        .split_ascii_whitespace()
+        .map(expected_attempt)
+        .collect::<TestResult<_>>()?;
+    assert_eq!(
+        expected.len(),
+        count.parse::<usize>()?,
+        "worked sequence count"
+    );
+    Ok(expected)
+}
+
+fn check_decision(input: &Start, narrow: &str, reasons: &str, found: &RootReason) -> TestResult {
+    let narrow = match narrow {
+        "narrow" => true,
+        "full" => false,
+        _ => return Err("unknown worked start decision".into()),
+    };
+    check_start(input, narrow, &staged_start(narrow, reasons)?)?;
+    check_start(input, narrow, found)
 }
 
 fn variation_sources(
@@ -122,7 +138,22 @@ fn variation_sources(
     Ok(sources)
 }
 
-fn previous_result(text: &'static str) -> TestResult<Option<(u8, i32, &'static str)>> {
+fn selected(origin: &'static str) -> Start {
+    Start {
+        depth: 5,
+        requested: 1,
+        clipped: 1,
+        ranked: false,
+        previous: Some(Previous {
+            depth: 4,
+            score: Some(0),
+            origin,
+            variation: true,
+        }),
+    }
+}
+
+fn previous_result(text: &'static str) -> TestResult<Option<Previous>> {
     if text == "-" {
         return Ok(None);
     }
@@ -130,7 +161,12 @@ fn previous_result(text: &'static str) -> TestResult<Option<(u8, i32, &'static s
     let [depth, score, origin] = fields.as_slice() else {
         return Err(format!("bad preceding result: {text}").into());
     };
-    Ok(Some((depth.parse()?, score.parse()?, origin)))
+    Ok(Some(Previous {
+        depth: depth.parse()?,
+        score: Some(score.parse()?),
+        origin,
+        variation: true,
+    }))
 }
 
 fn expected_attempt(text: &str) -> TestResult<((i32, i32), ResultKind)> {

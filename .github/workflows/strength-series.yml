@@ -1,155 +1,146 @@
-name: Strength series
-on:
-  workflow_dispatch:
-    inputs:
-      measured:
-        description: Measured revision of fisher
-        required: true
-        type: string
-      opponent:
-        description: Opponent revision (required for identical games, defaults to last record for a series)
-        required: false
-        type: string
-      conditions:
-        description: Series conditions
-        required: true
-        type: choice
-        options: ['3', '4']
-      identical_games:
-        description: Check identical games over the first 100 openings under conditions 3
-        type: boolean
-        default: false
-
-concurrency:
-  group: ${{ inputs.identical_games && 'strength-identical-games' || 'strength-series' }}
-  queue: max
+name: Fisher b5i hosted timing only
+on: workflow_dispatch
 
 permissions:
   contents: read
 
 env:
-  CONDITIONS: ${{ inputs.conditions }}
-  IDENTICAL_GAMES: ${{ inputs.identical_games }}
+  MEASURED: f3c8696794294d4b1f7f476ce8b81b6e91c1286f
+  OPPONENT: 21772ab902588d8bd8bf4efa5901b11040f16dae
 
 jobs:
-  plan:
+  timing:
+    name: Compare series and direct search timing
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      measured: ${{ steps.ranges.outputs.measured }}
-      opponent: ${{ steps.ranges.outputs.opponent }}
-      date: ${{ steps.ranges.outputs.date }}
-      matrix: ${{ steps.ranges.outputs.matrix }}
+    timeout-minutes: 20
     steps:
-      - &checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Install the PGN replay library
-        run: &install_python |
+        run: |
           python3 -m venv "$RUNNER_TEMP/series-venv"
           pip="$RUNNER_TEMP/series-venv/bin/pip"
           "$pip" install --only-binary :all: --require-hashes -r strength/series-build-requirements.txt
           "$pip" install --no-build-isolation --no-deps --require-hashes -r strength/series-requirements.txt
           printf '%s\n' "$RUNNER_TEMP/series-venv/bin" >> "$GITHUB_PATH"
-      - name: Plan ranges
-        id: ranges
-        env:
-          MEASURED: ${{ inputs.measured }}
-          OPPONENT: ${{ inputs.opponent }}
-        run: |
-          args=()
-          if [[ "$IDENTICAL_GAMES" == true ]]; then
-            args+=(--identical-games)
-          fi
-          strength/series plan "${args[@]}" -- "$MEASURED" "$OPPONENT" "$CONDITIONS" >> "$GITHUB_OUTPUT"
-
-  play:
-    name: Play ${{ matrix.name }}
-    needs: plan
-    runs-on: ubuntu-latest
-    # Allow five minutes outside the playing step for setup and artifact upload.
-    timeout-minutes: 157
-    strategy:
-      fail-fast: false
-      max-parallel: 11
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    steps:
-      - *checkout
-      - name: Install the PGN replay library
-        run: *install_python
-      - name: Install fastchess
-        run: |
-          lscpu | sed -n '/^Model name:/p'
-          scripts/install-fastchess "$RUNNER_TEMP/fastchess"
-          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Install the release Rust toolchains
         timeout-minutes: 5
-        env:
-          MEASURED: ${{ needs.plan.outputs.measured }}
-          OPPONENT: ${{ needs.plan.outputs.opponent }}
         run: |
           SERIES_RUSTUP_HOME=$(mktemp -d "$RUNNER_TEMP/series-rustup.XXXXXX")
           export SERIES_RUSTUP_HOME
           strength/series prepare-rust -- "$MEASURED" "$OPPONENT"
           printf 'SERIES_RUSTUP_HOME=%s\n' "$SERIES_RUSTUP_HOME" >> "$GITHUB_ENV"
-      - name: Play range
-        # Shared by conditions 3 and 4. Sized for 1.7× the D89 conditions-3 projection.
-        timeout-minutes: 152
-        env:
-          MEASURED: ${{ needs.plan.outputs.measured }}
-          OPPONENT: ${{ needs.plan.outputs.opponent }}
-          FIRST: ${{ matrix.first }}
-          COUNT: ${{ matrix.count }}
+      - name: Time both release builds
+        timeout-minutes: 12
         run: |
-          args=()
-          if [[ "$IDENTICAL_GAMES" != true ]]; then
-            args+=(--bench)
-          fi
-          strength/series "${args[@]}" --concurrency 4 -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$FIRST" "$COUNT" "$RUNNER_TEMP/series"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: series-${{ matrix.name }}
-          overwrite: true
-          path: |
-            ${{ runner.temp }}/series/games.pgn
-            ${{ runner.temp }}/series/games.jsonl
-            ${{ runner.temp }}/series/bench.json
-            ${{ runner.temp }}/series/fastchess.log
+          lscpu
+          python3 -u - <<'PY'
+          import os
+          from pathlib import Path
+          import re
+          import runpy
+          from statistics import median
+          import subprocess
+          from tempfile import TemporaryDirectory
+          from time import monotonic_ns
 
-  join:
-    name: ${{ inputs.identical_games && 'Compare identical games' || 'Print the strength record' }}
-    needs: [plan, play]
-    if: always() && needs.plan.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - *checkout
-      - name: Install the PGN replay library
-        run: *install_python
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        continue-on-error: true
-        with:
-          pattern: series-*
-          path: ${{ runner.temp }}/ranges
-      - name: Validate and join games
-        env:
-          MEASURED: ${{ needs.plan.outputs.measured }}
-          OPPONENT: ${{ needs.plan.outputs.opponent }}
-          DATE: ${{ needs.plan.outputs.date }}
-          PLAY_RESULT: ${{ needs.play.result }}
-        run: |
-          args=()
-          if [[ "$IDENTICAL_GAMES" == true ]]; then
-            args+=(--identical-games)
-          fi
-          strength/series join "${args[@]}" -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$DATE" "$PLAY_RESULT" "$RUNNER_TEMP/ranges" "$RUNNER_TEMP/joined"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: ${{ inputs.identical_games && 'identical-games' || 'strength-record' }}
-          overwrite: true
-          if-no-files-found: ignore
-          path: ${{ runner.temp }}/joined/
+          import chess
+
+          NODES = 3_000_000
+          GO = f"go nodes {NODES}"
+
+
+          def direct_search(engine):
+              with subprocess.Popen(
+                  [engine], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+              ) as process:
+                  def send(command):
+                      process.stdin.write(command + "\n")
+                      process.stdin.flush()
+
+                  def expect(reply):
+                      for line in process.stdout:
+                          if line.strip() == reply:
+                              return
+                      raise ValueError(f"{engine.name}: EOF before {reply}")
+
+                  try:
+                      send("uci")
+                      expect("uciok")
+                      send("position startpos")
+                      send("isready")
+                      expect("readyok")
+
+                      last_report = None
+                      start = monotonic_ns()
+                      send(GO)
+                      for line in process.stdout:
+                          if line.startswith("bestmove "):
+                              elapsed_ns = monotonic_ns() - start
+                              break
+                          if report := re.match(r"^info depth (\d+) .*?\bnodes (\d+)\b", line):
+                              last_report = report
+                      else:
+                          raise ValueError(f"{engine.name}: EOF before bestmove")
+
+                      reply = line.split()
+                      if len(reply) not in (2, 4) or (len(reply) == 4 and reply[2] != "ponder"):
+                          raise ValueError(f"{engine.name}: malformed reply {line.strip()!r}")
+                      move = chess.Move.from_uci(reply[1])
+                      if move not in chess.Board().legal_moves:
+                          raise ValueError(f"{engine.name}: illegal startpos bestmove {move}")
+                      if last_report is None or int(last_report[2]) <= 0:
+                          raise ValueError(f"{engine.name}: no positive search node report")
+
+                      send("quit")
+                      if status := process.wait(timeout=10):
+                          raise ValueError(f"{engine.name}: quit returned {status}")
+                  finally:
+                      if process.poll() is None:
+                          process.kill()
+
+              return elapsed_ns, last_report[1], last_report[2], move
+
+
+          def sample(engine, label):
+              elapsed_ns, depth, nodes, move = direct_search(engine)
+              rate = NODES * 1_000_000_000 / elapsed_ns
+              print(
+                  f"Direct {label} {engine.name}: elapsed_ns={elapsed_ns} "
+                  f"rate_nodes_per_second={rate:.3f} bestmove={move} "
+                  f"last_finished_depth={depth} last_finished_depth_nodes={nodes}"
+              )
+              return rate
+
+
+          series = runpy.run_path("strength/series")
+          measured, opponent = series["pair"](os.environ["MEASURED"], os.environ["OPPONENT"])
+          print(f"Measured revision: {measured}")
+          print(f"Opponent revision: {opponent}")
+          with TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as directory:
+              measured_engine = Path(directory) / "measured"
+              opponent_engine = Path(directory) / "opponent"
+              series["build"](measured, measured_engine)
+              series["build"](opponent, opponent_engine)
+              series_ratio = series["measure_speed"](measured_engine, opponent_engine)
+              print(f"Series measured/opponent ratio: {series_ratio:.9f}")
+
+              print(f"Direct startpos, {GO}, rate uses the requested node limit")
+              engines = (measured_engine, opponent_engine)
+              samples = {engine: [] for engine in engines}
+              for engine in engines:
+                  sample(engine, "warm-up")
+              for index in range(5):
+                  for engine in engines if index % 2 == 0 else reversed(engines):
+                      samples[engine].append(sample(engine, f"sample {index + 1}"))
+
+              measured_rate = median(samples[measured_engine])
+              opponent_rate = median(samples[opponent_engine])
+              direct_ratio = measured_rate / opponent_rate
+              print(f"Direct measured median nodes/s: {measured_rate:.3f}")
+              print(f"Direct opponent median nodes/s: {opponent_rate:.3f}")
+              print(f"Direct measured/opponent ratio: {direct_ratio:.9f}")
+              print(f"Series minus direct ratio: {series_ratio - direct_ratio:+.9f}")
+          PY

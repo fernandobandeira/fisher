@@ -3,6 +3,7 @@
 //! minimax (fisher-4yn.4, D35). Both use the evaluation private to this crate,
 //! so these tests live inside it.
 
+mod aspiration_windows;
 mod captures;
 mod comparison;
 mod draws;
@@ -41,6 +42,10 @@ use std::num::NonZeroU8;
 use rules::Position;
 
 use crate::{FinishedResult, MoveOrderMemory, TranspositionTable, transposition_table::Entry};
+
+pub(super) fn root_score(score: crate::Score) -> i32 {
+    comparison::score_value(score)
+}
 
 #[test]
 #[should_panic(expected = "generated move must be legal")]

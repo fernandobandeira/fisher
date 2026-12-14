@@ -1,11 +1,13 @@
 use rules::{Color, Move, Square};
 
 #[derive(Default)]
+#[cfg_attr(test, derive(Clone))]
 pub(super) struct History {
     white: Vec<Origin>,
     black: Vec<Origin>,
 }
 
+#[cfg_attr(test, derive(Clone))]
 struct Origin {
     square: Square,
     destinations: Vec<(Square, i32)>,

@@ -223,6 +223,43 @@ pub(in crate::tests) fn past_the_horizon_with_tables(
     )
 }
 
+/// Scores a played prefix under the rules of the original root, with
+/// the mate and table distances measured from that root.
+pub(in crate::tests) fn score_prefix(
+    directories: &'static [&'static str],
+    earlier: &[Position],
+    position: &Position,
+    depth: u8,
+) -> Option<i32> {
+    let (root, after_root) = earlier.split_first()?;
+    let tables = TableSearch {
+        tables: tables(directories),
+        rule: d128,
+    };
+    let mut walk = Walk::new(
+        &drawn_by_rule_or_second_occurrence,
+        0,
+        Some(&tables),
+        Horizon::LookPastWithCutoffsInside,
+        &[],
+        root,
+    );
+    walk.game
+        .extend(after_root.iter().chain([position]).map(chess_position));
+    if (walk.rule)(&walk.game, walk.root) {
+        return Some(0);
+    }
+    let ply = u8::try_from(earlier.len()).ok()?;
+    let (score, _) = walk.search_within(
+        position,
+        ply,
+        depth.saturating_sub(ply),
+        -CHECKMATE,
+        CHECKMATE,
+    );
+    Some(if ply.is_multiple_of(2) { score } else { -score })
+}
+
 /// D119 and D121 for a game whose first position lies below the root, as
 /// the search holds a position it enters at ply 1 or more: an earlier
 /// occurrence anywhere in `game`, `game[0]` included, lies after the root.

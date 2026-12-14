@@ -75,6 +75,8 @@ impl<'a> Probing<'a> {
         position: &Position,
         (ply, remaining_depth): (u8, u8),
     ) -> io::Result<Option<Probe>> {
+        #[cfg(test)]
+        crate::tests::observer::probe_started(position, (ply, remaining_depth));
         if self.settings.probe_limit == 0 || position.halfmove_clock() != 0 {
             return Ok(None);
         }
@@ -86,10 +88,15 @@ impl<'a> Probing<'a> {
             return Ok(None);
         }
         // The reader also checks castling rights.
-        Ok(self
+        let answer = self
             .tables
             .probe_wdl(position)?
-            .map(|wdl| Probe::from_wdl(wdl, ply, self.settings.fifty_move_rule)))
+            .map(|wdl| Probe::from_wdl(wdl, ply, self.settings.fifty_move_rule));
+        #[cfg(test)]
+        if let Some(probe) = answer {
+            crate::tests::observer::successful_probe(probe);
+        }
+        Ok(answer)
     }
 }
 

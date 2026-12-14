@@ -537,6 +537,31 @@ fn staged_move_ranks() -> Result<StagedMoveRanks<'static>, Box<dyn Error>> {
     Ok(ranks)
 }
 
+pub(super) struct CommittedRanks {
+    pub(super) best: &'static str,
+    pub(super) moves: BTreeMap<&'static str, (i32, Score)>,
+}
+
+/// The DTZ ranks and D154 scores already staged for this root.
+pub(super) fn committed_ranks(position: &Position) -> Result<CommittedRanks, Box<dyn Error>> {
+    let fen = position.to_fen();
+    let root = ranked_roots()?
+        .into_iter()
+        .find(|root| root.fen == fen)
+        .ok_or("root missing from the committed Syzygy ranks")?;
+    let clock = i32::try_from(position.halfmove_clock())?;
+    let moves = staged_move_ranks()?
+        .into_iter()
+        .filter_map(|((id, movement), rank)| {
+            (id == root.id).then_some((movement, (rank.order(true), rank.table_score(clock, true))))
+        })
+        .collect();
+    Ok(CommittedRanks {
+        best: root.best_dtz,
+        moves,
+    })
+}
+
 fn assert_staged_move_ranks(
     tables: &Tablebase,
     root: &RankedRoot<'_>,
@@ -1213,6 +1238,92 @@ fn exact_tablebase_scores_keep_their_value_across_plies() {
         assert_eq!(table.probe(1, (4, 1), 0, (score, 2)).1, Some(score));
         assert_eq!(table.probe(1, (4, 1), 0, (-2, score)).1, Some(score));
     }
+}
+
+#[test]
+fn records_probe_write_offers_and_slots_at_the_observed_root() {
+    use super::observer::{RootEntry, RootWrite, TableAccess, TableBound, observe_root};
+    use crate::syzygy::Probe as TablebaseProbe;
+    use tablebase::Wdl;
+
+    let root = Position::starting();
+    let root_hash = root.position_hash();
+    let other_hash = root_hash ^ 1;
+    let mut table = TranspositionTable::with_entries(4);
+    let mut no_slots = TranspositionTable::with_entries(0);
+    let draw = TablebaseProbe::from_wdl(Wdl::Draw, 0, true);
+
+    let ((), observed) = observe_root(&root, || {
+        // The same D128 inputs as the storage tests above: a win at ply 3
+        // is stored at the position as +20000, and a probe adds six to depth.
+        table.remember_probe(
+            root_hash,
+            (3, 2),
+            TablebaseProbe::from_wdl(Wdl::Win, 3, true),
+        );
+        table.remember_probe(
+            other_hash,
+            (3, 250),
+            TablebaseProbe::from_wdl(Wdl::Loss, 3, true),
+        );
+        assert_eq!(
+            table.probe(other_hash, (4, 254), 0, (-19_996, 0)).1,
+            Some(-19_996),
+            "the unrelated descendant still writes its slot"
+        );
+
+        // A write at ply zero belongs in the record even with a wrong key.
+        table.remember_probe(other_hash, (0, 2), draw);
+        no_slots.remember_probe(root_hash, (0, 2), draw);
+    });
+    let capped_loss = RootEntry {
+        depth: 254,
+        movement: None,
+        score: Some((-TABLE_WIN, TableBound::Upper)),
+    };
+    assert!(
+        observed.table.iter().any(|event| {
+            event.site.hash == other_hash
+                && event.site.depth == 250
+                && matches!(&event.access, TableAccess::Write { offered, slots, .. }
+                if *offered == capped_loss && slots.iter().flatten().any(|slot|
+                    slot.hash == other_hash && slot.from_probe && slot.entry == capped_loss))
+        }),
+        "the probe observer reports the capped depth in both the offer and the slot"
+    );
+    let win = RootEntry {
+        depth: 8,
+        movement: None,
+        score: Some((TABLE_WIN, TableBound::Lower)),
+    };
+    let draw = RootEntry {
+        depth: 8,
+        movement: None,
+        score: Some((0, TableBound::Exact)),
+    };
+    assert_eq!(
+        observed.root_writes,
+        [
+            RootWrite {
+                ply: 3,
+                matches_root: true,
+                offered: win,
+                slot_after: Some(win)
+            },
+            RootWrite {
+                ply: 0,
+                matches_root: false,
+                offered: draw,
+                slot_after: Some(draw)
+            },
+            RootWrite {
+                ply: 0,
+                matches_root: true,
+                offered: draw,
+                slot_after: None
+            },
+        ]
+    );
 }
 
 /// Past the horizon the perft roots are judged by the third form of the

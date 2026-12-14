@@ -31,7 +31,7 @@ use std::{cell::RefCell, collections::BTreeMap};
 
 use rules::{Move, Position};
 
-use crate::DepthError;
+use crate::{DepthError, move_order::MoveKey};
 
 thread_local! {
     static RECORDER: RefCell<Option<Recorder>> = const { RefCell::new(None) };
@@ -111,6 +111,209 @@ pub(crate) struct Attempt {
     pub(crate) outcome: Option<Outcome>,
 }
 
+/// A root entry read directly from its slot, or a write offered to the table.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) struct RootEntry {
+    pub(crate) depth: u8,
+    pub(crate) movement: Option<MoveKey>,
+    pub(crate) score: Option<(i32, TableBound)>,
+}
+
+impl std::fmt::Debug for RootEntry {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RootEntry")
+            .field("depth", &self.depth)
+            .field("has_move", &self.movement.is_some())
+            .field("score", &self.score)
+            .finish()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct RootWrite {
+    pub(crate) ply: u8,
+    pub(crate) matches_root: bool,
+    pub(crate) offered: RootEntry,
+    pub(crate) slot_after: Option<RootEntry>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct TableSlot {
+    pub(crate) hash: u64,
+    pub(crate) generation: u8,
+    pub(crate) from_probe: bool,
+    pub(crate) entry: RootEntry,
+}
+
+#[derive(Clone)]
+pub(crate) struct TableImage {
+    pub(crate) entries: BTreeMap<usize, TableSlot>,
+    pub(crate) capacity: usize,
+    pub(crate) generation: u8,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct TableSite {
+    pub(crate) hash: u64,
+    pub(crate) ply: u8,
+    pub(crate) depth: u8,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum TableOffer {
+    Search {
+        value: i32,
+        bounds: (i32, i32),
+        clock: u64,
+    },
+    Probe {
+        value: i32,
+        bound: TableBound,
+    },
+}
+
+#[derive(Clone, Eq, PartialEq)]
+pub(crate) enum TableAccess {
+    Read {
+        clock: u64,
+        bounds: (i32, i32),
+        movement: Option<MoveKey>,
+        cutoff: Option<i32>,
+    },
+    Write {
+        offer: TableOffer,
+        offered: RootEntry,
+        slots: Box<[Option<TableSlot>]>,
+    },
+}
+
+impl std::fmt::Debug for TableAccess {
+    fn fmt(&self, format: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Read {
+                clock,
+                bounds,
+                cutoff,
+                ..
+            } => format
+                .debug_struct("Read")
+                .field("clock", clock)
+                .field("bounds", bounds)
+                .field("cutoff", cutoff)
+                .finish_non_exhaustive(),
+            Self::Write {
+                offer,
+                offered,
+                slots,
+            } => format
+                .debug_struct("Write")
+                .field("offer", offer)
+                .field("offered", offered)
+                .field("slots", slots)
+                .finish(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct TableEvent {
+    pub(crate) attempt: Option<usize>,
+    pub(crate) site: TableSite,
+    pub(crate) access: TableAccess,
+    pub(crate) plays: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum TableBound {
+    Upper,
+    Lower,
+    Exact,
+}
+
+impl From<crate::transposition_table::Bound> for TableBound {
+    fn from(bound: crate::transposition_table::Bound) -> Self {
+        match bound {
+            crate::transposition_table::Bound::Upper => Self::Upper,
+            crate::transposition_table::Bound::Lower => Self::Lower,
+            crate::transposition_table::Bound::Exact => Self::Exact,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct RootState {
+    pub(crate) remembered_score: Option<i32>,
+    pub(crate) remembered_variation: Vec<Move>,
+    pub(crate) slot: Option<RootEntry>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Bypass {
+    DepthBelowFive,
+    SeveralRequested,
+    Ranked,
+    /// This go has no completed depth immediately before the requested depth.
+    NoPreviousDepth,
+    /// The adjacent completed depth has no principal variation.
+    NoPreviousVariation,
+    /// The adjacent completed depth has no exact score.
+    NoPreviousScore,
+    PreviousMate,
+    PreviousTableScore,
+    UnresolvedOrigin,
+    OtherOrigin,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum RootReason {
+    /// Placeholder used by the retained search before the candidate has a start decision.
+    Retained,
+    Bypass(Vec<Bypass>),
+    Narrow,
+    AfterFailLow {
+        second: bool,
+    },
+    AfterFailHigh {
+        second: bool,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct RootAttempt {
+    pub(crate) index: usize,
+    pub(crate) reason: RootReason,
+    pub(crate) before: RootState,
+    pub(crate) after: Option<RootState>,
+    pub(crate) ranked: bool,
+    pub(crate) has_variation: bool,
+    pub(crate) deepest_at_entry: u8,
+    pub(crate) deepest_at_exit: u8,
+    pub(crate) probes_at_entry: usize,
+    pub(crate) probes_at_exit: usize,
+    pub(crate) writes_at_entry: usize,
+    pub(crate) writes_at_exit: usize,
+    pub(crate) table_at_entry: usize,
+    pub(crate) table_at_exit: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct SuccessfulProbe {
+    pub(crate) reached: Reached,
+    pub(crate) ply: u8,
+    pub(crate) value: i32,
+    pub(crate) bound: TableBound,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ProbeCall {
+    pub(crate) attempt: Option<usize>,
+    pub(crate) reached: Reached,
+    pub(crate) depth: (u8, u8),
+    pub(crate) plays: usize,
+    pub(crate) answered: Option<(i32, TableBound)>,
+}
+
 /// One entry of the record, in the order the search reached it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Event {
@@ -138,6 +341,13 @@ pub(crate) struct Record {
     pub(crate) refusals: usize,
     /// `leave` called for an attempt that was not the innermost open one.
     pub(crate) unbalanced: usize,
+    pub(crate) roots: Vec<RootAttempt>,
+    pub(crate) ranking_starts: usize,
+    pub(crate) ranking_plays: Vec<Move>,
+    pub(crate) probes: Vec<SuccessfulProbe>,
+    pub(crate) probe_calls: Vec<ProbeCall>,
+    pub(crate) root_writes: Vec<RootWrite>,
+    pub(crate) table: Vec<TableEvent>,
 }
 
 impl Record {
@@ -210,6 +420,8 @@ struct Recorder {
     path: Vec<(Position, Reached)>,
     /// The attempts entered and not yet left.
     open: Vec<usize>,
+    observe_root: bool,
+    ranking: bool,
 }
 
 impl Recorder {
@@ -244,6 +456,19 @@ impl Drop for Scope {
 /// Runs `search` with `root` as the observed root and returns its result
 /// and the record of what it did. Observations do not nest.
 pub(crate) fn observe<T>(root: &Position, search: impl FnOnce() -> T) -> (T, Record) {
+    observe_search(root, false, search)
+}
+
+/// Also records attempts at the root, successful probes and root write calls.
+pub(crate) fn observe_root<T>(root: &Position, search: impl FnOnce() -> T) -> (T, Record) {
+    observe_search(root, true, search)
+}
+
+fn observe_search<T>(
+    root: &Position,
+    observe_root: bool,
+    search: impl FnOnce() -> T,
+) -> (T, Record) {
     RECORDER.with(|recorder| {
         let mut recorder = recorder.borrow_mut();
         assert!(recorder.is_none(), "an observation is already open");
@@ -252,6 +477,8 @@ pub(crate) fn observe<T>(root: &Position, search: impl FnOnce() -> T) -> (T, Rec
             nodes_before_ask: None,
             path: vec![(*root, Reached::Root)],
             open: Vec::new(),
+            observe_root,
+            ranking: false,
         });
     });
     let scope = Scope;
@@ -279,6 +506,10 @@ fn with_recorder(record: impl FnOnce(&mut Recorder)) {
 /// to `to`.
 pub(crate) fn played(from: &Position, movement: Move, to: &Position) {
     with_recorder(|recorder| {
+        if recorder.ranking {
+            recorder.record.ranking_plays.push(movement);
+            return;
+        }
         let index = recorder.record.plays.len();
         let (from, depth) = match recorder.reach(from) {
             Some(place) => {
@@ -301,6 +532,23 @@ pub(crate) fn played(from: &Position, movement: Move, to: &Position) {
         recorder.record.nodes_after_play.push(None);
         recorder.record.events.push(Event::Play(index));
     });
+}
+
+/// Ranking probes inspect root moves before the first search callback.
+pub(crate) struct Ranking;
+
+impl Drop for Ranking {
+    fn drop(&mut self) {
+        with_recorder(|recorder| recorder.ranking = false);
+    }
+}
+
+pub(crate) fn ranking() -> Ranking {
+    with_recorder(|recorder| {
+        recorder.ranking = recorder.observe_root;
+        recorder.record.ranking_starts += usize::from(recorder.ranking);
+    });
+    Ranking
 }
 
 /// Pairs the immediately preceding play with its cumulative node count.
@@ -362,6 +610,15 @@ pub(crate) fn leave(
     result: &Result<i32, DepthError>,
     (nodes, tablebase_hits): (u64, u64),
 ) {
+    let outcome = match result {
+        Ok(score) => Outcome::Score(*score),
+        Err(DepthError::Interrupted) => Outcome::Interrupted,
+        Err(DepthError::Tablebase(_)) => Outcome::Tablebase,
+    };
+    leave_with_outcome(attempt, outcome, (nodes, tablebase_hits));
+}
+
+fn leave_with_outcome(attempt: Option<usize>, outcome: Outcome, (nodes, hits): (u64, u64)) {
     let Some(attempt) = attempt else {
         return;
     };
@@ -372,16 +629,172 @@ pub(crate) fn leave(
             recorder.record.unbalanced += 1;
             recorder.open.retain(|&open| open != attempt);
         }
-        let exit = recorder.marks(nodes, tablebase_hits);
+        let exit = recorder.marks(nodes, hits);
         if let Some(left) = recorder.record.attempts.get_mut(attempt) {
             left.exit = Some(exit);
-            left.outcome = Some(match result {
-                Ok(score) => Outcome::Score(*score),
-                Err(DepthError::Interrupted) => Outcome::Interrupted,
-                Err(DepthError::Tablebase(_)) => Outcome::Tablebase,
-            });
+            left.outcome = Some(outcome);
         }
         recorder.record.events.push(Event::Leave(attempt));
+    });
+}
+
+/// Open this at each actual invocation of the root search.
+pub(crate) fn enter_root(
+    position: &Position,
+    depth: u8,
+    bounds: (i32, i32),
+    progress: &crate::SearchProgress<'_>,
+    remembered: (Option<i32>, &[Move]),
+    reason: RootReason,
+) -> Option<usize> {
+    let enabled = RECORDER.with(|recorder| {
+        recorder
+            .borrow()
+            .as_ref()
+            .is_some_and(|recorder| recorder.observe_root)
+    });
+    if !enabled {
+        return None;
+    }
+    let index = enter(
+        position,
+        0,
+        bounds,
+        usize::from(depth),
+        (progress.nodes, progress.tablebase_hits),
+    )?;
+    let mut root = None;
+    with_recorder(|recorder| {
+        root = Some(recorder.record.roots.len());
+        recorder.record.roots.push(RootAttempt {
+            index,
+            reason,
+            before: root_state(position, progress, remembered),
+            after: None,
+            ranked: progress.root_ranks.is_some(),
+            has_variation: false,
+            deepest_at_entry: progress.selective_depth,
+            deepest_at_exit: 0,
+            probes_at_entry: recorder.record.probes.len(),
+            probes_at_exit: 0,
+            writes_at_entry: recorder.record.root_writes.len(),
+            writes_at_exit: 0,
+            table_at_entry: recorder.record.table.len(),
+            table_at_exit: 0,
+        });
+    });
+    root
+}
+
+/// Close with the actual return value and the state used by the next attempt.
+pub(crate) fn leave_root(
+    root: Option<usize>,
+    position: &Position,
+    progress: &crate::SearchProgress<'_>,
+    remembered: (Option<i32>, &[Move]),
+    outcome: Outcome,
+    has_variation: bool,
+) {
+    let Some(root) = root else { return };
+    let mut index = None;
+    with_recorder(|recorder| {
+        if let Some(attempt) = recorder.record.roots.get_mut(root) {
+            index = Some(attempt.index);
+            attempt.after = Some(root_state(position, progress, remembered));
+            attempt.has_variation = has_variation;
+            attempt.deepest_at_exit = progress.selective_depth;
+            attempt.probes_at_exit = recorder.record.probes.len();
+            attempt.writes_at_exit = recorder.record.root_writes.len();
+            attempt.table_at_exit = recorder.record.table.len();
+        }
+    });
+    leave_with_outcome(index, outcome, (progress.nodes, progress.tablebase_hits));
+}
+
+fn root_state(
+    position: &Position,
+    progress: &crate::SearchProgress<'_>,
+    (remembered_score, remembered_variation): (Option<i32>, &[Move]),
+) -> RootState {
+    RootState {
+        remembered_score,
+        remembered_variation: remembered_variation.to_vec(),
+        slot: progress
+            .table
+            .entry(position.position_hash())
+            .map(crate::transposition_table::Entry::observed),
+    }
+}
+
+pub(crate) fn probe_started(position: &Position, depth: (u8, u8)) {
+    with_recorder(|recorder| {
+        if recorder.observe_root {
+            let reached = recorder
+                .reach(position)
+                .and_then(|place| recorder.path.get(place))
+                .map_or(Reached::Elsewhere, |&(_, reached)| reached);
+            recorder.record.probe_calls.push(ProbeCall {
+                attempt: recorder.open.last().copied(),
+                reached,
+                depth,
+                plays: recorder.record.plays.len(),
+                answered: None,
+            });
+        }
+    });
+}
+
+pub(crate) fn successful_probe(probe: crate::syzygy::Probe) {
+    with_recorder(|recorder| {
+        if recorder.observe_root
+            && let Some(call) = recorder.record.probe_calls.last_mut()
+        {
+            let bound = probe.bound.into();
+            call.answered = Some((probe.value, bound));
+            recorder.record.probes.push(SuccessfulProbe {
+                reached: call.reached,
+                ply: call.depth.0,
+                value: probe.value,
+                bound,
+            });
+        }
+    });
+}
+
+pub(crate) fn table_access(site: TableSite, access: impl FnOnce() -> TableAccess) {
+    with_recorder(|recorder| {
+        if recorder.observe_root {
+            recorder.record.table.push(TableEvent {
+                attempt: recorder.open.last().copied(),
+                site,
+                access: access(),
+                plays: recorder.record.plays.len(),
+            });
+        }
+    });
+}
+
+pub(crate) fn root_write(
+    hash: u64,
+    ply: u8,
+    write: impl FnOnce() -> (RootEntry, Option<RootEntry>),
+) {
+    with_recorder(|recorder| {
+        if recorder.observe_root {
+            let matches_root = recorder
+                .path
+                .first()
+                .is_some_and(|(position, _)| position.position_hash() == hash);
+            if ply == 0 || matches_root {
+                let (offered, slot_after) = write();
+                recorder.record.root_writes.push(RootWrite {
+                    ply,
+                    matches_root,
+                    offered,
+                    slot_after,
+                });
+            }
+        }
     });
 }
 

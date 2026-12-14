@@ -1,0 +1,151 @@
+# The rule's arithmetic on chosen numbers, not positions, for fisher-2a6.3.
+# Written by derive.py from rule.py; see README.md.
+# start  depth  requested  clipped  ranked  previous(depth:score:origin)  start  reasons  what
+# attempts  s  v  count  (low,high):outcome ...
+# select  kept-at-depth-3  tied-at-depth-4(move=origin, legal order)  kept-at-depth-4  its-origin  start  reasons  what
+# variation  sources-of-the-kept-move's-optimal-variations(comma-separated)  source-of-the-selected-variation  start  reasons  what
+# The origin unresolved means the selected score's source is not known, never that other variations exist.
+start	4	1	1	no	3:50:eval	full	depth below 5	depth 4 never narrows
+start	5	1	1	no	4:50:eval	narrow	-	depth 5 after depth 4 of the same go
+start	6	1	1	no	5:50:eval	narrow	-	depth 6 after depth 5
+start	5	1	1	no	-	full	no finished depth d-1 in this go	depth 5 with no finished depth in this go
+start	6	1	1	no	4:50:eval	full	no finished depth d-1 in this go	depth 6 after depth 4: a gap
+start	5	2	2	no	4:50:eval	full	more than one variation requested	two variations
+start	5	2	1	no	4:50:eval	full	more than one variation requested	two variations requested, one eligible move: read before clipping
+start	5	1	1	yes	4:50:eval	full	tablebase rank at the root	a ranked root
+start	5	1	1	no	4:99995:mate	full	mate distance at d-1	a mate distance the root gives
+start	5	1	1	no	4:-99996:mate	full	mate distance at d-1	a mate distance against the root
+start	5	1	1	no	4:19996:tb-bound	full	tablebase score at d-1	a tablebase win in centipawns
+start	5	1	1	no	4:-19996:tb-bound	full	tablebase score at d-1	a tablebase loss in centipawns
+start	5	1	1	no	4:0:tb-exact	full	tablebase score at d-1	a tablebase draw
+start	5	1	1	no	4:1:tb-exact	full	tablebase score at d-1	a cursed win
+start	5	1	1	no	4:-1:tb-exact	full	tablebase score at d-1	a blessed loss
+start	5	1	1	no	4:0:eval	narrow	-	an evaluation of 0
+start	5	1	1	no	4:1:eval	narrow	-	an evaluation of 1
+start	5	1	1	no	4:-1:eval	narrow	-	an evaluation of -1
+start	5	1	1	no	4:0:rule	narrow	-	a draw by rule
+start	5	1	1	no	4:0:unresolved	full	origin of the selected score at d-1 unresolved	0 whose selected variation is not known: no verified source (staged at c925dbda as eval+tb-exact)
+start	5	1	1	no	4:0:stalemate	full	origin at d-1 not known to be ordinary	0 from a stalemate (origin not named by the rule)
+start	5	1	1	no	4:0:second-occurrence	full	origin at d-1 not known to be ordinary	0 from a second occurrence (D121), not a draw by rule
+start	5	1	1	no	4:0:unresolved	full	origin of the selected score at d-1 unresolved	the kept move's 0 with no verified source for its selected variation (staged at 330c285f as rule+tb-exact)
+start	5	1	1	no	4:12751:eval	narrow	-	the largest evaluation
+start	5	1	1	no	4:-12751:eval	narrow	-	the smallest evaluation
+select	b	a=tb-exact b=rule	b	rule	narrow	-	kept b is a draw by rule; a, first in legal order, is a table draw
+select	a	a=tb-exact b=rule	a	tb-exact	full	tablebase score at d-1	kept a is a table draw; b is a draw by rule
+select	-	a=rule b=tb-exact	a	rule	narrow	-	no kept move: legal order keeps a, a draw by rule
+select	-	a=tb-exact b=rule	a	tb-exact	full	tablebase score at d-1	no kept move: legal order keeps a, a table draw
+select	c	a=rule b=tb-exact	a	rule	narrow	-	kept c is no longer best: legal order keeps a
+select	b	a=eval b=unresolved	b	unresolved	full	origin of the selected score at d-1 unresolved	kept b's selected variation is not known: unresolved (staged at 330c285f as rule+tb-exact)
+select	a	a=eval b=second-occurrence	a	eval	narrow	-	kept a is an evaluation of 0; b a second occurrence
+select	b	a=stalemate b=rule	b	rule	narrow	-	kept b is a draw by rule; a ends in stalemate
+variation	rule,tb-exact	rule	narrow	-	the selected variation is a draw by rule; another is a table draw
+variation	rule,tb-exact	tb-exact	full	tablebase score at d-1	the selected variation is a table draw; another is a draw by rule
+variation	eval,tb-exact	eval	narrow	-	the selected variation stands pat; another is a table draw
+variation	eval,tb-exact	tb-exact	full	tablebase score at d-1	the selected variation is a table draw; another stands pat
+variation	rule,second-occurrence	rule	narrow	-	the selected variation is a draw by rule; another a second occurrence
+variation	rule,second-occurrence	second-occurrence	full	origin at d-1 not known to be ordinary	the selected variation is a second occurrence
+variation	eval,stalemate	eval	narrow	-	the selected variation stands pat; another ends in stalemate
+variation	eval,rule	eval	narrow	-	both sources ordinary
+variation	rule,tb-exact	unresolved	full	origin of the selected score at d-1 unresolved	the selected variation is not known
+attempts	0	0	1	(-32,32):exact
+attempts	0	31	1	(-32,32):exact
+attempts	0	-31	1	(-32,32):exact
+attempts	0	32	2	(-32,32):fail-high (-128,128):exact
+attempts	0	-32	2	(-32,32):fail-low (-128,128):exact
+attempts	0	33	2	(-32,32):fail-high (-128,128):exact
+attempts	0	-33	2	(-32,32):fail-low (-128,128):exact
+attempts	0	127	2	(-32,32):fail-high (-128,128):exact
+attempts	0	-127	2	(-32,32):fail-low (-128,128):exact
+attempts	0	128	3	(-32,32):fail-high (-128,128):fail-high (-2147483647,2147483647):exact
+attempts	0	-128	3	(-32,32):fail-low (-128,128):fail-low (-2147483647,2147483647):exact
+attempts	0	129	3	(-32,32):fail-high (-128,128):fail-high (-2147483647,2147483647):exact
+attempts	0	-129	3	(-32,32):fail-low (-128,128):fail-low (-2147483647,2147483647):exact
+attempts	0	99995	3	(-32,32):fail-high (-128,128):fail-high (-2147483647,2147483647):exact
+attempts	0	-99995	3	(-32,32):fail-low (-128,128):fail-low (-2147483647,2147483647):exact
+attempts	0	19996	3	(-32,32):fail-high (-128,128):fail-high (-2147483647,2147483647):exact
+attempts	0	-19996	3	(-32,32):fail-low (-128,128):fail-low (-2147483647,2147483647):exact
+attempts	1	1	1	(-31,33):exact
+attempts	1	32	1	(-31,33):exact
+attempts	1	-30	1	(-31,33):exact
+attempts	1	33	2	(-31,33):fail-high (-127,129):exact
+attempts	1	-31	2	(-31,33):fail-low (-127,129):exact
+attempts	1	34	2	(-31,33):fail-high (-127,129):exact
+attempts	1	-32	2	(-31,33):fail-low (-127,129):exact
+attempts	1	128	2	(-31,33):fail-high (-127,129):exact
+attempts	1	-126	2	(-31,33):fail-low (-127,129):exact
+attempts	1	129	3	(-31,33):fail-high (-127,129):fail-high (-2147483647,2147483647):exact
+attempts	1	-127	3	(-31,33):fail-low (-127,129):fail-low (-2147483647,2147483647):exact
+attempts	1	130	3	(-31,33):fail-high (-127,129):fail-high (-2147483647,2147483647):exact
+attempts	1	-128	3	(-31,33):fail-low (-127,129):fail-low (-2147483647,2147483647):exact
+attempts	1	99995	3	(-31,33):fail-high (-127,129):fail-high (-2147483647,2147483647):exact
+attempts	1	-99995	3	(-31,33):fail-low (-127,129):fail-low (-2147483647,2147483647):exact
+attempts	1	19996	3	(-31,33):fail-high (-127,129):fail-high (-2147483647,2147483647):exact
+attempts	1	-19996	3	(-31,33):fail-low (-127,129):fail-low (-2147483647,2147483647):exact
+attempts	-1	-1	1	(-33,31):exact
+attempts	-1	30	1	(-33,31):exact
+attempts	-1	-32	1	(-33,31):exact
+attempts	-1	31	2	(-33,31):fail-high (-129,127):exact
+attempts	-1	-33	2	(-33,31):fail-low (-129,127):exact
+attempts	-1	32	2	(-33,31):fail-high (-129,127):exact
+attempts	-1	-34	2	(-33,31):fail-low (-129,127):exact
+attempts	-1	126	2	(-33,31):fail-high (-129,127):exact
+attempts	-1	-128	2	(-33,31):fail-low (-129,127):exact
+attempts	-1	127	3	(-33,31):fail-high (-129,127):fail-high (-2147483647,2147483647):exact
+attempts	-1	-129	3	(-33,31):fail-low (-129,127):fail-low (-2147483647,2147483647):exact
+attempts	-1	128	3	(-33,31):fail-high (-129,127):fail-high (-2147483647,2147483647):exact
+attempts	-1	-130	3	(-33,31):fail-low (-129,127):fail-low (-2147483647,2147483647):exact
+attempts	-1	99995	3	(-33,31):fail-high (-129,127):fail-high (-2147483647,2147483647):exact
+attempts	-1	-99995	3	(-33,31):fail-low (-129,127):fail-low (-2147483647,2147483647):exact
+attempts	-1	19996	3	(-33,31):fail-high (-129,127):fail-high (-2147483647,2147483647):exact
+attempts	-1	-19996	3	(-33,31):fail-low (-129,127):fail-low (-2147483647,2147483647):exact
+attempts	150	150	1	(118,182):exact
+attempts	150	181	1	(118,182):exact
+attempts	150	119	1	(118,182):exact
+attempts	150	182	2	(118,182):fail-high (22,278):exact
+attempts	150	118	2	(118,182):fail-low (22,278):exact
+attempts	150	183	2	(118,182):fail-high (22,278):exact
+attempts	150	117	2	(118,182):fail-low (22,278):exact
+attempts	150	277	2	(118,182):fail-high (22,278):exact
+attempts	150	23	2	(118,182):fail-low (22,278):exact
+attempts	150	278	3	(118,182):fail-high (22,278):fail-high (-2147483647,2147483647):exact
+attempts	150	22	3	(118,182):fail-low (22,278):fail-low (-2147483647,2147483647):exact
+attempts	150	279	3	(118,182):fail-high (22,278):fail-high (-2147483647,2147483647):exact
+attempts	150	21	3	(118,182):fail-low (22,278):fail-low (-2147483647,2147483647):exact
+attempts	150	99995	3	(118,182):fail-high (22,278):fail-high (-2147483647,2147483647):exact
+attempts	150	-99995	3	(118,182):fail-low (22,278):fail-low (-2147483647,2147483647):exact
+attempts	150	19996	3	(118,182):fail-high (22,278):fail-high (-2147483647,2147483647):exact
+attempts	150	-19996	3	(118,182):fail-low (22,278):fail-low (-2147483647,2147483647):exact
+attempts	-12751	-12751	1	(-12783,-12719):exact
+attempts	-12751	-12720	1	(-12783,-12719):exact
+attempts	-12751	-12782	1	(-12783,-12719):exact
+attempts	-12751	-12719	2	(-12783,-12719):fail-high (-12879,-12623):exact
+attempts	-12751	-12783	2	(-12783,-12719):fail-low (-12879,-12623):exact
+attempts	-12751	-12718	2	(-12783,-12719):fail-high (-12879,-12623):exact
+attempts	-12751	-12784	2	(-12783,-12719):fail-low (-12879,-12623):exact
+attempts	-12751	-12624	2	(-12783,-12719):fail-high (-12879,-12623):exact
+attempts	-12751	-12878	2	(-12783,-12719):fail-low (-12879,-12623):exact
+attempts	-12751	-12623	3	(-12783,-12719):fail-high (-12879,-12623):fail-high (-2147483647,2147483647):exact
+attempts	-12751	-12879	3	(-12783,-12719):fail-low (-12879,-12623):fail-low (-2147483647,2147483647):exact
+attempts	-12751	-12622	3	(-12783,-12719):fail-high (-12879,-12623):fail-high (-2147483647,2147483647):exact
+attempts	-12751	-12880	3	(-12783,-12719):fail-low (-12879,-12623):fail-low (-2147483647,2147483647):exact
+attempts	-12751	99995	3	(-12783,-12719):fail-high (-12879,-12623):fail-high (-2147483647,2147483647):exact
+attempts	-12751	-99995	3	(-12783,-12719):fail-low (-12879,-12623):fail-low (-2147483647,2147483647):exact
+attempts	-12751	19996	3	(-12783,-12719):fail-high (-12879,-12623):fail-high (-2147483647,2147483647):exact
+attempts	-12751	-19996	3	(-12783,-12719):fail-low (-12879,-12623):fail-low (-2147483647,2147483647):exact
+attempts	12751	12751	1	(12719,12783):exact
+attempts	12751	12782	1	(12719,12783):exact
+attempts	12751	12720	1	(12719,12783):exact
+attempts	12751	12783	2	(12719,12783):fail-high (12623,12879):exact
+attempts	12751	12719	2	(12719,12783):fail-low (12623,12879):exact
+attempts	12751	12784	2	(12719,12783):fail-high (12623,12879):exact
+attempts	12751	12718	2	(12719,12783):fail-low (12623,12879):exact
+attempts	12751	12878	2	(12719,12783):fail-high (12623,12879):exact
+attempts	12751	12624	2	(12719,12783):fail-low (12623,12879):exact
+attempts	12751	12879	3	(12719,12783):fail-high (12623,12879):fail-high (-2147483647,2147483647):exact
+attempts	12751	12623	3	(12719,12783):fail-low (12623,12879):fail-low (-2147483647,2147483647):exact
+attempts	12751	12880	3	(12719,12783):fail-high (12623,12879):fail-high (-2147483647,2147483647):exact
+attempts	12751	12622	3	(12719,12783):fail-low (12623,12879):fail-low (-2147483647,2147483647):exact
+attempts	12751	99995	3	(12719,12783):fail-high (12623,12879):fail-high (-2147483647,2147483647):exact
+attempts	12751	-99995	3	(12719,12783):fail-low (12623,12879):fail-low (-2147483647,2147483647):exact
+attempts	12751	19996	3	(12719,12783):fail-high (12623,12879):fail-high (-2147483647,2147483647):exact
+attempts	12751	-19996	3	(12719,12783):fail-low (12623,12879):fail-low (-2147483647,2147483647):exact

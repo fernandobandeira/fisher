@@ -125,6 +125,8 @@ impl MoveOrderMemory {
     ) -> io::Result<Option<(Move, u64)>> {
         let mut hits = 0;
         if matches!(self.root_tablebase, RootTablebase::Unprobed) {
+            #[cfg(test)]
+            let _ranking = tests::observer::ranking();
             let mut earlier = EarlierPositions::new(earlier, root);
             earlier.push(root);
             self.root_tablebase = if let Some(ranked) = syzygy::rank_moves(
@@ -285,7 +287,16 @@ pub fn minimax_variations_with_tablebase(
         progress.tablebase = probing;
     }
     progress.tablebase_hits = root_hits;
-    let result = match search_root_moves(
+    #[cfg(test)]
+    let root_attempt = tests::observer::enter_root(
+        position,
+        depth,
+        (-i32::MAX, i32::MAX),
+        &progress,
+        (None, previous),
+        tests::observer::RootReason::Retained,
+    );
+    let searched = search_root_moves(
         position,
         &memory.eligible_root_moves,
         depth,
@@ -293,7 +304,23 @@ pub fn minimax_variations_with_tablebase(
         previous,
         &mut progress,
         before_node,
-    ) {
+    );
+    #[cfg(test)]
+    tests::observer::leave_root(
+        root_attempt,
+        position,
+        &progress,
+        (None, previous),
+        match &searched {
+            Ok(result) => tests::observer::Outcome::Score(tests::root_score(result.score)),
+            Err(DepthError::Interrupted) => tests::observer::Outcome::Interrupted,
+            Err(DepthError::Tablebase(_)) => tests::observer::Outcome::Tablebase,
+        },
+        searched
+            .as_ref()
+            .is_ok_and(|result| !result.variations.is_empty()),
+    );
+    let result = match searched {
         Ok(result) => result,
         Err(DepthError::Interrupted) => return Ok((None, progress.tablebase_hits)),
         Err(DepthError::Tablebase(error)) => return Err(error),

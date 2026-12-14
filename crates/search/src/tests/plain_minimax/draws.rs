@@ -65,7 +65,7 @@ mod past_the_horizon;
 pub(in crate::tests) use past_the_horizon::{
     Breakage, CutoffBreakage, Horizon, PastTheHorizon, Rules, answer as past_the_horizon_answer,
     drawn_by_rule_or_second_occurrence_below_the_root, past_the_horizon_after,
-    past_the_horizon_remembering_nothing, past_the_horizon_with_tables,
+    past_the_horizon_remembering_nothing, past_the_horizon_with_tables, score_prefix,
 };
 
 use super::{CHECKMATE, PlainMinimax, mate_within_depth_or_centipawns, minimax, order};

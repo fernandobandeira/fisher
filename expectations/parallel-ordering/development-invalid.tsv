@@ -1,0 +1,18 @@
+# Staged for fisher-z7pg on 2026-12-13 by an agent that does not implement it.
+# Development records that the join refuses. Each case changes one thing in an otherwise valid development observation:
+# rounds.tsv with nodes.tsv (distinct revisions) or with C nodes equal to A's (identical revisions), as the case says,
+# dispatched with base 7e282d9125a1b1f20e6c7afa0f68e46417f0dae0 from a checkout whose sample digest is fdb9fc82f3cae21f5fb29afdb4ec867811b51b716bb5d8936296712fe2679934.
+# Every case exits non-zero, names the runner or field, and reports no ratio, change or node total.
+case	observation	why it is invalid
+base-differs	Runner 4's record names base 71271d6d95932e902325605eaab2aba706b7269a; the dispatch named 7e282d9125a1b1f20e6c7afa0f68e46417f0dae0.	Every record is bound to the dispatched base.
+measured-differs	Runner 8's record names a measured revision other than the dispatched one.	Every record is bound to the dispatched measured revision.
+workflow-differs	Runner 2's record names another workflow SHA.	All ten records come from one checkout.
+sample-from-base	All ten records report f43c47ab2038129df0afdea0ce350ad1d7276380c0075407e7bb8c1e092605f6, the sample of base 71271d6d, and search its depths (depth sums in partitions.tsv), with the dispatch base 71271d6d95932e902325605eaab2aba706b7269a and measured 0cbf54983cb21507f239dfcfa9bda29ca4c4fe35.	Development reads the sample from the workflow checkout, fdb9fc82 here, for both builds. Agreement among the ten records is not enough.
+depth-from-base	Digest fdb9fc82 is reported, but runner 0 searches its rows at the depths of sample f43c47ab (depth sum 196, not 198).	Each position is searched at the depth in the checkout's sample.
+mixed-option	Nine development records and one identity-profile record, all for 7e282d9125a1b1f20e6c7afa0f68e46417f0dae0.	Evidence from a fixed profile and a development dispatch is never joined.
+identical-row-moved	Base and measured equal. Runner 3's C counts move one node from one row to another; its C total equals its A total.	With identical revisions every per-position count of C equals A's. A total alone cannot see this.
+identical-total	Base and measured equal. Runner 3's C total is one more than its A total.	As above.
+base-builds-differ	Distinct revisions. Runner 6's B counts differ from A's in one row.	A and B are the same revision whatever C is.
+caller-total	Every record carries an extra field with an expected node total for C.	Node totals are observed, never supplied.
+delay	A development C pass has elapsed time above its search time.	Development adds no delay.
+missing-runner	No record from runner 9.	Ten runners from one attempt, as for the fixed profiles (invalid.tsv).

@@ -1,8 +1,10 @@
 # Roots and their plain minimax scores for fisher-2a6.3 (aspiration windows).
 # Written by derive.py on python-chess 1.11.2 and Python 3.9.6; see README.md.
 # root  name  FEN  tables  deepest-depth  what
-# depth  name  depth  score  best-moves  origin  every-root-move=score/origin
+# depth  name  depth  score  best-moves  union-origin  every-root-move=score/origin
 # Scores are fisher's: centipawns, or +-(100000 - plies) for a mate distance.
+# Moves are in python-chess's legal order. union-origin is the union over every tied best move: an
+# aggregate, not the origin a window reads, which is the kept move's own (rank lines of runs.tsv).
 root	fail-high	8/4p3/1k2P3/4KP2/8/8/8/8 w - - 0 1	none	6	depth 5 fails high once (174 to 265); depth 6 twice (265 to 886)
 depth	fail-high	1	198	f5f6	eval	e5d5=171/eval e5f4=167/eval e5e4=171/eval e5d4=168/eval f5f6=198/eval
 depth	fail-high	2	198	f5f6	eval	e5d5=164/eval e5f4=143/eval e5e4=147/eval e5d4=154/eval f5f6=198/eval
@@ -147,3 +149,9 @@ depth	cursed-win	2	1	g7g5	tb-exact	e3f3=-1144/eval e3d3=-928/eval e3e2=-1150/eva
 depth	cursed-win	3	1	g7g5	tb-exact	e3f3=-1143/eval e3d3=-928/eval e3e2=-1119/eval g7g5=1/tb-exact
 depth	cursed-win	4	1	g7g5	tb-exact	e3f3=-1169/eval e3d3=-928/eval e3e2=-1174/eval g7g5=1/tb-exact
 depth	cursed-win	5	1	g7g5	tb-exact	e3f3=-1172/eval e3d3=-926/eval e3e2=-1179/eval g7g5=1/tb-exact
+root	selected-origin	8/8/8/n7/8/p5k1/1R6/2K5 w - - 0 1	syzygy	5	under searchmoves b2b5 c1b1 both score 0 at depths 3 to 5; D73 keeps b2b5, a draw by rule, while c1b1 is reached by a draw by rule and a table draw
+depth	selected-origin	1	18	b2b8	eval	b2b8=18/eval b2b7=-508/eval b2b6=13/eval b2b5=6/eval b2b4=6/eval b2b3=-489/eval b2h2=-477/eval b2g2=-488/eval b2f2=-504/eval b2e2=-3/eval b2d2=5/eval b2c2=2/eval b2a2=-5/eval b2b1=5/eval c1d2=-563/eval c1c2=0/rule c1d1=-586/eval c1b1=-10/eval
+depth	selected-origin	2	0	b2a2	rule	b2b8=-67/eval b2b7=-508/eval b2b6=-73/eval b2b5=-32/eval b2b4=-80/eval b2b3=-489/eval b2h2=-477/eval b2g2=-488/eval b2f2=-504/eval b2e2=-42/eval b2d2=-219/eval b2c2=-4/eval b2a2=0/rule b2b1=-81/eval c1d2=-594/eval c1c2=-22/eval c1d1=-586/eval c1b1=-49/eval
+depth	selected-origin	3	0	b2b5,b2a2,c1c2,c1b1	eval+rule+tb-exact	b2b8=-59/eval b2b7=-19998/tb-bound b2b6=-65/eval b2b5=0/rule b2b4=-72/eval b2b3=-19998/tb-bound b2h2=-19998/tb-bound b2g2=-19998/tb-bound b2f2=-19998/tb-bound b2e2=-15/eval b2d2=-219/eval b2c2=-4/eval b2a2=0/rule b2b1=-62/eval c1d2=-19998/tb-bound c1c2=0/eval+rule+tb-exact c1d1=-19998/tb-bound c1b1=0/rule+tb-exact
+depth	selected-origin	4	0	b2b8,b2b6,b2b5,b2b4,b2a2,c1c2,c1b1	rule+tb-exact	b2b8=0/rule b2b7=-19998/tb-bound b2b6=0/rule b2b5=0/rule b2b4=0/rule b2b3=-19998/tb-bound b2h2=-19998/tb-bound b2g2=-19998/tb-bound b2f2=-19998/tb-bound b2e2=-45/eval b2d2=-219/eval b2c2=-40/eval b2a2=0/rule+tb-exact b2b1=-31/eval c1d2=-19998/tb-bound c1c2=0/rule+tb-exact c1d1=-19998/tb-bound c1b1=0/rule+tb-exact
+depth	selected-origin	5	34	b2c2	eval	b2b8=1/eval b2b7=-19998/tb-bound b2b6=0/eval+rule b2b5=0/rule b2b4=23/eval b2b3=-19998/tb-bound b2h2=-19998/tb-bound b2g2=-19998/tb-bound b2f2=-19998/tb-bound b2e2=0/rule+tb-exact b2d2=-19996/tb-bound b2c2=34/eval b2a2=0/eval+rule+second-occurrence+tb-exact b2b1=0/eval+rule+tb-exact c1d2=-19998/tb-bound c1c2=0/tb-exact c1d1=-19998/tb-bound c1b1=0/rule+tb-exact

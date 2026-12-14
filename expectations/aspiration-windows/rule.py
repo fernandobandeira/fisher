@@ -51,9 +51,12 @@ def start(depth, requested, clipped, ranked, previous, fault=None):
     """("narrow", []) or ("full", reasons).
 
     `previous` is None when the same go finished no depth before, or a dict
-    with the depth it finished last, its score, the origin tags of that
-    score, whether its principal variation is nonempty, the tablebase hits
-    of that depth, and whether the root is restricted."""
+    with the depth it finished last, its score, the origin tags of the
+    selected score (the score of the move that depth keeps first under D73,
+    not the union over every tied move: the coordinator's reading 1 of
+    2026-12-14 13:18 UTC, Beads comment 3f90c89e), whether its principal
+    variation is nonempty, the tablebase hits of that depth, and whether
+    the root is restricted."""
     reasons = []
     least = {"from-depth-4": 4, "from-depth-6": 6}.get(fault, 5)
     if depth < least:
@@ -83,6 +86,11 @@ def start(depth, requested, clipped, ranked, previous, fault=None):
     tags = previous["tags"]
     if is_mate(previous["score"]) and fault != "mate-ignored":
         reasons.append("mate distance at d-1")
+    elif len(tags) > 1 and not tags <= ordinary:
+        # The selected move's own score is reached by lines of more than one
+        # kind, and which one the search keeps depends on the order of equal
+        # replies: the origin is unresolved (3f90c89e, reading 1).
+        reasons.append("origin of the selected score at d-1 unresolved")
     elif tags & TABLEBASE and fault != "tablebase-ignored":
         reasons.append("tablebase score at d-1")
     elif not tags <= ordinary:

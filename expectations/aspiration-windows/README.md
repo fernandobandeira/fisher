@@ -7,6 +7,32 @@ no draft, and nothing of #335 (its values, verifier, oracle or acceptance).
 Fisher's own search gave no value here. The base is
 `7227b198ffa057e2f643f428eb4549f217b141cd`.
 
+The first staging is `c925dbdac99d3f3891d01bb8094a96acae2a4410`. A second
+commit by the same stager extends it, still before any check was
+committed. Its proposals came from an independent review of these
+expectations, which found no numeric error but found gaps in what the
+evidence tells apart, and from the coordinator's readings of 2026-12-14 at
+13:18 UTC (Beads comment `3f90c89e`). It changes no value that was staged
+and adds, all within this folder:
+
+- the D73 ranking of every finished depth, with fisher's legal order
+  derived from the source of the `rules` crate ([`legal_order.py`](legal_order.py),
+  "Ties and legal order");
+- the origin a window reads taken from the kept move's own score, not the
+  union over the tied moves, checked again without pruning
+  ([`origins.py`](origins.py), "Selected origin");
+- six runs, one root, four interruptions with a transposition table, and
+  worked starts for a second occurrence, an unresolved kept origin and the
+  selection ("Added after the expectation review");
+- corrected prose on counts, publication, `go mate`, storage and
+  interruption ("What the checks of fisher-2a6.3 observe").
+
+Every value of the first staging is unchanged. Its own `derive.py
+--check` still reproduces it at `c925dbda`. Compared line by line with
+what this revision writes, every line it staged is still there with the
+same values; what differs is two standings, one worked reason, the
+header of `roots.tsv`, and the added lines.
+
 The rule is the one the coordinator fixed on fisher-2a6.3 on 2026-12-14
 at 06:07 UTC (Beads comment `80c773b8`). The stager chose the cases and
 derived every value only after reading it. [`rule.py`](rule.py) writes
@@ -30,10 +56,12 @@ The software is python-chess 1.11.2 on Python 3.9.6.
 |---|---|
 | [`rule.py`](rule.py) | The rule as arithmetic: when a depth starts narrow, and which attempts follow from the depth's exact score. It also holds 18 broken copies of the rule (`FAULTS`). |
 | [`minimax.py`](minimax.py) | Alpha-beta between closed bounds, with the origin of every score. |
-| [`derive.py`](derive.py) | Writes the three value files. `--check` exits 1 if any of them differs from what it writes. `--controls` runs the broken copies. |
-| [`roots.tsv`](roots.tsv) | 24 roots, and each root move's score and origin at each depth from 1 to 5 or 6. |
-| [`runs.tsv`](runs.tsv) | 33 runs. For each depth of each run: its attempts, their bounds and outcomes, its finished score, best moves and root entry. Also 8 interruptions. |
-| [`worked.tsv`](worked.tsv) | The rule on numbers chosen by hand, not on positions: 23 starts and 102 attempt sequences. |
+| [`legal_order.py`](legal_order.py) | Fisher's legal order, written again from the source of the `rules` crate, for the ties of D73. |
+| [`origins.py`](origins.py) | The origin of a kept score again, by the reference's plain negamax with no pruning. |
+| [`derive.py`](derive.py) | Writes the three value files. `--check` exits 1 if any of them differs from what it writes. `--controls` runs the broken copies, of the rule (`rule.FAULTS`) and of this staging's reading (`DERIVE_FAULTS`). |
+| [`roots.tsv`](roots.tsv) | 25 roots, and each root move's score and origin at each depth from 1 to 5 or 6. |
+| [`runs.tsv`](runs.tsv) | 39 runs. For each depth of each run: its attempts, their bounds and outcomes, its finished score, best moves and root entry, and its ranked places. Also 12 interruptions. |
+| [`worked.tsv`](worked.tsv) | The rule on numbers chosen by hand, not on positions: 25 starts, 8 selections and 102 attempt sequences. |
 
 ## Reproduce
 
@@ -41,8 +69,8 @@ From this directory, with python-chess 1.11.2:
 
 ```sh
 python3 -m venv venv && venv/bin/pip install chess==1.11.2
-venv/bin/python -I derive.py --check      # the three files unchanged; about 12 minutes here
-venv/bin/python -I derive.py --controls   # every broken copy caught; about 12 minutes
+venv/bin/python -I derive.py --check      # the three files unchanged; about 16 minutes here
+venv/bin/python -I derive.py --controls   # every broken copy caught; about 16 minutes
 ```
 
 `derive.py` reads the committed tables in `../../test-data/syzygy/` and
@@ -50,7 +78,9 @@ venv/bin/python -I derive.py --controls   # every broken copy caught; about 12 m
 every staged root at every staged depth (all but `ranked`, which stages no
 scores), and it stops at the first root move where they differ from
 `minimax.py`. It also refuses to write if the evaluation's bound is not
-12,751.
+12,751, if `legal_order.py` differs from the recorded order of the
+`rules` crate ("Ties and legal order"), or if `origins.py` gives another
+score or origin for a kept score a window reads ("Selected origin").
 
 ## The rule
 
@@ -79,6 +109,19 @@ What `rule.py` encodes, from `80c773b8`:
   An attempt fails when its result is equal to a bound or beyond it, and
   the next attempt follows. After a second failure of any kind come full
   bounds.
+
+**The origin of `s`.** The coordinator's reading 1 of `3f90c89e`: `s`
+has the origin of the selected finished score, the score of the move
+depth `d - 1` keeps first under D73. It is not the union over every move
+that ties at the best score. If that move's own score is reached by lines
+of more than one kind (for example a draw by rule and a table draw), the
+line the search keeps depends on the order of equal replies, so the
+origin is unresolved and full bounds follow. Nothing here chooses among
+equal replies. `derive.py` ranks every finished depth under D73 ("Ties
+and legal order") and gives `rule.py` the kept move's own tags. Reading
+2: a probe elsewhere in the tree is no reason to bypass a window. Readings
+3 and 4: a stalemate and a second occurrence (D121) at 0 are neither an
+evaluation nor a draw by rule, so each gives full bounds.
 
 `rule.py` is a function of `s` and the depth's exact score `v`. Fail-soft
 alpha-beta returns a result at or below the low bound exactly when
@@ -118,8 +161,9 @@ Two kinds of case, never mixed:
 - **Worked controls** (`worked.tsv`). The rule applied to chosen numbers
   where no natural root was found or needed: offsets of exactly ±32 and
   ±128 from `s`, both extremes of the evaluation, a mate or table score as
-  `v`, and starts whose `d - 1` origin no natural root shows (a stalemate,
-  an evaluation that ties a table draw). They test a check's own model of
+  `v`, starts whose `d - 1` origin no natural run keeps (a stalemate, a
+  second occurrence, an evaluation that ties a table draw), and the
+  selection of the origin among tied moves. They test a check's own model of
   the rule, not the search. No position stands behind them, and none is
   claimed.
 
@@ -131,7 +175,8 @@ score at depth 4 to 5 or 5 to 6 crossed the bounds the rule sets. Two
 roots were built by hand from the cursed-win tables:
 `blessed-loss` is `blessed-capture` of `../syzygy/options/positions.tsv`,
 and `cursed-win` puts a queen where `cursed-capture` has a knight. Both
-references then scored every staged root.
+references then scored every staged root. `selected-origin` was found
+later by a scan of its own ("Selected origin").
 
 No natural root ends exactly 128 from `s`. The nearest found was 129 (at
 depth 6 from `8/8/4P2k/3p4/6N1/8/8/2K5 b`, not staged). The
@@ -146,8 +191,17 @@ Lines split at tabs:
   or `cursed-win` for its `cursed-win/` folder), deepest depth, what it is
   for.
 - `depth`: name, depth, the root's score, its best moves (every move that
-  ties at the best score, in python-chess's legal order), the origin of
-  the best score, then `move=score/origin` for every root move.
+  ties at the best score, in python-chess's legal order), the union of the
+  origins of those tied moves, then `move=score/origin` for every root
+  move, in python-chess's legal order.
+
+The union column is an aggregate over the tied moves. It is not the
+origin a window reads, which is the kept move's own (`rank` lines of
+`runs.tsv`, place 1). Tied best moves differ in origin only at
+`ambiguous-draw` depths 2 to 5 and `selected-origin` depths 3 and 4
+(unrestricted; the run restricts that root to two moves). Elsewhere the
+union is every tied move's own origin. Every `move=score/origin` entry is
+the move's own.
 
 Scores are Fisher's: centipawns, `±(100000 - plies)` for a mate distance,
 and `±(20000 - plies)` for a table win or loss (D128). Origins are the
@@ -170,12 +224,14 @@ makes. Lines split at tabs:
   table, depths, standing, what it shows.
   - The table is `none` (no slot), `empty` (slots and no entry) or
     `after <run>` (the table that run left; a new `go` searches it again).
+    Each `after` run starts from its own copy of what `<run>` left, never
+    from what another `after` run left.
   - Depths are the depths searched in order, for example `1-6` or `1-3,5`.
     `1-3,5` means depth 4 is never searched, so depth 5 has no finished
     depth 4 in its `go`.
-  - The standing is `settled`, or `open: <question>` when the run rests
-    on a reading of the rule that the coordinator has not confirmed (see
-    "Open questions").
+  - The standing is `settled`, or `settled: <reading>` where it rests on
+    a reading of `3f90c89e` ("Readings of the coordinator"). No run is
+    open.
 - `attempt`: run, depth, number, low, high, outcome, the depth's exact
   score, reason. Low and high are the root's bounds from its side to move.
   The outcome is `fail-low`, `fail-high` or `exact`. The exact score is
@@ -184,11 +240,23 @@ makes. Lines split at tabs:
   `after fail-low`, `after fail-high`, `…, second failure`, or `full:`
   with the conditions that kept the window from starting.
 - `finish`: run, depth, score, best moves, root entry. The root entry is
-  `exact <score> at depth <d>`, or `none` for a restricted or ranked root.
+  the exact write the search offers for the root when the depth
+  finishes: `exact <score> at depth <d>`, or `none` for a restricted or
+  ranked root, which offers none. It is not what a slot holds afterwards.
+  That follows the transposition table's own policy, and an entry from an
+  earlier `go` may still be there: the last root write `fail-high-empty`
+  offered is 886 at depth 6, and `fail-high-again` and
+  `fail-high-fresh-again` start on the table it left.
+- `rank`: run, depth, place, move, score, that move's own origin, why it
+  holds that place. One line per reported place, from 1 to the number of
+  variations requested, clipped to the eligible moves. Place 1 is the move
+  the depth keeps, whose origin the next depth reads. The why is `the
+  only best`, `kept from the last finished depth (D73)`, `first of the
+  tied in legal order`, `tied, legal order` or `score`.
 - `terminal`: a root with no legal move. No depth is searched.
 - `interrupt`: run, depth, the attempt inside which the search is
   stopped, then the depth that must stand, its score, its best moves and
-  its root entry.
+  its root entry (the last exact root write offered, as on `finish`).
 
 Depths 1 to 4 always have one full attempt with the reason
 `depth below 5`. Where a run has an `empty` or `after` table, its scores
@@ -217,15 +285,25 @@ are the same plain minimax values. See "Tables" below.
 | Ranked root | `ranked` (full at every depth, no root entry) |
 | Terminal root | `stalemate` |
 | Retained table | `fail-high-empty`, then `fail-high-again` on the table it left: depth 5 centres on this `go`'s depth 4 (174), not on the table's 886 at depth 6 |
-| Ties | `lower-equality`, `unrelated-probes`, `tablebase-draw`, `ambiguous-draw` |
-| Interruption during an attempt | the eight `interrupt` lines (below) |
-| Ambiguous origin, unrelated probes | `ambiguous-draw`, `unrelated-probes` (both open) |
+| Depth 5 first on a retained table | `fail-high-fresh-again`: full bounds, since the `go` finished no depth 4 and the table's root entry never supplies `s` |
+| Ranked root with slots | `ranked-empty`: full bounds and no exact root write at any depth |
+| Ties | `lower-equality`, `unrelated-probes`, `tablebase-draw`, `ambiguous-draw`, `mates-next-restricted`, `selected-origin` |
+| D73: the kept move outranks the first in legal order | `lower-equality` and `unrelated-probes` depth 3 (e5f5 kept ahead of e5f4), `mates-next-restricted` depth 5 (b1c1 kept ahead of b1a1), `selected-origin` depths 3 to 5 (b2b5 kept ahead of c1b1) |
+| D73: a tie across the last requested place | `mates-next-restricted-two-variations` depth 5: b1c1, then b1a1; b1b2, tied, is left out |
+| Interruption during an attempt | the twelve `interrupt` lines (below), four of them with a transposition table |
+| Ambiguous origin, unrelated probes | `ambiguous-draw`, `unrelated-probes` (both settled by `3f90c89e`) |
+| The kept move's origin, not the union | `selected-origin` (window), `ambiguous-draw-restricted` (unresolved within the kept move: full) |
 
 ## worked.tsv
 
 - `start`: depth, requested, clipped, ranked, the previous depth as
   `depth:score:origin` (`-` for none), `narrow` or `full`, the reasons,
   what it shows.
+- `select`: the move kept at depth 3 (`-` for none), every move tied at
+  the best score of depth 4 as `move=origin` in fisher's legal order (all
+  score 0), the move depth 4 keeps under D73, its own origin, then
+  whether depth 5 starts `narrow` or `full`, the reasons and what it
+  shows. The moves are labels `a`, `b`, `c`, not moves of a position.
 - `attempts`: `s`, `v`, the number of attempts, then each attempt as
   `(low,high):outcome`. `s` takes the values 0, 1, -1, 150, 12751 and
   -12751. `v` takes `s` plus each offset in 0, ±31, ±32, ±33, ±127,
@@ -246,40 +324,96 @@ first windowed depth of each run.
    of `d - 1`. Where it fails, the next one follows at the same depth. The
    check also reads which bound each failed attempt reached: at or below
    the low bound, or at or above the high bound.
-2. **The finished depth.** Its score is the `finish` score. Its first move
-   is one of the staged best moves. Under D73 it is depth `d - 1`'s move
-   when that move is still among them. For example, `lower-equality`
-   depth 5 keeps depth 4's move, whichever of `e5f4` and `e5e4` Fisher's
-   legal order put first. The variation replays to the score.
-3. **Publication.** A depth gives one `info` line, after its last attempt.
-   A failed attempt publishes nothing: no score, no bound-qualified score,
-   no variation, no depth. The remembered finished score and variation
-   stay those of `d - 1` until the depth finishes.
+2. **The finished depth.** Its score is the `finish` score. Its reported
+   places are the `rank` lines, in order: the move and score of each
+   place. Under D73 the move of the last finished depth stays first while
+   it is still equal best, and the other tied moves keep fisher's legal
+   order ("Ties and legal order"). For example, `lower-equality` depth 3
+   ties all three moves and keeps e5f5 from depth 2, although e5f4 is
+   first in legal order; depth 4 ties e5f4 and e5e4 and keeps e5f4, first
+   in legal order; and depth 5 keeps e5f4 among three tied moves. `mates-next-restricted` depth 5 ties
+   b1a1, b1b2 and b1c1 at a mate and keeps b1c1, last of the three in
+   legal order. With two variations
+   (`mates-next-restricted-two-variations`), place 2 is b1a1 and the tied
+   b1b2 is not reported, and place 1 equals the move of the same depth of
+   `mates-next-restricted` (variation 1 agrees with MultiPV 1). Each
+   reported variation replays to its place's score.
+3. **Publication.** A finished depth gives one `info` line per reported
+   variation (one per `rank` line), after its last attempt. A failed
+   attempt publishes nothing: no score, no bound-qualified score, no
+   variation, no depth. The remembered finished score and variations stay
+   those of `d - 1` until the depth finishes.
 4. **go mate.** A failed attempt cannot satisfy `go mate`.
    - `go mate 4` on `mate-entry` stops only after depth 6 finishes with
      its third attempt: `score mate 4`, `bestmove e6e7`. Depth 6's first
-     two attempts fail high, and a fail-soft result there can itself be a
-     mate score.
+     two attempts fail high.
    - `go mate 3` on `mated-entry` stops only after depth 5 finishes with
      its third attempt: `score mate -3`, `bestmove d8c8`.
-5. **Counts.** The plays, the deepest ply and the successful tablebase
-   probes of a depth are the sums over all its attempts. The record of
-   attempts gives each attempt's share, and the reported counts must equal
-   their totals. This uses the existing node and probe accounting (D38,
-   D190). Nothing here stages a number of plays, since it depends on move
-   order.
-6. **Storage.** The root's transposition table entry is
-   `exact <score> at depth <d>` only after depth `d` finishes, for a root
-   that is neither restricted nor ranked (`finish` lines). A failed
-   attempt stores no exact root score. A restricted or ranked root stores
-   none at any depth.
+
+   A failed attempt that never returns a mate score would pass this
+   vacuously. So the check needs a positive witness. In at least one of
+   these failed attempts, the record must show the attempt's own result
+   (its fail-soft value, which nothing here stages) as a mate distance
+   that would satisfy the limit if it were accepted, while the search
+   goes on. If no failed attempt of these two runs shows one, the check
+   fails and says so rather than passing.
+5. **Counts.** Over all the attempts of a depth, the plays and the
+   successful tablebase probes are sums, and the selective depth is the
+   maximum ply any attempt reached, never a sum (`3f90c89e`; the
+   glossary's selective depth is "the deepest ply a finished depth
+   reached"). The record of attempts gives each attempt's share, and the
+   reported counts must equal these totals. This uses the existing node
+   and probe accounting (D38, D190). Nothing here stages a number of
+   plays, since it depends on move order.
+
+   The sum of probes over attempts needs a positive witness too: a failed
+   attempt with at least one successful probe, in a run with tables
+   (`tablebase-win-entry` or `tablebase-loss-entry` depth 5, attempts 1
+   and 2; `unrelated-probes` depth 5, attempt 1). Whether fisher probes
+   inside a failed attempt depends on its move order, which nothing here
+   stages. If none of these failed attempts shows a successful probe, the
+   check fails and says so.
+6. **Storage.** Three things are told apart: a write the search offers
+   for the root, what a slot holds, and an entry an earlier `go` left.
+   - The root's exact write `exact <score> at depth <d>` is offered only
+     after depth `d` finishes, for a root that is neither restricted nor
+     ranked (`finish` lines). A failed attempt offers no exact write for
+     the root. A restricted or ranked root offers none at any depth,
+     with slots too (`fail-high-restricted`, `mates-next-restricted`,
+     `ranked-empty`).
+   - With table `none` there is no slot. The check observes the exact
+     write offered for the root at ply 0 and never requires a populated
+     slot.
+   - With `empty` and `after <run>`, the check tells actual write calls
+     from an entry already in a slot, and the table's own policy for
+     keeping or replacing an entry is preserved. An entry an earlier `go`
+     left (886 at depth 6 for `fail-high-again` and
+     `fail-high-fresh-again`) may still be in the root's slot; it is not
+     a write of this `go`, and it never supplies `s`.
+   - Writes below the root made during a failed attempt are legitimate
+     work and may remain. Only an exact write for the root itself is
+     ruled out.
 7. **Interruption.** For each `interrupt` line, stop the run inside that
-   attempt. The stop goes through the interrupt callback (`go nodes N`
-   through the deepening crate), with `N` read from the same run's own
-   uninterrupted record: an ask that falls inside the named attempt. The
-   whole unfinished depth is then discarded. The result is the depth the
-   line names, with its score, best moves and root entry. Nothing of the
-   unfinished depth is published or stored.
+   attempt, through the interrupt callback (`go nodes N` through the
+   deepening crate). The deepening crate asks before each play, root moves
+   included, and refuses the ask after `N` accepted plays of the `go`.
+   - From the same run's own uninterrupted record, take the number `k`
+     of an ask inside the named attempt that comes after at least one
+     accepted play of that attempt (where the attempt has only one ask,
+     that ask), counted over the whole `go`: every depth and every
+     attempt before it. Then `N = k - 1`.
+   - Run it in the same configuration as the record: the same root,
+     MultiPV, searchmoves, tables, and transposition table (`none`,
+     `empty` or the same `after` table). A budget counted with no slot is
+     never carried over to a run with slots, or back: each run counts its
+     own.
+   - Confirm from the interrupted run's record that the stop fell inside
+     the named attempt: that attempt started and did not finish, and no
+     later attempt started.
+   - The whole unfinished depth is then discarded. The result is the
+     depth the line names, with its score, best moves and root entry.
+     Nothing of the unfinished depth is published or offered as a root
+     write.
 
    | Run | Depth | Inside attempt | What stands |
    |---|---|---|---|
@@ -291,15 +425,26 @@ first windowed depth of each run.
    | `fail-low-twice` | 5 | 3 | depth 4: -160, `b2c3` |
    | `mate-entry` | 6 | 3 (full, which would find the mate) | depth 5: 1264, `e6e7` |
    | `tablebase-loss-entry` | 5 | 3 (full, which would reach the table loss) | depth 4: -320, `d4e5` |
+   | `fail-high-empty` | 5 | 2 (a retry, with slots) | depth 4: 174, `f5f6` |
+   | `fail-high-empty` | 6 | 3 (full, after two failures, with slots) | depth 5: 265, `f5f6` |
+   | `fail-high-again` | 5 | 2 (a retry, on the retained table) | depth 4: 174, `f5f6` |
+   | `fail-high-again` | 6 | 3 (full, on the retained table) | depth 5: 265, `f5f6` |
 
-   `N` decides no result: it only places the stop. If the uninterrupted
-   record has no ask inside the named attempt, the check fails and says
-   so.
+   `N` decides no result: it only places the stop. Each of the four
+   attempts named with a table finishes exact, so it plays each of the
+   root's five legal moves (an exact result needs every root move's
+   score), and its record has an ask after an accepted play inside it
+   whatever the table holds. A retry that fails high can end after one
+   play if an entry answers below it, which is why none is named with a
+   table. If the uninterrupted record has no ask inside a named attempt,
+   the check fails and says so.
 8. **Preconditions the check asserts.** `unrelated-probes` must show at
    least one successful probe during depth 4. `minimax.py` counts 4 in its
    own order, but Fisher's order may differ. If Fisher shows none, the
    case does not test what it names, and the check fails rather than pass
-   vacuously. With `ranked`, the root must be ranked.
+   vacuously. With `ranked` and `ranked-empty`, the root must be ranked.
+   The positive witnesses of items 4 and 5 are preconditions of the same
+   kind.
 
 ### Tables
 
@@ -310,31 +455,174 @@ Then, and only then, the attempts follow `rule.py` applied to the observed
 `s` and `v`, and the proof goes into the record. The first slot (`none`)
 of each case is never subject to that exception.
 
-## Open questions
+## Readings of the coordinator (`3f90c89e`)
 
-The rule does not settle these, and the coordinator must answer them
-before a check relies on the runs they touch.
+The first staging left four questions open. The coordinator answered
+them on 2026-12-14 at 13:18 UTC (Beads comment `3f90c89e`). They are
+readings, not owner decisions. Applied here, they change no staged start:
 
-1. **Mixed origin** (`ambiguous-draw`). At depth 4 the best score 0 is
-   reached by a draw by rule and also by a table draw. The rule asks for
-   full bounds on an ambiguous origin, and the staged value is `full`. A
-   search that keeps one variation sees one origin. If it keeps the
-   draw-by-rule line, it would start a window `(-32, 32)` and finish
-   exact 0 in one attempt. The scores are the same either way, and only
-   the attempts differ.
-2. **An unrelated probe** (`unrelated-probes`). The tables answer probes
-   in lines that do not decide the score, and the best score is an
-   evaluation. It is staged as a window. The reading is that "an
-   unrelated probe does not establish the origin" means such a probe
-   neither makes the score a table score nor makes it ambiguous. The
-   other reading gives full bounds at depth 5.
-3. **Stalemate at 0.** The rule names an evaluation or a draw by rule. A
-   stalemate is neither in the glossary. `worked.tsv` stages a stalemate
-   origin as `full`, and no natural run depends on it.
-4. **Second occurrence at 0** (D121). The glossary's draw by rule excludes
-   it, so `rule.py` reads it as not ordinary, and full bounds follow. No
-   staged root reaches its best score at depth 4 or 5 through a second
-   occurrence, so no run depends on it.
+1. **Mixed origin** (`ambiguous-draw`). `s` has the origin of the kept
+   move's own score. g5f5 is the only best move at depth 1 and still ties
+   at depths 2 to 4, so D73 keeps it, and its score at depth 4 is a table
+   draw (`0/tb-exact`). Depth 5 is full on that move alone, as first
+   staged. The run is now `settled`. The first staging read the union of
+   the tied moves' origins. That gave the same start here, and the two
+   readings agree on every run of the first staging.
+2. **A probe elsewhere** (`unrelated-probes`). No reason to bypass a
+   window. Depth 5 starts `(-1795, -1731)`, equals the lower bound and
+   fails low, and `(-1891, -1635)` finishes, as first staged. The run is
+   now `settled`. Its precondition (item 8) stands.
+3. **Stalemate at 0** and 4. **a second occurrence at 0 (D121).** Neither
+   is an evaluation or a draw by rule, so each gives full bounds.
+   `worked.tsv` stages both starts (`4:0:stalemate` and
+   `4:0:second-occurrence`). No natural run keeps a move whose score has
+   either origin at depth 4 or 5.
+
+## Ties and legal order
+
+D73: among equal-best root moves, the root move of the last finished
+depth stays first while it is still equal best, and the other tied moves
+keep legal order. Below the best, a higher score comes first and equal
+scores keep legal order. `derive.py` (`ranking`) applies this to every
+finished depth of every run, with the move of place 1 of the depth before
+in the same run. A gap does not reset it: the last finished depth is
+kept.
+
+The legal order is fisher's, not python-chess's. [`legal_order.py`](legal_order.py)
+writes it again from the source of the `rules` crate at the base
+(`Position::legal_moves` in `crates/rules/src/legal_moves.rs`, and
+`Square::all` in `crates/rules/src/lib.rs`): origin squares a1 to h8, rank
+by rank, then each piece's moves in the order of its offsets or rays. The
+crate has not changed since `9e7dad8a`. No fisher program was run for it.
+Two checks support it, and `derive.py` stops if either fails
+(`check_legal_order`):
+
+- For every position it orders, its set of moves is python-chess's set of
+  legal moves (`legal_order.order` refuses otherwise).
+- It gives exactly the order recorded from the `rules` crate itself, on
+  383 positions and 9,944 moves: the 380 positions of
+  [`../legal-move-order/moves.tsv`](../legal-move-order/moves.tsv), which
+  `crates/rules/tests/legal_move_order.rs` holds the crate to on main
+  (D179), and the three lists of
+  [`../principal-variation-search/derive.py`](../principal-variation-search/derive.py)
+  (`LEGAL_ORDER`). Those cover every kind of piece, castling, promotion
+  and en passant.
+
+The orders the staged ties need:
+
+| Root | Tied moves | Fisher's legal order | python-chess's |
+|---|---|---|---|
+| `mates-next` | b1a1, b1b2, b1c1 | b1a1, b1b2, b1c1 (a rook's rays: towards the a-file, then up, then towards the h-file) | b1b2, b1c1, b1a1 |
+| `lower-equality` | e5f4, e5e4, e5f5 | e5f4, e5e4, e5f5 (king steps: diagonals, then orthogonals) | e5f5, e5f4, e5e4 |
+| `selected-origin` | c1b1, b2b5 | c1b1 (from c1), then b2b5 (from b2) | b2b5, c1b1 |
+| `ambiguous-draw` | g5f5, g5f4, g6g7 | g5f4, g5f5, g6g7 | g5f5, g5f4, g6g7 |
+
+`mates-next-restricted` is the case D73 asks for. Under searchmoves
+b1a1, b1b2 and b1c1, b1c1 alone is best at depths 1 to 4 (574, 569, 583,
+588), and at depth 5 all three mate in three (99995). D73 keeps b1c1
+first, although it is last of the three in legal order. With two
+variations, place 2 is b1a1, first of the other two in legal order, and
+b1b2, tied at the same mate, is left out: the tie runs across the last
+requested place. Place 2 is b1b2 at depths 1 to 4, by its score. With one
+variation, depth 5 also starts a window on b1c1's evaluation of 588 and
+fails high twice into the mate.
+
+Three broken readings show the ranking is observed (`DERIVE_FAULTS`,
+"Controls"):
+
+- `no-retention` (legal order alone) ranks e5f4 first at depth 3 of
+  `lower-equality`, where D73 keeps e5f5 from depth 2, and b1a1 first at
+  depth 5 of `mates-next-restricted`. It also turns depth 5 of
+  `selected-origin` to full bounds (below);
+- `python-chess-order` ranks b1b2 second at depth 5 of
+  `mates-next-restricted-two-variations`.
+
+## Selected origin
+
+`ambiguous-draw-restricted` tries the case the review named: searchmoves
+g6g7 and g5f4. D73 keeps g6g7 from depth 1 on (-107, then a draw by rule
+at depths 2 and 3), and at depth 4 g6g7 and g5f4 tie at 0. But g6g7's own
+score at depth 4 is reached by a draw by rule and by a table draw
+(`rule+tb-exact`): which of the two lines the search keeps depends on the
+order of Black's equal replies. That origin is unresolved, so depth 5 is
+full, as the union would give too. It does not tell the two readings
+apart. At depth 4 of `ambiguous-draw` no tied move has a single ordinary
+origin (g5f5 `tb-exact`, g5f4 and g6g7 `rule+tb-exact`), so no
+restriction of that root can.
+
+`selected-origin` does. It is one ply (a4a3) from `random-5:848` of
+[`../syzygy/random-5.tsv`](../syzygy/random-5.tsv). It was found with
+`minimax.py` and the tables of `../../test-data/syzygy/` by scanning the
+35,461 positions of `random-3.tsv` to `random-5.tsv` and one ply from
+them. The scan skipped roots the tables rank, kept those whose best score
+at depth 1 or 2 was 0 or ±1 or tied moves of different origins, and
+looked at depth 4 for a move with a single ordinary origin tied with a
+move of another origin, kept under D73 either unrestricted or under
+searchmoves naming the two. It found this one position, and only under a
+restriction. The scan is not committed. Under searchmoves b2b5 and c1b1:
+
+| Depth | b2b5 | c1b1 | Kept |
+|---|---|---|---|
+| 1 | 6, evaluation | -10, evaluation | b2b5 |
+| 2 | -32, evaluation | -49, evaluation | b2b5 |
+| 3 | 0, draw by rule | 0, draw by rule and table draw | b2b5 (D73; c1b1 is first in legal order) |
+| 4 | 0, draw by rule | 0, draw by rule and table draw | b2b5 (D73) |
+| 5 | 0, draw by rule | 0, draw by rule and table draw | b2b5 (D73) |
+
+At depth 4 the kept score is a draw by rule, so depth 5 starts
+`(-32, 32)` and finishes exact 0 in one attempt. The union over the tied
+moves would include the table draw and give full bounds (`union-origin`
+in "Controls"). Without D73 retention, c1b1 would be kept from depth 3,
+its origin unresolved, and depth 5 full (`no-retention`). The root is not
+ranked: `../../test-data/syzygy/` has no table for its five pieces
+(KRvKNP), and `derive.py` asks the reference's `probes_inside`, as for
+every root.
+
+`worked.tsv`'s `select` lines show the same distinction on labels:
+eight selections, of which five start a window that the union would
+refuse.
+
+**The origin a window reads, checked twice.** `minimax.py` gives every
+origin, with alpha-beta between closed bounds. For each kept score a
+depth of 5 or more reads (the place 1 of each depth `d - 1`),
+[`origins.py`](origins.py) gives the score and origin again with the
+reference's plain negamax and no pruning (on the rules of
+`../syzygy/search/reference.py`, with D121 added). `derive.py` stops if
+the score or the set of origins differs. Both carry the origins of every
+line that reaches the score, so a move whose own score has two origins is
+reported as such by both, and is never resolved by choosing one.
+
+## Added after the expectation review
+
+Staged on 2026-12-14 in a second commit, before any check of
+fisher-2a6.3 was committed, by the stager of the first. The proposals
+came from an independent review of the first staging and from the
+coordinator's readings in `3f90c89e`. Every value comes from the
+derivations above: `minimax.py` and the existing references for scores,
+`minimax.py` and `origins.py` for origins, `legal_order.py` for ties,
+`rule.py` for attempts. None came from fisher's search, a draft or a
+candidate, and no value of the first staging was adjusted.
+
+| Added | What it shows |
+|---|---|
+| root `selected-origin`, run `selected-origin` | the kept move's own origin, not the union, decides the start ("Selected origin") |
+| run `ambiguous-draw-restricted` | a kept move whose own score has two origins: full bounds, with no choice among equal replies |
+| runs `mates-next-restricted`, `mates-next-restricted-two-variations` | D73 retention over legal order, a tie across the last requested place, MultiPV 1 against 2, no root entry under searchmoves, and a restricted root entering the mate band through two failures |
+| run `ranked-empty` | a ranked root offers no exact root write with slots either |
+| run `fail-high-fresh-again` | depth 5 first in a new `go` on a retained table whose root entry (886 at depth 6) cannot centre it |
+| four `interrupt` lines on `fail-high-empty` and `fail-high-again` | an interruption inside a retry with a transposition table, at attempts that must play every root move |
+| `rank` lines in every run | the reported places of each finished depth under D73 |
+| worked starts `4:0:second-occurrence`, `4:0:rule+tb-exact` | D121 and an unresolved kept origin give full bounds |
+| worked `select` lines | the selection of the origin on labels |
+| `DERIVE_FAULTS` | three broken readings, each caught |
+
+Changed without changing a value: the standings of `ambiguous-draw` and
+`unrelated-probes` (now `settled`), the header of `roots.tsv` (its origin
+column is named a union), and one reason in `rule.py`. A kept score
+reached by lines of two kinds now says `origin of the selected score at
+d-1 unresolved` rather than naming the table. It is still full bounds,
+and the only staged line whose reason changes is the worked start
+`4:0:eval+tb-exact`.
 
 ## Controls
 
@@ -360,6 +648,15 @@ staged values tell it from the rule:
   an evaluation at `d - 1` separates that condition.
 - `any-probe` reads the probes `minimax.py` counts in its own move order.
   It is a control of the rule's model, not of Fisher's probe count.
+- Each fault of this staging's reading (`DERIVE_FAULTS` in `derive.py`)
+  must change the same observed lines, or a reported place (the run,
+  depth, place, move and score of a `rank` line; its origin and why are
+  dropped first), or a `select` line's kept move or start:
+  - `union-origin`: the origin a window reads is the union over every
+    tied best move (the first staging's reading);
+  - `no-retention`: ties in legal order alone, without D73's kept move;
+  - `python-chess-order`: ties in python-chess's legal order, not
+    fisher's.
 - Each fault of `minimax.py` must give a score that differs from the
   existing references at some staged root and depth. The check tries
   depths in order, shallowest first. The six faults:
@@ -391,12 +688,15 @@ rule fault tablebase-ignored (a window starts on a tablebase score): caught by r
 rule fault value-only (the origin is read from the value alone: 0, 1 and -1 never start a window): caught by runs.tsv; first: attempt evaluated-one 5 1 -31 33 exact -22  becomes  attempt evaluated-one 5 1 -2147483647 2147483647 exact -22
 rule fault any-probe (a window never starts once a table answered a probe in the depth before): caught by runs.tsv; first: attempt tablebase-loss-entry 5 1 -352 -288 fail-low -19996  becomes  attempt tablebase-loss-entry 5 1 -2147483647 2147483647 exact -19996
 rule fault restricted-bypass (a root restricted by searchmoves never starts a window): caught by runs.tsv; first: attempt fail-high-restricted 5 1 114 178 fail-high 183  becomes  attempt fail-high-restricted 5 1 -2147483647 2147483647 exact 183
+reading fault union-origin (the origin a window reads is the union over every tied best move, not the kept move's own): caught by runs.tsv; first: attempt selected-origin 5 1 -32 32 exact 0  becomes  attempt selected-origin 5 1 -2147483647 2147483647 exact 0
+reading fault no-retention (ties are ranked in legal order alone: the move of the last finished depth is not kept first (D73)): caught by runs.tsv; first: rank lower-equality 3 1 e5f5 -1763  becomes  rank lower-equality 3 1 e5f4 -1763
+reading fault python-chess-order (ties follow python-chess's legal order instead of fisher's): caught by runs.tsv; first: rank mates-next-restricted-two-variations 5 2 b1a1 99995  becomes  rank mates-next-restricted-two-variations 5 2 b1b2 99995
 minimax fault no-second-occurrence: refused at upper-equality depth 5: h3h2 reference -160, broken -187
-minimax fault no-insufficient-material: refused at ambiguous-draw depth 2: g6g7 reference 0, broken -38
+minimax fault no-insufficient-material: refused at selected-origin depth 1: c1c2 reference 0, broken -318
 minimax fault checks-past-the-horizon: refused at ambiguous-draw depth 1: g5f5 reference -95, broken -96
 minimax fault evaluation-floored: refused at blessed-loss depth 1: f3f2 reference -598, broken -599
 minimax fault cursed-win-two: refused at blessed-loss depth 2: f3f4 reference -1, broken -2
-minimax fault win-a-ply-short: refused at tablebase-draw depth 3: d6c7 reference -19998, broken -19997
+minimax fault win-a-ply-short: refused at selected-origin depth 3: b2b7 reference -19998, broken -19997
 
 (tabs shown as spaces)
 ```
@@ -407,18 +707,44 @@ minimax fault win-a-ply-short: refused at tablebase-draw depth 3: d6c7 reference
   D121, D128, D137, D141 to D143, D151, D162). A decision misread the same
   way in all of them would not show.
 - The scores of `minimax.py` are checked against the references at every
-  staged root and depth (`EXHAUSTIVE_LIMIT` is empty). The origins come
-  from `minimax.py` alone. The existing references give no origin.
+  staged root and depth (`EXHAUSTIVE_LIMIT` is empty). The existing
+  references give no origin. The origin of every kept score a window
+  reads is given twice, by `minimax.py` and by `origins.py` on the
+  reference's rules; the origins of other moves (in `roots.tsv` and on
+  `rank` lines below place 1) come from `minimax.py` alone. Both read the
+  same decisions for what each origin is.
+- An origin is the set of kinds of line that reach a score, not the set
+  of rules that decide it. A rule can change a score through lines the
+  best play avoids.
+- Fisher's legal order is written from the `rules` crate's source, not
+  printed by fisher for this staging. The records it agrees with were
+  printed from that crate by earlier stagers. If the crate's order
+  changed, `crates/rules/tests/legal_move_order.rs` would fail on main
+  before any staged tie here became wrong.
+- No unrestricted natural root was found where the kept move's origin
+  and the union differ. The only natural witness, `selected-origin`, uses
+  searchmoves.
+- Whether a failed attempt returns a mate score, or probes a table, depends
+  on fisher's move order. Items 4 and 5 make the check find a positive
+  witness instead of staging one.
 - The interruption budgets are counted on the search being checked. They
   place a stop and decide no result.
 - The number of plays per attempt depends on move order and is not
   staged. Only the accounting across attempts is.
 - The `ranked` root stages only its attempts and its lack of a root entry.
   Its ranks are the existing `../syzygy/` checks'.
-- Both references and `minimax.py` apply D121, but no root move's score in
-  `roots.tsv` is tagged `second-occurrence`. So no staged value rests on
-  a second occurrence, and the reading in "Open questions" item 4 decides
-  no run.
+- Both references and `minimax.py` apply D121. One root move's score in
+  `roots.tsv` carries the tag `second-occurrence` among others (b2a2 at
+  `selected-origin` depth 5, which no run reports), but staged scores
+  rest on D121 beyond its tags: a tag names the line that reaches a score, and D121 can change
+  a score through a line the best play avoids. `upper-equality` depth 5
+  shows it: h3h2 is -160 with D121 and -187 without, while its tag is
+  `eval` (`no-second-occurrence` in "Controls"). A scan of every staged
+  root and depth with D121 dropped (not committed) found no other root
+  move whose score changes, and no best score, kept move or start that
+  changes. No kept move's
+  score at depth 4 or 5 is tagged `second-occurrence`, so reading 4 of
+  `3f90c89e` decides no natural run; `worked.tsv` stages its start.
 
 ## Digests
 
@@ -426,17 +752,21 @@ SHA-256 at this revision (`shasum -a 256 <file>` from this directory):
 
 | File | SHA-256 |
 |---|---|
-| `rule.py` | `7205ff5709c311b2a958a722679fe9b56fde6935dbcd2fe728ecd41f03419eb6` |
+| `rule.py` | `b590167554c96f5394cb49423a771bae6fc82519dffe2c2521e1a7df1b16d261` |
 | `minimax.py` | `e15dc90496e5476b1189d8be3be71ed4b501c89f7615ace03c76deae137f206a` |
-| `derive.py` | `4ab7197a3417b88912698a818643f63f3f1dff52e6e4c74fe5dfd7422cde2ba6` |
-| `roots.tsv` | `8aa15887147515b453c0d9ab09b4306dd55d32ed4f92587f420968076cf6ced0` |
-| `runs.tsv` | `40fcf2886b2f9664cafee27f38950afeae8760a827e1ed203cd9e763fd284501` |
-| `worked.tsv` | `642f30f08a1bd5b4d2ec53e1a20eaa300e40264e6ed5f131e3d5cd21c42dee9f` |
+| `legal_order.py` | `6df39c0fabc5ac83e33719e9aab58dbb550a5c6a70f059c218bd90daf37732bb` |
+| `origins.py` | `7edd5fd945d0ef49c8a467042ee1f9d12c7b3b87549ca8023dcb6441b67bdb72` |
+| `derive.py` | `739dde15e8bed23a7c8c6159c0442e8894af81ac3566fde70f7ebd120783e100` |
+| `roots.tsv` | `9524bd1567dcd70f4370fea627d7d1e3dcfa10238c6f3075c64a2ad6b18ed094` |
+| `runs.tsv` | `e06133df6cbd1ac502ebba8b0e3a60ed39cdec349b12f6dcc4fa104c777ef8c6` |
+| `worked.tsv` | `badc6cc59c240414bcc0095dc3b61a20296137058d4c15b07646e68dbe717e20` |
 | `../searchmoves/reference.py` | `cc81ed3aa7942954b5e33e09983a5a9275559dafe9782f1e308a36417ce61699` |
 | `../syzygy/search/reference.py` | `a05cec8f4032b6a3cf3386dd5c0a6438fea16bff2efb0db6299ec2caea7c0676` |
 | `../past-the-horizon/second-occurrence.py` | `da339c8f06f64b0959df40df0527b1c8df8f823cc77b4648a58bf88a6ba0f4e6` |
 | `../piece-square-tables/pesto.py` | `6cc321a164499b5000692c4d82fd9b0048a4e6bf578e2e2e47c7688f738b9d1a` |
 | `../piece-square-tables/pesto.tsv` | `91207383c9622fd44a5699da6f28bc7590b5f30727fe57d77c04c2a9ca3ac47d` |
+| `../legal-move-order/moves.tsv` | `2346d21969e8a9a21303744f64dd29f337e5e64dd39408144beb2c6ba9169373` |
+| `../principal-variation-search/derive.py` | `008ce68431e01f80308d16b07f163224190a3c1a4538877f4f646bde074d68f2` |
 
 The tables in `../../test-data/syzygy/` and its `cursed-win/` folder are
 those of each folder's `SHA256SUMS`. The README does not digest itself.

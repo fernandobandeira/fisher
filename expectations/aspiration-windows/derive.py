@@ -20,9 +20,15 @@ agree on every root move at every staged depth:
   ../past-the-horizon/second-occurrence.py adds it.
 
 The attempts come from rule.py, the coordinator's rule of 2026-12-14 06:07
-UTC (fisher-2a6.3, Beads comment 80c773b8), applied to those scores.
+UTC (fisher-2a6.3, Beads comment 80c773b8), applied to those scores. The
+origin a window reads is that of the selected finished score: the score of
+the move the depth before keeps first under D73, ties broken by fisher's
+legal order (legal_order.py), as the coordinator read the rule on
+2026-12-14 at 13:18 UTC (Beads comment 3f90c89e). origins.py gives that
+origin a second time, without pruning, on the reference's rules.
 """
 
+import ast
 from pathlib import Path
 import sys
 
@@ -31,7 +37,9 @@ import chess
 HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parents[1]
 sys.path.insert(0, str(HERE))
+import legal_order  # noqa: E402
 import minimax  # noqa: E402
+import origins  # noqa: E402
 import rule  # noqa: E402
 
 TABLES = {
@@ -93,6 +101,14 @@ ROOTS = {
                      "depth 4 is -1 from a blessed loss (blessed-capture of ../syzygy/options)"),
     "cursed-win": ("8/3B2R1/8/6q1/2r5/4K3/8/6k1 w - - 0 1", 5, "cursed-win",
                    "depth 4 is 1 from a cursed win (cursed-capture of ../syzygy/options with a queen for the knight)"),
+    # Added on 2026-12-14 after the expectation review, before any check
+    # existed: one ply (a4a3) from random-5:848 of ../syzygy/random-5.tsv,
+    # found by scanning every position of random-3 to random-5 and one ply
+    # from them for a tie at depth 4 whose kept move is ordinary while a
+    # tied move is not (README.md, "Selected origin").
+    "selected-origin": ("8/8/8/n7/8/p5k1/1R6/2K5 w - - 0 1", 5, "syzygy",
+                        "under searchmoves b2b5 c1b1 both score 0 at depths 3 to 5; D73 keeps b2b5, a draw by rule, "
+                        "while c1b1 is reached by a draw by rule and a table draw"),
 }
 
 # The runs. Each is one go, or one memory of the search crate, on one table:
@@ -100,8 +116,8 @@ ROOTS = {
 # depths: the depths searched in order on that memory, e.g. "1-6" or "1-3,5".
 # table: "none" (no slot), "empty" (slots, no entry) or "after <run>" (the
 # table that run left, searched again by a new go).
-# standing: "settled", or "open: <question>" where the recorded rule needs
-# the coordinator's reading before a check relies on the run.
+# standing: "settled", or "settled: <reading>" where the run rests on a
+# reading of the rule the coordinator gave in 3f90c89e (no run is open).
 RUNS = {
     "fail-high": ("fail-high", 1, (), "none", "1-6", "settled", "one failure at 5, two at 6"),
     "fail-high-empty": ("fail-high", 1, (), "empty", "1-6", "settled", "the same with an empty table"),
@@ -136,16 +152,33 @@ RUNS = {
     "drawn-by-rule-with-tables": ("drawn-by-rule-with-tables", 1, (), "none", "1-5", "settled",
                                   "a draw by rule at 0 with tables loaded starts a window"),
     "ambiguous-draw": ("ambiguous-draw", 1, (), "none", "1-5",
-                       "open: 0 is reached both by a draw by rule and by a table draw; the rule says full bounds for an "
-                       "ambiguous origin, but a search that keeps one variation sees one origin",
-                       "0 with two origins at depth 4"),
+                       "settled: 3f90c89e reading 1 (the kept move g5f5 is a table draw)",
+                       "0 with two origins at depth 4; the kept move's own is a table draw"),
     "unrelated-probes": ("unrelated-probes", 1, (), "none", "1-5",
-                         "open: staged on the reading that a probe elsewhere in the tree does not make an evaluated "
-                         "score's origin unknown",
+                         "settled: 3f90c89e reading 2 (a probe elsewhere is no reason to bypass a window)",
                          "the tables answer probes; the score is an evaluation"),
     "ranked": ("ranked", 1, (), "none", "1-6", "settled", "a ranked root: full bounds at every depth"),
     "blessed-loss": ("blessed-loss", 1, (), "none", "1-5", "settled", "-1 from a blessed loss: full bounds"),
     "cursed-win": ("cursed-win", 1, (), "none", "1-5", "settled", "1 from a cursed win: full bounds"),
+    # Added on 2026-12-14 after the expectation review, before any check
+    # existed (README.md, "Added after the expectation review").
+    "mates-next-restricted": ("mates-next", 1, ("b1a1", "b1b2", "b1c1"), "none", "1-5", "settled",
+                              "searchmoves b1a1 b1b2 b1c1: depth 5 ties all three at a mate; D73 keeps b1c1, "
+                              "last in legal order, first; no root entry"),
+    "mates-next-restricted-two-variations": ("mates-next", 2, ("b1a1", "b1b2", "b1c1"), "none", "1-5", "settled",
+                                             "the same with two variations: b1c1, then b1a1 first in legal order; "
+                                             "b1b2, tied, is third and left out"),
+    "selected-origin": ("selected-origin", 1, ("b2b5", "c1b1"), "none", "1-5", "settled",
+                        "the kept move b2b5 is a draw by rule while the tied c1b1 is also a table draw: a window "
+                        "starts at depth 5 (the union of origins would give full bounds)"),
+    "ambiguous-draw-restricted": ("ambiguous-draw", 1, ("g6g7", "g5f4"), "none", "1-5", "settled",
+                                  "searchmoves g6g7 g5f4: D73 keeps g6g7, whose own score at depth 4 is reached by "
+                                  "a draw by rule and a table draw: unresolved, full bounds"),
+    "ranked-empty": ("ranked", 1, (), "empty", "1-6", "settled",
+                     "a ranked root with slots: full bounds, and no exact root write at any depth"),
+    "fail-high-fresh-again": ("fail-high", 1, (), "after fail-high-empty", "5", "settled",
+                              "depth 5 first in a new go on the table fail-high-empty left: the root entry there "
+                              "(886 at depth 6) never centres it, so full bounds"),
 }
 
 # The deepest depth at which the plain minimax of the existing references,
@@ -157,7 +190,20 @@ EXHAUSTIVE_LIMIT = {}
 INTERRUPTS = [
     ("fail-high", 5, 1), ("fail-high", 5, 2), ("fail-high", 6, 2), ("fail-high", 6, 3),
     ("fail-low", 5, 2), ("fail-low-twice", 5, 3), ("mate-entry", 6, 3), ("tablebase-loss-entry", 5, 3),
+    # Added after the expectation review: retries with a transposition
+    # table. Each named attempt finishes exact, so it plays every one of the
+    # root's five moves: an ask after an accepted play inside it exists
+    # whatever the table holds (README.md, item 7).
+    ("fail-high-empty", 5, 2), ("fail-high-empty", 6, 3), ("fail-high-again", 5, 2), ("fail-high-again", 6, 3),
 ]
+
+# Broken copies of this file's reading of the rule, beside rule.FAULTS:
+# each must change something a check observes (--controls).
+DERIVE_FAULTS = {
+    "union-origin": "the origin a window reads is the union over every tied best move, not the kept move's own",
+    "no-retention": "ties are ranked in legal order alone: the move of the last finished depth is not kept first (D73)",
+    "python-chess-order": "ties follow python-chess's legal order instead of fisher's",
+}
 
 
 def depths_of(text):
@@ -179,6 +225,8 @@ class Scores:
         fen, deepest, tables, _ = ROOTS[name]
         self.board = chess.Board(fen)
         self.tables = tables
+        self.order = legal_order.index(self.board)
+        self.python_chess_order = {move: place for place, move in enumerate(self.board.legal_moves)}
         self.depths = {}
         self.hits = {}
         # A root with a tablebase rank is judged by the existing checks of
@@ -274,6 +322,56 @@ def check_against_reference(name, board, depth, tables, moves):
         raise SystemExit(f"{name} depth {depth}: minimax.py and the reference differ: {differ}")
 
 
+def check_legal_order():
+    """legal_order.py, written from the rules crate's source, must give the
+    order recorded from the rules crate itself: every position of
+    ../legal-move-order/moves.tsv (guarded on main by
+    crates/rules/tests/legal_move_order.rs, D179) and the three lists of
+    ../principal-variation-search/derive.py. Returns the counts checked."""
+    positions, current = {}, None
+    for line in (HERE.parent / "legal-move-order" / "moves.tsv").read_text().splitlines():
+        fields = line.split("\t")
+        if fields[0] == "position":
+            current = fields[1]
+            positions[current] = (fields[2], [])
+        elif fields[0] == "move":
+            positions[current][1].append(fields[1])
+    source = (HERE.parent / "principal-variation-search" / "derive.py").read_text()
+    start = source.index("LEGAL_ORDER = {") + len("LEGAL_ORDER = ")
+    recorded_lists = ast.literal_eval(source[start:source.index("}\n", start) + 1])
+    for fen, text in recorded_lists.items():
+        positions[f"principal-variation-search {fen}"] = (fen, text.split())
+    for name, (fen, recorded) in positions.items():
+        mine = [move.uci() for move in legal_order.order(chess.Board(fen))]
+        if mine != recorded:
+            raise SystemExit(f"legal_order.py differs from the recorded order of {name}: {mine} against {recorded}")
+    return len(positions), sum(len(moves) for _, moves in positions.values())
+
+
+def verify_origins(scores):
+    """origins.py gives every kept score a window reads again, without
+    pruning, on the rules of ../syzygy/search/reference.py: its score must
+    equal minimax.py's (and so the references') and its origin tags
+    minimax.py's. It stops at the first difference."""
+    reference = syzygy_reference()
+    checked = []
+    for root, depth, move in sorted(SELECTED, key=lambda item: (item[0], item[1], item[2].uci())):
+        board = scores[root].board
+        directories = [str(d) for d in TABLES[ROOTS[root][2]]]
+        tables = reference.Tables(directories) if directories else reference.NO_TABLES
+        if not reference.probes_inside(board, tables):
+            tables = reference.NO_TABLES
+        finder = origins.Origins(reference, tables, len(board.move_stack), second_occurrence)
+        value, tags = finder.root_move(board, move, depth)
+        value = to_fisher(value, reference.MATE)
+        mine = {m: (v, t) for m, v, t in scores[root].depths[depth]}[move]
+        if (value, tags) != mine:
+            raise SystemExit(f"{root} depth {depth} {move.uci()}: origins.py gives {value}/{'+'.join(sorted(tags))}, "
+                             f"minimax.py {mine[0]}/{'+'.join(sorted(mine[1]))}")
+        checked.append(f"{root} {depth} {move.uci()}={value}/{'+'.join(sorted(tags))}")
+    return checked
+
+
 # ---------------------------------------------------------------- runs
 
 
@@ -281,8 +379,44 @@ def uci_list(moves):
     return ",".join(move.uci() for move in moves) or "-"
 
 
+def ranking(moves, kept, order, fault=None):
+    """D73: [(move, score, tags, why)], best first. Among equal-best moves the
+    move of the last finished depth (`kept`) stays first, and the others
+    keep legal order (`order`, {move: place}); below the best, a higher
+    score comes first and equal scores keep legal order."""
+    top = max(value for _, value, _ in moves)
+    retained = kept if fault != "no-retention" else None
+    tied = [move for move, value, _ in moves if value == top]
+
+    def key(entry):
+        move, value, _ = entry
+        return (-value, 0 if move == retained and value == top else 1, order[move])
+
+    result = []
+    for place, (move, value, tags) in enumerate(sorted(moves, key=key), 1):
+        same = sum(1 for _, other, _ in moves if other == value)
+        if place == 1 and len(tied) == 1:
+            why = "the only best"
+        elif place == 1 and move == retained:
+            why = "kept from the last finished depth (D73)"
+        elif place == 1:
+            why = "first of the tied in legal order"
+        elif same > 1:
+            why = "tied, legal order"
+        else:
+            why = "score"
+        result.append((move, value, tags, why))
+    return result
+
+
+# The kept move whose score a window reads, per (root, depth, move), for
+# origins.py to give again (verify_origins).
+SELECTED = set()
+
+
 def run_lines(name, scores, fault=None):
-    """The lines of one run: per depth, its start, attempts and finish."""
+    """The lines of one run: per depth, its start, attempts, finish and the
+    ranked places it reports."""
     root, requested, searchmoves, table, depths, _, _ = RUNS[name]
     board = scores[root].board
     lines = []
@@ -290,8 +424,11 @@ def run_lines(name, scores, fault=None):
         lines.append(("terminal", name, "-", "no depth is searched; depth 0 is reported"))
         return lines
     ranked = scores[root].ranked()
+    order = scores[root].python_chess_order if fault == "python-chess-order" else scores[root].order
+    searched = depths_of(depths)
     previous = None
-    for depth in depths_of(depths):
+    kept = None
+    for depth in searched:
         if ranked:
             attempts = rule.depth_attempts(depth, requested, requested, True, previous, None, fault)
             for number, (low, high, outcome, reason) in enumerate(attempts, 1):
@@ -308,7 +445,16 @@ def run_lines(name, scores, fault=None):
             lines.append(("attempt", name, str(depth), str(number), str(low), str(high), outcome, str(top), reason))
         entry = "none" if restricted else f"exact {top} at depth {depth}"
         lines.append(("finish", name, str(depth), str(top), uci_list(best), entry))
-        previous = {"depth": depth, "score": top, "tags": tags, "pv": True,
+        places = ranking(moves, kept, order, fault)
+        for place, (move, value, own, why) in enumerate(places[:clipped], 1):
+            lines.append(("rank", name, str(depth), str(place), move.uci(), str(value), "+".join(sorted(own)), why))
+        kept = places[0][0]
+        if fault is None and depth + 1 in searched and depth + 1 >= 5:
+            SELECTED.add((root, depth, kept))
+        # The origin a window reads is the kept move's own (3f90c89e), not
+        # the union over the tied moves that roots.tsv shows.
+        read = tags if fault == "union-origin" else places[0][2]
+        previous = {"depth": depth, "score": top, "tags": read, "pv": True,
                     "hits": scores[root].hits[depth], "restricted": restricted}
     for run, depth, number in INTERRUPTS:
         if run != name:
@@ -371,8 +517,24 @@ WORKED_STARTS = [
     (5, 1, 1, False, (4, 0, "rule"), "a draw by rule"),
     (5, 1, 1, False, (4, 0, "eval+tb-exact"), "0 reached by an evaluation and by a tablebase draw"),
     (5, 1, 1, False, (4, 0, "stalemate"), "0 from a stalemate (origin not named by the rule)"),
+    (5, 1, 1, False, (4, 0, "second-occurrence"), "0 from a second occurrence (D121), not a draw by rule"),
+    (5, 1, 1, False, (4, 0, "rule+tb-exact"), "the kept move's own 0 reached by a draw by rule and a table draw"),
     (5, 1, 1, False, (4, 12751, "eval"), "the largest evaluation"),
     (5, 1, 1, False, (4, -12751, "eval"), "the smallest evaluation"),
+]
+
+# The selection of the origin a window reads (3f90c89e): every move here
+# scores 0 at depth 4 and ties at the best; a, b, c are moves in fisher's
+# legal order. kept: the first move of depth 3, or None. Then depth 5 starts.
+WORKED_SELECTIONS = [
+    ("b", (("a", "tb-exact"), ("b", "rule")), "kept b is a draw by rule; a, first in legal order, is a table draw"),
+    ("a", (("a", "tb-exact"), ("b", "rule")), "kept a is a table draw; b is a draw by rule"),
+    (None, (("a", "rule"), ("b", "tb-exact")), "no kept move: legal order keeps a, a draw by rule"),
+    (None, (("a", "tb-exact"), ("b", "rule")), "no kept move: legal order keeps a, a table draw"),
+    ("c", (("a", "rule"), ("b", "tb-exact")), "kept c is no longer best: legal order keeps a"),
+    ("b", (("a", "eval"), ("b", "rule+tb-exact")), "kept b is reached by two kinds of line: unresolved"),
+    ("a", (("a", "eval"), ("b", "second-occurrence")), "kept a is an evaluation of 0; b a second occurrence"),
+    ("b", (("a", "stalemate"), ("b", "rule")), "kept b is a draw by rule; a ends in stalemate"),
 ]
 
 WORKED_SCORES = [0, 1, -1, 150, -12751, 12751]
@@ -412,6 +574,18 @@ def worked_lines(fault=None):
         shown = "-" if previous is None else f"{previous[0]}:{previous[1]}:{previous[2]}"
         lines.append(("start", str(depth), str(requested), str(clipped), "yes" if ranked else "no", shown,
                       kind, "; ".join(reasons) or "-", what))
+    for kept, tied, what in WORKED_SELECTIONS:
+        order = {move: place for place, (move, _) in enumerate(tied)}
+        moves = [(move, 0, frozenset(tags.split("+"))) for move, tags in tied]
+        if kept is not None and kept not in order:
+            order[kept] = len(order)
+        first = ranking(moves, kept, order, fault)[0]
+        union = frozenset().union(*(tags for _, _, tags in moves))
+        read = union if fault == "union-origin" else first[2]
+        given = {"depth": 4, "score": 0, "tags": read, "pv": True}
+        kind, reasons = rule.start(5, 1, 1, False, given, fault)
+        lines.append(("select", kept or "-", " ".join(f"{move}={tags}" for move, tags in tied), first[0],
+                      "+".join(sorted(first[2])), kind, "; ".join(reasons) or "-", what))
     finals = [99995, -99995, 19996, -19996]
     for s in WORKED_SCORES:
         for v in [s + offset for offset in WORKED_OFFSETS] + finals:
@@ -428,8 +602,10 @@ HEADERS = {
         "# Roots and their plain minimax scores for fisher-2a6.3 (aspiration windows).",
         "# Written by derive.py on python-chess 1.11.2 and Python 3.9.6; see README.md.",
         "# root  name  FEN  tables  deepest-depth  what",
-        "# depth  name  depth  score  best-moves  origin  every-root-move=score/origin",
+        "# depth  name  depth  score  best-moves  union-origin  every-root-move=score/origin",
         "# Scores are fisher's: centipawns, or +-(100000 - plies) for a mate distance.",
+        "# Moves are in python-chess's legal order. union-origin is the union over every tied best move: an",
+        "# aggregate, not the origin a window reads, which is the kept move's own (rank lines of runs.tsv).",
     ],
     "runs.tsv": [
         "# Runs, their attempts and what each depth finishes, for fisher-2a6.3.",
@@ -438,12 +614,15 @@ HEADERS = {
         "# attempt  run  depth  number  low  high  outcome  exact-score-of-the-depth  reason",
         "# finish  run  depth  score  best-moves  root-entry",
         "# interrupt  run  depth  inside-attempt  keeps-depth  its-score  its-best-moves  its-root-entry",
+        "# rank  run  depth  place  move  score  origin-of-this-move  why   (D73, fisher's legal order; place 1 is kept)",
+        "# The root entry is the exact write the search offers for the root, not what a slot holds.",
     ],
     "worked.tsv": [
         "# The rule's arithmetic on chosen numbers, not positions, for fisher-2a6.3.",
         "# Written by derive.py from rule.py; see README.md.",
         "# start  depth  requested  clipped  ranked  previous(depth:score:origin)  start  reasons  what",
         "# attempts  s  v  count  (low,high):outcome ...",
+        "# select  kept-at-depth-3  tied-at-depth-4(move=origin, legal order)  kept-at-depth-4  its-origin  start  reasons  what",
     ],
 }
 
@@ -485,8 +664,12 @@ def main():
     bound = evaluation_bound()
     if bound != max(WORKED_SCORES) or bound + rule.WIDTHS[-1] >= 19_745:
         raise SystemExit(f"the evaluation's bound is {bound}, not the 12751 the rule and worked.tsv use")
+    count, moves = check_legal_order()
+    print(f"legal order agrees on {count} positions and {moves} moves", file=sys.stderr, flush=True)
     scores = all_scores()
     written = files(scores)
+    for line in verify_origins(scores):
+        print(f"origin agrees: {line}", file=sys.stderr, flush=True)
     if arguments == ["--check"]:
         differ = [name for name, text in written.items() if (HERE / name).read_text() != text]
         for name in differ:
@@ -510,8 +693,12 @@ def decisive(name, text):
         fields = line.split("\t")
         if name == "runs.tsv" and fields[0] == "attempt":
             fields = fields[:-1]
+        if name == "runs.tsv" and fields[0] == "rank":
+            fields = fields[:6]
         if name == "worked.tsv" and fields[0] == "start":
             fields = fields[:7]
+        if name == "worked.tsv" and fields[0] == "select":
+            fields = fields[:4] + fields[5:6]
         lines.append("\t".join(fields))
     return lines
 
@@ -524,14 +711,15 @@ def first_difference(old, new):
 
 
 def controls():
-    """Each broken copy of the rule changes what a check observes (attempts,
-    bounds, outcomes, narrow or full) in runs.tsv or, failing that, in
-    worked.tsv; a change of reason alone does not count. Each broken copy
-    of minimax.py is refused by the reference."""
+    """Each broken copy of the rule (rule.FAULTS) and of this file's reading
+    (DERIVE_FAULTS) changes what a check observes (attempts, bounds,
+    outcomes, narrow or full, a reported place) in runs.tsv or, failing
+    that, in worked.tsv; a change of reason alone does not count. Each
+    broken copy of minimax.py is refused by the reference."""
     scores = all_scores()
     staged = files(scores)
     failed = 0
-    for fault, what in rule.FAULTS.items():
+    for fault, what in list(rule.FAULTS.items()) + list(DERIVE_FAULTS.items()):
         broken = files(scores, fault)
         found = {name: first_difference(decisive(name, staged[name]), decisive(name, broken[name]))
                  for name in ("runs.tsv", "worked.tsv")}
@@ -543,7 +731,8 @@ def controls():
         else:
             failed += 1
             status, first = "NOT CAUGHT" + (" (reasons alone change)" if reason_only else ""), "-"
-        print(f"rule fault {fault} ({what}): {status}; first: {first[:220]}", flush=True)
+        kind = "rule" if fault in rule.FAULTS else "reading"
+        print(f"{kind} fault {fault} ({what}): {status}; first: {first[:220]}", flush=True)
     for fault in MINIMAX_FAULTS:
         caught = minimax_fault_caught(fault)
         if caught is None:

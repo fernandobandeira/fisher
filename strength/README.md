@@ -7,6 +7,9 @@ strength. The clocked SPRT uses SPRT bounds fixed before play to settle
 claims of strength. Both run separately from `scripts/check`. See
 [Evidence](../docs/evidence.md).
 
+Start with the [parallel ordering comparison](parallel-ordering.md#routine-development-feedback)
+for advisory development timing where the measurement rules allow it.
+
 ## What is here
 
 | Path | What it holds |

@@ -159,3 +159,97 @@ games and plies are the same in both samples; only depths differ.
   malformed input) accepts at least one case.
 - A historical profile with a wrong full revision, sample digest or node
   total is refused.
+
+## Development comparisons (fisher-z7pg)
+
+Staged for fisher-z7pg on 2026-12-13, before any of its code exists, by an
+agent that does not implement it. Source: the owner's scope in fisher-z7pg
+and the adoption decision in fisher-py8z (2026-12-14 UTC). Nothing above
+this section changes: the five fixed profiles keep their pins, sample
+digests and node total checks.
+
+A development dispatch names the base and the measured revision as two full
+commit hashes. A and B are built from the base, C from the measured
+revision. Both builds search the sample committed in the workflow's own
+checkout (`git show <workflow SHA>:strength/ordering-sample.tsv`), at its
+depths, whichever revisions are measured. Every other rule of the method
+above holds: ten runners, one warm-up per build, six orders, medians and
+weighting by A's nodes.
+
+| File | What it holds |
+|---|---|
+| `development-inputs.tsv` | Dispatch inputs, each accepted or refused before any build. |
+| `development-invalid.tsv` | Development observations the join refuses, each one change from a valid one. |
+| `development-smoke.tsv` | The hosted smoke case: each runner's node totals for `7e282d91` against itself on the current sample. |
+
+### Arithmetic, reused
+
+No new times are staged. A development observation with distinct revisions
+is `rounds.tsv` with `nodes.tsv`. It gives B/A **+0.075%** and C/A
+**−0.25%**, as in the table above, and reports observed totals of
+20,000,000 nodes for A, B and C.
+
+So that a report cannot print A's total as C's and still match, change
+only runner 9's C nodes from 1,000,000 to 1,000,001 in every pass. The
+report gives the same two changes (the weights are A's shares) and an
+observed C total of **20,000,001**. The observation is accepted: a total
+that differs from every historical pin is not a reason to refuse.
+
+With identical revisions, use `rounds.tsv` with C's per-position nodes equal
+to A's. B/A and C/A are again +0.075% and −0.25%.
+
+### What a development report says
+
+- It names itself a development comparison and advisory.
+- It gives the run, attempt, workflow SHA, sample SHA-256 and the full base
+  and measured hashes.
+- It gives the observed A, B and C node totals, labelled as observed, and
+  each runner's A nodes.
+- It gives both weighted changes, B/A and C/A, and the range of runner
+  changes, as the fixed profiles do.
+- It gives no verdict: no ordering time threshold, no label of the serial
+  measurement (`marginal`, `clear gain`, `clear fail`), and no comparison
+  with `strength/ordering-threshold.tsv`.
+
+A refused dispatch or join exits non-zero, names the input, runner or
+field, and prints no ratio, change or node total.
+
+### The hosted smoke case
+
+After landing, dispatch the development option once from `main`, with base
+and measured both `7e282d9125a1b1f20e6c7afa0f68e46417f0dae0`. It applies only
+while the checkout's sample digest is
+`fdb9fc82f3cae21f5fb29afdb4ec867811b51b716bb5d8936296712fe2679934`, as at
+`5aa966e457d5c73516c41a358bb06aeb10f11219`:
+
+```sh
+git show <workflow SHA>:strength/ordering-sample.tsv | shasum -a 256
+```
+
+If the digest differs, stop and say so. Do not adapt the staged totals.
+
+Expected: the join succeeds on attempt 1 and reports, for each runner, the A,
+B and C totals of `development-smoke.tsv`, which sum to 163,882,836 per
+build. The totals come from three earlier fixed-profile runs on two
+workflow SHAs and agree with the serial run 49150477977. No timing value is
+expected. Record the run ID, attempt, workflow SHA, CPU models, both changes
+and the outcome in fisher-z7pg, a failure or refusal included. Do not rerun
+it for its timing.
+
+### Proof obligations for the implementer
+
+- Every case of `development-inputs.tsv` has its outcome. A refused case
+  starts no build. A broken copy that skips each check (full lower-case hash,
+  commit object, reachability from origin's branches, both inputs present,
+  no revision inputs with a fixed profile) accepts at least one refused case.
+- Every case of `development-invalid.tsv` is refused, and a broken copy that
+  binds records only to each other, not to the dispatch and the checkout's
+  sample, accepts `sample-from-base`. A broken copy that compares only C's
+  total with A's when the revisions are equal accepts `identical-row-moved`.
+- The synthetic observations above give the stated changes and totals,
+  including 20,000,001. A broken copy that reports A's total as C's fails.
+- The report of a development observation states each item under "What a
+  development report says", and contains none of the excluded labels.
+- The fixed profiles keep passing every check above this section.
+- The hosted smoke case matches `development-smoke.tsv`, recorded on the
+  ticket whatever its outcome.

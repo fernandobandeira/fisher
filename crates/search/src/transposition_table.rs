@@ -33,6 +33,15 @@ impl Entry {
     pub(super) fn movement(self) -> Option<MoveKey> {
         self.movement
     }
+
+    #[cfg(test)]
+    pub(super) fn observed(self) -> crate::tests::observer::RootEntry {
+        crate::tests::observer::RootEntry {
+            depth: self.remaining_depth,
+            movement: self.movement,
+            score: self.score.map(|score| (score.value, score.bound.into())),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -87,6 +96,7 @@ impl StoredScore {
 }
 
 /// The entries remembered across searches of a game.
+#[cfg_attr(test, derive(Clone))]
 pub struct TranspositionTable {
     pub(super) entries: Box<[Option<Entry>]>,
     generation: u8,
@@ -192,6 +202,18 @@ impl TranspositionTable {
         let stored = score_can_be_reused(halfmove_clock, remaining_depth)
             .then(|| StoredScore::from_search(score, window, ply));
         self.store(hash, movement, remaining_depth, stored);
+        #[cfg(test)]
+        crate::tests::observer::root_write(hash, ply, || {
+            let offered = StoredScore::from_search(score, window, ply);
+            (
+                crate::tests::observer::RootEntry {
+                    depth: remaining_depth,
+                    movement,
+                    score: Some((offered.value, offered.bound.into())),
+                },
+                self.entry(hash).map(Entry::observed),
+            )
+        });
     }
 
     pub(super) fn remember_probe(&mut self, hash: u64, (ply, depth): (u8, u8), probe: Probe) {
@@ -205,6 +227,20 @@ impl TranspositionTable {
                 from_probe: true,
             }),
         );
+        #[cfg(test)]
+        crate::tests::observer::root_write(hash, ply, || {
+            (
+                crate::tests::observer::RootEntry {
+                    depth: depth.saturating_add(6).min(u8::MAX - 1),
+                    movement: None,
+                    score: Some((
+                        StoredScore::shift_distance(probe.value, i32::from(ply)),
+                        probe.bound.into(),
+                    )),
+                },
+                self.entry(hash).map(Entry::observed),
+            )
+        });
     }
 
     fn store(

@@ -140,7 +140,9 @@ fn a_variation_stops_at_a_draw_by_rule() -> Result<(), String> {
         verify_past_the_horizon(&[], &chess(FIFTY)?, 1, 0, ["d1d4", "g7d4"]),
         expected
     );
-    // A search that stops at the horizon may still go on (fisher-1ei).
-    verify_after(&[], &chess(FIFTY)?, 2, 0, ["d1d4", "g7d4"])?;
+    assert_eq!(
+        verify_after(&[], &chess(FIFTY)?, 2, 0, ["d1d4", "g7d4"]),
+        expected
+    );
     Ok(())
 }

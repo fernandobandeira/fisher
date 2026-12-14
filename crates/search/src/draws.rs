@@ -9,6 +9,11 @@ pub(super) fn fifty_move_draw(position: &Position) -> bool {
 
 pub(super) struct EarlierPositions(Vec<u64>);
 
+pub(super) enum Repetition {
+    SecondAfterRoot,
+    Threefold,
+}
+
 impl EarlierPositions {
     pub(super) fn new(earlier: &[Position], position: &Position) -> Self {
         let since_capture_or_pawn_move = clock_in_plies(position);
@@ -18,6 +23,10 @@ impl EarlierPositions {
     }
 
     pub(super) fn is_repetition_draw(&self, position: &Position, ply: usize) -> bool {
+        self.repetition(position, ply).is_some()
+    }
+
+    pub(super) fn repetition(&self, position: &Position, ply: usize) -> Option<Repetition> {
         let hash = position.position_hash();
         let mut distances = self
             .0
@@ -29,9 +38,14 @@ impl EarlierPositions {
 
         // A match closer than ply lies strictly after the root. At the
         // root or earlier, a second match is needed for threefold repetition.
-        distances
-            .next()
-            .is_some_and(|distance| distance < ply || distances.next().is_some())
+        let distance = distances.next()?;
+        if distances.next().is_some() {
+            Some(Repetition::Threefold)
+        } else if distance < ply {
+            Some(Repetition::SecondAfterRoot)
+        } else {
+            None
+        }
     }
 
     pub(super) fn has_repeated(&self) -> bool {

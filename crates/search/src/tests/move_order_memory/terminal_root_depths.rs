@@ -74,7 +74,6 @@ const DEPTH_FIVE: Expected = Expected {
 };
 
 #[test]
-#[ignore = "activate in fisher-2a6.4 after its failure on a broken copy is recorded"]
 fn a_stalemate_root_finished_at_depth_four_starts_depth_five_with_full_bounds() -> TestResult {
     let root = Position::from_fen(STALEMATE)?;
     assert!(

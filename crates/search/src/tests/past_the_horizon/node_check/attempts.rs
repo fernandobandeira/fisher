@@ -34,7 +34,7 @@ pub(super) enum Rule {
 /// fisher-2a6.2 enables `principal_variation_search` here before changing
 /// the search. The retained search must never retry.
 pub(super) const SEARCH_RULE: Rule = Rule::Search {
-    principal_variation_search: false,
+    principal_variation_search: true,
 };
 
 pub(super) fn check(

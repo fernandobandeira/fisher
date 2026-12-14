@@ -478,7 +478,7 @@ fn search_root_moves(
         let score = -search_move(
             (position, movement),
             1,
-            (-i32::MAX, -alpha),
+            ((-i32::MAX, -alpha), false),
             progress,
             &mut replies,
             previous_reply.unwrap_or_default(),
@@ -670,13 +670,16 @@ fn search(
         Some(progress.history),
     );
     let mut improved_move = None;
-    for (index, movement, priority, previous_reply) in ordered {
+    let use_principal_variation_search = ply_index + usize::from(remaining_depth) >= 3;
+    for (tried, (index, movement, priority, previous_reply)) in ordered.enumerate() {
         let wins_tie = best.wins_tie(alpha, index, priority);
         let reply_alpha = alpha.max(best.score) - i32::from(wins_tie);
+        let has_room_to_retry = (2..).contains(&beta.saturating_sub(reply_alpha));
+        let narrow = use_principal_variation_search && tried > 0 && has_room_to_retry;
         let score = -search_move(
             (position, movement),
             ply + 1,
-            (-beta, -reply_alpha),
+            ((-beta, -reply_alpha), narrow),
             progress,
             replies,
             previous_reply.unwrap_or_default(),
@@ -772,7 +775,7 @@ fn tie_order(index: usize, priority: MovePriority) -> (Reverse<MovePriority>, us
 fn search_move(
     position_and_move: (&Position, Move),
     ply: u8,
-    bounds: (i32, i32),
+    (bounds, narrow): ((i32, i32), bool),
     progress: &mut SearchProgress<'_>,
     replies: &mut [Vec<Move>],
     previous: &[Move],
@@ -788,26 +791,44 @@ fn search_move(
         progress,
         before_node,
         |position, progress, before_node| {
-            #[cfg(test)]
-            let attempt = tests::observer::enter(
-                position,
-                ply,
-                bounds,
-                replies.len(),
-                (progress.nodes, progress.tablebase_hits),
-            );
-            let score = search(
-                position,
-                ply,
-                bounds,
-                progress,
-                replies,
-                previous,
-                before_node,
-            );
-            #[cfg(test)]
-            tests::observer::leave(attempt, &score, (progress.nodes, progress.tablebase_hits));
-            score
+            let mut ask =
+                |bounds,
+                 progress: &mut SearchProgress<'_>,
+                 before_node: &mut dyn FnMut() -> Result<(), DepthError>| {
+                    #[cfg(test)]
+                    let attempt = tests::observer::enter(
+                        position,
+                        ply,
+                        bounds,
+                        replies.len(),
+                        (progress.nodes, progress.tablebase_hits),
+                    );
+                    let score = search(
+                        position,
+                        ply,
+                        bounds,
+                        progress,
+                        replies,
+                        previous,
+                        before_node,
+                    );
+                    #[cfg(test)]
+                    tests::observer::leave(
+                        attempt,
+                        &score,
+                        (progress.nodes, progress.tablebase_hits),
+                    );
+                    score
+                };
+            if narrow {
+                // These are the reply's bounds, with the mover's beta negated.
+                let (low, high) = bounds;
+                let score = ask((high - 1, high), progress, before_node)?;
+                if score <= low || score >= high {
+                    return Ok(score);
+                }
+            }
+            ask(bounds, progress, before_node)
         },
     )
 }

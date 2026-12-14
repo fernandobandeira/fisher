@@ -1,6 +1,6 @@
 # Aspiration window checks
 
-The expected values live in [expectations/aspiration-windows](../../../../../expectations/aspiration-windows/README.md). They were derived on retained main `7227b198ffa057e2f643f428eb4549f217b141cd` and committed independently in `c925dbdac99d3f3891d01bb8094a96acae2a4410`, `330c285f61f1f75b4392484f8bd2fa45ea4dd427` and `9e4257d2127363bf3fa0636729d6682fce9e0830`.
+The expected values live in [expectations/aspiration-windows](../../../../../expectations/aspiration-windows/README.md). They were derived on retained main `7227b198ffa057e2f643f428eb4549f217b141cd` and committed independently in `c925dbdac99d3f3891d01bb8094a96acae2a4410`, `330c285f61f1f75b4392484f8bd2fa45ea4dd427` and `9e4257d2127363bf3fa0636729d6682fce9e0830`. The two supplemental runs were independently staged in `d6132535424fe18c749e146f02ed28713a3da90d` and activated in a later commit.
 
 ## Run on retained search
 
@@ -19,13 +19,28 @@ The conditional records in `variations.tsv` link an exact complete variation at 
 
 The active interruption check refuses the second callback in retained depth 5 with zero slots and with slots. It checks the previous completed variation, write offer and actual slot after the interrupted call. A descendant can reach the same hash and legitimately leave an entry there. The check reconstructs the position, ply and remaining depth from the played path and compares them with each table access. It replays replacement, including collisions, and compares the offered entry and each actual slot at the write and the root slot at each attempt boundary. In the retained `fail-high-restricted` depth-5 run a descendant left a depth-1 lower bound in the root slot while the root offered no write.
 
+### Fresh go on the preceding go's depth-four entry
+
+[`supplemental/fail-high-seed.tsv`](../../../../../expectations/aspiration-windows/supplemental/fail-high-seed.tsv) adds five scored depths and five ranked places. The first go starts with empty slots and finishes depths 1–4. The second begins at depth 5 with fresh memory and its own copy of the table. Before the call and at the attempt, the actual root slot must hold the exact score, depth and move from the first go's final staged finish and rank. The second go enters at full bounds and finishes in one attempt. The active check reads every attempt, finish and rank row of both runs. The candidate's natural matrix also checks the actual bypass reason and remembered score for these runs.
+
+The proof required by [the independent staging note](../../../../../expectations/aspiration-windows/supplemental/NOTE.md) is recorded before activation in Beads comment `44f6b75f`. On a disposable copy of the verifier at `85593f7c` with this activation, make the real root search at depth 5 seed from its actual table entry only when memory is fresh and the entry holds an exact score at d−1. Use that center and the staged widths, pass each actual window to both the root observer and the search, and retry on failure. Run:
+
+```sh
+cargo test --locked -p search --lib every_finished_depth_matches_plain_minimax_and_replays_every_place
+cargo test --locked -p search --lib a_fresh_go_does_not_start_from_the_previous_gos_depth_four_entry
+```
+
+The first command passed all 39 original runs. The broken search at `fail-high-fresh-after-depth-4` searched (142, 206) and returned 265, then searched (46, 302) and returned 265. The second command rejected the first bounds, expected (−2147483647, 2147483647). In a separate copy, replace the actual slot before the fresh call with the same score, exact bound and move at depth 3. The test rejects the depth-4 slot precondition before the call. The second command passed with both changes reverted. From the supplemental folder, `python3 -I seed.py --check` reported unchanged and `python3 -I seed.py --controls` rejected the independent rule fault using Python 3.9.6 and chess 1.11.2.
+
 ### Budgets
 
 These are callback measurements used with the existing fourfold test budget. They are not expected node totals. Counts include the refused callbacks.
 
 | Check | Calls | Callback asks | Largest call |
 |---|---:|---:|---:|
-| Natural matrix, including the isolated terminal call | 195 | 129,737 | 23,324 |
+| Original matrix, including the isolated terminal call | 195 | 129,737 | 23,324 |
+| Supplemental fresh-go pair | 5 | 611 | 353 |
+| Candidate natural matrix on retained search | 200 | 130,348 | 23,324 |
 | Retained interruptions with and without slots | 20 | 1,986 | 567 |
 | Matrix with all 12 interruption counterparts on retained search | 260 | 137,168 | 23,324 |
 | D181 witness | 2 | 49 | 37 |
@@ -105,14 +120,14 @@ For `worked::check_decision`, take the ranked start from `worked.tsv`. Reporting
 ### Repository checks
 
 - The commit hook runs `scripts/check` for the staged checks and the existing suite.
-- `scripts/check-mutants --diff 7227b198ffa057e2f643f428eb4549f217b141cd` selected 12 mutants, caught 7 and classified 5 as unviable. That result covers the local diff.
+- `scripts/check-mutants --diff 7227b198ffa057e2f643f428eb4549f217b141cd` selected 22 mutants, caught 13 and classified 9 as unviable.
 - `scripts/check-mutants --check-proofs` verified 2 reviewed mutants and 3 proof dependencies against 2,589 workspace mutants.
-- With `CI=true`, `scripts/check-coverage --self-test` and `scripts/check-coverage --artifacts <dir>` passed. Search reached 2,048/2,048 regions on the review build before consolidating the probe write observers, and all other crate floors held.
+- With `CI=true`, `scripts/check-coverage --self-test` and `scripts/check-coverage --artifacts <dir>` passed. Search covered 2,035/2,035 regions on the combined verifier and supplemental activation. All eight crate floors passed.
 - Run `scripts/check-guard-change --event pull_request 7227b198ffa057e2f643f428eb4549f217b141cd HEAD` on the commit range. The hook and CI also check protected paths.
 
 ## Activate on fisher-2a6.4
 
-1. Record `sha256sum` or `shasum -a 256` for the independent inputs, including `variations.tsv`, and for [aspiration_windows.rs](../aspiration_windows.rs), [audit.rs](audit.rs), [tree.rs](tree.rs), [decision.rs](decision.rs), [candidate.rs](candidate.rs), [data.rs](data.rs), [variations.rs](variations.rs), [worked.rs](worked.rs), [syzygy.rs](../syzygy.rs), the [observer](../observer.rs) and the [prefix reference](../plain_minimax/draws/past_the_horizon.rs) on this staging revision. Compare with the candidate using `cmp` and the digests. Record the before and after digests and the diff for the two bindings files, [adapter.rs](adapter.rs) and [candidate_registration.rs](candidate_registration.rs). Enable the four tests by removing only their ignore attributes from the registrations.
+1. Record `sha256sum` or `shasum -a 256` for the independent inputs, including `variations.tsv` and all three supplemental files, and for [aspiration_windows.rs](../aspiration_windows.rs), [audit.rs](audit.rs), [tree.rs](tree.rs), [decision.rs](decision.rs), [candidate.rs](candidate.rs), [data.rs](data.rs), [supplemental.rs](supplemental.rs), [variations.rs](variations.rs), [worked.rs](worked.rs), [syzygy.rs](../syzygy.rs), the [observer](../observer.rs) and the [prefix reference](../plain_minimax/draws/past_the_horizon.rs) on this staging revision. Compare with the candidate using `cmp` and the digests. Record the before and after digests and the diff for the two bindings files, [adapter.rs](adapter.rs) and [candidate_registration.rs](candidate_registration.rs). Enable the four tests by removing only their ignore attributes from the registrations.
 2. Replace the retained bindings in [adapter.rs](adapter.rs). Set `HAS_REMEMBERED_SCORE` and read the actual remembered score when a search returns. The candidate checks memory regardless of the reported reason. Feed the worked inputs into the real production start, outcome, widening, and selection decisions through `worked::check`. Supply both requested and clipped values. Exercise the actual policy with the supplied origins and previous depth. For the nine worked `variation` cases, give the policy the verified selected source of the depth-4 zero score for a depth-5 start. An explicit `unresolved` is a distinct input. Use the actual production result of each decision, including the worked-only cases. Map the production decision to `RootReason` and applicable `Bypass` categories. One or more observed true conditions suffice independently of order. Preserve narrow and retry reasons, including which bound failed and whether it was the second failure. To prove this wiring, break the production decision for an unresolved or second-occurrence source and for the clipped MultiPV request, and show the worked registration fails. The adapter and removal of the four ignore attributes are the planned changes to these test sources. Keep the assertions, independent inputs, and existing D190 and principal variation search tests byte for byte.
 3. At the real root calls, bracket every actual attempt, including retries, with the existing private observation hooks. Pass the actual depth, bounds and typed bypass or retry reason from the decision the search took. Do not recreate the decision for the observer. Keep the table and Syzygy boundary hooks linked to the actual accesses. At exit pass the actual fail-soft score or interruption and whether the ranking has a variation. Record the actual previous finished score and variation, the slot, and the offered writes. An empty ranking following a fail-low at a legal root remains a failed attempt. The count uses actual plays and successful probes, with the maximum of the deepest ply over the attempts. D190 still rejects an uncharged or unjustified duplicate play.
 4. Run the four activated checks on the candidate. Require a refused callback after an accepted play inside each named attempt, preserving the last finished result and legitimate writes by descendants. For the two signs of mate, verify separately whether a failed raw score would satisfy the corresponding `go mate` limit. Each side needs a real witness to support the live claim. At least one of the designated failed attempts must also contain a matched successful probe. The full-window retained search cannot show those events. Bring an absent witness, a changed expected value, or a D191 difference back for independent evidence. Re-run the deliberately broken copies and both D181 proofs on the candidate.
@@ -142,12 +157,12 @@ Paths are relative to the repository root. The source files in `crates/search/sr
 | `expectations/aspiration-windows/variations.tsv` | `6767a3716b3dfd8b00b00e0db84b38390f501df6e033c41449fb343fb0ce9620` |
 | `expectations/aspiration-windows/worked.tsv` | `76a5c417f560b83dc73e0d9cdc7ac8eacf1b9c2fbe2242ae4a034430697c47a4` |
 | `crates/search/src/tests/aspiration_windows/adapter.rs` | `7e48b53aedd525350363091448390b5434e5399ab545721e90aeb25503054262` |
-| `crates/search/src/tests/aspiration_windows/candidate.rs` | `1cbb0a5571213421a4e1ab88b20de4f457a2ed5de0d5a8e47555abfb916987cc` |
+| `crates/search/src/tests/aspiration_windows/candidate.rs` | `a0e0e5e77cd284a5af090ad0093c1ba2666e59a6158bc89a35ede47fb8e73c24` |
 | `crates/search/src/tests/aspiration_windows/candidate_registration.rs` | `68e52bb949f7f6db8e42a89e8dbd17a5bfca779ead3c1919f04c0ec859624c92` |
-| `crates/search/src/tests/aspiration_windows/data.rs` | `520a81382b2e9e36929716a919d0983e6e0cbcd87081abdb2262548817bf34e9` |
+| `crates/search/src/tests/aspiration_windows/data.rs` | `4c1d05da2da0a100e69e7146326f809eaec330e1890cea5a2f4a5903bdbbbf65` |
 | `crates/search/src/tests/aspiration_windows/variations.rs` | `0eee4bfbada6fc7cbcb7d3b9b9e63a0f08c659efa29efa49a524d60aae4e2739` |
 | `crates/search/src/tests/aspiration_windows/worked.rs` | `52cd3994d64f9f431c7936e2b683f1ef466e2137cc2ac24c633a57f66a221789` |
-| `crates/search/src/tests/aspiration_windows.rs` | `d7a2e222b2eb06e4556d2a3c226154577f82b70558d8df7bc384b43d724e178d` |
+| `crates/search/src/tests/aspiration_windows.rs` | `1dc43eece9fd4d4c48f06a4f4a452bc9d8d3d83c9cc56f11abceb92af03219bd` |
 | `crates/search/src/tests/observer.rs` | `1b9eb5f4a7d2f3945c8a6c4407b21b361e94f2c8646617bfc968259505722dc8` |
 | `crates/search/src/tests/plain_minimax.rs` | `38f3ceda7eb844514b52da0eb155ff150a343a7e07efe7b1c323d4ce6e67a206` |
 | `crates/search/src/tests/plain_minimax/draws.rs` | `9f4680dd549e3eca1fed2d483c68502993cb59deafeb0a089cfa2d7145418be4` |
@@ -166,3 +181,7 @@ Paths are relative to the repository root. The source files in `crates/search/sr
 | `crates/search/src/move_order.rs` | `91775bea46eaa47309b0590928fea6e2a0731e8b0d2609c602d2565f208cea09` |
 | `crates/search/src/tests/support/table_rules.rs` | `92ac151dc198d171b8099b171d003dbf5a8fe3b9af310b9545a929d3a5f671a1` |
 | `crates/search/src/tests/support/draw_policy.rs` | `a9bedc4d6d31dd2ad149d3e99e3aec83eb578216aef994137cd4471ef05e7a93` |
+| `crates/search/src/tests/aspiration_windows/supplemental.rs` | `14681589fd6668b27b81640ba2f587c0dbcd7df165be3e70bd77f4f9a3e8d069` |
+| `expectations/aspiration-windows/supplemental/NOTE.md` | `d7233e1f8723e9bf500e78e5f83d3dee3f008799f70289371a50f9a97adc661b` |
+| `expectations/aspiration-windows/supplemental/fail-high-seed.tsv` | `1b40e7132b3e7d9ca8cdcaa47af61d02ba80a8d261224f84259d3569adc0d165` |
+| `expectations/aspiration-windows/supplemental/seed.py` | `5299e9571cffe5ccff40c8a39902cd4140a523771f67fb4af539a519f0a4b319` |

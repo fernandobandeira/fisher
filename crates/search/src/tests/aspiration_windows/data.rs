@@ -199,7 +199,35 @@ pub(super) fn runs() -> TestResult<Vec<Run>> {
 
 fn runs_with_variations(text: &'static str) -> TestResult<Vec<Run>> {
     let mut conditional = Cases::parse(text)?;
-    let lines: Vec<_> = data_lines(RUNS).collect();
+    let runs = parse_runs(RUNS, &mut conditional)?;
+    if !conditional.is_empty() {
+        return Err(format!(
+            "variations.tsv names unknown runs: {:?}",
+            conditional.keys()
+        )
+        .into());
+    }
+    if !runs
+        .iter()
+        .any(|run| !run.selected_variations.variations.is_empty())
+    {
+        return Err("no run with a linked selected variation".into());
+    }
+    Ok(runs)
+}
+
+pub(super) fn supplemental_runs() -> TestResult<Vec<Run>> {
+    const SUPPLEMENTAL: &str = include_str!(
+        "../../../../../expectations/aspiration-windows/supplemental/fail-high-seed.tsv"
+    );
+    parse_runs(SUPPLEMENTAL, &mut BTreeMap::new())
+}
+
+fn parse_runs(
+    text: &'static str,
+    conditional: &mut BTreeMap<&'static str, Cases>,
+) -> TestResult<Vec<Run>> {
+    let lines: Vec<_> = data_lines(text).collect();
     let mut runs = Vec::new();
     for fields in &lines {
         let [
@@ -223,19 +251,6 @@ fn runs_with_variations(text: &'static str) -> TestResult<Vec<Run>> {
             run.selected_variations = cases;
         }
         runs.push(run);
-    }
-    if !conditional.is_empty() {
-        return Err(format!(
-            "variations.tsv names unknown runs: {:?}",
-            conditional.keys()
-        )
-        .into());
-    }
-    if !runs
-        .iter()
-        .any(|run| !run.selected_variations.variations.is_empty())
-    {
-        return Err("no run with a linked selected variation".into());
     }
     Ok(runs)
 }

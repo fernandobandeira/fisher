@@ -31,6 +31,7 @@ use super::{
 mod audit;
 mod data;
 mod decision;
+mod supplemental;
 mod tree;
 mod variations;
 

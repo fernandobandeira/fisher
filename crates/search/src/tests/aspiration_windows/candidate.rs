@@ -13,10 +13,22 @@ use super::{
 use crate::tests::observer::{Attempt, Outcome, RootAttempt, TableBound};
 
 pub(super) fn natural_runs() -> TestResult {
-    let _budget = measured_budget(129_737, 23_324);
+    let _budget = measured_budget(130_348, 23_324);
     let mut failures = Vec::new();
     check_matrix(|go, depth, expected, attempts, observed| {
         if let Err(error) = check_attempts(go, &go.start(depth)?, expected, attempts, observed) {
+            failures.push(format!("{} depth {depth}: {error}", go.run.name));
+        }
+        Ok(())
+    })?;
+    super::supplemental::check(|go, depth, expected, observed| {
+        if let Err(error) = check_attempts(
+            go,
+            &go.start(depth)?,
+            expected,
+            &expected.attempts,
+            observed,
+        ) {
             failures.push(format!("{} depth {depth}: {error}", go.run.name));
         }
         Ok(())

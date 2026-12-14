@@ -7,6 +7,7 @@ use rules::Position;
 use crate::tests::{MemoryWithTable, search_depth};
 use crate::{SearchResult, minimax};
 
+mod real_root_attempts;
 mod terminal_root_depths;
 
 #[test]

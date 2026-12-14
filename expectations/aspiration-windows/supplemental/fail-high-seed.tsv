@@ -1,0 +1,26 @@
+# Supplemental runs for fisher-2a6.3 (aspiration windows): STAGED, NOT ACTIVE. See supplemental/NOTE.md.
+# Written by supplemental/seed.py from derive.py's scores and rule.py; runs.tsv's syntax and columns.
+# run  name  root  multipv  searchmoves  table  depths  standing  what
+# attempt  run  depth  number  low  high  outcome  exact-score-of-the-depth  reason
+# finish  run  depth  score  best-moves  root-entry
+# rank  run  depth  place  move  score  origin-of-this-move  why   (D73, fisher's legal order; place 1 is kept)
+# The root entry is the exact write the search offers for the root, not what a slot holds.
+# Precondition of fail-high-fresh-after-depth-4: before its depth 5 call, its copy of the table holds at the root the exact entry
+# that fail-high-to-depth-4 offered at its last depth (its last finish line). If it does not, the case shows nothing.
+run	fail-high-to-depth-4	fail-high	1	-	empty	1-4	settled	an ordinary go of depths 1 to 4 with empty slots; it offers an exact root entry at depth 4
+run	fail-high-fresh-after-depth-4	fail-high	1	-	after fail-high-to-depth-4	5	settled	a new go with fresh memory whose first depth is 5, on its own copy of the table the go fail-high-to-depth-4 left; requires that copy's root slot to hold, before the depth 5 call, the exact entry that go offered at depth 4: full bounds, the entry's depth is d-1 but it is not this go's
+attempt	fail-high-to-depth-4	1	1	-2147483647	2147483647	exact	198	full: depth below 5; no finished depth d-1 in this go
+finish	fail-high-to-depth-4	1	198	f5f6	exact 198 at depth 1
+rank	fail-high-to-depth-4	1	1	f5f6	198	eval	the only best
+attempt	fail-high-to-depth-4	2	1	-2147483647	2147483647	exact	198	full: depth below 5
+finish	fail-high-to-depth-4	2	198	f5f6	exact 198 at depth 2
+rank	fail-high-to-depth-4	2	1	f5f6	198	eval	the only best
+attempt	fail-high-to-depth-4	3	1	-2147483647	2147483647	exact	198	full: depth below 5
+finish	fail-high-to-depth-4	3	198	f5f6	exact 198 at depth 3
+rank	fail-high-to-depth-4	3	1	f5f6	198	eval	the only best
+attempt	fail-high-to-depth-4	4	1	-2147483647	2147483647	exact	174	full: depth below 5
+finish	fail-high-to-depth-4	4	174	f5f6	exact 174 at depth 4
+rank	fail-high-to-depth-4	4	1	f5f6	174	eval	the only best
+attempt	fail-high-fresh-after-depth-4	5	1	-2147483647	2147483647	exact	265	full: no finished depth d-1 in this go
+finish	fail-high-fresh-after-depth-4	5	265	f5f6	exact 265 at depth 5
+rank	fail-high-fresh-after-depth-4	5	1	f5f6	265	eval	the only best

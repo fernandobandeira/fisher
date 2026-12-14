@@ -136,21 +136,18 @@ const INHERITED: [Places; 4] = [
 ];
 
 #[test]
-#[ignore = "staged under D187 pending the recorded failure on a broken copy"]
 fn review_case_1_places_match_plain_minimax_without_table_entries() -> TestResult {
     let _budget = places_budget();
     check_places(&REVIEW_CASE_1)
 }
 
 #[test]
-#[ignore = "staged under D187 pending the recorded failure on a broken copy"]
 fn review_case_2_places_match_plain_minimax_without_table_entries() -> TestResult {
     let _budget = places_budget();
     check_places(&REVIEW_CASE_2)
 }
 
 #[test]
-#[ignore = "staged under D187 pending the recorded failure on a broken copy"]
 fn inherited_places_match_plain_minimax_without_table_entries() -> TestResult {
     let _budget = places_budget();
     INHERITED.iter().try_for_each(check_places)
@@ -263,7 +260,6 @@ const TRANSPOSITIONS: [Transposition; 3] = [
 ];
 
 #[test]
-#[ignore = "staged under D187 pending the recorded failure on a broken copy"]
 fn review_positions_score_by_the_positions_after_the_root() -> TestResult {
     TRANSPOSITIONS.iter().try_for_each(check_transposition)
 }

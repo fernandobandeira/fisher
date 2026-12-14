@@ -17,6 +17,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns, sleep
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 ORDERING = runpy.run_path(str(ROOT / "strength/ordering"))
@@ -34,8 +35,8 @@ class Profile:
     base: str
     measured: str
     sample_sha256: str
-    base_nodes: int
-    measured_nodes: int
+    base_nodes: Optional[int] = None
+    measured_nodes: Optional[int] = None
     delay: Fraction = Fraction(0)
 
     @property
@@ -86,34 +87,68 @@ def require(condition, message):
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], cwd=ROOT)
+    return subprocess.check_output(["git", *args], cwd=ROOT, stderr=subprocess.PIPE)
+
+
+def verify_reachable(commit, field):
+    try:
+        refs = git("for-each-ref", f"--contains={commit}", "refs/remotes/origin/")
+    except subprocess.CalledProcessError:
+        refs = b""
+    require(refs.strip(), f"{field} {commit} is not reachable from origin's branches")
 
 
 def verify_pins():
     for commit in sorted({commit for profile in PROFILES.values()
                           for commit in profile.revisions.values()}):
         require(FULL_HASH.fullmatch(commit), f"revision {commit} is not a full hash")
-        try:
-            refs = git("for-each-ref", f"--contains={commit}", "refs/remotes/origin/")
-        except subprocess.CalledProcessError:
-            refs = b""
-        require(refs.strip(), f"revision {commit} is not reachable from origin's branches")
+        verify_reachable(commit, "revision")
+
+
+def verify_development_revision(commit, field):
+    require(commit, f"{field} revision input is required")
+    require(FULL_HASH.fullmatch(commit), f"{field} revision must be a full lower-case commit hash")
+    try:
+        object_type = git("cat-file", "-t", commit).strip()
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"{field} revision {commit} does not name an object") from error
+    require(object_type == b"commit", f"{field} revision {commit} must name a commit object")
+    verify_reachable(commit, f"{field} revision")
+
+
+def select_comparison(name, base, measured, workflow_sha):
+    if name == "development":
+        verify_development_revision(base, "base")
+        verify_development_revision(measured, "measured")
+        data = git("show", f"{workflow_sha}:strength/ordering-sample.tsv")
+        profile = Profile(name, base, measured, sha256(data).hexdigest())
+        return profile, parse_sample(data, name)
+
+    require(not base, f"{name}: fixed profile does not accept a base revision input")
+    require(not measured, f"{name}: fixed profile does not accept a measured revision input")
+    verify_pins()
+    profile = PROFILES[name]
+    return profile, load_sample(profile)
 
 
 def load_sample(profile):
     data = git("show", f"{profile.base}:strength/ordering-sample.tsv")
     require(sha256(data).hexdigest() == profile.sample_sha256,
             f"{profile.name}: sample SHA-256 digest differs from the pin")
+    return parse_sample(data, profile.name)
+
+
+def parse_sample(data, name):
     sample = []
     for line in data.decode("ascii").splitlines():
         if line.startswith("#"):
             continue
         fen, depth, game, ply = line.split("\t")
         require(len(fen.split()) == 6 and 1 <= int(depth) <= 255,
-                f"{profile.name}: invalid sample row {len(sample)}")
+                f"{name}: invalid sample row {len(sample)}")
         sample.append(Position(len(sample), fen, int(depth), int(game), int(ply)))
     require(len(sample) == POSITIONS and len({p.fen for p in sample}) == POSITIONS,
-            f"{profile.name}: expected {POSITIONS} distinct sample positions")
+            f"{name}: expected {POSITIONS} distinct sample positions")
     return sample
 
 
@@ -213,6 +248,8 @@ def validate_records(records, context, profile, sample):
         runners[runner] = validate_runner(record, context, profile, sample)
     missing = sorted(set(range(RUNNERS)) - runners.keys())
     require(not missing, f"missing runner records {missing}")
+    if profile.base_nodes is None:
+        return runners
     for label, expected in (("A", profile.base_nodes), ("B", profile.base_nodes),
                             ("C", profile.measured_nodes)):
         total = sum(summary.nodes[label] for summary in runners.values())
@@ -306,17 +343,31 @@ def read_records(root, context):
 def report(records, context, profile, sample):
     summaries = validate_records(records, context, profile, sample)
     weights, ratios, weighted = aggregate(summaries)
+    development = profile.name == "development"
+    node_columns = BUILDS if development else "A"
+    node_headings = " | ".join(f"{label} nodes" for label in node_columns)
     lines = [
-        f"## Parallel ordering sample · {profile.name}",
+        "## Parallel ordering sample · development comparison" if development
+        else f"## Parallel ordering sample · {profile.name}",
         "",
         f"Run {context['run_id']}, attempt {context['attempt']}, workflow `{context['workflow_sha']}`.",
         f"Sample SHA-256 `{profile.sample_sha256}`.",
-        f"Base A and B `{profile.base}` ({profile.base_nodes:,} nodes each). "
-        f"Measured C `{profile.measured}` ({profile.measured_nodes:,} nodes).",
-        "",
-        "| Runner | CPU model | A nodes | Weight | A / B / C median (s) | A / B / C max − min (s) | B / A | C / A |",
-        "|---:|---|---:|---:|---:|---:|---:|---:|",
     ]
+    if development:
+        totals = {label: sum(summary.nodes[label] for summary in summaries.values()) for label in BUILDS}
+        lines.extend((
+            "Advisory feedback for development.",
+            f"Base A and B `{profile.base}`. Measured C `{profile.measured}`.",
+            "Observed node totals: " + " · ".join(f"{label} {total:,}" for label, total in totals.items()),
+        ))
+    else:
+        lines.append(f"Base A and B `{profile.base}` ({profile.base_nodes:,} nodes each). "
+                     f"Measured C `{profile.measured}` ({profile.measured_nodes:,} nodes).")
+    lines.extend((
+        "",
+        f"| Runner | CPU model | {node_headings} | Weight | A / B / C median (s) | A / B / C max − min (s) | B / A | C / A |",
+        "|---:|---|" + "---:|" * len(node_columns) + "---:|---:|---:|---:|---:|",
+    ))
     for record in sorted(records, key=lambda item: item["runner"]):
         runner = record["runner"]
         summary = summaries[runner]
@@ -324,7 +375,8 @@ def report(records, context, profile, sample):
         medians = " / ".join(f"{float(summary.medians[label] / NS_PER_SECOND):.6f}" for label in BUILDS)
         spans = " / ".join(f"{summary.spans[label] / NS_PER_SECOND:.6f}" for label in BUILDS)
         b, c = (float(ratios[runner][label]) for label in "BC")
-        lines.append(f"| {runner} | {model} | {summary.nodes['A']:,} | {weights[runner]} | "
+        nodes = " | ".join(f"{summary.nodes[label]:,}" for label in node_columns)
+        lines.append(f"| {runner} | {model} | {nodes} | {weights[runner]} | "
                      f"{medians} | {spans} | {b:.6f} | {c:.6f} |")
     lines.append("")
     for label in "BC":
@@ -333,8 +385,9 @@ def report(records, context, profile, sample):
         local = [float((reading[label] - 1) * 100) for reading in ratios.values()]
         lines.append(f"- **{label} / A** {change:+.4f}% weighted change (exact ratio `{ratio}`, "
                      f"runner changes {min(local):+.4f}% to {max(local):+.4f}%).")
-    lines.extend(("", "The raw runner artifacts retain all pass times and node counts.",
-                  "This experiment reports variation and makes no ordering time verdict."))
+    lines.extend(("", "The raw runner artifacts retain all pass times and node counts."))
+    if not development:
+        lines.append("This experiment reports variation and makes no ordering time verdict.")
     return "\n".join(lines)
 
 
@@ -344,14 +397,14 @@ def dispatch_context():
     for field in ("run_id", "attempt"):
         require(re.fullmatch(r"[1-9][0-9]*", context[field]), f"invalid {field}")
     require(FULL_HASH.fullmatch(context["workflow_sha"]) and
-            ORDERING["revision"]("HEAD") == context["workflow_sha"],
+            git("rev-parse", "--verify", "HEAD").decode("ascii").strip() == context["workflow_sha"],
             "checkout does not match the workflow SHA")
     return context
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=PROFILES)
+    parser.add_argument("profile", choices=(*PROFILES, "development"))
     commands = parser.add_subparsers(dest="command", required=True)
     measure = commands.add_parser("measure")
     measure.add_argument("runner", type=int, choices=range(RUNNERS))
@@ -361,9 +414,10 @@ def main():
     args = parser.parse_args()
     try:
         context = dispatch_context()
-        verify_pins()
-        profile = PROFILES[args.profile]
-        sample = load_sample(profile)
+        profile, sample = select_comparison(
+            args.profile, os.environ.get("BASE_REVISION", ""), os.environ.get("MEASURED_REVISION", ""),
+            context["workflow_sha"],
+        )
         if args.command == "measure":
             ORDERING["prepare_rust"](profile.base, profile.measured)
             with TemporaryDirectory(prefix="fisher-parallel-ordering-") as temp:

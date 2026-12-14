@@ -7,6 +7,8 @@ use rules::Position;
 use crate::tests::{MemoryWithTable, search_depth};
 use crate::{SearchResult, minimax};
 
+mod terminal_root_depths;
+
 #[test]
 fn a_remembered_move_without_a_legal_match_leaves_the_result_unchanged()
 -> Result<(), Box<dyn Error>> {

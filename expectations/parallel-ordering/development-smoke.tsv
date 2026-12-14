@@ -1,0 +1,20 @@
+# Staged for fisher-z7pg on 2026-12-13 by an agent that does not implement it.
+# The hosted smoke case: development with base = measured = 7e282d9125a1b1f20e6c7afa0f68e46417f0dae0,
+# dispatched from a main checkout whose strength/ordering-sample.tsv has SHA-256
+# fdb9fc82f3cae21f5fb29afdb4ec867811b51b716bb5d8936296712fe2679934 (true of origin/main 5aa966e457d5c73516c41a358bb06aeb10f11219).
+# Source: the join logs of fixed-profile Parallel ordering sample runs 49175009366 (identity, workflow 68f39992),
+# 49178467879 (one-percent, workflow 5aa966e4) and 49180264439 (two-and-a-half-percent, workflow 5aa966e4),
+# read 2026-12-13 with gh run view <run> --log. All three report these ten totals for 7e282d91 on that sample.
+# The serial Ordering sample run 49150477977 reports the same 163882836 total by a different script (historical.tsv).
+# A, B and C are the same revision, so each build's total is the A total, and every per-position count of B and C equals A's.
+runner	A_nodes	B_nodes	C_nodes
+0	16408950	16408950	16408950
+1	18111443	18111443	18111443
+2	17604103	17604103	17604103
+3	15246890	15246890	15246890
+4	17137156	17137156	17137156
+5	17026834	17026834	17026834
+6	16557962	16557962	16557962
+7	15598842	15598842	15598842
+8	15855440	15855440	15855440
+9	14335216	14335216	14335216

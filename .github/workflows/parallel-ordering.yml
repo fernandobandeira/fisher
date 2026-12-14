@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: Fixed experiment profile
+        description: Comparison profile
         required: true
         type: choice
         default: identity
@@ -13,6 +13,13 @@ on:
           - two-and-a-half-percent
           - gain
           - regression
+          - development
+      base:
+        description: Full lower-case base commit hash (development only)
+        type: string
+      measured:
+        description: Full lower-case measured commit hash (development only)
+        type: string
 
 concurrency:
   group: parallel-ordering-sample
@@ -37,10 +44,12 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Build and measure the fixed profile
+      - name: Build and measure the comparison
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
+          BASE_REVISION: ${{ inputs.base }}
+          MEASURED_REVISION: ${{ inputs.measured }}
           SAMPLE_RUNNER: ${{ matrix.runner }}
         run: |
           ORDERING_RUSTUP_HOME=$(mktemp -d "$RUNNER_TEMP/parallel-ordering-rustup.XXXXXX")
@@ -71,6 +80,8 @@ jobs:
         shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
+          BASE_REVISION: ${{ inputs.base }}
+          MEASURED_REVISION: ${{ inputs.measured }}
         run: |
           python3 -I strength/parallel-ordering -- "$PROFILE" join "$RUNNER_TEMP/parallel-ordering" |
             tee -a "$GITHUB_STEP_SUMMARY"

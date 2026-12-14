@@ -7,6 +7,9 @@ strength. The clocked SPRT uses SPRT bounds fixed before play to settle
 claims of strength. Both run separately from `scripts/check`. See
 [Evidence](../docs/evidence.md).
 
+Start with the [parallel ordering comparison](parallel-ordering.md#routine-development-feedback)
+for advisory development timing where the measurement rules allow it.
+
 ## What is here
 
 | Path | What it holds |
@@ -110,9 +113,9 @@ Identify the run that supplied the verdict.
   Any follow-up to resolve a marginal first run must use one of these routes,
   even if its result is clear. Otherwise, bring the marginal run to the owner.
   Do not dispatch again in search of a clear result. At the pace measured
-  [on the depths from `21772ab9`](#on-the-depths-from-21772ab9), a paired
-  run would exceed the job limit. No pass has been timed yet
-  [on the depths from `9e7dad8a`](#on-the-depths-from-9e7dad8a).
+  [on the depths from `21772ab9`](#on-the-depths-from-21772ab9) and
+  [on the depths from `9e7dad8a`](#on-the-depths-from-9e7dad8a), a paired
+  run would exceed the job limit.
 
 Use the classification printed beside the percentage. The script classifies
 the exact change before rounding the displayed percentage. If runs of the same
@@ -124,8 +127,8 @@ The workflow builds the base twice and runs five self-comparisons. Divide each
 absolute median gap by the base median and round the largest up to a whole
 percent. Calibration takes 70 full-sample runs, including 10 warm-ups, and
 allows up to 300 minutes. Calibration finished within that limit at the
-depths from `9772649`. At the pace measured on the depths from `21772ab9`,
-it would take longer.
+depths from `9772649`. At the pace measured on the depths from `21772ab9`
+or from `9e7dad8a`, it would take longer.
 
 Set `calibrate_first` with a measured revision for a calibration check before
 measurement on the same runner. The recorded threshold still governs. If the
@@ -172,15 +175,52 @@ bring a marginal result on any other CPU model to the owner.
 #### On the depths from `9e7dad8a`
 
 On 2026-12-13 fisher-zdr6 derived the sample's depths again on `9e7dad8a`
-(see [The earlier depths](#the-earlier-depths)). Nothing has been timed at
-these depths. The five self-comparisons of `5db01b76` and the estimates
-based on the first run's pass time apply to the depths from `21772ab9`.
+(see [The earlier depths](#the-earlier-depths)). The five self-comparisons
+of `5db01b76` and the estimates based on their first run's pass time apply
+to the depths from `21772ab9`. The five runs below were timed at the depths
+from `9e7dad8a`.
 
-Five hosted self-comparisons at the depths from `9e7dad8a` are still to
-come. Each is an **Ordering sample** run, through the usual measurement, of
-the commit that puts these depths on `main` against itself. fisher-zdr6
-fixes how they are read, before any of them is dispatched. No result is
-recorded here until all five have finished.
+On these depths, the first hosted self-comparison measured about 409 s per
+pass (a base median of 408.576 s) on AMD EPYC 7763, the recorded CPU model.
+At that pace, a calibration (70 passes) would take about 477 minutes and
+`calibrate_first` with a measurement (84 passes) about 572 minutes. Both
+estimates exceed the 300-minute job limit. Each of the five runs below used
+the usual measurement (14 passes).
+
+fisher-zdr6 fixed how the runs are read at 18:57 UTC on 2026-12-13, before
+the first was dispatched, by the method of D180. The recorded 1% threshold
+stands on these depths if all five hosted self-comparison gaps are at most
+1%. If any gap exceeds 1%, or cannot be told apart from 1%, take no marginal
+time verdict on this sample and bring the runs to the owner. Each
+**Ordering sample** run compared `7e282d9125a1b1f20e6c7afa0f68e46417f0dae0`,
+the commit that put these depths on `main`, against itself through the
+usual measurement. Both builds reported **163,882,836 nodes** in every run.
+
+All five were dispatched at 19:01 UTC on 2026-12-13 and ran one at a time.
+The first started at once, and the fifth finished at 02:24 UTC on
+2026-12-14. Each finished on its first attempt, and none was repeated or
+replaced.
+
+| Hosted run | CPU model | Base median | Measured median | Measured time change |
+|---|---|---|---|---|
+| [49150477977](https://github.com/fernandobandeira/fisher/actions/runs/49150477977) | AMD EPYC 7763 | 408.576 s | 409.339 s | +0.1867% |
+| [49150480910](https://github.com/fernandobandeira/fisher/actions/runs/49150480910) | AMD EPYC 9V74 | 321.833 s | 321.669 s | -0.0509% |
+| [49150483850](https://github.com/fernandobandeira/fisher/actions/runs/49150483850) | Intel Xeon Platinum 8573C | 430.963 s | 430.462 s | -0.1163% |
+| [49150486602](https://github.com/fernandobandeira/fisher/actions/runs/49150486602) | Intel Xeon 6975P-C | 319.456 s | 319.598 s | +0.0444% |
+| [49150489542](https://github.com/fernandobandeira/fisher/actions/runs/49150489542) | AMD EPYC 7763 | 407.635 s | 406.533 s | -0.2704% |
+
+The largest absolute gap was **0.2704%**, in the fifth run. Every gap was
+below 1%, the largest by more than 0.7 of a percentage point, so the
+recorded **1%** threshold stands on these depths. Two of the five runs, the
+first and the fifth, used the recorded CPU model (AMD EPYC 7763). The other
+three each used a different model.
+
+The five runs settle only that the recorded threshold is kept for the
+sample at these depths. They are not a calibration, and they measure no
+change to the search. At the pace above, `calibrate_first` does not fit in
+a job on these depths either, so the paragraph that closes
+[On the depths from `21772ab9`](#on-the-depths-from-21772ab9) applies here
+too.
 
 ### Hosted qualification
 
@@ -279,8 +319,8 @@ The depths from `9e7dad8a` run from 5 to 10 (5 at 5, 103 at 6, 160 at 7, 26
 at 8, 3 at 9, 3 at 10; 2,028 in all). Against the depths from `21772ab9`,
 32 of the 300 changed: one fell by 1 and 31 rose by 1. On `9e7dad8a` the
 sample takes 143,760,183 nodes at the depths from `21772ab9` and 163,882,836
-at its own; node totals are exact. No time is recorded at these depths; see
-[On the depths from `9e7dad8a`](#on-the-depths-from-9e7dad8a).
+at its own; node totals are exact. The times measured at these depths are
+under [On the depths from `9e7dad8a`](#on-the-depths-from-9e7dad8a).
 
 The sample with the depths from `9772649` is `strength/ordering-sample.tsv`
 at `09ee0854`. To reproduce it, draw with the revision that supplied its

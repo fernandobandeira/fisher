@@ -1,0 +1,26 @@
+# Staged for fisher-z7pg on 2026-12-13 by an agent that does not implement it.
+# Source: the ticket fisher-z7pg (owner scope, comment of 2026-12-14 in fisher-py8z) and, for reachability,
+# git for-each-ref --contains=<commit> refs/remotes/origin/ and git cat-file -t, read 2026-12-13 at origin/main 5aa966e457d5c73516c41a358bb06aeb10f11219.
+# option is the workflow's profile choice: development is the new option; identity is a fixed profile.
+# A dash means the input is empty. <sp> and <lf> stand for a leading or trailing space or line feed around the value.
+# Every refused case is refused before any build, names the input, and reports no ratio or change.
+case	option	base	measured	outcome	why
+identical	development	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	accept	Equal revisions are allowed. A, B and C are three builds of one revision.
+distinct-on-main	development	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	5aa966e457d5c73516c41a358bb06aeb10f11219	accept	Both are full lower-case commit hashes reachable from origin/main.
+retained-branch	development	71271d6d95932e902325605eaab2aba706b7269a	0cbf54983cb21507f239dfcfa9bda29ca4c4fe35	accept	0cbf5498 is reachable only from origin/fisher-f1mu-history. Any origin branch counts. The sample is still the checkout's, not 71271d6d's.
+base-missing	development	-	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	refuse	No implicit default for the base.
+measured-missing	development	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	-	refuse	No implicit default for the measured revision.
+both-missing	development	-	-	refuse	No implicit defaults.
+short-hash	development	7e282d91	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	refuse	Revisions are full 40-character hashes.
+long-hash	development	7e282d9125a1b1f20e6c7afa0f68e46417f0dae00	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	refuse	41 characters.
+upper-case	development	7E282D9125A1B1F20E6C7AFA0F68E46417F0DAE0	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	refuse	Lower case only. The input is not normalised.
+padded	development	<sp>7e282d9125a1b1f20e6c7afa0f68e46417f0dae0<lf>	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	refuse	The input is not trimmed.
+branch-name	development	main	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	refuse	No branch names.
+remote-branch-name	development	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	origin/fisher-f1mu-history	refuse	No branch names, even of retained branches.
+symbolic	development	HEAD	HEAD~1	refuse	No symbolic revisions.
+unknown-object	development	0000000000000000000000000000000000000000	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	refuse	Well formed but names no object in the repository.
+tree-object	development	b1e734aab5df77576e44936383eb716a6b661c5b	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	refuse	The tree of 5aa966e4: an object, not a commit.
+unreachable	development	(a commit that exists in the checkout but on no origin branch)	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	refuse	Both revisions must be reachable from origin's branches. A test makes this commit locally.
+fixed-with-base	identity	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	-	refuse	A fixed profile takes no revision inputs. Supplying one is ambiguous.
+fixed-with-measured	identity	-	7e282d9125a1b1f20e6c7afa0f68e46417f0dae0	refuse	As above.
+fixed-without-inputs	identity	-	-	accept	The fixed profiles are unchanged.

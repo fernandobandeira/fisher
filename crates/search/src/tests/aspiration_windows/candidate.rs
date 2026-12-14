@@ -234,7 +234,7 @@ pub(super) fn interruption(
         "the refusal did not occur at the chosen callback"
     );
     go.check_record(stop.depth, &interrupted)?;
-    check_kept(&go, stop, &interrupted, windowed.is_some())?;
+    check_kept(&go, stop, windowed.is_some())?;
     check_refusal(number, &interrupted, bounds)?;
     if windowed.is_some() {
         let expected = run
@@ -304,12 +304,7 @@ fn refusal(
     Ok((refuse_at, attempt.bounds))
 }
 
-fn check_kept(
-    go: &Go<'_>,
-    stop: &Interruption,
-    interrupted: &ObservedDepth,
-    candidate: bool,
-) -> TestResult {
+fn check_kept(go: &Go<'_>, stop: &Interruption, candidate: bool) -> TestResult {
     let (kept, saved) = go
         .last
         .as_ref()
@@ -336,32 +331,15 @@ fn check_kept(
         saved.variations.first().ok_or("no retained variation")?.1,
         "interruption changed the remembered variation"
     );
-    check_interrupted_storage(go, interrupted, expected.score, candidate);
-    Ok(())
-}
-
-fn check_interrupted_storage(
-    go: &Go<'_>,
-    interrupted: &ObservedDepth,
-    expected_score: Option<i32>,
-    candidate: bool,
-) {
-    let expected_slot = interrupted
-        .record
-        .root_writes
-        .last()
-        .map_or(interrupted.slot_before, |write| write.slot_after);
-    assert_eq!(
-        interrupted.slot_after, expected_slot,
-        "actual root slot after interruption"
-    );
+    // check_record replayed writes and replacement through the interrupted return.
     if candidate {
         assert_eq!(
             super::adapter::remembered_score(&go.order),
-            expected_score,
+            expected.score,
             "interruption changed the remembered score at return"
         );
     }
+    Ok(())
 }
 
 fn check_refusal(number: usize, interrupted: &ObservedDepth, bounds: (i32, i32)) -> TestResult {

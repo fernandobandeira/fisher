@@ -6,7 +6,8 @@ use std::cmp::Reverse;
 use rules::{Move, Position};
 
 use super::{
-    Go, ObservedDepth, TestResult, audit::Audit, data::ResultKind, move_text, score_value,
+    Go, ObservedDepth, TestResult, audit::Audit, data::ResultKind, move_text, score_prefix,
+    score_value,
 };
 use crate::{
     CHECKMATE,
@@ -50,6 +51,9 @@ pub(super) fn check(
     }
     let mut tree = Tree {
         root: &go.run.root.position,
+        directories: go.run.root.directories,
+        depth,
+        exact_scores: vec![None; record.plays.len()],
         record,
         audit,
         moves: &moves,
@@ -78,6 +82,9 @@ pub(super) fn check(
 
 struct Tree<'a> {
     root: &'a Position,
+    directories: &'static [&'static str],
+    depth: u8,
+    exact_scores: Vec<Option<i32>>,
     record: &'a Record,
     audit: &'a Audit,
     moves: &'a [Vec<usize>],
@@ -146,6 +153,7 @@ impl Tree<'_> {
                 count,
                 preferred,
                 cutoff: None,
+                best_returned: None,
                 interrupted: false,
             },
         )?;
@@ -279,6 +287,11 @@ impl Tree<'_> {
                             ranking.cutoff.is_none() && ranking.places.is_empty(),
                             "fail-low returned above its floor"
                         );
+                        assert_eq!(
+                            ranking.best_returned,
+                            Some(value),
+                            "fail-low did not return its best observed bound"
+                        );
                     }
                     ResultKind::Exact => {
                         Self::exact_root_score(go, attempt, ranking, value, root.has_variation)?
@@ -392,7 +405,7 @@ impl Tree<'_> {
         } else {
             played.full
         };
-        let first = self.child(*first, &played, first_bounds)?;
+        let first = self.child(*first, &played, first_bounds, played.narrow)?;
         let needs_retry = played.narrow
             && first.is_some_and(|score| played.full.0 < score && score < played.full.1);
         assert_eq!(
@@ -402,7 +415,15 @@ impl Tree<'_> {
             played.play
         );
         let score = if let Some(retry) = retry {
-            self.child(retry, &played, played.full)?
+            let wider = self.child(retry, &played, played.full, true)?;
+            // D190: the first sound bound established a score above the
+            // parent's effective floor. A wider fail-low contradicts it.
+            assert!(
+                wider.is_none_or(|score| score < played.full.1),
+                "play {}: wider retry contradicted the first return {first:?}: {wider:?}",
+                played.play,
+            );
+            wider
         } else {
             first
         };
@@ -414,6 +435,7 @@ impl Tree<'_> {
         index: usize,
         played: &PlayedMove<'_>,
         bounds: (i32, i32),
+        check_bound: bool,
     ) -> TestResult<Option<i32>> {
         let attempt = self.entered(index)?;
         let parent = self
@@ -445,10 +467,84 @@ impl Tree<'_> {
             self.main_search(index, &attempt, &position, played.previous)?;
         }
         match attempt.outcome {
-            Some(Outcome::Score(score)) => Ok(Some(score)),
+            Some(Outcome::Score(score)) => {
+                if check_bound || attempt.remaining == 0 {
+                    self.check_reply_score(played.play, &attempt, score)?;
+                }
+                Ok(Some(score))
+            }
             Some(Outcome::Interrupted) => Ok(None),
             _ => Err("reply did not return a score or interruption".into()),
         }
+    }
+
+    fn check_reply_score(&mut self, play: usize, attempt: &Attempt, score: i32) -> TestResult {
+        let exact = self.exact_reply(play, attempt.ply)?;
+        let sound = match ResultKind::from_score(score, attempt.bounds) {
+            ResultKind::Exact => score == exact,
+            ResultKind::FailLow => score >= exact,
+            ResultKind::FailHigh => score <= exact,
+        };
+        if sound {
+            return Ok(());
+        }
+        let path = self
+            .record
+            .variation(play)
+            .ok_or("missing reply variation")?;
+        Err(format!(
+            "D190 play {play}, ply {}: {} returned {score} at {:?}, independent score {exact}",
+            attempt.ply,
+            path.into_iter()
+                .map(move_text)
+                .collect::<Vec<_>>()
+                .join(" "),
+            attempt.bounds,
+        )
+        .into())
+    }
+
+    fn exact_reply(&mut self, play: usize, ply: u8) -> TestResult<i32> {
+        if let Some(exact) = *self.exact_scores.get(play).ok_or("missing reply score")? {
+            return Ok(exact);
+        }
+        let position = self.audit.position(self.root, Reached::By(play))?;
+        let earlier = self.earlier_positions(play)?;
+        // D128 cannot probe at the horizon. Reuse the prefix reference
+        // without repeating its D137 root decision for every horizon call.
+        let directories = if ply < self.depth {
+            self.directories
+        } else {
+            super::table_rules::EMPTY
+        };
+        let root_score = score_prefix(directories, &earlier, position, self.depth)
+            .ok_or("missing independent prefix score")?;
+        let exact = if ply.is_multiple_of(2) {
+            root_score
+        } else {
+            -root_score
+        };
+        *self
+            .exact_scores
+            .get_mut(play)
+            .ok_or("missing reply score")? = Some(exact);
+        Ok(exact)
+    }
+
+    fn earlier_positions(&self, play: usize) -> TestResult<Vec<Position>> {
+        let mut path = Vec::new();
+        let mut next = Reached::By(play);
+        while let Reached::By(index) = next {
+            next = self
+                .record
+                .plays
+                .get(index)
+                .ok_or("no ancestor for reply")?
+                .from;
+            path.push(*self.audit.position(self.root, next)?);
+        }
+        path.reverse();
+        Ok(path)
     }
 
     fn main_search(
@@ -642,6 +738,7 @@ struct RootRanking {
     count: usize,
     preferred: Option<usize>,
     cutoff: Option<i32>,
+    best_returned: Option<i32>,
     interrupted: bool,
 }
 
@@ -670,6 +767,7 @@ impl RootRanking {
             self.interrupted = true;
             return true;
         };
+        self.best_returned = Some(self.best_returned.map_or(score, |best| best.max(score)));
         if score >= beta {
             self.cutoff = Some(score);
             return true;

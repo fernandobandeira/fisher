@@ -253,8 +253,11 @@ pub(crate) enum Bypass {
     DepthBelowFive,
     SeveralRequested,
     Ranked,
+    /// This go has no completed depth immediately before the requested depth.
     NoPreviousDepth,
+    /// The adjacent completed depth has no principal variation.
     NoPreviousVariation,
+    /// The adjacent completed depth has no exact score.
     NoPreviousScore,
     PreviousMate,
     PreviousTableScore,
@@ -264,11 +267,16 @@ pub(crate) enum Bypass {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum RootReason {
+    /// Placeholder used by the retained search before the candidate has a start decision.
     Retained,
     Bypass(Vec<Bypass>),
     Narrow,
-    AfterFailLow { second: bool },
-    AfterFailHigh { second: bool },
+    AfterFailLow {
+        second: bool,
+    },
+    AfterFailHigh {
+        second: bool,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -334,6 +342,7 @@ pub(crate) struct Record {
     /// `leave` called for an attempt that was not the innermost open one.
     pub(crate) unbalanced: usize,
     pub(crate) roots: Vec<RootAttempt>,
+    pub(crate) ranking_starts: usize,
     pub(crate) ranking_plays: Vec<Move>,
     pub(crate) probes: Vec<SuccessfulProbe>,
     pub(crate) probe_calls: Vec<ProbeCall>,
@@ -535,7 +544,10 @@ impl Drop for Ranking {
 }
 
 pub(crate) fn ranking() -> Ranking {
-    with_recorder(|recorder| recorder.ranking = recorder.observe_root);
+    with_recorder(|recorder| {
+        recorder.ranking = recorder.observe_root;
+        recorder.record.ranking_starts += usize::from(recorder.ranking);
+    });
     Ranking
 }
 

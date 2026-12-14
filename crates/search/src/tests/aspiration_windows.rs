@@ -47,6 +47,7 @@ struct Go<'a> {
     order: MoveOrderMemory,
     table: TranspositionTable,
     tables: Option<Tablebase>,
+    prepared_tablebase: bool,
     eligible: Vec<Move>,
     ranks: Option<CommittedRanks>,
     last: Option<(u8, FinishedResult)>,
@@ -58,6 +59,7 @@ struct Go<'a> {
 struct ObservedDepth {
     result: Option<FinishedResult>,
     hits: u64,
+    first_preparation: bool,
     record: Record,
     slot_before: Option<RootEntry>,
     slot_after: Option<RootEntry>,
@@ -103,6 +105,7 @@ impl<'a> Go<'a> {
             order: MoveOrderMemory::with_tablebase_probing(TablebaseProbing::default(), &eligible),
             table,
             tables,
+            prepared_tablebase: false,
             eligible,
             ranks,
             last: None,
@@ -121,6 +124,8 @@ impl<'a> Go<'a> {
     fn search(&mut self, depth: u8, refuse_at: Option<u64>) -> TestResult<ObservedDepth> {
         let slot_before = self.slot();
         let callbacks_before = self.callbacks;
+        let first_preparation = depth > 0 && self.tables.is_some() && !self.prepared_tablebase;
+        self.prepared_tablebase |= first_preparation;
         let table_before = self.table.observed_image();
         let killers_before = self.order.killers.clone();
         let history_before = self.order.history.clone();
@@ -144,6 +149,7 @@ impl<'a> Go<'a> {
         Ok(ObservedDepth {
             result,
             hits,
+            first_preparation,
             record,
             slot_before,
             slot_after: self.slot(),
@@ -455,43 +461,7 @@ impl<'a> Go<'a> {
             offered.is_some() || offered_at_root.is_empty(),
             "restricted or ranked root offered a write"
         );
-        let expected_slot = if self.table.entries.is_empty() {
-            None
-        } else if let Some(offer) = offered {
-            let enough_before_fifty_move_rule =
-                self.run.root.position.halfmove_clock() + u64::from(depth) < 100;
-            Some(if enough_before_fifty_move_rule {
-                offer
-            } else {
-                let slot = observed
-                    .record
-                    .roots
-                    .first()
-                    .and_then(|root| root.before.slot);
-                RootEntry {
-                    movement: offer.movement,
-                    ..slot
-                        .filter(|entry| entry.score.is_some())
-                        .unwrap_or(RootEntry {
-                            score: None,
-                            ..offer
-                        })
-                }
-            })
-        } else {
-            // A descendant can reach the same hash. Its write has its own ply
-            // and normal table replacement policy, including on restricted roots.
-            observed
-                .record
-                .root_writes
-                .last()
-                .map_or(observed.slot_before, |write| write.slot_after)
-        };
-        assert_eq!(
-            observed.slot_after, expected_slot,
-            "{} depth {depth}: actual root slot",
-            self.run.name
-        );
+        // check_record already replayed replacement through the actual return.
         actual.and_then(|entry| entry.score.map(|(score, _)| (score, entry.depth)))
     }
 
@@ -639,17 +609,10 @@ impl<'a> Go<'a> {
             "{} depth {depth}: no observed root search",
             self.run.name
         );
+        let rank_hits = self.check_ranking_plays(depth, observed)?;
         let drawn = check_plays(&self.run.root, depth, record)?;
         let audit = audit::check(self, observed, depth)?;
         tree::check(self, observed, &audit, depth, &drawn)?;
-        self.check_ranking_plays(record);
-        let rank_hits = if matches!(self.order.root_tablebase, RootTablebase::Ranked(_))
-            && self.last.is_none()
-        {
-            u64::try_from(self.eligible.len())?
-        } else {
-            0
-        };
         assert_eq!(
             observed.hits,
             rank_hits + u64::try_from(record.probes.len())?,
@@ -889,22 +852,32 @@ impl<'a> Go<'a> {
         );
     }
 
-    fn check_ranking_plays(&self, record: &Record) {
-        if matches!(self.order.root_tablebase, RootTablebase::Ranked(_)) && self.last.is_none() {
-            let mut ranking: Vec<_> = record
-                .ranking_plays
-                .iter()
-                .copied()
-                .map(move_text)
-                .collect();
-            let mut eligible: Vec<_> = self.eligible.iter().copied().map(move_text).collect();
-            ranking.sort_unstable();
-            eligible.sort_unstable();
-            assert_eq!(
-                ranking, eligible,
-                "root ranks did not probe the eligible moves"
+    fn check_ranking_plays(&self, depth: u8, observed: &ObservedDepth) -> TestResult<u64> {
+        let plays = &observed.record.ranking_plays;
+        let starts = observed.record.ranking_starts;
+        if !observed.first_preparation {
+            assert!(
+                starts == 0 && plays.is_empty(),
+                "{} depth {depth}: ranked root moves again after preparation ({starts} starts, {} plays)",
+                self.run.name,
+                plays.len()
             );
+            return Ok(0);
         }
+        assert!(starts <= 1, "repeated ranking within the first preparation");
+        if self.ranks.is_none() {
+            return Ok(0);
+        }
+        assert_eq!(starts, 1, "missing root ranking preparation");
+        let mut ranking: Vec<_> = plays.iter().copied().map(move_text).collect();
+        let mut eligible: Vec<_> = self.eligible.iter().copied().map(move_text).collect();
+        ranking.sort_unstable();
+        eligible.sort_unstable();
+        assert_eq!(
+            ranking, eligible,
+            "root ranks did not probe the eligible moves"
+        );
+        Ok(u64::try_from(self.eligible.len())?)
     }
 }
 
@@ -1097,6 +1070,7 @@ fn check_terminal(go: &mut Go<'_>) -> TestResult {
     assert!(observed.record.plays.is_empty() && observed.record.root_writes.is_empty());
     assert!(observed.record.probe_calls.is_empty() && observed.record.probes.is_empty());
     assert_eq!(observed.hits, 0, "terminal stalemate does not count a hit");
+    assert_eq!(go.check_ranking_plays(1, &observed)?, 0);
     audit::check(go, &observed, 1)?;
     Ok(())
 }

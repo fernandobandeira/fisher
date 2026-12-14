@@ -81,6 +81,64 @@ pub(super) fn check(
         .map_or(Ok(()), |_| Err(failures.join("\n").into()))
 }
 
+#[test]
+fn the_candidate_rejects_the_retained_placeholder_for_either_start() -> TestResult {
+    use super::{data, decision::check_attempt_reason};
+
+    let runs = data::runs()?;
+    for (name, narrow, diagnostic) in [
+        (
+            "fail-high-fresh",
+            false,
+            "full bounds need an observed bypass reason",
+        ),
+        ("fail-high", true, "expected Narrow"),
+    ] {
+        let run = runs
+            .iter()
+            .find(|run| run.name == name)
+            .ok_or("missing staged start run")?;
+        let (depth, wanted) = run
+            .depths
+            .iter()
+            .find_map(|(&depth, expected)| {
+                let attempt = expected.attempts.first()?;
+                (narrow == (attempt.reason == "narrow start")).then_some((depth, attempt))
+            })
+            .ok_or("missing staged first attempt")?;
+
+        let depth = depth.to_string();
+        let count = run.requested.get().to_string();
+        let mode = if narrow { "narrow" } else { "full" };
+        let input = data_lines(WORKED)
+            .find_map(|fields| match fields.as_slice() {
+                ["start", at, requested, clipped, "no", previous, kind, _, ..]
+                    if *at == depth
+                        && *requested == count
+                        && *clipped == count
+                        && *kind == mode =>
+                {
+                    Some(start_input(at, requested, clipped, "no", previous))
+                }
+                _ => None,
+            })
+            .ok_or("no worked context for the staged start")??;
+        let reasons = wanted.reason.strip_prefix("full: ").unwrap_or("-");
+        check_attempt_reason(&input, wanted, &staged_start(narrow, reasons)?)?;
+        let Err(error) = check_attempt_reason(&input, wanted, &RootReason::Retained) else {
+            return Err(
+                format!("candidate accepted the retained placeholder on a {mode} start").into(),
+            );
+        };
+        let error = error.to_string();
+        assert!(
+            error.contains("Retained") && error.contains(diagnostic),
+            "{mode}: {error}"
+        );
+    }
+    Ok(())
+}
+
 fn start_input(
     depth: &str,
     requested: &str,

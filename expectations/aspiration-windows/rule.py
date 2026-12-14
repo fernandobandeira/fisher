@@ -51,10 +51,11 @@ def start(depth, requested, clipped, ranked, previous, fault=None):
     """("narrow", []) or ("full", reasons).
 
     `previous` is None when the same go finished no depth before, or a dict
-    with the depth it finished last, its score, the origin tags of the
-    selected score (the score of the move that depth keeps first under D73,
-    not the union over every tied move: the coordinator's reading 1 of
-    2026-12-14 13:18 UTC, Beads comment 3f90c89e), whether its principal
+    with the depth it finished last, its score, the origin of the selected
+    score (the source of the variation the search selected under the move that
+    depth keeps first under D73; not the union over every tied move or every
+    optimal variation: 3f90c89e as the coordinator settled it after 330c285f;
+    "unresolved" when that source is not known), whether its principal
     variation is nonempty, the tablebase hits of that depth, and whether
     the root is restricted."""
     reasons = []
@@ -86,10 +87,11 @@ def start(depth, requested, clipped, ranked, previous, fault=None):
     tags = previous["tags"]
     if is_mate(previous["score"]) and fault != "mate-ignored":
         reasons.append("mate distance at d-1")
-    elif len(tags) > 1 and not tags <= ordinary:
-        # The selected move's own score is reached by lines of more than one
-        # kind, and which one the search keeps depends on the order of equal
-        # replies: the origin is unresolved (3f90c89e, reading 1).
+    elif "unresolved" in tags:
+        # The source of the selected score is not known. The source is the
+        # variation the search selected (the coordinator's settlement of
+        # 3f90c89e after 330c285f); other optimal variations with other sources
+        # never make a known source unresolved.
         reasons.append("origin of the selected score at d-1 unresolved")
     elif tags & TABLEBASE and fault != "tablebase-ignored":
         reasons.append("tablebase score at d-1")

@@ -3,6 +3,8 @@
 # start  depth  requested  clipped  ranked  previous(depth:score:origin)  start  reasons  what
 # attempts  s  v  count  (low,high):outcome ...
 # select  kept-at-depth-3  tied-at-depth-4(move=origin, legal order)  kept-at-depth-4  its-origin  start  reasons  what
+# variation  sources-of-the-kept-move's-optimal-variations(comma-separated)  source-of-the-selected-variation  start  reasons  what
+# The origin unresolved means the selected score's source is not known, never that other variations exist.
 start	4	1	1	no	3:50:eval	full	depth below 5	depth 4 never narrows
 start	5	1	1	no	4:50:eval	narrow	-	depth 5 after depth 4 of the same go
 start	6	1	1	no	5:50:eval	narrow	-	depth 6 after depth 5
@@ -22,10 +24,10 @@ start	5	1	1	no	4:0:eval	narrow	-	an evaluation of 0
 start	5	1	1	no	4:1:eval	narrow	-	an evaluation of 1
 start	5	1	1	no	4:-1:eval	narrow	-	an evaluation of -1
 start	5	1	1	no	4:0:rule	narrow	-	a draw by rule
-start	5	1	1	no	4:0:eval+tb-exact	full	origin of the selected score at d-1 unresolved	0 reached by an evaluation and by a tablebase draw
+start	5	1	1	no	4:0:unresolved	full	origin of the selected score at d-1 unresolved	0 whose selected variation is not known: no verified source (staged at c925dbda as eval+tb-exact)
 start	5	1	1	no	4:0:stalemate	full	origin at d-1 not known to be ordinary	0 from a stalemate (origin not named by the rule)
 start	5	1	1	no	4:0:second-occurrence	full	origin at d-1 not known to be ordinary	0 from a second occurrence (D121), not a draw by rule
-start	5	1	1	no	4:0:rule+tb-exact	full	origin of the selected score at d-1 unresolved	the kept move's own 0 reached by a draw by rule and a table draw
+start	5	1	1	no	4:0:unresolved	full	origin of the selected score at d-1 unresolved	the kept move's 0 with no verified source for its selected variation (staged at 330c285f as rule+tb-exact)
 start	5	1	1	no	4:12751:eval	narrow	-	the largest evaluation
 start	5	1	1	no	4:-12751:eval	narrow	-	the smallest evaluation
 select	b	a=tb-exact b=rule	b	rule	narrow	-	kept b is a draw by rule; a, first in legal order, is a table draw
@@ -33,9 +35,18 @@ select	a	a=tb-exact b=rule	a	tb-exact	full	tablebase score at d-1	kept a is a ta
 select	-	a=rule b=tb-exact	a	rule	narrow	-	no kept move: legal order keeps a, a draw by rule
 select	-	a=tb-exact b=rule	a	tb-exact	full	tablebase score at d-1	no kept move: legal order keeps a, a table draw
 select	c	a=rule b=tb-exact	a	rule	narrow	-	kept c is no longer best: legal order keeps a
-select	b	a=eval b=rule+tb-exact	b	rule+tb-exact	full	origin of the selected score at d-1 unresolved	kept b is reached by two kinds of line: unresolved
+select	b	a=eval b=unresolved	b	unresolved	full	origin of the selected score at d-1 unresolved	kept b's selected variation is not known: unresolved (staged at 330c285f as rule+tb-exact)
 select	a	a=eval b=second-occurrence	a	eval	narrow	-	kept a is an evaluation of 0; b a second occurrence
 select	b	a=stalemate b=rule	b	rule	narrow	-	kept b is a draw by rule; a ends in stalemate
+variation	rule,tb-exact	rule	narrow	-	the selected variation is a draw by rule; another is a table draw
+variation	rule,tb-exact	tb-exact	full	tablebase score at d-1	the selected variation is a table draw; another is a draw by rule
+variation	eval,tb-exact	eval	narrow	-	the selected variation stands pat; another is a table draw
+variation	eval,tb-exact	tb-exact	full	tablebase score at d-1	the selected variation is a table draw; another stands pat
+variation	rule,second-occurrence	rule	narrow	-	the selected variation is a draw by rule; another a second occurrence
+variation	rule,second-occurrence	second-occurrence	full	origin at d-1 not known to be ordinary	the selected variation is a second occurrence
+variation	eval,stalemate	eval	narrow	-	the selected variation stands pat; another ends in stalemate
+variation	eval,rule	eval	narrow	-	both sources ordinary
+variation	rule,tb-exact	unresolved	full	origin of the selected score at d-1 unresolved	the selected variation is not known
 attempts	0	0	1	(-32,32):exact
 attempts	0	31	1	(-32,32):exact
 attempts	0	-31	1	(-32,32):exact

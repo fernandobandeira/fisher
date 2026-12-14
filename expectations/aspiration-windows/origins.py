@@ -6,7 +6,7 @@ fisher-2a6.3's checks nor fisher-2a6.4, on python-chess 1.11.2 and Python
 closed bounds. This file gives the origin a window reads (the score of the
 move a depth keeps first under D73) again, by another route: the plain
 negamax of ../syzygy/search/reference.py, with no bounds and no pruning,
-rewritten to carry the set of origins of every line that reaches the score
+rewritten to carry the set of origins of every variation that reaches the score
 instead of the variations. Its rules are that reference's own functions
 (draw_by_rule, Tables.wdl, Tables.bound, the evaluation, in_capture_group),
 with D121 added as derive.py adds it, so the score it returns must equal
@@ -100,6 +100,90 @@ class Origins:
         if upper is not None and score >= upper:
             return upper, (tags | {"tb-bound"}) if score == upper else frozenset({"tb-bound"})
         return score, tags
+
+    # ------------------------------------------------------------ variations
+
+    def variations_past_the_horizon(self, board, ply):
+        """(score, [(moves, source)]): every optimal variation from here."""
+        moves = list(board.legal_moves)
+        if not moves:
+            value, tags = self.terminal(board, ply)
+            return value, [([], next(iter(tags)))]
+        if board.is_check():
+            best, found = None, []
+        else:
+            # Standing pat ends the variation here, with the evaluation.
+            best, found = self.reference.evaluation(board), [([], "eval")]
+            moves = [m for m in moves if self.reference.in_capture_group(board, m)]
+        for move in moves:
+            board.push(move)
+            drawn = self.drawn(board)
+            if drawn:
+                child, below = 0, [([], drawn)]
+            else:
+                child, below = self.variations_past_the_horizon(board, ply + 1)
+            board.pop()
+            child = -child
+            extended = [([move] + variation, source) for variation, source in below]
+            if best is None or child > best:
+                best, found = child, extended
+            elif child == best:
+                found = found + extended
+        return best, found
+
+    def variations_inside(self, board, remaining, ply):
+        """(score, [(moves, source)]): every optimal variation from here, as
+        negamax scores it. A variation that ends at a table's answer ends at the
+        position probed."""
+        drawn = self.drawn(board)
+        if drawn:
+            return 0, [([], drawn)]
+        if remaining == 0:
+            return self.variations_past_the_horizon(board, ply)
+        lower = upper = None
+        wdl = self.tables.wdl(board, remaining)
+        if wdl is not None:
+            kind, bound = self.tables.bound(wdl, ply)
+            if kind == "lower":
+                lower = bound
+            elif kind == "upper":
+                upper = bound
+            else:
+                return bound, [([], "tb-exact")]
+        moves = list(board.legal_moves)
+        if not moves:
+            value, tags = self.terminal(board, ply)
+            score, found = value, [([], next(iter(tags)))]
+        else:
+            score, found = None, []
+            for move in moves:
+                board.push(move)
+                child, below = self.variations_inside(board, remaining - 1, ply + 1)
+                board.pop()
+                child = -child
+                extended = [([move] + variation, source) for variation, source in below]
+                if score is None or child > score:
+                    score, found = child, extended
+                elif child == score:
+                    found = found + extended
+        for bound, beyond in ((lower, lambda s, b: s < b), (upper, lambda s, b: s > b)):
+            if bound is None:
+                continue
+            if beyond(score, bound):
+                return bound, [([], "tb-bound")]
+            if score == bound:
+                return bound, found + [([], "tb-bound")]
+        return score, found
+
+    def root_move_variations(self, board, move, depth):
+        """(score for the root's side, [(moves from the root, source)]):
+        every optimal variation of `move` at `depth`, through its leaf."""
+        board.push(move)
+        try:
+            score, found = self.variations_inside(board, depth - 1, 1)
+        finally:
+            board.pop()
+        return -score, [([move] + variation, source) for variation, source in found]
 
     def root_move(self, board, move, depth):
         """(score for the side to move at the root, origin tags) of `move`."""

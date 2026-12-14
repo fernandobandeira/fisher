@@ -42,7 +42,7 @@ run	cursed-win	cursed-win	1	-	none	1-5	settled	1 from a cursed win: full bounds
 run	mates-next-restricted	mates-next	1	b1a1,b1b2,b1c1	none	1-5	settled	searchmoves b1a1 b1b2 b1c1: depth 5 ties all three at a mate; D73 keeps b1c1, last in legal order, first; no root entry
 run	mates-next-restricted-two-variations	mates-next	2	b1a1,b1b2,b1c1	none	1-5	settled	the same with two variations: b1c1, then b1a1 first in legal order; b1b2, tied, is third and left out
 run	selected-origin	selected-origin	1	b2b5,c1b1	none	1-5	settled	the kept move b2b5 is a draw by rule while the tied c1b1 is also a table draw: a window starts at depth 5 (the union of origins would give full bounds)
-run	ambiguous-draw-restricted	ambiguous-draw	1	g6g7,g5f4	none	1-5	settled	searchmoves g6g7 g5f4: D73 keeps g6g7, whose own score at depth 4 is reached by a draw by rule and a table draw: unresolved, full bounds
+run	ambiguous-draw-restricted	ambiguous-draw	1	g6g7,g5f4	none	1-5	conditional: depth 5 follows the source of the variation selected at depth 4 (variations.tsv)	searchmoves g6g7 g5f4: D73 keeps g6g7, whose optimal variations at depth 4 end in a table draw or a draw by rule; depth 5 is full or narrow by the variation selected
 run	ranked-empty	ranked	1	-	empty	1-6	settled	a ranked root with slots: full bounds, and no exact root write at any depth
 run	fail-high-fresh-again	fail-high	1	-	after fail-high-empty	5	settled	depth 5 first in a new go on the table fail-high-empty left: the root entry there (886 at depth 6) never centres it, so full bounds
 attempt	fail-high	1	1	-2147483647	2147483647	exact	198	full: depth below 5; no finished depth d-1 in this go
@@ -654,7 +654,7 @@ rank	ambiguous-draw-restricted	3	1	g6g7	0	rule	the only best
 attempt	ambiguous-draw-restricted	4	1	-2147483647	2147483647	exact	0	full: depth below 5
 finish	ambiguous-draw-restricted	4	0	g5f4,g6g7	none
 rank	ambiguous-draw-restricted	4	1	g6g7	0	rule+tb-exact	kept from the last finished depth (D73)
-attempt	ambiguous-draw-restricted	5	1	-2147483647	2147483647	exact	0	full: origin of the selected score at d-1 unresolved
+attempt	ambiguous-draw-restricted	5	1	-2147483647	2147483647	exact	0	full: tablebase score at d-1 (if the variation selected at d-1 ends in tb-exact; variations.tsv)
 finish	ambiguous-draw-restricted	5	0	g5f4,g6g7	none
 rank	ambiguous-draw-restricted	5	1	g6g7	0	tb-exact	kept from the last finished depth (D73)
 attempt	ranked-empty	1	1	-2147483647	2147483647	exact	-	full: depth below 5; tablebase rank at the root

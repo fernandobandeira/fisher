@@ -1,0 +1,10 @@
+# Depths whose start depends on the variation the search selected at d-1, for fisher-2a6.3.
+# Written by derive.py from origins.py and rule.py; see README.md, "Conditional starts".
+# variation  run  depth(d-1)  kept-move  number  moves(from the root, space-separated UCI, through the leaf)  source  start-at-d
+# branch  run  depth(d)  source  number  low  high  outcome  exact-score-of-the-depth  reason
+# The reported variation of depth d-1 must equal one complete variation; depth d must then follow that source's branch.
+variation	ambiguous-draw-restricted	4	g6g7	1	g6g7 f1c4 g5f5	tb-exact	full
+variation	ambiguous-draw-restricted	4	g6g7	2	g6g7 f1c4 g7g8q c4g8 g5f5	rule	narrow
+variation	ambiguous-draw-restricted	4	g6g7	3	g6g7 f1c4 g7g8r c4g8 g5f5	rule	narrow
+branch	ambiguous-draw-restricted	5	tb-exact	1	-2147483647	2147483647	exact	0	full: tablebase score at d-1
+branch	ambiguous-draw-restricted	5	rule	1	-32	32	exact	0	narrow start

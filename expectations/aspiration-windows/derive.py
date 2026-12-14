@@ -116,8 +116,10 @@ ROOTS = {
 # depths: the depths searched in order on that memory, e.g. "1-6" or "1-3,5".
 # table: "none" (no slot), "empty" (slots, no entry) or "after <run>" (the
 # table that run left, searched again by a new go).
-# standing: "settled", or "settled: <reading>" where the run rests on a
-# reading of the rule the coordinator gave in 3f90c89e (no run is open).
+# standing: "settled", "settled: <reading>" where the run rests on a
+# reading of the rule the coordinator gave in 3f90c89e, or "conditional:
+# ..." where a depth's start follows the variation selected at d-1 (variations.tsv).
+# No run is open.
 RUNS = {
     "fail-high": ("fail-high", 1, (), "none", "1-6", "settled", "one failure at 5, two at 6"),
     "fail-high-empty": ("fail-high", 1, (), "empty", "1-6", "settled", "the same with an empty table"),
@@ -171,9 +173,10 @@ RUNS = {
     "selected-origin": ("selected-origin", 1, ("b2b5", "c1b1"), "none", "1-5", "settled",
                         "the kept move b2b5 is a draw by rule while the tied c1b1 is also a table draw: a window "
                         "starts at depth 5 (the union of origins would give full bounds)"),
-    "ambiguous-draw-restricted": ("ambiguous-draw", 1, ("g6g7", "g5f4"), "none", "1-5", "settled",
-                                  "searchmoves g6g7 g5f4: D73 keeps g6g7, whose own score at depth 4 is reached by "
-                                  "a draw by rule and a table draw: unresolved, full bounds"),
+    "ambiguous-draw-restricted": ("ambiguous-draw", 1, ("g6g7", "g5f4"), "none", "1-5",
+                                  "conditional: depth 5 follows the source of the variation selected at depth 4 (variations.tsv)",
+                                  "searchmoves g6g7 g5f4: D73 keeps g6g7, whose optimal variations at depth 4 end in a "
+                                  "table draw or a draw by rule; depth 5 is full or narrow by the variation selected"),
     "ranked-empty": ("ranked", 1, (), "empty", "1-6", "settled",
                      "a ranked root with slots: full bounds, and no exact root write at any depth"),
     "fail-high-fresh-again": ("fail-high", 1, (), "after fail-high-empty", "5", "settled",
@@ -203,6 +206,10 @@ DERIVE_FAULTS = {
     "union-origin": "the origin a window reads is the union over every tied best move, not the kept move's own",
     "no-retention": "ties are ranked in legal order alone: the move of the last finished depth is not kept first (D73)",
     "python-chess-order": "ties follow python-chess's legal order instead of fisher's",
+    "mixed-always-full": "a kept move whose optimal variations have different sources gives full bounds whatever variation was "
+                         "selected (the reading of 330c285f)",
+    "mixed-always-narrow": "a kept move whose optimal variations have different sources starts a window whatever variation was "
+                           "selected",
 }
 
 
@@ -414,9 +421,93 @@ def ranking(moves, kept, order, fault=None):
 SELECTED = set()
 
 
-def run_lines(name, scores, fault=None):
+# The optimal variations of a kept move, per (root, depth, move), from origins.py.
+VARIATIONS = {}
+
+
+def kept_variations(scores, root, depth, move):
+    """Every optimal variation of the kept `move` at `depth`, each checked on its
+    own (check_line), as [(moves, source)]."""
+    key = (root, depth, move)
+    if key not in VARIATIONS:
+        reference = syzygy_reference()
+        board = scores[root].board
+        directories = [str(d) for d in TABLES[ROOTS[root][2]]]
+        tables = reference.Tables(directories) if directories else reference.NO_TABLES
+        if not reference.probes_inside(board, tables):
+            tables = reference.NO_TABLES
+        finder = origins.Origins(reference, tables, len(board.move_stack), second_occurrence)
+        value, found = finder.root_move_variations(board, move, depth)
+        value = to_fisher(value, reference.MATE)
+        mine = {m: v for m, v, _ in scores[root].depths[depth]}[move]
+        if value != mine:
+            raise SystemExit(f"{root} depth {depth} {move.uci()}: the variations score {value}, minimax.py {mine}")
+        for moves, source in found:
+            check_variation(root, board, depth, moves, source, value)
+        VARIATIONS[key] = found
+    return VARIATIONS[key]
+
+
+def check_variation(root, board, depth, moves, source, score):
+    """A variation's endpoint, checked on python-chess and the tables directly:
+    every move is legal; no position before the leaf ends the variation (a draw
+    by rule, a second occurrence, or a table's exact answer inside the
+    depth); past the horizon a move is a capture or a promotion to a queen,
+    or the side to move is in check; the leaf is what `source` says; and the
+    leaf's value, seen from the root, is `score`."""
+    def fail(why):
+        raise SystemExit(f"{root} depth {depth} variation {' '.join(m.uci() for m in moves)} ({source}): {why}")
+    directories = TABLES[ROOTS[root][2]]
+    tables = minimax.Tables(directories) if directories else None
+    searcher = minimax.Minimax(tables)
+    position = board.copy()
+    searcher.root_index = len(position.move_stack)
+    for ply, move in enumerate(moves, 1):
+        if move not in position.legal_moves:
+            fail(f"{move.uci()} is not legal")
+        if ply > depth and not (position.is_check() or position.is_capture(move) or move.promotion == chess.QUEEN):
+            fail(f"{move.uci()} is past the horizon and neither a capture, a promotion to a queen nor out of check")
+        position.push(move)
+        last = ply == len(moves)
+        drawn = searcher.drawn(position)
+        probe = None
+        if tables is not None and depth - ply >= 1 and not drawn:
+            probe = tables.probe(position, depth - ply, ply)
+        if not last and (drawn or (probe and probe[0] == "exact")):
+            fail(f"the variation should end after {move.uci()}")
+    ply = len(moves)
+    if source in ("rule", "second-occurrence"):
+        if searcher.drawn(position) != source:
+            fail("the leaf is not that draw")
+        leaf = 0
+    elif source == "tb-exact":
+        probe = tables.probe(position, depth - ply, ply) if tables is not None and depth - ply >= 1 else None
+        if not probe or probe[0] != "exact":
+            fail("the leaf is not a table's exact answer inside the depth")
+        leaf = probe[1]
+    elif source in ("mate", "stalemate"):
+        if position.legal_moves.count() or (source == "mate") != position.is_check():
+            fail("the leaf is not that terminal position")
+        leaf = ply - minimax.CHECKMATE if source == "mate" else 0
+    elif source == "eval":
+        if ply < depth or position.is_check():
+            fail("standing pat needs the horizon and no check")
+        leaf = minimax.pesto.evaluate(position)
+    else:
+        fail("no check for this source")
+    if (leaf if ply % 2 == 0 else -leaf) != score:
+        fail(f"the leaf gives {leaf}, not {score} from the root")
+
+
+def run_lines(name, scores, fault=None, conditional=None):
     """The lines of one run: per depth, its start, attempts, finish and the
-    ranked places it reports."""
+    ranked places it reports. A depth whose start depends on which optimal
+    variation of the kept move at d-1 the search selected (coordinator,
+    2026-12-14, after 330c285f) puts that move's variations and one branch of
+    attempts per source in `conditional` (variations.tsv); runs.tsv keeps the
+    branch with full bounds."""
+    if conditional is None:
+        conditional = []
     root, requested, searchmoves, table, depths, _, _ = RUNS[name]
     board = scores[root].board
     lines = []
@@ -441,6 +532,8 @@ def run_lines(name, scores, fault=None):
         clipped = min(requested, len(moves))
         top, best, tags = minimax.best(moves)
         attempts = rule.depth_attempts(depth, requested, clipped, False, previous, top, fault)
+        if previous is not None and previous.get("variations") and previous["depth"] == depth - 1:
+            attempts = conditional_attempts(name, depth, requested, clipped, previous, top, fault, conditional)
         for number, (low, high, outcome, reason) in enumerate(attempts, 1):
             lines.append(("attempt", name, str(depth), str(number), str(low), str(high), outcome, str(top), reason))
         entry = "none" if restricted else f"exact {top} at depth {depth}"
@@ -456,6 +549,12 @@ def run_lines(name, scores, fault=None):
         read = tags if fault == "union-origin" else places[0][2]
         previous = {"depth": depth, "score": top, "tags": read, "pv": True,
                     "hits": scores[root].hits[depth], "restricted": restricted}
+        # A kept score whose optimal variations have sources of more than one
+        # kind: the source is the variation the search selected, so the next
+        # depth is conditional on it (variations.tsv).
+        if (fault != "union-origin" and depth + 1 in searched and depth + 1 >= 5
+                and len(read) > 1 and not read <= rule.ORDINARY):
+            previous["variations"] = (kept, kept_variations(scores, root, depth, kept))
     for run, depth, number in INTERRUPTS:
         if run != name:
             continue
@@ -470,6 +569,37 @@ def run_lines(name, scores, fault=None):
         finish = [line for line in lines if line[0] == "finish" and line[2] == str(before)][0]
         lines.append(("interrupt", name, str(depth), str(number), str(before), finish[3], finish[4], finish[5]))
     return lines
+
+
+def conditional_attempts(name, depth, requested, clipped, previous, top, fault, conditional):
+    """One branch of attempts per source of the kept move's variations at d-1.
+    Returns the branch runs.tsv shows: the first with full bounds, or the
+    only one if every branch starts alike."""
+    kept, found = previous["variations"]
+    sources = list(dict.fromkeys(source for _, source in found))
+    mixed = any(source in rule.ORDINARY for source in sources) and any(s not in rule.ORDINARY for s in sources)
+    branches = {}
+    for source in sources:
+        read = frozenset({source})
+        if fault == "mixed-always-full" and mixed:
+            read = frozenset(sources)
+        if fault == "mixed-always-narrow" and mixed:
+            read = frozenset({"eval"})
+        given = dict(previous, tags=read)
+        branches[source] = rule.depth_attempts(depth, requested, clipped, False, given, top, fault)
+    starts = {source: "full" if attempts[0][3].startswith("full") else "narrow" for source, attempts in branches.items()}
+    if len(set(starts.values())) == 1:
+        return branches[sources[0]]
+    for number, (moves, source) in enumerate(found, 1):
+        conditional.append(("variation", name, str(depth - 1), kept.uci(), str(number), " ".join(m.uci() for m in moves),
+                            source, starts[source]))
+    for source in sources:
+        for number, (low, high, outcome, reason) in enumerate(branches[source], 1):
+            conditional.append(("branch", name, str(depth), source, str(number), str(low), str(high), outcome,
+                                str(top), reason))
+    shown = next(source for source in sources if starts[source] == "full")
+    return [(low, high, outcome, f"{reason} (if the variation selected at d-1 ends in {shown}; variations.tsv)")
+            for low, high, outcome, reason in branches[shown]]
 
 
 def roots_lines(scores):
@@ -515,10 +645,12 @@ WORKED_STARTS = [
     (5, 1, 1, False, (4, 1, "eval"), "an evaluation of 1"),
     (5, 1, 1, False, (4, -1, "eval"), "an evaluation of -1"),
     (5, 1, 1, False, (4, 0, "rule"), "a draw by rule"),
-    (5, 1, 1, False, (4, 0, "eval+tb-exact"), "0 reached by an evaluation and by a tablebase draw"),
+    (5, 1, 1, False, (4, 0, "unresolved"), "0 whose selected variation is not known: no verified source "
+     "(staged at c925dbda as eval+tb-exact)"),
     (5, 1, 1, False, (4, 0, "stalemate"), "0 from a stalemate (origin not named by the rule)"),
     (5, 1, 1, False, (4, 0, "second-occurrence"), "0 from a second occurrence (D121), not a draw by rule"),
-    (5, 1, 1, False, (4, 0, "rule+tb-exact"), "the kept move's own 0 reached by a draw by rule and a table draw"),
+    (5, 1, 1, False, (4, 0, "unresolved"), "the kept move's 0 with no verified source for its selected variation "
+     "(staged at 330c285f as rule+tb-exact)"),
     (5, 1, 1, False, (4, 12751, "eval"), "the largest evaluation"),
     (5, 1, 1, False, (4, -12751, "eval"), "the smallest evaluation"),
 ]
@@ -532,9 +664,26 @@ WORKED_SELECTIONS = [
     (None, (("a", "rule"), ("b", "tb-exact")), "no kept move: legal order keeps a, a draw by rule"),
     (None, (("a", "tb-exact"), ("b", "rule")), "no kept move: legal order keeps a, a table draw"),
     ("c", (("a", "rule"), ("b", "tb-exact")), "kept c is no longer best: legal order keeps a"),
-    ("b", (("a", "eval"), ("b", "rule+tb-exact")), "kept b is reached by two kinds of line: unresolved"),
+    ("b", (("a", "eval"), ("b", "unresolved")), "kept b's selected variation is not known: unresolved "
+     "(staged at 330c285f as rule+tb-exact)"),
     ("a", (("a", "eval"), ("b", "second-occurrence")), "kept a is an evaluation of 0; b a second occurrence"),
     ("b", (("a", "stalemate"), ("b", "rule")), "kept b is a draw by rule; a ends in stalemate"),
+]
+
+# The source of the kept move's score is that of the variation the search
+# selected among its optimal variations (coordinator, 2026-12-14, after
+# 330c285f): (sources of the optimal variations, source of the selected variation or
+# "unresolved", what). Depth 5 then starts from depth 4 at 0.
+WORKED_VARIATIONS = [
+    (("rule", "tb-exact"), "rule", "the selected variation is a draw by rule; another is a table draw"),
+    (("rule", "tb-exact"), "tb-exact", "the selected variation is a table draw; another is a draw by rule"),
+    (("eval", "tb-exact"), "eval", "the selected variation stands pat; another is a table draw"),
+    (("eval", "tb-exact"), "tb-exact", "the selected variation is a table draw; another stands pat"),
+    (("rule", "second-occurrence"), "rule", "the selected variation is a draw by rule; another a second occurrence"),
+    (("rule", "second-occurrence"), "second-occurrence", "the selected variation is a second occurrence"),
+    (("eval", "stalemate"), "eval", "the selected variation stands pat; another ends in stalemate"),
+    (("eval", "rule"), "eval", "both sources ordinary"),
+    (("rule", "tb-exact"), "unresolved", "the selected variation is not known"),
 ]
 
 WORKED_SCORES = [0, 1, -1, 150, -12751, 12751]
@@ -586,6 +735,16 @@ def worked_lines(fault=None):
         kind, reasons = rule.start(5, 1, 1, False, given, fault)
         lines.append(("select", kept or "-", " ".join(f"{move}={tags}" for move, tags in tied), first[0],
                       "+".join(sorted(first[2])), kind, "; ".join(reasons) or "-", what))
+    for sources, selected, what in WORKED_VARIATIONS:
+        mixed = any(s in rule.ORDINARY for s in sources) and any(s not in rule.ORDINARY for s in sources)
+        read = frozenset({selected})
+        if fault == "mixed-always-full" and mixed:
+            read = frozenset(sources)
+        if fault == "mixed-always-narrow" and mixed:
+            read = frozenset({"eval"})
+        given = {"depth": 4, "score": 0, "tags": read, "pv": True}
+        kind, reasons = rule.start(5, 1, 1, False, given, fault)
+        lines.append(("variation", ",".join(sources), selected, kind, "; ".join(reasons) or "-", what))
     finals = [99995, -99995, 19996, -19996]
     for s in WORKED_SCORES:
         for v in [s + offset for offset in WORKED_OFFSETS] + finals:
@@ -617,12 +776,21 @@ HEADERS = {
         "# rank  run  depth  place  move  score  origin-of-this-move  why   (D73, fisher's legal order; place 1 is kept)",
         "# The root entry is the exact write the search offers for the root, not what a slot holds.",
     ],
+    "variations.tsv": [
+        "# Depths whose start depends on the variation the search selected at d-1, for fisher-2a6.3.",
+        "# Written by derive.py from origins.py and rule.py; see README.md, \"Conditional starts\".",
+        "# variation  run  depth(d-1)  kept-move  number  moves(from the root, space-separated UCI, through the leaf)  source  start-at-d",
+        "# branch  run  depth(d)  source  number  low  high  outcome  exact-score-of-the-depth  reason",
+        "# The reported variation of depth d-1 must equal one complete variation; depth d must then follow that source's branch.",
+    ],
     "worked.tsv": [
         "# The rule's arithmetic on chosen numbers, not positions, for fisher-2a6.3.",
         "# Written by derive.py from rule.py; see README.md.",
         "# start  depth  requested  clipped  ranked  previous(depth:score:origin)  start  reasons  what",
         "# attempts  s  v  count  (low,high):outcome ...",
         "# select  kept-at-depth-3  tied-at-depth-4(move=origin, legal order)  kept-at-depth-4  its-origin  start  reasons  what",
+        "# variation  sources-of-the-kept-move's-optimal-variations(comma-separated)  source-of-the-selected-variation  start  reasons  what",
+        "# The origin unresolved means the selected score's source is not known, never that other variations exist.",
     ],
 }
 
@@ -648,12 +816,14 @@ def all_scores():
 
 def files(scores, fault=None):
     runs = run_header_lines()
+    conditional = []
     for name in RUNS:
-        runs.extend(run_lines(name, scores, fault))
+        runs.extend(run_lines(name, scores, fault, conditional))
     return {
         "roots.tsv": render("roots.tsv", roots_lines(scores)),
         "runs.tsv": render("runs.tsv", runs),
         "worked.tsv": render("worked.tsv", worked_lines(fault)),
+        "variations.tsv": render("variations.tsv", conditional),
     }
 
 
@@ -699,6 +869,10 @@ def decisive(name, text):
             fields = fields[:7]
         if name == "worked.tsv" and fields[0] == "select":
             fields = fields[:4] + fields[5:6]
+        if name == "worked.tsv" and fields[0] == "variation":
+            fields = fields[:4]
+        if name == "variations.tsv" and fields[0] == "branch":
+            fields = fields[:-1]
         lines.append("\t".join(fields))
     return lines
 
@@ -722,10 +896,12 @@ def controls():
     for fault, what in list(rule.FAULTS.items()) + list(DERIVE_FAULTS.items()):
         broken = files(scores, fault)
         found = {name: first_difference(decisive(name, staged[name]), decisive(name, broken[name]))
-                 for name in ("runs.tsv", "worked.tsv")}
+                 for name in ("runs.tsv", "variations.tsv", "worked.tsv")}
         reason_only = not any(found.values()) and any(staged[name] != broken[name] for name in found)
         if found["runs.tsv"]:
             status, first = "caught by runs.tsv", found["runs.tsv"]
+        elif found["variations.tsv"]:
+            status, first = "caught by variations.tsv", found["variations.tsv"]
         elif found["worked.tsv"]:
             status, first = "worked only", found["worked.tsv"]
         else:

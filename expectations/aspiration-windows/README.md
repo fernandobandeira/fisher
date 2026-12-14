@@ -27,6 +27,16 @@ and adds, all within this folder:
 - corrected prose on counts, publication, `go mate`, storage and
   interruption ("What the checks of fisher-2a6.3 observe").
 
+A third commit by the same stager, still before any check was committed,
+replaces one part of the second: how a kept move whose optimal variations have
+sources of different kinds starts the next depth. The second commit read
+such a move as unresolved and gave full bounds. The coordinator settled
+the ambiguity of `3f90c89e` afterwards: the source is that of the variation the
+search actually selected under the kept move. The third commit stages the
+starts conditionally on that variation ("Conditional starts", [`variations.tsv`](variations.tsv)).
+It replaces only that extension; the first staging's inputs and every
+other value stand.
+
 Every value of the first staging is unchanged. Its own `derive.py
 --check` still reproduces it at `c925dbda`. Compared line by line with
 what this revision writes, every line it staged is still there with the
@@ -58,10 +68,11 @@ The software is python-chess 1.11.2 on Python 3.9.6.
 | [`minimax.py`](minimax.py) | Alpha-beta between closed bounds, with the origin of every score. |
 | [`legal_order.py`](legal_order.py) | Fisher's legal order, written again from the source of the `rules` crate, for the ties of D73. |
 | [`origins.py`](origins.py) | The origin of a kept score again, by the reference's plain negamax with no pruning. |
-| [`derive.py`](derive.py) | Writes the three value files. `--check` exits 1 if any of them differs from what it writes. `--controls` runs the broken copies, of the rule (`rule.FAULTS`) and of this staging's reading (`DERIVE_FAULTS`). |
+| [`derive.py`](derive.py) | Writes the four value files. `--check` exits 1 if any of them differs from what it writes. `--controls` runs the broken copies, of the rule (`rule.FAULTS`) and of this staging's reading (`DERIVE_FAULTS`). |
 | [`roots.tsv`](roots.tsv) | 25 roots, and each root move's score and origin at each depth from 1 to 5 or 6. |
 | [`runs.tsv`](runs.tsv) | 39 runs. For each depth of each run: its attempts, their bounds and outcomes, its finished score, best moves and root entry, and its ranked places. Also 12 interruptions. |
-| [`worked.tsv`](worked.tsv) | The rule on numbers chosen by hand, not on positions: 25 starts, 8 selections and 102 attempt sequences. |
+| [`variations.tsv`](variations.tsv) | The depths whose start depends on the variation the search selected at `d - 1`: each complete optimal variation of the kept move, its source, and the attempts that follow from each source ("Conditional starts"). |
+| [`worked.tsv`](worked.tsv) | The rule on numbers chosen by hand, not on positions: 25 starts, 8 selections, 9 selected variations and 102 attempt sequences. |
 
 ## Reproduce
 
@@ -69,7 +80,7 @@ From this directory, with python-chess 1.11.2:
 
 ```sh
 python3 -m venv venv && venv/bin/pip install chess==1.11.2
-venv/bin/python -I derive.py --check      # the three files unchanged; about 16 minutes here
+venv/bin/python -I derive.py --check      # the four files unchanged; about 16 minutes here
 venv/bin/python -I derive.py --controls   # every broken copy caught; about 16 minutes
 ```
 
@@ -110,15 +121,20 @@ What `rule.py` encodes, from `80c773b8`:
   the next attempt follows. After a second failure of any kind come full
   bounds.
 
-**The origin of `s`.** The coordinator's reading 1 of `3f90c89e`: `s`
-has the origin of the selected finished score, the score of the move
-depth `d - 1` keeps first under D73. It is not the union over every move
-that ties at the best score. If that move's own score is reached by lines
-of more than one kind (for example a draw by rule and a table draw), the
-line the search keeps depends on the order of equal replies, so the
-origin is unresolved and full bounds follow. Nothing here chooses among
-equal replies. `derive.py` ranks every finished depth under D73 ("Ties
-and legal order") and gives `rule.py` the kept move's own tags. Reading
+**The origin of `s`.** The coordinator's reading 1 of `3f90c89e`, as the
+coordinator settled it after `330c285f`: `s` has the source of the
+selected finished score, the score of the move depth `d - 1` keeps first
+under D73, including the continuation the search actually chose under
+that move. It is not the union over every move that ties at the best
+score, nor over every optimal variation of the kept move. Another optimal variation
+with another source does not make a known source unresolved, and pruned
+replies need not be searched to find one. Full bounds follow only when
+the selected source is genuinely unknown (the `unresolved` inputs of
+`worked.tsv`). Where the kept move's optimal variations have sources that give
+different starts, the next depth is conditional on the variation selected
+("Conditional starts"). Nothing here chooses that variation. `derive.py` ranks
+every finished depth under D73 ("Ties and legal order") and gives
+`rule.py` the kept move's own origin, or one source per branch. Reading
 2: a probe elsewhere in the tree is no reason to bypass a window. Readings
 3 and 4: a stalemate and a second occurrence (D121) at 0 are neither an
 evaluation nor a draw by rule, so each gives full bounds.
@@ -145,7 +161,8 @@ worst; eight pawns, each a pawn or a promoted queen on its best square;
 and a queen, two rooks, two bishops and two knights on their best
 squares. Any other piece of the other side subtracts at least 47. The
 opening sum is 12,751, and the endgame sum is 11,369. Every endpoint of
-an attempt therefore lies within ±12,879, below the tablebase band
+a narrow attempt therefore lies within ±12,879 (a full attempt's are
+±2,147,483,647), below the tablebase band
 (19,745) and the mate band (99,745). `worked.tsv` stages both extremes
 (`start ... 4:12751:eval narrow` and its negative, and the attempt
 sequences about `s = ±12751`).
@@ -162,8 +179,9 @@ Two kinds of case, never mixed:
   where no natural root was found or needed: offsets of exactly ±32 and
   ±128 from `s`, both extremes of the evaluation, a mate or table score as
   `v`, starts whose `d - 1` origin no natural run keeps (a stalemate, a
-  second occurrence, an evaluation that ties a table draw), and the
-  selection of the origin among tied moves. They test a check's own model of
+  second occurrence, a selected score whose source is not known), the
+  selection of the origin among tied moves, and the source of the
+  selected variation among a move's optimal variations. They test a check's own model of
   the rule, not the search. No position stands behind them, and none is
   claimed.
 
@@ -229,9 +247,11 @@ makes. Lines split at tabs:
   - Depths are the depths searched in order, for example `1-6` or `1-3,5`.
     `1-3,5` means depth 4 is never searched, so depth 5 has no finished
     depth 4 in its `go`.
-  - The standing is `settled`, or `settled: <reading>` where it rests on
-    a reading of `3f90c89e` ("Readings of the coordinator"). No run is
-    open.
+  - The standing is `settled`, `settled: <reading>` where it rests on a
+    reading of `3f90c89e` ("Readings of the coordinator"), or
+    `conditional: <depth> follows ...` where a depth's start depends on
+    the variation selected at the depth before ("Conditional starts"). No run
+    is open.
 - `attempt`: run, depth, number, low, high, outcome, the depth's exact
   score, reason. Low and high are the root's bounds from its side to move.
   The outcome is `fail-low`, `fail-high` or `exact`. The exact score is
@@ -292,18 +312,25 @@ are the same plain minimax values. See "Tables" below.
 | D73: a tie across the last requested place | `mates-next-restricted-two-variations` depth 5: b1c1, then b1a1; b1b2, tied, is left out |
 | Interruption during an attempt | the twelve `interrupt` lines (below), four of them with a transposition table |
 | Ambiguous origin, unrelated probes | `ambiguous-draw`, `unrelated-probes` (both settled by `3f90c89e`) |
-| The kept move's origin, not the union | `selected-origin` (window), `ambiguous-draw-restricted` (unresolved within the kept move: full) |
+| The kept move's origin, not the union | `selected-origin` (window) |
+| The source of the selected variation, not of every optimal variation | `ambiguous-draw-restricted` depth 5, conditional (`variations.tsv`): full after the table-draw variation, a window after either draw-by-rule variation |
 
 ## worked.tsv
 
 - `start`: depth, requested, clipped, ranked, the previous depth as
   `depth:score:origin` (`-` for none), `narrow` or `full`, the reasons,
-  what it shows.
+  what it shows. The origin `unresolved` is an input chosen by hand: the
+  source of the selected score is not known. It never stands for a move
+  that has optimal variations of more than one source.
 - `select`: the move kept at depth 3 (`-` for none), every move tied at
   the best score of depth 4 as `move=origin` in fisher's legal order (all
   score 0), the move depth 4 keeps under D73, its own origin, then
   whether depth 5 starts `narrow` or `full`, the reasons and what it
   shows. The moves are labels `a`, `b`, `c`, not moves of a position.
+- `variation`: the sources of the kept move's optimal variations (comma-separated
+  tags, no spaces), the source of the variation the search selected (one tag,
+  or `unresolved`), whether depth 5 starts `narrow` or `full` from depth
+  4 at 0, the reasons and what it shows.
 - `attempts`: `s`, `v`, the number of attempts, then each attempt as
   `(low,high):outcome`. `s` takes the values 0, 1, -1, 150, 12751 and
   -12751. `v` takes `s` plus each offset in 0, ±31, ±32, ±33, ±127,
@@ -431,9 +458,11 @@ first windowed depth of each run.
    | `fail-high-again` | 6 | 3 (full, on the retained table) | depth 5: 265, `f5f6` |
 
    `N` decides no result: it only places the stop. Each of the four
-   attempts named with a table finishes exact, so it plays each of the
-   root's five legal moves (an exact result needs every root move's
-   score), and its record has an ask after an accepted play inside it
+   attempts named with a table finishes exact, so it considers every
+   eligible root move and plays each of the five (an exact result needs
+   each move searched, though a bound below the best suffices and not
+   every move's exact score), and its record has an ask after an accepted
+   play inside it
    whatever the table holds. A retry that fails high can end after one
    play if an entry answers below it, which is why none is named with a
    table. If the uninterrupted record has no ask inside a named attempt,
@@ -532,8 +561,9 @@ Three broken readings show the ranking is observed (`DERIVE_FAULTS`,
 
 - `no-retention` (legal order alone) ranks e5f4 first at depth 3 of
   `lower-equality`, where D73 keeps e5f5 from depth 2, and b1a1 first at
-  depth 5 of `mates-next-restricted`. It also turns depth 5 of
-  `selected-origin` to full bounds (below);
+  depth 5 of `mates-next-restricted`. It also makes depth 5 of
+  `selected-origin` conditional, with full bounds after the table-draw
+  variation (below);
 - `python-chess-order` ranks b1b2 second at depth 5 of
   `mates-next-restricted-two-variations`.
 
@@ -541,12 +571,14 @@ Three broken readings show the ranking is observed (`DERIVE_FAULTS`,
 
 `ambiguous-draw-restricted` tries the case the review named: searchmoves
 g6g7 and g5f4. D73 keeps g6g7 from depth 1 on (-107, then a draw by rule
-at depths 2 and 3), and at depth 4 g6g7 and g5f4 tie at 0. But g6g7's own
-score at depth 4 is reached by a draw by rule and by a table draw
-(`rule+tb-exact`): which of the two lines the search keeps depends on the
-order of Black's equal replies. That origin is unresolved, so depth 5 is
-full, as the union would give too. It does not tell the two readings
-apart. At depth 4 of `ambiguous-draw` no tied move has a single ordinary
+at depths 2 and 3), and at depth 4 g6g7 and g5f4 tie at 0. g6g7's own
+score at depth 4 has three optimal variations, all through g6g7 f1c4. They part
+at White's third ply, not at a reply of Black's: g5f5 ends in a table
+draw, and g7g8q or g7g8r, each answered by c4g8 and then g5f5, ends in a
+draw by rule. Depth 5 therefore follows the variation the search selected
+("Conditional starts"): full bounds after the table draw, `(-32, 32)`
+after either draw by rule. The union over the tied moves gives full bounds
+whichever variation is selected. At depth 4 of `ambiguous-draw` no tied move has a single ordinary
 origin (g5f5 `tb-exact`, g5f4 and g6g7 `rule+tb-exact`), so no
 restriction of that root can.
 
@@ -573,7 +605,9 @@ At depth 4 the kept score is a draw by rule, so depth 5 starts
 `(-32, 32)` and finishes exact 0 in one attempt. The union over the tied
 moves would include the table draw and give full bounds (`union-origin`
 in "Controls"). Without D73 retention, c1b1 would be kept from depth 3,
-its origin unresolved, and depth 5 full (`no-retention`). The root is not
+and its optimal variations at depth 4 end in a draw by rule and a table draw,
+so depth 5 would be conditional, full after the table-draw variation
+(`no-retention`). The root is not
 ranked: `../../test-data/syzygy/` has no table for its five pieces
 (KRvKNP), and `derive.py` asks the reference's `probes_inside`, as for
 every root.
@@ -589,8 +623,104 @@ depth of 5 or more reads (the place 1 of each depth `d - 1`),
 reference's plain negamax and no pruning (on the rules of
 `../syzygy/search/reference.py`, with D121 added). `derive.py` stops if
 the score or the set of origins differs. Both carry the origins of every
-line that reaches the score, so a move whose own score has two origins is
-reported as such by both, and is never resolved by choosing one.
+variation that reaches the score, so a move whose own score has two origins is
+reported as such by both. Neither chooses a variation; where the sources give
+different starts, `variations.tsv` stages one branch per source.
+
+## Conditional starts
+
+Staged in a third commit, still before any check was committed. It
+replaces one part of the second commit (`330c285f`), not the first
+staging's inputs. The second commit read a kept move whose optimal variations
+have sources of different kinds as unresolved and gave full bounds. The
+coordinator settled the ambiguity in `3f90c89e` on 2026-12-14, after
+`330c285f`, as an interpretation of the rule of `80c773b8`, not a change
+to it:
+
+- The source of `s` is the source of the actual selected finished score,
+  including the continuation the search actually chose under the selected
+  move.
+- Another optimal continuation with a different source does not make a
+  known source unresolved. Pruned replies need not be searched to collect
+  a union.
+- Full bounds remain required when the source is genuinely unknown, as in
+  the `unresolved` starts of `worked.tsv`. A search may not declare its
+  source unresolved when its actual source can be verified.
+
+So where the kept move's optimal variations at `d - 1` have sources that give
+different starts at `d`, the start depends on the variation the search
+selected, and the staged value is conditional. Nothing here chooses or
+pins the variation; a check reads which variation the search selected and holds it
+to that variation's branch.
+
+**How the variations are found.** [`origins.py`](origins.py)
+(`root_move_variations`) enumerates every optimal variation of the kept move with
+the reference's plain negamax and no pruning, on the rules of
+`../syzygy/search/reference.py` with D121 added. Its score must equal
+`minimax.py`'s. A variation ends where the search stops: an evaluation (stand
+pat past the horizon), a draw by rule, a second occurrence, a stalemate, a
+mate, or a table probe. An exact probe ends a variation, so a variation through a
+position the tables answer exactly stops there and never continues past
+it. A table bound equal to the score ends a variation as `tb-bound`.
+`derive.py` (`check_variation`) then verifies each variation on its own: every move
+is legal; past the horizon each move is a capture or a queen promotion,
+or the side to move is in check; no earlier position on it ends the
+search (a draw, or an exact probe with depth remaining); its last position
+gives the stated source; and the value there, signed for the side to
+move, equals the kept score. A shorter variation that ends legitimately is
+enumerated and staged as its own variation.
+
+**variations.tsv.** Lines split at tabs. Moves inside a field are UCI,
+separated by single spaces.
+
+- `variation`: run, depth `d - 1`, the kept move, the variation's number, the moves
+  from the root through the last move of the variation, the variation's source (one
+  tag), and whether depth `d` starts `narrow` or `full` after it.
+- `branch`: run, depth `d`, a source, the attempt's number, low, high,
+  outcome, the depth's exact score, and the reasons. Each source has its
+  own sequence of attempts.
+
+The variation the search reports for depth `d - 1` must equal one staged
+`variation` exactly: the same moves, in order, through the last move. A prefix
+is not enough, even when every variation that extends it has the same start,
+and a reported variation longer than the staged one is not a match. Depth `d` must then
+follow the `branch` lines of that variation's source. A variation that matches
+no staged variation contradicts these expectations.
+
+**The staged case.** `ambiguous-draw-restricted`, depth 4, kept move g6g7,
+score 0:
+
+| Variation | Moves | Source | Depth 5 |
+|---|---|---|---|
+| 1 | g6g7 f1c4 g5f5 | table draw (`tb-exact`) | full, exact 0 |
+| 2 | g6g7 f1c4 g7g8q c4g8 g5f5 | draw by rule (insufficient material) | `(-32, 32)`, exact 0 |
+| 3 | g6g7 f1c4 g7g8r c4g8 g5f5 | draw by rule (insufficient material) | `(-32, 32)`, exact 0 |
+
+The coordinator's settlement named two variations; the enumeration found the
+third (g7g8r), staged here as its own variation. `runs.tsv` shows the full
+branch for depth 5, with a reason that names `variations.tsv`; `variations.tsv`
+holds both. No other staged run has a kept move with optimal variations of
+sources that start differently and a depth after it: the only other kept
+score of two sources at depth 4 or more is `drawn-by-rule-with-tables`
+depth 5 (`rule+tb-exact`), its last depth. The controls
+`mixed-always-full` and `mixed-always-narrow` therefore change only this
+run, `variations.tsv` and `worked.tsv`.
+
+**worked.tsv.** Three lines of `worked.tsv` at `330c285f` (its lines 25,
+28 and 36) gave full bounds to a kept move reached by two kinds of
+variation: the starts `4:0:eval+tb-exact` (first staged at `c925dbda`)
+and `4:0:rule+tb-exact`, and the selection whose kept `b` was
+`rule+tb-exact`. Under the settlement two sources do not make a known
+source unknown, so these inputs no longer say what they meant. They keep
+their full bounds, with the input now `unresolved`: a selected score
+whose source is not known, chosen by hand and not inferred from the
+existence of other optimal variations. The nine `variation` lines stage
+the rest on labels: a selected evaluation or draw by rule starts a window
+whatever sources the other variations have, and a selected table draw or
+second occurrence, or an unknown selection, gives full bounds. Of them,
+`mixed-always-full` changes the four whose selected source is ordinary
+while another is not, and `mixed-always-narrow` the four whose selected
+source is a table draw, a second occurrence or unknown.
 
 ## Added after the expectation review
 
@@ -606,23 +736,28 @@ candidate, and no value of the first staging was adjusted.
 | Added | What it shows |
 |---|---|
 | root `selected-origin`, run `selected-origin` | the kept move's own origin, not the union, decides the start ("Selected origin") |
-| run `ambiguous-draw-restricted` | a kept move whose own score has two origins: full bounds, with no choice among equal replies |
+| run `ambiguous-draw-restricted` | a kept move whose own score has two origins (replaced by the third commit: the start follows the selected variation, "Conditional starts") |
 | runs `mates-next-restricted`, `mates-next-restricted-two-variations` | D73 retention over legal order, a tie across the last requested place, MultiPV 1 against 2, no root entry under searchmoves, and a restricted root entering the mate band through two failures |
 | run `ranked-empty` | a ranked root offers no exact root write with slots either |
 | run `fail-high-fresh-again` | depth 5 first in a new `go` on a retained table whose root entry (886 at depth 6) cannot centre it |
 | four `interrupt` lines on `fail-high-empty` and `fail-high-again` | an interruption inside a retry with a transposition table, at attempts that must play every root move |
 | `rank` lines in every run | the reported places of each finished depth under D73 |
-| worked starts `4:0:second-occurrence`, `4:0:rule+tb-exact` | D121 and an unresolved kept origin give full bounds |
+| worked starts `4:0:second-occurrence`, `4:0:rule+tb-exact` | D121 and an unresolved kept origin give full bounds (the third commit names the second input `4:0:unresolved`) |
 | worked `select` lines | the selection of the origin on labels |
 | `DERIVE_FAULTS` | three broken readings, each caught |
 
 Changed without changing a value: the standings of `ambiguous-draw` and
 `unrelated-probes` (now `settled`), the header of `roots.tsv` (its origin
-column is named a union), and one reason in `rule.py`. A kept score
-reached by lines of two kinds now says `origin of the selected score at
-d-1 unresolved` rather than naming the table. It is still full bounds,
-and the only staged line whose reason changes is the worked start
-`4:0:eval+tb-exact`.
+column is named a union), and one reason in `rule.py`.
+
+The third commit changes no decisive value either. It adds `variations.tsv`,
+nine worked `variation` lines and the faults `mixed-always-full` and
+`mixed-always-narrow`. It renames the inputs of worked starts 25 and 28
+and of the sixth `select` line to `unresolved`, with the same full
+bounds. It gives `ambiguous-draw-restricted` the standing `conditional`
+and a depth 5 reason that names `variations.tsv`; its staged attempts are the
+full branch's, as before. `rule.py` gives full bounds for `unresolved`
+only, not for every set of two tags.
 
 ## Controls
 
@@ -634,16 +769,19 @@ staged values tell it from the rule:
   outcome, or whether a depth starts narrow. The comparison drops the
   reasons first (`decisive`), so a fault that only changes why full bounds
   are given does not count. A fault is `caught by runs.tsv` when a natural
-  run shows it, and `worked only` when only the chosen numbers of
+  run shows it, `caught by variations.tsv` when no natural run
+  does but the conditional variations or branches do (when the broken copy
+  writes fewer lines, the report gives the line counts instead of the first
+  difference), and `worked only` when only the chosen numbers of
   `worked.tsv` do.
 - A fault that ignores one kind of score (`mate-ignored`,
   `tablebase-ignored`) treats that kind as ordinary. Under it a window
   really starts on the score, rather than falling through to "origin not
   known to be ordinary". For example, under `tablebase-ignored`,
   `tablebase-draw` depth 5 starts with `(-32, 32)` instead of full bounds.
-- `ranked-ignored` is `worked only`. The `ranked` root's score is a table
-  score that no staged value gives (its ranks are the `../syzygy/`
-  checks'), so its runs stage `s` as unknown, and the start is full
+- `ranked-ignored` is `worked only`. The `ranked` root's score at a depth
+  is a table score or a mate distance, which no staged value gives (its
+  ranks are the `../syzygy/` checks'), so its runs stage `s` as unknown, and the start is full
   whatever the rank condition says. Only `worked.tsv`'s ranked start with
   an evaluation at `d - 1` separates that condition.
 - `any-probe` reads the probes `minimax.py` counts in its own move order.
@@ -651,12 +789,18 @@ staged values tell it from the rule:
 - Each fault of this staging's reading (`DERIVE_FAULTS` in `derive.py`)
   must change the same observed lines, or a reported place (the run,
   depth, place, move and score of a `rank` line; its origin and why are
-  dropped first), or a `select` line's kept move or start:
+  dropped first), or a `select` or `variation` line's kept move or start, or
+  a `variations.tsv` line (reasons dropped):
   - `union-origin`: the origin a window reads is the union over every
     tied best move (the first staging's reading);
   - `no-retention`: ties in legal order alone, without D73's kept move;
   - `python-chess-order`: ties in python-chess's legal order, not
-    fisher's.
+    fisher's;
+  - `mixed-always-full`: a kept move whose optimal variations have sources of
+    different kinds gives full bounds whatever variation was selected (the
+    reading of `330c285f`);
+  - `mixed-always-narrow`: such a move starts a window whatever variation was
+    selected.
 - Each fault of `minimax.py` must give a score that differs from the
   existing references at some staged root and depth. The check tries
   depths in order, shallowest first. The six faults:
@@ -691,6 +835,8 @@ rule fault restricted-bypass (a root restricted by searchmoves never starts a wi
 reading fault union-origin (the origin a window reads is the union over every tied best move, not the kept move's own): caught by runs.tsv; first: attempt selected-origin 5 1 -32 32 exact 0  becomes  attempt selected-origin 5 1 -2147483647 2147483647 exact 0
 reading fault no-retention (ties are ranked in legal order alone: the move of the last finished depth is not kept first (D73)): caught by runs.tsv; first: rank lower-equality 3 1 e5f5 -1763  becomes  rank lower-equality 3 1 e5f4 -1763
 reading fault python-chess-order (ties follow python-chess's legal order instead of fisher's): caught by runs.tsv; first: rank mates-next-restricted-two-variations 5 2 b1a1 99995  becomes  rank mates-next-restricted-two-variations 5 2 b1b2 99995
+reading fault mixed-always-full (a kept move whose optimal variations have different sources gives full bounds whatever variation was selected (the reading of 330c285f)): caught by variations.tsv; first: 10 lines become 5
+reading fault mixed-always-narrow (a kept move whose optimal variations have different sources starts a window whatever variation was selected): caught by runs.tsv; first: attempt ambiguous-draw-restricted 5 1 -2147483647 2147483647 exact 0  becomes  attempt ambiguous-draw-restricted 5 1 -32 32 exact 0
 minimax fault no-second-occurrence: refused at upper-equality depth 5: h3h2 reference -160, broken -187
 minimax fault no-insufficient-material: refused at selected-origin depth 1: c1c2 reference 0, broken -318
 minimax fault checks-past-the-horizon: refused at ambiguous-draw depth 1: g5f5 reference -95, broken -96
@@ -713,6 +859,11 @@ minimax fault win-a-ply-short: refused at selected-origin depth 3: b2b7 referenc
   reference's rules; the origins of other moves (in `roots.tsv` and on
   `rank` lines below place 1) come from `minimax.py` alone. Both read the
   same decisions for what each origin is.
+- The conditional start rests on the enumeration of every optimal variation
+  being complete. `origins.py` searches without pruning and `check_variation`
+  verifies each variation it returns, but no second implementation
+  enumerates the variations. A missing variation would show as a reported variation
+  that matches no staged variation.
 - An origin is the set of kinds of line that reach a score, not the set
   of rules that decide it. A rule can change a score through lines the
   best play avoids.
@@ -752,14 +903,15 @@ SHA-256 at this revision (`shasum -a 256 <file>` from this directory):
 
 | File | SHA-256 |
 |---|---|
-| `rule.py` | `b590167554c96f5394cb49423a771bae6fc82519dffe2c2521e1a7df1b16d261` |
+| `rule.py` | `c4a18f21911f29efcd8c29d951ad4fb1d0dce6f0e1933e279ebf6689dc7a63a5` |
 | `minimax.py` | `e15dc90496e5476b1189d8be3be71ed4b501c89f7615ace03c76deae137f206a` |
 | `legal_order.py` | `6df39c0fabc5ac83e33719e9aab58dbb550a5c6a70f059c218bd90daf37732bb` |
-| `origins.py` | `7edd5fd945d0ef49c8a467042ee1f9d12c7b3b87549ca8023dcb6441b67bdb72` |
-| `derive.py` | `739dde15e8bed23a7c8c6159c0442e8894af81ac3566fde70f7ebd120783e100` |
+| `origins.py` | `63bf21133249a276d0b47bb1eb31ac1fd9f3ebb96800a8b6e61a2db08b2cebb6` |
+| `derive.py` | `babcaf2f30cd2bfeccf55beef4414c44b964e16e1c5f58f36a4fc0be8d10735f` |
 | `roots.tsv` | `9524bd1567dcd70f4370fea627d7d1e3dcfa10238c6f3075c64a2ad6b18ed094` |
-| `runs.tsv` | `e06133df6cbd1ac502ebba8b0e3a60ed39cdec349b12f6dcc4fa104c777ef8c6` |
-| `worked.tsv` | `badc6cc59c240414bcc0095dc3b61a20296137058d4c15b07646e68dbe717e20` |
+| `runs.tsv` | `e84197b1aafd688406c6f889dfc24aeb975e09a3d10e4a988df0676556e90ac2` |
+| `variations.tsv` | `6767a3716b3dfd8b00b00e0db84b38390f501df6e033c41449fb343fb0ce9620` |
+| `worked.tsv` | `76a5c417f560b83dc73e0d9cdc7ac8eacf1b9c2fbe2242ae4a034430697c47a4` |
 | `../searchmoves/reference.py` | `cc81ed3aa7942954b5e33e09983a5a9275559dafe9782f1e308a36417ce61699` |
 | `../syzygy/search/reference.py` | `a05cec8f4032b6a3cf3386dd5c0a6438fea16bff2efb0db6299ec2caea7c0676` |
 | `../past-the-horizon/second-occurrence.py` | `da339c8f06f64b0959df40df0527b1c8df8f823cc77b4648a58bf88a6ba0f4e6` |

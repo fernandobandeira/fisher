@@ -214,3 +214,201 @@ Paths are relative to the repository root. The source files in `crates/search/sr
 | `expectations/aspiration-windows/supplemental/NOTE.md` | `d7233e1f8723e9bf500e78e5f83d3dee3f008799f70289371a50f9a97adc661b` |
 | `expectations/aspiration-windows/supplemental/fail-high-seed.tsv` | `1b40e7132b3e7d9ca8cdcaa47af61d02ba80a8d261224f84259d3569adc0d165` |
 | `expectations/aspiration-windows/supplemental/seed.py` | `5299e9571cffe5ccff40c8a39902cd4140a523771f67fb4af539a519f0a4b319` |
+
+### Candidate activation before implementation
+
+The base is `fce56f93e109fe461489a14bb37e9f5d2626d103` (#340). Push Check 49345895876 and push Guard-Change 49345895874 passed. The prerequisite fisher-2a6.3 closed with `26260bd9`. Before editing the search, compare each of the 39 pinned working files with its Git blob at the base and hash its bytes with SHA-256. All 39 match.
+
+On the clean base, `cargo test --locked -p search --lib aspiration_windows -- --ignored` completed with 0 passed, 4 failed. Remove the four `#[ignore]` lines from `candidate_registration.rs`. A byte comparison with the staged blob after deleting those lines matches. Its SHA-256 changed from `68e52bb949f7f6db8e42a89e8dbd17a5bfca779ead3c1919f04c0ec859624c92` to `5e3928302ce8021e0bd425a86f980039407a615d2830d3a0a1ca4f3278b36a1f`. The registration was the only changed source. With that change alone, `cargo test --locked -p search --lib candidate_registration` again completed with 0 passed, 4 failed.
+
+| Registration | Retained and activated-before-implementation diagnostics |
+|---|---|
+| `natural_runs_use_the_staged_root_attempts` | Fail-high depth 5 searched `(-2147483647, 2147483647)`, expected `(142, 206)`. Full starts reported the retained placeholder. |
+| `every_named_interruption_discards_the_unfinished_depth` | Fail-high depth 5 attempt 1 used full bounds. Its named attempt 2 never started. |
+| `failed_attempts_really_return_both_mate_signs_and_probe_the_tables` | `positive witnesses on failed attempts: mate 4 false, mate -3 false, successful probe false`. |
+| `worked_starts_and_equalities_follow_the_staged_rule` | Retained placeholder at eligible and bypass starts, including the selected draw by rule. For centre 0 and score 128 it returned one exact full attempt, where the staged rule requires both failures and the full attempt. |
+
+The pre-commit hook requires `scripts/check` to pass. The activation is recorded here with the failing runs before production work and will be committed with the passing implementation.
+
+### Candidate observations
+
+The root uses the preceding finished depth's selected score and principal variation from this go. It recomputes move order on each attempt with the carried History, killer moves and table. Under `searchmoves` the same filtered root moves are eligible on each attempt. The private score origin follows the reply the search selects, including an evaluation reached in quiescence search, a draw by rule or an actual tablebase return. A transposition cutoff reports no verified origin. Only a completed depth can replace the remembered score and variation.
+
+The width and start rule are from fisher-2a6.3 comment `80c773b8`, with the selected variation clarified by `3f90c89e` and `f60759f3`. Fisher follows the inclusive failures at both bounds in Stockfish 19 at `edb0d9db`. It keeps the previous finished score as centre, uses the fixed widths 32 and 128 followed by full bounds, keeps depth fixed, recomputes the existing move order, and publishes after the exact attempt. The widest finite endpoints are within ±12,879. [Stockfish 19 root loop](https://github.com/official-stockfish/Stockfish/blob/edb0d9db6731067ec50ce619ff372b463bc4dd5d/src/search.cpp#L375-L440)
+
+`cargo test --locked -p search --lib aspiration_windows` passed all 11 registrations, including the four activated checks. The independent D35 reference reproduced all 840 root scores at 120 scored root depths. The 39 natural runs checked reported places, full variations and their scores at every prefix, D73 ties and agreement of the first variation with MultiPV 1. The matrix includes zero slots, initially empty and retained transposition tables, ranked roots, and the conditionally staged draw by rule and table draw. The supplemental pair checked the fresh go's full bounds on the preceding go's exact depth-4 table entry.
+
+The D190 verifier checked actual plays, successful probes, root offers and replacement of occupied slots across attempts. A disposable instrumented test run measured callback counts with the same existing budgets. The counts below are observations. The terminal call has no callback.
+
+| Check | Calls asking for a move | Callback asks | Largest call |
+|---|---:|---:|---:|
+| Original matrix and positive witness registration | 194 each | 135,652 | 23,324 |
+| Supplemental pair | 5 | 611 | 353 |
+| Candidate natural matrix with supplement | 199 | 136,263 | 23,324 |
+| The 20 interruption setup and refusal calls at the first attempt in each table mode | 20 | 2,198 | 759 |
+| Matrix with all 12 named refusal counterparts | 259 | 148,920 | 23,324 |
+| D181 witness | 2 | 49 | 37 |
+
+Each private-search refusal was the second callback of its named attempt. The number below is the one-based callback since the start of that go, with its own staged table state. Each check observed one accepted play, the interruption, its prior finished result, and the descendant table work through the actual stopped boundary.
+
+| Run | Depth | Attempt | Refused callback | Kept depth |
+|---|---:|---:|---:|---:|
+| fail-high | 5 | 1 | 275 | 4 |
+| fail-high | 5 | 2 | 467 | 4 |
+| fail-high | 6 | 2 | 1,701 | 5 |
+| fail-high | 6 | 3 | 2,270 | 5 |
+| fail-high-empty | 5 | 2 | 377 | 4 |
+| fail-high-empty | 6 | 3 | 1,122 | 5 |
+| fail-high-again | 5 | 2 | 428 | 4 |
+| fail-high-again | 6 | 3 | 850 | 5 |
+| fail-low | 5 | 2 | 898 | 4 |
+| fail-low-twice | 5 | 3 | 1,073 | 4 |
+| mate-entry | 6 | 3 | 3,359 | 5 |
+| tablebase-loss-entry | 5 | 3 | 448 | 4 |
+
+#### Live UCI publication
+
+In a disposable build, log the real root attempt's entry bounds, entry and exit node and hit counts, exit reason and raw failed return. Log each callback ask immediately before the callback, each accepted root play and the actual transposition scores returned. Start a fresh release UCI process for each full run and each interrupted run, with Hash 16, MultiPV 1, and the root FEN in `roots.tsv`. Load `test-data/syzygy` only where that root uses Syzygy. For a retained test first run `go depth 6` on the same FEN in each process, send the FEN again, and retain the table. The candidate's uninstrumented release binary gave the same finished reports and best moves in the matched cases. Compare score, selective depth, nodes and complete PV of every published place, excluding the elapsed time and rate fields. Replay each variation with python-chess 1.11.2. The independent search matrix additionally checks scores along each variation.
+
+| Fresh go | Failed raw scores | Exact finish |
+|---|---|---|
+| `mate-entry`, `go mate 4` | Depth 6 returned 99,993 at both (1232, 1296) and (1136, 1392), after 603 and 1 plays. Either return would satisfy the mate limit. | Third attempt, depth 6, mate 4, 3,883 cumulative nodes, PV `e6e7 d8c8 d6c6 c8b8 c6b6 d3d2 e7e8q`, bestmove e6e7. |
+| `mated-entry`, `go mate 3` | Depth 5 returned −99,994 at both (−1296, −1232) and (−1392, −1136), after 559 and 2 plays. Either return would satisfy the mate limit. | Third attempt, depth 5, mate −3, 1,298 cumulative nodes, PV `d8c8 d6c6 c8b8 c6b6 d3d2 e7e8q`, bestmove d8c8. |
+| `tablebase-win-entry`, `go depth 5` | Depth 5 returned 19,996 at (1111, 1175) with 2 successful probes, then 19,996 at (1015, 1271) with zero. | Third attempt, with 62 further successful probes. |
+| `tablebase-loss-entry`, `go depth 5` | Depth 5 returned −19,996 at (−352, −288) with 8 successful probes, then −19,996 at (−448, −192) with zero. | Third attempt, with 5 further successful probes. |
+
+Only the completed depths produced `info` reports. Fresh MultiPV 2 at depth 6 had 12 places on fail-high, and six on one-legal-move after clipping. The trace had full bounds at every depth in both. The staged candidate check independently matches each successful probe against the position, depth and bounds of its call. Matched plain and instrumented `searchmoves` runs also held the restricted depth-6 score 184 on e5d5, the three-way mating tie with b1c1 ahead of b1a1 at MultiPV 2, and selected-origin at cp 0 on b2b5.
+
+For each live refusal, run the complete `go depth d`, take the second ask in the named attempt, and add the cumulative nodes of the preceding depth to its one-based local ask. Repeat with `go depth d nodes k-1` under the same settings and initial table. All 11 live counterparts below kept the earlier reports and bestmove with no output from the interrupted attempt or depth.
+
+| Run | Depth | Attempt | k | `nodes` | Kept depth |
+|---|---:|---:|---:|---:|---:|
+| fail-high | 5 | 1 | 260 | 259 | 4 |
+| fail-high | 5 | 2 | 377 | 376 | 4 |
+| fail-high | 6 | 3 | 1,122 | 1,121 | 5 |
+| fail-high-empty | 5 | 2 | 377 | 376 | 4 |
+| fail-high-empty | 6 | 3 | 1,122 | 1,121 | 5 |
+| fail-high-again | 5 | 2 | 428 | 427 | 4 |
+| fail-high-again | 6 | 3 | 850 | 849 | 5 |
+| fail-low | 5 | 2 | 769 | 768 | 4 |
+| fail-low-twice | 5 | 3 | 589 | 588 | 4 |
+| mate-entry | 6 | 3 | 2,485 | 2,484 | 5 |
+| tablebase-loss-entry | 5 | 3 | 421 | 420 | 4 |
+
+At Hash 1 and 16, fail-high depth 6 attempt 2 has a single callback. Attempt 1 offered a reply upper bound of −886 after `f5f6`, at ply 1, remaining depth 5 and reply bounds (−297, −233), hash `0589d191066904b7`. Attempt 2 played `f5f6` at depth-local callback 489, received that −886 at (−393, −137) and returned 886. The zero-slot staged counterpart above supplied a second callback. UCI's minimum Hash is 1.
+
+A separate live run on `mated-entry` shows a refusal inside a second attempt that fails on the uninterrupted run. Fresh Hash 16, no Syzygy, same FEN. The second attempt starts at (−1392, −1136) after 559 plays of depth 5. The first ask is local 560 and plays `d8c8`. The reply uses the table's +99,994 at (1136, 1392). The second ask is local 561. The complete search accepts it, returns −99,994 and retries at full bounds. The interrupted run refuses ask 1,063 from the start of the go on `go mate 3 nodes 1062`. It reports only depths 1–4 and `bestmove d8c8 ponder e7e8q`.
+
+To check publication on broken copies, treat the first failed mate score within eight plies as a finished depth. Both live mate checks then reject leaving after attempt 1. In a separate copy, return a depth report on interruption using the prior score and variation. The live refusal inside mated-entry attempt 2 detects the extra depth 5, score cp −1264, nodes 1062. Checking the clipped number instead of the requested number also makes the one-legal-move MultiPV 2 session search narrow. The live check rejects it.
+
+#### Candidate broken copies and preserved checks
+
+| Copy and command | Result |
+|---|---|
+| Have the actual start rule admit an unresolved score or a second occurrence. In separate copies compare against the clipped count. Run `cargo test --locked -p search --lib worked_starts_and_equalities_follow_the_staged_rule`. | The selected unknown and second-occurrence cases report Narrow where full bounds are due. The clipped request case reports Narrow on two requested places. |
+| Clip the real root score at the upper bound or use the floor as the best returned upper bound. Run `cargo test --locked -p search --lib natural_runs_use_the_staged_root_attempts`. | The D190 replay rejects the upper clip as no genuine cutoff for that return, and the lower clip as a different value from the best observed bound. |
+| Bypass the before-node callback in the wider attempt at depth 5. Run `cargo test --locked -p search --lib every_named_interruption_discards_the_unfinished_depth`. | Play 192 has no allowed ask immediately before it. |
+| Replace −66 with −147 at (−147, −146) on the staged depth-5 horizon path from the D190 recheck. Run the natural matrix and the active matrix. | Both refuse the result at play 187, ply 5, against the independent −66. |
+| Replace 1003 with 1006 at (1005, 1006), and separately replace 1003 by 1002 at (−2147483647, 1006), on the staged horizon path. Run `cargo test --locked -p search --lib every_finished_depth_matches_plain_minimax_and_replays_every_place`. | Both refuse the changed return at play 1245, ply 6, against the independent 1003. |
+| Classify equality at one root bound as exact. Run the worked decision check. | The separate lower and upper copies reject the equality at width 32 and at width 128. |
+| Discard the remembered variation when computing the retry order. Run the natural matrix. | Play 192 is out of the required eligible order. |
+| Discard the remembered move in the D73 rank key. Run the active matrix. | At depth 5 of mates-next-restricted-two-variations, it rejects b1a1 in place of b1c1 at place 1. |
+| Remove the root continuation or report raw centipawns for mate. Run the active matrix once per change. | The truncated line replays to 219 instead of 198. The mate-entry depth-6 report fails the typed D35 comparison. |
+| Give fail-high-restricted four table slots, then reverse the replacement priority for occupied nonmatching slots. Run the active matrix. | The intact four-slot run passes. The reversed priority fails the independent slot reconstruction after a write. |
+| Prepare a ranked root again at depth 5 and discard its hits. Run the active aspiration matrix. | It rejects the extra start and 20 ranking plays. |
+| Charge two nodes for a play, lose one selective ply, or invent a hit on the terminal root. Run the active matrix. | It rejects the wrong charge, selective depth, and terminal hit, separately. |
+| Offer an exact root write after searching a restricted root, or suppress the offer when the table has zero slots. Run the active matrix. | It rejects the ineligible root write and the missing offer, separately. |
+| Clear the principal variation in memory after a finished search or continue past an exact Syzygy return. Run the active matrix. | It rejects the missing memory and notes that play 15 continued after D128 ended the search, respectively. |
+| Accept the retained placeholder for a full start or for a narrow start. Run `cargo test --locked -p search --lib the_candidate_rejects_the_retained_placeholder_for_either_start`. | Each copy fails on its corresponding start. |
+| Suppress the observed −99,997 reply return in D181. Run `cargo test --locked -p search --lib the_d181_refusal_follows_the_mating_root_move`. | The check says D181 did not score h7c7 as mate before refusing. The intact test observed the mating return at depth 2 before the refusal. |
+| Finish the partial root ranking on refusal. Run `cargo test --locked -p fisher --test transcripts go_mate_interrupted_depth`. | Line 45 expected `bestmove c6b7`, got depth 2, mate 2, nodes 48, PV `h7c7 a8a7 c7b7`. |
+| Continue after a finished mate at depth 1. Run `cargo test --locked -p deepening --lib go_infinite_mate_never_starts_depth_two`. | `depth 2 started before stop`. |
+
+The intact candidate passed the D181 witness, transcript and infinite-mate checks. The unchanged transcript suite includes the cumulative 22 and 8 at depth 2 in `one-eligible-move.uci`. The old shallow and principal variation search checks and the D190 tests passed unchanged.
+
+Under D191, the aspiration matrix agrees exactly with D35, including initially empty and retained table modes. A separate replay of the six prior D191 roots used the prior independent scores and prefix values, two gos on each root at Hash 16, and the original MultiPV setting and MultiPV 1. The 224 places on the parent and 224 on the candidate all replay legally and end on their reported scores. The same 11 inherited differences have identical moves, scores, complete variations and mismatching prefixes to the retained parent. The replay found no new score, rank or prefix divergence on those roots. Repeating the same 224 places per revision in each of two disposable table modes gave exact agreement in both, with zero allocated slots and with move hints kept while all table scores were withheld. This observation is limited to the staged and replayed positions.
+
+#### Bench signature
+
+Run `cargo build --locked --release -p fisher` and `target/release/fisher bench` on each revision. In separate fresh processes for each FEN in `expectations/perft.epd`, send `uci`, `position fen <FEN>` and `go depth 5`, waiting for `bestmove` before `quit`. The default table is fresh for each go. Each UCI depth-5 node count matched its bench line on both revisions. All 30 scores and complete variations and all six best moves were identical across the pair.
+
+| Perft position | Retained fce56f93 | Candidate |
+|---|---:|---:|
+| 1 | 14,182 | 14,227 |
+| 2 | 196,018 | 197,854 |
+| 3 | 4,084 | 4,084 |
+| 4 | 33,475 | 33,421 |
+| 5 | 60,674 | 59,064 |
+| 6 | 94,491 | 94,474 |
+| Total | 402,924 | 403,124 |
+
+The change in counted plays comes from narrower root bounds and same-depth retries. The bench signature describes these six positions. The D182 sample node and median-time decisions remain pending.
+
+#### Pinned sources and local guards
+
+The 36 unchanged files in the 39-entry staging table are byte-identical to the blobs at `fce56f93`. The only test binding changes are the adapter and deletion of the four ignore lines in the candidate registration. The diffs are available with `git diff fce56f93 -- crates/search/src/lib.rs crates/search/src/tests/aspiration_windows/adapter.rs crates/search/src/tests/aspiration_windows/candidate_registration.rs`.
+
+| Activation file | Staged SHA-256 | Candidate SHA-256 |
+|---|---|---|
+| `lib.rs` | `c3f273e5b4d442f3a9784f94d52b085c8f3e44e5c21059bc6af1f910695af9ff` | `a7fa0e761a79060ee11dde771f90b6ccdcf94913c0a5660be10e7b22db9a833b` |
+| `adapter.rs` | `7e48b53aedd525350363091448390b5434e5399ab545721e90aeb25503054262` | `37e75cc950be4829a59080daedfb6632227dde94e9b79861f31e4f928ec50caa` |
+| `candidate_registration.rs` | `68e52bb949f7f6db8e42a89e8dbd17a5bfca779ead3c1919f04c0ec859624c92` | `5e3928302ce8021e0bd425a86f980039407a615d2830d3a0a1ca4f3278b36a1f` |
+
+The first `scripts/check-mutants --diff fce56f93e109fe461489a14bb37e9f5d2626d103` caught 63, classified 11 unviable and reported one survivor. Its change inverted only the observer's flag for a failed ranking. The verifier directly asserts the flag for exact nonterminal attempts. On failed attempts it verifies the ranking indirectly through the plays, score bounds, writes, memory and publication. The root now uses the same ranking to set the flag for every exit. With that change the diff run passed, with 63 caught, 11 unviable and zero survivors or timeouts.
+
+`scripts/check-mutants --check-proofs` first rejected the old digest for `search`, a dependency of the reviewed `BestReply::wins_tie` mutant. An independent Opus 5.5 review of tree `69c7dbdae1244294d8d24412e19a28ed5ff6d59b` reproduced the stale diagnostic and confirmed the proof. Each search call has its own best reply. Each legal index is distinct, and retrying a reply within principal variation search keeps it in that move's iteration. A root retry carries History and table work while using a new reply search. The candidate has the same reviewed `search` digest, `a08998d595c86fff1ebc9271d33238d34eb135a0adec52c9720f2189d700040d`. The coordinator authorized changing this one dependency digest with the proof text and all other pins intact. The guard then verified two reviewed mutants and three dependencies against 2,637 workspace mutants.
+
+The published perft check passed at depths 6, 5, 7, 5, 5, 5, with counts 119,060,324, 193,690,690, 178,633,661, 15,833,292, 89,941,194 and 164,075,551. All 100 published mates passed. Run `FISHER_PERFT_DEPTHS=6,5,7,5,5,5 cargo test --locked --release -p rules --test positions -- --exact --ignored perft_at_selected_depths` and `cargo test --locked --release -p search --test search -- --exact --ignored all_published_mates_in_two`.
+
+### Candidate proof before activating the independent terminal-root check
+
+Independent staging commit `686979f9d036be4153aada6769dde1f95a97f2b8` and Beads comment `24156442`. The candidate with the staged check still ignored passes `cargo test --locked -p search --lib terminal_root_depths -- --ignored`.
+
+In a disposable copy with the same staged test still ignored, change production to remember a finished depth only when the result has at least one variation, by replacing `Some(PreviousDepth { … })` in the finished-depth store with `(!result.variations.is_empty()).then_some(PreviousDepth { … })`. The same command fails at depth 5 with `false bypass reason NoPreviousDepth, true reasons are [NoPreviousVariation, OtherOrigin]`. Restoring the production store preserves the real adjacent depth and reports NoPreviousVariation. The staged check's SHA-256 is `0fd42f7f7e306c853ece5d3810a0396feb77af0cfe639868dea2774c8098c024`. Only the line with the ignore attribute may be removed on activation. The resulting SHA-256 is `df1386dba3123ac5d46c06bd8ba02720e11a71136c97c79cb758a6bd484cefd4`.
+
+The coordinator ruled before activation that both NoPreviousVariation and OtherOrigin apply to a terminal-root stalemate at depth 5 after depth 4 finished, as recorded in `80c773b8`, `3f90c89e` and `03b09e2f`. Depth 4 has an exact, known nonordinary score of zero and an empty variation. The UCI terminal-root bypass does not change that score's origin. NoPreviousDepth and NoPreviousScore are false. The candidate reports NoPreviousVariation alone.
+
+The preactivation proof is in fisher-2a6.4 comment `bc54aff9`. Fast-forwarding to `686979f9` kept the independent staging commit and authorship. The unmodified module registration has SHA-256 `833ccc9ccb4f4e219fcc489569a2e122927675045bf75b267c45d865cab7b585`. The test source matches the staged blob after only the single deletion above.
+
+With the check active, `cargo test --locked -p search --lib terminal_root_depths` passed. `scripts/check` and `CI=true scripts/check-coverage --artifacts <directory>` passed, with all eight crate floors met and 2,321 of 2,321 search regions covered.
+
+### D187 activation of wider equality and selected score origins
+
+The published draft was at `7ca0f9c8` and `origin/main` at `fce56f93` when this activation began. The independent staging commits `d7ba8224` and `01ff69b8` are preserved. The implementer activated them by deleting four and three ignore attributes, respectively. All other bytes of those test files and their registration match the staged tree. All 39 original pins agree with the published draft.
+
+| File | Staged SHA-256 | SHA-256 after activation |
+|---|---|---|
+| `move_order_memory/real_root_attempts.rs` | `5a3446cb684fc4433b5cb6c0124e335946b5f8bbcbaac3feb1c71edd0e0d88e8` | `11a94100ff2e1695525f8fac5d3ae540d45ab9799068ba80ea6acf7640b9b1aa` |
+| `move_order_memory/selected_origins.rs` | `49a6cb1eb146457979422d405f63e5bf73c7f99c9a1fa73482e248b33a247927` | `c2b603ac21f02139de30bab4e955e027a1bdb1b920d66d84f423a6f0dfe0cec7` |
+
+The unpinned module registration `crates/search/src/tests/move_order_memory.rs` has SHA-256 `d2ddb272a3719c43e979ccb981f8bf1def4c00a12f5252d10e92b0a636310e89` after the two staging commits added their module declarations. This is the current registration digest following the earlier terminal-root registration recorded above.
+
+#### Sources, roles and order
+
+The owner's D192 decision accepted the overlap of roles on #335 once and requires separate roles on future tickets. Beads comment `8971ef08` records the coordinator's application of that decision and D187. For a D187 case, the independent stager may commit a self-contained ignored test, its expected values, local assertions and helpers, and the module declaration needed to compile it. The implementer owns production, shared verification and activation. Reviews are independent of both. This is the coordinator's application of the existing decisions.
+
+An independent Opus session staged the two ignored commits, and Sol was the candidate implementer and ran the broken-copy proofs. The coordinator reports that an independent Astra rederived the first four cases before reading the stager's results, reproducing 22 depths and 45 optimal variations. A fresh Astra session derived the other three before reading the stager's results and exercised them, including the equal-score reply replacing the previous reply's Terminal source with DrawByRule. The coordinator reports that both reviewers reproduced the relevant faults before activation. The stager's derivations are in `0c1307eb`, and the implementer's two preactivation proof phases are collected in `bfb4f3d2`.
+
+For the earlier terminal-root case in `686979f9`, Sol found the gap while reviewing coverage of uncommitted candidate work. An independent Opus session staged the ignored test. Sol recorded the candidate's failure on a broken copy before activating it in `7ca0f9c8`. Independent reviews followed activation. The Git commit order and the order of work are both recorded in `8971ef08`. That record leaves open whether the earlier implementer-found case qualifies under D187.
+
+#### Claims and preactivation observations
+
+The intact and restored `cargo test --locked -p search --lib move_order_memory -- --ignored` each passed all seven cases on `01ff69b8`. The following production faults were tried separately while the tests were still ignored. Each built, and only the named cases failed.
+
+| Claim | Proved wrong by | Expected value from | Result | Revision |
+|---|---|---|---|---|
+| Equality at either bound of the wider attempt sends the real search to full bounds. | An equality return finishes after two attempts. | D35 reference scores and the rule of `80c773b8` | Skipping the retry in the caller, leaving `Window::retry` intact, failed one case per copy. Depth 5 ended at a wider return of −157 or 934 without the required third attempt. | `d7ba8224`, `01ff69b8` |
+| A second occurrence gives full bounds at the next depth. A third occurrence gives narrow bounds. | Misclassifying the selected result gives the opposite start. | Independent history replay under D119 and D121 and the rule of `80c773b8` | Labeling the played second occurrence a draw by rule failed its test at depth 6. Labeling a third occurrence a second occurrence, in the repetition detector or on the played-move path, failed both earlier-history cases at depth 6. | `d7ba8224`, `01ff69b8` |
+| A selected variation ending in an interior stalemate gives full bounds. | An evaluated zero starts narrow at depth 5. | Independent stalemate replay and `3f90c89e` | Relabeling the terminal zero as evaluation in main search, or in both main and quiescence search, failed the test restricted by `searchmoves` to `f5f7`. The restricted move is the sole eligible move. Four legal moves in the unrestricted position produce stalemate. | `01ff69b8` |
+| The reply that takes a tie also supplies its origin. | Keeping the earlier reply's source starts depth 5 at full bounds. | Independent move order and fifty-move-rule replay, with a primed move hint. | Updating the origin only on a strict score improvement failed the tie case. The equal-score replacement needs DrawByRule where the earlier reply supplied Terminal. | `01ff69b8` |
+
+The tests distinguish starts and eligibility of the selected origin. Two source labels with the same eligibility can produce the same observations. The checks assert the finished scores, selected root moves and specified endings. They do not independently verify every reported variation at every depth. The move hint is installed directly in a private search test, which exercises the search with that hint without establishing how UCI would reach the same table state.
+
+On an interrupted attempt, the observed `has_variation = false` describes the returned result. A partial local ranking can exist before the interruption and is discarded.
+
+#### Gates on the activated suite
+
+- `cargo test --locked -p search --lib move_order_memory` passed all nine tests, including the seven activated cases.
+- `scripts/check` passed. `CI=true scripts/check-coverage --artifacts <directory>` passed all eight crate floors, with 2,321/2,321 search regions covered.
+- `scripts/check-mutants --diff fce56f93e109fe461489a14bb37e9f5d2626d103` tested 74 mutations. It caught 63 and classified 11 as unviable, with zero survivors and zero timeouts. `scripts/check-mutants --check-proofs` verified two reviewed mutants and three dependencies against 2,637 workspace mutants.
+- `cargo build --locked --release -p fisher` and `target/release/fisher bench` reproduced 14,227, 197,854, 4,084, 33,421, 59,064 and 94,474 nodes, totaling 403,124. All six fresh UCI depth-5 counts matched. D182 remains pending.

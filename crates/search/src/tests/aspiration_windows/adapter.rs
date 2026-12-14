@@ -1,42 +1,115 @@
 #![cfg(test)]
-//! The bindings to retained search, replaced when the real rule is activated.
+//! Bind the staged controls to the search's decisions and finished depth.
 
-use super::{FULL_BOUNDS, ResultKind, TestResult, decision::Start, worked};
-use crate::{MoveOrderMemory, tests::observer::RootReason};
+use super::{ResultKind, TestResult, decision::Previous, worked};
+use crate::{
+    MoveOrderMemory, PreviousDepth, RequestedVariations, ScoreOrigin, Window, WindowFailure,
+    aspiration_start, mate_within_depth_or_centipawns, observed_start, root_tie_order,
+    tests::{observer::RootReason, root_score},
+};
 
-pub(super) const HAS_REMEMBERED_SCORE: bool = false;
+pub(super) const HAS_REMEMBERED_SCORE: bool = true;
 
-/// No prior score is stored by retained search.
-pub(super) const fn remembered_score(_: &MoveOrderMemory) -> Option<i32> {
-    None
+pub(super) fn remembered_score(memory: &MoveOrderMemory) -> Option<i32> {
+    memory
+        .previous_depth
+        .map(|previous| root_score(previous.score))
 }
 
-// The retained root has no decision function. These adapters reproduce the
-// unconditional full bounds witnessed for every one of its real searches.
-// In .4 supply the actual start and widening decisions, using the same inputs
-// and leaving `check` byte for byte as staged.
 pub(super) fn worked_controls() -> TestResult {
     worked::check(
-        |Start {
-             depth,
-             requested,
-             clipped,
-             ranked,
-             previous,
-         }| {
-            let _ = (depth, requested, clipped, ranked, previous);
-            Ok(RootReason::Retained)
+        |input| {
+            observe_start(
+                input.depth,
+                input.requested,
+                input.clipped,
+                input.ranked,
+                input.previous.as_ref(),
+            )
         },
-        |_, _| Ok(vec![(FULL_BOUNDS, ResultKind::Exact)]),
+        |centre, score| {
+            let mut attempts = Vec::new();
+            let mut window = Window::Narrow(centre);
+            loop {
+                let Some((wider, failure)) = window.retry(score) else {
+                    attempts.push((window.bounds(), ResultKind::Exact));
+                    return Ok(attempts);
+                };
+                let kind = match failure {
+                    WindowFailure::Low => ResultKind::FailLow,
+                    WindowFailure::High => ResultKind::FailHigh,
+                };
+                attempts.push((window.bounds(), kind));
+                window = wider;
+            }
+        },
         |previous, tied| {
-            let kept = tied
+            let previous = tied
+                .iter()
+                .position(|&(movement, _)| Some(movement) == previous);
+            let (_, kept) = tied
                 .iter()
                 .copied()
-                .find(|&(movement, _)| Some(movement) == previous)
-                .or_else(|| tied.first().copied())
+                .enumerate()
+                .min_by_key(|&(index, _)| root_tie_order(index, previous))
                 .ok_or("no tied moves")?;
-            Ok((kept, RootReason::Retained))
+            Ok((kept, selected_start(kept.1)?))
         },
-        |_, _| Ok(RootReason::Retained),
+        |_, selected| selected_start(selected),
     )
+}
+
+fn selected_start(origin: &'static str) -> TestResult<RootReason> {
+    observe_start(
+        5,
+        1,
+        1,
+        false,
+        Some(&Previous {
+            depth: 4,
+            score: Some(0),
+            origin,
+            variation: true,
+        }),
+    )
+}
+
+fn observe_start(
+    depth: u8,
+    requested: u8,
+    clipped: u8,
+    ranked: bool,
+    previous: Option<&Previous>,
+) -> TestResult<RootReason> {
+    let has_variation = previous.is_some_and(|previous| previous.variation);
+    let previous = previous
+        .map(|previous| {
+            Ok::<_, &'static str>(PreviousDepth {
+                depth: previous.depth,
+                score: mate_within_depth_or_centipawns(
+                    previous.score.ok_or("finished depth must have a score")?,
+                    u8::MAX,
+                ),
+                origin: match previous.origin {
+                    "eval" => ScoreOrigin::Evaluation,
+                    "rule" => ScoreOrigin::DrawByRule,
+                    "tb-exact" | "tb-bound" => ScoreOrigin::Tablebase,
+                    "mate" | "stalemate" => ScoreOrigin::Terminal,
+                    "second-occurrence" => ScoreOrigin::SecondOccurrence,
+                    "unresolved" => ScoreOrigin::Unresolved,
+                    _ => return Err("unknown worked score origin"),
+                },
+            })
+        })
+        .transpose()?;
+    Ok(observed_start(aspiration_start(
+        depth,
+        RequestedVariations {
+            requested: usize::from(requested),
+            clipped: usize::from(clipped),
+        },
+        ranked,
+        previous,
+        has_variation,
+    )))
 }

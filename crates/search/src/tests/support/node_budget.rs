@@ -18,9 +18,8 @@ impl Budget {
 }
 
 thread_local! {
-    // Both default suites were instrumented under the mutation profile.
-    // Tests without an explicit budget used at most 4,737 total nodes
-    // and 2,487 in one call. Both limits leave more than twice that work.
+    // By default, all searches on one test thread share the total.
+    // The per-call limit applies to each search separately.
     static BUDGET: Cell<Budget> = const { Cell::new(Budget::new(10_000, 5_000)) };
 }
 
@@ -32,9 +31,21 @@ impl Drop for TestBudget {
     }
 }
 
-/// Four times the measured correct total and largest single search, to
-/// leave room for a different legal-move order. The total includes calls
-/// that deliberately stop.
+/// Set both limits to four times the supplied counts to allow for changes
+/// in legal-move order.
+///
+/// To measure again, temporarily save the initial `remaining` in `TestBudget`.
+/// Each time `with_node_budget` decrements `remaining`, update a maximum in
+/// `Budget` with the closure's `nodes`. Before `TestBudget::drop` restores the
+/// previous limits, print the test name, initial minus current `remaining`
+/// and the maximum.
+///
+/// The total counts every interrupt check on this thread while these limits
+/// apply, including the check that stops a search. The maximum is the most
+/// checks made through any one `with_node_budget` closure.
+///
+/// Run both suites without ignored tests on the revision being measured.
+/// `cargo test --locked --profile mutation -p search --lib --test search -- --nocapture --test-threads=1`
 pub(crate) fn measured_budget(total: u64, largest_call: u64) -> TestBudget {
     TestBudget(BUDGET.replace(Budget::new(total * 4, largest_call * 4)))
 }

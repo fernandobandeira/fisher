@@ -35,7 +35,8 @@ class WorkloadInterrupted(InterruptedError):
         super().__init__(*(failures[0].args if failures else (self.reason,)))
 
     def __str__(self):
-        return " ".join([self.reason, *(str(error) for error in self.failures)])
+        messages = dict.fromkeys(str(error) for error in self.failures)
+        return " ".join([self.reason, *messages])
 
     def with_failure(self, error):
         failures = error.failures if isinstance(error, WorkloadInterrupted) and error.signum == self.signum else (error,)
@@ -140,11 +141,42 @@ def heavy_check_lock():
 def drain(child, sampler, targets, *, lookup_error=None):
     lookup_errors = {}
     unknown_state = set()
+    darwin = isinstance(sampler.platform, DarwinProcesses)
 
     def record_lookup_error(error):
         lookup_errors.setdefault((type(error), error.pid), error)
         if isinstance(error, DarwinProcessStateError):
             unknown_state.add(error.pid)
+
+    def raise_drain_errors(terminal_error=None):
+        errors = list(lookup_errors.values())
+        if terminal_error is not None:
+            errors.append(terminal_error)
+        if errors:
+            first, *later = errors
+            if later:
+                raise OSError(first.errno, " ".join([first.strerror, *(str(error) for error in later)]))
+            raise first
+
+    def denied_darwin_group_exited():
+        incomplete = False
+
+        def record_group_error(error):
+            nonlocal incomplete
+            incomplete = True
+            record_lookup_error(error)
+
+        # A group can disappear just before Popen can reap its launcher.
+        # Allow one cleanup poll for confirmation of that transition.
+        for retry in (True, False):
+            incomplete = False
+            if sampler.group_alive(child.pid, on_lookup_error=record_group_error, include_unknown=False):
+                return False
+            if child.poll() is not None and not incomplete:
+                return True
+            if retry:
+                sleep(STOP_POLL_SECONDS)
+        return False
 
     if lookup_error is not None:
         record_lookup_error(lookup_error)
@@ -159,28 +191,29 @@ def drain(child, sampler, targets, *, lookup_error=None):
     while True:
         root_pid = child.pid if child.poll() is None else None
         unknown_state.clear()
-        known_group = root_pid is not None and isinstance(sampler.platform, DarwinProcesses)
+        known_group = root_pid is not None and darwin
         members = [pid for pid, _ in sampler.members(root_pid, targets(), on_lookup_error=record_lookup_error)
                    if not (known_group and pid == root_pid) and (pid not in unknown_state or pid not in signalled)]
         group_alive = known_group or sampler.group_alive(
             child.pid, on_lookup_error=record_lookup_error, include_unknown=not signalled_reaped_group,
         )
         if not members and root_pid is None and not group_alive:
-            if lookup_errors:
-                first, *later = lookup_errors.values()
-                if later:
-                    raise OSError(first.errno, " ".join([first.strerror, *(str(error) for error in later)]))
-                raise first
+            raise_drain_errors()
             return
         if group_alive:
             try:
                 os.killpg(child.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            except PermissionError:
-                # On macOS a group that has just exited can still have zombies.
-                if child.poll() is None or sampler.group_alive(child.pid, on_lookup_error=record_lookup_error):
-                    raise
+            except PermissionError as error:
+                if darwin:
+                    exited = denied_darwin_group_exited()
+                else:
+                    exited = child.poll() is not None and not sampler.group_alive(
+                        child.pid, on_lookup_error=record_lookup_error,
+                    )
+                if not exited:
+                    raise_drain_errors(error)
             if root_pid is None:
                 signalled_reaped_group = True
         for pid in members:

@@ -16,13 +16,17 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode = True
 import heavy_check
 import mutation_watchdog
-from process_memory import DarwinProcesses
+from process_memory import (
+    DarwinExecutableLookupError, DarwinProcessListError, DarwinProcesses, DarwinProcessStateError,
+    WorkloadProcesses,
+)
 
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -98,25 +102,6 @@ try:
             if hasattr(child, method):
                 setattr(child, method, lambda _: False)
         child.wait()
-except OSError as error:
-    print(error)
-    sys.exit(1)
-"""
-WATCH_LATE_PROBE = """
-import os
-from pathlib import Path
-import sys
-
-import heavy_check
-import mutation_watchdog
-
-root = Path(sys.argv[1])
-heavy_check.LOCK_PATH = root / 'lock'
-launcher = 'import os, signal, time; os.kill(os.getppid(), signal.SIGTERM); time.sleep(' + sys.argv[2] + ')'
-try:
-    with heavy_check.heavy_check_lock() as fd:
-        sys.exit(mutation_watchdog.watch([sys.executable, '-c', launcher], root, (1 << 30, 1 << 30),
-                                         os.getppid(), fd))
 except OSError as error:
     print(error)
     sys.exit(1)
@@ -276,13 +261,256 @@ class RestoreTests(unittest.TestCase):
                     self.assertTrue(lock_available(root / "lock"))
 
     def test_late_stop_reaches_mutation_supervisor(self):
-        for delay in ("0", "0.02", "0.05"):
-            with self.subTest(delay=delay), TemporaryDirectory() as directory:
-                result = subprocess.run([sys.executable, "-B", "-c", WATCH_LATE_PROBE, directory, delay],
-                                        cwd=SCRIPTS, capture_output=True, text=True, timeout=TIMEOUT)
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn("Mutation watchdog interrupted by signal 15", result.stdout)
-                self.assertTrue(lock_available(Path(directory) / "lock"))
+        child = Mock(poll=Mock(side_effect=[None, 0]), wait=Mock(return_value=0))
+        sampler = Mock()
+        sampler.sample.return_value = []
+
+        def notify(_remaining):
+            # Place the stop after the final sample and before the launcher
+            # reports completion. Call the handler without sending a signal.
+            signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+
+        with TemporaryDirectory() as directory, ExitStack() as stack:
+            root = Path(directory)
+            lock = root / "lock"
+            stack.enter_context(patch.object(heavy_check, "LOCK_PATH", lock))
+            stack.enter_context(patch.object(subprocess, "Popen", return_value=child))
+            stack.enter_context(patch.object(mutation_watchdog, "WorkloadProcesses", return_value=sampler))
+            stack.enter_context(patch.object(mutation_watchdog, "drain"))
+            wait = stack.enter_context(patch.object(mutation_watchdog, "sleep", side_effect=notify))
+            kill = stack.enter_context(patch.object(os, "kill", side_effect=AssertionError("Unexpected process signal")))
+            raise_signal = stack.enter_context(
+                patch.object(signal, "raise_signal", side_effect=AssertionError("Unexpected process signal")),
+            )
+            with self.assertRaisesRegex(OSError, "Mutation watchdog interrupted by signal 15"):
+                with heavy_check.heavy_check_lock() as fd:
+                    mutation_watchdog.watch(["fixture"], root, (1 << 30, 1 << 30), os.getppid(), fd)
+            wait.assert_called_once()
+            child.wait.assert_called_once()
+            kill.assert_not_called()
+            raise_signal.assert_not_called()
+            self.assertTrue(lock_available(lock))
+
+
+class FailureDuringStopTests(unittest.TestCase):
+    def check_coverage_failure(self, other, stop_at, unconfirmed):
+        entry = runpy.run_path(str(SCRIPTS / "check-coverage"))["entry_point"]
+        search = Mock(args=["cargo", "search"], returncode=0)
+        failed = Mock(args=["cargo", other], returncode=67, stderr=[f"{other} diagnostic\n"])
+        searching_cleanup = False
+        received = False
+        install = signal.signal
+
+        def notify():
+            nonlocal received
+            received = True
+            signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+
+        def restore(signum, handler):
+            if signum == signal.SIGTERM and searching_cleanup and stop_at == "restore" and not received:
+                notify()
+            return install(signum, handler)
+
+        def cleanup(process, *_):
+            nonlocal searching_cleanup
+            if process is search:
+                searching_cleanup = True
+                if stop_at == "drain":
+                    notify()
+                if unconfirmed:
+                    raise OSError("Fixture lost search cleanup confirmation")
+
+        with TemporaryDirectory() as directory, ExitStack() as holder:
+            root = Path(directory)
+            lock = root / "lock"
+            (root / ".cargo").mkdir()
+            (root / ".cargo/coverage-floors.json").write_text("{}")
+            patches = dict(ROOT=root, test_layout_problems=lambda _: [],
+                           workspace_packages=lambda: {"search": "search", other: other},
+                           coverage_command=lambda package: ["cargo", package],
+                           run=Mock(return_value=subprocess.CompletedProcess(
+                               [], 0, f"cargo-llvm-cov {entry.__globals__['VERSION']}\n",
+                           )))
+
+            def launch(argv, *, stdout, stderr, pass_fds, **_):
+                if argv == search.args:
+                    if unconfirmed:
+                        holder.callback(os.close, os.dup(pass_fds[0]))
+                    stdout.write(b'{"data": []}')
+                    stderr.write("first search diagnostic\nlast search diagnostic\n")
+                    return nullcontext(search)
+                self.assertEqual(argv, failed.args)
+                return nullcontext(failed)
+
+            shown = StringIO()
+            with ExitStack() as stack:
+                stack.enter_context(redirect_stderr(shown))
+                stack.enter_context(patch.dict(entry.__globals__, patches))
+                stack.enter_context(patch.object(sys, "argv", ["check-coverage", "--artifacts", str(root / "artifacts")]))
+                stack.enter_context(patch.object(heavy_check, "LOCK_PATH", lock))
+                stack.enter_context(patch.object(heavy_check, "sys", SimpleNamespace(platform="darwin")))
+                stack.enter_context(patch.object(heavy_check, "drain", side_effect=cleanup))
+                stack.enter_context(patch.object(subprocess, "Popen", side_effect=launch))
+                stack.enter_context(patch.object(signal, "signal", side_effect=restore))
+                stack.enter_context(patch.object(os, "kill", side_effect=AssertionError("Unexpected process signal")))
+                status = entry()
+
+            log = shown.getvalue()
+            with self.subTest("original crate failure and complete replay"):
+                self.assertIn("returned non-zero exit status 67", log)
+                self.assertIn("first search diagnostic\nlast search diagnostic\n--- end of search coverage output ---", log)
+            with self.subTest("stop and cleanup evidence"):
+                self.assertEqual(received, stop_at is not None)
+                self.assertEqual("interrupted by signal 15" in log, stop_at is not None, log)
+                self.assertEqual("Fixture lost search cleanup confirmation" in log, unconfirmed, log)
+                self.assertEqual(status, 1 if stop_at or unconfirmed else 67, log)
+            with self.subTest("reported return cause"):
+                self.assertEqual(f"Returning coverage failure for {other}." in log, not stop_at and not unconfirmed, log)
+            with self.subTest("inherited lock"):
+                self.assertEqual(lock_available(lock), not unconfirmed)
+                holder.close()
+                self.assertTrue(lock_available(lock))
+
+    def test_coverage_failure_with_stop_during_unwinding(self):
+        for other in ("bench", "xtask"):
+            for stop_at, unconfirmed in ((None, False), (None, True), ("restore", False), ("drain", True)):
+                with self.subTest(other=other, stop_at=stop_at, unconfirmed=unconfirmed):
+                    self.check_coverage_failure(other, stop_at, unconfirmed)
+
+    def test_mutation_supervisor_exit_attribution(self):
+        install = signal.signal
+        for stop_at in (None, "wait", "restore"):
+            with self.subTest(stop_at=stop_at), ExitStack() as stack:
+                notified = False
+
+                def notify():
+                    nonlocal notified
+                    notified = True
+                    signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+
+                def wait_for_status(**_):
+                    if stop_at == "wait":
+                        notify()
+                    return -9
+
+                def restore(signum, handler):
+                    if signum == signal.SIGTERM and stop_at == "restore" and supervisor.wait.called and not notified:
+                        notify()
+                    return install(signum, handler)
+
+                supervisor = Mock(wait=Mock(side_effect=wait_for_status))
+                stack.enter_context(patch.object(subprocess, "Popen", return_value=supervisor))
+                stack.enter_context(patch.object(signal, "signal", side_effect=restore))
+                stack.enter_context(patch.object(os, "kill", side_effect=AssertionError("Unexpected process signal")))
+                with self.assertRaises(OSError) as failure:
+                    mutation_watchdog.supervise(["fixture"], SCRIPTS, SCRIPTS, 1, 2, 3)
+                diagnostic = str(failure.exception)
+                self.assertIn("Mutation supervisor exited -9", diagnostic)
+                self.assertIn("Workload cleanup was not confirmed", diagnostic)
+                self.assertNotIn("cargo-mutants exited", diagnostic)
+                self.assertEqual("interrupted by signal 15" in diagnostic, stop_at is not None)
+                supervisor.send_signal.assert_not_called()
+
+    def test_mutation_supervisor_returns_ordinary_status(self):
+        with patch.object(subprocess, "Popen", return_value=Mock(wait=Mock(return_value=2))):
+            self.assertEqual(mutation_watchdog.supervise(["fixture"], SCRIPTS, SCRIPTS, 1, 2, 3), 2)
+
+    def test_overlap_reports_identical_lookup_failure_once(self):
+        description = "libproc could not read process state for PID 41"
+        first = DarwinProcessStateError(errno.EIO, description, 41)
+        repeat = DarwinProcessStateError(errno.EIO, description, 41)
+        distinct = DarwinProcessStateError(errno.EBUSY, description, 41)
+        other = heavy_check.WorkloadInterrupted(signal.SIGTERM, (repeat, distinct))
+        failure = heavy_check.WorkloadInterrupted(signal.SIGTERM, (first,)).with_failure(other)
+        message = str(failure)
+        self.assertEqual(failure.errno, errno.EIO)
+        self.assertEqual(message.count(str(first)), 1, message)
+        self.assertEqual(message.count(str(distinct)), 1, message)
+
+
+class DarwinGroupDenialTests(unittest.TestCase):
+    def deny_group_signal(self, launcher_states, group_state, *, prior_error=None):
+        child = Mock(pid=41, poll=Mock(side_effect=launcher_states), returncode=0)
+        sampler = object.__new__(WorkloadProcesses)
+        sampler.platform = Mock(spec=DarwinProcesses)
+        sampler.platform.pids.return_value = [] if group_state == "empty" else [child.pid]
+        sampler.platform.live_parent.return_value = 1
+        if group_state == "listing":
+            sampler.platform.pids.side_effect = DarwinProcessListError(errno.EIO, "fixture listing failure")
+        elif group_state == "state":
+            sampler.platform.live_parent.side_effect = DarwinProcessStateError(
+                errno.EIO, "fixture group state failure", child.pid,
+            )
+
+        def members(_root, _targets, *, on_lookup_error):
+            if prior_error is not None:
+                on_lookup_error(prior_error)
+            return ()
+
+        sampler.members = members
+
+        with TemporaryDirectory() as directory, ExitStack() as holder, ExitStack() as stack:
+            lock = Path(directory) / "lock"
+
+            def launch(_argv, *, pass_fds, **_):
+                holder.callback(os.close, os.dup(pass_fds[0]))
+                return nullcontext(child)
+
+            stack.enter_context(patch.object(heavy_check, "LOCK_PATH", lock))
+            stack.enter_context(patch.object(heavy_check, "sys", SimpleNamespace(platform="darwin")))
+            stack.enter_context(patch.object(heavy_check, "WorkloadProcesses", return_value=sampler))
+            stack.enter_context(patch.object(subprocess, "Popen", side_effect=launch))
+            group_signal = stack.enter_context(
+                patch.object(os, "killpg", side_effect=PermissionError(errno.EPERM, "fixture group signal denied")),
+            )
+            stack.enter_context(patch.object(os, "kill", side_effect=AssertionError("Unexpected process signal")))
+            stack.enter_context(patch.object(os, "getpgid", return_value=child.pid))
+            pause = stack.enter_context(patch.object(heavy_check, "sleep"))
+            failure = None
+            with heavy_check.heavy_check_lock():
+                try:
+                    with heavy_check.workload(["fixture"]):
+                        pass
+                except OSError as error:
+                    failure = error
+            group_signal.assert_called_once_with(child.pid, signal.SIGKILL)
+            lock_released = lock_available(lock)
+            holder.close()
+            self.assertTrue(lock_available(lock))
+        return failure, lock_released, sampler.platform.pids.call_count, pause.call_count
+
+    def test_darwin_denial_while_launcher_exits(self):
+        for launcher_states in ([None, 0, 0], [None, None, 0, 0]):
+            with self.subTest(launcher_states=launcher_states):
+                failure, lock_released, scans, pauses = self.deny_group_signal(launcher_states, "empty")
+                self.assertIsNone(failure)
+                self.assertTrue(lock_released)
+                self.assertGreaterEqual(scans, 1)
+                self.assertLessEqual(pauses, 2)
+
+    def test_darwin_denial_for_live_group(self):
+        failure, lock_released, scans, pauses = self.deny_group_signal([None, None], "live")
+        self.assertIsInstance(failure, PermissionError)
+        self.assertFalse(lock_released)
+        self.assertEqual(scans, 1)
+        self.assertEqual(pauses, 0)
+
+    def test_darwin_denial_with_persistent_group_lookup_failure(self):
+        prior = DarwinExecutableLookupError(errno.EIO, "earlier fixture executable lookup failed", 42)
+        for group_state, scans in (("listing", 4), ("state", 2)):
+            with self.subTest(group_state=group_state):
+                failure, lock_released, actual_scans, pauses = self.deny_group_signal(
+                    [None, None, None], group_state, prior_error=prior,
+                )
+                self.assertIsInstance(failure, OSError)
+                self.assertEqual(failure.errno, errno.EIO)
+                self.assertIn("earlier fixture executable lookup failed", str(failure))
+                self.assertIn("fixture group signal denied", str(failure))
+                self.assertIn("fixture listing failure" if group_state == "listing" else "fixture group state failure",
+                              str(failure))
+                self.assertFalse(lock_released)
+                self.assertEqual(actual_scans, scans)
+                self.assertEqual(pauses, 1)
 
 
 def inject_libproc(root, fault, independent, worker=None, *, armed="arm"):

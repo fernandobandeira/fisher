@@ -367,7 +367,7 @@ def workspace_coverage(packages, root, artifacts):
     ):
         reason = "finished"
         later_error = None
-        earlier_failed = False
+        earlier_status = None
         other_crate = None
 
         def other_report(package, directory):
@@ -384,17 +384,19 @@ def workspace_coverage(packages, root, artifacts):
                     except InterruptedError:
                         raise
                     except COVERAGE_ERRORS as error:
-                        earlier_failed = True
-                        raise ReportedFailure(report_failure(error)) from error
-                    reason = "finished"
-                    with redirect_stderr(later_log):
-                        try:
-                            later_totals, later_uncovered = own_coverage(after, root, artifacts, other_report)
-                        except InterruptedError:
-                            raise
-                        except COVERAGE_ERRORS as error:
-                            later_error = error
-                    search.wait()
+                        # Carry the reported status through the search drain and
+                        # handler restoration so an accepted stop can surface.
+                        earlier_status = report_failure(error)
+                    else:
+                        reason = "finished"
+                        with redirect_stderr(later_log):
+                            try:
+                                later_totals, later_uncovered = own_coverage(after, root, artifacts, other_report)
+                            except InterruptedError:
+                                raise
+                            except COVERAGE_ERRORS as error:
+                                later_error = error
+                        search.wait()
             except InterruptedError as error:
                 # The runner uses the same signals for a job time limit and cancellation.
                 detail = error.reason if isinstance(error, WorkloadInterrupted) else str(error)
@@ -405,17 +407,18 @@ def workspace_coverage(packages, root, artifacts):
                 if reason != "finished" and diagnostics[1]:
                     print(diagnostics[1], file=sys.stderr)
 
-            def search_report(_package, _directory):
-                return coverage_result(search, output, diagnostics, root)
+            if earlier_status is None:
+                def search_report(_package, _directory):
+                    return coverage_result(search, output, diagnostics, root)
 
-            try:
-                search_totals, search_uncovered = own_coverage(
-                    {"search": packages["search"]}, root, artifacts, search_report,
-                )
-            except COVERAGE_ERRORS as error:
-                if later_error is None:
-                    raise
-                raise ReportedFailure(report_failure(error)) from error
+                try:
+                    search_totals, search_uncovered = own_coverage(
+                        {"search": packages["search"]}, root, artifacts, search_report,
+                    )
+                except COVERAGE_ERRORS as error:
+                    if later_error is None:
+                        raise
+                    raise ReportedFailure(report_failure(error)) from error
         finally:
             if after:
                 later_log.seek(0)
@@ -423,13 +426,10 @@ def workspace_coverage(packages, root, artifacts):
                 sys.stderr.flush()
             if later_error is not None:
                 later_status = report_failure(later_error)
-            if earlier_failed:
-                print(f"Returning coverage failure for {other_crate}.", file=sys.stderr)
-
-        if later_error is not None:
-            print(f"Returning coverage failure for {other_crate}.", file=sys.stderr)
-            raise ReportedFailure(later_status)
-        return totals | search_totals | later_totals, uncovered | search_uncovered | later_uncovered
+    if earlier_status is not None or later_error is not None:
+        print(f"Returning coverage failure for {other_crate}.", file=sys.stderr)
+        raise ReportedFailure(earlier_status if earlier_status is not None else later_status)
+    return totals | search_totals | later_totals, uncovered | search_uncovered | later_uncovered
 
 
 def workspace_packages():

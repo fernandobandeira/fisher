@@ -232,8 +232,8 @@ def supervise(command, cwd, output, process_limit, total_limit, lock_fd):
                 status = supervisor.wait(timeout=STOP_POLL_SECONDS)
             except subprocess.TimeoutExpired:
                 continue
-            if status < 0 and pending() is not None:
-                raise OSError(f"cargo-mutants exited {status}")
+            if status < 0:
+                raise OSError(f"Mutation supervisor exited {status}. Workload cleanup was not confirmed")
             return status
 
 

@@ -1,0 +1,9 @@
+# 2026-12-15 | fisher-4b2 | standard chess, chess 1.11.2 and fastchess d7b47e8 match.hpp
+# Play one move from the FEN. Use normal termination and 1/2-1/2 with the supplied reason after the move.
+# FEN	move	reason	expected
+k7/3Q4/2K5/8/8/8/8/8 w - - 0 41	d7c7	Draw by stalemate	accept
+k7/3Q4/2K5/8/8/8/8/8 w - - 0 41	d7c7	Draw by insufficient mating material	reject
+7k/8/8/8/1r6/2K5/8/8 w - - 0 41	c3b4	Draw by insufficient mating material	accept
+7k/8/8/8/1r6/2K5/8/8 w - - 0 41	c3b4	Draw by fifty moves rule	reject
+7k/8/8/8/8/2K5/8/R7 w - - 99 51	a1a2	Draw by fifty moves rule	accept
+7k/8/8/8/8/2K5/8/R7 w - - 99 51	a1a2	Draw by stalemate	reject

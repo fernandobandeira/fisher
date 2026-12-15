@@ -587,8 +587,9 @@ before it plays.
 
 fisher-57e.1 staged six files for the checks that a
 [clocked SPRT](../strength/README.md#clocked-sprt) makes of its own history
-before it plays and before it records (#357), under fisher-r6y D78, D79 and
-D82. They are apart from the records of the tests played, in
+(#357), under fisher-r6y D78, D79 and D82. Every run is checked when its
+ranges are planned. A rerun is checked again before it plays and before it
+records. They are apart from the records of the tests played, in
 [`strength/sprt-records.tsv`](../strength/sprt-records.tsv), and from
 [the arithmetic of the SPRT](#the-arithmetic-of-the-sprt).
 
@@ -600,7 +601,7 @@ and from the jobs of the Actions runs that the comments link.
 | File | Dated | Rows | What its histories cover |
 |---|---|---:|---|
 | [`sprt-history.tsv`](sprt-history.tsv) | 2026-12-14 | 38 | Runs with no record, forks of one history, replays, partial reruns and qualification readings. |
-| [`sprt-incomplete-attempts.tsv`](sprt-incomplete-attempts.tsv) | 2026-12-15 | 16 | Attempts that stopped partway: a record job that failed after its upload, a failed checkout, a plan that was not saved. |
+| [`sprt-incomplete-attempts.tsv`](sprt-incomplete-attempts.tsv) | 2026-12-15 | 16 | Attempts that stopped partway: a record job that failed before it wrote `record.tsv` and uploaded the files it had, a failed checkout, a plan that was not saved. |
 | [`sprt-early-cancellation.tsv`](sprt-early-cancellation.tsv) | 2026-12-15 | 14 | Runs cancelled in the plan job or in the playing job. |
 | [`sprt-recovery-conflicts.tsv`](sprt-recovery-conflicts.tsv) | No date in its header. Landed on 2026-12-15 | 20 | Recoveries and committed rows that disagree, with and without a qualification. |
 | [`sprt-retry-history.tsv`](sprt-retry-history.tsv) | No date in its header. Landed on 2026-12-15 | 27 | Retries after a void, a failure or a cancellation, and recoveries of a rerun. |
@@ -615,8 +616,9 @@ tabs into ten fields in this order.
    anew and `other` an unrelated pair. `continue` and `replay` act on the
    run in `source`, and `rerun` is a second attempt of the run in `run`. `committed`
    plays the pair of the committed void in its history. `audit`,
-   `audit-open`, `audit-pass` and `audit-fail` append rows to the
-   committed records and audit them.
+   `audit-open`, `audit-pass` and `audit-fail` audit a temporary copy of
+   the committed records with rows added at its end. The committed file
+   is not written.
 3. `run`: the ID of the run that makes the request.
 4. `source`: the earlier run it continues, replays or recovers, or `-`.
 5. `first`: the first opening of the range.
@@ -626,9 +628,13 @@ tabs into ten fields in this order.
 9. `expected`: `allow` or `refuse`.
 10. `blocker`: the run that a refusal must name, or `-`.
 
-A refusal gives no plan and no matrix, and its error names the blocker.
-The reader gives each history to `scripts/hosted-sprt` through a stand-in
-for `gh`.
+A refusal gives no plan and no matrix, and its error names the run in
+`blocker`. Six refusals have `-` there. The error of the four in
+`sprt-history.tsv` must name the qualification, and the error of the two
+in `sprt-retry-history.tsv` the qualification or run 101. For every
+operation but an audit, the reader gives the history to
+`scripts/hosted-sprt` through a stand-in for `gh`. An audit reads only
+the copy of the records and the declarations.
 
 [`sprt-qualifications.tsv`](sprt-qualifications.tsv) is a different kind of
 file: the declarations of the qualification matches, which
@@ -1030,8 +1036,11 @@ on 2026-11-26, before the judge of a clocked SPRT existed.
 `sprt-arithmetic/counts.tsv` holds 16 cases of pair counts with the
 log-likelihood ratio of each test, `sequences.tsv` six sequences with the
 observation at which each test ends and its result, and `trace.tsv` every
-observation of those sequences. fastchess and Fishtest printed every value,
-and fisher none.
+observation of those sequences. fastchess and Fishtest printed every
+log-likelihood ratio and every result, and fisher none. The guide's
+`generate.py` chose the cases and the sequences, and took as the
+observation at which a test ends the first one where fastchess gives a
+result.
 [`scripts/test-clocked-sprt`](../scripts/test-clocked-sprt) reads all three
 files, and `scripts/check` runs it as `Clocked SPRT fixtures`. The guide's
 second paragraph says that no check reads the directory. That was so on the

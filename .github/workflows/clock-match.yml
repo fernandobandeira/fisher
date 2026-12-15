@@ -57,7 +57,7 @@ jobs:
           MATCH_PART: ${{ matrix.part }}
         run: |
           "$RUNNER_TEMP/clock-venv/bin/python" scripts/check-clock-match --part "$MATCH_PART" "$RUNNER_TEMP/fastchess" clock-match-evidence
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         timeout-minutes: 3
         with:
@@ -87,7 +87,7 @@ jobs:
           PLAY_RESULT: ${{ needs.clock-match.result }}
         run: |
           "$RUNNER_TEMP/clock-venv/bin/python" scripts/check-clock-match --join --play-result "$PLAY_RESULT" "$RUNNER_TEMP/clock-match-parts" clock-match-joined
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         timeout-minutes: 3
         with:

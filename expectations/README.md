@@ -649,6 +649,39 @@ run reads the declarations at the dispatched commit, and `audit` reads the
 file in the working tree, which `scripts/check` runs as
 `Committed SPRT records`.
 
+## The combined memory limit
+
+fisher-vjj6 staged [`combined-memory.tsv`](combined-memory.tsv) on
+2026-12-15 (#366). It holds one case for the mutation watchdog: three
+processes whose sizes pass the combined memory limit only together. Any two
+of them fit, and so does each alone under the limit for one process. The
+sizes were chosen by hand and checked with `itertools.combinations` and
+`sum` of Python 3.9.6. The limits are those of
+`HeavyCheckTests.run_fixture("combined")` in
+[`scripts/test-heavy-checks`](../scripts/test-heavy-checks), and the rule,
+that the largest process is the one stopped, is that of
+[docs/guardrails/mutation.md](../docs/guardrails/mutation.md) at `0c920f1b`.
+
+Skip blank lines and lines starting with `#`. The last comment line names
+the fields. Split the one remaining line at literal tabs into eight fields
+in this order. Every size is in KiB.
+
+1. `first_kib`, the size of the first process.
+2. `second_kib`, the size of the second.
+3. `third_kib`, the size of the third.
+4. `per_process_limit_kib`, the limit for one process.
+5. `combined_limit_kib`, the limit for all of them together.
+6. `total_kib`, the sum of the three sizes.
+7. `victim_position`, the place of the process to stop, counted from 1.
+8. `limit`, the limit that was passed: `combined`.
+
+`test_only_sum_exceeds_combined_limit` in
+[`scripts/test-combined-memory-limit`](../scripts/test-combined-memory-limit)
+is the only reader. It requires exactly one data row, checks that the three
+sizes add up to the total, and holds `over_memory_limit` of
+`scripts/mutation_watchdog.py` to the victim and the limit. `scripts/check`
+runs it as `Combined memory limit fixture`.
+
 ## Movetime transcripts
 
 The active [`go-movetime.uci`](uci/go-movetime.uci) uses the

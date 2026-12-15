@@ -1,0 +1,154 @@
+diff --git a/scripts/check-mutants b/scripts/check-mutants
+index cdc706e1..6b328710 100755
+--- a/scripts/check-mutants
++++ b/scripts/check-mutants
+@@ -10,6 +10,7 @@ import json
+ import os
+ import re
+ from pathlib import Path, PurePosixPath
++import shutil
+ from shutil import copy, copyfile, copytree
+ import signal
+ import subprocess
+@@ -695,11 +696,15 @@ def test_local_source_snapshot():
+         (repository / ".gitignore").write_text("*.bin\n")
+         (repository / "src").mkdir()
+         (repository / "src/lib.rs").write_text("")
++        untouched = repository / "src/untouched.rs"
++        untouched.write_text("// Unchanged\n")
+         git(repository, "add", ".")
+         git(repository, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+             "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "Base")
+         git(repository, "worktree", "add", "--quiet", "--detach", checkout)
++        git(checkout, "config", "--file", str(repository / ".git/config"), "diff.autoRefreshIndex", "false")
+         revision = git(checkout, "rev-parse", "HEAD").decode()
++        os.utime(checkout / untouched.relative_to(repository), (1000000000, 1000000000))
+         source = checkout / "src/lib.rs"
+         source.write_text("mod staged;\n")
+         staged = checkout / "src/staged.rs"
+@@ -713,9 +718,23 @@ def test_local_source_snapshot():
+         included.write_bytes(b"four")
+         (checkout / "src/witness-link.bin").symlink_to(included.name)
+         (checkout / "src/absolute-link.bin").symlink_to(included)
++        (directory / "src-alias").symlink_to(included.parent, target_is_directory=True)
++        (checkout / "src/alias-link.bin").symlink_to(directory / "src-alias" / included.name)
++        (checkout / "src/reentry-link.bin").symlink_to(repository / ".." / checkout.name / "src" / included.name)
++        (checkout / "src/relative-reentry.bin").symlink_to(Path("../..") / checkout.name / "src" / included.name)
++        (checkout / "src/nested").mkdir()
++        (checkout / "nested-alias").symlink_to(checkout / "src/nested", target_is_directory=True)
++        (checkout / "src/parent-link.bin").symlink_to(checkout / "nested-alias" / ".." / included.name)
++        (checkout / included.name).write_bytes(b"lexical")
++        (repository / "nested").mkdir()
++        (repository / included.name).write_bytes(b"external")
++        (checkout / "outside-alias").symlink_to(repository / "nested", target_is_directory=True)
++        (checkout / "src/external-link.bin").symlink_to(checkout / "outside-alias" / ".." / included.name)
+         expected = {
+             file: sha256((checkout / file).read_bytes()).hexdigest()
+-            for file in ("src/untracked.rs", "src/witness.bin", "src/witness-link.bin", "src/absolute-link.bin")
++            for file in ("src/untracked.rs", "src/witness.bin", "src/witness-link.bin", "src/absolute-link.bin",
++                         "src/alias-link.bin", "src/reentry-link.bin", "src/relative-reentry.bin",
++                         "src/parent-link.bin", "src/external-link.bin")
+         }
+         index = Path(os.fsdecode(git(checkout, "rev-parse", "--path-format=absolute", "--git-path", "index")))
+         git(checkout, "update-index", "--split-index")
+@@ -743,8 +762,7 @@ if sys.argv[1] != "nextest":
+ 
+ cwd = Path.cwd()
+ mutant = any("changed by cargo-mutants" in path.read_text() for path in (cwd / "src").glob("*.rs"))
+-inputs = {file: sha256((cwd / file).read_bytes()).hexdigest()
+-          for file in ("src/untracked.rs", "src/witness.bin", "src/witness-link.bin", "src/absolute-link.bin")}
++inputs = {file: sha256((cwd / file).read_bytes()).hexdigest() for file in json.loads(os.environ["FIXTURE_INPUTS"])}
+ record = Path(os.environ["FIXTURE_CALLS"]) / (cwd.name if mutant else "baseline")
+ record.write_text(json.dumps(inputs))
+ if mutant:
+@@ -768,7 +786,8 @@ if "--no-run" not in sys.argv:
+             result = run(
+                 ["cargo-mutants", *command[1:]], cwd=cwd,
+                 env={**os.environ, "CARGO": str(probe), "TMPDIR": str(copies),
+-                     "FIXTURE_CHECKOUT": str(checkout), "FIXTURE_CALLS": str(calls)},
++                     "FIXTURE_CHECKOUT": str(checkout), "FIXTURE_CALLS": str(calls),
++                     "FIXTURE_INPUTS": json.dumps(list(expected))},
+                 capture_output=True, text=True, timeout=60,
+             )
+             if result.returncode:
+@@ -801,9 +820,72 @@ if "--no-run" not in sys.argv:
+         assert revision in stdout.getvalue()
+         for file in ("src/lib.rs", "src/staged.rs", *expected):
+             assert file in stdout.getvalue(), stdout.getvalue()
++        assert "src/untouched.rs" not in stdout.getvalue(), stdout.getvalue()
+         assert not supervisor.call_args.args[1].exists(), "The private source copy outlived the run."
+ 
+ 
++def test_snapshot_interruption():
++    with TemporaryDirectory() as temporary:
++        directory = Path(temporary).resolve()
++        checkout = directory / "checkout"
++        checkout.mkdir()
++        git_env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
++        git = init_git_fixture(checkout, git_env)
++        (checkout / "src").mkdir()
++        (checkout / "src/lib.rs").write_text("")
++        git("add", ".")
++        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
++            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "Base")
++        (checkout / "src/staged.rs").write_text("pub fn staged() {}\n")
++        git("add", "src/staged.rs")
++        index = checkout / ".git/index"
++
++        def snapshot_path(path):
++            return Path(path).name.startswith(".fisher-mutation-sources-")
++
++        cases = (
++            ("os.stat", os.stat, lambda path: Path(path) == index, False),
++            ("os.scandir", os.scandir, lambda path: Path(path).name == "src" and snapshot_path(Path(path).parent),
++             False),
++            ("shutil.rmtree", shutil.rmtree, lambda path: Path(path).name.startswith("fisher-mutation-index-"),
++             False),
++            ("shutil.rmtree", shutil.rmtree, snapshot_path, True),
++        )
++        for name, operation, matches, after_run in cases:
++            for signum in STOP_SIGNALS:
++                sent = False
++                previous = [signal.getsignal(item) for item in STOP_SIGNALS]
++
++                def interrupt(path, *args, **kwargs):
++                    nonlocal sent
++                    if not sent and not isinstance(path, int) and matches(path):
++                        sent = True
++                        signal.raise_signal(signum)
++                    return operation(path, *args, **kwargs)
++
++                with ExitStack() as stack:
++                    stack.enter_context(patch(__name__ + ".ROOT", checkout))
++                    stack.enter_context(patch(__name__ + ".check_version"))
++                    stack.enter_context(patch(__name__ + ".check_nextest_version"))
++                    stack.enter_context(patch(__name__ + ".require_direct_test_launch"))
++                    stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
++                    stack.enter_context(patch.dict(os.environ, {**git_env, "CI": "false", "GITHUB_ACTIONS": "false"},
++                                                  clear=True))
++                    stack.enter_context(patch("tempfile.tempdir", str(directory)))
++                    stack.enter_context(patch(name, new=interrupt))
++                    run = stack.enter_context(patch(__name__ + ".run_mutants", return_value=(None, [])))
++                    stack.enter_context(redirect_stdout(StringIO()))
++                    stderr = stack.enter_context(redirect_stderr(StringIO()))
++                    status = main(["--diff", "HEAD"])
++
++                assert sent, (name, signum)
++                assert status == 1, (name, signum, status, stderr.getvalue())
++                assert f"interrupted by signal {signum}" in stderr.getvalue(), (name, signum, stderr.getvalue())
++                assert run.called == after_run, (name, signum)
++                assert [signal.getsignal(item) for item in STOP_SIGNALS] == previous, (name, signum)
++                assert sorted(path.name for path in directory.iterdir()) == ["checkout"], (name, signum)
++
++
+ def test_local_run_reconciles():
+     with ExitStack() as stack:
+         stack.enter_context(patch(__name__ + ".check_version"))
+@@ -1354,6 +1436,7 @@ def self_test():
+     test_shard_notice()
+     test_diff_run()
+     test_local_source_snapshot()
++    test_snapshot_interruption()
+     test_local_run_reconciles()
+     test_binding_build_directories()
+     test_file_proof()

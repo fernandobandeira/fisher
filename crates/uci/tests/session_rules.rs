@@ -121,6 +121,30 @@ fn rejects(rule: u8, name: &str, record: &[Event<'_>]) {
 }
 
 #[test]
+#[ignore = "reads generated position commands from stdin for the FEN comparison"]
+fn fen_comparison_checker() -> io::Result<()> {
+    use std::io::{BufRead, Write};
+
+    let mut output = io::stdout().lock();
+    for line in io::stdin().lock().lines() {
+        let line = line?;
+        let mut words = session_rules::command_tokens(&line);
+        if session_rules::recognized_command(&mut words) == Some("position") {
+            if let Some(position) = session_rules::position(words) {
+                let fen = Fen::from_position(&position, EnPassantMode::Legal).to_string();
+                let fields = fen.split(' ').take(4).collect::<Vec<_>>();
+                writeln!(output, "@@ accept {}", fields.join(" "))?;
+            } else {
+                writeln!(output, "@@ reject")?;
+            }
+        } else {
+            writeln!(output, "@@ ignored")?;
+        }
+    }
+    output.flush()
+}
+
+#[test]
 fn rule_1_one_bestmove_per_go() {
     accepts(&[POSITION_A, GO, best_move_report(A), MOVE_A, STOP, QUIT]);
     accepts(&[POSITION_A, GO, STOP, best_move_report(A), MOVE_A, QUIT]);

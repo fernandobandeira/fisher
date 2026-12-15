@@ -140,9 +140,10 @@ def parse_position(words):
     return board
 
 
-def clock_of(words, board):
-    name = "wtime" if board.turn == chess.WHITE else "btime"
-    return int(words[words.index(name) + 1]) / 1000 if name in words else 0.0
+def clock_after_move(words, board):
+    color = "w" if board.turn == chess.WHITE else "b"
+    fields = (color + "time", color + "inc")
+    return sum(int(words[words.index(name) + 1]) for name in fields if name in words) / 1000
 
 
 def send(line):
@@ -155,7 +156,7 @@ def main():
         sys.exit(f"Usage: stand-in FAULT, with FAULT one of: {', '.join(FAULTS)}")
     board = chess.Board()
     held = None
-    clock = 0.0
+    next_clock = 0.0
     goes = 0
     answers = 0
     stops = 0
@@ -237,14 +238,18 @@ def main():
             if fault == "release-on-terminal" and terminal:
                 send_bestmove("bestmove (none)")
             elif "ponder" in words[1:] and fault != "ponder-at-once":
-                held, clock = response(board, fault), clock_of(words, board)
+                held = response(board, fault)
             else:
+                if fault == "overrun-after-ponderhit":
+                    # The fixture ends at the first ponderhit. Its clock comes from this
+                    # go and the increment. python-chess debits real time in go ponder.
+                    next_clock = clock_after_move(words, board)
                 slow = fault in ("slow-first-go", "long-info-slow-first-go") and goes == 1
                 time.sleep(SLOW_FIRST_GO_SECONDS if slow else SEARCH_SECONDS)
                 info = LONG_INFO if slow and fault.startswith("long-info-") else None
                 answer(response(board, fault), info=info)
         elif command == "ponderhit" and held is not None:
-            time.sleep(clock + OVERRUN_SECONDS if fault == "overrun-after-ponderhit" else SEARCH_SECONDS)
+            time.sleep(next_clock + OVERRUN_SECONDS if fault == "overrun-after-ponderhit" else SEARCH_SECONDS)
             answer(held)
             held = None
         elif command == "stop" and held is not None:

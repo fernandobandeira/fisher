@@ -39,6 +39,8 @@ BeforeRelease ==
     \union {HeldUntil(expected.work, "bestmove", "ponderhit") :
         expected \in {c \in ZeroTimeCases : c.withNodes}}
     \union {HeldUntil("positive", "bestmove", "ponderhit")}
+    \union {<<Begin("ponder", "depth 2"), Depth, Depth, Held, Ready,
+              On("ponderhit", "bestmove"), Ready, Quit>>}
     \union {HeldUntil("terminal", "bestmove 0000", "ponderhit")}
 
 HitWhileWorking ==

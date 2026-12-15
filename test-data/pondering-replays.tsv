@@ -6,6 +6,7 @@ go infinite nodes 1	@report	isready	ponderhit	isready	stop	isready	quit
 go nodes 1	@report	isready	ponderhit	isready	quit
 go ponder depth 0	@report	isready	ponderhit	isready	quit
 go ponder depth 0	@report	isready	stop	isready	quit
+go ponder depth 2	@depth	@depth	@report	isready	ponderhit	isready	quit
 go ponder depth 2	@depth	ponderhit	isready	@depth	@report	isready	quit
 go ponder infinite nodes 1	@report	isready	ponderhit	isready	@eof
 go ponder infinite nodes 1	@report	isready	ponderhit	isready	quit

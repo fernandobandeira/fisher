@@ -7,7 +7,7 @@ Four checks work together. Each covers something the others do not.
 | Check | What runs | What it covers | Where it stops |
 |---|---|---|---|
 | The bounded model | TLC checks [`Pondering.tla`](Pondering.tla) and the independent clock rule in [`PonderingWitnesses.tla`](PonderingWitnesses.tla) using [`Pondering.cfg`](Pondering.cfg) | Every order of commands and worker reports in a session with at most two accepted `go` commands | It checks the model, not the Rust code |
-| The replay | [`model_schedules_meet_the_session_rules`](../../crates/uci/tests/threaded_session/pondering_model.rs) | The 23 schedules in [`pondering-replays.tsv`](../../test-data/pondering-replays.tsv), sent to the real session with a scripted search | 23 schedules, and no real search |
+| The replay | [`model_schedules_meet_the_session_rules`](../../crates/uci/tests/threaded_session/pondering_model.rs) | The 24 schedules in [`pondering-replays.tsv`](../../test-data/pondering-replays.tsv), sent to the real session with a scripted search | 24 schedules, and no real search |
 | The real worker at zero limits | `a_zero_depth_or_node_limit_holds_the_fallback_move_while_pondering` and `a_zero_time_limit_holds_the_move_while_pondering` in [the staged pondering tests](../../crates/uci/tests/staged/pondering.rs) | The real session with the real deepening worker under `go ponder` with `depth 0`, `nodes 0`, `movetime 0` and a zero clock for the side to move, each released by `ponderhit` and by `stop` | Those four `go` lines |
 | The clock bounds | The existing [release measurement](../../expectations/pondering/schedules.md#L53), and for `stop` also the [ponder match](../../docs/guardrails/behaviour-evidence.md#ponder-match) | The 250 ms allowed after `stop`, and the 250 ms after a `ponderhit` that finds a move already due: a held move, or a limit already reached. A search that continues after `ponderhit` has no such bound. The ponder match does not measure the `ponderhit` bound; it charges that time to the engine's clock | Not part of this model, which has no time |
 
@@ -21,8 +21,9 @@ A zero time shape with `nodes 1` allows a worker report during pondering. For th
 
 TLC checks these properties over every reachable order:
 
-| Property in `Pondering.tla` | What it says |
+| Property | What it says |
 |---|---|
+| `CommandRecord` | An accepted `go` starts a search, records its mode and limit shape, sets pondering from the mode, clears the recorded hit and release, and adds one to the count of accepted `go` commands. Every other event keeps the mode, the limit shape and the count. Only a `ponderhit` handled on a working or held search that began with `ponder` records a hit. Only a `stop`, `quit` or end of input handled on a working or held search records a release, and it records which command. Both records stay through the reply until the next accepted `go`. A finished depth or `isready` records neither |
 | `NoEarlyPonderBestMove` | After `go ponder`, no `bestmove` before `ponderhit`, `stop`, `quit` or end of input, whatever the limit |
 | `NoEarlyInfiniteBestMove` | After `go infinite` or `go ponder infinite`, no `bestmove` before `stop`, `quit` or end of input. `ponderhit` does not release it |
 | `HoldFollowsCommands` | Whether the search is pondering follows from the `go` line and whether `ponderhit` arrived, and from nothing else |
@@ -39,15 +40,15 @@ TLC checks these properties over every reachable order:
 
 ## The replay
 
-[`PonderingWitnesses.tla`](PonderingWitnesses.tla) lists 23 schedules chosen to reach the cases that matter: a move held and then released under zero or positive limits or with no legal move, `ponderhit` while the worker is still working, `ponderhit` under `infinite`, `stop` before and after the worker's report, `quit` and end of input in both orders, `quit` and end of input on a move still held under `infinite` and under `ponder infinite` after `ponderhit`, rejected commands, and `ponderhit` after a search has ended. TLC confirms that the model allows each schedule with the replies listed, and exports the inputs alone to `pondering-replays.tsv`.
+[`PonderingWitnesses.tla`](PonderingWitnesses.tla) lists 24 schedules chosen to reach the cases that matter: a move held and then released under zero or positive limits or with no legal move, a move reported after two finished depths and held until `ponderhit`, `ponderhit` while the worker is still working, `ponderhit` under `infinite`, `stop` before and after the worker's report, `quit` and end of input in both orders, `quit` and end of input on a move still held under `infinite` and under `ponder infinite` after `ponderhit`, rejected commands, and `ponderhit` after a search has ended. TLC confirms that the model allows each schedule with the replies listed, and exports the inputs alone to `pondering-replays.tsv`.
 
 `PonderingWitnesses.tla` gives independent expectations for the six D51 and D112 cases. The three time shapes are `movetime 0`, the mover's zero clock and the other color's zero clock. Each appears alone and with `nodes 1`. For the clock cases Black is to move, both clocks are supplied and the nonzero clock is 60000 ms.
 
-The three bare sequences run in TLC without a Rust replay. With `movetime 0` or the mover's zero clock, the worker finishes a depth and the time limit event releases the move after `ponderhit`. With the other color's zero clock, the worker finishes another depth after `ponderhit` and releases after `stop`. The modeled event represents zero time only. The later expiry of Black's positive clock is outside the model. TLC also explores a nonterminal search with no limit, which the 23 replays omit.
+The three bare sequences run in TLC without a Rust replay. With `movetime 0` or the mover's zero clock, the worker finishes a depth and the time limit event releases the move after `ponderhit`. With the other color's zero clock, the worker finishes another depth after `ponderhit` and releases after `stop`. The modeled event represents zero time only. The later expiry of Black's positive clock is outside the model. TLC also explores a nonterminal search with no limit, which the 24 replays omit.
 
-The Rust test requires 23 distinct schedules. It accepts an end of input only at the end of the schedule or immediately before a final `@report` step. The second form needs exactly one `go` before the end of input, because the test waits there for that one search to be interrupted. It sends each schedule to `uci::run_session` through the `Session` and `Script` test support that the other threaded session tests use. The session checker in [`session_rules.rs`](../../crates/uci/tests/support/session_rules.rs) judges the record. The checker was staged from the session rules before the pondering code; the model does not judge the real session.
+The Rust test requires 24 distinct schedules. It accepts an end of input only at the end of the schedule or immediately before a final `@report` step. The second form needs exactly one `go` before the end of input, because the test waits there for that one search to be interrupted. It sends each schedule to `uci::run_session` through the `Session` and `Script` test support that the other threaded session tests use. The session checker in [`session_rules.rs`](../../crates/uci/tests/support/session_rules.rs) judges the record. The checker was staged from the session rules before the pondering code; the model does not judge the real session.
 
-The search in the replay is scripted: it reports when the schedule says so. For that reason the replayed `movetime 0` and zero-clock schedules are the shapes with `nodes 1`, which gives the scripted report a valid cause, and the schedule with `ponderhit` while the worker is working uses `go ponder depth 2`, which allows its two finished depths. In the four schedules that exit on a move held under `infinite` or `ponder infinite`, `ponderhit` comes before the `quit` or end of input. The [real-worker zero-time test](../../crates/uci/tests/staged/pondering.rs#L303) covers bare `movetime 0` and the mover's zero clock. The three model-only sequences also cover the other color's zero clock.
+The search in the replay is scripted: it reports when the schedule says so. For that reason the replayed `movetime 0` and zero-clock schedules are the shapes with `nodes 1`, which gives the scripted report a valid cause, and the schedule with `ponderhit` while the worker is working uses `go ponder depth 2`, which allows its two finished depths. The schedule that holds a move after two finished depths uses the same `go`. In the four schedules that exit on a move held under `infinite` or `ponder infinite`, `ponderhit` comes before the `quit` or end of input. The [real-worker zero-time test](../../crates/uci/tests/staged/pondering.rs#L303) covers bare `movetime 0` and the mover's zero clock. The three model-only sequences also cover the other color's zero clock.
 
 ## How to run it
 
@@ -59,7 +60,7 @@ cargo test --locked -p uci --test threaded_session -- --exact \
   pondering::a_zero_time_limit_holds_the_move_while_pondering
 ```
 
-`check` needs Java. It downloads TLC 2.19 from the TLA+ 1.7.4 release, verifies its SHA-256, checks the model, checks the 23 schedules against it, and fails if [`test-data/pondering-replays.tsv`](../../test-data/pondering-replays.tsv) differs from what TLC exports. `PONDERING_JAVA` names the Java binary and `PONDERING_TLC_JAR` a jar already downloaded. After changing the schedules, run `check --update-replays` and commit the result.
+`check` needs Java. It downloads TLC 2.19 from the TLA+ 1.7.4 release, verifies its SHA-256, checks the model, checks the 24 schedules against it, and fails if [`test-data/pondering-replays.tsv`](../../test-data/pondering-replays.tsv) differs from what TLC exports. `PONDERING_JAVA` names the Java binary and `PONDERING_TLC_JAR` a jar already downloaded. After changing the schedules, run `check --update-replays` and commit the result.
 
 The three tests need no Java. They run in `scripts/check` with the rest of the workspace tests, and so in the required `check` job.
 
@@ -67,11 +68,11 @@ The [Pondering model workflow](../../.github/workflows/pondering-model.yml) runs
 
 ## Limits
 
-- The model is written by hand from the session rules. Nothing derives it from `crates/uci/src/session.rs`, so a fault in the Rust code is caught only if one of the 23 schedules, or another test, reaches it.
+- The model is written by hand from the session rules. Nothing derives it from `crates/uci/src/session.rs`, so a fault in the Rust code is caught only if one of the 24 schedules, or another test, reaches it.
 - Two accepted `go` commands per session. A fault that needs a third is outside the bound.
 - The model has no `searchmoves`, `mate`, `setoption` or `ucinewgame`, no chess positions beyond "terminal or not", no choice of move, and one worker.
 - The model has no time. It says a zero time limit cannot end pondering; it says nothing about how soon a move follows `stop` or `ponderhit`.
-- Rule 4 requires an idle `stop` to be silent and leave the session idle. Silence and remaining idle are unchecked. `SentMatchesReply` already forbids a `bestmove` there. None of the 23 schedules sends an idle `stop`.
+- Rule 4 requires an idle `stop` to be silent and leave the session idle. Silence and remaining idle are unchecked. `SentMatchesReply` already forbids a `bestmove` there. None of the 24 schedules sends an idle `stop`.
 - A search that is never stopped and whose worker never reports is allowed by the model. Only the wait after `stop`, `quit` or end of input is required to end.
 - The recorded sessions in `expectations/uci/pondering/` are not checked against the model.
 

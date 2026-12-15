@@ -110,6 +110,25 @@ Spec == Init /\ [][Next]_session /\ WF_session(ReportAfterRelease)
 
 Replied(s) == s.reply \in {"bestmove", "bestmove fallback", "bestmove 0000"}
 
+\* The authority to release comes from the handled input, including on a second go.
+CommandRecord ==
+    \A e \in Events : CanHandle(session, e) =>
+        LET after == Handle(session, e)
+            active == session.phase \in {"searching", "held"}
+            recordsHit == active /\ e[1] = "ponderhit" /\
+                              session.mode \in {"ponder", "ponder infinite"}
+            recordsRelease == active /\ e[1] \in {"stop", "quit", "eof"}
+        IN IF e[1] = "go" /\ session.phase = "idle"
+           THEN /\ after.phase = "searching"
+                /\ after.accepted = session.accepted + 1
+                /\ after.mode = e[2] /\ after.work = e[3]
+                /\ after.pondering = (e[2] \in {"ponder", "ponder infinite"})
+                /\ ~after.hit /\ after.release = "none"
+           ELSE /\ after.accepted = session.accepted
+                /\ after.mode = session.mode /\ after.work = session.work
+                /\ after.hit = (session.hit \/ recordsHit)
+                /\ after.release = (IF recordsRelease THEN e[1] ELSE session.release)
+
 \* Rule 2 checks authority from the original go and handled commands.
 \* In particular, the worker's mutable pondering flag cannot authorize a reply.
 NoEarlyPonderBestMove ==

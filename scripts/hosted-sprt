@@ -32,6 +32,7 @@ ENDINGS = ("loss on time", "crash or stall", "illegal move")
 FEN = re.compile(r'^\[FEN "([^"\n]+)"\]$', re.MULTILINE)
 WORKFLOW = ".github/workflows/clocked-sprt.yml"
 MAX_RANGE_PAIRS = 50
+PLAN_STEP = "Plan ranges and check any previous games"
 
 
 def github_json(*args):
@@ -112,62 +113,119 @@ def records(contents, repository):
 def saved_attempt(repository, run, attempt, listed, directory):
     record_name = record_artifact(attempt)
     plan_name = f"sprt-plan-{attempt}"
-    names = [name for name in (record_name, plan_name) if name in listed]
-    download_artifacts(repository, run, names, directory)
-    record_path = directory / record_name / "record.tsv"
-    if record_path.is_file():
+    if record_name in listed:
+        download_artifacts(repository, run, [record_name], directory)
+        record_path = directory / record_name / "record.tsv"
         entries = records(header_line(record_header()) + record_path.read_text(), repository)
         if set(entries) != {(run, attempt)}:
             raise ValueError(f"The record artifact disagrees with run {run} attempt {attempt}.")
         return entries[(run, attempt)]
-    for name in names:
-        path = directory / name / "plan.json"
-        if path.is_file():
-            return from_plan(json.loads(path.read_text()), run, attempt)
-    if names:
-        raise ValueError(f"Run {run} attempt {attempt} has a listed artifact with no plan or record.")
+    if plan_name in listed:
+        download_artifacts(repository, run, [plan_name], directory)
+        path = directory / plan_name / "plan.json"
+        return from_plan(json.loads(path.read_text()), run, attempt)
     return None
 
 
-def attempt_jobs(repository, run, attempt):
+def missing_history(run, attempt):
+    return ValueError(f"Missing SPRT history for run {run} attempt {attempt}. "
+                      "Consult the retained public record.")
+
+
+def attempt_jobs(repository, run, attempt, latest):
+    endpoint = f"repos/{repository}/actions/runs/{run}/attempts/{attempt}"
+    info = latest if latest["run_attempt"] == attempt else github_json(endpoint)
+    if str(info["id"]) != run or info["run_attempt"] != attempt or info["status"] != "completed":
+        raise missing_history(run, attempt)
     jobs = inventory(
-        f"repos/{repository}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100",
-        "jobs", f"job history for run {run} attempt {attempt}",
+        f"{endpoint}/jobs?per_page=100", "jobs", f"job history for run {run} attempt {attempt}",
     )
-    planned = any(job["name"] == "plan" and (
-        job["conclusion"] == "success"
-        or any(step["name"] == "Plan ranges and check any previous games"
-               and step["conclusion"] == "success" for step in job["steps"])
-    ) for job in jobs)
-    played_or_read = any(
-        (job["name"].startswith("Play ") and any(
-            step["name"] == "Play range" and step["conclusion"] not in (None, "skipped")
-            for step in job["steps"]
-        ))
-        or (job["name"] == "record" and job["conclusion"] == "success")
-        for job in jobs
-    )
-    return planned, played_or_read
+    current, carried = [], []
+    for job in jobs:
+        if attempt == 1 or job["conclusion"] == "skipped":
+            current.append(job)
+            continue
+        # GitHub assigns a new job ID and attempt number to carried jobs,
+        # but preserves when they originally started and finished.
+        start = info.get("run_started_at")
+        started, completed = job.get("started_at"), job.get("completed_at")
+        if not start or not started or not completed or completed < started:
+            raise missing_history(run, attempt)
+        if started >= start:
+            current.append(job)
+        elif completed < start and job["conclusion"] == "success":
+            carried.append(job)
+        else:
+            raise missing_history(run, attempt)
+    return info, current, carried
 
 
-def read_missing_attempt(repository, run, attempt, entries):
-    planned, played_or_read = attempt_jobs(repository, run, attempt)
-    if not planned and not played_or_read:
+def play_job(job):
+    return job["name"].lower() == "play" or job["name"].startswith("Play ")
+
+
+def failed_plan(current):
+    plan = next((job for job in current if job["name"] == "plan"), None)
+    if not plan or plan["conclusion"] != "failure":
+        return False
+    downstream = [job for job in current if job is not plan]
+    if any(job["conclusion"] != "skipped" for job in downstream):
+        return False
+    steps = plan["steps"]
+    planning = next((step["conclusion"] for step in steps if step["name"] == PLAN_STEP), None)
+    if planning == "failure":
+        return True
+    if planning != "success" or not any(play_job(job) for job in downstream) or not any(
+        job["name"] == "record" for job in downstream
+    ):
+        return False
+    for index, step in enumerate(steps):
+        if step["name"] == "Save the requested range for recovery" and step["conclusion"] == "success":
+            return any(step["name"].startswith("Run actions/upload-artifact@")
+                       and step["conclusion"] == "failure" for step in steps[index + 1:])
+    return False
+
+
+def read_missing_attempt(repository, run, attempt, latest, artifacts, entries):
+    info, current, carried = attempt_jobs(repository, run, attempt, latest)
+    has_ranges = any(re.fullmatch(rf"sprt-{attempt}-[1-9][0-9]*", name) for name in artifacts)
+    has_plan_or_record = bool(artifacts.keys() & {
+        f"sprt-plan-{attempt}", f"sprt-source-{attempt}", record_artifact(attempt),
+    })
+    if not has_ranges and not has_plan_or_record and (
+        (not current and not carried and info["conclusion"] == "cancelled") or failed_plan(current)
+    ):
+        # A separate dispatch may proceed. No void row exists for a rerun.
         return None
-    if not planned:
-        # A failed-job rerun may have kept shards without writing a new plan.
-        earlier = next((entries[(run, number)] for number in range(attempt - 1, 0, -1)
-                        if (run, number) in entries), None)
-        if earlier is not None:
-            return replace(earlier, attempt=attempt, result=None)
-    raise ValueError(f"Missing SPRT history for run {run} attempt {attempt}. "
-                     "Consult the retained public record.")
+    if (not has_plan_or_record and any(job["name"] == "plan" for job in carried)
+            and not any(job["name"] == "plan" for job in current)):
+        # A partial rerun with new games uses the carried plan and only
+        # its own shards. If verification stopped it before play, the
+        # original attempt is still the one to recover or continue.
+        play_steps = [
+            next((step["conclusion"] for step in job["steps"] if step["name"] == "Play range"), None)
+            for job in current if play_job(job) and job["conclusion"] != "skipped"
+        ]
+        if has_ranges or any(result not in (None, "skipped") for result in play_steps):
+            earlier = next((entries[(run, number)] for number in range(attempt - 1, 0, -1)
+                            if (run, number) in entries), None)
+            if earlier is not None:
+                return replace(earlier, attempt=attempt, result=None)
+        elif (all(result == "skipped" for result in play_steps)
+              and any(job["name"] == "record" and job["conclusion"] in ("failure", "skipped")
+                      for job in current)):
+            return None
+    raise missing_history(run, attempt)
 
 
-def read_history(repository, branch, current_run, current_attempt):
+def refresh_history(branch):
     remote = f"refs/remotes/origin/{branch}"
     subprocess.run(["git", "fetch", "--quiet", "--no-tags", "origin", f"+refs/heads/{branch}:{remote}"],
                    cwd=ROOT, check=True)
+    return remote
+
+
+def read_history(repository, branch, remote, current_run, current_attempt, pair):
     contents = subprocess.check_output(
         ["git", "show", f"{remote}:{RECORD.relative_to(ROOT)}"], cwd=ROOT, text=True,
     )
@@ -188,25 +246,38 @@ def read_history(repository, branch, current_run, current_attempt):
                 if info["status"] not in ("queued", "requested", "pending", "waiting"):
                     raise ValueError(f"Earlier SPRT run {run} is still {info['status']}.")
                 last -= 1
-            if all((run, attempt) in committed for attempt in range(1, last + 1)):
+            attempts = range(1, last + 1)
+            voids = {attempt for attempt in attempts
+                     if (entry := entries.get((run, attempt))) and entry.result == "void"
+                     and committed[entry.key].result == "void"
+                     and (entry.pair == pair or run == current_run)}
+            unchecked = [attempt for attempt in attempts if (run, attempt) not in committed]
+            if not voids and not unchecked:
                 continue
-            retained = artifact_names(repository, run)
-            for attempt in range(1, last + 1):
-                if (run, attempt) in committed:
-                    continue
-                entry = saved_attempt(repository, run, attempt, retained, Path(scratch) / run)
+            artifacts = artifact_inventory(repository, run)
+            retained = {name for name, expired in artifacts.items() if not expired}
+            directory = Path(scratch) / run
+            for attempt in sorted(voids):
+                name = record_artifact(attempt)
+                if name in retained:
+                    entry = saved_attempt(repository, run, attempt, {name}, directory)
+                    if entry != entries[(run, attempt)]:
+                        raise ValueError(f"Retained SPRT record for {entry.label} conflicts with "
+                                         f"its committed void (retained result: {entry.result}).")
+            for attempt in unchecked:
+                entry = saved_attempt(repository, run, attempt, retained, directory)
                 if entry is None:
-                    missing.append((run, attempt))
+                    missing.append((run, attempt, info, artifacts))
                 else:
                     entries[entry.key] = entry
 
     # A retained recovery can establish the result even after the original
     # attempt's own plan and record are gone. Check this before querying jobs.
     recovered = effective_history(entries)
-    for run, attempt in missing:
+    for run, attempt, info, artifacts in missing:
         if (run, attempt) in recovered:
             continue
-        entry = read_missing_attempt(repository, run, attempt, recovered)
+        entry = read_missing_attempt(repository, run, attempt, info, artifacts, recovered)
         if entry is not None:
             entries[entry.key] = recovered[entry.key] = entry
     return entries
@@ -220,12 +291,14 @@ def declared_qualifications(commit=None):
     return qualifications(contents)
 
 
-def history_context():
+def history_context(measured, opponent, remote):
     repository = os.environ["GITHUB_REPOSITORY"]
     branch = os.environ["SPRT_DEFAULT_BRANCH"]
     run = os.environ["GITHUB_RUN_ID"]
     attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
-    return repository, branch, run, attempt, read_history(repository, branch, run, attempt)
+    return repository, branch, run, attempt, read_history(
+        repository, branch, remote, run, attempt, frozenset((measured, opponent)),
+    )
 
 
 def download_artifacts(repository, run, names, directory):
@@ -382,7 +455,7 @@ def prior_runs(plan, source, directory):
     return list(dict.fromkeys([*previous["prior_runs"], plan["source_run"]]))
 
 
-def plan_run(args, context=None):
+def plan_run(args, *, hosted=False):
     if args.syzygy is not None and not re.fullmatch(r"[0-9a-f]{64}", args.syzygy):
         raise ValueError("Syzygy requires a nonempty SHA-256 manifest digest.")
     if not 1 <= args.first <= args.first + args.count - 1 <= MAX_PAIRS:
@@ -397,10 +470,11 @@ def plan_run(args, context=None):
     if source_run and not RUN_ID.fullmatch(source_run):
         raise ValueError("Use the numeric Actions run ID for kept games.")
 
-    branch = context[1] if context else "main"
+    branch = os.environ["SPRT_DEFAULT_BRANCH"] if hosted else "main"
+    remote = refresh_history(branch) if hosted else f"origin/{branch}"
     measured = revision(args.measured)
     opponent = revision(args.opponent) if args.opponent else subprocess.check_output(
-        ["git", "merge-base", measured, f"origin/{branch}"], cwd=ROOT, text=True,
+        ["git", "merge-base", measured, remote], cwd=ROOT, text=True,
     ).strip()
     if not args.opponent and opponent == measured:
         # A revision already on main has no branch point after its own parent.
@@ -415,8 +489,8 @@ def plan_run(args, context=None):
     }
     if args.syzygy:
         plan["syzygy"] = args.syzygy
-    if context:
-        prepare_plan(plan, args, context)
+    if hosted:
+        prepare_plan(plan, args, history_context(measured, opponent, remote))
     else:
         plan["prior_runs"] = prior_runs(plan, args.source, args.source.with_name("prefix-check"))
     print(f"plan={json.dumps(plan, separators=(',', ':'))}")
@@ -465,7 +539,8 @@ def prepare_plan(plan, args, context):
 def verify_retry(plan):
     if int(os.environ["GITHUB_RUN_ATTEMPT"]) == 1:
         return
-    _, _, run, attempt, history = history_context()
+    remote = refresh_history(os.environ["SPRT_DEFAULT_BRANCH"])
+    _, _, run, attempt, history = history_context(plan["measured"], plan["opponent"], remote)
     entry = from_plan(plan, run, attempt)
     declaration, recovery = authorize(
         entry, history, declared_qualifications(), plan.get("source_attempt", 0),
@@ -626,7 +701,7 @@ def main():
     args = parser.parse_args()
     if args.command == "plan":
         args.opponent_view = args.opponent_view == "true"
-        plan_run(args, history_context())
+        plan_run(args, hosted=True)
     elif args.command == "fetch-source":
         fetch_source(os.environ["GITHUB_REPOSITORY"], args.run, args.default_branch, args.directory)
     elif args.command == "collect":

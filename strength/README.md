@@ -778,8 +778,8 @@ or replaying a run with any non-void result, requires a
 
 Both `previous_run` and `replay_run` require a manual dispatch of this
 workflow from the default branch. They use the attempt with a non-void
-result, including **no verdict yet**, or the latest known attempt if
-there is no such result.
+result, including **no verdict yet**. Otherwise they use the latest
+attempt that saved a plan or played games.
 
 To check the arithmetic locally, pass the cumulative `games.pgn` from
 the record artifact to `scripts/clocked-sprt --pgn`. Keep the revision
@@ -798,36 +798,65 @@ Before play, the plan job reads [`sprt-records.tsv`](sprt-records.tsv)
 from the latest `main` and checks the saved plans and records of manual
 dispatches on the default branch. A later plan can read a printed row
 once the run uploads it or the row reaches `main`. A recovery row counts
-for the original attempt even after its artifacts expire, as long as
-the row remains in Actions or on `main`.
+for the original attempt. After the artifacts expire, the merged record
+determines the result.
 
 | Dispatch | What the plan job requires |
 |---|---|
-| New test from opening 1 | No earlier planned attempt for these two revisions, or a recorded void for each one. |
-| Continuation with `previous_run` | The run you name played games and has **no verdict yet**. Its games must still be available. Any competing continuation must have recorded void. A final result or an outstanding plan without a row for these revisions blocks play. |
+| New test from opening 1 | No earlier planned attempt for these two revisions, or an undisputed recorded void for each one. |
+| Continuation with `previous_run` | The run you name played games and has **no verdict yet**. Its games must still be available. A final result or an outstanding plan without a row for these revisions blocks play. |
 | Recovery with `replay_run` | The same test and view, with no non-void result for the run being recovered. |
 | Other hosted replay | A [declared qualification](#qualification-declarations) matching the source run. |
 | “Re-run all jobs” or “Re-run failed jobs” | Every earlier attempt of this run recorded void. The original request must still match and pass the checks above. |
 
-On a rerun, each playing job checks the request again before play,
-and the record job checks it before printing a row. Only
-new ranges come from the current attempt. A continuation adds them to
-the earlier games. A replay reads only the saved games.
+For continuations and recoveries, the plan job checks every run back
+to opening 1. Any competing continuation must have recorded void.
+Conflicting records block the pair. If older workflows played two
+independent tests of the pair without recording either, neither can
+be recovered by replay and the pair stays blocked.
 
-If planning fails before it produces a plan and nothing played, you can
-dispatch again. A GitHub error or an inconsistent list of runs or
-artifacts stops planning. Retry the dispatch once the error clears.
+On a rerun, each playing job checks the request before play and the
+record job checks it before printing a row. Actions can list earlier
+jobs again. If a failed partial rerun carried over the plan and playing
+jobs without new games or a new row, the original result stands.
+Recover the original attempt if it still lacks a row.
+
+If a partial rerun played games, only its own ranges count for that
+attempt, even during recovery. A continuation adds them to the earlier
+games. A replay reads only the saved games.
+
+Use a **new dispatch** in these cases because no test started.
+The original run still needs a recorded void for every earlier
+attempt before it can rerun.
+
+- Planning failed before producing a plan and nothing played.
+- The plan job failed and Actions shows that the plan upload failed.
+  There was no play, no record and no artifact contradicting that failure.
+- Actions canceled the run before any jobs started and lists no artifacts.
+
+A playing artifact (`sprt-<attempt>-<first>`) is evidence of play even
+when Actions lists it as expired. Neither cancellation nor expiry
+establishes a void. After cancellation the record job can still
+report void for missing games. Only a recorded void permits a retry.
 
 If an attempt has a saved plan but printed no row,
-[recover the attempt](#record-and-artifacts) by replay. Cancellation
-and expiry alone never count as void. If the games expire before you
-can recover a missing row or continue after **no verdict yet**, the
+[recover the attempt](#record-and-artifacts) by replay. If the games
+expire before recovery or continuation after **no verdict yet**, the
 two revisions remain blocked.
 
-If the jobs show that planning succeeded or play began and no plan,
-record or recovery survives, every new dispatch fails with
-`Missing SPRT history`. Check the named run and attempt against the
-public record in [`sprt-records.tsv`](sprt-records.tsv).
+A GitHub error or an inconsistent list of runs or artifacts stops
+planning. Dispatch again once the error clears.
+
+If the plan job succeeded or play began and no plan, record or recovery
+survives, `Missing SPRT history` blocks every new dispatch. This also
+applies to a successful run with neither listed jobs nor surviving evidence.
+
+Check the named run and attempt against [`sprt-records.tsv`](sprt-records.tsv).
+If you can verify the printed row, restore it in a
+[record pull request](#record-and-artifacts) subject to the usual audit.
+Otherwise report the missing data and leave the block in place.
+Never delete a run or row, invent a void or use a local replay to
+supply or override a result.
 
 A rerun uses the workflow and scripts of the original commit, which
 may predate these checks. `scripts/check` runs
@@ -856,14 +885,19 @@ Give the corresponding `id` in the `qualification` input.
 Merge the declarations before dispatch. A commit that changes this
 protected file needs a `Guard-Change` line. The plan job checks the
 revisions, test and view against the declaration at the dispatched
-commit. A declared replay must read a non-void result from the playing
-match named in `reads`. The replay declaration must already be present
-at the commit that dispatched the first run of those games.
+commit. The replay declaration must already be present at the commit
+that dispatched the first run of those games.
+
+For a declared replay, set `replay_run` to the playing run with the
+final result for the match named in `reads`. Read the full chain from
+opening 1. Never use a recovery replay as the source. An earlier run
+with **no verdict yet** remains ineligible even after the match ends.
 
 One declaration covers one match. A continuation or recovery inherits
-its declaration, so you can leave `qualification` blank. A void
-allows a retry. The row gives `qualification <id> (<decision>)` in
-`detail`. Compare the result with `expected` in the saved plan.
+its declaration, so you can leave `qualification` blank. The
+[retry rules](#a-verdict-stands) still apply. The row gives
+`qualification <id> (<decision>)` in `detail`. Compare the result with
+`expected` in the saved plan.
 
 The matches below predate declarations. Their rows stay as they are.
 
@@ -979,8 +1013,9 @@ git fetch origin 'refs/tags/sprt-qualification/*:refs/tags/sprt-qualification/*'
 ### Record and artifacts
 
 The record job replays the joined games with the judge and prints the row
-for [`sprt-records.tsv`](sprt-records.tsv). Save every printed row in that
-file in a pull request, in the order the runs depend on one another.
+for [`sprt-records.tsv`](sprt-records.tsv). Verify each printed row and
+merge it promptly in a pull request, in the order the runs depend on
+one another. This reduces GitHub API calls during planning.
 See [A verdict stands](#a-verdict-stands).
 
 The first attempt saves `sprt-record` and later attempts save
@@ -997,11 +1032,15 @@ stops the job without a row. An invalid request, judge refusal or
 unforeseen error also fails the job.
 
 If the record job printed a row but the upload failed, save the printed
-row in `sprt-records.tsv`. If it stopped before printing, dispatch a
-replay with the same test and view. The replay uses the saved plan,
-uploaded ranges and any saved earlier games. Its row identifies the
-recovered run and attempt in `detail`. If Actions lists a required
-range as expired, recovery stops without declaring the attempt void.
+row in `sprt-records.tsv`. To recover an attempt with a saved plan and
+no row, dispatch a replay with the same test and view. If recovery
+itself saved a plan but printed no row, set `replay_run` to the last
+such replay.
+
+The replay uses the saved plan, uploaded ranges and any saved earlier
+games. Its row identifies the recovered run and attempt in `detail`.
+If Actions lists a required range as expired, recovery stops without
+declaring the attempt void.
 
 | Fields | Meaning |
 |---|---|

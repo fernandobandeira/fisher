@@ -35,6 +35,9 @@ if args[0] == "api":
     elif "/attempts/" in endpoint and endpoint.endswith("/jobs"):
         _, run, _, attempt, _ = endpoint.rsplit("/", 4)
         file = root / (run + "-" + attempt + "-jobs.json")
+    elif "/attempts/" in endpoint:
+        _, run, _, attempt = endpoint.rsplit("/", 3)
+        file = root / (run + "-" + attempt + ".json")
     elif "/workflows/" in endpoint:
         file = root / "runs.json"
     else:
@@ -76,6 +79,9 @@ class SprtHistory(unittest.TestCase):
         cls.clean_environment = {key: value for key, value in os.environ.items() if key not in separate}
 
     def setUp(self):
+        self.prepare_fixture()
+
+    def prepare_fixture(self):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
@@ -182,7 +188,8 @@ class SprtHistory(unittest.TestCase):
         (self.fixtures / file).write_text(json.dumps(value))
 
     def action(self, run, artifacts, *, attempt=1, **changes):
-        entry = dict(id=run, run_attempt=attempt, status="completed", path=WORKFLOW,
+        entry = dict(id=run, run_attempt=attempt, status="completed", conclusion="success",
+                     run_started_at=self.attempt_start(attempt), path=WORKFLOW,
                      head_branch="main", head_sha=self.b, event="workflow_dispatch",
                      repository={"full_name": REPOSITORY}, head_repository={"full_name": REPOSITORY})
         entry.update(changes)
@@ -198,6 +205,20 @@ class SprtHistory(unittest.TestCase):
                     (target / filename).write_text(content)
         self.save(f"{run}-artifacts.json", [{"total_count": len(listed), "artifacts": listed}])
         self.save(f"{run}.json", entry)
+        self.save(f"{run}-{attempt}.json", entry)
+
+    @staticmethod
+    def attempt_start(attempt):
+        return f"2026-12-12T01:{attempt:02d}:00Z"
+
+    def jobs(self, run, attempt, *jobs):
+        self.save(f"{run}-{attempt}-jobs.json", [{"total_count": len(jobs), "jobs": [
+            dict(id=attempt * 100 + index, run_attempt=attempt, name=name, conclusion=conclusion,
+                 started_at=self.attempt_start(started).replace(":00Z", ":01Z"),
+                 completed_at=self.attempt_start(started).replace(":00Z", ":45Z"),
+                 steps=[dict(name=step, conclusion=result) for step, result in steps])
+            for index, (name, conclusion, started, steps) in enumerate(jobs)
+        ]}])
 
     def record_artifacts(self, run, *, attempt=1, result="pass", **changes):
         suffix = "" if attempt == 1 else f"-{attempt}"
@@ -448,11 +469,9 @@ class SprtHistory(unittest.TestCase):
             "sprt-1-1": {"games.pgn": "range from attempt one"},
             "sprt-2-1": {"games.pgn": "range from attempt two"},
         }, attempt=2)
-        self.save("110-2-jobs.json", [{
-            "total_count": 1, "jobs": [{"id": 1, "name": "Play 1 pairs from opening 1",
-                                       "conclusion": "failure",
-                                       "steps": [{"name": "Play range", "conclusion": "failure"}]}],
-        }])
+        self.jobs(110, 2,
+                  ("plan", "success", 1, [("Plan ranges and check any previous games", "success")]),
+                  ("Play 1 pairs from opening 1", "failure", 2, [("Play range", "failure")]))
         plan = self.allowed(self.plan(replay="110"))
         self.assertEqual(2, plan["source_attempt"])
         pgn = self.root / "source/sprt-record/games.pgn"
@@ -484,8 +503,8 @@ class SprtHistory(unittest.TestCase):
         (self.fixtures / "runs.json").unlink()
         self.refused(self.plan(), r"history|returned non-zero")
 
-    def qualification(self, name="fresh-q", *, test="gain", view="measured", reads=""):
-        return "\t".join((name, "D79", self.a, self.b, test, view, reads, "fail")) + "\n"
+    def qualification(self, name="fresh-q", *, test="gain", view="measured", reads="", expected="fail"):
+        return "\t".join((name, "D79", self.a, self.b, test, view, reads, expected)) + "\n"
 
     def stage_qualifications(self, *rows, dispatch=True):
         self.declarations.write_text(DECLARATIONS + "".join(rows))
@@ -596,3 +615,173 @@ class SprtHistory(unittest.TestCase):
         path.write_text(original + published_row(90000000000, result="void")
                         + published_row(90000000000, attempt=2, test="no-loss"))
         self.refused(self.cli("audit", str(path)), r"90000000000.*changed.*attempt 1")
+
+    def keep_plan(self, run, *, games=None, **changes):
+        plan = self.fixture_plan(run, **changes)
+        artifacts = {"sprt-plan-1": {"plan.json": json.dumps(plan)}}
+        if games is not None:
+            game_artifact = "sprt-source-1" if plan["replay"] else f"sprt-1-{plan['first']}"
+            artifacts[game_artifact] = {"games.pgn": games}
+        self.action(run, artifacts)
+
+    def review_history(self, name, *, test, view):
+        open_result = "no verdict yet"
+        playing = "Play 1 pairs from opening 1"
+        planning = "Plan ranges and check any previous games"
+        if name in {"pending", "recovered", "continued"}:
+            self.keep_plan(110, games="original games")
+            self.keep_plan(500, games="original games", source_run="110", prior_runs=["110"],
+                           replay=True, recovery_attempt=1, ranges=[])
+            if name != "pending":
+                recovery = self.row(501, result=open_result, prior_runs="110 500",
+                                    detail="replay of run 500. recovery of replay attempt 1. "
+                                           "earlier recoveries 110:1:play")
+                rows = [recovery]
+                if name == "continued":
+                    rows.append(self.row(502, result=open_result, first=2, prior_runs="110"))
+                self.publish(*rows)
+            return
+        if name in {"siblings", "void-only", "void-and-open"}:
+            rows = [self.row(110, result=open_result)]
+            self.action(110, self.record_artifacts(110, result=open_result))
+            for run in (111, 112):
+                if name == "void-only" and run == 112:
+                    continue
+                result = "void" if run == 111 and name != "siblings" else open_result
+                self.action(run, self.record_artifacts(run, result=result, source_run="110",
+                                                       prior_runs=["110"], first=2))
+                if name != "siblings":
+                    rows.append(self.row(run, result=result, first=2, prior_runs="110"))
+            self.publish(*rows)
+            return
+        if name == "switched":
+            self.publish(self.row(110))
+            self.keep_plan(111, games="original games", replay=True, source_run="110",
+                           prior_runs=["110"], ranges=[], test=test, opponent_view=view == "opponent")
+            return
+        if name in {"void-and-pass", "void-and-void"}:
+            self.publish(self.row(110, result="void"))
+            self.action(110, self.record_artifacts(110, result=name.removeprefix("void-and-")))
+            return
+        if name in {"retry-pass", "retry-missing", "retry-played", "new-plan"}:
+            result = {"retry-pass": "pass", "retry-played": "void", "new-plan": "void"}.get(name)
+            if result:
+                self.publish(self.row(110, result=result))
+            artifacts = {
+                "sprt-plan-1": {"plan.json": json.dumps(self.fixture_plan(110, attempt=1))},
+                "sprt-1-1": {"games.pgn": "attempt one"},
+            }
+            if name == "retry-played":
+                artifacts["sprt-2-1"] = {"games.pgn": "attempt two"}
+            self.action(110, artifacts, attempt=2, conclusion="failure")
+            self.jobs(110, 2,
+                      ("plan", "success", 2 if name == "new-plan" else 1, [(planning, "success")]),
+                      (playing, "success", 2 if name == "retry-played" else 1, [("Play range", "success")]),
+                      ("record", "failure", 2, []))
+            return
+        if name in {"q-open", "q-final"}:
+            head = self.stage_qualifications(
+                self.qualification(expected="pass"),
+                self.qualification("reading", test="no-loss", view="opponent", reads="fresh-q"),
+            )
+            tag = "qualification fresh-q (D79)"
+            rows = [self.row(110, result=open_result, detail=tag)]
+            self.action(110, self.record_artifacts(110, result=open_result), head_sha=head)
+            if name == "q-final":
+                rows.append(self.row(111, first=2, prior_runs="110", detail=tag))
+                self.action(111, self.record_artifacts(111, source_run="110", prior_runs=["110"],
+                                                       first=2), head_sha=head)
+            self.publish(*rows)
+            return
+        artifacts = {}
+        if name in {"range-only", "cancelled-range", "cancelled-expired"}:
+            artifacts["sprt-1-1"] = None if name == "cancelled-expired" else {"games.pgn": "played"}
+        conclusion = "success"
+        jobs = []
+        if name.startswith("cancelled-"):
+            conclusion = "cancelled"
+        elif name == "plan-refused":
+            conclusion = "failure"
+            jobs = [("plan", "failure", 1, [(planning, "failure")])]
+        elif name == "upload-failed":
+            conclusion = "failure"
+            jobs = [
+                ("plan", "failure", 1, [(planning, "success"),
+                                        ("Save the requested range for recovery", "success"),
+                                        ("Run actions/upload-artifact@fixture", "failure")]),
+                ("play", "skipped", 1, []),
+                ("record", "skipped", 1, []),
+            ]
+        else:
+            self.assertIn(name, {"range-only", "empty-success"})
+        self.action(110, artifacts, conclusion=conclusion)
+        self.jobs(110, 1, *jobs)
+
+    def review_audit(self, name, run, source, first, count, test, view):
+        # Use the real historical prefix followed by this scenario's records.
+        detail = f"replay of run {source}"
+        if name.startswith("q-"):
+            detail += ". qualification reading (D79)"
+            result = "fail"
+        elif name == "switched":
+            detail += ". recovery of replay attempt 1"
+            result = "no verdict yet"
+        else:
+            detail += ". recovery of attempt 1"
+            result = "pass"
+        lineage = "110" if source == "110" else f"110 {source}"
+        row = self.row(run, result=result, detail=detail, first=first, pairs_requested=count,
+                       test=test, view=view, prior_runs=lineage)
+        added = self.ledger.read_text().removeprefix(HEADER) + row
+        path = self.root / "review.tsv"
+        path.write_text((ROOT / "strength/sprt-records.tsv").read_text()
+                        + added.replace(REPOSITORY, "fernandobandeira/fisher"))
+        return self.cli("audit", str(path))
+
+    def test_review_history_matrix(self):
+        expectations = ROOT / "expectations/sprt-history.tsv"
+        rows = csv.DictReader((line for line in expectations.read_text().splitlines()
+                               if not line.startswith("#")), delimiter="\t")
+        prepared = None
+        for case in rows:
+            name, operation, run, source, first, count, test, view, expected, blocker = case.values()
+            with self.subTest(**case):
+                history = (name, test, view) if name == "switched" else name
+                if history != prepared:
+                    if prepared is not None:
+                        self.prepare_fixture()
+                    self.review_history(name, test=test, view=view)
+                    prepared = history
+                self.env["GITHUB_RUN_ID"] = run
+                first, count = int(first), int(count)
+                if operation == "audit":
+                    result = self.review_audit(name, run, source, first, count, test, view)
+                else:
+                    result = self.plan(
+                        previous=source if operation == "continue" else "",
+                        replay=source if operation == "replay" else "",
+                        qualification="reading" if name.startswith("q-") else "",
+                        measured=self.b if operation == "other" else self.a,
+                        opponent=self.b, first=first, count=count, test=test, view=view,
+                    )
+                if expected == "refuse":
+                    pattern = f"run {blocker}\\b" if blocker != "-" else "qualification"
+                    if name == "retry-pass":
+                        pattern += r" attempt 1.*pass"
+                    self.refused(result, pattern)
+                elif operation == "audit":
+                    self.assertEqual(0, result.returncode, result.stderr)
+                else:
+                    plan = self.allowed(result)
+                    if name == "retry-played" and operation == "replay":
+                        self.assertEqual(2, plan["source_attempt"])
+                        games = self.root / "source/sprt-record/games.pgn"
+                        self.assertEqual("attempt two", games.read_text().strip())
+
+    def test_failed_upload_and_empty_cancellation_do_not_permit_a_rerun(self):
+        for history in ("upload-failed", "cancelled-empty"):
+            with self.subTest(history=history):
+                self.review_history(history, test="gain", view="measured")
+                self.action(110, {}, attempt=2, status="in_progress", conclusion=None)
+                self.env.update(GITHUB_RUN_ID="110", GITHUB_RUN_ATTEMPT="2")
+                self.refused(self.plan(), r"Cannot rerun run 110 attempt 2.*attempt 1 has no recorded void")

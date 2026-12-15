@@ -254,7 +254,7 @@ def match_qualification(entry, declarations, source, recovery, history):
     if not recovery and entry.replay:
         original = declarations.get(declaration["reads"])
         if (not original or source.qualification != original["id"] or source.decision != original["decision"]
-                or source.result not in RESULTS or source.replay):
+                or source.result not in VERDICTS or source.replay):
             raise ValueError(f"Source run {entry.source_run} does not match reads for qualification {name}.")
     elif not recovery and declaration["reads"]:
         raise ValueError(f"Qualification {name} requires replaying its declared source.")
@@ -266,8 +266,6 @@ def match_qualification(entry, declarations, source, recovery, history):
             continue
         if source and (not entry.replay or recovery) and earlier.result == OPEN and earlier.run in source.prior_runs:
             continue
-        if recovery and same_recovery(earlier, source):
-            continue
         blockers.append(earlier)
     block_on_latest(blockers)
     return declaration
@@ -278,11 +276,6 @@ def active_history(history):
     # addressable for the rerun check without counting the verdict twice.
     return (entry for entry in history.values()
             if entry.result != "void" and not (entry.recovery_attempt and entry.result is not None))
-
-
-def same_recovery(entry, source):
-    return (entry.result is None and (entry.source_run, entry.recovery_attempt) == source.key
-            and entry.match == source.match)
 
 
 def authorize(entry, records, declarations, source_attempt=0, *, audit_void=False):
@@ -313,22 +306,30 @@ def authorize(entry, records, declarations, source_attempt=0, *, audit_void=Fals
         recovered_runs = {run for run, _, _ in earlier_recoveries(source)}
         block_on_latest(earlier for earlier in history.values()
                         if earlier.run in recovered_runs and earlier.result in RESULTS)
+        if source.replay:
+            # Check the original request before letting this recovery count as its result.
+            # A result from a later run cannot qualify an earlier replay retroactively.
+            original = {key: earlier for key, earlier in records.items()
+                        if (int(earlier.run), earlier.attempt) < (int(source.run), source.attempt)}
+            audit_entry(replace(source, result=None), original, declarations)
     declaration = match_qualification(entry, declarations, source, recovery, history)
     if entry.replay and not recovery and not declaration:
         raise ValueError(f"Replay of run {entry.source_run} requires a declared qualification; "
                          "only same-test, same-view recovery of a missing record is available.")
     blockers = []
+    lineage = set(entry.prior_runs)
     for earlier in active_history(history):
         if earlier.pair != entry.pair:
             continue
-        if recovery and (earlier.key == source.key or same_recovery(earlier, source)):
+        if recovery and earlier.key == source.key:
             continue
         if source and (not entry.replay or recovery):
             if earlier.run == source.run and earlier.key != source.key:
                 blockers.append(earlier)
-            elif source.run in earlier.prior_runs:
+            elif (earlier.run not in lineage and lineage.intersection(earlier.prior_runs)
+                  and (not earlier.replay or earlier.qualification == entry.qualification)):
                 blockers.append(earlier)
-            elif earlier.run not in entry.prior_runs and (
+            elif earlier.run not in lineage and (
                 earlier.result in VERDICTS or earlier.result is None
             ) and (not declaration or earlier.qualification == declaration["id"]):
                 blockers.append(earlier)
@@ -379,7 +380,8 @@ def audit_source(entry, history, declarations):
         # A recovery can be the first committed row for its source. Check
         # each original request in the recorded lineage before using it.
         source = missing_source(entry, sources)
-        audit_entry(source, history, declarations)
+        if not source.replay:
+            audit_entry(source, history, declarations)
         history[source.key] = source
         return source
     return sources[key]

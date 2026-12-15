@@ -143,7 +143,9 @@ form still has to pass the checks that follow.
 
 Sessions use LF or CRLF line endings. Before deriving any search, the script
 refuses a lone CR or a send outside the plain byte form staged in
-syzygy-generator-send-bytes.tsv.
+syzygy-generator-send-bytes.tsv. Each send must also use a form staged in
+syzygy-generator-records.tsv. The script checks the sessions in output
+order and each session from the top.
 """
 
 from pathlib import Path
@@ -181,6 +183,10 @@ PATHS[f"{TABLES}/broken/wdl-bad-magic:{TABLES}"] = (
     # tbprobe.cpp lines 572 to 595, and its own Found line).
     [f"{TABLES}/broken/wdl-bad-magic", TABLES], PATHS[TABLES][1])
 PATH_OPTION = "> setoption name SyzygyPath value "
+MULTIPV_OPTION = "> setoption name MultiPV value "
+FEN_RECORD = "> position fen "
+GO_RECORD = "> go "
+QUIT_RECORD = "> quit"
 SESSIONS = ["syzygy-fallback.uci", "syzygy-ranking.uci", "syzygy-partial-coverage.uci",
             "syzygy-excluded-broken-table.uci"]
 # What ask gives where a probe reads a table with a bad magic number.
@@ -206,7 +212,7 @@ def session_path(name):
 
 
 def session_records(name):
-    """Read a session and check its send bytes and go commands."""
+    """Read a session and check each send's bytes and form."""
     lines = session_path(name).read_bytes().split(b"\n")
     records = []
     for number, line in enumerate(lines, 1):
@@ -221,8 +227,11 @@ def session_records(name):
         record = line.decode("utf-8")
         if not record or record.startswith("#"):
             continue
-        if record.startswith("> ") and re.match(r"\s*go(?:\s|$)", record[2:], re.IGNORECASE):
+        if record.startswith(GO_RECORD):
             check_go(record[2:])
+        elif (record.startswith("> ") and record != QUIT_RECORD
+              and not record.startswith((PATH_OPTION, MULTIPV_OPTION, FEN_RECORD))):
+            stop(f"{name}:{number}: unsupported send command {record[2:]!r}")
         records.append(record)
     return records
 
@@ -790,7 +799,7 @@ def main():
         if (not records[0].startswith(PATH_OPTION) or value not in PATHS
                 or records[1] != PATHS[value][1]):
             stop(f"{name} does not start by setting SyzygyPath to tables known here")
-        if records[-2:] != ["> quit", "! exit"]:
+        if records[-2:] != [QUIT_RECORD, "! exit"]:
             stop(f"{name} does not end with quit")
         witnesses, tables, directories = loaded[value]
         text.append(f"session {name}")
@@ -805,15 +814,15 @@ def main():
         while index < len(records) - 2:
             record = records[index]
             index += 1
-            if record.startswith("> setoption name MultiPV value "):
+            if record.startswith(MULTIPV_OPTION):
                 multipv = int(record.rsplit(" ", 1)[1])
-            elif record.startswith("> position fen "):
-                fen = record[len("> position fen "):]
+            elif record.startswith(FEN_RECORD):
+                fen = record[len(FEN_RECORD):]
                 if (value, fen) not in roots:
                     roots[value, fen] = Root(fen, witnesses, tables, directories, intact)
                 root = roots[value, fen]
                 account(root, (1,) if root.through_list else (1, 2), text)
-            elif record.startswith("> go "):
+            elif record.startswith(GO_RECORD):
                 derived = expected(root, record[2:], multipv, text)
                 staged = records[index:index + len(derived)]
                 if staged != derived or not records[index + len(derived)].startswith(("> ", "! ")):

@@ -229,20 +229,59 @@ class GeneratorCheck(unittest.TestCase):
             content = source.replace(b"\n" + original, b"\n" + replacement, 1)
             for previous in (None, b"previous reference\n"):
                 with self.subTest(case=row["case"], previous=previous):
-                    self.assert_session_bytes(content, previous, row["generator"])
+                    self.assert_session_bytes({PARTIAL: content}, previous, row["generator"])
+
+    def test_staged_send_records(self):
+        cases = {}
+        for row in staged_rows("syzygy-generator-records.tsv"):
+            cases.setdefault(row["case"], []).append(row)
+        self.assertEqual(len(cases), 8)
+        self.assertEqual(sum(rows[0]["generator"] == "refuses" for rows in cases.values()), 7)
+        for case, rows in cases.items():
+            outcome, named = rows[0]["generator"], rows[0]["names"]
+            changes = {}
+            later = []
+            for row in rows:
+                self.assertEqual((row["generator"], row["names"]), (outcome, named))
+                name = row["session"]
+                if name not in changes:
+                    changes[name] = self.sessions[name].read_bytes().splitlines(keepends=True)
+                lines = changes[name]
+                original = row["line"].encode("utf-8") + b"\n"
+                self.assertEqual(lines.count(original), 1)
+                replacement = bytes.fromhex(row["bytes"])
+                lines[lines.index(original)] = replacement
+                if len(rows) > 1:
+                    command = replacement.removeprefix(b"> ").removesuffix(b"\n").decode("ascii")
+                    if command != named:
+                        later.append(command)
+
+            diagnostic = re.escape(named) if named != "-" else "nothing written"
+            if case == "tab-in-position":
+                # The send-command check would also reject this prefix.
+                diagnostic = "unsupported send record"
+            elif case == "cr-cr-lf":
+                diagnostic = "lone CR"
+            contents = {name: b"".join(lines) for name, lines in changes.items()}
+            for previous in (None, b"previous reference\n"):
+                with self.subTest(case=case, previous=previous):
+                    self.assert_session_bytes(contents, previous, outcome, diagnostic, later)
 
     def test_lone_cr_at_end_of_session(self):
         source = self.sessions[PARTIAL].read_bytes()
         for content in (source.removesuffix(b"\n") + b"\r", source + b"# comment\r"):
             with self.subTest(line=content.split(b"\n")[-1]):
-                self.assert_session_bytes(content, None, "refuses", "lone CR")
+                self.assert_session_bytes({PARTIAL: content}, None, "refuses", "lone CR")
 
-    def assert_session_bytes(self, content, previous, outcome, diagnostic="nothing written"):
+    def assert_session_bytes(self, contents, previous, outcome, diagnostic="nothing written",
+                             later=()):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
-            session = path / PARTIAL
-            session.write_bytes(content)
-            sessions = {**self.sessions, PARTIAL: session}
+            sessions = dict(self.sessions)
+            for name, content in contents.items():
+                session = path / name
+                session.write_bytes(content)
+                sessions[name] = session
             output = path / "syzygy-reference.txt"
             if previous is not None:
                 output.write_bytes(previous)
@@ -253,8 +292,10 @@ class GeneratorCheck(unittest.TestCase):
                   patch.object(ranks, "expected", wraps=ranks.expected) as derive,
                   contextlib.redirect_stdout(stdout)):
                 if outcome == "refuses":
-                    with self.assertRaisesRegex(SystemExit, diagnostic):
+                    with self.assertRaisesRegex(SystemExit, diagnostic) as refused:
                         ranks.main()
+                    for command in later:
+                        self.assertNotIn(command, str(refused.exception))
                     derive.assert_not_called()
                     self.assertEqual(output.read_bytes() if output.exists() else None, previous)
                 else:

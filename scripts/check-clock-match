@@ -40,7 +40,7 @@ PV_WARNING = re.compile(
 )
 WARNING_COUNTS = {"threefold repetition": "repetition_warnings", "fifty-move rule": "fifty_move_warnings"}
 DIAGNOSTICS = tuple(map(re.compile, (
-    r"Info; info depth \d+ multipv \d+ score (?:cp|mate) -?\d+ "
+    r"Info; info depth \d+(?: seldepth [0-9]+)? multipv \d+ score (?:cp|mate) -?\d+ "
     rf"nodes \d+ nps \d+ time \d+ pv {MOVE}(?: {MOVE})*",
     r"Position; fen ([prnbqkPRNBQK1-8/]+ [wb] (?:[KQkq]+|-) (?:[a-h][36]|-) \d+ \d+)",
     rf"Moves; (?:{MOVE}(?: {MOVE})*)?",

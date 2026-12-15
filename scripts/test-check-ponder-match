@@ -244,7 +244,8 @@ class StandInMatches(unittest.TestCase):
         with patch.object(MATCH, "play_game", repeat_after_first_game):
             passed, summary = self.play("repeat-on-request", concurrency=1)
         self.assertFalse(passed, summary)
-        self.assertIn("\nFirst failed game: 2: ", summary)
+        self.assertIn("\nFirst failed game: 2: bestmove with no outstanding go: ", summary)
+        self.assertIn("\nBestmove with no outstanding go: 1\n", summary)
 
     def pause_the_script_after_sending(self, sent_line, pause=PLANTED_PAUSE_SECONDS):
         """Pause the script after the first poll that follows the first line sent_line accepts."""

@@ -226,8 +226,8 @@ fn visit_published_mate_in_two(visit: &mut impl FnMut(&Position, u8) -> TestResu
 fn visit_published_mates_on_the_horizon(
     visit: &mut impl FnMut(&Position, u8) -> TestResult,
 ) -> TestResult {
-    // The checkmate is three plies away, so at depth 3 it stands on the
-    // horizon and is scored by material alone.
+    // At depth 3 the checkmate lies on the horizon, where the stopping
+    // reference uses the evaluation.
     for record in mate_in_two::records()?.into_iter().take(10) {
         visit_at_depths(record.fen, [3], visit)?;
     }

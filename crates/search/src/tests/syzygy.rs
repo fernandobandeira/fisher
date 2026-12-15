@@ -937,7 +937,7 @@ fn a_reference_that_returns_every_bound_at_once_fails() {
 }
 
 /// Searches a drawn table position as if no table held it.
-fn draws_as_material(
+fn ignores_exact_draw(
     tables: &Tables,
     position: &Chess,
     ply: u8,
@@ -951,7 +951,7 @@ fn draws_as_material(
 #[test]
 fn a_reference_that_ignores_a_drawn_table_fails_under_the_tables() {
     assert_eq!(
-        first_disagreement(draws_as_material),
+        first_disagreement(ignores_exact_draw),
         "won-capture at depth 3: d4d5 scores cp 117, not cp 0"
     );
 }

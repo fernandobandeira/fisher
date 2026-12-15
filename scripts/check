@@ -128,7 +128,7 @@ check 'Mutation test names' 'scripts/mutation_order.py --check' scripts/mutation
 # witnesses without repeating the reference-only comparisons here.
 reference_past_the_horizon_tests='tests::past_the_horizon::witness::every_form_of_the_reference_agrees_on_every_line_of_root_scores
 tests::past_the_horizon::staged::with_cutoffs_past_the_horizon_the_reference_scores_the_small_corpus_the_same
-tests::past_the_horizon::witness::scored_by_material_at_the_horizon_the_walk_is_the_form_before_on_the_corpus
+tests::past_the_horizon::witness::scored_by_evaluation_at_the_horizon_the_walk_is_the_form_before_on_the_corpus
 tests::past_the_horizon::staged::the_reference_passes_the_comparison_on_the_small_corpus
 tests::past_the_horizon::staged::every_broken_reference_fails_the_comparison_on_the_small_corpus
 tests::past_the_horizon::cutoffs_inside::with_cutoffs_inside_the_reference_scores_the_small_corpus_the_same

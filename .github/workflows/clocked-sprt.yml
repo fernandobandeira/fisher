@@ -32,6 +32,9 @@ on:
         description: Score a replay from the original opponent's side
         type: boolean
         default: false
+      qualification:
+        description: Predeclared SPRT qualification ID
+        type: string
       syzygy:
         description: Give both engines the 3–5-piece Syzygy tables
         type: boolean
@@ -58,16 +61,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify the earlier dispatch and download its games
-        if: inputs.previous_run != '' || inputs.replay_run != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ inputs.previous_run || inputs.replay_run }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: scripts/hosted-sprt fetch-source -- "$SOURCE_RUN" "$DEFAULT_BRANCH" "$RUNNER_TEMP/earlier"
       - name: Plan ranges and check any previous games
         id: plan
         env:
+          GH_TOKEN: ${{ github.token }}
+          SPRT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          QUALIFICATION: ${{ inputs.qualification }}
           MEASURED: ${{ inputs.measured }}
           OPPONENT: ${{ inputs.opponent }}
           TEST: ${{ inputs.test }}
@@ -83,7 +82,7 @@ jobs:
           if [[ "$SYZYGY_ENABLED" == true ]]; then
             syzygy=(--syzygy "$SYZYGY_DIGEST")
           fi
-          scripts/hosted-sprt plan "${syzygy[@]}" -- "$MEASURED" "$OPPONENT" "$TEST" "$FIRST" "$PAIRS" \
+          scripts/hosted-sprt plan "${syzygy[@]}" --qualification "$QUALIFICATION" -- "$MEASURED" "$OPPONENT" "$TEST" "$FIRST" "$PAIRS" \
             "$PREVIOUS_RUN" "$REPLAY_RUN" "$OPPONENT_VIEW" "$RUNNER_TEMP/earlier/sprt-record" >> "$GITHUB_OUTPUT"
         shell: bash
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -172,6 +171,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify the rerun before playing
+        if: github.run_attempt != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPRT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+        run: scripts/hosted-sprt verify -- "$PLAN"
       - name: Install fastchess
         run: |
           lscpu | sed -n '/^Model name:/p'
@@ -237,17 +243,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: List and download uploaded games
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PLAN: ${{ needs.plan.outputs.plan }}
-        run: scripts/hosted-sprt collect -- "$PLAN" "$RUNNER_TEMP/ranges"
       - name: Read kept games and print the record
         env:
+          GH_TOKEN: ${{ github.token }}
+          SPRT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PLAN: ${{ needs.plan.outputs.plan }}
         run: |
-          scripts/hosted-sprt record -- "$PLAN" "$RUNNER_TEMP/ranges/sprt-source-$GITHUB_RUN_ATTEMPT" \
-            "$RUNNER_TEMP/ranges" "$RUNNER_TEMP/joined" | tee -a "$GITHUB_STEP_SUMMARY"
+          scripts/hosted-sprt record --collect -- "$PLAN" "$RUNNER_TEMP/ranges" \
+            "$RUNNER_TEMP/joined" | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

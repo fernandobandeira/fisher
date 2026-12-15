@@ -764,21 +764,108 @@ joined games reproduced the judge output byte for byte.
 [First dispatch](https://github.com/fernandobandeira/fisher/actions/runs/45999763856)
 and [first continuation](https://github.com/fernandobandeira/fisher/actions/runs/45999957928).
 
-To replay, give the Actions ID in `replay_run`, keep the original
-revisions in their original order, set the first opening to 1, and
-request the full cumulative range originally asked for, even if
-some games are missing. Select the test to apply. Selecting
-`opponent_view` scores the points taken by the original opponent. Both
-inputs for earlier run IDs require a manual dispatch of this workflow
-from the default branch, and use its first attempt. Retain the run
-artifacts before they expire. A replay inherits the original Syzygy
-setting and prints a notice if the dispatch requests a different setting.
-To compute the result locally, pass the
-cumulative `games.pgn` from the `sprt-record` artifact to
-`scripts/clocked-sprt --pgn`. Use the original revision order, the test,
-and the same cumulative range starting at 1. For an opponent reading,
-add `--opponent-view`. See the
+To replay a run, give its Actions ID in `replay_run`. Keep the revisions
+in their original order. Start at opening 1 and include the full
+cumulative range the run requested, even if some games are missing.
+A replay plays no games. It inherits the original Syzygy setting and
+prints a notice if the dispatch requests a different setting.
+
+To recover a run with no row or only void rows, keep its test and view.
+For example, leave `opponent_view` selected when recovering a replay
+that scored the original opponent's points. Changing the test or view,
+or replaying a run with any non-void result, requires a
+[declared qualification](#qualification-declarations).
+
+Both `previous_run` and `replay_run` require a manual dispatch of this
+workflow from the default branch. They use the attempt with a non-void
+result, including **no verdict yet**, or the latest known attempt if
+there is no such result.
+
+To check the arithmetic locally, pass the cumulative `games.pgn` from
+the record artifact to `scripts/clocked-sprt --pgn`. Keep the revision
+order and the full range starting at 1. Choose either test and add
+`--opponent-view` to score the opponent's points. A local replay leaves
+the hosted result unchanged. See the
 [local replay instructions](../scripts/clocked-sprt.md).
+
+### A verdict stands
+
+A pass, a fail and an inconclusive result are final. Swapping the two
+revisions, choosing the other test or changing the Syzygy setting still
+counts as testing the same two revisions.
+
+Before play, the plan job reads [`sprt-records.tsv`](sprt-records.tsv)
+from the latest `main` and checks the saved plans and records of manual
+dispatches on the default branch. A later plan can read a printed row
+once the run uploads it or the row reaches `main`. A recovery row counts
+for the original attempt even after its artifacts expire, as long as
+the row remains in Actions or on `main`.
+
+| Dispatch | What the plan job requires |
+|---|---|
+| New test from opening 1 | No earlier planned attempt for these two revisions, or a recorded void for each one. |
+| Continuation with `previous_run` | The run you name played games and has **no verdict yet**. Its games must still be available. Any competing continuation must have recorded void. A final result or an outstanding plan without a row for these revisions blocks play. |
+| Recovery with `replay_run` | The same test and view, with no non-void result for the run being recovered. |
+| Other hosted replay | A [declared qualification](#qualification-declarations) matching the source run. |
+| “Re-run all jobs” or “Re-run failed jobs” | Every earlier attempt of this run recorded void. The original request must still match and pass the checks above. |
+
+On a rerun, each playing job checks the request again before play,
+and the record job checks it before printing a row. Only
+new ranges come from the current attempt. A continuation adds them to
+the earlier games. A replay reads only the saved games.
+
+If planning fails before it produces a plan and nothing played, you can
+dispatch again. A GitHub error or an inconsistent list of runs or
+artifacts stops planning. Retry the dispatch once the error clears.
+
+If an attempt has a saved plan but printed no row,
+[recover the attempt](#record-and-artifacts) by replay. Cancellation
+and expiry alone never count as void. If the games expire before you
+can recover a missing row or continue after **no verdict yet**, the
+two revisions remain blocked.
+
+If the jobs show that planning succeeded or play began and no plan,
+record or recovery survives, every new dispatch fails with
+`Missing SPRT history`. Check the named run and attempt against the
+public record in [`sprt-records.tsv`](sprt-records.tsv).
+
+A rerun uses the workflow and scripts of the original commit, which
+may predate these checks. `scripts/check` runs
+`scripts/hosted-sprt audit strength/sprt-records.tsv` to check rows in
+file order, including rows from older workflows and rows added by hand.
+The header and first 13 rows through run 46013930062 must stay byte for
+byte unchanged. They count when the audit checks each later row.
+
+### Qualification declarations
+
+A qualification match tests the judge and can use two revisions that
+already have a final result. Before the first game, declare the match
+and each planned reading of its games in
+[`expectations/sprt-qualifications.tsv`](../expectations/sprt-qualifications.tsv).
+Give the corresponding `id` in the `qualification` input.
+
+| Field | Meaning |
+|---|---|
+| `id` | The name given in the `qualification` input. |
+| `decision` | The decision that calls for the match, such as `D79`. |
+| `measured`, `opponent` | Full commits in playing order. |
+| `test`, `view` | Gain or no-loss, and the measured or opponent view. |
+| `reads` | Empty for a match that plays. For a replay, the `id` of the played match whose games it reads. An opponent view needs one. |
+| `expected` | The result fixed before play, which is pass, fail or inconclusive. |
+
+Merge the declarations before dispatch. A commit that changes this
+protected file needs a `Guard-Change` line. The plan job checks the
+revisions, test and view against the declaration at the dispatched
+commit. A declared replay must read a non-void result from the playing
+match named in `reads`. The replay declaration must already be present
+at the commit that dispatched the first run of those games.
+
+One declaration covers one match. A continuation or recovery inherits
+its declaration, so you can leave `qualification` blank. A void
+allows a retry. The row gives `qualification <id> (<decision>)` in
+`detail`. Compare the result with `expected` in the saved plan.
+
+The matches below predate declarations. Their rows stay as they are.
 
 ### Qualification on hosted runners
 
@@ -893,25 +980,28 @@ git fetch origin 'refs/tags/sprt-qualification/*:refs/tags/sprt-qualification/*'
 
 The record job replays the joined games with the judge and prints the row
 for [`sprt-records.tsv`](sprt-records.tsv). Save every printed row in that
-file in a pull request. A verdict stands. Play the same test again only
-when a job failure voided it. The `sprt-record` artifact
-has the row in `record.tsv`, the judge output, the plan, the current range
-in `range.pgn`, and the cumulative games in `games.pgn`. The two initial
-rows are the fisher-mwa.4 trials played from a throwaway branch before
-this workflow merged.
+file in a pull request, in the order the runs depend on one another.
+See [A verdict stands](#a-verdict-stands).
 
-When the record job finishes handling a judge result, it prints a row
-for pass, fail, no verdict yet, inconclusive, or void. Missing or unreadable games give a void row.
-An inconsistent GitHub artifact inventory or a failed transfer of a
-listed artifact fails the job without a row.
-An invalid request, judge refusal, or unforeseen error also fails the job.
+The first attempt saves `sprt-record` and later attempts save
+`sprt-record-<attempt>`. The artifact contains `record.tsv`, the judge
+output, the plan, the current range in `range.pgn` and the cumulative
+games in `games.pgn`. Later attempts link to `/attempts/<attempt>`
+in the row. The first two rows are the fisher-mwa.4 trials played from
+a throwaway branch before this workflow merged.
 
-If the record job failed or was cancelled before printing, dispatch a
-replay of the original run. The replay can reconstruct the cumulative
-games from the saved plan, the uploaded ranges, and any saved earlier
-games. “Re-run failed jobs” looks for playing artifacts from its new
-attempt. If it finds none it stops without a row and directs you to
-dispatch a replay.
+The judge reports pass, fail, no verdict yet, inconclusive or void.
+If the judge finds missing or unreadable games, it reports void.
+An inconsistent artifact list or a failed transfer of a listed artifact
+stops the job without a row. An invalid request, judge refusal or
+unforeseen error also fails the job.
+
+If the record job printed a row but the upload failed, save the printed
+row in `sprt-records.tsv`. If it stopped before printing, dispatch a
+replay with the same test and view. The replay uses the saved plan,
+uploaded ranges and any saved earlier games. Its row identifies the
+recovered run and attempt in `detail`. If Actions lists a required
+range as expired, recovery stops without declaring the attempt void.
 
 | Fields | Meaning |
 |---|---|

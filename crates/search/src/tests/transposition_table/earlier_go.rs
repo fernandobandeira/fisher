@@ -22,7 +22,7 @@ fn go(table: &mut TranspositionTable, root: &Position) -> Result<Record, Box<dyn
             NonZeroU8::MIN,
             &mut MoveOrderMemory::default(),
             (table, None),
-            &mut || false,
+            &mut crate::tests::node_budget::with_node_budget(|| false),
         )
     });
     assert!(result?.0.is_some(), "search to depth 2 did not finish");

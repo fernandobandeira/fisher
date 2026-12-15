@@ -19,19 +19,6 @@ use super::draw_rules::drawn_by_rule;
 #[path = "piece_square_tables.rs"]
 pub(crate) mod piece_square_tables;
 
-/// Selects the staged `PeSTO` tables for replay.
-const EVALUATE_BY_TABLES: bool = true;
-
-/// The evaluation a variation's end is checked against, for its side to
-/// move, and the word a failure uses for it.
-fn evaluation(position: &Chess) -> Result<(i32, &'static str), String> {
-    if EVALUATE_BY_TABLES {
-        Ok((piece_square_tables::evaluation(position)?, "evaluation"))
-    } else {
-        Ok((material(position), "material"))
-    }
-}
-
 /// The magnitude of a score for checkmate at the root. A score for checkmate
 /// `plies` away is `MATE_SCORE - plies`, signed for the root's side to move.
 /// It is greater than any evaluation, even with promotions.
@@ -128,7 +115,7 @@ pub(super) fn verify_drawn_by(
 ///   it too, and a stalemate with a score of 0;
 /// - any other variation of `depth` plies or more ends at a position whose
 ///   side to move is not in check, since a side in check may not stand pat,
-///   where the evaluation ([`evaluation`]) equals the score.
+///   where the evaluation ([`piece_square_tables::evaluation`]) equals the score.
 ///
 /// A draw by rule and a table position end it as in `verify_drawn_by`.
 pub(super) fn verify_past_the_horizon_drawn_by(
@@ -201,10 +188,9 @@ fn replay(
     let mut drawn = false;
     for movement in variation {
         let text = movement.as_ref();
-        // A draw by rule ends the variation, as it ends the walk.
-        // TODO(fisher-1ei): reject it for a search that stops at the horizon
-        // too, once the tests whose stand-in knows no draw are moved.
-        if drawn && horizon == Horizon::LookedPast {
+        // A draw by rule ends the variation. For a search that stops at the
+        // horizon, the prefix check judges second occurrences (D121).
+        if drawn && (horizon == Horizon::LookedPast || drawn_by_rule(&game)) {
             return Err(format!(
                 "{fen}: principal variation continues after a draw by rule after {ply} plies"
             ));
@@ -260,7 +246,7 @@ fn replay(
 
 /// The end of a variation that is no draw by rule and no table position:
 /// a checkmate at the reported distance, a stalemate with a score of 0, or
-/// the position whose evaluation ([`evaluation`]) is the score.
+/// the position whose evaluation ([`piece_square_tables::evaluation`]) is the score.
 fn verify_end(
     horizon: Horizon,
     fen: &Fen,
@@ -308,7 +294,7 @@ fn verify_end(
                  where the side to move may not stand pat"
             ));
         }
-        let (at_end, name) = evaluation(position)?;
+        let at_end = piece_square_tables::evaluation(position)?;
         let from_start = if ply.is_multiple_of(2) {
             at_end
         } else {
@@ -316,7 +302,7 @@ fn verify_end(
         };
         if from_start != score {
             return Err(format!(
-                "{fen}: principal variation ends with {name} {from_start}, not the score {score}"
+                "{fen}: principal variation ends with evaluation {from_start}, not the score {score}"
             ));
         }
     }
@@ -351,22 +337,4 @@ fn past_the_horizon_move(
 
 fn is_mate(score: i32) -> bool {
     score.unsigned_abs() >= (MATE_SCORE - i32::from(u8::MAX)).unsigned_abs()
-}
-
-/// The material count for the side to move, in centipawns.
-fn material(position: &Chess) -> i32 {
-    [
-        (Role::Pawn, 100),
-        (Role::Knight, 300),
-        (Role::Bishop, 300),
-        (Role::Rook, 500),
-        (Role::Queen, 900),
-    ]
-    .into_iter()
-    .map(|(kind, value)| {
-        let ours: i32 = position.our(kind).into_iter().map(|_| value).sum();
-        let theirs: i32 = position.their(kind).into_iter().map(|_| value).sum();
-        ours - theirs
-    })
-    .sum()
 }

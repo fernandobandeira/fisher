@@ -23,6 +23,7 @@ use super::super::{chess_position, data_lines, move_text};
 use crate::tests::{
     draw_rules::{fifty_move_rule, third_occurrence},
     table_rules::{Settings, Tables, WITH_CURSED_WIN, WITH_CURSED_WIN_WDL, tables_with},
+    with_probe_timeout,
 };
 
 #[path = "staged.rs"]
@@ -303,19 +304,22 @@ fn root_probe_wdl(tables: &Tables, root: &Chess) -> Ranking {
 /// The search's ranking under the case's Syzygy settings.
 pub(super) fn search_under(case: Case, position: &Position) -> Result<Ranking, Box<dyn Error>> {
     let tables = tablebase::Tablebase::open(case.directories)?;
-    let mut earlier = crate::draws::EarlierPositions::new(&[], position);
-    earlier.push(position);
-    let probing = crate::syzygy::Probing::new(
-        &tables,
-        crate::TablebaseProbing {
-            fifty_move_rule: case.rule50,
-            ..crate::TablebaseProbing::default()
-        },
-    );
-    Ok(ranking(
-        position,
-        crate::syzygy::rank_moves(probing, position, &[], &earlier)?,
-    ))
+    let position = *position;
+    with_probe_timeout(move || {
+        let mut earlier = crate::draws::EarlierPositions::new(&[], &position);
+        earlier.push(&position);
+        let probing = crate::syzygy::Probing::new(
+            &tables,
+            crate::TablebaseProbing {
+                fifty_move_rule: case.rule50,
+                ..crate::TablebaseProbing::default()
+            },
+        );
+        Ok(ranking(
+            &position,
+            crate::syzygy::rank_moves(probing, &position, &[], &earlier)?,
+        ))
+    })
 }
 
 /// The search's ranks and scores by the UCI text of each legal move.

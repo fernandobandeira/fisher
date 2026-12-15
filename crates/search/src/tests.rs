@@ -34,8 +34,12 @@ mod node_budget;
 mod perft;
 #[path = "tests/support/principal_variation.rs"]
 mod principal_variation;
+#[path = "tests/support/probe_timeout.rs"]
+mod probe_timeout;
 #[path = "tests/support/table_rules.rs"]
 mod table_rules;
+
+pub(super) use probe_timeout::with_probe_timeout;
 
 use std::num::NonZeroU8;
 

@@ -385,12 +385,12 @@ fn a_search_that_counts_a_second_occurrence_before_the_root_fails_under_the_tabl
     );
 }
 
-/// A search that ends a variation at a second occurrence but reports the
-/// material there fails the replay: such a variation scores 0.
+/// The replay requires a score of 0 for a variation that ends at a
+/// second occurrence.
 ///
 /// At `FORTRESS_UNDER_THE_TABLES` the line draws at ply 5
-/// (`expectations/piece-square-tables/fortress.py`). The test supplies cp
-/// -200 in place of cp 0 to exercise the rejection.
+/// (`expectations/piece-square-tables/fortress.py`). The test supplies the
+/// earlier fortress's material count of cp -200 to exercise the rejection.
 #[test]
 fn a_search_that_scores_the_second_occurrence_by_material_fails_the_replay() -> TestResult {
     let reported = -200;

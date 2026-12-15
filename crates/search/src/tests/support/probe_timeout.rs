@@ -2,9 +2,11 @@
 
 use std::{error::Error, io, panic::resume_unwind, sync::mpsc, thread, time::Duration};
 
-// The aspiration-window tests run a matrix on one thread so it keeps its
-// node budget and observer. Leave room for coverage and CPU contention.
-const HANG_TIMEOUT: Duration = Duration::from_secs(60);
+// Shared by the tests that open tablebase files. A worker can run setup and
+// a complete matrix, keeping its node budget and observer on one thread.
+// Three healthy aspiration-window tests reached 60 seconds in serial hosted
+// coverage on PR #355.
+const HANG_TIMEOUT: Duration = Duration::from_secs(180);
 
 pub(crate) fn with_probe_timeout<T: Send + 'static>(
     probe: impl FnOnce() -> Result<T, Box<dyn Error>> + Send + 'static,

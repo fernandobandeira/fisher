@@ -1,0 +1,116 @@
+# 2026-12-15. Independent examples for the replacement after draft #370. No draft or Fisher output used.
+# Lock, ownership and Linux confirmation from #219 and #349 (0c920f1b), fisher-61t4 platform decision.
+# Order and replay from docs/guardrails/coverage.md at 78753b8a and fisher-4j8. Lookup controls from #226 and #349.
+# Beads review decisions by comment prefix, with the claims recorded in fisher-4lcp c7f69718 before this stage.
+#   fisher-t0xu 4170f105, 88db28b9 and fisher-uyg7 a699f2ac (acceptance, setup, waits and final sample)
+#   fisher-lkj6 07721846, be166b8c, 1281aa3f, a4788252, 69dccbcb (status, replay, capture and removal)
+#   fisher-4lcp 74cb6cd7, 24a35682, f951a399, dcf06606, e1823de6, 76f17922 (membership and errors)
+# https://docs.python.org/3/library/signal.html#note-on-signal-handlers-and-exceptions
+# https://docs.python.org/3/library/subprocess.html#subprocess.Popen.communicate
+# https://man7.org/linux/man-pages/man2/flock.2.html
+# CPython 3.9.6 and 3.15.2, inert Popen and private duplicate descriptor. A wait recorded 101 then called
+# the handler. Both completed streams and 101 survived. An inherited lock lasted until last close or explicit unlock.
+#
+# First four fields are inputs. Expand | alternatives independently. + combines events or required observations.
+# Use inert callbacks and simulated processes only. Signal 15, example statuses, bytes, PIDs and time budgets
+# are test inputs. No real-time bound, atomic spawn, new ownership rule or new watchdog policy is asserted.
+# bench and xtask mean search alongside that crate (earlier and later in serial order). search alone has no peer.
+# stop gives the delivery point, - means none. restore is before replacing TERM, partial after replacing HUP only.
+# All temporary handlers must be restored. interrupted means failure naming the accepted signal, no further launch
+# or completed verdict. fail means failure without a stop. pass means normal success. No exact wording required.
+# The inner supervisor setup case checks only that its launcher never starts. No new reporting channel is assumed.
+# status identifies the reported source and observed value. - excludes an invented command failure. Only a Linux
+# coverage supervisor with cleanup confirmation can pass through the launcher's status. Never infer one from a drain.
+# -9 denotes signal 9. For uninterrupted coverage the usual exit codes for launcher -9 and 67 are 137 and 67.
+# causes gives additional diagnostics. - means none of these faults. Preserve distinct lookup causes once each
+# in first-seen order, with operation, errno and PID where applicable. Recorded output stays available to the
+# caller on failure. No requirement to print captured bytes. Replay includes the entire available log and footer.
+# signal means label the replay with the stop. full allows a stop first received during replay. - has no replay.
+# lock is a separate waiter's result after owner exit. held uses a surviving duplicate, then requires entry on
+# last close. released admits even beside a duplicate after normal return. free has no surviving descriptor.
+# For held, model an inherited copy outside the targets. In late the interruption escapes the lock owner.
+# case	scope	stop	input	result	status	causes	effect	replay	lock
+#
+# Restoration and waits. A handler returns normally without waiting, polling, forwarding or draining reentrantly.
+# prompt reaches cleanup without waiting for a held child or pipe to finish. previous delivers once to the old handler.
+late	workload|run|mutation-wrapper	restore|partial	exit0	interrupted	-	-	restored	-	held
+after	workload|run|mutation-wrapper	after-restore	exit0	pass	-	-	previous	-	released
+normal	workload|mutation-wrapper	-	exit0	pass	-	-	restored	-	released
+wait	direct|linux-target	wait-before-lock|wait-with-lock	short|held-child	interrupted	-	-	prompt	-	free
+capture	llvm-cov-version|mutants-version|nextest-version|metadata	reading	held-pipe	interrupted	-	-	prompt	-	free
+final	watchdog	after-last-sample|drain	exit0	interrupted	-	-	drain	-	free
+complete	watchdog	-	exit0	pass	-	-	drain	-	free
+#
+# The stop was already recorded by the final cooperative checkpoint before the indicated launch.
+prepare	bench|xtask	environment|linux-pipe|mac-sampler	search-setup	interrupted	-	-	no-launch	signal	free
+inner	linux-supervisor	sampler	launcher-setup	-	-	-	no-launch	-	-
+environment	watchdog	environment	launcher-setup	interrupted	-	-	no-launch	-	free
+install	mutation-wrapper	handler-install	supervisor-setup	interrupted	-	-	no-launch	-	free
+#
+# Linux. Missing confirmation cannot establish a command exit even if the supervisor exited normally.
+# survivor means cancel the other workload, without claiming to drain the dead supervisor's children.
+lost-search	bench|xtask	active	search-no-confirm-9	interrupted	-	search-unconfirmed	survivor	signal	held
+lost-peer	bench|xtask	active	peer-no-confirm-9	interrupted	-	peer-unconfirmed	survivor	signal	held
+missing	linux-crate|linux-capture	-	no-confirm-9|no-confirm67	fail	-	unconfirmed	no-attribution	-	held
+missing-stop	linux-crate|linux-capture	restore	no-confirm-9|no-confirm67	interrupted	-	unconfirmed	no-attribution	-	held
+confirmed	linux-crate|linux-capture	-	confirmed-9	fail	launcher-9	-	drain	-	held
+confirmed-stop	linux-crate|linux-capture	restore	confirmed-9	interrupted	launcher-9	-	drain	-	held
+ordinary	linux-crate	-	confirmed67	fail	launcher67	-	normal-return	-	released
+ordinary-stop	linux-crate	restore	confirmed67	interrupted	launcher67	-	drain	-	free
+death	mutation-wrapper	-	supervisor-9	fail	supervisor-9	unconfirmed	no-verdict	-	held
+death-stop	mutation-wrapper	active|restore	supervisor-9	interrupted	supervisor-9	unconfirmed	no-verdict	-	held
+ordinary-mutation	mutation-wrapper	-	forwarded67	fail	cargo-mutants67	-	no-verdict	-	free
+#
+# Coverage. Preserve serial precedence on ordinary failures. A stop must not claim a different crate's status
+# or announce a normal return. peer refers to the named bench or xtask command. unwind is during search cleanup.
+peer	bench|xtask	-	peer67	fail	peer67	-	serial-order	full	free
+peer-stop	bench|xtask	drain|restore|unwind	peer67	interrupted	peer67	-	keep-report	signal	free
+peer-lost	bench|xtask	drain|restore|unwind	peer67+search-no-confirm-9	interrupted	peer67	search-unconfirmed	keep-report	signal	held
+search-stop	search	drain|restore	search67	interrupted	search67	-	keep-report	signal	free
+search-log	search	replay	search67	interrupted	search67	-	keep-report	full	free
+invalid	search	replay	invalid-json	interrupted	-	invalid-json	keep-report	full	free
+data	search	replay	missing-data	interrupted	-	missing-data	keep-report	full	free
+flags	search	replay	missing-link-dead-code	interrupted	-	missing-link-dead-code	keep-report	full	free
+#
+# Captured commands. wait-recorded delivers inside the final wait after status was set and output read.
+# drain-only has no status before cancellation. Preserve just the streams actually captured by the caller.
+command	metadata	-	exit101+path41-EIO	fail	metadata101	path41-EIO	keep-output	-	held
+command-stop	metadata	drain|wait-recorded	exit101+path41-EIO	interrupted	metadata101	path41-EIO	keep-output	-	held
+command-control	metadata	-	exit101	fail	metadata101	-	keep-output	-	free
+cancelled	metadata|llvm-cov-version	reading	drain-only+path41-EIO	interrupted	-	path41-EIO	prompt	-	held
+remove-coverage	search	active	search-no-confirm-9+remove-error	interrupted	-	search-unconfirmed+remove-error	keep-report	signal	held
+remove-mutation	watchdog	active	path41-EIO+remove-error	interrupted	-	path41-EIO+remove-error	drain	-	held
+#
+# macOS. list, state and path denote proc_listpids, proc_pidinfo and proc_pidpath. PID 41 is unrelated unless
+# named as launcher or worker. PID 42 is unrelated. An unrelated PID is outside the group, ancestry and private
+# paths. Never act on it or on an unidentified detached PID. A private path alone suffices on macOS.
+# drain stops the known group and identifiable workers. In overlap it covers both workloads. Retry a transient
+# listing failure. bounded stops the known group, ends retries and leaves an unidentifiable detached holder alone.
+state	coverage|mutation	active	state41-EIO	interrupted	-	state41-EIO	drain	-	held
+launcher	coverage|mutation	active	launcher-state-EIO	interrupted	-	launcher-state-EIO	drain	-	held
+worker	coverage|mutation	active	worker-state-EIO	interrupted	-	worker-state-EIO	drain	-	held
+listing	coverage|mutation	active	list-EIO-once	interrupted	-	list-EIO	drain	-	held
+persistent	coverage|mutation	active	list-EIO-always	interrupted	-	list-EIO	bounded	-	held
+no-stop	coverage|mutation	-	state41-EIO	fail	-	state41-EIO	drain	-	held
+no-stop-list	coverage|mutation	-	list-EIO-once	fail	-	list-EIO	drain	-	held
+tolerated	coverage|mutation	-	state41-ESRCH|state41-ENOENT|state41-EPERM	pass	-	-	drain	-	released
+path-control	coverage|mutation	-	path41-ESRCH|path41-ENOENT|path41-EPERM|path41-EACCES	pass	-	-	drain	-	released
+path	watchdog|mutation-wrapper	active	path41-EIO	interrupted	-	path41-EIO	drain	-	held
+unreadable	coverage|mutation	active	detached-path-EIO	interrupted	-	detached-path-EIO	bounded	-	held
+overlap	bench|xtask	active	state41-EIO	interrupted	-	state41-EIO	drain	signal	free
+overlap-list	bench|xtask	active	list-EIO-once	interrupted	-	list-EIO	drain	signal	free
+overlap-persistent	bench|xtask	active	list-EIO-always	interrupted	-	list-EIO	bounded	signal	held
+replay	search|bench|xtask	replay	path41-EIO	interrupted	-	path41-EIO	drain	full	free
+repeat	coverage|mutation	active	path41-EIO+path41-EIO+path41-EBUSY	interrupted	-	path41-EIO+path41-EBUSY	drain	-	held
+nested	bench|xtask	active|active-and-replay	path41-EIO+path41-EBUSY+path41-EIO	interrupted	-	path41-EIO+path41-EBUSY	drain	signal	free
+distinct	coverage	active	path41-EIO+path42-EIO+state41-EIO	interrupted	-	path41-EIO+path42-EIO+state41-EIO	drain	-	held
+#
+# Group denial. Recheck unclear membership once without repeating the denied signal. Only a reaped launcher
+# and confirmed empty group excuse it. On failed cleanup close streams, reap any available exit and never
+# block on an unconfirmed live launcher. others also attempts the remaining known members of this snapshot.
+gone	coverage	-	group-EPERM-then-empty	pass	-	-	recheck	-	released
+live	coverage	-	group-EPERM-live	fail	-	group-EPERM	no-block	-	held
+unclear-list	coverage	active	group-EPERM+list-EIO-always	interrupted	-	group-EPERM+list-EIO	recheck+no-block	-	held
+unclear-state	coverage	active	group-EPERM+launcher-state-EIO	interrupted	-	group-EPERM+launcher-state-EIO	recheck+no-block	-	held
+denied-group	coverage	active	state41-EIO+group-EPERM-live	interrupted	-	state41-EIO+group-EPERM	others+no-block	-	held
+denied-member	coverage	active	path41-EIO+member-EPERM	interrupted	-	path41-EIO+member-EPERM	others+no-block	-	held

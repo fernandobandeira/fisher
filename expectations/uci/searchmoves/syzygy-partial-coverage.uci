@@ -1,8 +1,8 @@
 # Staged on 2026-12-13 for fisher-7vo by an author who implements none of
 # it. See README.md, "With the tablebase".
-# Claim: at a root where only some root moves have a table, fisher ranks and
-# probes the eligible root moves alone. A root move that is not eligible
-# and has no table does not keep the root out of the tablebase.
+# Claim: at a root where only some root moves have a table, fisher ranks
+# the root from the eligible root moves alone. A root move that is not
+# eligible and has no table does not keep the root out of the tablebase.
 # Sources: the owner's decision on fisher-7vo (2026-11-28): searchmoves
 # restricts the root moves. Stockfish 19 (sf_19, edb0d9d) builds its root
 # moves from the list before it ranks them (src/thread.cpp lines 311 to
@@ -36,9 +36,9 @@
 # table. a5d8 takes the rook: king and queen against king and bishop, a
 # table of test-data/syzygy, and a win. With a5d8 the only eligible root
 # move the root is in the tablebase: cp 20000, one hit, and the variation
-# is a5d8 alone. A search that ranks or probes every legal root move finds
-# no table for 21 of them, does not rank the root and reports the score of
-# its search instead (cp 969, tbhits 0).
+# is a5d8 alone. A search that requires a table for every legal root move
+# finds none for 21 of them, does not rank the root and reports the score
+# of its search instead (cp 969, tbhits 0).
 > position fen 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1
 > go depth 1 searchmoves a5d8
 < info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits 1 time {time} pv a5d8

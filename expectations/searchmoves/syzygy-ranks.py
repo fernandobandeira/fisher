@@ -70,10 +70,15 @@ root the script:
 - writes tbhits as a number: one hit for each eligible root move
   (fisher-wkh.6; Stockfish 19, src/search.cpp line 2282). The two earlier
   sessions keep {tbhits}, as staged.
-- records what a search that ranks or probes every legal root move would
-  send instead (the reference's score and variation for the eligible root
-  move, and tbhits 0, since such a search does not rank the root), and
-  stops unless the session's record differs from it in the score.
+- records what a search that requires a table for every legal root move
+  would send instead (the reference's score and variation for the eligible
+  root move, and tbhits 0, since such a search does not rank the root),
+  and stops unless the session's record differs from it in the score.
+  Probing every legal root move is another matter: a search that probes
+  them all, passes over those with no table and ranks the eligible root
+  moves alone sends the session's record. This session checks which root
+  moves decide whether the root is ranked. The session with the broken
+  table, below, checks which root moves are probed.
 
 A broken table (syzygy-excluded-broken-table.uci). The SyzygyPath names
 ../../test-data/syzygy/broken/wdl-bad-magic before the intact tables, and
@@ -500,10 +505,16 @@ def expected(root, command, multipv, text):
 
 
 def unranked(root, command, eligible, count, below, records, text):
-    """Depth 1 of a search that ranks or probes every legal root move, at a
-    root where one has no table: it does not rank the root, so it searches
-    the eligible root moves and reports the scores of its search, with no
-    hit. The session's records must differ from it in the score."""
+    """Depth 1 of a search that requires a table for every legal root move,
+    at a root where one has no table: it does not rank the root, so it
+    searches the eligible root moves and reports the scores of its search,
+    with no hit. The session's records must differ from it in the score.
+
+    This is not every search that probes every legal root move. One that
+    probes them all, passes over those with no table and ranks the eligible
+    root moves alone sends the session's records. syzygy-partial-coverage.uci
+    checks which root moves decide whether the root is ranked, and
+    syzygy-excluded-broken-table.uci which root moves are probed."""
     order = sorted(eligible, key=lambda m: -below[m][0])
     for first, second in zip(order, order[1:count + 1]):
         if below[first][0] == below[second][0]:
@@ -512,21 +523,25 @@ def unranked(root, command, eligible, count, below, records, text):
         text.append("    a search that took the broken table for a missing one, which D135 "
                     "forbids, would not rank the root; it would send")
     else:
-        text.append(f"    a search that ranks or probes every legal root move finds no table for "
+        text.append(f"    a search that requires a table for every legal root move finds none for "
                     f"{len(root.missing)} of them and does not rank the root; it sends")
     for k, (move, record) in enumerate(zip(order, records), start=1):
         score, unique = below[move]
         other = INFO.format(d=1, k=k, s=reference.uci_score(score), n="{nodes}", t=0,
                             pv=" ".join(m.uci() for m in unique) if unique else "{pv}")
         if other.split(" nodes ")[0] == record.split(" nodes ")[0]:
-            stop(f"{command}: the record does not fail a search that ranks every legal root move")
+            stop(f"{command}: the record does not fail a search that does not rank the root")
         text.append("    " + other)
     if root.broken:
         text.append(f"    where the session has the table score and tbhits {len(eligible)}.")
     else:
         text.append(f"    where the session has the table score and tbhits {len(eligible)}. "
                     f"{len(root.rank)} of the {len(root.legal)} legal root moves have a table, "
-                    f"the count of a search that probes them all.")
+                    f"the tbhits of a search that counts a hit for each of them. A search that "
+                    f"probes every legal root move, passes over those with no table and ranks "
+                    f"the eligible root moves alone sends the session's record: this session "
+                    f"checks which root moves decide whether the root is ranked, and "
+                    f"syzygy-excluded-broken-table.uci which root moves are probed.")
 
 
 def ends(root, text):

@@ -269,9 +269,9 @@ root 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1
     eligible: a5d8(262144)
     every eligible root move has a table, so the root is ranked for this list (root_probe asks the eligible root moves alone); the 21 root moves with no table are not eligible
     depth 1 variation 1: a5d8 rank 262144 table score cp 20000, score below it cp 969
-    a search that ranks or probes every legal root move finds no table for 21 of them and does not rank the root; it sends
+    a search that requires a table for every legal root move finds none for 21 of them and does not rank the root; it sends
     < info depth 1 multipv 1 score cp 969 nodes {nodes} nps {nps} tbhits 0 time {time} pv a5d8 h8g7 d8b8
-    where the session has the table score and tbhits 1. 6 of the 27 legal root moves have a table, the count of a search that probes them all.
+    where the session has the table score and tbhits 1. 6 of the 27 legal root moves have a table, the tbhits of a search that counts a hit for each of them. A search that probes every legal root move, passes over those with no table and ranks the eligible root moves alone sends the session's record: this session checks which root moves decide whether the root is ranked, and syzygy-excluded-broken-table.uci which root moves are probed.
     < info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits 1 time {time} pv a5d8
     < bestmove a5d8
 

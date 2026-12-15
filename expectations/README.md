@@ -772,8 +772,9 @@ and ponder move stay unique past the horizon. It also staged the
 The [past-the-horizon README](past-the-horizon/README.md#restaged-sessions-fisher-esh3)
 lists every changed value, old and new. The link to the staged directory
 shows it as pull request #225 (`23434d31`) left it. Pull request #235
-(`c3dd10ec`) moved its 41 sessions over the active ones unchanged, and the
-directory is gone from later revisions.
+(`c3dd10ec`) moved its 41 sessions into `uci/` unchanged: 40 replaced the
+active sessions of the same names, and `mate-past-the-horizon.uci` was
+new. The directory is gone from later revisions.
 
 ## Piece-square tables
 

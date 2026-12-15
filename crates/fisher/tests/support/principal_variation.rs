@@ -539,15 +539,13 @@ pub(super) fn verify_under(
             ));
         }
         // A draw by rule ends the variation, as it ends the walk.
-        // TODO(fisher-1ei): reject it for a search that stops at the horizon
-        // too, once the tests whose stand-in knows no draw are moved.
-        if drawn && horizon == Horizon::LookedPast {
+        if drawn {
             return Err(format!(
                 "{fen}: principal variation continues after a draw by rule after {ply} plies"
             ));
         }
         // D128: the search probed this position before playing on from it.
-        if !drawn && let Some(probe) = interior_probe(probing, &position, ply, depth)? {
+        if let Some(probe) = interior_probe(probing, &position, ply, depth)? {
             if probe.bound == ProbeBound::Exact {
                 return Err(format!(
                     "{fen}: principal variation continues after a table position with an \

@@ -2050,7 +2050,7 @@ cp() (
                 available = "available=true" in outputs.read_text().splitlines()
                 self.assertEqual((sorted(visible), available), (sorted(expected), with_siblings))
 
-    def staged_part_upload_preserves_copy_or_rename_status_when_cleanup_fails(self):
+    def test_part_upload_preserves_copy_or_rename_status_when_cleanup_fails(self):
         _, copy, _, upload_path = self.part_upload_steps()
         cleanup = "rm() { echo 'cleanup failed' >&2; return 71; }\n"
         siblings = {"outcomes.json": b"{}\n", "log/scenario.log": b"keep\r\n\x00"}

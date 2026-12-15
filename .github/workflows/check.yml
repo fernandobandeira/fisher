@@ -288,7 +288,7 @@ jobs:
           if [ -f "$kill_log" ]; then
             (
               mkdir -p "$report" && temporary_log=$(mktemp "$report/.memory-kills.XXXXXX") || exit "$?"
-              trap 'rm -f "$temporary_log"' EXIT
+              trap 'rm -f "$temporary_log" || :' EXIT
               cp "$kill_log" "$temporary_log" &&
                 python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' \
                   "$temporary_log" "$report/memory-kills.log"

@@ -1,0 +1,75 @@
+# The send records syzygy-ranks.py takes, and the order of its checks.
+#
+# Staged on 2026-12-15 for fisher-7ehf by an author who implements none of
+# it, before the change to syzygy-ranks.py that has to meet it. It adds to
+# syzygy-generator-lists.tsv, syzygy-generator-commands.tsv and
+# syzygy-generator-send-bytes.tsv, which are unchanged. See README.md,
+# "The lists syzygy-ranks.py refuses".
+#
+# These rows decide what the generator accepts as input. They are not an
+# expected record for fisher and say nothing about how fisher reads a
+# command: no session, record or decision changes with them.
+#
+# Why. Under UCI an unknown word before a command is skipped.
+# ../uci/go-infinite.uci stages "> unknown go infinite" as a search, and
+# the runner's reference_command (crates/fisher/tests/transcripts.rs)
+# takes the first known command word of a send, wherever it stands. So
+# "> unknown go depth 1 searchmoves a5d8" is a go. The script held a
+# record to the form only when its text began with go. It met this one as
+# an unexpected record while deriving, after the searches before it, and
+# a go outside the form in a later session was reported ahead of it.
+#
+# The rule. The text of a send record, after "> ", must be "quit" or begin
+# with one of
+#
+#   go
+#   position fen
+#   setoption name SyzygyPath value
+#   setoption name MultiPV value
+#
+# each followed by one space. The 41 send records of the four sessions are
+# these: 23, 6, 4 and 4 of them, and 4 "quit". The script does not look for
+# a command word inside a record and skips no word. A record that begins
+# otherwise is refused as written.
+#
+# The script checks every record of every session before it derives a
+# search: the sessions in the order of syzygy-reference.txt (fallback,
+# ranking, partial-coverage, excluded-broken-table), each from the top. It
+# stops at the first record that fails this rule, the form
+# (syzygy-generator-commands.tsv) or the byte rule
+# (syzygy-generator-send-bytes.tsv), and leaves syzygy-reference.txt as it
+# was: absent if it was absent, and byte for byte the earlier file if
+# there was one. The checks that need the tables, such as a missing WDL
+# table, come after and are not ordered by this file.
+#
+# The cases. A row replaces one line of one session with its bytes. The
+# rows of one case are applied together; every other line and session is
+# as committed.
+#
+# - case: rows with the same name make one case.
+# - session: the file under ../uci/searchmoves/.
+# - line: the line replaced, as committed, without its LF. Each occurs
+#   once in its session.
+# - bytes: the replacement, every byte as two hexadecimal digits, with its
+#   line ending. 0a is LF, 0d is CR, 09 is TAB.
+# - generator: "derives" if the script must write syzygy-reference.txt
+#   byte for byte as committed; "refuses" if it must stop with no search
+#   derived and the output left as above.
+# - names: the text of the record the stop must name, after "> ", and no
+#   record after it; "-" where this file asks for no name.
+# - why: what the row shows.
+#
+# The last two cases are controls for syzygy-generator-send-bytes.tsv.
+# They fail a script that lacks the bounds on bytes, or that drops every
+# CR at the end of a line.
+#
+case	session	line	bytes	generator	names	why
+control	syzygy-partial-coverage.uci	> go depth 1 searchmoves a5d8	3e20676f2064657074682031207365617263686d6f76657320613564380a	derives	-	The session as staged.
+prefixed-go	syzygy-partial-coverage.uci	> go depth 1 searchmoves a5d8	3e20756e6b6e6f776e20676f2064657074682031207365617263686d6f76657320613564380a	refuses	unknown go depth 1 searchmoves a5d8	One unknown word before go: a search under UCI, and not a record the generator takes.
+prefixed-go-two-words	syzygy-partial-coverage.uci	> go depth 1 searchmoves a5d8	3e206a6f686f20756e6b6e6f776e20676f2064657074682031207365617263686d6f76657320613564380a	refuses	joho unknown go depth 1 searchmoves a5d8	Two unknown words before go.
+no-go	syzygy-partial-coverage.uci	> go depth 1 searchmoves a5d8	3e20697372656164790a	refuses	isready	A command the sessions do not send, with no go in it: the rule is the records taken, not a search for the word go.
+first-named	syzygy-partial-coverage.uci	> go depth 1 searchmoves a5d8	3e20756e6b6e6f776e20676f2064657074682031207365617263686d6f76657320613564380a	refuses	unknown go depth 1 searchmoves a5d8	With the next row. The third session is read before the fourth, so its record is the first not taken.
+first-named	syzygy-excluded-broken-table.uci	> go depth 1 searchmoves d5b5	3e20676f206e6f64657320310a	refuses	unknown go depth 1 searchmoves a5d8	A go outside the form in the fourth session: it must not be named ahead of the record above.
+later-go-alone	syzygy-excluded-broken-table.uci	> go depth 1 searchmoves d5b5	3e20676f206e6f64657320310a	refuses	go nodes 1	The same go with the third session as staged: now it is the first, and named.
+tab-in-position	syzygy-partial-coverage.uci	> position fen 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1	3e20706f736974696f6e0966656e2031623172336b2f382f382f51372f382f382f364b312f382077202d202d203020310a	refuses	-	TAB, the byte 09, in a record that is not a go, so the form cannot catch it: only the bounds 20 to 7e of syzygy-generator-send-bytes.tsv do.
+cr-cr-lf	syzygy-partial-coverage.uci	> go depth 1 searchmoves a5d8	3e20676f2064657074682031207365617263686d6f76657320613564380d0d0a	refuses	-	The second CR belongs to the line ending and the first stays in the record. Dropping every CR at the end of a line would derive it.

@@ -59,7 +59,11 @@ wins decides its probe first (python-chess 1.11.2, chess/syzygy.py,
 probe_ab). At the root of syzygy-partial-coverage.uci the pieces after 26
 root moves have no table: the witnesses give a result for 5 of them and
 none for 21. The script's own names and messages say "no table" of a root
-move with no result. For such a root the script:
+move with no result. For every go the script also requires a loaded WDL
+table for the pieces after each eligible root move and after any further
+sequence of legal captures. Two kings need no table. A missing WDL table
+stops the derivation even when both witnesses give a result. This check
+only concerns WDL files. For a root ranked through the list the script:
 
 - asks both witnesses every root move and stops unless they agree, on
   which have no result too. search.py's rank_root_moves stops at a root
@@ -132,6 +136,16 @@ those the session's SyzygyPath names, under the repository root.
 
 The eligible root moves are printed in python-chess's order of the legal
 moves, which decides nothing here.
+
+The go commands must match the form staged in syzygy-generator-commands.tsv.
+The whole command is checked before deriving a record. A command in the
+form still has to pass the checks that follow.
+
+Sessions use LF or CRLF line endings. Before deriving any search, the script
+refuses a lone CR or a send outside the plain byte form staged in
+syzygy-generator-send-bytes.tsv. Each send must also use a form staged in
+syzygy-generator-records.tsv. The script checks the sessions in output
+order and each session from the top.
 """
 
 from pathlib import Path
@@ -169,6 +183,10 @@ PATHS[f"{TABLES}/broken/wdl-bad-magic:{TABLES}"] = (
     # tbprobe.cpp lines 572 to 595, and its own Found line).
     [f"{TABLES}/broken/wdl-bad-magic", TABLES], PATHS[TABLES][1])
 PATH_OPTION = "> setoption name SyzygyPath value "
+MULTIPV_OPTION = "> setoption name MultiPV value "
+FEN_RECORD = "> position fen "
+GO_RECORD = "> go "
+QUIT_RECORD = "> quit"
 SESSIONS = ["syzygy-fallback.uci", "syzygy-ranking.uci", "syzygy-partial-coverage.uci",
             "syzygy-excluded-broken-table.uci"]
 # What ask gives where a probe reads a table with a bad magic number.
@@ -178,7 +196,9 @@ WDL_MAGIC = bytes([0x71, 0xE8, 0x23, 0x5D])
 # The position ../syzygy/broken.tsv probes: both witnesses give an error for
 # it when they read the copy of KRvKN.rtbw with a bad magic number.
 BROKEN_CONTROL = "8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1"
-UCI_MOVE = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?")
+UCI_MOVE = r"[a-h][1-8][a-h][1-8][qrbn]?"
+GO_FORM = re.compile(rf"go (?:depth [1-9][0-9]*|nodes 0)"
+                     rf"(?: searchmoves {UCI_MOVE}(?: {UCI_MOVE})*)?")
 INFO = ("< info depth {d} multipv {k} score {s} nodes {n} nps {{nps}} "
         "tbhits {t} time {{time}} pv {pv}")
 # root_probe's bound with Syzygy50MoveRule true (tbprobe.cpp line 1805).
@@ -191,8 +211,38 @@ def session_path(name):
     return staged if staged.exists() else HERE.parent / "uci" / "searchmoves" / name
 
 
+def session_records(name):
+    """Read a session and check each send's bytes and form."""
+    lines = session_path(name).read_bytes().split(b"\n")
+    records = []
+    for number, line in enumerate(lines, 1):
+        # A CR belongs to the line ending only when followed by LF.
+        if number < len(lines) and line.endswith(b"\r"):
+            line = line[:-1]
+        if b"\r" in line:
+            stop(f"{name}:{number}: lone CR in session line")
+        if line.startswith(b">") and (not line.startswith(b"> ") or b"\\" in line
+                                      or any(not 0x20 <= byte <= 0x7e for byte in line)):
+            stop(f"{name}:{number}: unsupported send record {line!r}")
+        record = line.decode("utf-8")
+        if not record or record.startswith("#"):
+            continue
+        if record.startswith(GO_RECORD):
+            check_go(record[2:])
+        elif (record.startswith("> ") and record != QUIT_RECORD
+              and not record.startswith((PATH_OPTION, MULTIPV_OPTION, FEN_RECORD))):
+            stop(f"{name}:{number}: unsupported send command {record[2:]!r}")
+        records.append(record)
+    return records
+
+
 def stop(message):
     raise SystemExit(f"{message}; nothing written")
+
+
+def check_go(command):
+    if GO_FORM.fullmatch(command) is None:
+        stop(f"{command!r}: unsupported go syntax")
 
 
 def table_score(rank):
@@ -214,7 +264,8 @@ def settle(fen, witness, wdl, dtz):
     if BROKEN in (wdl, dtz):
         return BROKEN
     if (wdl is None) != (dtz is None):
-        stop(f"{witness} has one of WDL and DTZ alone for {fen}")
+        missing, available = ("WDL", "DTZ") if wdl is None else ("DTZ", "WDL")
+        stop(f"{witness} gives {available} but no {missing} result for {fen}")
     return None if wdl is None else (wdl, dtz)
 
 
@@ -311,10 +362,37 @@ def first_table(board, directories):
     directories reads, as a path under the repository root: the first found
     (Stockfish 19, tbprobe.cpp lines 253 to 262). None if no directory has it."""
     name = chess.syzygy.normalize_tablename(chess.syzygy.calc_key(board))
+    path = first_wdl_file(name, directories)
+    return path.relative_to(ROOT).as_posix() if path is not None else None
+
+
+def first_wdl_file(name, directories):
     for directory in directories:
-        if (directory / f"{name}.rtbw").exists():
-            return (directory / f"{name}.rtbw").relative_to(ROOT).as_posix()
+        path = directory / f"{name}.rtbw"
+        if path.is_file():
+            return path
     return None
+
+
+def missing_wdl(board, directories):
+    """The capture sequence and material of the first missing WDL table."""
+    position = board.copy(stack=False)
+
+    def walk(captures):
+        if position.occupied == position.kings:
+            return None
+        name = chess.syzygy.normalize_tablename(chess.syzygy.calc_key(position))
+        if first_wdl_file(name, directories) is None:
+            return captures, name
+        for move in list(position.generate_legal_captures()):
+            position.push(move)
+            missing = walk((*captures, move))
+            position.pop()
+            if missing is not None:
+                return missing
+        return None
+
+    return walk(())
 
 
 def quiet_after(board, move):
@@ -352,6 +430,8 @@ class Root:
             self.board.push(move)
             children.append(self.board.copy(stack=False))
             self.board.pop()
+        self.children = dict(zip(self.legal, children))
+        self.directories = directories
         self.at_root, = ask(witnesses, [self.board])
         after = ask(witnesses, children)
         self.rank_dtz = search.dtz_is_dtm(self.board)
@@ -426,14 +506,13 @@ class Root:
         return self.scores[depth]
 
     def eligible(self, words):
-        """The owner's decision of 2026-11-28."""
-        listed = []
+        """Apply the owner's decision of 2026-11-28 to the checked list."""
+        legal = {move.uci(): move for move in self.legal}
+        kept = {}
         for word in words:
-            if not UCI_MOVE.fullmatch(word):
-                break
-            listed.append(word)
-        kept = [m for m in self.legal if m.uci() in listed]
-        return kept or list(self.legal)
+            if word in legal:
+                kept[word] = legal[word]
+        return list(kept.values()) or list(self.legal)
 
     def best(self, moves):
         top = max(self.rank[m] for m in moves)
@@ -442,11 +521,20 @@ class Root:
 
 def expected(root, command, multipv, text):
     """The records after one go, and its account for syzygy-reference.txt."""
-    words = command.split()
-    listed = words[words.index("searchmoves") + 1:] if "searchmoves" in words else []
+    check_go(command)
+    words = command.split(" ")
+    listed = words[4:]
     eligible = root.eligible(listed)
     if any(m in root.unasked for m in eligible):
         stop(f"{command}: an eligible root move has no table, so the root is not ranked")
+    for move in eligible:
+        missing = missing_wdl(root.children[move], root.directories)
+        if missing is not None:
+            captures, name = missing
+            after = " after " + " ".join(capture.uci() for capture in captures) if captures else ""
+            stop(f"{command}: eligible root move {move.uci()}{after}: "
+                 f"missing WDL table {name}.rtbw")
+    eligible = [move for move in root.legal if move in eligible]
     best = root.best(eligible)
     text.append(f"> {command}    (MultiPV {multipv})")
     text.append("    eligible: " + " ".join(f"{m.uci()}({root.rank[m]})" for m in eligible))
@@ -469,13 +557,12 @@ def expected(root, command, multipv, text):
         else:
             text.append(f"    {left_out[0].uci()} ({root.rank[left_out[0]]}), the best rank, is "
                         "not eligible and ranks above every eligible root move")
-    limit = dict(zip(words[1::2], words[2::2]))
-    if words[1:3] == ["nodes", "0"]:
+    if words[1] == "nodes":
         if len(best) != 1:
             stop(f"{command}: {len(best)} eligible root moves share the best rank")
         records = [f"< bestmove {best[0].uci()}"]
-    elif words[1] == "depth":
-        depth = int(limit["depth"])
+    else:
+        depth = int(words[2])
         count = min(multipv, len(eligible))
         records = []
         for d in range(1, depth + 1):
@@ -515,8 +602,6 @@ def expected(root, command, multipv, text):
         records.append("< bestmove " + last.split(" pv ")[1].split()[0])
         if "{pv}" in last:
             stop(f"{command}: the last depth's first variation is not literal")
-    else:
-        stop(f"{command}: not a search this script derives")
     text.extend("    " + record for record in records)
     text.append("")
     return records
@@ -681,6 +766,8 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     probe = sys.argv[1]
+    sessions = {name: session_records(name) for name in SESSIONS}
+
     reference.PAST_THE_HORIZON = True
     reference.EVALUATION = "tables"
     loaded = {}
@@ -707,14 +794,12 @@ def main():
     ]
     roots = {}
     goes = 0
-    for name in SESSIONS:
-        lines = session_path(name).read_text().split("\n")
-        records = [line for line in lines if line and not line.startswith("#")]
+    for name, records in sessions.items():
         value = records[0][len(PATH_OPTION):]
         if (not records[0].startswith(PATH_OPTION) or value not in PATHS
                 or records[1] != PATHS[value][1]):
             stop(f"{name} does not start by setting SyzygyPath to tables known here")
-        if records[-2:] != ["> quit", "! exit"]:
+        if records[-2:] != [QUIT_RECORD, "! exit"]:
             stop(f"{name} does not end with quit")
         witnesses, tables, directories = loaded[value]
         text.append(f"session {name}")
@@ -729,15 +814,15 @@ def main():
         while index < len(records) - 2:
             record = records[index]
             index += 1
-            if record.startswith("> setoption name MultiPV value "):
+            if record.startswith(MULTIPV_OPTION):
                 multipv = int(record.rsplit(" ", 1)[1])
-            elif record.startswith("> position fen "):
-                fen = record[len("> position fen "):]
+            elif record.startswith(FEN_RECORD):
+                fen = record[len(FEN_RECORD):]
                 if (value, fen) not in roots:
                     roots[value, fen] = Root(fen, witnesses, tables, directories, intact)
                 root = roots[value, fen]
                 account(root, (1,) if root.through_list else (1, 2), text)
-            elif record.startswith("> go "):
+            elif record.startswith(GO_RECORD):
                 derived = expected(root, record[2:], multipv, text)
                 staged = records[index:index + len(derived)]
                 if staged != derived or not records[index + len(derived)].startswith(("> ", "! ")):

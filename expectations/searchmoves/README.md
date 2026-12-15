@@ -52,6 +52,11 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`restaged.py`](restaged.py) | fisher-ycgn: runs `reference.py --past-the-horizon --evaluation=tables` on every search of the sessions, compares it with a search with cutoffs that also applies D121, and checks D145 for the node totals. |
 | [`syzygy-ranks.py`](syzygy-ranks.py) | fisher-7vo: derives every record of the four tablebase sessions from the tablebase rank of each root move (python-chess and shakmaty-syzygy) and compares it with the session. |
 | [`syzygy-reference.txt`](syzygy-reference.txt) | Its output, with the date the values were taken: every root move of the four roots with its rank and table score, or that it has no result or reads a broken table, and for each search the eligible root moves and the records derived. |
+| [`syzygy-generator-lists.tsv`](syzygy-generator-lists.tsv) | fisher-7ehf: the lists `syzygy-ranks.py` derives at the root of `syzygy-partial-coverage.uci` and those it refuses. Input to the generator, not an expected record for fisher: see [The lists `syzygy-ranks.py` refuses](#the-lists-syzygy-rankspy-refuses). |
+| [`syzygy-generator-commands.tsv`](syzygy-generator-commands.tsv) | fisher-7ehf: the form of `go` command `syzygy-ranks.py` takes, and commands outside it that the script refuses as written. Input to the generator, not an expected record for fisher: see [The lists `syzygy-ranks.py` refuses](#the-lists-syzygy-rankspy-refuses). |
+| [`syzygy-generator-send-bytes.tsv`](syzygy-generator-send-bytes.tsv) | fisher-7ehf: the bytes of a send line `syzygy-ranks.py` takes, and those on which it stops before deriving a search. Input to the generator, not an expected record for fisher: see [The lists `syzygy-ranks.py` refuses](#the-lists-syzygy-rankspy-refuses). |
+| [`syzygy-generator-records.tsv`](syzygy-generator-records.tsv) | fisher-7ehf: the send records `syzygy-ranks.py` takes, and the order in which it checks them before deriving a search. Input to the generator, not an expected record for fisher: see [The lists `syzygy-ranks.py` refuses](#the-lists-syzygy-rankspy-refuses). |
+| [`check-syzygy-generator.py`](check-syzygy-generator.py) | fisher-7ehf: the check of `syzygy-ranks.py` itself. It is run by hand and is not part of `scripts/check`: see [Producing the files again](#producing-the-files-again). |
 | [`syzygy-probes.txt`](syzygy-probes.txt) | Stockfish 19's raw input and output for the four tablebase sessions, with the committed tables. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every Stockfish-order session, one fresh process per probe. |
 | [`reference.py`](reference.py) | The plain minimax restricted at the root that gives the scores and principal variations. fisher-esh.2 added the switch `--past-the-horizon` for fisher-esh.3 ([`../past-the-horizon/`](../past-the-horizon/README.md)), and fisher-b2e.2 the switch `--evaluation=tables`; without them the output is unchanged. |
@@ -611,6 +616,12 @@ loaded the two meet: a root move with no result keeps the root out of the
 tablebase only if it is eligible. fisher-wkh.6 ranks as Stockfish does, and
 the owner's decision makes `searchmoves` restrict the root moves.
 
+*Note of 2026-12-15 (fisher-7ehf, fisher-8ro2).* The session shows "ranks as
+Stockfish does" for a list whose eligible root moves have a table for the
+pieces after them, as a5d8 has. After the five root moves that leave the
+queen to be taken, Stockfish has a result and fisher's probe has none: see
+[The lists `syzygy-ranks.py` refuses](#the-lists-syzygy-rankspy-refuses).
+
 | Claim | Proved wrong by | Expected value from | Session |
 |---|---|---|---|
 | At a root with partial table coverage, fisher ranks the root when every eligible root move has a table | `go depth 1 searchmoves a5d8` reports a score other than a5d8's table score, a `tbhits` other than 1, or a move after a5d8 in the variation | The owner's decision on fisher-7vo, fisher-wkh.6, D154, the results of python-chess 1.11.2 and shakmaty-syzygy 0.28.1 after every root move (`syzygy-ranks.py`), and Stockfish 19 with the same tables | `syzygy-partial-coverage` |
@@ -717,7 +728,250 @@ ranked, so the reference stands for fisher's search at this root too. The
 - **A list where an eligible root move has no result.** The root is then not
   ranked for that list either, and the search probes below the root (D128).
   Nothing here stages it.
+- **A list where an eligible root move has a result from the witnesses and
+  no table for the pieces after it**: a5c7, a5a7, a5e5, a5d5 or a5d2. Added
+  on 2026-12-15. For the lists tested, where every eligible root move has
+  a result, Stockfish ranks the root, and D139 gives fisher's probe no
+  result after these moves. No record is staged for such a list, and
+  `syzygy-ranks.py` refuses it: see
+  [The lists `syzygy-ranks.py` refuses](#the-lists-syzygy-rankspy-refuses).
 - **Windows**, where the separator of `SyzygyPath` is a semicolon (D129).
+
+### The lists `syzygy-ranks.py` refuses
+
+Added on 2026-12-15 for fisher-7ehf and fisher-8ro2, by an author who
+implements none of it. It changes no session, record or decision.
+[`syzygy-generator-lists.tsv`](syzygy-generator-lists.tsv) was staged first,
+in a commit of its own, before the change to `syzygy-ranks.py` that meets
+it.
+
+**The boundary.** `syzygy-ranks.py` derives a record for a `go` only when,
+for every eligible root move, every position reached from the position after
+it by captures alone, that position among them, has pieces with a WDL table
+in the directories loaded. Two kings need none. Otherwise it stops. After
+this refusal, and after the refusal of a command outside the form below, no
+account is written: `syzygy-reference.txt` stays as it was. The check of
+the script confirms that on the file, once with no output file and once
+with an earlier one, for the stops it runs the whole script on: a session
+holding `go depth 1 searchmoves a5d8 a5c7`, one for each of the twelve
+commands outside the form, and every refused case of the two files on send
+lines and send records below. One stop it tests in memory only, at a list
+holding a root move with no result (`a5d8 a5a8`): the stop is raised and
+nothing is added to the account, and no file is involved. The eleven
+refused lists are tested in memory in the same way. At the root of
+`syzygy-partial-coverage.uci` the rule leaves
+a5d8, the session's list. The staged file holds twelve lists: a5d8 alone is
+derived, and a5c7, a5a7, a5e5, a5d5 and a5d2 are refused alone, each beside
+a5d8, and all together with it. A refusal names the first listed move whose
+pieces have no WDL table. That order holds among root moves with a result:
+a list that also holds a root move with none, such as `a5c7 a5a8` or
+`a5a8 a5c7`, stops for that instead, wherever the move stands, and names no
+move (seen at `b8fffb7e`). At `0c920f1b`, before fisher-7ehf changed
+the script, it derived a record for all twelve, so the eleven refusals
+failed against it. The rows say what the generator takes as input. They are
+not an expected record for fisher.
+
+**The commands it takes.** Added on 2026-12-15 after a review of #372.
+`syzygy-ranks.py` derives records for the forms of `go` the four sessions
+send, and for no other spelling: `go depth N` or `go nodes 0`, then at most
+one `searchmoves` clause, last, of lowercase UCI moves, with single spaces.
+All 23 searches of the sessions have that form. The script checks every `go`
+of every session against it before it derives anything, and stops on the
+first outside it. [`syzygy-generator-commands.tsv`](syzygy-generator-commands.tsv)
+holds the form and eighteen commands, staged before the change that meets
+them: five it derives, one in the form that it refuses for a missing WDL
+table, and twelve outside the form that it refuses as written.
+
+At `7da4bde7`, before that change, the script ended the list at the first
+word that was not a lowercase UCI move and dropped the rest without a word.
+It derived `go depth 1 searchmoves a5d8 A5C7` and
+`go depth 1 searchmoves a5d8 searchmoves a5c7` as a5d8 alone, in the written
+account too, though it refused a5c7 written plainly. No source outside
+fisher gives a5d8 alone for either. Stockfish at `edb0d9db` lowercases the
+list and reads the rest of the line into it (`src/uci.cpp` lines 199 to
+203), and sends `tbhits 2` for both. The decision on fisher-7vo ends the
+list at the first word that is not a move and leaves capitals to the
+implementer. The generator does not choose: it refuses what the sessions do
+not send. It is not a second UCI parser, and the form says nothing about how
+fisher reads a `go`.
+
+**The bytes of a send line.** Added on 2026-12-15 after a second review of
+#372. The form is a rule about text, and a session gives bytes. The runner
+splits a session with Rust's `str::lines`, where a line ends at LF or at
+CR LF and a CR alone ends none, and in a send record it decodes `\t`, `\r`,
+`\\` and `\xNN`; a `>CR` record sends CR in place of LF
+([UCI transcripts](../README.md#uci-transcripts)). So the script takes a
+session's lines as the runner does, and stops on a CR that is not directly
+before LF. It takes a send record only as `> ` followed by bytes 20 to 7e
+other than a backslash: no `>CR` record, no escape and no TAB. It decodes
+nothing, so a record whose escapes spell a command in the form is refused
+too. All 41 send records of the four sessions are within these bounds, and
+no session holds a CR. The script makes these checks on every session before
+it derives a search, and a stop leaves `syzygy-reference.txt` as it was,
+absent or present.
+
+[`syzygy-generator-send-bytes.tsv`](syzygy-generator-send-bytes.tsv) holds
+the rule and twelve replacements for the `go` line of
+`syzygy-partial-coverage.uci`, each written as hexadecimal bytes and staged
+before the change that meets them. Two derive: the line ending in LF, and
+in CR LF. Ten are refused: a CR alone before and after a comment, a `>CR`
+record with a list outside and inside the form, TAB after `go` and after
+`>`, and the escapes `\t`, `\x67`, `\x38` and `\r`.
+
+At `b8fffb7e`, before that change, the script read a session with Python's
+universal newlines, where a CR alone ends a line. Two rows show it. In
+`> go depth 1 searchmoves a5d8`, CR, `# a5c7` the script saw the staged
+command and then a comment; the runner sends one command that ends in
+`a5d8`, CR, `# a5c7`. In `# a5c7`, CR, `> go depth 1 searchmoves a5d8` the
+script saw a comment and then the staged command; the runner sees one
+comment and sends no `go`. The script derived both and wrote the output
+over an earlier file. On five other rows the script stopped only at the record
+itself, after deriving the 21 searches of the two sessions read first; it
+left the output alone. It met the remaining five rows.
+
+**The records it takes.** Added on 2026-12-15 after a third review of #372.
+Under UCI an unknown word before a command is skipped:
+[`go-infinite.uci`](../uci/go-infinite.uci) stages `> unknown go infinite`
+as a search, and the runner takes the first known command word of a send,
+wherever it stands. So `> unknown go depth 1 searchmoves a5d8` is a `go`
+that does not begin with the word. The script does not look for it. It
+takes a send record only when its text is `quit` or begins with `go`,
+`position fen`, `setoption name SyzygyPath value` or
+`setoption name MultiPV value` and a space, as all 41 send records of the
+four sessions do, and it refuses any other as written. It checks every
+record of every session before it derives a search: the sessions in the
+order of `syzygy-reference.txt`, each from the top. It stops at the first
+record that fails this rule, the form or the rule on bytes, and names it.
+The checks that need the tables come after.
+
+[`syzygy-generator-records.tsv`](syzygy-generator-records.tsv) holds the
+rule and eight cases, staged before the change that meets them. One is the
+sessions as committed and derives. Seven are refused: a `go` behind one
+unknown word and behind two; `isready`, which holds no `go`; the prefixed
+`go` in the third session together with `go nodes 1` in the fourth, where
+the stop names the prefixed `go`; that `go nodes 1` alone, which is then
+named; and two controls for the rule on bytes, a TAB in a `position` record
+and a line ending in CR CR LF, whose first CR stays in the record.
+
+At `6be7314a`, before that change, the script held a record to the form
+only when its text began with `go`. It met the two prefixed commands and
+`isready` as unexpected records while deriving, after 21 searches, and it
+named `go nodes 1` ahead of the prefixed `go` before it. It left the output
+alone each time. It met the two controls. A copy of it without the bounds
+on bytes fails the first, and a copy that drops every CR at the end of a
+line derives the second and writes the output; each copy meets all twelve
+rows of `syzygy-generator-send-bytes.tsv`.
+
+**Why those five.** The pieces after each (KRBvKQ) have no table in either
+directory, and the readers do not agree on what a probe then gives:
+
+| Reader | After a5c7, a5a7, a5e5, a5d5, a5d2 | After the other 21 with no table |
+|---|---|---|
+| python-chess 1.11.2 and shakmaty-syzygy 0.28.1, the two witnesses | WDL 2, DTZ 1 | no result |
+| Fathom at `c9c6fef0dddc05d2e242c183acf5833149ab676d`, `probe_wdl` and `probe_dtz` | WDL 2 and DTZ 1, with `success` 2 | no result |
+| Stockfish at `edb0d9db6731067ec50ce619ff372b463bc4dd5d`, `Tablebases::probe_wdl` and `probe_dtz` | WDL 2 and DTZ 1, with `ZEROING_BEST_MOVE` | no result |
+| fisher's probe, by D139 | no result | no result |
+
+The first three rows are runs of 2026-12-15 with the session's two
+directories at `0c920f1b`, each reader asked directly, with no search. The
+last row is read from D139 and from `wdl_with_moves` in
+[`crates/tablebase/src/probe.rs`](../../crates/tablebase/src/probe.rs) at
+`0c920f1b`; fisher was not run.
+
+The readers of the first three rows try captures before the table of the
+position's own pieces (python-chess 1.11.2, `chess/syzygy.py`, `probe_ab`;
+Fathom `src/tbprobe.c` lines 1964 to 1999; Stockfish
+`src/syzygy/tbprobe.cpp` lines 1456 to 1513; shakmaty-syzygy agrees with
+python-chess on all 27). After each of the five, Black
+takes the queen and is left with king, rook and bishop against king, a table
+of `test-data/syzygy`, and a win. The probe ends there and never looks for
+KRBvKQ. fisher's probe looks for the table of the position's own pieces
+first and gives no result without it (D139, the table catalog). D139 names
+Fathom and Stockfish as what it follows. That holds where no capture decides
+the probe, as after the other 21, and not after these five. The decision
+stands as written.
+
+**A missing WDL table and a missing DTZ table.** The published KRBvKQ tables
+were added to the two directories outside the repository: the WDL table
+alone, the DTZ table alone, and both. Both pinned readers give WDL 2 and
+DTZ 1 after the five in all four cases, so neither table is read there.
+After a5a8, one of the 21, they give no result with no table or the DTZ
+table alone, and WDL 0 and DTZ 0 once the WDL table is loaded.
+
+**26 and 21.** 26 root moves leave pieces with no table. python-chess,
+shakmaty-syzygy, Fathom and Stockfish each give a result after 5 of them and
+none after 21, and each was asked directly about all 27 (fisher-8ro2 has the
+four runs; shakmaty-syzygy's is of 2026-12-15T18:37Z). Where this README, a
+session or `syzygy-probes.txt` says a root move has "no table" and counts
+21, it counts the root moves with no probe result.
+
+**Fathom's entry points.** The Fathom row uses the static `probe_wdl` and
+`probe_dtz`, reached by compiling the unmodified `tbprobe.c` into the
+probing program. Fathom's public `tb_probe_wdl` returns a failure whenever
+the halfmove clock is not 0, and it is 1 after each of the five: that is a
+condition on the caller, not on a table. With the clock set to 0 it returns
+a win at all five. `tb_probe_root` at one of the five fails with the
+session's directories, because it asks about every legal move there and the
+others need KRBvKQ.
+
+**Stockfish over UCI.** The same revision, built from source, with the
+session's `SyzygyPath` and one fresh process for each list:
+
+| `go depth 1 searchmoves` | Score | `tbhits` |
+|---|---|---|
+| `a5d8` | cp 20000 | 1 |
+| each of `a5c7`, `a5a7`, `a5e5`, `a5d5`, `a5d2` alone | cp -20000 | 1 |
+| `a5d8 a5c7` | cp 20000 | 2 |
+| `a5c7 a5a7 a5e5 a5d5 a5d2` | cp -20000 | 5 |
+| `a5d8 a5c7 a5a7 a5e5 a5d5 a5d2` | cp 20000 | 6 |
+| `a5d8 a5a8` | cp 593 | 0 |
+
+Stockfish ranks the root for each of the nine lists above, in which every
+eligible root move has a result. It does not rank it for `a5d8 a5a8`, where
+a5a8 has none. No other list was run. D128 ranks the root moves as
+Stockfish's `rank_root_moves` does, and D139 gives fisher's probe no result
+after the five: for the lists ranked above that hold one of them, the two
+lead to different records. Neither decision is changed here and no record is
+staged for either. The generator refuses those lists so that no record
+follows the witnesses by default.
+
+**Why the rule walks the captures.** The readers that try captures first
+also differ among themselves on which tables a probe needs. With the tables
+of 3 and 4 pieces less KQvKR, and KRBvKQ added, at
+`1b5k/Q7/8/8/8/8/6K1/1r6 w - - 0 1` the capture a7b8 leaves the pieces of
+KQvKR, where b1b8 wins. Fathom gives no result. Stockfish, python-chess and
+shakmaty-syzygy give WDL 2 and DTZ 12.
+
+The walk establishes one thing: every position reached by captures has a
+WDL table loaded, so no WDL probe on that path meets a missing one. It does
+not show that the readers agree, and it says nothing about DTZ. A DTZ probe
+also plays pawn moves, promotions among them, into pieces the walk never
+visits. At `7k/P7/8/8/8/8/1PP5/K7 w - - 0 1`, with the session's two
+directories, no capture is legal and KPPPvK is loaded, so the walk passes.
+python-chess gives WDL 2 and no DTZ there, for want of the WDL table of
+KQPPvK; shakmaty-syzygy, Fathom and Stockfish give WDL 2 and DTZ 1 (runs of
+2026-12-15). For the positions it asks about, the script's earlier checks
+still apply: it stops where a witness gives one of WDL and DTZ alone, and
+where the two witnesses differ.
+
+For the three `SyzygyPath` values the script knows, the walk refuses the
+same root moves as asking for the table after the root move
+alone: every table of 3 and 4 pieces is committed.
+
+**The `Found` line.** Each `Found` line this README and `syzygy-probes.txt`
+give as Stockfish's comes from directories where every DTZ table has its WDL
+table: 35 and 35, or 36 and 36. Where a DTZ table has no WDL table the
+readers part again. With `KRBvKQ.rtbz` alone added to the session's two
+directories, Stockfish at `edb0d9db` writes
+`Found 36 WDL and 37 DTZ tablebase files (up to 5-man).`
+(`src/syzygy/tbprobe.cpp` lines 580 to 595), and Fathom counts 36 and 36.
+D139 does not count such a table and says that keeps fisher's line equal to
+Stockfish's. No directory under `test-data/syzygy` holds such a table, so no
+`Found` line here is affected, and fisher was not run on one.
+
+The commands and a summary of each run are on fisher-8ro2 and fisher-7ehf.
+The two probing programs and the raw output of the runs are not kept there
+or in this repository.
 
 ### A root where the other root moves read a broken table
 
@@ -876,6 +1130,33 @@ table) and `go depth 2 searchmoves d5b5`, and the two directories of the
 `SyzygyPath` in the other order.
 [`syzygy-probes.txt`](syzygy-probes.txt) says how Stockfish 19 was run.
 
+[`check-syzygy-generator.py`](check-syzygy-generator.py) checks the script
+itself, with the same interpreter and probe:
+
+```sh
+/tmp/syzygy-venv/bin/python -I check-syzygy-generator.py /tmp/syzygy-probe/release/shakmaty-probe
+```
+
+It holds the script to each row of
+[`syzygy-generator-lists.tsv`](syzygy-generator-lists.tsv) and
+[`syzygy-generator-commands.tsv`](syzygy-generator-commands.tsv), confirms
+that refusals for out-of-form commands or missing WDL tables leave
+`syzygy-reference.txt` as it was, and derives the reference again in a
+temporary directory to compare it byte for byte. It takes about a second,
+prints `OK` and writes no file here.
+For each row of
+[`syzygy-generator-send-bytes.tsv`](syzygy-generator-send-bytes.tsv) it puts
+the row's bytes in place of the `go` line in a copy of
+`syzygy-partial-coverage.uci` and runs the whole script, once with no output
+file and once with an earlier one.
+For each case of
+[`syzygy-generator-records.tsv`](syzygy-generator-records.tsv) it does the
+same with the lines the case replaces, and holds a stop to the record the
+case names.
+Neither `scripts/check` nor any workflow runs it, so a change that breaks
+the script fails no gate. Run it by hand after any change to
+`syzygy-ranks.py`, to the four staged input files or to the four sessions.
+
 ### The owner's table and a root in the tablebase
 
 The owner's decision on fisher-7vo (2026-12-13) says a literal depth-1 total
@@ -970,6 +1251,14 @@ fisher-7vo, in the slice that makes `uci` obey `searchmoves`:
      change to a guard, for the owner to read. This session checks which
      moves determine whether the root ranks. Step 7 checks which moves
      the engine probes.
+
+     *Note of 2026-12-15 (fisher-8ro2).* The instruction above stands as
+     written on 2026-12-13. Its "no table for 21 of them" counts the root
+     moves with no probe result. The pieces after 26 root moves have no
+     table. The replay reads the tables with shakmaty-syzygy 0.28.1, which
+     gives a result after the other 5, where a capture that wins decides
+     the probe before that table is looked for. See
+     [The lists `syzygy-ranks.py` refuses](#the-lists-syzygy-rankspy-refuses).
 
 7. `syzygy-excluded-broken-table.uci`
    ([A root where the other root moves read a broken table](#a-root-where-the-other-root-moves-read-a-broken-table)),

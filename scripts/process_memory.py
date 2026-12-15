@@ -14,6 +14,10 @@ class Process(NamedTuple):
     memory_kib: int
 
 
+class DarwinExecutableLookupError(OSError):
+    """An unexpected failure reading a Darwin process's executable path."""
+
+
 class RusageInfoV0(ctypes.Structure):
     # Darwin's struct rusage_info_v0, from <sys/resource.h>.
     _fields_ = [("uuid", ctypes.c_uint8 * 16)] + [
@@ -72,9 +76,15 @@ class DarwinProcesses:
 
     def executable(self, pid):
         path = ctypes.create_string_buffer(4096)  # PROC_PIDPATHINFO_MAXSIZE
+        ctypes.set_errno(0)
         if self.libproc.proc_pidpath(pid, path, ctypes.sizeof(path)) > 0:
             return os.fsdecode(path.value)
-        return ""
+        error = ctypes.get_errno()
+        if error in (errno.ESRCH, errno.ENOENT, errno.EPERM, errno.EACCES):
+            return ""
+        raise DarwinExecutableLookupError(
+            error, f"libproc could not read executable path for PID {pid}: {os.strerror(error)}",
+        )
 
 
 class LinuxProcesses:
@@ -87,10 +97,14 @@ class LinuxProcesses:
     def status(self, pid):
         return dict(line.split(":", 1) for line in (self.proc / str(pid) / "status").read_text(errors="surrogateescape").splitlines())
 
-    def live_parent(self, pid):
+    def parent_and_liveness(self, pid):
         status = self.status(pid)
-        if status["State"].split()[0] not in {"Z", "X"}:
-            return int(status["PPid"])
+        return int(status["PPid"]), status["State"].split()[0] not in {"Z", "X"}
+
+    def live_parent(self, pid):
+        parent, live = self.parent_and_liveness(pid)
+        if live:
+            return parent
 
     def memory_kib(self, pid):
         status = self.status(pid)
@@ -104,7 +118,10 @@ class LinuxProcesses:
 
 
 class WorkloadProcesses:
-    def __init__(self):
+    adopter_pid = None
+
+    def __init__(self, adopter_pid=None):
+        self.adopter_pid = adopter_pid
         if sys.platform == "darwin":
             self.platform = DarwinProcesses()
         elif sys.platform == "linux":
@@ -121,28 +138,44 @@ class WorkloadProcesses:
                 continue
         return False
 
-    def members(self, root_pid, targets):
+    def members(self, root_pid, targets, *, on_lookup_error=None):
         if root_pid is None and not targets:
             return
         parents = {}
+        live_pids = []
         for pid in self.platform.pids():
             try:
-                parent = self.platform.live_parent(pid)
+                if isinstance(self.platform, LinuxProcesses):
+                    # An exited thread-group leader can still be the parent
+                    # shown for a child of one of its surviving threads.
+                    parent, live = self.platform.parent_and_liveness(pid)
+                else:
+                    parent = self.platform.live_parent(pid)
+                    live = parent is not None
             except (FileNotFoundError, ProcessLookupError, PermissionError):
                 continue
             if parent is not None:
                 parents[pid] = parent
+            if live:
+                live_pids.append(pid)
 
-        for pid in parents:
-            executable = self.platform.executable(pid)
-            if executable and any(target in Path(executable).parents for target in targets):
-                yield pid, executable
-                continue
+        for pid in live_pids:
             # Cargo, rustc and other tools can run outside the target directory.
             ancestor = pid
-            while ancestor and ancestor != root_pid:
+            while ancestor and ancestor not in (root_pid, self.adopter_pid):
                 ancestor = parents.get(ancestor)
-            if root_pid is not None and ancestor == root_pid:
+            descendant = root_pid is not None and ancestor == root_pid
+            adopted = self.adopter_pid is not None and ancestor == self.adopter_pid and pid != self.adopter_pid
+            if not (descendant or adopted or isinstance(self.platform, DarwinProcesses)):
+                continue
+            try:
+                executable = self.platform.executable(pid)
+            except DarwinExecutableLookupError as error:
+                if on_lookup_error is None:
+                    raise
+                on_lookup_error(error)
+                executable = ""
+            if descendant or (executable and any(target in Path(executable).parents for target in targets)):
                 yield pid, executable
 
     def sample(self, root_pid, targets):

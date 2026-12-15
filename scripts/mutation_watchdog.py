@@ -9,9 +9,9 @@ import sys
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
-from heavy_check import STOP_SIGNALS, drain
+from heavy_check import STOP_SIGNALS, adopt_workload_children, drain, reap_adopted_children
 from mutation_order import CONFIG as NEXTEST_CONFIG, read_priorities
-from process_memory import WorkloadProcesses
+from process_memory import DarwinExecutableLookupError, WorkloadProcesses
 
 
 MEMORY_POLL_SECONDS = 0.1
@@ -153,7 +153,7 @@ def enforce_limits(processes, limits, report, previous_report, log):
             raise ValueError(f"Mutation watchdog killed a non-test process. See {log}.")
 
 
-def watch(command, output, limits, owner, lock_fd):
+def watch(command, output, limits, owner, lock_fd, *, adopter=None):
     stop_signal = None
 
     def interrupted(signum, _frame):
@@ -162,7 +162,7 @@ def watch(command, output, limits, owner, lock_fd):
 
     for signum in STOP_SIGNALS:
         signal.signal(signum, interrupted)
-    sampler = WorkloadProcesses()
+    sampler = WorkloadProcesses(adopter_pid=adopter)
     report = output / "mutants.out/outcomes.json"
     try:
         stat = report.stat()
@@ -197,15 +197,23 @@ def watch(command, output, limits, owner, lock_fd):
             command, start_new_session=True, pass_fds=(lock_fd,),
             env=mutation_environment(Path.cwd(), copies, os.environ),
         )
+        lookup_error = None
         try:
             while child.poll() is None:
                 started = monotonic()
                 check_owner()
+                if adopter is not None:
+                    reap_adopted_children(child)
                 processes = list(sampler.sample(child.pid, targets()))
                 enforce_limits(processes, limits, report, previous_report, log)
                 sleep(max(0, started + MEMORY_POLL_SECONDS - monotonic()))
+        except DarwinExecutableLookupError as error:
+            lookup_error = error
+            raise
         finally:
-            drain(child, sampler, targets)
+            drain(child, sampler, targets, lookup_error=lookup_error)
+            if adopter is not None:
+                reap_adopted_children(child)
         return child.wait()
 
 
@@ -239,7 +247,9 @@ def supervise(command, cwd, output, process_limit, total_limit, lock_fd):
 if __name__ == "__main__":
     owner, lock_fd, output, per_process, total, *command = sys.argv[1:]
     try:
-        status = watch(command, Path(output), (int(per_process), int(total)), int(owner), int(lock_fd))
+        adopter = adopt_workload_children() if sys.platform == "linux" else None
+        status = watch(command, Path(output), (int(per_process), int(total)), int(owner), int(lock_fd),
+                       adopter=adopter)
     except (OSError, ValueError, KeyError) as error:
         print(error, file=sys.stderr)
         status = 1

@@ -597,25 +597,34 @@ fn depth_zero_stands_pat(evaluation: i32) -> TestResult {
 
 #[test]
 fn the_search_uses_the_staged_ranks_with_and_without_dtz_past_the_horizon() -> TestResult {
-    check_staged_ranks(COMMITTED, 3..=4)
+    let wdl = WdlDirectory::copy_committed()?;
+    let path = wdl.0.clone();
+    with_probe_timeout(move || check_staged_ranks(COMMITTED, &path, 3..=4))
 }
 
 #[test]
 #[ignore = "requires the full Syzygy set downloaded by scripts/fetch-syzygy"]
 fn the_search_ranks_the_staged_five_piece_roots_past_the_horizon() -> TestResult {
-    let _budget = crate::tests::node_budget::release_budget(1_000_000);
     let download = syzygy_download()?;
     let [committed] = COMMITTED else {
         return Err("expected one committed table directory".into());
     };
-    check_staged_ranks(&[Path::new(committed), download.as_path()], 5..=5)
+    let tables = [Path::new(committed), download.as_path()];
+    let wdl = WdlDirectory::copy(&tables)?;
+    let path = wdl.0.clone();
+    with_probe_timeout(move || {
+        let _budget = crate::tests::node_budget::release_budget(1_000_000);
+        check_staged_ranks(&[Path::new(committed), download.as_path()], &path, 5..=5)
+    })
 }
 
 #[test]
 fn the_search_gives_all_344_staged_scores_without_remembered_entries_past_the_horizon() -> TestResult
 {
-    let _budget = crate::tests::node_budget::measured_budget(18_443, 4_922);
-    check_staged_search(PAST_ROOT_SCORES, 0, 344)
+    with_probe_timeout(|| {
+        let _budget = crate::tests::node_budget::measured_budget(18_443, 4_922);
+        check_staged_search(PAST_ROOT_SCORES, 0, 344)
+    })
 }
 
 /// `expectations/past-the-horizon/syzygy/root-scores.tsv` stages 317 robust
@@ -624,14 +633,18 @@ fn the_search_gives_all_344_staged_scores_without_remembered_entries_past_the_ho
 #[test]
 fn the_search_gives_the_317_robust_scores_with_remembered_entries_past_the_horizon_under_the_tables()
 -> TestResult {
-    let _budget = crate::tests::node_budget::measured_budget(16_726, 3_821);
-    check_staged_search(PAST_ROOT_SCORES, 1 << 16, 317)
+    with_probe_timeout(|| {
+        let _budget = crate::tests::node_budget::measured_budget(16_726, 3_821);
+        check_staged_search(PAST_ROOT_SCORES, 1 << 16, 317)
+    })
 }
 
 #[test]
 fn below_the_staged_table_roots_the_search_follows_d137_past_the_horizon() -> TestResult {
-    let _budget = crate::tests::node_budget::measured_budget(16_748, 1_857);
-    check_below_the_staged_table_roots()
+    with_probe_timeout(|| {
+        let _budget = crate::tests::node_budget::measured_budget(16_748, 1_857);
+        check_below_the_staged_table_roots()
+    })
 }
 
 #[test]
@@ -649,5 +662,5 @@ fn the_search_compares_with_the_table_reference_on_published_perft_roots_past_th
 
 #[test]
 fn multipv_fills_the_requested_lines_in_tablebase_rank_order_past_the_horizon() -> TestResult {
-    check_multipv_rank_order()
+    with_probe_timeout(check_multipv_rank_order)
 }

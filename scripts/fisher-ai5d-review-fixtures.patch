@@ -1,0 +1,74 @@
+diff --git a/scripts/test-heavy-checks b/scripts/test-heavy-checks
+index 757dea54..c8b68fd5 100755
+--- a/scripts/test-heavy-checks
++++ b/scripts/test-heavy-checks
+@@ -1940,14 +1940,17 @@ class HeavyCheckTests(unittest.TestCase):
+         part, copy, upload_if, upload_path = self.part_upload_steps()
+         kill = self.kill_line(None, "/fixture/test", baseline=True)
+         outcomes = {"outcomes.json": "{}\n", "log/scenario.log": "partial nextest output\n"}
+-        for outcome, contents, artifacts in (
+-            ("success", "", outcomes),
+-            ("success", None, outcomes),
+-            ("failure", kill, {}),
+-            ("failure", None, {}),
+-            ("failure", None, outcomes),
+-            ("skipped", None, {}),
+-            ("failure", kill, outcomes),
++        for outcome, contents, artifacts, available in (
++            ("success", "", outcomes, True),
++            ("success", None, outcomes, True),
++            ("failure", kill, {}, True),
++            ("failure", None, {}, False),
++            ("failure", None, outcomes, True),
++            ("failure", None, {"log/scenario.log": "partial nextest output\n"}, True),
++            ("failure", None, {".internal.log": "hidden file\n"}, False),
++            ("failure", None, {".internal/scenario.log": "hidden directory\n"}, False),
++            ("skipped", None, {}, False),
++            ("failure", kill, outcomes, True),
+         ):
+             with self.subTest(outcome=outcome, contents=contents, artifacts=artifacts), \
+                     TemporaryDirectory() as temporary:
+@@ -1978,7 +1981,7 @@ class HeavyCheckTests(unittest.TestCase):
+                         self.assertIn("before the watchdog started", result.stdout)
+                 self.assertEqual({file.relative_to(artifact).as_posix(): file.read_text()
+                                   for file in artifact.rglob("*") if file.is_file()}, expected)
+-                self.assertEqual("available=true" in outputs.read_text().splitlines(), bool(expected))
++                self.assertEqual("available=true" in outputs.read_text().splitlines(), available)
+         self.assertRegex(part, r"id: mutation\n(?:        [^\n]+\n)*?        run: scripts/check-mutants --jobs")
+         self.assertIn("MUTATION_OUTCOME: ${{ steps.mutation.outcome }}", part)
+         self.assertRegex(part, r"id: part-report\n        if: \$\{\{ !cancelled\(\) \}\}")
+@@ -2028,6 +2031,10 @@ class HeavyCheckTests(unittest.TestCase):
+             binary = "/fixture/test"
+             scenario = "scenario.log"
+             valid = self.kill_line(scenario, binary)
++            message, tab, payload = valid.partition("\t")
++            incomplete = json.loads(payload)
++            del incomplete["scenario"]
++            missing_scenario = f"{message}{tab}{json.dumps(incomplete)}\n"
+             foreign = self.kill_line(scenario, "/other/test")
+             unknown = self.kill_line("unknown.log", binary)
+             malformed = "malformed kill record\n"
+@@ -2036,7 +2043,7 @@ class HeavyCheckTests(unittest.TestCase):
+             wrong_name = valid.replace("killed test ", "killed something-else ", 1)
+             non_utf8 = b"Mutation watchdog killed \xff\n"
+             entries = (
+-                valid + self.kill_line(scenario, binary, pid=43), valid, fake_message,
++                missing_scenario + valid + self.kill_line(scenario, binary, pid=43), valid, fake_message,
+                 foreign + unknown + malformed + self.kill_line("baseline.log", binary)
+                 + self.kill_line(None, binary, baseline=True),
+                 valid + wrong_name, valid, valid, valid,
+@@ -2101,12 +2108,13 @@ class HeavyCheckTests(unittest.TestCase):
+             actual = summary.read_text().splitlines()
+             self.assertEqual(actual[:14], [
+                 "Mutation watchdog kills", "", f"Total: {1 + sum(entry.count(chr(10)) for entry in entries)}",
+-                "Charged to mutants: 6", "During baseline: 2", "Not attributable: 7", "",
++                "Charged to mutants: 6", "During baseline: 2", "Not attributable: 8", "",
+                 "- fixture: 6", "  - also assertion (1)", "  - missed (1)",
+                 "  - Caught only by watchdog: only watchdog (2)", "  - unviable (1)",
+                 "  - wrong test binary (1)", "- other: 0",
+             ])
+             self.assertEqual(actual[14:], [
++                f"- Not attributable in mutation-part-0: {missing_scenario.rstrip()!r}",
+                 f"- Not attributable in mutation-part-2: {fake_message.rstrip()!r}",
+                 *(f"- Not attributable in mutation-part-3: {line.rstrip()!r}"
+                   for line in (foreign, unknown, malformed, r"Mutation watchdog killed \xff")),

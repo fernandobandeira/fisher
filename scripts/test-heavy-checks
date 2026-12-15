@@ -288,14 +288,15 @@ def fake_lab(output, case):
             (logs / "scenario.log").write_text((output / "build.json").read_text())
         victim = start(
             executable,
-            32 if case == "combined" else 72,
-            48 if case == "combined" else 0,
+            8 if case == "combined" else 72,
+            72 if case == "combined" else 0,
         )
         (output / "victim").write_text(str(victim.pid))
         if case == "combined":
-            # Both workers fit with the lab under the combined cap. Only the
-            # already-larger worker grows once both allocations are resident.
-            other = start(test_binary, 12)
+            # Small initial allocations give the Python lab more room below the
+            # combined cap. The smaller sibling gives the victim more room to
+            # overtake the lab as it grows.
+            other = start(test_binary, 4)
             assert wait_for_line(victim.stdout) == "ready"
             assert wait_for_line(other.stdout) == "ready"
             victim.stdin.write(b"g")

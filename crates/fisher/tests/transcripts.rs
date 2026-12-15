@@ -5023,3 +5023,22 @@ fn rule_off_dtz_supplies_the_best_ranked_fallback_at_large_halfmove_clocks() -> 
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "reads generated position commands from stdin for the FEN comparison"]
+fn fen_comparison_runner() -> io::Result<()> {
+    let mut output = io::stdout().lock();
+    for line in io::stdin().lock().lines() {
+        let line = line?;
+        let mut tokens = command_tokens(&line);
+        if reference_command(&mut tokens) == Some("position") {
+            match reference_position(tokens) {
+                Ok(position) => writeln!(output, "@@ accept {}", position.fen())?,
+                Err(reason) => writeln!(output, "@@ reject {reason:?}")?,
+            }
+        } else {
+            writeln!(output, "@@ ignored")?;
+        }
+    }
+    output.flush()
+}

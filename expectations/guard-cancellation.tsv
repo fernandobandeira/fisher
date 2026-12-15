@@ -5,6 +5,9 @@
 #   fisher-t0xu 4170f105, 88db28b9 and fisher-uyg7 a699f2ac (acceptance, setup, waits and final sample)
 #   fisher-lkj6 07721846, be166b8c, 1281aa3f, a4788252, 69dccbcb (status, replay, capture and removal)
 #   fisher-4lcp 74cb6cd7, 24a35682, f951a399, dcf06606, e1823de6, 76f17922 (membership and errors)
+# Follow-up 2026-12-15, fisher-4lcp adf11808. Guard sources and guides unchanged at 8b262e2a.
+# https://docs.python.org/3/library/subprocess.html#subprocess.Popen.send_signal
+# https://docs.python.org/3/library/io.html#io.TextIOBase.readline and https://peps.python.org/pep-0475/
 # https://docs.python.org/3/library/signal.html#note-on-signal-handlers-and-exceptions
 # https://docs.python.org/3/library/subprocess.html#subprocess.Popen.communicate
 # https://man7.org/linux/man-pages/man2/flock.2.html
@@ -15,7 +18,8 @@
 # Use inert callbacks and simulated processes only. Signal 15, example statuses, bytes, PIDs and time budgets
 # are test inputs. No real-time bound, atomic spawn, new ownership rule or new watchdog policy is asserted.
 # bench and xtask mean search alongside that crate (earlier and later in serial order). search alone has no peer.
-# stop gives the delivery point, - means none. restore is before replacing TERM, partial after replacing HUP only.
+# stop gives the delivery point, - means none. Deliver TERM at restore before restoring any previous handler,
+# at partial after restoring only HUP, or at after-restore once all three previous handlers are back in place.
 # All temporary handlers must be restored. interrupted means failure naming the accepted signal, no further launch
 # or completed verdict. fail means failure without a stop. pass means normal success. No exact wording required.
 # The inner supervisor setup case checks only that its launcher never starts. No new reporting channel is assumed.
@@ -29,6 +33,8 @@
 # lock is a separate waiter's result after owner exit. held uses a surviving duplicate, then requires entry on
 # last close. released admits even beside a duplicate after normal return. free has no surviving descriptor.
 # For held, model an inherited copy outside the targets. In late the interruption escapes the lock owner.
+# A duplicate alone gives no evidence of membership. Each launcher starts its own session and process group.
+# The known group is the workload's own, never the wrapper's or its peer's. No PID or group reuse is simulated.
 # case	scope	stop	input	result	status	causes	effect	replay	lock
 #
 # Restoration and waits. A handler returns normally without waiting, polling, forwarding or draining reentrantly.
@@ -74,6 +80,10 @@ flags	search	replay	missing-link-dead-code	interrupted	-	missing-link-dead-code	
 #
 # Captured commands. wait-recorded delivers inside the final wait after status was set and output read.
 # drain-only has no status before cancellation. Preserve just the streams actually captured by the caller.
+# Metadata captures stdout. Neither command has targets. In command and command-stop, supply the path error
+# as a synthetic cleanup diagnostic. Once reaped, the launcher gives no root for a path scan without targets.
+# In cancelled the launcher is still live at the first scan, so macOS can encounter PID 41's path error.
+# These cases require preserving an observed error. They do not require an otherwise unnecessary path lookup.
 command	metadata	-	exit101+path41-EIO	fail	metadata101	path41-EIO	keep-output	-	held
 command-stop	metadata	drain|wait-recorded	exit101+path41-EIO	interrupted	metadata101	path41-EIO	keep-output	-	held
 command-control	metadata	-	exit101	fail	metadata101	-	keep-output	-	free
@@ -114,3 +124,15 @@ unclear-list	coverage	active	group-EPERM+list-EIO-always	interrupted	-	group-EPE
 unclear-state	coverage	active	group-EPERM+launcher-state-EIO	interrupted	-	group-EPERM+launcher-state-EIO	recheck+no-block	-	held
 denied-group	coverage	active	state41-EIO+group-EPERM-live	interrupted	-	state41-EIO+group-EPERM	others+no-block	-	held
 denied-member	coverage	active	path41-EIO+member-EPERM	interrupted	-	path41-EIO+member-EPERM	others+no-block	-	held
+#
+# The live supervisor cannot finish until the wrapper forwards the accepted stop after the handler returns.
+# The peer's stderr stays open without another line or EOF until cleanup begins. Search is running too.
+forward	mutation-wrapper	active	held-supervisor	interrupted	-	-	forward	-	free
+peer-read	bench|xtask	reading	held-stderr	interrupted	-	-	prompt+drain	signal	free
+#
+# On macOS, group confirmation still lists processes after reaping a launcher with no targets
+# (heavy_check.py:79–81 and process_memory.py:132–143 at 8b262e2a). Fail that listing once, then allow it.
+# In cancelled-list the stop precedes cleanup and no command status has yet been observed.
+command-list	metadata	-	exit101+list-EIO-once	fail	metadata101	list-EIO	keep-output	-	held
+command-list-stop	metadata	drain|wait-recorded	exit101+list-EIO-once	interrupted	metadata101	list-EIO	keep-output	-	held
+cancelled-list	metadata|llvm-cov-version	reading	drain-only+list-EIO-once	interrupted	-	list-EIO	prompt	-	held

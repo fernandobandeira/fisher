@@ -1,0 +1,214 @@
+diff --git a/scripts/check-mutants b/scripts/check-mutants
+index 595f9bdde5e10e88894b9d75bbfa7f82294fa128..9311720b39da68c41cc1ede8540f1d62113f16a5 100755
+--- a/scripts/check-mutants
++++ b/scripts/check-mutants
+@@ -681,7 +681,7 @@ def test_diff_run():
+                             raise AssertionError(f"Accepted --diff with {extra_env or flags}")
+
+
+-def test_local_source_snapshot():
++def test_local_source_snapshot(case="checkout file"):
+     with TemporaryDirectory() as temporary:
+         directory = Path(temporary).resolve()
+         checkout = directory / "checkout"
+@@ -728,8 +728,10 @@ def test_local_source_snapshot():
+         (checkout / "src/parent-link.bin").symlink_to(checkout / "nested-alias" / ".." / included.name)
+         (checkout / included.name).write_bytes(b"lexical")
+         (repository / "nested").mkdir()
+-        (repository / included.name).write_bytes(b"external")
+-        (checkout / "outside-alias").symlink_to(repository / "nested", target_is_directory=True)
++        external = repository / included.name
++        external.write_bytes(b"external")
++        outside_alias = checkout / "outside-alias"
++        outside_alias.symlink_to(repository / "nested", target_is_directory=True)
+         (checkout / "src/external-link.bin").symlink_to(checkout / "outside-alias" / ".." / included.name)
+         expected = {
+             file: sha256((checkout / file).read_bytes()).hexdigest()
+@@ -737,6 +739,59 @@ def test_local_source_snapshot():
+                          "src/alias-link.bin", "src/reentry-link.bin", "src/relative-reentry.bin",
+                          "src/parent-link.bin", "src/external-link.bin")
+         }
++        read_path = included
++        edit = ("write", str(included), "now")
++        after = b"now"
++        if case == "macOS data-volume alias":
++            data_alias = Path("/System/Volumes/Data") / included.relative_to("/")
++            if sys.platform != "darwin" or not data_alias.is_file() or not data_alias.samefile(included):
++                return
++            read_alias = checkout / "src/data-volume-link.bin"
++            read_alias.symlink_to(data_alias)
++            expected[str(read_alias.relative_to(checkout))] = sha256(read_alias.read_bytes()).hexdigest()
++        elif case == "checkout alias to external file":
++            read_path = checkout / "src/external-link.bin"
++            assert read_path.samefile(external), case
++            edit = ("link", str(outside_alias), str(checkout / "src/nested"))
++            after = included.read_bytes()
++        elif case == "absent target through absolute re-entry":
++            read_path = checkout / "src/absent-link.bin"
++            generated = checkout / "src/generated.bin"
++            read_path.symlink_to(repository / ".." / checkout.name / "src" / generated.name)
++            try:
++                read_path.read_bytes()
++            except FileNotFoundError:
++                expected[str(read_path.relative_to(checkout))] = None
++            else:
++                raise AssertionError("The fixture target was readable before the baseline.")
++            edit = ("write", str(generated), "present")
++            after = b"present"
++        elif case == "external target through relative re-entry":
++            hop = checkout / "external-file-hop.bin"
++            hop.symlink_to(external)
++            read_path = checkout / "src/relative-external-link.bin"
++            read_path.symlink_to(Path("../..") / checkout.name / hop.name)
++            assert read_path.samefile(external), case
++            expected[str(read_path.relative_to(checkout))] = sha256(read_path.read_bytes()).hexdigest()
++            other = directory / "other-external.bin"
++            after = b"other external"
++            other.write_bytes(after)
++            edit = ("link", str(hop), str(other))
++        elif case == "external target through absolute directory hop":
++            hop = checkout / "external-directory-hop"
++            hop.symlink_to(repository, target_is_directory=True)
++            read_path = checkout / "src/absolute-external-link.bin"
++            read_path.symlink_to(hop / external.name)
++            assert read_path.samefile(external), case
++            expected[str(read_path.relative_to(checkout))] = sha256(read_path.read_bytes()).hexdigest()
++            other = directory / "other-external"
++            other.mkdir()
++            after = b"other external"
++            (other / external.name).write_bytes(after)
++            edit = ("link", str(hop), str(other))
++        elif case != "checkout file":
++            raise AssertionError(case)
++        external_hash = sha256(external.read_bytes()).hexdigest()
+         index = Path(os.fsdecode(git(checkout, "rev-parse", "--path-format=absolute", "--git-path", "index")))
+         git(checkout, "update-index", "--split-index")
+         shared_index = checkout / os.fsdecode(git(checkout, "rev-parse", "--shared-index-path"))
+@@ -745,8 +800,12 @@ def test_local_source_snapshot():
+         saved_index = index.read_bytes()
+         refs = git(repository, "for-each-ref")
+         reports = checkout / "reports"
+-        copies = directory / "workers"
+-        copies.mkdir()
++        # Put the relative re-entry case's worker copies alongside the checkout.
++        if case == "external target through relative re-entry":
++            copies = directory
++        else:
++            copies = directory / "workers"
++            copies.mkdir()
+         calls = directory / "calls"
+         calls.mkdir()
+         probe = directory / "cargo-probe"
+@@ -763,7 +822,12 @@ if sys.argv[1] != "nextest":
+
+ cwd = Path.cwd()
+ mutant = any("changed by cargo-mutants" in path.read_text() for path in (cwd / "src").glob("*.rs"))
+-inputs = {file: sha256((cwd / file).read_bytes()).hexdigest() for file in json.loads(os.environ["FIXTURE_INPUTS"])}
++inputs = {}
++for file in json.loads(os.environ["FIXTURE_INPUTS"]):
++    try:
++        inputs[file] = sha256((cwd / file).read_bytes()).hexdigest()
++    except FileNotFoundError:
++        inputs[file] = None
+ record = Path(os.environ["FIXTURE_CALLS"]) / (cwd.name if mutant else "baseline")
+ record.write_text(json.dumps(inputs))
+ if mutant:
+@@ -779,7 +843,13 @@ if "--no-run" not in sys.argv:
+         sys.exit(100)
+     print("        PASS [   0.001s] (1/1) fixture witness")
+     print("     Summary [   0.001s] 1 test run: 1 passed, 0 skipped", flush=True)
+-    (Path(os.environ["FIXTURE_CHECKOUT"]) / "src/witness.bin").write_bytes(b"now")
++    operation, path, value = json.loads(os.environ["FIXTURE_BASELINE_EDIT"])
++    path = Path(path)
++    if operation == "link":
++        path.unlink()
++        path.symlink_to(value)
++    else:
++        path.write_text(value, encoding="ascii")
+ """)
+         probe.chmod(0o700)
+
+@@ -787,7 +857,7 @@ if "--no-run" not in sys.argv:
+             result = run(
+                 ["cargo-mutants", *command[1:]], cwd=cwd,
+                 env={**os.environ, "CARGO": str(probe), "TMPDIR": str(copies),
+-                     "FIXTURE_CHECKOUT": str(checkout), "FIXTURE_CALLS": str(calls),
++                     "FIXTURE_BASELINE_EDIT": json.dumps(edit), "FIXTURE_CALLS": str(calls),
+                      "FIXTURE_INPUTS": json.dumps(list(expected))},
+                 capture_output=True, text=True, timeout=60,
+             )
+@@ -808,10 +878,10 @@ if "--no-run" not in sys.argv:
+             status = main(["--diff", revision, "--jobs", "4", "--output", str(reports)])
+
+         assert status == 0, (stdout.getvalue(), stderr.getvalue())
+-        assert included.read_bytes() == b"now", "The fixture did not edit the checkout after the baseline."
+-        assert len(list(calls.iterdir())) == 5, "Expected a baseline and four workers."
+-        for record in calls.iterdir():
+-            assert json.loads(record.read_text()) == expected, (record.name, record.read_text(), expected)
++        assert read_path.read_bytes() == after, "The fixture did not edit the checkout after the baseline."
++        assert sha256(external.read_bytes()).hexdigest() == external_hash, "The fixture changed the external file."
++        records = {record.name: json.loads(record.read_text()) for record in calls.iterdir()}
++        assert len(records) == 5 and "baseline" in records, "Expected a baseline and four workers."
+         assert index.read_bytes() == saved_index, "The checkout's index changed."
+         assert shared_index.stat().st_mtime_ns == shared_timestamp, "Git refreshed the checkout's shared index."
+         assert git(repository, "for-each-ref") == refs, "The checkout's refs changed."
+@@ -823,6 +893,46 @@ if "--no-run" not in sys.argv:
+             assert file in stdout.getvalue(), stdout.getvalue()
+         assert "src/untouched.rs" not in stdout.getvalue(), stdout.getvalue()
+         assert not supervisor.call_args.args[1].exists(), "The private source copy outlived the run."
++        mismatches = {
++            name: {file: (expected[file], inputs[file]) for file in expected if inputs[file] != expected[file]}
++            for name, inputs in records.items() if inputs != expected
++        }
++        assert not mismatches, (case, mismatches)
++
++
++def test_snapshot_flagged_paths():
++    with TemporaryDirectory() as temporary:
++        checkout = Path(temporary).resolve()
++        git_env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
++        git = init_git_fixture(checkout, git_env)
++        (checkout / "src").mkdir()
++        cases = (("src/assumed.rs", "assume-unchanged", b"h"), ("src/skipped.rs", "skip-worktree", b"S"))
++        for file, _, _ in cases:
++            (checkout / file).write_bytes(b"pub fn witness() -> bool { true }\n")
++        git("add", "src")
++        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
++            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "Base")
++        expected = {}
++        for file, flag, marker in cases:
++            git("update-index", f"--{flag}", "--", file)
++            assert git("ls-files", "-v", "--", file) == marker + b" " + os.fsencode(file)
++            source = checkout / file
++            source.write_bytes(b"pub fn witness() -> bool { false }\n")
++            expected[file] = source.read_bytes()
++            assert git("show", f"HEAD:{file}") != expected[file]
++        expected_diff = git("--no-optional-locks", "diff", "HEAD", "--")
++        assert expected_diff == b"", expected_diff
++        index = checkout / ".git/index"
++        saved_index = index.read_bytes()
++        with patch(__name__ + ".ROOT", checkout), patch.dict(os.environ, git_env, clear=True):
++            with redirect_stdout(StringIO()) as stdout, local_source_snapshot("HEAD") as (snapshot, diff):
++                assert diff == expected_diff, diff
++                assert {file: (snapshot / file).read_bytes() for file in expected} == expected
++        assert index.read_bytes() == saved_index, "The checkout's index changed."
++        output = stdout.getvalue()
++        rows = {row.strip() for row in output.splitlines()}
++        expected_rows = {f"{flag} {json.dumps(file)}" for file, flag, _ in cases}
++        assert expected_rows <= rows, (sorted(expected_rows - rows), output)
+
+
+ def test_snapshot_interruption():
+@@ -1437,6 +1547,12 @@ def self_test():
+     test_shard_notice()
+     test_diff_run()
+     test_local_source_snapshot()
++    test_local_source_snapshot("checkout alias to external file")
++    test_local_source_snapshot("absent target through absolute re-entry")
++    test_local_source_snapshot("external target through relative re-entry")
++    test_local_source_snapshot("external target through absolute directory hop")
++    test_local_source_snapshot("macOS data-volume alias")
++    test_snapshot_flagged_paths()
+     test_snapshot_interruption()
+     test_local_run_reconciles()
+     test_binding_build_directories()

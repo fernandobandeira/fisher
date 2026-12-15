@@ -54,6 +54,8 @@ environment	watchdog	environment	launcher-setup	interrupted	-	-	no-launch	-	free
 install	mutation-wrapper	handler-install	supervisor-setup	interrupted	-	-	no-launch	-	free
 #
 # Linux. Missing confirmation cannot establish a command exit even if the supervisor exited normally.
+# In overlap identify which workload lacks confirmation. Preserve a separately observed peer67 as the
+# named peer's failure even if search cleanup is unconfirmed. The unconfirmed status belongs to its supervisor.
 # survivor means cancel the other workload, without claiming to drain the dead supervisor's children.
 lost-search	bench|xtask	active	search-no-confirm-9	interrupted	-	search-unconfirmed	survivor	signal	held
 lost-peer	bench|xtask	active	peer-no-confirm-9	interrupted	-	peer-unconfirmed	survivor	signal	held
@@ -126,6 +128,7 @@ denied-group	coverage	active	state41-EIO+group-EPERM-live	interrupted	-	state41-
 denied-member	coverage	active	path41-EIO+member-EPERM	interrupted	-	path41-EIO+member-EPERM	others+no-block	-	held
 #
 # The live supervisor cannot finish until the wrapper forwards the accepted stop after the handler returns.
+# In forward the wrapper waits for that supervisor to exit before returning. Sending the stop alone is insufficient.
 # The peer's stderr stays open without another line or EOF until cleanup begins. Search is running too.
 forward	mutation-wrapper	active	held-supervisor	interrupted	-	-	forward	-	free
 peer-read	bench|xtask	reading	held-stderr	interrupted	-	-	prompt+drain	signal	free
@@ -136,3 +139,11 @@ peer-read	bench|xtask	reading	held-stderr	interrupted	-	-	prompt+drain	signal	fr
 command-list	metadata	-	exit101+list-EIO-once	fail	metadata101	list-EIO	keep-output	-	held
 command-list-stop	metadata	drain|wait-recorded	exit101+list-EIO-once	interrupted	metadata101	list-EIO	keep-output	-	held
 cancelled-list	metadata|llvm-cov-version	reading	drain-only+list-EIO-once	interrupted	-	list-EIO	prompt	-	held
+#
+# 2026-12-15, fisher-t0xu fee3893d and b5f1964b, docs/guardrails/coverage.md at 8b262e2a and #349.
+# Search is already running. Deliver the stop during the named peer's setup, before its final launch check.
+# In bench+xtask, bench has finished successfully and restored its handlers. Deliver before xtask setup.
+# no-launch forbids any further launch, including a peer's supervisor. Drain search and replay its available
+# log through the footer. Cleanup succeeds and no descriptor survives. No peer failure has been observed.
+prepare-peer	bench|xtask	environment|linux-pipe|mac-sampler	peer-setup	interrupted	-	-	no-launch+drain	signal	free
+between-peers	bench+xtask	between-peers	bench-complete	interrupted	-	-	no-launch+drain	signal	free

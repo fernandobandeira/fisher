@@ -590,7 +590,7 @@ fisher-57e.1 staged six files for the checks that a
 before it plays and before it records (#357), under fisher-r6y D78, D79 and
 D82. They are apart from the records of the tests played, in
 [`strength/sprt-records.tsv`](../strength/sprt-records.tsv), and from
-the arithmetic of the SPRT in `sprt-arithmetic/`.
+[the arithmetic of the SPRT](#the-arithmetic-of-the-sprt).
 
 Five hold 115 requests, each with the history it meets and whether the
 request is allowed. The comments describe each history. The values come
@@ -977,6 +977,32 @@ searches the rule makes of its moves, derived by
 `principal-variation-search/tablebase.py` from python-chess 1.11.2 and the
 committed tables in `test-data/syzygy/`. `principal-variation-search/budgets.tsv`
 holds the node budgets of the new tests, counted on main.
+
+## Aspiration windows
+
+The [expected values for aspiration windows](aspiration-windows/README.md)
+were staged on 2026-12-14 for fisher-2a6.3 and fisher-2a6.4, by a stager
+who implements neither. The guide gives the rule, the roots and runs
+chosen, and how to derive every value again. The tests of `search` read
+`roots.tsv`, `runs.tsv`, `variations.tsv`, `worked.tsv` and
+`supplemental/fail-high-seed.tsv` through
+[`aspiration_windows/data.rs`](../crates/search/src/tests/aspiration_windows/data.rs).
+[`CHECKS.md`](../crates/search/src/tests/aspiration_windows/CHECKS.md)
+beside it lists the checks and the digest of each file.
+
+## The arithmetic of the SPRT
+
+fisher-mwa.2 staged [the arithmetic of the SPRT](sprt-arithmetic/README.md)
+on 2026-11-26, before the judge of a clocked SPRT existed.
+`sprt-arithmetic/counts.tsv` holds 16 cases of pair counts with the
+log-likelihood ratio of each test, `sequences.tsv` six sequences with the
+observation at which each test ends and its result, and `trace.tsv` every
+observation of those sequences. fastchess and Fishtest printed every value,
+and fisher none.
+[`scripts/test-clocked-sprt`](../scripts/test-clocked-sprt) reads all three
+files, and `scripts/check` runs it as `Clocked SPRT fixtures`. The guide's
+second paragraph says that no check reads the directory. That was so on the
+day it was staged.
 
 ## The ordering sample on ten runners
 

@@ -474,7 +474,220 @@ def prepare_lab(output, allocator):
     return [sys.executable, __file__, "--fixture-lab", str(output)]
 
 
+OVERLAP_LOOKUP_COVERAGE = """
+import ctypes
+import errno
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import heavy_check
+import process_memory
+
+root = Path.cwd().parent
+heavy_check.LOCK_PATH = root / 'lock'
+independent = int(sys.argv.pop(1))
+repeat = sys.argv.pop(1) == 'repeat'
+injected = []
+children = []
+spawn = subprocess.Popen
+
+def launch(*args, **kwargs):
+    child = spawn(*args, **kwargs)
+    children.append(child)
+    return child
+
+def pids(_platform):
+    return [independent, *(child.pid for child in children if child.poll() is None)]
+
+darwin = process_memory.DarwinProcesses
+native_init = darwin.__init__
+if sys.platform == 'linux':
+    # Run the same Darwin path and errno handling against real Linux processes.
+    linux = process_memory.LinuxProcesses()
+    darwin.live_parent = lambda _, pid: linux.live_parent(pid)
+    process_memory.sys = heavy_check.sys = SimpleNamespace(platform='darwin')
+
+def portable_pidpath(pid, path, _size):
+    path.value = os.fsencode(linux.executable(pid))
+    if not path.value:
+        ctypes.set_errno(errno.ESRCH)
+    return len(path.value)
+
+def init(platform):
+    if sys.platform == 'darwin':
+        native_init(platform)
+        lookup = platform.libproc.proc_pidpath
+    else:
+        platform.libproc = SimpleNamespace()
+        lookup = portable_pidpath
+
+    def pidpath(pid, path, size):
+        if pid == independent and (root / 'inject').exists() and (repeat or not injected):
+            error = errno.EBUSY if injected else errno.EIO
+            injected.append(error)
+            with (root / 'lookups').open('a') as log:
+                print(error, file=log)
+            ctypes.set_errno(error)
+            return 0
+        return lookup(pid, path, size)
+
+    platform.libproc.proc_pidpath = pidpath
+
+darwin.__init__ = init
+darwin.pids = pids
+subprocess.Popen = launch
+runpy.run_path('check-coverage', run_name='__main__')
+"""
+
+
+OVERLAP_LOOKUP_CARGO = """
+import os
+from pathlib import Path
+import runpy
+import signal
+import sys
+from time import monotonic, sleep
+
+fixture = Path(__file__).with_name('coverage-cargo.py')
+if '--version' in sys.argv or sys.argv[1] == 'metadata':
+    runpy.run_path(str(fixture), run_name='__main__')
+else:
+    root = Path.cwd()
+    package = sys.argv[sys.argv.index('--package') + 1]
+    release = root / 'release'
+    deadline = monotonic() + 3 * float(os.environ['FIXTURE_HANG_TIMEOUT'])
+
+    def wait_for(path):
+        while not path.exists():
+            if (release.exists() and path != release) or monotonic() >= deadline:
+                sys.exit('Coverage fixture closed before both crates could run')
+            sleep(0.01)
+
+    def finish():
+        wait_for(release)
+        (root / f'{package}.completed').touch()
+        print(file=sys.stderr, flush=True)
+
+    # The interrupt fixture holds both crates. Release permits the normal
+    # completion log only when the test needs to recover from missed cleanup.
+    measure = runpy.run_path(str(fixture))['measure']
+    measure.__globals__['wait_for'] = wait_for
+    signal.pause = finish
+    sys.exit(measure(root, package, os.environ['FIXTURE_CASE']))
+"""
+
+
 class CoverageOverlapTests(unittest.TestCase):
+    def staged_interrupt_drains_overlapping_crates_after_one_lookup_error(self):
+        for other in ("bench", "xtask"):
+            with self.subTest(other=other):
+                self.check_overlap_interrupt("once", other)
+
+    def staged_interrupt_drains_overlapping_crates_after_repeated_lookup_errors(self):
+        for other in ("bench", "xtask"):
+            with self.subTest(other=other):
+                self.check_overlap_interrupt("repeat", other)
+
+    def check_overlap_interrupt(self, mode, other):
+        with TemporaryDirectory() as temporary, ExitStack() as cleanup:
+            root = Path(temporary).resolve()
+            scripts = root / "scripts"
+            scripts.mkdir()
+            for name in ("check-coverage", "heavy_check.py", "process_memory.py"):
+                copyfile(SCRIPTS / name, scripts / name)
+            (root / ".cargo").mkdir()
+            (root / ".cargo/coverage-floors.json").write_text(f'{{"search": 80.0, "{other}": 90.0}}')
+            copyfile(SCRIPTS / "fixtures/coverage-cargo.py", root / "coverage-cargo.py")
+            cargo = root / "cargo"
+            cargo.write_text(f"#!{sys.executable}\n" + OVERLAP_LOOKUP_CARGO)
+            cargo.chmod(0o700)
+
+            independent = cleanup.enter_context(subprocess.Popen(
+                [sys.executable, "-B", "-c", "import sys; print('ready', flush=True); sys.stdin.read()"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, start_new_session=True,
+            ))
+            cleanup.callback(stop, independent)
+            self.assertEqual(wait_for_line(independent.stdout), "ready")
+            lock = root / "lock"
+            artifacts = root / "artifacts"
+            case = "earlier-interrupt" if other == "bench" else "interrupt"
+            wrapper = cleanup.enter_context(subprocess.Popen(
+                [sys.executable, "-B", "-c", OVERLAP_LOOKUP_COVERAGE, str(independent.pid), mode,
+                 "--artifacts", str(artifacts)],
+                cwd=scripts, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}", "FIXTURE_CASE": case,
+                     "FIXTURE_HANG_TIMEOUT": str(HANG_TIMEOUT)},
+            ))
+
+            def stop_fixture():
+                (root / "release").touch()
+                stop(wrapper)
+
+            def lock_available():
+                with lock.open("r+b") as waiter:
+                    try:
+                        fcntl.flock(waiter, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        return False
+                    return True
+
+            cleanup.callback(stop_fixture)
+            readiness = {name: root / f"{name}.pid" for name in ("search", other)}
+            deadline = monotonic() + HANG_TIMEOUT
+            while not all(path.exists() for path in readiness.values()):
+                self.assertLess(monotonic(), deadline, "Both crates must start before interruption")
+                sleep(0.01)
+            pids = {name: int(path.read_text()) for name, path in readiness.items()}
+            self.assertTrue(all(alive(pid) for pid in pids.values()), pids)
+            self.assertIsNone(independent.poll())
+            self.assertFalse(lock_available(), "A waiter entered during overlapping coverage")
+
+            (root / "inject").touch()
+            wrapper.send_signal(signal.SIGTERM)
+            waiting = None
+            try:
+                summaries, log = wrapper.communicate(timeout=HANG_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                waiting = [name for name, pid in pids.items() if alive(pid)]
+                if waiting:
+                    self.assertFalse(lock_available(), "A waiter entered beside a live workload")
+                (root / "release").touch()
+                summaries, log = wrapper.communicate(timeout=HANG_TIMEOUT)
+
+            trace = root / "lookups"
+            errors = [int(line) for line in trace.read_text().splitlines()] if trace.exists() else []
+            details = f"lookup errors for PID {independent.pid}: {errors}\n{log}"
+            with self.subTest("one signal drains both crates"):
+                self.assertIsNone(waiting, f"Coverage still waiting with {waiting} alive\n{details}")
+            with self.subTest("no ordinary completion"):
+                self.assertEqual(wrapper.returncode, 1, details)
+                self.assertEqual(summaries, "", details)
+                completed = [name for name in pids if (root / f"{name}.completed").exists()]
+                self.assertFalse(completed, f"Crates completed after cancellation: {completed}\n{details}")
+            with self.subTest("search replay identifies SIGTERM"):
+                self.assert_interrupt_header(log, signal.SIGTERM)
+            with self.subTest("first lookup error reported"):
+                self.assertEqual(errors[:1], [errno.EIO], details)
+                if mode == "once":
+                    self.assertEqual(errors, [errno.EIO], details)
+                else:
+                    self.assertIn(errno.EBUSY, errors[1:], details)
+                failures = [line for line in log.splitlines() if line.startswith("Could not check region coverage:")]
+                self.assertTrue(failures, details)
+                self.assertIn(f"[Errno {errno.EIO}]", failures[-1], details)
+                self.assertIn(f"PID {independent.pid}:", failures[-1], details)
+            with self.subTest("unrelated process spared"):
+                self.assertIsNone(independent.poll(), details)
+            with self.subTest("lock follows live workloads"):
+                survivors = [name for name, pid in pids.items() if alive(pid)]
+                self.assertEqual(lock_available(), not survivors, details)
+                self.assertFalse(survivors, f"Crates outlived coverage: {survivors}\n{details}")
+                self.assertFalse(artifacts.exists(), details)
+
     def run_coverage(self, case, interrupt=None, interrupt_at=None):
         with TemporaryDirectory() as temporary, ExitStack() as cleanup:
             root = Path(temporary).resolve()

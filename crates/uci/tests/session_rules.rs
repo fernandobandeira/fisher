@@ -4226,3 +4226,27 @@ fn mate_zero_cannot_explain_an_early_end_with_a_legal_move() {
         rejects(path.rule(), go, &ended_at_a(go, path, &depths));
     }
 }
+
+// Found in review of fisher-zqae, 2026-12-13 (D187), recorded in
+// fisher-vkoo. The Held record above is judged twice under rule 11: when
+// the search reports its move before ponderhit, and again when ponderhit
+// releases it. Released by stop, it is judged only the first time, because
+// the second check gives no verdict once stop has come. D188: `mate 0` is
+// not a mate from 1 to N or from -1 to -N, and at A h8g8 is legal
+// (python-chess 1.11.2), so the early end breaks rule 11 before stop comes.
+#[test]
+#[ignore = "staged pending the recorded failure on a broken checker"]
+fn mate_zero_cannot_explain_a_pondering_end_released_by_stop() {
+    let go = "go depth 5 mate 2 ponder";
+    let zero = (
+        Score::Mate {
+            plies: 0,
+            winning: false,
+        },
+        "mate 0",
+    );
+    let (report, info) = &scored_depth_1_at_a(zero);
+    let after = [STOP, Response(info.as_str())];
+    let record = ended_record((POSITION_A, A), go, std::slice::from_ref(report), &after);
+    rejects(11, go, &record);
+}

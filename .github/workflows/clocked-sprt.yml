@@ -86,7 +86,7 @@ jobs:
           scripts/hosted-sprt plan "${syzygy[@]}" -- "$MEASURED" "$OPPONENT" "$TEST" "$FIRST" "$PAIRS" \
             "$PREVIOUS_RUN" "$REPLAY_RUN" "$OPPONENT_VIEW" "$RUNNER_TEMP/earlier/sprt-record" >> "$GITHUB_OUTPUT"
         shell: bash
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: inputs.previous_run != '' || inputs.replay_run != ''
         with:
           name: sprt-source-${{ github.run_attempt }}
@@ -96,7 +96,7 @@ jobs:
         env:
           PLAN: ${{ steps.plan.outputs.plan }}
         run: printf '%s\n' "$PLAN" > "$RUNNER_TEMP/plan.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: sprt-plan-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plan.json
@@ -217,7 +217,7 @@ jobs:
           scripts/clocked-sprt --concurrency 2 "${syzygy[@]}" -- "$MEASURED" "$OPPONENT" "$TEST" \
             "$FIRST" "$COUNT" "$RUNNER_TEMP/sprt"
         shell: bash
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         timeout-minutes: 3
         with:
@@ -250,7 +250,7 @@ jobs:
           scripts/hosted-sprt record -- "$PLAN" "$RUNNER_TEMP/ranges/sprt-source-$GITHUB_RUN_ATTEMPT" \
             "$RUNNER_TEMP/ranges" "$RUNNER_TEMP/joined" | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: ${{ github.run_attempt == '1' && 'sprt-record' || format('sprt-record-{0}', github.run_attempt) }}

@@ -201,10 +201,9 @@ fn replay(
     let mut drawn = false;
     for movement in variation {
         let text = movement.as_ref();
-        // A draw by rule ends the variation, as it ends the walk.
-        // TODO(fisher-1ei): reject it for a search that stops at the horizon
-        // too, once the tests whose stand-in knows no draw are moved.
-        if drawn && horizon == Horizon::LookedPast {
+        // A draw by rule ends the variation. For a search that stops at the
+        // horizon, the prefix check judges second occurrences (D121).
+        if drawn && (horizon == Horizon::LookedPast || drawn_by_rule(&game)) {
             return Err(format!(
                 "{fen}: principal variation continues after a draw by rule after {ply} plies"
             ));

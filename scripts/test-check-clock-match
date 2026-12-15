@@ -149,11 +149,36 @@ class ClockMatchTests(unittest.TestCase):
                 self.assertIn(f"Runner CPU: {model}\nMatch duration:", summary)
 
     def test_both_exact_warnings_pass_and_are_counted(self):
-        verdict, summary = self.verify_match(REPETITION, *DIAGNOSTICS, FIFTY_MOVE, *DIAGNOSTICS)
-        self.assertEqual(verdict, 0, summary)
-        self.assertIn("Repetition warnings: 1\n", summary)
-        self.assertIn("Fifty-move warnings: 1\n", summary)
-        self.assertIn(f"Match deadline reached ({MATCH.MATCH_SECONDS} seconds): no\n", summary)
+        info, position, moves = DIAGNOSTICS
+        for selective_depth in ("", " seldepth 4"):
+            with self.subTest(selective_depth=selective_depth):
+                diagnostics = (info.replace("depth 4", f"depth 4{selective_depth}"), position, moves)
+                verdict, summary = self.verify_match(REPETITION, *diagnostics, FIFTY_MOVE, *diagnostics)
+                self.assertEqual(verdict, 0, summary)
+                self.assertIn("Repetition warnings: 1\n", summary)
+                self.assertIn("Fifty-move warnings: 1\n", summary)
+                self.assertIn("Unexpected output lines: 0\n", summary)
+                self.assertIn(f"Match deadline reached ({MATCH.MATCH_SECONDS} seconds): no\n", summary)
+
+    def test_malformed_selective_depth_warnings_fail_and_are_not_counted(self):
+        info, position, moves = DIAGNOSTICS
+        for fields in (
+            "depth 4 seldepth multipv 1",
+            "depth 4 seldepth four multipv 1",
+            "depth 4 seldepth ４ multipv 1",
+            "depth 4 seldepth -4 multipv 1",
+            "depth 4 seldepth +4 multipv 1",
+            "depth 4 seldepth 4 seldepth 4 multipv 1",
+            "depth 4 multipv 1 seldepth 4",
+            "depth 4 seldepth 4",
+        ):
+            line = info.replace("depth 4 multipv 1", fields)
+            for warning in (REPETITION, FIFTY_MOVE):
+                with self.subTest(warning=warning, fields=fields):
+                    verdict, summary = self.verify_match(warning, line, position, moves)
+                    self.assertEqual(verdict, 1, summary)
+                    self.assertIn("Repetition warnings: 0\n", summary)
+                    self.assertIn("Fifty-move warnings: 0\n", summary)
 
     def test_warnings_reject_invalid_positions(self):
         info, _, moves = DIAGNOSTICS

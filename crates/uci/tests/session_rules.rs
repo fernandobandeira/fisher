@@ -4235,7 +4235,6 @@ fn mate_zero_cannot_explain_an_early_end_with_a_legal_move() {
 // not a mate from 1 to N or from -1 to -N, and at A h8g8 is legal
 // (python-chess 1.11.2), so the early end breaks rule 11 before stop comes.
 #[test]
-#[ignore = "staged pending the recorded failure on a broken checker"]
 fn mate_zero_cannot_explain_a_pondering_end_released_by_stop() {
     let go = "go depth 5 mate 2 ponder";
     let zero = (

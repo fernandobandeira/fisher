@@ -91,10 +91,14 @@ class LinuxProcesses:
     def status(self, pid):
         return dict(line.split(":", 1) for line in (self.proc / str(pid) / "status").read_text(errors="surrogateescape").splitlines())
 
-    def live_parent(self, pid):
+    def parent_and_liveness(self, pid):
         status = self.status(pid)
-        if status["State"].split()[0] not in {"Z", "X"}:
-            return int(status["PPid"])
+        return int(status["PPid"]), status["State"].split()[0] not in {"Z", "X"}
+
+    def live_parent(self, pid):
+        parent, live = self.parent_and_liveness(pid)
+        if live:
+            return parent
 
     def memory_kib(self, pid):
         status = self.status(pid)
@@ -132,15 +136,24 @@ class WorkloadProcesses:
         if root_pid is None and not targets:
             return
         parents = {}
+        live_pids = []
         for pid in self.platform.pids():
             try:
-                parent = self.platform.live_parent(pid)
+                if isinstance(self.platform, LinuxProcesses):
+                    # An exited thread-group leader can still be the parent
+                    # shown for a child of one of its surviving threads.
+                    parent, live = self.platform.parent_and_liveness(pid)
+                else:
+                    parent = self.platform.live_parent(pid)
+                    live = parent is not None
             except (FileNotFoundError, ProcessLookupError, PermissionError):
                 continue
             if parent is not None:
                 parents[pid] = parent
+            if live:
+                live_pids.append(pid)
 
-        for pid in parents:
+        for pid in live_pids:
             # Cargo, rustc and other tools can run outside the target directory.
             ancestor = pid
             while ancestor and ancestor not in (root_pid, self.adopter_pid):

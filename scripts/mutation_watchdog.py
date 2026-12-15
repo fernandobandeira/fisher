@@ -201,13 +201,15 @@ def watch(command, output, limits, owner, lock_fd, *, adopter=None):
             while child.poll() is None:
                 started = monotonic()
                 check_owner()
+                if adopter is not None:
+                    reap_adopted_children(child)
                 processes = list(sampler.sample(child.pid, targets()))
                 enforce_limits(processes, limits, report, previous_report, log)
                 sleep(max(0, started + MEMORY_POLL_SECONDS - monotonic()))
         finally:
             drain(child, sampler, targets)
             if adopter is not None:
-                reap_adopted_children()
+                reap_adopted_children(child)
         return child.wait()
 
 

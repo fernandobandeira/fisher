@@ -25,6 +25,7 @@ STOP_SIGNALS = (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)
 class Lock:
     fd: int
     undrained_workloads: int = 0
+    preserve_inherited_lock: bool = False
 
 
 @contextmanager
@@ -44,9 +45,9 @@ def heavy_check_lock():
         try:
             yield fd
             # Coverage can catch a failed drain and return an error status.
-            # Mutation raises if its supervisor fails to drain. On either failure
-            # or abrupt owner death, inherited descriptors keep the lock held.
-            if lock.undrained_workloads == 0 and os.getpid() == owner:
+            # Inherited descriptors keep the lock held on exceptional exit,
+            # including when coverage returns a launcher signal as its status.
+            if os.getpid() == owner and not lock.undrained_workloads and not lock.preserve_inherited_lock:
                 fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
             CURRENT_LOCK.reset(token)
@@ -90,11 +91,15 @@ def adopt_workload_children():
     return os.getpid()
 
 
-def reap_adopted_children():
-    # Call only in a dedicated supervisor after its Popen child has been reaped.
+def reap_adopted_children(child):
+    # Only the dedicated Linux supervisor can consume these statuses. Peek
+    # first so Popen alone consumes the direct launcher's status.
     try:
-        while os.waitpid(-1, os.WNOHANG)[0]:
-            pass
+        while True:
+            exited = os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+            if exited is None or exited.si_pid == child.pid:
+                return
+            os.waitpid(exited.si_pid, os.WNOHANG)
     except ChildProcessError:
         pass
 
@@ -112,10 +117,11 @@ def supervise_linux_workload(fd, drained_fd, targets, command):
     child = subprocess.Popen(command, start_new_session=True, pass_fds=(fd,))
     try:
         while not stopped and child.poll() is None:
+            reap_adopted_children(child)
             sleep(0.025)
     finally:
         drain(child, sampler, lambda: targets)
-        reap_adopted_children()
+        reap_adopted_children(child)
     try:
         os.write(drained_fd, b"1")
     except BrokenPipeError:
@@ -190,6 +196,10 @@ def workload(command, *, targets=(), **kwargs):
                         if stop_signal is not None:
                             raise InterruptedError(f"Heavy check interrupted by signal {stop_signal}.")
                         raise OSError("Linux workload supervisor did not finish cleanup.")
+                if process.returncode < 0:
+                    # A compiler in a separate group can outlive its launcher.
+                    # It retains the lock through its inherited descriptor.
+                    lock.preserve_inherited_lock = True
                 lock.undrained_workloads -= 1
                 if stop_signal is not None:
                     raise InterruptedError(f"Heavy check interrupted by signal {stop_signal}.")

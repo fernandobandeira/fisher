@@ -736,7 +736,7 @@ os.read(0, 1)
                 fcntl.flock(waiter, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     @unittest.skipUnless(sys.platform == "linux", "Linux coverage supervisor")
-    def staged_linux_coverage_supervisor_sigkill_reports_missing_cleanup_and_keeps_lock(self):
+    def test_linux_coverage_supervisor_sigkill_reports_missing_cleanup_and_keeps_lock(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             lock = root / "lock"
@@ -1826,7 +1826,7 @@ class HeavyCheckTests(unittest.TestCase):
         self.check_linux_coverage_ownership()
 
     @unittest.skipUnless(sys.platform == "linux", "Linux thread groups")
-    def staged_linux_coverage_drains_worker_below_exited_thread_group_leader(self):
+    def test_linux_coverage_drains_worker_below_exited_thread_group_leader(self):
         with TemporaryDirectory() as temporary:
             self.check_linux_coverage_ownership(self.build_thread_group_leader(temporary))
 
@@ -1904,7 +1904,7 @@ with heavy_check.heavy_check_lock():
         self.check_linux_mutation_ownership()
 
     @unittest.skipUnless(sys.platform == "linux", "Linux thread groups")
-    def staged_linux_mutation_samples_and_drains_worker_below_exited_thread_group_leader(self):
+    def test_linux_mutation_samples_and_drains_worker_below_exited_thread_group_leader(self):
         with TemporaryDirectory() as temporary:
             self.check_linux_mutation_ownership(self.build_thread_group_leader(temporary))
 
@@ -1996,7 +1996,7 @@ subprocess.run(command, check=True)
                 (root / "release").touch()
 
     @unittest.skipUnless(sys.platform == "linux", "Linux child adoption")
-    def staged_linux_supervisors_reap_orphans_before_launcher_exits(self):
+    def test_linux_supervisors_reap_orphans_before_launcher_exits(self):
         launcher = """
 import os
 from pathlib import Path
@@ -2187,7 +2187,7 @@ sys.exit(status)
                 self.check_coverage_signal_lock(sig)
 
     @unittest.skipUnless(sys.platform == "linux", "Linux compiler descriptor probe")
-    def staged_linux_coverage_launcher_sigkill_keeps_lock_beside_compiler(self):
+    def test_linux_coverage_launcher_sigkill_keeps_lock_beside_compiler(self):
         compiler = subprocess.check_output(
             ["rustup", "which", "rustc"], text=True, timeout=HANG_TIMEOUT,
         ).strip()

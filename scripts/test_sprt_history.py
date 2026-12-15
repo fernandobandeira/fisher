@@ -71,6 +71,11 @@ Result: no verdict yet""")
 '''
 
 
+def matrix_cases(name):
+    contents = (ROOT / "expectations" / name).read_text().splitlines()
+    return csv.DictReader((line for line in contents if not line.startswith("#")), delimiter="\t")
+
+
 class SprtHistory(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -618,11 +623,16 @@ class SprtHistory(unittest.TestCase):
 
     def keep_plan(self, run, *, games=None, **changes):
         plan = self.fixture_plan(run, **changes)
-        artifacts = {"sprt-plan-1": {"plan.json": json.dumps(plan)}}
+        self.action(run, self.plan_artifacts(plan, games))
+
+    def plan_artifacts(self, plan, games=None):
+        attempt = plan.get("attempt", 1)
+        artifacts = {f"sprt-plan-{attempt}": {"plan.json": json.dumps(plan)}}
         if games is not None:
-            game_artifact = "sprt-source-1" if plan["replay"] else f"sprt-1-{plan['first']}"
+            game_artifact = (f"sprt-source-{attempt}" if plan["replay"]
+                             else f"sprt-{attempt}-{plan['first']}")
             artifacts[game_artifact] = {"games.pgn": games}
-        self.action(run, artifacts)
+        return artifacts
 
     def review_history(self, name, *, test, view):
         open_result = "no verdict yet"
@@ -732,6 +742,9 @@ class SprtHistory(unittest.TestCase):
         lineage = "110" if source == "110" else f"110 {source}"
         row = self.row(run, result=result, detail=detail, first=first, pairs_requested=count,
                        test=test, view=view, prior_runs=lineage)
+        return self.audit_rows(row)
+
+    def audit_rows(self, row):
         added = self.ledger.read_text().removeprefix(HEADER) + row
         path = self.root / "review.tsv"
         path.write_text((ROOT / "strength/sprt-records.tsv").read_text()
@@ -739,11 +752,8 @@ class SprtHistory(unittest.TestCase):
         return self.cli("audit", str(path))
 
     def test_review_history_matrix(self):
-        expectations = ROOT / "expectations/sprt-history.tsv"
-        rows = csv.DictReader((line for line in expectations.read_text().splitlines()
-                               if not line.startswith("#")), delimiter="\t")
         prepared = None
-        for case in rows:
+        for case in matrix_cases("sprt-history.tsv"):
             name, operation, run, source, first, count, test, view, expected, blocker = case.values()
             with self.subTest(**case):
                 history = (name, test, view) if name == "switched" else name
@@ -858,10 +868,7 @@ class SprtHistory(unittest.TestCase):
         self.jobs(110, 1, *jobs)
 
     def test_incomplete_attempts(self):
-        expectations = ROOT / "expectations/sprt-incomplete-attempts.tsv"
-        rows = csv.DictReader((line for line in expectations.read_text().splitlines()
-                               if not line.startswith("#")), delimiter="\t")
-        for case in rows:
+        for case in matrix_cases("sprt-incomplete-attempts.tsv"):
             name, operation, run, source, first, count, test, view, expected, blocker = case.values()
             with self.subTest(**case):
                 self.prepare_fixture()
@@ -903,3 +910,255 @@ class SprtHistory(unittest.TestCase):
         page["total_count"] = len(page["artifacts"])
         self.save(path.name, [page])
         self.refused(self.plan(replay="110"), r"run 110 attempt 1.*expired or are missing")
+
+    def declare_recovery_qualifications(self):
+        head = self.stage_qualifications(
+            self.qualification(expected="pass"),
+            self.qualification("reading", test="no-loss", view="opponent", reads="fresh-q"),
+        )
+        fresh, reading = csv.DictReader(self.declarations.read_text().splitlines(), delimiter="\t")
+        return head, fresh, reading
+
+    def recovery_row(self, run, prior, *, attempt=1, source_replay=False, chain="", qualification="", **fields):
+        detail = f"replay of run {prior.split()[-1]}. recovery of "
+        detail += f"replay attempt {attempt}" if source_replay else f"attempt {attempt}"
+        if chain:
+            detail += f". earlier recoveries {chain}"
+        if qualification:
+            detail += f". qualification {qualification} (D79)"
+        return self.row(run, prior_runs=prior, detail=detail, **fields)
+
+    def recovered_qualification(self, name, run):
+        head, fresh, _ = self.declare_recovery_qualifications()
+        first = self.fixture_plan(110, attempt=1, qualification=fresh)
+        replay = self.fixture_plan(500, attempt=1, qualification=fresh, replay=True, prior_runs=["110"],
+                                   source_run="110", source_attempt=1, recovery_attempt=1, ranges=[])
+        for plan in (first, replay):
+            self.action(int(plan["run"]), self.plan_artifacts(plan, "original games"), head_sha=head)
+        if name.endswith("-rival"):
+            rival = int(run) - 1
+            plan = self.fixture_plan(rival, attempt=1, qualification=fresh)
+            self.action(rival, self.plan_artifacts(plan), head_sha=head)
+        if name in ("q-passed", "q-open", "q-open-rival"):
+            self.publish(self.recovery_row(501, "110 500", source_replay=True, chain="110:1:play", qualification="fresh-q",
+                                           result="pass" if name == "q-passed" else "no verdict yet"))
+        return fresh
+
+    def disputed_void(self, name, operation):
+        changes = {"measured": self.b} if name.endswith("-wrong") else {}
+        if name == "direct-wrong":
+            row = self.row(110, result="void", **changes)
+        elif name == "nested-pass":
+            row = self.recovery_row(501, "110 500", source_replay=True, chain="110:1:play", result="void")
+        else:
+            row = self.recovery_row(111, "110", result="void", **changes)
+        self.publish(row)
+        if name == "inferred-partial":
+            self.incomplete_attempt("partial-record")
+        elif name == "inferred-missing":
+            self.keep_plan(110, games="original games")
+        elif operation == "rerun":
+            self.env["GITHUB_RUN_ATTEMPT"] = "2"
+            self.action(110, self.record_artifacts(110), attempt=2, status="in_progress")
+        else:
+            self.action(110, self.record_artifacts(110))
+
+    def test_recovery_conflicts(self):
+        for case in matrix_cases("sprt-recovery-conflicts.tsv"):
+            name, operation, run, source, first, count, test, view, expected, blocker = case.values()
+            with self.subTest(**case):
+                self.prepare_fixture()
+                self.env["GITHUB_RUN_ID"] = run
+                qualifier = self.recovered_qualification(name, run) if name.startswith("q-") else None
+                if qualifier is None:
+                    self.disputed_void(name, operation)
+                if operation == "audit":
+                    if source == "500":
+                        row = self.recovery_row(run, "110 500", source_replay=True, chain="110:1:play",
+                                                qualification="fresh-q")
+                    else:
+                        row = self.row(run, first=int(first), prior_runs="" if source == "-" else source,
+                                       detail="qualification fresh-q (D79)")
+                    result = self.audit_rows(row)
+                else:
+                    result = self.plan(
+                        previous=source if operation == "continue" else "",
+                        replay=source if operation == "replay" else "",
+                        qualification="fresh-q" if name == "q-passed" else "",
+                        measured=self.b if operation == "committed" else self.a,
+                        opponent=self.a if operation == "other" else self.b,
+                        first=int(first), count=int(count), test=test, view=view,
+                    )
+                if expected == "refuse":
+                    self.refused(result, rf"run {blocker}\b")
+                elif operation == "audit":
+                    self.assertEqual(0, result.returncode, result.stderr)
+                else:
+                    plan = self.allowed(result)
+                    if qualifier:
+                        self.assertEqual(qualifier, plan["qualification"])
+                    if operation == "replay":
+                        self.assert_recovery(plan, 1, "original games", chain=[["110", 1, "play"]])
+                        self.assertEqual(["110", "500"], plan["prior_runs"])
+                    elif operation == "continue":
+                        self.assertEqual(["110"], plan["prior_runs"])
+                        self.assertEqual([{"first": 2, "count": 1}], plan["ranges"])
+
+    def assert_recovery(self, plan, attempt, games, *, chain=None):
+        self.assertEqual([], plan["ranges"])
+        self.assertEqual(attempt, plan["source_attempt"])
+        self.assertEqual(attempt, plan["recovery_attempt"])
+        if chain is not None:
+            self.assertTrue(plan["recovery_source_replay"])
+            self.assertEqual(chain, plan["recovery_chain"])
+        self.assertEqual(games, (self.root / "source/sprt-record/games.pgn").read_text().strip())
+
+    def setup_cancelled(self, name):
+        setup = "Set up job"
+        checkout = "Run actions/checkout@fixture"
+        planning = "Plan ranges and check any previous games"
+        steps = [(setup, "success"), (checkout, "success"), (planning, "cancelled")]
+        conclusion = "failure" if name.startswith("setup-") else "cancelled"
+        if name == "setup-failed":
+            steps = [(setup, "failure"), (checkout, "skipped"), (planning, "skipped")]
+        elif name == "setup-unknown":
+            steps = []
+        elif name == "checkout-cancelled":
+            steps = [(setup, "success"), (checkout, "cancelled"), (planning, "skipped")]
+        elif name == "planned-cancelled":
+            steps[-1] = (planning, "success")
+        else:
+            self.assertIn(name, {"planning-cancelled", "planning-expired", "planning-played"})
+        play = ("play", "skipped", 1, [])
+        if name == "planning-played":
+            play = ("Play 1 pairs from opening 1", "success", 1, [("Play range", "success")])
+        artifacts = {"sprt-1-1": None} if name == "planning-expired" else {}
+        self.action(110, artifacts, conclusion=conclusion)
+        self.jobs(110, 1, ("plan", conclusion, 1, steps), ("tables", "skipped", 1, []),
+                  play, ("record", "skipped", 1, []))
+
+    def carried_retry(self, name):
+        playing = "Play 1 pairs from opening 1"
+        play = [(playing, "cancelled", 2, [])]
+        record = "failure"
+        count = 1
+        if name == "play-skipped":
+            play = [(playing, "cancelled", 2, [("Run actions/checkout@fixture", "cancelled"),
+                                               ("Play range", "skipped")])]
+            record = "cancelled"
+        elif name == "record-cancelled":
+            play = [(playing, "success", 1, [("Play range", "success")])]
+            record = "cancelled"
+            self.publish(self.row(110))
+        elif name == "carried-failure":
+            count = 2
+            play = [(playing, "failure", 1, [("Play range", "failure")]),
+                    ("Play 1 pairs from opening 2", "failure", 2,
+                     [("Verify the rerun before playing", "failure"), ("Play range", "skipped")])]
+            self.publish(self.row(110, result="void", pairs_requested=count))
+        plan = self.fixture_plan(110, attempt=1, count=count,
+                                 ranges=[{"first": first, "count": 1} for first in range(1, count + 1)])
+        self.action(110, self.plan_artifacts(plan, "first attempt"), attempt=2,
+                    conclusion="failure" if name == "carried-failure" else "cancelled")
+        self.jobs(110, 2, ("plan", "success", 1, [("Plan ranges and check any previous games", "success")]),
+                  *play, ("record", record, 2, []))
+
+    def retry_recovery(self, operation):
+        self.keep_plan(101, games="original games")
+        first = self.fixture_plan(102, attempt=1, replay=True, source_run="101", source_attempt=1,
+                                  prior_runs=["101"], recovery_attempt=1, ranges=[])
+        artifacts = self.plan_artifacts(first, "attempt one")
+        if operation == "rerun":
+            self.env["GITHUB_RUN_ATTEMPT"] = "2"
+        else:
+            artifacts.update(self.plan_artifacts(dict(first, attempt=2), "attempt two"))
+        self.action(102, artifacts, attempt=2, status="in_progress" if operation == "rerun" else "completed",
+                    conclusion=None if operation == "rerun" else "failure")
+        self.publish(self.recovery_row(103, "101 102", source_replay=True, chain="101:1:play", result="void"))
+        return self.recovery_row(104, "101 102", attempt=2, source_replay=True, chain="101:1:play")
+
+    def late_qualification(self):
+        head, fresh, reading = self.declare_recovery_qualifications()
+        first = self.fixture_plan(101, attempt=1, qualification=fresh)
+        replay = self.fixture_plan(102, attempt=1, qualification=reading, source_run="101",
+                                   source_attempt=1, prior_runs=["101"], test="no-loss",
+                                   opponent_view=True, replay=True, ranges=[])
+        for plan in (first, replay):
+            self.action(int(plan["run"]), self.plan_artifacts(plan, "games"), head_sha=head, conclusion="failure")
+        self.publish(self.recovery_row(103, "101", qualification="fresh-q"))
+        return self.recovery_row(104, "101 102", source_replay=True, qualification="reading", test="no-loss",
+                                 view="opponent", result="fail")
+
+    def retry_history(self, name, operation):
+        if name.startswith("void-"):
+            head = self.b
+            changes = {}
+            if name == "void-qualified":
+                head, fresh, _ = self.declare_recovery_qualifications()
+                changes = {"qualification": fresh}
+            void = self.row(110, result="void", detail="qualification fresh-q (D79)" if changes else "")
+            artifacts = self.record_artifacts(110, result="void", **changes)
+            artifacts["sprt-record"]["record.tsv"] = void
+            self.action(110, artifacts, head_sha=head)
+            other = self.row(120, result="no verdict yet", measured=self.b if name == "void-other" else self.a)
+            self.publish(void, *([] if name == "void-alone" else [other]))
+            return self.recovery_row(130, "110", result="no verdict yet" if operation == "audit-open" else "pass")
+        if name == "two-open":
+            for run in (110, 120):
+                self.action(run, self.record_artifacts(run, result="no verdict yet"))
+        elif name == "retry-void":
+            return self.retry_recovery(operation)
+        elif name == "late-pass":
+            return self.late_qualification()
+        elif name in {"play-empty", "play-skipped", "record-cancelled", "carried-failure"}:
+            self.carried_retry(name)
+        else:
+            self.setup_cancelled(name)
+        return None
+
+    def test_retry_history(self):
+        for case in matrix_cases("sprt-retry-history.tsv"):
+            name, operation, run, source, first, count, test, view, expected, blocker = case.values()
+            with self.subTest(**case):
+                self.prepare_fixture()
+                self.env["GITHUB_RUN_ID"] = run
+                row = self.retry_history(name, operation)
+                if operation.startswith("audit"):
+                    result = self.audit_rows(row)
+                else:
+                    result = self.plan(
+                        previous=source if operation == "continue" else "",
+                        replay=source if operation in ("replay", "rerun") else "",
+                        measured=self.b if operation == "other" else self.a,
+                        first=int(first), count=int(count), test=test, view=view,
+                    )
+                if expected == "refuse":
+                    pattern = rf"run {blocker}\b" if blocker != "-" else r"qualification|run 101"
+                    if name == "record-cancelled":
+                        pattern += r" attempt 1.*pass"
+                    self.refused(result, pattern)
+                elif operation.startswith("audit"):
+                    self.assertEqual(0, result.returncode, result.stderr)
+                else:
+                    plan = self.allowed(result)
+                    if name == "retry-void":
+                        self.assertEqual(["101", "102"] if operation == "replay" else ["101"], plan["prior_runs"])
+                        if operation == "replay":
+                            self.assert_recovery(plan, 2, "attempt two", chain=[["101", 1, "play"]])
+                        else:
+                            self.assert_recovery(plan, 1, "original games")
+                            self.assertEqual(2, plan["attempt"])
+                    elif operation == "replay":
+                        games = "first attempt" if name.startswith("play-") else "kept games"
+                        self.assert_recovery(plan, 1, games)
+                        if name == "void-qualified":
+                            self.assertEqual("fresh-q", plan["qualification"]["id"])
+
+    def test_pre_play_setup_still_requires_recorded_void_for_rerun(self):
+        for name in ("setup-failed", "checkout-cancelled", "planning-cancelled"):
+            with self.subTest(history=name):
+                self.prepare_fixture()
+                self.setup_cancelled(name)
+                self.action(110, {}, attempt=2, status="in_progress")
+                self.env.update(GITHUB_RUN_ID="110", GITHUB_RUN_ATTEMPT="2")
+                self.refused(self.plan(), r"run 110 attempt 1.*no recorded void")

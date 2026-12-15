@@ -209,14 +209,24 @@ def source_entry(history, run):
     return max(entries, key=lambda entry: (entry.result in RESULTS, entry.attempt))
 
 
-def retry(entry, history):
+def retry(entry, history, later_history):
+    attempts = []
     for attempt in range(1, entry.attempt):
-        earlier = history.get((entry.run, attempt))
+        key = entry.run, attempt
+        earlier = history.get(key)
+        # A later recovery can establish that this same run was eligible
+        # to retry. It does not supply results for the original request.
+        if (earlier is None or earlier.result is None) and later_history:
+            recovered = later_history.get(key)
+            if recovered is not None and recovered.result == "void":
+                earlier = recovered
         if earlier is None or earlier.result != "void":
             reason = "has no recorded void; recover missing records by replay"
             if earlier and earlier.result is not None:
                 reason = f"recorded {earlier.result}"
             raise ValueError(f"Cannot rerun {entry.label}: run {entry.run} attempt {attempt} {reason}.")
+        attempts.append(earlier)
+    return attempts
 
 
 def block_on(entry):
@@ -235,7 +245,8 @@ def block_on_latest(entries):
         block_on(blocker)
 
 
-def match_qualification(entry, declarations, source, recovery, history):
+def match_qualification(entry, declarations, source, history, recovering):
+    recovery = bool(recovering)
     name = entry.qualification
     inherited = source.qualification if source and (not entry.replay or recovery) else ""
     if source and (not entry.replay or recovery):
@@ -262,7 +273,9 @@ def match_qualification(entry, declarations, source, recovery, history):
     for earlier in active_history(history):
         if earlier.qualification != name:
             continue
-        if source and earlier.key == source.key and (recovery or earlier.result == OPEN and not entry.replay):
+        if earlier.key in recovering:
+            continue
+        if source and earlier.key == source.key and earlier.result == OPEN and not entry.replay:
             continue
         if source and (not entry.replay or recovery) and earlier.result == OPEN and earlier.run in source.prior_runs:
             continue
@@ -278,9 +291,9 @@ def active_history(history):
             if entry.result != "void" and not (entry.recovery_attempt and entry.result is not None))
 
 
-def authorize(entry, records, declarations, source_attempt=0, *, audit_void=False):
+def authorize(entry, records, declarations, source_attempt=0, *, audit_void=False, later_history=None):
     history = effective_history(records)
-    retry(entry, history)
+    prior_attempts = retry(entry, history, later_history)
     if entry.key in history:
         raise ValueError(f"{entry.label} already has a plan or record.")
     source = None
@@ -302,8 +315,10 @@ def authorize(entry, records, declarations, source_attempt=0, *, audit_void=Fals
               or source.result != OPEN or entry.first != end):
             raise ValueError(f"Continue {source.label} with the same test and Syzygy setting, "
                              "immediately following its range, and only after no verdict yet.")
+    recovering = set()
     if recovery:
-        recovered_runs = {run for run, _, _ in earlier_recoveries(source)}
+        links = earlier_recoveries(source)
+        recovered_runs = {run for run, _, _ in links}
         block_on_latest(earlier for earlier in history.values()
                         if earlier.run in recovered_runs and earlier.result in RESULTS)
         if source.replay:
@@ -311,8 +326,10 @@ def authorize(entry, records, declarations, source_attempt=0, *, audit_void=Fals
             # A result from a later run cannot qualify an earlier replay retroactively.
             original = {key: earlier for key, earlier in records.items()
                         if (int(earlier.run), earlier.attempt) < (int(source.run), source.attempt)}
-            audit_entry(replace(source, result=None), original, declarations)
-    declaration = match_qualification(entry, declarations, source, recovery, history)
+            audit_entry(replace(source, result=None), original, declarations, later_history=history)
+        recovering = {(run, attempt) for run, attempt, _ in links}
+        recovering.add(source.key)
+    declaration = match_qualification(entry, declarations, source, history, recovering)
     if entry.replay and not recovery and not declaration:
         raise ValueError(f"Replay of run {entry.source_run} requires a declared qualification; "
                          "only same-test, same-view recovery of a missing record is available.")
@@ -321,7 +338,7 @@ def authorize(entry, records, declarations, source_attempt=0, *, audit_void=Fals
     for earlier in active_history(history):
         if earlier.pair != entry.pair:
             continue
-        if recovery and earlier.key == source.key:
+        if earlier.key in recovering:
             continue
         if source and (not entry.replay or recovery):
             if earlier.run == source.run and earlier.key != source.key:
@@ -331,6 +348,7 @@ def authorize(entry, records, declarations, source_attempt=0, *, audit_void=Fals
                 blockers.append(earlier)
             elif earlier.run not in lineage and (
                 earlier.result in VERDICTS or earlier.result is None
+                or earlier.result == OPEN and not earlier.qualification and not declaration
             ) and (not declaration or earlier.qualification == declaration["id"]):
                 blockers.append(earlier)
         elif not declaration and not audit_void:
@@ -341,8 +359,7 @@ def authorize(entry, records, declarations, source_attempt=0, *, audit_void=Fals
                       recovery_source_replay=bool(recovery and source.replay),
                       recovery_chain=earlier_recoveries(source) if recovery else (),
                       syzygy=source.syzygy if entry.replay else entry.syzygy)
-    for attempt in range(1, entry.attempt):
-        earlier = history[(entry.run, attempt)]
+    for earlier in prior_attempts:
         if updated.request != earlier.request:
             raise ValueError(f"{entry.label} changed the request of {earlier.label}.")
     return declaration, updated.recovery_attempt
@@ -387,13 +404,13 @@ def audit_source(entry, history, declarations):
     return sources[key]
 
 
-def audit_entry(entry, evidence, declarations):
+def audit_entry(entry, evidence, declarations, *, later_history=None):
     source = audit_source(entry, evidence, declarations)
     source_attempt = source.attempt if source else 0
     if entry.replay and source and source.syzygy != entry.syzygy:
         raise ValueError(f"Replay changed the Syzygy setting of run {entry.source_run}.")
     declaration, recovery = authorize(entry, evidence, declarations, source_attempt,
-                                      audit_void=entry.result == "void")
+                                      audit_void=entry.result == "void", later_history=later_history)
     decision = declaration["decision"] if declaration else ""
     if (entry.qualification != (declaration["id"] if declaration else "")
             or entry.decision != decision or entry.recovery_attempt != recovery

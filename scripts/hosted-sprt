@@ -169,7 +169,7 @@ def attempt_jobs(repository, run, attempt, latest):
             raise missing_history(run, attempt)
         if started >= start:
             current.append(job)
-        elif completed < start and job["conclusion"] == "success":
+        elif completed < start:
             carried.append(job)
         else:
             raise missing_history(run, attempt)
@@ -182,25 +182,28 @@ def play_job(job):
 
 def failed_plan(current, conclusion, *, source_copied):
     plan = next((job for job in current if job["name"] == "plan"), None)
-    if not plan or plan["conclusion"] != "failure":
+    if not plan or plan["conclusion"] not in ("failure", "cancelled"):
         return False
     downstream = [job for job in current if job is not plan]
     if any(job["conclusion"] != "skipped" for job in downstream):
         return False
     steps = plan["steps"]
     planning = next((step["conclusion"] for step in steps if step["name"] == PLAN_STEP), None)
-    if planning == "failure":
+    if planning == "failure" and plan["conclusion"] == "failure":
         return not source_copied
-    if conclusion != "failure" or not any(play_job(job) for job in downstream) or not any(
-        job["name"] == "record" for job in downstream
-    ):
+    if (conclusion != plan["conclusion"] or not any(play_job(job) for job in downstream)
+            or not any(job["name"] == "record" for job in downstream)):
         return False
-    if planning == "skipped":
-        return not source_copied and any(
-            step["name"].startswith("Run actions/checkout@") and step["conclusion"] == "failure"
-            for step in steps
-        )
-    if planning != "success":
+    checkout = next((step["conclusion"] for step in steps
+                     if step["name"].startswith("Run actions/checkout@")), None)
+    if not source_copied:
+        if planning == "skipped" and checkout == conclusion:
+            return True
+        if conclusion == "cancelled" and planning == "cancelled" and checkout == "success":
+            return True
+        if conclusion == "failure" and planning == "skipped" and checkout in (None, "skipped"):
+            return any(step["name"] == "Set up job" and step["conclusion"] == "failure" for step in steps)
+    if conclusion != "failure" or planning != "success":
         return False
     upload = "Run actions/upload-artifact@"
     for index, step in enumerate(steps):
@@ -234,22 +237,23 @@ def read_missing_attempt(repository, run, attempt, latest, artifacts, entries):
     # a carried plan or establish that this attempt played.
     record_expired = artifacts.get(record_name, False)
     if (not (has_plan or has_source or record_expired)
-            and any(job["name"] == "plan" for job in carried)
+            and any(job["name"] == "plan" and job["conclusion"] == "success" for job in carried)
             and not any(job["name"] == "plan" for job in current)):
         # A partial rerun with new games uses the carried plan and only
         # its own shards. If verification stopped it before play, the
         # original attempt is still the one to recover or continue.
-        play_steps = [
-            next((step["conclusion"] for step in job["steps"] if step["name"] == "Play range"), None)
-            for job in current if play_job(job) and job["conclusion"] != "skipped"
-        ]
-        if has_ranges or any(result not in (None, "skipped") for result in play_steps):
+        playing = [(job, next((step["conclusion"] for step in job["steps"]
+                               if step["name"] == "Play range"), None))
+                   for job in current if play_job(job) and job["conclusion"] != "skipped"]
+        if has_ranges or any(step not in (None, "skipped") for _, step in playing):
             earlier = next((entries[(run, number)] for number in range(attempt - 1, 0, -1)
                             if (run, number) in entries), None)
             if earlier is not None:
                 return replace(earlier, attempt=attempt, result=None)
-        elif (not has_record and all(result == "skipped" for result in play_steps)
-              and any(job["name"] == "record" and job["conclusion"] in ("failure", "skipped")
+        elif (not has_record and all(
+                step == "skipped" or (job["conclusion"] == "cancelled" and not job["steps"])
+                for job, step in playing)
+              and any(job["name"] == "record" and job["conclusion"] in ("failure", "skipped", "cancelled")
                       for job in current)):
             return None
     raise missing_history(run, attempt)
@@ -284,27 +288,28 @@ def read_history(repository, branch, remote, current_run, current_attempt, pair)
                     raise ValueError(f"Earlier SPRT run {run} is still {info['status']}.")
                 last -= 1
             attempts = range(1, last + 1)
-            voids = {attempt for attempt in attempts
-                     if (entry := entries.get((run, attempt))) and entry.result == "void"
-                     and committed[entry.key].result == "void"
-                     and (entry.pair == pair or run == current_run)}
+            voids = [entry for attempt in attempts
+                     if (entry := committed.get((run, attempt))) and entry.result == "void"]
             unchecked = [attempt for attempt in attempts if (run, attempt) not in committed]
             if not voids and not unchecked:
                 continue
             artifacts = artifact_inventory(repository, run)
             retained = {name for name, expired in artifacts.items() if not expired}
             directory = Path(scratch) / run
-            for attempt in sorted(voids):
-                name = record_artifact(attempt)
-                if name in retained:
-                    entry = saved_record(repository, run, attempt, directory)
-                    committed_void = entries[(run, attempt)]
-                    if entry is None:
-                        raise ValueError(f"The retained archive for {committed_void.label} has no "
+            for void in voids:
+                if record_artifact(void.attempt) not in retained:
+                    continue
+                # Even a void for another pair can hide a retained result for
+                # this one. Compare only attempts covered by a committed void.
+                entry = saved_record(repository, run, void.attempt, directory)
+                applies = void.pair == pair or run == current_run
+                if entry is None:
+                    if applies and void.key in entries:
+                        raise ValueError(f"The retained archive for {void.label} has no "
                                          "record.tsv to confirm its committed void.")
-                    if entry != committed_void:
-                        raise ValueError(f"Retained SPRT record for {entry.label} conflicts with "
-                                         f"its committed void (retained result: {entry.result}).")
+                elif entry != void and (applies or entry.pair == pair):
+                    raise ValueError(f"Retained SPRT record for {entry.label} conflicts with "
+                                     f"its committed void (retained result: {entry.result}).")
             for attempt in unchecked:
                 entry = saved_attempt(repository, run, attempt, retained, directory)
                 if entry is None:

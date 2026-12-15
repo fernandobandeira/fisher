@@ -861,19 +861,22 @@ determines the result.
 | Continuation with `previous_run` | The run you name played games and has **no verdict yet**. Its games must still be available. A final result or an outstanding plan without a row for these revisions blocks play. |
 | Recovery with `replay_run` | The same test and view, with no non-void result for the run being recovered. |
 | Other hosted replay | A [declared qualification](#qualification-declarations) matching the source run. |
-| “Re-run all jobs” or “Re-run failed jobs” | Every earlier attempt of this run recorded void. The original request must still match and pass the checks above. |
+| “Re-run all jobs” or “Re-run failed jobs” | Each earlier attempt of this run needs a recorded void, either directly or through recovery. The original request must still match and pass the checks above. |
 
 For continuations and recoveries, the plan job checks every run back
 to opening 1. Any competing continuation must have recorded void.
-Conflicting records block the pair. If older workflows played two
-independent tests of the pair without recording either, neither can
-be recovered by replay and the pair stays blocked.
+If a retained result contradicts a merged void for the same run and
+attempt, the plan job blocks every pair the two records name. The void
+can come from the attempt itself or from a recovery. If older workflows
+played two independent tests of the pair without recording either,
+neither can be recovered by replay and the pair stays blocked.
 
 On a rerun, each playing job checks the request before play and the
 record job checks it before printing a row. Actions can list earlier
-jobs again. If a failed partial rerun carried over the plan and playing
-jobs without new games or a new row, the original result stands.
-Recover the original attempt if it still lacks a row.
+jobs again. If a partial rerun carries over the plan and its jobs are
+canceled or refused before play with no new artifacts, the original
+result stands. If the original attempt has a saved plan and no row,
+recover that attempt.
 
 If a partial rerun played games, only its own ranges count for that
 attempt, even during recovery. A continuation adds them to the earlier
@@ -884,6 +887,9 @@ The original run still needs a recorded void for every earlier
 attempt before it can rerun.
 
 - Planning failed before producing a plan and nothing played.
+- Actions shows a setup failure or cancellation before the planning
+  step succeeded. Downstream jobs were skipped and there is no evidence
+  of a saved plan, play or a record.
 - The plan job failed and Actions shows that the plan upload failed.
   There was no play, no record and no artifact contradicting that failure.
 - Actions canceled the run before any jobs started and lists no artifacts.
@@ -902,8 +908,10 @@ A GitHub error or an inconsistent list of runs or artifacts stops
 planning. Dispatch again once the error clears.
 
 If the plan job succeeded or play began and no plan, record or recovery
-survives, `Missing SPRT history` blocks every new dispatch. This also
-applies to a successful run with neither listed jobs nor surviving evidence.
+survives, `Missing SPRT history` blocks every new dispatch. The same
+block applies if Actions canceled the run after the planning step
+succeeded and no evidence survives, or if a successful run has neither
+listed jobs nor surviving evidence.
 
 Check the named run and attempt against [`sprt-records.tsv`](sprt-records.tsv).
 If you can verify the printed row, restore it in a
@@ -942,10 +950,14 @@ revisions, test and view against the declaration at the dispatched
 commit. The replay declaration must already be present at the commit
 that dispatched the first run of those games.
 
-For a declared replay, set `replay_run` to the playing run with the
-final result for the match named in `reads`. Read the full chain from
-opening 1. Never use a recovery replay as the source. An earlier run
-with **no verdict yet** remains ineligible even after the match ends.
+For the first reading under a replay declaration, set `replay_run` to
+the playing run with the final result for the match named in `reads`.
+Read the full chain from opening 1. A recovery replay or an earlier
+run with **no verdict yet** cannot supply that first reading.
+
+To [recover the reading](#record-and-artifacts), set `replay_run` to
+the last replay that saved a plan and printed no row. Keep the same
+test and view.
 
 One declaration covers one match. A continuation or recovery inherits
 its declaration, so you can leave `qualification` blank. The

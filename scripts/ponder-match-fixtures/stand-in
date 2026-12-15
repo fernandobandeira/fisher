@@ -63,8 +63,8 @@ FAULTS = {
 SEARCH_SECONDS = 0.001
 EXIT_AT_GO = 6
 DUPLICATE_AT_ANSWER = 3
-# Far past the clock, so that no delay of the script can cover it.
-OVERRUN_SECONDS = 0.5
+# Past the clock, with time for the runner to read the reply before the hang wait ends.
+OVERRUN_SECONDS = 0.25
 # Twice the 250 ms of rule 3, so that no delay of the script can cover it.
 SLOW_STOP_SECONDS = 0.5
 # Within a 200 ms clock, but not once the script has spent 160 ms writing the go.

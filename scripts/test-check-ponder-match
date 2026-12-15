@@ -80,11 +80,15 @@ def has_exited(pid):
 
 
 @contextlib.contextmanager
-def fixture_reply_clock(live_moves, live_stops):
+def fixture_reply_clock(live_moves, live_stops, live_ponderhits):
     judge_move = MATCH.judge_move
     judge_stop = MATCH.PonderRecord.judge_stop_answer
 
     def judge_fixture_move(board, record, clock):
+        # The next go ponder may already be in the record. Identify the command that
+        # started this move's clock by its stamp.
+        if live_ponderhits and (record.move_started, "<<", "ponderhit") in record.lines:
+            return judge_move(board, record, clock)
         observed = record.last_bestmove
         if observed is None or record.move_started is None or observed[0] < record.move_started:
             return judge_move(board, record, clock)
@@ -137,14 +141,14 @@ class StandInMatches(unittest.TestCase):
         self.directory = Path(temporary.name)
 
     def play(self, fault, concurrency=2, openings=None, allow_terminal=False, games=2, *,
-             live_moves=False, live_stops=False, **waits):
+             live_moves=False, live_stops=False, live_ponderhits=False, **waits):
         evidence = Path(tempfile.mkdtemp(dir=self.directory)) / fault
         output = io.StringIO()
         waits = {"HANG_SECONDS": FIXTURE_HANG_SECONDS, "START_SECONDS": FIXTURE_WAIT_SECONDS,
                  "READY_SECONDS": FIXTURE_WAIT_SECONDS, "QUIT_SECONDS": FIXTURE_WAIT_SECONDS, **waits}
         with contextlib.ExitStack() as stack:
             stack.enter_context(contextlib.redirect_stdout(output))
-            stack.enter_context(fixture_reply_clock(live_moves, live_stops))
+            stack.enter_context(fixture_reply_clock(live_moves, live_stops, live_ponderhits))
             for name, seconds in waits.items():
                 stack.enter_context(patch.object(MATCH, name, seconds))
             passed = MATCH.play_match(
@@ -174,8 +178,31 @@ class StandInMatches(unittest.TestCase):
         self.assert_fails_with("ponder-at-once", "bestmove while pondering")
 
     def test_overrunning_the_clock_after_ponderhit_fails(self):
-        summary = self.assert_fails_with("overrun-after-ponderhit", "loss on time", live_moves=True)
+        sent, judge_move = MATCH.PonderRecord.sent, MATCH.judge_move
+        ponderhits = set()
+        losses = []
+
+        def record_ponderhit(record, moment, dispatch, line):
+            previous = record.ponderhits
+            sent(record, moment, dispatch, line)
+            if record.ponderhits > previous:
+                ponderhits.add((record, moment))
+
+        def judge_ponderhit_reply(board, record, clock):
+            try:
+                return judge_move(board, record, clock)
+            except MATCH.GameFault as fault:
+                if fault.kind == "loss on time" and (record, record.move_started) in ponderhits:
+                    losses.append(fault.detail)
+                raise
+
+        with patch.object(MATCH.PonderRecord, "sent", record_ponderhit), \
+                patch.object(MATCH, "judge_move", judge_ponderhit_reply):
+            summary = self.assert_fails_with("overrun-after-ponderhit", "loss on time", live_ponderhits=True)
         self.assertIn("\nClock not judged: 0\n", summary)
+        self.assertRegex(summary, r"\nponderhit sent while an engine pondered: [1-9]\d*\n", summary)
+        self.assertEqual(len(losses), 1, summary)
+        self.assertIn(f"\nFirst failed game: 1: loss on time: {losses[0]}\n", summary, summary)
 
     def test_an_illegal_ponder_move_fails(self):
         self.assert_fails_with("illegal-ponder-move", "illegal ponder move")
@@ -229,6 +256,8 @@ class StandInMatches(unittest.TestCase):
     def test_a_slow_answer_to_stop_fails(self):
         summary = self.assert_fails_with("slow-answer-to-stop", "late answer to stop", live_stops=True)
         self.assertIn("\nStop answer not judged: 0\n", summary)
+        self.assertRegex(summary, r"\nFirst failed game: 1: late answer to stop: "
+                                  r"'bestmove [^'\n]+' came \d+\.\d ms after stop,", summary)
 
     def test_an_engine_that_does_not_declare_ponder_fails(self):
         passed, summary = self.play("no-ponder-option")
@@ -739,6 +768,39 @@ class MoveJudgement(unittest.TestCase):
                 self.assertEqual(MATCH.position_of(line).fen(), fen)
 
 
+class GameClocks(unittest.TestCase):
+    def test_each_move_credits_the_increment_to_its_own_clock(self):
+        moves = iter(("f2f3", "e7e5", "g2g4", "d8h4"))
+        limits = []
+
+        class Protocol:
+            def __init__(self, record):
+                self.record = record
+
+            async def play(self, board, limit, *, ponder, game):
+                limits.append((board.turn, limit.white_clock, limit.black_clock))
+                started = float(len(limits))
+                self.record.sent(started, 0.0, "go")
+                self.record.received(started + 0.125, f"bestmove {next(moves)}", 0.0)
+
+            async def ping(self):
+                pass
+
+        game = MATCH.GameReport(1, "1a", "1b", chess.STARTING_FEN)
+        engines = {}
+        for color, name in ((chess.WHITE, game.white), (chess.BLACK, game.black)):
+            record = MATCH.PonderRecord()
+            engines[color] = MATCH.Engine(name, [], None, protocol=Protocol(record), record=record)
+        asyncio.run(MATCH.play_game(game, engines, MATCH.TimeControl(1.0, 0.25)))
+        self.assertEqual(game.ending, "checkmate", game.detail)
+        self.assertEqual(limits, [
+            (chess.WHITE, 1.0, 1.0),
+            (chess.BLACK, 1.125, 1.0),
+            (chess.WHITE, 1.125, 1.125),
+            (chess.BLACK, 1.25, 1.125),
+        ])
+
+
 # After 1. e4 the pondered position, with Black to move.
 PONDERED = "position startpos moves e2e4"
 
@@ -840,6 +902,41 @@ class PonderRecords(unittest.TestCase):
         record.sent(1.2, 0.0, "position startpos moves e2e4 d7d5")
         record.sent(1.3, 0.0, "go wtime 1 btime 1")
         self.assertEqual(record.move_started, 1.3)
+
+    def test_the_next_move_gets_a_new_clock_origin(self):
+        board = chess.Board()
+        record = MATCH.PonderRecord()
+        record.begin_move()
+        record.sent(1.0, 0.0, "go wtime 1000 btime 1000")
+        record.received(1.0625, "bestmove e2e4", 0.0)
+        record.waiting_for_move = False
+        self.assertEqual(record.move_started, 1.0)
+        move, used = MATCH.judge_move(board, record, 1.0)
+        self.assertEqual(used, 0.0625)
+        board.push(move)
+        board.push_uci("e7e5")
+
+        record.sent(2.0, 0.0, "position startpos moves e2e4 e7e5")
+        record.sent(2.0, 0.0, "go ponder wtime 1000 btime 1000")
+        record.begin_move()
+        record.sent(3.0, 0.0, "ponderhit")
+        record.received(3.125, "bestmove g1f3", 0.0)
+        self.assertEqual(record.move_started, 3.0)
+        self.assertEqual(MATCH.judge_move(board, record, 1.0),
+                         (chess.Move.from_uci("g1f3"), 0.125))
+
+    def test_the_next_stop_gets_a_new_clock_origin(self):
+        record = MATCH.PonderRecord()
+        for stopped_at, answered_at, waited in ((1.0, 1.0625, 0.0625), (3.0, 3.125, 0.125)):
+            with self.subTest(stopped_at=stopped_at):
+                record.sent(stopped_at - 0.25, 0.0, PONDERED)
+                record.sent(stopped_at - 0.125, 0.0, "go ponder wtime 1000 btime 1000")
+                record.sent(stopped_at, 0.0, "stop")
+                self.assertEqual(record.stop_sent, stopped_at)
+                record.received(answered_at, "bestmove e7e5", 0.0)
+                self.assertIsNone(record.stop_sent)
+                self.assertEqual(faults_of(record), [])
+                self.assertEqual(record.longest_stop_answer, waited)
 
     def stopped(self, answer, waited=0.1, read_delay=0.0, write=0.0, position=PONDERED):
         record = MATCH.PonderRecord()

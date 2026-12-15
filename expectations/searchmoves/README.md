@@ -54,6 +54,7 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`syzygy-reference.txt`](syzygy-reference.txt) | Its output, with the date the values were taken: every root move of the four roots with its rank and table score, or that it has no result or reads a broken table, and for each search the eligible root moves and the records derived. |
 | [`syzygy-generator-lists.tsv`](syzygy-generator-lists.tsv) | fisher-7ehf: the lists `syzygy-ranks.py` derives at the root of `syzygy-partial-coverage.uci` and those it refuses. Input to the generator, not an expected record for fisher: see [The lists `syzygy-ranks.py` refuses](#the-lists-syzygy-rankspy-refuses). |
 | [`syzygy-generator-commands.tsv`](syzygy-generator-commands.tsv) | fisher-7ehf: the form of `go` command `syzygy-ranks.py` takes, and commands outside it that the script refuses as written. Input to the generator, not an expected record for fisher: see [The lists `syzygy-ranks.py` refuses](#the-lists-syzygy-rankspy-refuses). |
+| [`check-syzygy-generator.py`](check-syzygy-generator.py) | fisher-7ehf: the check of `syzygy-ranks.py` itself. It is run by hand and is not part of `scripts/check`: see [Producing the files again](#producing-the-files-again). |
 | [`syzygy-probes.txt`](syzygy-probes.txt) | Stockfish 19's raw input and output for the four tablebase sessions, with the committed tables. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every Stockfish-order session, one fresh process per probe. |
 | [`reference.py`](reference.py) | The plain minimax restricted at the root that gives the scores and principal variations. fisher-esh.2 added the switch `--past-the-horizon` for fisher-esh.3 ([`../past-the-horizon/`](../past-the-horizon/README.md)), and fisher-b2e.2 the switch `--evaluation=tables`; without them the output is unchanged. |
@@ -1048,6 +1049,22 @@ And on nine broken copies of `syzygy-excluded-broken-table.uci`:
 table) and `go depth 2 searchmoves d5b5`, and the two directories of the
 `SyzygyPath` in the other order.
 [`syzygy-probes.txt`](syzygy-probes.txt) says how Stockfish 19 was run.
+
+[`check-syzygy-generator.py`](check-syzygy-generator.py) checks the script
+itself, with the same interpreter and probe:
+
+```sh
+/tmp/syzygy-venv/bin/python -I check-syzygy-generator.py /tmp/syzygy-probe/release/shakmaty-probe
+```
+
+It holds the script to each row of
+[`syzygy-generator-lists.tsv`](syzygy-generator-lists.tsv), confirms that a
+refusal for a missing WDL table leaves `syzygy-reference.txt` as it was, and
+derives the reference again in a temporary directory to compare it byte for
+byte. It takes about a second, prints `OK` and writes no file here.
+Neither `scripts/check` nor any workflow runs it, so a change that breaks
+the script fails no gate. Run it by hand after any change to
+`syzygy-ranks.py`, to the two staged input files or to the four sessions.
 
 ### The owner's table and a root in the tablebase
 

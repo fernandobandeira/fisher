@@ -117,17 +117,28 @@ every row of the latter once, in release
 ignored otherwise), because walking the 6-piece roots past the horizon at
 depth 3 for every mutant pushed a mutation part past its limit. That test
 is not wholly apart from fisher's code: the reference scores the horizon,
-and stands pat past it, with the crate's own evaluator, `search::material`,
-so a mutant of `material` changes the scores it computes. Running it once
-rests on the tests that stay per mutant catching every such mutant (the
-stopping form on all 655 rows and the form past the horizon to depth 2,
-both through `material`, and the crate's own tests of it, such as the rook
-capture pinned to cp 500 in `crates/search/tests/search.rs`), and on the
-mutation verdict of #239's head, which the pull request records. The
+and stands pat past it, with the crate's own evaluation, so a mutant of
+that evaluation changes the scores the reference computes. As staged on
+2026-12-03 the evaluation was `search::material`, the material count.
+Running the test once rested on the tests that stay per mutant catching
+every such mutant (the stopping form on all 655 rows and the form past the
+horizon to depth 2, both through `material`, and the crate's own tests of
+it, such as the rook capture pinned to cp 500 in
+`crates/search/tests/search.rs`), and on the mutation verdict of #239's
+head, which the pull request records. The
 literal score, variation, `bestmove` and `tbhits` follow the rules of
 [`../search/README.md`](../search/README.md#the-sessions), with the count of
 remembered scores widened to a position probed at one remaining depth and
 not at another.
+
+Since fisher-b2e.4 (#292, `21772ab9`, 2026-12-07) the crate has no
+`material`. Its evaluation is `evaluate` in
+`crates/search/src/evaluation.rs`, by PeSTO's piece-square tables, and the
+reference scores the horizon and stands pat through it. The same tests stay
+per mutant. `free_capture_scores_the_material_left_under_the_tables` in
+`crates/search/tests/search.rs` pins the rook capture to cp 521. The
+verdict of #239's head covered `material`. This README records no mutation
+verdict that covers `evaluate`.
 
 The table gives each session as staged on 2026-12-03, for a search that
 stops at the horizon and scores there by the material count.
@@ -179,6 +190,16 @@ follows. Each option has its own session, so no option can hide another:
 | `during-search-rule` | `Syzygy50MoveRule false` | cursed-capture, depth 2 | cp 1 | cp 19999 |
 
 `options.py` writes nothing when the two searches would give the same records.
+
+The scores in this table are those staged on 2026-12-03, for a search that
+stops at the horizon and scores there by the material count. The
+[active sessions](../../uci/syzygy/options/) search past the horizon under
+PeSTO's piece-square tables (fisher-b2e.3, active since `21772ab9`). Their
+comments give cp 314 at depth 1 and cp 398 at depth 2 for the applied value
+of `during-search-limit` and of `during-search-probe-depth`, where the
+staged comments gave cp 400 and cp 300. The kept score of those two is
+still cp 19999. In `during-search-rule` the kept score at depth 2 is now
+cp 33 and the applied score is still cp 19999.
 
 ## What the checks were seen to do
 
@@ -367,6 +388,18 @@ refuses another evaluation. Without the switch both use
 `--evaluation=material`, the material count of the 2026-12-03 staging:
 they write the cp 300 and cp 400 above, and the four files differ from the
 committed ones.
+
+Such a run writes those four files byte for byte as #239 staged them on
+2026-12-03 (`ee1619ce`). It does not write that whole staging again, as a
+run on 2026-12-15 at `9d67d99a` showed. Its 35 search sessions keep the
+records of that day, 25 of them with different comment lines. The six
+sessions of `uci/defaults/` are copies of the active sessions in
+[`../../uci/syzygy/search/`](../../uci/syzygy/search/), which have held
+scores by PeSTO's tables since `21772ab9`. Five of the six differ in
+records from those staged at `ee1619ce`, and `won-capture-castling` does
+not. The three sessions of `past-the-horizon/uci/defaults/` are not
+written at all, because activation moved the directory they were copied
+from.
 
 `sessions` takes about a second and `--past-the-horizon` about seven, and
 both need only python-chess. The hand-written sessions (the handshake,

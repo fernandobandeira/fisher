@@ -56,14 +56,22 @@ def heavy_check_lock():
         os.close(fd)
 
 
-def drain(child, sampler, targets):
+def drain(child, sampler, targets, *, lookup_error=None):
+    def record_lookup_error(error):
+        nonlocal lookup_error
+        if lookup_error is None:
+            lookup_error = error
+
     # The group survives its launcher. Also find tests that detached from
     # the group but still run from one of this workload's target directories.
+    # A failed path lookup leaves ownership uncertain for that PID alone.
     while True:
         root_pid = child.pid if child.poll() is None else None
-        members = list(sampler.members(root_pid, targets()))
+        members = list(sampler.members(root_pid, targets(), on_lookup_error=record_lookup_error))
         group_alive = sampler.group_alive(child.pid)
         if not members and root_pid is None and not group_alive:
+            if lookup_error is not None:
+                raise lookup_error
             return
         if group_alive:
             try:

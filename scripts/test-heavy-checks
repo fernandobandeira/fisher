@@ -2315,18 +2315,18 @@ sys.exit(status)
                                          [Process(124, str(proc / "target/124"), 100)])
                     self.assertEqual(reads, failed_read)
 
-    def staged_coverage_interrupt_drains_after_executable_lookup_error(self):
+    def test_coverage_interrupt_drains_after_executable_lookup_error(self):
         self.check_interrupt_with_darwin_lookup_error("coverage", native=False)
 
-    def staged_mutation_interrupt_drains_after_executable_lookup_error(self):
+    def test_mutation_interrupt_drains_after_executable_lookup_error(self):
         self.check_interrupt_with_darwin_lookup_error("mutation", native=False)
 
     @unittest.skipUnless(sys.platform == "darwin", "Darwin libproc")
-    def staged_darwin_coverage_interrupt_drains_after_executable_lookup_error(self):
+    def test_darwin_coverage_interrupt_drains_after_executable_lookup_error(self):
         self.check_interrupt_with_darwin_lookup_error("coverage", native=True)
 
     @unittest.skipUnless(sys.platform == "darwin", "Darwin libproc")
-    def staged_darwin_mutation_interrupt_drains_after_executable_lookup_error(self):
+    def test_darwin_mutation_interrupt_drains_after_executable_lookup_error(self):
         self.check_interrupt_with_darwin_lookup_error("mutation", native=True)
 
     def check_interrupt_with_darwin_lookup_error(self, check, *, native):

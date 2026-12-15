@@ -11,7 +11,7 @@ from time import monotonic, sleep
 
 from heavy_check import STOP_SIGNALS, adopt_workload_children, drain, reap_adopted_children
 from mutation_order import CONFIG as NEXTEST_CONFIG, read_priorities
-from process_memory import WorkloadProcesses
+from process_memory import DarwinExecutableLookupError, WorkloadProcesses
 
 
 MEMORY_POLL_SECONDS = 0.1
@@ -197,6 +197,7 @@ def watch(command, output, limits, owner, lock_fd, *, adopter=None):
             command, start_new_session=True, pass_fds=(lock_fd,),
             env=mutation_environment(Path.cwd(), copies, os.environ),
         )
+        lookup_error = None
         try:
             while child.poll() is None:
                 started = monotonic()
@@ -206,8 +207,11 @@ def watch(command, output, limits, owner, lock_fd, *, adopter=None):
                 processes = list(sampler.sample(child.pid, targets()))
                 enforce_limits(processes, limits, report, previous_report, log)
                 sleep(max(0, started + MEMORY_POLL_SECONDS - monotonic()))
+        except DarwinExecutableLookupError as error:
+            lookup_error = error
+            raise
         finally:
-            drain(child, sampler, targets)
+            drain(child, sampler, targets, lookup_error=lookup_error)
             if adopter is not None:
                 reap_adopted_children(child)
         return child.wait()

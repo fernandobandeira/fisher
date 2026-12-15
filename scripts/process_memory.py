@@ -14,6 +14,10 @@ class Process(NamedTuple):
     memory_kib: int
 
 
+class DarwinExecutableLookupError(OSError):
+    """An unexpected failure reading a Darwin process's executable path."""
+
+
 class RusageInfoV0(ctypes.Structure):
     # Darwin's struct rusage_info_v0, from <sys/resource.h>.
     _fields_ = [("uuid", ctypes.c_uint8 * 16)] + [
@@ -78,7 +82,9 @@ class DarwinProcesses:
         error = ctypes.get_errno()
         if error in (errno.ESRCH, errno.ENOENT, errno.EPERM, errno.EACCES):
             return ""
-        raise OSError(error, f"libproc could not read executable path for PID {pid}: {os.strerror(error)}")
+        raise DarwinExecutableLookupError(
+            error, f"libproc could not read executable path for PID {pid}: {os.strerror(error)}",
+        )
 
 
 class LinuxProcesses:
@@ -132,7 +138,7 @@ class WorkloadProcesses:
                 continue
         return False
 
-    def members(self, root_pid, targets):
+    def members(self, root_pid, targets, *, on_lookup_error=None):
         if root_pid is None and not targets:
             return
         parents = {}
@@ -158,14 +164,19 @@ class WorkloadProcesses:
             ancestor = pid
             while ancestor and ancestor not in (root_pid, self.adopter_pid):
                 ancestor = parents.get(ancestor)
-            if root_pid is not None and ancestor == root_pid:
-                yield pid, self.platform.executable(pid)
-                continue
+            descendant = root_pid is not None and ancestor == root_pid
             adopted = self.adopter_pid is not None and ancestor == self.adopter_pid and pid != self.adopter_pid
-            if adopted or isinstance(self.platform, DarwinProcesses):
+            if not (descendant or adopted or isinstance(self.platform, DarwinProcesses)):
+                continue
+            try:
                 executable = self.platform.executable(pid)
-                if executable and any(target in Path(executable).parents for target in targets):
-                    yield pid, executable
+            except DarwinExecutableLookupError as error:
+                if on_lookup_error is None:
+                    raise
+                on_lookup_error(error)
+                executable = ""
+            if descendant or (executable and any(target in Path(executable).parents for target in targets)):
+                yield pid, executable
 
     def sample(self, root_pid, targets):
         for pid, executable in self.members(root_pid, targets):

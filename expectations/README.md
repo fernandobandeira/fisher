@@ -879,3 +879,52 @@ positions end to end: FENs of two to seven fields with a misspelled
 except the large move counters, which fisher keeps by the decision on
 fisher-ec3 and python-chess 1.11.2 witnesses, and five verdicts that the
 decisions alone set.
+
+## Guard cancellation
+
+fisher-4lcp, fisher-t0xu, fisher-lkj6 and fisher-uyg7 staged
+[`guard-cancellation.tsv`](guard-cancellation.tsv) on 2026-12-15, before
+the code that has to meet it. It says what the guards that run coverage and
+mutation must do when a stop arrives, or a lookup, a confirmation or a
+cleanup step fails, while a workload is being set up, run, drained or
+replayed. `4d9e6aff` staged 60 records.
+`603d290a` kept them byte for byte and added five. No check reads the file
+at that revision. The same pull request is to add
+`scripts/test-guard-cancellation` to read it.
+
+Skip blank lines and lines starting with `#`. Split each remaining line at
+literal tabs into ten fields in this order. The first four are inputs and
+the other six are expected.
+
+1. `case`: the name of the record.
+2. `scope`: the guard, workload or command the case applies to.
+3. `stop`: the point at which the stop is delivered, or `-` for none.
+4. `input`: what the simulated processes and lookups do.
+5. `result`: `interrupted`, `fail` or `pass`. It is `-` in `inner`, which
+   checks only that its launcher never starts.
+6. `status`: the reported source of a status and its value, or `-`.
+7. `causes`: the diagnostics to keep beside the result, or `-`.
+8. `effect`: what the guard does, such as `drain`, `no-launch` or `prompt`.
+9. `replay`: `signal`, `full` or `-`, for the replay of a coverage log.
+10. `lock`: `held`, `released` or `free`, for a separate waiter after the
+    owner exits, or `-` in `inner`.
+
+In an input field `|` separates alternatives, each expanded on its own. `+`
+combines events or required observations. The 65 records expand to 147
+combinations. The
+comments above each group define its words.
+
+The file sets these limits on what it claims.
+
+- Every case is for inert callbacks and simulated processes. Signal 15, the
+  statuses, bytes, PIDs and time budgets are test inputs. No case asserts a
+  bound in real time, an atomic launch, a new ownership rule or a new
+  watchdog policy, and none simulates the reuse of a PID or a group.
+- In `command` and `command-stop` the path error is supplied as a synthetic
+  cleanup diagnostic, because a reaped launcher without targets gives no
+  root for a path scan. `command-list`, `command-list-stop` and
+  `cancelled-list` instead fail, once, the listing of processes that group
+  confirmation on macOS still makes after the launcher is reaped.
+- `held` models an inherited copy of the lock outside the targets. The lock
+  lasts until that copy is closed, and a waiter must then get in. A copy of
+  the lock is no evidence that its holder belongs to the workload.

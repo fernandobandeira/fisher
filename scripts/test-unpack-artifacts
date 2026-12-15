@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Exercise the artifact layout and failed-download cases from fisher-6u85."""
+
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from zipfile import ZipFile, ZipInfo
+
+
+class UnpackArtifacts(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        work = Path(temporary.name)
+        self.archives = work / "zips"
+        self.parts = work / "parts"
+
+    def archive(self, filename, *members):
+        self.archives.mkdir(exist_ok=True)
+        with ZipFile(self.archives / filename, "w") as archive:
+            for member, content in members:
+                archive.writestr(member, content)
+
+    def unpack(self, expected_status):
+        result = subprocess.run(
+            [sys.executable, "-I", str(Path(__file__).with_name("unpack-artifacts")),
+             self.archives, self.parts],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, expected_status, result.stderr)
+        return result.stderr
+
+    def test_no_matches_leaves_consumer_path_absent(self):
+        self.unpack(0)
+        self.assertFalse(self.parts.exists())
+
+    def test_single_match_has_its_own_directory(self):
+        self.archive("clock-match-1.zip", ("games.pgn", "first part"))
+        self.unpack(0)
+        self.assertEqual(list(self.parts.iterdir()), [self.parts / "clock-match-1"])
+        self.assertEqual((self.parts / "clock-match-1/games.pgn").read_text(), "first part")
+
+    def test_multiple_matches_keep_names_and_separate_files(self):
+        self.archive("clock-match-1.zip", ("games.pgn", "first part"))
+        self.archive("clock-match-unexpected.zip", ("games.pgn", "other evidence"))
+        self.unpack(0)
+        self.assertEqual(
+            {path.parent.name: path.read_text() for path in self.parts.glob("*/games.pgn")},
+            {"clock-match-1": "first part", "clock-match-unexpected": "other evidence"},
+        )
+
+    def test_invalid_archives_leave_good_siblings_available(self):
+        self.archive("artifact", ("games.pgn", "unnamed"))
+        self.archive("...zip", ("part.json", "unsafe name"))
+        self.archive("clock-match-2.zip", ("part.json", "truncated"))
+        broken = self.archives / "clock-match-2.zip"
+        broken.write_bytes(broken.read_bytes()[:-22])
+        self.archive("clock-match-3.zip", ("part.json", "valid file"),
+                     ("../../escape", "outside the artifact directory"))
+        nameless = ZipInfo("file")
+        nameless.filename = ""
+        self.archive("clock-match-4.zip", (nameless, "no member name"))
+        self.archive("clock-match-5.zip", ("games.pgn", "intact sibling"))
+        diagnostics = self.unpack(1)
+        for filename in ("artifact", "...zip", "clock-match-2.zip", "clock-match-3.zip", "clock-match-4.zip"):
+            self.assertIn(repr(filename), diagnostics)
+        self.assertTrue((self.parts / ".unidentified-artifact").is_file())
+        for part in ("clock-match-2", "clock-match-3", "clock-match-4"):
+            self.assertEqual(list((self.parts / part).iterdir()), [])
+        self.assertEqual((self.parts / "clock-match-5/games.pgn").read_text(), "intact sibling")
+        self.assertFalse((self.parts.parent / "escape").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

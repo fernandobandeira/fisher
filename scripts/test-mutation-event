@@ -25,7 +25,7 @@ class EventIsolation(unittest.TestCase):
         self.write(WORKFLOW, self.workflow)
         self.write("scripts/check-mutants", "#!/usr/bin/env python3\nimport mutation_watchdog\n")
         self.write("scripts/mutation_watchdog.py", "")
-        for path in ("install-rust-toolchain", "classify-prose-pr"):
+        for path in ("install-rust-toolchain", "classify-prose-pr", "unpack-artifacts"):
             self.write(f"scripts/{path}", "")
 
     def write(self, path, contents):

@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Restore the artifact directories expected by the workflow joins."""
+
+import argparse
+from pathlib import Path, PurePosixPath
+import sys
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+
+def unpack(archive, destination):
+    # download-artifact uses "artifact" when the response has no filename.
+    name = archive.name.removesuffix(".zip")
+    if (name == archive.name or name in ("", ".", "..") or "\\" in name
+            or archive.is_symlink() or not archive.is_file()):
+        # Keep the failed download visible to joins that check for extra artifacts.
+        destination.mkdir(parents=True, exist_ok=True)
+        (destination / ".unidentified-artifact").touch()
+        raise ValueError("expected a ZIP named for its artifact")
+
+    part = destination / name
+    # v4 leaves the named directory on a failed download. Keep that identity
+    # visible, including for a corrupt extra archive when all required parts exist.
+    part.mkdir(parents=True)
+
+    # Publish files only after the ZIP has been extracted and checked for CRC errors.
+    # A temporary directory beside the destination keeps the rename on one filesystem.
+    with TemporaryDirectory(dir=destination.parent) as temporary:
+        extracted = Path(temporary) / "part"
+        extracted.mkdir()
+        with ZipFile(archive) as contents:
+            for member in contents.infolist():
+                filename = member.orig_filename
+                path = PurePosixPath(filename)
+                if not filename or path.is_absolute() or ".." in path.parts or "\\" in filename or "\0" in filename:
+                    raise ValueError(f"invalid ZIP member path {filename!r}")
+            contents.extractall(extracted)
+        extracted.rename(part)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archives", type=Path)
+    parser.add_argument("destination", type=Path)
+    args = parser.parse_args()
+
+    if not args.archives.exists():
+        return 0
+
+    failed = False
+    for archive in sorted(args.archives.iterdir()):
+        try:
+            unpack(archive, args.destination)
+        except Exception as error:
+            # A broken ZIP or a filesystem error can still leave other parts available.
+            print(f"Could not unpack {archive.name!r}: {error}", file=sys.stderr)
+            failed = True
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

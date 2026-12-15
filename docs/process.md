@@ -144,12 +144,12 @@ Once both runs have ended, work through these steps on the reviewed head, before
    |---|---|---|
    | `mutation` | `success` | absent |
    | `mutation deferred (draft)` | absent | `success` |
-   | `check`, `coverage` | `success` | `success`, or `cancelled` with a stated reason |
+   | `check`, `coverage` | `success` | `success`, or `cancelled` with an empty `failed_steps` list and an annotation naming who cancelled the run |
    | `classify` | `success`, or `skipped` after a base change | the same |
    | `mutation-part`, `mutation-main-ref`, `mutation (full workspace)` | `skipped` | `skipped` |
 
    - **`skipped` after a base change.** The workflow skips `classify` only for an edit that changes the PR's base, and `coverage` then runs in full. Accept the skip only when the timeline read under [the events on a head](#the-events-on-a-head) lists `base_ref_changed` as the latest event no later than the run's creation, and the run's one `pull_requests` entry has the PR's current base as `base.ref`.
-   - **`cancelled` with a stated reason.** A cancelled job with no failed step does not say why it stopped. Read all the annotations of each cancelled draft job by its `id`.
+   - **Cancelled draft jobs.** If `failed_steps` lists any step, stop both landing and recovery, even if an annotation names who cancelled the run. An empty list alone cannot explain the cancellation. Read all the annotations of each cancelled draft job by its `id`.
 
      ```sh
      gh api --paginate 'repos/{owner}/{repo}/check-runs/<job-id>/annotations?per_page=100' --jq '.[].message'

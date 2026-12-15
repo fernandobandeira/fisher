@@ -272,16 +272,39 @@ jobs:
         with:
           tool: cargo-mutants@27.1.0,cargo-nextest@0.9.152
           fallback: none
-      - env:
+      - id: mutation
+        env:
           PART: ${{ matrix.part }}
         run: scripts/check-mutants --jobs 4 --scope full --shard "$PART/$MUTATION_PARTS" --output target/mutation-part
       - name: Include the watchdog kill log in the part report
+        id: part-report
         if: ${{ !cancelled() }}
+        env:
+          MUTATION_OUTCOME: ${{ steps.mutation.outcome }}
         run: |
-          mkdir -p target/mutation-part/mutants.out
-          cp target/mutation-part/memory-kills.log target/mutation-part/mutants.out/
+          report=target/mutation-part/mutants.out
+          kill_log=target/mutation-part/memory-kills.log
+          status=0
+          if [ -f "$kill_log" ]; then
+            (
+              mkdir -p "$report" && temporary_log=$(mktemp "$report/.memory-kills.XXXXXX") || exit "$?"
+              trap 'rm -f "$temporary_log" || :' EXIT
+              cp "$kill_log" "$temporary_log" &&
+                python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' \
+                  "$temporary_log" "$report/memory-kills.log"
+            ) || status=$?
+          elif [ "$MUTATION_OUTCOME" = success ]; then
+            echo "::error::The mutation part succeeded without $kill_log."
+            status=1
+          else
+            echo "The mutation part failed before the watchdog started."
+          fi
+          if [ -d "$report" ] && [ -n "$(find "$report" -type f ! -path '*/.*' -print -quit)" ]; then
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          fi
+          exit "$status"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.part-report.outputs.available == 'true' }}
         with:
           name: mutation-part-${{ matrix.part }}
           path: target/mutation-part/mutants.out/

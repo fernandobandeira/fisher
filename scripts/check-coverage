@@ -350,7 +350,7 @@ def defer_replay_interrupt():
     try:
         with stop_handlers(remember):
             yield
-    except (OSError, subprocess.CalledProcessError) as error:
+    except COVERAGE_ERRORS as error:
         failure = error
         raise
     finally:

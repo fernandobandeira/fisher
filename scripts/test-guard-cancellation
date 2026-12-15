@@ -293,9 +293,10 @@ class RestoreTests(unittest.TestCase):
 
 
 class FailureDuringStopTests(unittest.TestCase):
-    def check_coverage_failure(self, other, stop_at, unconfirmed, *, failing=None, stop_in="search"):
+    def check_coverage_failure(self, other, stop_at, unconfirmed, *,
+                               failing=None, stop_in="search", invalid_search=None):
         entry = runpy.run_path(str(SCRIPTS / "check-coverage"))["entry_point"]
-        failing = failing or other or "search"
+        failing = None if invalid_search else failing or other or "search"
         search = Mock(args=["cargo", "search"], returncode=67 if failing == "search" else 0)
         other_process = Mock(args=["cargo", other], returncode=67 if failing == other else 0,
                              stderr=[f"{other} diagnostic\n"])
@@ -345,12 +346,13 @@ class FailureDuringStopTests(unittest.TestCase):
                            )))
 
             def launch(argv, *, stdout, stderr, pass_fds, **_):
-                stdout.write(b'{"data": []}')
                 if argv == search.args:
+                    stdout.write(invalid_search[0] if invalid_search else b'{"data": []}')
                     if unconfirmed:
                         holder.callback(os.close, os.dup(pass_fds[0]))
                     stderr.write("first search diagnostic\nlast search diagnostic\n")
                     return nullcontext(search)
+                stdout.write(b'{"data": []}')
                 self.assertEqual(argv, other_process.args)
                 return nullcontext(other_process)
 
@@ -369,14 +371,16 @@ class FailureDuringStopTests(unittest.TestCase):
 
             log = shown.getvalue()
             with self.subTest("original crate failure and complete replay"):
-                crate_error = subprocess.CalledProcessError(67, ["cargo", failing])
-                self.assertIn(str(crate_error), log)
                 self.assertIn("first search diagnostic\nlast search diagnostic\n--- end of search coverage output ---", log)
+                expected = invalid_search[1] if invalid_search else str(
+                    subprocess.CalledProcessError(67, ["cargo", failing]),
+                )
+                self.assertIn(expected, log)
             with self.subTest("stop and cleanup evidence"):
                 self.assertEqual(received, stop_at is not None)
                 self.assertEqual("interrupted by signal 15" in log, stop_at is not None, log)
                 self.assertEqual("Fixture lost search cleanup confirmation" in log, unconfirmed, log)
-                self.assertEqual(status, 1 if stop_at or unconfirmed else 67, log)
+                self.assertEqual(status, 1 if stop_at or unconfirmed or invalid_search else 67, log)
             with self.subTest("reported return cause"):
                 if other is not None:
                     self.assertEqual(f"Returning coverage failure for {other}." in log,
@@ -402,6 +406,65 @@ class FailureDuringStopTests(unittest.TestCase):
 
     def test_search_only_exit_with_stop_during_replay(self):
         self.check_coverage_failure(None, "replay", False)
+
+    def test_search_report_validation_with_stop_during_replay(self):
+        for payload, diagnostic in (
+            (b"{bad", "Expecting property name enclosed in double quotes"),
+            (b"{}", "'data'"),
+            (b'{"data": [{"files": [{"filename": "crates/search/src/lib.rs"}]}]}',
+             "Cargo compiled search without"),
+        ):
+            for stop_at in (None, "replay"):
+                with self.subTest(payload=payload, stop_at=stop_at):
+                    self.check_coverage_failure(None, stop_at, False, invalid_search=(payload, diagnostic))
+
+    def test_metadata_exit_with_failed_cleanup(self):
+        entry = runpy.run_path(str(SCRIPTS / "check-coverage"))["entry_point"]
+        for failed_cleanup, stop in ((False, False), (True, False), (True, True)):
+            with self.subTest(failed_cleanup=failed_cleanup, stop=stop), TemporaryDirectory() as directory:
+                with ExitStack() as holder, ExitStack() as stack:
+                    root = Path(directory)
+                    lock = root / "lock"
+                    (root / ".cargo").mkdir()
+                    (root / ".cargo/coverage-floors.json").write_text("{}")
+                    command = ["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"]
+                    child = Mock(args=command, returncode=101)
+                    child.communicate.return_value = ("", None)
+
+                    def launch(argv, *, pass_fds, **_):
+                        self.assertEqual(argv, command)
+                        if failed_cleanup:
+                            holder.callback(os.close, os.dup(pass_fds[0]))
+                        return nullcontext(child)
+
+                    def cleanup(*_):
+                        if stop:
+                            signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+                        if failed_cleanup:
+                            raise OSError(errno.EIO, "fixture metadata lookup failed")
+
+                    shown = stack.enter_context(redirect_stderr(StringIO()))
+                    stack.enter_context(patch.dict(entry.__globals__, dict(
+                        ROOT=root, test_layout_problems=lambda _: [],
+                        run=Mock(return_value=subprocess.CompletedProcess(
+                            [], 0, f"cargo-llvm-cov {entry.__globals__['VERSION']}\n",
+                        )),
+                    )))
+                    stack.enter_context(patch.object(sys, "argv", ["check-coverage"]))
+                    stack.enter_context(patch.object(heavy_check, "LOCK_PATH", lock))
+                    stack.enter_context(patch.object(heavy_check, "sys", SimpleNamespace(platform="darwin")))
+                    stack.enter_context(patch.object(heavy_check, "drain", side_effect=cleanup))
+                    stack.enter_context(patch.object(subprocess, "Popen", side_effect=launch))
+                    stack.enter_context(patch.object(os, "kill", side_effect=AssertionError("Unexpected process signal")))
+                    status = entry()
+                    log = shown.getvalue()
+                    self.assertEqual(status, 1 if failed_cleanup else 101, log)
+                    self.assertEqual("fixture metadata lookup failed" in log, failed_cleanup, log)
+                    self.assertEqual("interrupted by signal 15" in log, stop, log)
+                    self.assertEqual(lock_available(lock), not failed_cleanup)
+                    holder.close()
+                    self.assertTrue(lock_available(lock))
+                    self.assertIn(str(subprocess.CalledProcessError(101, command)), log)
 
     def test_mutation_supervisor_exit_attribution(self):
         install = signal.signal
@@ -455,6 +518,57 @@ class FailureDuringStopTests(unittest.TestCase):
 
 
 class DarwinGroupDenialTests(unittest.TestCase):
+    def test_denied_member_does_not_skip_already_identified_members(self):
+        child = Mock(pid=41, returncode=0)
+        child.poll.return_value = 0
+        sampler = object.__new__(WorkloadProcesses)
+        sampler.adopter_pid = None
+        sampler.platform = Mock(spec=DarwinProcesses)
+        sampler.platform.pids.return_value = [42, 50, 51, 52]
+        sampler.platform.live_parent.return_value = 1
+        lookup = DarwinExecutableLookupError(errno.EIO, "fixture lookup failed for PID 42", 42)
+
+        def executable(pid):
+            if pid == 42:
+                raise lookup
+            return "/fixture/target/worker" if pid in (50, 51) else "/elsewhere/worker"
+
+        def kill(pid, _signal):
+            if pid == 50:
+                raise PermissionError(errno.EPERM, "fixture member signal denied")
+            self.assertEqual(pid, 51)
+
+        sampler.platform.executable.side_effect = executable
+        with TemporaryDirectory() as directory, ExitStack() as holder, ExitStack() as stack:
+            lock = Path(directory) / "lock"
+
+            def launch(_argv, *, pass_fds, **_):
+                holder.callback(os.close, os.dup(pass_fds[0]))
+                return nullcontext(child)
+
+            stack.enter_context(patch.object(heavy_check, "LOCK_PATH", lock))
+            stack.enter_context(patch.object(heavy_check, "sys", SimpleNamespace(platform="darwin")))
+            stack.enter_context(patch.object(heavy_check, "WorkloadProcesses", return_value=sampler))
+            stack.enter_context(patch.object(subprocess, "Popen", side_effect=launch))
+            stack.enter_context(patch.object(os, "killpg", side_effect=AssertionError("Unexpected group signal")))
+            stack.enter_context(patch.object(os, "getpgid", return_value=99))
+            stack.enter_context(patch.object(heavy_check, "sleep", side_effect=AssertionError("Unexpected drain retry")))
+            send = stack.enter_context(patch.object(os, "kill", side_effect=kill))
+            with heavy_check.heavy_check_lock():
+                with self.assertRaises(OSError) as caught:
+                    with heavy_check.workload(["fixture"], targets=(Path("/fixture/target"),)):
+                        pass
+            self.assertFalse(lock_available(lock))
+            holder.close()
+            self.assertTrue(lock_available(lock))
+        with self.subTest("only confirmed members, each signalled once"):
+            self.assertEqual([call.args for call in send.call_args_list], [(50, signal.SIGKILL), (51, signal.SIGKILL)])
+        with self.subTest("lookup and denied member diagnostics"):
+            self.assertEqual(caught.exception.errno, errno.EIO)
+            self.assertIn(str(lookup), str(caught.exception))
+            self.assertIn("fixture member signal denied", str(caught.exception))
+            self.assertIn("PID 50", str(caught.exception))
+
     def deny_group_signal(self, launcher_states, group_state, *, prior_error=None, real_exit=False):
         child = object.__new__(heavy_check.POPEN) if real_exit else Mock()
         child.pid = 41

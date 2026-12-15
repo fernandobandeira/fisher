@@ -25,11 +25,14 @@ POPEN = subprocess.Popen
 
 
 class DrainFailure(OSError):
-    """The distinct failures observed while draining one workload."""
+    """Cleanup errors and any command failure observed before cleanup."""
 
     def __init__(self, failures):
-        self.failures = failures
-        super().__init__(*failures[0].args)
+        self.failures = tuple(
+            cause for error in failures
+            for cause in (error.failures if isinstance(error, DrainFailure) else (error,))
+        )
+        super().__init__(*self.failures[0].args)
 
     def __str__(self):
         return " ".join(map(str, self.failures))
@@ -160,13 +163,11 @@ def drain(child, sampler, targets, *, lookup_error=None):
         if isinstance(error, DarwinProcessStateError):
             unknown_state.add(error.pid)
 
-    def raise_drain_errors(terminal_error=None):
-        errors = list(lookup_errors.values())
-        if terminal_error is not None:
-            errors.append(terminal_error)
+    def raise_drain_errors(*terminal_errors):
+        errors = (*lookup_errors.values(), *terminal_errors)
+        if len(errors) > 1:
+            raise DrainFailure(errors)
         if errors:
-            if len(errors) > 1:
-                raise DrainFailure(errors)
             raise errors[0]
 
     def denied_darwin_group_exited():
@@ -227,13 +228,21 @@ def drain(child, sampler, targets, *, lookup_error=None):
                     raise_drain_errors(error)
             if root_pid is None:
                 signalled_reaped_group = True
+        denied = []
         for pid in members:
             try:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+            except PermissionError as error:
+                if not darwin:
+                    raise
+                denied.append(PermissionError(error.errno, f"Could not signal workload PID {pid}: {error.strerror}"))
             if pid in unknown_state:
                 signalled.add(pid)
+        if denied:
+            # Finish this list of confirmed members, then stop with cleanup unconfirmed.
+            raise_drain_errors(*denied)
         sleep(0.025)
 
 
@@ -396,12 +405,21 @@ def run(command, *, check=False, capture_output=False, **kwargs):
         return subprocess.run(command, check=check, capture_output=capture_output, **kwargs)
     if capture_output:
         kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    with workload(command, **kwargs) as child:
-        stdout, stderr = wait_cancellably(child.communicate)
-        result = subprocess.CompletedProcess(command, child.returncode, stdout, stderr)
-        if check:
-            result.check_returncode()
-        return result
+    result = None
+    try:
+        with workload(command, **kwargs) as child:
+            stdout, stderr = wait_cancellably(child.communicate)
+            result = subprocess.CompletedProcess(command, child.returncode, stdout, stderr)
+    except OSError as error:
+        if result is None or not result.returncode:
+            raise
+        failure = subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
+        if isinstance(error, WorkloadInterrupted):
+            raise error.with_failure(failure) from error
+        raise DrainFailure((error, failure)) from error
+    if check:
+        result.check_returncode()
+    return result
 
 
 def check_output(command, **kwargs):

@@ -1,0 +1,83 @@
+# 2026-12-14. PR #357 review, fisher-r6y D78, D79 and D82, fisher-57e.1 clarifications.
+# https://github.com/fernandobandeira/fisher/blob/eef9f692/.github/workflows/clocked-sprt.yml
+# Each row starts with its own history. One revision pair, attempt 1, no qualification.
+# Unless indicated, use gain, measured view, one pair per playing run, starting at 1.
+# Open means "no verdict yet". Unrecorded runs keep the plan and games in Actions.
+# Refused plans emit neither plan nor matrix. A blocker is a required run ID in the error.
+# Audit appends the specified recovery row to the committed history after the real records.
+history	operation	run	source	first	pairs	test	view	expected	blocker
+# 110 unrecorded. Its matching recovery 500 is also unrecorded. Recover the last link.
+pending	replay	501	110	1	1	gain	measured	refuse	500
+pending	replay	501	500	1	1	gain	measured	allow	-
+# Add 501 recovering 500 as open. It counts for 110. Then add open 502 continuing 110.
+recovered	continue	502	110	2	1	gain	measured	allow	-
+continued	continue	503	110	2	1	gain	measured	refuse	502
+# Open 110. Both 111 and 112 continued it at opening 2 and are open in Actions.
+# Neither branch can win by advancing first.
+siblings	continue	113	111	3	1	gain	measured	refuse	112
+siblings	continue	113	112	3	1	gain	measured	refuse	111
+# Committed open 110, void 111 from 110 at opening 2, with 111's games retained.
+# A retry is valid until open 112 takes opening 2. Recovery cannot reopen that fork.
+# Audit 113 as a pass with prior_runs "110 111" recovering playing attempt 1 of 111.
+void-only	continue	113	110	2	1	gain	measured	allow	-
+void-only	replay	113	111	1	2	gain	measured	allow	-
+void-only	audit	113	111	1	2	gain	measured	allow	-
+void-and-open	continue	113	112	3	1	gain	measured	allow	-
+void-and-open	replay	113	111	1	2	gain	measured	refuse	112
+void-and-open	audit	113	111	1	2	gain	measured	refuse	112
+# Committed pass 110. Older replay 111 of 110 changed only the test or only the view
+# to the values below. It has no record. Recovering 111 cannot qualify it retroactively.
+# Audit 500 as open with prior_runs "110 111" recovering replay attempt 1 of 111.
+switched	replay	500	111	1	1	no-loss	measured	refuse	-
+switched	audit	500	111	1	1	no-loss	measured	refuse	-
+switched	replay	500	111	1	1	gain	opponent	refuse	-
+switched	audit	500	111	1	1	gain	opponent	refuse	-
+# Completed dispatch 110, no plan artifact or record. Success with zero jobs cannot
+# prove void, with or without sprt-1-1. A failed planning step with no play or
+# artifacts can be retried.
+range-only	fresh	500	-	1	1	gain	measured	refuse	110
+empty-success	fresh	500	-	1	1	gain	measured	refuse	110
+plan-refused	fresh	500	-	1	1	gain	measured	allow	-
+# Committed void 110. Its retained sprt-record says pass or confirms the void.
+# Only an undisputed void permits fresh play. No other verdict needs downloading.
+void-and-pass	fresh	500	-	1	1	gain	measured	refuse	110
+void-and-void	fresh	500	-	1	1	gain	measured	allow	-
+# Partial reruns of 110. See https://github.com/fernandobandeira/fisher/actions/runs/48910698602/attempts/2
+# Attempt 2 lists successes carried from 1 with new IDs and run_attempt 2 but
+# started_at and completed_at before attempt 2's run_started_at. Keep sprt-plan-1.
+# In retry-pass and retry-missing, plan and play carried over. Only record reran,
+# failed verification and wrote nothing. Attempt 1 had a committed pass or only
+# sprt-1-1 games. Preserve the pass, or recover attempt 1. Other means fresh on
+# an unrelated pair. Refusal for the original pair must cite the pass on attempt 1.
+retry-pass	other	500	-	1	1	gain	measured	allow	-
+retry-pass	fresh	500	-	1	1	gain	measured	refuse	110
+retry-missing	other	500	-	1	1	gain	measured	allow	-
+retry-missing	replay	500	110	1	1	gain	measured	allow	-
+# After a recorded void only plan carried over. Play ran again, record failed.
+# Recovery must read sprt-2-1 from attempt 2, never sprt-1-1 from attempt 1.
+retry-played	replay	500	110	1	1	gain	measured	allow	-
+retry-played	other	500	-	1	1	gain	measured	allow	-
+# A new successful plan in attempt 2 after a void, without a saved plan or row,
+# leaves unknown history. It cannot be dismissed as a carried job.
+new-plan	other	500	-	1	1	gain	measured	refuse	110
+# D79. Before play declare fresh-q (gain, measured, pass) and reading (no-loss,
+# opponent, reads fresh-q, fail). Run 110 is open under fresh-q. In q-final,
+# 111 continued 110 at opening 2 and passed. Request reading. For audit append
+# a fail for reading with the full lineage to the named source. As in the
+# qualification replay 46001289909, read the completed match, never a prefix.
+q-open	replay	500	110	1	1	no-loss	opponent	refuse	110
+q-open	audit	500	110	1	1	no-loss	opponent	refuse	110
+q-final	replay	500	110	1	1	no-loss	opponent	refuse	110
+q-final	audit	500	110	1	1	no-loss	opponent	refuse	110
+q-final	replay	500	111	1	2	no-loss	opponent	allow	-
+q-final	audit	500	111	1	2	no-loss	opponent	allow	-
+# Dispatch 110 failed before play. Planning step succeeded but plan upload failed,
+# the plan job failed, play and record skipped, no artifacts. Neither this nor a
+# cancellation before any job started counts as a recorded void for a rerun.
+upload-failed	fresh	500	-	1	1	gain	measured	allow	-
+# Cancelled 110 with zero jobs. Empty inventory as in
+# https://github.com/fernandobandeira/fisher/actions/runs/49160323699
+# A listed sprt-1-1 proves a playing job existed even if the artifact expired.
+cancelled-empty	fresh	500	-	1	1	gain	measured	allow	-
+cancelled-range	fresh	500	-	1	1	gain	measured	refuse	110
+cancelled-expired	fresh	500	-	1	1	gain	measured	refuse	110

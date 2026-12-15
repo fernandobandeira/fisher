@@ -437,5 +437,12 @@ class HostedSprt(unittest.TestCase):
         )
 
 
+def load_tests(loader, tests, _pattern):
+    from test_sprt_history import SprtHistory
+
+    tests.addTests(loader.loadTestsFromTestCase(SprtHistory))
+    return tests
+
+
 if __name__ == "__main__":
     unittest.main()

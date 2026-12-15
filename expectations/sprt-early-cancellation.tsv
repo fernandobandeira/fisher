@@ -1,0 +1,40 @@
+# 2026-12-15. PR #357 review, fisher-r6y D78, fisher-57e.1 R1, R3, G3–G5 and L1.
+# https://github.com/fernandobandeira/fisher/blob/30838a42/.github/workflows/clocked-sprt.yml
+# gh 2.101.0. These Check jobs show the two cancelled step lists. All SPRT
+# attempts below are simulated, including the variant with skipped steps.
+# https://github.com/fernandobandeira/fisher/actions/runs/49161113437/job/151229981064
+# https://github.com/fernandobandeira/fisher/actions/runs/49157723872/job/151219070116
+# Each row stands alone as in sprt-retry-history.tsv. Fresh tests the same two
+# revisions and other tests an unrelated pair. Refuse means no plan or matrix
+# and an error naming the blocker.
+history	operation	run	source	first	pairs	test	view	expected	blocker
+# Run 110 attempt 1 on main was cancelled. Plan was cancelled with zero steps,
+# only Set up job cancelled, or Set up job cancelled followed by skipped
+# checkout, planning, source upload, plan save and plan upload, respectively.
+# Tables, play and record skipped. No artifacts. For each of these three
+# histories also rerun 110 as attempt 2. Require refusal naming run 110
+# attempt 1 and saying "no recorded void".
+plan-empty	fresh	500	-	1	1	gain	measured	allow	-
+plan-empty	other	500	-	1	1	gain	measured	allow	-
+plan-setup	fresh	500	-	1	1	gain	measured	allow	-
+plan-setup	other	500	-	1	1	gain	measured	allow	-
+plan-setup-skipped	fresh	500	-	1	1	gain	measured	allow	-
+plan-setup-skipped	other	500	-	1	1	gain	measured	allow	-
+# Contradict plan-empty with a successful playing job and Play range, or
+# with a listed but expired sprt-1-1. In plan-setup-skipped instead change
+# only the planning step to success despite the cancelled setup.
+plan-empty-played	other	500	-	1	1	gain	measured	refuse	110
+plan-empty-expired	other	500	-	1	1	gain	measured	refuse	110
+plan-setup-planned	other	500	-	1	1	gain	measured	refuse	110
+# Partial rerun of 110 as in play-empty. Attempt 1 kept sprt-plan-1 and
+# sprt-1-1 but no row. Its successful plan finished before attempt 2 began.
+# In attempt 2 play was cancelled with only Set up job cancelled. Record
+# failed or was cancelled, respectively. No attempt 2 artifacts. Replay
+# must recover attempt 1 from its own games with no new playing ranges.
+play-setup-failed-record	other	500	-	1	1	gain	measured	allow	-
+play-setup-failed-record	replay	500	110	1	1	gain	measured	allow	-
+play-setup-cancelled-record	other	500	-	1	1	gain	measured	allow	-
+play-setup-cancelled-record	replay	500	110	1	1	gain	measured	allow	-
+# As in play-setup-failed-record but append a successful Play range after
+# cancelled setup. Attempt 1's games cannot stand in for missing new games.
+play-setup-played	replay	500	110	1	1	gain	measured	refuse	110

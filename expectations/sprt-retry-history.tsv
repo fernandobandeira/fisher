@@ -1,0 +1,65 @@
+# PR #357 review, fisher-r6y D78 and D79, fisher-57e.1 R1–R5, G3–G5 and L1.
+# As in sprt-history.tsv, each row stands alone. Attempt 1 unless specified.
+# Refuse means no plan or matrix and an error naming the blocker. Other is fresh
+# play on another pair. Audit appends the stated rows after the real records.
+history	operation	run	source	first	pairs	test	view	expected	blocker
+# Commit fresh void 110 with games retained, then fresh open 120 on the same pair.
+# Replay 130 recovers 110 attempt 1. Audit that row as no verdict yet and as pass.
+# Vary only 120 (absent or another pair), or declare fresh-q before 110 as in
+# sprt-recovery-conflicts.tsv and tag only 110. Its recovery inherits fresh-q.
+void-open	replay	130	110	1	1	gain	measured	refuse	120
+void-open	audit-open	130	110	1	1	gain	measured	refuse	120
+void-open	audit-pass	130	110	1	1	gain	measured	refuse	120
+void-alone	replay	130	110	1	1	gain	measured	allow	-
+void-other	replay	130	110	1	1	gain	measured	allow	-
+void-qualified	replay	130	110	1	1	gain	measured	allow	-
+# Instead retain two independent fresh open rows and games in Actions.
+two-open	continue	130	110	2	1	gain	measured	refuse	120
+two-open	continue	130	120	2	1	gain	measured	refuse	110
+# Dispatch 110, no artifacts. Plan job failed at Set up job before checkout,
+# or was cancelled during checkout or planning. Later steps and jobs skipped.
+# The separate dispatch is allowed. Also rerun each as 110 attempt 2 and
+# require refusal naming run 110 attempt 1 and saying "no recorded void".
+setup-failed	fresh	500	-	1	1	gain	measured	allow	-
+checkout-cancelled	fresh	500	-	1	1	gain	measured	allow	-
+planning-cancelled	fresh	500	-	1	1	gain	measured	allow	-
+# Vary planning-cancelled. Planning actually succeeded before cancellation,
+# the steps are unknown (empty list on a failed plan job), sprt-1-1 is expired,
+# or Play range succeeded. None proves failure before play.
+planned-cancelled	other	500	-	1	1	gain	measured	refuse	110
+setup-unknown	other	500	-	1	1	gain	measured	refuse	110
+planning-expired	other	500	-	1	1	gain	measured	refuse	110
+planning-played	other	500	-	1	1	gain	measured	refuse	110
+# Partial rerun of 110, attempt 2. Timestamp the successful plan in attempt 1.
+# Keep sprt-plan-1 and sprt-1-1, no attempt 2 artifacts. Attempt 1 has no row.
+# Replay must use attempt 1 and its games. In play-empty, play was cancelled
+# with zero steps and record failed. In play-skipped, checkout was cancelled,
+# Play range skipped and record cancelled. Cancelled job shape from
+# https://github.com/fernandobandeira/fisher/actions/runs/49161113437
+play-empty	other	500	-	1	1	gain	measured	allow	-
+play-empty	replay	500	110	1	1	gain	measured	allow	-
+play-skipped	other	500	-	1	1	gain	measured	allow	-
+play-skipped	replay	500	110	1	1	gain	measured	allow	-
+# In record-cancelled play also carried over, only record reran and it was
+# cancelled. Attempt 1 has a committed pass. Refusal must cite that pass.
+record-cancelled	other	500	-	1	1	gain	measured	allow	-
+record-cancelled	fresh	500	-	1	1	gain	measured	refuse	110
+# Synthetic single-job rerun. Attempt 1 requested two one-pair ranges and
+# recorded void. Play 1 failed entirely before attempt 2 started. Play 2
+# reran, failed verification and skipped Play range. Record failed. No new play.
+carried-failure	fresh	500	-	1	1	gain	measured	allow	-
+# Run 101 played. Run 102 recovered it. Neither printed a row. Commit only
+# void 103 recovering 102 replay attempt 1, earlier recoveries 101:1:play.
+# Rerun 102 as attempt 2, retaining distinct plans and sprt-source-1 and -2
+# but no row. Replay 104 uses attempt 2's games, no new play. Audit as pass
+# with prior runs 101 102, recovery of replay attempt 2, same earlier recoveries.
+retry-void	rerun	102	101	1	1	gain	measured	allow	-
+retry-void	replay	104	102	1	1	gain	measured	allow	-
+retry-void	audit-pass	104	102	1	1	gain	measured	allow	-
+# Instead predeclare fresh-q and reading as in q-final in sprt-history.tsv.
+# Playing 101 under fresh-q has no row. Unrecorded replay 102 requests reading.
+# Only later does 103 recover 101 as pass. Replay 104 cannot recover 102.
+# Audit a fail with prior runs 101 102, recovery of replay attempt 1 and
+# qualification reading (D79). Refuse for ineligible reading or missing source.
+late-pass	replay	104	102	1	1	no-loss	opponent	refuse	-
+late-pass	audit-fail	104	102	1	1	no-loss	opponent	refuse	-

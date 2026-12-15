@@ -119,6 +119,8 @@ check 'Session restager refusal' 'python3 -I expectations/past-the-horizon/test-
 check 'Advisory database fixtures' 'scripts/test-advisory-db' scripts/test-advisory-db
 check 'Clocked SPRT fixtures' 'scripts/test-clocked-sprt' scripts/test-clocked-sprt
 check 'Hosted SPRT fixtures' 'scripts/test-hosted-sprt' scripts/test-hosted-sprt
+check 'Committed SPRT records' 'scripts/hosted-sprt audit strength/sprt-records.tsv' \
+    scripts/hosted-sprt audit strength/sprt-records.tsv
 check 'Crate boundaries' 'scripts/check-crate-boundaries' scripts/check-crate-boundaries
 check 'Crate source paths' 'scripts/check-source-paths' scripts/check-source-paths
 check Clippy 'cargo clippy --locked --workspace --all-targets --all-features -- -D warnings' \

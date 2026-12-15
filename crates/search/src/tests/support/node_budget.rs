@@ -18,8 +18,8 @@ impl Budget {
 }
 
 thread_local! {
-    // By default, all searches on one test thread share the total.
-    // The per-call limit applies to each search separately.
+    // By default, `with_node_budget` closures on one test thread share the
+    // total. Each closure has its own per-call limit.
     static BUDGET: Cell<Budget> = const { Cell::new(Budget::new(10_000, 5_000)) };
 }
 
@@ -34,15 +34,16 @@ impl Drop for TestBudget {
 /// Set both limits to four times the supplied counts to allow for changes
 /// in legal-move order.
 ///
-/// To measure again, temporarily save the initial `remaining` in `TestBudget`.
+/// To measure each `measured_budget` scope, temporarily save the initial
+/// `remaining` in `TestBudget` when the scope starts.
 /// Each time `with_node_budget` decrements `remaining`, update a maximum in
 /// `Budget` with the closure's `nodes`. Before `TestBudget::drop` restores the
 /// previous limits, print the test name, initial minus current `remaining`
 /// and the maximum.
 ///
-/// The total counts every interrupt check on this thread while these limits
-/// apply, including the check that stops a search. The maximum is the most
-/// checks made through any one `with_node_budget` closure.
+/// The total counts only interrupt checks made through `with_node_budget`
+/// on the test thread during that scope, including the check that stops a
+/// search. The maximum is the most checks made through any one closure.
 ///
 /// Run both suites without ignored tests on the revision being measured.
 /// `cargo test --locked --profile mutation -p search --lib --test search -- --nocapture --test-threads=1`

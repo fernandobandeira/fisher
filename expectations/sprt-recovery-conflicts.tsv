@@ -1,0 +1,46 @@
+# PR #357 review, fisher-r6y D78 and D79, fisher-57e.1 R1–R5 and Q4, Q8, Q9.
+# As in sprt-history.tsv, start each row alone. Attempt 1, one pair, A against B.
+# Refuse means no plan or matrix and an error naming the blocker. For audit append
+# the indicated rows to the real records, using only committed history.
+history	operation	run	source	first	pairs	test	view	expected	blocker
+# Declare fresh-q (D79, gain, measured, pass) before play. Run 110 played under
+# fresh-q. Replay 500 recovered 110 attempt 1 under that declaration. Both kept
+# plans and games but no row. Leave qualification blank on replay and continuation.
+# Replay 501 of 500 inherits fresh-q, plays no games and names prior runs 110 500,
+# recovery of replay attempt 1 and earlier recoveries 110:1:play. Audit it as pass.
+q-pending	replay	501	110	1	1	gain	measured	refuse	500
+q-pending	replay	501	500	1	1	gain	measured	allow	-
+q-pending	audit	501	500	1	1	gain	measured	allow	-
+# Commit that pass. Request fresh-q again. Audit the proposed second pass.
+q-passed	fresh	502	-	1	1	gain	measured	refuse	110
+q-passed	audit	502	-	1	1	gain	measured	refuse	110
+# Instead commit 501 as no verdict yet. Continue 110 with inherited fresh-q.
+# Audit that continuation as a pass. A separate fresh-q playing plan with no
+# row (502) blocks continuation. The same plan (501) also blocks recovery
+# when added to q-pending instead of the recovery row.
+q-open	continue	502	110	2	1	gain	measured	allow	-
+q-open	audit	502	110	2	1	gain	measured	allow	-
+q-open-rival	continue	503	110	2	1	gain	measured	refuse	502
+q-pending-rival	replay	502	500	1	1	gain	measured	refuse	501
+# Commit only void 111 recovering playing attempt 1 of 110. Actions retains a
+# playing pass for 110. Rerun means attempt 2 of 110. In nested-pass commit
+# only void 501 recovering 500 as above, without any qualification.
+inferred-pass	fresh	500	-	1	1	gain	measured	refuse	110
+inferred-pass	rerun	110	-	1	1	gain	measured	refuse	110
+nested-pass	fresh	502	-	1	1	gain	measured	refuse	110
+# Keep the A against B pass for 110. Commit a void for B against B, either
+# directly for 110 or through 111 as in inferred-pass. Fresh requests A against B,
+# committed requests B against B, other requests A against A. In both histories
+# the disagreement concerns run 110 attempt 1 and blocks just the two pairs.
+direct-wrong	fresh	500	-	1	1	gain	measured	refuse	110
+direct-wrong	committed	500	-	1	1	gain	measured	refuse	110
+direct-wrong	other	500	-	1	1	gain	measured	allow	-
+inferred-wrong	fresh	500	-	1	1	gain	measured	refuse	110
+inferred-wrong	committed	500	-	1	1	gain	measured	refuse	110
+inferred-wrong	other	500	-	1	1	gain	measured	allow	-
+# As in inferred-pass but 110 kept only its plan and range, with or without
+# the partial sprt-record of partial-record in sprt-incomplete-attempts.tsv.
+# Neither supplies a row contradicting 111. A direct void still needs confirmation
+# from a retained sprt-record (test_partial_archive_does_not_confirm_a_committed_void).
+inferred-missing	fresh	500	-	1	1	gain	measured	allow	-
+inferred-partial	fresh	500	-	1	1	gain	measured	allow	-

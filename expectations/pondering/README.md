@@ -253,6 +253,19 @@ now knows, from the rules and not from any implementation:
   the search, the checker cannot see the fault (the staged real-session
   tests with `movetime` and a clock do), and a plain `go` with no
   `ponderhit` is judged as before.
+  - **Note of 2026-12-14.** The sentence on `mate` above records the
+    staging of 2026-11-29, before fisher obeyed `mate`. It no longer
+    describes the checker. A positive `mate` is now a limit. With no
+    `depth` it lifts the default depth of 4 to the cap of 255. Under
+    `mate N` it explains an end before the depth limit only when variation
+    1 of the last finished depth scores a mate of either sign at most N
+    moves away. The rule as merged is in the module comment and
+    `short_of_its_depth` in
+    [`session_rules.rs`](../../crates/uci/tests/support/session_rules.rs).
+    [Pull request #328](https://github.com/fernandobandeira/fisher/pull/328)
+    is what fisher-6fu landed. D188 on fisher-r6y, landed for fisher-zqae in
+    [pull request #331](https://github.com/fernandobandeira/fisher/pull/331),
+    sets the mate an early end must show.
 - A `bestmove` may name a ponder move, which must be legal after the move
   (rule 5) and be the second move of variation 1 of the last finished
   depth (rule 3).
@@ -561,6 +574,29 @@ fisher-2ha.4 landed first, and fisher-a2q.1.2 made both moves in `5a38695`.
    an idle `ponderhit isready` silent.
 
 ### When fisher-6fu lands (go mate)
+
+> **Note of 2026-12-14.** This section records what the staging of
+> 2026-11-29 asked of fisher-6fu. It is kept as written and no longer
+> describes the checker.
+>
+> [Pull request #328](https://github.com/fernandobandeira/fisher/pull/328)
+> landed fisher-6fu. `mate` moved to the limits in `go_parameters`, a
+> positive value with no `depth` lifts the default depth of 4 to the cap
+> of 255, and the `go depth 5 mate 2 ponder` case went from rejected to
+> accepted.
+>
+> The checker differs from the text below in two ways. `mate` does not
+> count as `nodes` does: a valid `nodes` may end a search at any point,
+> and a positive `mate` never before a depth has finished. And D188 on
+> fisher-r6y, landed for fisher-zqae in
+> [pull request #331](https://github.com/fernandobandeira/fisher/pull/331),
+> accepts an end before the depth limit only when variation 1 of the last
+> finished depth scores a mate of either sign at most N moves away. So a
+> `go depth 5 mate 2 ponder` record that ends after a centipawn score is
+> rejected again.
+>
+> The rule as merged is in the module comment and `short_of_its_depth` in
+> [`session_rules.rs`](../../crates/uci/tests/support/session_rules.rs).
 
 The checker reads `mate` as a limit that ends nothing, because fisher
 ignores it at this revision (D7). fisher-6fu makes fisher stop at the first

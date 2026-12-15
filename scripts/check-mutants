@@ -366,7 +366,7 @@ def kill_record(line):
         return None
     executable, scenario = record.get("executable"), record.get("scenario")
     if (not isinstance(executable, str) or match[1] != (Path(executable).name or "unknown executable")
-            or (scenario is not None and not isinstance(scenario, str))):
+            or "scenario" not in record or (scenario is not None and not isinstance(scenario, str))):
         return None
     return record
 

@@ -4768,14 +4768,18 @@ mod past_the_horizon {
     #[test]
     fn a_variation_stops_at_a_draw_by_rule() -> io::Result<()> {
         assert_eq!(replay(FIFTY, 1, 0, &["d1d4"])?, Ok(()));
+        let start = chess_from_fen(FIFTY)?;
+        assert_eq!(
+            principal_variation::verify_after(&[], &start, 1, 0, ["d1d4"]),
+            Ok(())
+        );
         let expected = Err(format!(
             "{FIFTY}: principal variation continues after a draw by rule after 1 plies"
         ));
         assert_eq!(replay(FIFTY, 1, 0, &["d1d4", "g7d4"])?, expected);
-        // A search that stops at the horizon may still go on (fisher-1ei).
         assert_eq!(
-            principal_variation::verify_after(&[], &chess_from_fen(FIFTY)?, 2, 0, ["d1d4", "g7d4"]),
-            Ok(())
+            principal_variation::verify_after(&[], &start, 2, 0, ["d1d4", "g7d4"]),
+            expected
         );
         Ok(())
     }

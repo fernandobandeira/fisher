@@ -1019,7 +1019,17 @@ class SprtHistory(unittest.TestCase):
         planning = "Plan ranges and check any previous games"
         steps = [(setup, "success"), (checkout, "success"), (planning, "cancelled")]
         conclusion = "failure" if name.startswith("setup-") else "cancelled"
-        if name == "setup-failed":
+        if name in {"plan-empty", "plan-empty-played", "plan-empty-expired"}:
+            steps = []
+        elif name == "plan-setup":
+            steps = [(setup, "cancelled")]
+        elif name in {"plan-setup-skipped", "plan-setup-planned"}:
+            upload = "Run actions/upload-artifact@fixture"
+            steps = [(setup, "cancelled"), (checkout, "skipped"),
+                     (planning, "success" if name == "plan-setup-planned" else "skipped"),
+                     (upload, "skipped"), ("Save the requested range for recovery", "skipped"),
+                     (upload, "skipped")]
+        elif name == "setup-failed":
             steps = [(setup, "failure"), (checkout, "skipped"), (planning, "skipped")]
         elif name == "setup-unknown":
             steps = []
@@ -1030,9 +1040,9 @@ class SprtHistory(unittest.TestCase):
         else:
             self.assertIn(name, {"planning-cancelled", "planning-expired", "planning-played"})
         play = ("play", "skipped", 1, [])
-        if name == "planning-played":
+        if name in {"planning-played", "plan-empty-played"}:
             play = ("Play 1 pairs from opening 1", "success", 1, [("Play range", "success")])
-        artifacts = {"sprt-1-1": None} if name == "planning-expired" else {}
+        artifacts = {"sprt-1-1": None} if name in {"planning-expired", "plan-empty-expired"} else {}
         self.action(110, artifacts, conclusion=conclusion)
         self.jobs(110, 1, ("plan", conclusion, 1, steps), ("tables", "skipped", 1, []),
                   play, ("record", "skipped", 1, []))
@@ -1042,7 +1052,14 @@ class SprtHistory(unittest.TestCase):
         play = [(playing, "cancelled", 2, [])]
         record = "failure"
         count = 1
-        if name == "play-skipped":
+        if name.startswith("play-setup-"):
+            steps = [("Set up job", "cancelled")]
+            if name == "play-setup-played":
+                steps.append(("Play range", "success"))
+            play = [(playing, "cancelled", 2, steps)]
+            if name == "play-setup-cancelled-record":
+                record = "cancelled"
+        elif name == "play-skipped":
             play = [(playing, "cancelled", 2, [("Run actions/checkout@fixture", "cancelled"),
                                                ("Play range", "skipped")])]
             record = "cancelled"
@@ -1110,14 +1127,20 @@ class SprtHistory(unittest.TestCase):
             return self.retry_recovery(operation)
         elif name == "late-pass":
             return self.late_qualification()
-        elif name in {"play-empty", "play-skipped", "record-cancelled", "carried-failure"}:
+        elif name.startswith("play-") or name in {"record-cancelled", "carried-failure"}:
             self.carried_retry(name)
         else:
             self.setup_cancelled(name)
         return None
 
     def test_retry_history(self):
-        for case in matrix_cases("sprt-retry-history.tsv"):
+        self.check_retry_history("sprt-retry-history.tsv")
+
+    def test_early_cancellation(self):
+        self.check_retry_history("sprt-early-cancellation.tsv")
+
+    def check_retry_history(self, filename):
+        for case in matrix_cases(filename):
             name, operation, run, source, first, count, test, view, expected, blocker = case.values()
             with self.subTest(**case):
                 self.prepare_fixture()
@@ -1155,7 +1178,8 @@ class SprtHistory(unittest.TestCase):
                             self.assertEqual("fresh-q", plan["qualification"]["id"])
 
     def test_pre_play_setup_still_requires_recorded_void_for_rerun(self):
-        for name in ("setup-failed", "checkout-cancelled", "planning-cancelled"):
+        for name in ("setup-failed", "checkout-cancelled", "planning-cancelled",
+                     "plan-empty", "plan-setup", "plan-setup-skipped"):
             with self.subTest(history=name):
                 self.prepare_fixture()
                 self.setup_cancelled(name)

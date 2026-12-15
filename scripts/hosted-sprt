@@ -180,6 +180,16 @@ def play_job(job):
     return job["name"].lower() == "play" or job["name"].startswith("Play ")
 
 
+def cancelled_before_checkout(job):
+    if job["conclusion"] != "cancelled":
+        return False
+    steps = job["steps"]
+    if steps == []:
+        return True
+    return (steps[0]["name"] == "Set up job" and steps[0]["conclusion"] == "cancelled"
+            and all(step["conclusion"] == "skipped" for step in steps[1:]))
+
+
 def failed_plan(current, conclusion, *, source_copied):
     plan = next((job for job in current if job["name"] == "plan"), None)
     if not plan or plan["conclusion"] not in ("failure", "cancelled"):
@@ -187,6 +197,10 @@ def failed_plan(current, conclusion, *, source_copied):
     downstream = [job for job in current if job is not plan]
     if any(job["conclusion"] != "skipped" for job in downstream):
         return False
+    if conclusion == "cancelled" and cancelled_before_checkout(plan):
+        jobs = sorted("play" if play_job(job) else job["name"] for job in downstream)
+        return (not source_copied and jobs == ["play", "record", "tables"]
+                and all(step["conclusion"] == "skipped" for job in downstream for step in job["steps"]))
     steps = plan["steps"]
     planning = next((step["conclusion"] for step in steps if step["name"] == PLAN_STEP), None)
     if planning == "failure" and plan["conclusion"] == "failure":
@@ -251,7 +265,7 @@ def read_missing_attempt(repository, run, attempt, latest, artifacts, entries):
             if earlier is not None:
                 return replace(earlier, attempt=attempt, result=None)
         elif (not has_record and all(
-                step == "skipped" or (job["conclusion"] == "cancelled" and not job["steps"])
+                step == "skipped" or cancelled_before_checkout(job)
                 for job, step in playing)
               and any(job["name"] == "record" and job["conclusion"] in ("failure", "skipped", "cancelled")
                       for job in current)):

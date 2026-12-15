@@ -33,13 +33,50 @@ GitHub enforces the `main gates` ruleset on `main`. The Actions `check`, `mutati
 
   `scripts/await-merge <number> --check` refuses a draft even when `gh pr checks --required` exits zero. GitHub CLI can omit the absent `mutation` check. The helper's refusal confirms the draft state. Inspect the hosted run to verify deferral.
 
-- **Mark ready after review.** Make the title and description edits you plan while the PR is a draft. Opening the PR, a push, an edit and a change between draft and ready each start a Check run. A run can be listed late, and the runs API does not name the event that started it, so make one edit at a time.
+- **Mark ready after review.** Make the title and description edits you plan while the PR is a draft. The Check workflow listens for the PR being opened or reopened, a push, an edit to the title, description or base, and a change between draft and ready. A run can be listed late, and the runs API does not name the event that started it. So before each edit, confirm that this PR has one run on its head for each event, and make one edit at a time.
 
-  1. List the runs with `gh run list --workflow Check --commit <head> --json databaseId,createdAt,status,conclusion`. Before an edit, the list must hold one run for each event so far on this head: the open or push that set it, then each edit and each change between draft and ready. If a run is missing, follow the missing-run steps under **Review the draft** and do not edit yet.
-  2. Record the run IDs and make one edit. Wait for a run that was not recorded, then read it with `gh api 'repos/{owner}/{repo}/actions/runs/<run-id>'` and `gh run view <run-id> --json jobs`. It must have the PR's current head as `head_sha`, exactly one entry in `pull_requests`, with the PR's number, and the job `mutation deferred (draft)`. If it has no jobs yet, read it again later.
-  3. Repeat both steps for the next edit. If the runs and the events do not match one for one, or the new run does not meet step 2, keep the PR in draft and record what you read on the ticket.
+  1. **Count this PR's runs on the head.** `--paginate` reads every page. `gh run list` stops at 20 runs unless `--limit` is raised, and does not show the PR.
 
-  Run `gh pr ready <number>` once reviewers have no blocking findings and `check` and `coverage` are green in the newest draft run on the reviewed head. After an edit, that is the run from step 2. An older green run on the same head does not count. The count assumes that each event starts one run, as each did on the final heads of #251 and #327. It does not show which event started which run, and a draft run can still turn up [beside the ready run](#a-draft-run-beside-the-ready-run). An edit after readiness is allowed, for a stack renumbering, a recorded result or the recovery in that section. It starts a ready run, and the required checks wait for that run.
+     ```sh
+     gh api --paginate \
+       'repos/{owner}/{repo}/actions/workflows/check.yml/runs?event=pull_request&head_sha=<head>&per_page=100' \
+       --jq '.workflow_runs[] | {id, created_at, status, conclusion, pulls: [.pull_requests[].number]}'
+     ```
+
+     Count the runs whose `pulls` holds this PR's number and no other. A run that names only another PR belongs to that PR, even on the same commit, and is not counted. A run whose `pulls` is empty, or names this PR beside another, cannot be attributed.
+
+  2. **Count the events on the head.** Start with one for the event that put this head on the PR: the open, or the push if the head came later. Add each reopen, edit and change between draft and ready since then. Read them from GitHub, which also shows what someone else did.
+
+     ```sh
+     gh api --paginate 'repos/{owner}/{repo}/issues/<number>/timeline?per_page=100' --jq '.[]
+       | select(.event | IN("renamed", "base_ref_changed", "base_ref_force_pushed", "reopened", "ready_for_review", "convert_to_draft"))
+       | {event, created_at, actor: .actor.login}'
+
+     gh api graphql --paginate -F owner='{owner}' -F repo='{repo}' -F number=<number> -f query='
+       query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
+         repository(owner: $owner, name: $repo) {
+           pullRequest(number: $number) {
+             createdAt
+             userContentEdits(first: 100, after: $endCursor) {
+               pageInfo { hasNextPage endCursor }
+               nodes { editedAt editor { login } }
+             }
+           }
+         }
+       }' --jq '.data.repository.pullRequest | .createdAt as $opened | .userContentEdits.nodes[]
+       | select(.editedAt > $opened) | {event: "description edit", created_at: .editedAt, actor: .editor.login}'
+
+     gh api 'repos/{owner}/{repo}/activity?ref=<branch>&per_page=100' \
+       --jq '.[] | select(.after == "<head>") | {event: .activity_type, created_at: .timestamp, actor: .actor.login}'
+     ```
+
+     The timeline lists a title edit as `renamed`, a new base as `base_ref_changed`, and a force-push of the base branch, as in a stack sync, as `base_ref_force_pushed`. It has no description edits and no ordinary pushes. The second command lists the description edits and drops the original description, which GitHub stores with them. The third lists the pushes that set this head. Leave out events and runs from before the newest of them. A title and a description changed by one command share a second and count once.
+
+  3. **Compare, then make one edit.** If the counts are equal, record the run IDs and make the edit. Read both lists again. If the events gained no entry, GitHub recorded no edit and no run is due. Otherwise wait for a run that was not recorded, then read it with `gh api 'repos/{owner}/{repo}/actions/runs/<run-id>'` and `gh run view <run-id> --json jobs`. It must have the PR's current head as `head_sha`, exactly one entry in `pull_requests`, with the PR's number, and the job `mutation deferred (draft)`. If it has no jobs yet, read it again later. The counts must be equal again before the next edit.
+
+  While the counts differ, a run cannot be attributed, or the new run does not meet step 3, do not edit and do not mark the PR ready. With fewer runs than events, follow the missing-run steps under **Review the draft**. If the counts still differ after those steps, or there are more runs than events, keep the PR in draft, record both lists on the ticket and tell the owner.
+
+  Run `gh pr ready <number>` once reviewers have no blocking findings, the counts are equal, and `check` and `coverage` are green in the newest draft run on the reviewed head. After an edit, that is the run from step 3. An older green run on the same head does not count. The count assumes that each event starts one run and that the reads show every event. Both held on the final heads of #251 and #327, matched by branch and head because a merged PR's runs no longer name it. Neither always holds. A description edit has started no run, on #299 and on an earlier head of #327. In a stack, one push has started two runs, on #273, and a force-push of the base none, on #277. The count does not show which event started which run, and a draft run can still turn up [beside the ready run](#a-draft-run-beside-the-ready-run). An edit after readiness is allowed, for a stack renumbering, a recorded result or the recovery in that section. It starts a ready run, and the required checks wait for that run.
 
   Wait for the ready run's mutation proof check before adding `landing-ready`. If a run fails because of an Actions incident, use `gh run rerun <run-id>` on the newest ready Check on the same reviewed head. For a failure that needs a code change, reviewers confirm the fix diff before `landing-ready`, as in any other review round. A single fix push can stay ready. For work that needs more than one push, follow [the steps for returning to draft](#returning-to-draft-during-a-ready-run).
 - **Squash-merge.** Squash is the only merge method. Each pull request becomes one commit on `main`. The repository's squash setting joins the commit messages, preserving their `Guard-Change:` lines. Leave the message as GitHub proposes it.
@@ -68,9 +105,9 @@ A draft Check run can be live on the head beside the ready run. #251 was marked 
 
 Then run `gh run cancel <draft-run-id> --force`. If the two times are equal, or an answer is missing or unclear, cancel neither run. A run ID or run number does not settle a tie. On #327 the draft run had the higher ID.
 
-These steps rest on two pull requests. On #251 the draft run was created first, was never cancelled and succeeded. The merge state went from `BLOCKED` to `CLEAN` when the ready run passed, with the draft run still on the head. On #327 the draft run was cancelled without the comparison. `gh pr checks 327 --required` then listed `check` and `coverage` as failed from the cancelled run, the merge state still read `BLOCKED` after the ready run passed, and `scripts/await-merge 327 --check` refused with `The newest Check suite is a draft suite`. Neither case shows that cancelling an earlier draft run leaves the required checks green. The draft run on #251 was not cancelled, and the one on #327 was not earlier.
+These steps rest on two pull requests. On #251 the draft run was created first, was never cancelled and succeeded. The merge state went from `BLOCKED` to `CLEAN` when the ready run passed, with the draft run still on the head. On #327 the draft run was cancelled without the comparison. `gh pr checks 327 --required` then listed `check` and `coverage` as failed from the cancelled run, the merge state still read `BLOCKED` after the ready run passed, and `scripts/await-merge 327 --check` refused with `The newest Check suite is a draft suite`. Neither case shows that cancelling an earlier draft run leaves the required checks green. The draft run on #251 was not cancelled, and the one on #327 was not earlier. Both PRs are merged and their runs no longer name them, so question 1 can no longer be answered for either.
 
-The helper judges only the newest Check run on the head, by creation time and then run ID. It prints that message when the run has the deferral job, before it reads whether a ready run has finished. This is read from the helper's code. On #327 the recorded refusal came after the ready run had passed. An edit on a ready PR starts a ready run that supersedes the one in progress, so do not edit when the message first appears.
+The helper reads one Check run on the head: the one created last, and among runs created in the same second the one with the highest run ID. That is how the helper picks a run, not an order GitHub gives its suites. When that run has the deferral job, the helper prints the message and stops without reading whether any other run has finished. This is read from the helper's code. On #327 the recorded refusal came after the ready run had passed. An edit on a ready PR starts a ready run that supersedes the one in progress, so do not edit when the message first appears.
 
 1. Wait until the ready run has passed and the draft run has ended. A ready run that failed is handled under **Mark ready after review**, not here.
 2. Run the helper again on the same head.

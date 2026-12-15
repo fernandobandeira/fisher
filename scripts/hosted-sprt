@@ -110,16 +110,32 @@ def records(contents, repository):
     return entries
 
 
-def saved_attempt(repository, run, attempt, listed, directory):
-    record_name = record_artifact(attempt)
-    plan_name = f"sprt-plan-{attempt}"
-    if record_name in listed:
-        download_artifacts(repository, run, [record_name], directory)
-        record_path = directory / record_name / "record.tsv"
-        entries = records(header_line(record_header()) + record_path.read_text(), repository)
+def saved_record(repository, run, attempt, directory):
+    name = record_artifact(attempt)
+    download_artifacts(repository, run, [name], directory)
+    try:
+        contents = (directory / name / "record.tsv").read_text()
+    except FileNotFoundError:
+        # The record job uploads its joined directory even if it fails
+        # before writing the row.
+        return None
+    except (OSError, UnicodeError) as error:
+        raise ValueError(f"Unreadable SPRT record for run {run} attempt {attempt}: {error}") from error
+    try:
+        entries = records(header_line(record_header()) + contents, repository)
         if set(entries) != {(run, attempt)}:
-            raise ValueError(f"The record artifact disagrees with run {run} attempt {attempt}.")
-        return entries[(run, attempt)]
+            raise ValueError("Expected exactly one row for this attempt.")
+    except (ValueError, csv.Error) as error:
+        raise ValueError(f"Invalid SPRT record for run {run} attempt {attempt}: {error}") from error
+    return entries[(run, attempt)]
+
+
+def saved_attempt(repository, run, attempt, listed, directory):
+    if record_artifact(attempt) in listed:
+        entry = saved_record(repository, run, attempt, directory)
+        if entry is not None:
+            return entry
+    plan_name = f"sprt-plan-{attempt}"
     if plan_name in listed:
         download_artifacts(repository, run, [plan_name], directory)
         path = directory / plan_name / "plan.json"
@@ -164,7 +180,7 @@ def play_job(job):
     return job["name"].lower() == "play" or job["name"].startswith("Play ")
 
 
-def failed_plan(current):
+def failed_plan(current, conclusion, *, source_copied):
     plan = next((job for job in current if job["name"] == "plan"), None)
     if not plan or plan["conclusion"] != "failure":
         return False
@@ -174,30 +190,51 @@ def failed_plan(current):
     steps = plan["steps"]
     planning = next((step["conclusion"] for step in steps if step["name"] == PLAN_STEP), None)
     if planning == "failure":
-        return True
-    if planning != "success" or not any(play_job(job) for job in downstream) or not any(
+        return not source_copied
+    if conclusion != "failure" or not any(play_job(job) for job in downstream) or not any(
         job["name"] == "record" for job in downstream
     ):
         return False
+    if planning == "skipped":
+        return not source_copied and any(
+            step["name"].startswith("Run actions/checkout@") and step["conclusion"] == "failure"
+            for step in steps
+        )
+    if planning != "success":
+        return False
+    upload = "Run actions/upload-artifact@"
     for index, step in enumerate(steps):
-        if step["name"] == "Save the requested range for recovery" and step["conclusion"] == "success":
-            return any(step["name"].startswith("Run actions/upload-artifact@")
-                       and step["conclusion"] == "failure" for step in steps[index + 1:])
+        if step["name"] != "Save the requested range for recovery":
+            continue
+        copied = any(previous["name"].startswith(upload) and previous["conclusion"] == "success"
+                     for previous in steps[:index])
+        if copied != source_copied:
+            return False
+        uploaded = next((later["conclusion"] for later in steps[index + 1:]
+                         if later["name"].startswith(upload)), None)
+        return (step["conclusion"], uploaded) == ("success", "failure") or (
+            source_copied and (step["conclusion"], uploaded) == ("failure", "skipped")
+        )
     return False
 
 
 def read_missing_attempt(repository, run, attempt, latest, artifacts, entries):
     info, current, carried = attempt_jobs(repository, run, attempt, latest)
     has_ranges = any(re.fullmatch(rf"sprt-{attempt}-[1-9][0-9]*", name) for name in artifacts)
-    has_plan_or_record = bool(artifacts.keys() & {
-        f"sprt-plan-{attempt}", f"sprt-source-{attempt}", record_artifact(attempt),
-    })
-    if not has_ranges and not has_plan_or_record and (
-        (not current and not carried and info["conclusion"] == "cancelled") or failed_plan(current)
-    ):
-        # A separate dispatch may proceed. No void row exists for a rerun.
-        return None
-    if (not has_plan_or_record and any(job["name"] == "plan" for job in carried)
+    has_plan = f"sprt-plan-{attempt}" in artifacts
+    has_source = f"sprt-source-{attempt}" in artifacts
+    record_name = record_artifact(attempt)
+    has_record = record_name in artifacts
+    if not (has_ranges or has_plan or has_record or carried):
+        cancelled_before_jobs = not current and not has_source and info["conclusion"] == "cancelled"
+        if cancelled_before_jobs or failed_plan(current, info["conclusion"], source_copied=has_source):
+            # A separate dispatch may proceed. No void row exists for a rerun.
+            return None
+    # A retained archive reaching this point had no row. It does not replace
+    # a carried plan or establish that this attempt played.
+    record_expired = artifacts.get(record_name, False)
+    if (not (has_plan or has_source or record_expired)
+            and any(job["name"] == "plan" for job in carried)
             and not any(job["name"] == "plan" for job in current)):
         # A partial rerun with new games uses the carried plan and only
         # its own shards. If verification stopped it before play, the
@@ -211,7 +248,7 @@ def read_missing_attempt(repository, run, attempt, latest, artifacts, entries):
                             if (run, number) in entries), None)
             if earlier is not None:
                 return replace(earlier, attempt=attempt, result=None)
-        elif (all(result == "skipped" for result in play_steps)
+        elif (not has_record and all(result == "skipped" for result in play_steps)
               and any(job["name"] == "record" and job["conclusion"] in ("failure", "skipped")
                       for job in current)):
             return None
@@ -260,8 +297,12 @@ def read_history(repository, branch, remote, current_run, current_attempt, pair)
             for attempt in sorted(voids):
                 name = record_artifact(attempt)
                 if name in retained:
-                    entry = saved_attempt(repository, run, attempt, {name}, directory)
-                    if entry != entries[(run, attempt)]:
+                    entry = saved_record(repository, run, attempt, directory)
+                    committed_void = entries[(run, attempt)]
+                    if entry is None:
+                        raise ValueError(f"The retained archive for {committed_void.label} has no "
+                                         "record.tsv to confirm its committed void.")
+                    if entry != committed_void:
                         raise ValueError(f"Retained SPRT record for {entry.label} conflicts with "
                                          f"its committed void (retained result: {entry.result}).")
             for attempt in unchecked:
@@ -360,19 +401,20 @@ def fetch_source(repository, run, default_branch, directory, attempt=1, *,
         listed = artifacts.keys() - expired
     source = directory / "sprt-record"
     record_name = record_artifact(attempt)
-    kept = directory / record_name
     if record_name in listed:
-        download_artifacts(repository, run, [record_name], directory)
-        if (kept / "record.tsv").is_file():
-            if kept != source:
-                kept.rename(source)
-            return
+        directory.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix="sprt-archive-", dir=directory) as scratch:
+            archive = Path(scratch)
+            if saved_record(repository, run, attempt, archive) is not None:
+                (archive / record_name).rename(source)
+                return
 
     # A partial rerun reuses the latest published plan from the same run.
+    published = listed | expired
     plan_attempt = next((number for number in range(attempt, 0, -1)
-                         if f"sprt-plan-{number}" in listed), None)
-    if plan_attempt is None:
-        raise ValueError(f"Run {run} attempt {attempt} has no kept record or plan. "
+                         if f"sprt-plan-{number}" in published), None)
+    if plan_attempt is None or f"sprt-plan-{plan_attempt}" in expired:
+        raise ValueError(f"The saved plan for run {run} attempt {attempt} is missing or expired. "
                          "Consult the retained public record.")
     plan_name = f"sprt-plan-{plan_attempt}"
     download_artifacts(repository, run, [plan_name], directory)
@@ -382,11 +424,12 @@ def fetch_source(repository, run, default_branch, directory, attempt=1, *,
         raise ValueError("The downloaded plan is from a different run.")
     plan.setdefault("attempt", plan_attempt)
     source_attempt = plan["attempt"]
-    needed = [f"sprt-{attempt}-{shard['first']}" for shard in plan["ranges"]]
+    needed_ranges = {f"sprt-{attempt}-{shard['first']}" for shard in plan["ranges"]}
+    needed = needed_ranges.copy()
     if plan["source_run"]:
-        needed.append(f"sprt-source-{source_attempt}")
-    if expired.intersection(needed) or (history_entry and history_entry.result in RESULTS
-                                        and not plan["replay"] and not listed.intersection(needed)):
+        needed.add(f"sprt-source-{source_attempt}")
+    if expired.intersection(needed) or (history_entry and not plan["replay"]
+                                        and not listed.intersection(needed_ranges)):
         raise ValueError(f"Kept games for run {run} attempt {attempt} have expired or are missing. "
                          "Consult the retained public record in strength/sprt-records.tsv.")
     collect_artifacts(plan, repository, str(attempt), directory, listed,

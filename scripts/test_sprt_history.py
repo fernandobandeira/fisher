@@ -779,9 +779,127 @@ class SprtHistory(unittest.TestCase):
                         self.assertEqual("attempt two", games.read_text().strip())
 
     def test_failed_upload_and_empty_cancellation_do_not_permit_a_rerun(self):
-        for history in ("upload-failed", "cancelled-empty"):
+        for history in ("upload-failed", "cancelled-empty", "checkout-failed", "source-upload", "source-save"):
             with self.subTest(history=history):
-                self.review_history(history, test="gain", view="measured")
-                self.action(110, {}, attempt=2, status="in_progress", conclusion=None)
+                self.prepare_fixture()
+                if history in ("upload-failed", "cancelled-empty"):
+                    self.review_history(history, test="gain", view="measured")
+                else:
+                    self.incomplete_attempt(history)
+                self.runs[-1].update(run_attempt=2, status="in_progress", conclusion=None)
+                self.save_runs()
                 self.env.update(GITHUB_RUN_ID="110", GITHUB_RUN_ATTEMPT="2")
                 self.refused(self.plan(), r"Cannot rerun run 110 attempt 2.*attempt 1 has no recorded void")
+
+    def incomplete_attempt(self, name):
+        planning = "Plan ranges and check any previous games"
+        checkout = "Run actions/checkout@fixture"
+        upload = "Run actions/upload-artifact@fixture"
+        save = "Save the requested range for recovery"
+        playing = "Play 1 pairs from opening 1"
+        if name.startswith("partial-") or name == "malformed-record":
+            attempt = 2 if name == "partial-retry" else 1
+            plan = self.fixture_plan(110, attempt=1)
+            partial = {"plan.json": json.dumps(plan), "games.pgn": "joined games",
+                       "range.pgn": "joined range", "judge.txt": "Result: pass"}
+            artifacts = {
+                "sprt-plan-1": {"plan.json": json.dumps(plan)},
+                "sprt-1-1": None if name == "partial-expired" else {"games.pgn": "attempt one"},
+            }
+            if name == "malformed-record":
+                partial["record.tsv"] = self.row(110, first=0)
+            if attempt == 2:
+                artifacts.update(self.record_artifacts(110, result="void"))
+                artifacts["sprt-2-1"] = {"games.pgn": "attempt two"}
+            artifacts["sprt-record" if attempt == 1 else "sprt-record-2"] = partial
+            self.action(110, artifacts, attempt=attempt, conclusion="failure")
+            self.jobs(110, attempt,
+                      ("plan", "success", 1, [(checkout, "success"), (planning, "success"),
+                                              (save, "success"), (upload, "success")]),
+                      ("tables", "skipped", attempt, []),
+                      (playing, "success", attempt, [("Play range", "success")]),
+                      ("record", "failure", attempt, []))
+            return
+
+        jobs = [("tables", "skipped", 1, []), ("play", "skipped", 1, []),
+                ("record", "skipped", 1, [])]
+        artifacts = {}
+        conclusion = "failure"
+        if name.startswith("checkout-"):
+            jobs.append(("plan", "failure", 1, [(checkout, "failure"), (planning, "skipped"),
+                                               (upload, "skipped"), (save, "skipped"),
+                                               (upload, "skipped")]))
+            if name == "checkout-played":
+                jobs[1] = (playing, "success", 1, [("Play range", "success")])
+        else:
+            self.assertTrue(name.startswith("source-"))
+            self.publish(self.row(109, result="void"))
+            artifacts["sprt-source-1"] = {"games.pgn": "games copied from 109"}
+            if name == "source-range":
+                artifacts["sprt-1-1"] = {"games.pgn": "new games"}
+            elif name == "source-expired":
+                artifacts["sprt-1-1"] = None
+            elif name == "source-plan":
+                plan = self.fixture_plan(110, attempt=1, replay=True, source_run="109",
+                                         prior_runs=["109"], recovery_attempt=1, ranges=[])
+                artifacts["sprt-plan-1"] = {"plan.json": json.dumps(plan)}
+            elif name == "source-record":
+                artifacts.update(self.record_artifacts(110))
+            if name == "source-success":
+                conclusion = "success"
+            if name != "source-unknown":
+                saved = "failure" if name == "source-save" else "success"
+                uploaded = "skipped" if saved == "failure" else conclusion
+                jobs.append(("plan", conclusion, 1, [
+                    (checkout, "success"), (planning, "success"), (upload, "success"),
+                    (save, saved), (upload, uploaded),
+                ]))
+        self.action(110, artifacts, conclusion=conclusion)
+        self.jobs(110, 1, *jobs)
+
+    def test_incomplete_attempts(self):
+        expectations = ROOT / "expectations/sprt-incomplete-attempts.tsv"
+        rows = csv.DictReader((line for line in expectations.read_text().splitlines()
+                               if not line.startswith("#")), delimiter="\t")
+        for case in rows:
+            name, operation, run, source, first, count, test, view, expected, blocker = case.values()
+            with self.subTest(**case):
+                self.prepare_fixture()
+                self.incomplete_attempt(name)
+                self.env["GITHUB_RUN_ID"] = run
+                result = self.plan(
+                    replay=source if operation == "replay" else "",
+                    measured=self.b if operation == "other" else self.a,
+                    first=int(first), count=int(count), test=test, view=view,
+                )
+                if expected == "refuse":
+                    pattern = rf"run {blocker}\b"
+                    if name == "partial-expired":
+                        pattern += r".*expired"
+                    elif name == "partial-record":
+                        pattern += r".*recover it by replay"
+                    self.refused(result, pattern)
+                else:
+                    plan = self.allowed(result)
+                    if operation == "replay":
+                        attempt = 2 if name == "partial-retry" else 1
+                        self.assertEqual(attempt, plan["source_attempt"])
+                        self.assertEqual(attempt, plan["recovery_attempt"])
+                        self.assertEqual([], plan["ranges"])
+                        games = self.root / "source/sprt-record/games.pgn"
+                        original_games = "attempt two" if attempt == 2 else "attempt one"
+                        self.assertEqual(original_games, games.read_text().strip())
+
+    def test_partial_archive_does_not_confirm_a_committed_void(self):
+        self.incomplete_attempt("partial-record")
+        self.publish(self.row(110, result="void"))
+        self.refused(self.plan(), r"run 110 attempt 1.*no record.tsv.*committed void")
+
+    def test_replay_refuses_partial_archive_without_original_ranges(self):
+        self.incomplete_attempt("partial-record")
+        path = self.fixtures / "110-artifacts.json"
+        [page] = json.loads(path.read_text())
+        page["artifacts"] = [artifact for artifact in page["artifacts"] if artifact["name"] != "sprt-1-1"]
+        page["total_count"] = len(page["artifacts"])
+        self.save(path.name, [page])
+        self.refused(self.plan(replay="110"), r"run 110 attempt 1.*expired or are missing")

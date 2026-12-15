@@ -95,7 +95,11 @@ def check_model(scratch):
     java = os.environ.get("PONDERING_JAVA", "java")
     tlc = [java, "-Xmx256m", "-XX:+UseParallelGC", "-cp", str(jar),
            "tlc2.TLC", "-workers", "1"]
-    subprocess.run(tlc + ["-metadir", "model-states", "Pondering"], cwd=scratch, check=True)
+    subprocess.run(
+        tlc + ["-metadir", "model-states", "-config", "Pondering.cfg", "PonderingWitnesses"],
+        cwd=scratch,
+        check=True,
+    )
     output = scratch / "replays.txt"
     subprocess.run(
         tlc + ["-metadir", "witness-states", "-userFile", str(output), "PonderingWitnesses"],

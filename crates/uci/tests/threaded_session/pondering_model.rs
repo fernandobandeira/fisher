@@ -34,7 +34,7 @@ fn replay(schedule: &'static str) -> io::Result<()> {
         drop(started.send(Arc::clone(&request.interrupt)));
     });
     session.command(A)?;
-    let mut steps = schedule.split('\t').peekable();
+    let mut steps = schedule.split('\t');
     let mut go_commands = 0;
     while let Some(step) = steps.next() {
         match step {
@@ -43,15 +43,25 @@ fn replay(schedule: &'static str) -> io::Result<()> {
             "@position" => session.command(B)?,
             "@terminal" => session.command(TERMINAL)?,
             "@eof" => {
+                let final_report = match steps.next() {
+                    None => false,
+                    Some("@report") if steps.next().is_none() => true,
+                    _ => {
+                        return Err(io::Error::other(
+                            "EOF may be followed only by a final @report",
+                        ));
+                    }
+                };
+                if final_report && go_commands != 1 {
+                    return Err(io::Error::other("EOF before a report needs exactly one go"));
+                }
                 session.eof();
-                if steps.peek() == Some(&"@report") {
+                if final_report {
                     // EOF has no reader acknowledgement. Wait until it interrupts
                     // the one search in this schedule before sending the report.
-                    if go_commands != 1 {
-                        return Err(io::Error::other("EOF before a report needs exactly one go"));
-                    }
                     let interrupt = receive(&searches)?;
                     wait_for_interrupt(&interrupt);
+                    script.report(Report::BestMove)?;
                 }
             }
             "isready" => {

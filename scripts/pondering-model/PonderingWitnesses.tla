@@ -12,13 +12,33 @@ Quit == Silent("quit")
 HeldUntil(work, best, release) ==
     <<Begin("ponder", work), Held, Ready, On(release, best), Ready, Quit>>
 
+TimeCase(work, withNodes, timedAfterHit) ==
+    [work |-> work, withNodes |-> withNodes, timedAfterHit |-> timedAfterHit]
+
+\* D51, D112 and the corrected W1 in fisher-8sw.
+ZeroTimeCases ==
+    { TimeCase("movetime 0", FALSE, TRUE),
+      TimeCase("own clock 0", FALSE, TRUE),
+      TimeCase("other clock 0", FALSE, FALSE),
+      TimeCase("movetime 0 with nodes", TRUE, TRUE),
+      TimeCase("own clock 0 with nodes", TRUE, TRUE),
+      TimeCase("other clock 0 with nodes", TRUE, FALSE) }
+
+TimeEventEligibility ==
+    CanHandle(session, <<"time limit">>) =
+        /\ session.phase = "searching"
+        /\ (session.mode \notin {"ponder", "ponder infinite"} \/ session.hit)
+        /\ \E expected \in ZeroTimeCases :
+               expected.work = session.work /\ expected.timedAfterHit
+
 \* W1. Depth 0 and nodes 0 produce a fallback. With zero time and nodes 1
 \* the report comes from the node limit.
 BeforeRelease ==
     {HeldUntil(work, "bestmove fallback", release) :
-        work \in Fallback, release \in {"ponderhit", "stop"}}
-    \union {HeldUntil(work, "bestmove", "ponderhit") :
-        work \in TimeShapesWithNodes \union {"positive"}}
+        work \in {"depth 0", "nodes 0"}, release \in {"ponderhit", "stop"}}
+    \union {HeldUntil(expected.work, "bestmove", "ponderhit") :
+        expected \in {c \in ZeroTimeCases : c.withNodes}}
+    \union {HeldUntil("positive", "bestmove", "ponderhit")}
     \union {HeldUntil("terminal", "bestmove 0000", "ponderhit")}
 
 HitWhileWorking ==
@@ -81,28 +101,28 @@ Replays(s, trace) ==
 
 \* Time cannot end the work during pondering. In the bare witness, a
 \* report before the hit would also lack a depth or node limit.
-TimeDoesNotEndPondering ==
-    \A work \in BareTimeShapes \union TimeShapesWithNodes :
-        LET started == Handle(Initial, Go("ponder", work))
-            hit == Handle(started, <<"ponderhit">>)
-        IN /\ ~CanHandle(started, <<"time limit">>)
-           /\ CanHandle(started, <<"report">>) = (work \in TimeShapesWithNodes)
-           /\ CanHandle(hit, <<"time limit">>) = (work \in Timed)
+TimeDoesNotEndPondering(expected) ==
+    LET started == Handle(Initial, Go("ponder", expected.work))
+        hit == Handle(started, <<"ponderhit">>)
+    IN /\ ~CanHandle(started, <<"time limit">>)
+       /\ CanHandle(started, <<"report">>) = expected.withNodes
+       /\ CanHandle(hit, <<"time limit">>) = expected.timedAfterHit
 
 \* W1-time-b uses a completed depth before hit and a timed worker report
 \* after hit. The other color's zero clock permits work to continue.
-BareTimeWitness(work) ==
-    <<Begin("ponder", work), Depth, Ready, Silent("ponderhit")>>
-    \o IF work \in Timed
+BareTimeWitness(expected) ==
+    <<Begin("ponder", expected.work), Depth, Ready, Silent("ponderhit")>>
+    \o IF expected.timedAfterHit
         THEN <<On("time limit", "bestmove"), Ready, Quit>>
         ELSE <<Ready, Depth, Silent("stop"), On("report", "bestmove"), Ready, Quit>>
 
 \* Export the inputs only. The real session is judged by its staged checker.
 WitnessInit ==
     /\ Init
-    /\ Assert(TimeDoesNotEndPondering, "a zero clock or movetime ended pondering")
-    /\ \A work \in BareTimeShapes :
-          Assert(Replays(Initial, BareTimeWitness(work)), ToString(<<"W1-time-b", work>>))
+    /\ \A expected \in ZeroTimeCases :
+          /\ Assert(TimeDoesNotEndPondering(expected), ToString(<<"D51/D112 clock order", expected>>))
+          /\ (expected.withNodes \/
+              Assert(Replays(Initial, BareTimeWitness(expected)), ToString(<<"W1-time-b", expected.work>>)))
     /\ \A trace \in Witnesses :
           /\ Assert(Replays(Initial, trace), ToString(trace))
           /\ PrintT(<<"pondering replay", [i \in 1..Len(trace) |-> trace[i][1]]>>)

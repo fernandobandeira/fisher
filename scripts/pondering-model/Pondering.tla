@@ -175,11 +175,15 @@ PonderHitOrder ==
     LET hit == <<"ponderhit">>
         before == [session EXCEPT !.reply = "none"]
         after == Handle(session, hit)
-    IN CanHandle(session, hit) =>
-        CASE ~session.pondering \/ session.phase = "idle" -> after = before
-          [] session.phase = "held" /\ session.mode \notin InfiniteModes ->
-                after.phase = "idle" /\ after.reply = BestMove(session)
-          [] OTHER -> after.phase = session.phase /\ after.reply = "none"
+    IN (session.phase # "closed" /\ ~WaitingForReport(session)) =>
+        /\ CanHandle(session, hit)
+        /\ IF session.phase = "idle" \/ ~session.pondering THEN after = before
+           ELSE
+               LET resumed == [before EXCEPT !.pondering = FALSE, !.hit = TRUE]
+               IN IF session.phase = "held" /\ session.mode = "ponder"
+                  THEN after = [resumed EXCEPT !.phase = "idle", !.sent = @ + 1,
+                                               !.reply = BestMove(session)]
+                  ELSE after = resumed
 
 RejectBusyCommands ==
     \A e \in Events :

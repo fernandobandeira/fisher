@@ -37,6 +37,19 @@ ranked root from the DTZ tables, and fisher reports no move beyond the
 depth there (fisher-r6y D154). The second search, with no list, is not in
 the session.
 
+Note of 2026-12-15 (fisher-8ro2). The paragraph above stands as written on
+2026-12-13, and the output below is unchanged. Its "21 of the 27 root moves
+have no table" counts the root moves with no probe result. The pieces after
+26 root moves (KRBvKQ) have no table in either directory. Stockfish at
+edb0d9db6731067ec50ce619ff372b463bc4dd5d, built from source and asked
+directly (Tablebases::probe_wdl and probe_dtz, with no search), gives WDL 2
+and DTZ 1 after a5c7, a5a7, a5e5, a5d5 and a5d2, where Black takes the queen
+and wins, and no result after the other 21. Fathom at
+c9c6fef0dddc05d2e242c183acf5833149ab676d gives the same from its static
+probe_wdl and probe_dtz; its public tb_probe_wdl returns a failure there
+only because the halfmove clock is 1. README.md, "The lists syzygy-ranks.py
+refuses", has the runs.
+
 The fourth and fifth probes are for syzygy-excluded-broken-table.uci, a
 root where 17 of the 18 root moves read a table with a bad magic number.
 For them the driver also reads standard error, printed as `< ` in its

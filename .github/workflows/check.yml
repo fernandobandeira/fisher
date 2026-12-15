@@ -286,7 +286,13 @@ jobs:
           kill_log=target/mutation-part/memory-kills.log
           status=0
           if [ -f "$kill_log" ]; then
-            (mkdir -p "$report" && cp "$kill_log" "$report/") || status=$?
+            (
+              mkdir -p "$report" && temporary_log=$(mktemp "$report/.memory-kills.XXXXXX") || exit "$?"
+              trap 'rm -f "$temporary_log"' EXIT
+              cp "$kill_log" "$temporary_log" &&
+                python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' \
+                  "$temporary_log" "$report/memory-kills.log"
+            ) || status=$?
           elif [ "$MUTATION_OUTCOME" = success ]; then
             echo "::error::The mutation part succeeded without $kill_log."
             status=1

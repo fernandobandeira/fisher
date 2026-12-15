@@ -2000,7 +2000,7 @@ class HeavyCheckTests(unittest.TestCase):
             self.assertEqual(result.returncode, 73, result.stderr)
             self.assertFalse((output / "mutants.out/memory-kills.log").exists())
 
-    def staged_part_upload_excludes_incomplete_copies_and_preserves_siblings(self):
+    def test_part_upload_excludes_incomplete_copies_and_preserves_siblings(self):
         _, copy, _, upload_path = self.part_upload_steps()
         failing_copy = """
 cp() (

@@ -25,6 +25,10 @@ from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode = True
 import heavy_check
+from heavy_check_fixture_lab import (
+    HANG_TIMEOUT, TEST_BINARY, copy_lab_binary, prepare_report, start_allocator, stop,
+    wait_for_killed_allocator, wait_for_line,
+)
 import mutation_order
 import mutation_watchdog
 import process_memory
@@ -37,7 +41,6 @@ NEXTEST_PROBES = SCRIPTS / "fixtures/nextest-0.9.152.json"
 # Captured rustc 1.99.1 diagnostics from nextest 0.9.152 builds and direct
 # artifact-loading probes. The direct probes use Cargo's diagnostic envelope.
 RUSTC_PROBES = SCRIPTS / "fixtures/rustc-1.99.1.json"
-HANG_TIMEOUT = 8
 MIB = 1024 * 1024
 ALLOCATOR_SOURCE = """
 #include <stdio.h>
@@ -207,22 +210,6 @@ int main(int argc, char **argv) {
 """
 
 
-def wait_for_line(pipe):
-    with DefaultSelector() as selector:
-        selector.register(pipe, EVENT_READ)
-        if not selector.select(HANG_TIMEOUT):
-            raise AssertionError("Fixture did not signal readiness")
-    return pipe.readline().decode().strip()
-
-
-def stop(child):
-    try:
-        child.communicate(timeout=HANG_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        child.kill()
-        child.communicate()
-
-
 @contextmanager
 def held_input():
     read_fd, write_fd = os.pipe()
@@ -309,18 +296,8 @@ def wait_for_exited_leader(worker):
 
 def fake_lab(output, case):
     """Run bounded stand-ins for cargo-mutants and its workers."""
-    report = output / "mutants.out"
-    report.mkdir(exist_ok=True)
-    outcomes = report / "outcomes.json"
-    baseline = {"scenario": "Baseline", "summary": "Success", "log_path": "baseline.log"}
-    (report / "baseline.log").write_text(
-        "        PASS [   0.003s] (1/1) fixture witness\n"
-        "     Summary [   0.005s] 1 test run: 1 passed, 0 skipped\n"
-    )
-    if case not in {"baseline", "cleanup"}:
-        outcomes.write_text(json.dumps({"outcomes": [baseline]}))
+    report, baseline = prepare_report(output, baseline_succeeded=case not in {"baseline", "cleanup"})
 
-    test_binary = output / "target/mutation/deps/fixture-0123456789abcdef"
     if case == "success":
         # Stand in for Cargo in a source copy, with command-line target selection
         # taking precedence over the inherited environment.
@@ -333,7 +310,7 @@ def fake_lab(output, case):
         )
         sleeper = source / target / "debug/detached-sleeper"
         sleeper.parent.mkdir(parents=True, exist_ok=True)
-        copyfile(test_binary, sleeper)
+        copyfile(output / TEST_BINARY, sleeper)
         sleeper.chmod(0o700)
         child = subprocess.Popen(
             [sleeper, "1", "0"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -347,19 +324,10 @@ def fake_lab(output, case):
             os.environ.get("CARGO_BUILD_BUILD_DIR"),
         ]))
         (report / "mutants.json").write_text("[]")
-        outcomes.write_text(json.dumps({"end_time": "finished", "outcomes": [baseline]}))
+        (report / "outcomes.json").write_text(json.dumps({"end_time": "finished", "outcomes": [baseline]}))
         return
-    # Imitate a cargo-mutants source copy in the supervisor's private TMPDIR.
-    copied = Path(os.environ["TMPDIR"]) / "fixture-source/target" / test_binary.relative_to(output / "target")
-    copied.parent.mkdir(parents=True)
-    copyfile(test_binary, copied)
-    copied.chmod(0o700)
-    test_binary = copied
+    test_binary = copy_lab_binary(output, report)
     logs = report / "log"
-    logs.mkdir()
-    (logs / "scenario.log").write_text(json.dumps({
-        "reason": "compiler-artifact", "profile": {"test": True}, "executable": str(test_binary),
-    }) + "\n")
     compiler = output / "rustc"
     if case == "reparent":
         # Put the worker in a separate group and exit its launcher before it
@@ -385,21 +353,8 @@ def fake_lab(output, case):
         return
 
     with ExitStack() as stack:
-        def start(executable, size, extra=0, *, stdin=subprocess.PIPE):
-            detached = case in {"signal", "detached"}
-            environment = dict(os.environ)
-            if detached:
-                environment["FIXTURE_DETACH"] = "1"
-            child = subprocess.Popen(
-                [executable, str(size), str(extra)],
-                stdin=stdin, stdout=subprocess.PIPE, env=environment,
-                preexec_fn=None if detached else os.setpgrp,
-            )
-            stack.callback(stop, child)
-            return child
-
         if case in {"cleanup", "signal"}:
-            other = start(test_binary, 1, stdin=None)
+            other = start_allocator(stack, test_binary, 1, stdin=None, detached=case == "signal")
             assert wait_for_line(other.stdout) == "ready"
             (output / "other").write_text(str(other.pid))
             if case == "signal":
@@ -413,26 +368,9 @@ def fake_lab(output, case):
         if case == "non-test":
             executable = (output / "non-test").read_text()
             (logs / "scenario.log").write_text((output / "build.json").read_text())
-        victim = start(
-            executable,
-            4 if case == "combined" else 72,
-            76 if case == "combined" else 0,
-        )
+        victim = start_allocator(stack, executable, 72, detached=case == "detached")
         (output / "victim").write_text(str(victim.pid))
-        if case == "combined":
-            # Start the victim small because the sibling's fork can briefly
-            # count the lab's memory twice. Keep the sibling small so the victim
-            # can grow past the lab before the combined cap is reached.
-            other = start(test_binary, 1)
-            assert wait_for_line(victim.stdout) == "ready"
-            assert wait_for_line(other.stdout) == "ready"
-            victim.stdin.write(b"g")
-            victim.stdin.flush()
-        victim.wait(timeout=HANG_TIMEOUT)
-        assert victim.returncode == -signal.SIGKILL, "Allocator did not receive SIGKILL"
-        if case == "combined":
-            assert other.poll() is None, "Watchdog killed a smaller allocator"
-            other.terminate()
+        wait_for_killed_allocator(victim)
         if case == "individual":
             with (logs / "scenario.log").open("a") as stream:
                 print("     SIGKILL [   0.100s] (1/2) fixture allocates", file=stream)
@@ -466,13 +404,14 @@ def write_fixture_outcome(report, baseline, summary, phase, code, source_file="c
     }))
 
 
-def prepare_lab(output, allocator):
-    test_binary = output / "target/mutation/deps/fixture-0123456789abcdef"
+def prepare_lab(output, allocator, case):
+    test_binary = output / TEST_BINARY
     test_binary.parent.mkdir(parents=True, exist_ok=True)
     for binary in (output / "rustc", test_binary):
         copyfile(allocator, binary)
         binary.chmod(0o700)
-    return [sys.executable, __file__, "--fixture-lab", str(output)]
+    launcher = SCRIPTS / "heavy_check_fixture_lab.py" if case == "combined" else __file__
+    return [sys.executable, launcher, "--fixture-lab", str(output), case]
 
 
 OVERLAP_LOOKUP_COVERAGE = """
@@ -1110,7 +1049,7 @@ class HeavyCheckTests(unittest.TestCase):
             output = Path(temporary).resolve()
             if case == "non-test":
                 self.build_non_test(output)
-            command = [*prepare_lab(output, self.allocator), case]
+            command = prepare_lab(output, self.allocator, case)
             if case == "baseline":
                 # A previous report must never authorize a kill in this baseline.
                 stale = output / "mutants.out"
@@ -2353,7 +2292,7 @@ sys.exit(status)
                     self.assertEqual(wait_for_line(unrelated.stdout), "ready")
                     result = subprocess.run(
                         [sys.executable, __file__, "--fixture-watch", temporary, "65536", "262144",
-                         *prepare_lab(output, self.allocator), "success"],
+                         *prepare_lab(output, self.allocator, "success")],
                         stdin=stdin, capture_output=True, text=True, timeout=HANG_TIMEOUT, env=environment,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
@@ -2435,7 +2374,7 @@ sys.exit(status)
         for sig in (signal.SIGKILL, signal.SIGHUP, signal.SIGTERM):
             with self.subTest(signal=sig), TemporaryDirectory() as temporary, ExitStack() as stack:
                 output = Path(temporary).resolve()
-                command = [*prepare_lab(output, self.allocator), "signal"]
+                command = prepare_lab(output, self.allocator, "signal")
                 wrapper = subprocess.Popen(
                     [sys.executable, __file__, "--fixture-watch", temporary, "65536", "262144", *command],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

@@ -54,6 +54,7 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`syzygy-reference.txt`](syzygy-reference.txt) | Its output, with the date the values were taken: every root move of the four roots with its rank and table score, or that it has no result or reads a broken table, and for each search the eligible root moves and the records derived. |
 | [`syzygy-generator-lists.tsv`](syzygy-generator-lists.tsv) | fisher-7ehf: the lists `syzygy-ranks.py` derives at the root of `syzygy-partial-coverage.uci` and those it refuses. Input to the generator, not an expected record for fisher: see [The lists `syzygy-ranks.py` refuses](#the-lists-syzygy-rankspy-refuses). |
 | [`syzygy-generator-commands.tsv`](syzygy-generator-commands.tsv) | fisher-7ehf: the form of `go` command `syzygy-ranks.py` takes, and commands outside it that the script refuses as written. Input to the generator, not an expected record for fisher: see [The lists `syzygy-ranks.py` refuses](#the-lists-syzygy-rankspy-refuses). |
+| [`syzygy-generator-send-bytes.tsv`](syzygy-generator-send-bytes.tsv) | fisher-7ehf: the bytes of a send line `syzygy-ranks.py` takes, and those on which it stops before deriving a search. Input to the generator, not an expected record for fisher: see [The lists `syzygy-ranks.py` refuses](#the-lists-syzygy-rankspy-refuses). |
 | [`check-syzygy-generator.py`](check-syzygy-generator.py) | fisher-7ehf: the check of `syzygy-ranks.py` itself. It is run by hand and is not part of `scripts/check`: see [Producing the files again](#producing-the-files-again). |
 | [`syzygy-probes.txt`](syzygy-probes.txt) | Stockfish 19's raw input and output for the four tablebase sessions, with the committed tables. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every Stockfish-order session, one fresh process per probe. |
@@ -749,11 +750,21 @@ it by captures alone, that position among them, has pieces with a WDL table
 in the directories loaded. Two kings need none. Otherwise it stops. After
 this refusal, and after the refusal of a command outside the form below, no
 account is written: `syzygy-reference.txt` stays as it was. The check of
-the script covers these two refusals and no other stop. At the root of
+the script confirms that on the file for these two stops alone: it runs the
+whole script on a session holding `go depth 1 searchmoves a5d8 a5c7`, and
+on one for each of the twelve commands outside the form, once with no
+output file and once with an earlier one. A third stop, at a list holding a
+root move with no result (`a5d8 a5a8`), it tests in memory: the stop is
+raised and nothing is added to the account, and no file is involved. The
+eleven refused lists are tested in memory in the same way. At the root of
 `syzygy-partial-coverage.uci` the rule leaves
 a5d8, the session's list. The staged file holds twelve lists: a5d8 alone is
 derived, and a5c7, a5a7, a5e5, a5d5 and a5d2 are refused alone, each beside
-a5d8, and all together with it. At `0c920f1b`, before fisher-7ehf changed
+a5d8, and all together with it. A refusal names the first listed move whose
+pieces have no WDL table. That order holds among root moves with a result:
+a list that also holds a root move with none, such as `a5c7 a5a8` or
+`a5a8 a5c7`, stops for that instead, wherever the move stands, and names no
+move (seen at `b8fffb7e`). At `0c920f1b`, before fisher-7ehf changed
 the script, it derived a record for all twelve, so the eleven refusals
 failed against it. The rows say what the generator takes as input. They are
 not an expected record for fisher.
@@ -781,6 +792,40 @@ list at the first word that is not a move and leaves capitals to the
 implementer. The generator does not choose: it refuses what the sessions do
 not send. It is not a second UCI parser, and the form says nothing about how
 fisher reads a `go`.
+
+**The bytes of a send line.** Added on 2026-12-15 after a second review of
+#372. The form is a rule about text, and a session gives bytes. The runner
+splits a session with Rust's `str::lines`, where a line ends at LF or at
+CR LF and a CR alone ends none, and in a send record it decodes `\t`, `\r`,
+`\\` and `\xNN`; a `>CR` record sends CR in place of LF
+([UCI transcripts](../README.md#uci-transcripts)). So the script takes a
+session's lines as the runner does, and stops on a CR that is not directly
+before LF. It takes a send record only as `> ` followed by bytes 20 to 7e
+other than a backslash: no `>CR` record, no escape and no TAB. It decodes
+nothing, so a record whose escapes spell a command in the form is refused
+too. All 41 send records of the four sessions are within these bounds, and
+no session holds a CR. The script makes these checks on every session before
+it derives a search, and a stop leaves `syzygy-reference.txt` as it was,
+absent or present.
+
+[`syzygy-generator-send-bytes.tsv`](syzygy-generator-send-bytes.tsv) holds
+the rule and twelve replacements for the `go` line of
+`syzygy-partial-coverage.uci`, each written as hexadecimal bytes and staged
+before the change that meets them. Two derive: the line ending in LF, and
+in CR LF. Ten are refused: a CR alone before and after a comment, a `>CR`
+record with a list outside and inside the form, TAB after `go` and after
+`>`, and the escapes `\t`, `\x67`, `\x38` and `\r`.
+
+At `b8fffb7e`, before that change, the script read a session with Python's
+universal newlines, where a CR alone ends a line. Two rows show it. In
+`> go depth 1 searchmoves a5d8`, CR, `# a5c7` the script saw the staged
+command and then a comment; the runner sends one command that ends in
+`a5d8`, CR, `# a5c7`. In `# a5c7`, CR, `> go depth 1 searchmoves a5d8` the
+script saw a comment and then the staged command; the runner sees one
+comment and sends no `go`. The script derived both and wrote the output
+over an earlier file. On five other rows the script stopped only at the record
+itself, after deriving the 21 searches of the two sessions read first; it
+left the output alone. It met the remaining five rows.
 
 **Why those five.** The pieces after each (KRBvKQ) have no table in either
 directory, and the readers do not agree on what a probe then gives:
@@ -1064,9 +1109,14 @@ that refusals for out-of-form commands or missing WDL tables leave
 `syzygy-reference.txt` as it was, and derives the reference again in a
 temporary directory to compare it byte for byte. It takes about a second,
 prints `OK` and writes no file here.
+For each row of
+[`syzygy-generator-send-bytes.tsv`](syzygy-generator-send-bytes.tsv) it puts
+the row's bytes in place of the `go` line in a copy of
+`syzygy-partial-coverage.uci` and runs the whole script, once with no output
+file and once with an earlier one.
 Neither `scripts/check` nor any workflow runs it, so a change that breaks
 the script fails no gate. Run it by hand after any change to
-`syzygy-ranks.py`, to the two staged input files or to the four sessions.
+`syzygy-ranks.py`, to the three staged input files or to the four sessions.
 
 ### The owner's table and a root in the tablebase
 

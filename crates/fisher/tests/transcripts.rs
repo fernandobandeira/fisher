@@ -3188,8 +3188,8 @@ fn a_rejected_go_loses_attribution_for_the_rest_of_the_session() {
     assert!(error.contains("from a search whose position"), "{error}");
 }
 
-// No move from this starting position line captures a piece, so each
-// prefix has a material score of 0.
+// No move in this starting-position line captures a piece, so material
+// stays level. The evaluation can still change from one prefix to the next.
 const QUIET_VARIATION: [&str; 4] = ["e2e4", "e7e5", "g1f3", "b8c6"];
 
 const QUIET_VARIATION_SCORES_UNDER_THE_TABLES: [i32; 4] = [32, 0, 36, 3];
@@ -3543,7 +3543,8 @@ fn variation_ends_at_a_table_position(at_the_horizon: i32) -> io::Result<()> {
                 [movement],
             )
             .map_err(io::Error::other)?;
-            // The other sign, the other table results and material.
+            // The other sign, other table results and cp 400, the old
+            // material count for the won capture.
             for wrong in [-score, 0, 1, -1, 400] {
                 assert_eq!(
                     principal_variation::verify_with_tables(
@@ -3583,7 +3584,7 @@ fn variation_ends_at_a_table_position(at_the_horizon: i32) -> io::Result<()> {
             }
         }
     }
-    // At the horizon nothing is probed: material decides.
+    // At the horizon the evaluation supplies the score because there is no probe.
     principal_variation::verify_with_tables(
         &committed,
         &[],
@@ -3774,7 +3775,8 @@ fn at_a_ranked_root_a_wrong_score_an_illegal_move_or_a_move_past_the_depth_fails
         let replay = |start, depth, score, line: &[&str]| {
             replay_with_tables(looks_past, &committed, start, depth, score, line)
         };
-        // Material, and the table win counted from the ply, are not D154's.
+        // D154 gives 20000 here. The wrong scores include the earlier
+        // material count and the table win counted from the ply.
         for wrong in [100, 19_999, -20_000, 0] {
             assert_eq!(
                 replay(&won, 2, wrong, &["c6c5", "e1d2"]),
@@ -3797,8 +3799,8 @@ fn at_a_ranked_root_a_wrong_score_an_illegal_move_or_a_move_past_the_depth_fails
                 "{RANKED_WON}: illegal principal variation move c5c4 after 1 plies"
             ))
         );
-        // No move beyond the searched depth, even past the horizon; c5c4 is a
-        // quiet move, and the line would end where material is not the score.
+        // The ranked root limits the line to the searched depth,
+        // including when the extra move is quiet.
         for (depth, line) in [
             (1, &["c6c5", "e1d2"][..]),
             (2, &["c6c5", "e1d2", "c5c4"]),
@@ -3859,7 +3861,7 @@ fn at_a_ranked_root_a_mate_is_reached_at_its_distance() -> io::Result<()> {
 
 /// A checkmate on the horizon at a ranked root (the re-check of pull request
 /// #238): from `MATED_ON_THE_HORIZON` at depth 2, h1g1 e2d1 mates at ply 2.
-/// A search that stops at the horizon scores that position by material, so
+/// A search that stops at the horizon uses the evaluation there, so
 /// the root reports h1g1's table score, as main sends it (`cp -20000 pv h1g1
 /// e2d1`); past the horizon the mate is seen (D141, D143) and only mate -1
 /// stands.
@@ -4036,10 +4038,11 @@ fn a_variation_beyond_255_plies_is_refused_without_panicking() {
     );
 }
 
-// The Syzygy successors of fisher-esh.8 (expectations/past-the-horizon/syzygy/uci/)
-// outside a ranked root, past the horizon: their scores and lines are
-// python-chess's reference past the horizon with the tables; the two lines
-// are the ones fisher-esh.5's search sent there (fisher-esh.10).
+// The replays keep the variations used in fisher-esh.10 for the Syzygy
+// positions in expectations/uci/syzygy/search/. Their evaluations come from
+// expectations/piece-square-tables/runner-fixtures.md. At depth 3 the
+// lost-capture replay ends in c6b5 (cp -1026). The reference in
+// expectations/past-the-horizon/syzygy/root-scores.tsv ends in c6c5 (cp -1010).
 const WON_CAPTURE_MATE: &str = "8/k6p/5R2/7R/2K5/8/8/8 w - - 0 1";
 const LOST_CAPTURE_LINE: [&str; 5] = ["c5b5", "a6a7", "b5c6", "a7a8q", "c6b5"];
 
@@ -4076,7 +4079,7 @@ fn line_may_run_past_the_depth([lost_line, mate_line, won_line]: [i32; 3]) -> io
     )
     .map_err(io::Error::other)?;
     // won-capture at depth 1: after d4e5 White's king takes the knight past
-    // the horizon, where nothing is probed (D142): material decides.
+    // the horizon, where nothing is probed (D142). The evaluation gives cp 117.
     principal_variation::verify_past_the_horizon_with_tables(
         &committed,
         &[],
@@ -4223,7 +4226,7 @@ fn inside_the_depth_a_table_position_ends_or_bounds_the_line() -> io::Result<()>
             ))
         );
         // The win of h5h7 is a lower bound for White: a line may end there
-        // at 19999, or reach the mate, but not settle for material below it.
+        // at 19999 or continue to the mate. A score below the bound fails.
         // At depth 4, where both searches see the mate at ply 3.
         assert_eq!(replay(&mate, 4, 19_999, &["h5h7"]), Ok(()));
         assert_eq!(
@@ -4362,7 +4365,8 @@ fn the_replay_sees_a_third_occurrence_only_with_the_moves_of_the_position_comman
 }
 
 fn third_occurrence_only_with_the_moves(score: i32, name: &str) -> io::Result<()> {
-    // From the FEN alone, a2b1 leaves material of 1400 and no draw.
+    // From the FEN alone, a2b1 reaches no draw. The evaluation gives its
+    // score, which the earlier material count gave as cp 1400.
     replay_line(OPENING_4_FEN, 1, &format!("cp {score}"), &["a2b1"])?;
     assert_replay_rejection(
         replay_line(OPENING_4_FEN, 1, "cp 0", &["a2b1"]),
@@ -4388,7 +4392,7 @@ fn accepts_a_variation_that_ends_at_a_halfmove_clock_of_100_with_score_0_under_t
 
 fn ends_at_a_halfmove_clock_of_100(capture: i32) -> io::Result<()> {
     let root = "fen 8/8/8/4k3/8/8/2r5/2R1K2Q w - - 99 80";
-    // The capture resets the halfmove clock: material decides.
+    // The capture resets the halfmove clock, so the evaluation gives the score.
     replay_line(root, 1, &format!("cp {capture}"), &["c1c2"])?;
     for depth in 1..=3 {
         replay_line(root, depth, "cp 0", &["c1b1"])?;
@@ -4768,14 +4772,18 @@ mod past_the_horizon {
     #[test]
     fn a_variation_stops_at_a_draw_by_rule() -> io::Result<()> {
         assert_eq!(replay(FIFTY, 1, 0, &["d1d4"])?, Ok(()));
+        let start = chess_from_fen(FIFTY)?;
+        assert_eq!(
+            principal_variation::verify_after(&[], &start, 1, 0, ["d1d4"]),
+            Ok(())
+        );
         let expected = Err(format!(
             "{FIFTY}: principal variation continues after a draw by rule after 1 plies"
         ));
         assert_eq!(replay(FIFTY, 1, 0, &["d1d4", "g7d4"])?, expected);
-        // A search that stops at the horizon may still go on (fisher-1ei).
         assert_eq!(
-            principal_variation::verify_after(&[], &chess_from_fen(FIFTY)?, 2, 0, ["d1d4", "g7d4"]),
-            Ok(())
+            principal_variation::verify_after(&[], &start, 2, 0, ["d1d4", "g7d4"]),
+            expected
         );
         Ok(())
     }
@@ -4909,7 +4917,8 @@ fn more_pieces_than_the_limit(after_c6c5: i32) -> io::Result<()> {
     let start = chess_from_fen(RANKED_WON)?;
     let limited = principal_variation::Tables::open([syzygy_directory("").as_path()])?
         .with_options(options(1, true, 0));
-    // Not ranked: the variation must reach the depth and end at material.
+    // The root is outside the probe limit. This line must reach the
+    // searched depth, where the evaluation gives the score.
     assert_eq!(
         principal_variation::verify_with_tables(&limited, &[], &start, 2, 20_000, ["c6c5"]),
         Err(format!(
@@ -5013,4 +5022,23 @@ fn rule_off_dtz_supplies_the_best_ranked_fallback_at_large_halfmove_clocks() -> 
         )?;
     }
     Ok(())
+}
+
+#[test]
+#[ignore = "reads generated position commands from stdin for the FEN comparison"]
+fn fen_comparison_runner() -> io::Result<()> {
+    let mut output = io::stdout().lock();
+    for line in io::stdin().lock().lines() {
+        let line = line?;
+        let mut tokens = command_tokens(&line);
+        if reference_command(&mut tokens) == Some("position") {
+            match reference_position(tokens) {
+                Ok(position) => writeln!(output, "@@ accept {}", position.fen())?,
+                Err(reason) => writeln!(output, "@@ reject {reason:?}")?,
+            }
+        } else {
+            writeln!(output, "@@ ignored")?;
+        }
+    }
+    output.flush()
 }

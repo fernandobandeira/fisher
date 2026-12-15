@@ -65,7 +65,7 @@ fn stopping_at_the_horizon_misses_the_rook_mate_at_depth_three_under_the_tables(
 
 fn misses_the_rook_mate(error: &str) {
     let (id, fen, published) = ROOK_MATE;
-    let reference = standing_in(Draws::ByRule, Horizon::Material);
+    let reference = standing_in(Draws::ByRule, Horizon::Evaluation);
     assert_eq!(
         check_mate(&reference, id, fen, published),
         Err(error.to_owned())

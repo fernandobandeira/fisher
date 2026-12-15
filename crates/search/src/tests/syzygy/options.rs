@@ -28,6 +28,7 @@ use crate::{
             Horizon, Rules, TableSearch, past_the_horizon_answer, scored_variations_with_tables,
         },
         table_rules::{Settings, TableRule, WITH_CURSED_WIN, tables_with},
+        with_probe_timeout,
     },
 };
 
@@ -221,17 +222,12 @@ fn the_reference_gives_every_staged_root_score_under_the_options() -> TestResult
 /// mutant (D152). The test below keeps every session in the unit tests, to
 /// depth 2.
 ///
-/// It checks the test reference against the staged file, but the reference
-/// is not wholly apart from fisher's code: like every form of it, it scores
-/// a position at the horizon, and stands pat past it, with the crate's own
-/// evaluator, `crate::material` (`plain_minimax/draws/past_the_horizon.rs`).
-/// A mutant of `material` can change the scores this test computes. Running
-/// it once and not per mutant rests on the tests that stay in the unit
-/// tests catching every such mutant: the stopping form on all 655 rows and
-/// this form to depth 2 here, both through `material`, and the crate's other
-/// tests of it, such as the rook capture pinned to cp 500 in
-/// `tests/search.rs`. The mutation verdict of the head that made this change
-/// (#239) is the evidence that none survives.
+/// This check compares the reference with the staged scores. The reference
+/// uses the crate's own evaluation, `crate::evaluate`, at the horizon and
+/// when standing pat past it. A mutant of `evaluate` can change its scores.
+/// The tests run per mutant still compare the stopping form on all 655
+/// rows and this form to depth 2. The rook capture in `tests/search.rs`
+/// pins the evaluation at cp 521. The earlier material count gave cp 500.
 #[test]
 #[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn the_reference_past_the_horizon_gives_every_staged_root_score_under_the_options() -> TestResult {
@@ -393,9 +389,11 @@ fn a_reference_that_draws_a_cursed_win_without_the_rule_fails() {
 
 #[test]
 fn the_search_gives_every_staged_score_under_the_options() -> TestResult {
-    // Four times the measured total and largest call with an empty table.
-    let _budget = crate::tests::node_budget::measured_budget(15_758, 1_635);
-    check_search(0, STAGED_ROWS)
+    with_probe_timeout(|| {
+        // Four times the measured total and largest call with an empty table.
+        let _budget = crate::tests::node_budget::measured_budget(15_758, 1_635);
+        check_search(0, STAGED_ROWS)
+    })
 }
 
 /// `expectations/syzygy/options/past-the-horizon/root-scores.tsv` marks 647
@@ -403,9 +401,11 @@ fn the_search_gives_every_staged_score_under_the_options() -> TestResult {
 /// that f2d1 gets at depth 4.
 #[test]
 fn the_search_gives_the_robust_scores_with_remembered_entries_under_the_tables() -> TestResult {
-    // Four times the measured total and largest call with remembered entries.
-    let _budget = crate::tests::node_budget::measured_budget(14_845, 1_377);
-    check_search(1 << 16, 647)
+    with_probe_timeout(|| {
+        // Four times the measured total and largest call with remembered entries.
+        let _budget = crate::tests::node_budget::measured_budget(14_845, 1_377);
+        check_search(1 << 16, 647)
+    })
 }
 
 fn check_search(entries: usize, expected: usize) -> TestResult {

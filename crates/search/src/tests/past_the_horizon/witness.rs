@@ -5,7 +5,7 @@
 //!   root move's score, the node count and the deepest ply of
 //!   `expectations/past-the-horizon/root-scores.tsv`.
 //! - Remembering the positions past the horizon changes no result.
-//! - With the horizon scored by material, the walk gives every score, root
+//! - With the evaluation at the horizon, the walk gives every score, root
 //!   move, node count and variation of the forms that stop at the horizon:
 //!   the rules inside the depth are theirs.
 //! - The form with cutoffs past the horizon, and the form with cutoffs
@@ -175,11 +175,11 @@ fn remembering_changes_nothing_on(roots: &[(Position, u8)]) {
     }
 }
 
-/// The walk with the horizon scored by material gives the score, root moves
+/// The walk with the evaluation at the horizon gives the score, root moves
 /// and node count of `plain_minimax_after`.
 fn the_form_before(position: &Position, depth: u8) {
     let case = format!("{} at depth {depth}", position.to_fen());
-    let walk = past_the_horizon_answer(Rules::ByRule, Horizon::Material, &[], position, depth);
+    let walk = past_the_horizon_answer(Rules::ByRule, Horizon::Evaluation, &[], position, depth);
     let before = plain_minimax_after(&[], position, depth);
     assert!(walk.minimax.score == before.score, "score of {case}");
     assert!(
@@ -190,7 +190,7 @@ fn the_form_before(position: &Position, depth: u8) {
 }
 
 #[test]
-fn scored_by_material_at_the_horizon_the_walk_is_the_form_before() -> TestResult {
+fn scored_by_evaluation_at_the_horizon_the_walk_is_the_form_before() -> TestResult {
     // Perft position 3 and the examples of the comparison corpus.
     for fen in EXAMPLES
         .into_iter()
@@ -206,7 +206,7 @@ fn scored_by_material_at_the_horizon_the_walk_is_the_form_before() -> TestResult
 
 #[test]
 #[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
-fn scored_by_material_at_the_horizon_the_walk_is_the_form_before_on_the_corpus() -> TestResult {
+fn scored_by_evaluation_at_the_horizon_the_walk_is_the_form_before_on_the_corpus() -> TestResult {
     visit_comparison_corpus(|position, depth| {
         the_form_before(position, depth);
         Ok(())
@@ -214,12 +214,12 @@ fn scored_by_material_at_the_horizon_the_walk_is_the_form_before_on_the_corpus()
 }
 
 #[test]
-fn scored_by_material_at_the_horizon_the_walk_gives_the_variations_before() -> TestResult {
+fn scored_by_evaluation_at_the_horizon_the_walk_gives_the_variations_before() -> TestResult {
     for fen in EXAMPLES {
         let position = Position::from_fen(fen)?;
         for depth in 1..=3 {
             let walk =
-                past_the_horizon_answer(Rules::ByRule, Horizon::Material, &[], &position, depth);
+                past_the_horizon_answer(Rules::ByRule, Horizon::Evaluation, &[], &position, depth);
             let mut before = scored_variations_after(&[], &position, depth, usize::MAX);
             before.sort_by_key(|(_, moves)| {
                 let first = moves.first().copied();
@@ -242,13 +242,13 @@ fn scored_by_material_at_the_horizon_the_walk_gives_the_variations_before() -> T
 }
 
 #[test]
-fn scored_by_material_at_the_horizon_the_walk_is_the_form_before_with_the_second_occurrence()
+fn scored_by_evaluation_at_the_horizon_the_walk_is_the_form_before_with_the_second_occurrence()
 -> TestResult {
     for chosen in &CHOSEN {
         let (earlier, root) = game_after(chosen.fen, chosen.moves)?;
         let walk = past_the_horizon_answer(
             Rules::SecondOccurrenceAfter(earlier.len()),
-            Horizon::Material,
+            Horizon::Evaluation,
             &earlier,
             &root,
             chosen.depth,
@@ -273,13 +273,13 @@ pub(super) const TABLE_ROOTS: [&str; 2] = [
 ];
 
 #[test]
-fn scored_by_material_at_the_horizon_the_walk_is_the_form_before_with_the_tables() -> TestResult {
+fn scored_by_evaluation_at_the_horizon_the_walk_is_the_form_before_with_the_tables() -> TestResult {
     for fen in TABLE_ROOTS {
         let position = Position::from_fen(fen)?;
         for depth in 1..=3 {
             let walk = past_the_horizon_answer(
                 Rules::Tables(COMMITTED),
-                Horizon::Material,
+                Horizon::Evaluation,
                 &[],
                 &position,
                 depth,

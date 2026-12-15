@@ -42,10 +42,10 @@
 //! corpus take hours (perft position 2 at depth 1 did not finish its first
 //! root move in six minutes).
 //!
-//! With `Horizon::Material` the walk uses only the evaluation at the horizon without
-//! asking for legal moves, as the forms above do; `walk_witness` in the tests
-//! of `past_the_horizon` checks that it then gives their every score, root
-//! move and node count.
+//! Like the earlier forms, `Horizon::Evaluation` uses the evaluation at the
+//! horizon without asking for legal moves. The tests in
+//! `past_the_horizon::witness` compare its scores, root moves and node counts
+//! with the earlier forms.
 //!
 //! Two forms give the same score to every root move with fewer moves played,
 //! and remember nothing. `Horizon::LookPastWithCutoffs` (D152) has cutoffs
@@ -89,7 +89,7 @@ use crate::{
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(in crate::tests) enum Horizon {
     /// Uses only the evaluation at the horizon, as fisher-2aj's rule 3 did.
-    Material,
+    Evaluation,
     /// Looks past it by D141 and D142.
     LookPast,
     /// Looks past it by a broken rule, so that a test can see a check fail.
@@ -139,7 +139,7 @@ pub(in crate::tests) enum Breakage {
     /// Not in check, the side to move stands pat and tries nothing.
     CapturesNotTried,
     /// A checkmate at the horizon or past it uses the evaluation.
-    MateAsMaterial,
+    MateAsEvaluation,
 }
 
 impl Breakage {
@@ -148,7 +148,7 @@ impl Breakage {
         Self::NoStandingPat,
         Self::StandingPatInCheck,
         Self::CapturesNotTried,
-        Self::MateAsMaterial,
+        Self::MateAsEvaluation,
     ];
 }
 
@@ -602,7 +602,7 @@ impl<'a> Walk<'a> {
     /// root.
     fn horizon(&mut self, position: &Position, ply: u8) -> (i32, Vec<Move>) {
         match self.horizon {
-            Horizon::Material => (evaluate(position), Vec::new()),
+            Horizon::Evaluation => (evaluate(position), Vec::new()),
             Horizon::LookPast | Horizon::Broken(_) => self.look_past(position, ply),
             Horizon::LookPastWithCutoffs
             | Horizon::LookPastWithCutoffsInside
@@ -855,7 +855,7 @@ impl<'a> Walk<'a> {
         let in_check = newest.is_check();
         let standing_pat = evaluate(position);
         if legal.is_empty() {
-            return if in_check && self.horizon == Horizon::Broken(Breakage::MateAsMaterial) {
+            return if in_check && self.horizon == Horizon::Broken(Breakage::MateAsEvaluation) {
                 (standing_pat, Vec::new())
             } else {
                 (no_legal_move(position, ply), Vec::new())

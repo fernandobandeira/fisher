@@ -85,12 +85,6 @@ fn eleven_milliseconds_allows_a_node_at_zero_elapsed() {
 #[test]
 fn expiry_or_interrupt_inside_depth_two_keeps_the_puzzle_move_under_the_tables()
 -> Result<(), Box<dyn std::error::Error>> {
-    expiry_or_interrupt_inside_depth_two(Evaluation::PieceSquareTables)
-}
-
-fn expiry_or_interrupt_inside_depth_two(
-    evaluation: Evaluation,
-) -> Result<(), Box<dyn std::error::Error>> {
     for interrupt_first in [false, true] {
         let request = timed_request(fork()?, 50, false);
         let elapsed = Cell::new(39);
@@ -132,7 +126,7 @@ fn expiry_or_interrupt_inside_depth_two(
         else {
             return Err(format!("unexpected reports: {reports:?}").into());
         };
-        assert_fork_depth_one(depth, evaluation)?;
+        assert_fork_depth_one(depth)?;
         assert_eq!(first.elapsed, Duration::from_millis(39));
         assert_eq!(move_text(*best_move).as_deref(), Some("b5a4"));
     }
@@ -141,11 +135,7 @@ fn expiry_or_interrupt_inside_depth_two(
 
 #[test]
 fn expiry_inside_depth_three_keeps_the_second_variation_under_the_tables() -> std::io::Result<()> {
-    expiry_inside_depth_three(Evaluation::PieceSquareTables)
-}
-
-fn expiry_inside_depth_three(evaluation: Evaluation) -> std::io::Result<()> {
-    let root = one_reply(Color::White, evaluation);
+    let root = one_reply(Color::White);
     let request = timed_request(root.position, 50, false);
     let elapsed = Cell::new(2);
     let mut reports = Vec::new();
@@ -187,10 +177,6 @@ fn expiry_inside_depth_three(evaluation: Evaluation) -> std::io::Result<()> {
 #[test]
 fn expiry_after_a_root_move_does_not_report_an_unfinished_depth_under_the_tables()
 -> std::io::Result<()> {
-    expiry_after_a_root_move(Evaluation::PieceSquareTables)
-}
-
-fn expiry_after_a_root_move(evaluation: Evaluation) -> std::io::Result<()> {
     let mut request = timed_request(Position::starting(), 50, false);
     request.requested_variations = NonZeroU8::new(3).ok_or(std::io::ErrorKind::InvalidInput)?;
     let elapsed = Cell::new(3);
@@ -226,7 +212,7 @@ fn expiry_after_a_root_move(evaluation: Evaluation) -> std::io::Result<()> {
             "unexpected reports: {reports:?}"
         )));
     };
-    assert_starting_depth(evaluation, first, 20, 3);
+    assert_starting_depth(first, 20, 3);
     assert_eq!(first.variations.len(), 3);
     assert_eq!(principal_root_move(first), *best_move);
     Ok(())
@@ -234,10 +220,6 @@ fn expiry_after_a_root_move(evaluation: Evaluation) -> std::io::Result<()> {
 
 #[test]
 fn largest_movetime_survives_thirty_nine_milliseconds_under_the_tables() -> std::io::Result<()> {
-    largest_movetime(Evaluation::PieceSquareTables)
-}
-
-fn largest_movetime(evaluation: Evaluation) -> std::io::Result<()> {
     let request = timed_request(Position::starting(), u64::MAX, false);
     let mut reports = Vec::new();
     let mut checks = 0;
@@ -262,14 +244,14 @@ fn largest_movetime(evaluation: Evaluation) -> std::io::Result<()> {
             "unexpected reports: {reports:?}"
         )));
     };
-    assert_starting_depth(evaluation, first, 20, 39);
+    assert_starting_depth(first, 20, 39);
     assert_eq!(principal_root_move(first), *best_move);
     Ok(())
 }
 
 /// The starting position's depth 1.
-fn assert_starting_depth(evaluation: Evaluation, report: &FinishedDepth, nodes: u64, millis: u64) {
-    assert_depth(starting(evaluation), report, (1, nodes, millis));
+fn assert_starting_depth(report: &FinishedDepth, nodes: u64, millis: u64) {
+    assert_depth(starting(), report, (1, nodes, millis));
 }
 
 /// A finished depth of `root` with its score there, and a variation of
@@ -302,11 +284,7 @@ fn assert_depth(root: Root, report: &FinishedDepth, (depth, nodes, millis): (u8,
 #[test]
 fn reads_elapsed_time_at_depth_boundaries_and_every_1024_nodes() {
     // Only the totals are checked, which hold under either evaluation.
-    let request = timed_request(
-        one_reply(Color::White, Evaluation::PieceSquareTables).position,
-        50,
-        false,
-    );
+    let request = timed_request(one_reply(Color::White).position, 50, false);
     let checks = Cell::new(0);
     let readings = RefCell::new(Vec::new());
     let mut finished_depths = Vec::new();
@@ -418,14 +396,10 @@ fn assert_expired_terminal_root(fen: &str, score: Score) -> Result<(), rules::Fe
 
 #[test]
 fn counts_entries_until_nodes_or_movetime_refuses_entry_under_the_tables() {
-    counts_entries_until_refused(Evaluation::PieceSquareTables);
-}
-
-fn counts_entries_until_refused(evaluation: Evaluation) {
     for (root, node_limit, initial_elapsed, expiry_check, expected_entries) in [
-        (starting(evaluation), 19, 39, None, 19),
-        (starting(evaluation), 19, 40, None, 0),
-        (one_reply(Color::White, evaluation), 1308, 39, Some(22), 21),
+        (starting(), 19, 39, None, 19),
+        (starting(), 19, 40, None, 0),
+        (one_reply(Color::White), 1308, 39, Some(22), 21),
     ] {
         let mut request = timed_request(root.position, 50, false);
         request.limits.nodes = Some(node_limit);
@@ -457,10 +431,6 @@ fn counts_entries_until_refused(evaluation: Evaluation) {
 
 #[test]
 fn explicit_depth_ends_search_before_movetime_under_the_tables() {
-    explicit_depth_before_movetime(Evaluation::PieceSquareTables);
-}
-
-fn explicit_depth_before_movetime(evaluation: Evaluation) {
     // "Several limits" depth-1 case in expectations/uci-go-movetime/README.md.
     // Either UCI command order produces these same limits.
     let mut request = timed_request(Position::starting(), 50, false);
@@ -484,6 +454,6 @@ fn explicit_depth_before_movetime(evaluation: Evaluation) {
     else {
         unreachable!("expected one finished depth and a best move");
     };
-    assert_starting_depth(evaluation, first, 20, 2);
+    assert_starting_depth(first, 20, 2);
     assert_eq!(*best_move, principal_root_move(first));
 }

@@ -112,13 +112,6 @@ fn puzzle() -> Result<Position, rules::FenError> {
     Position::from_fen("5r1k/pp4pp/5p2/1BbQp1r1/7K/7P/1PP3P1/3R3R b - - 3 26")
 }
 
-/// The evaluation these checks' expected scores assume (fisher-r6y D162
-/// to D166). The values for `PieceSquareTables` were staged in fisher-b2e.3.
-#[derive(Clone, Copy)]
-enum Evaluation {
-    PieceSquareTables,
-}
-
 /// A root whose scores the checks pin: its position, and the score of the
 /// first variation at each depth from 1 that the checks reach.
 #[derive(Clone, Copy)]
@@ -148,7 +141,7 @@ struct Root {
 /// there, so the first one cuts off. Under the tables the replies score
 /// apart, and the total depends on the order of moves (19 or 23 since the
 /// `go`, as fisher-b2e.3 found for expectations/uci/startpos-depth-2.uci).
-fn one_reply(color: Color, evaluation: Evaluation) -> Root {
+fn one_reply(color: Color) -> Root {
     let fen = match color {
         Color::White => "8/8/3r2p1/8/8/8/5k2/7K w - - 0 1",
         Color::Black => "7k/5K2/8/8/8/3R2P1/8/8 b - - 0 1",
@@ -159,14 +152,12 @@ fn one_reply(color: Color, evaluation: Evaluation) -> Root {
     };
     Root {
         position: Position::from_fen(fen).unwrap_or_else(|error| unreachable!("{fen}: {error}")),
-        scores: match evaluation {
-            Evaluation::PieceSquareTables => &[
-                Score::Centipawns(-651),
-                Score::Centipawns(-671),
-                Score::Centipawns(-684),
-                MATED_AT_PLY_FOUR,
-            ],
-        },
+        scores: &[
+            Score::Centipawns(-651),
+            Score::Centipawns(-671),
+            Score::Centipawns(-684),
+            MATED_AT_PLY_FOUR,
+        ],
     }
 }
 
@@ -179,12 +170,10 @@ const ONE_REPLY_PLAIN_MINIMAX: [u64; 2] = [64, 1027];
 /// nothing past the horizon: cp 0 by the material count, and cp 36 (g1f3
 /// alone) under the tables (expectations/searchmoves/reference.py
 /// `--past-the-horizon`, each `--evaluation`).
-fn starting(evaluation: Evaluation) -> Root {
+fn starting() -> Root {
     Root {
         position: Position::starting(),
-        scores: match evaluation {
-            Evaluation::PieceSquareTables => &[Score::Centipawns(36)],
-        },
+        scores: &[Score::Centipawns(36)],
     }
 }
 
@@ -208,20 +197,9 @@ fn fork() -> Result<Position, rules::FenError> {
     Position::from_fen("3r3k/6p1/8/1p4N1/N7/3P4/8/7K b - - 0 1")
 }
 
-/// The fork's scores to depths 1 and 2, and the replies to d8d3 that score
-/// best for White at depth 2, under `evaluation`.
-fn fork_values(evaluation: Evaluation) -> ([i32; 2], &'static [&'static str]) {
-    match evaluation {
-        Evaluation::PieceSquareTables => ([337, 103], &["a4c5"]),
-    }
-}
-
 /// The fork's first finished depth, the same whether the search stops at
 /// the horizon or looks past it.
-fn assert_fork_depth_one(
-    report: &SearchReport,
-    evaluation: Evaluation,
-) -> Result<(), Box<dyn std::error::Error>> {
+fn assert_fork_depth_one(report: &SearchReport) -> Result<(), Box<dyn std::error::Error>> {
     let SearchReport::FinishedDepth(report) = report else {
         return Err(format!("unexpected depth report: {report:?}").into());
     };
@@ -230,8 +208,7 @@ fn assert_fork_depth_one(
     let [(score, moves)] = report.variations.as_slice() else {
         return Err("expected one variation".into());
     };
-    let ([at_one, _], _) = fork_values(evaluation);
-    assert_eq!(*score, Score::Centipawns(at_one));
+    assert_eq!(*score, Score::Centipawns(337));
     let variation: Vec<_> = moves.iter().copied().map(move_name).collect();
     assert_eq!(variation, ["b5a4"]);
     Ok(())
@@ -247,13 +224,9 @@ fn move_name(movement: Move) -> String {
 
 #[test]
 fn reports_totals_from_the_start_of_go_under_the_tables() -> std::io::Result<()> {
-    totals_from_the_start_of_go(Evaluation::PieceSquareTables)
-}
-
-fn totals_from_the_start_of_go(evaluation: Evaluation) -> std::io::Result<()> {
     use std::cell::Cell;
 
-    let root = one_reply(Color::White, evaluation);
+    let root = one_reply(Color::White);
     let started = Instant::now();
     let request = SearchRequest {
         earlier: Arc::default(),
@@ -380,18 +353,12 @@ fn reports_the_selective_depth_of_each_finished_depth() -> Result<(), Box<dyn st
 #[test]
 fn the_fork_keeps_the_last_finished_depth_under_the_tables()
 -> Result<(), Box<dyn std::error::Error>> {
-    fork_keeps_the_last_finished_depth(Evaluation::PieceSquareTables)
-}
-
-fn fork_keeps_the_last_finished_depth(
-    evaluation: Evaluation,
-) -> Result<(), Box<dyn std::error::Error>> {
     let (reports, checks, entered) = fork_to_depth_two(Some(20))?;
     let Some((SearchReport::BestMove(best_move, ponder_move), [first])) = reports.split_last()
     else {
         return Err(format!("unexpected reports: {reports:?}").into());
     };
-    assert_fork_depth_one(first, evaluation)?;
+    assert_fork_depth_one(first)?;
     assert_eq!((checks, entered), (20, 19));
     assert_eq!(move_text(*best_move).as_deref(), Some("b5a4"));
     assert_eq!(*ponder_move, None);
@@ -404,9 +371,9 @@ fn fork_keeps_the_last_finished_depth(
     else {
         return Err(format!("unexpected reports: {reports:?}").into());
     };
-    assert_fork_depth_one(first, evaluation)?;
+    assert_fork_depth_one(first)?;
     assert_eq!((checks, entered), (second.nodes, second.nodes));
-    assert_fork_depth_two(second, (*best_move, ponder_move.as_deref()), evaluation)
+    assert_fork_depth_two(second, (*best_move, ponder_move.as_deref()))
 }
 
 /// The fork's depth 2 past the horizon, and the `bestmove` and ponder move
@@ -414,15 +381,13 @@ fn fork_keeps_the_last_finished_depth(
 fn assert_fork_depth_two(
     second: &FinishedDepth,
     (best_move, ponder_move): (Option<Move>, Option<&Move>),
-    evaluation: Evaluation,
 ) -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(second.depth, 2);
     assert!((15 + 15..=15 + 647).contains(&second.nodes), "{second:?}");
     let [(score, moves)] = second.variations.as_slice() else {
         return Err("expected one variation".into());
     };
-    let ([_, at_two], replies) = fork_values(evaluation);
-    assert_eq!(*score, Score::Centipawns(at_two));
+    assert_eq!(*score, Score::Centipawns(103));
     assert_eq!(
         moves.first().copied().map(move_name).as_deref(),
         Some("d8d3")
@@ -431,11 +396,7 @@ fn assert_fork_depth_two(
     let reply = moves
         .get(1)
         .ok_or("depth 2's variation has no second move")?;
-    assert!(
-        replies.contains(&move_name(*reply).as_str()),
-        "{}",
-        move_name(*reply)
-    );
+    assert_eq!(move_name(*reply), "a4c5");
     assert_eq!(ponder_move, Some(reply));
     Ok(())
 }
@@ -522,17 +483,13 @@ fn infinite_search_reaches_the_production_depth_cap() -> Result<(), Box<dyn std:
 
 #[test]
 fn node_limit_counts_entries_under_the_tables() {
-    node_limit_counts_entries(Evaluation::PieceSquareTables);
-}
-
-fn node_limit_counts_entries(evaluation: Evaluation) {
     // The boundaries of expectations/uci-depth-and-nodes/README.md, moved
     // from the starting position's 20 and 79 to the blocked pawns' 5 and
     // 19, as go-nodes.uci was (expectations/past-the-horizon/README.md),
     // then to the root with one legal move's 1 and 20 (fisher-b2e.3). Its
     // depth 1 has one node, so no limit falls inside it here; the puzzle's
     // limit of 14 below does.
-    let root = one_reply(Color::White, evaluation);
+    let root = one_reply(Color::White);
     for (limit, totals) in [
         (0, &[][..]),
         (1, &[1][..]),
@@ -555,12 +512,8 @@ fn node_limit_counts_entries(evaluation: Evaluation) {
 
 #[test]
 fn depth_is_clamped_under_the_tables() {
-    depth_is_clamped(Evaluation::PieceSquareTables);
-}
-
-fn depth_is_clamped(evaluation: Evaluation) {
     for depth in [3, 256, u64::MAX] {
-        let root = one_reply(Color::White, evaluation);
+        let root = one_reply(Color::White);
         let (entered, reports) = run_with_limits(
             root.position,
             Limits {
@@ -576,12 +529,8 @@ fn depth_is_clamped(evaluation: Evaluation) {
 
 #[test]
 fn the_first_limit_reached_ends_search_under_the_tables() {
-    first_limit_reached(Evaluation::PieceSquareTables);
-}
-
-fn first_limit_reached(evaluation: Evaluation) {
     for (depth, nodes) in [(1, 20), (2, 1)] {
-        let root = one_reply(Color::White, evaluation);
+        let root = one_reply(Color::White);
         let (entered, reports) = run_with_limits(
             root.position,
             Limits {

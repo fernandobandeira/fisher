@@ -222,17 +222,30 @@ class StandInMatches(unittest.TestCase):
         self.assertNotIn("after the end of the game", summary)
 
     def test_a_bestmove_sent_after_the_last_game_was_judged_fails(self):
-        # Both engines repeat their last bestmove after the script has judged the last game.
-        passed, summary = self.play("repeat-after-readyok", concurrency=1, games=1)
+        # Both engines repeat their last bestmove on quit, which follows the last game's judgment.
+        passed, summary = self.play("repeat-on-quit", concurrency=1, games=1)
         self.assertFalse(passed, summary)
         self.assertIn("\nFirst failed game: 1: bestmove with no outstanding go: after the end of the game: ",
                       summary)
         self.assertIn("\nBestmove with no outstanding go: 1\n", summary)
 
     def test_a_bestmove_sent_after_a_game_was_judged_fails_the_next_game(self):
-        passed, summary = self.play("repeat-after-readyok", concurrency=1)
+        play_game = MATCH.play_game
+
+        async def repeat_after_first_game(report, engines, time_control, allow_terminal):
+            board = await play_game(report, engines, time_control, allow_terminal)
+            if report.number == 1 and report.normal:
+                protocol = engines[chess.WHITE].protocol
+                protocol.send_line("release")
+                # Its readyok follows the repeated bestmove, before the next game starts.
+                await asyncio.wait_for(protocol.ping(), FIXTURE_WAIT_SECONDS)
+            return board
+
+        with patch.object(MATCH, "play_game", repeat_after_first_game):
+            passed, summary = self.play("repeat-on-request", concurrency=1)
         self.assertFalse(passed, summary)
-        self.assertIn("\nFirst failed game: 2: ", summary)
+        self.assertIn("\nFirst failed game: 2: bestmove with no outstanding go: ", summary)
+        self.assertIn("\nBestmove with no outstanding go: 1\n", summary)
 
     def pause_the_script_after_sending(self, sent_line, pause=PLANTED_PAUSE_SECONDS):
         """Pause the script after the first poll that follows the first line sent_line accepts."""

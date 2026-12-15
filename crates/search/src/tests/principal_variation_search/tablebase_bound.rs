@@ -197,27 +197,29 @@ fn moves_and_replies(witness: &Witness) -> Vec<(String, usize)> {
 
 #[test]
 fn the_staged_tablebase_node_agrees_with_the_search_on_main() -> TestResult {
-    let _budget = staged_budget("tablebase_bound")?;
-    let witness = witness()?;
-    let movement = legal_move(&witness.root, witness.root_move)?;
-    assert_eq!(
-        crate::play_legal_move(&witness.root, movement),
-        witness.node
-    );
-    let mut moves: Vec<(String, usize)> = witness
-        .moves
-        .iter()
-        .map(|&(text, replies)| (text.to_owned(), replies))
-        .collect();
-    moves.sort();
-    assert_eq!(
-        moves_and_replies(&witness),
-        moves,
-        "the node's moves and their replies"
-    );
-    let (score, record) = observe_witness(&witness)?;
-    assert_eq!(score, Score::Centipawns(witness.score));
-    check_the_node_on_main(&witness, &record)
+    crate::tests::with_probe_timeout(|| {
+        let _budget = staged_budget("tablebase_bound")?;
+        let witness = witness()?;
+        let movement = legal_move(&witness.root, witness.root_move)?;
+        assert_eq!(
+            crate::play_legal_move(&witness.root, movement),
+            witness.node
+        );
+        let mut moves: Vec<(String, usize)> = witness
+            .moves
+            .iter()
+            .map(|&(text, replies)| (text.to_owned(), replies))
+            .collect();
+        moves.sort();
+        assert_eq!(
+            moves_and_replies(&witness),
+            moves,
+            "the node's moves and their replies"
+        );
+        let (score, record) = observe_witness(&witness)?;
+        assert_eq!(score, Score::Centipawns(witness.score));
+        check_the_node_on_main(&witness, &record)
+    })
 }
 
 /// On main: the node scores the bound, one probe found its answer before

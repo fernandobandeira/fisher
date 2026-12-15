@@ -2,26 +2,32 @@
 """Check mutation proofs or run cargo-mutants and check its survivors."""
 
 import argparse
-from collections import Counter, defaultdict
-from contextlib import ExitStack, nullcontext, redirect_stderr, redirect_stdout
+from collections import Counter, defaultdict, deque
+from contextlib import ExitStack, contextmanager, nullcontext, redirect_stderr, redirect_stdout
+from errno import ELOOP, ENOENT, ENOTDIR
 from hashlib import sha256
 from io import StringIO
 import json
 import os
 import re
 from pathlib import Path, PurePosixPath
+import shutil
+from shutil import copy, copyfile, copytree
+import signal
+from stat import S_ISDIR, S_ISLNK
 import subprocess
 import sys
 from tempfile import TemporaryDirectory, gettempdir, mkdtemp
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
-from heavy_check import check_output, heavy_check_lock, run
+from heavy_check import STOP_SIGNALS, check_output, heavy_check_lock, run
 from mutation_order import binary_id
 from mutation_watchdog import KILL_LOG, require_direct_test_launch, supervise, test_artifact
 
 ROOT = Path(__file__).resolve().parent.parent
-BINDINGS_MANIFEST = ROOT / "scripts/mutation-bindings/Cargo.toml"
+BINDINGS_PATH = Path("scripts/mutation-bindings/Cargo.toml")
+BINDINGS_MANIFEST = ROOT / BINDINGS_PATH
 CONFIG = ".cargo/mutation-gate.json"
 VERSION = "27.1.0"
 NEXTEST_VERSION = "0.9.152"
@@ -112,22 +118,23 @@ def function_digest(source, span, bindings=()):
     return proof_digest(function, bindings)
 
 
-def source_digest(file, span, bindings):
-    return function_digest((ROOT / file).read_bytes().decode("utf-8"), span, bindings[file])
+def source_digest(file, span, bindings, *, root=None):
+    return function_digest(((root or ROOT) / file).read_bytes().decode("utf-8"), span, bindings[file])
 
 
-def file_bindings(files, *, target=None):
+def file_bindings(files, *, target=None, root=None):
     files = sorted(files)
     if not files:
         return {}
     build_directory = (
         TemporaryDirectory(prefix="fisher-mutation-bindings-") if target is None else nullcontext(target)
     )
+    manifest = BINDINGS_MANIFEST if root is None else root / BINDINGS_PATH
     with build_directory as target:
         items = json.loads(check_output(
-            ["cargo", "run", "--quiet", "--locked", "--manifest-path", str(BINDINGS_MANIFEST),
-             "--", *(str(ROOT / file) for file in files)],
-            cwd=BINDINGS_MANIFEST.parent,
+            ["cargo", "run", "--quiet", "--locked", "--manifest-path", str(manifest),
+             "--", *(str((root or ROOT) / file) for file in files)],
+            cwd=manifest.parent,
             env={**os.environ, "CARGO_TARGET_DIR": target, "CARGO_BUILD_BUILD_DIR": target},
         ))
     if len(items) != len(files):
@@ -470,11 +477,11 @@ def merge_parts(directory, parts, expected, scope=(), *, summary_path=None):
     return results
 
 
-def reviewed_results(results, bindings):
+def reviewed_results(results, bindings, *, root=None):
     for mutant, outcome in results:
         function = mutant["function"]
         digest = (
-            source_digest(mutant["file"], function["span"], bindings)
+            source_digest(mutant["file"], function["span"], bindings, root=root)
             if function and outcome == "surviving" and mutant["file"] in bindings else None
         )
         yield {
@@ -552,6 +559,8 @@ def test_shard_notice():
             stack.enter_context(patch(__name__ + ".require_direct_test_launch"))
             stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
             stack.enter_context(patch(__name__ + ".supervise", return_value=2))
+            stack.enter_context(patch.dict(os.environ, {"CI": "true"}))
+            stack.enter_context(patch(__name__ + ".local_source_snapshot", side_effect=AssertionError("hosted shard")))
             stack.enter_context(redirect_stdout(StringIO()))
             stack.enter_context(redirect_stderr(stderr))
             status = main(args)
@@ -559,6 +568,14 @@ def test_shard_notice():
         notice = stderr.getvalue()
         assert "gives no verdict" in notice, f"Missing verdict notice in {notice!r}"
         assert "scripts/check-mutants without arguments" in notice, notice
+
+
+def init_git_fixture(root, env):
+    def git(*args):
+        return check_output(["git", *args], cwd=root, env=env).strip()
+
+    git("init", "--quiet")
+    return git
 
 
 def test_diff_run():
@@ -578,10 +595,7 @@ def test_diff_run():
         tests.write_text("#[test]\nfn witness() { assert!(fixture::adjacent::changed(0)); }\n")
         git_env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
 
-        def git(*args):
-            subprocess.run(("git", *args), cwd=root, env=git_env, check=True)
-
-        git("init", "--quiet")
+        git = init_git_fixture(root, git_env)
         git("config", "diff.renames", "true")
         git("add", "src", "tests")
         git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
@@ -668,22 +682,351 @@ def test_diff_run():
                             raise AssertionError(f"Accepted --diff with {extra_env or flags}")
 
 
+def test_local_source_snapshot(case="checkout file"):
+    with TemporaryDirectory() as temporary:
+        directory = Path(temporary).resolve()
+        checkout = directory / "checkout"
+        git_env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+
+        def git(root, *args):
+            return check_output(["git", *args], cwd=root, env=git_env).strip()
+
+        repository = directory / "repository"
+        repository.mkdir()
+        init_git_fixture(repository, git_env)
+        (repository / "Cargo.toml").write_text('[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n')
+        (repository / ".gitignore").write_text("*.bin\n")
+        (repository / "src").mkdir()
+        (repository / "src/lib.rs").write_text("")
+        untouched = repository / "src/untouched.rs"
+        untouched.write_text("// Unchanged\n")
+        git(repository, "add", ".")
+        git(repository, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "Base")
+        git(repository, "worktree", "add", "--quiet", "--detach", checkout)
+        git(checkout, "config", "--file", str(repository / ".git/config"), "diff.autoRefreshIndex", "false")
+        revision = git(checkout, "rev-parse", "HEAD").decode()
+        os.utime(checkout / untouched.relative_to(repository), (1000000000, 1000000000))
+        source = checkout / "src/lib.rs"
+        source.write_text("mod staged;\n")
+        staged = checkout / "src/staged.rs"
+        staged.write_text("pub fn staged() -> bool { true }\n")
+        git(checkout, "add", "src")
+        source.write_text(source.read_text() + "mod untracked;\n" + "".join(
+            f"pub fn witness_{index}() -> bool {{ true }}\n" for index in range(8)
+        ))
+        (checkout / "src/untracked.rs").write_text("pub fn untracked() -> bool { true }\n")
+        included = checkout / "src/witness.bin"
+        included.write_bytes(b"four")
+        (checkout / "src/witness-link.bin").symlink_to(included.name)
+        (checkout / "src/absolute-link.bin").symlink_to(included)
+        (directory / "src-alias").symlink_to(included.parent, target_is_directory=True)
+        (checkout / "src/alias-link.bin").symlink_to(directory / "src-alias" / included.name)
+        (checkout / "src/reentry-link.bin").symlink_to(repository / ".." / checkout.name / "src" / included.name)
+        (checkout / "src/relative-reentry.bin").symlink_to(Path("../..") / checkout.name / "src" / included.name)
+        (checkout / "src/nested").mkdir()
+        (checkout / "nested-alias").symlink_to(checkout / "src/nested", target_is_directory=True)
+        (checkout / "src/parent-link.bin").symlink_to(checkout / "nested-alias" / ".." / included.name)
+        (checkout / included.name).write_bytes(b"lexical")
+        (repository / "nested").mkdir()
+        external = repository / included.name
+        external.write_bytes(b"external")
+        outside_alias = checkout / "outside-alias"
+        outside_alias.symlink_to(repository / "nested", target_is_directory=True)
+        (checkout / "src/external-link.bin").symlink_to(checkout / "outside-alias" / ".." / included.name)
+        expected = {
+            file: sha256((checkout / file).read_bytes()).hexdigest()
+            for file in ("src/untracked.rs", "src/witness.bin", "src/witness-link.bin", "src/absolute-link.bin",
+                         "src/alias-link.bin", "src/reentry-link.bin", "src/relative-reentry.bin",
+                         "src/parent-link.bin", "src/external-link.bin")
+        }
+        read_path = included
+        edit = ("write", str(included), "now")
+        after = b"now"
+        if case == "macOS data-volume alias":
+            data_alias = Path("/System/Volumes/Data") / included.relative_to("/")
+            if sys.platform != "darwin" or not data_alias.is_file() or not data_alias.samefile(included):
+                return
+            read_alias = checkout / "src/data-volume-link.bin"
+            read_alias.symlink_to(data_alias)
+            expected[str(read_alias.relative_to(checkout))] = sha256(read_alias.read_bytes()).hexdigest()
+        elif case == "checkout alias to external file":
+            read_path = checkout / "src/external-link.bin"
+            assert read_path.samefile(external), case
+            edit = ("link", str(outside_alias), str(checkout / "src/nested"))
+            after = included.read_bytes()
+        elif case == "absent target through absolute re-entry":
+            read_path = checkout / "src/absent-link.bin"
+            generated = checkout / "src/generated.bin"
+            read_path.symlink_to(repository / ".." / checkout.name / "src" / generated.name)
+            try:
+                read_path.read_bytes()
+            except FileNotFoundError:
+                expected[str(read_path.relative_to(checkout))] = None
+            else:
+                raise AssertionError("The fixture target was readable before the baseline.")
+            edit = ("write", str(generated), "present")
+            after = b"present"
+        elif case == "external target through relative re-entry":
+            hop = checkout / "external-file-hop.bin"
+            hop.symlink_to(external)
+            read_path = checkout / "src/relative-external-link.bin"
+            read_path.symlink_to(Path("../..") / checkout.name / hop.name)
+            assert read_path.samefile(external), case
+            expected[str(read_path.relative_to(checkout))] = sha256(read_path.read_bytes()).hexdigest()
+            other = directory / "other-external.bin"
+            after = b"other external"
+            other.write_bytes(after)
+            edit = ("link", str(hop), str(other))
+        elif case == "external target through absolute directory hop":
+            hop = checkout / "external-directory-hop"
+            hop.symlink_to(repository, target_is_directory=True)
+            read_path = checkout / "src/absolute-external-link.bin"
+            read_path.symlink_to(hop / external.name)
+            assert read_path.samefile(external), case
+            expected[str(read_path.relative_to(checkout))] = sha256(read_path.read_bytes()).hexdigest()
+            other = directory / "other-external"
+            other.mkdir()
+            after = b"other external"
+            (other / external.name).write_bytes(after)
+            edit = ("link", str(hop), str(other))
+        elif case != "checkout file":
+            raise AssertionError(case)
+        external_hash = sha256(external.read_bytes()).hexdigest()
+        index = Path(os.fsdecode(git(checkout, "rev-parse", "--path-format=absolute", "--git-path", "index")))
+        git(checkout, "update-index", "--split-index")
+        shared_index = checkout / os.fsdecode(git(checkout, "rev-parse", "--shared-index-path"))
+        os.utime(shared_index, (1000000000, 1000000000))
+        shared_timestamp = shared_index.stat().st_mtime_ns
+        saved_index = index.read_bytes()
+        refs = git(repository, "for-each-ref")
+        reports = checkout / "reports"
+        # Put the relative re-entry case's worker copies alongside the checkout.
+        if case == "external target through relative re-entry":
+            copies = directory
+        else:
+            copies = directory / "workers"
+            copies.mkdir()
+        calls = directory / "calls"
+        calls.mkdir()
+        probe = directory / "cargo-probe"
+        probe.write_text("""#!/usr/bin/env python3
+from hashlib import sha256
+import json
+from pathlib import Path
+import os
+import sys
+from time import monotonic, sleep
+
+if sys.argv[1] != "nextest":
+    os.execvp("cargo", ["cargo", *sys.argv[1:]])
+
+cwd = Path.cwd()
+mutant = any("changed by cargo-mutants" in path.read_text() for path in (cwd / "src").glob("*.rs"))
+inputs = {}
+for file in json.loads(os.environ["FIXTURE_INPUTS"]):
+    try:
+        inputs[file] = sha256((cwd / file).read_bytes()).hexdigest()
+    except FileNotFoundError:
+        inputs[file] = None
+record = Path(os.environ["FIXTURE_CALLS"]) / (cwd.name if mutant else "baseline")
+record.write_text(json.dumps(inputs))
+if mutant:
+    # Each worker has to reach its first build before any can take a second mutant.
+    deadline = monotonic() + 15
+    while len(list(record.parent.iterdir())) < 5:
+        if monotonic() >= deadline:
+            sys.exit("Expected four worker directories after the baseline")
+        sleep(0.02)
+if "--no-run" not in sys.argv:
+    if mutant:
+        print("     Summary [   0.001s] 1 test run: 0 passed, 1 failed")
+        sys.exit(100)
+    print("        PASS [   0.001s] (1/1) fixture witness")
+    print("     Summary [   0.001s] 1 test run: 1 passed, 0 skipped", flush=True)
+    operation, path, value = json.loads(os.environ["FIXTURE_BASELINE_EDIT"])
+    path = Path(path)
+    if operation == "link":
+        path.unlink()
+        path.symlink_to(value)
+    else:
+        path.write_text(value, encoding="ascii")
+""")
+        probe.chmod(0o700)
+
+        def run_fixture(command, cwd, *_):
+            result = run(
+                ["cargo-mutants", *command[1:]], cwd=cwd,
+                env={**os.environ, "CARGO": str(probe), "TMPDIR": str(copies),
+                     "FIXTURE_BASELINE_EDIT": json.dumps(edit), "FIXTURE_CALLS": str(calls),
+                     "FIXTURE_INPUTS": json.dumps(list(expected))},
+                capture_output=True, text=True, timeout=60,
+            )
+            if result.returncode:
+                print(result.stdout, result.stderr, file=sys.stderr)
+            return result.returncode
+
+        with ExitStack() as stack:
+            stack.enter_context(patch(__name__ + ".ROOT", checkout))
+            stack.enter_context(patch(__name__ + ".check_nextest_version"))
+            stack.enter_context(patch(__name__ + ".require_direct_test_launch"))
+            stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
+            supervisor = stack.enter_context(patch(__name__ + ".supervise", side_effect=run_fixture))
+            stack.enter_context(patch.dict(os.environ, {**git_env, "CI": "false", "GITHUB_ACTIONS": "false"},
+                                          clear=True))
+            stdout = stack.enter_context(redirect_stdout(StringIO()))
+            stderr = stack.enter_context(redirect_stderr(StringIO()))
+            status = main(["--diff", revision, "--jobs", "4", "--output", str(reports)])
+
+        assert status == 0, (stdout.getvalue(), stderr.getvalue())
+        assert read_path.read_bytes() == after, "The fixture did not edit the checkout after the baseline."
+        assert sha256(external.read_bytes()).hexdigest() == external_hash, "The fixture changed the external file."
+        records = {record.name: json.loads(record.read_text()) for record in calls.iterdir()}
+        assert len(records) == 5 and "baseline" in records, "Expected a baseline and four workers."
+        assert index.read_bytes() == saved_index, "The checkout's index changed."
+        assert shared_index.stat().st_mtime_ns == shared_timestamp, "Git refreshed the checkout's shared index."
+        assert git(repository, "for-each-ref") == refs, "The checkout's refs changed."
+        (report,) = reports.glob("run-*/mutants.out")
+        selected = json.loads((report / "mutants.json").read_text())
+        assert {item["file"] for item in selected} == {"src/lib.rs", "src/staged.rs"}
+        assert revision in stdout.getvalue()
+        for file in ("src/lib.rs", "src/staged.rs", *expected):
+            assert file in stdout.getvalue(), stdout.getvalue()
+        assert "src/untouched.rs" not in stdout.getvalue(), stdout.getvalue()
+        assert not supervisor.call_args.args[1].exists(), "The private source copy outlived the run."
+        mismatches = {
+            name: {file: (expected[file], inputs[file]) for file in expected if inputs[file] != expected[file]}
+            for name, inputs in records.items() if inputs != expected
+        }
+        assert not mismatches, (case, mismatches)
+
+
+def test_snapshot_flagged_paths():
+    with TemporaryDirectory() as temporary:
+        checkout = Path(temporary).resolve()
+        git_env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+        git = init_git_fixture(checkout, git_env)
+        (checkout / "src").mkdir()
+        cases = (("src/assumed.rs", "assume-unchanged", b"h"), ("src/skipped.rs", "skip-worktree", b"S"))
+        for file, _, _ in cases:
+            (checkout / file).write_bytes(b"pub fn witness() -> bool { true }\n")
+        git("add", "src")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "Base")
+        expected = {}
+        for file, flag, marker in cases:
+            git("update-index", f"--{flag}", "--", file)
+            assert git("ls-files", "-v", "--", file) == marker + b" " + os.fsencode(file)
+            source = checkout / file
+            source.write_bytes(b"pub fn witness() -> bool { false }\n")
+            expected[file] = source.read_bytes()
+            assert git("show", f"HEAD:{file}") != expected[file]
+        expected_diff = git("--no-optional-locks", "diff", "HEAD", "--")
+        assert expected_diff == b"", expected_diff
+        index = checkout / ".git/index"
+        saved_index = index.read_bytes()
+        with patch(__name__ + ".ROOT", checkout), patch.dict(os.environ, git_env, clear=True):
+            with redirect_stdout(StringIO()) as stdout, local_source_snapshot("HEAD") as (snapshot, diff):
+                assert diff == expected_diff, diff
+                assert {file: (snapshot / file).read_bytes() for file in expected} == expected
+        assert index.read_bytes() == saved_index, "The checkout's index changed."
+        output = stdout.getvalue()
+        rows = {row.strip() for row in output.splitlines()}
+        expected_rows = {f"{flag} {json.dumps(file)}" for file, flag, _ in cases}
+        assert expected_rows <= rows, (sorted(expected_rows - rows), output)
+
+
+def test_snapshot_interruption():
+    import tempfile
+
+    with TemporaryDirectory() as temporary:
+        directory = Path(temporary).resolve()
+        checkout = directory / "checkout"
+        checkout.mkdir()
+        git_env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+        git = init_git_fixture(checkout, git_env)
+        (checkout / "src").mkdir()
+        (checkout / "src/lib.rs").write_text("")
+        git("add", ".")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "Base")
+        (checkout / "src/staged.rs").write_text("pub fn staged() {}\n")
+        git("add", "src/staged.rs")
+        index = checkout / ".git/index"
+
+        def snapshot_path(path):
+            return Path(path).name.startswith(".fisher-mutation-sources-")
+
+        cases = (
+            ("os.stat", os.stat, lambda path: Path(path) == index, False),
+            ("os.scandir", os.scandir, lambda path: Path(path).name == "src" and snapshot_path(Path(path).parent),
+             False),
+            ("shutil.rmtree", shutil.rmtree, lambda path: Path(path).name.startswith("fisher-mutation-index-"),
+             False),
+            ("shutil.rmtree", shutil.rmtree, snapshot_path, True),
+        )
+        for name, operation, matches, after_run in cases:
+            for signum in STOP_SIGNALS:
+                sent = False
+                previous = [signal.getsignal(item) for item in STOP_SIGNALS]
+
+                def interrupt(path, *args, **kwargs):
+                    nonlocal sent
+                    if not sent and not isinstance(path, int) and matches(path):
+                        sent = True
+                        signal.raise_signal(signum)
+                    return operation(path, *args, **kwargs)
+
+                with ExitStack() as stack:
+                    stack.enter_context(patch(__name__ + ".ROOT", checkout))
+                    stack.enter_context(patch(__name__ + ".check_version"))
+                    stack.enter_context(patch(__name__ + ".check_nextest_version"))
+                    stack.enter_context(patch(__name__ + ".require_direct_test_launch"))
+                    stack.enter_context(patch(__name__ + ".heavy_check_lock", nullcontext))
+                    stack.enter_context(patch.dict(os.environ, {**git_env, "CI": "false", "GITHUB_ACTIONS": "false"},
+                                                  clear=True))
+                    stack.enter_context(patch("tempfile.tempdir", str(directory)))
+                    stack.enter_context(patch(name, new=interrupt))
+                    if name == "shutil.rmtree" and hasattr(tempfile, "_rmtree"):
+                        # Some Python versions bind rmtree directly in tempfile.
+                        stack.enter_context(patch.object(tempfile, "_rmtree", new=interrupt))
+                    run = stack.enter_context(patch(__name__ + ".run_mutants", return_value=(None, [])))
+                    stack.enter_context(redirect_stdout(StringIO()))
+                    stderr = stack.enter_context(redirect_stderr(StringIO()))
+                    status = main(["--diff", "HEAD"])
+
+                assert sent, (name, signum)
+                assert status == 1, (name, signum, status, stderr.getvalue())
+                assert f"interrupted by signal {signum}" in stderr.getvalue(), (name, signum, stderr.getvalue())
+                assert run.called == after_run, (name, signum)
+                assert [signal.getsignal(item) for item in STOP_SIGNALS] == previous, (name, signum)
+                assert sorted(path.name for path in directory.iterdir()) == ["checkout"], (name, signum)
+
+
 def test_local_run_reconciles():
     with ExitStack() as stack:
         stack.enter_context(patch(__name__ + ".check_version"))
         stack.enter_context(patch(__name__ + ".check_nextest_version"))
         stack.enter_context(patch(__name__ + ".require_direct_test_launch"))
         lock = stack.enter_context(patch(__name__ + ".heavy_check_lock", return_value=nullcontext(42)))
+        stack.enter_context(patch.dict(os.environ, {"CI": "false", "GITHUB_ACTIONS": "false"}))
+        source_copy = Path("snapshot")
+        snapshot = stack.enter_context(patch(__name__ + ".local_source_snapshot",
+                                            return_value=nullcontext((source_copy, None))))
         run_mutants = stack.enter_context(patch(__name__ + ".run_mutants", return_value=(Path("report"), [])))
         reconcile = stack.enter_context(patch(__name__ + ".check_results", return_value=1))
         stack.enter_context(redirect_stdout(StringIO()))
         for argv, scope in (([], ()), (["--scope", "rules"], ("rules",))):
             assert main(argv) == 1
             lock.assert_called_once_with()
+            snapshot.assert_called_once_with(None)
             args, lock_fd = run_mutants.call_args.args
             assert args.scope == scope and lock_fd == 42
-            reconcile.assert_called_once_with([], Path("report/log"), scope)
+            assert run_mutants.call_args.kwargs == {"root": source_copy, "patch_bytes": None}
+            reconcile.assert_called_once_with([], Path("report/log"), scope, root=source_copy)
             lock.reset_mock()
+            snapshot.reset_mock()
+            run_mutants.reset_mock()
             reconcile.reset_mock()
 
 
@@ -1209,6 +1552,14 @@ def self_test():
     test_merge_parts()
     test_shard_notice()
     test_diff_run()
+    test_local_source_snapshot()
+    test_local_source_snapshot("checkout alias to external file")
+    test_local_source_snapshot("absent target through absolute re-entry")
+    test_local_source_snapshot("external target through relative re-entry")
+    test_local_source_snapshot("external target through absolute directory hop")
+    test_local_source_snapshot("macOS data-volume alias")
+    test_snapshot_flagged_paths()
+    test_snapshot_interruption()
     test_local_run_reconciles()
     test_binding_build_directories()
     test_file_proof()
@@ -1241,8 +1592,9 @@ def mutation_command(jobs, scope=()):
     ]
 
 
-def list_mutants(jobs, scope=(), *options):
-    return json.loads(check_output([*mutation_command(jobs, scope), "--list", "--json", *options], cwd=ROOT))
+def list_mutants(jobs, scope=(), *options, root=None):
+    return json.loads(check_output([*mutation_command(jobs, scope), "--list", "--json", *options],
+                                   cwd=root or ROOT))
 
 
 def added_lines_patch(diff):
@@ -1268,27 +1620,235 @@ def added_lines_patch(diff):
     return b"".join(result)
 
 
-def mutation_diff(base, path):
-    revision = check_output(
-        ["git", "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}"], cwd=ROOT,
-    ).strip()
-    diff = check_output([
-        "git", "diff", "--patch", "--unified=0", "--inter-hunk-context=0", "--no-relative", "--no-renames",
-        "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/",
-        os.fsdecode(revision), "--",
-    ], cwd=ROOT)
-    # cargo-mutants includes lines adjacent to deletions even with zero context.
-    path.write_bytes(added_lines_patch(diff))
-    return ["--in-diff", str(path)]
+class LocalMutationInterrupted(Exception):
+    """Abort the local run even inside filesystem probes that suppress OSError."""
 
 
-def proof_function_spans(functions, mutants=None):
+def link_with_suffix(path, components):
+    # An empty final component still requires the preceding path to be a directory.
+    return f"{str(path).rstrip('/')}/{'/'.join(components)}" if components else str(path)
+
+
+def snapshot_link_target(root, link, original, checkout):
+    parent = ROOT / link.parent.relative_to(root)
+    try:
+        # Use the kernel's link limit and check traversal permissions, including
+        # directories that the component walk can leave again via '..'.
+        os.stat(parent / link.name)
+    except OSError as error:
+        if error.errno == ELOOP:
+            return link.name
+        if error.errno not in {ENOENT, ENOTDIR}:
+            raise
+
+    components = deque(original.split("/"))
+    directory = parent
+    checkout_ancestor = ROOT
+    external_target = None
+    if os.path.isabs(original):
+        directory = Path("/")
+        checkout_ancestor = None
+        external_target = original
+
+    hops = 0
+    while components:
+        name = components.popleft()
+        if name in {"", "."}:
+            continue
+        if name == "..":
+            if directory == checkout_ancestor:
+                checkout_ancestor = None
+                external_target = link_with_suffix(directory.parent, components)
+            directory = directory.parent
+            continue
+
+        candidate = directory / name
+        try:
+            entry = candidate.lstat()
+        except FileNotFoundError:
+            break
+        if S_ISLNK(entry.st_mode):
+            hops += 1
+            if hops > 64:
+                raise ValueError(f"Link resolution changed while capturing {parent / link.name}")
+            target = os.readlink(candidate)
+            if os.path.isabs(target):
+                if checkout_ancestor is not None:
+                    external_target = link_with_suffix(target, components)
+                directory = Path("/")
+                checkout_ancestor = None
+            components.extendleft(reversed(target.split("/")))
+            continue
+        if not S_ISDIR(entry.st_mode):
+            break
+        directory = candidate
+        if os.path.samestat(entry, checkout):
+            # Directory identity also recognizes alternate mount spellings.
+            checkout_ancestor = directory
+            external_target = None
+    else:
+        candidate = directory
+        if name in {"", "."}:
+            components.append("")
+
+    if external_target is not None:
+        return external_target
+    # Keep a missing component, or the suffix after a non-directory, in the
+    # copy. In particular, never collapse 'file/..' or discard a trailing slash.
+    destination = root / candidate.relative_to(checkout_ancestor)
+    return link_with_suffix(os.path.relpath(destination, link.parent), components)
+
+
+def relocate_snapshot_links(root):
+    def scan_failed(error):
+        raise error
+
+    checkout = ROOT.stat()
+    for directory, subdirectories, files in os.walk(root, onerror=scan_failed):
+        for name in subdirectories + files:
+            link = Path(directory) / name
+            if not S_ISLNK(link.lstat().st_mode):
+                continue
+            original = os.readlink(link)
+            replacement = snapshot_link_target(root, link, original, checkout)
+            if replacement != original:
+                link.unlink()
+                link.symlink_to(replacement)
+
+
+@contextmanager
+def local_source_snapshot(base):
+    environment = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+
+    def git(*args):
+        return check_output(["git", *args], cwd=ROOT, env=environment)
+
+    def revision(ref):
+        return git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}").strip().decode("ascii")
+
+    def git_path(*options):
+        return Path(os.fsdecode(git("rev-parse", *options).removesuffix(b"\n")))
+
+    def ignore(directory, _names):
+        # Match the pinned cargo-mutants copy with --no-config and --copy-target=false.
+        excluded = {".git", ".hg", ".bzr", ".svn", "_darcs", ".jj", ".pijul", "mutants.out", "mutants.out.old"}
+        with os.scandir(directory) as entries:
+            excluded.update(entry.name for entry in entries if
+                            not (entry.is_symlink() or entry.is_dir() or entry.is_file()))
+        return excluded
+
+    stop_signal = None
+    interruptible = False
+
+    def check_interrupted():
+        if stop_signal is not None:
+            raise LocalMutationInterrupted(f"Local mutation interrupted by signal {stop_signal}.")
+
+    def interrupted(signum, _frame):
+        nonlocal stop_signal
+        if stop_signal is None:
+            stop_signal = signum
+            if interruptible:
+                check_interrupted()
+
+    @contextmanager
+    def snapshot_directory(**options):
+        nonlocal interruptible
+        previous = interruptible
+        interruptible = False
+        try:
+            # Record signals while creating or removing a directory so the
+            # context can take ownership of the path and finish deleting it.
+            with TemporaryDirectory(**options) as directory:
+                try:
+                    interruptible = True
+                    check_interrupted()
+                    yield Path(directory)
+                finally:
+                    interruptible = False
+        finally:
+            interruptible = previous
+        check_interrupted()
+
+    handlers = {signum: signal.signal(signum, interrupted) for signum in STOP_SIGNALS}
+    try:
+        # Stay beside the checkout so Cargo can resolve relative paths outside it as before.
+        # The index is disposable. Keep it outside the sources from which workers are made.
+        with snapshot_directory(prefix=".fisher-mutation-sources-", dir=ROOT.parent) as root:
+            head = revision("HEAD")
+            comparison = None if base is None else revision(base)
+            git_dir = git_path("--absolute-git-dir")
+            common_dir = git_path("--path-format=absolute", "--git-common-dir")
+            index = git_path("--path-format=absolute", "--git-path", "index")
+            with snapshot_directory(prefix="fisher-mutation-index-") as private_git:
+                (private_git / "HEAD").write_text(f"{head}\n")
+                (private_git / "commondir").write_bytes(os.fsencode(common_dir) + b"\n")
+                # Even a read can freshen a split index's shared file. Give Git
+                # private copies of both the index and its backing files.
+                for source in [*git_dir.glob("sharedindex.*"), git_dir / "config.worktree"]:
+                    if source.is_file():
+                        copyfile(source, private_git / source.name)
+                if index.is_file():
+                    copyfile(index, private_git / "index")
+                excluded = ignore(ROOT, ()) | {"target"}
+                for source in ROOT.iterdir():
+                    if source.name in excluded:
+                        continue
+                    destination = root / source.name
+                    if source.is_symlink() or not source.is_dir():
+                        copy(source, destination, follow_symlinks=False)
+                    else:
+                        copytree(source, destination, symlinks=True, ignore=ignore, copy_function=copy)
+
+                def snapshot_git(*args):
+                    return check_output(
+                        ["git", "--git-dir", str(private_git), "--work-tree", str(root),
+                         "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=true", *args], cwd=root,
+                        env={**environment, "GIT_COMMON_DIR": str(common_dir),
+                             "GIT_INDEX_FILE": str(private_git / "index")},
+                    )
+
+                def changes(ref, *options):
+                    return snapshot_git(
+                        "diff", "--no-relative", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv",
+                        *options, ref, "--",
+                    )
+
+                tracked = changes(head, "--name-status", "-z").split(b"\0")[:-1]
+                untracked = snapshot_git("ls-files", "--others", "-z").split(b"\0")[:-1]
+                indexed = snapshot_git("ls-files", "-v", "-z").split(b"\0")[:-1]
+                patch_bytes = None if comparison is None else added_lines_patch(changes(
+                    comparison, "--patch", "--unified=0", "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/",
+                ))
+            # Git sees the original link text above, so relocation cannot add diff lines.
+            relocate_snapshot_links(root)
+            print(f"Local mutation source revision: {head}", flush=True)
+            if comparison is not None:
+                print(f"Mutation diff base: {comparison}", flush=True)
+            descriptions = [f"  {os.fsdecode(status)} {json.dumps(os.fsdecode(name))}"
+                            for status, name in zip(tracked[::2], tracked[1::2])]
+            descriptions.extend(f"  ? {json.dumps(os.fsdecode(name))}" for name in untracked)
+            for entry in indexed:
+                marker = entry[:1]
+                if marker.islower():
+                    descriptions.append(f"  assume-unchanged {json.dumps(os.fsdecode(entry[2:]))}")
+                if marker.upper() == b"S":
+                    descriptions.append(f"  skip-worktree {json.dumps(os.fsdecode(entry[2:]))}")
+            print("Working changes tested:\n" + "\n".join(descriptions or ["  none"]), flush=True)
+            yield root, patch_bytes
+    finally:
+        for signum, handler in handlers.items():
+            signal.signal(signum, handler)
+        check_interrupted()
+
+
+def proof_function_spans(functions, mutants=None, *, root=None):
     if not functions:
         return {}
     if mutants is None:
         files = sorted({file for file, _ in functions})
         selection = [argument for file in files for argument in ("--file", file)]
-        mutants = list_mutants(1, (), *selection)
+        mutants = list_mutants(1, (), *selection, root=root)
     spans = defaultdict(list)
     for mutant in mutants:
         function = mutant["function"]
@@ -1301,7 +1861,7 @@ def proof_function_spans(functions, mutants=None):
     return spans
 
 
-def stale_proofs(reviewed, dependency_scope_entries, bindings, *, mutants=None):
+def stale_proofs(reviewed, dependency_scope_entries, bindings, *, mutants=None, root=None):
     functions = {
         identity: entry.get("dependencies", [])
         for identity, entry in reviewed.items()
@@ -1312,7 +1872,7 @@ def stale_proofs(reviewed, dependency_scope_entries, bindings, *, mutants=None):
         functions[identity] = [entry, *entry.get("dependencies", [])]
     spans = proof_function_spans({
         function_key(item) for items in functions.values() for item in items if "function" in item
-    }, mutants)
+    }, mutants, root=root)
     problems = defaultdict(list)
     for identity, items in functions.items():
         for item in items:
@@ -1320,7 +1880,7 @@ def stale_proofs(reviewed, dependency_scope_entries, bindings, *, mutants=None):
             prefix = f"Reviewed mutant {identity} has a stale proof"
             if function is None:
                 try:
-                    digest = sha256((ROOT / file).read_bytes()).hexdigest()
+                    digest = sha256(((root or ROOT) / file).read_bytes()).hexdigest()
                 except OSError as error:
                     problems[identity].append(f"{prefix}: could not read {file}: {error}. Review {CONFIG}.")
                     continue
@@ -1334,7 +1894,7 @@ def stale_proofs(reviewed, dependency_scope_entries, bindings, *, mutants=None):
                 reason = "could not locate" if not candidates else "found multiple definitions of"
                 problems[identity].append(f"{prefix}: {reason} {function} in {file}. Review {CONFIG}.")
                 continue
-            digest = source_digest(file, candidates[0], bindings)
+            digest = source_digest(file, candidates[0], bindings, root=root)
             if digest != item["function_sha256"]:
                 problems[identity].append(
                     f"{prefix}: {function} in {file} changed (function or file bindings). Review its proof in {CONFIG} "
@@ -1353,7 +1913,7 @@ def total_limit_kib():
     return memory // 2048
 
 
-def run_mutants(args, lock_fd):
+def run_mutants(args, lock_fd, *, root=None, patch_bytes=None):
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     if args.shard is None:
@@ -1370,9 +1930,12 @@ def run_mutants(args, lock_fd):
     ])
     if args.shard is not None:
         command.extend(["--shard", args.shard, "--sharding", "round-robin"])
-    if args.diff is not None:
-        command.extend(mutation_diff(args.diff, output / "changes.diff"))
-    status = supervise(command, ROOT, output, PROCESS_LIMIT_KIB, total_limit_kib(), lock_fd)
+    if patch_bytes is not None:
+        # cargo-mutants includes lines adjacent to deletions even with zero context.
+        path = output / "changes.diff"
+        path.write_bytes(patch_bytes)
+        command.extend(["--in-diff", str(path)])
+    status = supervise(command, root or ROOT, output, PROCESS_LIMIT_KIB, total_limit_kib(), lock_fd)
     if status not in {0, 2, 3}:
         raise ValueError(
             f"cargo-mutants exited {status}. Fix the error above and rerun scripts/check-mutants."
@@ -1401,11 +1964,11 @@ def reachable_packages(package, graph):
     return reachable
 
 
-def scoped_entries(reviewed, scope, metadata):
+def scoped_entries(reviewed, scope, metadata, *, root=None):
     members = set(metadata["workspace_members"])
     names = {package["id"]: package["name"] for package in metadata["packages"] if package["id"] in members}
     directories = {
-        Path(package["manifest_path"]).relative_to(ROOT).parent.parts: package["id"]
+        Path(package["manifest_path"]).relative_to(root or ROOT).parent.parts: package["id"]
         for package in metadata["packages"] if package["id"] in members
     }
     if not set(scope) <= set(names.values()):
@@ -1449,17 +2012,17 @@ def scoped_entries(reviewed, scope, metadata):
     return selected, dependency_scope_entries
 
 
-def workspace_metadata():
+def workspace_metadata(*, root=None):
     return json.loads(check_output(
-        ["cargo", "metadata", "--locked", "--format-version", "1", "--all-features"], cwd=ROOT,
+        ["cargo", "metadata", "--locked", "--format-version", "1", "--all-features"], cwd=root or ROOT,
     ))
 
 
-def reviewed_bindings(reviewed, *, target=None):
+def reviewed_bindings(reviewed, *, target=None, root=None):
     return file_bindings({
         item["file"] for entry in reviewed.values()
         for item in [entry, *entry.get("dependencies", [])] if "function" in item
-    }, target=target)
+    }, target=target, root=root)
 
 
 def unique_json_fields(fields):
@@ -1557,14 +2120,14 @@ def check_proofs():
     return 0
 
 
-def check_results(results, log_directory, scope=(), *, bindings_target=None):
-    config = json.loads((ROOT / CONFIG).read_text())
+def check_results(results, log_directory, scope=(), *, bindings_target=None, root=None):
+    config = json.loads(((root or ROOT) / CONFIG).read_text())
     reviewed = reviewed_entries(config["equivalent"])
-    scoped, dependency_scope_entries = scoped_entries(reviewed, scope, workspace_metadata())
-    bindings = reviewed_bindings(reviewed, target=bindings_target)
+    scoped, dependency_scope_entries = scoped_entries(reviewed, scope, workspace_metadata(root=root), root=root)
+    bindings = reviewed_bindings(reviewed, target=bindings_target, root=root)
     counts, problems = reconcile(
-        reviewed_results(results, bindings), scoped, log_directory,
-        stale_proofs=stale_proofs(reviewed, dependency_scope_entries, bindings),
+        reviewed_results(results, bindings, root=root), scoped, log_directory,
+        stale_proofs=stale_proofs(reviewed, dependency_scope_entries, bindings, root=root),
     )
     for crate in sorted(counts):
         summary = ", ".join(f"{counts[crate][name]} {name}" for name in
@@ -1586,7 +2149,6 @@ def check_mutants(args, lock_fd):
                               summary_path=os.environ.get("GITHUB_STEP_SUMMARY"))
         return check_results(results, "the mutation-part artifacts under log/", args.scope)
     check_nextest_version()
-    require_direct_test_launch(ROOT, Path(gettempdir()), os.environ)
     if args.diff is not None:
         print(
             "This local run on the diff gives no verdict for the mutation gate. "
@@ -1594,17 +2156,24 @@ def check_mutants(args, lock_fd):
             "Use scripts/check-mutants --scope <crate> to reconcile a crate.",
             file=sys.stderr,
         )
-    report, results = run_mutants(args, lock_fd)
-    if args.diff is not None:
-        return int(any(outcome in {"surviving", "timeout"} for _, outcome in results))
-    if args.shard is not None:
-        print(
-            "This part of the mutation check gives no verdict. "
-            "Run scripts/check-mutants without arguments for a verdict.",
-            file=sys.stderr,
-        )
-        return 0
-    return check_results(results, report / "log", args.scope)
+    sources = nullcontext((None, None)) if in_ci() else local_source_snapshot(args.diff)
+    with sources as (root, patch_bytes):
+        require_direct_test_launch(root or ROOT, Path(gettempdir()), os.environ)
+        report, results = run_mutants(args, lock_fd, root=root, patch_bytes=patch_bytes)
+        if args.diff is not None:
+            return int(any(outcome in {"surviving", "timeout"} for _, outcome in results))
+        if args.shard is not None:
+            print(
+                "This part of the mutation check gives no verdict. "
+                "Run scripts/check-mutants without arguments for a verdict.",
+                file=sys.stderr,
+            )
+            return 0
+        return check_results(results, report / "log", args.scope, root=root)
+
+
+def in_ci():
+    return os.environ.get("CI", "").lower() not in {"", "0", "false"} or os.environ.get("GITHUB_ACTIONS") == "true"
 
 
 def main(argv=None):
@@ -1621,8 +2190,7 @@ def main(argv=None):
     parser.add_argument("--parts", type=int, help="Number of parts expected by --merge")
     parser.add_argument("--scope", default="full", help="full or comma-separated workspace package names")
     args = parser.parse_args(argv)
-    if args.diff is not None and (os.environ.get("CI", "").lower() not in {"", "0", "false"}
-                                  or os.environ.get("GITHUB_ACTIONS") == "true"):
+    if args.diff is not None and in_ci():
         parser.error("--diff is only available outside CI")
     if args.jobs < 1:
         parser.error("--jobs must be positive")
@@ -1647,7 +2215,7 @@ def main(argv=None):
             return check_proofs()
         with heavy_check_lock() as lock_fd:
             return check_mutants(args, lock_fd)
-    except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
+    except (LocalMutationInterrupted, OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
         print(f"Could not check mutants: {error}", file=sys.stderr)
         return 1
 

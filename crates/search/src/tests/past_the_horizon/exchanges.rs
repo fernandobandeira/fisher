@@ -144,7 +144,7 @@ fn the_reference_meets_every_exchange() -> TestResult {
 
 #[test]
 fn stopping_at_the_horizon_chooses_the_move_of_today_in_every_exchange() -> TestResult {
-    let errors = errors(&standing_in(Draws::SecondOccurrence, Horizon::Material))?;
+    let errors = errors(&standing_in(Draws::SecondOccurrence, Horizon::Evaluation))?;
     for (error, exchange) in errors.iter().zip(exchanges()?) {
         assert!(
             error.starts_with(&format!(
@@ -181,8 +181,8 @@ fn broken_references_at_the_exchanges(
 }
 
 /// What each broken reference of `Breakage::ALL` gives for the seven
-/// exchanges. No exchange ends in checkmate, so scoring one by material
-/// changes nothing here; the mates in two see it.
+/// exchanges. No exchange ends in checkmate, so using the evaluation for
+/// checkmate changes nothing here. The mates in two catch that error.
 const BROKEN: [[&str; 7]; 4] = [
     [
         "7k/8/2p5/3p4/8/8/8/3Q3K w - - 0 1 after 0 earlier positions at depth 1: the search scores d1d4 cp -113, the reference cp 793",

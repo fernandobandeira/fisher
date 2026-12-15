@@ -121,6 +121,30 @@ fn rejects(rule: u8, name: &str, record: &[Event<'_>]) {
 }
 
 #[test]
+#[ignore = "reads generated position commands from stdin for the FEN comparison"]
+fn fen_comparison_checker() -> io::Result<()> {
+    use std::io::{BufRead, Write};
+
+    let mut output = io::stdout().lock();
+    for line in io::stdin().lock().lines() {
+        let line = line?;
+        let mut words = session_rules::command_tokens(&line);
+        if session_rules::recognized_command(&mut words) == Some("position") {
+            if let Some(position) = session_rules::position(words) {
+                let fen = Fen::from_position(&position, EnPassantMode::Legal).to_string();
+                let fields = fen.split(' ').take(4).collect::<Vec<_>>();
+                writeln!(output, "@@ accept {}", fields.join(" "))?;
+            } else {
+                writeln!(output, "@@ reject")?;
+            }
+        } else {
+            writeln!(output, "@@ ignored")?;
+        }
+    }
+    output.flush()
+}
+
+#[test]
 fn rule_1_one_bestmove_per_go() {
     accepts(&[POSITION_A, GO, best_move_report(A), MOVE_A, STOP, QUIT]);
     accepts(&[POSITION_A, GO, STOP, best_move_report(A), MOVE_A, QUIT]);
@@ -4225,4 +4249,27 @@ fn mate_zero_cannot_explain_an_early_end_with_a_legal_move() {
     for (go, path) in paths("go depth 5 mate 2 ponder", "go depth 5 mate 2") {
         rejects(path.rule(), go, &ended_at_a(go, path, &depths));
     }
+}
+
+// Found in review of fisher-zqae, 2026-12-13 (D187), recorded in
+// fisher-vkoo. The Held record above is judged twice under rule 11: when
+// the search reports its move before ponderhit, and again when ponderhit
+// releases it. Released by stop, it is judged only the first time, because
+// the second check gives no verdict once stop has come. D188: `mate 0` is
+// not a mate from 1 to N or from -1 to -N, and at A h8g8 is legal
+// (python-chess 1.11.2), so the early end breaks rule 11 before stop comes.
+#[test]
+fn mate_zero_cannot_explain_a_pondering_end_released_by_stop() {
+    let go = "go depth 5 mate 2 ponder";
+    let zero = (
+        Score::Mate {
+            plies: 0,
+            winning: false,
+        },
+        "mate 0",
+    );
+    let (report, info) = &scored_depth_1_at_a(zero);
+    let after = [STOP, Response(info.as_str())];
+    let record = ended_record((POSITION_A, A), go, std::slice::from_ref(report), &after);
+    rejects(11, go, &record);
 }

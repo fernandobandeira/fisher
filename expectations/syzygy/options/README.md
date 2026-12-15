@@ -3,8 +3,8 @@
 Staged on 2026-12-03 for fisher-a2q.10 (`SyzygyProbeDepth`), fisher-a2q.11
 (`Syzygy50MoveRule`) and fisher-a2q.12 (`SyzygyProbeLimit`), under
 fisher-r6y D155 to D159, by an author who implements none of them (D159).
-No test plays the sessions here until those tickets move them as
-[Activation](#activation) says. Nothing here comes from fisher's output.
+See [Producing the files again](#producing-the-files-again) to check the
+active sessions. Nothing here comes from fisher's output.
 
 | File | What it holds |
 |---|---|
@@ -13,8 +13,8 @@ No test plays the sessions here until those tickets move them as
 | [`root-moves.tsv`](root-moves.tsv) | Every root move of those roots: the result after it from both witnesses, and for the roots the tables hold, its rank and D154 score in four cases: with the pair and with its WDL file alone, each with and without the fifty-move rule. |
 | [`root-scores.tsv`](root-scores.tsv) | Every root move's exact score at every depth of every search outside a ranked root (the 12 search sessions, the second search of `limit-0`, and the search after stop of the three `during-search-` sessions), from `../search/reference.py` with the options: 655 root moves. |
 | [`reference.txt`](reference.txt) | `options.py`'s readable account of every session: options in use, probes, tbhits and each root move's score, with the interval a remembered score could give. |
-| [`uci/`](uci/) | The sessions: the handshake, accepted values, four sessions with values sent during a search, 13 bad values, 22 searches, and in `uci/defaults/` the six searches with tables with the defaults sent. |
-| [`past-the-horizon/`](past-the-horizon/) | The successors of every session that changes once the search looks past the horizon (fisher-esh.5), with their `root-scores.tsv` and `reference.txt`. |
+| [`../../uci/syzygy/options/`](../../uci/syzygy/options/) | The active sessions, including the six searches with explicit defaults in `defaults/`. |
+| [`past-the-horizon/`](past-the-horizon/) | `root-scores.tsv` and `reference.txt` for the search past the horizon (fisher-esh.5). |
 
 The tables are the committed 3 and 4 piece set and, for the cursed win and
 the blessed loss, the 5-piece pair of
@@ -93,6 +93,15 @@ searches use other cases: `cursed-root-rule-off.uci` sends `syzygy50moverule`
 with `FALSE`, which turns cp 1 into cp 20000, and `limit-3.uci` sends
 `SYZYGYPROBELIMIT`, which turns cp 19999 into cp 300.
 
+That cp 300 is the score staged on 2026-12-03 for a search that stops at
+the horizon and scores a position there by the material count. The session
+for a search that looks past the horizon was staged with it at cp 400
+(fisher-esh.5). Restaged under PeSTO's piece-square tables (fisher-b2e.3),
+that one is the [active session](../../uci/syzygy/options/limit-3.uci), at
+cp 398.
+[`../../piece-square-tables/uci/README.md`](../../piece-square-tables/uci/README.md)
+lists each value the tables changed.
+
 ## The search sessions
 
 Each is plain minimax with the draws by rule and the tables, under the
@@ -120,6 +129,9 @@ literal score, variation, `bestmove` and `tbhits` follow the rules of
 remembered scores widened to a position probed at one remaining depth and
 not at another.
 
+The table gives each session as staged on 2026-12-03, for a search that
+stops at the horizon and scores there by the material count.
+
 | Session | Root | Options | What it pins |
 |---|---|---|---|
 | `probe-depth-2` | won-capture | depth 2, limit 4 | Kxe5 leaves 4 pieces, the limit: probed from depth 3, not at depth 2 (cp 300, d4e3, where the default gives cp 19999). |
@@ -145,14 +157,11 @@ not at another.
 | `blessed-root` | after d2e3 | defaults | f4c4, cp -1. |
 | `blessed-root-rule-off` | the same | rule false | f4c4, cp -20000. |
 
-`uci/defaults/` holds each of the six active sessions of
-[`../../uci/syzygy/search/`](../../uci/syzygy/search/) with a path, with
-`SyzygyProbeDepth 1`, `Syzygy50MoveRule true` and `SyzygyProbeLimit 7` sent
-after the path and every other record unchanged; `past-the-horizon/uci/defaults/`
-does the same for the three successors of
-[`../../past-the-horizon/syzygy/uci/`](../../past-the-horizon/syzygy/uci/).
-Below their own header, the comments are those of the session copied, so
-the paths in them are relative to where it lies.
+Each session in [`defaults/`](../../uci/syzygy/options/defaults/) copies
+its namesake in [`../../uci/syzygy/search/`](../../uci/syzygy/search/).
+After the `Found` line it sends `SyzygyProbeDepth 1`, `Syzygy50MoveRule true`
+and `SyzygyProbeLimit 7`. Every other record stays unchanged. The comments
+give paths relative to `defaults/`.
 
 ## Values sent during a search
 
@@ -229,7 +238,8 @@ search passes, and the 262144 copy standing in fails.
 
 ## Activation
 
-For the implementation layer of the stack (fisher-a2q.10 to fisher-a2q.12):
+These were the steps for the original implementation (fisher-a2q.10 to
+fisher-a2q.12). The sessions have since moved into place.
 
 1. **Sessions.** `git mv` every `.uci` of `uci/` (and `uci/defaults/`) to
    `expectations/uci/syzygy/options/`, except `handshake.uci`, which
@@ -289,14 +299,74 @@ The runner's replay already reads the three options a session sends
 
 ## Producing the files again
 
+### Active sessions
+
+Of the 46 sessions in [`../../uci/syzygy/options/`](../../uci/syzygy/options/),
+`options.py active-sessions OUTPUT` reproduces 31 byte for byte, including
+comments and relative paths.
+
+- **25 sessions** cover the 22 searches above and the three
+  `during-search-*` cases. The script uses [`../search/reference.py`](../search/reference.py)
+  and the committed Syzygy tables, applying the changes for search past the
+  horizon and then for PeSTO's piece-square tables. All 15 sessions with
+  a colon in `SyzygyPath` belong to these 25.
+- **Six sessions in `defaults/`** come from the sessions with a path in
+  [`../../uci/syzygy/search/`](../../uci/syzygy/search/).
+
+The other 15 are hand-written (`accepted-values`, `during-search` and the
+13 bad values). The two hand-written exceptions in [Activation](#activation)
+live outside the 46, in [`multipv/handshake.uci`](../../uci/multipv/handshake.uci)
+and [`pondering/option-line-after-value.uci`](../../uci/pondering/option-line-after-value.uci).
+
+Run from this directory with the `chess==1.11.2` virtual environment in
+[`../README.md`](../README.md#producing-the-files-again). Use a new or empty
+output directory outside the checkout. Only the comparison reads the
+active option sessions. It sets aside the hand-written files in a temporary
+copy so that `diff` checks both the file list and every byte under each
+relative path, including `defaults/`.
+
+```sh
+(
+  set -e
+  tmp=$(mktemp -d)
+  /tmp/syzygy-venv/bin/python -IB options.py active-sessions "$tmp/generated"
+  cp -R ../../uci/syzygy/options "$tmp/expected"
+  cd "$tmp/expected" || exit 1
+  mv accepted-values.uci during-search.uci \
+    limit-above-maximum.uci limit-empty-value.uci limit-negative.uci limit-two-values.uci \
+    probe-depth-above-maximum.uci probe-depth-fraction.uci probe-depth-lowercase-name.uci \
+    probe-depth-no-value.uci probe-depth-not-a-number.uci probe-depth-zero.uci \
+    rule-no-value.uci rule-not-a-word.uci rule-number.uci ..
+  diff -r . ../generated
+)
+```
+
+Expect `31 active generated sessions` and no output from `diff`.
+
+### Historical staging commands
+
+These commands write into the staging tree. The paths in the session
+comments are relative to the staging directories before activation.
+Run them only in a disposable copy of `expectations/` and `test-data/`: the
+two `sessions` calls replace four committed files, `root-scores.tsv` and
+`reference.txt` here and under `past-the-horizon/`.
+
 From this directory, with the virtual environment and the shakmaty-syzygy
 probe of [`../README.md`](../README.md#producing-the-files-again):
 
 ```sh
 /tmp/syzygy-venv/bin/python -I options.py positions /tmp/syzygy-probe/release/shakmaty-probe
-/tmp/syzygy-venv/bin/python -I options.py sessions
-/tmp/syzygy-venv/bin/python -I options.py sessions --past-the-horizon
+/tmp/syzygy-venv/bin/python -I options.py --evaluation=tables sessions
+/tmp/syzygy-venv/bin/python -I options.py --evaluation=tables sessions --past-the-horizon
 ```
+
+With `--evaluation=tables` the two `sessions` calls reproduce those four
+files byte for byte. Run `sessions` before `sessions --past-the-horizon`,
+which reads the sessions and the `reference.txt` that `sessions` wrote and
+refuses another evaluation. Without the switch both use
+`--evaluation=material`, the material count of the 2026-12-03 staging:
+they write the cp 300 and cp 400 above, and the four files differ from the
+committed ones.
 
 `sessions` takes about a second and `--past-the-horizon` about seven, and
 both need only python-chess. The hand-written sessions (the handshake,

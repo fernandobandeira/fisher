@@ -794,24 +794,26 @@ fn a_restricted_root_stores_no_score_at_depths_three_and_four() -> TestResult {
 
 #[test]
 fn a_ranked_root_stores_no_score_at_depths_three_and_four() -> TestResult {
-    let tables = tablebase::Tablebase::open(COMMITTED)?;
-    let root = Position::from_fen("7k/4R3/5K2/8/8/8/8/8 w - - 0 1")?;
-    let mut memory = MoveOrderMemory::default();
-    let mut table = TranspositionTable::with_entries(ROOMY);
-    for depth in 1..=4 {
-        let (result, _) = minimax_variations_with_tablebase(
-            &root,
-            &[],
-            depth,
-            NonZeroU8::MIN,
-            &mut memory,
-            (&mut table, Some(&tables)),
-            &mut super::node_budget::with_node_budget(|| false),
-        )?;
-        assert!(result.is_some(), "depth {depth} did not finish");
-        assert!(table.entry(root.position_hash()).is_none(), "depth {depth}");
-    }
-    Ok(())
+    crate::tests::with_probe_timeout(|| {
+        let tables = tablebase::Tablebase::open(COMMITTED)?;
+        let root = Position::from_fen("7k/4R3/5K2/8/8/8/8/8 w - - 0 1")?;
+        let mut memory = MoveOrderMemory::default();
+        let mut table = TranspositionTable::with_entries(ROOMY);
+        for depth in 1..=4 {
+            let (result, _) = minimax_variations_with_tablebase(
+                &root,
+                &[],
+                depth,
+                NonZeroU8::MIN,
+                &mut memory,
+                (&mut table, Some(&tables)),
+                &mut super::node_budget::with_node_budget(|| false),
+            )?;
+            assert!(result.is_some(), "depth {depth} did not finish");
+            assert!(table.entry(root.position_hash()).is_none(), "depth {depth}");
+        }
+        Ok(())
+    })
 }
 
 /// One search of a move of a staged node, as `observed.rs` reads it from the

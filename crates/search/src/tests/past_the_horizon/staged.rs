@@ -141,7 +141,7 @@ fn stopping_at_the_horizon_fails_the_comparison_on_the_small_corpus() -> TestRes
 
 fn stopping_at_the_horizon_fails(expected: &str) -> TestResult {
     assert_eq!(
-        first_error_standing_in(Horizon::Material)?.as_deref(),
+        first_error_standing_in(Horizon::Evaluation)?.as_deref(),
         Some(expected)
     );
     Ok(())

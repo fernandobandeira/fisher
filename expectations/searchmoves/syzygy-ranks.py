@@ -59,7 +59,11 @@ wins decides its probe first (python-chess 1.11.2, chess/syzygy.py,
 probe_ab). At the root of syzygy-partial-coverage.uci the pieces after 26
 root moves have no table: the witnesses give a result for 5 of them and
 none for 21. The script's own names and messages say "no table" of a root
-move with no result. For such a root the script:
+move with no result. For every go the script also requires a loaded WDL
+table for the pieces after each eligible root move and after any further
+sequence of legal captures. Two kings need no table. A missing WDL table
+stops the derivation even when both witnesses give a result. This check
+only concerns WDL files. For a root ranked through the list the script:
 
 - asks both witnesses every root move and stops unless they agree, on
   which have no result too. search.py's rank_root_moves stops at a root
@@ -214,7 +218,8 @@ def settle(fen, witness, wdl, dtz):
     if BROKEN in (wdl, dtz):
         return BROKEN
     if (wdl is None) != (dtz is None):
-        stop(f"{witness} has one of WDL and DTZ alone for {fen}")
+        missing, available = ("WDL", "DTZ") if wdl is None else ("DTZ", "WDL")
+        stop(f"{witness} gives {available} but no {missing} result for {fen}")
     return None if wdl is None else (wdl, dtz)
 
 
@@ -311,10 +316,37 @@ def first_table(board, directories):
     directories reads, as a path under the repository root: the first found
     (Stockfish 19, tbprobe.cpp lines 253 to 262). None if no directory has it."""
     name = chess.syzygy.normalize_tablename(chess.syzygy.calc_key(board))
+    path = first_wdl_file(name, directories)
+    return path.relative_to(ROOT).as_posix() if path is not None else None
+
+
+def first_wdl_file(name, directories):
     for directory in directories:
-        if (directory / f"{name}.rtbw").exists():
-            return (directory / f"{name}.rtbw").relative_to(ROOT).as_posix()
+        path = directory / f"{name}.rtbw"
+        if path.is_file():
+            return path
     return None
+
+
+def missing_wdl(board, directories):
+    """The capture sequence and material of the first missing WDL table."""
+    position = board.copy(stack=False)
+
+    def walk(captures):
+        if position.occupied == position.kings:
+            return None
+        name = chess.syzygy.normalize_tablename(chess.syzygy.calc_key(position))
+        if first_wdl_file(name, directories) is None:
+            return captures, name
+        for move in list(position.generate_legal_captures()):
+            position.push(move)
+            missing = walk((*captures, move))
+            position.pop()
+            if missing is not None:
+                return missing
+        return None
+
+    return walk(())
 
 
 def quiet_after(board, move):
@@ -352,6 +384,8 @@ class Root:
             self.board.push(move)
             children.append(self.board.copy(stack=False))
             self.board.pop()
+        self.children = dict(zip(self.legal, children))
+        self.directories = directories
         self.at_root, = ask(witnesses, [self.board])
         after = ask(witnesses, children)
         self.rank_dtz = search.dtz_is_dtm(self.board)
@@ -426,14 +460,15 @@ class Root:
         return self.scores[depth]
 
     def eligible(self, words):
-        """The owner's decision of 2026-11-28."""
-        listed = []
+        """The owner's decision of 2026-11-28, in the order of the list."""
+        legal = {move.uci(): move for move in self.legal}
+        kept = {}
         for word in words:
             if not UCI_MOVE.fullmatch(word):
                 break
-            listed.append(word)
-        kept = [m for m in self.legal if m.uci() in listed]
-        return kept or list(self.legal)
+            if word in legal:
+                kept[word] = legal[word]
+        return list(kept.values()) or list(self.legal)
 
     def best(self, moves):
         top = max(self.rank[m] for m in moves)
@@ -447,6 +482,14 @@ def expected(root, command, multipv, text):
     eligible = root.eligible(listed)
     if any(m in root.unasked for m in eligible):
         stop(f"{command}: an eligible root move has no table, so the root is not ranked")
+    for move in eligible:
+        missing = missing_wdl(root.children[move], root.directories)
+        if missing is not None:
+            captures, name = missing
+            after = " after " + " ".join(capture.uci() for capture in captures) if captures else ""
+            stop(f"{command}: eligible root move {move.uci()}{after}: "
+                 f"missing WDL table {name}.rtbw")
+    eligible = [move for move in root.legal if move in eligible]
     best = root.best(eligible)
     text.append(f"> {command}    (MultiPV {multipv})")
     text.append("    eligible: " + " ".join(f"{m.uci()}({root.rank[m]})" for m in eligible))

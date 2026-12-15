@@ -46,6 +46,18 @@ the check it replaces fails.
 | `LOSES_PRIORITY_UNDER_THE_TABLES`, `LOSES_PRIORITY_RANKINGS_UNDER_THE_TABLES` (`moved.rs`) | `8/2Pk4/8/8/7K/1p6/8/8 b`: d7c7 alone best at depth 1 (cp 209, b3b2 second at 39); at depth 2 b3b2 alone (cp 257), and d7c8 and d7c7 tie at cp 172 with d7c8 first in legal order. The old witness's ranking no longer shows the rule | `a_previous_best_loses_priority_in_the_reference_s_ranking` |
 | the expected message of `with_scores::sequence::a_variation_that_passes_through_a_draw_by_rule_is_checked_after_it` | after a1a2 b7b6 plain minimax holds 435 (e1e2 alone), not 400 | that check |
 
+**Note of 2026-12-15, on the last row.** The name
+`a_variation_that_passes_through_a_draw_by_rule_is_checked_after_it` and
+the 435 record what was staged and activated.
+[Pull request #342](https://github.com/fernandobandeira/fisher/pull/342)
+(`7425eeb1`) replaced that check with the
+[two clock tests](https://github.com/fernandobandeira/fisher/blob/7425eeb10b7755f957c4e77653806ad55d3feec8/crates/search/src/tests/table_positions/with_scores/sequence.rs#L806-L819)
+of `with_scores/sequence.rs`:
+`a_variation_stops_at_the_fifty_move_rule_before_a_pawn_move` and the same
+name ending in `_with_level_material`. In both, a1a2 reaches the fifty-move
+draw at ply 1, and the replay rejects the continuation b7b6 before it can
+reset the halfmove clock. The check no longer reaches the score at ply 2.
+
 The tie successor's node budget comes from the reference too: it plays 10,
 97, 950 and 7,086 moves at depths 1 to 4 at the new position, so one `go`
 plays at most 8,143 whatever its order of moves.

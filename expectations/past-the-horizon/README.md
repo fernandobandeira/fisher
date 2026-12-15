@@ -1834,6 +1834,19 @@ one fails, with either replay:
 | `k2b4/p1pPp3/P1P1P3/8/8/8/8/7K w` (the fortress), depth 6, `cp 0 pv h1g2 a8b8 g2f1 b8a8 f1g2 a8b8`, in the replay that stops at the horizon | the second occurrence was seen only at the end | no move after the second occurrence after the root, in either replay; a draw of D119 still waits for fisher-1ei there |
 | `RANKED_WON` at a clock of 99, depth 2, `cp 0 pv a2b1 e1d2` | the ranked path ended no line at a draw | a2b1 reaches the hundredth ply: the line ends there at 0 |
 
+**Note of 2026-12-15, on the fortress row.** The draw of D119 no longer
+waits for fisher-1ei. Since
+[pull request #342](https://github.com/fernandobandeira/fisher/pull/342)
+(`7425eeb1`) both replays reject a variation that continues past the first
+draw by rule after the root, whether or not the search stops at the
+horizon. `a_variation_stops_at_a_draw_by_rule` in
+[`replay.rs`](https://github.com/fernandobandeira/fisher/blob/7425eeb10b7755f957c4e77653806ad55d3feec8/crates/search/src/tests/past_the_horizon/replay.rs#L133-L148)
+and in
+[`transcripts.rs`](https://github.com/fernandobandeira/fisher/blob/7425eeb10b7755f957c4e77653806ad55d3feec8/crates/fisher/tests/transcripts.rs#L4769-L4785)
+accepts d1d4, which reaches the fifty-move draw, and rejects d1d4 g7d4
+after 1 ply. The second occurrence in that row is D121's and keeps its own
+check. These tests do not cover it.
+
 Astra's re-check of 4bcf584 found three more, each now with a test that
 fails on 4bcf584:
 

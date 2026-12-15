@@ -1,8 +1,8 @@
 # Staged on 2026-12-13 for fisher-7vo by an author who implements none of
 # it. See README.md, "With the tablebase".
-# Claim: at a root where only some root moves have a table, fisher ranks and
-# probes the eligible root moves alone. A root move that is not eligible
-# and has no table does not keep the root out of the tablebase.
+# Claim: at a root where only some root moves have a table, fisher ranks
+# the root from the eligible root moves alone. A root move that is not
+# eligible and has no table does not keep the root out of the tablebase.
 # Sources: the owner's decision on fisher-7vo (2026-11-28): searchmoves
 # restricts the root moves. Stockfish 19 (sf_19, edb0d9d) builds its root
 # moves from the list before it ranks them (src/thread.cpp lines 311 to
@@ -14,7 +14,7 @@
 # src/search.cpp line 2282), and at depth 1 nothing below the root is
 # probed (D137). The results after each root move are those of
 # python-chess 1.11.2 and shakmaty-syzygy 0.28.1 on the two directories,
-# which agree, on the root moves with no table too: syzygy-ranks.py,
+# which agree, on the root moves with no result too: syzygy-ranks.py,
 # output in syzygy-reference.txt. Stockfish 19 with the same tables reports
 # the same score, tbhits and bestmove (syzygy-probes.txt). The Found line
 # is that of ../uci/syzygy/two-directories.uci (D129).
@@ -32,13 +32,13 @@
 
 # White to move, king and queen against king, rook and bishop: 5 pieces,
 # and the largest table loaded has 5. The only 5-piece table loaded is
-# KPPPvK, so 21 of the 27 root moves, which keep all five pieces, have no
-# table. a5d8 takes the rook: king and queen against king and bishop, a
-# table of test-data/syzygy, and a win. With a5d8 the only eligible root
-# move the root is in the tablebase: cp 20000, one hit, and the variation
-# is a5d8 alone. A search that ranks or probes every legal root move finds
-# no table for 21 of them, does not rank the root and reports the score of
-# its search instead (cp 969, tbhits 0).
+# KPPPvK, so the 26 root moves that keep all five pieces leave pieces with
+# no table: the witnesses have a result for 5 of them, where a capture
+# wins, and none for 21. a5d8 takes the rook: king and queen against king
+# and bishop, a table of test-data/syzygy, and a win. With a5d8 the only
+# eligible root move the root is in the tablebase: cp 20000, one hit, the
+# variation a5d8 alone. A search that requires a result for every legal
+# root move does not rank the root: its own search gives cp 969, tbhits 0.
 > position fen 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1
 > go depth 1 searchmoves a5d8
 < info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits 1 time {time} pv a5d8

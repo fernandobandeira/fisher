@@ -51,29 +51,45 @@ a search that ignores the list then fails the record.
 A root ranked through the list (syzygy-partial-coverage.uci). Stockfish 19
 builds its root moves from the list before it ranks them (src/thread.cpp
 lines 311 to 323), so root_probe asks the tables about the eligible root
-moves only. Where a root move has no table, the root is in the tablebase
-for a list of root moves that all have one, and for no other. For such a
-root the script:
+moves only. Where the witnesses give no result for a root move, the root
+is in the tablebase for a list of root moves that all have one, and for no
+other. No result is not the same as no table. A witness gives a result
+without the table of the pieces after the root move when a capture that
+wins decides its probe first (python-chess 1.11.2, chess/syzygy.py,
+probe_ab). At the root of syzygy-partial-coverage.uci the pieces after 26
+root moves have no table: the witnesses give a result for 5 of them and
+none for 21. The script's own names and messages say "no table" of a root
+move with no result. For such a root the script:
 
 - asks both witnesses every root move and stops unless they agree, on
-  which have no table too. search.py's rank_root_moves stops at a root
-  move with no table, so root_probe is written again here for one root
-  move; at a root where every root move has a table the script compares
+  which have no result too. search.py's rank_root_moves stops at a root
+  move with no result, so root_probe is written again here for one root
+  move; at a root where every root move has a result the script compares
   the two and stops if a row differs.
 - checks that with every legal root move the root is not ranked
   (reference.py's probes_inside, the rule of tbprobe.cpp lines 1929 to
   1943), and refuses a go whose eligible root moves do not all have a
-  table.
+  result.
 - derives depth 1 only, where nothing below the root is probed whichever
   way the root is taken (D137; a position below the root is at the horizon
   or past it), and checks that the reference probed nothing.
 - writes tbhits as a number: one hit for each eligible root move
   (fisher-wkh.6; Stockfish 19, src/search.cpp line 2282). The two earlier
   sessions keep {tbhits}, as staged.
-- records what a search that ranks or probes every legal root move would
-  send instead (the reference's score and variation for the eligible root
-  move, and tbhits 0, since such a search does not rank the root), and
-  stops unless the session's record differs from it in the score.
+- records what a search that requires a result for every legal root move
+  would send instead (the reference's score and variation for the eligible
+  root move, and tbhits 0, since such a search does not rank the root),
+  and stops unless the session's record differs from it in the score.
+  Probing every legal root move is another matter: a search that probes
+  them all can send the session's record, when it passes over those with
+  no result and both ranks and counts hits for the eligible root moves
+  alone. If it counts a hit for every result instead, its tbhits depends
+  on its probe. Counting the witnesses' results gives 6. A probe that
+  gives no result where the pieces have no table, as D139 of fisher-r6y
+  (the table catalog) decides for fisher's, gives a result after a5d8
+  alone: counting that gives 1, the session's. This session checks which
+  root moves decide whether the root is ranked. The session with the
+  broken table, below, checks which root moves are probed.
 
 A broken table (syzygy-excluded-broken-table.uci). The SyzygyPath names
 ../../test-data/syzygy/broken/wdl-bad-magic before the intact tables, and
@@ -96,7 +112,13 @@ root is treated as one ranked through the list, with these differences:
   rules, not from a probe: the table is reported, never read as a result
   (D135), and fisher ends with one info string (D130). The script writes
   the text ../syzygy/README.md proposes for it. It also records what a
-  search that took the broken table for a missing one would send.
+  search would send if it took the broken table for a missing one, which
+  D135 forbids, and also required a table for every legal root move: such
+  a search would not rank the root. Without the second assumption the
+  record does not follow. A search that dropped the error and still ranked
+  and counted hits for the eligible root moves alone would send the
+  session's record, and the session cannot see a probe that leaves no
+  trace.
 
 Usage, from this directory:
 
@@ -185,9 +207,9 @@ def table_score(rank):
 
 
 def settle(fen, witness, wdl, dtz):
-    """One witness's WDL and DTZ as one answer: (WDL, DTZ), None where no
-    table holds the position, BROKEN where a table read has a bad magic
-    number. A witness with a number for one and not the other stops the
+    """One witness's WDL and DTZ as one answer: (WDL, DTZ), None where the
+    witness finds no table for its probe, BROKEN where a table read has a
+    bad magic number. A witness with a number for one and not the other stops the
     script: nothing here uses it."""
     if BROKEN in (wdl, dtz):
         return BROKEN
@@ -197,12 +219,13 @@ def settle(fen, witness, wdl, dtz):
 
 
 def ask(witnesses, boards):
-    """(WDL, DTZ) of each board, None where no table holds it, or BROKEN
-    where its probe reads a table with a bad magic number.
+    """(WDL, DTZ) of each board, None where the witnesses have no result
+    for it, or BROKEN where its probe reads a table with a bad magic
+    number.
 
     search.Witnesses.ask stops at such positions, so this asks the two
     witnesses again itself. It stops unless they agree, on the positions
-    with no table and on the broken ones too."""
+    with no result and on the broken ones too."""
     fens = [board.fen() for board in boards]
     out = subprocess.run(
         [witnesses.probe, *witnesses.directories],
@@ -308,8 +331,8 @@ def quiet_after(board, move):
 class Root:
     """A root in the tablebase: every root move's rank, and the reference's
     score and variation below each at the depths asked. `missing` holds the
-    root moves with no table and `broken` those whose probe reads a table
-    with a bad magic number; where there is one of either, the root is in
+    root moves the witnesses give no result for and `broken` those whose
+    probe reads a table with a bad magic number; where there is one of either, the root is in
     the tablebase only for a list whose eligible root moves all have a
     result (`through_list`)."""
 
@@ -431,7 +454,7 @@ def expected(root, command, multipv, text):
         # No rank is best among every root move: some have none.
         if len(set(listed)) != len(listed):
             stop(f"{command}: a duplicate, which Stockfish counts twice in tbhits")
-        kind = "that read the broken table" if root.broken else "with no table"
+        kind = "that read the broken table" if root.broken else "with no result"
         text.append(f"    every eligible root move has a table, so the root is ranked for this "
                     f"list (root_probe asks the eligible root moves alone); the "
                     f"{len(root.unasked)} root moves {kind} are not eligible")
@@ -500,33 +523,74 @@ def expected(root, command, multipv, text):
 
 
 def unranked(root, command, eligible, count, below, records, text):
-    """Depth 1 of a search that ranks or probes every legal root move, at a
-    root where one has no table: it does not rank the root, so it searches
-    the eligible root moves and reports the scores of its search, with no
-    hit. The session's records must differ from it in the score."""
+    """Depth 1 of a search that requires a result for every legal root
+    move, at a root where one has none: it does not rank the root, so it
+    searches the eligible root moves and reports the scores of its search,
+    with no hit. The session's records must differ from it in the score.
+
+    This is not every search that probes every legal root move. One that
+    probes them all can send the session's records, when it passes over
+    those with no result and both ranks and counts hits for the eligible
+    root moves alone. If it counts a hit for every result instead, its
+    tbhits depends on its probe. The witnesses give a result for some root
+    moves whose pieces have no table, where a capture that wins decides
+    the probe. A probe that gives no result where the pieces have no
+    table, as D139 of fisher-r6y (the table catalog) decides for fisher's,
+    counts fewer. At the root of syzygy-partial-coverage.uci the first
+    count is 6 and the second 1, the session's.
+    syzygy-partial-coverage.uci checks which root moves decide whether the
+    root is ranked, and syzygy-excluded-broken-table.uci which root moves
+    are probed.
+
+    At a root with a broken table the same records need two assumptions:
+    the search takes the broken table for a missing one, which D135
+    forbids, and it requires a table for every legal root move. A search
+    that drops the error and still ranks and counts hits for the eligible
+    root moves alone sends the session's records: the session cannot see a
+    probe that leaves no trace."""
     order = sorted(eligible, key=lambda m: -below[m][0])
     for first, second in zip(order, order[1:count + 1]):
         if below[first][0] == below[second][0]:
             stop(f"{command}: {first.uci()} and {second.uci()} tie where the root is not ranked")
     if root.broken:
         text.append("    a search that took the broken table for a missing one, which D135 "
-                    "forbids, would not rank the root; it would send")
+                    "forbids, and required a table for every legal root move would not "
+                    "rank the root; it would send")
     else:
-        text.append(f"    a search that ranks or probes every legal root move finds no table for "
-                    f"{len(root.missing)} of them and does not rank the root; it sends")
+        text.append(f"    a search that requires a result for every legal root move has none "
+                    f"for {len(root.missing)} of them from the witnesses' probe, and none for "
+                    f"{sum(root.reads[m] is None for m in root.legal)} from a probe that gives "
+                    f"no result where the pieces have no table. Either way it does not rank "
+                    f"the root; it sends")
     for k, (move, record) in enumerate(zip(order, records), start=1):
         score, unique = below[move]
         other = INFO.format(d=1, k=k, s=reference.uci_score(score), n="{nodes}", t=0,
                             pv=" ".join(m.uci() for m in unique) if unique else "{pv}")
         if other.split(" nodes ")[0] == record.split(" nodes ")[0]:
-            stop(f"{command}: the record does not fail a search that ranks every legal root move")
+            stop(f"{command}: the record does not fail a search that does not rank the root")
         text.append("    " + other)
     if root.broken:
-        text.append(f"    where the session has the table score and tbhits {len(eligible)}.")
+        text.append(f"    where the session has the table score and tbhits {len(eligible)}. "
+                    f"A search that dropped the error and still ranked and counted hits for "
+                    f"the eligible root moves alone would send the session's record: the "
+                    f"session cannot see a probe that leaves no trace.")
     else:
         text.append(f"    where the session has the table score and tbhits {len(eligible)}. "
-                    f"{len(root.rank)} of the {len(root.legal)} legal root moves have a table, "
-                    f"the count of a search that probes them all.")
+                    f"A search that probes every legal root move can send the session's "
+                    f"record, when it passes over those with no result and both ranks and "
+                    f"counts hits for the eligible root moves alone. If it counts a hit for "
+                    f"every result instead, its tbhits depends on its probe. The witnesses "
+                    f"give a result for {len(root.rank)} of the {len(root.legal)} legal root "
+                    f"moves, {sum(root.reads[m] is None for m in root.rank)} of them with no "
+                    f"table for the pieces after the move: counting every result of theirs "
+                    f"gives tbhits {len(root.rank)}. A probe that gives no result where the "
+                    f"pieces have no table, as D139 of fisher-r6y (the table catalog) decides "
+                    f"for fisher's, has "
+                    f"{sum(root.reads[m] is not None for m in root.rank)} of those "
+                    f"{len(root.rank)} results: counting every result of its own gives tbhits "
+                    f"{sum(root.reads[m] is not None for m in root.rank)}. This session "
+                    f"checks which root moves decide whether the root is ranked, and "
+                    f"syzygy-excluded-broken-table.uci which root moves are probed.")
 
 
 def ends(root, text):
@@ -545,7 +609,7 @@ def ends(root, text):
 
 
 def account(root, depths, text):
-    """Every root move of a root, best rank first, then those with no table."""
+    """Every root move of a root, best rank first, then those with no result."""
     board = root.board
     text.append(f"root {root.fen}")
     at_root = ("no table" if root.at_root is None
@@ -570,10 +634,16 @@ def account(root, depths, text):
         text.append(f"    {at_root} for the color to move; {len(root.legal)} root moves; "
                     f"{root.pieces} pieces, and the largest table loaded has "
                     f"{root.tables.largest}")
-        text.append(f"    {len(root.missing)} root moves have no table ({' or '.join(root.absent)}, "
-                    f"as the witnesses name it, is in no directory loaded): with every legal "
-                    f"root move, root_probe and root_probe_wdl fail and the root is not ranked. "
-                    f"With a list whose eligible root moves all have a table it is ranked by "
+        text.append(f"    The pieces after "
+                    f"{sum(root.reads[m] is None for m in root.legal)} root moves have a "
+                    f"table in no directory loaded. For {len(root.missing)} of them "
+                    f"({' or '.join(root.absent)}, as the witnesses name it) the witnesses "
+                    f"give no result. For the other "
+                    f"{sum(root.reads[m] is None for m in root.rank)} they give one all the "
+                    f"same, where a capture that wins decides the probe before that table is "
+                    f"read. With every legal root move, root_probe and root_probe_wdl fail "
+                    f"and the root is not ranked. "
+                    f"With a list whose eligible root moves all have a result it is ranked by "
                     f"DTZ, with the DTZ in the rank (rankDTZ): "
                     f"{'yes' if root.rank_dtz else 'no'}; probing below the root at depth 1: no")
     else:
@@ -591,7 +661,7 @@ def account(root, depths, text):
             + (" ".join(m.uci() for m in root.below(d)[move][1]) if root.below(d)[move][1] else "{pv}")
             for d in depths)
         if move in root.missing:
-            text.append(f"    {move.uci()}: no table, quiet "
+            text.append(f"    {move.uci()}: no result, quiet "
                         f"{'yes' if quiet_after(board, move) else 'no'}; {scores}")
             continue
         _, zeroing, child_wdl, child_dtz, dtz, rank, _ = rows[move]
@@ -630,7 +700,7 @@ def main():
         f"Values taken on {TAKEN} by syzygy-ranks.py on python-chess {chess.__version__}, with the",
         f"shakmaty-syzygy probe of ../syzygy/shakmaty-probe and the tables of {TABLES}, or",
         "those a session names under its heading. The two witnesses agree on every position",
-        "asked, on those with no table or a broken one too. The scores below a root move are those of",
+        "asked, on those with no result or a broken table too. The scores below a root move are those of",
         "../syzygy/search/reference.py --past-the-horizon --evaluation=tables.",
         "A rank is Stockfish 19's root_probe rank (MAX_DTZ is 262144).",
         "",

@@ -253,6 +253,18 @@ now knows, from the rules and not from any implementation:
   the search, the checker cannot see the fault (the staged real-session
   tests with `movetime` and a clock do), and a plain `go` with no
   `ponderhit` is judged as before.
+  - **Note of 2026-12-14.** The sentence on `mate` above records the
+    staging of 2026-11-29 and no longer describes the checker. The rule as
+    merged is in the module comment and `short_of_its_depth` in
+    [`session_rules.rs`](../../crates/uci/tests/support/session_rules.rs).
+    [Pull request #328](https://github.com/fernandobandeira/fisher/pull/328)
+    landed fisher-6fu, which made a positive `mate` a limit.
+    [Pull request #331](https://github.com/fernandobandeira/fisher/pull/331)
+    landed D188 of fisher-r6y for fisher-zqae. It applies while pondering
+    or after a `ponderhit`, an ignored one included, where only a positive
+    `mate N` can explain an end before the depth limit: variation 1 of the
+    last finished depth must then score a nonzero mate of either sign
+    within N moves.
 - A `bestmove` may name a ponder move, which must be legal after the move
   (rule 5) and be the second move of variation 1 of the last finished
   depth (rule 3).
@@ -561,6 +573,24 @@ fisher-2ha.4 landed first, and fisher-a2q.1.2 made both moves in `5a38695`.
    an idle `ponderhit isready` silent.
 
 ### When fisher-6fu lands (go mate)
+
+> **Note of 2026-12-14.** This section records what the staging of
+> 2026-11-29 asked of fisher-6fu. It is kept as written and no longer
+> describes the checker. The rule as merged is in the module comment and
+> `short_of_its_depth` in
+> [`session_rules.rs`](../../crates/uci/tests/support/session_rules.rs).
+>
+> [Pull request #328](https://github.com/fernandobandeira/fisher/pull/328)
+> landed fisher-6fu and turned the `go depth 5 mate 2 ponder` case from
+> rejected to accepted.
+> [Pull request #331](https://github.com/fernandobandeira/fisher/pull/331)
+> then landed D188 of fisher-r6y for fisher-zqae. It applies where only a
+> positive `mate N` can explain an end before the depth limit, while
+> pondering or after a `ponderhit`, an ignored one included. Variation 1
+> of the last finished depth must then score a nonzero mate of either sign
+> within N moves, so such a record that ends after a centipawn score is
+> rejected. `stop`, exit or another applicable limit still explains an
+> end after any score.
 
 The checker reads `mate` as a limit that ends nothing, because fisher
 ignores it at this revision (D7). fisher-6fu makes fisher stop at the first

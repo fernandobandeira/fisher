@@ -46,12 +46,12 @@ GLOSSARY.md names the moves the GUI allows **eligible root moves**.
 | [`tied-list-order.uci`](../uci/searchmoves/tied-list-order.uci) | Two tied eligible root moves listed in both orders. It fails on its own a search that ignores the restriction; the tie-breaking claim needs the runner assertions in [Activation](#activation). |
 | [`syzygy-fallback.uci`](../uci/searchmoves/syzygy-fallback.uci) | At a root in the tablebase, the answer before depth 1 finishes (`go nodes 0`) when the root move of the best tablebase rank is not eligible. |
 | [`syzygy-ranking.uci`](../uci/searchmoves/syzygy-ranking.uci) | At a root in the tablebase, the finished depths: scores, variations, `bestmove` and MultiPV over the eligible root moves, in the order of their tablebase ranks. |
-| [`syzygy-partial-coverage.uci`](../uci/searchmoves/syzygy-partial-coverage.uci) | At a root where 21 root moves have no table, the one eligible root move, which has one, is ranked: its table score, `tbhits 1`, and no move after it in the variation. |
+| [`syzygy-partial-coverage.uci`](../uci/searchmoves/syzygy-partial-coverage.uci) | At a root where the witnesses give no result for 21 root moves, the one eligible root move, which has a table, is ranked: its table score, `tbhits 1`, and no move after it in the variation. |
 | [`syzygy-excluded-broken-table.uci`](../uci/searchmoves/syzygy-excluded-broken-table.uci) | At a root where 17 root moves need a table with a bad magic number, fisher ranks the one eligible root move using its intact table and reports its table score, `nodes 1` and `tbhits 1`. |
 | [`go-parameters-case.txt`](go-parameters-case.txt) | The successor of the ignored `searchmoves` case in [`uci/go-parameters.uci`](../uci/go-parameters.uci): one eligible root move, d2d4. |
 | [`restaged.py`](restaged.py) | fisher-ycgn: runs `reference.py --past-the-horizon --evaluation=tables` on every search of the sessions, compares it with a search with cutoffs that also applies D121, and checks D145 for the node totals. |
 | [`syzygy-ranks.py`](syzygy-ranks.py) | fisher-7vo: derives every record of the four tablebase sessions from the tablebase rank of each root move (python-chess and shakmaty-syzygy) and compares it with the session. |
-| [`syzygy-reference.txt`](syzygy-reference.txt) | Its output, with the date the values were taken: every root move of the four roots with its rank and table score, or that it has no table or reads a broken one, and for each search the eligible root moves and the records derived. |
+| [`syzygy-reference.txt`](syzygy-reference.txt) | Its output, with the date the values were taken: every root move of the four roots with its rank and table score, or that it has no result or reads a broken table, and for each search the eligible root moves and the records derived. |
 | [`syzygy-probes.txt`](syzygy-probes.txt) | Stockfish 19's raw input and output for the four tablebase sessions, with the committed tables. |
 | [`probes.txt`](probes.txt) | Stockfish 19's raw input and output for every Stockfish-order session, one fresh process per probe. |
 | [`reference.py`](reference.py) | The plain minimax restricted at the root that gives the scores and principal variations. fisher-esh.2 added the switch `--past-the-horizon` for fisher-esh.3 ([`../past-the-horizon/`](../past-the-horizon/README.md)), and fisher-b2e.2 the switch `--evaluation=tables`; without them the output is unchanged. |
@@ -605,9 +605,9 @@ is active under [Activation, step 6](#activation).
 Stockfish 19 builds its root moves from the list before it ranks them
 (`src/thread.cpp` lines 311 to 323 at `sf_19`, `edb0d9d`), so `root_probe`
 asks the tables about the eligible root moves alone. And it ranks a root
-only when every root move it asks about has a table
+only when every root move it asks about gives a result
 (`src/syzygy/tbprobe.cpp` lines 1929 to 1943). Where only some tables are
-loaded the two meet: a root move with no table keeps the root out of the
+loaded the two meet: a root move with no result keeps the root out of the
 tablebase only if it is eligible. fisher-wkh.6 ranks as Stockfish does, and
 the owner's decision makes `searchmoves` restrict the root moves.
 
@@ -620,17 +620,18 @@ king, rook and bishop, White to move, with a halfmove clock of 0. The
 session's `SyzygyPath` names two directories, `test-data/syzygy` and
 `test-data/syzygy/five pieces`: 36 WDL and 36 DTZ files, the largest of 5
 pieces, which is KPPPvK alone. The root has 5 pieces and no castling right,
-so what decides is whether each root move asked about has a table. The two
-witnesses agree on all 27, on which have none too.
+so what decides is whether each root move asked about gives a result. The
+two witnesses agree on all 27, on which give none too.
 
 | Root moves | The position after | Both witnesses | Tablebase rank | Table score (D154) |
 |---|---|---|---|---|
 | a5d8, which takes the rook and gives check | King and queen against king and bishop, a table of `test-data/syzygy` | WDL -2, DTZ -2 for Black: White wins | 262144 | cp 20000 |
-| a5c7, a5a7, a5e5, a5d5, a5d2, which leave the queen to be taken | 5 pieces; the capture that wins decides the probe, with no table for the 5 pieces | WDL 2, DTZ 1 for Black: White loses | -262144 | cp -20000 |
-| The other 21: a5a8, a5b6, a5a6, a5h5, a5g5, a5f5, a5c5, a5b5, a5b4, a5a4, a5c3, a5a3, a5a2, a5e1, a5a1 and the six king moves | 5 pieces, and their table (KRBvKQ; python-chess spells it KQvKRB) is in neither directory | no table | none | none |
+| a5c7, a5a7, a5e5, a5d5, a5d2, which leave the queen to be taken | 5 pieces, with no table for them (KRBvKQ; python-chess spells it KQvKRB) in either directory; the capture that wins decides the probe before that table is read | WDL 2, DTZ 1 for Black: White loses | -262144 | cp -20000 |
+| The other 21: a5a8, a5b6, a5a6, a5h5, a5g5, a5f5, a5c5, a5b5, a5b4, a5a4, a5c3, a5a3, a5a2, a5e1, a5a1 and the six king moves | The same 5 pieces, with no table for them, and no capture decides the probe | no result | none | none |
 
-With every legal root move, `root_probe` fails on the 21 and
-`root_probe_wdl` fails too: the root is not ranked.
+So 26 root moves leave pieces with no table, and the witnesses give no
+result for 21 of them. With every legal root move, `root_probe` fails on
+the 21 and `root_probe_wdl` fails too: the root is not ranked.
 `../syzygy/search/reference.py` decides the same (`probes_inside`), and the
 script stops if it does not. With a5d8 the only eligible root move, every
 root move asked about has a table: the root is ranked.
@@ -654,8 +655,10 @@ tables do not prevent ranking. The
 [excluded-broken-table session](#a-root-where-the-other-root-moves-read-a-broken-table)
 checks that the engine skips probes for excluded moves.
 
-**What a search that requires a table for every legal root move sends.** It finds
-no table for 21 root moves, so it does not rank the root. It then searches
+**What a search that requires a result for every legal root move sends.**
+It has no result for 21 root moves if it probes as the witnesses do, and
+for 26 if its probe gives no result where the pieces have no table. Either
+way it does not rank the root. It then searches
 a5d8 as at any root and reports the score of its search. The reference
 gives that record: at depth 1 a5d8 scores cp 969 with the variation
 `a5d8 h8g7 d8b8`, and nothing is probed, since the position after a5d8 is
@@ -664,10 +667,23 @@ at the horizon. So it sends
 and `bestmove a5d8`. The session fails it on the score, on `tbhits` and on
 the variation. Its `bestmove` is the same, so the `info` record alone tells
 the two apart. `syzygy-ranks.py` derives this record too and stops unless
-the session's score differs from it. A search that ranks the eligible root
-moves alone but counts a hit for every legal root move with a table would
-send `tbhits 6` (a5d8 and the five that lose the queen), and fails on
-`tbhits 1`.
+the session's score differs from it.
+
+**What counting a hit for every result does.** Take a search that probes
+every legal root move, passes over those with no result and ranks the
+eligible root moves alone, but counts a hit for every result. Its `tbhits`
+depends on its probe. The witnesses give six results (a5d8 and the five
+that lose the queen), so counting those gives `tbhits 6`, which fails on
+`tbhits 1`. fisher's probe gives no result where the pieces have no WDL
+table, before it looks at captures (D139 of fisher-r6y, on the table
+catalog; `wdl_with_moves` in
+[`crates/tablebase/src/probe.rs`](../../crates/tablebase/src/probe.rs)).
+After the five that lose the queen it has no result, so a fisher that
+probed all 27 and counted every result would count a5d8 alone, send
+`tbhits 1` and pass. fisher-lptr records a review of 2026-12-15 that tried
+this on a scratch copy of fisher and got `score cp 20000` and `tbhits 1`.
+No value here comes from it. So `tbhits 1` does not show that fisher counts
+the eligible root moves alone.
 
 **Stockfish 19** with the same two directories
 ([`syzygy-probes.txt`](syzygy-probes.txt), the third probe) answers
@@ -698,7 +714,7 @@ ranked, so the reference stands for fisher's search at this root too. The
 
 - **Depth 2 and beyond, and MultiPV, at such a root.** The script derives
   depth 1 only there, with one variation in the session.
-- **A list where an eligible root move has no table.** The root is then not
+- **A list where an eligible root move has no result.** The root is then not
   ranked for that list either, and the search probes below the root (D128).
   Nothing here stages it.
 - **Windows**, where the separator of `SyzygyPath` is a semicolon (D129).
@@ -787,11 +803,13 @@ fisher then sends neither the `info` record of the search nor a
 and from Stockfish 19, not from a run of fisher-7vo's branch.
 
 A search that probed every legal root move and took the error for a
-missing table would break D135. It would not rank the root and would send
+missing table would break D135. What it then sent would depend on what it
+does about a missing table. If it also required a table for every legal
+root move, it would not rank the root and would send
 `score cp 513 ... tbhits 0 ... pv d5b5`, the reference's score for d5b5,
-and fail on the score and on `tbhits`. One that probed them all, dropped
-the error without a word and still ranked d5b5 would pass: the session
-cannot see a probe that leaves no trace.
+and fail on the score and on `tbhits`. If it dropped the error without a
+word and still ranked d5b5 and counted a hit for it alone, it would pass:
+the session cannot see a probe that leaves no trace.
 
 **Stockfish 19** with the same `SyzygyPath`
 ([`syzygy-probes.txt`](syzygy-probes.txt), the fourth probe) sends

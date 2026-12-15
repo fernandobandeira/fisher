@@ -883,13 +883,13 @@ decisions alone set.
 ## Guard cancellation
 
 fisher-4lcp, fisher-t0xu, fisher-lkj6 and fisher-uyg7 staged
-[`guard-cancellation.tsv`](guard-cancellation.tsv) on 2026-12-15, before
-the code that has to meet it. It says what the guards that run coverage and
-mutation must do when a stop arrives, or a lookup, a confirmation or a
-cleanup step fails, while a workload is being set up, run, drained or
-replayed. `4d9e6aff` staged 60 records.
-`603d290a` kept them byte for byte and added five. No check reads the file
-at that revision. The same pull request is to add
+[`guard-cancellation.tsv`](guard-cancellation.tsv) on 2026-12-15, after
+draft #370 and before its replacement. It says how coverage and mutation
+handle stops and failures during setup, execution, cleanup and replay.
+`4d9e6aff` staged 60 records. `603d290a` added five. `ba7f3fd3`
+added two for stops before another crate starts while search is running.
+Each addition kept all earlier records byte for byte. No check reads the
+file at `ba7f3fd3`. The same pull request is to add
 `scripts/test-guard-cancellation` to read it.
 
 Skip blank lines and lines starting with `#`. Split each remaining line at
@@ -910,9 +910,8 @@ the other six are expected.
     owner exits, or `-` in `inner`.
 
 In an input field `|` separates alternatives, each expanded on its own. `+`
-combines events or required observations. The 65 records expand to 147
-combinations. The
-comments above each group define its words.
+combines events or required observations. The 67 records expand to 154
+combinations. The comments above each group define its words.
 
 The file sets these limits on what it claims.
 

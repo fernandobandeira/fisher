@@ -728,6 +728,12 @@ the option for an engine that does not declare it. Tablebase adjudication
 stays off. The plan keeps the digest of the two table lists, and the record
 row includes it in `detail`.
 
+To reproduce the digest in the [recorded runs](sprt-records.tsv), use
+the files in `test-data/syzygy/` at the workflow revision. Compute SHA-256
+over the full bytes of each file separately. Concatenate the raw 32-byte
+digest of `download.tsv` followed by the raw 32-byte digest of `SHA256SUMS`.
+Hash those 64 bytes with SHA-256 and write the result in lowercase hex.
+
 Each playing job runs two games at a time over at most 50 pairs. Up to
 eight playing jobs run at once here and 11 run at once in a strength series.
 The workflows have separate queues and share the account's hosted-job limit
@@ -750,8 +756,9 @@ the [self-match continuation](https://github.com/fernandobandeira/fisher/actions
 and the [qualification rows](sprt-records.tsv).
 
 For a revision that spends its clock, estimate 20 to 30 runner-seconds
-per pair, or about 17 to 25 minutes of play per 50-pair range. The playing
-step has a 75-minute timeout and the job has a 90-minute timeout.
+per pair, or about 17 to 25 minutes of play per 50-pair range. Each playing
+job has a 100-minute limit. Restoring the Syzygy cache can take up to 10
+minutes of that budget. The playing step still has a 75-minute limit.
 
 After **no verdict yet**, keep the same revisions and test, set the first
 opening to the next unplayed one, and enter the last run's numeric Actions

@@ -448,6 +448,79 @@ all 100 rows of `mate-in-two.tsv` from that export.
 [`strength/puzzles`](../strength/puzzles) counts how many of them a revision
 solves. See [Tactical puzzles](../strength/README.md#tactical-puzzles-d139).
 
+## Published Polyglot keys
+
+fisher-cba.2 staged [`polyglot-keys.tsv`](polyglot-keys.tsv) on 2026-11-28
+under fisher-r6y D94. It holds the nine test keys published with the
+[Polyglot book format](http://hgm.nubati.net/book_format.html), each
+compared with the page and with shakmaty 0.30.3. Skip blank lines and lines
+starting with `#`. Split each remaining line at literal tabs into three
+fields in this order.
+
+1. The key, written as 16 lowercase hexadecimal digits.
+2. The moves from the starting position, written as UCI moves separated by
+   single spaces, or `-` for none.
+3. The full six-field FEN, as the page prints it.
+
+The records keep the page's order. The file's header names one move list
+corrected against its FEN, and three halfmove clocks kept as printed where
+the rules give another value. The key leaves the clock out.
+
+The Polyglot format counts the en passant file whenever a pawn of the side
+to move stands beside the pawn that has just moved two squares, even when
+the capture is not legal. The position hash of D86 counts it only when a
+legal en passant capture exists. The two rules agree at all nine positions:
+only the fifth and eighth have such a pawn, and both captures are legal. So
+these keys cannot tell the rules apart. The
+[position hash pairs](#position-hash-pairs) do.
+
+[`crates/rules/tests/position_hash.rs`](../crates/rules/tests/position_hash.rs)
+checks each key against shakmaty's hash under both rules and replays each
+move list in fisher and in shakmaty. `the_published_keys` in
+[`position_hash/hash.rs`](../crates/rules/tests/position_hash/hash.rs)
+requires fisher's position hash to equal each key, for the position read
+from the FEN and for the one reached by the moves.
+
+## Position hash pairs
+
+fisher-cba.2 staged [`position-hash-pairs.tsv`](position-hash-pairs.tsv) on
+2026-11-28, chosen by an agent that does not implement the hash. It holds
+18 pairs of positions and whether the position hash of fisher-r6y D86 gives
+both the same number. The verdicts were reasoned by hand from D86 and the
+FIDE Laws of Chess, Article 3. Skip blank lines and lines starting with
+`#`. Split each remaining line at literal tabs into five fields in this
+order.
+
+1. What differs: `en-passant`, `halfmove`, `fullmove`, `side`, `piece` or
+   `castling`.
+2. `same` or `different`, for the two position hashes.
+3. The first full six-field FEN.
+4. The second full six-field FEN.
+5. The legal en passant captures in the first position, written as UCI
+   moves separated by commas, or `-` for none.
+
+In an `en-passant` pair the second FEN is the first without its en passant
+square, and the two hash alike exactly when no en passant capture is legal.
+In every other pair the two FENs differ only in the field named. The hash
+covers the pieces on their squares, the side to move and the castling
+rights, and leaves out the halfmove clock and the fullmove number.
+
+Four of the eight `en-passant` pairs separate D86 from the Polyglot rule:
+two pinned pawns, a capture that would uncover the king along the rank, and
+a capture that does not answer a discovered check. Each has a pawn beside
+the pawn that moved and no legal capture, so the Polyglot format would
+count the en passant file and D86 does not. D86 decides, and those pairs
+are `same`.
+
+[`crates/rules/tests/position_hash.rs`](../crates/rules/tests/position_hash.rs)
+checks, with shakmaty 0.30.3 and with fisher's legal moves, that each
+`en-passant` pair has the captures it lists. It also checks that shakmaty's
+hash with a legal en passant capture agrees with every verdict, and that
+the Polyglot rule would count exactly those four squares.
+`the_pairs_hash_alike_exactly_when_d86_says` in
+[`position_hash/hash.rs`](../crates/rules/tests/position_hash/hash.rs)
+holds fisher's position hash to every verdict.
+
 ## Movetime transcripts
 
 The active [`go-movetime.uci`](uci/go-movetime.uci) uses the

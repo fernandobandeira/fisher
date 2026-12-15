@@ -7,6 +7,7 @@
 
 use std::num::NonZeroU8;
 
+mod earlier_go;
 pub(super) mod table_size;
 
 use rules::Position;

@@ -12,13 +12,18 @@ The [FEN comparison workflow](../../.github/workflows/fen-comparison.yml) runs t
 
 ## Run it locally
 
-Use the versions the workflow uses: the pinned Rust toolchain, Python 3.12 and python-chess 1.11.2. From the repository root, with `$out` set to a directory outside the checkout:
+Use the versions the workflow uses: the pinned Rust toolchain, Python 3.12 and python-chess 1.11.2 in a fresh virtual environment. From the repository root, with `$out` set to a directory outside the checkout:
 
 ```sh
-python -m pip install chess==1.11.2
-python tools/fen-comparison/build.py "$out"
-python tools/fen-comparison/run.py "$out/binaries.json"
+python3.12 -m venv "$out/venv"
+python="$out/venv/bin/python"
+"$python" -m pip install --only-binary :all: --require-hashes -r scripts/clock-match-build-requirements.txt
+"$python" -m pip install --no-build-isolation --no-deps --require-hashes -r scripts/clock-match-requirements.txt
+"$python" scripts/fen-comparison/build.py "$out"
+"$python" scripts/fen-comparison/run.py "$out/binaries.json"
 ```
+
+The two installs use the clock match's hash-pinned lists: setuptools first, then python-chess 1.11.2, built with that setuptools.
 
 `build.py` builds the three readers in release mode from the checkout it sits in, copies them to `$out` and lists their paths in `$out/binaries.json`. `run.py` sends 87,000 commands for seed 1 and 87,000 for seed 2. Do not pass `-I` to Python: the scripts import each other from their own directory.
 
@@ -47,7 +52,7 @@ It then sends that command alone to fresh processes, minimizes it and prints the
 To replay a printed command, build the readers and pass the JSON string as printed, double quotes included, inside single quotes:
 
 ```sh
-python tools/fen-comparison/run.py "$out/binaries.json" --replay '"position startpos moves e2e4+"'
+"$python" scripts/fen-comparison/run.py "$out/binaries.json" --replay '"position startpos moves e2e4+"'
 ```
 
 The replay prints the three verdicts and exits with status 1 if the readers disagree and 0 if they agree.
@@ -66,7 +71,7 @@ Reading the verdicts:
 | `reject` | The runner or the checker refused the command. The runner adds its reason. |
 | `ignored` | The runner or the checker found no `position` command in the input. |
 
-The output calls the pattern of verdicts a signature: whether fisher rejected, the runner's verdict, the checker's verdict, and whether their positions match. The minimizer keeps a shorter command only while the signature stays the same.
+The output calls the pattern of verdicts a signature: whether fisher rejected, the runner's verdict, the checker's verdict, and whether their positions match. The minimizer keeps a changed command only if it gives the same signature when sent alone to fresh processes.
 
 If the output says a command `produced a different signature in fresh processes`, the disagreement did not replay. In a full run each reader takes 3,000 commands in one process. A replay starts fresh processes for one command.
 
@@ -79,7 +84,7 @@ If the output says a command `produced a different signature in fresh processes`
 - **Only seeds 1 and 2 run,** 174,000 commands in all. No command contains a line feed or a carriage return.
 - **The commands are fixed only while their inputs are.** They depend on `generate.py`, Python's `random` module, python-chess and the positions listed under [Sources](#sources). The digest shows whether a change to any of them changed the commands.
 - **A seed stops at its first disagreement,** so a run reports at most one per seed.
-- **The minimized command is shorter, not always the shortest.** The minimizer tries at most 400 candidates.
+- **Minimization can produce a longer command.** For a `position fen` command the minimizer first tries a placement with only the two kings, which can be longer than the one it replaces: `7k/8/8/8/8/8/8/K7` can become `4k3/8/8/8/8/8/8/4K3`. It then removes words, characters and pieces. It tries up to 400 candidates.
 - **A reader that fails names no command.** If a reader exits with an error, takes more than 60 seconds or prints something unexpected, the run ends with `FEN comparison could not complete: <reason>` and a failing status. It names neither the command nor a minimized form.
 
 ## Sources

@@ -27,9 +27,22 @@ jobs:
           python-version: '3.12'
       - name: Install the pinned Rust toolchain
         run: scripts/install-rust-toolchain
-      - name: Install python-chess
-        run: python -m pip install chess==1.11.2
+      - name: Download and install python-chess
+        timeout-minutes: 3
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fen-comparison-venv"
+          pip="$RUNNER_TEMP/fen-comparison-venv/bin/pip"
+          if ! "$pip" install --timeout 15 --retries 2 --only-binary :all: --require-hashes -r scripts/clock-match-build-requirements.txt ||
+             ! "$pip" install --timeout 15 --retries 2 --no-build-isolation --no-deps --require-hashes -r scripts/clock-match-requirements.txt; then
+            echo "::error::python-chess download or installation failed."
+            exit 1
+          fi
+          version=$("$RUNNER_TEMP/fen-comparison-venv/bin/python" -c 'import chess; print(chess.__version__)')
+          if [ "$version" != '1.11.2' ]; then
+            echo "::error::Expected python-chess 1.11.2, got $version."
+            exit 1
+          fi
       - name: Build the three readers
-        run: python tools/fen-comparison/build.py "$RUNNER_TEMP/fen-comparison"
+        run: '"$RUNNER_TEMP/fen-comparison-venv/bin/python" scripts/fen-comparison/build.py "$RUNNER_TEMP/fen-comparison"'
       - name: Compare FEN readers
-        run: python tools/fen-comparison/run.py "$RUNNER_TEMP/fen-comparison/binaries.json"
+        run: '"$RUNNER_TEMP/fen-comparison-venv/bin/python" scripts/fen-comparison/run.py "$RUNNER_TEMP/fen-comparison/binaries.json"'

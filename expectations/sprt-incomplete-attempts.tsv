@@ -1,0 +1,48 @@
+# 2026-12-15. PR #357 review, fisher-r6y D78 and fisher-57e.1 P12, R1, G3–G5, L1.
+# https://github.com/fernandobandeira/fisher/blob/def6d254/.github/workflows/clocked-sprt.yml
+# GitHub Actions jobs via gh 2.101.0, runs 46001289909 and 47982324280.
+# As in sprt-history.tsv, each row starts alone. Run 110 is a completed dispatch
+# on main, attempt 1 unless stated. Gain, measured view, opening 1, one pair.
+# Other is fresh play on an unrelated pair. Refuse means no plan or matrix and
+# an error naming the blocker. No failed plan below supplies a void for a rerun.
+history	operation	run	source	first	pairs	test	view	expected	blocker
+# Plan and play succeeded. Record failed after writing plan.json, games.pgn,
+# range.pgn and judge.txt. Its always() upload kept these in sprt-record without
+# record.tsv. Keep sprt-plan-1 and sprt-1-1. Give the joined files distinct
+# contents to detect substitution. Replay must recover attempt 1 from sprt-1-1.
+# A fresh request for that pair must direct the operator to replay run 110.
+partial-record	replay	500	110	1	1	gain	measured	allow	-
+partial-record	other	500	-	1	1	gain	measured	allow	-
+partial-record	fresh	500	-	1	1	gain	measured	refuse	110
+# Same partial upload but sprt-1-1 expired. The joined copy cannot replace it.
+partial-expired	replay	500	110	1	1	gain	measured	refuse	110
+# Instead add a present record.tsv for 110 with first opening 0. Reject the
+# invalid row even though the plan and original playing range are intact.
+malformed-record	replay	500	110	1	1	gain	measured	refuse	110
+# As in retry-played, attempt 1 recorded void. Only plan carried over. Attempt 2
+# played again and uploaded the four files above as sprt-record-2. Recover
+# attempt 2 from sprt-2-1, distinct from sprt-1-1 and the joined files.
+partial-retry	replay	500	110	1	1	gain	measured	allow	-
+# Checkout failed in plan. Planning and all subsequent steps skipped. Tables,
+# play and record skipped, no artifacts. In checkout-played change only play to
+# a successful "Play 1 pairs from opening 1" job with a successful Play range.
+checkout-failed	fresh	500	-	1	1	gain	measured	allow	-
+checkout-played	fresh	500	-	1	1	gain	measured	refuse	110
+# Replay of recorded void 109. Planning and the sprt-source-1 upload succeeded.
+# Only those copied games remain. Saving plan.json succeeded but its upload
+# failed. The plan job failed and tables, play and record skipped. In source-save
+# saving plan.json itself failed and the last upload skipped.
+source-upload	other	500	-	1	1	gain	measured	allow	-
+source-save	other	500	-	1	1	gain	measured	allow	-
+# Vary source-upload one fact at a time. Also list sprt-1-1, retained or expired.
+# Or report a successful plan job with successful upload but no saved plan,
+# or omit the plan job entirely. None establishes a failure before play.
+source-range	other	500	-	1	1	gain	measured	refuse	110
+source-expired	other	500	-	1	1	gain	measured	refuse	110
+source-success	other	500	-	1	1	gain	measured	refuse	110
+source-unknown	other	500	-	1	1	gain	measured	refuse	110
+# In source-plan retain sprt-plan-1 for the replay. In source-record retain
+# sprt-record with a playing pass for 110, no replay or prior runs. That row
+# overrides the apparent failed setup for this pair. Both block fresh play.
+source-plan	fresh	500	-	1	1	gain	measured	refuse	110
+source-record	fresh	500	-	1	1	gain	measured	refuse	110

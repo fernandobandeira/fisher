@@ -136,6 +136,10 @@ those the session's SyzygyPath names, under the repository root.
 
 The eligible root moves are printed in python-chess's order of the legal
 moves, which decides nothing here.
+
+The go commands must match the form staged in syzygy-generator-commands.tsv.
+The whole command is checked before deriving a record. A command in the
+form still has to pass the checks that follow.
 """
 
 from pathlib import Path
@@ -182,7 +186,9 @@ WDL_MAGIC = bytes([0x71, 0xE8, 0x23, 0x5D])
 # The position ../syzygy/broken.tsv probes: both witnesses give an error for
 # it when they read the copy of KRvKN.rtbw with a bad magic number.
 BROKEN_CONTROL = "8/8/8/1n1R4/8/5K1k/8/8 b - - 0 1"
-UCI_MOVE = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?")
+UCI_MOVE = r"[a-h][1-8][a-h][1-8][qrbn]?"
+GO_FORM = re.compile(rf"go (?:depth [1-9][0-9]*|nodes 0)"
+                     rf"(?: searchmoves {UCI_MOVE}(?: {UCI_MOVE})*)?")
 INFO = ("< info depth {d} multipv {k} score {s} nodes {n} nps {{nps}} "
         "tbhits {t} time {{time}} pv {pv}")
 # root_probe's bound with Syzygy50MoveRule true (tbprobe.cpp line 1805).
@@ -197,6 +203,11 @@ def session_path(name):
 
 def stop(message):
     raise SystemExit(f"{message}; nothing written")
+
+
+def check_go(command):
+    if GO_FORM.fullmatch(command) is None:
+        stop(f"{command!r}: unsupported go syntax")
 
 
 def table_score(rank):
@@ -460,12 +471,10 @@ class Root:
         return self.scores[depth]
 
     def eligible(self, words):
-        """The owner's decision of 2026-11-28, in the order of the list."""
+        """Apply the owner's decision of 2026-11-28 to the checked list."""
         legal = {move.uci(): move for move in self.legal}
         kept = {}
         for word in words:
-            if not UCI_MOVE.fullmatch(word):
-                break
             if word in legal:
                 kept[word] = legal[word]
         return list(kept.values()) or list(self.legal)
@@ -477,8 +486,9 @@ class Root:
 
 def expected(root, command, multipv, text):
     """The records after one go, and its account for syzygy-reference.txt."""
-    words = command.split()
-    listed = words[words.index("searchmoves") + 1:] if "searchmoves" in words else []
+    check_go(command)
+    words = command.split(" ")
+    listed = words[4:]
     eligible = root.eligible(listed)
     if any(m in root.unasked for m in eligible):
         stop(f"{command}: an eligible root move has no table, so the root is not ranked")
@@ -512,13 +522,12 @@ def expected(root, command, multipv, text):
         else:
             text.append(f"    {left_out[0].uci()} ({root.rank[left_out[0]]}), the best rank, is "
                         "not eligible and ranks above every eligible root move")
-    limit = dict(zip(words[1::2], words[2::2]))
-    if words[1:3] == ["nodes", "0"]:
+    if words[1] == "nodes":
         if len(best) != 1:
             stop(f"{command}: {len(best)} eligible root moves share the best rank")
         records = [f"< bestmove {best[0].uci()}"]
-    elif words[1] == "depth":
-        depth = int(limit["depth"])
+    else:
+        depth = int(words[2])
         count = min(multipv, len(eligible))
         records = []
         for d in range(1, depth + 1):
@@ -558,8 +567,6 @@ def expected(root, command, multipv, text):
         records.append("< bestmove " + last.split(" pv ")[1].split()[0])
         if "{pv}" in last:
             stop(f"{command}: the last depth's first variation is not literal")
-    else:
-        stop(f"{command}: not a search this script derives")
     text.extend("    " + record for record in records)
     text.append("")
     return records
@@ -724,6 +731,15 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     probe = sys.argv[1]
+    sessions = {}
+    for name in SESSIONS:
+        lines = session_path(name).read_text().split("\n")
+        records = [line for line in lines if line and not line.startswith("#")]
+        for record in records:
+            if record.startswith("> ") and re.match(r"\s*go(?:\s|$)", record[2:], re.IGNORECASE):
+                check_go(record[2:])
+        sessions[name] = records
+
     reference.PAST_THE_HORIZON = True
     reference.EVALUATION = "tables"
     loaded = {}
@@ -750,9 +766,7 @@ def main():
     ]
     roots = {}
     goes = 0
-    for name in SESSIONS:
-        lines = session_path(name).read_text().split("\n")
-        records = [line for line in lines if line and not line.startswith("#")]
+    for name, records in sessions.items():
         value = records[0][len(PATH_OPTION):]
         if (not records[0].startswith(PATH_OPTION) or value not in PATHS
                 or records[1] != PATHS[value][1]):

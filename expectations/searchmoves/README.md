@@ -1058,10 +1058,12 @@ itself, with the same interpreter and probe:
 ```
 
 It holds the script to each row of
-[`syzygy-generator-lists.tsv`](syzygy-generator-lists.tsv), confirms that a
-refusal for a missing WDL table leaves `syzygy-reference.txt` as it was, and
-derives the reference again in a temporary directory to compare it byte for
-byte. It takes about a second, prints `OK` and writes no file here.
+[`syzygy-generator-lists.tsv`](syzygy-generator-lists.tsv) and
+[`syzygy-generator-commands.tsv`](syzygy-generator-commands.tsv), confirms
+that refusals for out-of-form commands or missing WDL tables leave
+`syzygy-reference.txt` as it was, and derives the reference again in a
+temporary directory to compare it byte for byte. It takes about a second,
+prints `OK` and writes no file here.
 Neither `scripts/check` nor any workflow runs it, so a change that breaks
 the script fails no gate. Run it by hand after any change to
 `syzygy-ranks.py`, to the two staged input files or to the four sessions.

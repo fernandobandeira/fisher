@@ -1,0 +1,658 @@
+#!/usr/bin/env python3
+"""Exercise stop signals and cleanup failures with private workload locks."""
+
+from contextlib import ExitStack, nullcontext, redirect_stderr
+import ctypes
+import errno
+import fcntl
+from io import StringIO
+import os
+from pathlib import Path
+import runpy
+from select import select
+from shutil import copyfile
+import signal
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+import heavy_check
+import mutation_watchdog
+from process_memory import DarwinProcesses
+
+
+SCRIPTS = Path(__file__).resolve().parent
+TIMEOUT = 8
+LAUNCH = """
+import os
+from pathlib import Path
+import sys
+from time import monotonic, sleep
+
+root, name = Path(sys.argv[1]), sys.argv[2]
+if name == 'mutants':
+    (Path(os.environ['TMPDIR']) / 'fixture' / 'target').mkdir(parents=True)
+print(f'{name} diagnostic', file=sys.stderr, flush=True)
+if name in ('bench', 'xtask'):
+    print('partial diagnostic', file=sys.stderr, end='', flush=True)
+ready = root / f'{name}.ready'
+ready.write_text(f'{os.getpid()} {os.getppid()}')
+ready.rename(root / f'{name}.pid')
+deadline = monotonic() + 12
+while not (root / 'release').exists() and monotonic() < deadline:
+    sleep(0.01)
+(root / f'{name}.finished').touch()
+"""
+WAIT_LOCK_PROBE = """
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+
+import heavy_check
+
+root, position, use_targets, *command = sys.argv[1:]
+heavy_check.LOCK_PATH = Path(root) / 'lock'
+
+class SignalAtAcquire:
+    def __init__(self, lock):
+        self.lock = lock
+        self.armed = True
+
+    def deliver(self):
+        if self.armed:
+            self.armed = False
+            print('wait lock signal delivered', flush=True)
+            signal.raise_signal(signal.SIGTERM)
+
+    def acquire(self, *args):
+        if position == 'before':
+            self.deliver()
+        acquired = self.lock.acquire(*args)
+        if acquired and position == 'after':
+            self.deliver()
+        return acquired
+
+    def release(self):
+        self.lock.release()
+
+    def __enter__(self):
+        self.acquire()
+
+    def __exit__(self, *_):
+        self.release()
+
+try:
+    with heavy_check.heavy_check_lock(), heavy_check.workload(
+        command, targets=(Path(root) / 'target',) if use_targets == 'yes' else (),
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ) as child:
+        child._waitpid_lock = SignalAtAcquire(child._waitpid_lock)
+        # Exercise the waitpid lock even when this Python can wait in the kernel.
+        for method in ('_wait_pidfd', '_wait_kqueue'):
+            if hasattr(child, method):
+                setattr(child, method, lambda _: False)
+        child.wait()
+except OSError as error:
+    print(error)
+    sys.exit(1)
+"""
+WATCH_LATE_PROBE = """
+import os
+from pathlib import Path
+import sys
+
+import heavy_check
+import mutation_watchdog
+
+root = Path(sys.argv[1])
+heavy_check.LOCK_PATH = root / 'lock'
+launcher = 'import os, signal, time; os.kill(os.getppid(), signal.SIGTERM); time.sleep(' + sys.argv[2] + ')'
+try:
+    with heavy_check.heavy_check_lock() as fd:
+        sys.exit(mutation_watchdog.watch([sys.executable, '-c', launcher], root, (1 << 30, 1 << 30),
+                                         os.getppid(), fd))
+except OSError as error:
+    print(error)
+    sys.exit(1)
+"""
+
+
+def lock_available(path):
+    with path.open("r+b") as waiter:
+        try:
+            fcntl.flock(waiter, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        return True
+
+
+def command(root, name):
+    return [sys.executable, "-B", "-c", LAUNCH, str(root), name]
+
+
+def wait_for(predicate):
+    deadline = monotonic() + TIMEOUT
+    while not predicate():
+        if monotonic() >= deadline:
+            raise AssertionError("Fixture did not reach the expected state")
+        sleep(0.01)
+
+
+def wait_for_pids(root, name):
+    path = root / f"{name}.pid"
+    wait_for(path.exists)
+    return tuple(map(int, path.read_text().split()))
+
+
+def linux_status(pid):
+    try:
+        return (Path("/proc") / str(pid) / "status").read_text()
+    except FileNotFoundError:
+        return ""
+
+
+def live(pid):
+    if sys.platform == "linux":
+        status = linux_status(pid)
+        return bool(status) and not any(f"\nState:\t{state}" in status for state in ("Z", "X"))
+    result = subprocess.run(["ps", "-o", "state=", "-p", str(pid)], capture_output=True, text=True, check=False)
+    state = result.stdout.strip()
+    return result.returncode == 0 and bool(state) and not state.startswith("Z")
+
+
+def start(stack, argv, **kwargs):
+    child = subprocess.Popen(argv, **kwargs)
+    stack.enter_context(child)
+
+    def stop():
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=TIMEOUT)
+
+    stack.callback(stop)
+    return child
+
+
+class RestoreTests(unittest.TestCase):
+    def check_restore(self, wrapper, window, with_holder=False):
+        deliver = signal.signal
+        observed = []
+        restored = []
+        process = None
+
+        def previous(signum, _frame):
+            observed.append(signum)
+
+        def restore(signum, handler):
+            if handler is previous:
+                if window == "before" and not restored:
+                    signal.raise_signal(signal.SIGTERM)
+                elif window == "between" and restored == [signal.SIGHUP]:
+                    signal.raise_signal(signal.SIGTERM)
+                restored.append(signum)
+            result = deliver(signum, handler)
+            if handler is previous and window == "after" and len(restored) == 3:
+                signal.raise_signal(signal.SIGTERM)
+            return result
+
+        with ExitStack() as stack:
+            root = Path(stack.enter_context(TemporaryDirectory())).resolve()
+            lock = root / "lock"
+            for signum in heavy_check.STOP_SIGNALS:
+                stack.callback(deliver, signum, deliver(signum, previous))
+            stack.enter_context(patch.object(heavy_check, "LOCK_PATH", lock))
+            with redirect_stderr(StringIO()) as shown:
+                failure = None
+                try:
+                    with heavy_check.heavy_check_lock() as fd:
+                        if with_holder:
+                            process = start(stack, ["/bin/sleep", "12"], start_new_session=True, pass_fds=(fd,))
+                        with patch.object(signal, "signal", restore):
+                            argv = [sys.executable, "-B", "-c", "pass"]
+                            if wrapper == "coverage":
+                                # Coverage reports workload errors while still
+                                # holding the lock, then returns a failure status.
+                                try:
+                                    status = heavy_check.run(argv).returncode
+                                except OSError as caught:
+                                    status, failure = 1, caught
+                            elif wrapper == "supervisor":
+                                status = mutation_watchdog.watch(argv, root, (1_000_000, 2_000_000),
+                                                                 os.getppid(), fd)
+                            else:
+                                status = mutation_watchdog.supervise(argv, root, root, 1_000_000, 2_000_000, fd)
+                except OSError as caught:
+                    status = 1
+                    failure = caught
+            with self.subTest("handlers restored"):
+                self.assertEqual(restored, list(heavy_check.STOP_SIGNALS))
+                self.assertTrue(all(signal.getsignal(sig) is previous for sig in heavy_check.STOP_SIGNALS))
+            with self.subTest("correct handler receives signal"):
+                self.assertEqual(observed, [signal.SIGTERM] if window == "after" else [])
+                self.assertEqual(status, 0 if window == "after" else 1)
+                diagnostic = f"{failure or ''}{shown.getvalue()}"
+                self.assertEqual("interrupted by signal 15" in diagnostic, window != "after", diagnostic)
+            with self.subTest("inherited lock"):
+                if process is not None:
+                    self.assertIsNone(process.poll())
+                self.assertEqual(lock_available(lock), not with_holder or window == "after")
+
+    def test_coverage_restoration(self):
+        for window in ("before", "between", "after"):
+            for with_holder in (False, True):
+                with self.subTest(window=window, with_holder=with_holder):
+                    self.check_restore("coverage", window, with_holder)
+
+    def test_mutation_wrapper_restoration(self):
+        for window in ("before", "between", "after"):
+            with self.subTest(window=window):
+                self.check_restore("wrapper", window, with_holder=True)
+
+    def test_mutation_supervisor_restoration(self):
+        for window in ("before", "between", "after"):
+            with self.subTest(window=window):
+                self.check_restore("supervisor", window)
+
+    def test_signal_beside_subprocess_wait_lock(self):
+        for position in ("before", "after"):
+            for targets in ("no", "yes"):
+                with self.subTest(position=position, targets=targets), ExitStack() as stack:
+                    root = Path(stack.enter_context(TemporaryDirectory())).resolve()
+                    guard = start(stack, [sys.executable, "-B", "-c", WAIT_LOCK_PROBE, str(root), position, targets,
+                                          *command(root, "launcher")], cwd=SCRIPTS,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                    stack.callback((root / "release").touch)
+                    output, log = guard.communicate(timeout=4)
+                    self.assertEqual(guard.returncode, 1, output + log)
+                    self.assertIn("wait lock signal delivered", output)
+                    self.assertIn("interrupted by signal 15", output)
+                    self.assertFalse((root / "launcher.finished").exists())
+                    self.assertTrue(lock_available(root / "lock"))
+
+    def test_late_stop_reaches_mutation_supervisor(self):
+        for delay in ("0", "0.02", "0.05"):
+            with self.subTest(delay=delay), TemporaryDirectory() as directory:
+                result = subprocess.run([sys.executable, "-B", "-c", WATCH_LATE_PROBE, directory, delay],
+                                        cwd=SCRIPTS, capture_output=True, text=True, timeout=TIMEOUT)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("Mutation watchdog interrupted by signal 15", result.stdout)
+                self.assertTrue(lock_available(Path(directory) / "lock"))
+
+
+def inject_libproc(root, fault, independent, worker=None, *, armed="arm"):
+    initialize = DarwinProcesses.__init__
+    calls = root / "faults"
+
+    def init(processes):
+        initialize(processes)
+        libproc = processes.libproc
+        operation = {"list": "proc_listpids", "path": "proc_pidpath", "state": "proc_pidinfo"}[fault[0]]
+        original = getattr(libproc, operation)
+
+        def lookup(*args):
+            if not (root / armed).exists():
+                return original(*args)
+            pid = None
+            if fault[0] != "list":
+                target = fault[1]
+                if target not in ("independent", "worker"):
+                    marker = root / f"{target}.pid"
+                    if marker.exists():
+                        pid = int(marker.read_text().split()[0])
+                else:
+                    pid = independent if target == "independent" else worker
+                if args[0] != pid:
+                    return original(*args)
+            elif fault[1] == "once" and calls.exists():
+                return original(*args)
+            failure = fault[2] if fault[0] == "state" else errno.EIO
+            with calls.open("a") as stream:
+                print(operation, pid, failure, file=stream)
+            ctypes.set_errno(failure)
+            return 0
+
+        setattr(libproc, operation, lookup)
+
+    return patch.object(DarwinProcesses, "__init__", init)
+
+
+@unittest.skipUnless(sys.platform == "darwin", "Darwin libproc")
+class DarwinDrainTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        directory = TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        cls.sleeper = Path(directory.name) / "sleeper"
+        subprocess.run(["cc", "-x", "c", "-o", cls.sleeper, "-"], input=b"""
+#include <stdio.h>
+#include <unistd.h>
+int main(void) {
+    puts("ready");
+    fflush(stdout);
+    sleep(12);
+}
+""", check=True, timeout=TIMEOUT)
+
+    def check_drain(self, guard, fault, *, cancel):
+        with ExitStack() as stack:
+            root = Path(stack.enter_context(TemporaryDirectory())).resolve()
+            lock = root / "lock"
+            target = root / "fixture" / "target"
+            target.mkdir(parents=True)
+            binary = target / "worker"
+            copyfile(self.sleeper, binary)
+            binary.chmod(0o700)
+            independent = start(stack, ["/bin/sleep", "12"], start_new_session=True)
+            previous = {sig: signal.getsignal(sig) for sig in heavy_check.STOP_SIGNALS}
+            for sig, handler in previous.items():
+                stack.callback(signal.signal, sig, handler)
+            stack.enter_context(patch.object(heavy_check, "LOCK_PATH", lock))
+            launch = subprocess.Popen
+
+            def armed(argv, **kwargs):
+                child = launch(argv, **kwargs)
+                children.append(child)
+                wait_for_pids(root, "launcher")
+                (root / "arm").touch()
+                if cancel:
+                    signal.raise_signal(signal.SIGTERM)
+                elif guard == "coverage":
+                    (root / "release").touch()
+                return child
+
+            children = []
+
+            def stop_launchers():
+                for child in children:
+                    if child.poll() is None:
+                        child.kill()
+                    child.wait(timeout=TIMEOUT)
+
+            stack.callback(stop_launchers)
+            caught = None
+            release_after_fault = fault[0] == "state" and fault[2] != errno.EIO
+            if release_after_fault:
+                (root / "release").touch()
+            started = monotonic()
+            try:
+                with heavy_check.heavy_check_lock() as fd:
+                    worker = start(stack, [str(binary)], stdout=subprocess.PIPE,
+                                   start_new_session=True, pass_fds=(fd,))
+                    self.assertTrue(select([worker.stdout], [], [], TIMEOUT)[0])
+                    self.assertEqual(worker.stdout.readline(), b"ready\n")
+                    self.assertEqual(os.getpgid(worker.pid), worker.pid)
+                    self.assertFalse(lock_available(lock))
+                    argv = command(root, "launcher")
+                    with inject_libproc(root, fault, independent.pid, worker.pid),                             patch.object(subprocess, "Popen", armed):
+                        if guard == "coverage":
+                            with heavy_check.workload(argv, targets=(target,)) as child:
+                                child.wait(timeout=TIMEOUT)
+                        else:
+                            with patch.object(mutation_watchdog, "TemporaryDirectory",
+                                              return_value=nullcontext(root)):
+                                mutation_watchdog.watch(argv, root, (1_000_000, 2_000_000), os.getppid(), fd)
+            except OSError as error:
+                caught = error
+
+            self.assertLess(monotonic() - started, TIMEOUT, "Cleanup did not return promptly")
+            operation, pid, error = (root / "faults").read_text().splitlines()[0].split()
+            with self.subTest("diagnostic"):
+                if release_after_fault:
+                    self.assertIsNone(caught)
+                else:
+                    self.assertIsNotNone(caught)
+                    self.assertIn(operation, str(caught))
+                    self.assertIn(f"[Errno {error}]", str(caught))
+                    if pid != "None":
+                        self.assertIn(f"PID {pid}", str(caught))
+                    self.assertEqual("interrupted by signal 15" in str(caught), cancel)
+            with self.subTest("live workload and lock"):
+                self.assertIsNone(independent.poll())
+                if cancel:
+                    self.assertEqual(children[0].poll(), -signal.SIGKILL)
+                    self.assertFalse((root / "launcher.finished").exists())
+                if fault[:2] == ("list", "persistent"):
+                    self.assertIsNone(worker.poll())
+                    self.assertFalse(lock_available(lock))
+                    worker.kill()
+                    worker.wait(timeout=TIMEOUT)
+                else:
+                    self.assertEqual(worker.poll(), -signal.SIGKILL)
+                self.assertTrue(lock_available(lock))
+
+    def test_enumeration_and_state_during_stop(self):
+        for guard in ("coverage", "mutation"):
+            faults = [("list", mode) for mode in ("once", "persistent")]
+            faults += [("state", target, errno.EIO) for target in ("independent", "launcher", "worker")]
+            for fault in faults:
+                with self.subTest(guard=guard, fault=fault):
+                    self.check_drain(guard, fault, cancel=True)
+
+    def test_sampling_failure_without_stop(self):
+        for guard in ("coverage", "mutation"):
+            for fault in (("list", "once"), ("state", "independent", errno.EIO)):
+                with self.subTest(guard=guard, fault=fault):
+                    self.check_drain(guard, fault, cancel=False)
+
+    def test_state_disappearance_and_permission_are_tolerated(self):
+        for error in (errno.ESRCH, errno.ENOENT, errno.EPERM):
+            with self.subTest(error=error):
+                self.check_drain("coverage", ("state", "independent", error), cancel=False)
+
+
+def coverage_fixture(root, mode, other):
+    coverage = runpy.run_path(str(SCRIPTS / "check-coverage"))
+    heavy_check.LOCK_PATH = root / "lock"
+    packages = {"search": "search", other: other}
+    version = subprocess.CompletedProcess([], 0, stdout=f"cargo-llvm-cov {coverage['VERSION']}\n")
+
+    def run_version(*args, **kwargs):
+        if mode == "version":
+            return heavy_check.run(command(root, mode), **kwargs)
+        return version
+
+    def read_metadata(*args, **kwargs):
+        if mode == "metadata":
+            return heavy_check.check_output(command(root, mode), **kwargs)
+        raise AssertionError("Unexpected metadata call")
+
+    (root / ".cargo").mkdir()
+    (root / ".cargo/coverage-floors.json").write_text("{}")
+    entry = coverage["entry_point"]
+    replacements = dict(ROOT=root, run=run_version, check_output=read_metadata, test_layout_problems=lambda _: [],
+                        coverage_command=lambda package: command(root, package))
+    if mode != "metadata":
+        replacements["workspace_packages"] = lambda: packages
+    sys.argv = ["check-coverage", "--artifacts", str(root / "artifacts")]
+    with patch.dict(entry.__globals__, replacements):
+        return entry()
+
+
+def fixture_main(kind, directory, mode, other, independent, listing):
+    root = Path(directory)
+    instrument = nullcontext()
+    if independent != "0":
+        if listing:
+            fault = ("list", listing)
+        elif kind == "overlap":
+            fault = ("state", "independent", errno.EIO)
+        else:
+            fault = ("path", "independent")
+        instrument = inject_libproc(root, fault, int(independent))
+    with instrument:
+        if kind != "watchdog":
+            if mode == "single":
+                heavy_check.LOCK_PATH = root / "lock"
+                try:
+                    with heavy_check.heavy_check_lock(), heavy_check.workload(
+                        command(root, mode), targets=(root / "target",),
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    ) as child:
+                        child.wait(timeout=TIMEOUT)
+                except OSError as error:
+                    print(error, file=sys.stderr)
+                    return 1
+                return 0
+            return coverage_fixture(root, mode, other)
+
+        heavy_check.LOCK_PATH = root / "lock"
+        # Give the unchanged supervisor entry point the same libproc injection.
+        # Keep mutation_watchdog.__file__ pointing at the real watchdog source.
+        launch = subprocess.Popen
+
+        def supervisor(argv, **kwargs):
+            if len(argv) > 2 and argv[2] == mutation_watchdog.__file__:
+                argv = [*argv[:2], __file__, "watch", str(root), independent, *argv[3:]]
+            return launch(argv, **kwargs)
+
+        try:
+            with heavy_check.heavy_check_lock() as fd, patch.object(subprocess, "Popen", supervisor):
+                status = mutation_watchdog.supervise(command(root, mode), root, root, 1_000_000, 2_000_000, fd)
+                if status:
+                    raise OSError(f"Mutation supervisor exited {status}")
+                return status
+        except OSError as error:
+            print(error, file=sys.stderr)
+            return 1
+
+
+def watchdog_fixture(directory, independent, *args):
+    root = Path(directory)
+    drain = heavy_check.drain
+
+    def arm_drain(*positionals, **keywords):
+        (root / "draining").touch()
+        return drain(*positionals, **keywords)
+
+    injection = inject_libproc(root, ("path", "independent"), int(independent), armed="draining")
+    with patch.object(heavy_check, "drain", arm_drain), injection:
+        sys.argv = [str(SCRIPTS / "mutation_watchdog.py"), *args]
+        runpy.run_path(sys.argv[0], run_name="__main__")
+
+
+class DiagnosticTests(unittest.TestCase):
+    def run_fixture(self, kind, mode, other, *, inject=False, listing="", kill=None, cancel=True):
+        with ExitStack() as stack:
+            root = Path(stack.enter_context(TemporaryDirectory())).resolve()
+            independent = start(stack, ["/bin/sleep", "12"], start_new_session=True)
+            wrapper = start(stack, [sys.executable, "-B", __file__, "fixture",
+                                    kind, str(root), mode, other, str(independent.pid if inject else 0), listing],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            stack.callback((root / "release").touch)
+            names = ("search", other) if mode == "crates" else (mode,)
+            pids = {name: wait_for_pids(root, name) for name in names}
+            lock = root / "lock"
+            self.assertFalse(lock_available(lock))
+            if kill:
+                launcher, supervisor = pids[kill]
+                # These IDs came from a fixture we launched. Confirm the
+                # supervisor is the launcher's parent in our fixture session.
+                self.assertRegex(linux_status(launcher), rf"(?m)^PPid:\s+{supervisor}$")
+                self.assertRegex(linux_status(supervisor), rf"(?m)^PPid:\s+{wrapper.pid}$")
+                os.kill(supervisor, signal.SIGKILL)
+                wait_for(lambda: not live(supervisor))
+            (root / "arm").touch()
+            if cancel:
+                wrapper.send_signal(signal.SIGTERM)
+            elif inject:
+                (root / "release").touch()
+            # The orphaned fixture uses private stdio, so communicate can
+            # observe the wrapper's exit while the launcher retains the lock.
+            try:
+                output, log = wrapper.communicate(timeout=TIMEOUT)
+            except subprocess.TimeoutExpired:
+                (root / "release").touch()
+                output, log = wrapper.communicate(timeout=TIMEOUT)
+                self.fail(f"Wrapper did not return within {TIMEOUT}s\n{output}{log}")
+            with self.subTest("diagnostics and status"):
+                self.assertEqual(wrapper.returncode, 1, log)
+                self.assertEqual(output, "", log)
+                self.assertEqual("interrupted by signal 15" in log, cancel, log)
+                if kill:
+                    self.assertIn("Linux workload supervisor did not finish cleanup", log)
+                if inject:
+                    self.assertIn(f"[Errno {errno.EIO}]", log)
+                    if listing:
+                        self.assertIn("proc_listpids", log)
+                    else:
+                        self.assertIn(f"PID {independent.pid}", log)
+                else:
+                    self.assertNotIn("libproc", log)
+                if not kill:
+                    self.assertNotIn("did not finish cleanup", log)
+                if kind == "watchdog" and cancel:
+                    self.assertIn("Mutation watchdog interrupted by signal 15", log)
+                    self.assertIn("Mutation wrapper interrupted by signal 15", log)
+            with self.subTest("private lock and workloads"):
+                self.assertIsNone(independent.poll())
+                self.assertEqual(lock_available(lock), kill is None, log)
+                for name, (launcher, _) in pids.items():
+                    self.assertEqual(live(launcher), name == kill, f"{name} PID {launcher}\n{log}")
+                if mode == "crates":
+                    self.assertIn("search diagnostic", log)
+                    self.assertIn("--- end of search coverage output ---", log)
+                    for name in names:
+                        if cancel:
+                            self.assertFalse((root / f"{name}.finished").exists(), log)
+                if kill:
+                    (root / "release").touch()
+                    wait_for(lambda: lock_available(lock))
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux coverage supervisors")
+    def test_linux_missing_confirmation_and_stop_in_both_orders(self):
+        for other in ("bench", "xtask"):
+            for killed in ("search", other):
+                with self.subTest(other=other, killed=killed):
+                    self.run_fixture("overlap", "crates", other, kill=killed)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux coverage supervisors")
+    def test_linux_stop_without_cleanup_failure_in_both_orders(self):
+        for other in ("bench", "xtask"):
+            with self.subTest(other=other):
+                self.run_fixture("overlap", "crates", other)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux coverage supervisors")
+    def test_linux_missing_confirmation_without_stop(self):
+        self.run_fixture("coverage", "single", "bench", kill="single", cancel=False)
+
+    def test_entry_points_stop_without_cleanup_failure(self):
+        for kind, mode in (("coverage", "version"), ("coverage", "metadata"), ("watchdog", "mutants")):
+            with self.subTest(mode=mode):
+                self.run_fixture(kind, mode, "bench")
+
+    @unittest.skipUnless(sys.platform == "darwin", "Darwin libproc")
+    def test_darwin_listing_or_state_error_and_stop_in_both_orders(self):
+        for other in ("bench", "xtask"):
+            for listing in ("", "once", "persistent"):
+                with self.subTest(other=other, listing=listing):
+                    self.run_fixture("overlap", "crates", other, inject=True, listing=listing)
+
+    @unittest.skipUnless(sys.platform == "darwin", "Darwin libproc")
+    def test_darwin_lookup_and_stop_at_each_entry_point(self):
+        for kind, mode in (("coverage", "version"), ("coverage", "metadata"), ("watchdog", "mutants")):
+            with self.subTest(mode=mode):
+                self.run_fixture(kind, mode, "bench", inject=True)
+
+    @unittest.skipUnless(sys.platform == "darwin", "Darwin libproc")
+    def test_darwin_lookup_failure_without_stop(self):
+        for kind, mode in (("coverage", "single"), ("watchdog", "mutants")):
+            with self.subTest(mode=mode):
+                self.run_fixture(kind, mode, "bench", inject=True, cancel=False)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["fixture"]:
+        sys.exit(fixture_main(*sys.argv[2:]))
+    if sys.argv[1:2] == ["watch"]:
+        watchdog_fixture(*sys.argv[2:])
+    else:
+        result = unittest.main(exit=False).result
+        for test, reason in result.skipped:
+            print(f"Skipped: {test.id().split('.')[-1]} ({reason})")
+        sys.exit(not result.wasSuccessful())

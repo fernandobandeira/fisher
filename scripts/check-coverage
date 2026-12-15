@@ -2,16 +2,17 @@
 """Check LLVM region coverage against each crate's reviewed floor."""
 
 import argparse
+import codecs
 from collections import defaultdict
 from contextlib import contextmanager, redirect_stderr
 from decimal import Decimal, InvalidOperation
-from io import StringIO
+from io import IncrementalNewlineDecoder, StringIO, TextIOWrapper
 import json
 import os
 from pathlib import Path
 import re
+from selectors import DefaultSelector, EVENT_READ
 import shlex
-import signal
 from shutil import copyfileobj, rmtree
 import subprocess
 import sys
@@ -19,8 +20,10 @@ from tempfile import TemporaryDirectory, TemporaryFile
 from unittest.mock import MagicMock, patch
 
 sys.dont_write_bytecode = True
-from heavy_check import STOP_SIGNALS, WorkloadInterrupted, check_output, heavy_check_lock, run, workload
-from process_memory import DarwinExecutableLookupError
+from heavy_check import (
+    STOP_POLL_SECONDS, WorkloadInterrupted, check_output, check_workload_stop, heavy_check_lock, run,
+    stop_handlers, workload,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "0.9.2"
@@ -235,6 +238,28 @@ def coverage_process(package, directory, root, output, stderr):
     )
 
 
+def diagnostic_lines(stream):
+    if not isinstance(stream, TextIOWrapper):
+        yield from stream
+        return
+    decoder = IncrementalNewlineDecoder(codecs.getincrementaldecoder(stream.encoding)(stream.errors), True)
+    partial = ""
+    with DefaultSelector() as selector:
+        selector.register(stream, EVENT_READ)
+        while True:
+            check_workload_stop()
+            if not selector.select(STOP_POLL_SECONDS):
+                continue
+            data = os.read(stream.fileno(), 65536)
+            *lines, partial = (partial + decoder.decode(data, final=not data)).split("\n")
+            for line in lines:
+                yield line + "\n"
+            if not data:
+                if partial:
+                    yield partial
+                return
+
+
 def replay_diagnostics(lines):
     compiled = []
     malformed = None
@@ -276,7 +301,7 @@ def coverage_result(process, output, diagnostics, root):
 def coverage_report(package, directory, root=ROOT):
     with TemporaryFile() as output:
         with coverage_process(package, directory, root, output, subprocess.PIPE) as process:
-            diagnostics = replay_diagnostics(process.stderr)
+            diagnostics = replay_diagnostics(diagnostic_lines(process.stderr))
             process.wait()
         return coverage_result(process, output, diagnostics, root)
 
@@ -300,29 +325,25 @@ def defer_replay_interrupt():
     # Workload handlers interrupt running commands. Once they restore this handler,
     # finish replaying the drained logs before acting on any further signal.
     interrupted = None
-    lookup_error = None
+    failure = None
 
     def remember(signum, _frame):
         nonlocal interrupted
         if interrupted is None:
             interrupted = signum
 
-    handlers = {signum: signal.signal(signum, remember) for signum in STOP_SIGNALS}
     try:
-        yield
-    except DarwinExecutableLookupError as error:
-        lookup_error = error
-        raise
-    except WorkloadInterrupted as error:
-        lookup_error = error.lookup_error
+        with stop_handlers(remember):
+            yield
+    except OSError as error:
+        failure = error
         raise
     finally:
-        for signum, handler in handlers.items():
-            signal.signal(signum, handler)
         if interrupted is not None:
-            if lookup_error is not None:
-                report_failure(lookup_error)
-            raise InterruptedError(f"Heavy check interrupted by signal {interrupted}.")
+            interruption = WorkloadInterrupted(interrupted)
+            if failure is not None:
+                raise interruption.with_failure(failure) from failure
+            raise interruption
 
 
 def replay_search(log, reason):

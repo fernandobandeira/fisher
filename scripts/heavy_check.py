@@ -10,25 +10,96 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
-from time import sleep
+from time import monotonic, sleep
 
-from process_memory import DarwinExecutableLookupError, WorkloadProcesses
+from process_memory import DarwinProcessStateError, DarwinProcesses, WorkloadProcesses
 
 
 # Use a fixed system temp location so different TMPDIR settings still share the lock.
 LOCK_PATH = Path("/tmp") / f"fisher-heavy-check-{os.getuid()}.lock"
 CURRENT_LOCK = ContextVar("heavy_check_lock", default=None)
+CURRENT_STOP = ContextVar("heavy_check_stop", default=None)
 STOP_SIGNALS = (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)
+STOP_POLL_SECONDS = 0.025
+POPEN = subprocess.Popen
 
 
 class WorkloadInterrupted(InterruptedError):
-    """A stop signal with any earlier executable lookup error from cleanup."""
+    """A stop signal and any failure reported while handling it."""
 
-    def __init__(self, signum, lookup_error=None):
+    def __init__(self, signum, failures=(), *, runner="Heavy check"):
         self.signum = signum
-        self.reason = f"Heavy check interrupted by signal {signum}."
-        self.lookup_error = lookup_error
-        super().__init__(*(lookup_error.args if lookup_error is not None else (self.reason,)))
+        self.runner = runner
+        self.reason = f"{runner} interrupted by signal {signum}."
+        self.failures = failures
+        super().__init__(*(failures[0].args if failures else (self.reason,)))
+
+    def __str__(self):
+        return " ".join([self.reason, *(str(error) for error in self.failures)])
+
+    def with_failure(self, error):
+        failures = error.failures if isinstance(error, WorkloadInterrupted) and error.signum == self.signum else (error,)
+        return WorkloadInterrupted(self.signum, (*self.failures, *failures), runner=self.runner)
+
+
+@contextmanager
+def stop_handlers(handler):
+    with ExitStack() as restore:
+        for signum in reversed(STOP_SIGNALS):
+            restore.callback(signal.signal, signum, signal.getsignal(signum))
+        for signum in STOP_SIGNALS:
+            signal.signal(signum, handler)
+        yield
+
+
+@contextmanager
+def track_stop(*, runner="Heavy check"):
+    signum = None
+    interruption = None
+
+    def remember(received, _frame):
+        nonlocal signum
+        if signum is None:
+            signum = received
+
+    def pending():
+        nonlocal interruption
+        if signum is not None and interruption is None:
+            interruption = WorkloadInterrupted(signum, runner=runner)
+        return interruption
+
+    try:
+        with stop_handlers(remember):
+            yield pending
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        if (stop := pending()) is not None and error is not stop:
+            raise stop.with_failure(error) from error
+        raise
+    if stop := pending():
+        raise stop
+
+
+def check_workload_stop():
+    if (pending := CURRENT_STOP.get()) is not None and (stop := pending()) is not None:
+        raise stop
+
+
+def wait_cancellably(wait, timeout=None):
+    """Check for cancellation outside subprocess's locks and pipe selectors."""
+    deadline = None if timeout is None else monotonic() + timeout
+    while True:
+        check_workload_stop()
+        remaining = STOP_POLL_SECONDS if deadline is None else max(0, deadline - monotonic())
+        try:
+            result = wait(timeout=min(STOP_POLL_SECONDS, remaining))
+        except subprocess.TimeoutExpired as error:
+            check_workload_stop()
+            if deadline is not None and monotonic() >= deadline:
+                error.timeout = timeout
+                raise
+        else:
+            check_workload_stop()
+            return result
 
 
 @dataclass
@@ -67,21 +138,39 @@ def heavy_check_lock():
 
 
 def drain(child, sampler, targets, *, lookup_error=None):
+    lookup_errors = {}
+    unknown_state = set()
+
     def record_lookup_error(error):
-        nonlocal lookup_error
-        if lookup_error is None:
-            lookup_error = error
+        lookup_errors.setdefault((type(error), error.pid), error)
+        if isinstance(error, DarwinProcessStateError):
+            unknown_state.add(error.pid)
+
+    if lookup_error is not None:
+        record_lookup_error(lookup_error)
 
     # The group survives its launcher. Also find tests that detached from
     # the group but still run from one of this workload's target directories.
-    # A failed path lookup leaves ownership uncertain for that PID alone.
+    # A failed lookup cannot erase the group of an unreaped child or other
+    # positive evidence of ownership. Do not wait on uncertain liveness
+    # indefinitely after sending SIGKILL.
+    signalled = set()
+    signalled_reaped_group = False
     while True:
         root_pid = child.pid if child.poll() is None else None
-        members = list(sampler.members(root_pid, targets(), on_lookup_error=record_lookup_error))
-        group_alive = sampler.group_alive(child.pid)
+        unknown_state.clear()
+        known_group = root_pid is not None and isinstance(sampler.platform, DarwinProcesses)
+        members = [pid for pid, _ in sampler.members(root_pid, targets(), on_lookup_error=record_lookup_error)
+                   if not (known_group and pid == root_pid) and (pid not in unknown_state or pid not in signalled)]
+        group_alive = known_group or sampler.group_alive(
+            child.pid, on_lookup_error=record_lookup_error, include_unknown=not signalled_reaped_group,
+        )
         if not members and root_pid is None and not group_alive:
-            if lookup_error is not None:
-                raise lookup_error
+            if lookup_errors:
+                first, *later = lookup_errors.values()
+                if later:
+                    raise OSError(first.errno, " ".join([first.strerror, *(str(error) for error in later)]))
+                raise first
             return
         if group_alive:
             try:
@@ -90,13 +179,17 @@ def drain(child, sampler, targets, *, lookup_error=None):
                 pass
             except PermissionError:
                 # On macOS a group that has just exited can still have zombies.
-                if sampler.group_alive(child.pid):
+                if child.poll() is None or sampler.group_alive(child.pid, on_lookup_error=record_lookup_error):
                     raise
-        for pid, _ in members:
+            if root_pid is None:
+                signalled_reaped_group = True
+        for pid in members:
             try:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+            if pid in unknown_state:
+                signalled.add(pid)
         sleep(0.025)
 
 
@@ -162,19 +255,25 @@ def workload(command, *, targets=(), **kwargs):
             yield child
         return
 
-    child = None
-    interruption = None
-    cleaning_up = False
-
-    def interrupted(signum, _frame):
-        nonlocal interruption
-        if interruption is None:
-            interruption = WorkloadInterrupted(signum)
-        if child is not None and not cleaning_up:
-            raise interruption
-
-    handlers = {signum: signal.signal(signum, interrupted) for signum in STOP_SIGNALS}
     try:
+        with track_stop() as pending:
+            with guarded_workload(lock, pending, command, targets, kwargs) as child:
+                yield child
+    except WorkloadInterrupted:
+        lock.preserve_inherited_lock = True
+        raise
+
+
+@contextmanager
+def guarded_workload(lock, pending, command, targets, kwargs):
+    enclosing = CURRENT_STOP.get()
+
+    def current_stop():
+        return pending() or (enclosing() if enclosing is not None else None)
+
+    token = CURRENT_STOP.set(current_stop)
+    try:
+        check_workload_stop()
         with ExitStack() as stack:
             confirmation = None
             if sys.platform == "linux" and targets:
@@ -198,32 +297,33 @@ def workload(command, *, targets=(), **kwargs):
                     command, start_new_session=True, pass_fds=(lock.fd,), **kwargs,
                 ))
             lock.undrained_workloads += 1
+            interruption = None
+            wait = process.wait
+            # Use the unmodified wait once cleanup takes responsibility for
+            # stopping the child and confirming its exit.
+            if isinstance(process, POPEN):
+                process.wait = lambda timeout=None: wait_cancellably(wait, timeout)
             try:
-                child = process
-                if interruption is not None:
-                    raise interruption
-                yield child
+                check_workload_stop()
+                yield process
             except WorkloadInterrupted as error:
                 # A nested workload can receive the signal while this one is running.
                 interruption = error
             finally:
-                cleaning_up = True
-                if confirmation is None:
-                    lookup_error = interruption.lookup_error if interruption is not None else None
-                    try:
-                        drain(process, sampler, lambda: targets, lookup_error=lookup_error)
-                    except DarwinExecutableLookupError as error:
-                        if interruption is not None:
-                            raise WorkloadInterrupted(interruption.signum, error) from error
-                        raise
-                else:
-                    if process.poll() is None:
-                        process.terminate()
-                    process.wait()
-                    if not confirmation.read(1):
-                        if interruption is not None:
-                            raise interruption
-                        raise OSError("Linux workload supervisor did not finish cleanup.")
+                process.wait = wait
+                try:
+                    if confirmation is None:
+                        drain(process, sampler, lambda: targets)
+                    else:
+                        if process.poll() is None:
+                            process.terminate()
+                        process.wait()
+                        if not confirmation.read(1):
+                            raise OSError("Linux workload supervisor did not finish cleanup.")
+                except OSError as error:
+                    if interruption is not None and interruption is not pending():
+                        raise interruption.with_failure(error) from error
+                    raise
                 if process.returncode < 0:
                     # A compiler in a separate group can outlive its launcher.
                     # It retains the lock through its inherited descriptor.
@@ -232,8 +332,7 @@ def workload(command, *, targets=(), **kwargs):
                 if interruption is not None:
                     raise interruption
     finally:
-        for signum, handler in handlers.items():
-            signal.signal(signum, handler)
+        CURRENT_STOP.reset(token)
 
 
 def run(command, *, check=False, capture_output=False, **kwargs):
@@ -242,7 +341,7 @@ def run(command, *, check=False, capture_output=False, **kwargs):
     if capture_output:
         kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     with workload(command, **kwargs) as child:
-        stdout, stderr = child.communicate()
+        stdout, stderr = wait_cancellably(child.communicate)
         result = subprocess.CompletedProcess(command, child.returncode, stdout, stderr)
         if check:
             result.check_returncode()

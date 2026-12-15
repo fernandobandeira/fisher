@@ -9,9 +9,9 @@ import sys
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
-from heavy_check import STOP_SIGNALS, adopt_workload_children, drain, reap_adopted_children
+from heavy_check import STOP_POLL_SECONDS, adopt_workload_children, drain, reap_adopted_children, track_stop
 from mutation_order import CONFIG as NEXTEST_CONFIG, read_priorities
-from process_memory import DarwinExecutableLookupError, WorkloadProcesses
+from process_memory import DarwinProcessLookupError, WorkloadProcesses
 
 
 MEMORY_POLL_SECONDS = 0.1
@@ -154,14 +154,11 @@ def enforce_limits(processes, limits, report, previous_report, log):
 
 
 def watch(command, output, limits, owner, lock_fd, *, adopter=None):
-    stop_signal = None
+    with track_stop(runner="Mutation watchdog") as pending:
+        return watch_workload(command, output, limits, owner, lock_fd, adopter, pending)
 
-    def interrupted(signum, _frame):
-        nonlocal stop_signal
-        stop_signal = signum
 
-    for signum in STOP_SIGNALS:
-        signal.signal(signum, interrupted)
+def watch_workload(command, output, limits, owner, lock_fd, adopter, pending):
     sampler = WorkloadProcesses(adopter_pid=adopter)
     report = output / "mutants.out/outcomes.json"
     try:
@@ -177,8 +174,8 @@ def watch(command, output, limits, owner, lock_fd, *, adopter=None):
         raise ValueError(f"Could not create a fresh watchdog kill log in {output}: {error}") from error
 
     def check_owner():
-        if stop_signal is not None:
-            raise InterruptedError(f"Mutation watchdog interrupted by signal {stop_signal}.")
+        if stop := pending():
+            raise stop
         if os.getppid() != owner:
             raise InterruptedError("Mutation watchdog lost its wrapper.")
 
@@ -207,7 +204,7 @@ def watch(command, output, limits, owner, lock_fd, *, adopter=None):
                 processes = list(sampler.sample(child.pid, targets()))
                 enforce_limits(processes, limits, report, previous_report, log)
                 sleep(max(0, started + MEMORY_POLL_SECONDS - monotonic()))
-        except DarwinExecutableLookupError as error:
+        except DarwinProcessLookupError as error:
             lookup_error = error
             raise
         finally:
@@ -220,28 +217,24 @@ def watch(command, output, limits, owner, lock_fd, *, adopter=None):
 def supervise(command, cwd, output, process_limit, total_limit, lock_fd):
     # The supervisor retains a copy of the locked open file description even if
     # the wrapper is SIGKILLed, and passes it to cargo-mutants.
-    supervisor = None
-    stop_signal = None
-
-    def forward(signum, _frame):
-        nonlocal stop_signal
-        stop_signal = signum
-        if supervisor is not None:
-            supervisor.send_signal(signum)
-
-    handlers = {signum: signal.signal(signum, forward) for signum in STOP_SIGNALS}
-    try:
+    with track_stop(runner="Mutation wrapper") as pending:
         supervisor = subprocess.Popen(
             [sys.executable, "-B", __file__, str(os.getpid()), str(lock_fd), str(output),
              str(process_limit), str(total_limit), *command],
             cwd=cwd, start_new_session=True, pass_fds=(lock_fd,),
         )
-        if stop_signal is not None:
-            supervisor.send_signal(stop_signal)
-        return supervisor.wait()
-    finally:
-        for signum, handler in handlers.items():
-            signal.signal(signum, handler)
+        forwarded = False
+        while True:
+            if not forwarded and (stop := pending()):
+                supervisor.send_signal(stop.signum)
+                forwarded = True
+            try:
+                status = supervisor.wait(timeout=STOP_POLL_SECONDS)
+            except subprocess.TimeoutExpired:
+                continue
+            if status < 0 and pending() is not None:
+                raise OSError(f"cargo-mutants exited {status}")
+            return status
 
 
 if __name__ == "__main__":

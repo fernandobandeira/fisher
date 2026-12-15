@@ -19,7 +19,7 @@ from tempfile import TemporaryDirectory, TemporaryFile
 from unittest.mock import MagicMock, patch
 
 sys.dont_write_bytecode = True
-from heavy_check import STOP_SIGNALS, check_output, heavy_check_lock, run, workload
+from heavy_check import STOP_SIGNALS, WorkloadInterrupted, check_output, heavy_check_lock, run, workload
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "0.9.2"
@@ -366,7 +366,8 @@ def workspace_coverage(packages, root, artifacts):
                     search.wait()
             except InterruptedError as error:
                 # The runner uses the same signals for a job time limit and cancellation.
-                reason = f"interrupted by a signal (including job time limit or cancellation): {error}"
+                detail = error.reason if isinstance(error, WorkloadInterrupted) else str(error)
+                reason = f"interrupted by a signal (including job time limit or cancellation): {detail}"
                 raise
             finally:
                 diagnostics = replay_search(search_log, reason)

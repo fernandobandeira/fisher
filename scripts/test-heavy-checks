@@ -582,12 +582,12 @@ else:
 
 
 class CoverageOverlapTests(unittest.TestCase):
-    def staged_interrupt_drains_overlapping_crates_after_one_lookup_error(self):
+    def test_interrupt_drains_overlapping_crates_after_one_lookup_error(self):
         for other in ("bench", "xtask"):
             with self.subTest(other=other):
                 self.check_overlap_interrupt("once", other)
 
-    def staged_interrupt_drains_overlapping_crates_after_repeated_lookup_errors(self):
+    def test_interrupt_drains_overlapping_crates_after_repeated_lookup_errors(self):
         for other in ("bench", "xtask"):
             with self.subTest(other=other):
                 self.check_overlap_interrupt("repeat", other)

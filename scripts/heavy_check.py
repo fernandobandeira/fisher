@@ -12,13 +12,23 @@ import subprocess
 import sys
 from time import sleep
 
-from process_memory import WorkloadProcesses
+from process_memory import DarwinExecutableLookupError, WorkloadProcesses
 
 
 # Use a fixed system temp location so different TMPDIR settings still share the lock.
 LOCK_PATH = Path("/tmp") / f"fisher-heavy-check-{os.getuid()}.lock"
 CURRENT_LOCK = ContextVar("heavy_check_lock", default=None)
 STOP_SIGNALS = (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)
+
+
+class WorkloadInterrupted(InterruptedError):
+    """A stop signal with any earlier executable lookup error from cleanup."""
+
+    def __init__(self, signum, lookup_error=None):
+        self.signum = signum
+        self.reason = f"Heavy check interrupted by signal {signum}."
+        self.lookup_error = lookup_error
+        super().__init__(*(lookup_error.args if lookup_error is not None else (self.reason,)))
 
 
 @dataclass
@@ -153,14 +163,15 @@ def workload(command, *, targets=(), **kwargs):
         return
 
     child = None
-    stop_signal = None
+    interruption = None
     cleaning_up = False
 
     def interrupted(signum, _frame):
-        nonlocal stop_signal
-        stop_signal = signum
+        nonlocal interruption
+        if interruption is None:
+            interruption = WorkloadInterrupted(signum)
         if child is not None and not cleaning_up:
-            raise InterruptedError(f"Heavy check interrupted by signal {signum}.")
+            raise interruption
 
     handlers = {signum: signal.signal(signum, interrupted) for signum in STOP_SIGNALS}
     try:
@@ -189,28 +200,37 @@ def workload(command, *, targets=(), **kwargs):
             lock.undrained_workloads += 1
             try:
                 child = process
-                if stop_signal is not None:
-                    interrupted(stop_signal, None)
+                if interruption is not None:
+                    raise interruption
                 yield child
+            except WorkloadInterrupted as error:
+                # A nested workload can receive the signal while this one is running.
+                interruption = error
             finally:
                 cleaning_up = True
                 if confirmation is None:
-                    drain(process, sampler, lambda: targets)
+                    lookup_error = interruption.lookup_error if interruption is not None else None
+                    try:
+                        drain(process, sampler, lambda: targets, lookup_error=lookup_error)
+                    except DarwinExecutableLookupError as error:
+                        if interruption is not None:
+                            raise WorkloadInterrupted(interruption.signum, error) from error
+                        raise
                 else:
                     if process.poll() is None:
                         process.terminate()
                     process.wait()
                     if not confirmation.read(1):
-                        if stop_signal is not None:
-                            raise InterruptedError(f"Heavy check interrupted by signal {stop_signal}.")
+                        if interruption is not None:
+                            raise interruption
                         raise OSError("Linux workload supervisor did not finish cleanup.")
                 if process.returncode < 0:
                     # A compiler in a separate group can outlive its launcher.
                     # It retains the lock through its inherited descriptor.
                     lock.preserve_inherited_lock = True
                 lock.undrained_workloads -= 1
-                if stop_signal is not None:
-                    raise InterruptedError(f"Heavy check interrupted by signal {stop_signal}.")
+                if interruption is not None:
+                    raise interruption
     finally:
         for signum, handler in handlers.items():
             signal.signal(signum, handler)

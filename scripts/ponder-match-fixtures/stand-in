@@ -40,7 +40,8 @@ FAULTS = {
     "timely-first-stop": "ponders correctly, and answers its first stop while pondering after 30 ms",
     "repeat-after-slow-readyok": "answers isready at the end of a game after 50 ms, and sends its "
                                  "last bestmove again 15 ms after readyok",
-    "repeat-after-readyok": "sends its last bestmove again 15 ms after readyok at the end of a game",
+    "repeat-on-quit": "sends its last bestmove again on quit",
+    "repeat-on-request": "sends its last bestmove again when a fixture writes release",
     "long-info-slow-first-go": "as slow-first-go, with 600 bytes of info string before that bestmove",
     "long-info-timely-first-stop": "as timely-first-stop, with 600 bytes of info string before that bestmove",
     "hang-on-first-go": "never answers its first go",
@@ -166,18 +167,21 @@ def main():
     repeated = False
     color = None
 
-    def send_bestmove(line):
+    def send_bestmove(line, *, twice=False):
         nonlocal last_bestmove
         last_bestmove = line
-        send(line)
+        if twice:
+            # Make both lines available in one short pipe write before another go can intervene.
+            os.write(sys.stdout.fileno(), f"{line}\n{line}\n".encode("ascii"))
+        else:
+            send(line)
 
     def answer(line):
         nonlocal answers
         answers += 1
         words = line.split()
         if fault == "duplicate-without-ponder-move" and answers == DUPLICATE_AT_ANSWER:
-            send_bestmove(" ".join(words[:2]))
-            send_bestmove(" ".join(words[:2]))
+            send_bestmove(" ".join(words[:2]), twice=True)
             return
         send_bestmove(line)
         if fault == "repeat-mating-move" and words[1] != "0000":
@@ -215,8 +219,8 @@ def main():
             continue
         elif command == "isready":
             # python-chess sends isready at the start of a game and to end one.
-            repeat = fault.startswith("repeat-after-") and last_bestmove is not None and not repeated
-            if repeat and fault == "repeat-after-slow-readyok":
+            repeat = fault == "repeat-after-slow-readyok" and last_bestmove is not None and not repeated
+            if repeat:
                 time.sleep(SLOW_READYOK_SECONDS)
             send("readyok")
             if repeat:
@@ -262,12 +266,7 @@ def main():
                 held = "bestmove a1a1 ponder z9z9"
             elif fault == "0000-at-stop":
                 held = "bestmove 0000"
-            if fault == "duplicate-after-stop":
-                # Deliver both lines in one pipe write before the first can prompt another go.
-                os.write(sys.stdout.fileno(), f"{held}\n{held}\n".encode("ascii"))
-                last_bestmove = held
-            else:
-                send_bestmove(held)
+            send_bestmove(held, twice=fault == "duplicate-after-stop")
             held = None
         elif command == "release" and fault == "release-on-request" and held is not None:
             send_bestmove(held)
@@ -275,6 +274,8 @@ def main():
         elif command == "release" and fault == "stockfish-release-on-request" and held is not None:
             send_bestmove("bestmove (none)" if held == "bestmove 0000" else held)
             held = None
+        elif command == "release" and fault == "repeat-on-request" and last_bestmove is not None:
+            send_bestmove(last_bestmove)
         elif command == "quit":
             if fault == "exit-17-at-quit" or (fault == "exit-17-at-quit-without-game" and goes == 0):
                 sys.exit(17)
@@ -282,6 +283,8 @@ def main():
                 time.sleep(HANG_AT_QUIT_SECONDS)
             if fault == "info-at-quit":
                 send("info string goodbye")
+            if fault == "repeat-on-quit" and last_bestmove is not None:
+                send_bestmove(last_bestmove)
             return
 
 

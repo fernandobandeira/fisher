@@ -27,6 +27,7 @@ sys.dont_write_bytecode = True
 import heavy_check
 import mutation_order
 import mutation_watchdog
+import process_memory
 from process_memory import DarwinProcesses, LinuxProcesses, Process, RusageInfoV0, WorkloadProcesses
 
 
@@ -2313,6 +2314,158 @@ sys.exit(status)
                         self.assertEqual(list(sampler.sample(1, ())),
                                          [Process(124, str(proc / "target/124"), 100)])
                     self.assertEqual(reads, failed_read)
+
+    def staged_coverage_interrupt_drains_after_executable_lookup_error(self):
+        self.check_interrupt_with_darwin_lookup_error("coverage", native=False)
+
+    def staged_mutation_interrupt_drains_after_executable_lookup_error(self):
+        self.check_interrupt_with_darwin_lookup_error("mutation", native=False)
+
+    @unittest.skipUnless(sys.platform == "darwin", "Darwin libproc")
+    def staged_darwin_coverage_interrupt_drains_after_executable_lookup_error(self):
+        self.check_interrupt_with_darwin_lookup_error("coverage", native=True)
+
+    @unittest.skipUnless(sys.platform == "darwin", "Darwin libproc")
+    def staged_darwin_mutation_interrupt_drains_after_executable_lookup_error(self):
+        self.check_interrupt_with_darwin_lookup_error("mutation", native=True)
+
+    def check_interrupt_with_darwin_lookup_error(self, check, *, native):
+        with TemporaryDirectory() as temporary, ExitStack() as stack:
+            output = Path(temporary).resolve()
+            lock = output / "lock"
+            copies = output / "copies"
+            target = copies / "fixture" / "target"
+            target.mkdir(parents=True)
+            worker = target / "worker"
+            copyfile(self.allocator, worker)
+            worker.chmod(0o700)
+
+            # The launcher has a bounded fallback so a broken coverage drain
+            # can finish waiting. Its normal exit is distinguishable from a stop.
+            command = [sys.executable, "-B", "-c", """
+import select
+import sys
+
+print('ready', flush=True)
+select.select([sys.stdin], [], [], float(sys.argv[1]))
+""", str(HANG_TIMEOUT)]
+            popen = subprocess.Popen
+
+            def reap(child):
+                if child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=HANG_TIMEOUT)
+
+            def start(argv, **kwargs):
+                child = popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, **kwargs)
+                stack.enter_context(child)
+                stack.callback(reap, child)
+                self.assertEqual(wait_for_line(child.stdout), "ready")
+                return child
+
+            # This session holds no workload lock. The detached target has a
+            # separate session too, but its executable identifies its owner.
+            independent = start([str(self.allocator), "1", "0"], start_new_session=True)
+            children = [independent]
+            launcher = None
+
+            def pids(_platform):
+                return [child.pid for child in children if child.poll() is None]
+
+            original_init = DarwinProcesses.__init__
+            failed_lookups = []
+
+            def portable_pidpath(pid, path, _size):
+                executable = worker if pid == detached.pid else self.allocator
+                path.value = os.fsencode(executable)
+                return len(path.value)
+
+            def init(platform):
+                if native:
+                    original_init(platform)
+                    lookup = platform.libproc.proc_pidpath
+                else:
+                    platform.libproc = SimpleNamespace()
+                    lookup = portable_pidpath
+
+                def pidpath(pid, path, size):
+                    # Keep the failure present on subsequent scans. The first
+                    # PID in the census precedes the identifiable detached PID.
+                    if pid == independent.pid:
+                        failed_lookups.append(pid)
+                        ctypes.set_errno(errno.EIO)
+                        return 0
+                    return lookup(pid, path, size)
+
+                platform.libproc.proc_pidpath = pidpath
+
+            def launch(argv, **kwargs):
+                nonlocal launcher
+                self.assertEqual(argv, command)
+                launcher = start(argv, **kwargs)
+                children.append(launcher)
+                self.assertNotEqual(signal.getsignal(signal.SIGTERM), previous_term)
+                signal.raise_signal(signal.SIGTERM)
+                return launcher
+
+            def lock_available():
+                with lock.open("r+b") as waiter:
+                    try:
+                        fcntl.flock(waiter, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        return False
+                    return True
+
+            previous_term = signal.getsignal(signal.SIGTERM)
+            for sig in heavy_check.STOP_SIGNALS:
+                stack.callback(signal.signal, sig, signal.getsignal(sig))
+            stack.enter_context(patch.object(heavy_check, "LOCK_PATH", lock))
+            if not native:
+                live_parent = WorkloadProcesses().platform.live_parent
+                darwin = SimpleNamespace(platform="darwin")
+                stack.enter_context(patch.object(process_memory, "sys", darwin))
+                stack.enter_context(patch.object(heavy_check, "sys", darwin))
+                stack.enter_context(patch.object(DarwinProcesses, "live_parent", lambda _, pid: live_parent(pid)))
+
+            error = None
+            try:
+                with heavy_check.heavy_check_lock() as fd:
+                    detached = start([str(worker), "1", "0"], start_new_session=True, pass_fds=(fd,))
+                    children.append(detached)
+                    self.assertFalse(lock_available())
+                    with patch.object(DarwinProcesses, "__init__", init), \
+                            patch.object(DarwinProcesses, "pids", pids), \
+                            patch.object(subprocess, "Popen", launch):
+                        if check == "coverage":
+                            with heavy_check.workload(command, targets=(target,)) as child:
+                                child.wait(timeout=HANG_TIMEOUT)
+                        else:
+                            with patch.object(mutation_watchdog, "TemporaryDirectory",
+                                              lambda **_: nullcontext(copies)):
+                                mutation_watchdog.watch(command, output, (100_000, 200_000), os.getppid(), fd)
+            except OSError as caught:
+                error = caught
+
+            self.assertIsNotNone(launcher, "Launcher never reached readiness")
+            with self.subTest("unexpected lookup error"):
+                self.assertTrue(failed_lookups)
+                self.assertIsNotNone(error)
+                self.assertEqual(error.errno, errno.EIO)
+                self.assertIn(f"PID {independent.pid}:", str(error))
+                self.assertIn(os.strerror(errno.EIO), str(error))
+            launcher_status = launcher.poll()
+            detached_status = detached.poll()
+            with self.subTest("workload group stopped"):
+                self.assertTrue(launcher_status is not None and launcher_status < 0,
+                                f"Launcher was not stopped by cancellation (status {launcher_status})")
+            with self.subTest("detached target stopped"):
+                self.assertTrue(detached_status is not None and detached_status < 0,
+                                f"Identifiable detached worker survived cancellation (status {detached_status})")
+            with self.subTest("independent process spared"):
+                self.assertIsNone(independent.poll())
+            with self.subTest("lock follows live workload"):
+                workload_gone = launcher_status is not None and detached_status is not None
+                self.assertEqual(lock_available(), workload_gone)
 
     def test_darwin_sample_handles_executable_lookup_errors(self):
         def pidpath(pid, path, _size):

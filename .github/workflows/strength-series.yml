@@ -1,155 +1,99 @@
-name: Strength series
-on:
-  workflow_dispatch:
-    inputs:
-      measured:
-        description: Measured revision of fisher
-        required: true
-        type: string
-      opponent:
-        description: Opponent revision (required for identical games, defaults to last record for a series)
-        required: false
-        type: string
-      conditions:
-        description: Series conditions
-        required: true
-        type: choice
-        options: ['3', '4']
-      identical_games:
-        description: Check identical games over the first 100 openings under conditions 3
-        type: boolean
-        default: false
-
-concurrency:
-  group: ${{ inputs.identical_games && 'strength-identical-games' || 'strength-series' }}
-  queue: max
+name: fisher-4b2
+on: workflow_dispatch
 
 permissions:
   contents: read
 
-env:
-  CONDITIONS: ${{ inputs.conditions }}
-  IDENTICAL_GAMES: ${{ inputs.identical_games }}
-
 jobs:
-  plan:
+  startup:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      measured: ${{ steps.ranges.outputs.measured }}
-      opponent: ${{ steps.ranges.outputs.opponent }}
-      date: ${{ steps.ranges.outputs.date }}
-      matrix: ${{ steps.ranges.outputs.matrix }}
+    timeout-minutes: 8
     steps:
-      - &checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - name: Install the PGN replay library
-        run: &install_python |
-          python3 -m venv "$RUNNER_TEMP/series-venv"
-          pip="$RUNNER_TEMP/series-venv/bin/pip"
-          "$pip" install --only-binary :all: --require-hashes -r strength/series-build-requirements.txt
-          "$pip" install --no-build-isolation --no-deps --require-hashes -r strength/series-requirements.txt
-          printf '%s\n' "$RUNNER_TEMP/series-venv/bin" >> "$GITHUB_PATH"
-      - name: Plan ranges
-        id: ranges
-        env:
-          MEASURED: ${{ inputs.measured }}
-          OPPONENT: ${{ inputs.opponent }}
+      - name: Install pinned Stockfish and fastchess
+        shell: bash
         run: |
-          args=()
-          if [[ "$IDENTICAL_GAMES" == true ]]; then
-            args+=(--identical-games)
-          fi
-          strength/series plan "${args[@]}" -- "$MEASURED" "$OPPONENT" "$CONDITIONS" >> "$GITHUB_OUTPUT"
-
-  play:
-    name: Play ${{ matrix.name }}
-    needs: plan
-    runs-on: ubuntu-latest
-    # Allow five minutes outside the playing step for setup and artifact upload.
-    timeout-minutes: 157
-    strategy:
-      fail-fast: false
-      max-parallel: 11
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    steps:
-      - *checkout
-      - name: Install the PGN replay library
-        run: *install_python
-      - name: Install fastchess
-        run: |
-          lscpu | sed -n '/^Model name:/p'
+          test "$(uname -sm)" = 'Linux x86_64'
           scripts/install-fastchess "$RUNNER_TEMP/fastchess"
-          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Install the release Rust toolchains
-        timeout-minutes: 5
-        env:
-          MEASURED: ${{ needs.plan.outputs.measured }}
-          OPPONENT: ${{ needs.plan.outputs.opponent }}
+          cd "$RUNNER_TEMP"
+          archive=stockfish-linux-x86-64-universal.tar.gz
+          checksum=9defc0d4e55d49c65a6d042f3e571a39fcea499ade6dbe741b53b8c65e03611f
+          curl --fail --silent --show-error --location --connect-timeout 15 --max-time 120 \
+            -o "$archive" "https://github.com/official-stockfish/Stockfish/releases/download/sf_19/$archive"
+          printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check
+          tar -xzf "$archive" stockfish/stockfish-linux-x86-64-universal
+      - name: Check Stockfish startup in four games
+        shell: bash
         run: |
-          SERIES_RUSTUP_HOME=$(mktemp -d "$RUNNER_TEMP/series-rustup.XXXXXX")
-          export SERIES_RUSTUP_HOME
-          strength/series prepare-rust -- "$MEASURED" "$OPPONENT"
-          printf 'SERIES_RUSTUP_HOME=%s\n' "$SERIES_RUSTUP_HOME" >> "$GITHUB_ENV"
-      - name: Play range
-        # Shared by conditions 3 and 4. Sized for 1.7× the D89 conditions-3 projection.
-        timeout-minutes: 152
-        env:
-          MEASURED: ${{ needs.plan.outputs.measured }}
-          OPPONENT: ${{ needs.plan.outputs.opponent }}
-          FIRST: ${{ matrix.first }}
-          COUNT: ${{ matrix.count }}
-        run: |
-          args=()
-          if [[ "$IDENTICAL_GAMES" != true ]]; then
-            args+=(--bench)
-          fi
-          strength/series "${args[@]}" --concurrency 4 -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$FIRST" "$COUNT" "$RUNNER_TEMP/series"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: series-${{ matrix.name }}
-          overwrite: true
-          path: |
-            ${{ runner.temp }}/series/games.pgn
-            ${{ runner.temp }}/series/games.jsonl
-            ${{ runner.temp }}/series/bench.json
-            ${{ runner.temp }}/series/fastchess.log
+          fixture=$(mktemp -d "$RUNNER_TEMP/startup.XXXXXX")
+          cd "$fixture"
+          cat >fisher <<'SH'
+          #!/bin/sh
+          while IFS= read -r command; do
+            case "$command" in
+              uci) printf 'id name Fisher stand-in\nuciok\n' ;;
+              isready) printf 'readyok\n' ;;
+              go\ *) printf 'bestmove f2e1\n' ;;
+              quit) exit 0 ;;
+            esac
+          done
+          SH
+          chmod +x fisher
+          cat >quick.epd <<'EPD'
+          7k/5Q2/6K1/8/8/8/8/8 w - - 0 1
+          7K/5q2/6k1/8/8/8/8/8 b - - 0 1
+          8/8/8/8/8/6K1/5Q2/7k w - - 0 4
+          8/8/8/8/8/6k1/5q2/7K b - - 0 7
+          EPD
 
-  join:
-    name: ${{ inputs.identical_games && 'Compare identical games' || 'Print the strength record' }}
-    needs: [plan, play]
-    if: always() && needs.plan.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - *checkout
-      - name: Install the PGN replay library
-        run: *install_python
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        continue-on-error: true
-        with:
-          pattern: series-*
-          path: ${{ runner.temp }}/ranges
-      - name: Validate and join games
-        env:
-          MEASURED: ${{ needs.plan.outputs.measured }}
-          OPPONENT: ${{ needs.plan.outputs.opponent }}
-          DATE: ${{ needs.plan.outputs.date }}
-          PLAY_RESULT: ${{ needs.play.result }}
-        run: |
-          args=()
-          if [[ "$IDENTICAL_GAMES" == true ]]; then
-            args+=(--identical-games)
+          status=0
+          "$RUNNER_TEMP/fastchess" \
+            -engine cmd=./fisher name=fisher-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+            -engine cmd="$RUNNER_TEMP/stockfish/stockfish-linux-x86-64-universal" name=stockfish-19 \
+              option.Threads=1 option.Hash=16 option.UCI_LimitStrength=true option.UCI_Elo=1800 \
+            -each tc=10+0.1 -rounds 2 -games 2 -concurrency 2 -recover -autosaveinterval 0 \
+            -openings file=quick.epd format=epd order=sequential start=3 -srand 9348526804561333033 \
+            -pgnout file=games.pgn notation=uci append=false -ratinginterval 0 \
+            -log file=fastchess-debug.log level=trace realtime=true engine=true \
+            >fastchess.log 2>&1 || status=$?
+
+          if ! python3 - "$status" "$(uname -sm)" <<'PY'
+          import json
+          from pathlib import Path
+          import re
+          import sys
+
+          log = Path("fastchess.log").read_text()
+          trace_path = Path("fastchess-debug.log")
+          trace = trace_path.read_text() if trace_path.is_file() else ""
+          startup_error = r"Fatal;|startup failure|Tournament was interrupted|did not respond to (uciok|readyok)"
+          if re.search(startup_error, log + "\n" + trace, re.I):
+              sys.exit("fastchess reported a startup failure or interruption")
+          if sys.argv[1] != "0":
+              sys.exit(f"fastchess exited with status {sys.argv[1]}")
+
+          config = json.loads(Path("config.json").read_text())
+          if config["concurrency"] != 2:
+              sys.exit("Expected fastchess concurrency 2")
+
+          finishes = re.findall(r"^Finished game (\d+) .*: (.+)$", log, re.M)
+          mates = [game for game, result in finishes if result in ("1-0 {White mates}", "0-1 {Black mates}")]
+          if len(finishes) != 4 or sorted(mates) != ["1", "2", "3", "4"] or "Finished match" not in log.splitlines():
+              sys.exit(f"Expected checkmate finishes for games 1–4, found {finishes}")
+
+          pgn = Path("games.pgn").read_text()
+          terminations = re.findall(r'^\[Termination "([^"]+)"\]$', pgn, re.M)
+          if terminations != ["normal"] * 4 or len(re.findall(r"^\[Event ", pgn, re.M)) != 4:
+              sys.exit(f"Expected four normal PGN games, found terminations {terminations}")
+
+          print(f"{sys.argv[2]}, Stockfish 19, concurrency 2: 4/4 games finished by checkmate with normal PGN terminations.")
+          PY
+          then
+            cat fastchess.log >&2
+            if [[ -f fastchess-debug.log ]]; then
+              tail -n 60 fastchess-debug.log >&2
+            fi
+            exit 1
           fi
-          strength/series join "${args[@]}" -- "$MEASURED" "$OPPONENT" "$CONDITIONS" "$DATE" "$PLAY_RESULT" "$RUNNER_TEMP/ranges" "$RUNNER_TEMP/joined"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
-        with:
-          name: ${{ inputs.identical_games && 'identical-games' || 'strength-record' }}
-          overwrite: true
-          if-no-files-found: ignore
-          path: ${{ runner.temp }}/joined/

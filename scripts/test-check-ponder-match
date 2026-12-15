@@ -23,8 +23,11 @@ MATCH = importlib.util.module_from_spec(importlib.util.spec_from_loader(LOADER.n
 with patch.object(sys, "dont_write_bytecode", True):
     LOADER.exec_module(MATCH)
 STAND_IN = ROOT / "scripts/ponder-match-fixtures/stand-in"
-# A short clock keeps the fixtures fast. The stand-ins answer in about a millisecond.
+# A short clock keeps the fixtures fast, including those that test it running out.
 FIXTURE_CLOCK = MATCH.TimeControl(0.2, 0.01)
+# In fixtures for other rules, a completed move or stop takes one millisecond on the fixture
+# clock. The pipes, stamps used to order lines, and waits for missing answers still run as usual.
+FIXTURE_REPLY_SECONDS = 0.001
 # After 1. f3 e5 2. g4, Black mates with Qh4.
 BEFORE_MATE = "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2"
 # White's one legal move is h3, and Re1 mates. White ponders on a terminal position.
@@ -59,6 +62,8 @@ TINY_READ_BYTES = 64
 # The most the script may read from a pipe at once in the fixtures with long info lines: less
 # than the 600 bytes of info string the stand-in sends before its bestmove.
 SMALL_READ_BYTES = 256
+# The wait to see a held move on the pipe before writing ponderhit or stop.
+RELEASE_WAIT_SECONDS = 1.0
 
 
 def has_exited(pid):
@@ -74,6 +79,55 @@ def has_exited(pid):
     return False
 
 
+@contextlib.contextmanager
+def fixture_reply_clock(live_moves, live_stops):
+    judge_move = MATCH.judge_move
+    judge_stop = MATCH.PonderRecord.judge_stop_answer
+
+    def judge_fixture_move(board, record, clock):
+        observed = record.last_bestmove
+        if observed is None or record.move_started is None or observed[0] < record.move_started:
+            return judge_move(board, record, clock)
+        _, line, read_delay = observed
+        with patch.object(record, "last_bestmove",
+                          (record.move_started + FIXTURE_REPLY_SECONDS, line, read_delay)):
+            return judge_move(board, record, clock)
+
+    def judge_fixture_stop(record, moment, line, read_delay):
+        judge_stop(record, record.stop_sent + FIXTURE_REPLY_SECONDS, line, read_delay)
+
+    with contextlib.ExitStack() as stack:
+        if not live_moves:
+            stack.enter_context(patch.object(MATCH, "judge_move", judge_fixture_move))
+        if not live_stops:
+            stack.enter_context(patch.object(MATCH.PonderRecord, "judge_stop_answer", judge_fixture_stop))
+        yield
+
+
+def read_terminal_release(transport):
+    """Read a release before stop, and report what the fixture actually saw."""
+    output = transport.get_pipe_transport(1)
+    pipe_data_received = transport._pipe_data_received
+    data = bytearray()
+
+    def collect(fd, chunk):
+        if fd == 1:
+            data.extend(chunk)
+        pipe_data_received(fd, chunk)
+
+    deadline = time.monotonic() + RELEASE_WAIT_SECONDS
+    with patch.object(transport, "_pipe_data_received", collect):
+        while b"\n" not in data and not output.is_closing():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([output._fileno], [], [], remaining)[0]:
+                return f"release wait expired after {RELEASE_WAIT_SECONDS:.1f} s"
+            output._read_ready()
+    line, newline, _ = bytes(data).partition(b"\n")
+    if newline and line == b"bestmove (none)":
+        return None
+    return f"expected bestmove (none), read {bytes(data)!r}"
+
+
 class StandInMatches(unittest.TestCase):
     """Each planted stand-in fails for the reason it was planted for."""
 
@@ -82,13 +136,15 @@ class StandInMatches(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
 
-    def play(self, fault, concurrency=2, openings=None, allow_terminal=False, games=2, **waits):
+    def play(self, fault, concurrency=2, openings=None, allow_terminal=False, games=2, *,
+             live_moves=False, live_stops=False, **waits):
         evidence = Path(tempfile.mkdtemp(dir=self.directory)) / fault
         output = io.StringIO()
         waits = {"HANG_SECONDS": FIXTURE_HANG_SECONDS, "START_SECONDS": FIXTURE_WAIT_SECONDS,
                  "READY_SECONDS": FIXTURE_WAIT_SECONDS, "QUIT_SECONDS": FIXTURE_WAIT_SECONDS, **waits}
         with contextlib.ExitStack() as stack:
             stack.enter_context(contextlib.redirect_stdout(output))
+            stack.enter_context(fixture_reply_clock(live_moves, live_stops))
             for name, seconds in waits.items():
                 stack.enter_context(patch.object(MATCH, name, seconds))
             passed = MATCH.play_match(
@@ -97,12 +153,9 @@ class StandInMatches(unittest.TestCase):
             )
         return passed, (evidence / "summary.txt").read_text()
 
-    def assert_fails_with(self, fault, kind, openings=None):
-        return self.assert_fails_with_waits(fault, kind, openings)
-
-    def assert_fails_with_waits(self, fault, kind, openings=None, **waits):
+    def assert_fails_with(self, fault, kind, openings=None, **settings):
         # One game at a time, so the run stops after the first failed game.
-        passed, summary = self.play(fault, concurrency=1, openings=openings, **waits)
+        passed, summary = self.play(fault, concurrency=1, openings=openings, **settings)
         self.assertFalse(passed, summary)
         self.assertIn(f"\nFirst failed game: 1: {kind}: ", summary)
         self.assertIn(f"\n{kind.capitalize()}: 1\n", summary)
@@ -121,7 +174,8 @@ class StandInMatches(unittest.TestCase):
         self.assert_fails_with("ponder-at-once", "bestmove while pondering")
 
     def test_overrunning_the_clock_after_ponderhit_fails(self):
-        self.assert_fails_with("overrun-after-ponderhit", "loss on time")
+        summary = self.assert_fails_with("overrun-after-ponderhit", "loss on time", live_moves=True)
+        self.assertIn("\nClock not judged: 0\n", summary)
 
     def test_an_illegal_ponder_move_fails(self):
         self.assert_fails_with("illegal-ponder-move", "illegal ponder move")
@@ -169,11 +223,12 @@ class StandInMatches(unittest.TestCase):
         self.assert_fails_with("duplicate-after-stop", "bestmove with no outstanding go")
 
     def test_ignoring_stop_fails_as_a_late_answer_to_stop(self):
-        summary = self.assert_fails_with("ignore-stop", "late answer to stop")
+        summary = self.assert_fails_with("ignore-stop", "late answer to stop", live_stops=True)
         self.assertRegex(summary, r": late answer to stop: 1[ab] had sent no bestmove \d+\.\d ms after stop")
 
     def test_a_slow_answer_to_stop_fails(self):
-        self.assert_fails_with("slow-answer-to-stop", "late answer to stop")
+        summary = self.assert_fails_with("slow-answer-to-stop", "late answer to stop", live_stops=True)
+        self.assertIn("\nStop answer not judged: 0\n", summary)
 
     def test_an_engine_that_does_not_declare_ponder_fails(self):
         passed, summary = self.play("no-ponder-option")
@@ -209,17 +264,46 @@ class StandInMatches(unittest.TestCase):
             return protocol
 
         with patch.object(MATCH.Engine, "start", start_with_a_slow_write):
-            summary = self.assert_fails_with("slow-first-go", "clock not judged")
+            summary = self.assert_fails_with("slow-first-go", "clock not judged", live_moves=True)
         self.assertEqual(len(planted), 1)
         self.assertIn("\nLoss on time: 0\n", summary)
 
     def test_a_bestmove_sent_while_the_other_engine_answers_isready_fails(self):
-        # The first engine checked at the end of the game repeats its last bestmove while the
-        # script waits for the second one's readyok. The only game is the last one.
-        passed, summary = self.play("repeat-after-slow-readyok", concurrency=1, games=1)
+        stop_pondering, received = MATCH.stop_pondering, MATCH.PonderRecord.received
+        engines, order = [], []
+
+        async def check_engine(engine, report, allow_terminal):
+            engines.append(engine)
+            if len(engines) == 2:
+                engine.protocol.send_line("hold-readyok")
+            await stop_pondering(engine, report, allow_terminal)
+            if len(engines) == 1:
+                order.append("first readyok handled")
+
+        def release_on_signal(record, moment, line, read_delay):
+            received(record, moment, line, read_delay)
+            if len(engines) != 2:
+                return
+            first, second = engines
+            # The second engine has received isready. Its readyok can follow only after the
+            # runner handles the first engine's repeated bestmove.
+            if record is second.record and line == "info string holding readyok":
+                order.append("second readyok held")
+                first.protocol.send_line("release")
+            elif record is first.record and line.startswith("bestmove "):
+                order.append("first bestmove read")
+                second.protocol.send_line("release-readyok")
+            elif record is second.record and line == "readyok":
+                order.append("second readyok read")
+
+        with patch.object(MATCH, "stop_pondering", check_engine), \
+                patch.object(MATCH.PonderRecord, "received", release_on_signal):
+            passed, summary = self.play("repeat-during-isready", concurrency=1, games=1)
         self.assertFalse(passed, summary)
-        self.assertIn("\nFirst failed game: 1: bestmove with no outstanding go: ", summary)
-        self.assertNotIn("after the end of the game", summary)
+        self.assertIn("\nFirst failed game: 1: bestmove with no outstanding go: ", summary, summary)
+        self.assertNotIn("after the end of the game", summary, summary)
+        self.assertEqual(order, ["first readyok handled", "second readyok held",
+                                 "first bestmove read", "second readyok read"], summary)
 
     def test_a_bestmove_sent_after_the_last_game_was_judged_fails(self):
         # Both engines repeat their last bestmove on quit, which follows the last game's judgment.
@@ -279,12 +363,12 @@ class StandInMatches(unittest.TestCase):
 
     def test_the_script_s_own_delay_in_reading_bestmove_is_never_a_late_answer_to_stop(self):
         with self.pause_the_script_after_sending(lambda line: line == "stop"):
-            summary = self.assert_fails_with("timely-first-stop", "stop answer not judged")
+            summary = self.assert_fails_with("timely-first-stop", "stop answer not judged", live_stops=True)
         self.assertIn("\nLate answer to stop: 0\n", summary)
 
     def test_the_script_s_own_delay_in_reading_bestmove_is_never_a_loss_on_time(self):
         with self.pause_the_script_after_sending(lambda line: line.startswith("go ") and "ponder" not in line):
-            summary = self.assert_fails_with("slow-first-go", "clock not judged")
+            summary = self.assert_fails_with("slow-first-go", "clock not judged", live_moves=True)
         self.assertIn("\nLoss on time: 0\n", summary)
 
     def test_a_backlog_behind_a_full_read_is_never_a_late_answer_to_stop(self):
@@ -292,24 +376,24 @@ class StandInMatches(unittest.TestCase):
         # The script reads them 256 bytes at a time, and the last, short read drains the backlog.
         with patch.object(asyncio.unix_events._UnixReadPipeTransport, "max_size", SMALL_READ_BYTES), \
                 self.pause_the_script_after_sending(lambda line: line == "stop"):
-            summary = self.assert_fails_with("long-info-timely-first-stop", "stop answer not judged")
+            summary = self.assert_fails_with("long-info-timely-first-stop", "stop answer not judged", live_stops=True)
         self.assertIn("\nLate answer to stop: 0\n", summary)
 
     def test_a_backlog_behind_a_full_read_is_never_a_loss_on_time(self):
         with patch.object(asyncio.unix_events._UnixReadPipeTransport, "max_size", SMALL_READ_BYTES), \
                 self.pause_the_script_after_sending(lambda line: line.startswith("go ") and "ponder" not in line):
-            summary = self.assert_fails_with("long-info-slow-first-go", "clock not judged")
+            summary = self.assert_fails_with("long-info-slow-first-go", "clock not judged", live_moves=True)
         self.assertIn("\nLoss on time: 0\n", summary)
 
     def test_a_pause_past_the_hang_timeout_is_never_a_loss_on_time(self):
         # The stand-in answers in 85 ms. The script pauses past the clock and the hang timeout.
         with self.pause_the_script_after_sending(
                 lambda line: line.startswith("go ") and "ponder" not in line, PLANTED_PAUSE_PAST_HANG_SECONDS):
-            summary = self.assert_fails_with("slow-first-go", "clock not judged")
+            summary = self.assert_fails_with("slow-first-go", "clock not judged", live_moves=True)
         self.assertIn("\nLoss on time: 0\n", summary)
 
     def test_an_engine_that_never_answers_go_loses_on_time(self):
-        summary = self.assert_fails_with("hang-on-first-go", "loss on time")
+        summary = self.assert_fails_with("hang-on-first-go", "loss on time", live_moves=True)
         self.assertRegex(summary, r": loss on time: 1a had sent no bestmove \d+\.\d ms after the command")
 
     def test_a_bestmove_read_before_ponderhit_was_written_fails(self):
@@ -326,7 +410,7 @@ class StandInMatches(unittest.TestCase):
                 if line == "ponderhit" and not planted:
                     planted.append("released")
                     engine.transport.get_pipe_transport(0).write(b"release\n")
-                    readable, _, _ = select.select([output._fileno], [], [], 1.0)
+                    readable, _, _ = select.select([output._fileno], [], [], RELEASE_WAIT_SECONDS)
                     if readable:
                         output._read_ready()
                         planted.append("read")
@@ -425,7 +509,7 @@ class StandInMatches(unittest.TestCase):
                       "1a had not answered uci 0.5 s after it was started\n", summary)
 
     def test_an_engine_that_never_answers_isready_at_the_end_of_a_game_hangs(self):
-        summary = self.assert_fails_with_waits("hang-at-last-isready", "engine hung", READY_SECONDS=SHORT_WAIT_SECONDS)
+        summary = self.assert_fails_with("hang-at-last-isready", "engine hung", READY_SECONDS=SHORT_WAIT_SECONDS)
         self.assertIn(": engine hung: 1a had not answered 'isready' 0.5 s after it\n", summary)
 
     def test_the_script_s_own_delay_before_uci_is_never_a_hang(self):
@@ -463,38 +547,62 @@ class StandInMatches(unittest.TestCase):
         self.assertTrue(passed, summary)
         self.assertEqual(len(planted), 1)
 
-    def test_a_release_on_a_terminal_position_read_before_stop_is_judged_once(self):
-        # Before the stop that ends each game, the fixture has the stand-in, named Stockfish, release
-        # bestmove (none) on its terminal ponder position and has the script read it before writing
-        # stop. It is an allowed release, and not also an answer to stop.
+    def play_terminal_releases(self, opening=FORCED_MATE, release_command="release"):
+        # Request the release before sending stop, so the runner judges it only as a release.
         start = MATCH.Engine.start
-        released = []
+        stops = []
 
         async def start_with_a_release(engine):
             protocol = await start(engine)
-            send_line, output = protocol.send_line, engine.transport.get_pipe_transport(1)
+            send_line = protocol.send_line
 
             def release_first(line):
-                position = engine.record.ponder_position
-                if line == "stop" and position and MATCH.position_of(position).is_checkmate():
-                    engine.transport.get_pipe_transport(0).write(b"release\n")
-                    readable, _, _ = select.select([output._fileno], [], [], 1.0)
-                    if readable:
-                        output._read_ready()
-                        released.append(engine.name)
+                record = engine.record
+                if (line == "stop" and record.state == record.PONDERING and record.ponder_position
+                        and MATCH.position_of(record.ponder_position).is_checkmate()):
+                    engine.transport.get_pipe_transport(0).write(f"{release_command}\n".encode("ascii"))
+                    stops.append((engine.name, read_terminal_release(engine.transport)))
                 send_line(line)
 
             protocol.send_line = release_first
             return protocol
 
         with patch.object(MATCH.Engine, "start", start_with_a_release):
-            _, summary = self.play("stockfish-release-on-request", concurrency=1, openings=[FORCED_MATE],
+            _, summary = self.play("stockfish-release-on-request", concurrency=1, openings=[opening],
                                    allow_terminal=True)
-        self.assertEqual(len(released), 2)
-        self.assertIn("\nEndings: {'checkmate': 2}\n", summary)
-        self.assertNotIn("First failed game", summary)
+        self.assertEqual(len(stops), 2, f"Expected two stops on a checkmate ponder position. "
+                         f"Observed {stops!r}.\n{summary}")
+        unread = [(engine, fault) for engine, fault in stops if fault is not None]
+        self.assertEqual(unread, [], f"Terminal releases before stop: {unread!r}\n{summary}")
+        return summary
+
+    def test_a_release_on_a_terminal_position_read_before_stop_is_judged_once(self):
+        summary = self.play_terminal_releases()
+        self.assertIn("\nEndings: {'checkmate': 2}\n", summary, summary)
+        self.assertNotIn("First failed game", summary, summary)
         self.assertIn("\nbestmove while pondering on a terminal position, before ponderhit or stop: 2 "
-                      "(allowed in this run)\n", summary)
+                      "(allowed in this run)\n", summary, summary)
+
+    def test_a_missing_stop_on_a_terminal_ponder_position_prints_the_summary(self):
+        # The first move mates, so neither engine ponders on the mated position.
+        with self.assertRaisesRegex(AssertionError, "Expected two stops on a checkmate ponder position") as raised:
+            self.play_terminal_releases(opening=BEFORE_MATE)
+        self.assert_terminal_release_failure_summary(str(raised.exception))
+
+    def test_an_unread_terminal_release_prints_the_summary(self):
+        with self.assertRaisesRegex(AssertionError, r"release wait expired after 1\.0 s") as raised:
+            self.play_terminal_releases(release_command="ignore-release")
+        self.assert_terminal_release_failure_summary(str(raised.exception))
+
+    def test_readable_output_without_a_terminal_release_prints_the_summary(self):
+        with self.assertRaisesRegex(AssertionError, r"expected bestmove \(none\), read b'readyok") as raised:
+            self.play_terminal_releases(release_command="isready")
+        self.assert_terminal_release_failure_summary(str(raised.exception))
+
+    def assert_terminal_release_failure_summary(self, failure):
+        self.assertIn("\nEndings: {'checkmate': 2}\n", failure)
+        self.assertIn("\nbestmove while pondering on a terminal position, before ponderhit or stop: 0", failure)
+        self.assertIn("\nLoad average", failure)
 
     def test_info_on_quit_passes(self):
         passed, summary = self.play("info-at-quit")

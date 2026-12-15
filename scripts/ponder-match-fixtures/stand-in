@@ -38,8 +38,7 @@ FAULTS = {
     "ponder-move-always-played": "always names the reply the other copy plays as its ponder move",
     "slow-first-go": "ponders correctly, and answers its first go after 85 ms",
     "timely-first-stop": "ponders correctly, and answers its first stop while pondering after 30 ms",
-    "repeat-after-slow-readyok": "answers isready at the end of a game after 50 ms, and sends its "
-                                 "last bestmove again 15 ms after readyok",
+    "repeat-during-isready": "holds readyok or repeats its last bestmove at a fixture's request",
     "repeat-on-quit": "sends its last bestmove again on quit",
     "repeat-on-request": "sends its last bestmove again when a fixture writes release",
     "long-info-slow-first-go": "as slow-first-go, with 600 bytes of info string before that bestmove",
@@ -72,9 +71,6 @@ SLOW_STOP_SECONDS = 0.5
 SLOW_FIRST_GO_SECONDS = 0.085
 # Well within the 250 ms of rule 3. The fixture pauses the script for longer than this.
 TIMELY_STOP_SECONDS = 0.03
-# The first copy's repeated bestmove arrives while the script waits for the second copy's readyok.
-SLOW_READYOK_SECONDS = 0.05
-REPEAT_AFTER_READYOK_SECONDS = 0.015
 # Longer than the 256 bytes the fixture lets the script read from a pipe at once.
 LONG_INFO = "info string " + "x" * 600
 # Long enough for the script to see White's exit before it sends quit.
@@ -164,7 +160,7 @@ def main():
     answers = 0
     stops = 0
     last_bestmove = None
-    repeated = False
+    hold_readyok = False
     color = None
 
     def send_bestmove(line, *, twice=False):
@@ -218,15 +214,12 @@ def main():
         elif command == "isready" and fault == "hang-at-last-isready" and last_bestmove is not None:
             continue
         elif command == "isready":
-            # python-chess sends isready at the start of a game and to end one.
-            repeat = fault == "repeat-after-slow-readyok" and last_bestmove is not None and not repeated
-            if repeat:
-                time.sleep(SLOW_READYOK_SECONDS)
+            send("info string holding readyok" if hold_readyok else "readyok")
+        elif command == "hold-readyok" and fault == "repeat-during-isready":
+            hold_readyok = True
+        elif command == "release-readyok" and hold_readyok:
+            hold_readyok = False
             send("readyok")
-            if repeat:
-                repeated = True
-                time.sleep(REPEAT_AFTER_READYOK_SECONDS)
-                send_bestmove(last_bestmove)
         elif command == "position":
             board = parse_position(words)
         elif command == "go":
@@ -274,7 +267,8 @@ def main():
         elif command == "release" and fault == "stockfish-release-on-request" and held is not None:
             send_bestmove("bestmove (none)" if held == "bestmove 0000" else held)
             held = None
-        elif command == "release" and fault == "repeat-on-request" and last_bestmove is not None:
+        elif (command == "release" and fault in ("repeat-on-request", "repeat-during-isready")
+              and last_bestmove is not None):
             send_bestmove(last_bestmove)
         elif command == "quit":
             if fault == "exit-17-at-quit" or (fault == "exit-17-at-quit-without-game" and goes == 0):

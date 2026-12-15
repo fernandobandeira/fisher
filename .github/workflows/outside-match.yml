@@ -19,6 +19,33 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
+      - name: Initialize attempt evidence
+        timeout-minutes: 1
+        env:
+          BASE: ${{ inputs.base }}
+          MEASURED: ${{ inputs.measured }}
+        run: |
+          out="$RUNNER_TEMP/outside-match-setup"
+          mkdir "$out"
+          python3 -I - "$out/manifest.json" <<'PY'
+          from datetime import datetime, timezone
+          import json
+          import os
+          from pathlib import Path
+          import sys
+
+          env = os.environ
+          manifest = {
+              "status": "incomplete",
+              "phase": "setup",
+              "started_at": datetime.now(timezone.utc).isoformat(),
+              "run_url": f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}",
+              "run_attempt": env["GITHUB_RUN_ATTEMPT"],
+              "workflow_revision": env["GITHUB_SHA"],
+              "requested_revisions": {"base": env["BASE"], "measured": env["MEASURED"]},
+          }
+          Path(sys.argv[1]).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          PY
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         timeout-minutes: 5
         with:
@@ -26,15 +53,21 @@ jobs:
           persist-credentials: false
       - name: Install the PGN replay library and check fixtures
         timeout-minutes: 5
+        shell: bash
         run: |
-          python3 -m venv "$RUNNER_TEMP/outside-venv"
-          pip="$RUNNER_TEMP/outside-venv/bin/pip"
-          "$pip" install --only-binary :all: --require-hashes -r strength/series-build-requirements.txt
-          "$pip" install --no-build-isolation --no-deps --require-hashes -r strength/series-requirements.txt
-          "$RUNNER_TEMP/outside-venv/bin/python" scripts/test-outside-match.py
+          {
+            echo "Creating the PGN replay environment"
+            python3 -Im venv "$RUNNER_TEMP/outside-venv"
+            python="$RUNNER_TEMP/outside-venv/bin/python"
+            echo "Installing the pinned build and replay dependencies"
+            "$python" -Im pip install --only-binary :all: --require-hashes -r strength/series-build-requirements.txt
+            "$python" -Im pip install --no-build-isolation --no-deps --require-hashes -r strength/series-requirements.txt
+            echo "Checking the outside match fixtures"
+            "$python" -I scripts/test-outside-match.py
+          } 2>&1 | tee "$RUNNER_TEMP/outside-match-setup/setup.log"
       - name: Play and summarize both builds
         # Keep time within the job limit for setup and uploading even if play times out.
-        timeout-minutes: 340
+        timeout-minutes: 335
         env:
           BASE: ${{ inputs.base }}
           MEASURED: ${{ inputs.measured }}
@@ -43,10 +76,22 @@ jobs:
           RUSTUP_HOME=$(mktemp -d "$RUNNER_TEMP/outside-rustup.XXXXXX")
           "$RUNNER_TEMP/outside-venv/bin/python" scripts/outside_match.py -- "$BASE" "$MEASURED" "$RUNNER_TEMP/outside-match"
           cat "$RUNNER_TEMP/outside-match/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Collect attempt evidence
+        id: evidence
+        if: always()
+        timeout-minutes: 1
+        run: |
+          out="$RUNNER_TEMP/outside-match-setup"
+          match="$RUNNER_TEMP/outside-match"
+          if [[ -f "$match/manifest.json" ]]; then
+            cp "$out/setup.log" "$match/"
+            out="$match"
+          fi
+          echo "path=$out" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         timeout-minutes: 10
         with:
           name: outside-match-${{ github.run_id }}-${{ github.run_attempt }}
-          if-no-files-found: ignore
-          path: ${{ runner.temp }}/outside-match/
+          if-no-files-found: error
+          path: ${{ steps.evidence.outputs.path }}

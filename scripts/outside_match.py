@@ -5,7 +5,6 @@ import argparse
 from collections import Counter
 from datetime import datetime, timezone
 from hashlib import sha256
-from io import StringIO
 import json
 from math import sqrt
 import os
@@ -22,9 +21,11 @@ from time import monotonic
 
 sys.dont_write_bytecode = True
 
-import chess.pgn
+import chess
 
-from clocked_sprt import ENDINGS, FASTCHESS_VERSION, WHITE_POINTS, pgn_records, read_record, revision
+from clocked_sprt import (
+    COMMENTS, ENDINGS, FASTCHESS_VERSION, MOVE_NUMBER, WHITE_POINTS, pgn_records, read_record, revision,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,8 +44,9 @@ CONCURRENCY = 2
 FORFEIT_REASONS = {
     "time forfeit": r"loses on time(?: \(\d+ms overrun\))?",
     "abandoned": r"disconnects|'s connection stalls",
-    "illegal move": r"makes an illegal move: \S+",
+    "illegal move": r"makes an illegal move: (?P<move>\S+)",
 }
+MOVETEXT_TOKEN = re.compile(rf"{COMMENTS.pattern}|[^\s{{}}]+|[{{}}]")
 
 
 def sha256_file(path):
@@ -181,31 +183,49 @@ def replay_result(record, tags):
     result = tags["Result"]
     if ending not in ENDINGS or (ending != "normal" and result == "1/2-1/2"):
         raise ValueError(f"invalid termination {ending!r} for result {result}")
-    game = chess.pgn.read_game(StringIO(record))
-    if game.errors:
-        raise ValueError(f"illegal move or invalid PGN: {game.errors[0]}")
-    board = game.board()
-    for move in game.mainline_moves():
-        if not board.is_legal(move) or final_result(board) is not None:
-            raise ValueError(f"illegal move or continued play after a game ended: {move}")
-        board.push(move)
+    # read_record checks the UCI syntax and ply count. Replay those same tokens
+    # directly so blank lines cannot end replay before the recorded result.
+    _, _, movetext = record.strip().partition("\n\n")
+    tokens = MOVETEXT_TOKEN.findall(movetext)
+    if not tokens or tokens.pop() != result:
+        raise ValueError("PGN game has a missing or inconsistent result")
+    board = chess.Board(tags["FEN"])
+    comments = []
+    for token in tokens:
+        if COMMENTS.fullmatch(token):
+            comments.append(token[1:-1].strip())
+        elif not MOVE_NUMBER.fullmatch(token):
+            if final_result(board) is not None:
+                raise ValueError(f"continued play after a game ended: {token}")
+            try:
+                board.push_uci(token)
+            except ValueError as error:
+                raise ValueError(f"illegal move in PGN: {token}") from error
+            comments.clear()
 
     terminal = final_result(board)
     if ending == "normal":
         if terminal != result:
             raise ValueError(f"final position does not support result {result}")
     else:
-        check_forfeit(game, board, ending, result, terminal)
+        check_forfeit(" ".join(comments).strip(), board, ending, result, terminal)
     return WHITE_POINTS[result], ENDINGS[ending]
 
 
-def check_forfeit(game, board, ending, result, terminal):
+def check_forfeit(comment, board, ending, result, terminal):
     loser = chess.BLACK if result == "1-0" else chess.WHITE
-    if board.move_stack or ending == "illegal move":
-        comment = game.end().comment
+    if comment or board.move_stack or ending == "illegal move":
         reason = re.search(rf"\b(White|Black)(?: |(?='s))(?:{FORFEIT_REASONS[ending]})$", comment)
         if not reason or (reason[1] == "White") != loser:
             raise ValueError("termination disagrees with result or fastchess comment")
+        if ending == "illegal move":
+            try:
+                move = board.parse_uci(reason["move"])
+            except ValueError:
+                pass
+            else:
+                if board.is_legal(move):
+                    raise ValueError(f"PGN reports a legal move as an illegal move: {move}")
     # Fastchess can award a loss on time while still writing the move received late.
     if ending == "time forfeit" and board.move_stack and loser != board.turn:
         return

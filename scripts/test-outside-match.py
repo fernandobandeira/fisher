@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Offline checks for the independently specified cases in fisher-4b2."""
 
+from importlib.util import find_spec
 from io import StringIO
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -13,7 +15,16 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 
+# Use the hash-pinned fixture environment locally and the supplied venv in Actions.
+if find_spec("chess") is None:
+    setup = runpy.run_path(str(Path(__file__).with_name("run-clock-match-fixtures")))
+    with TemporaryDirectory(prefix="fisher-outside-match-fixtures-") as snapshot:
+        python = setup["fixture_python"](Path(snapshot))
+    os.execv(python, [python, "-I", __file__, *sys.argv[1:]])
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import outside_match as match
+sys.path.pop(0)
 
 
 BASE = "a" * 40
@@ -24,6 +35,13 @@ SERIES = runpy.run_path(str(ROOT / "strength/test-series.py"))
 FIXTURES = ROOT / "scripts/clocked-sprt-fixtures"
 FORFEIT_FEN = "rnbqkb1r/pp1pppp1/5n2/2p4p/2P1P2P/8/PP1P1PP1/RNBQKBNR w KQkq - 0 4"
 OPENINGS = [SERIES["OPENINGS"][round_number][0] for round_number in (1, 2)]
+EXPECTATIONS = ROOT / "expectations"
+
+
+def staged_rows(filename):
+    for line in (EXPECTATIONS / filename).read_text(encoding="utf-8").splitlines():
+        if not line.startswith("#"):
+            yield [field.replace(r"\n", "\n") for field in line.split("\t")]
 
 
 def normal_games(revision):
@@ -47,6 +65,51 @@ def forfeit_games(filename, revision, fisher_wins, round_number=1):
 
 
 class OutsideMatchTest(unittest.TestCase):
+    def check_forfeit_pair(self, record, expected, error):
+        if expected == "reject":
+            with self.assertRaisesRegex(ValueError, error):
+                match.read_games(StringIO(record), [FORFEIT_FEN], 1, BASE)
+        else:
+            self.assertEqual(expected, "accept")
+            stats = match.score(match.read_games(StringIO(record), [FORFEIT_FEN], 1, BASE))
+            self.assertEqual((stats["wins"], stats["points"]), (2, 2))
+
+    def test_staged_pgn_replay(self):
+        for case, (fixture, find, replacement, expected) in enumerate(staged_rows("outside-match.tsv"), 1):
+            with self.subTest(case=case, fixture=fixture):
+                original = forfeit_games(fixture, BASE, True)
+                self.assertEqual(original.count(find), 1)
+                self.check_forfeit_pair(original.replace(find, replacement, 1), expected,
+                                        "illegal move|termination disagrees")
+
+    def test_staged_validation(self):
+        errors = {2: "rejected the UCI settings", 3: "support for UCI_Elo=1800", 4: "uciok and readyok",
+                  5: "unexpected engines", 6: "unexpected engines", 7: "opening FEN or setup",
+                  8: "time control", 9: "time control", 10: "continued play", 13: "continued play"}
+        for case, (fixture, count, find, replacement, expected, reason) in enumerate(
+                staged_rows("outside-match-validation.tsv"), 1):
+            with self.subTest(case=case, reason=reason):
+                if fixture == "stockfish-19-uci":
+                    if count == "0":
+                        transcript = replacement
+                        text = transcript
+                    else:
+                        self.assertEqual(transcript.count(find), int(count))
+                        text = transcript.replace(find, replacement)
+                    if expected == "reject":
+                        with self.assertRaisesRegex(ValueError, errors[case]):
+                            match.stockfish_identity(text)
+                    else:
+                        self.assertEqual(expected, "accept")
+                        self.assertEqual(match.stockfish_identity(text), "Stockfish 19")
+                else:
+                    original = (FIXTURES / fixture).read_text(encoding="utf-8")
+                    self.assertEqual(original.count(find), int(count))
+                    record = (original.replace(find, replacement)
+                              .replace("measured-", "fisher-")
+                              .replace(f"opponent-{MEASURED}", STOCKFISH))
+                    self.check_forfeit_pair(record, expected, errors.get(case, "termination disagrees"))
+
     def test_schedule(self):
         schedule = match.schedule(200, BASE, MEASURED)
         self.assertEqual(schedule, [

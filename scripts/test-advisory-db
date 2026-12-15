@@ -114,7 +114,7 @@ esac
                 self.executable(f"scripts/{script.name}", "#!/bin/sh\nexit 0\n")
         # These fixture helpers run through Python rather than as executables.
         for name in ("scripts/run-clock-match-fixtures", "scripts/run-ponder-match", "strength/test-ordering.py",
-                     "strength/test-parallel-ordering.py", "strength/test-series.py",
+                     "strength/test-parallel-ordering.py", "strength/test-series.py", "scripts/test-outside-match.py",
                      "expectations/past-the-horizon/test-sessions.py"):
             helper = self.root / name
             helper.parent.mkdir(parents=True, exist_ok=True)

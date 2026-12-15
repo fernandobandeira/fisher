@@ -600,6 +600,56 @@ build string.
 Use conditions 2 and change only Stockfish's `UCI_Elo` from 1320 to 1800.
 Both engines get 10 seconds plus 0.1 seconds per move.
 
+## Outside match against Stockfish 19
+
+Use **Outside match** to compare how two fisher revisions score against
+the same Stockfish on one hosted Linux x86-64 runner. The match gives no
+rating or verdict. Only the [clocked SPRT](#clocked-sprt) against the base
+can settle a claim of strength.
+
+### Run the comparison
+
+In GitHub Actions, select **Outside match** and **Run workflow**. Choose
+`main` for the workflow. Enter the starting revision in `base` and the
+revision you want to compare in `measured`. Use full commit IDs so both
+choices are fixed before play. They must name different commits.
+
+The [match script](../scripts/outside_match.py) verifies the pinned
+Stockfish 19 archive and opening file, the engine’s identity and its options.
+Stockfish uses `Threads=1`, `Hash=16` (16 MB), `UCI_LimitStrength=true` and
+`UCI_Elo=1800`. Each engine gets 10 seconds plus 0.1 seconds per move.
+There is no other limit, adjudication or resignation.
+
+Each release build plays all 200 positions in [openings.epd](openings.epd)
+in file order, once as White and once as Black. Two games run at a time.
+For positions 1–20 the base plays all 40 games before the measured build
+starts. The builds switch order every 20 positions through position 200.
+
+### Read the result
+
+Open the job summary or `summary.md` in the `outside-match-<run ID>-<attempt>`
+artifact. It also holds `manifest.json`, PGNs, fastchess logs and commands.
+Use only an attempt with `status` set to `complete` in the manifest. All 800
+games must pass validation in that attempt, 400 per build. After a failure,
+check any available logs and rerun the whole comparison. Never join attempts.
+
+The summary lists wins, draws and losses, with forfeits by engine and cause.
+It counts losses that fastchess awards for running out of time, crashing,
+stalling or making an illegal move. A missing result invalidates the attempt.
+
+Score is points divided by games, with one point per win and half per draw.
+For each opening, divide each build’s points from both colors by two.
+**Measured minus base** averages the 200 differences between these opening
+scores in percentage points. Each standard error is the sample standard
+deviation divided by √200. Use the opening scores for each build and the
+200 paired differences for the comparison.
+The measured/base score ratio is undefined if the base scores zero.
+The series reports bench speed separately as `speed_ratio`.
+
+Compare scores only within one attempt. Stockfish’s move choices and runner
+load can vary. Keep these results out of `records.tsv` and separate from
+local matches under conditions 6, which run eight games at a time.
+
 ## Identical games under a node limit (D80)
 
 For a change that must keep the bench signature, dispatch **Strength series** from `main`

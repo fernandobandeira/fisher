@@ -12,7 +12,7 @@ const SCHEDULE_COUNT: usize = 24;
 const TERMINAL: &str = "position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1";
 
 enum Search {
-    FinitePonder { reported: bool },
+    FinitePonder { reported: bool, hit: bool },
     Other,
 }
 
@@ -21,7 +21,10 @@ impl Search {
         let mut tokens = go.split_ascii_whitespace();
         if tokens.clone().any(|token| token == "ponder") && !tokens.any(|token| token == "infinite")
         {
-            Self::FinitePonder { reported: false }
+            Self::FinitePonder {
+                reported: false,
+                hit: false,
+            }
         } else {
             Self::Other
         }
@@ -55,12 +58,12 @@ fn replay(schedule: &'static str) -> io::Result<()> {
     let mut steps = schedule.split('\t').peekable();
     let mut go_commands = 0;
     let mut search = None;
-    let mut held_release = Ok(());
+    let mut release_order = Ok(());
     while let Some(step) = steps.next() {
         match step {
             "@report" => {
                 script.report(Report::BestMove)?;
-                if let Some(Search::FinitePonder { reported }) = &mut search {
+                if let Some(Search::FinitePonder { reported, .. }) = &mut search {
                     *reported = true;
                 }
             }
@@ -96,14 +99,18 @@ fn replay(schedule: &'static str) -> io::Result<()> {
             }
             "ponderhit" => {
                 session.command(step)?;
-                held_release =
-                    held_release.and(observe_ponderhit(&session, &mut search, &mut steps));
+                release_order =
+                    release_order.and(observe_ponderhit(&session, &mut search, &mut steps));
             }
             "stop" => {
                 session.command(step)?;
                 search = None;
             }
-            "quit" => session.command(step)?,
+            "quit" => {
+                release_order =
+                    release_order.and(observe_report_after_hit(&session, search.as_ref()));
+                session.command(step)?;
+            }
             go if go == "go" || go.starts_with("go ") => {
                 go_commands += 1;
                 session.command(go)?;
@@ -115,7 +122,7 @@ fn replay(schedule: &'static str) -> io::Result<()> {
     }
     // The staged checker judges the complete session before the added ordering assertion.
     session.finish()?;
-    held_release
+    release_order
 }
 
 fn ready(session: &Session) -> io::Result<usize> {
@@ -135,13 +142,21 @@ fn observe_ponderhit(
     search: &mut Option<Search>,
     steps: &mut Peekable<impl Iterator<Item = &'static str>>,
 ) -> io::Result<()> {
-    let Some(Search::FinitePonder { reported }) = *search else {
+    let Some(Search::FinitePonder {
+        reported,
+        hit: false,
+    }) = *search
+    else {
         return Ok(());
     };
-    *search = Some(Search::Other);
     if !reported {
+        *search = Some(Search::FinitePonder {
+            reported: false,
+            hit: true,
+        });
         return Ok(());
     }
+    *search = Some(Search::Other);
     // As in holds_the_move_when_a_limit_is_reached_while_pondering, a hit on
     // a reported finite move releases it before the next command's reply.
     let (boundary, observed) = if steps.next_if_eq(&"isready").is_some() {
@@ -165,5 +180,27 @@ fn observe_ponderhit(
         Err(error) => Err(io::Error::other(format!(
             "did not observe held bestmove after ponderhit before {boundary} ({error})"
         ))),
+    }
+}
+
+fn observe_report_after_hit(session: &Session, search: Option<&Search>) -> io::Result<()> {
+    let Some(Search::FinitePonder {
+        reported: true,
+        hit: true,
+    }) = search
+    else {
+        return Ok(());
+    };
+    // A preceding isready may have seen the move and cleared the search.
+    // Otherwise, allow both the later depth's info and the move after readyok.
+    loop {
+        let reply = session.reply().map_err(|error| {
+            io::Error::other(format!(
+                "did not observe bestmove from the report after ponderhit before quit ({error})"
+            ))
+        })?;
+        if reply.starts_with("bestmove ") {
+            return Ok(());
+        }
     }
 }

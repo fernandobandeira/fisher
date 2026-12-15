@@ -175,6 +175,26 @@ WorkerReportOrder ==
                THEN after.phase = "held" /\ after.reply = "none"
                ELSE ReleasedAt(after, session.release) /\ after.reply = BestMove(session)
 
+WorkingSearchEndsOnReport ==
+    session.phase = "searching" =>
+        \A e \in Events :
+            (CanHandle(session, e) /\ e \notin {<<"report">>, <<"time limit">>})
+            => Handle(session, e).phase = "searching"
+
+\* Rules 1 and 8. List the supported inputs independently of Events.
+IdleGoStartsSearch ==
+    \* Idle includes a search already released by stop, whose record stays.
+    (session.phase = "idle" /\ session.accepted < 2) =>
+        \A mode \in {"normal", "ponder", "infinite", "ponder infinite"},
+           work \in {"none", "depth 0", "nodes 0", "depth 2", "positive", "terminal",
+                     "movetime 0", "own clock 0", "other clock 0",
+                     "movetime 0 with nodes", "own clock 0 with nodes",
+                     "other clock 0 with nodes"} :
+            LET go == <<"go", mode, work>>
+            IN /\ go \in Events
+               /\ CanHandle(session, go)
+               /\ Handle(session, go).phase = "searching"
+
 ReleaseCommandOrder ==
     \A command \in ReleaseCommands :
         (session.phase # "closed" /\ ~WaitingForReport(session)) =>

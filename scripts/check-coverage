@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 import re
 import shlex
-import signal
 from shutil import copyfileobj, rmtree
 import subprocess
 import sys
@@ -19,8 +18,10 @@ from tempfile import TemporaryDirectory, TemporaryFile
 from unittest.mock import MagicMock, patch
 
 sys.dont_write_bytecode = True
-from heavy_check import STOP_SIGNALS, WorkloadInterrupted, check_output, heavy_check_lock, run, workload
-from process_memory import DarwinExecutableLookupError
+from heavy_check import (
+    CURRENT_STOP, GuardFailure, WorkloadInterrupted, check_output, combine_errors, heavy_check_lock, preserve_cleanup,
+    run, stop_signals, workload,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "0.9.2"
@@ -276,7 +277,7 @@ def coverage_result(process, output, diagnostics, root):
 def coverage_report(package, directory, root=ROOT):
     with TemporaryFile() as output:
         with coverage_process(package, directory, root, output, subprocess.PIPE) as process:
-            diagnostics = replay_diagnostics(process.stderr)
+            diagnostics = replay_diagnostics(process.stderr_lines())
             process.wait()
         return coverage_result(process, output, diagnostics, root)
 
@@ -285,44 +286,37 @@ COVERAGE_ERRORS = (OSError, subprocess.CalledProcessError, ValueError, KeyError,
 
 
 class ReportedFailure(Exception):
-    """The failure and any later diagnostics have already been displayed."""
+    """Carry the precedence of a failure already displayed in serial order."""
+
+    def __init__(self, status, error):
+        self.displayed = error.errors if isinstance(error, (GuardFailure, WorkloadInterrupted)) else (error,)
+        super().__init__(status)
 
 
 def report_failure(error):
-    print(f"Could not check region coverage: {error}.", file=sys.stderr)
-    if isinstance(error, subprocess.CalledProcessError):
-        return error.returncode if error.returncode > 0 else 128 - error.returncode
+    failures = error.errors if isinstance(error, (GuardFailure, WorkloadInterrupted)) else (error,)
+    reported = [item for item in failures if isinstance(item, ReportedFailure)]
+    displayed = {(type(item), str(item)) for notice in reported for item in notice.displayed}
+    pending = [item for item in failures
+               if not isinstance(item, ReportedFailure) and (type(item), str(item)) not in displayed]
+    lines = [str(item) for item in pending]
+    if isinstance(error, WorkloadInterrupted):
+        active = CURRENT_STOP.get()
+        if active is not None and active.signum == error.signum:
+            active.reported = True
+        lines.append(error.reason)
+    if lines:
+        message = "\n".join(lines)
+        ending = "" if message.endswith(".") else "."
+        print(f"Could not check region coverage: {message}{ending}", file=sys.stderr)
+    if isinstance(error, WorkloadInterrupted):
+        return 1
+    first = failures[0]
+    if isinstance(first, ReportedFailure):
+        return first.args[0]
+    if isinstance(first, subprocess.CalledProcessError):
+        return first.returncode if first.returncode > 0 else 128 - first.returncode
     return 1
-
-
-@contextmanager
-def defer_replay_interrupt():
-    # Workload handlers interrupt running commands. Once they restore this handler,
-    # finish replaying the drained logs before acting on any further signal.
-    interrupted = None
-    lookup_error = None
-
-    def remember(signum, _frame):
-        nonlocal interrupted
-        if interrupted is None:
-            interrupted = signum
-
-    handlers = {signum: signal.signal(signum, remember) for signum in STOP_SIGNALS}
-    try:
-        yield
-    except DarwinExecutableLookupError as error:
-        lookup_error = error
-        raise
-    except WorkloadInterrupted as error:
-        lookup_error = error.lookup_error
-        raise
-    finally:
-        for signum, handler in handlers.items():
-            signal.signal(signum, handler)
-        if interrupted is not None:
-            if lookup_error is not None:
-                report_failure(lookup_error)
-            raise InterruptedError(f"Heavy check interrupted by signal {interrupted}.")
 
 
 def replay_search(log, reason):
@@ -342,7 +336,7 @@ def workspace_coverage(packages, root, artifacts):
         TemporaryFile() as output,
         TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as search_log,
         TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as later_log,
-        defer_replay_interrupt(),
+        stop_signals() as stop,
     ):
         reason = "finished"
         later_error = None
@@ -364,7 +358,7 @@ def workspace_coverage(packages, root, artifacts):
                         raise
                     except COVERAGE_ERRORS as error:
                         earlier_failed = True
-                        raise ReportedFailure(report_failure(error)) from error
+                        raise ReportedFailure(report_failure(error), error) from error
                     reason = "finished"
                     with redirect_stderr(later_log):
                         try:
@@ -380,6 +374,9 @@ def workspace_coverage(packages, root, artifacts):
                 reason = f"interrupted by a signal (including job time limit or cancellation): {detail}"
                 raise
             finally:
+                if stop.signum is not None:
+                    detail = WorkloadInterrupted(stop.signum).reason
+                    reason = f"interrupted by a signal (including job time limit or cancellation): {detail}"
                 diagnostics = replay_search(search_log, reason)
                 if reason != "finished" and diagnostics[1]:
                     print(diagnostics[1], file=sys.stderr)
@@ -394,20 +391,22 @@ def workspace_coverage(packages, root, artifacts):
             except COVERAGE_ERRORS as error:
                 if later_error is None:
                     raise
-                raise ReportedFailure(report_failure(error)) from error
+                raise ReportedFailure(report_failure(error), error) from error
         finally:
             if after:
                 later_log.seek(0)
                 copyfileobj(later_log, sys.stderr)
                 sys.stderr.flush()
             if later_error is not None:
+                if stop.signum is not None:
+                    raise combine_errors(sys.exc_info()[1], later_error) from None
                 later_status = report_failure(later_error)
             if earlier_failed:
                 print(f"Returning coverage failure for {other_crate}.", file=sys.stderr)
 
         if later_error is not None:
             print(f"Returning coverage failure for {other_crate}.", file=sys.stderr)
-            raise ReportedFailure(later_status)
+            raise ReportedFailure(later_status, later_error)
         return totals | search_totals | later_totals, uncovered | search_uncovered | later_uncovered
 
 
@@ -615,7 +614,7 @@ def flags_self_test(directory):
         process.__enter__.return_value = process
         process.wait.return_value = 0
         process.returncode = 0
-        process.stderr = [
+        process.stderr_lines.return_value = [
             "   Compiling rules v0.1.0\n",
             f"     Running `rustc --crate-name rules crates/rules/src/lib.rs {flags}`\n",
             "test result: ok.\n",
@@ -725,17 +724,16 @@ def artifact_directory(requested):
     if requested is None:
         target = ROOT / "target"
         target.mkdir(exist_ok=True)
-        with TemporaryDirectory(prefix="coverage-", dir=target) as directory:
-            yield Path(directory)
+        directory = TemporaryDirectory(prefix="coverage-", dir=target)
+        with preserve_cleanup(directory.cleanup):
+            yield Path(directory.name)
         return
 
     # Give sccache repeatable Cargo inputs while keeping every report isolated.
     directory = requested.resolve()
     directory.mkdir()
-    try:
+    with preserve_cleanup(lambda: rmtree(directory)):
         yield directory
-    finally:
-        rmtree(directory)
 
 
 def main():
@@ -753,8 +751,7 @@ def main():
             ["cargo", "llvm-cov", "--version"], cwd=ROOT, capture_output=True, text=True
         )
     except OSError as error:
-        print(f"Could not check region coverage: {error}.", file=sys.stderr)
-        return 1
+        return report_failure(error)
     if version.returncode or version.stdout.strip() != f"cargo-llvm-cov {VERSION}":
         print(install, file=sys.stderr)
         return 1
@@ -787,7 +784,13 @@ def main():
 def entry_point():
     try:
         with heavy_check_lock():
-            return main()
+            with stop_signals(report=False) as stop:
+                status = main()
+            if not stop.reported:
+                stop.check()
+            return status
+    except WorkloadInterrupted as error:
+        return report_failure(error)
     except OSError as error:
         print(f"Could not lock region coverage: {error}.", file=sys.stderr)
         return 1

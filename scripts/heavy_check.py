@@ -2,15 +2,18 @@
 
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
+import codecs
 import ctypes
+import io
 from dataclasses import dataclass
 import fcntl
 import os
+import selectors
 from pathlib import Path
 import signal
 import subprocess
 import sys
-from time import sleep
+from time import monotonic, sleep
 
 from process_memory import DarwinExecutableLookupError, WorkloadProcesses
 
@@ -19,16 +22,110 @@ from process_memory import DarwinExecutableLookupError, WorkloadProcesses
 LOCK_PATH = Path("/tmp") / f"fisher-heavy-check-{os.getuid()}.lock"
 CURRENT_LOCK = ContextVar("heavy_check_lock", default=None)
 STOP_SIGNALS = (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)
+CURRENT_STOP = ContextVar("heavy_check_stop", default=None)
+WAIT_SECONDS = 0.1
+
+
+class GuardFailure(OSError):
+    def __init__(self, errors):
+        self.errors = tuple(errors)
+        captured = next((error for error in self.errors
+                         if isinstance(error, subprocess.CalledProcessError)), None)
+        self.output = captured.output if captured is not None else None
+        self.stderr = captured.stderr if captured is not None else None
+        super().__init__("\n".join(str(error) for error in self.errors))
 
 
 class WorkloadInterrupted(InterruptedError):
-    """A stop signal with any earlier executable lookup error from cleanup."""
-
-    def __init__(self, signum, lookup_error=None):
+    def __init__(self, signum, errors=()):
         self.signum = signum
         self.reason = f"Heavy check interrupted by signal {signum}."
-        self.lookup_error = lookup_error
-        super().__init__(*(lookup_error.args if lookup_error is not None else (self.reason,)))
+        self.errors = tuple(errors)
+        captured = next((error for error in self.errors
+                         if isinstance(error, subprocess.CalledProcessError)), None)
+        self.output = captured.output if captured is not None else None
+        self.stderr = captured.stderr if captured is not None else None
+        super().__init__("\n".join([self.reason, *(str(error) for error in self.errors)]))
+        self.errno = next((error.errno for error in self.errors
+                           if isinstance(error, OSError) and error.errno is not None), None)
+
+
+def combine_errors(*errors):
+    """Keep the first stop and each distinct command or cleanup failure."""
+    signum = None
+    failures = {}
+    for error in errors:
+        if error is None:
+            continue
+        if isinstance(error, WorkloadInterrupted) and signum is None:
+            signum = error.signum
+        items = error.errors if isinstance(error, (GuardFailure, WorkloadInterrupted)) else (error,)
+        for item in items:
+            failures.setdefault((type(item), str(item)), item)
+    items = tuple(failures.values())
+    if signum is not None:
+        return WorkloadInterrupted(signum, items)
+    if len(items) < 2:
+        return items[0] if items else None
+    return GuardFailure(items)
+
+
+@contextmanager
+def preserve_cleanup(cleanup):
+    """Run cleanup without displacing an earlier failure."""
+    error = None
+    try:
+        yield
+    except Exception as caught:
+        error = caught
+        raise
+    finally:
+        try:
+            cleanup()
+        except Exception as caught:
+            raise combine_errors(error, caught) from None
+
+
+class Stop:
+    signum = None
+    reported = False
+
+    def record(self, signum):
+        if self.signum is None:
+            self.signum = signum
+
+    def check(self):
+        if self.signum is not None:
+            raise WorkloadInterrupted(self.signum)
+
+
+@contextmanager
+def stop_signals(*, report=True, failure=None):
+    """Share an accepted stop across overlapping workloads and finish restoration."""
+    stop = CURRENT_STOP.get() or Stop()
+    token = CURRENT_STOP.set(stop)
+
+    def accept(signum, _frame):
+        stop.record(signum)
+
+    handlers = {}
+    error = None
+    try:
+        for signum in STOP_SIGNALS:
+            handlers[signum] = signal.signal(signum, accept)
+        yield stop
+    except Exception as caught:
+        error = caught
+        raise
+    finally:
+        try:
+            for signum, handler in handlers.items():
+                signal.signal(signum, handler)
+        finally:
+            CURRENT_STOP.reset(token)
+        if report and stop.signum is not None:
+            command_error = failure() if failure is not None else None
+            raise combine_errors(WorkloadInterrupted(stop.signum), error, command_error) from None
 
 
 @dataclass
@@ -67,37 +164,67 @@ def heavy_check_lock():
 
 
 def drain(child, sampler, targets, *, lookup_error=None):
-    def record_lookup_error(error):
-        nonlocal lookup_error
-        if lookup_error is None:
-            lookup_error = error
-
-    # The group survives its launcher. Also find tests that detached from
-    # the group but still run from one of this workload's target directories.
-    # A failed path lookup leaves ownership uncertain for that PID alone.
+    """Stop the owned group and identified members, retaining cleanup diagnostics."""
+    errors = [lookup_error]
+    unknown_group_stopped = False
+    incomplete_scans = 0
     while True:
         root_pid = child.pid if child.poll() is None else None
-        members = list(sampler.members(root_pid, targets(), on_lookup_error=record_lookup_error))
-        group_alive = sampler.group_alive(child.pid)
-        if not members and root_pid is None and not group_alive:
-            if lookup_error is not None:
-                raise lookup_error
-            return
-        if group_alive:
+        try:
+            members = list(sampler.members(root_pid, targets(), on_lookup_error=errors.append))
+            listed = True
+        except OSError as error:
+            errors.append(error)
+            members, listed = [], False
+        try:
+            group_alive = sampler.group_alive(child.pid)
+        except OSError as error:
+            errors.append(error)
+            group_alive = None
+
+        if listed and group_alive is not None:
+            incomplete_scans = 0
+        else:
+            incomplete_scans += 1
+        if not members and root_pid is None and group_alive is False and listed:
+            break
+
+        denied = False
+        if group_alive or (group_alive is None and not unknown_group_stopped):
             try:
                 os.killpg(child.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            except PermissionError:
-                # On macOS a group that has just exited can still have zombies.
-                if sampler.group_alive(child.pid):
-                    raise
+            except PermissionError as error:
+                try:
+                    empty = not sampler.group_alive(child.pid)
+                except OSError as confirmation:
+                    errors.extend((signal_denial("group", child.pid, error), confirmation))
+                    denied = True
+                else:
+                    if not empty or child.poll() is None:
+                        errors.append(signal_denial("group", child.pid, error))
+                        denied = True
+            if group_alive is None:
+                unknown_group_stopped = True
         for pid, _ in members:
             try:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+            except PermissionError as error:
+                errors.append(signal_denial("member", pid, error))
+                denied = True
+        if denied or incomplete_scans >= 2:
+            break
         sleep(0.025)
+    error = combine_errors(*errors)
+    if error is not None:
+        raise error
+
+
+def signal_denial(kind, pid, error):
+    return PermissionError(error.errno, f"Could not signal {kind} PID {pid}: {error.strerror or error}")
 
 
 def adopt_workload_children():
@@ -123,117 +250,166 @@ def reap_adopted_children(child):
 
 
 def supervise_linux_workload(fd, drained_fd, targets, command):
-    stopped = False
-
-    def stop(_signum, _frame):
-        nonlocal stopped
-        stopped = True
-
-    for signum in STOP_SIGNALS:
-        signal.signal(signum, stop)
-    sampler = WorkloadProcesses(adopter_pid=adopt_workload_children())
-    child = subprocess.Popen(command, start_new_session=True, pass_fds=(fd,))
-    try:
-        while not stopped and child.poll() is None:
+    with stop_signals(report=False) as stop:
+        sampler = WorkloadProcesses(adopter_pid=adopt_workload_children())
+        if stop.signum is not None:
+            return None
+        child = subprocess.Popen(command, start_new_session=True, pass_fds=(fd,))
+        try:
+            while stop.signum is None and child.poll() is None:
+                reap_adopted_children(child)
+                sleep(0.025)
+        finally:
+            drain(child, sampler, lambda: targets)
             reap_adopted_children(child)
-            sleep(0.025)
-    finally:
-        drain(child, sampler, lambda: targets)
-        reap_adopted_children(child)
-    try:
-        os.write(drained_fd, b"1")
-    except BrokenPipeError:
-        # The coverage owner died. Finish cleanup and close our inherited lock.
-        pass
-    status = child.returncode
-    if status < 0:
-        if -status != signal.SIGKILL:
-            signal.signal(-status, signal.SIG_DFL)
-        os.kill(os.getpid(), -status)
-    return status
+        try:
+            os.write(drained_fd, b"1")
+        except BrokenPipeError:
+            # The coverage owner died. Finish cleanup and close our inherited lock.
+            pass
+        status = child.returncode
+        if status < 0:
+            if -status != signal.SIGKILL:
+                signal.signal(-status, signal.SIG_DFL)
+            os.kill(os.getpid(), -status)
+        return status
+
+
+class ActiveWorkload:
+    def __init__(self, child, stop, confirmation):
+        self.child = child
+        self.stop = stop
+        self.confirmed = confirmation is None
+        self.status = None
+        self.output = self.error_output = None
+
+    def __getattr__(self, name):
+        return getattr(self.child, name)
+
+    def wait(self, timeout=None):
+        deadline = monotonic() + timeout if timeout is not None else None
+        while True:
+            remaining = WAIT_SECONDS if deadline is None else max(0, min(WAIT_SECONDS, deadline - monotonic()))
+            try:
+                self.status = self.child.wait(timeout=remaining)
+                return self.status
+            except subprocess.TimeoutExpired:
+                self.stop.check()
+                if deadline is not None and monotonic() >= deadline:
+                    raise
+
+    def communicate(self):
+        while True:
+            try:
+                self.output, self.error_output = self.child.communicate(timeout=WAIT_SECONDS)
+                self.status = self.child.returncode
+                return self.output, self.error_output
+            except subprocess.TimeoutExpired:
+                self.stop.check()
+
+    def failure(self):
+        if self.confirmed and self.status:
+            return subprocess.CalledProcessError(self.status, self.args, self.output, self.error_output)
+        return None
+
+    def stderr_lines(self):
+        """Read available pipe bytes without waiting for a whole line."""
+        stream = self.child.stderr
+        if stream is None:
+            return
+        decoder = io.IncrementalNewlineDecoder(
+            codecs.getincrementaldecoder(stream.encoding)(errors=stream.errors), translate=True,
+        )
+        pending = ""
+        with selectors.DefaultSelector() as ready:
+            ready.register(stream, selectors.EVENT_READ)
+            while True:
+                self.stop.check()
+                if not ready.select(WAIT_SECONDS):
+                    continue
+                self.stop.check()
+                data = os.read(stream.fileno(), 65536)
+                pending += decoder.decode(data, final=not data)
+                while "\n" in pending:
+                    line, pending = pending.split("\n", 1)
+                    yield line + "\n"
+                if not data:
+                    if pending:
+                        yield pending
+                    return
+
+
+def close_process(process):
+    # Popen's context manager waits even after an error. A failed drain can
+    # leave an unconfirmed launcher alive, so only reap an available exit.
+    for stream in (process.stdin, process.stdout, process.stderr):
+        if stream is not None:
+            stream.close()
+    process.poll()
+
+
+def confirm_workload(process, confirmation):
+    if process.poll() is None:
+        process.terminate()
+    process.wait()
+    if confirmation.read(1):
+        return
+    command = process.args
+    if "--package" in command:
+        package = command[command.index("--package") + 1]
+        raise OSError(f"Linux workload supervisor for {package} did not finish cleanup.")
+    raise OSError("Linux workload supervisor did not finish cleanup.")
 
 
 @contextmanager
 def workload(command, *, targets=(), **kwargs):
-    """Keep the lock in the child and drain its workload on handled signals."""
+    """Keep the lock in the launcher and report a stop after cleanup and restoration."""
     lock = CURRENT_LOCK.get()
     if lock is None:
         with subprocess.Popen(command, **kwargs) as child:
             yield child
         return
 
-    child = None
-    interruption = None
-    cleaning_up = False
+    active = None
+    with stop_signals(failure=lambda: active.failure() if active else None) as stop, ExitStack() as stack:
+        confirmation = None
+        if sys.platform == "linux" and targets:
+            read_fd, write_fd = os.pipe()
+            confirmation = stack.enter_context(os.fdopen(read_fd, "rb"))
+            with os.fdopen(write_fd, "wb"):
+                wrapper = [
+                    sys.executable, "-B", __file__, str(lock.fd), str(write_fd), str(len(targets)),
+                    *(str(target) for target in targets), *command,
+                ]
+                stop.check()
+                process = subprocess.Popen(wrapper, start_new_session=True, pass_fds=(lock.fd, write_fd), **kwargs)
+            process.args = command
+        else:
+            sampler = WorkloadProcesses()
+            stop.check()
+            process = subprocess.Popen(command, start_new_session=True, pass_fds=(lock.fd,), **kwargs)
 
-    def interrupted(signum, _frame):
-        nonlocal interruption
-        if interruption is None:
-            interruption = WorkloadInterrupted(signum)
-        if child is not None and not cleaning_up:
-            raise interruption
+        active = ActiveWorkload(process, stop, confirmation)
+        lock.undrained_workloads += 1
 
-    handlers = {signum: signal.signal(signum, interrupted) for signum in STOP_SIGNALS}
-    try:
-        with ExitStack() as stack:
-            confirmation = None
-            if sys.platform == "linux" and targets:
-                # A separate reaper for every coverage workload keeps overlapping
-                # invocations isolated even after their own launchers exit.
-                # Its exit status belongs to the workload. The pipe confirms drain.
-                read_fd, write_fd = os.pipe()
-                confirmation = stack.enter_context(os.fdopen(read_fd, "rb"))
-                with os.fdopen(write_fd, "wb"):
-                    wrapper = [
-                        sys.executable, "-B", __file__, str(lock.fd), str(write_fd), str(len(targets)),
-                        *(str(target) for target in targets), *command,
-                    ]
-                    process = stack.enter_context(subprocess.Popen(
-                        wrapper, start_new_session=True, pass_fds=(lock.fd, write_fd), **kwargs,
-                    ))
-                process.args = command
+        def cleanup():
+            if confirmation is None:
+                drain(process, sampler, lambda: targets)
             else:
-                sampler = WorkloadProcesses()
-                process = stack.enter_context(subprocess.Popen(
-                    command, start_new_session=True, pass_fds=(lock.fd,), **kwargs,
-                ))
-            lock.undrained_workloads += 1
+                confirm_workload(process, confirmation)
+                active.confirmed = True
+            if process.returncode < 0:
+                # A separate compiler can still hold its inherited descriptor.
+                lock.preserve_inherited_lock = True
+            lock.undrained_workloads -= 1
+
+        with preserve_cleanup(lambda: close_process(process)):
             try:
-                child = process
-                if interruption is not None:
-                    raise interruption
-                yield child
-            except WorkloadInterrupted as error:
-                # A nested workload can receive the signal while this one is running.
-                interruption = error
-            finally:
-                cleaning_up = True
-                if confirmation is None:
-                    lookup_error = interruption.lookup_error if interruption is not None else None
-                    try:
-                        drain(process, sampler, lambda: targets, lookup_error=lookup_error)
-                    except DarwinExecutableLookupError as error:
-                        if interruption is not None:
-                            raise WorkloadInterrupted(interruption.signum, error) from error
-                        raise
-                else:
-                    if process.poll() is None:
-                        process.terminate()
-                    process.wait()
-                    if not confirmation.read(1):
-                        if interruption is not None:
-                            raise interruption
-                        raise OSError("Linux workload supervisor did not finish cleanup.")
-                if process.returncode < 0:
-                    # A compiler in a separate group can outlive its launcher.
-                    # It retains the lock through its inherited descriptor.
-                    lock.preserve_inherited_lock = True
-                lock.undrained_workloads -= 1
-                if interruption is not None:
-                    raise interruption
-    finally:
-        for signum, handler in handlers.items():
-            signal.signal(signum, handler)
+                with preserve_cleanup(cleanup):
+                    stop.check()
+                    yield active
+            except Exception as error:
+                raise combine_errors(error, active.failure()) from None
 
 
 def run(command, *, check=False, capture_output=False, **kwargs):
@@ -244,9 +420,9 @@ def run(command, *, check=False, capture_output=False, **kwargs):
     with workload(command, **kwargs) as child:
         stdout, stderr = child.communicate()
         result = subprocess.CompletedProcess(command, child.returncode, stdout, stderr)
-        if check:
-            result.check_returncode()
-        return result
+    if check:
+        result.check_returncode()
+    return result
 
 
 def check_output(command, **kwargs):

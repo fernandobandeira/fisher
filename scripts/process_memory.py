@@ -43,20 +43,23 @@ class DarwinProcesses:
     def pids(self):
         # PROC_RUID_ONLY from <sys/proc_info.h>. Allow for processes born while listing.
         selector, uid = 5, os.getuid()
+        ctypes.set_errno(0)
         size = self.libproc.proc_listpids(selector, uid, None, 0)
         while size > 0:
             buffer = (ctypes.c_int * (size // ctypes.sizeof(ctypes.c_int) + 32))()
+            ctypes.set_errno(0)
             used = self.libproc.proc_listpids(selector, uid, buffer, ctypes.sizeof(buffer))
             if 0 < used < ctypes.sizeof(buffer):
                 return (pid for pid in buffer[:used // ctypes.sizeof(ctypes.c_int)] if pid > 0)
             if used <= 0:
                 break
             size = used
-        raise OSError("libproc could not list mutation workload processes")
+        raise OSError(ctypes.get_errno(), "libproc could not list workload processes")
 
     def live_parent(self, pid):
         # PROC_PIDT_SHORTBSDINFO. The fourth uint32_t is pbsi_status.
         info = (ctypes.c_uint32 * 32)()
+        ctypes.set_errno(0)
         size = self.libproc.proc_pidinfo(pid, 13, 0, info, ctypes.sizeof(info))
         if size >= 4 * ctypes.sizeof(ctypes.c_uint32):
             return info[1] if info[3] != 5 else None  # SZOMB
@@ -64,7 +67,7 @@ class DarwinProcesses:
             return None
         if ctypes.get_errno() == errno.EPERM:
             return None
-        raise OSError(f"libproc could not read process state for PID {pid}")
+        raise OSError(ctypes.get_errno(), f"libproc could not read process state for PID {pid}")
 
     def memory_kib(self, pid):
         usage = RusageInfoV0()
@@ -153,6 +156,15 @@ class WorkloadProcesses:
                     parent = self.platform.live_parent(pid)
                     live = parent is not None
             except (FileNotFoundError, ProcessLookupError, PermissionError):
+                continue
+            except OSError as error:
+                if on_lookup_error is None or isinstance(self.platform, LinuxProcesses):
+                    raise
+                on_lookup_error(error)
+                # On macOS an observed private executable path can establish
+                # ownership even when the process state is unavailable.
+                if targets:
+                    live_pids.append(pid)
                 continue
             if parent is not None:
                 parents[pid] = parent

@@ -9,9 +9,12 @@ import sys
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
-from heavy_check import STOP_SIGNALS, adopt_workload_children, drain, reap_adopted_children
+from heavy_check import (
+    WAIT_SECONDS, adopt_workload_children, close_process, combine_errors, drain,
+    preserve_cleanup, reap_adopted_children, stop_signals,
+)
 from mutation_order import CONFIG as NEXTEST_CONFIG, read_priorities
-from process_memory import DarwinExecutableLookupError, WorkloadProcesses
+from process_memory import WorkloadProcesses
 
 
 MEMORY_POLL_SECONDS = 0.1
@@ -154,94 +157,100 @@ def enforce_limits(processes, limits, report, previous_report, log):
 
 
 def watch(command, output, limits, owner, lock_fd, *, adopter=None):
-    stop_signal = None
+    observed_status = None
 
-    def interrupted(signum, _frame):
-        nonlocal stop_signal
-        stop_signal = signum
+    def failure():
+        if observed_status:
+            return subprocess.CalledProcessError(observed_status, command)
+        return None
 
-    for signum in STOP_SIGNALS:
-        signal.signal(signum, interrupted)
-    sampler = WorkloadProcesses(adopter_pid=adopter)
-    report = output / "mutants.out/outcomes.json"
-    try:
-        stat = report.stat()
-        previous_report = (stat.st_dev, stat.st_ino)
-    except FileNotFoundError:
-        previous_report = None
-    log = output / KILL_LOG
-    try:
-        log.unlink(missing_ok=True)
-        log.open("x").close()
-    except OSError as error:
-        raise ValueError(f"Could not create a fresh watchdog kill log in {output}: {error}") from error
-
-    def check_owner():
-        if stop_signal is not None:
-            raise InterruptedError(f"Mutation watchdog interrupted by signal {stop_signal}.")
-        if os.getppid() != owner:
-            raise InterruptedError("Mutation watchdog lost its wrapper.")
-
-    with TemporaryDirectory(prefix="fisher-mutation-") as temporary:
-        copies = Path(temporary).resolve()
-
-        def targets():
-            return [directory / "target" for directory in copies.iterdir() if directory.is_dir()]
-
-        check_owner()
-        # Cargo runs from each source copy. Override both paths so caller
-        # configuration cannot put executables outside the private copies.
-        # Spawn tests directly so a nextest launcher that fails to exec cannot
-        # look like a test executable returning a nonzero exit code.
-        child = subprocess.Popen(
-            command, start_new_session=True, pass_fds=(lock_fd,),
-            env=mutation_environment(Path.cwd(), copies, os.environ),
-        )
-        lookup_error = None
+    with stop_signals(failure=failure) as stop:
+        sampler = WorkloadProcesses(adopter_pid=adopter)
+        report = output / "mutants.out/outcomes.json"
         try:
-            while child.poll() is None:
-                started = monotonic()
-                check_owner()
+            stat = report.stat()
+            previous_report = (stat.st_dev, stat.st_ino)
+        except FileNotFoundError:
+            previous_report = None
+        log = output / KILL_LOG
+        try:
+            log.unlink(missing_ok=True)
+            log.open("x").close()
+        except OSError as error:
+            raise ValueError(f"Could not create a fresh watchdog kill log in {output}: {error}") from error
+
+        def check_owner():
+            stop.check()
+            if os.getppid() != owner:
+                raise InterruptedError("Mutation watchdog lost its wrapper.")
+
+        temporary = TemporaryDirectory(prefix="fisher-mutation-")
+        with preserve_cleanup(temporary.cleanup):
+            copies = Path(temporary.name).resolve()
+
+            def targets():
+                return [directory / "target" for directory in copies.iterdir() if directory.is_dir()]
+
+            # Each nextest binary starts directly from its private target.
+            environment = mutation_environment(Path.cwd(), copies, os.environ)
+            check_owner()
+            child = subprocess.Popen(
+                command, start_new_session=True, pass_fds=(lock_fd,), env=environment,
+            )
+
+            def cleanup():
+                drain(child, sampler, targets)
                 if adopter is not None:
                     reap_adopted_children(child)
-                processes = list(sampler.sample(child.pid, targets()))
-                enforce_limits(processes, limits, report, previous_report, log)
-                sleep(max(0, started + MEMORY_POLL_SECONDS - monotonic()))
-        except DarwinExecutableLookupError as error:
-            lookup_error = error
-            raise
-        finally:
-            drain(child, sampler, targets, lookup_error=lookup_error)
-            if adopter is not None:
-                reap_adopted_children(child)
-        return child.wait()
+
+            with preserve_cleanup(lambda: close_process(child)):
+                try:
+                    with preserve_cleanup(cleanup):
+                        while True:
+                            if stop.signum is not None:
+                                stop.check()
+                            observed_status = child.poll()
+                            if observed_status is not None:
+                                break
+                            started = monotonic()
+                            check_owner()
+                            if adopter is not None:
+                                reap_adopted_children(child)
+                            processes = list(sampler.sample(child.pid, targets()))
+                            stop.check()
+                            enforce_limits(processes, limits, report, previous_report, log)
+                            sleep(max(0, started + MEMORY_POLL_SECONDS - monotonic()))
+                except Exception as error:
+                    raise combine_errors(error, failure()) from None
+                return child.wait()
 
 
 def supervise(command, cwd, output, process_limit, total_limit, lock_fd):
-    # The supervisor retains a copy of the locked open file description even if
-    # the wrapper is SIGKILLed, and passes it to cargo-mutants.
-    supervisor = None
-    stop_signal = None
-
-    def forward(signum, _frame):
-        nonlocal stop_signal
-        stop_signal = signum
-        if supervisor is not None:
-            supervisor.send_signal(signum)
-
-    handlers = {signum: signal.signal(signum, forward) for signum in STOP_SIGNALS}
-    try:
-        supervisor = subprocess.Popen(
-            [sys.executable, "-B", __file__, str(os.getpid()), str(lock_fd), str(output),
-             str(process_limit), str(total_limit), *command],
-            cwd=cwd, start_new_session=True, pass_fds=(lock_fd,),
-        )
-        if stop_signal is not None:
-            supervisor.send_signal(stop_signal)
-        return supervisor.wait()
-    finally:
-        for signum, handler in handlers.items():
-            signal.signal(signum, handler)
+    # The supervisor keeps the inherited lock even if the wrapper dies.
+    with stop_signals() as stop:
+        arguments = [
+            sys.executable, "-B", __file__, str(os.getpid()), str(lock_fd), str(output),
+            str(process_limit), str(total_limit), *command,
+        ]
+        stop.check()
+        supervisor = subprocess.Popen(arguments, cwd=cwd, start_new_session=True, pass_fds=(lock_fd,))
+        forwarded = False
+        while True:
+            if stop.signum is not None and not forwarded:
+                if supervisor.poll() is None:
+                    supervisor.send_signal(stop.signum)
+                forwarded = True
+            try:
+                status = supervisor.wait(timeout=WAIT_SECONDS)
+                break
+            except subprocess.TimeoutExpired:
+                continue
+        if status < 0:
+            raise OSError(f"Mutation supervisor exited {status} with cleanup unconfirmed.")
+        if status == 1:
+            # The supervisor also uses 1 for its own errors, which it prints.
+            raise OSError("Mutation supervisor reported a failure. See the diagnostic above.")
+        return status
 
 
 if __name__ == "__main__":
@@ -253,4 +262,7 @@ if __name__ == "__main__":
     except (OSError, ValueError, KeyError) as error:
         print(error, file=sys.stderr)
         status = 1
+    else:
+        if status == 1:
+            print("cargo-mutants exited 1.", file=sys.stderr)
     sys.exit(status if status >= 0 else 128 - status)

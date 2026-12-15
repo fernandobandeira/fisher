@@ -1,0 +1,836 @@
+#!/usr/bin/env python3
+"""Compare the coverage and mutation guards with the staged cancellation cases."""
+import argparse
+import ast
+from contextlib import ExitStack
+from dataclasses import dataclass, field
+import errno
+import hashlib
+from itertools import product
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory, TemporaryFile
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS / "fixtures"))
+from guard_processes import (
+    LIST_CAPTURE, LOG_LINES, OUTPUT, PEER_SETUP, TERM, TERMINATING,
+    FixtureError, Guards, World, watchdog,
+)
+
+
+BLOB = "f464d85a38ec82c50a59e7c39dc3c1ca0c44da80"
+STOP_WORD = r"\b(?:interrupted|cancel(?:led|ed|lation))\b"
+TERM_WORD = r"\b(?:signal\s+15|SIGTERM)\b"
+STOP = re.compile(rf"(?:{STOP_WORD}.{{0,110}}{TERM_WORD}|{TERM_WORD}.{{0,110}}{STOP_WORD})", re.I)
+
+
+@dataclass(frozen=True)
+class Case:
+    name: str
+    scope: str
+    stop: str
+    input: str
+    result: str
+    status: str
+    causes: str
+    effect: str
+    replay: str
+    lock: str
+
+    @property
+    def key(self):
+        return "/".join((self.name, self.scope, self.stop, self.input))
+
+    @property
+    def events(self):
+        return self.input.split("+")
+
+    def linux_completion(self, label):
+        """Return the mock acknowledgement and status for this child alone."""
+        if "search-no-confirm-9" in self.events and label == "search":
+            return False, -9
+        if "peer-no-confirm-9" in self.events and label == self.scope:
+            return False, -9
+        if self.scope in {"linux-crate", "linux-capture"}:
+            return {
+                "no-confirm-9": (False, -9),
+                "no-confirm67": (False, 67),
+                "confirmed-9": (True, -9),
+                "confirmed67": (True, 67),
+            }[self.input]
+        return True, 67 if "peer67" in self.events and label == self.scope else 0
+
+
+def load_cases():
+    path = SCRIPTS.parent / "expectations" / "guard-cancellation.tsv"
+    data = path.read_bytes()
+    header = ("blob %s\0" % len(data)).encode()
+    if hashlib.sha1(header + data).hexdigest() != BLOB:
+        raise FixtureError("guard cancellation data differs from its staged blob")
+    names = set()
+    cases = []
+    for record in data.decode().splitlines():
+        if not record or record.startswith("#"):
+            continue
+        name, scope, stop, inputs, *expected = record.split("\t")
+        if name in names or len(expected) != 6:
+            raise FixtureError("invalid or duplicated guard cancellation row: " + name)
+        names.add(name)
+        for combination in product(*(part.split("|") for part in (scope, stop, inputs))):
+            cases.append(Case(name, *combination, *expected))
+    if len(names) != 67 or len(cases) != 154 or len({case.key for case in cases}) != 154:
+        raise FixtureError("expected 67 rows and 154 distinct guard cancellation combinations")
+    return cases
+
+
+def lifecycle(w, _stack):
+    h = w.g.h
+    if w.case.scope == "run":
+        h.run(["fixture"], check=True)
+    else:
+        with h.workload(["fixture"]) as child:
+            child.wait()
+    if w.case.stop == "after-restore":
+        w.deliver("after-restore", phase={"depth": w.signals.depths()})
+    return 0
+
+
+def wait_case(w, _stack):
+    targets = (w.root / "direct-target",) if w.linux else ()
+    with w.g.h.workload(["fixture"], targets=targets, env={"CARGO_TARGET_DIR": str(w.root / "direct-target")}) as child:
+        child.wait()
+    return 0
+
+
+def capture(w, stack):
+    c, h, m = w.g.c, w.g.h, w.g.m
+    scope = w.case.scope
+    if scope == "llvm-cov-version":
+        stack.enter_context(patch.object(sys, "argv", [str(c.__file__)]))
+        return c.main()
+    if scope == "mutants-version":
+        m.check_version()
+    elif scope == "nextest-version":
+        m.check_nextest_version()
+    elif scope == "metadata":
+        m.workspace_metadata()
+    elif scope == "linux-capture":
+        h.run(["cargo", "metadata"], targets=(w.root / "metadata",), check=True, capture_output=True)
+    else:
+        raise FixtureError("unknown capture entry point: " + scope)
+    return 0
+
+
+def inner(w, _stack):
+    read_fd, write_fd = os.pipe()
+    try:
+        return w.g.h.supervise_linux_workload(w.lock_fd, write_fd, (), ["fixture"])
+    finally:
+        os.close(read_fd)
+        os.close(write_fd)
+
+
+def wrapper(w, stack):
+    m = w.g.m
+    if w.case.name not in {"death", "death-stop", "ordinary-mutation", "path", "forward"}:
+        result = w.g.w.supervise(["fixture"], w.root, w.root, 1000, 10000, w.lock_fd)
+        if w.case.stop == "after-restore":
+            w.deliver("after-restore", phase={"depth": w.signals.depths()})
+        return result
+
+    def read_verdict(*_a, **_k):
+        w.verdict = True
+        return []
+
+    stack.enter_context(patch.object(m, "total_limit_kib", lambda: 10000))
+    stack.enter_context(patch.object(m, "read_results", read_verdict))
+    args = SimpleNamespace(output=w.root / "reports", shard=None, diff=None, jobs=1, scope=())
+    m.run_mutants(args, w.lock_fd, root=w.root)
+    return 0
+
+
+def coverage(w, stack):
+    c = w.g.c
+    if w.case.name in {"gone", "live"}:
+        # Drive cleanup before the normal report wait. The denial race
+        # requires a launcher whose exit has not been reaped.
+        try:
+            with TemporaryFile() as output:
+                with c.coverage_process("bench", w.root / "bench", c.ROOT, output, subprocess.PIPE):
+                    pass
+        except OSError as error:
+            return c.report_failure(error)
+        return 0
+    if w.case.scope == "linux-crate":
+        packages = {"bench": "bench"}
+    elif w.case.scope in {"bench", "xtask"}:
+        packages = {"search": "search", w.case.scope: w.case.scope}
+    elif w.case.scope == "bench+xtask":
+        packages = {label: label for label in ("bench", "search", "xtask")}
+    elif w.case.scope == "search":
+        packages = {"search": "search"}
+    else:
+        packages = {"bench": "bench"}
+    if w.case.name in {"prepare", "prepare-peer"}:
+        original = c.coverage_environment
+
+        def environment(directory):
+            w.preparing_crate = directory.name
+            if w.case.name == "prepare-peer":
+                w.peer_setup_stop("environment")
+            elif directory.name == "search":
+                w.deliver("environment")
+            return original(directory)
+
+        stack.enter_context(patch.object(c, "coverage_environment", environment))
+    if w.case.name == "between-peers":
+        original_report = c.coverage_report
+
+        def report(package, *args, **kwargs):
+            before = w.signals.handlers.copy()
+            result = original_report(package, *args, **kwargs)
+            if package == "bench":
+                w.bench_handlers_restored = before == w.signals.handlers
+                w.peer_setup_stop("between-peers")
+            return result
+
+        stack.enter_context(patch.object(c, "coverage_report", report))
+    if w.case.name == "remove-coverage":
+        original_remove = c.rmtree
+
+        def remove(path):
+            original_remove(path)
+            raise OSError(errno.EIO, "fixture directory removal failed")
+
+        stack.enter_context(patch.object(c, "rmtree", remove))
+    directory = w.root / "coverage"
+    # Keep the real coverage caller, report parsing, error handling and replay.
+    # The pinned version and unrelated checkout inputs are supplied at their APIs.
+    original_run = c.run
+
+    def run(command, **kwargs):
+        if command == ["cargo", "llvm-cov", "--version"]:
+            return subprocess.CompletedProcess(command, 0, f"cargo-llvm-cov {c.VERSION}", "")
+        return original_run(command, **kwargs)
+
+    def compare(*_args):
+        w.verdict = True
+        return ["fixture coverage verdict"], []
+
+    stack.enter_context(patch.object(c, "run", run))
+    stack.enter_context(patch.object(c, "compare", compare))
+    stack.enter_context(patch.object(c, "test_layout_problems", lambda _root: []))
+    stack.enter_context(patch.object(c, "workspace_packages", lambda: packages))
+    stack.enter_context(patch.object(sys, "argv", [str(c.__file__), "--artifacts", str(directory)]))
+    return c.main()
+
+
+# Use explicit row dispatch. A new row must choose its guard entry point.
+GROUPS = (
+    ("lifecycle", {
+        "late": "lifecycle", "after": "lifecycle", "normal": "lifecycle",
+        "wait": "wait", "capture": "capture", "final": "watch", "complete": "watch",
+        "prepare": "coverage", "inner": "inner", "environment": "watch", "install": "wrapper",
+        "forward": "wrapper", "prepare-peer": "coverage", "between-peers": "coverage",
+    }),
+    ("linux-status", {
+        "lost-search": "loss", "lost-peer": "loss", "missing": "linux", "missing-stop": "linux",
+        "confirmed": "linux", "confirmed-stop": "linux", "ordinary": "linux", "ordinary-stop": "linux",
+        "death": "wrapper", "death-stop": "wrapper", "ordinary-mutation": "wrapper",
+    }),
+    ("coverage-and-capture", {
+        "peer": "coverage", "peer-stop": "coverage", "peer-lost": "coverage", "search-stop": "coverage",
+        "search-log": "coverage", "invalid": "coverage", "data": "coverage", "flags": "coverage",
+        "command": "capture", "command-stop": "capture", "command-control": "capture",
+        "cancelled": "capture", "remove-coverage": "coverage", "remove-mutation": "watch",
+        "peer-read": "coverage", "command-list": "capture", "command-list-stop": "capture",
+        "cancelled-list": "capture",
+    }),
+    ("darwin", {
+        "state": "darwin", "launcher": "darwin", "worker": "darwin", "listing": "darwin",
+        "persistent": "darwin", "no-stop": "darwin", "no-stop-list": "darwin",
+        "tolerated": "darwin", "path-control": "darwin", "path": "darwin", "unreadable": "darwin",
+        "overlap": "coverage", "overlap-list": "coverage", "overlap-persistent": "coverage",
+        "replay": "coverage", "repeat": "darwin", "nested": "coverage", "distinct": "darwin",
+        "gone": "coverage", "live": "coverage", "unclear-list": "coverage", "unclear-state": "coverage",
+        "denied-group": "coverage", "denied-member": "coverage",
+    }),
+)
+OPERATIONS = {
+    "lifecycle": lifecycle, "wait": wait_case, "capture": capture, "inner": inner,
+    "watch": watchdog, "wrapper": wrapper, "coverage": coverage, "loss": coverage,
+}
+
+
+def route(case, method):
+    if method in {"lifecycle", "darwin"} and case.scope == "mutation-wrapper":
+        return "wrapper"
+    if method == "linux":
+        return "capture" if case.scope == "linux-capture" else "coverage"
+    if method == "darwin":
+        return "watch" if case.scope in {"mutation", "watchdog"} else "coverage"
+    return method
+
+
+def ordered(values, text):
+    cursor = 0
+    for value in values:
+        found = text.find(value, cursor)
+        if found < 0:
+            return False
+        cursor = found + len(value)
+    return True
+
+
+def issue_names(w, message):
+    # Parse operator-facing diagnostic lines. Each line can preserve an
+    # independent cause. Repetitions are retained for the staged comparison.
+    found = []
+    for line in re.split(r"[;\n]|\s+and\s+(?=libproc could)", message, flags=re.I):
+        lower = line.lower()
+        if re.search(r"(?:supervis|cleanup).*(?:unconfirmed|confirmation|did not finish cleanup)", lower):
+            source = next((crate for crate in ("search", w.case.scope)
+                           if re.search(r"\b" + re.escape(crate) + r"\b", lower)
+                           and crate in {"search", "bench", "xtask"}), None)
+            if w.kind == "wrapper":
+                source = None
+            found.append(("peer" if source in {"bench", "xtask"} else source) + "-unconfirmed"
+                         if source else "unconfirmed")
+        if "expecting value" in lower or "invalid json" in lower:
+            found.append("invalid-json")
+        if "missing-data" in lower or re.search(r"['\"]data['\"]", lower):
+            found.append("missing-data")
+        if "without -clink-dead-code" in lower:
+            found.append("missing-link-dead-code")
+        if "directory removal" in lower:
+            found.append("remove-error")
+        pid_match = re.search(r"\bpid\s+(\d+)", lower)
+        pid = int(pid_match[1]) if pid_match else None
+        reported_errno = next((value for value in ("EIO", "EBUSY", "ESRCH", "ENOENT", "EPERM", "EACCES")
+                               if names_errno(lower, value)), None)
+        operation = None
+        if "group" in lower and any(word in lower for word in ("denied", "eperm", "signal group",
+                                                               "signal process group", "killpg")):
+            operation = "group"
+        elif "member" in lower and any(word in lower for word in ("denied", "eperm", "signal", "cleanup")):
+            operation = "member"
+        elif "list" in lower and ("proc" in lower or "workload" in lower):
+            operation = "list"
+        elif ("state" in lower or "proc_pidinfo" in lower) and pid is not None:
+            launcher = w.children[0].pid if w.children else 100
+            operation = {launcher: "launcher-state", launcher + 2: "worker-state"}.get(pid, f"state{pid}")
+        elif ("path" in lower or "executable" in lower) and pid is not None:
+            launcher = w.children[0].pid if w.children else 100
+            operation = "detached-path" if pid == launcher + 2 else f"path{pid}"
+        if operation is not None:
+            found.append(operation + "-" + (reported_errno or "errno-missing"))
+        elif reported_errno == "EPERM":
+            found.append("unattributed-EPERM")
+    return found
+
+
+def names_errno(text, value):
+    number = getattr(errno, value)
+    return bool(re.search(r"\b" + value.lower() + r"\b", text)
+                or f"errno {number}]" in text or os.strerror(number).lower() in text)
+
+
+def command_source(args):
+    if isinstance(args, str):
+        import shlex
+        args = shlex.split(args)
+    if not args or Path(args[0]).name != "cargo":
+        return "other-command", None
+    if len(args) > 1 and args[1] == "llvm-cov" and "--package" in args:
+        index = args.index("--package") + 1
+        return "coverage", args[index] if index < len(args) else None
+    if len(args) > 1 and args[1] == "metadata":
+        return "metadata", None
+    if len(args) > 1 and args[1] == "mutants":
+        return "cargo-mutants", None
+    return "cargo", None
+
+
+def encode_status(w, source, package, status):
+    label = package if source == "coverage" else source
+    if source == "coverage":
+        if package == "search" and w.case.scope != "linux-crate":
+            label = "search"
+        elif package == w.case.scope and w.case.scope in {"bench", "xtask"}:
+            label = "peer"
+        elif package == "bench" and w.case.scope == "linux-crate":
+            label = "launcher"
+        else:
+            return f"package:{package}{status}"
+    elif source == "metadata" and w.case.scope == "linux-capture":
+        label = "launcher"
+
+    if w.linux and (source in {"coverage", "metadata"} or label == "launcher"):
+        supervisor = package or ("metadata" if w.case.scope == "linux-capture" else "bench")
+        if not any((owner, event, ack, value) == (supervisor, "read", True, status)
+                   for owner, event, ack, value in w.confirmation_events):
+            return f"unconfirmed-{label}{status}"
+    return f"{label}{status}"
+
+
+CPE_RENDERED = re.compile(
+    r"""Command ['"]?(\[.*?\])['"]?.*?(?:non-zero exit status (-?\d+)|Signals\.SIG\w+: (\d+))""",
+)
+REPORTED = re.compile(
+    r"\b(?P<source>cargo[- ]mutants|cargo(?: llvm-cov(?: for (?P<package>[\w-]+))?"
+    r"| command)?|metadata|launcher|search|peer|supervisor)\b"
+    r"(?:(?:\s+(?:was|has|the|coverage|command|process))+)?\s+"
+    r"(?:(?:was )?(?:killed|terminated|died)\s+(?:by|with)\s+signal\s+(?P<signal>\d+)"
+    r"|(?:exited|exit|status|returned)(?:\s+(?:with|exit|status|code))*\s*[:=]?\s*(?P<code>-?\d+))",
+    re.I,
+)
+
+
+def observed_status(w, message, error):
+    records = []
+
+    def add(source, package, status):
+        record = (source, package, status)
+        if record not in records:
+            records.append(record)
+
+    if isinstance(error, subprocess.CalledProcessError):
+        add(*command_source(error.cmd), error.returncode)
+    for line in message.splitlines():
+        remainder = line
+        for claim in CPE_RENDERED.finditer(line):
+            cmd = ast.literal_eval(claim[1])
+            code = int(claim[2]) if claim[2] else -int(claim[3])
+            add(*command_source(cmd), code)
+        remainder = CPE_RENDERED.sub("", remainder)
+        for claim in REPORTED.finditer(remainder):
+            source, package = claim["source"].lower(), claim["package"]
+            if source.startswith("cargo llvm-cov"):
+                source = "coverage" if package else "cargo"
+            elif source in {"cargo command", "cargo"}:
+                source = "cargo"
+            elif source == "cargo mutants":
+                source = "cargo-mutants"
+            elif source in {"search", "peer"}:
+                package = "search" if source == "search" else w.case.scope
+                # Bare 'peer' does not identify a package.
+                if source == "search":
+                    source = "coverage"
+                else:
+                    source, package = "unidentified-peer", None
+            status = -int(claim["signal"]) if claim["signal"] else int(claim["code"])
+            add(source, package, status)
+    return [encode_status(w, *claim) for claim in records], records
+
+
+def capture_retained(error):
+    # Access what the caller receives. Exception context alone can be
+    # suppressed by the guard and is not its reporting interface.
+    if error is None:
+        return False
+    return getattr(error, "output", None) in {OUTPUT[0], OUTPUT[0].encode()}
+
+
+@dataclass
+class Observed:
+    result: str
+    statuses: list = field(default_factory=list)
+    causes: list = field(default_factory=list)
+    effects: set = field(default_factory=set)
+    replay: str = "-"
+    lock: str = "-"
+    callback_safe: bool = True
+    restored: bool = True
+    delivered: list = field(default_factory=list)
+    post_stop_launches: list = field(default_factory=list)
+    unsafe_actions: list = field(default_factory=list)
+    verdict: bool = False
+    exit_code: object = None
+    missing_sessions: list = field(default_factory=list)
+    repeated_denials: list = field(default_factory=list)
+    status_claims: list = field(default_factory=list)
+    remaining_owned: list = field(default_factory=list)
+    denial_issue: str = ""
+
+
+def effects(w, observed, message):
+    children = [child for child in w.children + w.nested_children if child.label != "supervisor"]
+    actions = {(item["action"], item["pid"]) for item in w.actions
+               if item["owned"] and item["supported"] and item["signal"] in TERMINATING}
+    cleaned = any(entry.startswith(("drain-enter:", "confirmation-read", "supervisor/drain-enter:"))
+                  for entry in w.trace)
+    safe = all(item["owned"] and item["supported"] for item in w.actions)
+    all_groups_drained = children and all(
+        child.returncode is not None and child.pid + 1 in w.dead for child in children
+    )
+    all_workers_drained = children and all(child.pid + 2 in w.dead for child in children)
+    result = observed.effects
+    if observed.restored:
+        result.add("restored")
+    if w.signals.previous_calls == 1 and observed.restored:
+        result.add("previous")
+    if (not w.children and not w.nested_children) or (
+            w.case.name in PEER_SETUP and w.accepted_at is not None and not observed.post_stop_launches):
+        result.add("no-launch")
+    if (w.forward_events == [{"signal": int(TERM), "in_handler": False, "live": True}]
+            and any(child.label == "supervisor" and child.reaped for child in w.children)):
+        result.add("forward")
+    if cleaned and w.forced_unwind is None and not w.verdict:
+        result.add("prompt")
+    if w.case.name in PEER_SETUP:
+        search = next((child for child in children if child.label == "search"), None)
+        if search is not None and search.reaped and safe and w.forced_unwind is None:
+            if w.linux:
+                if any(owner == "search" and event == "read" and ack for owner, event, ack, _ in w.confirmation_events):
+                    result.add("drain")
+            elif {search.pid + 1, search.pid + 2} <= w.dead:
+                result.add("drain")
+    elif safe and ((all_groups_drained and all_workers_drained and w.forced_unwind is None)
+                 or (any(event == "read" and ack for _, event, ack, _ in w.confirmation_events)
+                     and w.forced_unwind is None)):
+        result.add("drain")
+    if safe and all_groups_drained and w.forced_unwind is None:
+        if all(child.pid + 2 not in w.dead for child in children):
+            result.add("bounded")
+    if w.kind == "loss" and len(children) == 2:
+        survivor = w.case.scope if w.case.name == "lost-search" else "search"
+        if any(child.label == survivor and (child.forwarded or ("group", child.pid) in actions)
+               for child in children):
+            result.add("survivor")
+    if not observed.statuses:
+        result.add("no-attribution")
+    if w.error is None and w.code is not None and observed.result != "interrupted":
+        result.add("normal-return")
+    if not w.verdict and w.code != 0:
+        result.add("no-verdict")
+    if observed.result != "pass" and observed.replay != "-" and not w.verdict:
+        result.add("keep-report")
+    if observed.statuses == ["peer67"] and observed.replay == "full" and len(children) == 2:
+        if w.case.scope == "bench" and "stopped because an earlier crate failed" in message:
+            result.add("serial-order")
+        elif w.case.scope == "xtask" and "wait:search" in w.trace and "output (finished)" in message:
+            result.add("serial-order")
+    if capture_retained(w.error):
+        result.add("keep-output")
+    denials = [i for i, entry in enumerate(w.darwin.operations) if entry[0] == "denial"]
+    if len(denials) == 1:
+        operations = w.darwin.operations
+        denied = denials[0]
+        pid = operations[denied][1]
+        # Distinguish the immediate confirmation from the next ordinary
+        # drain iteration, which has its own group and member checks.
+        remaining = operations[denied + 1:]
+        if remaining and remaining[0] == ("group-query", pid, None):
+            first_members_scan = next((index for index, op in enumerate(remaining[1:], 1)
+                                       if op == ("list", None, True) and index > 1), len(remaining))
+            if sum(op == ("group-query", pid, None) for op in remaining[:first_members_scan]) == 1:
+                if w.case.name != "gone" or any(child.pid == pid and child.reaped for child in children):
+                    result.add("recheck")
+    if children and w.forced_unwind is None and all(
+        child.streams_closed and not child.unbounded_cleanup_waits
+        and (child.returncode is None or child.reaped) for child in children
+    ):
+        result.add("no-block")
+    if safe and children:
+        retained_member = children[0].pid + (3 if w.case.name == "denied-member" else 2)
+        attempted = ("member", retained_member) in actions
+        if w.case.name == "denied-member":
+            attempted = attempted and any(
+                event["action"] == "member" and event["pid"] == children[0].pid + 2 for event in w.darwin.denials
+            )
+        if attempted:
+            result.add("others")
+
+
+def denial_observation(w):
+    row = w.case.name
+    if row not in {"gone", "live", "unclear-list", "unclear-state", "denied-group", "denied-member"}:
+        return {}
+    target = "member" if row == "denied-member" else "group"
+    events = [event for event in w.darwin.denials if event["action"] == target and event["signal"] in TERMINATING]
+    if not events:
+        blocking = {"denied-group": ("state", 41, "EIO"), "unclear-list": ("list", None, "EIO")}.get(row)
+        if blocking in w.darwin.lookup_failures:
+            return {"prevented_by": blocking}
+        return {"issue": f"the {target} permission fault was never reached"}
+    if row in {"gone", "live"}:
+        if events[0]["reaped_launcher"] or not events[0]["live_launcher"]:
+            return {"issue": "the launcher was already reaped or exited at denial"}
+    return {"observed": events}
+
+
+def observe(w):
+    stderr = w.stderr.getvalue()
+    # Coverage prints many failures inside main. For uncaught library failures,
+    # examine what the actual caller received as well as its stderr.
+    message = stderr + (str(w.error) + "\n" if w.error is not None else "")
+    status_message = stderr if isinstance(w.error, subprocess.CalledProcessError) else message
+    interrupted = bool(STOP.search(message))
+    if w.blocked or w.forced_unwind:
+        result = "blocked"
+    elif interrupted and (w.error is not None or w.code != 0):
+        result = "interrupted"
+    elif w.error is not None or (w.code is not None and w.code != 0):
+        result = "fail"
+    elif w.code == 0:
+        result = "pass"
+    elif w.kind == "inner" and w.code is None and not w.children:
+        result = "no-result"
+    else:
+        raise FixtureError("entry point produced neither a return value nor a reported error")
+    lock = "-"
+    if w.lock_phases:
+        before, after = w.lock_phases
+        lock = (
+            ("released" if w.inherited is not None else "free") if before and after
+            else "held" if not before and after else "stale"
+        )
+    start = re.search(r"--- search coverage output \((.*?)\) ---", stderr)
+    replay = "-"
+    if start:
+        ordered_lines = LOG_LINES if any(child.label == "search" for child in w.children) else ()
+        replay_lines = (*ordered_lines, "--- end of search coverage output ---")
+        body = stderr[start.end():]
+        if ordered(replay_lines, body) and all(body.count(line) == 1 for line in replay_lines):
+            # "full" allows a stop arriving inside this replay. A preexisting
+            # accepted stop additionally requires its signal in the opening label.
+            replay = "signal" if STOP.search(start[1]) else "full"
+        else:
+            replay = "truncated"
+    temporary_handlers = w.kind not in {"inner", "watch"}
+    statuses, claims = observed_status(w, status_message, w.error)
+    observed = Observed(result, statuses, issue_names(w, message),
+                        replay=replay, lock=lock,
+                        callback_safe=not (w.signals.raised or w.signals.reentered),
+                        restored=not temporary_handlers or w.signals.handlers == w.signals.default,
+                        delivered=w.delivered[:],
+                        post_stop_launches=[] if w.accepted_at is None else [
+                            child.label for child in w.children[w.accepted_at:]
+                        ],
+                        unsafe_actions=[item for item in w.actions if not item["owned"] or not item["supported"]],
+                        verdict=w.verdict, exit_code=w.code, status_claims=claims,
+                        remaining_owned=[child.label for child in w.children
+                                         if not w.linux and child.label != "supervisor"
+                                         and (child.pid + 1 not in w.dead or
+                                              (child.label in w.private_target_labels and child.pid + 2 not in w.dead))
+                                         and (
+                                             (result == "pass" and w.case.name in {"normal", "complete"})
+                                             or w.case.name == "peer"
+                                         )],
+                        denial_issue=denial_observation(w).get("issue", ""),
+                        missing_sessions=[(role, label) for role, label, session in w.launches if not session],
+                        repeated_denials=sorted({
+                            (event["action"], event["pid"]) for event in w.darwin.denials
+                            if event["signal"] in TERMINATING and any(
+                                action["action"] == event["action"] and action["pid"] == event["pid"]
+                                and action["signal"] in TERMINATING
+                                for action in w.actions[event["action_index"] + 1:]
+                            )
+                        }))
+    effects(w, observed, message)
+    return observed, message
+
+
+def compare(case, got, *, path_encountered=True):
+    expected_values = {
+        "result": case.result,
+        "statuses": [] if case.status == "-" else case.status.split("+"),
+        "causes": [] if case.causes == "-" else case.causes.split("+"),
+        "replay": case.replay,
+        "lock": case.lock,
+    }
+    if case.name == "cancelled" and not path_encountered:
+        # The follow-up notes require preserving the earlier path case only
+        # when a path lookup occurred. No otherwise unnecessary scan is due.
+        expected_values["causes"] = []
+    differences = {}
+    for name, value in expected_values.items():
+        actual = getattr(got, name)
+        if (name in {"result", "lock"} and value == "-"):
+            continue
+        if name == "replay" and value == "full" and actual == "signal":
+            continue
+        if actual != value:
+            differences[name] = [value, actual]
+    for effect in case.effect.split("+"):
+        if effect != "-" and effect not in got.effects:
+            differences["effect:" + effect] = [True, False]
+    if not got.callback_safe:
+        differences["callback"] = ["record only", "raised or reentered"]
+    if not got.restored:
+        differences["handlers"] = ["previous handlers restored", "different handlers remain"]
+    expected_deliveries = (
+        [] if case.stop == "-" else ["active", "replay"] if case.stop == "active-and-replay" else [case.stop]
+    )
+    if got.delivered != expected_deliveries:
+        differences["delivery"] = [expected_deliveries, got.delivered]
+    if got.post_stop_launches:
+        differences["post-stop-launch"] = [[], got.post_stop_launches]
+    if got.unsafe_actions:
+        differences["unsafe-actions"] = [[], got.unsafe_actions]
+    if got.missing_sessions:
+        differences["new-session"] = [[], got.missing_sessions]
+    if got.repeated_denials:
+        differences["repeated-denial"] = [[], got.repeated_denials]
+    if got.remaining_owned:
+        differences["remaining-owned"] = [[], got.remaining_owned]
+    if got.denial_issue:
+        differences["denial"] = ["reached or explicitly prevented", got.denial_issue]
+    if got.verdict and case.result in {"fail", "interrupted"}:
+        differences["verdict"] = [False, True]
+    if case.scope == "linux-crate" and case.stop == "-" and case.status.startswith("launcher"):
+        status = int(case.status[len("launcher"):])
+        code = status if status > 0 else 128 - status
+        if got.exit_code != code:
+            differences["exit-code"] = [code, got.exit_code]
+    if case.name == "peer" and got.exit_code != 67:
+        differences["exit-code"] = [67, got.exit_code]
+    if case.name in {"missing", "missing-stop"} and got.exit_code in {67, 137, -9}:
+        differences["exit-code"] = ["guard failure without launcher status", got.exit_code]
+    return differences
+
+
+def reject_process_api(event, _args):
+    if event in {"subprocess.Popen", "os.system", "os.fork", "os.forkpty", "os.exec",
+                 "os.posix_spawn", "os.kill", "os.killpg", "os.spawn"}:
+        raise FixtureError("real process API prohibited: " + event)
+
+
+def verify_overlap_schedule(w):
+    # This second, explicit description comes from the three input rows.
+    # Review both the scheduled completion and the actual pipe observations.
+    case = w.case
+    if case.name not in {"lost-search", "lost-peer", "peer-lost"}:
+        return False
+    expected = {
+        "lost-search": {"search": (False, -9), case.scope: (True, 0)},
+        "lost-peer": {"search": (True, 0), case.scope: (False, -9)},
+        "peer-lost": {"search": (False, -9), case.scope: (True, 67)},
+    }[case.name]
+    planned = [(label, (ack, status)) for label, event, ack, status in w.confirmation_events
+               if event == "planned"]
+    if len(planned) != 2 or dict(planned) != expected:
+        raise FixtureError("overlap completion schedule disagrees with staged input: " + repr(planned))
+    for label, event, ack, _status in w.confirmation_events:
+        if event in {"closed", "read"} and expected[label][0] != ack:
+            raise FixtureError("overlap confirmation differs at the pipe boundary: " + repr(w.confirmation_events))
+    return True
+
+
+def verify_injection_phase(w):
+    point = w.case.stop
+    if point in {"restore", "partial", "after-restore"} and point in w.delivered:
+        phase = w.delivery_phases[point]
+        depth = phase["depth"]
+        if point == "restore":
+            valid = all(depth.values()) and len(set(depth.values())) == 1
+        elif point == "partial":
+            valid = depth["SIGHUP"] + 1 == depth["SIGTERM"] == depth["SIGINT"]
+        else:
+            valid = not any(depth.values())
+        if not valid:
+            raise FixtureError("wrong restoration boundary: " + repr(phase))
+    if w.case.name == "final" and point == "drain" and point in w.delivered:
+        start = w.trace.index("drain-enter:fixture")
+        stop = w.trace.index("stop:drain")
+        end = w.trace.index("drain-exit:fixture")
+        if not start < stop < end:
+            raise FixtureError("watchdog injection was outside actual drain")
+
+
+def verify_added_injection(w):
+    name = w.case.name
+    if name in PEER_SETUP:
+        phase = w.delivery_phases.get(w.case.stop)
+        if phase is None:
+            # Preserve the runner outcome and label the blocked injection.
+            # The normal delivery comparison already rejects this row.
+            return
+        wanted = ["search", "bench"] if name == "between-peers" else ["search"]
+        if (not phase["search_live"] or phase["launches_before_stop"] != wanted
+                or phase["peer"] != ("xtask" if name == "between-peers" else w.case.scope)):
+            raise FixtureError("stop reached a different peer setup schedule: " + repr(phase))
+        if name == "between-peers" and not (
+            phase["bench_status"] == 0 and phase["bench_reaped"] and phase["bench_handlers_restored"]
+        ):
+            raise FixtureError("bench had not finished with its prior handlers restored")
+    if name == "forward":
+        phase = w.delivery_phases.get("active", {})
+        if phase.get("boundary") not in {"poll", "wait", "timed wait"} or not phase.get("supervisor_live"):
+            raise FixtureError("stop was not injected while waiting for the held supervisor")
+    elif name == "peer-read":
+        phase = w.delivery_phases.get("reading")
+        if (phase is None or phase.get("boundary") not in {"stderr.readline", "stderr.readiness", "stderr.raw-read"}
+                or not all(phase.get(key) for key in ("writer_open", "search_live", "peer_live"))):
+            raise FixtureError("peer stderr was not held beside live search at injection: " + repr(phase))
+    elif name in LIST_CAPTURE:
+        if len(w.list_fault_events) != 1:
+            raise FixtureError("transient capture EIO did not reach a single group listing")
+        fault = w.list_fault_events[0]
+        if (fault["group"] != fault["launcher"]
+                or (name != "cancelled-list" and (fault["status"] != 101 or not fault["reaped"]))
+                or (name == "cancelled-list" and w.delivery_phases.get("reading", {}).get("status_before_stop", 67) is not None)
+                or fault["stop_delivered"] != (w.case.stop != "-")):
+            raise FixtureError("incorrect group listing fault state: " + repr(fault))
+        if w.case.stop == "wait-recorded":
+            expected = {"boundary": "final wait", "status": 101, "captured": [True, False]}
+            if w.delivery_phases.get("wait-recorded") != expected:
+                raise FixtureError("stop missed the final wait after capture and recorded status")
+
+
+def check_case(case, method):
+    with TemporaryDirectory(prefix="fisher-guard-fixture-") as directory, ExitStack() as stack:
+        world = World(Guards(SCRIPTS), case, method, Path(directory))
+        world.entry(OPERATIONS[method], stack)
+        verify_injection_phase(world)
+        verify_added_injection(world)
+        verify_overlap_schedule(world)
+        observed, _message = observe(world)
+        differences = compare(case, observed, path_encountered=41 in world.paths_seen)
+        if differences and world.forced_unwind:
+            differences["simulated wait"] = ["no block", world.forced_unwind]
+        return differences
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case", action="append", help="Run all combinations of the named case")
+    args = parser.parse_args()
+    cases = load_cases()
+    methods = {name: method for _, group in GROUPS for name, method in group.items()}
+    if methods.keys() != {case.name for case in cases} or len(methods) != sum(len(group) for _, group in GROUPS):
+        raise FixtureError("each staged row needs exactly one scenario")
+    if args.case and set(args.case) - methods.keys():
+        parser.error("unknown guard cancellation case: " + ", ".join(sorted(set(args.case) - methods.keys())))
+    sys.addaudithook(reject_process_api)
+    failures = 0
+    checked = 0
+    fixture_errors = 0
+    for case in cases:
+        if args.case and case.name not in args.case:
+            continue
+        checked += 1
+        try:
+            differences = check_case(case, route(case, methods[case.name]))
+        except Exception as error:
+            print(f"{case.key}: fixture error: {error}", file=sys.stderr)
+            fixture_errors += 1
+            continue
+        if differences:
+            failures += 1
+            print(case.key, file=sys.stderr)
+            for field, (expected, actual) in differences.items():
+                print(f"  {field}: expected {expected!r}, observed {actual!r}", file=sys.stderr)
+    print(f"Guard cancellation: {checked} combinations, {failures} mismatches, {fixture_errors} fixture errors")
+    return 2 if fixture_errors else int(bool(failures))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

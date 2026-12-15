@@ -33,19 +33,6 @@ use super::reference_move;
 /// It is greater than any evaluation, even with promotions.
 pub(super) const MATE_SCORE: i32 = 100_000;
 
-/// Selects the staged `PeSTO` tables for replay.
-const EVALUATE_BY_TABLES: bool = true;
-
-/// The evaluation a variation's end is checked against, for its side to
-/// move, and the word a failure uses for it.
-fn evaluation(position: &Chess) -> Result<(i32, &'static str), String> {
-    if EVALUATE_BY_TABLES {
-        Ok((piece_square_tables::evaluation(position)?, "evaluation"))
-    } else {
-        Ok((material(position), "material"))
-    }
-}
-
 /// A win the tables give at `ply` plies from the root scores
 /// `TABLE_WIN - ply`, as Stockfish 19 writes it (`TB_CP`, `src/uci.cpp` line
 /// 567 at `sf_19`).
@@ -418,7 +405,7 @@ pub(super) fn verify_after(
 ///   it too, and a stalemate with a score of 0;
 /// - any other variation of `depth` plies or more ends at a position whose
 ///   side to move is not in check, since a side in check may not stand pat,
-///   where the evaluation ([`evaluation`]) equals the score.
+///   where the evaluation ([`piece_square_tables::evaluation`]) equals the score.
 ///
 /// A draw by rule ends it as in `verify_after`.
 pub(super) fn verify_past_the_horizon_after(
@@ -598,7 +585,7 @@ pub(super) fn verify_under(
 
 /// The end of a variation that is no draw by rule and no table position:
 /// a checkmate at the reported distance, a stalemate with a score of 0, or
-/// the position whose evaluation ([`evaluation`]) is the score.
+/// the position whose evaluation ([`piece_square_tables::evaluation`]) is the score.
 fn verify_end(
     horizon: Horizon,
     fen: &Fen,
@@ -643,7 +630,7 @@ fn verify_end(
                  where the side to move may not stand pat"
             ));
         }
-        let (at_end, name) = evaluation(position)?;
+        let at_end = piece_square_tables::evaluation(position)?;
         let from_start = if ply.is_multiple_of(2) {
             at_end
         } else {
@@ -651,7 +638,7 @@ fn verify_end(
         };
         if from_start != score {
             return Err(format!(
-                "{fen}: principal variation ends with {name} {from_start}, not the score {score}"
+                "{fen}: principal variation ends with evaluation {from_start}, not the score {score}"
             ));
         }
     }
@@ -694,8 +681,8 @@ fn past_the_horizon_move(
 ///
 /// The search sees a checkmate inside the depth, and a root move that mates,
 /// either way, and past the horizon one at the depth or beyond it too
-/// (D141, D143). A search that stops at the horizon scores a position there
-/// by material, so a checkmate on the horizon two plies or more from the
+/// (D141, D143). A search that stops at the horizon uses the evaluation
+/// there, so a checkmate on the horizon two plies or more from the
 /// root leaves the root move's table score: from `8/8/8/8/8/6K1/4Q3/7k b`
 /// at depth 2, main sends `cp -20000 pv h1g1 e2d1` (the review of pull
 /// request #238).
@@ -893,24 +880,6 @@ fn verify_short(fen: &Fen, position: &Chess, ply: u8, depth: u8, score: i32) -> 
 /// `u8` holds, or its negation.
 pub(super) fn is_mate(score: i32) -> bool {
     score.unsigned_abs() >= (MATE_SCORE - i32::from(u8::MAX)).unsigned_abs()
-}
-
-/// The material count for the side to move, in centipawns.
-fn material(position: &Chess) -> i32 {
-    [
-        (Role::Pawn, 100),
-        (Role::Knight, 300),
-        (Role::Bishop, 300),
-        (Role::Rook, 500),
-        (Role::Queen, 900),
-    ]
-    .into_iter()
-    .map(|(kind, value)| {
-        let ours: i32 = position.our(kind).into_iter().map(|_| value).sum();
-        let theirs: i32 = position.their(kind).into_iter().map(|_| value).sum();
-        ours - theirs
-    })
-    .sum()
 }
 
 /// What article 9.2.3 of the FIDE Laws of Chess compares: shakmaty's setup

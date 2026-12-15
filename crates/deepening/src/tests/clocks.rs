@@ -234,11 +234,7 @@ fn check_clock_case(position: Position, case: &ClockCase) {
 
 #[test]
 fn missing_clock_keeps_the_default_or_explicit_depth_under_the_tables() {
-    missing_clock(Evaluation::PieceSquareTables);
-}
-
-fn missing_clock(evaluation: Evaluation) {
-    let root = one_reply(Color::White, evaluation);
+    let root = one_reply(Color::White);
     let other_clock = Limits {
         btime: Some(ms(60_000)),
         ..Limits::default()
@@ -275,11 +271,7 @@ fn missing_clock(evaluation: Evaluation) {
 
 #[test]
 fn the_other_colors_clock_does_not_limit_white_under_the_tables() {
-    other_colors_clock_white(Evaluation::PieceSquareTables);
-}
-
-fn other_colors_clock_white(evaluation: Evaluation) {
-    let root = one_reply(Color::White, evaluation);
+    let root = one_reply(Color::White);
     let request = request(
         root.position,
         Limits {
@@ -320,11 +312,7 @@ fn assert_default_depths(entered: u64, reports: &[SearchReport], root: Root) {
 
 #[test]
 fn the_other_colors_clock_does_not_limit_black_under_the_tables() {
-    other_colors_clock_black(Evaluation::PieceSquareTables);
-}
-
-fn other_colors_clock_black(evaluation: Evaluation) {
-    let root = one_reply(Color::Black, evaluation);
+    let root = one_reply(Color::Black);
     let request = request(root.position, white_clock(60_000));
     let (entered, reports) = scheduled_search(&request, Duration::ZERO, &[(1, ms(2000))], 5);
     assert_default_depths(entered, &reports, root);
@@ -332,12 +320,8 @@ fn other_colors_clock_black(evaluation: Evaluation) {
 
 #[test]
 fn a_request_without_any_limits_finishes_the_default_depth_under_the_tables() {
-    request_without_limits(Evaluation::PieceSquareTables);
-}
-
-fn request_without_limits(evaluation: Evaluation) {
     // Each of the five unreadable signed UCI values produces this request.
-    let root = one_reply(Color::White, evaluation);
+    let root = one_reply(Color::White);
     let (entered, reports) = run_with_limits(root.position, Limits::default(), 5);
     assert_default_depths(entered, &reports, root);
 }
@@ -377,16 +361,11 @@ fn a_healthy_clock_can_search_beyond_the_default_depth() -> Result<(), rules::Fe
 }
 
 fn check_starting_position(
-    evaluation: Evaluation,
     (limits, start, schedule): (Limits, Duration, &[(u64, Duration)]),
     entered: u64,
     reports: &[(u64, Duration)],
 ) {
-    check_schedule(
-        starting(evaluation),
-        (limits, start, schedule),
-        (entered, reports),
-    );
+    check_schedule(starting(), (limits, start, schedule), (entered, reports));
 }
 
 /// A schedule that reads the clock at the end of depth 2 or inside depth
@@ -394,13 +373,12 @@ fn check_starting_position(
 /// 79, 80 and 81, which were the blocked pawns' 5, 19, 20 and 21
 /// (fisher-qd7), are its 1, 20, 21 and 22 (`one_reply`; fisher-b2e.3).
 fn check_one_reply(
-    evaluation: Evaluation,
     (limits, schedule): (Limits, &[(u64, Duration)]),
     entered: u64,
     reports: &[(u64, Duration)],
 ) {
     check_schedule(
-        one_reply(Color::White, evaluation),
+        one_reply(Color::White),
         (limits, Duration::ZERO, schedule),
         (entered, reports),
     );
@@ -426,15 +404,10 @@ fn check_schedule(
 
 #[test]
 fn starts_next_depth_at_equality_but_stops_one_microsecond_later_under_the_tables() {
-    next_depth_at_equality(Evaluation::PieceSquareTables);
-}
-
-fn next_depth_at_equality(evaluation: Evaluation) {
     let delay = Duration::from_micros(1);
     for (start, entries) in [(Duration::ZERO, 21), (delay, 20)] {
         let first_finished = ms(1) + start;
         check_starting_position(
-            evaluation,
             (
                 white_clock(600),
                 start,
@@ -450,7 +423,6 @@ fn next_depth_at_equality(evaluation: Evaluation) {
 fn running_out_of_search_time_inside_depth_one_keeps_the_fallback() {
     // No depth finishes, so the evaluation does not matter.
     check_starting_position(
-        Evaluation::PieceSquareTables,
         (
             white_clock(1500),
             Duration::ZERO,
@@ -464,10 +436,6 @@ fn running_out_of_search_time_inside_depth_one_keeps_the_fallback() {
 #[test]
 fn running_out_of_search_time_inside_depth_two_keeps_the_puzzle_move_under_the_tables()
 -> Result<(), Box<dyn std::error::Error>> {
-    out_of_time_inside_depth_two(Evaluation::PieceSquareTables)
-}
-
-fn out_of_time_inside_depth_two(evaluation: Evaluation) -> Result<(), Box<dyn std::error::Error>> {
     for infinite in [false, true] {
         let request = request(
             fork()?,
@@ -487,7 +455,7 @@ fn out_of_time_inside_depth_two(evaluation: Evaluation) -> Result<(), Box<dyn st
         else {
             return Err(format!("unexpected reports: {reports:?}").into());
         };
-        assert_fork_depth_one(first, evaluation)?;
+        assert_fork_depth_one(first)?;
         assert_eq!(depth.elapsed, ms(1));
         assert_eq!(move_text(*best_move).as_deref(), Some("b5a4"));
     }
@@ -496,12 +464,7 @@ fn out_of_time_inside_depth_two(evaluation: Evaluation) -> Result<(), Box<dyn st
 
 #[test]
 fn forecasts_with_the_duration_of_the_last_depth_under_the_tables() {
-    forecasts_with_the_last_duration(Evaluation::PieceSquareTables);
-}
-
-fn forecasts_with_the_last_duration(evaluation: Evaluation) {
     check_one_reply(
-        evaluation,
         (white_clock(3300), &[(1, ms(1)), (20, ms(4)), (22, ms(100))]),
         21,
         &[(1, ms(1)), (20, ms(4))],
@@ -510,12 +473,7 @@ fn forecasts_with_the_last_duration(evaluation: Evaluation) {
 
 #[test]
 fn longer_second_depth_refuses_depth_three_under_the_tables() {
-    longer_second_depth(Evaluation::PieceSquareTables);
-}
-
-fn longer_second_depth(evaluation: Evaluation) {
     check_one_reply(
-        evaluation,
         (white_clock(1050), &[(1, ms(2)), (20, ms(5)), (22, ms(25))]),
         20,
         &[(1, ms(2)), (20, ms(5))],
@@ -524,12 +482,7 @@ fn longer_second_depth(evaluation: Evaluation) {
 
 #[test]
 fn shorter_second_depth_admits_depth_three_under_the_tables() {
-    shorter_second_depth(Evaluation::PieceSquareTables);
-}
-
-fn shorter_second_depth(evaluation: Evaluation) {
     check_one_reply(
-        evaluation,
         (white_clock(900), &[(1, ms(2)), (20, ms(3)), (22, ms(20))]),
         21,
         &[(1, ms(2)), (20, ms(3))],
@@ -538,10 +491,6 @@ fn shorter_second_depth(evaluation: Evaluation) {
 
 #[test]
 fn clock_forecast_applies_beside_each_finite_limit_under_the_tables() {
-    forecast_beside_each_finite_limit(Evaluation::PieceSquareTables);
-}
-
-fn forecast_beside_each_finite_limit(evaluation: Evaluation) {
     for other in [
         Limits {
             movetime: Some(ms(80)),
@@ -557,7 +506,6 @@ fn forecast_beside_each_finite_limit(evaluation: Evaluation) {
         },
     ] {
         check_starting_position(
-            evaluation,
             (
                 Limits {
                     wtime: Some(ms(1500)),
@@ -574,21 +522,16 @@ fn forecast_beside_each_finite_limit(evaluation: Evaluation) {
 
 #[test]
 fn clock_and_depth_can_each_end_the_search_under_the_tables() {
-    clock_and_depth(Evaluation::PieceSquareTables);
-}
-
-fn clock_and_depth(evaluation: Evaluation) {
     let limits = Limits {
         depth: Some(1),
         ..white_clock(1500)
     };
     check_starting_position(
-        evaluation,
         (limits.clone(), Duration::ZERO, &[(20, ms(1))]),
         20,
         &[(20, ms(1))],
     );
-    check_starting_position(evaluation, (limits, Duration::ZERO, &[(2, ms(40))]), 1, &[]);
+    check_starting_position((limits, Duration::ZERO, &[(2, ms(40))]), 1, &[]);
 }
 
 #[test]
@@ -598,29 +541,14 @@ fn clock_and_nodes_can_each_end_the_search() {
         nodes: Some(19),
         ..white_clock(1500)
     };
-    check_starting_position(
-        Evaluation::PieceSquareTables,
-        (limits.clone(), ms(1), &[]),
-        19,
-        &[],
-    );
-    check_starting_position(
-        Evaluation::PieceSquareTables,
-        (limits, Duration::ZERO, &[(2, ms(40))]),
-        1,
-        &[],
-    );
+    check_starting_position((limits.clone(), ms(1), &[]), 19, &[]);
+    check_starting_position((limits, Duration::ZERO, &[(2, ms(40))]), 1, &[]);
 }
 
 #[test]
 fn clock_and_movetime_can_each_end_the_search_under_the_tables() {
-    clock_and_movetime(Evaluation::PieceSquareTables);
-}
-
-fn clock_and_movetime(evaluation: Evaluation) {
     for (clock, end_first, deadline) in [(3300, 8, 40), (600, 1, 10)] {
         check_starting_position(
-            evaluation,
             (
                 Limits {
                     movetime: Some(ms(50)),
@@ -641,12 +569,7 @@ fn clock_and_movetime(evaluation: Evaluation) {
 
 #[test]
 fn movetime_alone_does_not_forecast_the_next_depth_under_the_tables() {
-    movetime_alone(Evaluation::PieceSquareTables);
-}
-
-fn movetime_alone(evaluation: Evaluation) {
     check_starting_position(
-        evaluation,
         (
             Limits {
                 movetime: Some(ms(50)),

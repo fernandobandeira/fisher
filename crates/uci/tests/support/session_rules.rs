@@ -846,7 +846,7 @@ pub(super) fn command_tokens(text: &str) -> impl Iterator<Item = &str> {
         .filter(|token| !token.is_empty())
 }
 
-fn recognized_command<'a>(words: &mut impl Iterator<Item = &'a str>) -> Option<&'a str> {
+pub(super) fn recognized_command<'a>(words: &mut impl Iterator<Item = &'a str>) -> Option<&'a str> {
     // An ignored command also ends the search for a command on this line.
     words.find(|&word| {
         matches!(

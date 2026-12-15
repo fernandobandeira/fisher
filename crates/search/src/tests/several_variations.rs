@@ -337,16 +337,16 @@ fn accepts_mate_before_centipawns_and_rejects_the_reversed_order_under_the_table
 fn mate_before_centipawns(second: [&str; 2], centipawns: i32) -> TestResult {
     let root = Position::from_fen(MATE_IN_ONE)?;
     let mate = play(&root, ["g6g7"])?;
-    let material = play(&root, second)?;
+    let centipawn_line = play(&root, second)?;
     let mate = (WIN_IN_ONE, mate.as_slice());
-    let material = (Score::Centipawns(centipawns), material.as_slice());
-    check_variations(&root, 2, 2, &[mate, material])?;
+    let centipawn_variation = (Score::Centipawns(centipawns), centipawn_line.as_slice());
+    check_variations(&root, 2, 2, &[mate, centipawn_variation])?;
     assert_rejected(
-        check_variations(&root, 2, 2, &[material, mate]),
+        check_variations(&root, 2, 2, &[centipawn_variation, mate]),
         "expected score Mate { plies: 1, winning: true } at this rank",
     )?;
     assert_rejected(
-        check_variations(&root, 2, 1, &[material]),
+        check_variations(&root, 2, 1, &[centipawn_variation]),
         "expected score Mate { plies: 1, winning: true } at this rank",
     )
 }

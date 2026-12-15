@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use std::path::Path;
+use std::{panic::resume_unwind, path::Path};
 
 use super::*;
 
@@ -73,7 +73,7 @@ fn ranked_root_hits_reach_the_gui() -> io::Result<()> {
         "setoption name SyzygyPath value {DIRECTORY}\n\
          position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\ngo depth 1\n"
     );
-    let (result, output) = run_until_reply(commands, b"bestmove ");
+    let (result, output) = run_until_reply(commands, b"bestmove ")?;
     result?;
     let output = String::from_utf8(output).map_err(io::Error::other)?;
     assert!(output.contains(" tbhits 1 time "), "{output}");
@@ -98,9 +98,9 @@ fn probe_limit_changes_the_real_workers_search(depth_two: i32) -> io::Result<()>
          setoption name SyzygyProbeLimit value 3\n\
          position fen 8/8/4p3/4P3/3k4/6K1/5n2/8 b - - 0 1\ngo depth 2\n"
     );
-    let (result, output) = run_until_reply(commands, b"bestmove ");
-    result?;
-    let output = String::from_utf8(output).map_err(io::Error::other)?;
+    let (input, mut output) = reply_io(commands, b"bestmove ");
+    run_session(input, &mut output, "test", deepening::try_search)?;
+    let output = String::from_utf8(output.bytes).map_err(io::Error::other)?;
     assert!(output.starts_with(FOUND), "{output}");
     assert!(
         output.lines().any(|line| {
@@ -145,23 +145,65 @@ impl<F: FnMut(&[u8]) -> io::Result<()>> Write for ObserveReplies<F> {
     }
 }
 
-fn run_until_reply(commands: String, prefix: &'static [u8]) -> (io::Result<()>, Vec<u8>) {
+fn run_until_reply(
+    commands: String,
+    prefix: &'static [u8],
+) -> io::Result<(io::Result<()>, Vec<u8>)> {
+    let (input, output) = reply_io(commands, prefix);
+    let (result, output) = run_probe_session(input, output)?;
+    Ok((result, output.bytes))
+}
+
+fn reply_io(
+    commands: String,
+    prefix: &'static [u8],
+) -> (
+    impl Read + Send,
+    ObserveReplies<impl FnMut(&[u8]) -> io::Result<()> + Send>,
+) {
     let (finished, reply) = mpsc::channel();
     let input = io::Cursor::new(commands).chain(WaitForReply {
         reply: Some(reply),
         then_read: io::Cursor::new(b""),
     });
-    let mut output = ObserveReplies {
+    let output = ObserveReplies {
         bytes: Vec::new(),
-        on_reply: |line: &[u8]| {
+        on_reply: move |line: &[u8]| {
             if line.starts_with(prefix) {
                 finished.send(()).map_err(io::Error::other)?;
             }
             Ok(())
         },
     };
-    let result = run_session(input, &mut output, "test", deepening::try_search);
-    (result, output.bytes)
+    (input, output)
+}
+
+fn run_probe_session<W: Write + Send + 'static>(
+    input: impl Read + Send + 'static,
+    mut output: W,
+) -> io::Result<(io::Result<()>, W)> {
+    let (running, finished) = mpsc::channel::<()>();
+    let current = thread::current();
+    let name = current.name().unwrap_or("tablebase session").to_owned();
+    let worker = thread::Builder::new().name(name).spawn(move || {
+        let result = run_session(input, &mut output, "test", deepening::try_search);
+        drop(running);
+        (result, output)
+    })?;
+
+    // An input timeout can end the command loop while the session still
+    // waits to join a search blocked in checkout.
+    if finished.recv_timeout(HANG_TIMEOUT) == Err(mpsc::RecvTimeoutError::Timeout) {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            format!("timed out after {HANG_TIMEOUT:?} waiting for the tablebase session"),
+        ));
+    }
+
+    match worker.join() {
+        Ok(result) => Ok(result),
+        Err(panic) => resume_unwind(panic),
+    }
 }
 
 #[test]
@@ -246,13 +288,8 @@ fn new_game_reports_the_loaded_tables_after_a_held_move() -> io::Result<()> {
          position fen 7k/8/5K1Q/8/8/8/8/8 b - - 0 1\ngo infinite nodes 0\n\
          ucinewgame\nucinewgame\nisready\nstop\nisready\nquit\n"
     );
-    let mut output = Vec::new();
-    run_session(
-        io::Cursor::new(commands),
-        &mut output,
-        "test",
-        deepening::try_search,
-    )?;
+    let (result, output) = run_probe_session(io::Cursor::new(commands), Vec::new())?;
+    result?;
     assert_eq!(
         output,
         format!("{FOUND}readyok\nbestmove h8g8\n{FOUND}{FOUND}readyok\n").as_bytes()
@@ -261,7 +298,7 @@ fn new_game_reports_the_loaded_tables_after_a_held_move() -> io::Result<()> {
 }
 
 #[test]
-fn broken_tables_report_their_read_errors_with_input_still_open() {
+fn broken_tables_report_their_read_errors_with_input_still_open() -> io::Result<()> {
     // The four structural copies and the FEN come from broken.tsv. Keeping
     // input open ensures the command loop receives the error outside release.
     for (directory, suffix, reason) in [
@@ -278,7 +315,7 @@ fn broken_tables_report_their_read_errors_with_input_still_open() {
         );
         let path = broken.join(format!("KRvKN.{suffix}"));
 
-        let (result, output) = run_until_reply(commands, b"info string tablebase failed: ");
+        let (result, output) = run_until_reply(commands, b"info string tablebase failed: ")?;
 
         assert_eq!(
             result.err().map(|error| error.kind()),
@@ -293,6 +330,7 @@ fn broken_tables_report_their_read_errors_with_input_still_open() {
             .as_bytes()
         );
     }
+    Ok(())
 }
 
 // Queue stop before the worker's error so release, rather than the command

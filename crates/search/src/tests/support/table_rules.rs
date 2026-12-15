@@ -50,7 +50,7 @@
 //!   as a draw.
 //!
 //! In fisher's units (D128), a win at `ply` plies from the root scores
-//! `TABLE_WIN - ply`, above every material score and below every mate score.
+//! `TABLE_WIN - ply`, above any evaluation and below every winning mate score.
 //! A draw scores 0. A cursed win scores 1 and a blessed loss -1, where
 //! Stockfish's `VALUE_DRAW + 2 * wdl * drawScore` gives 2 and -2 internal
 //! units: D128 sets fisher's values.

@@ -600,6 +600,56 @@ build string.
 Use conditions 2 and change only Stockfish's `UCI_Elo` from 1320 to 1800.
 Both engines get 10 seconds plus 0.1 seconds per move.
 
+## Outside match against Stockfish 19
+
+Use **Outside match** to compare how two fisher revisions score against
+the same Stockfish on one hosted Linux x86-64 runner. The match gives no
+rating or verdict. Only the [clocked SPRT](#clocked-sprt) against the base
+can settle a claim of strength.
+
+### Run the comparison
+
+In GitHub Actions, select **Outside match** and **Run workflow**. Choose
+`main` for the workflow. Enter the starting revision in `base` and the
+revision you want to compare in `measured`. Use full commit IDs so both
+choices are fixed before play. They must name different commits.
+
+The [match script](../scripts/outside_match.py) verifies the pinned
+Stockfish 19 archive and opening file, the engine’s identity and its options.
+Stockfish uses `Threads=1`, `Hash=16` (16 MB), `UCI_LimitStrength=true` and
+`UCI_Elo=1800`. Each engine gets 10 seconds plus 0.1 seconds per move.
+There is no other limit, adjudication or resignation.
+
+Each release build plays all 200 positions in [openings.epd](openings.epd)
+in file order, once as White and once as Black. Two games run at a time.
+For positions 1–20 the base plays all 40 games before the measured build
+starts. The builds switch order every 20 positions through position 200.
+
+### Read the result
+
+Open the job summary or `summary.md` in the `outside-match-<run ID>-<attempt>`
+artifact. It also holds `manifest.json`, PGNs, fastchess logs and commands.
+Use only an attempt with `status` set to `complete` in the manifest. All 800
+games must pass validation in that attempt, 400 per build. After a failure,
+check any available logs and rerun the whole comparison. Never join attempts.
+
+The summary lists wins, draws and losses, with forfeits by engine and cause.
+It counts losses that fastchess awards for running out of time, crashing,
+stalling or making an illegal move. A missing result invalidates the attempt.
+
+Score is points divided by games, with one point per win and half per draw.
+For each opening, divide each build’s points from both colors by two.
+**Measured minus base** averages the 200 differences between these opening
+scores in percentage points. Each standard error is the sample standard
+deviation divided by √200. Use the opening scores for each build and the
+200 paired differences for the comparison.
+The measured/base score ratio is undefined if the base scores zero.
+The series reports bench speed separately as `speed_ratio`.
+
+Compare scores only within one attempt. Stockfish’s move choices and runner
+load can vary. Keep these results out of `records.tsv` and separate from
+local matches under conditions 6, which run eight games at a time.
+
 ## Identical games under a node limit (D80)
 
 For a change that must keep the bench signature, dispatch **Strength series** from `main`
@@ -656,10 +706,57 @@ A node limit gives no credit for speed. The ratio compares the two builds
 on each machine to catch large slowdowns. Treat values within about 1%
 of 1 as noise. The first series had per-range ratios of 0.9813–1.0175 under
 conditions 3 and 0.9557–1.0826 under conditions 4.
-Process startup dominates the alpha-beta bench's wall time because it searches
-94,178 nodes, down from 11,024,485 with plain minimax, which explains both ratios
-near 0.19. With `go nodes 3000000`, both builds search about 7–11 million nodes
-per second (Beads ticket `fisher-b5i` tracks the fix).
+
+The four speed ratios in `records.tsv` dated 2026-11-25 and 2026-11-26 used
+one direct search to depth 4 per position. For the two ratios near 0.19
+(0.1927 and 0.1905), alpha-beta searched 94,178 nodes and plain minimax
+searched 11,024,485.
+[#123](https://github.com/fernandobandeira/fisher/pull/123) (`f15ffdf3`)
+changed the bench to iterative deepening to depth 5, which totalled 4,401,572
+nodes at that revision. The three speed ratios dated 2026-11-28 and 2026-11-29
+used that depth-5 bench. Comparing ratios across #123 mixes workloads.
+
+On 2026-11-27, a local check of `77cbff8` on an Apple M5 Max measured 1.9 ms
+to start fisher and quit, and 32 ms for the whole depth-4 bench. Both times
+are medians of 15 runs. That check established neither the cause of the low
+ratios nor the share of process startup in bench time on hosted runners.
+
+On 2026-12-15 UTC,
+[run 49437029159](https://github.com/fernandobandeira/fisher/actions/runs/49437029159)
+timed release builds of `f3c86967` (measured) and `21772ab9` (opponent) by two
+methods on one hosted Ubuntu 26.04 runner with an AMD EPYC 9V74 processor.
+Each method warmed up both builds once, then took five samples per build,
+alternating which build went first.
+
+The run first called `measure_speed` from `strength/series` at `f3c86967`
+once, the same timing a series job performs for one range. A complete
+series record takes the median of the 20 range ratios, excluding the repeat.
+
+The script then timed direct searches. For each search it
+started a new UCI game and sent `go nodes 3000000` from the starting
+position. It divided the requested 3,000,000 nodes by the seconds until
+`bestmove`. Both builds check the limit before each node. The last UCI
+`info` count covers only the finished depths.
+
+The [workflow at `5240c93f`](https://github.com/fernandobandeira/fisher/blob/5240c93f45680149b6c92825a103166e86ccf8d1/.github/workflows/strength-series.yml)
+contains the timing script. Its unmerged experiment branch may disappear.
+The [first commit of #360](https://github.com/fernandobandeira/fisher/pull/360/commits/1b2dc579186247ca5a3d6c6b95013b8989f5c512)
+preserves all 20 timed samples after the run log expires.
+
+| Method | What each sample times | Measured median (nodes/s) | Opponent median (nodes/s) | Ratio (measured to opponent) |
+|---|---|---|---|---|
+| Series | `fisher bench` from process start to exit, 403,124 nodes for the measured build and 608,223 for the opponent | 484,602.966 | 236,569.222 | 2.048461594 |
+| Direct | `go nodes 3000000` to `bestmove`, excluding process startup and exit | 563,842.047 | 300,325.883 | 1.877434074 |
+
+A ratio above 1 means the measured build searched more nodes per second.
+The series ratio minus the direct ratio is +0.171027520.
+
+That is one run on one runner with one pair of builds. The series searched
+six positions to depth 5. Direct search used one position with a 3,000,000-node
+limit. The run does not show what causes the difference between the two
+ratios. No tolerance for that difference was agreed before the run, so it
+gives no verdict on whether the ratios agree.
+Neither ratio judges a claim of strength. See [Clocked SPRT](#clocked-sprt).
 
 Scores against Stockfish under conditions 1, 2 and 6 vary from match to
 match. None of the Stockfish matches establishes an Elo rating for fisher.
@@ -728,6 +825,12 @@ the option for an engine that does not declare it. Tablebase adjudication
 stays off. The plan keeps the digest of the two table lists, and the record
 row includes it in `detail`.
 
+To reproduce the digest in the [recorded runs](sprt-records.tsv), use
+the files in `test-data/syzygy/` at the workflow revision. Compute SHA-256
+over the full bytes of each file separately. Concatenate the raw 32-byte
+digest of `download.tsv` followed by the raw 32-byte digest of `SHA256SUMS`.
+Hash those 64 bytes with SHA-256 and write the result in lowercase hex.
+
 Each playing job runs two games at a time over at most 50 pairs. Up to
 eight playing jobs run at once here and 11 run at once in a strength series.
 The workflows have separate queues and share the account's hosted-job limit
@@ -750,8 +853,9 @@ the [self-match continuation](https://github.com/fernandobandeira/fisher/actions
 and the [qualification rows](sprt-records.tsv).
 
 For a revision that spends its clock, estimate 20 to 30 runner-seconds
-per pair, or about 17 to 25 minutes of play per 50-pair range. The playing
-step has a 75-minute timeout and the job has a 90-minute timeout.
+per pair, or about 17 to 25 minutes of play per 50-pair range. Each playing
+job has a 100-minute limit. Restoring the Syzygy cache can take up to 10
+minutes of that budget. The playing step still has a 75-minute limit.
 
 After **no verdict yet**, keep the same revisions and test, set the first
 opening to the next unplayed one, and enter the last run's numeric Actions
@@ -925,3 +1029,90 @@ dispatch a replay.
 | `losses_on_time`, `crashes_or_stalls`, `illegal_moves` | Counts across all games the judge read, including games beyond the deciding pair. |
 | `result`, `detail` | Pass, fail, no verdict yet, inconclusive at the pair cap, or void. A void row gives the judge's reason and leaves its observation and ending counts blank. A replay gives its source run. A run with Syzygy gives the table set and its manifest digest. |
 | `prior_runs` | Space-separated Actions IDs of the runs from which this run obtained its earlier games or its replay. Open those IDs in this repository's Actions runs. |
+
+#### Keep the games and qualification logs
+
+Keep every recorded run in a public GitHub prerelease, including
+continuations and replays. When opening a pull request with new rows,
+create or update a batch task in shared Beads for manual publication.
+Actions normally keeps artifacts for 90 days. Check each artifact's
+expiry date and set the task deadline before the earliest one.
+
+1. Take every unpublished row in [`sprt-records.tsv`](sprt-records.tsv),
+   whether pass, fail, no verdict yet, inconclusive or void.
+   Read the run ID and attempt from the row's Actions URL. A URL without
+   `/attempts/N` means attempt 1.
+2. Download the original ZIPs from Actions without repacking them.
+   For attempt 1, save `sprt-record` as `sprt-record-<run-id>.zip`.
+   For later attempts, save `sprt-record-N` as
+   `sprt-record-<run-id>-attempt-N.zip`. Check each `record.tsv` against
+   its row.
+3. Qualification runs test the judge and workflow. For each one that
+   played games, keep every playing job's ZIP with its log. Put the ZIPs
+   in `qualification-logs.zip` under
+   `<run-id>/sprt-<attempt>-<first-opening>.zip`, with a `SHA256SUMS`
+   at the top of that archive listing the ZIPs by relative path.
+4. Check each original ZIP against the byte count and SHA-256 in GitHub's
+   artifact list. Add one line per ZIP to `provenance.tsv` with the run ID,
+   attempt, workflow commit, artifact ID, file path, SHA-256 and byte count.
+   As a separate asset, include the full `sprt-records.tsv` from the
+   commit to be tagged.
+5. In a directory containing just these assets, run
+   `shasum -a 256 *.tsv *.zip > SHA256SUMS`. Save the digest from
+   `shasum -a 256 SHA256SUMS` before uploading anything.
+6. Tag the commit on `main` containing the rows as
+   `sprt-evidence-<run-id>` using the last row's run ID. Publish the assets
+   and `SHA256SUMS` as a prerelease without changing the latest release.
+   Leave published files and tags untouched. For a correction or a repeated
+   run ID, use a fresh tag such as `sprt-evidence-<run-id>-2`.
+7. Verify the public downloads without signing in. Use the example below
+   with the new tag and the digest saved before upload. For every release
+   or correction, add a row to the index below in a follow-up pull request
+   to `main`. Close the batch task once verification passes and the row lands.
+
+#### Release index
+
+| Release tag | Tagged commit | Data rows covered | SHA-256 of `SHA256SUMS` |
+|---|---|---|---|
+| [sprt-evidence-47982324280](https://github.com/fernandobandeira/fisher/releases/tag/sprt-evidence-47982324280) | `f3c8696794294d4b1f7f476ce8b81b6e91c1286f` | 1–21 | `4c9cb2a5691408d4a43226249d2aabc5374f01b78e239a29174c0778a22d271a` |
+
+#### Verify a release
+
+Read `tag` and `expected` from the same index row on `main` so the
+expected digest is independent of the download. This example uses the
+first row.
+
+```sh
+(
+  set -e
+  tag=sprt-evidence-47982324280
+  expected=4c9cb2a5691408d4a43226249d2aabc5374f01b78e239a29174c0778a22d271a
+  base="https://github.com/fernandobandeira/fisher/releases/download/$tag"
+  dir=$(mktemp -d)
+  cd "$dir"
+  pwd
+  curl -fsSLO "$base/SHA256SUMS"
+  printf '%s  SHA256SUMS\n' "$expected" | shasum -a 256 -c -
+  while read -r digest name; do
+    curl -fsSLO "$base/$name"
+  done < SHA256SUMS
+  shasum -a 256 -c SHA256SUMS
+  if [ -f qualification-logs.zip ]; then
+    unzip -q qualification-logs.zip -d qualification-logs
+    (cd qualification-logs && shasum -a 256 -c SHA256SUMS)
+  fi
+)
+```
+
+Hosted replay and continuation require the original Actions artifacts.
+After they expire, the public PGNs support [local replay](../scripts/clocked-sprt.md)
+only. The checkout needs both commits from the row. Ten commits fall
+outside the first release tag's ancestry. The `sprt-qualification/slow-*`
+tags above preserve four of them. For any missing commit, try
+`git fetch --no-tags origin <full-commit-id>` while it is still available.
+
+Extract `games.pgn` from the record ZIP and start at opening 1. Keep the
+commits in playing order and add `--opponent-view` if `view` is `opponent`.
+For a continuation, the archived `Range:` line describes only the added
+games. Run 46000161044 added openings 25–400, while replaying its
+cumulative games covers 1–400.

@@ -1,0 +1,9 @@
+# 2026-12-15 | fisher-4b2 | fastchess d7b47e8 and the Stockfish 19 settings for this match
+# Use the same substitutions as outside-match-validation.tsv. Start each row from a fresh fixture.
+# stockfish-19-uci is the complete reply on the first data row of outside-match-validation.tsv.
+# fixture	count	find	replace	expected	reason
+crash.pgn	1	[PlyCount "1"]\n[Termination "abandoned"]\n[TimeControl "10+0.1"]\n\n4. a2a3 {/0 0.000s, Black disconnects} 1-0	[PlyCount "0"]\n[Termination "abandoned"]\n[TimeControl "10+0.1"]\n\n1-0	accept	Black can disconnect during setup before White moves
+loss-on-time.pgn	1	[PlyCount "1"]\n[Termination "time forfeit"]\n[TimeControl "10+0.1"]\n\n4. a2a3 {/0 0.000s, Black loses on time (101ms overrun)} 1-0	[PlyCount "0"]\n[Termination "time forfeit"]\n[TimeControl "10+0.1"]\n\n1-0	reject	only White can lose on time before the first move from this FEN
+crash.pgn	1	4. a2a3 {/0 0.000s, Black disconnects} 1-0	4. a2a3 1-0	reject	after a move fastchess records the reason for the loss on that move
+illegal-first.pgn	1	{White makes an illegal move: a1a1} 0-1	0-1	reject	the first illegal attempt counts as a ply and must appear in a comment
+stockfish-19-uci	1	UCI_Elo type spin default 1320 min 1320 max 3190	UCI_Elo type spin default 1801 min 1801 max 3190	reject	the minimum of 1801 excludes the requested setting of 1800

@@ -93,6 +93,15 @@ searches use other cases: `cursed-root-rule-off.uci` sends `syzygy50moverule`
 with `FALSE`, which turns cp 1 into cp 20000, and `limit-3.uci` sends
 `SYZYGYPROBELIMIT`, which turns cp 19999 into cp 300.
 
+That cp 300 is the score staged on 2026-12-03 for a search that stops at
+the horizon and scores a position there by the material count. The session
+for a search that looks past the horizon was staged with it at cp 400
+(fisher-esh.5). Restaged under PeSTO's piece-square tables (fisher-b2e.3),
+that one is the [active session](../../uci/syzygy/options/limit-3.uci), at
+cp 398.
+[`../../piece-square-tables/uci/README.md`](../../piece-square-tables/uci/README.md)
+lists each value the tables changed.
+
 ## The search sessions
 
 Each is plain minimax with the draws by rule and the tables, under the
@@ -119,6 +128,9 @@ literal score, variation, `bestmove` and `tbhits` follow the rules of
 [`../search/README.md`](../search/README.md#the-sessions), with the count of
 remembered scores widened to a position probed at one remaining depth and
 not at another.
+
+The table gives each session as staged on 2026-12-03, for a search that
+stops at the horizon and scores there by the material count.
 
 | Session | Root | Options | What it pins |
 |---|---|---|---|
@@ -335,15 +347,26 @@ Expect `31 active generated sessions` and no output from `diff`.
 
 These commands write into the staging tree. The paths in the session
 comments are relative to the staging directories before activation.
+Run them only in a disposable copy of `expectations/` and `test-data/`: the
+two `sessions` calls replace four committed files, `root-scores.tsv` and
+`reference.txt` here and under `past-the-horizon/`.
 
 From this directory, with the virtual environment and the shakmaty-syzygy
 probe of [`../README.md`](../README.md#producing-the-files-again):
 
 ```sh
 /tmp/syzygy-venv/bin/python -I options.py positions /tmp/syzygy-probe/release/shakmaty-probe
-/tmp/syzygy-venv/bin/python -I options.py sessions
-/tmp/syzygy-venv/bin/python -I options.py sessions --past-the-horizon
+/tmp/syzygy-venv/bin/python -I options.py --evaluation=tables sessions
+/tmp/syzygy-venv/bin/python -I options.py --evaluation=tables sessions --past-the-horizon
 ```
+
+With `--evaluation=tables` the two `sessions` calls reproduce those four
+files byte for byte. Run `sessions` before `sessions --past-the-horizon`,
+which reads the sessions and the `reference.txt` that `sessions` wrote and
+refuses another evaluation. Without the switch both use
+`--evaluation=material`, the material count of the 2026-12-03 staging:
+they write the cp 300 and cp 400 above, and the four files differ from the
+committed ones.
 
 `sessions` takes about a second and `--past-the-horizon` about seven, and
 both need only python-chess. The hand-written sessions (the handshake,

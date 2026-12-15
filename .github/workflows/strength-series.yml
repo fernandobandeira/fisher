@@ -69,9 +69,10 @@ jobs:
                   try:
                       send("uci")
                       expect("uciok")
-                      send("position startpos")
+                      send("ucinewgame")
                       send("isready")
                       expect("readyok")
+                      send("position startpos")
 
                       last_report = None
                       start = monotonic_ns()
@@ -115,6 +116,31 @@ jobs:
               return rate
 
 
+          def measure_series_speed(measure_speed, measured, opponent):
+              # run_path returns a copy of the globals used by measure_speed.
+              series_globals = measure_speed.__globals__
+              bench_nps = series_globals["bench_nps"]
+              samples = []
+
+              def record_bench(engine):
+                  rate = bench_nps(engine)
+                  samples.append((engine, rate))
+                  return rate
+
+              series_globals["bench_nps"] = record_bench
+              try:
+                  ratio = measure_speed(measured, opponent)
+              finally:
+                  series_globals["bench_nps"] = bench_nps
+
+              # Each pair has one call per engine. The first pair warms them up.
+              for index, (engine, rate) in enumerate(samples):
+                  sample_number = index // 2
+                  label = f"sample {sample_number}" if sample_number else "warm-up"
+                  print(f"Series {label} {engine.name}: rate_nodes_per_second={rate}")
+              return ratio
+
+
           series = runpy.run_path("strength/series")
           measured, opponent = series["pair"](os.environ["MEASURED"], os.environ["OPPONENT"])
           print(f"Measured revision: {measured}")
@@ -124,7 +150,7 @@ jobs:
               opponent_engine = Path(directory) / "opponent"
               series["build"](measured, measured_engine)
               series["build"](opponent, opponent_engine)
-              series_ratio = series["measure_speed"](measured_engine, opponent_engine)
+              series_ratio = measure_series_speed(series["measure_speed"], measured_engine, opponent_engine)
               print(f"Series measured/opponent ratio: {series_ratio:.9f}")
 
               print(f"Direct startpos, {GO}, rate uses the requested node limit")

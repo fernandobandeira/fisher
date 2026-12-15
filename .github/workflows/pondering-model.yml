@@ -8,7 +8,7 @@ on:
       - crates/uci/src/**
       - crates/uci/tests/threaded_session.rs
       - crates/uci/tests/threaded_session/pondering_model.rs
-      - crates/uci/tests/threaded_session/pondering_replays.tsv
+      - test-data/pondering-replays.tsv
       - crates/uci/tests/staged/pondering.rs
       - crates/uci/tests/support/session_rules.rs
   workflow_dispatch:

@@ -1,22 +1,26 @@
 use std::{
+    collections::HashSet,
     io,
     sync::{Arc, mpsc},
 };
 
 use super::{A, B, Report, Script, receive, wait_for_interrupt};
 
-const REPLAYS: &str = include_str!("pondering_replays.tsv");
+const REPLAYS: &str = include_str!("../../../../test-data/pondering-replays.tsv");
+const SCHEDULE_COUNT: usize = 23;
 const TERMINAL: &str = "position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1";
 
 #[test]
 fn model_schedules_meet_the_session_rules() -> io::Result<()> {
-    let mut replays = REPLAYS
+    let replays: Vec<_> = REPLAYS
         .lines()
-        .filter(|line| !line.starts_with('#'))
-        .peekable();
-    assert!(
-        replays.peek().is_some(),
-        "TLC exported no pondering schedules"
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    assert_eq!(replays.len(), SCHEDULE_COUNT, "incorrect replay count");
+    assert_eq!(
+        replays.iter().collect::<HashSet<_>>().len(),
+        SCHEDULE_COUNT,
+        "duplicate replay schedules"
     );
     for schedule in replays {
         replay(schedule).map_err(|error| io::Error::other(format!("{schedule}: {error}")))?;
@@ -31,6 +35,7 @@ fn replay(schedule: &'static str) -> io::Result<()> {
     });
     session.command(A)?;
     let mut steps = schedule.split('\t').peekable();
+    let mut go_commands = 0;
     while let Some(step) = steps.next() {
         match step {
             "@report" => script.report(Report::BestMove)?,
@@ -42,6 +47,9 @@ fn replay(schedule: &'static str) -> io::Result<()> {
                 if steps.peek() == Some(&"@report") {
                     // EOF has no reader acknowledgement. Wait until it interrupts
                     // the one search in this schedule before sending the report.
+                    if go_commands != 1 {
+                        return Err(io::Error::other("EOF before a report needs exactly one go"));
+                    }
                     let interrupt = receive(&searches)?;
                     wait_for_interrupt(&interrupt);
                 }
@@ -53,7 +61,10 @@ fn replay(schedule: &'static str) -> io::Result<()> {
                 while session.reply()? != "readyok\n" {}
             }
             "ponderhit" | "stop" | "quit" => session.command(step)?,
-            go if go == "go" || go.starts_with("go ") => session.command(go)?,
+            go if go == "go" || go.starts_with("go ") => {
+                go_commands += 1;
+                session.command(go)?;
+            }
             _ => return Err(io::Error::other(format!("unknown replay step {step:?}"))),
         }
     }

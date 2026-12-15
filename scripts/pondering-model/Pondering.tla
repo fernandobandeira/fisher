@@ -7,10 +7,14 @@ VARIABLE session
 MaxSearches == 2
 
 Modes == {"normal", "ponder", "infinite", "ponder infinite"}
-Work == {"none", "depth 0", "nodes 0", "movetime 0", "own clock 0",
-         "other clock 0", "positive", "terminal"}
+BareTimeShapes == {"movetime 0", "own clock 0", "other clock 0"}
+TimeShapesWithNodes ==
+    {"movetime 0 with nodes", "own clock 0 with nodes", "other clock 0 with nodes"}
+Work ==
+    {"none", "depth 0", "nodes 0", "depth 2", "positive", "terminal"}
+        \union BareTimeShapes \union TimeShapesWithNodes
 Fallback == {"depth 0", "nodes 0"}
-Timed == {"movetime 0", "own clock 0"}
+Timed == {"movetime 0", "own clock 0", "movetime 0 with nodes", "own clock 0 with nodes"}
 PonderingModes == {"ponder", "ponder infinite"}
 InfiniteModes == {"infinite", "ponder infinite"}
 ExitCommands == {"quit", "eof"}
@@ -35,7 +39,10 @@ WaitingForReport(s) == s.phase = "searching" /\ s.release \in ReleaseCommands
 CanHandle(s, e) ==
     CASE s.phase = "closed" -> e = <<"closed">>
       [] e = <<"closed">> -> FALSE
-      [] e = <<"report">> -> s.phase = "searching"
+      \* In a bare time witness there is no depth or node limit beside the time.
+      [] e = <<"report">> ->
+            s.phase = "searching" /\
+                (s.work \notin BareTimeShapes \/ ~s.pondering \/ WaitingForReport(s))
       [] e = <<"time limit">> ->
             s.phase = "searching" /\ s.work \in Timed /\ ~s.pondering
       [] e = <<"finished depth">> ->
@@ -117,10 +124,51 @@ HoldFollowsCommands ==
     session.phase \in {"searching", "held"}
     => (session.pondering = (session.mode \in PonderingModes /\ ~session.hit))
 
+HoldContinues(s) ==
+    s.release = "none" /\
+        (s.mode \in InfiniteModes \/ (s.mode \in PonderingModes /\ ~s.hit))
+
+HeldRequiresHold == session.phase = "held" => HoldContinues(session)
+
 \* Rule 1 allows one outstanding go while searching or holding its result.
 OneBestMovePerGo ==
     session.accepted = session.sent +
         (IF session.phase \in {"searching", "held"} THEN 1 ELSE 0)
+
+SentMatchesReply ==
+    \A e \in Events :
+        CanHandle(session, e) =>
+            LET after == Handle(session, e)
+            IN IF Replied(after)
+               THEN /\ session.phase \in {"searching", "held"}
+                    /\ after.sent = session.sent + 1
+               ELSE after.sent = session.sent
+
+ReleasedAt(s, command) ==
+    /\ Replied(s)
+    /\ s.phase = (IF command \in ExitCommands THEN "closed" ELSE "idle")
+
+WorkerReportOrder ==
+    \A event \in {"report", "time limit"} :
+        CanHandle(session, <<event>>) =>
+            LET after == Handle(session, <<event>>)
+            IN IF HoldContinues(session)
+               THEN after.phase = "held" /\ after.reply = "none"
+               ELSE ReleasedAt(after, session.release) /\ after.reply = BestMove(session)
+
+ReleaseCommandOrder ==
+    \A command \in ReleaseCommands :
+        (session.phase # "closed" /\ ~WaitingForReport(session)) =>
+            /\ CanHandle(session, <<command>>)
+            /\ LET after == Handle(session, <<command>>)
+               IN CASE session.phase = "held" ->
+                           ReleasedAt(after, command) /\ after.reply = BestMove(session)
+                     [] session.phase = "searching" ->
+                           WaitingForReport(after) /\ after.release = command /\
+                               after.reply = "none"
+                     [] command \in ExitCommands ->
+                           after.phase = "closed" /\ after.reply = "none"
+                     [] OTHER -> TRUE
 
 \* Rules 11 and 12 distinguish continuing work from releasing a held move.
 PonderHitOrder ==
@@ -146,9 +194,14 @@ ReleaseBarrier ==
     /\ (WaitingForReport(session)
         => \A e \in Events : CanHandle(session, e) => e[1] \in WorkerEvents)
     /\ (session.phase = "closed"
-        => \A e \in Events : CanHandle(session, e) => e = <<"closed">>)
+        => \A e \in Events : CanHandle(session, e) =>
+            LET after == Handle(session, e)
+            IN e = <<"closed">> /\ after.phase = "closed" /\ after.reply = "none")
 
-\* After stop, quit or EOF was handled, the session must consume the report.
-ReleaseCompletes == WaitingForReport(session) ~> ~WaitingForReport(session)
+\* A report after an interruption owes a reply and the destination of that command.
+ReleaseCompletes ==
+    \A command \in ReleaseCommands :
+        (WaitingForReport(session) /\ session.release = command)
+            ~> ReleasedAt(session, command)
 
 ====

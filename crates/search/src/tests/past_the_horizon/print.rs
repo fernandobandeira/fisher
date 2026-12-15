@@ -20,7 +20,7 @@ use crate::tests::{
 
 /// `PRINT_FEN`, `PRINT_MOVES` (the moves after it, or `-`) and `PRINT_DEPTHS`
 /// (depths separated by spaces) name the root and the depths. With
-/// `PRINT_MATERIAL` set the horizon is scored by material, with
+/// `PRINT_MATERIAL` set the reference stops at the horizon and uses the evaluation, with
 /// `PRINT_WITHOUT_CUTOFFS` the reference plays every move past it, and with
 /// `PRINT_CUTOFFS_INSIDE` it has cutoffs inside the depth too (D153);
 /// otherwise it has cutoffs past the horizon only (D152). It scores the
@@ -36,13 +36,19 @@ fn the_reference_for_a_root() -> Result<(), Box<dyn Error>> {
     let fen = env::var("PRINT_FEN")?;
     let moves = env::var("PRINT_MOVES").unwrap_or_else(|_| "-".to_owned());
     let horizon = if env::var_os("PRINT_MATERIAL").is_some() {
-        Horizon::Material
+        Horizon::Evaluation
     } else if env::var_os("PRINT_WITHOUT_CUTOFFS").is_some() {
         Horizon::LookPast
     } else if env::var_os("PRINT_CUTOFFS_INSIDE").is_some() {
         Horizon::LookPastWithCutoffsInside
     } else {
         Horizon::LookPastWithCutoffs
+    };
+    // The reference tools use the original label for this mode.
+    let horizon_name = if horizon == Horizon::Evaluation {
+        "Material".to_owned()
+    } else {
+        format!("{horizon:?}")
     };
     let draws = if env::var_os("PRINT_BY_RULE_ONLY").is_some() {
         Draws::ByRule
@@ -56,7 +62,7 @@ fn the_reference_for_a_root() -> Result<(), Box<dyn Error>> {
         let answer = reference(draws, horizon, &earlier, &position, depth);
         writeln!(
             out,
-            "PRINT depth {depth} {horizon:?} score {} nodes {} seldepth {}",
+            "PRINT depth {depth} {horizon_name} score {} nodes {} seldepth {}",
             uci_score(answer.minimax.score),
             answer.minimax.nodes,
             answer.selective_depth

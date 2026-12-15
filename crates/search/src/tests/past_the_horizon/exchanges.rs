@@ -144,7 +144,7 @@ fn the_reference_meets_every_exchange() -> TestResult {
 
 #[test]
 fn stopping_at_the_horizon_chooses_the_move_of_today_in_every_exchange() -> TestResult {
-    let errors = errors(&standing_in(Draws::SecondOccurrence, Horizon::Material))?;
+    let errors = errors(&standing_in(Draws::SecondOccurrence, Horizon::Evaluation))?;
     for (error, exchange) in errors.iter().zip(exchanges()?) {
         assert!(
             error.starts_with(&format!(

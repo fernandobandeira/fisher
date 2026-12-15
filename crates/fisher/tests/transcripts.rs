@@ -4036,7 +4036,7 @@ fn a_variation_beyond_255_plies_is_refused_without_panicking() {
     );
 }
 
-// The Syzygy successors of fisher-esh.8 (expectations/past-the-horizon/syzygy/uci/)
+// The Syzygy successors of fisher-esh.8 (expectations/uci/syzygy/search/)
 // outside a ranked root, past the horizon: their scores and lines are
 // python-chess's reference past the horizon with the tables; the two lines
 // are the ones fisher-esh.5's search sent there (fisher-esh.10).

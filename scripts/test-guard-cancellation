@@ -293,11 +293,14 @@ class RestoreTests(unittest.TestCase):
 
 
 class FailureDuringStopTests(unittest.TestCase):
-    def check_coverage_failure(self, other, stop_at, unconfirmed):
+    def check_coverage_failure(self, other, stop_at, unconfirmed, *, failing=None, stop_in="search"):
         entry = runpy.run_path(str(SCRIPTS / "check-coverage"))["entry_point"]
-        search = Mock(args=["cargo", "search"], returncode=0)
-        failed = Mock(args=["cargo", other], returncode=67, stderr=[f"{other} diagnostic\n"])
-        searching_cleanup = False
+        failing = failing or other or "search"
+        search = Mock(args=["cargo", "search"], returncode=67 if failing == "search" else 0)
+        other_process = Mock(args=["cargo", other], returncode=67 if failing == other else 0,
+                             stderr=[f"{other} diagnostic\n"])
+        stop_target = search if stop_in == "search" else other_process
+        cleaning_stop_target = False
         received = False
         install = signal.signal
 
@@ -307,42 +310,51 @@ class FailureDuringStopTests(unittest.TestCase):
             signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
 
         def restore(signum, handler):
-            if signum == signal.SIGTERM and searching_cleanup and stop_at == "restore" and not received:
+            if signum == signal.SIGTERM and cleaning_stop_target and stop_at == "restore" and not received:
                 notify()
             return install(signum, handler)
 
         def cleanup(process, *_):
-            nonlocal searching_cleanup
-            if process is search:
-                searching_cleanup = True
+            nonlocal cleaning_stop_target
+            if process is stop_target:
+                cleaning_stop_target = True
                 if stop_at == "drain":
                     notify()
-                if unconfirmed:
-                    raise OSError("Fixture lost search cleanup confirmation")
+            if process is search and unconfirmed:
+                raise OSError("Fixture lost search cleanup confirmation")
+
+        class ReplayLog(StringIO):
+            def write(self, text):
+                if stop_at == "replay" and "first search diagnostic" in text and not received:
+                    notify()
+                return super().write(text)
 
         with TemporaryDirectory() as directory, ExitStack() as holder:
             root = Path(directory)
             lock = root / "lock"
             (root / ".cargo").mkdir()
             (root / ".cargo/coverage-floors.json").write_text("{}")
+            packages = {"search": "search"}
+            if other is not None:
+                packages[other] = other
             patches = dict(ROOT=root, test_layout_problems=lambda _: [],
-                           workspace_packages=lambda: {"search": "search", other: other},
+                           workspace_packages=lambda: packages,
                            coverage_command=lambda package: ["cargo", package],
                            run=Mock(return_value=subprocess.CompletedProcess(
                                [], 0, f"cargo-llvm-cov {entry.__globals__['VERSION']}\n",
                            )))
 
             def launch(argv, *, stdout, stderr, pass_fds, **_):
+                stdout.write(b'{"data": []}')
                 if argv == search.args:
                     if unconfirmed:
                         holder.callback(os.close, os.dup(pass_fds[0]))
-                    stdout.write(b'{"data": []}')
                     stderr.write("first search diagnostic\nlast search diagnostic\n")
                     return nullcontext(search)
-                self.assertEqual(argv, failed.args)
-                return nullcontext(failed)
+                self.assertEqual(argv, other_process.args)
+                return nullcontext(other_process)
 
-            shown = StringIO()
+            shown = ReplayLog()
             with ExitStack() as stack:
                 stack.enter_context(redirect_stderr(shown))
                 stack.enter_context(patch.dict(entry.__globals__, patches))
@@ -357,7 +369,8 @@ class FailureDuringStopTests(unittest.TestCase):
 
             log = shown.getvalue()
             with self.subTest("original crate failure and complete replay"):
-                self.assertIn("returned non-zero exit status 67", log)
+                crate_error = subprocess.CalledProcessError(67, ["cargo", failing])
+                self.assertIn(str(crate_error), log)
                 self.assertIn("first search diagnostic\nlast search diagnostic\n--- end of search coverage output ---", log)
             with self.subTest("stop and cleanup evidence"):
                 self.assertEqual(received, stop_at is not None)
@@ -365,7 +378,9 @@ class FailureDuringStopTests(unittest.TestCase):
                 self.assertEqual("Fixture lost search cleanup confirmation" in log, unconfirmed, log)
                 self.assertEqual(status, 1 if stop_at or unconfirmed else 67, log)
             with self.subTest("reported return cause"):
-                self.assertEqual(f"Returning coverage failure for {other}." in log, not stop_at and not unconfirmed, log)
+                if other is not None:
+                    self.assertEqual(f"Returning coverage failure for {other}." in log,
+                                     not stop_at and not unconfirmed, log)
             with self.subTest("inherited lock"):
                 self.assertEqual(lock_available(lock), not unconfirmed)
                 holder.close()
@@ -376,6 +391,17 @@ class FailureDuringStopTests(unittest.TestCase):
             for stop_at, unconfirmed in ((None, False), (None, True), ("restore", False), ("drain", True)):
                 with self.subTest(other=other, stop_at=stop_at, unconfirmed=unconfirmed):
                     self.check_coverage_failure(other, stop_at, unconfirmed)
+
+    def test_crate_exit_with_stop_during_its_own_cleanup(self):
+        for other in ("bench", "xtask"):
+            for stop_at in ("drain", "restore"):
+                for unconfirmed in (False, True):
+                    for failing in (other, "search"):
+                        with self.subTest(other=other, failing=failing, stop_at=stop_at, unconfirmed=unconfirmed):
+                            self.check_coverage_failure(other, stop_at, unconfirmed, failing=failing, stop_in=failing)
+
+    def test_search_only_exit_with_stop_during_replay(self):
+        self.check_coverage_failure(None, "replay", False)
 
     def test_mutation_supervisor_exit_attribution(self):
         install = signal.signal
@@ -429,8 +455,22 @@ class FailureDuringStopTests(unittest.TestCase):
 
 
 class DarwinGroupDenialTests(unittest.TestCase):
-    def deny_group_signal(self, launcher_states, group_state, *, prior_error=None):
-        child = Mock(pid=41, poll=Mock(side_effect=launcher_states), returncode=0)
+    def deny_group_signal(self, launcher_states, group_state, *, prior_error=None, real_exit=False):
+        child = object.__new__(heavy_check.POPEN) if real_exit else Mock()
+        child.pid = 41
+        child.returncode = None if real_exit else 0
+        child._child_created = False
+        child.stdin, child.stdout, child.stderr = Mock(), Mock(), Mock()
+        child.wait = Mock(side_effect=AssertionError("Popen exit attempted an unbounded wait"))
+        states = iter(launcher_states)
+
+        def poll():
+            status = next(states)
+            if status is not None:
+                child.returncode = status
+            return status
+
+        child.poll = Mock(side_effect=poll)
         sampler = object.__new__(WorkloadProcesses)
         sampler.platform = Mock(spec=DarwinProcesses)
         sampler.platform.pids.return_value = [] if group_state == "empty" else [child.pid]
@@ -454,7 +494,7 @@ class DarwinGroupDenialTests(unittest.TestCase):
 
             def launch(_argv, *, pass_fds, **_):
                 holder.callback(os.close, os.dup(pass_fds[0]))
-                return nullcontext(child)
+                return child if real_exit else nullcontext(child)
 
             stack.enter_context(patch.object(heavy_check, "LOCK_PATH", lock))
             stack.enter_context(patch.object(heavy_check, "sys", SimpleNamespace(platform="darwin")))
@@ -477,6 +517,11 @@ class DarwinGroupDenialTests(unittest.TestCase):
             lock_released = lock_available(lock)
             holder.close()
             self.assertTrue(lock_available(lock))
+            if real_exit:
+                for stream in (child.stdin, child.stdout, child.stderr):
+                    stream.close.assert_called_once_with()
+                child.wait.assert_not_called()
+                self.assertEqual(child.returncode, launcher_states[-1])
         return failure, lock_released, sampler.platform.pids.call_count, pause.call_count
 
     def test_darwin_denial_while_launcher_exits(self):
@@ -511,6 +556,61 @@ class DarwinGroupDenialTests(unittest.TestCase):
                 self.assertFalse(lock_released)
                 self.assertEqual(actual_scans, scans)
                 self.assertEqual(pauses, 1)
+
+    def test_unconfirmed_darwin_drain_uses_nonblocking_popen_exit(self):
+        prior = DarwinExecutableLookupError(errno.EIO, "earlier fixture executable lookup failed", 42)
+        for group_state, statuses, scans in (
+            ("live", [None, 0], 1),
+            ("listing", [None, None, None, None], 4),
+            ("state", [None, None, None, None], 2),
+        ):
+            with self.subTest(group_state=group_state):
+                failure, lock_released, actual_scans, _ = self.deny_group_signal(
+                    statuses, group_state, prior_error=prior, real_exit=True,
+                )
+                self.assertIsInstance(failure, OSError)
+                self.assertEqual(failure.errno, errno.EIO)
+                self.assertIn("earlier fixture executable lookup failed", str(failure))
+                self.assertIn("fixture group signal denied", str(failure))
+                if group_state != "live":
+                    self.assertIn(f"fixture {'group state' if group_state == 'state' else 'listing'} failure",
+                                  str(failure))
+                self.assertFalse(lock_released)
+                self.assertEqual(actual_scans, scans)
+
+    def lookup_failure_after_drain(self, *lookup_errors):
+        child = SimpleNamespace(pid=41, poll=lambda: 0)
+        sampler = Mock()
+        sampler.group_alive.return_value = False
+
+        def members(_root, _targets, *, on_lookup_error):
+            for error in lookup_errors:
+                on_lookup_error(error)
+            return ()
+
+        sampler.members.side_effect = members
+        with self.assertRaises(OSError) as caught:
+            heavy_check.drain(child, sampler, tuple)
+        return caught.exception
+
+    def test_drain_callback_retains_distinct_lookup_errnos(self):
+        description = "libproc could not read process state for PID 41"
+        first = DarwinProcessStateError(errno.EIO, description, 41)
+        distinct = DarwinProcessStateError(errno.EBUSY, description, 41)
+        error = self.lookup_failure_after_drain(first, first, distinct)
+        message = str(error)
+        self.assertEqual(error.errno, errno.EIO)
+        self.assertEqual(message.count(f"[Errno {errno.EIO}] {description}"), 1, message)
+        self.assertEqual(message.count(f"[Errno {errno.EBUSY}] {description}"), 1, message)
+
+    def test_overlapping_drains_report_aggregated_lookup_errors_once(self):
+        first = DarwinProcessStateError(errno.EIO, "fixture lookup for PID 41", 41)
+        distinct = DarwinProcessStateError(errno.EBUSY, "fixture lookup for PID 42", 42)
+        first_drain = self.lookup_failure_after_drain(first, distinct)
+        second_drain = self.lookup_failure_after_drain(first)
+        stop = heavy_check.WorkloadInterrupted(signal.SIGTERM).with_failure(first_drain).with_failure(second_drain)
+        self.assertEqual(stop.errno, errno.EIO)
+        self.assertEqual(str(stop), f"{stop.reason} {first} {distinct}")
 
 
 def inject_libproc(root, fault, independent, worker=None, *, armed="arm"):

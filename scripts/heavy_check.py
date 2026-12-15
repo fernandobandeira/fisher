@@ -24,6 +24,17 @@ STOP_POLL_SECONDS = 0.025
 POPEN = subprocess.Popen
 
 
+class DrainFailure(OSError):
+    """The distinct failures observed while draining one workload."""
+
+    def __init__(self, failures):
+        self.failures = failures
+        super().__init__(*failures[0].args)
+
+    def __str__(self):
+        return " ".join(map(str, self.failures))
+
+
 class WorkloadInterrupted(InterruptedError):
     """A stop signal and any failure reported while handling it."""
 
@@ -39,7 +50,8 @@ class WorkloadInterrupted(InterruptedError):
         return " ".join([self.reason, *messages])
 
     def with_failure(self, error):
-        failures = error.failures if isinstance(error, WorkloadInterrupted) and error.signum == self.signum else (error,)
+        same_stop = isinstance(error, WorkloadInterrupted) and error.signum == self.signum
+        failures = error.failures if same_stop or isinstance(error, DrainFailure) else (error,)
         return WorkloadInterrupted(self.signum, (*self.failures, *failures), runner=self.runner)
 
 
@@ -144,7 +156,7 @@ def drain(child, sampler, targets, *, lookup_error=None):
     darwin = isinstance(sampler.platform, DarwinProcesses)
 
     def record_lookup_error(error):
-        lookup_errors.setdefault((type(error), error.pid), error)
+        lookup_errors.setdefault((type(error), error.pid, error.errno), error)
         if isinstance(error, DarwinProcessStateError):
             unknown_state.add(error.pid)
 
@@ -153,10 +165,9 @@ def drain(child, sampler, targets, *, lookup_error=None):
         if terminal_error is not None:
             errors.append(terminal_error)
         if errors:
-            first, *later = errors
-            if later:
-                raise OSError(first.errno, " ".join([first.strerror, *(str(error) for error in later)]))
-            raise first
+            if len(errors) > 1:
+                raise DrainFailure(errors)
+            raise errors[0]
 
     def denied_darwin_group_exited():
         incomplete = False
@@ -297,6 +308,18 @@ def workload(command, *, targets=(), **kwargs):
         raise
 
 
+def own_workload_process(stack, process):
+    if not isinstance(process, POPEN):
+        return stack.enter_context(process)
+    # Drain owns waiting. If it fails, close the pipes and reap only if the
+    # launcher has exited. Popen.__exit__ would wait for a live launcher.
+    stack.callback(process.poll)
+    for stream in (process.stdin, process.stderr, process.stdout):
+        if stream is not None:
+            stack.callback(stream.close)
+    return process
+
+
 @contextmanager
 def guarded_workload(lock, pending, command, targets, kwargs):
     enclosing = CURRENT_STOP.get()
@@ -320,13 +343,13 @@ def guarded_workload(lock, pending, command, targets, kwargs):
                         sys.executable, "-B", __file__, str(lock.fd), str(write_fd), str(len(targets)),
                         *(str(target) for target in targets), *command,
                     ]
-                    process = stack.enter_context(subprocess.Popen(
+                    process = own_workload_process(stack, subprocess.Popen(
                         wrapper, start_new_session=True, pass_fds=(lock.fd, write_fd), **kwargs,
                     ))
                 process.args = command
             else:
                 sampler = WorkloadProcesses()
-                process = stack.enter_context(subprocess.Popen(
+                process = own_workload_process(stack, subprocess.Popen(
                     command, start_new_session=True, pass_fds=(lock.fd,), **kwargs,
                 ))
             lock.undrained_workloads += 1

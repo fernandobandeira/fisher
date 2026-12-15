@@ -230,12 +230,27 @@ def flag_problem(report, compiled, root):
             f"Move those flags to build.rustflags or {FLAGS_VARIABLE}, or add {LINK_DEAD_CODE} to them")
 
 
+@contextmanager
 def coverage_process(package, directory, root, output, stderr):
     environment = {**os.environ, **coverage_environment(directory)}
-    return workload(
-        coverage_command(package), targets=(directory.resolve(),), cwd=root, env=environment,
-        stdout=output, stderr=stderr, text=True, errors="replace",
-    )
+    failure = None
+    try:
+        with workload(
+            coverage_command(package), targets=(directory.resolve(),), cwd=root, env=environment,
+            stdout=output, stderr=stderr, text=True, errors="replace",
+        ) as process:
+            try:
+                yield process
+            finally:
+                # Record an exit already observed by the caller. Cleanup can
+                # signal the launcher or interrupt the caller before it reads the result.
+                status = process.returncode
+                if isinstance(status, int) and status != 0:
+                    failure = subprocess.CalledProcessError(status, process.args)
+    except OSError:
+        if failure is not None:
+            report_failure(failure)
+        raise
 
 
 def diagnostic_lines(stream):
@@ -335,7 +350,7 @@ def defer_replay_interrupt():
     try:
         with stop_handlers(remember):
             yield
-    except OSError as error:
+    except (OSError, subprocess.CalledProcessError) as error:
         failure = error
         raise
     finally:

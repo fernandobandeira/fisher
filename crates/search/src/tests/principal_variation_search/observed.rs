@@ -344,17 +344,19 @@ fn every_node_below_the_root_follows_the_rule_at_depths_three_and_four() -> Test
 
 #[test]
 fn a_node_raised_by_a_tablebase_asks_from_its_raised_bound() -> TestResult {
-    let _budget = staged_budget("tablebase_bound")?;
-    let witness = witness()?;
-    let (score, record) = observe_witness(&witness)?;
-    assert_eq!(score, crate::Score::Centipawns(witness.score));
-    let searches = searches_of_the_node(&record)?;
-    let (first, later) = searches.split_first().ok_or("no move searched")?;
-    assert_eq!(first.1, [witness.first], "the first move, {}", first.0);
-    for (text, bounds) in later {
-        assert_eq!(bounds.as_slice(), [witness.narrow], "{text}");
-    }
-    assert_eq!(later.len(), witness.narrowed);
-    assert_eq!(witness.again, 0);
-    Ok(())
+    crate::tests::with_probe_timeout(|| {
+        let _budget = staged_budget("tablebase_bound")?;
+        let witness = witness()?;
+        let (score, record) = observe_witness(&witness)?;
+        assert_eq!(score, crate::Score::Centipawns(witness.score));
+        let searches = searches_of_the_node(&record)?;
+        let (first, later) = searches.split_first().ok_or("no move searched")?;
+        assert_eq!(first.1, [witness.first], "the first move, {}", first.0);
+        for (text, bounds) in later {
+            assert_eq!(bounds.as_slice(), [witness.narrow], "{text}");
+        }
+        assert_eq!(later.len(), witness.narrowed);
+        assert_eq!(witness.again, 0);
+        Ok(())
+    })
 }

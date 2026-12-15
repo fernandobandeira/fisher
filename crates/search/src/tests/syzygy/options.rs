@@ -28,6 +28,7 @@ use crate::{
             Horizon, Rules, TableSearch, past_the_horizon_answer, scored_variations_with_tables,
         },
         table_rules::{Settings, TableRule, WITH_CURSED_WIN, tables_with},
+        with_probe_timeout,
     },
 };
 
@@ -388,9 +389,11 @@ fn a_reference_that_draws_a_cursed_win_without_the_rule_fails() {
 
 #[test]
 fn the_search_gives_every_staged_score_under_the_options() -> TestResult {
-    // Four times the measured total and largest call with an empty table.
-    let _budget = crate::tests::node_budget::measured_budget(15_758, 1_635);
-    check_search(0, STAGED_ROWS)
+    with_probe_timeout(|| {
+        // Four times the measured total and largest call with an empty table.
+        let _budget = crate::tests::node_budget::measured_budget(15_758, 1_635);
+        check_search(0, STAGED_ROWS)
+    })
 }
 
 /// `expectations/syzygy/options/past-the-horizon/root-scores.tsv` marks 647
@@ -398,9 +401,11 @@ fn the_search_gives_every_staged_score_under_the_options() -> TestResult {
 /// that f2d1 gets at depth 4.
 #[test]
 fn the_search_gives_the_robust_scores_with_remembered_entries_under_the_tables() -> TestResult {
-    // Four times the measured total and largest call with remembered entries.
-    let _budget = crate::tests::node_budget::measured_budget(14_845, 1_377);
-    check_search(1 << 16, 647)
+    with_probe_timeout(|| {
+        // Four times the measured total and largest call with remembered entries.
+        let _budget = crate::tests::node_budget::measured_budget(14_845, 1_377);
+        check_search(1 << 16, 647)
+    })
 }
 
 fn check_search(entries: usize, expected: usize) -> TestResult {

@@ -1138,8 +1138,10 @@ fn check_multipv_agreement(variations: &[(&Run, FirstVariations)]) -> TestResult
 
 #[test]
 fn every_finished_depth_matches_plain_minimax_and_replays_every_place() -> TestResult {
-    let _budget = measured_budget(129_737, 23_324);
-    check_matrix(|_, _, _, _, _| Ok(()))
+    crate::tests::with_probe_timeout(|| {
+        let _budget = measured_budget(129_737, 23_324);
+        check_matrix(|_, _, _, _, _| Ok(()))
+    })
 }
 
 #[test]

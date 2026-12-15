@@ -180,6 +180,47 @@ def alive(pid):
         return False
 
 
+LINUX_DETACHED_WORKER = """
+import os
+from pathlib import Path
+import sys
+from time import monotonic, sleep
+
+worker, pid_file, release = sys.argv[1:4]
+if os.fork() == 0:
+    os.setsid()
+    if os.fork() == 0:
+        with open('/dev/null', 'wb') as sink:
+            os.dup2(sink.fileno(), 1)
+        Path(pid_file).write_text(str(os.getpid()))
+        os.execve(worker, [worker, '1', '0'], {})
+    os._exit(0)
+os.wait()
+if release != '-':
+    deadline = monotonic() + 8
+    while not Path(release).exists() and monotonic() < deadline:
+        sleep(0.01)
+    assert Path(release).exists()
+"""
+
+
+def detached_worker_command(worker, pid_file, release="-"):
+    return [sys.executable, "-B", "-c", LINUX_DETACHED_WORKER, str(worker), str(pid_file), str(release)]
+
+
+def wait_for_detached_worker(worker, pid_file):
+    deadline = monotonic() + HANG_TIMEOUT
+    while monotonic() < deadline:
+        try:
+            pid = int(pid_file.read_text())
+            if Path(os.readlink(f"/proc/{pid}/exe")) == worker:
+                return pid
+        except (FileNotFoundError, ProcessLookupError, ValueError):
+            pass
+        sleep(0.01)
+    raise AssertionError("Detached fixture did not reach its executable")
+
+
 def fake_lab(output, case):
     """Run bounded stand-ins for cargo-mutants and its workers."""
     report = output / "mutants.out"
@@ -570,7 +611,7 @@ os.read(0, 1)
 """
         return heavy_check.workload(
             [sys.executable, "-c", launcher, str(fd), "detached" if detached else "group"],
-            targets=(heavy_check.LOCK_PATH.parent,), stdin=stdin, stdout=subprocess.PIPE,
+            targets=(heavy_check.LOCK_PATH.parent,) if detached else (), stdin=stdin, stdout=subprocess.PIPE,
         )
 
     def test_return_releases_lock_even_while_detached_worker_lives(self):
@@ -1634,6 +1675,134 @@ class HeavyCheckTests(unittest.TestCase):
 
     def test_detached_worker(self):
         self.run_fixture("detached")
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux child adoption")
+    def test_linux_coverage_drains_only_its_own_detached_worker(self):
+        with TemporaryDirectory() as temporary, held_input() as stdin, ExitStack() as stack:
+            root = Path(temporary).resolve()
+            target = root / "target"
+            target.mkdir()
+            worker = target / "worker"
+            copyfile(self.allocator, worker)
+            worker.chmod(0o700)
+            release_inner = root / "release-inner"
+            release_outer = root / "release-outer"
+            code = """
+import runpy
+import sys
+from pathlib import Path
+import heavy_check
+
+root, worker = map(Path, sys.argv[1:3])
+fixture = runpy.run_path(sys.argv[3])
+command = fixture['detached_worker_command']
+heavy_check.LOCK_PATH = root / 'lock'
+targets = (worker.parent,)
+with heavy_check.heavy_check_lock():
+    with heavy_check.workload(command(worker, root / 'outer', root / 'release-outer'), targets=targets) as outer:
+        with heavy_check.workload(command(worker, root / 'inner', root / 'release-inner'), targets=targets) as inner:
+            assert inner.wait(timeout=8) == 0
+        print('inner drained', flush=True)
+        assert outer.wait(timeout=8) == 0
+"""
+            guard = subprocess.Popen(
+                [sys.executable, "-B", "-c", code, str(root), str(worker), str(SCRIPTS / "test-heavy-checks")],
+                cwd=SCRIPTS, stdin=stdin, stdout=subprocess.PIPE,
+            )
+            stack.callback(stop, guard)
+            try:
+                outer = wait_for_detached_worker(worker, root / "outer")
+                inner = wait_for_detached_worker(worker, root / "inner")
+                subprocess.run(detached_worker_command(worker, root / "independent"), stdin=stdin,
+                               check=True, timeout=HANG_TIMEOUT)
+                independent = wait_for_detached_worker(worker, root / "independent")
+                for pid in (outer, inner, independent):
+                    self.assertEqual(Path(f"/proc/{pid}/environ").read_bytes(), b"")
+
+                release_inner.touch()
+                self.assertEqual(wait_for_line(guard.stdout), "inner drained")
+                self.assertFalse(Path(f"/proc/{inner}").exists(), "Inner worker was not reaped")
+                self.assertTrue(alive(outer), "Cleanup killed the sibling worker")
+                self.assertTrue(alive(independent), "Cleanup killed the independent worker")
+                release_outer.touch()
+                self.assertEqual(guard.wait(timeout=HANG_TIMEOUT), 0)
+                self.assertFalse(Path(f"/proc/{outer}").exists(), "Outer worker was not reaped")
+                self.assertTrue(alive(independent))
+            finally:
+                release_inner.touch()
+                release_outer.touch()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux child adoption")
+    def test_linux_mutation_samples_and_drains_only_its_own_detached_worker(self):
+        code = """
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import heavy_check
+import mutation_watchdog
+
+root = Path(sys.argv[1])
+heavy_check.LOCK_PATH = root / 'lock'
+enforce_limits = mutation_watchdog.enforce_limits
+
+def record_sample(processes, *args):
+    if (root / 'record').exists() and not (root / 'sample').exists():
+        print(json.dumps([process.pid for process in processes]), flush=True)
+        (root / 'sample').touch()
+    return enforce_limits(processes, *args)
+
+mutation_watchdog.enforce_limits = record_sample
+with heavy_check.heavy_check_lock() as fd:
+    sys.exit(mutation_watchdog.watch(sys.argv[2:], root, (65536, 262144), os.getppid(), fd,
+                                    adopter=heavy_check.adopt_workload_children()))
+"""
+        lab = """
+import os
+from pathlib import Path
+import runpy
+from shutil import copy2
+import subprocess
+import sys
+
+root, allocator, fixture = map(Path, sys.argv[1:4])
+command = runpy.run_path(str(fixture))['detached_worker_command']
+target = Path(os.environ['TMPDIR']) / 'copy/target'
+target.mkdir(parents=True)
+worker = target.resolve() / 'worker'
+copy2(allocator, worker)
+(root / 'worker').write_text(str(worker))
+subprocess.run(command(worker, root / 'owned', root / 'release'), check=True)
+"""
+        with TemporaryDirectory() as temporary, held_input() as stdin, ExitStack() as stack:
+            root = Path(temporary).resolve()
+            guard = subprocess.Popen(
+                [sys.executable, "-B", "-c", code, str(root), sys.executable, "-B", "-c", lab,
+                 str(root), str(self.allocator), str(SCRIPTS / "test-heavy-checks")],
+                cwd=SCRIPTS, stdin=stdin, stdout=subprocess.PIPE,
+            )
+            stack.callback(stop, guard)
+            try:
+                deadline = monotonic() + HANG_TIMEOUT
+                while not (root / "owned").exists() and monotonic() < deadline:
+                    sleep(0.01)
+                worker = Path((root / "worker").read_text())
+                owned = wait_for_detached_worker(worker, root / "owned")
+                subprocess.run(detached_worker_command(worker, root / "independent"), stdin=stdin,
+                               check=True, timeout=HANG_TIMEOUT)
+                independent = wait_for_detached_worker(worker, root / "independent")
+
+                (root / "record").touch()
+                sampled = json.loads(wait_for_line(guard.stdout))
+                self.assertIn(owned, sampled)
+                self.assertNotIn(independent, sampled)
+                (root / "release").touch()
+                self.assertEqual(guard.wait(timeout=HANG_TIMEOUT), 0)
+                self.assertFalse(Path(f"/proc/{owned}").exists(), "Owned worker was not reaped")
+                self.assertTrue(alive(independent))
+            finally:
+                (root / "release").touch()
 
     def check_unrelated_sleeper(self, *, configured):
         with TemporaryDirectory() as temporary, held_input() as stdin:

@@ -108,7 +108,10 @@ class LinuxProcesses:
 
 
 class WorkloadProcesses:
-    def __init__(self):
+    adopter_pid = None
+
+    def __init__(self, adopter_pid=None):
+        self.adopter_pid = adopter_pid
         if sys.platform == "darwin":
             self.platform = DarwinProcesses()
         elif sys.platform == "linux":
@@ -138,16 +141,18 @@ class WorkloadProcesses:
                 parents[pid] = parent
 
         for pid in parents:
-            executable = self.platform.executable(pid)
-            if executable and any(target in Path(executable).parents for target in targets):
-                yield pid, executable
-                continue
             # Cargo, rustc and other tools can run outside the target directory.
             ancestor = pid
-            while ancestor and ancestor != root_pid:
+            while ancestor and ancestor not in (root_pid, self.adopter_pid):
                 ancestor = parents.get(ancestor)
             if root_pid is not None and ancestor == root_pid:
-                yield pid, executable
+                yield pid, self.platform.executable(pid)
+                continue
+            adopted = self.adopter_pid is not None and ancestor == self.adopter_pid and pid != self.adopter_pid
+            if adopted or isinstance(self.platform, DarwinProcesses):
+                executable = self.platform.executable(pid)
+                if executable and any(target in Path(executable).parents for target in targets):
+                    yield pid, executable
 
     def sample(self, root_pid, targets):
         for pid, executable in self.members(root_pid, targets):

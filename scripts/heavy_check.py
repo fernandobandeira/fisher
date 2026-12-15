@@ -1,7 +1,8 @@
 """Serialize mutation and coverage runs across worktrees of the same user."""
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
+import ctypes
 from dataclasses import dataclass
 import fcntl
 import os
@@ -80,6 +81,54 @@ def drain(child, sampler, targets):
         sleep(0.025)
 
 
+def adopt_workload_children():
+    prctl = ctypes.CDLL(None, use_errno=True).prctl
+    prctl.argtypes = [ctypes.c_int] + [ctypes.c_ulong] * 4
+    if prctl(36, 1, 0, 0, 0) != 0:  # PR_SET_CHILD_SUBREAPER
+        error = ctypes.get_errno()
+        raise OSError(error, f"Could not adopt workload children: {os.strerror(error)}")
+    return os.getpid()
+
+
+def reap_adopted_children():
+    # Call only in a dedicated supervisor after its Popen child has been reaped.
+    try:
+        while os.waitpid(-1, os.WNOHANG)[0]:
+            pass
+    except ChildProcessError:
+        pass
+
+
+def supervise_linux_workload(fd, drained_fd, targets, command):
+    stopped = False
+
+    def stop(_signum, _frame):
+        nonlocal stopped
+        stopped = True
+
+    for signum in STOP_SIGNALS:
+        signal.signal(signum, stop)
+    sampler = WorkloadProcesses(adopter_pid=adopt_workload_children())
+    child = subprocess.Popen(command, start_new_session=True, pass_fds=(fd,))
+    try:
+        while not stopped and child.poll() is None:
+            sleep(0.025)
+    finally:
+        drain(child, sampler, lambda: targets)
+        reap_adopted_children()
+    try:
+        os.write(drained_fd, b"1")
+    except BrokenPipeError:
+        # The coverage owner died. Finish cleanup and close our inherited lock.
+        pass
+    status = child.returncode
+    if status < 0:
+        if -status != signal.SIGKILL:
+            signal.signal(-status, signal.SIG_DFL)
+        os.kill(os.getpid(), -status)
+    return status
+
+
 @contextmanager
 def workload(command, *, targets=(), **kwargs):
     """Keep the lock in the child and drain its workload on handled signals."""
@@ -101,8 +150,28 @@ def workload(command, *, targets=(), **kwargs):
 
     handlers = {signum: signal.signal(signum, interrupted) for signum in STOP_SIGNALS}
     try:
-        sampler = WorkloadProcesses()
-        with subprocess.Popen(command, start_new_session=True, pass_fds=(lock.fd,), **kwargs) as process:
+        with ExitStack() as stack:
+            confirmation = None
+            if sys.platform == "linux" and targets:
+                # A separate reaper for every coverage workload keeps overlapping
+                # invocations isolated even after their own launchers exit.
+                # Its exit status belongs to the workload. The pipe confirms drain.
+                read_fd, write_fd = os.pipe()
+                confirmation = stack.enter_context(os.fdopen(read_fd, "rb"))
+                with os.fdopen(write_fd, "wb"):
+                    wrapper = [
+                        sys.executable, "-B", __file__, str(lock.fd), str(write_fd), str(len(targets)),
+                        *(str(target) for target in targets), *command,
+                    ]
+                    process = stack.enter_context(subprocess.Popen(
+                        wrapper, start_new_session=True, pass_fds=(lock.fd, write_fd), **kwargs,
+                    ))
+                process.args = command
+            else:
+                sampler = WorkloadProcesses()
+                process = stack.enter_context(subprocess.Popen(
+                    command, start_new_session=True, pass_fds=(lock.fd,), **kwargs,
+                ))
             lock.undrained_workloads += 1
             try:
                 child = process
@@ -111,7 +180,16 @@ def workload(command, *, targets=(), **kwargs):
                 yield child
             finally:
                 cleaning_up = True
-                drain(process, sampler, lambda: targets)
+                if confirmation is None:
+                    drain(process, sampler, lambda: targets)
+                else:
+                    if process.poll() is None:
+                        process.terminate()
+                    process.wait()
+                    if not confirmation.read(1):
+                        if stop_signal is not None:
+                            raise InterruptedError(f"Heavy check interrupted by signal {stop_signal}.")
+                        raise OSError("Linux workload supervisor did not finish cleanup.")
                 lock.undrained_workloads -= 1
                 if stop_signal is not None:
                     raise InterruptedError(f"Heavy check interrupted by signal {stop_signal}.")
@@ -135,3 +213,10 @@ def run(command, *, check=False, capture_output=False, **kwargs):
 
 def check_output(command, **kwargs):
     return run(command, check=True, stdout=subprocess.PIPE, **kwargs).stdout
+
+
+if __name__ == "__main__":
+    fd, drained_fd, target_count, *arguments = sys.argv[1:]
+    target_count = int(target_count)
+    targets = tuple(Path(path) for path in arguments[:target_count])
+    sys.exit(supervise_linux_workload(int(fd), int(drained_fd), targets, arguments[target_count:]))

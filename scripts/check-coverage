@@ -614,7 +614,7 @@ def flags_self_test(directory):
     def measured(caller):
         shown = StringIO()
         with patch.dict(os.environ, caller, clear=True), \
-                patch.object(subprocess, "Popen", side_effect=tool), redirect_stderr(shown):
+                patch.dict(globals(), {"workload": tool}), redirect_stderr(shown):
             report = coverage_report("rules-package", directory)
         assert shown.getvalue() == "   Compiling rules v0.1.0\ntest result: ok.\n"
         assert report["data"][0]["files"][0]["filename"] == f"{ROOT}/crates/rules/src/lib.rs"
@@ -642,8 +642,8 @@ def flags_self_test(directory):
         message = StringIO()
         with patch.dict(os.environ, caller, clear=True), patch.object(sys, "argv", ["check-coverage"]), \
                 patch.dict(globals(), {"workspace_packages": lambda: {"rules": "rules-package"}}), \
-                patch.dict(globals(), {"run": lambda *args, **kwargs: version}), \
-                patch.object(subprocess, "Popen", side_effect=tool), redirect_stderr(message):
+                patch.dict(globals(), {"run": lambda *args, **kwargs: version, "workload": tool}), \
+                redirect_stderr(message):
             assert main() == 1
         return message.getvalue().splitlines()[-1]
 

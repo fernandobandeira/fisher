@@ -217,6 +217,54 @@ class GeneratorCheck(unittest.TestCase):
                              "wrote syzygy-reference.txt: 4 roots, 23 searches\n")
             self.assertEqual((path / "syzygy-reference.txt").read_bytes(), expected)
 
+    def test_staged_send_bytes(self):
+        rows = staged_rows("syzygy-generator-send-bytes.tsv")
+        self.assertEqual(len(rows), 12)
+        self.assertEqual(sum(row["generator"] == "refuses" for row in rows), 10)
+        source = self.sessions[PARTIAL].read_bytes()
+        original = self.go.encode("ascii") + b"\n"
+        self.assertEqual(source.count(b"\n" + original), 1)
+        for row in rows:
+            replacement = bytes.fromhex(row["bytes"])
+            content = source.replace(b"\n" + original, b"\n" + replacement, 1)
+            for previous in (None, b"previous reference\n"):
+                with self.subTest(case=row["case"], previous=previous):
+                    self.assert_session_bytes(content, previous, row["generator"])
+
+    def test_lone_cr_at_end_of_session(self):
+        source = self.sessions[PARTIAL].read_bytes()
+        for content in (source.removesuffix(b"\n") + b"\r", source + b"# comment\r"):
+            with self.subTest(line=content.split(b"\n")[-1]):
+                self.assert_session_bytes(content, None, "refuses", "lone CR")
+
+    def assert_session_bytes(self, content, previous, outcome, diagnostic="nothing written"):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            session = path / PARTIAL
+            session.write_bytes(content)
+            sessions = {**self.sessions, PARTIAL: session}
+            output = path / "syzygy-reference.txt"
+            if previous is not None:
+                output.write_bytes(previous)
+            stdout = io.StringIO()
+            with (patch.object(ranks, "HERE", path),
+                  patch.object(ranks, "session_path", sessions.__getitem__),
+                  patch.object(sys, "argv", [str(HERE / "syzygy-ranks.py"), self.probe]),
+                  patch.object(ranks, "expected", wraps=ranks.expected) as derive,
+                  contextlib.redirect_stdout(stdout)):
+                if outcome == "refuses":
+                    with self.assertRaisesRegex(SystemExit, diagnostic):
+                        ranks.main()
+                    derive.assert_not_called()
+                    self.assertEqual(output.read_bytes() if output.exists() else None, previous)
+                else:
+                    self.assertEqual(outcome, "derives")
+                    ranks.main()
+                    self.assertEqual(derive.call_count, 23)
+                    self.assertEqual(stdout.getvalue(),
+                                     "wrote syzygy-reference.txt: 4 roots, 23 searches\n")
+                    self.assertEqual(output.read_bytes(), (HERE / output.name).read_bytes())
+
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:

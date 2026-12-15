@@ -140,6 +140,10 @@ moves, which decides nothing here.
 The go commands must match the form staged in syzygy-generator-commands.tsv.
 The whole command is checked before deriving a record. A command in the
 form still has to pass the checks that follow.
+
+Sessions use LF or CRLF line endings. Before deriving any search, the script
+refuses a lone CR or a send outside the plain byte form staged in
+syzygy-generator-send-bytes.tsv.
 """
 
 from pathlib import Path
@@ -199,6 +203,28 @@ def session_path(name):
     """Where a session lies: staged beside this script, or active."""
     staged = HERE / name
     return staged if staged.exists() else HERE.parent / "uci" / "searchmoves" / name
+
+
+def session_records(name):
+    """Read a session and check its send bytes and go commands."""
+    lines = session_path(name).read_bytes().split(b"\n")
+    records = []
+    for number, line in enumerate(lines, 1):
+        # A CR belongs to the line ending only when followed by LF.
+        if number < len(lines) and line.endswith(b"\r"):
+            line = line[:-1]
+        if b"\r" in line:
+            stop(f"{name}:{number}: lone CR in session line")
+        if line.startswith(b">") and (not line.startswith(b"> ") or b"\\" in line
+                                      or any(not 0x20 <= byte <= 0x7e for byte in line)):
+            stop(f"{name}:{number}: unsupported send record {line!r}")
+        record = line.decode("utf-8")
+        if not record or record.startswith("#"):
+            continue
+        if record.startswith("> ") and re.match(r"\s*go(?:\s|$)", record[2:], re.IGNORECASE):
+            check_go(record[2:])
+        records.append(record)
+    return records
 
 
 def stop(message):
@@ -731,14 +757,7 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     probe = sys.argv[1]
-    sessions = {}
-    for name in SESSIONS:
-        lines = session_path(name).read_text().split("\n")
-        records = [line for line in lines if line and not line.startswith("#")]
-        for record in records:
-            if record.startswith("> ") and re.match(r"\s*go(?:\s|$)", record[2:], re.IGNORECASE):
-                check_go(record[2:])
-        sessions[name] = records
+    sessions = {name: session_records(name) for name in SESSIONS}
 
     reference.PAST_THE_HORIZON = True
     reference.EVALUATION = "tables"

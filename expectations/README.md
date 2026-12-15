@@ -888,9 +888,13 @@ draft #370 and before its replacement. It says how coverage and mutation
 handle stops and failures during setup, execution, cleanup and replay.
 `4d9e6aff` staged 60 records. `603d290a` added five. `ba7f3fd3`
 added two for stops before another crate starts while search is running.
-Each addition kept all earlier records byte for byte. No check reads the
-file at `ba7f3fd3`. The same pull request is to add
-`scripts/test-guard-cancellation` to read it.
+Each addition kept all earlier records byte for byte. At `9082e1d2`,
+`scripts/test-guard-cancellation` reads all 67 records (154 combinations).
+
+Review of #374 uncovered more cases. On 2026-12-15, before the fixes,
+`130db068` staged [`guard-cancellation-review.tsv`](guard-cancellation-review.tsv)
+separately. Its 16 records (22 combinations) use the same fields. At that
+commit the check still reads only the original file.
 
 Skip blank lines and lines starting with `#`. Split each remaining line at
 literal tabs into ten fields in this order. The first four are inputs and
@@ -910,10 +914,10 @@ the other six are expected.
     owner exits, or `-` in `inner`.
 
 In an input field `|` separates alternatives, each expanded on its own. `+`
-combines events or required observations. The 67 records expand to 154
-combinations. The comments above each group define its words.
+combines events or required observations. Across both files the 83 records
+expand to 176 combinations. The comments above each group define its words.
 
-The file sets these limits on what it claims.
+Both files share these limits.
 
 - Every case is for inert callbacks and simulated processes. Signal 15, the
   statuses, bytes, PIDs and time budgets are test inputs. No case asserts a

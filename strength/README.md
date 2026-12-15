@@ -656,10 +656,57 @@ A node limit gives no credit for speed. The ratio compares the two builds
 on each machine to catch large slowdowns. Treat values within about 1%
 of 1 as noise. The first series had per-range ratios of 0.9813–1.0175 under
 conditions 3 and 0.9557–1.0826 under conditions 4.
-Process startup dominates the alpha-beta bench's wall time because it searches
-94,178 nodes, down from 11,024,485 with plain minimax, which explains both ratios
-near 0.19. With `go nodes 3000000`, both builds search about 7–11 million nodes
-per second (Beads ticket `fisher-b5i` tracks the fix).
+
+The four speed ratios in `records.tsv` dated 2026-11-25 and 2026-11-26 used
+one direct search to depth 4 per position. For the two ratios near 0.19
+(0.1927 and 0.1905), alpha-beta searched 94,178 nodes and plain minimax
+searched 11,024,485.
+[#123](https://github.com/fernandobandeira/fisher/pull/123) (`f15ffdf3`)
+changed the bench to iterative deepening to depth 5, which totalled 4,401,572
+nodes at that revision. The three speed ratios dated 2026-11-28 and 2026-11-29
+used that depth-5 bench. Comparing ratios across #123 mixes workloads.
+
+On 2026-11-27, a local check of `77cbff8` on an Apple M5 Max measured 1.9 ms
+to start fisher and quit, and 32 ms for the whole depth-4 bench. Both times
+are medians of 15 runs. That check established neither the cause of the low
+ratios nor the share of process startup in bench time on hosted runners.
+
+On 2026-12-15 UTC,
+[run 49437029159](https://github.com/fernandobandeira/fisher/actions/runs/49437029159)
+timed release builds of `f3c86967` (measured) and `21772ab9` (opponent) by two
+methods on one hosted Ubuntu 26.04 runner with an AMD EPYC 9V74 processor.
+Each method warmed up both builds once, then took five samples per build,
+alternating which build went first.
+
+The run first called `measure_speed` from `strength/series` at `f3c86967`
+once, the same timing a series job performs for one range. A complete
+series record takes the median of the 20 range ratios, excluding the repeat.
+
+The script then timed direct searches. For each search it
+started a new UCI game and sent `go nodes 3000000` from the starting
+position. It divided the requested 3,000,000 nodes by the seconds until
+`bestmove`. Both builds check the limit before each node. The last UCI
+`info` count covers only the finished depths.
+
+The [workflow at `5240c93f`](https://github.com/fernandobandeira/fisher/blob/5240c93f45680149b6c92825a103166e86ccf8d1/.github/workflows/strength-series.yml)
+contains the timing script. Its unmerged experiment branch may disappear.
+The [first commit of #360](https://github.com/fernandobandeira/fisher/pull/360/commits/1b2dc579186247ca5a3d6c6b95013b8989f5c512)
+preserves all 20 timed samples after the run log expires.
+
+| Method | What each sample times | Measured median (nodes/s) | Opponent median (nodes/s) | Ratio (measured to opponent) |
+|---|---|---|---|---|
+| Series | `fisher bench` from process start to exit, 403,124 nodes for the measured build and 608,223 for the opponent | 484,602.966 | 236,569.222 | 2.048461594 |
+| Direct | `go nodes 3000000` to `bestmove`, excluding process startup and exit | 563,842.047 | 300,325.883 | 1.877434074 |
+
+A ratio above 1 means the measured build searched more nodes per second.
+The series ratio minus the direct ratio is +0.171027520.
+
+That is one run on one runner with one pair of builds. The series searched
+six positions to depth 5. Direct search used one position with a 3,000,000-node
+limit. The run does not show what causes the difference between the two
+ratios. No tolerance for that difference was agreed before the run, so it
+gives no verdict on whether the ratios agree.
+Neither ratio judges a claim of strength. See [Clocked SPRT](#clocked-sprt).
 
 Scores against Stockfish under conditions 1, 2 and 6 vary from match to
 match. None of the Stockfish matches establishes an Elo rating for fisher.

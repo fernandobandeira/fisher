@@ -2000,6 +2000,56 @@ class HeavyCheckTests(unittest.TestCase):
             self.assertEqual(result.returncode, 73, result.stderr)
             self.assertFalse((output / "mutants.out/memory-kills.log").exists())
 
+    def staged_part_upload_excludes_incomplete_copies_and_preserves_siblings(self):
+        _, copy, _, upload_path = self.part_upload_steps()
+        failing_copy = """
+cp() (
+    source= destination=
+    for operand in "$@"; do
+        source=$destination
+        destination=$operand
+    done
+    if [ -d "$destination" ]; then
+        destination=${destination%/}/${source##*/}
+    fi
+    dd if="$source" of="$destination" bs=1024 count="$FIXTURE_COPY_BLOCKS" 2>/dev/null || exit 74
+    wc -c < "$destination" > "$FIXTURE_COPY_BYTES" || exit 74
+    exit 153
+)
+"""
+        siblings = {"outcomes.json": b"{}\n", "log/scenario.log": b"partial nextest output\r\n"}
+        for blocks, with_siblings in ((0, False), (0, True), (1, False), (1, True)):
+            with self.subTest(copied_bytes=1024 * blocks, with_siblings=with_siblings), \
+                    TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                artifact = root / upload_path
+                source = root / "target/mutation-part/memory-kills.log"
+                source.parent.mkdir(parents=True)
+                source.write_bytes(self.kill_line(None, "/fixture/test", baseline=True).encode() * 100)
+                expected = siblings if with_siblings else {}
+                for name, data in expected.items():
+                    file = artifact / name
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.write_bytes(data)
+                outputs = root / "outputs"
+                outputs.touch()
+                copied_bytes = root / "copied-bytes"
+                env = {**os.environ, "MUTATION_OUTCOME": "failure", "GITHUB_OUTPUT": str(outputs),
+                       "FIXTURE_COPY_BLOCKS": str(blocks), "FIXTURE_COPY_BYTES": str(copied_bytes)}
+                result = subprocess.run(["sh", "-ec", failing_copy + copy], cwd=root, env=env,
+                                        capture_output=True, text=True, timeout=HANG_TIMEOUT)
+                self.assertEqual(result.returncode, 153, result.stdout + result.stderr)
+                self.assertEqual(int(copied_bytes.read_text()), 1024 * blocks)
+                for name, data in expected.items():
+                    self.assertEqual((artifact / name).read_bytes(), data, name)
+                visible = []
+                for file in artifact.rglob("*"):
+                    relative = file.relative_to(artifact)
+                    if file.is_file() and not any(part.startswith(".") for part in relative.parts):
+                        visible.append(relative.as_posix())
+                available = "available=true" in outputs.read_text().splitlines()
+                self.assertEqual((sorted(visible), available), (sorted(expected), with_siblings))
+
     def kill_line(self, scenario, executable, baseline=False, pid=42):
         record = {"scenario": scenario, "executable": executable, "baseline": baseline}
         name = Path(executable).name

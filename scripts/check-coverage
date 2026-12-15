@@ -21,9 +21,10 @@ from unittest.mock import MagicMock, patch
 
 sys.dont_write_bytecode = True
 from heavy_check import (
-    STOP_POLL_SECONDS, WorkloadInterrupted, check_output, check_workload_stop, heavy_check_lock, run,
-    stop_handlers, workload,
+    CURRENT_STOP, STOP_POLL_SECONDS, DrainFailure, WorkloadInterrupted, check_output, check_workload_stop,
+    heavy_check_lock, run, stop_handlers, workload,
 )
+from process_memory import DarwinProcessLookupError
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "0.9.2"
@@ -233,7 +234,7 @@ def flag_problem(report, compiled, root):
 @contextmanager
 def coverage_process(package, directory, root, output, stderr):
     environment = {**os.environ, **coverage_environment(directory)}
-    failure = None
+    observed_status = None
     try:
         with workload(
             coverage_command(package), targets=(directory.resolve(),), cwd=root, env=environment,
@@ -244,12 +245,10 @@ def coverage_process(package, directory, root, output, stderr):
             finally:
                 # Record an exit already observed by the caller. Cleanup can
                 # signal the launcher or interrupt the caller before it reads the result.
-                status = process.returncode
-                if isinstance(status, int) and status != 0:
-                    failure = subprocess.CalledProcessError(status, process.args)
+                observed_status = process.returncode
     except OSError:
-        if failure is not None:
-            report_failure(failure)
+        if isinstance(observed_status, int) and observed_status and getattr(process, "workload_exit_confirmed", True):
+            report_failure(subprocess.CalledProcessError(observed_status, process.args))
         raise
 
 
@@ -328,8 +327,24 @@ class ReportedFailure(Exception):
     """The failure and any later diagnostics have already been displayed."""
 
 
-def report_failure(error):
-    print(f"Could not check region coverage: {error}.", file=sys.stderr)
+def report_failure(error, reported_lookups=None):
+    if reported_lookups is None:
+        message = str(error)
+    else:
+        messages = {}
+        if isinstance(error, WorkloadInterrupted):
+            messages[error.reason] = None
+        failures = error.failures if isinstance(error, (DrainFailure, WorkloadInterrupted)) else (error,)
+        for failure in failures:
+            text = str(failure)
+            if isinstance(failure, DarwinProcessLookupError):
+                if text in reported_lookups:
+                    continue
+                reported_lookups.add(text)
+            messages[text] = None
+        message = " ".join(messages)
+    if message:
+        print(f"Could not check region coverage: {message}.", file=sys.stderr)
     if isinstance(error, subprocess.CalledProcessError):
         return error.returncode if error.returncode > 0 else 128 - error.returncode
     return 1
@@ -340,6 +355,7 @@ def defer_replay_interrupt():
     # Workload handlers interrupt running commands. Once they restore this handler,
     # finish replaying the drained logs before acting on any further signal.
     interrupted = None
+    interruption = None
     failure = None
 
     def remember(signum, _frame):
@@ -347,18 +363,27 @@ def defer_replay_interrupt():
         if interrupted is None:
             interrupted = signum
 
+    def pending():
+        nonlocal interruption
+        if interrupted is not None and interruption is None:
+            interruption = WorkloadInterrupted(interrupted)
+        return interruption
+
     try:
         with stop_handlers(remember):
-            yield
+            token = CURRENT_STOP.set(pending)
+            try:
+                yield
+            finally:
+                CURRENT_STOP.reset(token)
     except COVERAGE_ERRORS as error:
         failure = error
         raise
     finally:
-        if interrupted is not None:
-            interruption = WorkloadInterrupted(interrupted)
+        if (stop := pending()) is not None and failure is not stop:
             if failure is not None:
-                raise interruption.with_failure(failure) from failure
-            raise interruption
+                raise stop.with_failure(failure) from failure
+            raise stop
 
 
 def replay_search(log, reason):
@@ -369,7 +394,7 @@ def replay_search(log, reason):
     return diagnostics
 
 
-def workspace_coverage(packages, root, artifacts):
+def workspace_coverage(packages, root, artifacts, *, report=report_failure):
     if "search" not in packages:
         return own_coverage(packages, root, artifacts, coverage_report)
     before = {directory: package for directory, package in packages.items() if directory < "search"}
@@ -401,7 +426,7 @@ def workspace_coverage(packages, root, artifacts):
                     except COVERAGE_ERRORS as error:
                         # Carry the reported status through the search drain and
                         # handler restoration so an accepted stop can surface.
-                        earlier_status = report_failure(error)
+                        earlier_status = report(error)
                     else:
                         reason = "finished"
                         with redirect_stderr(later_log):
@@ -433,14 +458,14 @@ def workspace_coverage(packages, root, artifacts):
                 except COVERAGE_ERRORS as error:
                     if later_error is None:
                         raise
-                    raise ReportedFailure(report_failure(error)) from error
+                    raise ReportedFailure(report(error)) from error
         finally:
             if after:
                 later_log.seek(0)
                 copyfileobj(later_log, sys.stderr)
                 sys.stderr.flush()
             if later_error is not None:
-                later_status = report_failure(later_error)
+                later_status = report(later_error)
     if earlier_status is not None or later_error is not None:
         print(f"Returning coverage failure for {other_crate}.", file=sys.stderr)
         raise ReportedFailure(earlier_status if earlier_status is not None else later_status)
@@ -779,6 +804,10 @@ def main():
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--artifacts", type=Path, help="Use a fresh directory at a fixed path")
     args = parser.parse_args()
+    reported_lookups = set()
+
+    def report(error):
+        return report_failure(error, reported_lookups)
 
     install = (
         f"Install cargo-llvm-cov with `cargo install cargo-llvm-cov --version {VERSION} --locked` "
@@ -806,12 +835,12 @@ def main():
         floors = json.loads((ROOT / ".cargo/coverage-floors.json").read_text(), parse_float=Decimal)
         packages = workspace_packages()
         with artifact_directory(args.artifacts) as directories:
-            totals, uncovered = workspace_coverage(packages, ROOT, directories)
+            totals, uncovered = workspace_coverage(packages, ROOT, directories, report=report)
             summaries, problems = compare(totals, floors, packages, directories, uncovered)
     except ReportedFailure as error:
         return error.args[0]
     except COVERAGE_ERRORS as error:
-        return report_failure(error)
+        return report(error)
 
     for summary in summaries:
         print(summary)

@@ -212,6 +212,7 @@ def drain(child, sampler, targets, *, lookup_error=None):
         if not members and root_pid is None and not group_alive:
             raise_drain_errors()
             return
+        denied = []
         if group_alive:
             try:
                 os.killpg(child.pid, signal.SIGKILL)
@@ -225,10 +226,11 @@ def drain(child, sampler, targets, *, lookup_error=None):
                         child.pid, on_lookup_error=record_lookup_error,
                     )
                 if not exited:
-                    raise_drain_errors(error)
+                    if not darwin:
+                        raise_drain_errors(error)
+                    denied.append(error)
             if root_pid is None:
                 signalled_reaped_group = True
-        denied = []
         for pid in members:
             try:
                 os.kill(pid, signal.SIGKILL)
@@ -344,7 +346,8 @@ def guarded_workload(lock, pending, command, targets, kwargs):
             if sys.platform == "linux" and targets:
                 # A separate reaper for every coverage workload keeps overlapping
                 # invocations isolated even after their own launchers exit.
-                # Its exit status belongs to the workload. The pipe confirms drain.
+                # The pipe confirms cleanup and that the supervisor's status
+                # can be attributed to the workload.
                 read_fd, write_fd = os.pipe()
                 confirmation = stack.enter_context(os.fdopen(read_fd, "rb"))
                 with os.fdopen(write_fd, "wb"):
@@ -361,6 +364,7 @@ def guarded_workload(lock, pending, command, targets, kwargs):
                 process = own_workload_process(stack, subprocess.Popen(
                     command, start_new_session=True, pass_fds=(lock.fd,), **kwargs,
                 ))
+            process.workload_exit_confirmed = confirmation is None
             lock.undrained_workloads += 1
             interruption = None
             wait = process.wait
@@ -385,6 +389,7 @@ def guarded_workload(lock, pending, command, targets, kwargs):
                         process.wait()
                         if not confirmation.read(1):
                             raise OSError("Linux workload supervisor did not finish cleanup.")
+                        process.workload_exit_confirmed = True
                 except OSError as error:
                     if interruption is not None and interruption is not pending():
                         raise interruption.with_failure(error) from error
@@ -411,7 +416,7 @@ def run(command, *, check=False, capture_output=False, **kwargs):
             stdout, stderr = wait_cancellably(child.communicate)
             result = subprocess.CompletedProcess(command, child.returncode, stdout, stderr)
     except OSError as error:
-        if result is None or not result.returncode:
+        if result is None or not result.returncode or not child.workload_exit_confirmed:
             raise
         failure = subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
         if isinstance(error, WorkloadInterrupted):

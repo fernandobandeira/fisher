@@ -517,14 +517,181 @@ class FailureDuringStopTests(unittest.TestCase):
         self.assertEqual(message.count(str(distinct)), 1, message)
 
 
+
+def mock_coverage_entry(stack, root, *packages, **overrides):
+    entry = runpy.run_path(str(SCRIPTS / "check-coverage"))["entry_point"]
+    (root / ".cargo").mkdir()
+    (root / ".cargo/coverage-floors.json").write_text("{}")
+    setup = dict(
+        ROOT=root, test_layout_problems=lambda _: [],
+        workspace_packages=lambda: {name: name for name in packages},
+        run=Mock(return_value=subprocess.CompletedProcess(
+            [], 0, f"cargo-llvm-cov {entry.__globals__['VERSION']}\n",
+        )),
+    )
+    stack.enter_context(patch.dict(entry.__globals__, setup | overrides))
+    stack.enter_context(patch.object(sys, "argv", ["check-coverage", "--artifacts", str(root / "artifacts")]))
+    stack.enter_context(patch.object(os, "kill", side_effect=AssertionError("Unexpected process signal")))
+    stack.enter_context(patch.object(os, "killpg", side_effect=AssertionError("Unexpected group signal")))
+    return entry
+
+
+class CoverageSupervisorStatusTests(unittest.TestCase):
+    def check_supervisor(self, status, confirmed, stop, *, capture=False):
+        with TemporaryDirectory() as directory, ExitStack() as holder, ExitStack() as stack:
+            root = Path(directory)
+            lock = root / "lock"
+            child = object.__new__(heavy_check.POPEN)
+            child._child_created = False
+            child.pid = 41
+            child.returncode = child.stdin = child.stdout = child.stderr = None
+            child.poll = lambda: child.returncode
+            child.terminate = Mock(side_effect=AssertionError("Unexpected supervisor stop"))
+            notified = False
+
+            def notify():
+                nonlocal notified
+                if stop and not notified:
+                    signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+                    notified = True
+
+            def wait(timeout=None):
+                child.returncode = status
+                notify()
+                return status
+
+            def communicate(timeout=None):
+                child.returncode = status
+                return "", None
+
+            child.wait = wait
+            child.communicate = communicate
+
+            def launch(argv, *, pass_fds, stdout, **kwargs):
+                self.assertIn("heavy_check.py", argv[2])
+                if confirmed:
+                    os.write(pass_fds[1], b"1")
+                holder.callback(os.close, os.dup(pass_fds[0]))
+                if not capture:
+                    stdout.write(b'{"data": []}')
+                    kwargs["stderr"].write("first search diagnostic\nlast search diagnostic\n")
+                return child
+
+            entry = mock_coverage_entry(stack, root, "search")
+            shown = stack.enter_context(redirect_stderr(StringIO()))
+            stack.enter_context(patch.object(heavy_check, "LOCK_PATH", lock))
+            stack.enter_context(patch.object(
+                heavy_check, "sys", SimpleNamespace(platform="linux", executable=sys.executable, stderr=shown),
+            ))
+            stack.enter_context(patch.object(subprocess, "Popen", side_effect=launch))
+            if capture:
+                with heavy_check.heavy_check_lock():
+                    try:
+                        heavy_check.run(["cargo", "metadata"], check=True, stdout=subprocess.PIPE, targets=(root,))
+                    except (OSError, subprocess.CalledProcessError) as error:
+                        result = entry.__globals__["report_failure"](error)
+                    else:
+                        self.fail("Nonzero command succeeded")
+            else:
+                result = entry()
+            log = shown.getvalue()
+            self.assertEqual("Linux workload supervisor did not finish cleanup" in log, not confirmed, log)
+            self.assertEqual("interrupted by signal 15" in log, stop, log)
+            self.assertEqual(result, 1 if stop or not confirmed else status if status > 0 else 128 - status, log)
+            self.assertEqual(lock_available(lock), confirmed and not stop and status > 0)
+            holder.close()
+            self.assertTrue(lock_available(lock))
+            if not capture:
+                self.assertIn("first search diagnostic\nlast search diagnostic\n--- end of search coverage output ---", log)
+            attributed_status = f"exit status {status}" if status > 0 else "SIGKILL"
+            self.assertEqual(attributed_status in log, confirmed, log)
+
+    def test_coverage_only_attributes_confirmed_supervisor_status(self):
+        for status in (-signal.SIGKILL, 67):
+            for confirmed in (False, True):
+                for stop in (False, True):
+                    with self.subTest(status=status, confirmed=confirmed, stop=stop):
+                        self.check_supervisor(status, confirmed, stop)
+
+    def test_captured_command_only_attributes_confirmed_supervisor_status(self):
+        for confirmed in (False, True):
+            for stop in (False, True):
+                with self.subTest(confirmed=confirmed, stop=stop):
+                    self.check_supervisor(-signal.SIGKILL, confirmed, stop, capture=True)
+
+
+class CoverageOverlapTests(unittest.TestCase):
+    def run_overlap(self, other, stop_at):
+        with TemporaryDirectory() as directory, ExitStack() as stack:
+            root = Path(directory)
+            lock = root / "lock"
+            launched = []
+            first = DarwinProcessStateError(errno.EIO, "fixture state lookup for PID 42", 42)
+            distinct = DarwinProcessStateError(errno.EBUSY, "fixture state lookup for PID 42", 42)
+
+            def notify():
+                signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+
+            def environment(artifact):
+                if artifact.name == "search" and stop_at == "setup":
+                    notify()
+                return {}
+
+            def launch(argv, *, stdout, stderr, **_):
+                package = argv[argv.index("--package") + 1]
+                launched.append(package)
+                stdout.write(b'{"data": []}')
+                if package == "search":
+                    stderr.write("first search diagnostic\nlast search diagnostic\n")
+                return nullcontext(Mock(package=package, args=argv, returncode=0, stderr=[]))
+
+            def cleanup(process, *_):
+                if process.package == stop_at:
+                    notify()
+                if stop_at != "setup":
+                    if process.package == "search":
+                        raise first
+                    raise heavy_check.DrainFailure((first, distinct))
+
+            shown = stack.enter_context(redirect_stderr(StringIO()))
+            entry = mock_coverage_entry(stack, root, "search", other, coverage_environment=environment)
+            stack.enter_context(patch.object(heavy_check, "LOCK_PATH", lock))
+            stack.enter_context(patch.object(heavy_check, "sys", SimpleNamespace(platform="darwin")))
+            stack.enter_context(patch.object(heavy_check, "drain", side_effect=cleanup))
+            stack.enter_context(patch.object(subprocess, "Popen", side_effect=launch))
+            self.assertEqual(entry(), 1, shown.getvalue())
+            self.assertTrue(lock_available(lock))
+            return launched, shown.getvalue(), str(first), str(distinct)
+
+    def test_replay_handler_stop_prevents_new_workload(self):
+        for other in ("bench", "xtask"):
+            with self.subTest(other=other):
+                launched, log, _, _ = self.run_overlap(other, "setup")
+                self.assertEqual(launched, [], log)
+                self.assertIn("interrupted by signal 15", log)
+                self.assertIn("--- end of search coverage output ---", log)
+
+    def test_lookup_diagnostics_across_crates_keep_distinct_errors_once(self):
+        for other in ("bench", "xtask"):
+            for stop_at in (None, "search", other):
+                with self.subTest(other=other, stop_at=stop_at):
+                    launched, log, first, distinct = self.run_overlap(other, stop_at)
+                    self.assertEqual(launched, ["search", other], log)
+                    self.assertIn("first search diagnostic\nlast search diagnostic\n--- end of search coverage output ---", log)
+                    self.assertEqual("interrupted by signal 15" in log, stop_at is not None, log)
+                    self.assertEqual(log.count(distinct), 1, log)
+                    self.assertEqual(log.count(first), 1, log)
+
+
 class DarwinGroupDenialTests(unittest.TestCase):
-    def test_denied_member_does_not_skip_already_identified_members(self):
-        child = Mock(pid=41, returncode=0)
-        child.poll.return_value = 0
+    def check_denied_signal_attempts_confirmed_members(self, *, group_denied):
+        status = None if group_denied else 0
+        child = Mock(pid=41, returncode=status)
+        child.poll.return_value = status
         sampler = object.__new__(WorkloadProcesses)
         sampler.adopter_pid = None
         sampler.platform = Mock(spec=DarwinProcesses)
-        sampler.platform.pids.return_value = [42, 50, 51, 52]
+        sampler.platform.pids.return_value = [41, 42, 50, 51, 52] if group_denied else [42, 50, 51, 52]
         sampler.platform.live_parent.return_value = 1
         lookup = DarwinExecutableLookupError(errno.EIO, "fixture lookup failed for PID 42", 42)
 
@@ -534,9 +701,9 @@ class DarwinGroupDenialTests(unittest.TestCase):
             return "/fixture/target/worker" if pid in (50, 51) else "/elsewhere/worker"
 
         def kill(pid, _signal):
-            if pid == 50:
+            if pid == 50 and not group_denied:
                 raise PermissionError(errno.EPERM, "fixture member signal denied")
-            self.assertEqual(pid, 51)
+            self.assertIn(pid, (50, 51))
 
         sampler.platform.executable.side_effect = executable
         with TemporaryDirectory() as directory, ExitStack() as holder, ExitStack() as stack:
@@ -550,8 +717,11 @@ class DarwinGroupDenialTests(unittest.TestCase):
             stack.enter_context(patch.object(heavy_check, "sys", SimpleNamespace(platform="darwin")))
             stack.enter_context(patch.object(heavy_check, "WorkloadProcesses", return_value=sampler))
             stack.enter_context(patch.object(subprocess, "Popen", side_effect=launch))
-            stack.enter_context(patch.object(os, "killpg", side_effect=AssertionError("Unexpected group signal")))
-            stack.enter_context(patch.object(os, "getpgid", return_value=99))
+            send_group = stack.enter_context(patch.object(os, "killpg", side_effect=(
+                PermissionError(errno.EPERM, "fixture group signal denied") if group_denied
+                else AssertionError("Unexpected group signal")
+            )))
+            stack.enter_context(patch.object(os, "getpgid", side_effect=lambda pid: child.pid if pid == child.pid else 99))
             stack.enter_context(patch.object(heavy_check, "sleep", side_effect=AssertionError("Unexpected drain retry")))
             send = stack.enter_context(patch.object(os, "kill", side_effect=kill))
             with heavy_check.heavy_check_lock():
@@ -562,12 +732,23 @@ class DarwinGroupDenialTests(unittest.TestCase):
             holder.close()
             self.assertTrue(lock_available(lock))
         with self.subTest("only confirmed members, each signalled once"):
+            if group_denied:
+                send_group.assert_called_once_with(child.pid, signal.SIGKILL)
             self.assertEqual([call.args for call in send.call_args_list], [(50, signal.SIGKILL), (51, signal.SIGKILL)])
         with self.subTest("lookup and denied member diagnostics"):
             self.assertEqual(caught.exception.errno, errno.EIO)
             self.assertIn(str(lookup), str(caught.exception))
-            self.assertIn("fixture member signal denied", str(caught.exception))
-            self.assertIn("PID 50", str(caught.exception))
+            if group_denied:
+                self.assertIn("fixture group signal denied", str(caught.exception))
+            else:
+                self.assertIn("fixture member signal denied", str(caught.exception))
+                self.assertIn("PID 50", str(caught.exception))
+
+    def test_denied_member_does_not_skip_already_identified_members(self):
+        self.check_denied_signal_attempts_confirmed_members(group_denied=False)
+
+    def test_denied_group_does_not_skip_already_identified_members(self):
+        self.check_denied_signal_attempts_confirmed_members(group_denied=True)
 
     def deny_group_signal(self, launcher_states, group_state, *, prior_error=None, real_exit=False):
         child = object.__new__(heavy_check.POPEN) if real_exit else Mock()

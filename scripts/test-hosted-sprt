@@ -22,6 +22,8 @@ from clocked_sprt import ROOT, Pair, UnreadableGames, engine_names, print_report
 
 hosted = run_path(str(ROOT / "scripts/hosted-sprt"))["record_run"].__globals__
 fixtures = ROOT / "scripts/clocked-sprt-fixtures"
+# Manifest recorded by Clocked SPRT runs 47004076835 and 47114518862.
+SYZYGY_DIGEST = "d3d63b5a6c883c2c21c1e08a373c49f6af3e4064fa6f02b28340d638755388ad"
 
 
 def report(pairs, status=0, result=None):
@@ -182,6 +184,24 @@ class HostedSprt(unittest.TestCase):
                 self.assertEqual(["122"], hosted["prior_runs"](plan, self.source, self.directory / "replay"))
                 self.assertEqual(original.get("syzygy"), plan.get("syzygy"))
                 self.assertIn("::notice::Replay uses the original run's Syzygy setting.", stderr.getvalue())
+
+    def test_plan_includes_syzygy_only_when_supplied(self):
+        for digest in (SYZYGY_DIGEST, None):
+            args = argparse.Namespace(
+                source=self.source, measured=self.plan["measured"], opponent=self.plan["opponent"],
+                test="gain", first=1, count=2, replay_run="", previous_run="",
+                opponent_view=False, syzygy=digest,
+            )
+            with self.subTest(digest=digest):
+                with patch.dict(hosted, revision=Mock(side_effect=[args.measured, args.opponent])), patch.dict(
+                    os.environ, GITHUB_RUN_ID="123",
+                ), redirect_stdout(StringIO()) as output:
+                    hosted["plan_run"](args)
+                plan = json.loads(output.getvalue().splitlines()[0].removeprefix("plan="))
+                if digest is None:
+                    self.assertNotIn("syzygy", plan)
+                else:
+                    self.assertEqual(SYZYGY_DIGEST, plan["syzygy"])
 
     def test_plan_rejects_an_empty_supplied_syzygy_digest(self):
         with self.assertRaisesRegex(ValueError, "nonempty SHA-256 manifest digest"):
@@ -377,6 +397,23 @@ class HostedSprt(unittest.TestCase):
             "llr": "+2.950056122", "losses_on_time": "1", "crashes_or_stalls": "2", "illegal_moves": "3",
             "result": "pass", "detail": "", "prior_runs": "121 122", "run": "run",
         }, row)
+
+    def test_playing_record_with_syzygy_has_only_the_manifest_detail(self):
+        count = 600
+        plan = dict(self.plan, count=count, ranges=list(hosted["ranges"](1, count)), syzygy=SYZYGY_DIGEST)
+        target = self.directory / "record"
+        args = argparse.Namespace(plan=json.dumps(plan), source=self.source, shards=self.directory, output=target)
+        judge = Mock(return_value=report([Pair(4, ("normal", "normal"))] * count))
+        environment = {
+            "GITHUB_RUN_ATTEMPT": "1", "GITHUB_SERVER_URL": "https://github.com",
+            "GITHUB_REPOSITORY": "owner/fisher",
+        }
+        with patch.dict(hosted, judge=judge), patch.dict(os.environ, environment), redirect_stdout(StringIO()):
+            hosted["record_run"](args)
+        header = hosted["RECORD"].read_text().splitlines()[0]
+        [row] = csv.DictReader(StringIO(header + "\n" + (target / "record.tsv").read_text()), delimiter="\t")
+        self.assertEqual("pass", row["result"])
+        self.assertEqual(f"Syzygy 3–5-piece tables (manifest {SYZYGY_DIGEST})", row["detail"])
 
     def test_replay_void_detail_is_one_tsv_line(self):
         (self.source / "games.pgn").write_bytes(b"Kept games")

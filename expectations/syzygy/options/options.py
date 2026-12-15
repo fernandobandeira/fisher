@@ -26,10 +26,16 @@ Commands, run from this directory:
         the defaults sessions of uci/defaults/. Every command checks what it
         writes and writes nothing when a check fails.
 
+    python3 -IB options.py active-sessions OUTPUT
+        Reproduces the generated sessions of expectations/uci/syzygy/options/,
+        including defaults/, in a new or empty directory outside this checkout.
+        Requires chess 1.11.2. Applies the past-the-horizon and PeSTO successors
+        in landing order and writes the comments as they appear after activation.
+
 --evaluation=tables (fisher-b2e.2, 2026-12-05) is passed to ../search/reference.py: every
 score then comes from PeSTO's evaluation where it came from material
 (../../piece-square-tables/README.md). It may stand anywhere among the
-arguments. --evaluation=material, the default, changes nothing.
+arguments to positions or sessions. --evaluation=material, the default, changes nothing.
 """
 
 from pathlib import Path
@@ -444,13 +450,20 @@ depths 2 and 3, shared by several.
 # that quote a material count give way to these, with the values of
 # reference.txt under the tables. Keyed by session; the form past the horizon
 # reads TABLES_PAST_HEADERS, the ordinary form TABLES_SESSION_HEADERS.
-TABLES_PREFACE = """
+TABLES_PREFACE_START = """
 Restaged by fisher-b2e.3 on 2026-12-05 for fisher-b2e.4, which moves this
 file over its namesake in expectations/uci/syzygy/options/. The search then
 evaluates a position by PeSTO's piece-square tables (fisher-r6y D162, D163):
 the scores that are not table results come from them, not from the material
+"""
+TABLES_PREFACE = TABLES_PREFACE_START + """\
 count. expectations/piece-square-tables/uci/README.md lists each changed
 value, old and new.
+"""
+ACTIVE_TABLES_PREFACE = TABLES_PREFACE_START + """\
+count. The records are those options.py --evaluation=tables sessions writes
+(with --past-the-horizon where the session is past the horizon's);
+expectations/piece-square-tables/uci/README.md lists each changed value.
 """
 TABLES_PAST_HEADERS = {
     "probe-depth-2": """
@@ -852,7 +865,7 @@ def literal_slots(results):
     return slots
 
 
-def search_session(name, fen, depth, path, options, shown, past, text, scores):
+def search_session(name, fen, depth, path, options, shown, text, scores):
     board = chess.Board(fen)
     multipv = board.legal_moves.count() if shown == "all" else 1
     session = [f"> setoption name MultiPV value {multipv}"]
@@ -1002,12 +1015,9 @@ def records(text):
     return [line for line in text.split("\n") if line and not line.startswith("#")]
 
 
-def command_sessions(past):
-    if past:
-        require_same_evaluation()
-    check_pair()
+def generate_sessions(past, ordinary_records=None):
+    """Generate the search sessions and accounts without writing files."""
     reference.PAST_THE_HORIZON = past
-    home = HERE / "past-the-horizon" if past else HERE
     source = PAST_SOURCE if past else SOURCE
     text = [source.rstrip("\n").lstrip("# "), ""]
     scores = [
@@ -1026,7 +1036,7 @@ def command_sessions(past):
                       + " --evaluation=tables (PeSTO's tables, expectations/piece-square-tables/README.md).")
     written = {}
     for name, fen, depth, path, options, shown, header in SESSIONS:
-        session = search_session(name, fen, depth, path, options, shown, past, text, scores)
+        session = search_session(name, fen, depth, path, options, shown, text, scores)
         tables_evaluated = reference.EVALUATION == "tables"
         if tables_evaluated:
             header = TABLES_SESSION_HEADERS.get(name, header)
@@ -1041,14 +1051,10 @@ def command_sessions(past):
         else:
             body = (TABLES_PREFACE if tables_evaluated else "") + relocate(header + COMMON, 1)
         content = source + comment(body) + "\n" + "\n".join(session) + "\n"
-        if past:
-            before = HERE / "uci" / f"{name}.uci"
-            if not before.exists():
-                raise SystemExit(f"{before} is missing: run sessions first; nothing written")
-            if records(content) == records(before.read_text()):
-                text.append(f"(uci/{name}.uci holds past the horizon: not written)\n")
-                continue
-        written[home / "uci" / f"{name}.uci"] = content
+        if past and records(content) == ordinary_records(name):
+            text.append(f"(uci/{name}.uci holds past the horizon: not written)\n")
+            continue
+        written[name] = content
     for name, before, sent, path, fen, depth, kept, applied in DURING:
         session = during_session(name, before, sent, path, fen, depth, kept, applied, text, scores)
         option = sent.split()[3]
@@ -1063,10 +1069,10 @@ def command_sessions(past):
         if reference.EVALUATION == "tables":
             body = TABLES_PREFACE + body
         content = source + comment(body) + "\n" + "\n".join(session) + "\n"
-        if past and records(content) == records((HERE / "uci" / f"{name}.uci").read_text()):
+        if past and records(content) == ordinary_records(name):
             text.append(f"(uci/{name}.uci holds past the horizon: not written)\n")
             continue
-        written[home / "uci" / f"{name}.uci"] = content
+        written[name] = content
     if not past:
         for name, fen, depth, path, options, header in RANKED_SESSIONS:
             session = ranked_session(name, fen, depth, path, options, text)
@@ -1074,7 +1080,25 @@ def command_sessions(past):
             below = (BELOW_PROBED if probing else BELOW_NOT_PROBED)
             body = relocate(header + RANKED_COMMON.format(below=below), 1)
             content = SOURCE + comment(body) + "\n" + "\n".join(session) + "\n"
-            written[HERE / "uci" / f"{name}.uci"] = content
+            written[name] = content
+    return written, text, scores
+
+
+def staged_ordinary_records(name):
+    before = HERE / "uci" / f"{name}.uci"
+    if not before.exists():
+        raise SystemExit(f"{before} is missing: run sessions first; nothing written")
+    return records(before.read_text())
+
+
+def command_sessions(past):
+    if past:
+        require_same_evaluation()
+    check_pair()
+    home = HERE / "past-the-horizon" if past else HERE
+    sessions, text, scores = generate_sessions(past, staged_ordinary_records)
+    written = {home / "uci" / f"{name}.uci": content for name, content in sessions.items()}
+    if not past:
         written.update(defaults_sessions())
     if reference.EVALUATION == "tables":
         # The switch may stand anywhere among the arguments.
@@ -1149,6 +1173,16 @@ def search_sources(directory):
     return sessions
 
 
+def defaults_session(session, original, header):
+    lines = original.split("\n")
+    found = [i for i, line in enumerate(lines) if line.startswith("< info string Found ")]
+    if len(found) != 1:
+        raise SystemExit(f"{session}: expected one Found line; nothing written")
+    at = found[0] + 1
+    lines[at:at] = DEFAULT_COMMANDS
+    return comment(header) + "#\n" + "\n".join(lines)
+
+
 def defaults_sessions():
     out = {}
     for directory, target, source_dir in (
@@ -1166,19 +1200,108 @@ def defaults_sessions():
                 original = original.replace(
                     "file over its namesake in expectations/uci/syzygy/search/. The search then",
                     "file over its namesake in expectations/uci/syzygy/options/defaults/. The search then", 1)
-            lines = original.split("\n")
-            found = [i for i, line in enumerate(lines) if line.startswith("< info string Found ")]
-            if len(found) != 1:
-                raise SystemExit(f"{session}: expected one Found line; nothing written")
-            at = found[0] + 1
-            lines[at:at] = DEFAULT_COMMANDS
-            header = comment(DEFAULTS_HEADER.format(source=f"{source_dir}/{session.name}"))
-            out[target / session.name] = header + "#\n" + "\n".join(lines)
+            header = DEFAULTS_HEADER.format(source=f"{source_dir}/{session.name}")
+            out[target / session.name] = defaults_session(session, original, header)
     return out
 
 
+def selected_search_sessions(evaluation):
+    reference.EVALUATION = evaluation
+    ordinary, _, _ = generate_sessions(False)
+    past, _, _ = generate_sessions(True, lambda name: records(ordinary[name]))
+    return ordinary | past, past.keys()
+
+
+def active_search_session(name, content, past, restaged):
+    # #240 and #235 moved the option sessions out of their staging trees.
+    # #266 brought their common comments back into line with the generator.
+    header, blank, body = content.partition("\n\n")
+    staged = "../../" if past else "../"
+    options = "../../../syzygy/options/"
+    account = options + ("past-the-horizon/" if past else "")
+    for old, new in (
+        (f"{staged}../search/", "../../../syzygy/search/"),
+        (f"{staged}../../uci/", "../../"),
+        (f"{staged}README.md", f"{options}README.md"),
+        (f"{staged}root-moves.tsv", f"{options}root-moves.tsv"),
+        (f"{staged}reference.txt", f"{account}reference.txt"),
+        (f"{staged}root-scores.tsv", f"{account}root-scores.tsv"),
+    ):
+        header = header.replace(old, new)
+    if past:
+        header = header.replace(f"../../uci/{name}.uci", "the depth-limited session")
+        header = header.replace("../../../../past-the-horizon/syzygy/uci/", "../search/")
+        if name == "cursed-capture" and restaged:
+            header = header.replace(
+                "# ../root-scores.tsv holds it, and cursed-capture-rule-off.uci shows the same\n"
+                "# capture scored as a win.",
+                f"# {account}root-scores.tsv holds it, and\n"
+                "# cursed-capture-rule-off.uci shows the same capture scored as a win.")
+    if restaged:
+        # #277 kept each existing header, with the revised account of the
+        # search under PeSTO and a preface giving the records' provenance.
+        header = header.replace(comment(TABLES_PREFACE) + "#\n", "", 1)
+        header = comment(ACTIVE_TABLES_PREFACE) + "#\n" + header
+    return header + blank + body
+
+
+def active_defaults_session(session):
+    # These copies start from the already activated, independently staged
+    # search sessions. Only the comment links and the three commands differ.
+    header, blank, body = session.read_text(encoding="utf-8").partition("\n\n")
+    header = header.replace(
+        "file over its namesake in expectations/uci/syzygy/search/. The search then",
+        "file over its namesake in expectations/uci/syzygy/options/defaults/. The search then", 1)
+    for link in ("../../../uci/syzygy/found-files.uci", "../../uci/found-files.uci"):
+        header = header.replace(link, "../../found-files.uci")
+    header = header.replace("(../../../syzygy/search/README.md, Remembered scores)",
+                            "(../../../../syzygy/search/README.md, Remembered scores)")
+    header = header.replace("(README.md, Remembered scores)",
+                            "(../../../../syzygy/search/README.md, Remembered scores)")
+    for filename in ("reference.txt", "root-scores.tsv"):
+        header = header.replace(f" ../{filename}", f" ../../../../past-the-horizon/syzygy/{filename}")
+        header = header.replace(f" {filename}", f" ../../../../syzygy/search/{filename}")
+    preface = DEFAULTS_HEADER.format(source=f"../../search/{session.name}").replace(
+        "README.md of this staging", "../../../../syzygy/options/README.md")
+    return defaults_session(session, header + blank + body, preface)
+
+
+def command_active_sessions(output):
+    output = Path(output).resolve()
+    if output.is_relative_to(ROOT) or (
+        output.exists() and (not output.is_dir() or any(output.iterdir()))
+    ):
+        raise SystemExit(f"{output}: use a new or empty directory outside the checkout")
+    if chess.__version__ != "1.11.2":
+        raise SystemExit("active-sessions requires chess 1.11.2; nothing written")
+    check_pair()
+    material, material_past = selected_search_sessions("material")
+    tables, tables_past = selected_search_sessions("tables")
+    written = {}
+    for name, content in tables.items():
+        restaged = records(content) != records(material[name])
+        if restaged:
+            session = active_search_session(name, content, name in tables_past, restaged=True)
+        else:
+            session = active_search_session(name, material[name], name in material_past, restaged=False)
+        written[Path(f"{name}.uci")] = session
+    for session in sorted(DEFAULTS_FROM.glob("*.uci")):
+        if not session.name.endswith("-no-path.uci"):
+            written[Path("defaults") / session.name] = active_defaults_session(session)
+    for path, content in written.items():
+        target = output / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb") as stream:
+            stream.write(content.encode("utf-8"))
+    print(f"{len(written)} active generated sessions")
+
+
 def main():
-    arguments = reference.evaluation_switch(sys.argv[1:])
+    arguments = sys.argv[1:]
+    if arguments[:1] == ["active-sessions"] and len(arguments) == 2:
+        command_active_sessions(arguments[1])
+        return
+    arguments = reference.evaluation_switch(arguments)
     if arguments[:1] == ["positions"] and len(arguments) == 2:
         command_positions(arguments[1])
     elif arguments[:1] == ["sessions"] and arguments[1:] in ([], ["--past-the-horizon"]):

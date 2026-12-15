@@ -1,0 +1,39 @@
+name: Pondering model
+on:
+  pull_request:
+    paths:
+      - .github/workflows/pondering-model.yml
+      - scripts/pondering-model/**
+      - crates/deepening/src/**
+      - crates/uci/src/**
+      - crates/uci/tests/threaded_session.rs
+      - crates/uci/tests/threaded_session/pondering_model.rs
+      - crates/uci/tests/threaded_session/pondering_replays.tsv
+      - crates/uci/tests/staged/pondering.rs
+      - crates/uci/tests/support/session_rules.rs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pondering-model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Check the model and its replay inputs
+        run: PONDERING_JAVA="$JAVA_HOME_21_X64/bin/java" scripts/pondering-model/check
+      - name: Install the repository Rust toolchain
+        run: scripts/install-rust-toolchain
+      - name: Replay the schedules and check the real worker at zero limits
+        shell: bash
+        run: |
+          cargo test --locked -p uci --test threaded_session -- --exact \
+            pondering_model::model_schedules_meet_the_session_rules \
+            pondering::a_zero_depth_or_node_limit_holds_the_fallback_move_while_pondering \
+            pondering::a_zero_time_limit_holds_the_move_while_pondering \
+            | tee "$RUNNER_TEMP/pondering-tests.log"
+          grep -Fq 'test result: ok. 3 passed; 0 failed;' "$RUNNER_TEMP/pondering-tests.log"

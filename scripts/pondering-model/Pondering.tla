@@ -1,0 +1,154 @@
+---- MODULE Pondering ----
+EXTENDS Naturals
+
+VARIABLE session
+
+\* Two accepted go commands cover a stopped search and its successor.
+MaxSearches == 2
+
+Modes == {"normal", "ponder", "infinite", "ponder infinite"}
+Work == {"none", "depth 0", "nodes 0", "movetime 0", "own clock 0",
+         "other clock 0", "positive", "terminal"}
+Fallback == {"depth 0", "nodes 0"}
+Timed == {"movetime 0", "own clock 0"}
+PonderingModes == {"ponder", "ponder infinite"}
+InfiniteModes == {"infinite", "ponder infinite"}
+ExitCommands == {"quit", "eof"}
+ReleaseCommands == {"stop"} \union ExitCommands
+WorkerEvents == {"report", "time limit", "finished depth"}
+
+Go(mode, work) == <<"go", mode, work>>
+Events ==
+    {Go(mode, work) : mode \in Modes, work \in Work}
+    \union {<<event>> : event \in WorkerEvents \union ReleaseCommands
+        \union {"ponderhit", "isready", "position", "closed"}}
+
+Initial ==
+    [phase |-> "idle", mode |-> "normal", work |-> "none",
+     pondering |-> FALSE, hit |-> FALSE, release |-> "none",
+     accepted |-> 0, sent |-> 0, reply |-> "none"]
+
+Init == session = Initial
+
+WaitingForReport(s) == s.phase = "searching" /\ s.release \in ReleaseCommands
+
+CanHandle(s, e) ==
+    CASE s.phase = "closed" -> e = <<"closed">>
+      [] e = <<"closed">> -> FALSE
+      [] e = <<"report">> -> s.phase = "searching"
+      [] e = <<"time limit">> ->
+            s.phase = "searching" /\ s.work \in Timed /\ ~s.pondering
+      [] e = <<"finished depth">> ->
+            s.phase = "searching" /\ s.work \notin (Fallback \union {"terminal"})
+      \* While releasing, the session takes worker reports and defers commands.
+      [] WaitingForReport(s) -> FALSE
+      [] e[1] = "go" /\ s.phase = "idle" -> s.accepted < MaxSearches
+      [] OTHER -> TRUE
+
+Start(s, mode, work) ==
+    [s EXCEPT !.phase = "searching", !.mode = mode, !.work = work,
+              !.pondering = (mode \in PonderingModes),
+              !.hit = FALSE, !.release = "none", !.accepted = @ + 1]
+
+BestMove(s) ==
+    CASE s.work = "terminal" -> "bestmove 0000"
+      [] s.work \in Fallback -> "bestmove fallback"
+      [] OTHER -> "bestmove"
+
+SendBestMove(s) ==
+    [s EXCEPT !.phase = IF s.release \in ExitCommands THEN "closed" ELSE "idle",
+              !.sent = @ + 1, !.reply = BestMove(s)]
+
+ReportMove(s) ==
+    IF s.release = "none" /\ (s.pondering \/ s.mode \in InfiniteModes)
+    THEN [s EXCEPT !.phase = "held"]
+    ELSE SendBestMove(s)
+
+PonderHit(s) ==
+    IF s.phase = "idle" \/ ~s.pondering THEN s
+    ELSE
+        LET resumed == [s EXCEPT !.pondering = FALSE, !.hit = TRUE]
+        IN IF s.phase = "held" /\ s.mode \notin InfiniteModes
+           THEN SendBestMove(resumed)
+           ELSE resumed
+
+Release(s, command) ==
+    CASE s.phase = "idle" ->
+            IF command \in ExitCommands THEN [s EXCEPT !.phase = "closed"] ELSE s
+      [] s.phase = "held" -> SendBestMove([s EXCEPT !.release = command])
+      [] OTHER -> [s EXCEPT !.release = command]
+
+Handle(s, e) ==
+    LET current == [s EXCEPT !.reply = "none"]
+    IN CASE e[1] = "go" ->
+                IF s.phase = "idle" THEN Start(current, e[2], e[3])
+                ELSE [current EXCEPT !.reply = "go rejected"]
+          [] e[1] = "position" ->
+                IF s.phase = "idle" THEN current
+                ELSE [current EXCEPT !.reply = "position rejected"]
+          [] e[1] = "isready" -> [current EXCEPT !.reply = "readyok"]
+          [] e[1] = "finished depth" -> [current EXCEPT !.reply = "info depth"]
+          [] e[1] \in {"report", "time limit"} -> ReportMove(current)
+          [] e[1] = "ponderhit" -> PonderHit(current)
+          [] e[1] \in ReleaseCommands -> Release(current, e[1])
+          [] e[1] = "closed" -> current
+
+Step(e) == CanHandle(session, e) /\ session' = Handle(session, e)
+Next == \E e \in Events : Step(e)
+
+ReportAfterRelease == WaitingForReport(session) /\ Step(<<"report">>)
+
+\* The interrupted worker is assumed eventually to report its move.
+Spec == Init /\ [][Next]_session /\ WF_session(ReportAfterRelease)
+
+Replied(s) == s.reply \in {"bestmove", "bestmove fallback", "bestmove 0000"}
+
+\* Rule 2 checks authority from the original go and handled commands.
+\* In particular, the worker's mutable pondering flag cannot authorize a reply.
+NoEarlyPonderBestMove ==
+    (Replied(session) /\ session.mode \in PonderingModes)
+    => (session.hit \/ session.release \in ReleaseCommands)
+
+NoEarlyInfiniteBestMove ==
+    (Replied(session) /\ session.mode \in InfiniteModes)
+    => session.release \in ReleaseCommands
+
+HoldFollowsCommands ==
+    session.phase \in {"searching", "held"}
+    => (session.pondering = (session.mode \in PonderingModes /\ ~session.hit))
+
+\* Rule 1 allows one outstanding go while searching or holding its result.
+OneBestMovePerGo ==
+    session.accepted = session.sent +
+        (IF session.phase \in {"searching", "held"} THEN 1 ELSE 0)
+
+\* Rules 11 and 12 distinguish continuing work from releasing a held move.
+PonderHitOrder ==
+    LET hit == <<"ponderhit">>
+        before == [session EXCEPT !.reply = "none"]
+        after == Handle(session, hit)
+    IN CanHandle(session, hit) =>
+        CASE ~session.pondering \/ session.phase = "idle" -> after = before
+          [] session.phase = "held" /\ session.mode \notin InfiniteModes ->
+                after.phase = "idle" /\ after.reply = BestMove(session)
+          [] OTHER -> after.phase = session.phase /\ after.reply = "none"
+
+RejectBusyCommands ==
+    \A e \in Events :
+        (e[1] \in {"go", "position"} /\ session.phase \in {"searching", "held"}
+         /\ ~WaitingForReport(session))
+        => /\ CanHandle(session, e)
+           /\ Handle(session, e) =
+                [session EXCEPT !.reply =
+                    IF e[1] = "go" THEN "go rejected" ELSE "position rejected"]
+
+ReleaseBarrier ==
+    /\ (WaitingForReport(session)
+        => \A e \in Events : CanHandle(session, e) => e[1] \in WorkerEvents)
+    /\ (session.phase = "closed"
+        => \A e \in Events : CanHandle(session, e) => e = <<"closed">>)
+
+\* After stop, quit or EOF was handled, the session must consume the report.
+ReleaseCompletes == WaitingForReport(session) ~> ~WaitingForReport(session)
+
+====

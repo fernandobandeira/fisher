@@ -339,15 +339,15 @@ so the export change of D112 touches one line of the protected histories.
 ## Planted faults
 
 fisher-2ha.5 shows each of these failing a staged session and the checker
-(D108). If one passes both, it stops and reports: that is the new trigger of
-the TLA+ row in [`docs/guardrails/deferred.md`](../../docs/guardrails/deferred.md).
+(D108). If one passes both, it stops and reports: that was the trigger of
+the TLA+ row then in `docs/guardrails/deferred.md`.
 That trigger was met on 2026-11-29 in the review of pull request #198: a
 copy that sends the search pondering only for a nonzero depth released
 `bestmove b1a3` at once after `go ponder depth 0` and passed both, because
 every real-session history used `go nodes 1 ponder` and none delivered the
 worker's fallback move before `ponderhit`. The cases added in response are
-the rows marked "after #198 review" below; the decision on the guardrail is
-fisher-8sw.
+the rows marked "after #198 review" below. In fisher-8sw the owner then chose
+the [pondering model](../../scripts/pondering-model/README.md).
 
 | Copy | Fails |
 |---|---|

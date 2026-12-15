@@ -4,6 +4,8 @@ mod ponder_invariance;
 mod ponder_option;
 #[path = "staged/pondering.rs"]
 mod pondering;
+#[path = "threaded_session/pondering_model.rs"]
+mod pondering_model;
 #[path = "threaded_session/pondering_schedules.rs"]
 mod pondering_schedules;
 #[path = "support/session_rules.rs"]
@@ -196,9 +198,14 @@ struct Script {
 
 impl Script {
     fn start() -> (Session, Self) {
+        Self::start_observed(|_| {})
+    }
+
+    fn start_observed(mut started: impl FnMut(&SearchRequest) + Send + 'static) -> (Session, Self) {
         let (steps, instructions) = mpsc::channel();
         let (sent, reported) = mpsc::channel();
         let session = Session::start(move |_, request, report| {
+            started(&request);
             let best_move = request.position.legal_moves().into_iter().next();
             let mut depth = 0;
             while let Ok(Report::Depth) = instructions.recv() {

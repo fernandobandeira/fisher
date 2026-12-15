@@ -191,15 +191,21 @@ follows. Each option has its own session, so no option can hide another:
 
 `options.py` writes nothing when the two searches would give the same records.
 
-The scores in this table are those staged on 2026-12-03, for a search that
-stops at the horizon and scores there by the material count. The
-[active sessions](../../uci/syzygy/options/) search past the horizon under
-PeSTO's piece-square tables (fisher-b2e.3, active since `21772ab9`). Their
-comments give cp 314 at depth 1 and cp 398 at depth 2 for the applied value
-of `during-search-limit` and of `during-search-probe-depth`, where the
-staged comments gave cp 400 and cp 300. The kept score of those two is
-still cp 19999. In `during-search-rule` the kept score at depth 2 is now
-cp 33 and the applied score is still cp 19999.
+The scores in this table are those staged on 2026-12-03 in `uci/`, for a
+search that stops at the horizon and scores there by the material count.
+For `during-search-limit` and `during-search-probe-depth` the comments of
+that set gave the applied value cp 400 at depth 1 and cp 300 at depth 2.
+A second set was staged the same day in `past-the-horizon/uci/`, for a
+search that looks past the horizon. Its comments gave cp 300 at depth 1 and
+cp 400 at depth 2.
+
+The [active sessions](../../uci/syzygy/options/) succeed the second set,
+restaged under PeSTO's piece-square tables (fisher-b2e.3, active since
+`21772ab9`). Their comments give cp 314 at depth 1 and cp 398 at depth 2.
+The kept score of those two sessions is cp 19999 in all three. In
+`during-search-rule` both sets of 2026-12-03 kept cp 1 at depth 2, the
+active session keeps cp 33, and the applied score is cp 19999 in all
+three.
 
 ## What the checks were seen to do
 
@@ -392,7 +398,7 @@ committed ones.
 Such a run writes those four files byte for byte as #239 staged them on
 2026-12-03 (`ee1619ce`). It does not write that whole staging again, as a
 run on 2026-12-15 at `9d67d99a` showed. Its 35 search sessions keep the
-records of that day, 25 of them with different comment lines. The six
+records of 2026-12-03, 25 of them with different comment lines. The six
 sessions of `uci/defaults/` are copies of the active sessions in
 [`../../uci/syzygy/search/`](../../uci/syzygy/search/), which have held
 scores by PeSTO's tables since `21772ab9`. Five of the six differ in

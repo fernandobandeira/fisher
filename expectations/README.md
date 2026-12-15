@@ -1028,6 +1028,11 @@ chosen, and how to derive every value again. The tests of `search` read
 [`aspiration_windows/data.rs`](../crates/search/src/tests/aspiration_windows/data.rs).
 [`CHECKS.md`](../crates/search/src/tests/aspiration_windows/CHECKS.md)
 beside it lists the checks and the digest of each file.
+[`supplemental/NOTE.md`](aspiration-windows/supplemental/NOTE.md) is the
+staging note of `fail-high-seed.tsv`. It says that the file is staged and
+not active, and that no check reads its folder. That was so on the day it
+was staged. A later commit activated the file, and `CHECKS.md` describes
+the check that reads it.
 
 ## The arithmetic of the SPRT
 

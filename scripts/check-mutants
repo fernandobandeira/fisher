@@ -937,6 +937,8 @@ def test_snapshot_flagged_paths():
 
 
 def test_snapshot_interruption():
+    import tempfile
+
     with TemporaryDirectory() as temporary:
         directory = Path(temporary).resolve()
         checkout = directory / "checkout"
@@ -985,6 +987,9 @@ def test_snapshot_interruption():
                                                   clear=True))
                     stack.enter_context(patch("tempfile.tempdir", str(directory)))
                     stack.enter_context(patch(name, new=interrupt))
+                    if name == "shutil.rmtree" and hasattr(tempfile, "_rmtree"):
+                        # Some Python versions bind rmtree directly in tempfile.
+                        stack.enter_context(patch.object(tempfile, "_rmtree", new=interrupt))
                     run = stack.enter_context(patch(__name__ + ".run_mutants", return_value=(None, [])))
                     stack.enter_context(redirect_stdout(StringIO()))
                     stderr = stack.enter_context(redirect_stderr(StringIO()))

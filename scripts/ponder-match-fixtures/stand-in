@@ -33,7 +33,7 @@ FAULTS = {
     "repeat-mating-move": "sends a best move that checkmates twice",
     "duplicate-after-stop": "answers stop while pondering with two bestmove lines",
     "ignore-stop": "never answers stop while pondering",
-    "slow-answer-to-stop": "answers its first stop while pondering after 500 ms",
+    "slow-answer-to-stop": "answers its first stop while pondering after 750 ms",
     "no-ponder-option": "ponders correctly but does not declare the Ponder option",
     "ponder-move-always-played": "always names the reply the other copy plays as its ponder move",
     "slow-first-go": "ponders correctly, and answers its first go after 85 ms",
@@ -63,10 +63,10 @@ FAULTS = {
 SEARCH_SECONDS = 0.001
 EXIT_AT_GO = 6
 DUPLICATE_AT_ANSWER = 3
-# Past the clock, with time for the runner to read the reply before the hang wait ends.
-OVERRUN_SECONDS = 0.25
-# Twice the 250 ms of rule 3, so that no delay of the script can cover it.
-SLOW_STOP_SECONDS = 0.5
+# Put the reply 500 ms past the clock so it remains provably late through the observed pauses.
+OVERRUN_SECONDS = 0.5
+# Put the stop reply the same 500 ms past the 250 ms of rule 3.
+SLOW_STOP_SECONDS = 0.75
 # Within a 200 ms clock, but not once the script has spent 160 ms writing the go.
 SLOW_FIRST_GO_SECONDS = 0.085
 # Well within the 250 ms of rule 3. The fixture pauses the script for longer than this.
@@ -163,23 +163,26 @@ def main():
     hold_readyok = False
     color = None
 
-    def send_bestmove(line, *, twice=False):
+    def send_bestmove(line, *, twice=False, info=None):
         nonlocal last_bestmove
         last_bestmove = line
         if twice:
             # Make both lines available in one short pipe write before another go can intervene.
             os.write(sys.stdout.fileno(), f"{line}\n{line}\n".encode("ascii"))
+        elif info is not None:
+            # Put the reply behind the info in the same write.
+            send(f"{info}\n{line}")
         else:
             send(line)
 
-    def answer(line):
+    def answer(line, *, info=None):
         nonlocal answers
         answers += 1
         words = line.split()
         if fault == "duplicate-without-ponder-move" and answers == DUPLICATE_AT_ANSWER:
             send_bestmove(" ".join(words[:2]), twice=True)
             return
-        send_bestmove(line)
+        send_bestmove(line, info=info)
         if fault == "repeat-mating-move" and words[1] != "0000":
             if gives_mate(board, chess.Move.from_uci(words[1])):
                 send_bestmove(line)
@@ -238,9 +241,8 @@ def main():
             else:
                 slow = fault in ("slow-first-go", "long-info-slow-first-go") and goes == 1
                 time.sleep(SLOW_FIRST_GO_SECONDS if slow else SEARCH_SECONDS)
-                if slow and fault.startswith("long-info-"):
-                    send(LONG_INFO)
-                answer(response(board, fault))
+                info = LONG_INFO if slow and fault.startswith("long-info-") else None
+                answer(response(board, fault), info=info)
         elif command == "ponderhit" and held is not None:
             time.sleep(clock + OVERRUN_SECONDS if fault == "overrun-after-ponderhit" else SEARCH_SECONDS)
             answer(held)
@@ -251,15 +253,16 @@ def main():
                 continue
             if fault == "slow-answer-to-stop" and stops == 1:
                 time.sleep(SLOW_STOP_SECONDS)
+            info = None
             if fault in ("timely-first-stop", "long-info-timely-first-stop") and stops == 1:
                 time.sleep(TIMELY_STOP_SECONDS)
                 if fault.startswith("long-info-"):
-                    send(LONG_INFO)
+                    info = LONG_INFO
             if fault == "illegal-move-at-stop":
                 held = "bestmove a1a1 ponder z9z9"
             elif fault == "0000-at-stop":
                 held = "bestmove 0000"
-            send_bestmove(held, twice=fault == "duplicate-after-stop")
+            send_bestmove(held, twice=fault == "duplicate-after-stop", info=info)
             held = None
         elif command == "release" and fault == "release-on-request" and held is not None:
             send_bestmove(held)

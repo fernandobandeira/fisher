@@ -7,6 +7,7 @@ import importlib.util
 import io
 import os
 from pathlib import Path
+import re
 import select
 import sys
 import tempfile
@@ -38,6 +39,9 @@ FIXTURE_HANG_SECONDS = 0.5
 # for a stand-in to start on a busy machine. A fixture that tests one running out sets its own.
 FIXTURE_WAIT_SECONDS = 2.0
 SHORT_WAIT_SECONDS = 0.5
+# The two received-late fixtures plant 500 ms of lateness. Allow time for the clock or stop
+# limit, that delay, and the observed 353 ms observer stall, with scheduling headroom.
+LATE_REPLY_WAIT_SECONDS = FIXTURE_WAIT_SECONDS
 # The delay planted in the script's own write of the first go: more than the 40 ms by which
 # it pushes a move of 85 ms past a 200 ms clock.
 PLANTED_WRITE_SECONDS = 0.16
@@ -166,6 +170,30 @@ class StandInMatches(unittest.TestCase):
         self.assertIn("\nGames played: 1 of 2\n", summary)
         return summary
 
+    def assert_received_timing_reply(self, summary, *, stopping=False):
+        pattern = (
+            r"^First failed game: 1: stop answer not judged: '(bestmove [^'\n]+)' came \d+\.\d ms after stop,"
+            if stopping else
+            r"^First failed game: 1: clock not judged: .* and read '(bestmove [^'\n]+)' at most "
+        )
+        match = re.search(pattern, summary, re.MULTILINE)
+        self.assertIsNotNone(match, f"Expected the verdict to name a received bestmove.\n{summary}")
+        return match[1].encode("ascii") + b"\n"
+
+    def assert_reply_behind_full_read(self, summary, reads, *, stopping=False):
+        bestmove = self.assert_received_timing_reply(summary, stopping=stopping)
+        sizes = [len(data) for data in reads]
+        evidence = (f"Expected a full stdout read before the bestmove for the paused command. "
+                    f"Saw {sizes}.\n{summary}")
+        self.assertEqual(sizes[-2:-1], [SMALL_READ_BYTES], evidence)
+        self.assertLess(sizes[-1], SMALL_READ_BYTES, evidence)
+        self.assertTrue(reads[-1].endswith(bestmove), evidence)
+        info, _, reply = b"".join(reads).partition(b"\n")
+        self.assertTrue(info.startswith(b"info string "), evidence)
+        self.assertEqual(reply, bestmove, evidence)
+        verdict = next(line for line in summary.splitlines() if line.startswith("First failed game: "))
+        self.assertIn("at most inf ms", verdict, summary)
+
     def test_an_engine_that_ponders_correctly_passes(self):
         passed, summary = self.play("none")
         self.assertTrue(passed, summary)
@@ -198,7 +226,8 @@ class StandInMatches(unittest.TestCase):
 
         with patch.object(MATCH.PonderRecord, "sent", record_ponderhit), \
                 patch.object(MATCH, "judge_move", judge_ponderhit_reply):
-            summary = self.assert_fails_with("overrun-after-ponderhit", "loss on time", live_ponderhits=True)
+            summary = self.assert_fails_with("overrun-after-ponderhit", "loss on time", live_ponderhits=True,
+                                             HANG_SECONDS=LATE_REPLY_WAIT_SECONDS)
         self.assertIn("\nClock not judged: 0\n", summary)
         self.assertRegex(summary, r"\nponderhit sent while an engine pondered: [1-9]\d*\n", summary)
         self.assertEqual(len(losses), 1, summary)
@@ -254,7 +283,8 @@ class StandInMatches(unittest.TestCase):
         self.assertRegex(summary, r": late answer to stop: 1[ab] had sent no bestmove \d+\.\d ms after stop")
 
     def test_a_slow_answer_to_stop_fails(self):
-        summary = self.assert_fails_with("slow-answer-to-stop", "late answer to stop", live_stops=True)
+        summary = self.assert_fails_with("slow-answer-to-stop", "late answer to stop", live_stops=True,
+                                         HANG_SECONDS=LATE_REPLY_WAIT_SECONDS)
         self.assertIn("\nStop answer not judged: 0\n", summary)
         self.assertRegex(summary, r"\nFirst failed game: 1: late answer to stop: "
                                   r"'bestmove [^'\n]+' came \d+\.\d ms after stop,", summary)
@@ -296,6 +326,7 @@ class StandInMatches(unittest.TestCase):
             summary = self.assert_fails_with("slow-first-go", "clock not judged", live_moves=True)
         self.assertEqual(len(planted), 1)
         self.assertIn("\nLoss on time: 0\n", summary)
+        self.assert_received_timing_reply(summary)
 
     def test_a_bestmove_sent_while_the_other_engine_answers_isready_fails(self):
         stop_pondering, received = MATCH.stop_pondering, MATCH.PonderRecord.received
@@ -360,10 +391,15 @@ class StandInMatches(unittest.TestCase):
         self.assertIn("\nFirst failed game: 2: bestmove with no outstanding go: ", summary)
         self.assertIn("\nBestmove with no outstanding go: 1\n", summary)
 
-    def pause_the_script_after_sending(self, sent_line, pause=PLANTED_PAUSE_SECONDS):
-        """Pause the script after the first poll that follows the first line sent_line accepts."""
+    def pause_the_script_after_sending(self, sent_line, pause=PLANTED_PAUSE_SECONDS, *, reads=None):
+        """Pause the script after the first poll that follows the first line sent_line accepts.
+
+        When given reads, keep that engine's stdout reads up to its next command.
+        """
         start, sent = MATCH.LoopTicker.start, MATCH.PonderRecord.sent
+        watch = MATCH.Engine.watch
         planted = []
+        paused_record = None
 
         def start_with_a_pause(ticker):
             start(ticker)
@@ -380,13 +416,31 @@ class StandInMatches(unittest.TestCase):
             selector.select = polling
 
         def sending(record, moment, dispatch, line):
+            nonlocal paused_record
             sent(record, moment, dispatch, line)
+            if record is paused_record:
+                # Later replies from this engine belong to another command.
+                paused_record = None
             if not planted and sent_line(line):
+                paused_record = record
                 planted.append("sent")
+
+        def watch_reads(transport, protocol, record, ticker):
+            watch(transport, protocol, record, ticker)
+            pipe_data_received = protocol.pipe_data_received
+
+            def reading(fd, data):
+                if fd == 1 and record is paused_record:
+                    reads.append(data)
+                pipe_data_received(fd, data)
+
+            protocol.pipe_data_received = reading
 
         stack = contextlib.ExitStack()
         stack.enter_context(patch.object(MATCH.LoopTicker, "start", start_with_a_pause))
         stack.enter_context(patch.object(MATCH.PonderRecord, "sent", sending))
+        if reads is not None:
+            stack.enter_context(patch.object(MATCH.Engine, "watch", staticmethod(watch_reads)))
         stack.callback(lambda: self.assertEqual(planted, ["sent", "paused"]))
         return stack
 
@@ -394,25 +448,32 @@ class StandInMatches(unittest.TestCase):
         with self.pause_the_script_after_sending(lambda line: line == "stop"):
             summary = self.assert_fails_with("timely-first-stop", "stop answer not judged", live_stops=True)
         self.assertIn("\nLate answer to stop: 0\n", summary)
+        self.assert_received_timing_reply(summary, stopping=True)
 
     def test_the_script_s_own_delay_in_reading_bestmove_is_never_a_loss_on_time(self):
         with self.pause_the_script_after_sending(lambda line: line.startswith("go ") and "ponder" not in line):
             summary = self.assert_fails_with("slow-first-go", "clock not judged", live_moves=True)
         self.assertIn("\nLoss on time: 0\n", summary)
+        self.assert_received_timing_reply(summary)
 
     def test_a_backlog_behind_a_full_read_is_never_a_late_answer_to_stop(self):
         # The answer and 600 bytes of info string ahead of it reach the pipe during the pause.
         # The script reads them 256 bytes at a time, and the last, short read drains the backlog.
+        reads = []
         with patch.object(asyncio.unix_events._UnixReadPipeTransport, "max_size", SMALL_READ_BYTES), \
-                self.pause_the_script_after_sending(lambda line: line == "stop"):
+                self.pause_the_script_after_sending(lambda line: line == "stop", reads=reads):
             summary = self.assert_fails_with("long-info-timely-first-stop", "stop answer not judged", live_stops=True)
         self.assertIn("\nLate answer to stop: 0\n", summary)
+        self.assert_reply_behind_full_read(summary, reads, stopping=True)
 
     def test_a_backlog_behind_a_full_read_is_never_a_loss_on_time(self):
+        reads = []
         with patch.object(asyncio.unix_events._UnixReadPipeTransport, "max_size", SMALL_READ_BYTES), \
-                self.pause_the_script_after_sending(lambda line: line.startswith("go ") and "ponder" not in line):
+                self.pause_the_script_after_sending(
+                    lambda line: line.startswith("go ") and "ponder" not in line, reads=reads):
             summary = self.assert_fails_with("long-info-slow-first-go", "clock not judged", live_moves=True)
         self.assertIn("\nLoss on time: 0\n", summary)
+        self.assert_reply_behind_full_read(summary, reads)
 
     def test_a_pause_past_the_hang_timeout_is_never_a_loss_on_time(self):
         # The stand-in answers in 85 ms. The script pauses past the clock and the hang timeout.
@@ -420,6 +481,7 @@ class StandInMatches(unittest.TestCase):
                 lambda line: line.startswith("go ") and "ponder" not in line, PLANTED_PAUSE_PAST_HANG_SECONDS):
             summary = self.assert_fails_with("slow-first-go", "clock not judged", live_moves=True)
         self.assertIn("\nLoss on time: 0\n", summary)
+        self.assert_received_timing_reply(summary)
 
     def test_an_engine_that_never_answers_go_loses_on_time(self):
         summary = self.assert_fails_with("hang-on-first-go", "loss on time", live_moves=True)
@@ -772,6 +834,12 @@ class GameClocks(unittest.TestCase):
     def test_each_move_credits_the_increment_to_its_own_clock(self):
         moves = iter(("f2f3", "e7e5", "g2g4", "d8h4"))
         limits = []
+        judged_clocks = []
+        judge_move = MATCH.judge_move
+
+        def judge_with_clock(board, record, clock):
+            judged_clocks.append((board.turn, clock))
+            return judge_move(board, record, clock)
 
         class Protocol:
             def __init__(self, record):
@@ -791,13 +859,20 @@ class GameClocks(unittest.TestCase):
         for color, name in ((chess.WHITE, game.white), (chess.BLACK, game.black)):
             record = MATCH.PonderRecord()
             engines[color] = MATCH.Engine(name, [], None, protocol=Protocol(record), record=record)
-        asyncio.run(MATCH.play_game(game, engines, MATCH.TimeControl(1.0, 0.25)))
+        with patch.object(MATCH, "judge_move", judge_with_clock):
+            asyncio.run(MATCH.play_game(game, engines, MATCH.TimeControl(1.0, 0.25)))
         self.assertEqual(game.ending, "checkmate", game.detail)
         self.assertEqual(limits, [
             (chess.WHITE, 1.0, 1.0),
             (chess.BLACK, 1.125, 1.0),
             (chess.WHITE, 1.125, 1.125),
             (chess.BLACK, 1.25, 1.125),
+        ])
+        self.assertEqual(judged_clocks, [
+            (chess.WHITE, 1.0),
+            (chess.BLACK, 1.0),
+            (chess.WHITE, 1.125),
+            (chess.BLACK, 1.125),
         ])
 
 

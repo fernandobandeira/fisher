@@ -41,10 +41,18 @@ STOCKFISH = "stockfish-19"
 STOCKFISH_OPTIONS = {"Threads": "1", "Hash": "16", "UCI_LimitStrength": "true", "UCI_Elo": "1800"}
 CLOCK = "10+0.1"
 CONCURRENCY = 2
+MATE_REASONS = {"1-0": "White mates", "0-1": "Black mates"}
+# Fastchess d7b47e8 checks these in order after giving checkmate precedence.
+DRAW_REASONS = {
+    "Draw by fifty moves rule": lambda board: board.halfmove_clock >= 100,
+    "Draw by insufficient mating material": chess.Board.is_insufficient_material,
+    "Draw by 3-fold repetition": lambda board: board.is_repetition(3),
+    "Draw by stalemate": chess.Board.is_stalemate,
+}
 FORFEIT_REASONS = {
-    "time forfeit": r"loses on time(?: \(\d+ms overrun\))?",
-    "abandoned": r"disconnects|'s connection stalls",
-    "illegal move": r"makes an illegal move: (?P<move>\S+)",
+    "time forfeit": re.compile(r"(White|Black) loses on time(?: \(\d+ms overrun\))?"),
+    "abandoned": re.compile(r"(White|Black)(?: disconnects|'s connection stalls)"),
+    "illegal move": re.compile(r"(White|Black) makes an illegal move: (?P<move>\S+)"),
 }
 MOVETEXT_TOKEN = re.compile(rf"{COMMENTS.pattern}|[^\s{{}}]+|[{{}}]")
 
@@ -170,11 +178,33 @@ def play_block(fastchess, stockfish, engine, commit, openings, first, count, out
         subprocess.run(command, cwd=out, check=True, stdout=log, stderr=subprocess.STDOUT)
 
 
-def final_result(board):
+def position_ending(board):
     if board.is_checkmate():
-        return "0-1" if board.turn == chess.WHITE else "1-0"
-    if board.is_stalemate() or board.is_insufficient_material() or board.is_repetition(3) or board.is_fifty_moves():
-        return "1/2-1/2"
+        result = "0-1" if board.turn == chess.WHITE else "1-0"
+        return result, MATE_REASONS[result]
+    for reason, applies in DRAW_REASONS.items():
+        if applies(board):
+            return "1/2-1/2", reason
+    return None, None
+
+
+def ending_reasons(comment):
+    # The PGN writer joins analysis fields and the ending reason with ", ".
+    for field in comment[1:-1].split(", "):
+        reason = field.strip()
+        if (reason in DRAW_REASONS or reason in MATE_REASONS.values()
+                or any(pattern.fullmatch(reason) for pattern in FORFEIT_REASONS.values())):
+            yield reason
+
+
+def legal_uci(board, token):
+    try:
+        move = board.parse_uci(token)
+    except ValueError:
+        return None
+    # python-chess also accepts null moves and normalizes some castle spellings.
+    if move and move.uci() == token:
+        return move
     return None
 
 
@@ -190,42 +220,40 @@ def replay_result(record, tags):
     if not tokens or tokens.pop() != result:
         raise ValueError("PGN game has a missing or inconsistent result")
     board = chess.Board(tags["FEN"])
-    comments = []
+    reported_reason = None
     for token in tokens:
         if COMMENTS.fullmatch(token):
-            comments.append(token[1:-1].strip())
+            for reason in ending_reasons(token):
+                if reported_reason is not None:
+                    raise ValueError("PGN game has multiple ending reasons")
+                reported_reason = reason
         elif not MOVE_NUMBER.fullmatch(token):
-            if final_result(board) is not None:
+            if reported_reason is not None or position_ending(board)[0] is not None:
                 raise ValueError(f"continued play after a game ended: {token}")
-            try:
-                board.push_uci(token)
-            except ValueError as error:
-                raise ValueError(f"illegal move in PGN: {token}") from error
-            comments.clear()
+            move = legal_uci(board, token)
+            if move is None:
+                raise ValueError(f"illegal move in PGN: {token}")
+            board.push(move)
 
-    terminal = final_result(board)
+    terminal, position_reason = position_ending(board)
     if ending == "normal":
         if terminal != result:
             raise ValueError(f"final position does not support result {result}")
+        if reported_reason is not None and reported_reason != position_reason:
+            raise ValueError(f"ending reason disagrees with the final position: {reported_reason}")
     else:
-        check_forfeit(" ".join(comments).strip(), board, ending, result, terminal)
+        check_forfeit(reported_reason, board, ending, result, terminal)
     return WHITE_POINTS[result], ENDINGS[ending]
 
 
-def check_forfeit(comment, board, ending, result, terminal):
+def check_forfeit(reported_reason, board, ending, result, terminal):
     loser = chess.BLACK if result == "1-0" else chess.WHITE
-    if comment or board.move_stack or ending == "illegal move":
-        reason = re.search(rf"\b(White|Black)(?: |(?='s))(?:{FORFEIT_REASONS[ending]})$", comment)
+    if reported_reason is not None or board.move_stack or ending == "illegal move":
+        reason = FORFEIT_REASONS[ending].fullmatch(reported_reason or "")
         if not reason or (reason[1] == "White") != loser:
             raise ValueError("termination disagrees with result or fastchess comment")
-        if ending == "illegal move":
-            try:
-                move = board.parse_uci(reason["move"])
-            except ValueError:
-                pass
-            else:
-                if board.is_legal(move):
-                    raise ValueError(f"PGN reports a legal move as an illegal move: {move}")
+        if ending == "illegal move" and legal_uci(board, reason["move"]) is not None:
+            raise ValueError(f"PGN reports a legal move as an illegal move: {reason['move']}")
     # Fastchess can award a loss on time while still writing the move received late.
     if ending == "time forfeit" and board.move_stack and loser != board.turn:
         return

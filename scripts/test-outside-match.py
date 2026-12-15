@@ -82,17 +82,14 @@ class OutsideMatchTest(unittest.TestCase):
                 self.check_forfeit_pair(original.replace(find, replacement, 1), expected,
                                         "illegal move|termination disagrees")
 
-    def test_staged_validation(self):
-        errors = {2: "rejected the UCI settings", 3: "support for UCI_Elo=1800", 4: "uciok and readyok",
-                  5: "unexpected engines", 6: "unexpected engines", 7: "opening FEN or setup",
-                  8: "time control", 9: "time control", 10: "continued play", 13: "continued play"}
+    def check_staged_validation(self, filename, errors):
+        _, _, _, transcript, _, _ = next(staged_rows("outside-match-validation.tsv"))
         for case, (fixture, count, find, replacement, expected, reason) in enumerate(
-                staged_rows("outside-match-validation.tsv"), 1):
+                staged_rows(filename), 1):
             with self.subTest(case=case, reason=reason):
                 if fixture == "stockfish-19-uci":
                     if count == "0":
-                        transcript = replacement
-                        text = transcript
+                        text = replacement
                     else:
                         self.assertEqual(transcript.count(find), int(count))
                         text = transcript.replace(find, replacement)
@@ -109,6 +106,39 @@ class OutsideMatchTest(unittest.TestCase):
                               .replace("measured-", "fisher-")
                               .replace(f"opponent-{MEASURED}", STOCKFISH))
                     self.check_forfeit_pair(record, expected, errors.get(case, "termination disagrees"))
+
+    def test_staged_validation(self):
+        self.check_staged_validation("outside-match-validation.tsv", {
+            2: "rejected the UCI settings", 3: "support for UCI_Elo=1800", 4: "uciok and readyok",
+            5: "unexpected engines", 6: "unexpected engines", 7: "opening FEN or setup",
+            8: "time control", 9: "time control", 10: "continued play", 13: "continued play",
+        })
+
+    def test_staged_endings(self):
+        self.check_staged_validation("outside-match-endings.tsv", {
+            1: "illegal move in PGN: e1g1q", 2: "illegal move in PGN: e1h1",
+            6: "reports a legal move as an illegal move: e1g1",
+            7: "ending reason disagrees", 9: "ending reason disagrees",
+            12: "multiple ending reasons", 13: "multiple ending reasons", 14: "continued play",
+        })
+
+    def test_staged_limits(self):
+        self.check_staged_validation("outside-match-limits.tsv", {5: "support for UCI_Elo=1800"})
+
+    def test_staged_draws(self):
+        for case, (fen, move, reason, expected) in enumerate(staged_rows("outside-match-draws.tsv"), 1):
+            with self.subTest(case=case, reason=reason):
+                record = (
+                    f'[FEN "{fen}"]\n[Result "1/2-1/2"]\n[PlyCount "1"]\n[Termination "normal"]\n\n'
+                    f'{move} {{{reason}}} 1/2-1/2\n'
+                )
+                tags = match.read_record(record)
+                if expected == "reject":
+                    with self.assertRaisesRegex(ValueError, "ending reason disagrees"):
+                        match.replay_result(record, tags)
+                else:
+                    self.assertEqual(expected, "accept")
+                    self.assertEqual(match.replay_result(record, tags), (1, "normal"))
 
     def test_schedule(self):
         schedule = match.schedule(200, BASE, MEASURED)

@@ -1287,6 +1287,17 @@ class HeavyCheckTests(unittest.TestCase):
                     recovered["keep flag" if kept_flag else "remove flag"] += 1
         self.assertEqual(recovered, {"keep flag": 9, "remove flag": 13})
 
+    def test_ranking_reports_the_same_unmatched_catches_on_sample_reuse(self):
+        measured = {("fixture", "witness"): 50}
+        with patch.object(mutation_order, "baseline_times", return_value=measured), patch.object(
+            mutation_order, "observations", return_value=({}, Counter(fixture=2), {}),
+        ):
+            sample = mutation_order.OrderSample(Path("failures"), Path("baseline"))
+            for _ in range(2):
+                with redirect_stdout(StringIO()), redirect_stderr(StringIO()) as evidence:
+                    mutation_order.generate_from_sample(sample, {})
+                self.assertIn("fixture: 0 mapped catches, 2 unmapped;", evidence.getvalue())
+
     def test_ranking_checks_tablebase_timeouts_without_baseline_or_current_overrides(self):
         names = ("Handles::reserve returning false", "Handles::reserve comparison", "Reservation::drop with ()")
         known = ("tablebase", "table::tests::reopening_a_handle_checks_the_file_behind_the_parsed_offsets")
@@ -1910,40 +1921,100 @@ class HeavyCheckTests(unittest.TestCase):
         with redirect_stdout(StringIO()):
             self.mutation["test_merge_parts"]()
 
-    def test_part_upload_preserves_the_kill_log_and_report_layout(self):
+    def part_upload_steps(self):
         workflow = (SCRIPTS.parent / ".github/workflows/check.yml").read_text()
-        part = workflow.split("\n  mutation-part:\n", 1)[1].split("\n  mutation:\n", 1)[0]
+        part = workflow.split("\n  mutation-part:\n", 1)[1].split("\n  mutation-full:\n", 1)[0]
         copy = re.search(r"Include the watchdog kill log in the part report\n"
+                         r"(?:        id: part-report\n)?"
                          r"        if: \$\{\{ !cancelled\(\) \}\}\n"
+                         r"(?:        env:\n(?:          .+\n)+)?"
                          r"        run: \|\n((?:          .+\n)+)", part)
-        upload = re.search(r"actions/upload-artifact[^\n]+\n"
-                           r"        if: \$\{\{ !cancelled\(\) \}\}\n"
-                           r"        with:\n          name: mutation-part-.*\n          path: (.+)", part)
+        upload = re.search(r"actions/upload-artifact[^\n]+\n        if: (.+)\n"
+                           r"        with:\n          name: mutation-part-.*\n"
+                           r"          path: (.+)\n          if-no-files-found: error", part)
         self.assertIsNotNone(copy, "Copy must run after a failed mutation step.")
-        self.assertIsNotNone(upload, "Upload must run after a failed mutation step.")
-        for ran_to_completion in (True, False):
-            with self.subTest(ran_to_completion=ran_to_completion), TemporaryDirectory() as temporary:
+        self.assertIsNotNone(upload, "Upload must still fail when expected files disappear.")
+        return part, copy[1], upload[1], upload[2]
+
+    def test_part_upload_preserves_the_kill_log_and_report_layout(self):
+        part, copy, upload_if, upload_path = self.part_upload_steps()
+        kill = self.kill_line(None, "/fixture/test", baseline=True)
+        outcomes = {"outcomes.json": "{}\n", "log/scenario.log": "partial nextest output\n"}
+        for outcome, contents, artifacts in (
+            ("success", "", outcomes),
+            ("success", None, outcomes),
+            ("failure", kill, {}),
+            ("failure", None, {}),
+            ("failure", None, outcomes),
+            ("skipped", None, {}),
+            ("failure", kill, outcomes),
+        ):
+            with self.subTest(outcome=outcome, contents=contents, artifacts=artifacts), \
+                    TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 output = root / "target/mutation-part"
-                report = output / "mutants.out"
-                output.mkdir(parents=True)
-                contents = ""
-                if ran_to_completion:
-                    report.mkdir()
-                    (report / "outcomes.json").touch()
+                artifact = root / upload_path
+                for name, data in artifacts.items():
+                    file = output / "mutants.out" / name
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.write_text(data)
+                expected = dict(artifacts)
+                if contents is not None:
+                    output.mkdir(parents=True, exist_ok=True)
+                    (output / "memory-kills.log").write_text(contents)
+                    expected["memory-kills.log"] = contents
+                outputs = root / "outputs"
+                outputs.touch()
+                env = {**os.environ, "MUTATION_OUTCOME": outcome, "GITHUB_OUTPUT": str(outputs)}
+                result = subprocess.run(["sh", "-ec", copy], cwd=root, env=env,
+                                        capture_output=True, text=True, timeout=HANG_TIMEOUT)
+                if outcome == "success" and contents is None:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("memory-kills.log", result.stdout + result.stderr)
                 else:
-                    contents = self.kill_line(None, "/fixture/test", baseline=True)
-                (output / "memory-kills.log").write_text(contents)
-                subprocess.run(["sh", "-ec", copy[1]], cwd=root, check=True, timeout=HANG_TIMEOUT)
-                artifact = root / upload[1]
-                self.assertEqual((artifact / "outcomes.json").is_file(), ran_to_completion)
-                self.assertEqual((artifact / "memory-kills.log").read_text(), contents)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stderr, "")
+                    if contents is None:
+                        self.assertIn("before the watchdog started", result.stdout)
+                self.assertEqual({file.relative_to(artifact).as_posix(): file.read_text()
+                                  for file in artifact.rglob("*") if file.is_file()}, expected)
+                self.assertEqual("available=true" in outputs.read_text().splitlines(), bool(expected))
+        self.assertRegex(part, r"id: mutation\n(?:        [^\n]+\n)*?        run: scripts/check-mutants --jobs")
+        self.assertIn("MUTATION_OUTCOME: ${{ steps.mutation.outcome }}", part)
+        self.assertRegex(part, r"id: part-report\n        if: \$\{\{ !cancelled\(\) \}\}")
+        self.assertEqual(upload_if, "${{ !cancelled() && steps.part-report.outputs.available == 'true' }}")
+
+    def test_part_upload_does_not_fabricate_a_log_when_copy_fails(self):
+        _, copy, _, _ = self.part_upload_steps()
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output = root / "target/mutation-part"
+            output.mkdir(parents=True)
+            (output / "memory-kills.log").write_text(self.kill_line(None, "/fixture/test", baseline=True))
+            env = {**os.environ, "MUTATION_OUTCOME": "failure", "GITHUB_OUTPUT": str(root / "outputs")}
+            result = subprocess.run(["sh", "-ec", "cp() { return 73; }\n" + copy], cwd=root, env=env,
+                                    capture_output=True, text=True, timeout=HANG_TIMEOUT)
+            self.assertEqual(result.returncode, 73, result.stderr)
+            self.assertFalse((output / "mutants.out/memory-kills.log").exists())
 
     def kill_line(self, scenario, executable, baseline=False, pid=42):
         record = {"scenario": scenario, "executable": executable, "baseline": baseline}
         name = Path(executable).name
         return (f"Mutation watchdog killed {name} (PID {pid}, memory 90 KiB) with SIGKILL. "
                 f"per-process limit 80 KiB, combined memory 90 KiB.\t{json.dumps(record)}\n")
+
+    def test_watchdog_records_a_kill_before_baseline_success(self):
+        with TemporaryDirectory() as temporary, redirect_stderr(StringIO()), patch.object(
+            mutation_watchdog.os, "kill",
+        ) as kill:
+            output = Path(temporary)
+            log = output / "memory-kills.log"
+            process = SimpleNamespace(pid=42, memory_kib=90, executable="/fixture/test")
+            with self.assertRaisesRegex(ValueError, "before baseline success"):
+                mutation_watchdog.enforce_limits([process], (80, 100), output / "outcomes.json", None, log)
+            kill.assert_called_once_with(process.pid, signal.SIGKILL)
+            record = json.loads(log.read_text().partition("\t")[2])
+            self.assertIs(record["baseline"], True)
 
     def test_part_reconciliation_reports_watchdog_kills_without_changing_catches(self):
         with TemporaryDirectory() as temporary:
@@ -1952,7 +2023,7 @@ class HeavyCheckTests(unittest.TestCase):
             mutants = [{"name": name, "package": crate} for name, crate in (
                 ("only watchdog", "fixture"), ("also assertion", "fixture"), ("ordinary catch", "other"),
                 ("foreign binary", "fixture"), ("wrong test binary", "fixture"), ("missed", "fixture"),
-                ("unviable", "fixture"),
+                ("unviable", "fixture"), ("registry binary", "fixture"),
             )]
             binary = "/fixture/test"
             scenario = "scenario.log"
@@ -1962,11 +2033,13 @@ class HeavyCheckTests(unittest.TestCase):
             malformed = "malformed kill record\n"
             _, tab, payload = self.kill_line(scenario, "/other/test").partition("\t")
             fake_message = "arbitrary text" + tab + payload
+            wrong_name = valid.replace("killed test ", "killed something-else ", 1)
+            non_utf8 = b"Mutation watchdog killed \xff\n"
             entries = (
                 valid + self.kill_line(scenario, binary, pid=43), valid, fake_message,
                 foreign + unknown + malformed + self.kill_line("baseline.log", binary)
                 + self.kill_line(None, binary, baseline=True),
-                valid, valid, valid,
+                valid + wrong_name, valid, valid, valid,
             )
             statuses = (
                 ("SIGKILL fixture allocates", "SIGKILL fixture allocates_again"),
@@ -1976,6 +2049,7 @@ class HeavyCheckTests(unittest.TestCase):
                 ("SIGKILL fixture::different allocates",),
                 (),
                 (),
+                ("SIGKILL fixture allocates",),
             )
             for index, (mutant, records, tests) in enumerate(zip(mutants, entries, statuses)):
                 part = directory / f"mutation-part-{index}"
@@ -1990,7 +2064,10 @@ class HeavyCheckTests(unittest.TestCase):
                     (part / "mutants.json").write_text(json.dumps([{**mutant, "diff": "fixture diff\n"}]))
                 else:
                     self.mutation["write_test_part"](part, mutant, "CaughtMutant" if tests else "MissedMutant")
-                (part / "memory-kills.log").write_text(records)
+                if index == 3:
+                    (part / "memory-kills.log").write_bytes(records.encode() + non_utf8)
+                else:
+                    (part / "memory-kills.log").write_text(records)
                 if not records:
                     continue
                 package = "other" if index in (2, 3) else "fixture"
@@ -2001,6 +2078,8 @@ class HeavyCheckTests(unittest.TestCase):
                     "manifest_path": f"/crates/{package}/Cargo.toml",
                     "target": {"kind": ["lib"], "name": package},
                 }
+                if mutant["name"] == "registry binary":
+                    artifact["package_id"] = "registry+https://github.com/rust-lang/crates.io-index#fixture@0.1.0"
                 lines = [json.dumps(artifact)]
                 for slot, result in enumerate(tests, start=1):
                     status, test = result.split(" ", 1)
@@ -2021,31 +2100,65 @@ class HeavyCheckTests(unittest.TestCase):
                 self.assertEqual(merge(directory, len(mutants), expected, summary_path=summary), verdicts)
             actual = summary.read_text().splitlines()
             self.assertEqual(actual[:14], [
-                "Mutation watchdog kills", "", f"Total: {sum(entry.count(chr(10)) for entry in entries)}",
-                "Charged to mutants: 6", "During baseline: 2", "Not attributable: 4", "",
+                "Mutation watchdog kills", "", f"Total: {1 + sum(entry.count(chr(10)) for entry in entries)}",
+                "Charged to mutants: 6", "During baseline: 2", "Not attributable: 7", "",
                 "- fixture: 6", "  - also assertion (1)", "  - missed (1)",
                 "  - Caught only by watchdog: only watchdog (2)", "  - unviable (1)",
                 "  - wrong test binary (1)", "- other: 0",
             ])
-            self.assertEqual(actual[14:], [f"- Not attributable in mutation-part-2: {fake_message.rstrip()!r}",
-                                          *(f"- Not attributable in mutation-part-3: {line.rstrip()!r}"
-                                            for line in (foreign, unknown, malformed))])
+            self.assertEqual(actual[14:], [
+                f"- Not attributable in mutation-part-2: {fake_message.rstrip()!r}",
+                *(f"- Not attributable in mutation-part-3: {line.rstrip()!r}"
+                  for line in (foreign, unknown, malformed, r"Mutation watchdog killed \xff")),
+                f"- Not attributable in mutation-part-4: {wrong_name.rstrip()!r}",
+                f"- Not attributable in mutation-part-7: {valid.rstrip()!r}",
+            ])
             (directory / "mutation-part-2/memory-kills.log").unlink()
             with self.assertRaisesRegex(ValueError, r"Missing memory-kills\.log.*mutation-part-2"):
                 merge(directory, len(mutants), expected)
+
+    def test_bad_watchdog_artifact_names_its_log_and_record_without_changing_verdict(self):
+        mutant = {"name": "fixture mutant", "package": "fixture"}
+        expected = {**mutant, "diff": "diff\n"}
+        merge = self.mutation["merge_parts"]
+        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()):
+            directory = Path(temporary)
+            part = directory / "mutation-part-0"
+            self.mutation["write_test_part"](part, mutant)
+            (part / "memory-kills.log").write_text(self.kill_line("scenario.log", "/fixture/test"))
+            log = part / "scenario.log"
+            artifact = {
+                "reason": "compiler-artifact", "profile": {"test": True}, "executable": "/fixture/test",
+                "package_id": "path+file:///crates/fixture#0.1.0", "manifest_path": "/crates/fixture/Cargo.toml",
+            }
+            summary = directory / "summary"
+            log.write_text(json.dumps(artifact) + "\n" + log.read_text())
+            self.assertEqual(merge(directory, 1, [expected], summary_path=summary), [(expected, "caught")])
+            message = summary.read_text()
+            self.assertIn("Could not build the mutation watchdog kill report:", message)
+            self.assertIn(str(log), message)
+            self.assertIn(repr(artifact), message)
+            self.assertIn("KeyError: 'target'", message)
 
     def test_bad_watchdog_summary_does_not_change_verdict(self):
         mutant = {"name": "fixture mutant", "package": "fixture"}
         expected = [{**mutant, "diff": "diff\n"}]
         merge = self.mutation["merge_parts"]
-        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()), patch.dict(
-            merge.__globals__, report_watchdog_kills=Mock(side_effect=ValueError("fixture summary error")),
+        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()) as output, redirect_stderr(
+            StringIO(),
+        ) as errors, patch.dict(
+            merge.__globals__, report_watchdog_kills=Mock(side_effect=TypeError("fixture summary error")),
         ):
             directory = Path(temporary)
             self.mutation["write_test_part"](directory / "mutation-part-0", mutant)
             summary = directory / "summary"
             self.assertEqual(merge(directory, 1, expected, summary_path=summary), [(expected[0], "caught")])
-            self.assertEqual(summary.read_text(), "Could not build the mutation watchdog kill report: fixture summary error\n")
+            report = "Could not build the mutation watchdog kill report: fixture summary error\n"
+            self.assertEqual(summary.read_text(), report)
+            self.assertEqual(merge(directory, 1, expected, summary_path=directory), [(expected[0], "caught")])
+            self.assertTrue(output.getvalue().endswith(report))
+            self.assertIn("Could not write the mutation watchdog summary:", errors.getvalue())
+            self.assertIn(str(directory), errors.getvalue())
 
 
 if __name__ == "__main__":

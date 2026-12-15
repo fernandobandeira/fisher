@@ -371,17 +371,23 @@ def kill_record(line):
     return record
 
 
-def killed_binary(record, lines, crate):
-    artifact = test_artifact(record["executable"], lines)
-    if artifact is None:
-        return None
-    package_id = artifact.get("package_id", "")
-    fragment = package_id.rsplit("#", 1)[-1]
-    package = fragment.split("@", 1)[0] if "@" in fragment else Path(artifact.get("manifest_path", "")).parent.name
-    if not package_id.startswith("path+") or package != crate:
-        return None
-    target = artifact["target"]
-    return binary_id(package, target["kind"][0], target["name"])
+def killed_binary(record, log, lines, crate):
+    executable = record["executable"]
+    artifact = None
+    try:
+        artifact = test_artifact(executable, lines)
+        if artifact is None:
+            return None
+        package_id = artifact.get("package_id", "")
+        fragment = package_id.rsplit("#", 1)[-1]
+        package = fragment.split("@", 1)[0] if "@" in fragment else Path(artifact.get("manifest_path", "")).parent.name
+        if not package_id.startswith("path+") or package != crate:
+            return None
+        target = artifact["target"]
+        return binary_id(package, target["kind"][0], target["name"])
+    except (KeyError, TypeError, AttributeError, IndexError) as error:
+        source = repr(artifact) if artifact is not None else f"for executable {executable!r}"
+        raise ValueError(f"{log}: compiler-artifact {source}: {type(error).__name__}: {error}") from error
 
 
 def report_watchdog_kills(paths, crates):
@@ -406,8 +412,8 @@ def report_watchdog_kills(paths, crates):
                 baseline += 1
             elif item is not None:
                 crate = item["scenario"]["Mutant"]["package"]
-                _, lines = read_scenario_log(item, path)
-                if binary := killed_binary(record, lines, crate):
+                log, lines = read_scenario_log(item, path)
+                if binary := killed_binary(record, log, lines, crate):
                     counts[crate] += 1
                     charged[item["log_path"]][binary] += 1
                 else:

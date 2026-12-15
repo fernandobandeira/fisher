@@ -601,7 +601,7 @@ and from the jobs of the Actions runs that the comments link.
 | File | Dated | Rows | What its histories cover |
 |---|---|---:|---|
 | [`sprt-history.tsv`](sprt-history.tsv) | 2026-12-14 | 38 | Runs with no record, forks of one history, replays, partial reruns and qualification readings. |
-| [`sprt-incomplete-attempts.tsv`](sprt-incomplete-attempts.tsv) | 2026-12-15 | 16 | Attempts that stopped partway: a record job that failed before it wrote `record.tsv` and uploaded the files it had, a failed checkout, a plan that was not saved. |
+| [`sprt-incomplete-attempts.tsv`](sprt-incomplete-attempts.tsv) | 2026-12-15 | 16 | Attempts that stopped partway: a record job that failed before it wrote `record.tsv`, after which its `always()` upload kept the files already written, a failed checkout, a plan that was not saved. |
 | [`sprt-early-cancellation.tsv`](sprt-early-cancellation.tsv) | 2026-12-15 | 14 | Runs cancelled in the plan job or in the playing job. |
 | [`sprt-recovery-conflicts.tsv`](sprt-recovery-conflicts.tsv) | No date in its header. Landed on 2026-12-15 | 20 | Recoveries and committed rows that disagree, with and without a qualification. |
 | [`sprt-retry-history.tsv`](sprt-retry-history.tsv) | No date in its header. Landed on 2026-12-15 | 27 | Retries after a void, a failure or a cancellation, and recoveries of a rerun. |
@@ -633,8 +633,10 @@ A refusal gives no plan and no matrix, and its error names the run in
 `sprt-history.tsv` must name the qualification, and the error of the two
 in `sprt-retry-history.tsv` the qualification or run 101. For every
 operation but an audit, the reader gives the history to
-`scripts/hosted-sprt` through a stand-in for `gh`. An audit reads only
-the copy of the records and the declarations.
+`scripts/hosted-sprt` through a stand-in for `gh`. An audit reads the
+copy of the records and the declarations, takes its field names from the
+first line of `strength/sprt-records.tsv` in the checkout it runs from,
+which in the tests is a fixture, and reads no history from Actions.
 
 [`sprt-qualifications.tsv`](sprt-qualifications.tsv) is a different kind of
 file: the declarations of the qualification matches, which
@@ -1031,8 +1033,9 @@ beside it lists the checks and the digest of each file.
 [`supplemental/NOTE.md`](aspiration-windows/supplemental/NOTE.md) is the
 staging note of `fail-high-seed.tsv`. It says that the file is staged and
 not active, and that no check reads its folder. That was so on the day it
-was staged. A later commit activated the file, and `CHECKS.md` describes
-the check that reads it.
+was staged. `CHECKS.md` says that the file was staged in one commit and
+activated in a later one. Both were commits of #340, which `main` holds as
+one. `CHECKS.md` describes the check that reads the file.
 
 ## The arithmetic of the SPRT
 

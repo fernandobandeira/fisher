@@ -1268,7 +1268,10 @@ def active_defaults_session(session):
 
 def command_active_sessions(output):
     output = Path(output).resolve()
-    if output.is_relative_to(ROOT) or (
+    # A resolved path can still spell the checkout with different case.
+    in_checkout = any(path.exists() and path.samefile(ROOT)
+                      for path in (output, *output.parents))
+    if in_checkout or (
         output.exists() and (not output.is_dir() or any(output.iterdir()))
     ):
         raise SystemExit(f"{output}: use a new or empty directory outside the checkout")

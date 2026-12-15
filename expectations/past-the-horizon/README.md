@@ -14,7 +14,7 @@ search are ignored until fisher-esh.5 activates them; see
 fisher-esh.3 added, on 2026-12-01, by an author who implements none of
 fisher-esh.5 or fisher-esh.6 (D140, D144, D145, D152): the sessions of
 `../uci/` whose literal values change once the search looks past the
-horizon, restaged in [`uci/`](uci/); a session with a mate found only past
+horizon, restaged in [`uci/`](https://github.com/fernandobandeira/fisher/tree/23434d3101fb48384d866457607b9d47876d2f73/expectations/past-the-horizon/uci); a session with a mate found only past
 the horizon; the comparisons of the tests of `search` moved to this
 reference; and, in [`seldepth/`](seldepth/README.md), the `seldepth`
 allowance that fisher-esh.6 activates. See
@@ -45,7 +45,7 @@ scores the second occurrence after the root (D121). See
 | [`reference.txt`](reference.txt) | python-chess's reference on the seven, stopping at the horizon and looking past it. |
 | [`root-scores.py`](root-scores.py) | Writes `root-scores.tsv` from python-chess's reference. |
 | [`root-scores.tsv`](root-scores.tsv) | The root's score, every root move's score, the node count and the deepest ply, for 42 positions and depths, past the horizon. The reference in Rust must give each. A root with no legal move scores `mate -0` (checkmated) or `cp 0` (stalemated). |
-| [`uci/`](uci/) | fisher-esh.3: 40 successors of sessions in `../uci/`, at the same paths, and [`mate-past-the-horizon.uci`](uci/mate-past-the-horizon.uci). |
+| [`uci/`](https://github.com/fernandobandeira/fisher/tree/23434d3101fb48384d866457607b9d47876d2f73/expectations/past-the-horizon/uci) | fisher-esh.3: 40 successors of sessions in `../uci/`, at the same paths, and [`mate-past-the-horizon.uci`](https://github.com/fernandobandeira/fisher/blob/23434d3101fb48384d866457607b9d47876d2f73/expectations/past-the-horizon/uci/mate-past-the-horizon.uci). |
 | [`sessions.py`](sessions.py) | fisher-esh.3: finds the literal searched values of a session that change past the horizon, and writes the successor. |
 | [`tied-root-moves.txt`](tied-root-moves.txt) | fisher-esh.3: the two D73 positions of `../../test-data/tied-root-moves.txt`, the first replaced, for the moved tie checks. |
 | [`seldepth/`](seldepth/README.md) | fisher-esh.3: the `seldepth` allowance, Stockfish 19's probes and a session, for fisher-esh.6. |
@@ -449,7 +449,7 @@ passes on today's search). So:
   `assertion left != right failed: B7/8/4p3/3p4/2P5/8/8/K6k w - - 0 1`.
 
 **A mate found only past the horizon (D143).**
-[`uci/mate-past-the-horizon.uci`](uci/mate-past-the-horizon.uci):
+[`uci/mate-past-the-horizon.uci`](https://github.com/fernandobandeira/fisher/blob/23434d3101fb48384d866457607b9d47876d2f73/expectations/past-the-horizon/uci/mate-past-the-horizon.uci):
 `q6k/8/4Q1K1/p2p4/8/8/1p6/B7 w - - 0 1` at depth 1 reports `score mate 2`
 with `pv a1b2 d5d4 b2d4`, a checkmate two plies past the horizon, and
 `bestmove a1b2 ponder d5d4`. reference.py `--past-the-horizon`: mate 2 by
@@ -1273,7 +1273,7 @@ check it replaces. The bench check of `deepening`'s Syzygy tests, pinned at
   same staging directory, wrote
   [`syzygy/root-scores.tsv`](syzygy/root-scores.tsv),
   [`syzygy/reference.txt`](syzygy/reference.txt) and
-  [`syzygy/uci/`](syzygy/uci/), with the same checks as before: 688 rows,
+  [`syzygy/uci/`](https://github.com/fernandobandeira/fisher/tree/da7bad3bc64928a7f223fa15ccb6338633d7cd2b/expectations/past-the-horizon/syzygy/uci), with the same checks as before: 688 rows,
   D137 on random-3:320 with DTZ and with the WDL files alone, a best score
   that no remembered score can change at every depth of every session with
   tables, and a `tbhits` that is surely positive or surely 0.
@@ -1979,16 +1979,16 @@ to 4.
 ### Transcripts and fixtures of `fisher` and `uci`
 
 Played on fisher-esh.5's search (draft pull request #235) with
-`SEARCH_LOOKS_PAST_THE_HORIZON` on, the successors of [`uci/`](uci/) and
-[`syzygy/uci/`](syzygy/uci/) moved over their namesakes, and the changes
+`SEARCH_LOOKS_PAST_THE_HORIZON` on, the successors of [`uci/`](https://github.com/fernandobandeira/fisher/tree/23434d3101fb48384d866457607b9d47876d2f73/expectations/past-the-horizon/uci) and
+[`syzygy/uci/`](https://github.com/fernandobandeira/fisher/tree/da7bad3bc64928a7f223fa15ccb6338633d7cd2b/expectations/past-the-horizon/syzygy/uci) moved over their namesakes, and the changes
 here, every test of `fisher` passes (209) and so does every test of
 `uci` except the two whose successors are below. Every session that failed
 on that draft has a successor, or holds either way:
 
 | Session | Status |
 |---|---|
-| `castling-letters/kingside-{h,k,kk}`, `draws/insufficient-material`, `draws/opening-4-{fen,moves}`, `fen-pilot/{field-counts,move-letter-case}`, `go-depth`, `go-infinite`, `go-nodes`, `go-parameters`, `halfmove-clock`, `mate-in-one`, `multipv/{finished-depths,retained-setting}`, `new-game`, `pondering/` (18 sessions), `position-moves`, `rejected-position{,-opposite-check}`, `startpos-depth-2`, `stop-position-go` | successors in [`uci/`](uci/) (fisher-esh.3) |
-| `syzygy/search/` (9 sessions) | successors in [`syzygy/uci/`](syzygy/uci/) (fisher-esh.8), replayed past the horizon (above) |
+| `castling-letters/kingside-{h,k,kk}`, `draws/insufficient-material`, `draws/opening-4-{fen,moves}`, `fen-pilot/{field-counts,move-letter-case}`, `go-depth`, `go-infinite`, `go-nodes`, `go-parameters`, `halfmove-clock`, `mate-in-one`, `multipv/{finished-depths,retained-setting}`, `new-game`, `pondering/` (18 sessions), `position-moves`, `rejected-position{,-opposite-check}`, `startpos-depth-2`, `stop-position-go` | successors in [`uci/`](https://github.com/fernandobandeira/fisher/tree/23434d3101fb48384d866457607b9d47876d2f73/expectations/past-the-horizon/uci) (fisher-esh.3) |
+| `syzygy/search/` (9 sessions) | successors in [`syzygy/uci/`](https://github.com/fernandobandeira/fisher/tree/da7bad3bc64928a7f223fa15ccb6338633d7cd2b/expectations/past-the-horizon/syzygy/uci) (fisher-esh.8), replayed past the horizon (above) |
 | `draws/opening-4-replace-position` | built from `draws/opening-4-fen`'s responses, so it follows that successor |
 | `hash/during-search`, `multipv/setoption-during-search`, `pondering/during-search`, `syzygy/during-search` | hold either way: they leave the score and variation open, and failed on the draft only because the switch was off ("does not end in the reported mate", a mate past the depth) |
 
@@ -2284,7 +2284,7 @@ fails at depth 3.
 fisher-esh.3 moved the other comparisons of the tests of `search`
 ([Moved comparisons](#moved-comparisons-fisher-esh3)). fisher-esh.5 also:
 
-1. moves every file of [`uci/`](uci/) over its namesake in `../uci/`, moves
+1. moves every file of [`uci/`](https://github.com/fernandobandeira/fisher/tree/23434d3101fb48384d866457607b9d47876d2f73/expectations/past-the-horizon/uci) over its namesake in `../uci/`, moves
    `uci/mate-past-the-horizon.uci` into `../uci/` and registers it in
    `register_transcripts!`;
 2. deletes the comparisons the table above names as "Before", and the
@@ -2321,7 +2321,7 @@ fisher-esh.3 moved the other comparisons of the tests of `search`
    `scripts/check-published-suite`. The files of [`syzygy/`](syzygy/) stay
    where they are: the checks of the reference that stops at the horizon
    keep reading `../syzygy/search/root-scores.tsv`, and `search.py sessions`
-   still writes it. It moves each session of [`syzygy/uci/`](syzygy/uci/)
+   still writes it. It moves each session of [`syzygy/uci/`](https://github.com/fernandobandeira/fisher/tree/da7bad3bc64928a7f223fa15ccb6338633d7cd2b/expectations/past-the-horizon/syzygy/uci)
    over its namesake in `../uci/syzygy/search/`, where the transcript runner
    plays it (fisher-a2q.7), and points `deepening`'s session successor at
    them. With `SEARCH_LOOKS_PAST_THE_HORIZON` on, the runner replays those

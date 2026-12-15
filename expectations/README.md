@@ -525,6 +525,171 @@ four.
 [`position_hash/hash.rs`](../crates/rules/tests/position_hash/hash.rs)
 holds fisher's position hash to every verdict.
 
+## Outside match records
+
+fisher-4b2 staged five files of records that the
+[outside match](../strength/README.md#outside-match-against-stockfish-19)
+must accept or reject (#351). Each row gives one record, most by changing a
+committed one, and the verdict in `expected`: `accept` or `reject`. In
+every file, skip lines starting with `#`, split each remaining line at
+literal tabs, and decode `\n` in a field as a line feed. A comment line
+names the fields.
+
+| File | Dated | Rows | Expected values from |
+|---|---|---:|---|
+| [`outside-match.tsv`](outside-match.tsv) | 2026-12-14 | 9 | python-chess 1.11.2 on the fixture's FEN, which rejects `a1a1` and accepts `a2a3`. |
+| [`outside-match-validation.tsv`](outside-match-validation.tsv) | 2026-12-14 | 19 | Review of #351 at `452b9d82`, and the whole reply of Stockfish 19 to `uci`, its four `setoption` commands, `isready` and `quit`. |
+| [`outside-match-endings.tsv`](outside-match-endings.tsv) | 2026-12-15 | 14 | #351 at `ff4383dd`: the standard examples of UCI moves, python-chess 1.11.2 on the fixture's FEN, and fastchess `d7b47e8` for where an ending reason is written. |
+| [`outside-match-limits.tsv`](outside-match-limits.tsv) | 2026-12-15 | 5 | fastchess `d7b47e8` and the Stockfish 19 settings of the match. |
+| [`outside-match-draws.tsv`](outside-match-draws.tsv) | 2026-12-15 | 6 | The rules of chess, python-chess 1.11.2 and `match.hpp` of fastchess `d7b47e8`. |
+
+`outside-match.tsv` has four fields.
+
+1. The fixture: a file of
+   [`scripts/clocked-sprt-fixtures/`](../scripts/clocked-sprt-fixtures/),
+   as it stood at `f3c86967`.
+2. The text to find.
+3. The text that replaces its first occurrence. A row whose second and
+   third fields are the same keeps the original.
+4. `accept` or `reject`.
+
+The validation, endings and limits files have six fields.
+
+1. The fixture, or `stockfish-19-uci` for Stockfish's reply.
+2. How many times the text to find occurs. Every occurrence is replaced.
+3. The text to find.
+4. The text that replaces it.
+5. `accept` or `reject`.
+6. The reason.
+
+The first data row of `outside-match-validation.tsv` has the count 0 and
+holds the whole reply in its fourth field. Each later `stockfish-19-uci`
+row, in that file and in `outside-match-limits.tsv`, changes that reply.
+
+`outside-match-draws.tsv` has four fields: the full six-field FEN, one move
+written as a UCI move, the reason for the draw that the record gives after
+that move, and `accept` or `reject`.
+
+An accepted pair of games gives fisher two wins. An accepted reply names
+Stockfish 19. An accepted draw is a normal ending.
+
+[`scripts/test-outside-match.py`](../scripts/test-outside-match.py) is the
+only reader, and holds [`scripts/outside_match.py`](../scripts/outside_match.py)
+to every row. `test_staged_pgn_replay` reads `outside-match.tsv`.
+`test_staged_validation`, `test_staged_endings` and `test_staged_limits`
+read the three files of six fields, each taking Stockfish's reply from the
+first row of `outside-match-validation.tsv`. `test_staged_draws` reads
+`outside-match-draws.tsv`. `scripts/check` runs them as
+`Outside match fixtures`, and the **Outside match** workflow runs them
+before it plays.
+
+## Clocked SPRT histories
+
+fisher-57e.1 staged six files for the checks that a
+[clocked SPRT](../strength/README.md#clocked-sprt) makes of its own history
+(#357), under fisher-r6y D78, D79 and D82. Every run is checked when its
+ranges are planned. A rerun is checked again before it plays and before it
+records. They are apart from the records of the tests played, in
+[`strength/sprt-records.tsv`](../strength/sprt-records.tsv), and from
+[the arithmetic of the SPRT](#the-arithmetic-of-the-sprt).
+
+Five hold 115 requests, each with the history it meets and whether the
+request is allowed. The comments describe each history. The values come
+from the review of #357, from the clarifications recorded on fisher-57e.1,
+and from the jobs of the Actions runs that the comments link.
+
+| File | Dated | Rows | What its histories cover |
+|---|---|---:|---|
+| [`sprt-history.tsv`](sprt-history.tsv) | 2026-12-14 | 38 | Runs with no record, forks of one history, replays, partial reruns and qualification readings. |
+| [`sprt-incomplete-attempts.tsv`](sprt-incomplete-attempts.tsv) | 2026-12-15 | 16 | Attempts that stopped partway: a record job that failed before it wrote `record.tsv`, after which its `always()` upload kept the files already written, a failed checkout, a plan that was not saved. |
+| [`sprt-early-cancellation.tsv`](sprt-early-cancellation.tsv) | 2026-12-15 | 14 | Runs cancelled in the plan job or in the playing job. |
+| [`sprt-recovery-conflicts.tsv`](sprt-recovery-conflicts.tsv) | No date in its header. Landed on 2026-12-15 | 20 | Recoveries and committed rows that disagree, with and without a qualification. |
+| [`sprt-retry-history.tsv`](sprt-retry-history.tsv) | No date in its header. Landed on 2026-12-15 | 27 | Retries after a void, a failure or a cancellation, and recoveries of a rerun. |
+
+In each of the five, skip lines starting with `#`. The first remaining line
+names the fields, and every later line is one request, split at literal
+tabs into ten fields in this order.
+
+1. `history`: the name of the history, as the comments and the reader use
+   it.
+2. `operation`: what is requested. `fresh` plays the same two revisions
+   anew and `other` an unrelated pair. `continue` and `replay` act on the
+   run in `source`, and `rerun` is a second attempt of the run in `run`. `committed`
+   plays the pair of the committed void in its history. `audit`,
+   `audit-open`, `audit-pass` and `audit-fail` audit a temporary copy of
+   the committed records with rows added at its end. The committed file
+   is not written.
+3. `run`: the ID of the run that makes the request.
+4. `source`: the earlier run it continues, replays or recovers, or `-`.
+5. `first`: the first opening of the range.
+6. `pairs`: the number of pairs in the range.
+7. `test`: `gain` or `no-loss`.
+8. `view`: `measured` or `opponent`.
+9. `expected`: `allow` or `refuse`.
+10. `blocker`: the run that a refusal must name, or `-`.
+
+A refusal gives no plan and no matrix, and its error names the run in
+`blocker`. Six refusals have `-` there. The error of the four in
+`sprt-history.tsv` must name the qualification, and the error of the two
+in `sprt-retry-history.tsv` the qualification or run 101. For every
+operation but an audit, the reader gives the history to
+`scripts/hosted-sprt` through a stand-in for `gh`. An audit reads the
+copy of the records and the declarations, takes its field names from the
+first line of `strength/sprt-records.tsv` in the checkout it runs from,
+which in the tests is a fixture, and reads no history from Actions.
+
+[`sprt-qualifications.tsv`](sprt-qualifications.tsv) is a different kind of
+file: the declarations of the qualification matches, which
+[Qualification declarations](../strength/README.md#qualification-declarations)
+describes with its eight fields. It holds the line of field names and no
+declaration, and it has no comment lines.
+
+[`scripts/test_sprt_history.py`](../scripts/test_sprt_history.py) reads the
+five files of requests, one test each: `test_review_history_matrix`,
+`test_incomplete_attempts`, `test_early_cancellation`,
+`test_recovery_conflicts` and `test_retry_history`.
+[`scripts/test-hosted-sprt`](../scripts/test-hosted-sprt) runs them, and
+`scripts/check` runs that as `Hosted SPRT fixtures`. Those tests write
+declarations of their own into a scratch repository and do not read the
+committed `sprt-qualifications.tsv`.
+[`scripts/hosted-sprt`](../scripts/hosted-sprt) reads it: the plan of a
+run reads the declarations at the dispatched commit, and `audit` reads the
+file in the working tree, which `scripts/check` runs as
+`Committed SPRT records`.
+
+## The combined memory limit
+
+fisher-vjj6 staged [`combined-memory.tsv`](combined-memory.tsv) on
+2026-12-15 (#366). It holds one case for the mutation watchdog: three
+processes whose sizes pass the combined memory limit only together. Any two
+of them fit, and so does each alone under the limit for one process. The
+sizes were chosen by hand and checked with `itertools.combinations` and
+`sum` of Python 3.9.6. The limits are those of
+`HeavyCheckTests.run_fixture("combined")` in
+[`scripts/test-heavy-checks`](../scripts/test-heavy-checks), and the rule,
+that the largest process is the one stopped, is that of
+[docs/guardrails/mutation.md](../docs/guardrails/mutation.md) at `0c920f1b`.
+
+Skip blank lines and lines starting with `#`. The last comment line names
+the fields. Split the one remaining line at literal tabs into eight fields
+in this order. Every size is in KiB.
+
+1. `first_kib`, the size of the first process.
+2. `second_kib`, the size of the second.
+3. `third_kib`, the size of the third.
+4. `per_process_limit_kib`, the limit for one process.
+5. `combined_limit_kib`, the limit for all of them together.
+6. `total_kib`, the sum of the three sizes.
+7. `victim_position`, the place of the process to stop, counted from 1.
+8. `limit`, the limit that was passed: `combined`.
+
+`test_only_sum_exceeds_combined_limit` in
+[`scripts/test-combined-memory-limit`](../scripts/test-combined-memory-limit)
+is the only reader. It requires exactly one data row, checks that the three
+sizes add up to the total, and holds `over_memory_limit` of
+`scripts/mutation_watchdog.py` to the victim and the limit. `scripts/check`
+runs it as `Combined memory limit fixture`.
+
 ## Movetime transcripts
 
 The active [`go-movetime.uci`](uci/go-movetime.uci) uses the
@@ -853,6 +1018,41 @@ searches the rule makes of its moves, derived by
 `principal-variation-search/tablebase.py` from python-chess 1.11.2 and the
 committed tables in `test-data/syzygy/`. `principal-variation-search/budgets.tsv`
 holds the node budgets of the new tests, counted on main.
+
+## Aspiration windows
+
+The [expected values for aspiration windows](aspiration-windows/README.md)
+were staged on 2026-12-14 for fisher-2a6.3 and fisher-2a6.4, by a stager
+who implements neither. The guide gives the rule, the roots and runs
+chosen, and how to derive every value again. The tests of `search` read
+`roots.tsv`, `runs.tsv`, `variations.tsv`, `worked.tsv` and
+`supplemental/fail-high-seed.tsv` through
+[`aspiration_windows/data.rs`](../crates/search/src/tests/aspiration_windows/data.rs).
+[`CHECKS.md`](../crates/search/src/tests/aspiration_windows/CHECKS.md)
+beside it lists the checks and the digest of each file.
+[`supplemental/NOTE.md`](aspiration-windows/supplemental/NOTE.md) is the
+staging note of `fail-high-seed.tsv`. It says that the file is staged and
+not active, and that no check reads its folder. That was so on the day it
+was staged. `CHECKS.md` says that the file was staged in one commit and
+activated in a later one. Both were commits of #340, which `main` holds as
+one. `CHECKS.md` describes the check that reads the file.
+
+## The arithmetic of the SPRT
+
+fisher-mwa.2 staged [the arithmetic of the SPRT](sprt-arithmetic/README.md)
+on 2026-11-26, before the judge of a clocked SPRT existed.
+`sprt-arithmetic/counts.tsv` holds 16 cases of pair counts with the
+log-likelihood ratio of each test, `sequences.tsv` six sequences with the
+observation at which each test ends and its result, and `trace.tsv` every
+observation of those sequences. fastchess and Fishtest printed every
+log-likelihood ratio and every result, and fisher none. The guide's
+`generate.py` chose the cases and the sequences, and took as the
+observation at which a test ends the first one where fastchess gives a
+result.
+[`scripts/test-clocked-sprt`](../scripts/test-clocked-sprt) reads all three
+files, and `scripts/check` runs it as `Clocked SPRT fixtures`. The guide's
+second paragraph says that no check reads the directory. That was so on the
+day it was staged.
 
 ## The ordering sample on ten runners
 

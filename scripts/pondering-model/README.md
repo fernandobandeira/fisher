@@ -36,6 +36,9 @@ TLC checks these properties over every reachable order:
 | `ReleaseBarrier` | After `stop`, `quit` or end of input, the session handles only worker reports until the best move arrives, and nothing after it closes |
 | `ReleaseCommandOrder` | `stop`, `quit` or end of input on a held move sends its `bestmove` at once. The session is then idle after `stop` and closed after `quit` or end of input. On a working search the same commands send nothing and wait for the worker's report |
 | `WorkerReportOrder` | A move the worker reports, by itself or at a time limit, is held with no reply while a hold continues. Otherwise it sends the `bestmove`, and the session is then idle, or closed if `quit` or end of input interrupted the search |
+| `WorkingSearchEndsOnReport` | In a reachable working state, every enabled `Step` for a modeled event other than a move report or a time limit leaves the search working. This includes finished depths, `isready` and the release commands that start the wait for the worker's move |
+| `WorkingSearchExitHasReport` | Every actual transition that leaves the working state must match a move report or time limit step. This also checks transitions added directly to `Next` |
+| `IdleGoStartsSearch` | While idle and below the bound of two accepted searches, each combination of the four modes and twelve limit shapes must be in the event set and have a start step admitted by `Next`. Its successor must record that mode and limit shape and increment the accepted count. The check lists the combinations independently of the event set |
 | `ReleaseCompletes` | That wait ends with the `bestmove` sent and the session where the original command leads: idle after `stop`, closed after `quit` or end of input. This holds given that an interrupted worker reports. The model assumes that report, whatever it leads to, and does not prove it |
 
 ## The replay
@@ -49,6 +52,8 @@ The three bare sequences run in TLC without a Rust replay. With `movetime 0` or 
 The Rust test requires 24 distinct schedules. It accepts an end of input only at the end of the schedule or immediately before a final `@report` step. The second form needs exactly one `go` before the end of input, because the test waits there for that one search to be interrupted. It sends each schedule to `uci::run_session` through the `Session` and `Script` test support that the other threaded session tests use. The session checker in [`session_rules.rs`](../../crates/uci/tests/support/session_rules.rs) judges the record. The checker was staged from the session rules before the pondering code; the model does not judge the real session.
 
 The search in the replay is scripted: it reports when the schedule says so. For that reason the replayed `movetime 0` and zero-clock schedules are the shapes with `nodes 1`, which gives the scripted report a valid cause, and the schedule with `ponderhit` while the worker is working uses `go ponder depth 2`, which allows its two finished depths. The schedule that holds a move after two finished depths uses the same `go`. In the four schedules that exit on a move held under `infinite` or `ponder infinite`, `ponderhit` comes before the `quit` or end of input. The [real-worker zero-time test](../../crates/uci/tests/staged/pondering.rs#L303) covers bare `movetime 0` and the mover's zero clock. The three model-only sequences also cover the other color's zero clock.
+
+When a finite ponder search reports first, the driver observes one held `bestmove` after `ponderhit` and before the next `readyok`, or before it sends `quit` on the busy schedule. When `ponderhit` comes first, the driver allows the worker to finish its second depth and report its move. It observes a `bestmove` before sending `quit`, on either side of the second `readyok`. The staged checker judges the whole record, including the absence of a move while work continues, the depth replies and exactly one `bestmove` for the search. These observations cover reply order on the selected scripted inputs. The separate clock checks measure elapsed time.
 
 ## How to run it
 
@@ -70,6 +75,7 @@ The [Pondering model workflow](../../.github/workflows/pondering-model.yml) runs
 
 - The model is written by hand from the session rules. Nothing derives it from `crates/uci/src/session.rs`, so a fault in the Rust code is caught only if one of the 24 schedules, or another test, reaches it.
 - Two accepted `go` commands per session. A fault that needs a third is outside the bound.
+- The idle check establishes that each start is available in the model. The transition check compares states before and after a step. A branch in `Next` that produces the same pair of states as a report is indistinguishable here. The separate `Step` check uses the modeled input to catch a non-report event that produces such a pair.
 - The model has no `searchmoves`, `mate`, `setoption` or `ucinewgame`, no chess positions beyond "terminal or not", no choice of move, and one worker.
 - The model has no time. It says a zero time limit cannot end pondering; it says nothing about how soon a move follows `stop` or `ponderhit`.
 - Rule 4 requires an idle `stop` to be silent and leave the session idle. Silence and remaining idle are unchecked. `SentMatchesReply` already forbids a `bestmove` there. None of the 24 schedules sends an idle `stop`.

@@ -1,6 +1,6 @@
 # Staged by the stager of fisher-a2q.10 to fisher-a2q.12 on 2026-12-03. See
 # ../../syzygy/options/README.md. Run from the repository root.
-# Successor of uci/multipv/handshake.uci: the reply to uci once fisher
+# In its reply to uci, fisher lists SyzygyPath and then
 # declares the three options.
 # The April 2006 UCI uci/id/option/uciok passages give the response order.
 # The fisher-l7f owner decisions (2026-11-22) supply the id name, the

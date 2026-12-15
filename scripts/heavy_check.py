@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 import fcntl
 import os
 from pathlib import Path
@@ -15,12 +16,19 @@ from process_memory import WorkloadProcesses
 
 # Use a fixed system temp location so different TMPDIR settings still share the lock.
 LOCK_PATH = Path("/tmp") / f"fisher-heavy-check-{os.getuid()}.lock"
-LOCK_FD = ContextVar("heavy_check_lock_fd", default=None)
+CURRENT_LOCK = ContextVar("heavy_check_lock", default=None)
 STOP_SIGNALS = (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)
+
+
+@dataclass
+class Lock:
+    fd: int
+    undrained_workloads: int = 0
 
 
 @contextmanager
 def heavy_check_lock():
+    owner = os.getpid()
     fd = os.open(LOCK_PATH, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         try:
@@ -30,11 +38,17 @@ def heavy_check_lock():
                   file=sys.stderr, flush=True)
             fcntl.flock(fd, fcntl.LOCK_EX)
         os.set_inheritable(fd, True)
-        token = LOCK_FD.set(fd)
+        lock = Lock(fd)
+        token = CURRENT_LOCK.set(lock)
         try:
             yield fd
+            # Coverage can catch a failed drain and return an error status.
+            # Mutation raises if its supervisor fails to drain. On either failure
+            # or abrupt owner death, inherited descriptors keep the lock held.
+            if lock.undrained_workloads == 0 and os.getpid() == owner:
+                fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
-            LOCK_FD.reset(token)
+            CURRENT_LOCK.reset(token)
     finally:
         # Keep the inode in place so that every waiter locks the same file.
         os.close(fd)
@@ -69,8 +83,8 @@ def drain(child, sampler, targets):
 @contextmanager
 def workload(command, *, targets=(), **kwargs):
     """Keep the lock in the child and drain its workload on handled signals."""
-    fd = LOCK_FD.get()
-    if fd is None:
+    lock = CURRENT_LOCK.get()
+    if lock is None:
         with subprocess.Popen(command, **kwargs) as child:
             yield child
         return
@@ -88,7 +102,8 @@ def workload(command, *, targets=(), **kwargs):
     handlers = {signum: signal.signal(signum, interrupted) for signum in STOP_SIGNALS}
     try:
         sampler = WorkloadProcesses()
-        with subprocess.Popen(command, start_new_session=True, pass_fds=(fd,), **kwargs) as process:
+        with subprocess.Popen(command, start_new_session=True, pass_fds=(lock.fd,), **kwargs) as process:
+            lock.undrained_workloads += 1
             try:
                 child = process
                 if stop_signal is not None:
@@ -97,6 +112,7 @@ def workload(command, *, targets=(), **kwargs):
             finally:
                 cleaning_up = True
                 drain(process, sampler, lambda: targets)
+                lock.undrained_workloads -= 1
                 if stop_signal is not None:
                     raise InterruptedError(f"Heavy check interrupted by signal {stop_signal}.")
     finally:
@@ -105,7 +121,7 @@ def workload(command, *, targets=(), **kwargs):
 
 
 def run(command, *, check=False, capture_output=False, **kwargs):
-    if LOCK_FD.get() is None:
+    if CURRENT_LOCK.get() is None:
         return subprocess.run(command, check=check, capture_output=capture_output, **kwargs)
     if capture_output:
         kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)

@@ -554,6 +554,61 @@ class CoverageOverlapTests(unittest.TestCase):
 
 
 class ProcessGroupTests(unittest.TestCase):
+    def worker_with_lock(self, fd, stdin, *, detached):
+        launcher = """
+import os
+import sys
+
+if os.fork():
+    os._exit(0)
+if sys.argv[2] == 'detached':
+    os.setsid()
+os.fstat(int(sys.argv[1]))
+print(os.getpid(), flush=True)
+os.close(1)
+os.read(0, 1)
+"""
+        return heavy_check.workload(
+            [sys.executable, "-c", launcher, str(fd), "detached" if detached else "group"],
+            targets=(heavy_check.LOCK_PATH.parent,), stdin=stdin, stdout=subprocess.PIPE,
+        )
+
+    def test_return_releases_lock_even_while_detached_worker_lives(self):
+        for owner_raises in (False, True):
+            with self.subTest(owner_raises=owner_raises), TemporaryDirectory() as temporary, held_input() as stdin:
+                lock = Path(temporary).resolve() / "lock"
+                owner_exit = self.assertRaisesRegex(RuntimeError, "owner failed") if owner_raises else nullcontext()
+                with patch.object(heavy_check, "LOCK_PATH", lock), owner_exit, heavy_check.heavy_check_lock() as fd:
+                    with self.worker_with_lock(fd, stdin, detached=True) as launcher:
+                        pid = int(wait_for_line(launcher.stdout))
+                        self.assertEqual(launcher.wait(timeout=HANG_TIMEOUT), 0)
+                    with lock.open("r+b") as waiter, self.assertRaises(BlockingIOError):
+                        fcntl.flock(waiter, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    if owner_raises:
+                        raise RuntimeError("owner failed")
+
+                self.assertTrue(alive(pid))
+                with lock.open("r+b") as waiter:
+                    if owner_raises:
+                        with self.assertRaises(BlockingIOError):
+                            fcntl.flock(waiter, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    else:
+                        fcntl.flock(waiter, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_failed_drain_keeps_lock_beside_live_worker(self):
+        with TemporaryDirectory() as temporary, held_input() as stdin:
+            lock = Path(temporary).resolve() / "lock"
+            with patch.object(heavy_check, "LOCK_PATH", lock), heavy_check.heavy_check_lock() as fd:
+                with patch.object(heavy_check, "drain", side_effect=OSError("could not drain")), \
+                        self.assertRaisesRegex(OSError, "could not drain"), \
+                        self.worker_with_lock(fd, stdin, detached=False) as launcher:
+                    pid = int(wait_for_line(launcher.stdout))
+                    self.assertEqual(launcher.wait(timeout=HANG_TIMEOUT), 0)
+
+            self.assertTrue(alive(pid))
+            with lock.open("r+b") as waiter, self.assertRaises(BlockingIOError):
+                fcntl.flock(waiter, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
     def test_permission_error_for_live_group_is_not_swallowed(self):
         child = SimpleNamespace(pid=42, poll=lambda: 0)
         sampler = Mock()
@@ -1790,6 +1845,61 @@ class HeavyCheckTests(unittest.TestCase):
             with patch.object(os, "readlink", side_effect=read_executable):
                 self.assertEqual(list(sampler.sample(1, [target])),
                                  [Process(124, str(target / "124"), 100)])
+
+    def test_linux_sample_skips_process_that_exits_during_either_status_read(self):
+        with TemporaryDirectory() as temporary:
+            proc = Path(temporary)
+            for pid in (123, 124):
+                entry = proc / str(pid)
+                entry.mkdir()
+                (entry / "status").write_text("State:\tS\nPPid:\t1\nVmRSS:\t100 kB\n")
+                (entry / "exe").symlink_to(proc / "target" / str(pid))
+
+            sampler = WorkloadProcesses.__new__(WorkloadProcesses)
+            sampler.platform = LinuxProcesses(proc)
+            read_text = Path.read_text
+            for failed_read in (1, 2):
+                with self.subTest(failed_read=failed_read):
+                    reads = 0
+
+                    def read_status(path, **kwargs):
+                        nonlocal reads
+                        if path == proc / "123/status":
+                            reads += 1
+                            if reads == failed_read:
+                                raise ProcessLookupError(errno.ESRCH, os.strerror(errno.ESRCH), str(path))
+                        return read_text(path, **kwargs)
+
+                    with patch.object(Path, "read_text", read_status):
+                        self.assertEqual(list(sampler.sample(1, ())),
+                                         [Process(124, str(proc / "target/124"), 100)])
+                    self.assertEqual(reads, failed_read)
+
+    def test_darwin_sample_handles_executable_lookup_errors(self):
+        def pidpath(pid, path, _size):
+            if pid == 123:
+                ctypes.set_errno(error)
+                return 0
+            path.value = b"/target/worker"
+            return len(path.value)
+
+        processes = DarwinProcesses.__new__(DarwinProcesses)
+        processes.libproc = SimpleNamespace(proc_pidpath=pidpath)
+        processes.pids = lambda: (123, 124)
+        processes.live_parent = lambda _pid: 1
+        processes.memory_kib = lambda _pid: 100
+        sampler = WorkloadProcesses.__new__(WorkloadProcesses)
+        sampler.platform = processes
+
+        for error in (errno.ESRCH, errno.ENOENT, errno.EPERM, errno.EACCES, errno.EIO):
+            with self.subTest(error=error):
+                if error == errno.EIO:
+                    with self.assertRaisesRegex(OSError, "PID 123") as raised:
+                        list(sampler.sample(None, (Path("/target"),)))
+                    self.assertEqual(raised.exception.errno, error)
+                else:
+                    self.assertEqual(list(sampler.sample(None, (Path("/target"),))),
+                                     [Process(124, "/target/worker", 100)])
 
     def test_darwin_counts_footprint(self):
         def rusage(_pid, flavor, buffer):

@@ -72,9 +72,13 @@ class DarwinProcesses:
 
     def executable(self, pid):
         path = ctypes.create_string_buffer(4096)  # PROC_PIDPATHINFO_MAXSIZE
+        ctypes.set_errno(0)
         if self.libproc.proc_pidpath(pid, path, ctypes.sizeof(path)) > 0:
             return os.fsdecode(path.value)
-        return ""
+        error = ctypes.get_errno()
+        if error in (errno.ESRCH, errno.ENOENT, errno.EPERM, errno.EACCES):
+            return ""
+        raise OSError(error, f"libproc could not read executable path for PID {pid}: {os.strerror(error)}")
 
 
 class LinuxProcesses:

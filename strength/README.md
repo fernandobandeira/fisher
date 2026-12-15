@@ -932,3 +932,90 @@ dispatch a replay.
 | `losses_on_time`, `crashes_or_stalls`, `illegal_moves` | Counts across all games the judge read, including games beyond the deciding pair. |
 | `result`, `detail` | Pass, fail, no verdict yet, inconclusive at the pair cap, or void. A void row gives the judge's reason and leaves its observation and ending counts blank. A replay gives its source run. A run with Syzygy gives the table set and its manifest digest. |
 | `prior_runs` | Space-separated Actions IDs of the runs from which this run obtained its earlier games or its replay. Open those IDs in this repository's Actions runs. |
+
+#### Keep the games and qualification logs
+
+Keep every recorded run in a public GitHub prerelease, including
+continuations and replays. When opening a pull request with new rows,
+create or update a batch task in shared Beads for manual publication.
+Actions normally keeps artifacts for 90 days. Check each artifact's
+expiry date and set the task deadline before the earliest one.
+
+1. Take every unpublished row in [`sprt-records.tsv`](sprt-records.tsv),
+   whether pass, fail, no verdict yet, inconclusive or void.
+   Read the run ID and attempt from the row's Actions URL. A URL without
+   `/attempts/N` means attempt 1.
+2. Download the original ZIPs from Actions without repacking them.
+   For attempt 1, save `sprt-record` as `sprt-record-<run-id>.zip`.
+   For later attempts, save `sprt-record-N` as
+   `sprt-record-<run-id>-attempt-N.zip`. Check each `record.tsv` against
+   its row.
+3. Qualification runs test the judge and workflow. For each one that
+   played games, keep every playing job's ZIP with its log. Put the ZIPs
+   in `qualification-logs.zip` under
+   `<run-id>/sprt-<attempt>-<first-opening>.zip`, with a `SHA256SUMS`
+   at the top of that archive listing the ZIPs by relative path.
+4. Check each original ZIP against the byte count and SHA-256 in GitHub's
+   artifact list. Add one line per ZIP to `provenance.tsv` with the run ID,
+   attempt, workflow commit, artifact ID, file path, SHA-256 and byte count.
+   As a separate asset, include the full `sprt-records.tsv` from the
+   commit to be tagged.
+5. In a directory containing just these assets, run
+   `shasum -a 256 *.tsv *.zip > SHA256SUMS`. Save the digest from
+   `shasum -a 256 SHA256SUMS` before uploading anything.
+6. Tag the commit on `main` containing the rows as
+   `sprt-evidence-<run-id>` using the last row's run ID. Publish the assets
+   and `SHA256SUMS` as a prerelease without changing the latest release.
+   Leave published files and tags untouched. For a correction or a repeated
+   run ID, use a fresh tag such as `sprt-evidence-<run-id>-2`.
+7. Verify the public downloads without signing in. Use the example below
+   with the new tag and the digest saved before upload. For every release
+   or correction, add a row to the index below in a follow-up pull request
+   to `main`. Close the batch task once verification passes and the row lands.
+
+#### Release index
+
+| Release tag | Tagged commit | Data rows covered | SHA-256 of `SHA256SUMS` |
+|---|---|---|---|
+| [sprt-evidence-47982324280](https://github.com/fernandobandeira/fisher/releases/tag/sprt-evidence-47982324280) | `f3c8696794294d4b1f7f476ce8b81b6e91c1286f` | 1–21 | `4c9cb2a5691408d4a43226249d2aabc5374f01b78e239a29174c0778a22d271a` |
+
+#### Verify a release
+
+Read `tag` and `expected` from the same index row on `main` so the
+expected digest is independent of the download. This example uses the
+first row.
+
+```sh
+(
+  set -e
+  tag=sprt-evidence-47982324280
+  expected=4c9cb2a5691408d4a43226249d2aabc5374f01b78e239a29174c0778a22d271a
+  base="https://github.com/fernandobandeira/fisher/releases/download/$tag"
+  dir=$(mktemp -d)
+  cd "$dir"
+  pwd
+  curl -fsSLO "$base/SHA256SUMS"
+  printf '%s  SHA256SUMS\n' "$expected" | shasum -a 256 -c -
+  while read -r digest name; do
+    curl -fsSLO "$base/$name"
+  done < SHA256SUMS
+  shasum -a 256 -c SHA256SUMS
+  if [ -f qualification-logs.zip ]; then
+    unzip -q qualification-logs.zip -d qualification-logs
+    (cd qualification-logs && shasum -a 256 -c SHA256SUMS)
+  fi
+)
+```
+
+Hosted replay and continuation require the original Actions artifacts.
+After they expire, the public PGNs support [local replay](../scripts/clocked-sprt.md)
+only. The checkout needs both commits from the row. Ten commits fall
+outside the first release tag's ancestry. The `sprt-qualification/slow-*`
+tags above preserve four of them. For any missing commit, try
+`git fetch --no-tags origin <full-commit-id>` while it is still available.
+
+Extract `games.pgn` from the record ZIP and start at opening 1. Keep the
+commits in playing order and add `--opponent-view` if `view` is `opponent`.
+For a continuation, the archived `Range:` line describes only the added
+games. Run 46000161044 added openings 25–400, while replaying its
+cumulative games covers 1–400.

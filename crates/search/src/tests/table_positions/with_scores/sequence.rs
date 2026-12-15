@@ -777,13 +777,13 @@ fn a_variation_may_end_at_a_draw_by_rule_with_a_score_of_0() -> TestResult {
 
 #[test]
 fn a_variation_that_reaches_a_draw_by_rule_scores_0_there() -> TestResult {
-    let material = held_after(TAKES_THE_KNIGHT, "h1f3", (1, 1))?;
-    assert_ne!(material, 0);
+    let evaluation = held_after(TAKES_THE_KNIGHT, "h1f3", (1, 1))?;
+    assert_ne!(evaluation, 0);
     assert_eq!(
-        check_moves(TAKES_THE_KNIGHT, (1, 1), material, &["h1f3"]),
+        check_moves(TAKES_THE_KNIGHT, (1, 1), evaluation, &["h1f3"]),
         Err(format!(
             "after 1 plies the variation reaches a draw by rule, which scores 0, not {}",
-            -material
+            -evaluation
         ))
     );
     Ok(())

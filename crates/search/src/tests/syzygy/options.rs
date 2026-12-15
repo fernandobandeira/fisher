@@ -221,17 +221,12 @@ fn the_reference_gives_every_staged_root_score_under_the_options() -> TestResult
 /// mutant (D152). The test below keeps every session in the unit tests, to
 /// depth 2.
 ///
-/// It checks the test reference against the staged file, but the reference
-/// is not wholly apart from fisher's code: like every form of it, it scores
-/// a position at the horizon, and stands pat past it, with the crate's own
-/// evaluator, `crate::material` (`plain_minimax/draws/past_the_horizon.rs`).
-/// A mutant of `material` can change the scores this test computes. Running
-/// it once and not per mutant rests on the tests that stay in the unit
-/// tests catching every such mutant: the stopping form on all 655 rows and
-/// this form to depth 2 here, both through `material`, and the crate's other
-/// tests of it, such as the rook capture pinned to cp 500 in
-/// `tests/search.rs`. The mutation verdict of the head that made this change
-/// (#239) is the evidence that none survives.
+/// This check compares the reference with the staged scores. The reference
+/// uses the crate's own evaluation, `crate::evaluate`, at the horizon and
+/// when standing pat past it. A mutant of `evaluate` can change its scores.
+/// The tests run per mutant still compare the stopping form on all 655
+/// rows and this form to depth 2. The rook capture in `tests/search.rs`
+/// pins the evaluation at cp 521. The earlier material count gave cp 500.
 #[test]
 #[ignore = "run once in release mode by scripts/check, not once per mutant (D152)"]
 fn the_reference_past_the_horizon_gives_every_staged_root_score_under_the_options() -> TestResult {

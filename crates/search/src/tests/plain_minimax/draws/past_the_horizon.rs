@@ -139,7 +139,7 @@ pub(in crate::tests) enum Breakage {
     /// Not in check, the side to move stands pat and tries nothing.
     CapturesNotTried,
     /// A checkmate at the horizon or past it uses the evaluation.
-    MateAsMaterial,
+    MateAsEvaluation,
 }
 
 impl Breakage {
@@ -148,7 +148,7 @@ impl Breakage {
         Self::NoStandingPat,
         Self::StandingPatInCheck,
         Self::CapturesNotTried,
-        Self::MateAsMaterial,
+        Self::MateAsEvaluation,
     ];
 }
 
@@ -855,7 +855,7 @@ impl<'a> Walk<'a> {
         let in_check = newest.is_check();
         let standing_pat = evaluate(position);
         if legal.is_empty() {
-            return if in_check && self.horizon == Horizon::Broken(Breakage::MateAsMaterial) {
+            return if in_check && self.horizon == Horizon::Broken(Breakage::MateAsEvaluation) {
                 (standing_pat, Vec::new())
             } else {
                 (no_legal_move(position, ply), Vec::new())

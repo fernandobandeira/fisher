@@ -44,7 +44,7 @@ fn the_reference_for_a_root() -> Result<(), Box<dyn Error>> {
     } else {
         Horizon::LookPastWithCutoffs
     };
-    // The reference tools use the original label for this mode.
+    // Keep the original PRINT_MATERIAL output even though the variant was renamed.
     let horizon_name = if horizon == Horizon::Evaluation {
         "Material".to_owned()
     } else {

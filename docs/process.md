@@ -33,9 +33,11 @@ GitHub enforces the `main gates` ruleset on `main`. The Actions `check`, `mutati
 
   `scripts/await-merge <number> --check` refuses a draft even when `gh pr checks --required` exits zero. GitHub CLI can omit the absent `mutation` check. The helper's refusal confirms the draft state. Inspect the hosted run to verify deferral.
 
-- **Mark ready after review.** Run `gh pr ready <number>` once reviewers have no blocking findings and `check` and `coverage` are green on the reviewed head. Wait for the ready run's mutation proof check before adding `landing-ready`. If a run fails because of an Actions incident, use `gh run rerun <run-id>` on the newest ready Check on the same reviewed head. For a failure that needs a code change, reviewers confirm the fix diff before `landing-ready`, as in any other review round. A single fix push can stay ready. For work that needs more than one push, follow [the steps for returning to draft](#returning-to-draft-during-a-ready-run).
+- **Mark ready after review.** Run `gh pr ready <number>` once reviewers have no blocking findings and the newest draft Check run for this PR on the reviewed head has `mutation deferred (draft)` and green `check` and `coverage`. An older green run on the same head does not count. After a title or description edit in draft, wait for [the run that edit starts](#editing-a-draft-before-marking-it-ready) before `gh pr ready`. Do not edit and mark the PR ready back to back. Leave any other planned edit until the ready run has finished. Each one starts another ready run.
+
+  Wait for the ready run's mutation proof check before adding `landing-ready`. If a draft run ran on the head beside the ready run, [read the jobs of both runs](#a-draft-run-beside-the-ready-run) first. If a run fails because of an Actions incident, use `gh run rerun <run-id>` on the newest ready Check on the same reviewed head. For a failure that needs a code change, reviewers confirm the fix diff before `landing-ready`, as in any other review round. A single fix push can stay ready. For work that needs more than one push, follow [the steps for returning to draft](#returning-to-draft-during-a-ready-run).
 - **Squash-merge.** Squash is the only merge method. Each pull request becomes one commit on `main`. The repository's squash setting joins the commit messages, preserving their `Guard-Change:` lines. Leave the message as GitHub proposes it.
-- **Check runs by PR state.** A newer event supersedes Check runs in the same draft or ready state. Separate concurrency groups keep a draft event or rerun from cancelling the ready run or blocking its group. Once GitHub creates the newer ready Check suite on the same head, you may cancel the older draft run. Confirm its head and draft deferral job with `gh run view <draft-run-id> --json headSha,jobs`, then use `gh run cancel <draft-run-id> --force`. GitHub uses the newer suite's results. Rerun only the newest Check for the current head and state.
+- **Check runs by PR state.** A newer event supersedes Check runs in the same draft or ready state. Separate concurrency groups keep a draft event or rerun from cancelling the ready run or blocking its group, so a draft run can keep running on the same head after the ready run starts. [Let both runs finish](#a-draft-run-beside-the-ready-run). Rerun only the newest Check for the current head and state.
 - **Stack a slice that builds on one not merged yet.** Use GitHub's stacked pull requests through the `gh stack` extension (`gh extension install github/gh-stack`), not a base branch set by hand. `gh stack init` adopts existing branches, `gh stack link` joins pull requests that are already open, and `gh stack sync` rebases the layers above one that changed.
 - **Mark layers ready one at a time.** Use `gh pr ready <number>` on the bottom layer once it meets the review conditions. Wait for that layer's ready run to finish before marking the next layer ready. Each layer that lands needs its own ready proof check on its reviewed head.
 - **Title each layer by its place and its ticket.** A layer's title starts with its position from the bottom of the stack, its size and its ticket ID, as in `[1/4] (fisher-5sg.1) Add a transcript record for any number of info lines`. When a layer is added or removed, renumber the others with `gh pr edit <number> --title`. A title edit reruns CI on that head and blocks merging until the required checks pass.
@@ -50,13 +52,142 @@ If you already converted to draft, find the latest conversion time in the PR's c
 
 For candidates created strictly before the conversion, read `gh api 'repos/{owner}/{repo}/actions/runs/<run-id>'`. This excludes a draft run created in the same second as the conversion. Require exactly one entry in `pull_requests`, with the PR's number and the base it targeted at conversion. Also match the head SHA, branch and repository. Inspect the newest matching run by creation time, then by run ID, with `gh run view <run-id> --attempt <run_attempt> --json status,jobs`, using `run_attempt` from the API response. Run `gh run cancel <run-id> --force` only if the run is still active and has the `mutation` job in that attempt. Leave it alone if the association is missing or ambiguous. If that job has yet to appear, inspect the attempt again once it appears. Cancel if the associated run is still active. Otherwise leave it alone.
 
+#### Editing a draft before marking it ready
+
+The Check workflow starts a run when a PR is opened or reopened, on a push, on an edit to the title, description or base, and on a change between draft and ready. A run can be listed late, and the runs API does not name the event that started it. On #327 and #359 the description was edited one or two seconds before `gh pr ready`. A draft run and the ready run were then created within a second of each other and ran [side by side](#a-draft-run-beside-the-ready-run).
+
+Make one edit at a time. Change the title and the description in separate edits.
+
+1. **List this PR's runs on the head and record their IDs.**
+
+   ```sh
+   gh api --paginate \
+     'repos/{owner}/{repo}/actions/workflows/check.yml/runs?event=pull_request&head_sha=<head>&per_page=100' \
+     --jq '.workflow_runs[] | {id, created_at, status, conclusion, pulls: [.pull_requests[].number]}'
+   ```
+
+   `--paginate` reads every page. `gh run list` stops at 20 runs unless `--limit` is raised, and does not show the PR. A run belongs to this PR when `pulls` holds its number and no other. A run that names only another PR belongs to that PR, even on the same commit. A run whose `pulls` is empty, or names this PR beside another, cannot be attributed.
+
+2. **Check that no run is still due.** List [the events on the head](#the-events-on-a-head), which include what other people did. The newest of this PR's runs must have been created no earlier than the latest event. If it is older, a run may still be on its way. Do not edit yet. Follow the missing-run steps under **Review the draft**.
+
+3. **Make the edit and find its run.** List the events and the runs again. Wait for a run that was not recorded and was created no earlier than the latest event now listed, whoever made it. Read it with `gh api 'repos/{owner}/{repo}/actions/runs/<run-id>'` and `gh run view <run-id> --json jobs`. It must have the PR's current head as `head_sha`, exactly one entry in `pull_requests`, with the PR's number, and the job `mutation deferred (draft)`. If it has no jobs yet, read it again later.
+
+   If the edit left the text as it was and the events gained no entry, no run is due. If the text changed and the events do not show the edit, there is no time to compare a run with. The case is unresolved.
+
+Repeat from step 1 for the next edit. Before `gh pr ready`, run steps 1 and 2 once more. Wait for the newest run they list. It must have the head, the PR and the job that step 3 names, and pass `check` and `coverage`.
+
+Compare times, not counts. Events and runs do not pair off. On one head of #273 two runs followed a push, and a title edit came later. Until a third run was created three seconds after that edit, two runs stood beside two events. On another head of #273 one run followed a title edit and a description edit recorded in the same second. The steps do not show which event started which run, and they do not promise that no draft run turns up beside the ready run.
+
+If the newest run is still older than the latest event after the missing-run steps, a run cannot be attributed, a new run does not meet step 3, or a case is unresolved, keep the PR in draft, record both lists on the ticket and ask the coordinator to settle which runs count.
+
+##### The events on a head
+
+No single read has them all. Each read shows who acted.
+
+```sh
+# Title edits, base changes, reopens, and changes between draft and ready.
+gh api --paginate 'repos/{owner}/{repo}/issues/<number>/timeline?per_page=100' --jq '.[]
+  | select(.event | IN("renamed", "base_ref_changed", "base_ref_force_pushed", "reopened", "ready_for_review", "convert_to_draft"))
+  | {event, created_at, actor: .actor.login}'
+
+# Description edits. GitHub lists them newest first and stores the original
+# description as the oldest entry. The filter drops that entry.
+gh api graphql --paginate -F owner='{owner}' -F repo='{repo}' -F number=<number> -f query='
+  query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
+    repository(owner: $owner, name: $repo) {
+      pullRequest(number: $number) {
+        userContentEdits(first: 100, after: $endCursor) {
+          pageInfo { hasNextPage endCursor }
+          nodes { editedAt editor { login } }
+        }
+      }
+    }
+  }' --jq '.data.repository.pullRequest.userContentEdits
+  | (if .pageInfo.hasNextPage then .nodes else .nodes[:-1] end)[]
+  | {event: "description edit", created_at: .editedAt, actor: .editor.login}'
+
+# The pushes that set this head.
+gh api 'repos/{owner}/{repo}/activity?ref=<branch>&per_page=100' \
+  --jq '.[] | select(.after == "<head>") | {event: .activity_type, created_at: .timestamp, actor: .actor.login}'
+```
+
+The third read gives the time this head was pushed. Leave out events and runs from before the newest push that set this head. The timeline lists a title edit as `renamed` and a force-push of the base branch, as in a stack sync, as `base_ref_force_pushed`.
+
+#### A draft run beside the ready run
+
+A draft Check run can be live on the head beside the ready run. Let both runs finish. Do not cancel the draft run, whichever run was created first.
+
+Three pull requests show what can follow. They are observations, not a rule about how GitHub chooses between runs.
+
+- **#251.** The draft run was created 216 seconds before the ready run, and both finished green. The ready run used 16 mutation parts under the older workflow, so the job table below covers a different set of jobs. After the ready run passed, the merge state was `CLEAN` and the helper passed, after one attempt that stopped on a GitHub 502.
+- **#327.** Both runs were created in the same second, and the draft run had the higher run ID. The draft run was cancelled by hand. After the ready run passed, the merge state read `BLOCKED` on the one read taken, `scripts/await-merge 327 --check` refused with `The newest Check suite is a draft suite`, and `gh pr checks 327 --required` listed `check` and `coverage` from the cancelled run. A description edit then started a fresh ready run. After it passed, the state was `CLEAN` and the PR merged.
+- **#359.** The ready run was created one second after the draft run. The draft run was cancelled by hand. `gh pr checks 359 --required` listed the cancelled draft `coverage` job, which had started after the ready run's `coverage` job. After the ready run passed, the merge state was `CLEAN`, the helper passed, and the PR merged with no edit. The listing still showed the cancelled job.
+
+Three reads answer different questions, and none of them shows every job.
+
+- **The listing.** `gh pr checks <number> --required` shows one job for each check name. gh 2.101.0 picks the job that started last, so a job of one run can stand in for a failed or cancelled job of the other. The listing does not decide whether the PR can merge. On #359 it also exited zero while the ready run's `coverage` was still running.
+- **The helper.** `scripts/await-merge <number> --check` reads one Check run on the head: the one created last, and among runs created in the same second the one with the highest run ID. That is how the helper picks a run, not an order GitHub gives its suites. When that run has the deferral job, the helper prints the draft-suite message and stops without reading the other run.
+- **The merge state.** `gh pr view <number> --json headRefOid,isDraft,mergeable,mergeStateStatus` gives GitHub's own answer for the head. GitHub's required checks decide at merge time.
+
+Once both runs have ended, work through these steps on the reviewed head, before adding `landing-ready` and again before merging. Do not edit while the ready run is in progress. An edit on a ready PR starts a ready run that supersedes it.
+
+1. **Read the jobs of both runs.** Read the ready run and the newest draft run. A run that a newer event superseded in the same state does not count.
+
+   ```sh
+   gh run view <run-id> --json headSha,jobs \
+     --jq '{headSha, jobs: [.jobs[] | {id: .databaseId, name, conclusion, failed_steps: [.steps[] | select(.conclusion == "failure") | .name]}]}'
+   ```
+
+   Both runs must belong to this PR alone on the reviewed head, as `pulls` shows in [the list of runs](#editing-a-draft-before-marking-it-ready). Every job must match its row, and no job may be missing, repeated or unlisted.
+
+   | Job | Ready run | Newest draft run |
+   |---|---|---|
+   | `mutation` | `success` | absent |
+   | `mutation deferred (draft)` | absent | `success` |
+   | `check`, `coverage` | `success` | `success`, or `cancelled` with an empty `failed_steps` list and an annotation naming who cancelled the run |
+   | `classify` | `success`, or `skipped` after a base change | the same |
+   | `mutation-part`, `mutation-main-ref`, `mutation (full workspace)` | `skipped` | `skipped` |
+
+   - **`skipped` after a base change.** The workflow skips `classify` only for an edit that changes the PR's base, and `coverage` then runs in full. Accept the skip only when the timeline read under [the events on a head](#the-events-on-a-head) lists `base_ref_changed` as the latest event no later than the run's creation, and the run's one `pull_requests` entry has the PR's current base as `base.ref`.
+   - **Cancelled draft jobs.** If `failed_steps` lists any step, stop both landing and recovery, even if an annotation names who cancelled the run. An empty list alone cannot explain the cancellation. Read all the annotations of each cancelled draft job by its `id`.
+
+     ```sh
+     gh api --paginate 'repos/{owner}/{repo}/check-runs/<job-id>/annotations?per_page=100' --jq '.[].message'
+     ```
+
+     The job matches only when an annotation says who cancelled the run, as `The run was canceled forcefully by @<login>.` did on #327 and #359, and no other annotation gives another cause. A time limit, a failure, `The operation was canceled.` with no named cause beside it, annotations that disagree, or no annotation at all does not match. On #257 a draft `coverage` job read `cancelled` with no failed step, and only its annotations showed that it had passed its time limit.
+
+   A job that does not match stops both landing and the edit in step 3. A run's overall `cancelled` conclusion does not clear its jobs, and a passed job in the listing does not clear the job of the same name in the other run. Do not start a fresh run over it. For the ready run, inspect the failure under **Mark ready after review**. For the draft run, record the job IDs, the annotations and what you found on the ticket and ask the coordinator.
+
+2. **Run the helper and read the merge state.** The helper passes when it prints the reviewed head and the ready run of step 1. Exactly one row applies.
+
+   | The helper | Merge state | Then |
+   |---|---|---|
+   | Passes | `CLEAN` | Land as usual. Make no edit, even when the listing shows a cancelled draft job. This is #359. The helper and merge state also agreed on #251. |
+   | Prints the draft-suite message | `CLEAN` or `BLOCKED` | Go to step 3. |
+   | Passes | `BLOCKED` | Go to step 3. |
+   | Passes or prints the draft-suite message | `UNKNOWN`, or no state read | Make no edit. Read both again. |
+   | Passes or prints the draft-suite message | Any other, such as `UNSTABLE` | Make no edit. Find the reason, record the reads on the ticket and ask the coordinator. |
+   | Prints anything else | Any | Do not land or edit, even if the helper suggests a description edit. Retry a failed read. If the problem persists, record the diagnostic on the ticket and ask the coordinator. |
+
+3. **Read both again, then make one description edit if every condition holds.** Run the helper and read the merge state a second time. If the message, the state or the head differs from the first read, return to the table with the new reads. If all three repeat, check each condition. If one fails, make no edit. Find the reason, record the reads on the ticket and ask the coordinator.
+
+   - The head is the reviewed head, the PR is not a draft and `mergeable` is `MERGEABLE`.
+   - For a PR into `main`, the newest Guard-Change run on the head passed.
+   - In `gh pr checks <number> --required --json name,state,link`, every check that is not `SUCCESS` links to the draft run. If the helper passes, at least one such check is `CANCELLED`. Otherwise the block has another cause.
+   - No such edit has been made on this head. One is the limit.
+
+   Record the listed run IDs and edit the description with `gh pr edit <number> --body-file <updated-description.md>`, which starts a fresh ready run on the same head. Find the run that was not recorded. It must belong to this PR alone on the same head, with a job named exactly `mutation` and no `mutation deferred (draft)`. When it ends, start again at step 1 with it as the ready run.
+
+The edit is what was done on #327, after one recorded refusal. No read shows why the state then changed. Four cases have not been observed: a helper refusal with `CLEAN`, a `BLOCKED` state while the helper passes, a helper refusal after a draft run that finished instead of being cancelled, and a run that skipped `classify` and passed its other jobs. The third is read from the helper's code. On #186 a run created two seconds after `base_ref_changed` skipped `classify`, and its `mutation` failed under the workflow of that time.
+
 ### Coordinating final landing
 
 Implementation, pushes for review, initial CI, and independent review proceed in parallel. Once a ready PR has settled its review and the required checks for its reviewed head have passed, its author records the reviewed head and any PRs or Beads tasks it unlocks in a PR comment and runs `gh pr edit <number> --add-label landing-ready`. If it is behind `main`, the last applicable green run on the reviewed head is enough to join the list. Remove the label if the PR returns to draft or needs changes, a re-review, or a resolution. Dependencies must be satisfied before landing.
 
-Before adding `landing-ready` and again before merging, run `scripts/await-merge <number> --check`. The command verifies the current head and base, the newest ready Check suite's passing `mutation`, `check` and `coverage`, and the newest Guard-Change suite for a PR into `main`. The helper reports an older rerun as ignored and identifies the newest suite. If it cannot identify the current suite, it reports which workflow it could not identify and exits nonzero. If a GitHub read fails after retries, the verdict is unknown. Follow the helper's diagnostic before trying to land. Compare the printed head with the reviewed head.
+Before adding `landing-ready` and again before merging, run `scripts/await-merge <number> --check`. If a draft run ran on the head beside the ready run, [read the jobs of both runs](#a-draft-run-beside-the-ready-run) first, both times. The helper reads one run and never the other. The command verifies the current head and base, the newest ready Check suite's passing `mutation`, `check` and `coverage`, and the newest Guard-Change suite for a PR into `main`. The helper reports an older rerun as ignored and identifies the newest suite. If it cannot identify the current suite, it reports which workflow it could not identify and exits nonzero. If a GitHub read fails after retries, the verdict is unknown. When a draft run overlapped the ready run, [the overlap procedure](#a-draft-run-beside-the-ready-run) takes precedence over the helper's advice. Only step 3 permits an edit, once per head. If the runs did not overlap, follow the helper's diagnostic before trying to land. Compare the printed head with the reviewed head.
 
-For `--check` and `--cancel-ready-command`, final confirmation is a short sequence of reads, each showing GitHub at the instant it was made, so changes between or after reads can go unseen. The helper restarts if a response contradicts its answer, and GitHub's required checks with `gh pr merge --match-head-commit` are the gate at merge time. The helper repeats its reads if confirmation encounters changing runs or a retryable API error, up to `--timeout` (one hour by default). If one run's jobs endpoint keeps failing, a description edit with `gh pr edit <number> --body-file <updated-description.md>` starts a fresh Check run on the same head. A rerun keeps the existing run ID.
+For `--check` and `--cancel-ready-command`, final confirmation is a short sequence of reads, each showing GitHub at the instant it was made, so changes between or after reads can go unseen. The helper restarts if a response contradicts its answer, and GitHub's required checks with `gh pr merge --match-head-commit` are the gate at merge time. The helper repeats its reads if confirmation encounters changing runs or a retryable API error, up to `--timeout` (one hour by default). If the jobs endpoint keeps failing and no draft run overlapped the ready run, a description edit with `gh pr edit <number> --body-file <updated-description.md>` starts a fresh Check run on the same head. A rerun keeps the existing run ID.
 
 The owner designates one coordinator thread for all Fisher work until an explicit handoff. Record the thread in the Beads task for the landing batch and tell the participating threads. GitHub labels hold the shared state, including for threads in different checkouts. Create `landing-ready` and `landing-active` with `gh label create` once when starting the pilot.
 
@@ -113,7 +244,7 @@ Use [the scheduled and manual run procedure](guardrails/mutation.md#check-the-fu
 
 Queue the bottom open PR targeting `main` and put `landing-active` there. The whole prefix occupies one slot. Record the stack number and the exact ordered PR numbers and reviewed heads in the claim comment, ending at the top PR to land. Leave layers still in review out of the prefix. Participating threads coordinate changes to the claimed heads, bases, and stack membership with the coordinator until release.
 
-1. Sync the stack for landing so the prefix is linear on current `main` for the asynchronous merge. Wait for the required checks on each final head. If sync changes a head, verify that the reviewed change was preserved and record the final head. Send substantive changes back for review. Check each layer with `scripts/await-merge <number> --check`. Require the mutation proof check and full coverage on each layer's reviewed head under the current stack configuration. If the bottom PR only has a prose exemption from before it joined the stack, refresh CI with a new head under the stack configuration. See [GitHub's stack merge requirements](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/merging-stacked-pull-requests#merge-requirements).
+1. Sync the stack for landing so the prefix is linear on current `main` for the asynchronous merge. Wait for the required checks on each final head. If sync changes a head, verify that the reviewed change was preserved and record the final head. Send substantive changes back for review. Check each layer with `scripts/await-merge <number> --check`. If its draft and ready runs overlapped, [read both runs](#a-draft-run-beside-the-ready-run) first. Require the mutation proof check and full coverage on each layer's reviewed head under the current stack configuration. If the bottom PR only has a prose exemption from before it joined the stack, refresh CI with a new head under the stack configuration. See [GitHub's stack merge requirements](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/merging-stacked-pull-requests#merge-requirements).
 2. Immediately before submission, read the live stack with `gh api "repos/fernandobandeira/fisher/stacks/$stack_number" -H 'X-GitHub-Api-Version: 2026-03-10'`. Confirm that the stack targets the exact `main` ref and that the open prefix from the bottom through the selected top PR is contiguous and matches the recorded order, heads, and base chain. Stop on any discrepancy. Record the submission intent on the claim PR before issuing the request, including the top PR number and its final reviewed head.
 3. Submit using the [asynchronous merge endpoint](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10#merge-a-pull-request-asynchronously) scoped to that PR. Set `top_pr` and `reviewed_head` from the verified claim. GitHub includes the open layers below that PR. The SHA condition pins the selected PR's head. The preflight and coordination above protect the rest of the prefix.
 

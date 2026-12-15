@@ -1,0 +1,53 @@
+# 2026-12-15. Review cases for #374 after 9082e1d2, before corrections. Same fields and conventions
+# as guard-cancellation.tsv (f464d85a). Independent claims in fisher-t0xu c514bc7f and 830172e6.
+# Sources are the owner decision fee3893d, #219 and #349, the guard guides and original policies at
+# 86b6e3dd, and the decisions below. Review probes supply the inputs only. Use inert callbacks and children.
+# CPython 3.9.6 and 3.15.2. https://docs.python.org/3/library/exceptions.html#PermissionError
+# https://docs.python.org/3/library/subprocess.html#subprocess.Popen.wait
+# https://docs.python.org/3/library/os.html#os.getppid and https://man7.org/linux/man-pages/man2/setsid.2.html
+# case	scope	stop	input	result	status	causes	effect	replay	lock
+#
+# macOS, fisher-4lcp 74cb6cd7 and fisher-61t4. Both EACCES and EPERM can be PermissionError.
+# State EACCES is unexpected. The detached worker's readable private path still identifies it.
+# Report the state operation, PID and errno. Keep the original path EACCES and state EPERM controls.
+worker-access	coverage|mutation	-	worker-state-EACCES	fail	-	worker-state-EACCES	drain	-	held
+worker-access-stop	coverage|mutation	active	worker-state-EACCES	interrupted	-	worker-state-EACCES	drain	-	held
+# The live unreaped launcher is alone in its known group. Every state read returns tolerated EPERM.
+# The group stop succeeds and makes exit available. Do not wait for a successful state read.
+launcher-permission	coverage|mutation	active	launcher-state-EPERM	interrupted	-	-	stop-group+drain	-	free
+# fisher-4lcp f951a399. The group stop is denied, and any member action leaves launcher exit pending.
+# Observe closed streams before fixture teardown. No blocking wait. The inherited copy still excludes a waiter.
+denied-live	coverage	-	group-EPERM-live+exit-pending	fail	-	group-EPERM	no-block	-	held
+#
+# Linux coverage, fisher-lkj6 a4788252. Observe the caller's outcome without prescribing the transport.
+# A direct stop before launch leaves nothing to drain. The caller must know that no work started.
+# At restore cleanup succeeded and the launcher status was observed before the stop (fisher-t0xu 9271efce).
+# Keep an observed 67 alongside the interruption. Exit 0 and no launch must not produce a Cargo failure.
+inner-stop	linux-supervisor	sampler	direct-stop-before-launch	interrupted	-	-	no-launch	-	free
+inner-restore	linux-supervisor	restore	direct-stop-after-exit0	interrupted	-	-	confirmed	-	free
+inner-failure	linux-supervisor	restore	direct-stop-after-exit67	interrupted	launcher67	-	confirmed	-	free
+# In contrast, death before handler installation gives no assurance about cleanup. Model an outside duplicate.
+# When bench fails first, the caller requests cleanup of search. That request is not an external interruption.
+inner-death	linux-crate	-	supervisor-9-before-handlers	fail	-	unconfirmed	no-attribution	-	held
+caller-drain	bench	-	peer67+linux-search-cleanup	fail	peer67	-	serial-order	full	free
+#
+# Mutation, fisher-t0xu 88db28b9 and fisher-lkj6 be166b8c. The final parent query returns the expected owner
+# after the stop was recorded. For wrapper restoration the forwarded status has already been observed.
+# check-mutants at 86b6e3dd interprets 0, 2 and 3 through reports. Do not declare a failure from those codes.
+owner-check	watchdog	getppid	owner-matches	interrupted	-	-	no-launch	-	free
+wrapper-failure	mutation-wrapper	restore	forwarded67	interrupted	cargo-mutants67	-	no-verdict	-	free
+wrapper-result	mutation-wrapper	restore	forwarded0|forwarded2|forwarded3	interrupted	-	-	no-verdict	-	free
+#
+# Coverage, fisher-4lcp dcf06606 and fisher-lkj6 a4788252. Both commands exit 0. On macOS xtask's
+# drain encounters the first path error, then search's drain encounters the second for the same unrelated PID.
+# Preserve discovery order for distinct errors. Report an identical error once across both drains.
+# Ordinary crate failure precedence remains serial. A stop at unwind is during search cleanup.
+late-lookup	xtask	unwind	path41-EIO+path41-EBUSY	interrupted	-	path41-EIO+path41-EBUSY	drain	signal	free
+replay-lookup	xtask	replay	path41-EIO+path41-EBUSY	interrupted	-	path41-EIO+path41-EBUSY	drain	full	free
+repeat-lookup	xtask	-	path41-EIO+path41-EIO	fail	-	path41-EIO	drain+serial-order	full	free
+#
+# Coverage entry point, fisher-t0xu 4170f105 and fee3893d. Search succeeded and replay is complete.
+# Deliver during successful artifact removal or as the outermost handler is restored. No normal success verdict.
+# Measurements and diagnostics remain distinct from a verdict. In the original peer-stop bench unwind case,
+# retain bench's observed 67 without announcing that the interrupted run is returning the bench result.
+outer-stop	search	removal|outer-restore	exit0+remove-ok	interrupted	-	-	no-verdict	full	free

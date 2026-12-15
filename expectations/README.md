@@ -761,7 +761,7 @@ corpus; the README holds the timings.
 fisher-esh.3 staged the successors of the 40 sessions of `uci/` whose
 literal score, node total, principal variation or `bestmove` changes once the
 search looks past the horizon (D145), in
-[`past-the-horizon/uci/`](past-the-horizon/uci/) at the same paths, for
+[`past-the-horizon/uci/`](https://github.com/fernandobandeira/fisher/tree/23434d3101fb48384d866457607b9d47876d2f73/expectations/past-the-horizon/uci) at the same paths, for
 fisher-esh.5 to move over the active ones, and a session with a mate found
 only past the horizon (D143). A node total stays exact only where no position
 at the horizon has a capture, a promotion to a queen or a check: the 59 of
@@ -770,7 +770,10 @@ take its place. The pondering sessions move to a position whose best move
 and ponder move stay unique past the horizon. It also staged the
 [`seldepth` allowance](past-the-horizon/seldepth/README.md) for fisher-esh.6.
 The [past-the-horizon README](past-the-horizon/README.md#restaged-sessions-fisher-esh3)
-lists every changed value, old and new.
+lists every changed value, old and new. The link to the staged directory
+shows it as pull request #225 (`23434d31`) left it. Pull request #235
+(`c3dd10ec`) moved its 41 sessions over the active ones unchanged, and the
+directory is gone from later revisions.
 
 ## Piece-square tables
 

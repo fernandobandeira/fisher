@@ -1,0 +1,13 @@
+# 2026-12-14 | fisher-4b2 | https://github.com/fernandobandeira/fisher/tree/f3c86967/scripts/clocked-sprt-fixtures
+# chess 1.11.2 Board.parse_uci on the fixture FEN rejects a1a1 and accepts a2a3. A 0-1 result means White lost.
+# fixture	find	replace	expected
+# Start from a fresh pair. Decode \n as LF and replace the first occurrence only. Identical fields keep the original.
+crash.pgn	4. a2a3	4.\n\na1a1	reject
+loss-on-time.pgn	\n0-1\n	\n{Black loses on time} 0-1\n	reject
+crash.pgn	\n0-1\n	\n{Black disconnects} 0-1\n	reject
+illegal-first.pgn	{White makes an illegal move: a1a1}	{White makes an illegal move: a2a3}	reject
+loss-on-time.pgn	\n0-1\n	\n0-1\n	accept
+crash.pgn	\n0-1\n	\n0-1\n	accept
+loss-on-time.pgn	\n0-1\n	\n{White loses on time} 0-1\n	accept
+crash.pgn	\n0-1\n	\n{White disconnects} 0-1\n	accept
+illegal-first.pgn	{White makes an illegal move: a1a1}	{White makes an illegal move: a1a1}	accept

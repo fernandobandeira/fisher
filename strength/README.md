@@ -925,3 +925,71 @@ dispatch a replay.
 | `losses_on_time`, `crashes_or_stalls`, `illegal_moves` | Counts across all games the judge read, including games beyond the deciding pair. |
 | `result`, `detail` | Pass, fail, no verdict yet, inconclusive at the pair cap, or void. A void row gives the judge's reason and leaves its observation and ending counts blank. A replay gives its source run. A run with Syzygy gives the table set and its manifest digest. |
 | `prior_runs` | Space-separated Actions IDs of the runs from which this run obtained its earlier games or its replay. Open those IDs in this repository's Actions runs. |
+
+#### Keep the games and qualification logs
+
+Actions artifacts expire after 90 days. Keep every recorded run in a
+public GitHub prerelease, including continuations and replays. The
+[first release](https://github.com/fernandobandeira/fisher/releases/tag/sprt-evidence-47982324280)
+covers the first 21 rows through run 47982324280.
+
+Publish each batch by hand before its earliest artifact expires.
+
+1. Take every row added to [`sprt-records.tsv`](sprt-records.tsv) since
+   the last batch, whether pass, fail, no verdict yet, inconclusive or void.
+   Read the run ID and attempt from the row's Actions URL. A URL without
+   `/attempts/N` means attempt 1.
+2. Download the original ZIPs from Actions without repacking them.
+   For attempt 1, save `sprt-record` as `sprt-record-<run-id>.zip`.
+   For later attempts, save `sprt-record-N` as
+   `sprt-record-<run-id>-attempt-N.zip`. Check each `record.tsv` against
+   its row.
+3. For each qualification run that played games, keep every playing job's
+   ZIP with its log. Put them in `qualification-logs.zip` under
+   `<run-id>/sprt-<attempt>-<first-opening>.zip`, with a `SHA256SUMS`
+   at the top of that archive listing the ZIPs by relative path.
+4. Check each original ZIP against the byte count and SHA-256 in GitHub's
+   artifact list. Add one line per ZIP to `provenance.tsv` with the run ID,
+   attempt, workflow commit, artifact ID, file path, SHA-256 and byte count.
+   Include `sprt-records.tsv` from the commit to be tagged.
+5. In a directory containing just these assets, run
+   `shasum -a 256 *.tsv *.zip > SHA256SUMS`. Record the output of
+   `shasum -a 256 SHA256SUMS` alongside the release tag in the ticket or
+   here so readers can check the list independently of the release.
+6. Tag the commit on `main` containing the rows as
+   `sprt-evidence-<run-id>` using the last row's run ID. Publish the assets
+   and `SHA256SUMS` as a prerelease without changing the latest release.
+   Leave published files and tags untouched. For a correction or a repeated
+   run ID, use a fresh tag such as `sprt-evidence-<run-id>-2`.
+7. Download and verify the files without signing in. For a later release,
+   replace both `tag` and `expected` below with the values you recorded.
+
+#### Verify the first release
+
+```sh
+(
+  set -e
+  tag=sprt-evidence-47982324280
+  expected=4c9cb2a5691408d4a43226249d2aabc5374f01b78e239a29174c0778a22d271a
+  base="https://github.com/fernandobandeira/fisher/releases/download/$tag"
+  dir=$(mktemp -d)
+  cd "$dir"
+  pwd
+  curl -fsSLO "$base/SHA256SUMS"
+  printf '%s  SHA256SUMS\n' "$expected" | shasum -a 256 -c -
+  while read -r digest name; do
+    curl -fsSLO "$base/$name"
+  done < SHA256SUMS
+  shasum -a 256 -c SHA256SUMS
+  if [ -f qualification-logs.zip ]; then
+    unzip -q qualification-logs.zip -d qualification-logs
+    (cd qualification-logs && shasum -a 256 -c SHA256SUMS)
+  fi
+)
+```
+
+For [local replay](../scripts/clocked-sprt.md), extract `games.pgn` from
+the record ZIP and start at opening 1. The checkout needs both revisions,
+which the release tag alone may not include. For a continuation, the
+archived `Range:` line describes only the added games. Run 46000161044
+added openings 25–400, while replaying its cumulative games covers 1–400.

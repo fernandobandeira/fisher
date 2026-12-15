@@ -787,11 +787,13 @@ fisher then sends neither the `info` record of the search nor a
 and from Stockfish 19, not from a run of fisher-7vo's branch.
 
 A search that probed every legal root move and took the error for a
-missing table would break D135. It would not rank the root and would send
+missing table would break D135. What it then sent would depend on what it
+does about a missing table. If it also required a table for every legal
+root move, it would not rank the root and would send
 `score cp 513 ... tbhits 0 ... pv d5b5`, the reference's score for d5b5,
-and fail on the score and on `tbhits`. One that probed them all, dropped
-the error without a word and still ranked d5b5 would pass: the session
-cannot see a probe that leaves no trace.
+and fail on the score and on `tbhits`. If it dropped the error without a
+word and still ranked d5b5 and counted a hit for it alone, it would pass:
+the session cannot see a probe that leaves no trace.
 
 **Stockfish 19** with the same `SyzygyPath`
 ([`syzygy-probes.txt`](syzygy-probes.txt), the fourth probe) sends

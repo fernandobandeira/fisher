@@ -271,7 +271,7 @@ root 1b1r3k/8/8/Q7/8/8/6K1/8 w - - 0 1
     depth 1 variation 1: a5d8 rank 262144 table score cp 20000, score below it cp 969
     a search that requires a table for every legal root move finds none for 21 of them and does not rank the root; it sends
     < info depth 1 multipv 1 score cp 969 nodes {nodes} nps {nps} tbhits 0 time {time} pv a5d8 h8g7 d8b8
-    where the session has the table score and tbhits 1. 6 of the 27 legal root moves have a table, the tbhits of a search that counts a hit for each of them. A search that probes every legal root move, passes over those with no table and ranks the eligible root moves alone sends the session's record: this session checks which root moves decide whether the root is ranked, and syzygy-excluded-broken-table.uci which root moves are probed.
+    where the session has the table score and tbhits 1. 6 of the 27 legal root moves have a table, and a search that counts a hit for each of them sends tbhits 6. A search that probes every legal root move can send the session's record, when it passes over those with no table and both ranks and counts hits for the eligible root moves alone: this session checks which root moves decide whether the root is ranked, and syzygy-excluded-broken-table.uci which root moves are probed.
     < info depth 1 multipv 1 score cp 20000 nodes {nodes} nps {nps} tbhits 1 time {time} pv a5d8
     < bestmove a5d8
 
@@ -309,9 +309,9 @@ root 8/8/8/1n1R4/8/5K1k/8/8 w - - 0 1
     a search that probes every legal root move reads test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw for 17 of them. The table is reported, never read as a result (D135), and fisher ends with one info string (D130):
     < info string tablebase failed: test-data/syzygy/broken/wdl-bad-magic/KRvKN.rtbw has a bad magic number; exiting
     and sends neither record of the session.
-    a search that took the broken table for a missing one, which D135 forbids, would not rank the root; it would send
+    a search that took the broken table for a missing one, which D135 forbids, and required a table for every legal root move would not rank the root; it would send
     < info depth 1 multipv 1 score cp 513 nodes {nodes} nps {nps} tbhits 0 time {time} pv d5b5
-    where the session has the table score and tbhits 1.
+    where the session has the table score and tbhits 1. A search that dropped the error and still ranked and counted hits for the eligible root moves alone would send the session's record: the session cannot see a probe that leaves no trace.
     < info depth 1 multipv 1 score cp 20000 nodes 1 nps {nps} tbhits 1 time {time} pv d5b5
     < bestmove d5b5
 

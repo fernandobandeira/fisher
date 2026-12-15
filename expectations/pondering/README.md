@@ -260,10 +260,11 @@ now knows, from the rules and not from any implementation:
     [Pull request #328](https://github.com/fernandobandeira/fisher/pull/328)
     landed fisher-6fu, which made a positive `mate` a limit.
     [Pull request #331](https://github.com/fernandobandeira/fisher/pull/331)
-    landed D188 of fisher-r6y for fisher-zqae: where only a positive
-    `mate N` can explain an end before the depth limit, variation 1 of the
-    last finished depth must score a nonzero mate of either sign within N
-    moves.
+    landed D188 of fisher-r6y for fisher-zqae. It applies while pondering
+    or after a `ponderhit`, an ignored one included, where only a positive
+    `mate N` can explain an end before the depth limit: variation 1 of the
+    last finished depth must then score a nonzero mate of either sign
+    within N moves.
 - A `bestmove` may name a ponder move, which must be legal after the move
   (rule 5) and be the second move of variation 1 of the last finished
   depth (rule 3).

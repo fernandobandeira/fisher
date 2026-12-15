@@ -75,10 +75,12 @@ root the script:
   root move, and tbhits 0, since such a search does not rank the root),
   and stops unless the session's record differs from it in the score.
   Probing every legal root move is another matter: a search that probes
-  them all, passes over those with no table and ranks the eligible root
-  moves alone sends the session's record. This session checks which root
-  moves decide whether the root is ranked. The session with the broken
-  table, below, checks which root moves are probed.
+  them all can send the session's record, when it passes over those with
+  no table and both ranks and counts hits for the eligible root moves
+  alone. One that counts a hit for every root move with a table sends
+  another tbhits. This session checks which root moves decide whether the
+  root is ranked. The session with the broken table, below, checks which
+  root moves are probed.
 
 A broken table (syzygy-excluded-broken-table.uci). The SyzygyPath names
 ../../test-data/syzygy/broken/wdl-bad-magic before the intact tables, and
@@ -101,7 +103,13 @@ root is treated as one ranked through the list, with these differences:
   rules, not from a probe: the table is reported, never read as a result
   (D135), and fisher ends with one info string (D130). The script writes
   the text ../syzygy/README.md proposes for it. It also records what a
-  search that took the broken table for a missing one would send.
+  search would send if it took the broken table for a missing one, which
+  D135 forbids, and also required a table for every legal root move: such
+  a search would not rank the root. Without the second assumption the
+  record does not follow. A search that dropped the error and still ranked
+  and counted hits for the eligible root moves alone would send the
+  session's record, and the session cannot see a probe that leaves no
+  trace.
 
 Usage, from this directory:
 
@@ -511,17 +519,27 @@ def unranked(root, command, eligible, count, below, records, text):
     with no hit. The session's records must differ from it in the score.
 
     This is not every search that probes every legal root move. One that
-    probes them all, passes over those with no table and ranks the eligible
-    root moves alone sends the session's records. syzygy-partial-coverage.uci
-    checks which root moves decide whether the root is ranked, and
-    syzygy-excluded-broken-table.uci which root moves are probed."""
+    probes them all can send the session's records, when it passes over
+    those with no table and both ranks and counts hits for the eligible
+    root moves alone. One that counts a hit for every root move with a
+    table sends another tbhits. syzygy-partial-coverage.uci checks which
+    root moves decide whether the root is ranked, and
+    syzygy-excluded-broken-table.uci which root moves are probed.
+
+    At a root with a broken table the same records need two assumptions:
+    the search takes the broken table for a missing one, which D135
+    forbids, and it requires a table for every legal root move. A search
+    that drops the error and still ranks and counts hits for the eligible
+    root moves alone sends the session's records: the session cannot see a
+    probe that leaves no trace."""
     order = sorted(eligible, key=lambda m: -below[m][0])
     for first, second in zip(order, order[1:count + 1]):
         if below[first][0] == below[second][0]:
             stop(f"{command}: {first.uci()} and {second.uci()} tie where the root is not ranked")
     if root.broken:
         text.append("    a search that took the broken table for a missing one, which D135 "
-                    "forbids, would not rank the root; it would send")
+                    "forbids, and required a table for every legal root move would not "
+                    "rank the root; it would send")
     else:
         text.append(f"    a search that requires a table for every legal root move finds none for "
                     f"{len(root.missing)} of them and does not rank the root; it sends")
@@ -533,13 +551,17 @@ def unranked(root, command, eligible, count, below, records, text):
             stop(f"{command}: the record does not fail a search that does not rank the root")
         text.append("    " + other)
     if root.broken:
-        text.append(f"    where the session has the table score and tbhits {len(eligible)}.")
+        text.append(f"    where the session has the table score and tbhits {len(eligible)}. "
+                    f"A search that dropped the error and still ranked and counted hits for "
+                    f"the eligible root moves alone would send the session's record: the "
+                    f"session cannot see a probe that leaves no trace.")
     else:
         text.append(f"    where the session has the table score and tbhits {len(eligible)}. "
                     f"{len(root.rank)} of the {len(root.legal)} legal root moves have a table, "
-                    f"the tbhits of a search that counts a hit for each of them. A search that "
-                    f"probes every legal root move, passes over those with no table and ranks "
-                    f"the eligible root moves alone sends the session's record: this session "
+                    f"and a search that counts a hit for each of them sends tbhits "
+                    f"{len(root.rank)}. A search that probes every legal root move can send "
+                    f"the session's record, when it passes over those with no table and both "
+                    f"ranks and counts hits for the eligible root moves alone: this session "
                     f"checks which root moves decide whether the root is ranked, and "
                     f"syzygy-excluded-broken-table.uci which root moves are probed.")
 

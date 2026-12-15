@@ -505,18 +505,22 @@ In every other pair the two FENs differ only in the field named. The hash
 covers the pieces on their squares, the side to move and the castling
 rights, and leaves out the halfmove clock and the fullmove number.
 
-Four of the eight `en-passant` pairs separate D86 from the Polyglot rule:
+Seven of the eight `en-passant` pairs have a pawn beside the pawn that
+moved, so the Polyglot format would count the en passant file in all seven.
+Three of them have a legal capture: D86 counts the file too, and those
+pairs are `different`. The other four separate D86 from the Polyglot rule:
 two pinned pawns, a capture that would uncover the king along the rank, and
-a capture that does not answer a discovered check. Each has a pawn beside
-the pawn that moved and no legal capture, so the Polyglot format would
-count the en passant file and D86 does not. D86 decides, and those pairs
-are `same`.
+a capture that does not answer a discovered check. None has a legal
+capture, so the Polyglot format would count the en passant file and D86
+does not. D86 decides, and those pairs are `same`.
 
 [`crates/rules/tests/position_hash.rs`](../crates/rules/tests/position_hash.rs)
 checks, with shakmaty 0.30.3 and with fisher's legal moves, that each
 `en-passant` pair has the captures it lists. It also checks that shakmaty's
-hash with a legal en passant capture agrees with every verdict, and that
-the Polyglot rule would count exactly those four squares.
+hash with a legal en passant capture agrees with every verdict. Among the
+`en-passant` pairs marked `same`, it checks that shakmaty's hash under the
+Polyglot rule differs from its hash under the legal rule at exactly those
+four.
 `the_pairs_hash_alike_exactly_when_d86_says` in
 [`position_hash/hash.rs`](../crates/rules/tests/position_hash/hash.rs)
 holds fisher's position hash to every verdict.

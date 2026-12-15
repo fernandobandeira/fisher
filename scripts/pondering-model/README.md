@@ -36,8 +36,9 @@ TLC checks these properties over every reachable order:
 | `ReleaseBarrier` | After `stop`, `quit` or end of input, the session handles only worker reports until the best move arrives, and nothing after it closes |
 | `ReleaseCommandOrder` | `stop`, `quit` or end of input on a held move sends its `bestmove` at once. The session is then idle after `stop` and closed after `quit` or end of input. On a working search the same commands send nothing and wait for the worker's report |
 | `WorkerReportOrder` | A move the worker reports, by itself or at a time limit, is held with no reply while a hold continues. Otherwise it sends the `bestmove`, and the session is then idle, or closed if `quit` or end of input interrupted the search |
-| `WorkingSearchEndsOnReport` | Only a worker's move report or a time limit event can take a working search out of that state. A finished depth or `isready` leaves it working. A release command on a working search records the release and waits for the move |
-| `IdleGoStartsSearch` | While idle and below the bound of two accepted searches, every combination of the four modes and twelve limit shapes can be handled and starts a search. The check lists the combinations independently of the model's event set |
+| `WorkingSearchEndsOnReport` | In a reachable working state, every enabled `Step` for a modeled event other than a move report or a time limit leaves the search working. This includes finished depths, `isready` and the release commands that start the wait for the worker's move |
+| `WorkingSearchExitHasReport` | Every actual transition that leaves the working state must match a move report or time limit step. This also checks transitions added directly to `Next` |
+| `IdleGoStartsSearch` | While idle and below the bound of two accepted searches, each combination of the four modes and twelve limit shapes must be in the event set and have a start step admitted by `Next`. Its successor must record that mode and limit shape and increment the accepted count. The check lists the combinations independently of the event set |
 | `ReleaseCompletes` | That wait ends with the `bestmove` sent and the session where the original command leads: idle after `stop`, closed after `quit` or end of input. This holds given that an interrupted worker reports. The model assumes that report, whatever it leads to, and does not prove it |
 
 ## The replay
@@ -74,6 +75,7 @@ The [Pondering model workflow](../../.github/workflows/pondering-model.yml) runs
 
 - The model is written by hand from the session rules. Nothing derives it from `crates/uci/src/session.rs`, so a fault in the Rust code is caught only if one of the 24 schedules, or another test, reaches it.
 - Two accepted `go` commands per session. A fault that needs a third is outside the bound.
+- The idle check establishes that each start is available in the model. The transition check compares states before and after a step. A branch in `Next` that produces the same pair of states as a report is indistinguishable here. The separate `Step` check uses the modeled input to catch a non-report event that produces such a pair.
 - The model has no `searchmoves`, `mate`, `setoption` or `ucinewgame`, no chess positions beyond "terminal or not", no choice of move, and one worker.
 - The model has no time. It says a zero time limit cannot end pondering; it says nothing about how soon a move follows `stop` or `ponderhit`.
 - Rule 4 requires an idle `stop` to be silent and leave the session idle. Silence and remaining idle are unchecked. `SentMatchesReply` already forbids a `bestmove` there. None of the 24 schedules sends an idle `stop`.

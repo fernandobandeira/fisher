@@ -178,8 +178,12 @@ WorkerReportOrder ==
 WorkingSearchEndsOnReport ==
     session.phase = "searching" =>
         \A e \in Events :
-            (CanHandle(session, e) /\ e \notin {<<"report">>, <<"time limit">>})
-            => Handle(session, e).phase = "searching"
+            e \notin {<<"report">>, <<"time limit">>}
+            => ~ENABLED (Step(e) /\ session'.phase # "searching")
+
+WorkingSearchExitHasReport ==
+    [][(session.phase = "searching" /\ session'.phase # "searching")
+       => \E event \in {"report", "time limit"} : Step(<<event>>) ]_session
 
 \* Rules 1 and 8. List the supported inputs independently of Events.
 IdleGoStartsSearch ==
@@ -192,8 +196,12 @@ IdleGoStartsSearch ==
                      "other clock 0 with nodes"} :
             LET go == <<"go", mode, work>>
             IN /\ go \in Events
-               /\ CanHandle(session, go)
-               /\ Handle(session, go).phase = "searching"
+               /\ ENABLED (Step(go)
+                           /\ Next
+                           /\ session'.phase = "searching"
+                           /\ session'.accepted = session.accepted + 1
+                           /\ session'.mode = mode
+                           /\ session'.work = work)
 
 ReleaseCommandOrder ==
     \A command \in ReleaseCommands :

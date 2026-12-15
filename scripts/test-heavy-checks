@@ -839,7 +839,7 @@ class CoverageOverlapTests(unittest.TestCase):
         self.assertEqual(log.count("SEARCH-REPLAY-END"), 1)
         self.assertLess(log.index("SEARCH-REPLAY-END"), log.index("interrupted by signal 15"))
 
-    def staged_term_during_replay_keeps_the_lookup_error(self):
+    def test_term_during_replay_keeps_the_lookup_error(self):
         coverage = runpy.run_path(str(SCRIPTS / "check-coverage"))
         entry = coverage["entry_point"]
         version = subprocess.CompletedProcess([], 0, f"cargo-llvm-cov {coverage['VERSION']}")

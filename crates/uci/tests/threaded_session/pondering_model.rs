@@ -1,14 +1,32 @@
 use std::{
     collections::HashSet,
     io,
+    iter::Peekable,
     sync::{Arc, mpsc},
 };
 
-use super::{A, B, Report, Script, receive, wait_for_interrupt};
+use super::{A, B, Report, Script, Session, receive, wait_for_interrupt};
 
 const REPLAYS: &str = include_str!("../../../../test-data/pondering-replays.tsv");
 const SCHEDULE_COUNT: usize = 24;
 const TERMINAL: &str = "position fen 7k/6Q1/5K2/8/8/8/8/8 b - - 0 1";
+
+enum Search {
+    FinitePonder { reported: bool },
+    Other,
+}
+
+impl Search {
+    fn from_go(go: &str) -> Self {
+        let mut tokens = go.split_ascii_whitespace();
+        if tokens.clone().any(|token| token == "ponder") && !tokens.any(|token| token == "infinite")
+        {
+            Self::FinitePonder { reported: false }
+        } else {
+            Self::Other
+        }
+    }
+}
 
 #[test]
 fn model_schedules_meet_the_session_rules() -> io::Result<()> {
@@ -34,11 +52,18 @@ fn replay(schedule: &'static str) -> io::Result<()> {
         drop(started.send(Arc::clone(&request.interrupt)));
     });
     session.command(A)?;
-    let mut steps = schedule.split('\t');
+    let mut steps = schedule.split('\t').peekable();
     let mut go_commands = 0;
+    let mut search = None;
+    let mut held_release = Ok(());
     while let Some(step) = steps.next() {
         match step {
-            "@report" => script.report(Report::BestMove)?,
+            "@report" => {
+                script.report(Report::BestMove)?;
+                if let Some(Search::FinitePonder { reported }) = &mut search {
+                    *reported = true;
+                }
+            }
             "@depth" => script.report(Report::Depth)?,
             "@position" => session.command(B)?,
             "@terminal" => session.command(TERMINAL)?,
@@ -65,18 +90,80 @@ fn replay(schedule: &'static str) -> io::Result<()> {
                 }
             }
             "isready" => {
-                session.command(step)?;
-                // A reply before readyok reaches the record before the next command.
-                // Session::finish applies the independently staged session rules.
-                while session.reply()? != "readyok\n" {}
+                if ready(&session)? != 0 {
+                    search = None;
+                }
             }
-            "ponderhit" | "stop" | "quit" => session.command(step)?,
+            "ponderhit" => {
+                session.command(step)?;
+                held_release =
+                    held_release.and(observe_ponderhit(&session, &mut search, &mut steps));
+            }
+            "stop" => {
+                session.command(step)?;
+                search = None;
+            }
+            "quit" => session.command(step)?,
             go if go == "go" || go.starts_with("go ") => {
                 go_commands += 1;
                 session.command(go)?;
+                // An outstanding search keeps its original go when a busy go is rejected.
+                search.get_or_insert_with(|| Search::from_go(go));
             }
             _ => return Err(io::Error::other(format!("unknown replay step {step:?}"))),
         }
     }
-    session.finish().map(drop)
+    // The staged checker judges the complete session before the added ordering assertion.
+    session.finish()?;
+    held_release
+}
+
+fn ready(session: &Session) -> io::Result<usize> {
+    session.command("isready")?;
+    let mut bestmoves = 0;
+    loop {
+        let reply = session.reply()?;
+        if reply == "readyok\n" {
+            return Ok(bestmoves);
+        }
+        bestmoves += usize::from(reply.starts_with("bestmove "));
+    }
+}
+
+fn observe_ponderhit(
+    session: &Session,
+    search: &mut Option<Search>,
+    steps: &mut Peekable<impl Iterator<Item = &'static str>>,
+) -> io::Result<()> {
+    let Some(Search::FinitePonder { reported }) = *search else {
+        return Ok(());
+    };
+    *search = Some(Search::Other);
+    if !reported {
+        return Ok(());
+    }
+    // As in holds_the_move_when_a_limit_is_reached_while_pondering, a hit on
+    // a reported finite move releases it before the next command's reply.
+    let (boundary, observed) = if steps.next_if_eq(&"isready").is_some() {
+        ("readyok", ready(session))
+    } else {
+        (
+            "quit",
+            session
+                .reply()
+                .map(|reply| usize::from(reply.starts_with("bestmove "))),
+        )
+    };
+    match observed {
+        Ok(1) => {
+            *search = None;
+            Ok(())
+        }
+        Ok(count) => Err(io::Error::other(format!(
+            "expected one held bestmove after ponderhit before {boundary}, observed {count}"
+        ))),
+        Err(error) => Err(io::Error::other(format!(
+            "did not observe held bestmove after ponderhit before {boundary} ({error})"
+        ))),
+    }
 }

@@ -99,6 +99,7 @@ check 'Mutation event isolation' 'scripts/check-mutation-event' scripts/check-mu
 check 'Mutation event isolation fixtures' 'scripts/test-mutation-event' scripts/test-mutation-event
 check 'Mutation reuse fixtures' 'scripts/test-reuse-mutation-verdict' scripts/test-reuse-mutation-verdict
 check 'Mutation timing fixtures' 'scripts/test-mutation-timing' scripts/test-mutation-timing
+check 'Combined memory limit fixture' 'scripts/test-combined-memory-limit' scripts/test-combined-memory-limit
 check 'Heavy check fixtures' 'scripts/test-heavy-checks' scripts/test-heavy-checks
 check 'Prose CI fixtures' 'scripts/test-check-prose' scripts/test-check-prose
 check 'Close ticket fixtures' 'scripts/test-close-ticket' scripts/test-close-ticket

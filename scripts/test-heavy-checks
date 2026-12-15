@@ -126,8 +126,11 @@ COVERAGE_CARGO = """
 import json
 import os
 from pathlib import Path
+import signal
+import subprocess
 import sys
 from shutil import copyfile
+from time import monotonic, sleep
 
 if '--version' in sys.argv:
     print('cargo-llvm-cov 0.9.2')
@@ -136,6 +139,21 @@ elif sys.argv[1] == 'metadata':
     print(json.dumps({'workspace_members': ['fixture'],
                       'packages': [{'id': 'fixture', 'name': 'fixture', 'manifest_path': manifest}]}))
 else:
+    if 'FIXTURE_COMPILER' in os.environ:
+        compiler = os.environ['FIXTURE_COMPILER']
+        child = subprocess.Popen(
+            [compiler, '--crate-type=lib', '--emit=metadata', '-'],
+            preexec_fn=os.setpgrp, close_fds=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        deadline = monotonic() + 8
+        while os.readlink(f'/proc/{child.pid}/exe') != compiler:
+            assert monotonic() < deadline and child.poll() is None
+            sleep(0.01)
+        assert os.getpgid(child.pid) == child.pid and os.getsid(child.pid) == os.getsid(0)
+        lock = Path(os.environ['FIXTURE_LOCK'])
+        assert any(fd.resolve() == lock for fd in Path(f'/proc/{child.pid}/fd').iterdir())
+        print(child.pid, 'ready', sep='\\n', file=sys.stderr, flush=True)
+        os.kill(os.getpid(), signal.SIGKILL)
     worker = Path(os.environ['CARGO_LLVM_COV_TARGET_DIR']) / 'sleeper'
     worker.parent.mkdir()
     copyfile(os.environ['FIXTURE_ALLOCATOR'], worker)
@@ -147,6 +165,44 @@ else:
         os.environ['FIXTURE_DETACH'] = '1'
         os.execv(worker, [str(worker), '1', '0'])
     os.waitpid(pid, 0)
+"""
+
+
+THREAD_GROUP_LEADER_SOURCE = """
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+static void *launch(void *argument) {
+    char **paths = argument;
+    pid_t worker = fork();
+    if (worker < 0) exit(2);
+    if (worker == 0) {
+        if (!freopen("/dev/null", "w", stdout)) _exit(2);
+        char *args[] = {paths[0], "1", "0", NULL};
+        char *env[] = {NULL};
+        execve(paths[0], args, env);
+        _exit(2);
+    }
+    FILE *file = fopen(paths[1], "w");
+    if (!file) exit(2);
+    fprintf(file, "%d", worker);
+    fclose(file);
+    if (waitpid(worker, NULL, 0) != worker) exit(2);
+    // The guard may kill the worker. Its exited leader must never be signalled.
+    file = fopen(paths[2], "w");
+    if (!file) exit(2);
+    fclose(file);
+    return NULL;
+}
+
+int main(int argc, char **argv) {
+    pthread_t thread;
+    if (argc != 4 || setsid() < 0 || pthread_create(&thread, NULL, launch, argv + 1)) return 2;
+    pthread_exit(NULL);
+}
 """
 
 
@@ -208,6 +264,24 @@ def detached_worker_command(worker, pid_file, release="-"):
     return [sys.executable, "-B", "-c", LINUX_DETACHED_WORKER, str(worker), str(pid_file), str(release)]
 
 
+def thread_group_worker_command(leader, worker, pid_file, release):
+    launcher = """
+from pathlib import Path
+import subprocess
+import sys
+from time import monotonic, sleep
+
+leader, worker, pid_file, release = sys.argv[1:]
+subprocess.Popen([leader, worker, pid_file, pid_file + '-reaped'], close_fds=False,
+                 stdout=subprocess.DEVNULL)
+deadline = monotonic() + 8
+while not Path(release).exists():
+    assert monotonic() < deadline
+    sleep(0.01)
+"""
+    return [sys.executable, "-B", "-c", launcher, str(leader), str(worker), str(pid_file), str(release)]
+
+
 def wait_for_detached_worker(worker, pid_file):
     deadline = monotonic() + HANG_TIMEOUT
     while monotonic() < deadline:
@@ -219,6 +293,17 @@ def wait_for_detached_worker(worker, pid_file):
             pass
         sleep(0.01)
     raise AssertionError("Detached fixture did not reach its executable")
+
+
+def wait_for_exited_leader(worker):
+    worker_status = Path(f"/proc/{worker}/status").read_text().splitlines()
+    leader = next(int(line.split()[1]) for line in worker_status if line.startswith("PPid:"))
+    status = Path(f"/proc/{leader}/status")
+    deadline = monotonic() + HANG_TIMEOUT
+    while not any(line.split()[:2] == ["State:", "Z"] for line in status.read_text().splitlines()):
+        assert monotonic() < deadline, "Thread group leader did not exit"
+        sleep(0.01)
+    return leader
 
 
 def fake_lab(output, case):
@@ -650,6 +735,58 @@ os.read(0, 1)
             with lock.open("r+b") as waiter, self.assertRaises(BlockingIOError):
                 fcntl.flock(waiter, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux coverage supervisor")
+    def staged_linux_coverage_supervisor_sigkill_reports_missing_cleanup_and_keeps_lock(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            lock = root / "lock"
+            target = root / "target"
+            target.mkdir()
+            compiler = root / "compiler.py"
+            compiler.write_text(
+                "import os, select\nprint(os.getpid(), flush=True)\n"
+                f"select.select([0], [], [], {HANG_TIMEOUT})\n"
+            )
+            cleanup_error = None
+            with held_input() as stdin:
+                with patch.object(heavy_check, "LOCK_PATH", lock), heavy_check.heavy_check_lock():
+                    try:
+                        with heavy_check.workload(
+                            [sys.executable, "-B", str(compiler)],
+                            targets=(target,), cwd=root, stdin=stdin, stdout=subprocess.PIPE,
+                        ) as supervisor:
+                            pid = int(wait_for_line(supervisor.stdout))
+                            proc = Path(f"/proc/{pid}")
+                            parent = next(line.split()[1] for line in (proc / "status").read_text().splitlines()
+                                          if line.startswith("PPid:"))
+                            self.assertEqual(int(parent), supervisor.pid)
+                            self.assertTrue(any(fd.resolve() == lock for fd in (proc / "fd").iterdir()))
+                            supervisor.kill()
+                            self.assertEqual(supervisor.wait(timeout=HANG_TIMEOUT), -signal.SIGKILL)
+                    except OSError as error:
+                        # Coverage catches a cleanup error before leaving the owner lock.
+                        cleanup_error = str(error)
+
+                self.assertTrue((proc / "exe").exists(), "Compiler exited before the lock probe")
+                with self.subTest("cleanup error"):
+                    self.assertEqual(cleanup_error, "Linux workload supervisor did not finish cleanup.")
+                with self.subTest("live compiler lock"), lock.open("r+b") as waiter:
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(waiter, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+            deadline = monotonic() + HANG_TIMEOUT
+            while (proc / "exe").exists():
+                self.assertLess(monotonic(), deadline, "Compiler did not exit")
+                sleep(0.025)
+            with lock.open("r+b") as waiter:
+                while True:
+                    try:
+                        fcntl.flock(waiter, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        self.assertLess(monotonic(), deadline, "Coverage lock survived compiler exit")
+                        sleep(0.025)
+
     def test_permission_error_for_live_group_is_not_swallowed(self):
         child = SimpleNamespace(pid=42, poll=lambda: 0)
         sampler = Mock()
@@ -689,6 +826,14 @@ class HeavyCheckTests(unittest.TestCase):
             ["cc", "-x", "c", "-o", cls.allocator, "-"], input=ALLOCATOR_SOURCE.encode(),
             check=True, timeout=HANG_TIMEOUT,
         )
+
+    def build_thread_group_leader(self, directory):
+        leader = Path(directory) / "thread-group-leader"
+        subprocess.run(
+            ["cc", "-pthread", "-x", "c", "-o", leader, "-"],
+            input=THREAD_GROUP_LEADER_SOURCE.encode(), check=True, timeout=HANG_TIMEOUT,
+        )
+        return leader
 
     def run_fixture(self, case, error=None):
         with TemporaryDirectory() as temporary, held_input() as stdin:
@@ -1678,6 +1823,14 @@ class HeavyCheckTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "linux", "Linux child adoption")
     def test_linux_coverage_drains_only_its_own_detached_worker(self):
+        self.check_linux_coverage_ownership()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux thread groups")
+    def staged_linux_coverage_drains_worker_below_exited_thread_group_leader(self):
+        with TemporaryDirectory() as temporary:
+            self.check_linux_coverage_ownership(self.build_thread_group_leader(temporary))
+
+    def check_linux_coverage_ownership(self, leader=None):
         with TemporaryDirectory() as temporary, held_input() as stdin, ExitStack() as stack:
             root = Path(temporary).resolve()
             target = root / "target"
@@ -1696,23 +1849,31 @@ import heavy_check
 root, worker = map(Path, sys.argv[1:3])
 fixture = runpy.run_path(sys.argv[3])
 command = fixture['detached_worker_command']
+inner_command = command(worker, root / 'inner', root / 'release-inner')
+if len(sys.argv) > 4:
+    inner_command = fixture['thread_group_worker_command'](
+        sys.argv[4], worker, root / 'inner', root / 'release-inner',
+    )
 heavy_check.LOCK_PATH = root / 'lock'
 targets = (worker.parent,)
 with heavy_check.heavy_check_lock():
     with heavy_check.workload(command(worker, root / 'outer', root / 'release-outer'), targets=targets) as outer:
-        with heavy_check.workload(command(worker, root / 'inner', root / 'release-inner'), targets=targets) as inner:
+        with heavy_check.workload(inner_command, targets=targets) as inner:
             assert inner.wait(timeout=8) == 0
         print('inner drained', flush=True)
         assert outer.wait(timeout=8) == 0
 """
             guard = subprocess.Popen(
-                [sys.executable, "-B", "-c", code, str(root), str(worker), str(SCRIPTS / "test-heavy-checks")],
+                [sys.executable, "-B", "-c", code, str(root), str(worker), str(SCRIPTS / "test-heavy-checks"),
+                 *([str(leader)] if leader else [])],
                 cwd=SCRIPTS, stdin=stdin, stdout=subprocess.PIPE,
             )
             stack.callback(stop, guard)
             try:
                 outer = wait_for_detached_worker(worker, root / "outer")
                 inner = wait_for_detached_worker(worker, root / "inner")
+                if leader:
+                    wait_for_exited_leader(inner)
                 subprocess.run(detached_worker_command(worker, root / "independent"), stdin=stdin,
                                check=True, timeout=HANG_TIMEOUT)
                 independent = wait_for_detached_worker(worker, root / "independent")
@@ -1721,6 +1882,12 @@ with heavy_check.heavy_check_lock():
 
                 release_inner.touch()
                 self.assertEqual(wait_for_line(guard.stdout), "inner drained")
+                if leader:
+                    self.assertFalse(alive(inner), "Worker below the exited leader survived")
+                    deadline = monotonic() + HANG_TIMEOUT
+                    while not (root / "inner-reaped").exists():
+                        self.assertLess(monotonic(), deadline, "The leader's surviving thread did not reap its worker")
+                        sleep(0.01)
                 self.assertFalse(Path(f"/proc/{inner}").exists(), "Inner worker was not reaped")
                 self.assertTrue(alive(outer), "Cleanup killed the sibling worker")
                 self.assertTrue(alive(independent), "Cleanup killed the independent worker")
@@ -1734,6 +1901,14 @@ with heavy_check.heavy_check_lock():
 
     @unittest.skipUnless(sys.platform == "linux", "Linux child adoption")
     def test_linux_mutation_samples_and_drains_only_its_own_detached_worker(self):
+        self.check_linux_mutation_ownership()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux thread groups")
+    def staged_linux_mutation_samples_and_drains_worker_below_exited_thread_group_leader(self):
+        with TemporaryDirectory() as temporary:
+            self.check_linux_mutation_ownership(self.build_thread_group_leader(temporary))
+
+    def check_linux_mutation_ownership(self, leader=None):
         code = """
 import json
 import os
@@ -1767,19 +1942,26 @@ import subprocess
 import sys
 
 root, allocator, fixture = map(Path, sys.argv[1:4])
-command = runpy.run_path(str(fixture))['detached_worker_command']
+commands = runpy.run_path(str(fixture))
 target = Path(os.environ['TMPDIR']) / 'copy/target'
 target.mkdir(parents=True)
 worker = target.resolve() / 'worker'
 copy2(allocator, worker)
 (root / 'worker').write_text(str(worker))
-subprocess.run(command(worker, root / 'owned', root / 'release'), check=True)
+if len(sys.argv) > 4:
+    command = commands['thread_group_worker_command'](
+        sys.argv[4], worker, root / 'owned', root / 'release',
+    )
+else:
+    command = commands['detached_worker_command'](worker, root / 'owned', root / 'release')
+subprocess.run(command, check=True)
 """
         with TemporaryDirectory() as temporary, held_input() as stdin, ExitStack() as stack:
             root = Path(temporary).resolve()
             guard = subprocess.Popen(
                 [sys.executable, "-B", "-c", code, str(root), sys.executable, "-B", "-c", lab,
-                 str(root), str(self.allocator), str(SCRIPTS / "test-heavy-checks")],
+                 str(root), str(self.allocator), str(SCRIPTS / "test-heavy-checks"),
+                 *([str(leader)] if leader else [])],
                 cwd=SCRIPTS, stdin=stdin, stdout=subprocess.PIPE,
             )
             stack.callback(stop, guard)
@@ -1789,6 +1971,7 @@ subprocess.run(command(worker, root / 'owned', root / 'release'), check=True)
                     sleep(0.01)
                 worker = Path((root / "worker").read_text())
                 owned = wait_for_detached_worker(worker, root / "owned")
+                exited_leader = wait_for_exited_leader(owned) if leader else None
                 subprocess.run(detached_worker_command(worker, root / "independent"), stdin=stdin,
                                check=True, timeout=HANG_TIMEOUT)
                 independent = wait_for_detached_worker(worker, root / "independent")
@@ -1797,12 +1980,77 @@ subprocess.run(command(worker, root / 'owned', root / 'release'), check=True)
                 sampled = json.loads(wait_for_line(guard.stdout))
                 self.assertIn(owned, sampled)
                 self.assertNotIn(independent, sampled)
+                if exited_leader is not None:
+                    self.assertNotIn(exited_leader, sampled)
                 (root / "release").touch()
                 self.assertEqual(guard.wait(timeout=HANG_TIMEOUT), 0)
+                if leader:
+                    self.assertFalse(alive(owned), "Worker below the exited leader survived")
+                    deadline = monotonic() + HANG_TIMEOUT
+                    while not (root / "owned-reaped").exists():
+                        self.assertLess(monotonic(), deadline, "The leader's surviving thread did not reap its worker")
+                        sleep(0.01)
                 self.assertFalse(Path(f"/proc/{owned}").exists(), "Owned worker was not reaped")
                 self.assertTrue(alive(independent))
             finally:
                 (root / "release").touch()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux child adoption")
+    def staged_linux_supervisors_reap_orphans_before_launcher_exits(self):
+        launcher = """
+import os
+from pathlib import Path
+from time import monotonic, sleep
+
+orphans = []
+for index in range(52):
+    reader, writer = os.pipe()
+    if (parent := os.fork()) == 0:
+        os.close(reader)
+        orphan = os.fork()
+        if orphan:
+            os.write(writer, str(orphan).encode())
+        os._exit(0)
+    os.close(writer)
+    with os.fdopen(reader) as stream:
+        pid = stream.read()
+    assert os.waitpid(parent, 0)[1] == 0, f'Could not fork orphan {index + 1}'
+    orphans.append(Path('/proc') / pid / 'status')
+    sleep(0.04)
+deadline = monotonic() + 3
+while any(path.exists() for path in orphans) and monotonic() < deadline:
+    sleep(0.025)
+assert not (remaining := sum(path.exists() for path in orphans)), f'{remaining} orphans still occupy PIDs'
+print('52 orphans reaped', flush=True)
+raise SystemExit(67)
+"""
+        guard = """
+from pathlib import Path
+import sys
+import heavy_check
+import mutation_watchdog
+
+kind, source = sys.argv[1:3]
+root = Path.cwd()
+heavy_check.LOCK_PATH = root / 'lock'
+command = [sys.executable, '-B', '-c', source]
+with heavy_check.heavy_check_lock() as fd:
+    if kind == 'coverage':
+        with heavy_check.workload(command, targets=(root / 'target',)) as child:
+            status = child.wait(timeout=8)
+    else:
+        status = mutation_watchdog.supervise(command, root, root, 65536, 262144, fd)
+sys.exit(status)
+"""
+        for kind in ("coverage", "mutation"):
+            with self.subTest(kind=kind), TemporaryDirectory() as temporary:
+                result = subprocess.run(
+                    [sys.executable, "-B", "-c", guard, kind, launcher],
+                    cwd=temporary, env={**os.environ, "PYTHONPATH": str(SCRIPTS)},
+                    capture_output=True, text=True, timeout=HANG_TIMEOUT,
+                )
+                self.assertEqual(result.returncode, 67, result.stderr)
+                self.assertEqual(result.stdout.strip(), "52 orphans reaped")
 
     def check_unrelated_sleeper(self, *, configured):
         with TemporaryDirectory() as temporary, held_input() as stdin:
@@ -1935,54 +2183,76 @@ subprocess.run(command(worker, root / 'owned', root / 'release'), check=True)
 
     def test_coverage_wrapper_signals(self):
         for sig in (signal.SIGHUP, signal.SIGKILL):
-            with self.subTest(signal=sig), TemporaryDirectory() as temporary, ExitStack() as stack:
-                root = Path(temporary).resolve()
-                scripts = root / "scripts"
-                scripts.mkdir()
-                for name in ("check-coverage", "heavy_check.py", "process_memory.py"):
-                    copyfile(SCRIPTS / name, scripts / name)
-                (root / ".cargo").mkdir()
-                (root / ".cargo/coverage-floors.json").write_text("{}")
-                cargo = root / "cargo"
-                cargo.write_text(f"#!{sys.executable}\n{COVERAGE_CARGO}")
-                cargo.chmod(0o700)
-                lock = root / "lock"
-                wrapper = subprocess.Popen(
-                    [sys.executable, "-B", "-c",
-                     "import runpy, sys; from pathlib import Path; import heavy_check; "
-                     "heavy_check.LOCK_PATH = Path(sys.argv.pop(1)); "
-                     "runpy.run_path('check-coverage', run_name='__main__')",
-                     str(lock), "--artifacts", str(root / "artifacts")],
-                    cwd=scripts, stdin=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
-                    env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}",
-                         "FIXTURE_ALLOCATOR": str(self.allocator)},
-                )
-                stack.callback(stop, wrapper)
-                pid = int(wait_for_line(wrapper.stderr))
-                self.assertEqual(wait_for_line(wrapper.stderr), "ready")
+            with self.subTest(signal=sig):
+                self.check_coverage_signal_lock(sig)
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux compiler descriptor probe")
+    def staged_linux_coverage_launcher_sigkill_keeps_lock_beside_compiler(self):
+        compiler = subprocess.check_output(
+            ["rustup", "which", "rustc"], text=True, timeout=HANG_TIMEOUT,
+        ).strip()
+        self.check_coverage_signal_lock(None, compiler)
+
+    def check_coverage_signal_lock(self, sig, compiler=None):
+        with TemporaryDirectory() as temporary, ExitStack() as stack:
+            root = Path(temporary).resolve()
+            scripts = root / "scripts"
+            scripts.mkdir()
+            for name in ("check-coverage", "heavy_check.py", "process_memory.py"):
+                copyfile(SCRIPTS / name, scripts / name)
+            (root / ".cargo").mkdir()
+            (root / ".cargo/coverage-floors.json").write_text("{}")
+            cargo = root / "cargo"
+            cargo.write_text(f"#!{sys.executable}\n{COVERAGE_CARGO}")
+            cargo.chmod(0o700)
+            lock = root / "lock"
+            environment = {**os.environ, "PATH": f"{root}:{os.environ['PATH']}",
+                           "FIXTURE_ALLOCATOR": str(self.allocator)}
+            if compiler is not None:
+                environment.update(FIXTURE_COMPILER=compiler, FIXTURE_LOCK=str(lock))
+            wrapper = subprocess.Popen(
+                [sys.executable, "-B", "-c",
+                 "import runpy, sys; from pathlib import Path; import heavy_check; "
+                 "heavy_check.LOCK_PATH = Path(sys.argv.pop(1)); "
+                 "runpy.run_path('check-coverage', run_name='__main__')",
+                 str(lock), "--artifacts", str(root / "artifacts")],
+                cwd=scripts, stdin=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+                env=environment,
+            )
+            stack.callback(stop, wrapper)
+            pid = int(wait_for_line(wrapper.stderr))
+            self.assertEqual(wait_for_line(wrapper.stderr), "ready")
+
+            if sig is not None:
                 wrapper.send_signal(sig)
-                wrapper.wait(timeout=HANG_TIMEOUT)
-                self.assertEqual(wrapper.returncode, -sig if sig == signal.SIGKILL else 1)
-                fd = os.open(lock, os.O_RDWR)
-                stack.callback(os.close, fd)
-                if sig == signal.SIGKILL:
-                    self.assertTrue(alive(pid), "Sleeper exited before the lock probe")
+            wrapper.wait(timeout=HANG_TIMEOUT)
+            expected = {None: 137, signal.SIGKILL: -signal.SIGKILL, signal.SIGHUP: 1}
+            self.assertEqual(wrapper.returncode, expected[sig])
+            fd = os.open(lock, os.O_RDWR)
+            stack.callback(os.close, fd)
+            if sig in (None, signal.SIGKILL):
+                self.assertTrue(alive(pid), "Sleeper exited before the lock probe")
+                try:
                     with self.assertRaises(BlockingIOError):
                         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    wrapper.stdin.write(b"x")
-                    deadline = monotonic() + HANG_TIMEOUT
-                    while alive(pid) and monotonic() < deadline:
-                        sleep(0.025)
-                self.assertFalse(alive(pid), "Coverage sleeper is still running")
+                finally:
+                    if compiler is None:
+                        wrapper.stdin.write(b"x")
+                    else:
+                        wrapper.stdin.close()
+                        wrapper.stdin = None
                 deadline = monotonic() + HANG_TIMEOUT
-                while True:
-                    try:
-                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                        break
-                    except BlockingIOError:
-                        self.assertLess(monotonic(), deadline, "Coverage lock survived the workload")
-                        sleep(0.025)
+                while alive(pid) and monotonic() < deadline:
+                    sleep(0.025)
+            self.assertFalse(alive(pid), "Coverage sleeper is still running")
+            deadline = monotonic() + HANG_TIMEOUT
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    self.assertLess(monotonic(), deadline, "Coverage lock survived the workload")
+                    sleep(0.025)
 
     def test_linux_counts_swap(self):
         with TemporaryDirectory() as temporary:

@@ -839,6 +839,61 @@ class CoverageOverlapTests(unittest.TestCase):
         self.assertEqual(log.count("SEARCH-REPLAY-END"), 1)
         self.assertLess(log.index("SEARCH-REPLAY-END"), log.index("interrupted by signal 15"))
 
+    def staged_term_during_replay_keeps_the_lookup_error(self):
+        coverage = runpy.run_path(str(SCRIPTS / "check-coverage"))
+        entry = coverage["entry_point"]
+        version = subprocess.CompletedProcess([], 0, f"cargo-llvm-cov {coverage['VERSION']}")
+
+        def pidpath(*_):
+            ctypes.set_errno(errno.EIO)
+            return 0
+
+        darwin = DarwinProcesses.__new__(DarwinProcesses)
+        darwin.libproc = SimpleNamespace(proc_pidpath=pidpath)
+        with self.assertRaises(process_memory.DarwinExecutableLookupError) as lookup:
+            darwin.executable(123)
+
+        def terminate():
+            signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+
+        class Replay(StringIO):
+            def write(self, text):
+                if "first line" in text:
+                    terminate()
+                return super().write(text)
+
+        def launch(command, *, stderr, **_):
+            # Only the overlapping crate gets a stop before replay. Search
+            # alone finishes normally and encounters EIO during cleanup.
+            if "search" in command:
+                stderr.write("first line\nlast line\n")
+                return nullcontext(Mock(returncode=0))
+            return nullcontext(Mock(stderr=(), wait=terminate))
+
+        with TemporaryDirectory() as temporary, patch.object(sys, "argv", ["check-coverage"]), \
+                patch.object(heavy_check, "LOCK_PATH", Path(temporary) / "lock"), \
+                patch.object(heavy_check, "sys", SimpleNamespace(platform="darwin")), \
+                patch.object(subprocess, "Popen", launch), \
+                patch.object(heavy_check, "drain", side_effect=lookup.exception):
+            root = Path(temporary)
+            (root / ".cargo").mkdir()
+            (root / ".cargo/coverage-floors.json").write_text("{}")
+            for other in (None, "bench", "xtask"):
+                packages = {"search": "search"}
+                if other:
+                    packages[other] = other
+                with self.subTest(other=other), redirect_stderr(Replay()) as shown, patch.dict(
+                    entry.__globals__, ROOT=root, run=Mock(return_value=version), workspace_packages=lambda: packages,
+                ):
+                    self.assertEqual(entry(), 1)
+                    log = shown.getvalue()
+                    self.assertIn("first line\nlast line\n--- end of search coverage output ---", log)
+                    if other:
+                        self.assert_interrupt_header(log, signal.SIGTERM)
+                    else:
+                        self.assertIn("interrupted by signal 15", log)
+                    self.assertRegex(log, rf"\[Errno {errno.EIO}\].*\bPID 123\b")
+
     def test_malformed_command_keeps_panic_and_cargo_status(self):
         status, _, log = self.run_coverage("malformed-fails")
         self.assertEqual(status, 67, log)

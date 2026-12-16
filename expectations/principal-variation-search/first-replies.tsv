@@ -1,0 +1,13 @@
+# Staged for fisher-qda.5 on 2026-12-16 by an author who implements nothing in
+# iteration 16. Written by first_replies.py with python-chess 1.11.2,
+# ../static-exchange-evaluation/exchange.py and derive.py. Not active.
+# README.md says what each field means.
+# Fields: name, move, first reply in plays.tsv, first reply in the new order: a UCI move, or quiet for any one quiet move
+later-capture-mates	e1d1	a5d8	quiet
+later-capture-mates	g1f2	a5e1	a5d8
+later-capture-mates	g1f1	a5e1	a5d8
+later-capture-mates	d8h4	a5e1	quiet
+later-capture-mates-deeper	e1d1	a5d8	quiet
+later-capture-mates-deeper	g1f2	a5e1	a5d8
+later-capture-mates-deeper	g1f1	a5e1	a5d8
+later-capture-mates-deeper	d8h4	a5e1	quiet

@@ -1,0 +1,300 @@
+diff --git a/crates/search/src/tests/principal_variation_search.rs b/crates/search/src/tests/principal_variation_search.rs
+index 5cb70742..c761624f 100644
+--- a/crates/search/src/tests/principal_variation_search.rs
++++ b/crates/search/src/tests/principal_variation_search.rs
+@@ -60,6 +60,7 @@ use crate::{
+ };
+
+ mod charges;
++mod first_replies;
+ mod found_in_review;
+ mod fresh_state;
+ mod observed;
+diff --git a/crates/search/src/tests/principal_variation_search/plays.rs b/crates/search/src/tests/principal_variation_search/plays.rs
+index 3833943d..8a1ddb31 100644
+--- a/crates/search/src/tests/principal_variation_search/plays.rs
++++ b/crates/search/src/tests/principal_variation_search/plays.rs
+@@ -12,15 +12,14 @@ use std::error::Error;
+ use rules::Position;
+
+ use super::{
+-    NodeSearch, PLY, Reference, StagedNode, TestResult, fields, held, legal_move, move_text,
++    NodeSearch, PLY, Reference, StagedNode, TestResult, fields,
++    first_replies::{self, FirstReply, check_first},
++    held, legal_move, move_text,
+     observer::{Outcome, Reached, Record, check_charges},
+     staged, staged_nodes,
+     traces::Trace,
+ };
+-use crate::{
+-    move_order::{MovePriority, capture_priority},
+-    play_legal_move,
+-};
++use crate::play_legal_move;
+
+ const PLAYS: &str =
+     include_str!("../../../../../expectations/principal-variation-search/plays.tsv");
+@@ -33,7 +32,7 @@ pub(super) struct StagedPlay {
+     pub(super) text: &'static str,
+     pub(super) kinds: Vec<&'static str>,
+     pub(super) replies: Vec<(&'static str, i32)>,
+-    pub(super) first: Option<&'static str>,
++    pub(super) first: FirstReply<&'static str>,
+ }
+
+ /// The entry that answers the first search of a node's later move and not
+@@ -62,7 +61,11 @@ pub(super) fn staged_plays() -> Result<(Vec<StagedPlay>, Vec<Seed>), Box<dyn Err
+                     text,
+                     kinds,
+                     replies: Vec::with_capacity(replies.parse()?),
+-                    first: (first != "-").then_some(first),
++                    first: if first == "-" {
++                        FirstReply::Unspecified
++                    } else {
++                        FirstReply::Named(first)
++                    },
+                 });
+             }
+             "reply" => {
+@@ -89,6 +92,7 @@ pub(super) fn staged_plays() -> Result<(Vec<StagedPlay>, Vec<Seed>), Box<dyn Err
+             _ => return Err(format!("unknown line: {line}").into()),
+         }
+     }
++    first_replies::apply(&mut plays)?;
+     Ok((plays, seeds))
+ }
+
+@@ -105,22 +109,25 @@ pub(super) type Played = (u8, u64);
+ struct Hashes {
+     after: u64,
+     replies: Vec<u64>,
+-    first: Option<u64>,
++    first: Vec<u64>,
+ }
+
+ fn hashes(node: &StagedNode, play: &StagedPlay) -> Result<Hashes, String> {
+     let after = play_legal_move(&node.position, legal_move(&node.position, play.text)?);
+-    let reply_hash = |text: &str| -> Result<u64, String> {
+-        Ok(play_legal_move(&after, legal_move(&after, text)?).position_hash())
+-    };
++    let mut replies = Vec::new();
++    let mut first = Vec::new();
++    for &(text, _) in &play.replies {
++        let movement = legal_move(&after, text)?;
++        let hash = play_legal_move(&after, movement).position_hash();
++        replies.push(hash);
++        if play.first.allows(&after, movement) {
++            first.push(hash);
++        }
++    }
+     Ok(Hashes {
+         after: after.position_hash(),
+-        replies: play
+-            .replies
+-            .iter()
+-            .map(|&(text, _)| reply_hash(text))
+-            .collect::<Result<_, _>>()?,
+-        first: play.first.map(reply_hash).transpose()?,
++        replies,
++        first,
+     })
+ }
+
+@@ -229,8 +236,7 @@ fn check_below(
+         }
+     }
+     if kinds.iter().all(|&kind| kind == "cutoff")
+-        && let Some(first) = hashes.first
+-        && below.iter().any(|&hash| hash != first)
++        && below.iter().any(|hash| !hashes.first.contains(hash))
+     {
+         return Err(format!(
+             "{case}, a reply other than {:?} played first",
+@@ -274,12 +280,7 @@ fn staged_trace(
+             match kind {
+                 _ if number == 0 && answered == Some(play.text) => {}
+                 "every" => trace.extend(hashes.replies.iter().map(|&hash| (PLY + 2, hash))),
+-                _ => trace.extend(
+-                    hashes
+-                        .first
+-                        .or_else(|| hashes.replies.first().copied())
+-                        .map(|hash| (PLY + 2, hash)),
+-                ),
++                _ => trace.extend(hashes.first.first().map(|&hash| (PLY + 2, hash))),
+             }
+         }
+     }
+@@ -539,39 +540,6 @@ fn kind_of(low: i32, replies: &[(&str, i32)]) -> &'static str {
+     }
+ }
+
+-/// The staged first reply, if any, is a reply with a staged score that
+-/// comes alone first in the capture order of `move_order.rs` at the base,
+-/// which principal variation search does not change; and where none is
+-/// staged for a cutoff, no capture comes alone first.
+-fn check_first(node: &StagedNode, play: &StagedPlay) -> Result<(), String> {
+-    let after = play_legal_move(&node.position, legal_move(&node.position, play.text)?);
+-    let mut captures: Vec<_> = after
+-        .legal_moves()
+-        .into_iter()
+-        .map(|reply| (capture_priority(&after, reply), move_text(reply)))
+-        .filter(|(priority, _)| matches!(priority, MovePriority::Capture { .. }))
+-        .collect();
+-    captures.sort_by_key(|(priority, _)| std::cmp::Reverse(*priority));
+-    let alone = match captures.as_slice() {
+-        [(_, text)] => Some(text.as_str()),
+-        [(first, text), (second, _), ..] if first > second => Some(text.as_str()),
+-        _ => None,
+-    };
+-    let applies = play.kinds.contains(&"cutoff");
+-    let expected = alone.filter(|_| applies);
+-    let scored = play
+-        .first
+-        .is_none_or(|first| play.replies.iter().any(|&(text, _)| text == first));
+-    if play.first == expected && scored {
+-        Ok(())
+-    } else {
+-        Err(format!(
+-            "{} after {}: first reply staged {:?}, the capture order gives {expected:?}",
+-            node.name, play.text, play.first
+-        ))
+-    }
+-}
+-
+ #[test]
+ fn each_staged_kind_follows_from_the_staged_bounds_and_reply_scores() -> TestResult {
+     // A reply cuts a search of its move off exactly when its exact score,
+@@ -580,6 +548,8 @@ fn each_staged_kind_follows_from_the_staged_bounds_and_reply_scores() -> TestRes
+     // when all are, and otherwise from one to all (`open`).
+     let (plays, _) = staged_plays()?;
+     let mut judged = 0;
++    let mut named = 0;
++    let mut quiet = 0;
+     for node in staged_nodes()? {
+         for play in plays_of(&plays, &node) {
+             let kinds: Vec<_> = node
+@@ -591,9 +561,12 @@ fn each_staged_kind_follows_from_the_staged_bounds_and_reply_scores() -> TestRes
+             assert_eq!(kinds, play.kinds, "{} {}", node.name, play.text);
+             judged += kinds.len();
+             check_first(&node, play)?;
++            named += usize::from(matches!(play.first, FirstReply::Named(_)));
++            quiet += usize::from(play.first == FirstReply::Quiet);
+         }
+     }
+     assert_eq!(judged, 97);
++    assert_eq!((named, quiet), (41, 4));
+     Ok(())
+ }
+
+@@ -676,13 +649,14 @@ pub(super) fn check_each_search(
+                 ));
+             }
+         }
++        let after = play_legal_move(&node.position, legal_move(&node.position, play.text)?);
+         for (number, (&attempt, &kind)) in searches.iter().zip(&play.kinds).enumerate() {
+             let kind = if number == 0 && answered == Some(play.text) {
+                 "table"
+             } else {
+                 kind
+             };
+-            check_one_search(record, attempt, play, kind).map_err(|error| {
++            check_one_search(record, attempt, play, (&after, kind)).map_err(|error| {
+                 format!(
+                     "{}: search {} of {}: {error}",
+                     node.name,
+@@ -699,14 +673,15 @@ fn check_one_search(
+     record: &Record,
+     attempt: usize,
+     play: &StagedPlay,
+-    kind: &str,
++    (after, kind): (&Position, &str),
+ ) -> Result<(), String> {
+-    let replies: Vec<String> = record
++    let played: Vec<_> = record
+         .moves_of(attempt)
+         .iter()
+         .filter_map(|&place| record.plays.get(place))
+-        .map(|reply| move_text(reply.movement))
++        .map(|reply| reply.movement)
+         .collect();
++    let replies: Vec<_> = played.iter().copied().map(move_text).collect();
+     let staged: Vec<&str> = play.replies.iter().map(|&(text, _)| text).collect();
+     if let Some(stray) = replies
+         .iter()
+@@ -724,14 +699,18 @@ fn check_one_search(
+     let exit = searched.exit.ok_or("never left")?;
+     let (asked, _) = record.asks_in(attempt);
+     let counted = exit.nodes - searched.entry.nodes;
++    if let [first] = played.as_slice()
++        && kind == "cutoff"
++        && !play.first.allows(after, *first)
++    {
++        return Err(format!(
++            "(cutoff) first reply {:?}, played {replies:?}",
++            play.first
++        ));
++    }
+     let fits = match kind {
+         "every" => every && twice.is_none(),
+-        "cutoff" => {
+-            replies.len() == 1
+-                && play
+-                    .first
+-                    .is_none_or(|first| replies.iter().all(|reply| reply == first))
+-        }
++        "cutoff" => played.len() == 1,
+         "open" => !replies.is_empty() && twice.is_none(),
+         "table" => {
+             replies.is_empty() && asked == 0 && counted == 0 && exit.plays == searched.entry.plays
+@@ -822,7 +801,7 @@ fn record_move(
+         let replies = if answers {
+             Vec::new()
+         } else {
+-            replies_of(play, (number, kind), fault)
++            replies_of(&after, play, (number, kind), fault)?
+         };
+         let refuses =
+             play.text == "g1f2" && number == 1 && fault == RecordFault::PlayedAfterRefusal;
+@@ -845,17 +824,15 @@ fn record_move(
+ /// The replies the `number`th search of `play`, of `kind`, plays in a
+ /// staged record with `fault`.
+ fn replies_of(
++    after: &Position,
+     play: &StagedPlay,
+     (number, kind): (usize, &str),
+     fault: RecordFault,
+-) -> Vec<&'static str> {
++) -> Result<Vec<&'static str>, String> {
+     let mut replies: Vec<&str> = if kind == "every" {
+         play.replies.iter().map(|&(text, _)| text).collect()
+     } else {
+-        play.first
+-            .or_else(|| play.replies.first().map(|&(text, _)| text))
+-            .into_iter()
+-            .collect()
++        example_first_reply(after, play)?.into_iter().collect()
+     };
+     if play.text == "g1f2" && fault == RecordFault::SwapReplies {
+         let (from, to) = if number == 0 {
+@@ -878,7 +855,20 @@ fn replies_of(
+                 .find(|&text| Some(text) != first),
+         );
+     }
+-    replies
++    Ok(replies)
++}
++
++/// One reply for the synthetic record that meets the staged requirement.
++fn example_first_reply(
++    after: &Position,
++    play: &StagedPlay,
++) -> Result<Option<&'static str>, String> {
++    for &(text, _) in &play.replies {
++        if play.first.allows(after, legal_move(after, text)?) {
++            return Ok(Some(text));
++        }
++    }
++    Ok(None)
+ }
+
+ /// The three checks of a record of a staged node: each search alone, the

@@ -1,0 +1,85 @@
+# First replies for fisher-qda.3
+
+D197 changes eight first-reply requirements for the D196 move order inside
+the depth. The [expectation README](../../../../../expectations/principal-variation-search/README.md#first-repliestsv)
+records the independent derivation and the approved sites.
+`first_replies.rs` and `activate.patch` are dormant until fisher-qda.3.
+
+The patch registers the module and changes the shared reader and
+comparisons in `plays.rs`. Both observation tests already call those
+comparisons. The reader matches each overlay entry by node and move, checks
+that the retained name agrees, and requires one staged cutoff at that site.
+The two comparisons require a quiet move or a named move as specified.
+Their reply counts, scored replies, and handling of table answers still
+come from `plays.tsv`. The rule check uses shakmaty's legal captures to
+check the order independently of the candidate. It checks 97 searches
+and 45 first-reply requirements, 41 by name and four by class.
+
+## Activation
+
+Start on the retained branch after fisher-qda.1, fisher-qda.2 and
+fisher-qda.5 have landed. Verify all digests under **Digests** in the
+expectation README. From the expectation directory, reproduce the retained
+and successor values with python-chess 1.11.2.
+
+```sh
+python3 -I -B derive.py --check
+python3 -I -B first_replies.py --check
+```
+
+Check the first two digests below against the reviewed staging revision.
+Then run these commands from the repository root, before changing the
+search.
+
+```sh
+staged=crates/search/tests/staged/principal_variation_search
+active=crates/search/src/tests/principal_variation_search
+git apply --check "$staged/activate.patch"
+git apply "$staged/activate.patch"
+cp "$staged/first_replies.rs" "$active/first_replies.rs"
+cmp "$staged/first_replies.rs" "$active/first_replies.rs"
+git apply --reverse --check "$staged/activate.patch"
+shasum -a 256 "$staged/activate.patch" "$staged/first_replies.rs" \
+  "$active.rs" "$active/plays.rs" "$active/first_replies.rs"
+```
+
+Compare the activated bytes with the three destination digests. If either
+patch destination has drifted, raise it with the coordinator before
+altering the staged check.
+
+| Path | SHA-256 |
+|---|---|
+| Staged `activate.patch` | `2534ff23f9940b2680b5d034002520ae2269c95a28b665fe428823707c9e4557` |
+| Staged `first_replies.rs` | `ef2d2ddf37a9ee4881375b4c83832d5f48526eabe589288cf02f0fb0c09926dc` |
+| Active `principal_variation_search.rs` | `2ff8434bb6d3424c07d6130b1ba01f3942dd4f23dfb5ab709a94dba790fdfe6c` |
+| Active `principal_variation_search/plays.rs` | `7d86920c55e829507b0c135f06eda933d9b17e0e315edb80d8f651090babf115` |
+| Active `principal_variation_search/first_replies.rs` | `ef2d2ddf37a9ee4881375b4c83832d5f48526eabe589288cf02f0fb0c09926dc` |
+
+```sh
+cargo test --locked -p search --lib principal_variation_search
+```
+
+The command on retained search must fail the live play observation at the
+eight overlay sites. The rule check and other principal variation search
+tests should pass. The live observation returns its first error. For the
+full census in a disposable copy, collect the first-reply mismatches from
+`check_below` and `check_one_search` and fail at the end of
+`each_staged_node_plays_what_the_rule_says_in_each_search`. Leave all other
+errors immediate. Compare the unique node and move pairs in each check
+with the keys of `first-replies.tsv`, in both table starts.
+
+Before relying on the successor, run the same test command and census on
+the real candidate in a disposable copy with the original checks. It must
+differ at exactly those same eight pairs, with the score and bounds checks
+passing. On the candidate with the successor active, exercise a wrong named
+reply, the losing capture at each quiet site with one reply still played,
+and a second reply at an affected site. Show the individual failures and a
+passing run on the intact candidate. Record the revision, each fault,
+command and diagnostic on fisher-qda.3.
+
+If the candidate is kept, its pull request retires the old first-reply
+checks by activating this patch. The original eight values remain in
+`plays.tsv` as the overlay's input and for reproducing the retained
+derivation. The overlay supplies the active first-reply requirement at
+those sites. Keep both TSVs byte for byte. If the order is dropped, the
+retained revision keeps its existing reader and checks.

@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{
     history::History,
-    move_order::{KillerMoves, ordered_moves, piece_taken},
+    move_order::{KillerMoves, MoveOrder, ordered_moves, piece_taken},
     tests::{
         comparison::{move_text, score_value, seen_from_root},
         plain_minimax::{Horizon, past_the_horizon_answer},
@@ -114,7 +114,14 @@ impl<'a> Replay<'a> {
         }
         // Fresh memory, every move eligible, no table and no tablebase.
         let legal = root.legal_moves();
-        let mut ordered = ordered_moves(root, &legal, &[], KillerMoves::default(), None, None);
+        let mut ordered = ordered_moves(
+            root,
+            &legal,
+            &[],
+            KillerMoves::default(),
+            None,
+            MoveOrder::Root(None),
+        );
         let mut ranked = Vec::new();
         while let Some(play) = self.next_play()? {
             let (from, movement, below) = self.play(play, None)?;
@@ -351,8 +358,15 @@ impl<'a> Replay<'a> {
         let ply = usize::from(frame.ply);
         let legal = position.legal_moves();
         let killers = self.killers.get(ply).copied().unwrap_or_default();
-        let ordered: Vec<_> =
-            ordered_moves(position, &legal, &[], killers, None, Some(&self.history)).collect();
+        let ordered: Vec<_> = ordered_moves(
+            position,
+            &legal,
+            &[],
+            killers,
+            None,
+            MoveOrder::Inside(&self.history),
+        )
+        .collect();
         let mut best: Option<Best> = None;
         let mut tried = 0;
         while let Some(play) = self.next_play()? {

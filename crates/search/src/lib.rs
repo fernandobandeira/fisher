@@ -755,7 +755,7 @@ fn search_root_attempt(
         previous,
         KillerMoves::default(),
         table_move,
-        Some(progress.history),
+        move_order::MoveOrder::Root(Some(progress.history)),
     );
     let mut table_order = Vec::new();
     if ranks.is_some() {
@@ -1009,7 +1009,7 @@ fn search(
         previous,
         killers,
         table_move,
-        Some(progress.history),
+        move_order::MoveOrder::Inside(progress.history),
     );
     let mut improved_move = None;
     let mut origin = lower.map_or(ScoreOrigin::Unresolved, |_| ScoreOrigin::Tablebase);
@@ -1054,11 +1054,11 @@ fn search(
                 || matches!(priority, MovePriority::History(_)))
             .then_some(index);
             best.table_order = if priority == MovePriority::Table {
-                let without_table = if previous_reply.is_some() {
-                    MovePriority::Remembered
-                } else {
-                    capture_priority(position, movement)
-                };
+                let without_table = move_order::priority_without_table(
+                    position,
+                    movement,
+                    previous_reply.is_some(),
+                );
                 Some(tie_order(index, without_table))
             } else {
                 None
@@ -1260,7 +1260,14 @@ fn quiescence(
     if best >= beta {
         return Ok(progress.scored(best, origin));
     }
-    let ordered = ordered_moves(position, &moves, &[], KillerMoves::default(), None, None);
+    let ordered = ordered_moves(
+        position,
+        &moves,
+        &[],
+        KillerMoves::default(),
+        None,
+        move_order::MoveOrder::Quiescence,
+    );
     let mut reply = Vec::new();
     for (_, movement, priority, _) in ordered {
         if !in_check && priority.is_quiet() {

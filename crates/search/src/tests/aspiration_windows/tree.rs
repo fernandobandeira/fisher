@@ -12,7 +12,10 @@ use super::{
 use crate::{
     CHECKMATE,
     history::History,
-    move_order::{KillerMoves, MoveKey, MovePriority, capture_priority, ordered_moves},
+    move_order::{
+        KillerMoves, MoveKey, MoveOrder, MovePriority, capture_priority, ordered_moves,
+        priority_without_table,
+    },
     tests::observer::{Attempt, Outcome, Reached, Record, TableBound, TableOffer},
 };
 
@@ -239,7 +242,7 @@ impl Tree<'_> {
             previous,
             KillerMoves::default(),
             hint,
-            Some(&self.history),
+            MoveOrder::Root(Some(&self.history)),
         )
         .map(|(legal, movement, _, prior)| {
             Ok((
@@ -622,7 +625,7 @@ impl Tree<'_> {
             previous,
             killers,
             hint,
-            Some(&self.history),
+            MoveOrder::Inside(&self.history),
         );
         let mut cursor = 0;
         for (legal, movement, priority, prior) in ordered {
@@ -654,10 +657,10 @@ impl Tree<'_> {
                 window.improved = Some(MoveKey::from(&movement));
                 break;
             }
-            let before_table = if prior.is_some() {
-                MovePriority::Remembered
+            let before_table = if priority == MovePriority::Table {
+                priority_without_table(position, movement, prior.is_some())
             } else {
-                capture_priority(position, movement)
+                priority
             };
             window.consider((legal, movement, priority, before_table), score, may_tie);
         }

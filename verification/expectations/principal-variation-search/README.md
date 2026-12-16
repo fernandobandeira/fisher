@@ -28,7 +28,7 @@ test and decide no result.
 | [`narrow-windows.tsv`](narrow-windows.tsv) | 170 nodes, each reached by one move from one of ten roots, with its score from its side to move at a remaining depth of 2 or 3, entered one ply below a root. |
 | [`nodes.tsv`](nodes.tsv) | Seven nodes, with every move's score and the searches the rule makes of their moves, in order, with their bounds. |
 | [`plays.tsv`](plays.tsv) | For each move of the seven nodes, what each of its searches must play one ply below it, every reply's score, and the table entry that answers the first search of one move and not its second. |
-| [`first-replies.tsv`](first-replies.tsv) | The eight first replies of `plays.tsv` that change when losing captures come last. Staged, not active. |
+| [`first-replies.tsv`](first-replies.tsv) | The eight first replies of `plays.tsv` that change when losing captures come last. Read by the fisher-qda.3 trial. |
 | [`first_replies.py`](first_replies.py) | Writes `first-replies.tsv`. `--check` exits 1 if it differs, or if anything else would change. |
 | [`tablebase-bound.tsv`](tablebase-bound.tsv) | One node whose lower bound a tablebase win raises before its first move, with the searches the rule makes of its moves. |
 | [`tablebase.py`](tablebase.py) | Writes `tablebase-bound.tsv`. `--check` exits 1 if it differs. |
@@ -773,9 +773,11 @@ with the owner; nothing here touches them.
 
 ## Activation
 
-For fisher-qda.3, follow the [first-reply activation guide](../../../crates/search/tests/staged/principal_variation_search/README.md#activation).
-Only `activate.patch` and `first_replies.rs` are needed. Leave the active
-`observed.rs` in place.
+The fisher-qda.3 trial applies the staged patch and registers the copied
+module following the [first-reply activation guide](../../../crates/search/tests/staged/principal_variation_search/README.md#activation).
+The active reader uses `first-replies.tsv` at the eight approved sites.
+Both TSVs retain the staged bytes. The active `observed.rs` keeps its
+probe timeout wrapper.
 
 ### Original activation for fisher-2a6.2
 

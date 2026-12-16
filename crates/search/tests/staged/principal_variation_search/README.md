@@ -3,7 +3,8 @@
 D197 changes eight first-reply requirements for the D196 move order inside
 the depth. The [expectation README](../../../../../verification/expectations/principal-variation-search/README.md#first-repliestsv)
 records the independent derivation and the approved sites.
-`first_replies.rs` and `activate.patch` are dormant until fisher-qda.3.
+`first_replies.rs` and `activate.patch` record the staged activation. The
+fisher-qda.3 trial uses the copied module in the active test directory.
 
 The patch registers the module and changes the shared reader and
 comparisons in `plays.rs`. Both observation tests already call those
@@ -17,10 +18,10 @@ and 45 first-reply requirements, 41 by name and four by class.
 
 ## Activation
 
-Start on the retained branch after fisher-qda.1, fisher-qda.2 and
-fisher-qda.5 have landed. Verify all digests under **Digests** in the
-expectation README. From the repository root, reproduce the retained and
-successor values with python-chess 1.11.2.
+To reproduce the current activation before production changes, start from
+the verifier commit `553f851d` on retained `main` at `8afc2b59`. Verify all
+digests under **Digests** in the expectation README. From the repository root,
+reproduce the retained and successor values with python-chess 1.11.2.
 
 ```sh
 evidence=verification/expectations/principal-variation-search

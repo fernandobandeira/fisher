@@ -445,8 +445,9 @@ records the five digests for the original activation.
 
 These files have path changes relative to `571df96f`. All other files
 in the reviewed table retain their digests at the relocated paths.
-For activation from this tree, compare the copy of `observed.rs` with
-its relocated source byte for byte.
+The digest for [`observed.rs`](observed.rs) identifies the historical test
+source. The [active test](../../../crates/search/src/tests/principal_variation_search/observed.rs)
+has included `with_probe_timeout` since `1d70882a`. Keep that wrapper.
 
 | Repository-root path | SHA-256 |
 |---|---|
@@ -772,22 +773,23 @@ with the owner; nothing here touches them.
 
 ## Activation
 
-[`observed.rs`](observed.rs) needs a search that asks with bounds one
-point apart, so it is not compiled on main. The candidate, before it
-changes the search:
+For fisher-qda.3, follow the [first-reply activation guide](../../../crates/search/tests/staged/principal_variation_search/README.md#activation).
+Only `activate.patch` and `first_replies.rs` are needed. Leave the active
+`observed.rs` in place.
 
-1. Copies `observed.rs` unchanged to
-   `crates/search/src/tests/principal_variation_search/observed.rs`, and
-   shows it unchanged with
-   `cmp verification/expectations/principal-variation-search/observed.rs crates/search/src/tests/principal_variation_search/observed.rs`
-   and its SHA-256 against "Digests".
-2. Adds `mod observed;` beside the other modules of
-   `crates/search/src/tests/principal_variation_search.rs`.
+### Original activation for fisher-2a6.2
 
-No patch is needed: the record of "The record" is on main. The
-`records.patch` of the previous staging is gone with it.
+At `7227b198`, the candidate copied the staged `observed.rs` unchanged
+and registered it with `mod observed;` in `principal_variation_search.rs`.
+To verify that historical comparison, run these commands from the
+repository root. Both paths at that revision identify the same Git blob.
 
-Then `observed.rs` checks:
+```sh
+git rev-parse 7227b198:expectations/principal-variation-search/observed.rs
+git rev-parse 7227b198:crates/search/src/tests/principal_variation_search/observed.rs
+```
+
+The following checks and results describe that original activation.
 
 | Test | What would prove the candidate wrong |
 |---|---|

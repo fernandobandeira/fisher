@@ -25,7 +25,7 @@ from guard_processes import (
     DIAGNOSTIC_COVERAGE, LIST_CAPTURE, LOG_LINES, LOOKUP_ORDER, OUTER,
     OUTPUT, PEER_SETUP, PUBLISHED, QUOTE_PEER, QUOTE_SEARCH, REQUESTS, SUPERVISOR_ERRORS,
     TERM, TERMINATING, WATCH_DIAGNOSTICS,
-    FixtureError, Guards, World, guard_budget, watchdog,
+    STDERR_COMPILER, STDERR_ROWS, STDERR_TRACE, FixtureError, Guards, StderrReview, World, guard_budget, watchdog,
 )
 
 
@@ -58,6 +58,8 @@ class Case:
 
     def linux_completion(self, label):
         """Return the mock acknowledgement and status for this child alone."""
+        if self.name in STDERR_ROWS:
+            return False, 1 if self.name in STDERR_TRACE else -9
         if "search-no-confirm-9" in self.events and label == "search":
             return False, -9
         if "peer-no-confirm-9" in self.events and label == self.scope:
@@ -77,7 +79,8 @@ def load_cases():
         "guard-cancellation-review.tsv", "5f48e322d08dae59318ab185b1f9baa0b6ac903c", 16, 22) + load_file(
         "guard-cancellation-supervisor.tsv", "8df884db597e518989ae5718009e68e8b33af486", 15, 31) + load_file(
         "guard-cancellation-diagnostics.tsv", "fb4e3aefaa8335debacf7780379cc161fbcac6dd", 16, 22) + load_file(
-        "guard-cancellation-active.tsv", "db3b246b600d7374864d040f1bcb27f66338dbad", 6, 17)
+        "guard-cancellation-active.tsv", "db3b246b600d7374864d040f1bcb27f66338dbad", 6, 17) + load_file(
+        "guard-cancellation-stderr.tsv", "a3744b7dfebf9c0a75da56d5ed6aec941bab1ac3", 4, 8)
 
 
 def load_file(name, blob, rows, combinations):
@@ -379,6 +382,10 @@ def watch_diagnostic_boundaries(w):
 
 # Use explicit row dispatch. A new row must choose its guard entry point.
 GROUPS = (
+    ("stderr-review", {
+        "stderr-ready": "coverage", "stderr-partial": "coverage",
+        "stderr-trace": "coverage", "stderr-trace-stop": "coverage",
+    }),
     ("active-review", {
         "active-search": "coverage", "active-search-failure": "coverage",
         "overlap-success": "coverage", "overlap-failure": "coverage",
@@ -809,6 +816,15 @@ def observe(w):
     handlers_restored = all(all(snapshot.values()) for _scope, snapshot in w.handler_scopes)
     statuses, claims = observed_status(w, status_message, w.error)
     causes = diagnostic_causes(w, message) if w.case.name in DIAGNOSTIC_COVERAGE | ACTIVE_DENIED else issue_names(w, message)
+    if w.case.name in STDERR_ROWS:
+        samples = {"compiler-error": STDERR_COMPILER[0], "compiler-detail": STDERR_COMPILER[1]}
+        lines = stderr.splitlines()
+        original = [name for line in lines for name, value in samples.items() if line == value]
+        headers = sum(line.startswith("Traceback (most recent call last):") for line in lines)
+        exceptions = lines.count("RuntimeError: sample fault 804")
+        if headers == exceptions:
+            original.extend(["sampler-traceback"] * headers)
+        causes = original + causes
     observed = Observed(result, statuses, causes,
                         replay=replay, lock=lock,
                         callback_safe=not (w.signals.raised or w.signals.reentered),
@@ -1339,9 +1355,66 @@ def active_observations(w, observed):
     return diffs
 
 
+def stderr_observations(w, observed):
+    if w.case.name not in STDERR_ROWS:
+        return {}
+    differences = {}
+    expected_exit = 1 if w.case.name in STDERR_TRACE else -9
+    if w.entry_calls != 1 or len(w.children) != 1 or w.children[0].label != "bench":
+        raise FixtureError("the actual coverage owner must run one simulated bench supervisor")
+    child = w.children[0]
+    snapshot = w.guard_exit[child.pid]
+    if snapshot["status"] != expected_exit or not snapshot["reaped"]:
+        differences["reap"] = [[expected_exit, True], [snapshot["status"], snapshot["reaped"]]]
+    if not all(snapshot["streams"].values()):
+        differences["streams"] = ["closed at guard exit", snapshot["streams"]]
+    if w.code in {137, -9}:
+        differences["exit-code"] = ["guard failure without inferred Cargo status", w.code]
+    if w.lock_phases != [False, True]:
+        differences["outside-waiter"] = [[False, True], w.lock_phases]
+    if w.owner_signal_calls:
+        differences["owner-signal"] = [[], w.owner_signal_calls]
+    if w.case.name in STDERR_TRACE:
+        events = [event[0] for event in w.stderr_events]
+        wanted = (["publication", "owner-report", "traceback", "exit"]
+                  if "trace-later" in w.case.events else ["publication", "traceback", "exit", "owner-report"])
+        if events != wanted:
+            raise FixtureError("helper publication or traceback missed its scheduled boundary: " + repr(w.stderr_events))
+        if not w.helper_trace or any(entry[2] for entry in w.stderr_events if entry[0] == "publication"):
+            raise FixtureError("expected the real sampler exception before launcher setup")
+        if w.nested_children or len(w.launches) != 1:
+            differences["inner-launch"] = [[], w.launches[1:]]
+        else:
+            observed.effects.add("no-launch")
+        text = w.stderr.getvalue().splitlines()
+        header = sum(line.startswith("Traceback (most recent call last):") for line in text)
+        detail = text.count("RuntimeError: sample fault 804")
+        if [header, detail] != [1, 1]:
+            differences["traceback-once"] = [[1, 1], [header, detail]]
+        elif next(i for i, line in enumerate(text) if line.startswith("Traceback (most recent call last):")) > text.index(
+                "RuntimeError: sample fault 804"):
+            differences["traceback-order"] = ["header before exception", "exception before header"]
+    else:
+        open_writer = w.case.input.endswith("-open")
+        if w.stderr_events != [("exit", -9, open_writer)] or w.writer_retained_at_exit != open_writer:
+            raise FixtureError("the missing report did not occur with the staged stderr writer state")
+        if w.case.name == "stderr-partial":
+            before = b"".join(data for _call, exited, data in w.stderr_reads if not exited)
+            if before.decode() != "\n".join(STDERR_COMPILER):
+                raise FixtureError("the owner did not read the pending partial diagnostic while the helper was live")
+            if w.partial_output_at_exit.count(STDERR_COMPILER[0]) != 1:
+                differences["line-before-exit"] = [1, w.partial_output_at_exit.count(STDERR_COMPILER[0])]
+        elif any(data for _call, exited, data in w.stderr_reads if not exited):
+            raise FixtureError("the ready diagnostic was read before the helper's staged exit")
+    if w.forced_unwind or w.blocked:
+        observed.effects.discard("prompt")
+    return differences
+
+
 def check_case(case, method):
     with TemporaryDirectory(prefix="fisher-guard-fixture-") as directory, ExitStack() as stack:
-        world = World(Guards(SCRIPTS), case, method, Path(directory))
+        fixture = StderrReview if case.name in STDERR_ROWS else World
+        world = fixture(Guards(SCRIPTS), case, method, Path(directory))
         with guard_budget(world):
             world.entry(OPERATIONS[method], stack)
         verify_injection_phase(world)
@@ -1350,7 +1423,7 @@ def check_case(case, method):
         verify_review_injection(world)
         observed, _message = observe(world)
         extra = (supervisor_observations(world, observed) | diagnostic_observations(world, observed, _message)
-                 | active_observations(world, observed))
+                 | active_observations(world, observed) | stderr_observations(world, observed))
         differences = compare(case, observed, path_encountered=41 in world.paths_seen) | extra
         if world.forced_unwind:
             differences["simulated wait"] = ["completed within the fixture schedule", world.forced_unwind]

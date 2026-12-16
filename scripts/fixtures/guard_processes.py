@@ -39,6 +39,11 @@ ACTIVE_SEARCH = {"active-search", "active-search-failure"}
 ACTIVE_OVERLAP = {"overlap-success", "overlap-failure"}
 ACTIVE_DENIED = {"active-denied", "terminal-denied"}
 ACTIVE_ROWS = ACTIVE_SEARCH | ACTIVE_OVERLAP | ACTIVE_DENIED
+STDERR_TRACE = {"stderr-trace", "stderr-trace-stop"}
+STDERR_ROWS = {"stderr-ready", "stderr-partial"} | STDERR_TRACE
+STDERR_COMPILER = ("error[E0308]: mismatched types", "expected u8, found bool")
+PIPE_SELECT = select.select
+OUTER.update(STDERR_ROWS)
 MEMBER_DENIAL = DENIAL_CLUSTER | ACTIVE_DENIED
 SUPERVISOR_ERRORS = DENIAL_CLUSTER | {"final-reap", "read-error", "raw-mismatch"}
 WATCH_DIAGNOSTICS = {"watch-one", "watch-killed"}
@@ -212,6 +217,7 @@ class Child:
         self.ack_fd = None
         self.request_fd = None
         self.details_fd = None
+        self.supervisor_stderr_fd = None
         self.requested_cleanup = False
         self.cleanup_started = False
         self.partial_writer = None
@@ -1477,8 +1483,9 @@ class World:
         fds = kwargs.get("pass_fds", ())
         linux_wrapper = len(command) > 3 and Path(command[2]).name == "heavy_check.py"
         if linux_wrapper:
-            count = int(command[7])
-            command = command[8 + count:]
+            supervisor_stderr_fd = int(command[7])
+            count = int(command[8])
+            command = command[9 + count:]
         is_supervisor = len(command) > 3 and Path(command[2]).name == "mutation_watchdog.py"
         if is_supervisor:
             label = "supervisor"
@@ -1530,7 +1537,11 @@ class World:
             copy.mkdir()
             self.targets[label] = copy / "target"
         if linux_wrapper:
-            confirmation_fd, request_fd, details_fd = fds[1:]
+            confirmation_fd, request_fd, details_fd = fds[1:4]
+            if supervisor_stderr_fd >= 0:
+                if supervisor_stderr_fd not in fds[4:]:
+                    raise FixtureError("the helper diagnostics descriptor was not passed to the helper")
+                child.supervisor_stderr_fd = os.dup(supervisor_stderr_fd)
             child.ack, child.ack_fd = ack, os.dup(confirmation_fd)
             child.request_fd = os.dup(request_fd)
             self.confirmation_pipes[self.pipe_reads.pop(confirmation_fd)] = child
@@ -1699,12 +1710,227 @@ class World:
                 if child.details_fd is not None:
                     os.close(child.details_fd)
                     child.details_fd = None
+                if child.supervisor_stderr_fd is not None:
+                    os.close(child.supervisor_stderr_fd)
+                    child.supervisor_stderr_fd = None
                 if child.partial_writer is not None:
                     os.close(child.partial_writer)
                     child.partial_writer = None
             if self.lock_fd is not None:
                 self.check_lock_after_exit()
 
+
+class ReviewStderrPipe(HeldStderr):
+    """An actual private pipe with finite fixture writes and a nonblocking reader."""
+
+    def __init__(self, world, child):
+        super().__init__(world, child)
+        self.content.clear()
+        os.set_blocking(self.read_fd, False)
+        os.set_blocking(self.write_fd, False)
+
+    def write_bytes(self, data):
+        if os.write(self.write_fd, data) != len(data):
+            raise FixtureError("the private stderr pipe did not accept the finite sample")
+
+    def ready(self):
+        self.world.advance_stderr(self.child, "readiness")
+        return bool(PIPE_SELECT([self.read_fd], [], [], 0)[0])
+
+    def on_held_read(self, _boundary):
+        self.world.tick("stderr writer remains silent")
+
+    def raw_read(self, size, boundary="stderr.raw-read"):
+        try:
+            data = os.read(self.read_fd, size)
+        except BlockingIOError:
+            if self.nonblocking:
+                raise
+            self.world.block("read requires bytes from the silent stderr writer")
+        self.world.stderr_reads.append((boundary, self.child.exited, data))
+        return data
+
+    def readline(self, size=-1):
+        # A blocking readline is detectable without allowing the fixture to block.
+        line = bytearray()
+        while size < 0 or len(line) < size:
+            data = self.raw_read(1, "stderr.readline")
+            line.extend(data)
+            if data in {b"", b"\n"}:
+                break
+        return line.decode("utf-8")
+
+
+class StderrReview(World):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.stderr_reads = []
+        self.stderr_events = []
+        self.helper_trace = b""
+        self.trace_data = None
+        self.trace_fd = None
+        self.partial_output_at_exit = None
+        self.outside_stderr_writer = None
+        self.writer_retained_at_exit = False
+
+    def entry(self, operation, patched):
+        try:
+            super().entry(operation, patched)
+        finally:
+            if self.trace_fd is not None:
+                os.close(self.trace_fd)
+            if self.outside_stderr_writer is not None:
+                os.fstat(self.outside_stderr_writer)
+                self.writer_retained_at_exit = True
+                os.close(self.outside_stderr_writer)
+
+    def initial_exit(self, _label):
+        return False  # The schedules make the exited child independently observable.
+
+    def coverage_streams(self, child, _kwargs):
+        if child.label != "bench" or child.stderr is None:
+            raise FixtureError("the real bench owner must request stderr")
+        child.stderr.close()
+        child.stderr = ReviewStderrPipe(self, child)
+
+    def launch(self, argv, **kwargs):
+        child = super().launch(argv, **kwargs)
+        if child.label != "bench" or child.ack_fd is None:
+            raise FixtureError("the stderr schedule requires the actual Linux bench helper")
+        child.ack = False
+        original_poll, original_wait = child.poll, child.wait
+
+        def poll():
+            self.advance_stderr(child, "poll")
+            return original_poll()
+
+        def wait(timeout=None):
+            self.advance_stderr(child, "wait")
+            if not child.exited:
+                if timeout is None:
+                    self.block("wait requires a ready stderr or confirmation observation")
+                self.clock.sleep(timeout)
+                raise subprocess.TimeoutExpired(child.args, timeout)
+            return original_wait(timeout)
+
+        child.poll, child.wait = poll, wait
+        if self.case.name in STDERR_TRACE:
+            self.start_failed_helper(child)
+            if "trace-ready" in self.case.events:
+                self.finish_trace(child)
+        else:
+            compiler = "\n".join(STDERR_COMPILER)
+            if self.case.name == "stderr-ready":
+                child.stderr.write_bytes((compiler + "\n").encode())
+                self.end_without_report(child)
+            else:
+                child.stderr.write_bytes(compiler.encode())
+        return child
+
+    def open_confirmation(self, fd, mode, **options):
+        stream = super().open_confirmation(fd, mode, **options)
+        if mode == "rb" and fd in self.pipe_writers:
+            original_read = stream.read
+
+            def read(size):
+                data = original_read(size)
+                if data and ("owner-report",) not in self.stderr_events:
+                    self.stderr_events.append(("owner-report",))
+                return data
+
+            stream.read = read
+        return stream
+
+    def end_without_report(self, child):
+        if self.case.input.endswith("-open"):
+            self.outside_stderr_writer = os.dup(child.stderr.write_fd)
+        child.stderr.finish()
+        self.stderr_events.append(("exit", -9, self.outside_stderr_writer is not None))
+        child.offer_exit(-9)
+
+    def advance_stderr(self, child, _operation):
+        if child.exited:
+            return
+        if self.case.name == "stderr-partial" and self.stderr_reads:
+            self.partial_output_at_exit = self.stderr.getvalue()
+            self.end_without_report(child)
+        if self.trace_data is not None and ("owner-report",) in self.stderr_events:
+            self.finish_trace(child)
+
+    def start_failed_helper(self, child):
+        inner = World(self.g, self.case, "inner", self.root)
+        fault = RuntimeError("sample fault 804")
+
+        def fail_sampler(adopter_pid=None):
+            if adopter_pid != 12345:
+                raise FixtureError("Linux helper did not reach sampler setup")
+            inner.deliver("sampler", phase={"boundary": "sampler setup", "children": len(inner.children)})
+            raise fault
+
+        def record_write(fd, data):
+            if fd != child.ack_fd:
+                raise FixtureError("helper used the wrong private publication fd")
+            self.stderr_events.append(("publication", json.loads(data), len(inner.children)))
+            return os.write(fd, data)
+
+        def duplicate(fd):
+            if fd != 2:
+                raise FixtureError("the helper did not duplicate its original stderr")
+            return os.dup(child.stderr.write_fd)
+
+        def redirect(fd, destination):
+            if destination != 2 or self.trace_fd is not None:
+                raise FixtureError("the helper did not redirect stderr to its private file")
+            self.trace_fd = os.dup(fd)
+
+        inner.mock_workload = fail_sampler
+        helper_stderr_fd, child.supervisor_stderr_fd = child.supervisor_stderr_fd, None
+        try:
+            with ExitStack() as stack:
+                token = self.g.h.CURRENT_STOP.set(None)
+                stack.callback(self.g.h.CURRENT_STOP.reset, token)
+                inner.instrument(stack)
+                stack.enter_context(patch.object(self.g.h.os, "write", record_write))
+                stack.enter_context(patch.object(self.g.h.os, "dup", duplicate))
+                stack.enter_context(patch.object(self.g.h.os, "dup2", redirect))
+                try:
+                    self.g.h.linux_workload_entry(
+                        self.lock_fd, child.ack_fd, child.request_fd,
+                        child.details_fd, helper_stderr_fd if helper_stderr_fd is not None else -1,
+                        (self.targets[child.label],), child.args,
+                    )
+                except RuntimeError as error:
+                    if error is not fault:
+                        raise
+                    self.trace_data = traceback.format_exc().encode()
+                else:
+                    raise FixtureError("expected the real helper sampler exception to escape")
+        finally:
+            self.handler_scopes.append(("stderr-linux-helper", inner.handlers_snapshot()))
+            self.delivered.extend(inner.delivered)
+            self.delivery_phases.update(inner.delivery_phases)
+            self.signals.raised.extend(inner.signals.raised)
+            self.signals.reentered.extend(inner.signals.reentered)
+            self.nested_children.extend(inner.children)
+            self.launches.extend(inner.launches)
+            self.actions.extend(inner.actions)
+            # The simulated interpreter closes the private publication pipe on exit.
+            os.close(child.ack_fd)
+            child.ack_fd = None
+
+    def finish_trace(self, child):
+        self.helper_trace, self.trace_data = self.trace_data, None
+        if self.trace_fd is None:
+            child.stderr.write_bytes(self.helper_trace)
+        else:
+            if os.write(self.trace_fd, self.helper_trace) != len(self.helper_trace):
+                raise FixtureError("the private helper file lost traceback bytes")
+            os.close(self.trace_fd)
+            self.trace_fd = None
+        self.stderr_events.append(("traceback", len(self.helper_trace)))
+        child.stderr.finish()
+        self.stderr_events.append(("exit", 1, False))
+        child.offer_exit(1)
 
 def watchdog(w, stack):
     def environment(*args):

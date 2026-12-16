@@ -3,7 +3,7 @@
 
 import argparse
 from collections import defaultdict
-from contextlib import contextmanager, redirect_stderr
+from contextlib import ExitStack, contextmanager, redirect_stderr
 from contextvars import ContextVar
 from decimal import Decimal, InvalidOperation
 from io import StringIO
@@ -20,7 +20,7 @@ from unittest.mock import MagicMock, patch
 
 sys.dont_write_bytecode = True
 from heavy_check import (
-    GuardFailure, WorkloadInterrupted, check_output, combine_errors, heavy_check_lock, preserve_cleanup,
+    GuardFailure, StderrFragment, WorkloadInterrupted, check_output, combine_errors, heavy_check_lock, preserve_cleanup,
     run, stop_signals, workload,
 )
 
@@ -229,13 +229,13 @@ def flag_problem(report, compiled, root):
             f"Move those flags to build.rustflags or {FLAGS_VARIABLE}, or add {LINK_DEAD_CODE} to them")
 
 
-def coverage_process(package, directory, root, output, stderr):
+def coverage_process(package, directory, root, output, stderr, *, supervisor_stderr=None):
     environment = {**os.environ, **coverage_environment(directory)}
     observed = COVERAGE_DIAGNOSTICS.get()
     return workload(
         coverage_command(package), targets=(directory.resolve(),), cwd=root, env=environment,
         observe=observed.record if observed is not None else None,
-        stdout=output, stderr=stderr, text=True, errors="replace",
+        stdout=output, stderr=stderr, text=True, errors="replace", supervisor_stderr=supervisor_stderr,
     )
 
 
@@ -249,24 +249,26 @@ def replay_diagnostics(lines, *, package=None):
     compiled = []
     malformed = None
     line_ended = True
-    for line in lines:
-        try:
-            arguments = compiler_arguments(line)
-        except ValueError as error:
-            if malformed is None:
-                malformed = CompilerDiagnostic(package, error)
-                observed = COVERAGE_DIAGNOSTICS.get()
-                if observed is not None:
-                    observed.record(malformed, defer=True)
-            continue
-        if arguments is None:
-            sys.stderr.write(line)
-            line_ended = line.endswith("\n")
-        else:
-            compiled.append(arguments)
-    if not line_ended:
-        print(file=sys.stderr)
-    sys.stderr.flush()
+    try:
+        for line in lines:
+            try:
+                arguments = None if isinstance(line, StderrFragment) else compiler_arguments(line)
+            except ValueError as error:
+                if malformed is None:
+                    malformed = CompilerDiagnostic(package, error)
+                    observed = COVERAGE_DIAGNOSTICS.get()
+                    if observed is not None:
+                        observed.record(malformed, defer=True)
+                continue
+            if arguments is None:
+                sys.stderr.write(line)
+                line_ended = line.endswith("\n")
+            else:
+                compiled.append(arguments)
+    finally:
+        if not line_ended:
+            print(file=sys.stderr)
+        sys.stderr.flush()
     return compiled, malformed
 
 
@@ -287,8 +289,19 @@ def coverage_result(process, output, diagnostics, root):
 
 
 def coverage_report(package, directory, root=ROOT):
-    with TemporaryFile() as output:
-        with coverage_process(package, directory, root, output, subprocess.PIPE) as process:
+    with ExitStack() as stack:
+        output = stack.enter_context(TemporaryFile())
+        supervisor_log = None
+        if sys.platform == "linux":
+            supervisor_log = stack.enter_context(TemporaryFile(mode="w+", encoding="utf-8", errors="replace"))
+
+            def replay_supervisor():
+                supervisor_log.seek(0)
+                replay_diagnostics(supervisor_log, package=package)
+
+            stack.enter_context(preserve_cleanup(replay_supervisor))
+        with coverage_process(package, directory, root, output, subprocess.PIPE,
+                              supervisor_stderr=supervisor_log) as process:
             diagnostics = replay_diagnostics(process.stderr_lines(), package=package)
             process.wait()
         return coverage_result(process, output, diagnostics, root)

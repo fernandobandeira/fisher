@@ -1,5 +1,6 @@
 """Serialize mutation and coverage runs across worktrees of the same user."""
 
+from array import array
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 import codecs
@@ -14,6 +15,7 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import termios
 from tempfile import TemporaryFile
 from time import monotonic, sleep
 from typing import NamedTuple, Optional, Union
@@ -28,6 +30,7 @@ STOP_SIGNALS = (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)
 CURRENT_STOP = ContextVar("heavy_check_stop", default=None)
 WAIT_SECONDS = 0.1
 COMPLETION_BYTES = 4096
+STDERR_CHUNK = 65536
 
 
 class GuardFailure(OSError):
@@ -302,7 +305,7 @@ def write_completion(fd, details_fd, completion, failure):
         pass
 
 
-def supervise_linux_workload(fd, drained_fd, request_fd, targets, command, *, details_fd=None):
+def supervise_linux_workload(fd, drained_fd, request_fd, targets, command, *, details_fd=None, stderr=None):
     child = None
     observed_status = None
     confirmed = False
@@ -316,7 +319,7 @@ def supervise_linux_workload(fd, drained_fd, request_fd, targets, command, *, de
             if requested or stop.signum is not None:
                 confirmed = True
                 return
-            child = subprocess.Popen(command, start_new_session=True, pass_fds=(fd,))
+            child = subprocess.Popen(command, start_new_session=True, pass_fds=(fd,), stderr=stderr)
 
             def cleanup():
                 nonlocal confirmed, observed_status
@@ -353,6 +356,31 @@ def supervise_linux_workload(fd, drained_fd, request_fd, targets, command, *, de
 
 class FinishWorkloadIO(Exception):
     """Let finalization report a terminal supervisor failure despite a held pipe."""
+
+
+class StderrFragment(str):
+    """Text from a terminal read that may end inside a compiler command."""
+
+
+def available_stderr(fd):
+    """Read at most the bytes currently queued, even if a writer keeps writing."""
+    os.set_blocking(fd, False)
+    count = array("i", [0])
+    try:
+        fcntl.ioctl(fd, termios.FIONREAD, count, True)
+    except OSError:
+        # Preserve a ready chunk even when the descriptor cannot report a count.
+        count[0] = STDERR_CHUNK
+    remaining = count[0]
+    while remaining > 0:
+        try:
+            data = os.read(fd, min(remaining, STDERR_CHUNK))
+        except BlockingIOError:
+            return
+        if not data:
+            return
+        remaining -= len(data)
+        yield data
 
 
 class ActiveWorkload:
@@ -439,23 +467,37 @@ class ActiveWorkload:
         decoder = io.IncrementalNewlineDecoder(
             codecs.getincrementaldecoder(stream.encoding)(errors=stream.errors), translate=True,
         )
+        fd = stream.fileno()
         pending = ""
+
+        def lines(data):
+            nonlocal pending
+            *complete, pending = (pending + decoder.decode(data, final=not data)).split("\n")
+            for line in complete:
+                yield line + "\n"
+
         with selectors.DefaultSelector() as ready:
             ready.register(stream, selectors.EVENT_READ)
-            while True:
-                self.check_io()
-                if not ready.select(WAIT_SECONDS):
-                    continue
-                self.check_io()
-                data = os.read(stream.fileno(), 65536)
-                pending += decoder.decode(data, final=not data)
-                while "\n" in pending:
-                    line, pending = pending.split("\n", 1)
-                    yield line + "\n"
-                if not data:
+            try:
+                while True:
+                    self.check_io()
+                    if not ready.select(WAIT_SECONDS):
+                        continue
+                    self.check_io()
+                    data = os.read(fd, STDERR_CHUNK)
+                    yield from lines(data)
+                    if not data:
+                        if pending:
+                            yield pending
+                        return
+            except (FinishWorkloadIO, WorkloadInterrupted):
+                if self.completion is not None:
+                    for data in available_stderr(fd):
+                        yield from lines(data)
+                    yield from lines(b"")
                     if pending:
-                        yield pending
-                    return
+                        yield StderrFragment(pending)
+                raise
 
 
 def close_process(process):
@@ -569,7 +611,7 @@ def confirm_workload(process, completion, request, stop):
 
 
 @contextmanager
-def workload(command, *, targets=(), observe=None, **kwargs):
+def workload(command, *, targets=(), observe=None, supervisor_stderr=None, **kwargs):
     """Keep the lock in the launcher and report a stop after cleanup and restoration."""
     lock = CURRENT_LOCK.get()
     if lock is None:
@@ -589,14 +631,19 @@ def workload(command, *, targets=(), observe=None, **kwargs):
                 request_fd, send_fd = os.pipe()
                 request = stack.enter_context(os.fdopen(send_fd, "wb"))
                 with os.fdopen(request_fd, "rb"):
+                    stderr_fd = supervisor_stderr.fileno() if supervisor_stderr is not None else -1
+                    descriptors = (lock.fd, write_fd, request_fd, details.fileno())
+                    if stderr_fd >= 0:
+                        descriptors += (stderr_fd,)
                     wrapper = [
                         sys.executable, "-B", __file__, str(lock.fd), str(write_fd), str(request_fd),
-                        str(details.fileno()), str(len(targets)), *(str(target) for target in targets), *command,
+                        str(details.fileno()), str(stderr_fd), str(len(targets)),
+                        *(str(target) for target in targets), *command,
                     ]
                     lock.check_stop(stop)
                     process = subprocess.Popen(
                         wrapper, start_new_session=True,
-                        pass_fds=(lock.fd, write_fd, request_fd, details.fileno()), **kwargs,
+                        pass_fds=descriptors, **kwargs,
                     )
             process.args = command
             lock.completions.append(completion)
@@ -662,10 +709,27 @@ def check_output(command, **kwargs):
     return run(command, check=True, stdout=subprocess.PIPE, **kwargs).stdout
 
 
+def linux_workload_entry(fd, drained_fd, request_fd, details_fd, stderr_fd, targets, command):
+    with ExitStack() as stack:
+        launcher_stderr = None
+        if stderr_fd >= 0:
+            # A traceback can follow the private report. Keep the helper's stderr
+            # independent of any full or held launcher pipe during the owner's reap.
+            try:
+                launcher_stderr = os.dup(2)
+                stack.callback(os.close, launcher_stderr)
+                os.dup2(stderr_fd, 2)
+            finally:
+                os.close(stderr_fd)
+        return supervise_linux_workload(
+            fd, drained_fd, request_fd, targets, command, details_fd=details_fd, stderr=launcher_stderr,
+        )
+
+
 if __name__ == "__main__":
-    fd, drained_fd, request_fd, details_fd, target_count, *arguments = sys.argv[1:]
+    fd, drained_fd, request_fd, details_fd, stderr_fd, target_count, *arguments = sys.argv[1:]
     target_count = int(target_count)
     targets = tuple(Path(path) for path in arguments[:target_count])
-    sys.exit(supervise_linux_workload(
-        int(fd), int(drained_fd), int(request_fd), targets, arguments[target_count:], details_fd=int(details_fd),
+    sys.exit(linux_workload_entry(
+        int(fd), int(drained_fd), int(request_fd), int(details_fd), int(stderr_fd), targets, arguments[target_count:],
     ))

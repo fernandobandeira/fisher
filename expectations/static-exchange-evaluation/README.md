@@ -212,11 +212,12 @@ nothing about that.
 
 The active tests in
 [`static_exchange_evaluation.rs`](../../crates/search/src/tests/static_exchange_evaluation.rs)
-compare all six root scores with the staged scores and with plain minimax
+compare all seven root scores with the staged scores and with plain minimax
 that looks past the horizon. The eligible-move check uses a single search
 at the stated depth and verifies the bounds and outcome at the position
 reached by the given path. It compares every recorded move there with the
-staged list, including how many times each move was played.
+staged list, including how many times each move was played. The four lists
+contain 25 moves in total.
 
 The other checks are in
 [`crates/search/tests/staged/static_exchange_evaluation/`](../../crates/search/tests/staged/static_exchange_evaluation/).
@@ -227,15 +228,20 @@ with its staged form byte for byte.
 
 | Module | When to activate | What it reads |
 |---|---|---|
-| `value` | With the first caller of the calculation | All 42 chosen rows, all 51 published rows and every capture value in the search cases |
+| `value` | With the first caller of the calculation | All 105 capture values across the 42 chosen rows, 51 published rows and 12 captures in the search cases |
 | `inside` | With the order inside the depth (fisher-qda.3) | The staged capture classes, reference score at the eligible site, and score reached only by a losing capture |
-| `quiescence` | With the order in quiescence search (fisher-qda.4) | The staged capture classes and eligible moves, with and without check |
+| `quiescence` | With the order in quiescence search (fisher-qda.4) | The staged capture classes and eligible moves at all three quiescence sites, including both in-check cases |
 
 For `value`, add a test-private `exchange_value(&Position, Move) -> i32`
 adapter in the parent test module that calls the candidate's calculation.
 The two ordering modules use the existing search and observer and can be
 registered independently. Evidence from the candidate, including the
 deliberate failures it must show, belongs on its ticket.
+
+For fisher-qda.4, also keep the retained capture order only in check in a
+disposable copy. The order check must reject the losing capture before the
+winning capture at `two-captures-in-check` while the score and eligible
+moves still agree.
 
 ### Compare the other search phase with the retained parent
 

@@ -26,3 +26,15 @@ A person reviews macro-generated exports and re-exports. The [crate interface ru
 - **Crate dependencies.** Each capability keeps a clear owner.
 - **Deep modules.** Callers use a small, deliberate interface.
 - **Development-only reference.** The reference can check engine behaviour independently of the engine.
+
+## Module names and parent imports
+
+`scripts/check` runs `cargo xtask interfaces` over regular `.rs` files under `crates/*/src` and `crates/*/tests`.
+
+- Module declarations with a final underscore-separated number or `part` followed by a number fail. Examples include `search_2`, `search_part3` and `part_2`. Names such as `sha256` and `mate_in_two` pass.
+- The names `helpers`, `utils`, `misc`, `common` and `support` fail, including as underscore suffixes. Tests can declare `common`, `support` and names ending in `_support` for shared fixtures.
+- Globs that import all items from a parent or ancestor fail outside tests, including `use super::*`, `use super::{*}` and `use super::super::*`. Name the items you need, as in `use super::{Position, Order}`. A glob from a named module, such as `use super::position::*`, is outside this rule.
+
+Integration tests may use parent globs. Under `src`, the exemption applies to `#[cfg(test)]` on a module or import and `#![cfg(test)]` at the start of a module or file. The check accepts a trailing comma in `cfg(test,)`. A file name alone never exempts code under `src`. Start dedicated test sources under `src` with `#![cfg(test)]` as required by the coverage check. The exemption for an out-of-line `mod` declaration covers the declaration itself. Its source file is classified independently. Compound `cfg` conditions and attributes on functions or `impl` blocks receive the ordinary source checks.
+
+The scan reads module names from `mod` declarations and skips comments, literals and macro token trees. Review macro-generated items and use the [module review questions](../process.md#reviewing-new-and-split-modules) to judge the boundary.

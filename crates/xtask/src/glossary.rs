@@ -181,7 +181,7 @@ fn identifier_segments(identifier: &str) -> Vec<String> {
     segments
 }
 
-fn is_keyword(word: &str) -> bool {
+pub(crate) fn is_keyword(word: &str) -> bool {
     // Strict and reserved Rust 2024 keywords. Weak keywords can be identifiers.
     const KEYWORDS: &str = "as break const continue crate else enum extern false fn for if impl in
         let loop match mod move mut pub ref return self Self static struct super trait true type

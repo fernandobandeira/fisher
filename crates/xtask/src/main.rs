@@ -1,5 +1,6 @@
 mod glossary;
 mod interfaces;
+mod rust_tokens;
 mod thin_binary;
 mod todos;
 

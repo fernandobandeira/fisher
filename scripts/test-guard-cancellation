@@ -25,7 +25,8 @@ from guard_processes import (
     DIAGNOSTIC_COVERAGE, LIST_CAPTURE, LOG_LINES, LOOKUP_ORDER, OUTER,
     OUTPUT, PEER_SETUP, PUBLISHED, QUOTE_PEER, QUOTE_SEARCH, REQUESTS, SUPERVISOR_ERRORS,
     TERM, TERMINATING, WATCH_DIAGNOSTICS,
-    STDERR_COMPILER, STDERR_ROWS, STDERR_TRACE, FixtureError, Guards, StderrReview, World, guard_budget, watchdog,
+    POSTLAUNCH_ROWS, STDERR_COMPILER, STDERR_ROWS, STDERR_TRACE, FixtureError, Guards, PostLaunchReview,
+    StderrReview, World, guard_budget, watchdog,
 )
 
 
@@ -60,6 +61,10 @@ class Case:
         """Return the mock acknowledgement and status for this child alone."""
         if self.name in STDERR_ROWS:
             return False, 1 if self.name in STDERR_TRACE else -9
+        if self.name in POSTLAUNCH_ROWS:
+            if "confirmed67" in self.events:
+                return True, 67
+            return False, 1 if "unconfirmed-EIO" in self.events else -9
         if "search-no-confirm-9" in self.events and label == "search":
             return False, -9
         if "peer-no-confirm-9" in self.events and label == self.scope:
@@ -80,7 +85,8 @@ def load_cases():
         "guard-cancellation-supervisor.tsv", "8df884db597e518989ae5718009e68e8b33af486", 15, 31) + load_file(
         "guard-cancellation-diagnostics.tsv", "fb4e3aefaa8335debacf7780379cc161fbcac6dd", 16, 22) + load_file(
         "guard-cancellation-active.tsv", "db3b246b600d7374864d040f1bcb27f66338dbad", 6, 17) + load_file(
-        "guard-cancellation-stderr.tsv", "a3744b7dfebf9c0a75da56d5ed6aec941bab1ac3", 4, 8)
+        "guard-cancellation-stderr.tsv", "a3744b7dfebf9c0a75da56d5ed6aec941bab1ac3", 4, 8) + load_file(
+        "guard-cancellation-postlaunch.tsv", "a54a8429e70cb19443812f7821efb1589b2566a0", 4, 7)
 
 
 def load_file(name, blob, rows, combinations):
@@ -382,6 +388,10 @@ def watch_diagnostic_boundaries(w):
 
 # Use explicit row dispatch. A new row must choose its guard entry point.
 GROUPS = (
+    ("post-launch-review", {
+        "postlaunch-missing": "coverage", "postlaunch-error": "coverage",
+        "postlaunch-confirmed": "coverage", "first-read-confirmed": "coverage",
+    }),
     ("stderr-review", {
         "stderr-ready": "coverage", "stderr-partial": "coverage",
         "stderr-trace": "coverage", "stderr-trace-stop": "coverage",
@@ -477,6 +487,8 @@ def issue_names(w, message):
     found = []
     for line in re.split(r"[;\n]|\s+and\s+(?=libproc could)", message, flags=re.I):
         lower = line.lower()
+        if w.case.name in POSTLAUNCH_ROWS and "supervisor" in lower and names_errno(lower, "EIO"):
+            found.append("supervisor-EIO")
         if re.search(r"(?:supervis|cleanup).*(?:unconfirmed|confirmation|did not finish cleanup)", lower):
             source = next((crate for crate in ("search", w.case.scope)
                            if re.search(r"\b" + re.escape(crate) + r"\b", lower)
@@ -816,7 +828,7 @@ def observe(w):
     handlers_restored = all(all(snapshot.values()) for _scope, snapshot in w.handler_scopes)
     statuses, claims = observed_status(w, status_message, w.error)
     causes = diagnostic_causes(w, message) if w.case.name in DIAGNOSTIC_COVERAGE | ACTIVE_DENIED else issue_names(w, message)
-    if w.case.name in STDERR_ROWS:
+    if w.case.name in STDERR_ROWS | POSTLAUNCH_ROWS:
         samples = {"compiler-error": STDERR_COMPILER[0], "compiler-detail": STDERR_COMPILER[1]}
         lines = stderr.splitlines()
         original = [name for line in lines for name, value in samples.items() if line == value]
@@ -1411,9 +1423,50 @@ def stderr_observations(w, observed):
     return differences
 
 
+def postlaunch_observations(w, observed):
+    if w.case.name not in POSTLAUNCH_ROWS:
+        return {}
+    differences = {}
+    case = w.case
+    if w.entry_calls != 1 or len(w.children) != 1 or w.children[0].label != "bench":
+        raise FixtureError("expected the real coverage owner and exactly one simulated bench supervisor")
+    child = w.children[0]
+    phase = w.delivery_phases.get(case.stop)
+    if phase is None:
+        return {"delivery-site": [case.stop, None]}
+    expected = {
+        "child_handle": child.pid, "reader_entered": case.stop == "first-read",
+        "queued_bytes": len(("\n".join(STDERR_COMPILER) + "\n").encode()),
+        "exited": True, "reads": 0, "accepted": TERM,
+    }
+    if phase != expected or w.owner_signal_calls != [int(TERM)]:
+        differences["delivery-site"] = [expected, phase]
+    snapshot = w.guard_exit[child.pid]
+    confirmed = "confirmed67" in case.events
+    raw_status = 67 if confirmed else 1 if "unconfirmed-EIO" in case.events else -9
+    if (snapshot["status"], snapshot["reaped"]) != (raw_status, True):
+        differences["supervisor-reap"] = [[raw_status, True], [snapshot["status"], snapshot["reaped"]]]
+    if not all(snapshot["streams"].values()):
+        differences["streams"] = ["closed at guard exit", snapshot["streams"]]
+    if w.writer_retained_at_exit != case.input.endswith("-open"):
+        raise FixtureError("the stderr writer did not have the staged lifetime")
+    if w.lock_phases != [confirmed, True]:
+        differences["outside-waiter"] = [[confirmed, True], w.lock_phases]
+    received = [json.loads(bytes.fromhex(data)) for label, data, _reaped in w.confirmation_reads if label == "bench" and data]
+    expected_reports = [w.published_report] if w.published_report is not None else []
+    if received != expected_reports:
+        differences["private-report"] = [expected_reports, received]
+    if w.error is not None or w.code is None or w.code in {0, -9, 67, 137}:
+        differences["owner-return"] = ["ordinary guard interruption return", [w.code, str(w.error)]]
+    if w.forced_unwind or w.blocked or not snapshot["reaped"]:
+        observed.effects.discard("prompt")
+    return differences
+
+
 def check_case(case, method):
     with TemporaryDirectory(prefix="fisher-guard-fixture-") as directory, ExitStack() as stack:
-        fixture = StderrReview if case.name in STDERR_ROWS else World
+        fixture = {**dict.fromkeys(STDERR_ROWS, StderrReview),
+                   **dict.fromkeys(POSTLAUNCH_ROWS, PostLaunchReview)}.get(case.name, World)
         world = fixture(Guards(SCRIPTS), case, method, Path(directory))
         with guard_budget(world):
             world.entry(OPERATIONS[method], stack)
@@ -1423,7 +1476,8 @@ def check_case(case, method):
         verify_review_injection(world)
         observed, _message = observe(world)
         extra = (supervisor_observations(world, observed) | diagnostic_observations(world, observed, _message)
-                 | active_observations(world, observed) | stderr_observations(world, observed))
+                 | active_observations(world, observed) | stderr_observations(world, observed)
+                 | postlaunch_observations(world, observed))
         differences = compare(case, observed, path_encountered=41 in world.paths_seen) | extra
         if world.forced_unwind:
             differences["simulated wait"] = ["completed within the fixture schedule", world.forced_unwind]

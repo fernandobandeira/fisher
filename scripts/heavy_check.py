@@ -682,7 +682,10 @@ def workload(command, *, targets=(), observe=None, supervisor_stderr=None, **kwa
         with preserve_cleanup(lambda: close_process(process)):
             try:
                 with preserve_cleanup(cleanup):
-                    stop.check()
+                    # Piped Linux coverage starts with stderr_lines, which checks
+                    # the stop and replays the finite bytes already queued.
+                    if completion is None or supervisor_stderr is None or process.stderr is None:
+                        stop.check()
                     try:
                         yield active
                     except FinishWorkloadIO:

@@ -1,5 +1,6 @@
 """Process-free subprocess, signal, and libproc fixtures for the guard check."""
 
+from array import array
 from collections import Counter
 from dataclasses import replace
 from contextlib import ExitStack, contextmanager, redirect_stderr, redirect_stdout
@@ -18,6 +19,7 @@ import selectors
 import signal
 import subprocess
 import sys
+import termios
 import traceback
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -43,7 +45,8 @@ STDERR_TRACE = {"stderr-trace", "stderr-trace-stop"}
 STDERR_ROWS = {"stderr-ready", "stderr-partial"} | STDERR_TRACE
 STDERR_COMPILER = ("error[E0308]: mismatched types", "expected u8, found bool")
 PIPE_SELECT = select.select
-OUTER.update(STDERR_ROWS)
+POSTLAUNCH_ROWS = {"postlaunch-missing", "postlaunch-error", "postlaunch-confirmed", "first-read-confirmed"}
+OUTER.update(STDERR_ROWS | POSTLAUNCH_ROWS)
 MEMBER_DENIAL = DENIAL_CLUSTER | ACTIVE_DENIED
 SUPERVISOR_ERRORS = DENIAL_CLUSTER | {"final-reap", "read-error", "raw-mismatch"}
 WATCH_DIAGNOSTICS = {"watch-one", "watch-killed"}
@@ -1931,6 +1934,67 @@ class StderrReview(World):
         child.stderr.finish()
         self.stderr_events.append(("exit", 1, False))
         child.offer_exit(1)
+
+class PostLaunchReview(StderrReview):
+    """Deliver one owner stop on either side of the handoff to bench stderr."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.reader_entered = False
+        self.published_report = None
+
+    def launch(self, argv, **kwargs):
+        child = World.launch(self, argv, **kwargs)
+        if child.label != "bench" or child.ack_fd is None:
+            raise FixtureError("expected the Linux bench supervisor and its private report pipe")
+        child.stderr.write_bytes(("\n".join(STDERR_COMPILER) + "\n").encode())
+        if self.case.input.endswith("-open"):
+            self.outside_stderr_writer = os.dup(child.stderr.write_fd)
+        child.stderr.finish()
+        if "confirmed67" in self.case.events:
+            self.published_report = [True, True, 67, None, False, None]
+        elif "unconfirmed-EIO" in self.case.events:
+            error = OSError(errno.EIO, os.strerror(errno.EIO))
+            self.published_report = [True, False, None, None, False, str(error)]
+        if self.published_report is not None:
+            os.write(child.ack_fd, json.dumps(self.published_report).encode() + b"\n")
+        for attr in ("ack_fd", "request_fd"):
+            os.close(getattr(child, attr))
+            setattr(child, attr, None)
+        child.offer_exit(child.status)
+        return child
+
+    def instrument(self, stack):
+        super().instrument(stack)
+        active_class = self.g.h.ActiveWorkload
+        initialize, stderr_lines = active_class.__init__, active_class.stderr_lines
+
+        def launched(active, *args):
+            initialize(active, *args)
+            if self.case.stop == "post-launch":
+                self.accept_owner_stop(active)
+
+        def reading(active):
+            self.reader_entered = True
+            if self.case.stop == "first-read":
+                self.accept_owner_stop(active)
+            yield from stderr_lines(active)
+
+        stack.enter_context(patch.object(active_class, "__init__", launched))
+        stack.enter_context(patch.object(active_class, "stderr_lines", reading))
+
+    def accept_owner_stop(self, active):
+        stop = self.g.h.CURRENT_STOP.get()
+        if self.children != [active.child] or stop is None or stop.signum is not None:
+            raise FixtureError("the owner stop missed its post-Popen boundary")
+        available = array("i", [0])
+        fcntl.ioctl(active.stderr.fileno(), termios.FIONREAD, available, True)
+        phase = {
+            "child_handle": active.pid, "reader_entered": self.reader_entered,
+            "exited": active.child.exited, "queued_bytes": available[0], "reads": len(self.stderr_reads),
+        }
+        self.deliver(self.case.stop, phase=phase)
+        phase["accepted"] = stop.signum
 
 def watchdog(w, stack):
     def environment(*args):

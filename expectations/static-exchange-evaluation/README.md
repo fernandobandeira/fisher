@@ -10,7 +10,7 @@ fisher. The base is `42546770c34e9bddeb78d8f864170f8377eddfa8`.
 | [`chosen.tsv`](chosen.tsv) | 42 captures, one or more for each hard case | Counted by hand, and worked out again by `exchange.py` |
 | [`published.tsv`](published.tsv) | 51 captures | Leorik's `see.epd`, and worked out again by `exchange.py` |
 | [`alone.tsv`](alone.tsv) | Three positions where a losing capture alone reaches the score | The Python reference of [`../past-the-horizon`](../past-the-horizon/README.md) |
-| [`eligible.tsv`](eligible.tsv) | Three positions with every move the search must try there | python-chess's legal moves and the same reference |
+| [`eligible.tsv`](eligible.tsv) | Four positions with every move the search must try there | python-chess's legal moves and the same reference |
 | [`exchange.py`](exchange.py) | The rule below, on python-chess 1.11.2 | Written for this ticket |
 | [`derive.py`](derive.py) | Writes the four value files | Written for this ticket |
 | [`LICENSE.leorik`](LICENSE.leorik) | The license of `see.epd` | Leorik |
@@ -182,6 +182,15 @@ piece), and the root's score with that move alone left out in that position.
 | `quiescence-search` | Quiescence search, not in check | Every capture and every promotion to a queen |
 | `quiescence-search-in-check` | Quiescence search, in check | Every legal move |
 | `inside-the-depth` | One ply of depth left | Every legal move |
+| `two-captures-in-check` | Quiescence search, in check, with a winning and a losing capture | Every legal move |
+
+The last position comes from review of fisher-qda.2 at `93e5d45d`.
+It adds a black pawn on a7 to `quiescence-search-in-check`. Black still
+has only `a2b4`. White can take the pawn with the king for 100, take the
+knight with the queen and lose the queen to the king for a net loss of
+600, or play `a6b7`. Ordering by the piece taken puts the knight first.
+The original position has only one capture, so it cannot show whether
+the search puts a losing capture before a winning one in check.
 
 In each, leaving out the losing capture leaves the root's score as it was. A
 check of the score cannot see that it is missing. A check of the moves played
@@ -198,6 +207,60 @@ search at the depth given, with all of these:
 
 Under a cutoff the search may leave moves unplayed, and these rows say
 nothing about that.
+
+## Checks in search
+
+The active tests in
+[`static_exchange_evaluation.rs`](../../crates/search/src/tests/static_exchange_evaluation.rs)
+compare all seven root scores with the staged scores and with plain minimax
+that looks past the horizon. The eligible-move check uses a single search
+at the stated depth and verifies the bounds and outcome at the position
+reached by the given path. It compares every recorded move there with the
+staged list, including how many times each move was played. The four lists
+contain 25 moves in total.
+
+The other checks are in
+[`crates/search/tests/staged/static_exchange_evaluation/`](../../crates/search/tests/staged/static_exchange_evaluation/).
+Verify the digests below before activation. Move each selected file
+unchanged into `crates/search/src/tests/static_exchange_evaluation/` and
+declare its module in `static_exchange_evaluation.rs`. Compare the file
+with its staged form byte for byte.
+
+| Module | When to activate | What it reads |
+|---|---|---|
+| `value` | With the first caller of the calculation | All 105 capture values across the 42 chosen rows, 51 published rows and 12 captures in the search cases |
+| `inside` | With the order inside the depth (fisher-qda.3) | The staged capture classes, reference score at the eligible site, and score reached only by a losing capture |
+| `quiescence` | With the order in quiescence search (fisher-qda.4) | The staged capture classes and eligible moves at all three quiescence sites, including both in-check cases |
+
+For `value`, add a test-private `exchange_value(&Position, Move) -> i32`
+adapter in the parent test module that calls the candidate's calculation.
+The two ordering modules use the existing search and observer and can be
+registered independently. Evidence from the candidate, including the
+deliberate failures it must show, belongs on its ticket.
+
+For fisher-qda.4, also keep the retained capture order only in check in a
+disposable copy. The order check must reject the losing capture before the
+winning capture at `two-captures-in-check` while the score and eligible
+moves still agree.
+
+### Compare the other search phase with the retained parent
+
+In disposable checkouts of the candidate and its immediate retained parent,
+add the same temporary test to `static_exchange_evaluation.rs`. For each
+site from `eligible()` and `alone()`, print the source table, site name,
+path and the UCI moves returned by `observed_moves(site)` in play order.
+The path length and the staged depth identify the phase. Use the same
+one-depth search conditions as the eligible-move check. Diff the printed
+lines for quiescence search on fisher-qda.3 and for the search inside the
+depth, including the root, on fisher-qda.4. Keep the moves in their
+recorded order, including repeats. Record both revisions and the result
+on the candidate ticket. The comparison judges each candidate against
+its own parent, including when fisher-qda.4 starts after a dropped order.
+
+In each candidate's disposable copy, swap two eligible plays in the
+search phase under comparison while keeping their membership. The trace
+comparison must detect the swap. Keep the temporary test and fault out of
+the candidate commit.
 
 ## What these files do not settle
 
@@ -224,13 +287,13 @@ Run `shasum -a 256 <path>` from this directory to check each file.
 
 | Path | SHA-256 |
 |---|---|
-| `derive.py` | `4aabf7f18b85e9c714348d85f364b494dde009a9443dbc52ad93806b3bd576fe` |
+| `derive.py` | `8737515b5744e2fbce0c1682ad4a3baceed19b9c1699a3e24b4d1cab015f0b3e` |
 | `exchange.py` | `3a40b90fd854a90630603f11185f9c28decab82d36f20bc9c9ccb57b717fc996` |
 | `../searchmoves/reference.py` | `cc81ed3aa7942954b5e33e09983a5a9275559dafe9782f1e308a36417ce61699` |
 | `../piece-square-tables/pesto.py` | `6cc321a164499b5000692c4d82fd9b0048a4e6bf578e2e2e47c7688f738b9d1a` |
 | `../piece-square-tables/pesto.tsv` | `91207383c9622fd44a5699da6f28bc7590b5f30727fe57d77c04c2a9ca3ac47d` |
 | `alone.tsv` | `11c9638cb73377edb36a24aa769ef02ad34c47a2aa9a818384fe13761ecb073f` |
 | `chosen.tsv` | `ecfc45adbd324bbe3f5fc3bed37ef1b9736d0c49be53b64bdb5d40ef3ecc9482` |
-| `eligible.tsv` | `d574f26618cf4983f2a5ec10cb16377dc3d4d37997160b36f33a492c39dfec70` |
+| `eligible.tsv` | `bec3182091aa8e9c49d27090bd7c857a4b5c1c27aa9137115855353e12b9a95c` |
 | `published.tsv` | `e0d58765903b72e556e209aac2f81a53d29d6ac5cedb367a6f83c300bac41fa0` |
 | `LICENSE.leorik` | `4c3aab9fb280b27489f1bea958078776bfbc5c4658b5a2601a0c72aa05059b39` |

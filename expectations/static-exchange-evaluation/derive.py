@@ -88,6 +88,7 @@ ELIGIBLE = [
     ("quiescence-search", "5b2/2P5/8/1p6/b7/1B6/n7/4KQ1k b - - 0 1", 1, "h1h2"),
     ("quiescence-search-in-check", "8/8/K7/8/k1Q5/8/nP6/7n b - - 0 1", 1, "a2b4"),
     ("inside-the-depth", "8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1", 2, "a1b1"),
+    ("two-captures-in-check", "8/p7/K7/8/k1Q5/8/nP6/7n b - - 0 1", 1, "a2b4"),
 ]
 
 

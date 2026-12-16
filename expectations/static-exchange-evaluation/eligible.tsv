@@ -26,3 +26,6 @@ inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	e1e2	-	-	cp 
 inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	e1d2	-	-	cp -829
 inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	e1f1	-	-	cp -829
 inside-the-depth	8/8/P7/8/R1p5/8/R1b5/k3K3 b - - 0 1	2	a1b1	cp -829	a6a7	-	-	cp -744
+two-captures-in-check	8/p7/K7/8/k1Q5/8/nP6/7n b - - 0 1	1	a2b4	cp -580	a6b7	-	-	cp -580
+two-captures-in-check	8/p7/K7/8/k1Q5/8/nP6/7n b - - 0 1	1	a2b4	cp -580	a6a7	winning	100	cp -502
+two-captures-in-check	8/p7/K7/8/k1Q5/8/nP6/7n b - - 0 1	1	a2b4	cp -580	c4b4	losing	-600	cp -580
